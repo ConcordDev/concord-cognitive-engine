@@ -2,7 +2,8 @@
 // scripts/new-lens.mjs — start a lens redesign from the lens kit, not a blank page.
 //
 //   node scripts/new-lens.mjs <lens> --identity "The Stall" [--slug stall]
-//        [--list <action>] [--page] [--force] [--root <repo dir>]
+//        [--list <action>] [--key <result key>] [--label <row field>]
+//        [--page] [--force] [--root <repo dir>]
 //
 // Writes (never over an existing file unless --force):
 //   concord-frontend/components/<lens>/<slug>/<Name>App.tsx    the lens app: rooms, honest states, lensCall
@@ -15,6 +16,10 @@
 //
 // --list names the backend action the first room lists (e.g. --list list_products).
 // Without it the room says, in words, that it is not wired yet. Nothing is invented.
+// --key names the field of the action's result that holds the rows (most actions
+// return { result: { policies: [...] } }, not a bare list): without it the room reads a
+// bare list or result.items, and a keyed result would show as "nothing here yet".
+// --label names the row field shown for each row (default: title, then name, then id).
 // The tokens start as the kit's neutral defaults so they pass the contrast check; the
 // playbook's rule is that you replace every one with the lens's own identity.
 
@@ -26,12 +31,15 @@ function arg(name, dflt) { const i = process.argv.indexOf(name); return i > 0 ? 
 const flag = (n) => process.argv.includes(n);
 const pascal = (s) => s.replace(/(^|[-_ ]+)([a-z0-9])/gi, (_, __, c) => c.toUpperCase()).replace(/[^A-Za-z0-9]/g, "");
 
-export function plan({ lens, identity, slug, list, page }) {
+export function plan({ lens, identity, slug, list, key, label, page }) {
   if (!/^[a-z][a-z0-9-]*$/.test(lens || "")) throw new Error("lens: lower-case letters, digits and dashes (the app/lenses/<lens> directory name)");
   if (!identity || identity.trim().length < 3) throw new Error('--identity "<Name>" is required: the identity the owner approved (playbook step 2)');
   const s = slug || identity.toLowerCase().replace(/^the\s+/, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
   if (!/^[a-z][a-z0-9-]*$/.test(s)) throw new Error("slug: lower-case letters, digits and dashes");
   if (list !== undefined && !/^[A-Za-z0-9_.-]+$/.test(list)) throw new Error("--list: a backend action name");
+  if (key !== undefined && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) throw new Error("--key: a field name of the action's result");
+  if (label !== undefined && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(label)) throw new Error("--label: a field name of a row");
+  if ((key !== undefined || label !== undefined) && list === undefined) throw new Error("--key / --label describe the --list action's result; name --list too");
   const Name = pascal(identity.replace(/^the\s+/i, "")) || pascal(lens);
   const cls = `lk-${s}`;
   const files = {};
@@ -59,7 +67,7 @@ const DOMAIN = '${lens}';
 /** The backend action the first room lists. ${list ? '' : 'Not named yet: set it to a registered ' + lens + '.* action. '}*/
 const LIST_ACTION: string | null = ${list ? `'${list}'` : 'null'};
 
-type Row = { id?: string; title?: string; name?: string };
+type Row = { id?: string; title?: string; name?: string${label && !["id", "title", "name"].includes(label) ? `; ${label}?: string | number` : ""} };
 
 const ROOMS: LensTab[] = [{ id: 'home', label: 'Home' }];
 
@@ -69,9 +77,9 @@ export function ${Name}App() {
     queryKey: [DOMAIN, LIST_ACTION],
     enabled: LIST_ACTION !== null,
     queryFn: async () => {
-      const r = await lensCall<Row[] | { items?: Row[] }>(DOMAIN, LIST_ACTION as string);
+      const r = await lensCall<${key ? `{ ${key}?: Row[] }` : "Row[] | { items?: Row[] }"}>(DOMAIN, LIST_ACTION as string);
       if (!r.ok) throw new Error(r.error || 'refused');
-      return Array.isArray(r.result) ? r.result : r.result?.items ?? [];
+      return ${key ? `r.result?.${key} ?? []` : "Array.isArray(r.result) ? r.result : r.result?.items ?? []"};
     },
   });
   const rows = q.data ?? [];
@@ -90,7 +98,7 @@ export function ${Name}App() {
             <LensAsync status={statusOf(q, (d) => !Array.isArray(d) || d.length === 0)} error={q.error} onRetry={() => q.refetch()}
               empty={{ title: 'Nothing here yet', why: 'The server returned no records for you.' }}>
               <ul className="min-w-0 divide-y divide-[color:var(--lk-line)]">
-                {rows.map((r, i) => <li key={r.id ?? i} className="min-w-0 break-words py-2">{r.title ?? r.name ?? r.id}</li>)}
+                {rows.map((r, i) => <li key={r.id ?? i} className="min-w-0 break-words py-2">{${label ? `r.${label} ?? ` : ""}r.title ?? r.name ?? r.id}</li>)}
               </ul>
             </LensAsync>
           )}
@@ -158,7 +166,7 @@ describe('${identity}', () => {
   beforeEach(() => lensCall.mockReset());
 
   it('${list ? 'lists what the server returns, and says why when there is nothing' : 'says plainly that the room is not wired yet'}', async () => {
-${list ? `    lensCall.mockResolvedValueOnce({ ok: true, result: [] });
+${list ? `    lensCall.mockResolvedValueOnce({ ok: true, result: ${key ? `{ ${key}: [] }` : "[]"} });
     wrap(<${Name}App />);
     expect(await screen.findByTestId('lens-empty')).toBeTruthy();
     expect(lensCall).toHaveBeenCalledWith('${lens}', '${list}');` : `    wrap(<${Name}App />);
@@ -166,6 +174,12 @@ ${list ? `    lensCall.mockResolvedValueOnce({ ok: true, result: [] });
     expect(lensCall).not.toHaveBeenCalled();`}
   });
 ${list ? `
+  it('shows the rows the server returns${key ? ` under ${key}` : ""}', async () => {
+    lensCall.mockResolvedValueOnce({ ok: true, result: ${key ? `{ ${key}: [{ id: 'r1', ${label || "title"}: 'First row' }] }` : `[{ id: 'r1', ${label || "title"}: 'First row' }]`} });
+    wrap(<${Name}App />);
+    expect(await screen.findByText('First row')).toBeTruthy();
+  });
+
   it('shows the server\\'s own reason when it refuses', async () => {
     lensCall.mockResolvedValueOnce({ ok: false, error: 'That shop is closed.' });
     wrap(<${Name}App />);
@@ -234,10 +248,10 @@ export function write({ root, files, force }) {
 
 function main() {
   const lens = process.argv[2];
-  if (!lens || lens.startsWith("--")) { console.error('usage: new-lens.mjs <lens> --identity "<Name>" [--slug s] [--list action] [--page] [--force] [--root dir]'); process.exit(2); }
+  if (!lens || lens.startsWith("--")) { console.error('usage: new-lens.mjs <lens> --identity "<Name>" [--slug s] [--list action] [--key resultKey] [--label rowField] [--page] [--force] [--root dir]'); process.exit(2); }
   const root = path.resolve(arg("--root", path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")));
   try {
-    const p = plan({ lens, identity: arg("--identity"), slug: arg("--slug"), list: arg("--list"), page: flag("--page") });
+    const p = plan({ lens, identity: arg("--identity"), slug: arg("--slug"), list: arg("--list"), key: arg("--key"), label: arg("--label"), page: flag("--page") });
     const r = write({ root, files: p.files, force: flag("--force") });
     for (const f of r.written) console.log(`wrote  ${f}`);
     for (const f of r.kept) console.log(`kept   ${f} (exists${f.startsWith("docs/") ? "; a capability map is never overwritten" : "; --force to replace"})`);
