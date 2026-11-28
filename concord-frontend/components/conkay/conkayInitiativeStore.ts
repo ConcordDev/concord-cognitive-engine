@@ -102,7 +102,7 @@ export function useConkayInitiativePoll(enabled: boolean, intervalMs = 30_000): 
         const path = typeof window !== 'undefined' ? window.location.pathname : '';
         if (path === '/login' || path === '/register' || path === '/conkay/demo') return;
         const r = await fetch('/api/initiative/pending', { credentials: 'include' });
-        if (!r.ok) return;
+        if (!r.ok) return r.status; // 401/429/503 back the next poll off
         const j = (await r.json()) as { ok?: boolean; initiatives?: unknown[] };
         if (!mountedRef.current) return;
         if (j?.ok && Array.isArray(j.initiatives)) {
@@ -111,6 +111,7 @@ export function useConkayInitiativePoll(enabled: boolean, intervalMs = 30_000): 
             .filter((x): x is ConkayInitiative => x !== null);
           setPending(items);
         }
+        return r.status;
       } catch {
         // Silent — a poll blip must never crash or spam-error the ambient
         // widget. Matches conkayHudStore/conkayAttentionStore's own
@@ -118,6 +119,6 @@ export function useConkayInitiativePoll(enabled: boolean, intervalMs = 30_000): 
       }
     },
     intervalMs,
-    { enabled },
+    { enabled, authRequired: true },
   );
 }

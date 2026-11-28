@@ -2,9 +2,8 @@
 
 import { useState, useRef, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { useQuery } from '@tanstack/react-query';
-import { api } from '@/lib/api/client';
 import { Bell } from 'lucide-react';
+import { useRecentEvents } from '@/hooks/useRecentEvents';
 
 interface NotificationEvent {
   id?: string;
@@ -22,15 +21,8 @@ export function NotificationBell() {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
-  const { data: eventsData, refetch } = useQuery({
-    queryKey: ['events-paginated-notifs'],
-    queryFn: () =>
-      api.get('/api/events/paginated', { params: { limit: 20 } }).then((r) => r.data),
-    refetchInterval: 60000,
-    retry: false,
-  });
-
-  const events: NotificationEvent[] = eventsData?.events || eventsData?.items || [];
+  // One shared poll with the undo timeline and the guide panel (hooks/useRecentEvents).
+  const { items: events, refetch } = useRecentEvents<NotificationEvent>(20);
   const count = events.length;
 
   useEffect(() => {

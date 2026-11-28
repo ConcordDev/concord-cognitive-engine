@@ -72,8 +72,8 @@ function SystemStatus() {
       const res = await api.get('/api/status');
       return res.data;
     },
-    refetchInterval: poll.systemStatusMs,
-    retry: 1,
+    refetchInterval: shellPoll(poll.systemStatusMs, { authRequired: false }),
+    retry: shellRetry,
   });
 
   // Pending/unsettled must not read as Unreachable — only a failed fetch does.
@@ -234,5 +234,6 @@ function SystemStatus() {
 }
 
 import { withErrorBoundary } from '@/components/common/ErrorBoundary';
+import { shellPoll, shellRetry } from '@/lib/shell-poll';
 const _WrappedSystemStatus = withErrorBoundary(SystemStatus);
 export { _WrappedSystemStatus as SystemStatus };
