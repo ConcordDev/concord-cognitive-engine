@@ -1,0 +1,44 @@
+{
+  "id": "CS-fashion-hotkey-not-in-field",
+  "lens": "fashion",
+  "ticket": "FIX-fashion-010",
+  "why": "Ctrl+N while typing in a form field types, it doesn't open Quick Capture",
+  "path": "/lenses/fashion",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Add"
+      }
+    },
+    {
+      "do": "fill",
+      "target": {
+        "role": "textbox",
+        "name": "Item name"
+      },
+      "value": "typing"
+    },
+    {
+      "do": "press",
+      "key": "Control+n",
+      "target": {
+        "role": "textbox",
+        "name": "Item name"
+      }
+    }
+  ],
+  "expect": [
+    {
+      "hidden": {
+        "target": {
+          "role": "dialog",
+          "name": "Quick Capture for fashion"
+        }
+      }
+    }
+  ]
+}

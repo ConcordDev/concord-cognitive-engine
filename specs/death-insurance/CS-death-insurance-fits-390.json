@@ -1,0 +1,23 @@
+{
+  "id": "CS-death-insurance-fits-390",
+  "lens": "death-insurance",
+  "ticket": "FIX-death-insurance-008",
+  "why": "At 390px nothing is wider than the phone, and Write Pact isn't under the floating Write button",
+  "path": "/lenses/death-insurance",
+  "account": "member",
+  "viewport": "mobile",
+  "steps": [],
+  "expect": [
+    {
+      "noHorizontalScroll": {}
+    },
+    {
+      "visible": {
+        "target": {
+          "role": "button",
+          "name": "Write Pact"
+        }
+      }
+    }
+  ]
+}

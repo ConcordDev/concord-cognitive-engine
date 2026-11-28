@@ -72,6 +72,10 @@ node scripts/walk/run-check.mjs specs/CS-calendar-ics-export.json --base https:/
 
 - **Result:** each spec gives one `check_result` line, with the verdict, every step, every expectation and its detail (for example `600px page in a 390px viewport; wider: div[data-testid=wide]`, or `1.42:1 (rgb(221, 221, 221) on rgb(255, 255, 255))`), the console errors and a screenshot.
 - **Exit code:** 0 if all pass, 1 if any FAIL, 2 if any ERROR or invalid spec.
+- **One sign-in per account per run.** The site counts every sign-in, successful ones too, against a per-IP budget (20 per 15 minutes, `server/routes/auth.js`). The runner signs each account in on its first spec and reuses that session, so a whole folder costs one sign-in per account.
+- **A returning visitor.** Each check starts with the site-wide cookie notice already answered, so the notice pinned over the bottom of a phone screen can't fail a lens's own check. Set `CONCORD_WALK_FRESH_VISITOR=1` for checks about a first visit.
+- **Waits, never assumes.** After every navigation the runner waits for the page to settle (network idle, at most 10 s) so typing doesn't land before hydration and get reset; a `download` expectation waits up to 10 s for the file, since an export usually fetches its rows first.
+- **Folders nest.** `run-check.mjs specs` runs every `specs/<lens>/` folder.
 - **A step that can't be done is a FAIL**, with the step named; the person could not do it either.
 - **Browser version:** if the project's Playwright doesn't match the installed browsers, set `CONCORD_WALK_CHROMIUM` to a Chromium binary.
 

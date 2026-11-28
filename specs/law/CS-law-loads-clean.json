@@ -1,0 +1,23 @@
+{
+  "id": "CS-law-loads-clean",
+  "lens": "law",
+  "ticket": "FIX-law-007",
+  "why": "The lens opens with no console errors (no 404 prefetch of a missing lens)",
+  "path": "/lenses/law",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [],
+  "expect": [
+    {
+      "visible": {
+        "target": {
+          "role": "heading",
+          "name": "Law & Contracts"
+        }
+      }
+    },
+    {
+      "noConsoleErrors": {}
+    }
+  ]
+}

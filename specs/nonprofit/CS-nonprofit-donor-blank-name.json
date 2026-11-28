@@ -1,0 +1,55 @@
+{
+  "id": "CS-nonprofit-donor-blank-name",
+  "lens": "nonprofit",
+  "ticket": "FIX-nonprofit-006",
+  "why": "A donor with a blank name isn't saved, even submitted with Enter",
+  "path": "/lenses/nonprofit",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Workbench"
+      }
+    },
+    {
+      "do": "fill",
+      "target": {
+        "role": "textbox",
+        "name": "email"
+      },
+      "value": "walkcheck-blank@example.test"
+    },
+    {
+      "do": "press",
+      "key": "Enter",
+      "target": {
+        "role": "textbox",
+        "name": "email"
+      }
+    },
+    {
+      "do": "goto",
+      "path": "/lenses/nonprofit"
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Workbench"
+      }
+    }
+  ],
+  "expect": [
+    {
+      "count": {
+        "target": {
+          "text": "walkcheck-blank@example.test"
+        },
+        "eq": 0
+      }
+    }
+  ]
+}

@@ -1,0 +1,57 @@
+{
+  "id": "CS-mentorship-goal-delete",
+  "lens": "mentorship",
+  "ticket": "FIX-mentorship-001",
+  "why": "A goal you create can be deleted",
+  "path": "/lenses/mentorship",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Goals"
+      }
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "New goal"
+      }
+    },
+    {
+      "do": "fill",
+      "target": {
+        "role": "textbox",
+        "name": "Goal title *"
+      },
+      "value": "walkcheck-mentorship-goal"
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Create goal"
+      }
+    },
+    {
+      "do": "wait",
+      "for": {
+        "text": "walkcheck-mentorship-goal"
+      }
+    }
+  ],
+  "expect": [
+    {
+      "visible": {
+        "target": {
+          "role": "button",
+          "name": "Delete",
+          "match": "contains"
+        }
+      }
+    }
+  ]
+}

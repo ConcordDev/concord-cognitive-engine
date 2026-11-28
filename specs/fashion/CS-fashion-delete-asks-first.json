@@ -1,0 +1,57 @@
+{
+  "id": "CS-fashion-delete-asks-first",
+  "lens": "fashion",
+  "ticket": "FIX-fashion-004",
+  "why": "Delete asks for confirmation; the item stays until you confirm",
+  "path": "/lenses/fashion",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Add"
+      }
+    },
+    {
+      "do": "fill",
+      "target": {
+        "role": "textbox",
+        "name": "Item name"
+      },
+      "value": "walkcheck-fashion-del"
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Add to closet"
+      }
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Delete walkcheck-fashion-del"
+      }
+    }
+  ],
+  "expect": [
+    {
+      "visible": {
+        "target": {
+          "role": "button",
+          "name": "Confirm delete walkcheck-fashion-del"
+        }
+      }
+    },
+    {
+      "visible": {
+        "target": {
+          "text": "walkcheck-fashion-del"
+        }
+      }
+    }
+  ]
+}

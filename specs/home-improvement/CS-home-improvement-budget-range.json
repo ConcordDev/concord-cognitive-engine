@@ -1,0 +1,43 @@
+{
+  "id": "CS-home-improvement-budget-range",
+  "lens": "home-improvement",
+  "ticket": "FIX-home-improvement-005",
+  "why": "A negative budget is refused with a message saying why",
+  "path": "/lenses/home-improvement",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "New Project"
+      }
+    },
+    {
+      "do": "fill",
+      "target": {
+        "role": "textbox",
+        "name": "Project name..."
+      },
+      "value": "walkcheck-home-improvement-neg"
+    },
+    {
+      "do": "fill",
+      "target": {
+        "role": "spinbutton",
+        "name": "Budget..."
+      },
+      "value": "-1"
+    }
+  ],
+  "expect": [
+    {
+      "visible": {
+        "target": {
+          "text": "Budget can't be negative"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "id": "CS-mentorship-goal-title-required",
+  "lens": "mentorship",
+  "why": "A goal with no title is refused with a message",
+  "path": "/lenses/mentorship",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Goals"
+      }
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "New goal"
+      }
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Create goal"
+      }
+    }
+  ],
+  "expect": [
+    {
+      "visible": {
+        "target": {
+          "text": "Goal title is required"
+        }
+      }
+    }
+  ]
+}

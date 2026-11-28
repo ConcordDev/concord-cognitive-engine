@@ -1,0 +1,51 @@
+{
+  "id": "CS-home-improvement-palette-no-crash",
+  "lens": "home-improvement",
+  "ticket": "FIX-home-improvement-001",
+  "why": "Suggest palette returns a result instead of crashing the lens",
+  "path": "/lenses/home-improvement",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Calculators"
+      }
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Suggest palette"
+      }
+    },
+    {
+      "do": "wait",
+      "for": {
+        "text": "#FFFFFF"
+      }
+    }
+  ],
+  "expect": [
+    {
+      "hidden": {
+        "target": {
+          "text": "hit an error"
+        }
+      }
+    },
+    {
+      "visible": {
+        "target": {
+          "role": "heading",
+          "name": "Planning Calculators"
+        }
+      }
+    },
+    {
+      "noConsoleErrors": {}
+    }
+  ]
+}

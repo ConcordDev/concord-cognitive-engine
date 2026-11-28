@@ -1,0 +1,51 @@
+{
+  "id": "CS-law-contract-has-value-and-dates",
+  "lens": "law",
+  "ticket": "FIX-law-002",
+  "why": "A new contract takes a value and effective/expiry dates",
+  "path": "/lenses/law",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Contracts"
+      }
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "New contract"
+      }
+    }
+  ],
+  "expect": [
+    {
+      "visible": {
+        "target": {
+          "role": "textbox",
+          "name": "Contract value"
+        }
+      }
+    },
+    {
+      "visible": {
+        "target": {
+          "role": "textbox",
+          "name": "Effective date"
+        }
+      }
+    },
+    {
+      "visible": {
+        "target": {
+          "role": "textbox",
+          "name": "Expiry date"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "id": "CS-fashion-escape-assistant",
+  "lens": "fashion",
+  "ticket": "FIX-fashion-009",
+  "why": "Escape closes the assistant overlay",
+  "path": "/lenses/fashion",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Lens tools"
+      }
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "menuitem",
+        "name": "Assistant ⌘/"
+      }
+    },
+    {
+      "do": "wait",
+      "for": {
+        "role": "dialog",
+        "name": "Fashion assistant"
+      }
+    },
+    {
+      "do": "press",
+      "key": "Escape"
+    }
+  ],
+  "expect": [
+    {
+      "hidden": {
+        "target": {
+          "role": "dialog",
+          "name": "Fashion assistant"
+        }
+      }
+    }
+  ]
+}

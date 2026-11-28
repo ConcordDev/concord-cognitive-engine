@@ -1,0 +1,39 @@
+{
+  "id": "CS-mentorship-export-escape",
+  "lens": "mentorship",
+  "ticket": "FIX-mentorship-003",
+  "why": "Escape closes the Export menu",
+  "path": "/lenses/mentorship",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Export"
+      }
+    },
+    {
+      "do": "wait",
+      "for": {
+        "role": "dialog",
+        "name": "Export"
+      }
+    },
+    {
+      "do": "press",
+      "key": "Escape"
+    }
+  ],
+  "expect": [
+    {
+      "hidden": {
+        "target": {
+          "role": "dialog",
+          "name": "Export"
+        }
+      }
+    }
+  ]
+}

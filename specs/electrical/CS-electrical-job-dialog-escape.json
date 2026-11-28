@@ -1,0 +1,39 @@
+{
+  "id": "CS-electrical-job-dialog-escape",
+  "lens": "electrical",
+  "ticket": "FIX-electrical-005",
+  "why": "Escape closes the New job form",
+  "path": "/lenses/electrical",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "+ New job"
+      }
+    },
+    {
+      "do": "wait",
+      "for": {
+        "role": "heading",
+        "name": "New Job"
+      }
+    },
+    {
+      "do": "press",
+      "key": "Escape"
+    }
+  ],
+  "expect": [
+    {
+      "hidden": {
+        "target": {
+          "role": "heading",
+          "name": "New Job"
+        }
+      }
+    }
+  ]
+}
