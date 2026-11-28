@@ -38,3 +38,35 @@ describe("dtu-sidecar wallet/session defaults", () => {
     assert.equal(f.SESSION_ENABLED, false);
   });
 });
+
+describe("dtu-sidecar: on by default for DTU reads, money paths unchanged (2026-11-28)", () => {
+  it("unset → DTU reads on, wallet/session stay off (they need an explicit opt-in)", () => {
+    const f = evalFlags({});
+    assert.equal(f.ENABLED, true);
+    assert.equal(f.WALLET_ENABLED, false);
+    assert.equal(f.SESSION_ENABLED, false);
+  });
+  it("0 / false / off turn it off", () => {
+    for (const v of ["0", "false", "off"]) assert.equal(evalFlags({ CONCORD_DTU_SIDECAR: v }).ENABLED, false, v);
+  });
+});
+
+describe("dtu-sidecar: a dead sidecar costs one fast failure, then is skipped", () => {
+  it("list() rejects quickly on a missing socket and marks the sidecar down", () => {
+    const code = `
+      process.env.CONCORD_DTU_SIDECAR_SOCK = "/tmp/concord-no-such-dtu-sidecar-${process.pid}.sock";
+      const m = await import(${JSON.stringify(CLIENT)});
+      const t0 = Date.now();
+      let err = null;
+      try { await m.list({ limit: 5 }); } catch (e) { err = String(e.message); }
+      const failMs = Date.now() - t0;
+      const avail = await m.isAvailable();
+      console.log(JSON.stringify({ err, failMs, avail }));
+    `;
+    const r = spawnSync(process.execPath, ["--input-type=module", "-e", code], { encoding: "utf8" });
+    const out = JSON.parse(r.stdout.trim().split("\n").at(-1));
+    assert.match(out.err, /unreachable/);
+    assert.ok(out.failMs < 500, `failed in ${out.failMs} ms`);
+    assert.equal(out.avail, false);
+  });
+});

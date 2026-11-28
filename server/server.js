@@ -2042,7 +2042,7 @@ import { getCurrentLagMs as getEventLoopLagMs } from "./lib/event-loop-pressure.
 import { createLoadSheddingMiddleware } from "./lib/request-admission.js";
 import { shouldPauseHeavyBackground, shouldRunConsolidation, shouldPauseBackgroundOrchestration } from "./lib/host-profile.js";
 import * as goSidecar from "./lib/sidecars/go-sidecar-client.js"; // Concurrency Refactor Phase 1 — Whisper/Piper/sandbox off the event loop
-import * as dtuSidecar from "./lib/sidecars/dtu-sidecar-client.js"; // Concurrency Refactor Phase 3 — DTU get/list off the event loop (CONCORD_DTU_SIDECAR=1)
+import * as dtuSidecar from "./lib/sidecars/dtu-sidecar-client.js"; // Concurrency Refactor Phase 3 — DTU get/list off the event loop (on by default; CONCORD_DTU_SIDECAR=0 turns it off)
 import { detectContentInjection } from "./lib/dtu-content-injection.js";
 import { noteDtuWrite, shouldFallbackFromSidecarList, sidecarListTotal, sidecarCandidatePageIsComplete, resolveListLimit, dtuListedOwner, tagFilterTerms, dtuMatchesTagFilter, dtuExcludedFromUserList } from "./lib/dtu-list-source.js";
 // Concurrency Refactor (2026-09-08, session 2 finding): the sidecar's UDS
@@ -2052,8 +2052,17 @@ import { noteDtuWrite, shouldFallbackFromSidecarList, sidecarListTotal, sidecarC
 // WORSE than the pure in-memory path. When lag is already high, skip the
 // sidecar and read STATE.dtus inline (no await boundary). This picks between
 // two functionally-equivalent read paths — it does NOT gate macro execution.
-const _DTU_SIDECAR_LAG_BYPASS_MS = Number(process.env.CONCORD_DTU_SIDECAR_LAG_BYPASS_MS) || 250;
+//
+// 2026-11-28: the bypass is now OPT-IN (unset = never bypass). Measured at 60k
+// DTUs, 16 concurrent GET /api/dtus for 3 min: with the 250 ms bypass, every time
+// lag crossed it the in-memory scan ran ON the loop and pushed lag further up —
+// worst /api/dtus 4,084 ms, worst /health 2,090 ms, burst-lag p99 up to 804 ms.
+// Without it: worst /api/dtus 975 ms, worst /health 298 ms, burst-lag p99 ≤ 48 ms
+// (in-process path: 710 / 455 / 305). Set CONCORD_DTU_SIDECAR_LAG_BYPASS_MS to
+// restore the old behaviour.
+const _DTU_SIDECAR_LAG_BYPASS_MS = Number(process.env.CONCORD_DTU_SIDECAR_LAG_BYPASS_MS) || 0;
 function _dtuSidecarLagBypass() {
+  if (!(_DTU_SIDECAR_LAG_BYPASS_MS > 0)) return false;
   try { return getEventLoopLagMs() > _DTU_SIDECAR_LAG_BYPASS_MS; } catch { return false; }
 }
 // Test seam: NODE_ENV=test may set globalThis.__dtuSidecarList to force the
