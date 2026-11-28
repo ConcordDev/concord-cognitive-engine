@@ -8,6 +8,7 @@ on:
   workflow_run:
     workflows:
       - "Adversarial Audit — composite gate"
+      - "Leak Soak (nightly)"
       - "audits"
       - "Platinum Security (SAST + SCA + Secrets)"
       - "Detectors + Cartography — Perception Layer"
