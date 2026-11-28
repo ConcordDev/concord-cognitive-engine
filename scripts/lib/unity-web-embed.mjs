@@ -21,6 +21,15 @@ export function applyUnityWebEmbed(html) {
       "showBanner: unityShowBanner,\n        decompressionFallback: true,",
     );
   }
+  // Expose the instance so the world lens can Quit() it before unloading the frame
+  // (components/world/WorldUnityShell.tsx), instead of leaving the wasm heap and
+  // /unity-ws to the browser's frame GC.
+  if (!out.includes('window.unityInstance = unityInstance')) {
+    out = out.replace(
+      /\.then\(\(unityInstance\) => \{/,
+      ".then((unityInstance) => {\n                window.unityInstance = unityInstance;",
+    );
+  }
   out = out.replace(/canvas\.style\.width = "960px";/, 'canvas.style.width = "100%";');
   out = out.replace(/canvas\.style\.height = "600px";/, 'canvas.style.height = "100%";');
   return out;
