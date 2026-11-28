@@ -6,7 +6,7 @@
  * handshake. Every value is real user input; no seed data.
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { Check, Copy, Plus, Trash2, ScrollText } from 'lucide-react';
 import { api, lensRun } from '@/lib/api/client';
 import { useAuth } from '@/hooks/useAuth';
@@ -51,7 +51,11 @@ export function PactWriter({ onWritten }: PactWriterProps) {
     [beneficiaries],
   );
   const namedCount = beneficiaries.filter((b) => b.userId.trim()).length;
-  const canSubmit = namedCount > 0 && payoutSparks > 0 && premiumSparks > 0 && !busy;
+  // The server refuses shares that don't total 100 (insurance.js normaliseBeneficiaries);
+  // the writer waits for them too, instead of promising a rebalance that never happens.
+  const sharesOk = shareTotal === 100;
+  const canSubmit = namedCount > 0 && sharesOk && payoutSparks > 0 && premiumSparks > 0 && !busy;
+  const fid = useId();
 
   const updateBene = (i: number, patch: Partial<BeneRow>) => {
     setBeneficiaries((prev) => prev.map((b, idx) => (idx === i ? { ...b, ...patch } : b)));
@@ -258,15 +262,16 @@ export function PactWriter({ onWritten }: PactWriterProps) {
           <span
             className={`text-[11px] ${shareTotal === 100 ? 'text-emerald-400' : 'text-amber-400'}`}
           >
-            shares total {shareTotal}% {shareTotal !== 100 && '(rebalanced on write)'}
+            shares total {shareTotal}%{!sharesOk && ' — they must total 100% to write (Split evenly does it)'}
           </span>
         </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
         <div>
-          <label className="block text-xs text-zinc-400">Payout ⚡</label>
+          <label htmlFor={`${fid}-payout`} className="block text-xs text-zinc-400">Payout ⚡</label>
           <input
+            id={`${fid}-payout`}
             type="number"
             min={1}
             value={payoutSparks}
@@ -275,8 +280,9 @@ export function PactWriter({ onWritten }: PactWriterProps) {
           />
         </div>
         <div>
-          <label className="block text-xs text-zinc-400">Premium ⚡</label>
+          <label htmlFor={`${fid}-premium`} className="block text-xs text-zinc-400">Premium ⚡</label>
           <input
+            id={`${fid}-premium`}
             type="number"
             min={1}
             value={premiumSparks}
@@ -285,8 +291,9 @@ export function PactWriter({ onWritten }: PactWriterProps) {
           />
         </div>
         <div>
-          <label className="block text-xs text-zinc-400">Days</label>
+          <label htmlFor={`${fid}-days`} className="block text-xs text-zinc-400">Days</label>
           <input
+            id={`${fid}-days`}
             type="number"
             min={1}
             value={durationDays}
@@ -298,8 +305,9 @@ export function PactWriter({ onWritten }: PactWriterProps) {
 
       <div className="grid grid-cols-2 gap-3">
         <div>
-          <label className="block text-xs text-zinc-400">Premium schedule</label>
+          <label htmlFor={`${fid}-schedule`} className="block text-xs text-zinc-400">Premium schedule</label>
           <select
+            id={`${fid}-schedule`}
             value={premiumFrequency}
             onChange={(e) => setPremiumFrequency(e.target.value as Freq)}
             className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-1.5 text-sm text-zinc-100"
