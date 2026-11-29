@@ -17,14 +17,18 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Install phreeqpy (IPhreeqc 3.8.6) (pinned)
+      - name: Install phreeqpy (IPhreeqc 3.8.6) (pinned) + phreeqc.dat
         run: |
           python3 -m venv /opt/concord-engines/phreeqc
           /opt/concord-engines/phreeqc/bin/pip install --no-cache-dir phreeqpy
           /opt/concord-engines/phreeqc/bin/python -c "import phreeqpy; print('phreeqpy ok')"
+          git clone --depth 1 https://github.com/usgs-coupled/phreeqc /opt/concord-engines/phreeqc-src
+          install -D /opt/concord-engines/phreeqc-src/database/phreeqc.dat /opt/concord-engines/phreeqc/phreeqc.dat
+          test -s /opt/concord-engines/phreeqc/phreeqc.dat
       - name: Run engine tests (skips fail the lane)
         env:
           CONKAY_ENGINE_PHREEQC_BIN: /opt/concord-engines/phreeqc/bin/python
+          CONKAY_PHREEQC_DB: /opt/concord-engines/phreeqc/phreeqc.dat
         run: |
           node --test server/tests/conkay/engines/phreeqc.test.js 2>&1 | tee /tmp/engine-tests.log
           grep -q "ℹ skipped 0" /tmp/engine-tests.log
