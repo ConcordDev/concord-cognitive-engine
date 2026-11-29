@@ -1,0 +1,61 @@
+{
+  "id": "CS-nonprofit-export-has-donor",
+  "lens": "nonprofit",
+  "ticket": "FIX-nonprofit-005",
+  "why": "Export as JSON contains the donor you just added",
+  "path": "/lenses/nonprofit",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Workbench"
+      }
+    },
+    {
+      "do": "fill",
+      "target": {
+        "role": "textbox",
+        "name": "Donor name *"
+      },
+      "value": "walkcheck-nonprofit-exp"
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Add donor"
+      }
+    },
+    {
+      "do": "wait",
+      "for": {
+        "text": "walkcheck-nonprofit-exp"
+      }
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Export"
+      }
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Export as JSON Full DTU bundle"
+      }
+    }
+  ],
+  "expect": [
+    {
+      "download": {
+        "ext": ".json",
+        "contains": "walkcheck-nonprofit-exp"
+      }
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "id": "CS-electrical-job-create-persists",
+  "lens": "electrical",
+  "ticket": "FIX-electrical-002",
+  "why": "A job saved from the New job form is listed after a reload",
+  "path": "/lenses/electrical",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "+ New job"
+      }
+    },
+    {
+      "do": "fill",
+      "target": {
+        "label": "Name"
+      },
+      "value": "walkcheck-electrical-job"
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Save"
+      }
+    },
+    {
+      "do": "goto",
+      "path": "/lenses/electrical"
+    }
+  ],
+  "expect": [
+    {
+      "visible": {
+        "target": {
+          "text": "walkcheck-electrical-job"
+        }
+      }
+    }
+  ]
+}

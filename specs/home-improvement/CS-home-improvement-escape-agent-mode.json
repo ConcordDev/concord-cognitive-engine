@@ -1,0 +1,46 @@
+{
+  "id": "CS-home-improvement-escape-agent-mode",
+  "lens": "home-improvement",
+  "ticket": "FIX-home-improvement-006",
+  "why": "Escape closes the agent mode overlay",
+  "path": "/lenses/home-improvement",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Lens tools"
+      }
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "menuitem",
+        "name": "Agent mode"
+      }
+    },
+    {
+      "do": "wait",
+      "for": {
+        "role": "region",
+        "name": "Agent mode for home-improvement"
+      }
+    },
+    {
+      "do": "press",
+      "key": "Escape"
+    }
+  ],
+  "expect": [
+    {
+      "hidden": {
+        "target": {
+          "role": "region",
+          "name": "Agent mode for home-improvement"
+        }
+      }
+    }
+  ]
+}

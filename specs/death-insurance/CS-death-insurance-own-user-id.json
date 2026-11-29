@@ -1,0 +1,27 @@
+{
+  "id": "CS-death-insurance-own-user-id",
+  "lens": "death-insurance",
+  "ticket": "FIX-death-insurance-006",
+  "why": "You can see and copy your own user id, so a friend can name you as a beneficiary",
+  "path": "/lenses/death-insurance",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [],
+  "expect": [
+    {
+      "visible": {
+        "target": {
+          "text": "Your user id"
+        }
+      }
+    },
+    {
+      "visible": {
+        "target": {
+          "role": "button",
+          "name": "Copy"
+        }
+      }
+    }
+  ]
+}

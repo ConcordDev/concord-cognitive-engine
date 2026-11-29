@@ -28,6 +28,14 @@ const PAGES = {
     <div id="splash" style="position:fixed;inset:0;background:#123"></div>
     <script>setTimeout(() => document.getElementById("splash").remove(), 600)</script>
   </body></html>`,
+  "/consent": `<!doctype html><html><body style="margin:0">
+    <p>Lens body</p>
+    <div id="notice" style="position:fixed;inset:auto 0 0 0;height:80px;background:#000" hidden>Cookie Notice</div>
+    <script>if (!localStorage.getItem("concord_cookie_consent")) document.getElementById("notice").hidden = false;</script>
+  </body></html>`,
+  "/late-export": `<!doctype html><html><body>
+    <button onclick="setTimeout(() => { const a = document.createElement('a'); a.download = 'rows.json'; a.href = 'data:application/json,%5B%7B%22title%22%3A%22late%20row%22%7D%5D'; document.body.append(a); a.click(); }, 400)">Export</button>
+  </body></html>`,
   "/bad": `<!doctype html><html><body style="margin:0;background:#fff">
     <p id="faint" style="color:#ddd">Faint text</p>
     <div data-testid="wide" style="width:600px;height:10px;background:#eee"></div>
@@ -38,9 +46,12 @@ const PAGES = {
   </body></html>`,
 };
 let server, base, browser;
+let signIns = 0;
 before(async () => {
   server = http.createServer((req, res) => {
     if (req.url === "/favicon.ico") { res.writeHead(204); return res.end(); } // the real site has one; a 404 here is a real console error
+    if (req.url === "/api/auth/login" && req.method === "POST") { signIns++; res.writeHead(200, { "content-type": "application/json", "set-cookie": "walk_session=s1; Path=/; HttpOnly" }); return res.end("{\"ok\":true}"); }
+    if (req.url === "/whoami") { const me = /walk_session=s1/.test(req.headers.cookie || ""); res.writeHead(200, { "content-type": "text/html" }); return res.end(`<!doctype html><p>${me ? "signed in" : "guest"}</p>`); }
     const p = PAGES[req.url.split("?")[0]];
     if (!p) { res.writeHead(404, { "content-type": "text/plain" }); return res.end("not found"); }
     res.writeHead(200, { "content-type": "text/html" }); res.end(p);
@@ -155,4 +166,42 @@ test("the result is a walker record (type check_result) the ingest reads", async
   const r = await run(spec());
   for (const k of ["type", "id", "lens", "verdict", "why", "base", "path", "account", "viewport", "steps", "expect", "consoleErrors", "startedAt", "durationMs"]) assert.ok(k in r, k);
   assert.equal(r.type, "check_result");
+});
+
+test("a run signs each account in once and reuses the session (the site counts every sign-in)", async () => {
+  const env = { CONCORD_WALK_MEMBER_USER: "walker@example.test", CONCORD_WALK_MEMBER_PASS: "pw" };
+  const s = spec({ account: "member", path: "/whoami", expect: [{ visible: { target: { text: "signed in" } } }] });
+  signIns = 0;
+  const sessions = new Map();
+  for (let i = 0; i < 3; i++) assert.equal((await runSpec(s, { browser, base, env, sessions })).verdict, "PASS", `spec ${i} runs signed in`);
+  assert.equal(signIns, 1, "one sign-in for three specs");
+  signIns = 0;
+  await runSpec(s, { browser, base, env });
+  await runSpec(s, { browser, base, env });
+  assert.equal(signIns, 2, "without a session map each spec signs in, as before");
+});
+
+test("a folder of specs includes its sub-folders", async () => {
+  const { loadSpecs } = await import("../../scripts/walk/run-check.mjs");
+  const fsm = await import("node:fs"); const os = await import("node:os"); const pathm = await import("node:path");
+  const root = fsm.mkdtempSync(pathm.join(os.tmpdir(), "walk-specs-"));
+  try {
+    fsm.mkdirSync(pathm.join(root, "fashion")); fsm.mkdirSync(pathm.join(root, "law"));
+    fsm.writeFileSync(pathm.join(root, "fashion", "CS-fashion-a.json"), "{}");
+    fsm.writeFileSync(pathm.join(root, "law", "CS-law-a.json"), "{}");
+    fsm.writeFileSync(pathm.join(root, "README.md"), "not a spec");
+    assert.deepEqual(loadSpecs(root).map((x) => pathm.relative(root, x.file)), ["fashion/CS-fashion-a.json", "law/CS-law-a.json"]);
+  } finally { fsm.rmSync(root, { recursive: true, force: true }); }
+});
+
+test("checks run as a returning visitor who answered the cookie notice, unless asked for a fresh one", async () => {
+  const s = spec({ path: "/consent", expect: [{ hidden: { target: { text: "Cookie Notice" } } }] });
+  assert.equal((await run(s)).verdict, "PASS", "the site-wide notice doesn't sit over the lens");
+  assert.equal((await runSpec(s, { browser, base, freshVisitor: true })).verdict, "FAIL", "a fresh visitor still sees it");
+});
+
+test("an export that saves its file a moment after the click is still seen", async () => {
+  const s = spec({ path: "/late-export", steps: [{ do: "click", target: { role: "button", name: "Export" } }], expect: [{ download: { ext: ".json", contains: "late row" } }] });
+  const r = await run(s);
+  assert.equal(r.verdict, "PASS", JSON.stringify(r.expect));
 });

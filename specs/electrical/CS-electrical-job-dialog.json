@@ -1,0 +1,50 @@
+{
+  "id": "CS-electrical-job-dialog",
+  "lens": "electrical",
+  "ticket": "FIX-electrical-005",
+  "why": "New job opens a real dialog that takes focus and whose fields are labelled",
+  "path": "/lenses/electrical",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "+ New job"
+      }
+    },
+    {
+      "do": "wait",
+      "for": {
+        "role": "heading",
+        "name": "New Job"
+      }
+    }
+  ],
+  "expect": [
+    {
+      "visible": {
+        "target": {
+          "role": "dialog",
+          "name": "New Job"
+        }
+      }
+    },
+    {
+      "focusInside": {
+        "target": {
+          "role": "dialog",
+          "name": "New Job"
+        }
+      }
+    },
+    {
+      "visible": {
+        "target": {
+          "label": "Name"
+        }
+      }
+    }
+  ]
+}

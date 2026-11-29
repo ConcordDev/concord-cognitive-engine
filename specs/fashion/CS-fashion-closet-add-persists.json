@@ -1,0 +1,52 @@
+{
+  "id": "CS-fashion-closet-add-persists",
+  "lens": "fashion",
+  "ticket": "FIX-fashion-005",
+  "why": "A closet item you add is still there after a reload",
+  "path": "/lenses/fashion",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Add"
+      }
+    },
+    {
+      "do": "fill",
+      "target": {
+        "role": "textbox",
+        "name": "Item name"
+      },
+      "value": "walkcheck-fashion-a"
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Add to closet"
+      }
+    },
+    {
+      "do": "wait",
+      "for": {
+        "text": "walkcheck-fashion-a"
+      }
+    },
+    {
+      "do": "goto",
+      "path": "/lenses/fashion"
+    }
+  ],
+  "expect": [
+    {
+      "visible": {
+        "target": {
+          "text": "walkcheck-fashion-a"
+        }
+      }
+    }
+  ]
+}

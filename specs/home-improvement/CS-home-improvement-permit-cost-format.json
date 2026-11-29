@@ -1,0 +1,48 @@
+{
+  "id": "CS-home-improvement-permit-cost-format",
+  "lens": "home-improvement",
+  "ticket": "FIX-home-improvement-002",
+  "why": "Permit Check shows money with one dollar sign ($100–$500, never $$100)",
+  "path": "/lenses/home-improvement",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Calculators"
+      }
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Check permit"
+      }
+    },
+    {
+      "do": "wait",
+      "for": {
+        "text": "Permit Check — deck"
+      }
+    }
+  ],
+  "expect": [
+    {
+      "visible": {
+        "target": {
+          "text": "Estimated Cost"
+        }
+      }
+    },
+    {
+      "count": {
+        "target": {
+          "text": "$$"
+        },
+        "eq": 0
+      }
+    }
+  ]
+}

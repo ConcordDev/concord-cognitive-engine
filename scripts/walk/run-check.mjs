@@ -77,28 +77,56 @@ async function signIn(context, base, creds) {
   if (r.status() >= 400) throw new Error(`sign-in failed: HTTP ${r.status()}`);
 }
 
-/** Run one validated spec. `browser` is a Playwright browser; nothing global is touched. */
-export async function runSpec(spec, { browser, base, shotsDir = null, env = process.env, userAgent } = {}) {
+/**
+ * After a navigation, give the page a moment to hydrate before acting on it: a value
+ * typed into a server-rendered input before React hydrates is reset, and the spec then
+ * fails on a field that looked filled. Network idle is the signal, capped at 10 s because
+ * a live page that polls never goes fully idle.
+ */
+async function settle(page) {
+  await page.waitForLoadState("networkidle", { timeout: 10000 }).catch(() => {});
+}
+
+/**
+ * Run one validated spec. `browser` is a Playwright browser; nothing global is touched.
+ *
+ * `sessions` (a Map) carries one signed-in session per account across a run. The site
+ * counts every sign-in, successful ones included, against a per-IP budget (20 per 15
+ * minutes in server/routes/auth.js), so signing in for each spec turns a folder of specs
+ * into "sign-in failed: HTTP 429" ERRORs part-way through. With a Map, an account signs
+ * in on its first spec and later specs start from that saved session.
+ */
+export async function runSpec(spec, { browser, base, shotsDir = null, env = process.env, userAgent, sessions = null, freshVisitor = env.CONCORD_WALK_FRESH_VISITOR === "1" } = {}) {
   const started = Date.now();
   const out = { type: "check_result", id: spec.id, lens: spec.lens, ticket: spec.ticket || null, verdict: "ERROR", why: spec.why, base, path: spec.path, account: spec.account, viewport: spec.viewport, steps: [], expect: [], consoleErrors: [], screenshot: null, startedAt: new Date(started).toISOString(), durationMs: 0 };
   const v = validateSpec(spec);
   if (!v.ok) { out.error = `invalid spec: ${v.errors.join("; ")}`; out.durationMs = Date.now() - started; return out; }
   const creds = credentialsFor(spec.account, env);
   if (creds?.missing) { out.error = `no credentials for account "${spec.account}" (set ${creds.missing})`; out.durationMs = Date.now() - started; return out; }
-  const context = await browser.newContext({ viewport: VIEWPORTS[spec.viewport], acceptDownloads: true, ...(userAgent ? { userAgent } : {}) });
+  const saved = creds && sessions ? sessions.get(`${base} ${spec.account}`) : undefined;
+  const context = await browser.newContext({ viewport: VIEWPORTS[spec.viewport], acceptDownloads: true, ...(userAgent ? { userAgent } : {}), ...(saved ? { storageState: saved } : {}) });
+  // A returning visitor has answered the site-wide cookie notice (components/common/
+  // CookieConsent.tsx keeps the answer in localStorage). Lens checks run as one, so a
+  // notice pinned over the bottom of a phone screen doesn't fail a lens's own check.
+  // CONCORD_WALK_FRESH_VISITOR=1 keeps the notice, for checks about a first visit.
+  if (!freshVisitor) await context.addInitScript(() => { try { if (!localStorage.getItem("concord_cookie_consent")) localStorage.setItem("concord_cookie_consent", "accepted"); } catch { /* storage blocked: the notice shows */ } });
   const page = await context.newPage();
   page.on("console", (m) => { if (m.type() === "error") out.consoleErrors.push(m.text().slice(0, 300)); });
   page.on("pageerror", (e) => out.consoleErrors.push(`uncaught: ${String(e?.message || e).slice(0, 300)}`));
   let lastDownload = null;
   page.on("download", (d) => { lastDownload = d; });
   try {
-    if (creds) await signIn(context, base, creds);
+    if (creds && !saved) {
+      await signIn(context, base, creds);
+      if (sessions) sessions.set(`${base} ${spec.account}`, await context.storageState());
+    }
     await page.goto(`${base}${spec.path}`, { waitUntil: "domcontentloaded", timeout: 30000 });
+    await settle(page);
     let stepFailed = false;
     for (const [i, s] of spec.steps.entries()) {
       const rec = { i, do: s.do, ok: false };
       try {
-        if (s.do === "goto") await page.goto(`${base}${s.path}`, { waitUntil: "domcontentloaded", timeout: 30000 });
+        if (s.do === "goto") { await page.goto(`${base}${s.path}`, { waitUntil: "domcontentloaded", timeout: 30000 }); await settle(page); }
         else if (s.do === "click") await locate(page, s.target).click({ timeout: DEFAULT_TIMEOUT });
         else if (s.do === "fill") await locate(page, s.target).fill(s.value, { timeout: DEFAULT_TIMEOUT });
         else if (s.do === "select") await locate(page, s.target).selectOption(s.value, { timeout: DEFAULT_TIMEOUT });
@@ -147,7 +175,10 @@ export async function runSpec(spec, { browser, base, shotsDir = null, env = proc
           rec.detail = `count ${n}`;
         } else if (kind === "url") { const u = page.url(); rec.ok = new RegExp(a.matches).test(u); rec.detail = u; }
         else if (kind === "download") {
-          if (!lastDownload) rec.detail = "no download started";
+          // An export usually fetches its rows and then saves a file, so the download
+          // starts a moment after the click resolves. Wait for it (up to 10 s), never assume.
+          for (let t = 0; !lastDownload && t < 10000; t += 100) await page.waitForTimeout(100);
+          if (!lastDownload) rec.detail = "no download started within 10 s";
           else {
             const name = lastDownload.suggestedFilename(); rec.detail = name;
             rec.ok = name.toLowerCase().endsWith(a.ext.toLowerCase());
@@ -195,9 +226,11 @@ export async function launchBrowser({ headless = true, env = process.env } = {})
   }
 }
 
+/** One spec file, or every .json under a folder (sub-folders included, e.g. specs/<lens>/). */
 export function loadSpecs(p) {
-  const st = fs.statSync(p);
-  const files = st.isDirectory() ? fs.readdirSync(p).filter((f) => f.endsWith(".json")).sort().map((f) => path.join(p, f)) : [p];
+  const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))
+    .flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : e.name.endsWith(".json") ? [path.join(d, e.name)] : []));
+  const files = fs.statSync(p).isDirectory() ? walk(p) : [p];
   return files.map((f) => { try { return { file: f, spec: JSON.parse(fs.readFileSync(f, "utf8")) }; } catch (e) { return { file: f, error: `not JSON: ${e.message}` }; } });
 }
 
@@ -208,9 +241,10 @@ async function main() {
   const outFile = arg("--out", null), shots = arg("--shots", null);
   const browser = await launchBrowser({ headless: !process.argv.includes("--headed") });
   let worst = 0;
+  const sessions = new Map(); // one sign-in per account for the whole run
   try {
     for (const { file, spec, error } of loadSpecs(target)) {
-      const r = error ? { type: "check_result", id: path.basename(file), verdict: "ERROR", error } : await runSpec(spec, { browser, base, shotsDir: shots, userAgent: process.env.CONCORD_WALK_UA });
+      const r = error ? { type: "check_result", id: path.basename(file), verdict: "ERROR", error } : await runSpec(spec, { browser, base, shotsDir: shots, userAgent: process.env.CONCORD_WALK_UA, sessions });
       const line = JSON.stringify(r);
       console.log(line);
       if (outFile) { fs.mkdirSync(path.dirname(outFile), { recursive: true }); fs.appendFileSync(outFile, line + "\n"); }

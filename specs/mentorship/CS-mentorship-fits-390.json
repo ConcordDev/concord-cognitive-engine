@@ -1,0 +1,31 @@
+{
+  "id": "CS-mentorship-fits-390",
+  "lens": "mentorship",
+  "ticket": "FIX-mentorship-005",
+  "why": "At 390px the tabs reach Program, nothing is wider than the phone, and List as mentor isn't covered",
+  "path": "/lenses/mentorship",
+  "account": "member",
+  "viewport": "mobile",
+  "steps": [],
+  "expect": [
+    {
+      "noHorizontalScroll": {}
+    },
+    {
+      "visible": {
+        "target": {
+          "role": "button",
+          "name": "Program"
+        }
+      }
+    },
+    {
+      "visible": {
+        "target": {
+          "role": "button",
+          "name": "List as mentor"
+        }
+      }
+    }
+  ]
+}
