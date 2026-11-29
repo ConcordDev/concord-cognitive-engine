@@ -12,7 +12,7 @@ A normal session doesn't grow the tab toward 4 GB. The tour below moves one tab 
 
 So the 4.4 GB comes from something this tour can't exercise. In order of likelihood:
 
-1. **A dev server.** Check whether the Mac serves the site with `next dev`. In development React keeps extra bookkeeping per component, Turbopack loads each lens's code unminified with source maps, and HMR keeps old module versions. I tried to measure that here and couldn't. The backend died partway through the dev tour (its log stops mid-request with no error, consistent with being killed for memory with `next dev` compiling alongside; not confirmed), and from then on the lenses rendered only their error shells. So the dev row below is not a measurement. On the Mac, the cheap test is to look at what serves the site.
+1. **A dev server.** Check whether the Mac serves the site with `next dev`. In development React keeps extra bookkeeping per component, Turbopack loads each lens's code unminified with source maps, and HMR keeps old module versions. I tried to measure that here and couldn't. Partway through the dev tour the backend (`main`) locked up: three inspector stack samples all sat in the repair agent's O(n²) lattice-audit loop (`emergent/index.js:3241`), the freeze #2446 fixes. From then on the lenses rendered only their error shells, so the dev row below is not a measurement. On the Mac, the cheap test is to look at what serves the site.
 2. **The Unity world.** `apps/concordia-living-world/unity-client/ProjectSettings/ProjectSettings.asset` starts the WebGL heap at 32 MB and lets it grow geometrically to **2,048 MB** (`webGLMaximumMemorySize`). WebAssembly memory can grow but never shrink, so a long session in the world keeps its high-water mark, up to 2 GB plus textures in GPU memory, until the iframe goes away. The player lives in an iframe that only the world lens mounts, so leaving the lens should free it. Safari returns that memory to the system lazily. The Unity build in this repo is a stub (`public/unity-client/Build/*` are about 130 bytes each), so it couldn't be run here.
 3. **Hours, not minutes.** The tour lasts about 6 minutes, with no live socket traffic or media playback. Anything that appends to an array per realtime event (feeds, chat streams, presence) only shows up over hours.
 
@@ -26,7 +26,7 @@ Lenses: chat, world, graph, feed, music, studio, code, news, healthcare, finance
 |---|---|---|---|---|
 | production build (`next build` + `next start`) | nearly empty account | 11.8 → 24 → 25 MB (12 lenses) | 287 → 380 MB | 107 → 161 MB |
 | production build | 60k DTUs | 12.3 → 27.9 → 28.7 MB | 288 → 356 MB | 105 → 138 MB |
-| `next dev` | 60k DTUs | not valid: the backend died mid-run, so the lenses didn't render (DOM nodes stayed near 700–1,300, and ConKay never reached the GPU) | — | — |
+| `next dev` | 60k DTUs | not valid: the backend (`main`, without #2446) locked up in the lattice audit mid-run, so the lenses didn't render (DOM nodes stayed near 700–1,300, and ConKay never reached the GPU) | — | — |
 
 Largest single steps:
 - **ConKay:** +6 MB JS heap and +70 MB GPU, from its three.js workshop. It gives most of it back on the next lens.
