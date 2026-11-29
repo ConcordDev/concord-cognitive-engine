@@ -25,6 +25,21 @@ no registry entry) is simply not in the dispatch set: it falls to the generic
 checks and cap_verdict caps it at NEEDS_HUMAN — refusal always fails toward
 the human queue, never toward a verification.
 
+Value assertions (ULW C20/C21, gate §9): the value-assert TEMPLATE has
+carried a declared reference case since corrections #8/#9, but a code recipe
+had no way to declare one, and the independent-vs-self-referenced label
+lived only as prose in a verdict's notes. The schema now gives every recipe
+kind an optional `value_assertion` object — {declaration, expected,
+tolerance, inputs, control, action} — validated by the same declaration
+rules as the template's, and derives a machine-readable `coverage_kind`
+from the declaration wherever one appears: "correctness" (independent),
+"drift" (self-referenced — drift coverage only, never correctness), or
+"undeclared" (declaration filed null, the gap in the open). Replay executes
+a code recipe's declared assertion against the value its handler reports
+(apply_value_assertion), stamps the coverage_kind on verdicts, and
+cap_verdict caps a drift FIXED at NEEDS_HUMAN — a self-referenced pass can
+never be quoted as a correctness verification.
+
 Pure stdlib; no browser, no page JavaScript. The registry only reads files.
 """
 import json
@@ -178,6 +193,7 @@ def validate_recipe(raw, today=None, expect_sha=None):
     if expect_sha and pinned and pinned != expect_sha:
         reasons.append("stale: verified against %s, current build is %s" % (pinned, expect_sha))
     _check_expect_endpoints(raw.get("expect_endpoints"), reasons)
+    _check_value_assertion(raw, reasons)
     action = raw.get("expect_action")
     if action is not None and not isinstance(action, str):
         reasons.append("expect_action must be a string (domain.action)")
@@ -207,17 +223,12 @@ def _check_packet_id(raw, reasons):
         reasons.append("packet_id must be the canonical packet id (lens@build:vN)")
 
 
-def _check_declaration(params, reasons):
-    """The value-assert declaration (corrections #8/#9): params must CARRY
-    the declaration key — null files the action UNDECLARED in the open; an
-    object must cite its reference, its validity range, and its review
-    source (independent = correctness check; self-referenced = drift
-    coverage only)."""
-    if "declaration" not in params:
-        reasons.append("value-assert params must carry a declaration "
-                       "(an object, or null to file the action UNDECLARED)")
-        return
-    decl = params.get("declaration")
+def _validate_declaration(decl, reasons):
+    """One declaration value, wherever it appears (a value-assert template's
+    params, or any recipe's value_assertion): null is the UNDECLARED filing
+    and is valid; an object must cite its reference, its validity range, and
+    its review source (independent = correctness check; self-referenced =
+    drift coverage only)."""
     if decl is None:
         return
     if not isinstance(decl, dict):
@@ -230,6 +241,151 @@ def _check_declaration(params, reasons):
         reasons.append("declaration.validity_range is required (text or [lo, hi])")
     if decl.get("review_source") not in ("independent", "self-referenced"):
         reasons.append("declaration.review_source must be 'independent' or 'self-referenced'")
+
+
+def _check_declaration(params, reasons):
+    """The value-assert declaration (corrections #8/#9): params must CARRY
+    the declaration key — null files the action UNDECLARED in the open; an
+    object is validated by _validate_declaration."""
+    if "declaration" not in params:
+        reasons.append("value-assert params must carry a declaration "
+                       "(an object, or null to file the action UNDECLARED)")
+        return
+    _validate_declaration(params.get("declaration"), reasons)
+
+
+def _is_number(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _check_value_assertion(raw, reasons):
+    """The value-assertion form for non-template recipes (ULW C20, gate §9):
+    any recipe kind may carry a top-level `value_assertion` — the declared
+    reference case for the value its handler checks. The declaration key is
+    required inside it (an object, or null to file the action UNDECLARED in
+    the open — the same discipline as the value-assert template's params);
+    a declared (non-null) assertion must bind the numeric `expected` value
+    the case must render, and a tolerance, when present, is a non-negative
+    number."""
+    if "value_assertion" not in raw:
+        return
+    va = raw.get("value_assertion")
+    if not isinstance(va, dict):
+        reasons.append("value_assertion must be an object")
+        return
+    if "declaration" not in va:
+        reasons.append("value_assertion must carry a declaration "
+                       "(an object, or null to file the action UNDECLARED)")
+    else:
+        _validate_declaration(va.get("declaration"), reasons)
+    if va.get("declaration") is not None and "expected" not in va:
+        reasons.append("value_assertion.expected is required when a declaration "
+                       "is present (the reference case's known value)")
+    if "expected" in va and not _is_number(va.get("expected")):
+        reasons.append("value_assertion.expected must be a number")
+    if "tolerance" in va and not (_is_number(va.get("tolerance")) and va.get("tolerance") >= 0):
+        reasons.append("value_assertion.tolerance must be a non-negative number")
+    if "inputs" in va and not isinstance(va.get("inputs"), dict):
+        reasons.append("value_assertion.inputs must be an object (the reference case's inputs)")
+    for key in ("control", "action"):
+        if key in va and not isinstance(va.get(key), str):
+            reasons.append("value_assertion.%s must be a string" % key)
+
+
+def _declaration_of(recipe):
+    """The declaration a recipe carries, wherever it lives: a value-assert
+    template instance's params, or any kind's value_assertion. Returns
+    (present, declaration): present False when the recipe carries no
+    declaration at all."""
+    if recipe.get("kind") == "template" and recipe.get("template") == "value-assert":
+        params = recipe.get("params") or {}
+        return ("declaration" in params), params.get("declaration")
+    va = recipe.get("value_assertion")
+    if isinstance(va, dict):
+        return ("declaration" in va), va.get("declaration")
+    return False, None
+
+
+def coverage_kind(recipe):
+    """Machine-readable coverage kind (ULW C21, gate §9), derived from the
+    recipe's declaration wherever one appears:
+      "correctness" — independent declaration: a pass is a correctness check;
+      "drift"       — self-referenced declaration: a pass is drift coverage
+                      only, never a correctness verification;
+      "undeclared"  — the declaration was filed null: the action is
+                      UNDECLARED in the open and correctness is not checked;
+      None          — the recipe carries no declaration (no value assertion).
+    """
+    present, decl = _declaration_of(recipe)
+    if not present:
+        return None
+    if decl is None:
+        return "undeclared"
+    if isinstance(decl, dict):
+        if decl.get("review_source") == "independent":
+            return "correctness"
+        if decl.get("review_source") == "self-referenced":
+            return "drift"
+    return None
+
+
+def value_coverage(registry):
+    """Value-coverage counts over a loaded registry (ULW C21): correctness,
+    drift and undeclared counted SEPARATELY — the three are never summed
+    into one coverage number (the ruling #11 discipline)."""
+    counts = {"correctness": 0, "drift": 0, "undeclared": 0}
+    for rec in registry.values():
+        kind = coverage_kind(rec)
+        if kind in counts:
+            counts[kind] += 1
+    return counts
+
+
+def apply_value_assertion(recipe, res):
+    """Replay execution of a code / repro-steps recipe's declared value
+    assertion (ULW C20), in place; returns res. The handler contract: a
+    handler whose recipe carries a declared (non-null) value_assertion
+    reports the rendered value as a numeric `value` in its result, and
+    replay compares it against the declaration's expected value.
+
+      * the verdict is stamped with the recipe's coverage_kind (C21);
+      * a null declaration files UNDECLARED via the stamp and the registry
+        counts — the handler's own verdict stands (it claimed no value);
+      * a non-FIXED verdict stands (a failure is a failure);
+      * FIXED with no reported value: the assertion was NOT executed — the
+        verdict is capped at NEEDS_HUMAN with the uncapped verdict kept;
+      * FIXED with a value outside expected ± tolerance: STILL_FAILING,
+        naming the mismatch; inside tolerance the FIXED stands.
+    Either way the comparison is recorded on res["value_assertion"]."""
+    va = (recipe or {}).get("value_assertion")
+    if not isinstance(va, dict):
+        return res
+    kind = coverage_kind(recipe)
+    if kind:
+        res["coverage_kind"] = kind
+    decl = va.get("declaration")
+    if decl is None or res.get("verdict") != "FIXED":
+        return res
+    expected = va.get("expected")
+    tolerance = va.get("tolerance") or 0
+    actual = res.get("value")
+    block = {"expected": expected, "tolerance": tolerance,
+             "actual": actual if _is_number(actual) else None,
+             "executed": _is_number(actual)}
+    res["value_assertion"] = block
+    if not block["executed"]:
+        res["uncapped_verdict"] = "FIXED"
+        res["verdict"] = "NEEDS_HUMAN"
+        res["notes"] = ("value assertion not executed: the handler reported no value, "
+                        "so the declared reference case (expected %s) was never compared; "
+                        "check said: %s" % (expected, res.get("notes") or ""))
+        return res
+    if abs(float(actual) - float(expected)) > float(tolerance):
+        res["verdict"] = "STILL_FAILING"
+        res["notes"] = ("value %s != expected %s (tolerance %s) — the declared reference "
+                        "case failed; check said: %s"
+                        % (actual, expected, tolerance, res.get("notes") or ""))
+    return res
 
 
 def _check_case_source(raw, reasons):
@@ -357,7 +513,8 @@ def template_instances(registry):
     these through its generic template runner (LC-06). Draft and refused
     entries never reach a loaded registry, so they never appear here."""
     return {tid: {"template": r.get("template"), "params": dict(r.get("params") or {}),
-                  "case_source": r.get("case_source"), "packet_id": r.get("packet_id")}
+                  "case_source": r.get("case_source"), "packet_id": r.get("packet_id"),
+                  "coverage_kind": coverage_kind(r)}
             for tid, r in registry.items() if r.get("kind") == "template"}
 
 

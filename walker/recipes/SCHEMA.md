@@ -29,6 +29,7 @@ a new one.
 | `max_age_days` | no (default 90) | staleness window: a recipe older than this is refused as stale |
 | `expect_endpoints` | no | optional assertions the recipe makes about network behaviour: a list of `{method, path, expect_status}` — e.g. "control X hits `POST /api/lens/run` with `domain.action` and gets 2xx" is `{method: "POST", path: "/api/lens/run", expect_status: 200}` plus `expect_action` |
 | `expect_action` | no | optional `domain.action` string the recipe expects the surface to invoke |
+| `value_assertion` | no | the declared reference case for a value this recipe checks (ULW C20, any kind — see below): `{declaration, expected, tolerance, inputs, control, action}`. The `declaration` key is required inside it (an object, or `null` to file the action UNDECLARED); a declared assertion must bind the numeric `expected` |
 | `override_reason` + `override_by` | no | a refusal override. Usable by **Dutch only**: when `override_by` is `dutch` and the reason is non-empty, the recipe loads despite its refusal and the override is reported in the load result. An override signed by anyone else is itself a refusal |
 
 ## Template instances (kind = "template", LC-06)
@@ -71,6 +72,57 @@ declaration's validity range — never merely that the screen rendered. Its
   evidence, everywhere it is reported).
 
 Value assertions are Tier 1 wherever a declaration exists.
+
+### The value-assertion form on code recipes (ULW C20) and coverage kind (ULW C21)
+
+The form above began as the value-assert template's alone. C20 gives every
+recipe kind the same form at the top level, so a code recipe declares its
+reference case in data instead of only in its handler's prose:
+
+```json
+"value_assertion": {
+  "control": "Compute",
+  "action": "chem.compute_moles",
+  "inputs": {"mass_g": 18.015, "molar_mass": 18.015},
+  "expected": 1.0,
+  "tolerance": 0.001,
+  "declaration": {"reference": "CRC Handbook, water molar mass",
+                  "validity_range": [0, 1000],
+                  "review_source": "independent"}
+}
+```
+
+The declaration is validated by exactly the template's rules (reference,
+validity range, review source), wherever it appears. `declaration: null`
+files the action UNDECLARED in the open, as with the template.
+
+**Handler contract and replay execution.** A handler whose recipe carries
+a declared (non-null) `value_assertion` reports the rendered value as a
+numeric `value` in its result dict. Replay executes the assertion
+(`recipes.apply_value_assertion`, called by the Reverifier for code
+dispatches before capping): a reported value outside `expected ±
+tolerance` turns a FIXED into STILL_FAILING naming the mismatch; a FIXED
+that reports no value was never compared and is capped at NEEDS_HUMAN
+("value assertion not executed"). The comparison is recorded on the
+result's `value_assertion` block. A null declaration executes nothing —
+the handler's own verdict stands, and the gap is filed by the stamp and
+the counts below.
+
+**Coverage kind (C21).** Every declaration derives a machine-readable
+`coverage_kind`, stamped on verdicts at the source (the value-assert
+template), by the runner (template instances), and by the code path:
+
+- `"correctness"` — independent declaration: a pass is a correctness check;
+- `"drift"` — self-referenced declaration: a pass is **drift coverage
+  only**. Enforcement is in capping: `cap_verdict` caps a drift FIXED at
+  NEEDS_HUMAN with the uncapped verdict preserved, so a self-referenced
+  pass can never be quoted — in a run report or in the fold — as a
+  correctness verification. Reports count drift passes as drift.
+- `"undeclared"` — the declaration was filed null.
+
+Registry value coverage is reported at Reverifier start
+(`recipes.value_coverage`): correctness, drift and undeclared counted
+separately and never summed, the ruling #11 discipline.
 
 ### Case provenance (ruling #11) and DevTools read-back (ruling #12)
 

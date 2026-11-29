@@ -63,12 +63,28 @@ def cap_verdict(tid, res, recipe_ids):
 
     Every result gets coverage_basis 'recipe' or 'keyword' (+ recipe_kind for
     recipes). A keyword FIXED becomes NEEDS_HUMAN (capped=True, the original
-    kept in uncapped_verdict); a keyword STILL_FAILING / NEEDS_HUMAN stands."""
+    kept in uncapped_verdict); a keyword STILL_FAILING / NEEDS_HUMAN stands.
+
+    ULW C21: a FIXED stamped coverage_kind 'drift' (a self-referenced
+    declaration) is ALSO capped at NEEDS_HUMAN, on either basis — the pass
+    is drift coverage only and must never be quoted, here or in the fold,
+    as a correctness verification. The uncapped verdict is preserved, so
+    reports can count the drift pass as drift, never as correctness."""
     kind = recipe_kind(tid, res, recipe_ids)
     if kind:
         res["coverage_basis"], res["recipe_kind"] = "recipe", kind
+    else:
+        res["coverage_basis"] = "keyword"
+    if res.get("verdict") == FIXED and res.get("coverage_kind") == "drift":
+        prior = res.get("notes") or ""
+        res["uncapped_verdict"] = FIXED
+        res["verdict"] = HUMAN
+        res["capped"] = True
+        res["notes"] = ("drift coverage only (self-referenced declaration): a pass is not a "
+                        "correctness verification" + ("; check said: %s" % prior if prior else ""))
         return res
-    res["coverage_basis"] = "keyword"
+    if kind:
+        return res
     if res.get("verdict") == FIXED:
         prior = res.get("notes") or ""
         res["uncapped_verdict"] = FIXED

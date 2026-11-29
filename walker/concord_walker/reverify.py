@@ -126,6 +126,11 @@ class Reverifier:
             if _cc["observed"] or _cc["extrapolated"]:
                 self.log("recipe cases by provenance (ruling #11, counted separately, never summed): "
                          "%d observed · %d extrapolated" % (_cc["observed"], _cc["extrapolated"]))
+            _vc = _recipe_registry.value_coverage(self.recipe_meta)
+            if _vc["correctness"] or _vc["drift"] or _vc["undeclared"]:
+                self.log("recipe value coverage (ULW C21, counted separately, never summed): "
+                         "%d correctness · %d drift · %d undeclared"
+                         % (_vc["correctness"], _vc["drift"], _vc["undeclared"]))
             if self.template_instances:
                 self.log("recipe registry: %d template instance(s) registered"
                          % len(self.template_instances))
@@ -196,6 +201,11 @@ class Reverifier:
                 templates = {k: v for k, v in templates.items() if k != tid}
         if tid in dispatch:
             res = dispatch[tid](t)
+            # ULW C20: a code recipe's declared value assertion is executed
+            # here, against the value its handler reported — before capping,
+            # so the C21 drift cap sees the stamped coverage_kind.
+            if tid in self.recipe_meta:
+                _recipe_registry.apply_value_assertion(self.recipe_meta[tid], res)
         elif tid in templates:
             res = self._run_template_instance(t, templates[tid])
         else:
@@ -277,6 +287,12 @@ class Reverifier:
                     # against, so a re-captured map can never be confused
                     # with the one the recipe meant.
                     out["packet_id"] = inst["packet_id"]
+                if inst.get("coverage_kind"):
+                    # ULW C21: the verdict carries its machine-readable
+                    # coverage kind (correctness / drift / undeclared),
+                    # derived from the instance's declaration at load; the
+                    # template stamps the same field at the source.
+                    out["coverage_kind"] = inst["coverage_kind"]
                 return out
             finally:
                 try:

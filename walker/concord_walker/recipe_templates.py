@@ -259,6 +259,27 @@ def endpoint_hit(driver, control, method="POST", path="/api/lens/run",
 # ------------------------------------------------------------ value assertion
 def value_assert(driver, control="Compute", inputs=None, expected=None, tolerance=0.0,
                  result_pattern=None, declaration=None, action=None):
+    """The value-assert template (see _value_assert_impl for the check
+    itself). ULW C21: every result is stamped with its machine-readable
+    coverage_kind at the source — "correctness" for an independent
+    declaration, "drift" for a self-referenced one, "undeclared" when no
+    declaration exists — so the label is a field reports and capping read,
+    not only prose in the notes. cap_verdict caps a drift FIXED at
+    NEEDS_HUMAN: a self-referenced pass is never a correctness verdict."""
+    res = _value_assert_impl(driver, control=control, inputs=inputs, expected=expected,
+                             tolerance=tolerance, result_pattern=result_pattern,
+                             declaration=declaration, action=action)
+    if declaration is None:
+        res["coverage_kind"] = "undeclared"
+    elif declaration.get("review_source") == "independent":
+        res["coverage_kind"] = "correctness"
+    elif declaration.get("review_source") == "self-referenced":
+        res["coverage_kind"] = "drift"
+    return res
+
+
+def _value_assert_impl(driver, control="Compute", inputs=None, expected=None, tolerance=0.0,
+                       result_pattern=None, declaration=None, action=None):
     """Assert a VALUE, not a rendering (founder correction #8: surface is not
     correctness). Where the action HAS a declaration — a cited reference plus
     a validity range — the recipe runs a declared reference case (known
