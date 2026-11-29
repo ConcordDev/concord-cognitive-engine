@@ -919,6 +919,12 @@ export default function registerPhysicsActions(registerLensAction) {
     // reported drift separates into dissipated (physical) + residual
     // (integrator). Sub-0.5 m/s contacts are resting jitter, not impacts.
     let energyDissipated = 0;
+    // CK-CR-01: with CONCORD_PHYSICS_ENERGY_LEDGER=1, every channel the
+    // integrator applies is measured at its point of application and
+    // ledgered, so energyDrift is the unaccounted residual by construction
+    // (see the return site). Flag off: the accounting above, unchanged.
+    const LEDGER = process.env.CONCORD_PHYSICS_ENERGY_LEDGER === "1";
+    let dragDissipated = 0, buoyancyExchange = 0, springDissipated = 0, projectionRemoved = 0;
     const IMPACT_MIN = 0.5;
     const keOf = (b) => 0.5 * b.mass * (b.vx * b.vx + b.vy * b.vy);
 
@@ -929,40 +935,90 @@ export default function registerPhysicsActions(registerLensAction) {
       return null;
     }
 
+    // CK-CR-01: under the ledger flag, drift is measured from the TRUE
+    // initial energy, not the first post-step trace sample — energy a
+    // channel removes inside step 0 is invisible to the trace (a stiff
+    // spring damper can bleed a body's whole KE there), and the residual
+    // must not be charged for energy the ledger already counted.
+    const initialTotal = LEDGER ? (() => {
+      let ke = 0, pe = 0;
+      for (const b of bodies) {
+        if (b.isStatic) continue;
+        ke += keOf(b);
+        pe += b.mass * gy * Math.max(0, bounds.h - b.y);
+      }
+      return rnd(ke + pe);
+    })() : 0;
     for (let step = 0; step <= steps; step++) {
       for (let ss = 0; ss < substeps; ss++) {
-        // Integrate forces
-        for (const b of bodies) {
-          if (b.isStatic) continue;
-          let ax = gx, ay = gy;
-          // Fluid buoyancy + drag (Archimedes + quadratic drag)
-          const fluid = pointInFluid(b);
-          if (fluid) {
-            const vol = Math.PI * b.radius * b.radius;       // 2D "area" proxy
-            const bodyDensity = b.mass / Math.max(vol, 1e-6);
-            ay -= gy * (fluid.density / Math.max(bodyDensity, 1e-6)); // buoyant accel
-            const sp = Math.hypot(b.vx, b.vy);
-            if (sp > 1e-6) {
-              const dragA = fluid.drag * sp;
-              ax -= (b.vx / sp) * dragA;
-              ay -= (b.vy / sp) * dragA;
+        if (LEDGER) {
+          // Exact constant-gravity step: x += v*h + 1/2*a*h^2, v += a*h —
+          // for constant acceleration this conserves the gravity/PE
+          // exchange to float rounding, where the semi-implicit step
+          // injects 1/2*a*h^2 of phantom displacement per substep.
+          // Buoyancy and drag then apply as their own velocity updates,
+          // each ledgered by the KE it removes (signed) at application.
+          for (const b of bodies) {
+            if (b.isStatic) continue;
+            const fluid = pointInFluid(b);
+            b.x += b.vx * sub + 0.5 * gx * sub * sub;
+            b.y += b.vy * sub + 0.5 * gy * sub * sub;
+            b.vx += gx * sub;
+            b.vy += gy * sub;
+            if (fluid) {
+              const vol = Math.PI * b.radius * b.radius;       // 2D "area" proxy
+              const bodyDensity = b.mass / Math.max(vol, 1e-6);
+              const keB = keOf(b);
+              b.vy -= gy * (fluid.density / Math.max(bodyDensity, 1e-6)) * sub; // buoyant accel
+              buoyancyExchange += keB - keOf(b);
             }
-          } else if (settings.airDensity > 0) {
             const sp = Math.hypot(b.vx, b.vy);
             if (sp > 1e-6) {
-              const dragA = 0.5 * settings.airDensity * b.radius * sp * sp / b.mass;
-              ax -= (b.vx / sp) * dragA;
-              ay -= (b.vy / sp) * dragA;
+              let dragA = 0;
+              if (fluid) dragA = fluid.drag * sp;
+              else if (settings.airDensity > 0) dragA = 0.5 * settings.airDensity * b.radius * sp * sp / b.mass;
+              if (dragA > 0) {
+                const keB = keOf(b);
+                b.vx -= (b.vx / sp) * dragA * sub;
+                b.vy -= (b.vy / sp) * dragA * sub;
+                dragDissipated += keB - keOf(b);
+              }
             }
           }
-          b.vx += ax * sub;
-          b.vy += ay * sub;
-        }
-        // Move
-        for (const b of bodies) {
-          if (b.isStatic) continue;
-          b.x += b.vx * sub;
-          b.y += b.vy * sub;
+        } else {
+          // Integrate forces
+          for (const b of bodies) {
+            if (b.isStatic) continue;
+            let ax = gx, ay = gy;
+            // Fluid buoyancy + drag (Archimedes + quadratic drag)
+            const fluid = pointInFluid(b);
+            if (fluid) {
+              const vol = Math.PI * b.radius * b.radius;       // 2D "area" proxy
+              const bodyDensity = b.mass / Math.max(vol, 1e-6);
+              ay -= gy * (fluid.density / Math.max(bodyDensity, 1e-6)); // buoyant accel
+              const sp = Math.hypot(b.vx, b.vy);
+              if (sp > 1e-6) {
+                const dragA = fluid.drag * sp;
+                ax -= (b.vx / sp) * dragA;
+                ay -= (b.vy / sp) * dragA;
+              }
+            } else if (settings.airDensity > 0) {
+              const sp = Math.hypot(b.vx, b.vy);
+              if (sp > 1e-6) {
+                const dragA = 0.5 * settings.airDensity * b.radius * sp * sp / b.mass;
+                ax -= (b.vx / sp) * dragA;
+                ay -= (b.vy / sp) * dragA;
+              }
+            }
+            b.vx += ax * sub;
+            b.vy += ay * sub;
+          }
+          // Move
+          for (const b of bodies) {
+            if (b.isStatic) continue;
+            b.x += b.vx * sub;
+            b.y += b.vy * sub;
+          }
         }
         // Constraints (position-based, iterated for stability)
         for (let it = 0; it < 3; it++) {
@@ -989,8 +1045,10 @@ export default function registerPhysicsActions(registerLensAction) {
               const nx = dx / dist, ny = dy / dist;
               const rv = (B.vx - A.vx) * nx + (B.vy - A.vy) * ny;
               const imp = rv * c.damping;
+              const keB = LEDGER ? keOf(A) + keOf(B) : 0;
               if (invA) { A.vx += nx * imp * (invA / wsum); A.vy += ny * imp * (invA / wsum); }
               if (invB) { B.vx -= nx * imp * (invB / wsum); B.vy -= ny * imp * (invB / wsum); }
+              if (LEDGER) springDissipated += keB - (keOf(A) + keOf(B));
             }
           }
         }
@@ -1004,6 +1062,7 @@ export default function registerPhysicsActions(registerLensAction) {
         // component after the position solve is the standard PBD velocity
         // pass: the constraint can no longer inject energy, while the
         // tangential (physical) velocity is untouched.
+        const projKeB = LEDGER ? bodies.reduce((s, b) => s + (b.isStatic ? 0 : keOf(b)), 0) : 0;
         for (const c of constraints) {
           if (c.type !== "rod" && c.type !== "pin" && c.type !== "rope") continue;
           const A = byId.get(c.a), B = byId.get(c.b);
@@ -1020,6 +1079,7 @@ export default function registerPhysicsActions(registerLensAction) {
           if (invA) { A.vx += nx * rv * (invA / wsum); A.vy += ny * rv * (invA / wsum); }
           if (invB) { B.vx -= nx * rv * (invB / wsum); B.vy -= ny * rv * (invB / wsum); }
         }
+        if (LEDGER) projectionRemoved += projKeB - bodies.reduce((s, b) => s + (b.isStatic ? 0 : keOf(b)), 0);
         // Body-body collisions (circle approximation)
         for (let i = 0; i < bodies.length; i++) {
           for (let j = i + 1; j < bodies.length; j++) {
@@ -1117,18 +1177,36 @@ export default function registerPhysicsActions(registerLensAction) {
       maxSpeed: rnd(Math.max(...series.get(b.id).map(p => p.speed), 0)),
       series: series.get(b.id),
     }));
+    const rawDrift = LEDGER
+      ? (energyTrace.length > 0 ? rnd(energyTrace[energyTrace.length - 1].total - initialTotal) : 0)
+      : (energyTrace.length > 1
+        ? rnd(energyTrace[energyTrace.length - 1].total - energyTrace[0].total)
+        : 0);
+    const totalAccounted = energyDissipated + dragDissipated + buoyancyExchange + springDissipated + projectionRemoved;
     return {
       duration: rnd(steps * dt, 1e5),
       sampleCount: energyTrace.length,
       bodies: perBody,
       energyTrace,
       collisions: collisionEvents.length,
-      energyDrift: energyTrace.length > 1
-        ? rnd(energyTrace[energyTrace.length - 1].total - energyTrace[0].total)
-        : 0,
-      // Joules the run's impacts physically dissipated (restitution). The
+      // Flag off: the historical pair — raw total-energy change, and the
+      // joules the run's impacts physically dissipated (restitution); the
       // integrator's own error is energyDrift + energyDissipated.
-      energyDissipated: rnd(energyDissipated),
+      // CK-CR-01 flag on: energyDissipated carries EVERY accounted channel
+      // and energyDrift is what is left — the unaccounted residual — with
+      // the per-channel breakdown in energyLedger (rawDrift kept for
+      // comparison). The pair's invariant (drift + dissipated = residual)
+      // holds in both modes.
+      energyDrift: LEDGER ? rnd(rawDrift + totalAccounted) : rawDrift,
+      energyDissipated: LEDGER ? rnd(totalAccounted) : rnd(energyDissipated),
+      ...(LEDGER ? { energyLedger: {
+        impacts: rnd(energyDissipated),
+        drag: rnd(dragDissipated),
+        buoyancy: rnd(buoyancyExchange),
+        springDamping: rnd(springDissipated),
+        constraintProjection: rnd(projectionRemoved),
+        rawDrift,
+      } } : {}),
     };
   }
 
