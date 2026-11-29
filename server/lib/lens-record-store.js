@@ -1,0 +1,243 @@
+// server/lib/lens-record-store.js
+//
+// CB-1507 item 6 — record-by-record persistence for lens stores.
+//
+// Today every lens store (LENS_STATE_KEYS, 293 stores) saves only as
+// part of the ONE whole-state snapshot: a store's smallest save unit
+// is the entire snapshot, so two writing processes overwrite each
+// other's stores whole (the two-writer conflict target, scenario 1).
+// This module is the migration machinery: a store can be flipped to
+// RECORD-BACKED, after which it persists as individual records in the
+// lens_records table — one record per top-level field of an object
+// store, one per entry of a root-Map store — each carrying a version
+// and an updated_at.
+//
+// The diff is THREE-WAY: a saver presents its current store, its own
+// last-synced store, and the versions it holds. Only records the
+// saver itself changed since its last sync are candidate writes —
+// records it never touched are never presented, so a second writer's
+// edits to them cannot be overwritten by a stale whole-store save.
+// Every candidate write is version-checked against the saver's base.
+// A record whose table version has moved since is a CONFLICT: it is
+// NOT overwritten, and the conflict is returned to the caller, which
+// logs it at error level. There is
+// no silent data loss in this layer by construction: the worst case
+// is a loud conflict and a stale record, never a quiet overwrite.
+// A conflict is reported on the save where it is detected; the
+// writer's base then re-anchors to the table's version, so its next
+// save converges — the loss, if the operator lets it happen, was
+// announced first, at error level, with both versions named.
+//
+// Which stores are record-backed is RECORD_BACKED_LENS_KEYS below.
+// It starts EMPTY — the core changes no behaviour — and batches flip
+// stores in small groups, each with a restart-survival test. A store
+// not in the set never touches this module. Root Set stores and
+// scalar stores persist as a single whole-store record (named bound
+// of the core); per-entry splitting inside a field's own Map is a
+// later refinement, not part of this layer.
+
+/** Stores flipped to record-backed persistence, batch by batch. */
+export const RECORD_BACKED_LENS_KEYS = new Set([
+  // (empty in the core — batches add keys with their survival tests)
+]);
+
+const META_RECORD = "$meta";
+
+/**
+ * Split a SERIALIZED store (the shape serializeLensState produces)
+ * into records: Map<recordId, dataString>. Record ids carry their
+ * shape: "f:<field>" for object-store fields, "e:<jsonKey>" for
+ * root-Map entries, "$root" for a whole-store record (root Set or
+ * scalar).
+ */
+export function splitSerializedStore(serialized) {
+  const out = new Map();
+  if (serialized === undefined || serialized === null) return out;
+  if (typeof serialized === "object" && serialized.__type === "Map" && Array.isArray(serialized.entries)) {
+    for (const [k, v] of serialized.entries) {
+      out.set(`e:${JSON.stringify(k)}`, JSON.stringify(v));
+    }
+    return out;
+  }
+  if (typeof serialized === "object" && !Array.isArray(serialized)) {
+    for (const [field, val] of Object.entries(serialized)) {
+      out.set(`f:${field}`, JSON.stringify(val));
+    }
+    return out;
+  }
+  out.set("$root", JSON.stringify(serialized));
+  return out;
+}
+
+/** The shape a serialized store had, recorded in its $meta row so an
+ * EMPTY store rejoins as what it was (an empty root Map must not come
+ * back as a plain object — domains hold real Map instances). */
+export function serializedStoreShape(serialized) {
+  if (serialized && typeof serialized === "object" && serialized.__type === "Map") return "map";
+  if (serialized && typeof serialized === "object" && !Array.isArray(serialized)
+      && serialized.__type !== "Set") return "object";
+  return "root";
+}
+
+/** Inverse of splitSerializedStore, guided by the recorded shape. */
+export function joinSerializedStore(records, shape = "object") {
+  if (records && records.has("$root")) return JSON.parse(records.get("$root"));
+  if (shape === "map") {
+    const entries = [];
+    for (const [id, data] of records || []) {
+      if (id.startsWith("e:")) entries.push([JSON.parse(id.slice(2)), JSON.parse(data)]);
+    }
+    return { __type: "Map", entries };
+  }
+  const out = {};
+  for (const [id, data] of records || []) {
+    if (id.startsWith("f:")) out[id.slice(2)] = JSON.parse(data);
+  }
+  return out;
+}
+
+/**
+ * Build the record store over a better-sqlite3-shaped db handle
+ * (prepare/run/get/all + exec). Returns null when no db exists — the
+ * caller then leaves every store on the snapshot.
+ */
+export function createLensRecordStore(db, { now = () => new Date().toISOString() } = {}) {
+  if (!db) return null;
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS lens_records (
+      store_key TEXT NOT NULL,
+      record_id TEXT NOT NULL,
+      data TEXT NOT NULL,
+      version INTEGER NOT NULL,
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (store_key, record_id)
+    );
+  `);
+  const qRows = db.prepare("SELECT record_id, data, version FROM lens_records WHERE store_key = ?");
+  const qInsert = db.prepare("INSERT INTO lens_records (store_key, record_id, data, version, updated_at) VALUES (?, ?, ?, 1, ?)");
+  const qUpdate = db.prepare("UPDATE lens_records SET data = ?, version = version + 1, updated_at = ? WHERE store_key = ? AND record_id = ? AND version = ?");
+  const qDelete = db.prepare("DELETE FROM lens_records WHERE store_key = ? AND record_id = ? AND version = ?");
+  const qMeta = db.prepare("INSERT INTO lens_records (store_key, record_id, data, version, updated_at) VALUES (?, ?, ?, 1, ?) ON CONFLICT(store_key, record_id) DO UPDATE SET data = excluded.data, version = version + 1, updated_at = excluded.updated_at");
+
+  /**
+   * Load a store's records + versions, or null when the store has
+   * never been record-synced (no $meta row) — the caller then keeps
+   * the snapshot copy, which the first sync imports.
+   */
+  function loadStore(storeKey) {
+    const rows = qRows.all(storeKey);
+    let meta = null;
+    const records = new Map();
+    const versions = new Map();
+    for (const row of rows) {
+      versions.set(row.record_id, row.version);
+      if (row.record_id === META_RECORD) {
+        try { meta = JSON.parse(row.data); } catch (_e) { meta = {}; }
+        continue;
+      }
+      records.set(row.record_id, row.data);
+    }
+    if (!meta) return null;
+    return { records, versions, shape: typeof meta.shape === "string" ? meta.shape : "object" };
+  }
+
+  /**
+   * Three-way sync of a serialized store. `base` is the saver's own
+   * last-synced state ({ records, versions } — from loadStore or a
+   * previous sync's return; an empty base for a first sync). Only
+   * records that differ from the saver's own base are candidates;
+   * each candidate is version-checked. Returns the new base plus
+   * every conflict encountered. Conflicts are never written over.
+   */
+  function syncStore(storeKey, serialized, base = { records: new Map(), versions: new Map() }) {
+    const desired = splitSerializedStore(serialized);
+    const baseRecords = base.records || new Map();
+    const baseVersions = base.versions || new Map();
+    const rows = qRows.all(storeKey);
+    const current = new Map(rows.map((r) => [r.record_id, r]));
+    const conflicts = [];
+    const newRecords = new Map();
+    const newVersions = new Map();
+    let written = 0;
+    let deleted = 0;
+    const at = now();
+
+    // Adopt the table's truth for every record the saver did not
+    // itself change — including records a foreign writer changed,
+    // which this saver must never overwrite from its stale copy.
+    for (const [recordId, row] of current) {
+      if (recordId === META_RECORD) continue;
+      const saverChanged = desired.has(recordId)
+        ? baseRecords.get(recordId) !== desired.get(recordId)
+        : baseRecords.has(recordId);
+      if (!saverChanged) {
+        newRecords.set(recordId, row.data);
+        newVersions.set(recordId, row.version);
+      }
+    }
+
+    // Candidate writes: records the saver changed or added.
+    for (const [recordId, data] of desired) {
+      if (baseRecords.get(recordId) === data) continue; // unchanged by this saver
+      const row = current.get(recordId);
+      if (!row) {
+        if (baseVersions.has(recordId)) {
+          conflicts.push({ recordId, baseVersion: baseVersions.get(recordId), foundVersion: null });
+          continue;
+        }
+        qInsert.run(storeKey, recordId, data, at);
+        newRecords.set(recordId, data);
+        newVersions.set(recordId, 1);
+        written++;
+        continue;
+      }
+      const baseV = baseVersions.get(recordId);
+      if (baseV === undefined || baseV !== row.version) {
+        conflicts.push({ recordId, baseVersion: baseV ?? null, foundVersion: row.version });
+        // Base re-anchors to the table; the saver's divergent value
+        // stays a candidate next sync (see the header's rule).
+        newRecords.set(recordId, row.data);
+        newVersions.set(recordId, row.version);
+        continue;
+      }
+      const res = qUpdate.run(data, at, storeKey, recordId, baseV);
+      if (Number(res?.changes || 0) !== 1) {
+        conflicts.push({ recordId, baseVersion: baseV, foundVersion: row.version });
+        newRecords.set(recordId, row.data);
+        newVersions.set(recordId, row.version);
+        continue;
+      }
+      newRecords.set(recordId, data);
+      newVersions.set(recordId, baseV + 1);
+      written++;
+    }
+
+    // Candidate deletes: records in the saver's base, gone from its
+    // current store, version-checked like writes.
+    for (const recordId of baseRecords.keys()) {
+      if (desired.has(recordId)) continue;
+      const row = current.get(recordId);
+      if (!row) continue; // already gone — nothing to do
+      const baseV = baseVersions.get(recordId);
+      if (baseV === undefined || baseV !== row.version) {
+        conflicts.push({ recordId, baseVersion: baseV ?? null, foundVersion: row.version });
+        newRecords.set(recordId, row.data);
+        newVersions.set(recordId, row.version);
+        continue;
+      }
+      const res = qDelete.run(storeKey, recordId, baseV);
+      if (Number(res?.changes || 0) === 1) deleted++;
+      else {
+        newRecords.set(recordId, row.data);
+        newVersions.set(recordId, row.version);
+      }
+    }
+
+    qMeta.run(storeKey, META_RECORD, JSON.stringify({ records: desired.size, shape: serializedStoreShape(serialized), at }), at);
+    const metaRow = current.get(META_RECORD);
+    newVersions.set(META_RECORD, (metaRow?.version || 0) + 1);
+    return { written, deleted, conflicts, base: { records: newRecords, versions: newVersions } };
+  }
+
+  return { loadStore, syncStore };
+}

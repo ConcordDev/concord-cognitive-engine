@@ -286,6 +286,7 @@ registerHeartbeat("district-snapshot", {
 import { runCreatureFlockCycle } from "./emergent/creature-flock-cycle.js";
 import { LruMap, LruSet } from "./lib/lru-map.js";
 import { serializeLensState, hydrateLensState, LENS_STATE_KEYS } from "./lib/lens-state-persistence.js";
+import { createLensRecordStore, RECORD_BACKED_LENS_KEYS, joinSerializedStore } from "./lib/lens-record-store.js";
 import { pickCount, unavailableTradeSimulation } from "./lib/finance-simulate-guard.js";
 import { resolveFrontendUrl, setFrontendUrlLogger } from "./lib/frontend-url.js";
 registerHeartbeat("creature-flock-cycle", {
@@ -3648,6 +3649,7 @@ async function gracefulShutdown(signal) {
       _stateSnapshotOrder.committed(seq);
     }
     structuredLog("info", "shutdown_state_saved", {});
+    _syncLensRecords();
   } catch (e) {
     console.error("[Shutdown] State save failed:", e.message);
   }
@@ -13101,6 +13103,33 @@ const STATE_PATH = process.env.STATE_PATH || path.join(DATA_DIR, "concord_state.
 // (lib/read-your-write.js) — a tiny sidecar beside the state file, shared
 // with every snapshot reader in this DATA_DIR, replicas included.
 const CRITICAL_STAMP_PATH = criticalStampPathFor(STATE_PATH);
+// CB-1507 item 6: record-by-record persistence for flipped lens stores
+// (lib/lens-record-store.js). RECORD_BACKED_LENS_KEYS starts empty —
+// with no store flipped, every hook below is a no-op and saves are
+// exactly the historical snapshot saves. Batches flip stores in; a
+// flipped store syncs its records after each snapshot landing and
+// hydrates from its records (the snapshot copy is only the one-time
+// import source). Conflicts are logged at error level, never silent.
+let LENS_RECORDS = null;
+try { LENS_RECORDS = createLensRecordStore(db); } catch (e) {
+  structuredLog("error", "lens_record_store_unavailable", { error: String(e?.message || e) });
+}
+const _lensRecordBase = new Map();
+function _syncLensRecords() {
+  if (!LENS_RECORDS || RECORD_BACKED_LENS_KEYS.size === 0) return;
+  try {
+    const serialized = serializeLensState(STATE);
+    for (const key of RECORD_BACKED_LENS_KEYS) {
+      const res = LENS_RECORDS.syncStore(key, serialized[key], _lensRecordBase.get(key));
+      _lensRecordBase.set(key, res.base);
+      for (const c of res.conflicts) {
+        structuredLog("error", "lens_record_conflict", { store: key, record: c.recordId, baseVersion: c.baseVersion, foundVersion: c.foundVersion });
+      }
+    }
+  } catch (e) {
+    structuredLog("error", "lens_record_sync_failed", { error: String(e?.message || e) });
+  }
+}
 // How long a snapshot reader waits for a pending critical save to land
 // before serving the newest snapshot anyway (loudly). Covers the
 // critical rate window (2 s) plus the save itself; 0 disables the wait.
@@ -13478,6 +13507,22 @@ function _hydrateState(obj) {
   // Bucket 2 Gap A: hydrates the 26 STATE.<lens>Lens stores from the
   // snapshot so user data survives restart.
   if (obj.lensState) hydrateLensState(STATE, obj.lensState);
+  // CB-1507 item 6: record-backed stores hydrate from their records —
+  // the records are the authority once a store is flipped; the
+  // snapshot copy above stands only when the store has never synced.
+  if (LENS_RECORDS && RECORD_BACKED_LENS_KEYS.size > 0) {
+    for (const key of RECORD_BACKED_LENS_KEYS) {
+      try {
+        const loaded = LENS_RECORDS.loadStore(key);
+        if (loaded) {
+          hydrateLensState(STATE, { [key]: joinSerializedStore(loaded.records, loaded.shape) });
+          _lensRecordBase.set(key, { records: loaded.records, versions: loaded.versions });
+        }
+      } catch (e) {
+        structuredLog("error", "lens_record_hydrate_failed", { store: key, error: String(e?.message || e) });
+      }
+    }
+  }
 }
 
 
@@ -13741,6 +13786,7 @@ async function _runAsyncStateSave() {
       // Tell the 5-min periodic safety net this state is already on disk
       // so it doesn't re-serialize an unchanged 28 MB two minutes later.
       _lastPeriodicSaveSeq = savedSeq;
+      _syncLensRecords();
       // NOTE: no forced global.gc() here. A full synchronous GC right
       // after allocating a 28 MB string was the worst possible timing —
       // it doubled the stall on the exact hot path this coalescing exists
@@ -13834,6 +13880,7 @@ function saveStateSync() {
     // is on disk now, so an unchanged seq must not trigger a re-serialize.
     _lastPeriodicSaveSeq = savedSeq;
     _lastSyncSaveAt = Date.now();
+    _syncLensRecords();
     // No forced global.gc() — see saveStateDebounced. The memory-pressure
     // watchdog handles GC on a rate limit when the heap actually needs it.
   } catch (e) {
