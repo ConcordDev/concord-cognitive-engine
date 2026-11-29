@@ -124,6 +124,31 @@ Registry value coverage is reported at Reverifier start
 (`recipes.value_coverage`): correctness, drift and undeclared counted
 separately and never summed, the ruling #11 discipline.
 
+### Priority tiers in replay (ULW C18)
+
+The `tier` field (CB-0810) is enforced in replay by the tier plan
+(`recipes.plan_tiers`, built by the Reverifier at start from the loaded
+registry and each ticket's lens):
+
+- **Tier 1 always runs** — the discriminating + safety/money/persistence
+  checks are never capped or rotated out.
+- **Tier 2 runs within a per-lens cap** — at most `tier2_cap` Tier 2
+  instances per lens per pass, in ticket-id order (default
+  `recipes.TIER2_PER_LENS_CAP` = 10; the run's config may override).
+- **Tier 3 rotates** — within a lens, the Tier 3 instance at sorted
+  position *i* runs when `(i + rotation) % tier3_window == 0` (default
+  window `recipes.TIER3_ROTATION_WINDOW` = 3; `rotation` comes from the
+  run's config, so successive passes cycle the whole Tier 3 set through
+  deterministically).
+
+A deferred instance does not run that pass and is **not dropped**: the
+Reverifier answers its ticket NEEDS_HUMAN with the deferral named
+("deferred by the tier plan (ULW C18): … carried over"), the result
+carries its `tier` and the deferral reason, and the plan's counts are
+logged at start (run / deferred-by-cap / deferred-by-rotation, counted
+separately). The tier plan governs template instances — the only tiered
+kind; code recipes carry no tier and always dispatch as before.
+
 ### Case provenance (ruling #11) and DevTools read-back (ruling #12)
 
 | field | meaning |

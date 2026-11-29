@@ -115,6 +115,7 @@ class Reverifier:
         self.recipe_meta = {}
         self.recipe_refusals = []
         self.template_instances = {}
+        self.tier_plan = {}
         try:
             _dispatch, self.recipe_meta, self.recipe_refusals, _overrides = \
                 _recipe_registry.build_dispatch(self.recipes)
@@ -134,6 +135,21 @@ class Reverifier:
             if self.template_instances:
                 self.log("recipe registry: %d template instance(s) registered"
                          % len(self.template_instances))
+            # ULW C18: the tier plan governs which template instances this
+            # pass runs — Tier 1 always, Tier 2 within the per-lens cap,
+            # Tier 3 in rotation. Deferred instances answer NEEDS_HUMAN
+            # with the deferral named (see run()); the plan is built from
+            # the registry + the store's lens per ticket.
+            self.tier_plan = _recipe_registry.plan_tiers(
+                self.template_instances,
+                lambda tid: (self.store.get(tid) or {}).get("lens"),
+                tier2_cap=self.cfg.get("tier2_cap", _recipe_registry.TIER2_PER_LENS_CAP),
+                rotation=self.cfg.get("tier_rotation", 0))
+            _tc = _recipe_registry.tier_plan_counts(self.tier_plan)
+            if _tc["deferred_tier2_cap"] or _tc["deferred_tier3_rotation"]:
+                self.log("tier plan (ULW C18): %d to run · %d deferred by the tier-2 cap · "
+                         "%d deferred by the tier-3 rotation (carried over, named per ticket)"
+                         % (_tc["run"], _tc["deferred_tier2_cap"], _tc["deferred_tier3_rotation"]))
             for _src, _tid, _reasons in self.recipe_refusals:
                 self.log("recipe registry: %s refused (%s): %s"
                          % (_tid or _src, _src, "; ".join(_reasons)))
@@ -143,6 +159,7 @@ class Reverifier:
             self.log("recipe registry failed to load (%s) — hand recipes held to NEEDS_HUMAN" % _exc)
             self.recipes = {}
             self.template_instances = {}
+            self.tier_plan = {}
         self.vision = VisionJudge(cfg, rec, log) if VisionJudge else None
         # repro_steps replay (repro.py). Injectable: tests pass a fake that never opens a browser.
         self.repro_runner = self._run_repro_live
@@ -207,7 +224,17 @@ class Reverifier:
             if tid in self.recipe_meta:
                 _recipe_registry.apply_value_assertion(self.recipe_meta[tid], res)
         elif tid in templates:
-            res = self._run_template_instance(t, templates[tid])
+            _plan = self.tier_plan.get(tid)
+            if _plan and _plan["decision"] == "defer":
+                # ULW C18: deferred by the tier plan — the instance does not
+                # run this pass. The ticket is answered NEEDS_HUMAN with the
+                # deferral named (never silently dropped, never a verdict
+                # the run did not earn); it carries over to a later pass.
+                res = {"verdict": HUMAN, "method": "template:%s" % templates[tid].get("template"),
+                       "notes": "deferred by the tier plan (ULW C18): %s" % _plan["reason"],
+                       "evidence": [], "tier": _plan["tier"], "deferred": _plan["reason"]}
+            else:
+                res = self._run_template_instance(t, templates[tid])
         else:
             res = self.generic(t)
         lw = self.smoke(lens)

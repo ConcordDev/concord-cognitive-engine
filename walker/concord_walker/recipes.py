@@ -40,6 +40,11 @@ a code recipe's declared assertion against the value its handler reports
 cap_verdict caps a drift FIXED at NEEDS_HUMAN — a self-referenced pass can
 never be quoted as a correctness verification.
 
+Priority tiers (ULW C18, gate §8): plan_tiers below turns the CB-0810 tier
+field into replay enforcement — Tier 1 always runs, Tier 2 runs within a
+per-lens cap, Tier 3 rotates deterministically; a deferred instance is
+answered NEEDS_HUMAN with the deferral named, never silently dropped.
+
 Pure stdlib; no browser, no page JavaScript. The registry only reads files.
 """
 import json
@@ -514,7 +519,7 @@ def template_instances(registry):
     entries never reach a loaded registry, so they never appear here."""
     return {tid: {"template": r.get("template"), "params": dict(r.get("params") or {}),
                   "case_source": r.get("case_source"), "packet_id": r.get("packet_id"),
-                  "coverage_kind": coverage_kind(r)}
+                  "coverage_kind": coverage_kind(r), "tier": r.get("tier")}
             for tid, r in registry.items() if r.get("kind") == "template"}
 
 
@@ -526,4 +531,89 @@ def case_counts(registry):
         cs = rec.get("case_source")
         if cs in counts:
             counts[cs] += 1
+    return counts
+
+
+# ------------------------------------------------------------ tier plan (C18)
+# Recipe priority tiers (CB-0810) existed as data — validated on active
+# template instances, assigned by the generator — but replay never read
+# them: every registered instance ran on every pass, so a lens whose
+# adversarial corpus grows would crowd out its own discriminating checks
+# in wall-clock. The plan below is the enforcement (ULW C18, gate §8):
+# Tier 1 (discriminating + safety/money/persistence) ALWAYS runs; Tier 2
+# (adversarial) runs within a per-lens cap; Tier 3 (extended regression)
+# rotates deterministically, so every Tier 3 recipe runs on a known
+# cadence instead of every pass or never. A deferred instance is NOT
+# dropped: the Reverifier answers its ticket NEEDS_HUMAN with the
+# deferral named, and the plan's counts keep the deferred set visible —
+# the carry-over discipline C19's time cap extends.
+TIER2_PER_LENS_CAP = 10
+TIER3_ROTATION_WINDOW = 3
+
+
+def plan_tiers(instances, lens_of, tier2_cap=TIER2_PER_LENS_CAP,
+               tier3_window=TIER3_ROTATION_WINDOW, rotation=0):
+    """The per-run tier plan over a registry's template instances:
+    {ticket_id: {"decision": "run"|"defer", "tier": tier, "reason": str}}.
+
+    instances — template_instances() output ({tid: {"tier": ..., ...}});
+    lens_of — tid -> lens slug (the ticket's lens; None groups together).
+    Decisions are per lens and deterministic (ticket-id order inside each
+    tier group): Tier 1 always runs; Tier 2 runs up to tier2_cap per lens,
+    the rest defer; Tier 3 instance at sorted position i runs when
+    (i + rotation) % tier3_window == 0, so successive rotations cycle the
+    whole Tier 3 set through. An instance with no tier recorded runs —
+    the loader already refuses ACTIVE instances without one, so a tierless
+    entry here predates the field and is never silently held."""
+    by_lens = {}
+    for tid, inst in instances.items():
+        by_lens.setdefault(lens_of(tid), []).append(tid)
+    plan = {}
+    for lens, tids in by_lens.items():
+        groups = {1: [], 2: [], 3: [], None: []}
+        for tid in tids:
+            tier = instances[tid].get("tier")
+            groups[tier if tier in (1, 2, 3) else None].append(tid)
+        for tid in sorted(groups[None]):
+            plan[tid] = {"decision": "run", "tier": None,
+                         "reason": "no tier recorded — runs (never silently held)"}
+        for tid in sorted(groups[1]):
+            plan[tid] = {"decision": "run", "tier": 1,
+                         "reason": "tier 1 — discriminating/safety: always runs"}
+        t2 = sorted(groups[2])
+        for i, tid in enumerate(t2):
+            if i < tier2_cap:
+                plan[tid] = {"decision": "run", "tier": 2,
+                             "reason": "tier 2 — within the per-lens cap (%d of %d)"
+                                       % (i + 1, tier2_cap)}
+            else:
+                plan[tid] = {"decision": "defer", "tier": 2,
+                             "reason": "tier 2 — over the per-lens cap (%d already run "
+                                       "this pass, cap %d): carried over" % (tier2_cap, tier2_cap)}
+        t3 = sorted(groups[3])
+        for i, tid in enumerate(t3):
+            if (i + rotation) % tier3_window == 0:
+                plan[tid] = {"decision": "run", "tier": 3,
+                             "reason": "tier 3 — in this pass's rotation (position %d, "
+                                       "window %d, rotation %d)" % (i, tier3_window, rotation)}
+            else:
+                plan[tid] = {"decision": "defer", "tier": 3,
+                             "reason": "tier 3 — not in this pass's rotation (position %d, "
+                                       "window %d, rotation %d): carried over"
+                                       % (i, tier3_window, rotation)}
+    return plan
+
+
+def tier_plan_counts(plan):
+    """Plan summary counts (C18): run / deferred-by-tier-2-cap /
+    deferred-by-tier-3-rotation, counted separately — a deferred recipe is
+    a named carry-over, never folded into the run count."""
+    counts = {"run": 0, "deferred_tier2_cap": 0, "deferred_tier3_rotation": 0}
+    for entry in plan.values():
+        if entry["decision"] == "run":
+            counts["run"] += 1
+        elif entry.get("tier") == 2:
+            counts["deferred_tier2_cap"] += 1
+        elif entry.get("tier") == 3:
+            counts["deferred_tier3_rotation"] += 1
     return counts
