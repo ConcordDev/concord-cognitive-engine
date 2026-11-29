@@ -1,14 +1,22 @@
 {
   "id": "CS-insurance-fits-390",
   "lens": "insurance",
-  "why": "Insurance fits a 390px phone: nothing wider than the screen",
-  "path": "/lenses/insurance",
+  "why": "Insurance (redesign) fits a 390px phone, and its primary button is on screen",
+  "path": "/lenses/insurance/redesign",
   "account": "member",
   "viewport": "mobile",
   "steps": [],
   "expect": [
     {
       "noHorizontalScroll": {}
+    },
+    {
+      "visible": {
+        "target": {
+          "role": "button",
+          "name": "Add policy"
+        }
+      }
     }
   ]
 }

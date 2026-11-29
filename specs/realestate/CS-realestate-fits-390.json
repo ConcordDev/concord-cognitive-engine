@@ -1,14 +1,22 @@
 {
   "id": "CS-realestate-fits-390",
   "lens": "realestate",
-  "why": "Property fits a 390px phone: nothing wider than the screen",
-  "path": "/lenses/realestate",
+  "why": "Property (redesign) fits a 390px phone, and its primary button is on screen",
+  "path": "/lenses/realestate/redesign",
   "account": "member",
   "viewport": "mobile",
   "steps": [],
   "expect": [
     {
       "noHorizontalScroll": {}
+    },
+    {
+      "visible": {
+        "target": {
+          "role": "button",
+          "name": "Add listing"
+        }
+      }
     }
   ]
 }

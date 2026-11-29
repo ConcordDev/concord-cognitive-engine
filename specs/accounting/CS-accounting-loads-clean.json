@@ -1,8 +1,8 @@
 {
   "id": "CS-accounting-loads-clean",
   "lens": "accounting",
-  "why": "Accounting opens with no console errors and its rooms visible",
-  "path": "/lenses/accounting",
+  "why": "Accounting (redesign) opens with no console errors and its rooms visible",
+  "path": "/lenses/accounting/redesign",
   "account": "member",
   "viewport": "desktop",
   "steps": [],

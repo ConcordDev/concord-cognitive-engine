@@ -1,14 +1,22 @@
 {
   "id": "CS-accounting-fits-390",
   "lens": "accounting",
-  "why": "Accounting fits a 390px phone: nothing wider than the screen",
-  "path": "/lenses/accounting",
+  "why": "Accounting (redesign) fits a 390px phone, and its primary button is on screen",
+  "path": "/lenses/accounting/redesign",
   "account": "member",
   "viewport": "mobile",
   "steps": [],
   "expect": [
     {
       "noHorizontalScroll": {}
+    },
+    {
+      "visible": {
+        "target": {
+          "role": "button",
+          "name": "New invoice"
+        }
+      }
     }
   ]
 }

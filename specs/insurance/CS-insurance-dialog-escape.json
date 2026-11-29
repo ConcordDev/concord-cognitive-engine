@@ -1,0 +1,36 @@
+{
+  "id": "CS-insurance-dialog-escape",
+  "lens": "insurance",
+  "why": "Escape closes Insurance's Add policy form",
+  "path": "/lenses/insurance/redesign",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Add policy"
+      }
+    },
+    {
+      "do": "wait",
+      "for": {
+        "role": "dialog"
+      }
+    },
+    {
+      "do": "press",
+      "key": "Escape"
+    }
+  ],
+  "expect": [
+    {
+      "hidden": {
+        "target": {
+          "role": "dialog"
+        }
+      }
+    }
+  ]
+}

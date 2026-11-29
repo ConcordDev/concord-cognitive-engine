@@ -1,0 +1,58 @@
+{
+  "id": "CS-insurance-create-persists",
+  "lens": "insurance",
+  "why": "What Insurance's Add policy form saves is listed after a reload",
+  "path": "/lenses/insurance/redesign",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Add policy"
+      }
+    },
+    {
+      "do": "fill",
+      "target": {
+        "label": "Carrier"
+      },
+      "value": "Walkcheck Mutual"
+    },
+    {
+      "do": "fill",
+      "target": {
+        "label": "Policy number"
+      },
+      "value": "WC-1"
+    },
+    {
+      "do": "fill",
+      "target": {
+        "label": "Annual premium (USD)"
+      },
+      "value": "1200"
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Save"
+      }
+    },
+    {
+      "do": "goto",
+      "path": "/lenses/insurance/redesign"
+    }
+  ],
+  "expect": [
+    {
+      "visible": {
+        "target": {
+          "text": "Walkcheck Mutual \u00b7 auto"
+        }
+      }
+    }
+  ]
+}
