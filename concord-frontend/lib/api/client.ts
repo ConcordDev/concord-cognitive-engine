@@ -1733,6 +1733,8 @@ export const apiHelpers = {
     curricula: () => api.get('/api/metalearning/curricula'),
     deleteStrategy: (strategyId: string) =>
       api.delete(`/api/metalearning/strategies/${strategyId}`),
+    updateStrategy: (strategyId: string, data: { name?: string; domain?: string }) =>
+      api.patch(`/api/metalearning/strategies/${strategyId}`, data),
     deleteCurriculum: (curriculumId: string) =>
       api.delete(`/api/metalearning/curricula/${curriculumId}`),
   },

@@ -1,0 +1,74 @@
+{
+  "id": "CS-emergency-services-unit-remove",
+  "lens": "emergency-services",
+  "ticket": "FIX-emergency-services-001",
+  "why": "A unit removed from the roster (Remove, then Confirm remove) is gone after a reload",
+  "path": "/lenses/emergency-services",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Open the board"
+      }
+    },
+    {
+      "do": "fill",
+      "target": {
+        "role": "textbox",
+        "name": "Call-sign (e.g. Engine 3)"
+      },
+      "value": "walkcheck-es-remove"
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Add to Roster"
+      }
+    },
+    {
+      "do": "wait",
+      "for": {
+        "role": "button",
+        "name": "Remove walkcheck-es-remove"
+      }
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Remove walkcheck-es-remove"
+      }
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Confirm remove"
+      }
+    },
+    {
+      "do": "goto",
+      "path": "/lenses/emergency-services"
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Open the board"
+      }
+    }
+  ],
+  "expect": [
+    {
+      "hidden": {
+        "target": {
+          "text": "walkcheck-es-remove"
+        }
+      }
+    }
+  ]
+}

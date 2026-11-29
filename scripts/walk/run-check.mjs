@@ -42,6 +42,10 @@ function locate(page, t) {
   else loc = page.getByTestId(t.testId);
   return Number.isInteger(t.nth) ? loc.nth(t.nth) : loc.first();
 }
+// Every match of a target (count, countChange): the same lookup as locate(), without .first().
+function targetAll(page, t) {
+  return t.role ? page.getByRole(t.role, t.name !== undefined ? { name: t.name, exact: t.match !== "contains" } : {}) : t.label ? page.getByLabel(t.label) : t.text ? page.getByText(t.text, { exact: t.match === "exact" }) : page.getByTestId(t.testId);
+}
 const describe = (t) => (t.role ? `${t.role}${t.name !== undefined ? ` "${t.name}"` : ""}` : t.label ? `label "${t.label}"` : t.text ? `text "${t.text}"` : `testId ${t.testId}`);
 
 // WCAG 2.x relative luminance and contrast, compositing translucent layers over what is behind them.
@@ -122,6 +126,18 @@ export async function runSpec(spec, { browser, base, shotsDir = null, env = proc
     }
     await page.goto(`${base}${spec.path}`, { waitUntil: "domcontentloaded", timeout: 30000 });
     await settle(page);
+    // countChange: count each such target once, after the page settles and before any step.
+    const countsBefore = new Map();
+    for (const e of spec.expect) {
+      if (e.countChange) { const t = e.countChange.target; countsBefore.set(JSON.stringify(t), await targetAll(page, t).count()); }
+    }
+    // dialog: the answer for the next native dialog; Playwright dismisses unanswered ones.
+    let dialogAnswer = null;
+    page.on("dialog", async (d) => {
+      const a = dialogAnswer; dialogAnswer = null;
+      out.dialogs = [...(out.dialogs || []), { type: d.type(), message: d.message().slice(0, 160), answered: a ? a.action : "dismiss (unarmed)" }];
+      try { if (a && a.action === "accept") await d.accept(a.promptText); else await d.dismiss(); } catch { /* already handled */ }
+    });
     let stepFailed = false;
     for (const [i, s] of spec.steps.entries()) {
       const rec = { i, do: s.do, ok: false };
@@ -133,6 +149,7 @@ export async function runSpec(spec, { browser, base, shotsDir = null, env = proc
         else if (s.do === "press") { if (s.target) await locate(page, s.target).press(s.key, { timeout: DEFAULT_TIMEOUT }); else await page.keyboard.press(s.key); }
         else if (s.do === "wait") await locate(page, s.for).waitFor({ state: "visible", timeout: s.timeoutMs || DEFAULT_TIMEOUT });
         else if (s.do === "scroll") await locate(page, s.target).scrollIntoViewIfNeeded({ timeout: DEFAULT_TIMEOUT });
+        else if (s.do === "dialog") dialogAnswer = { action: s.action, promptText: s.promptText };
         rec.ok = true;
       } catch (e) { rec.error = String(e?.message || e).split("\n")[0].slice(0, 240); stepFailed = true; }
       out.steps.push(rec);
@@ -169,10 +186,23 @@ export async function runSpec(spec, { browser, base, shotsDir = null, env = proc
           rec.ok = a.equals !== undefined ? t === a.equals : a.contains !== undefined ? t.includes(a.contains) : new RegExp(a.matches).test(t);
           rec.detail = `text: "${t.slice(0, 160)}"`;
         } else if (kind === "count") {
-          const t = a.target; const base_ = t.role ? page.getByRole(t.role, t.name !== undefined ? { name: t.name, exact: t.match !== "contains" } : {}) : t.label ? page.getByLabel(t.label) : t.text ? page.getByText(t.text, { exact: t.match === "exact" }) : page.getByTestId(t.testId);
-          const n = await base_.count();
+          const n = await targetAll(page, a.target).count();
           rec.ok = (a.eq === undefined || n === a.eq) && (a.min === undefined || n >= a.min) && (a.max === undefined || n <= a.max);
           rec.detail = `count ${n}`;
+        } else if (kind === "countChange") {
+          // Counted again once the page has settled, and the count must HOLD for 750 ms: a double
+          // create shows +1 for a moment before the second row lands, and a check that stopped at
+          // the first match would pass the very bug it exists to catch.
+          const before = countsBefore.get(JSON.stringify(a.target)) ?? 0;
+          await settle(page);
+          const count = () => targetAll(page, a.target).count();
+          let n = await count(); let held = false;
+          for (let t = 0; t < DEFAULT_TIMEOUT && !held; t += 250) {
+            if (n - before === a.by) { await page.waitForTimeout(750); const again = await count(); held = again === n; n = again; }
+            else { await page.waitForTimeout(250); n = await count(); }
+          }
+          rec.ok = held && n - before === a.by;
+          rec.detail = `count ${before} -> ${n} (change ${n - before >= 0 ? "+" : ""}${n - before}, expected ${a.by >= 0 ? "+" : ""}${a.by})`;
         } else if (kind === "url") { const u = page.url(); rec.ok = new RegExp(a.matches).test(u); rec.detail = u; }
         else if (kind === "download") {
           // An export usually fetches its rows and then saves a file, so the download

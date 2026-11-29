@@ -17,6 +17,7 @@ import { api, lensRun } from '@/lib/api/client';
 import { ErrorState } from '@/components/common/EmptyState';
 import { Skeleton } from '@/components/ui';
 import { EventActionRail } from '@/components/calendar/EventActionRail';
+import { CalendarEventSearch } from '@/components/calendar/CalendarEventSearch';
 import { eventIdFromResult, eventNotSavedSentence, eventOnCalendarSentence, eventSavedSentence, eventUpdatedSentence } from '@/components/calendar/calendarKeep';
 import { browserTimeZone, calendarDateKey, COMMON_TIME_ZONES, fromZonedInputValue, nextHourSlotInZone, profileTimeZone, resolveCalendarTimeZone, shiftDateKey, toZonedInputValue, zoneAbbrev, zoneCityLabel } from '@/lib/calendar-date';
 import { RecurrenceEditor, RecurrenceScopeDialog, describeRecurrence, type RecurrenceScope, type UiRecurrence } from '@/components/calendar/RecurrenceEditor';
@@ -2105,6 +2106,7 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
 
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pb-1">
           {headerExtra}
+          <CalendarEventSearch onPick={(d) => { setSelectedDate(d); setCurrentDate(d); setViewMode('day'); }} />
           <button
             type="button"
             onClick={() => setShowSidebar(!showSidebar)}

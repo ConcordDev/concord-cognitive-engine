@@ -18939,6 +18939,38 @@ register("metalearning", "delete_strategy", (ctx, input = {}) => {
   } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 }, { public: false });
 
+// Edit a strategy's name or domain (FIX-metalearning-003: no item could be edited).
+// Same ownership rule as delete: only the person who defined it. Counts,
+// outcomes and the derived parameters are history, not editable fields.
+register("metalearning", "update_strategy", (ctx, input = {}) => {
+  try {
+  enforceEthosInvariant("metalearning_strategy_update");
+  ensureMetaLearningSystem();
+  const strategyId = String(input.strategyId || "");
+  const strategy = ctx.state.metaLearning.strategies.get(strategyId);
+  if (!strategy) return { ok: false, error: "Strategy not found" };
+  if (!strategy.ownerId) return { ok: false, error: "This strategy predates ownership records — it has no recorded owner, so it can't be edited from the desk." };
+  if (strategy.ownerId !== metaCallerId(ctx)) return { ok: false, error: "You can only edit strategies you defined." };
+  const changes = {};
+  if (input.name !== undefined) {
+    const name = String(input.name ?? "").trim();
+    if (!name) return { ok: false, error: "name can't be empty" };
+    if (name.length > 120) return { ok: false, error: "name must be 120 characters or fewer" };
+    changes.name = name;
+  }
+  if (input.domain !== undefined) {
+    const domain = String(input.domain ?? "").trim().toLowerCase();
+    if (!domain) return { ok: false, error: "domain can't be empty" };
+    if (domain.length > 60) return { ok: false, error: "domain must be 60 characters or fewer" };
+    changes.domain = domain;
+  }
+  if (!Object.keys(changes).length) return { ok: false, error: "nothing to change: send name and/or domain" };
+  Object.assign(strategy, changes, { updatedAt: nowISO() });
+  saveStateDebounced();
+  return { ok: true, strategy: { id: strategy.id, name: strategy.name, domain: strategy.domain, updatedAt: strategy.updatedAt }, changed: Object.keys(changes) };
+  } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+}, { public: false });
+
 register("metalearning", "list_curricula", (ctx, _input = {}) => {
   try {
   enforceEthosInvariant("metalearning_curricula_list");
@@ -85343,7 +85375,10 @@ function syllogisticReason(input = {}, userId = "anon") {
       derivation: {
         majorPremise,
         minorPremise,
-        conclusion: `all ${conclusionSubject} are ${conclusionObject}`,
+        // The sentence shown to the person: worded as the premises are ("All dogs are
+        // animals"), not from the singular stored stem ("all dog are animals", FIX-inference-002).
+        // kbWrites below still says exactly what was stored.
+        conclusion: `All ${conclusionSubjectTyped.toLowerCase()} are ${conclusionObject}`,
         rule: "Syllogistic reasoning (Barbara): transitivity of universal premises",
         confidence: 1.0,
         derivedThisRun: !standingU,

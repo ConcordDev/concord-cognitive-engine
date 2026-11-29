@@ -15,7 +15,7 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { coords, type Constellation, type SkyLine, type Star } from './gx';
 
-export interface SkyHandle { pointAt: (id: string) => void; reset: () => void }
+export interface SkyHandle { pointAt: (id: string) => void; reset: () => void; zoomIn: () => void; zoomOut: () => void }
 interface Overlay { lines: [string, string][]; colour: string; dashed?: boolean; width?: number }
 interface View { s: number; tx: number; ty: number }
 
@@ -201,6 +201,9 @@ export const SkyChart = forwardRef<SkyHandle, {
       easeTo({ s: zoom, tx: size.w / 2 - ((size.w - span) / 2 + s.x * span * zoom), ty: size.h / 2 - ((size.h - span) / 2 + s.y * span * zoom) });
     },
     reset: () => easeTo({ s: 1, tx: 0, ty: 0 }),
+    // The on-screen buttons zoom about the centre, the same steps as the + / - keys.
+    zoomIn: () => zoomAt(size.w / 2, size.h / 2, 1.25),
+    zoomOut: () => zoomAt(size.w / 2, size.h / 2, 0.8),
   }), [byId, view.s, size, span, easeTo]);
 
   return (
