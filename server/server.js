@@ -199,6 +199,7 @@ import { createLoopBlockSampler } from "./lib/loop-block-attribution.js";
 import { HUB_WORLD_ID, canonicalWorldId } from "./lib/world-ids.js";
 import { uniqueTmpPath, writeFileAtomicSync, createSnapshotOrdering, sweepStaleStateTmps } from "./lib/state-file-write.js";
 import { criticalStampPathFor, writeCriticalStamp, readCriticalStamp, snapshotSatisfiesFloor } from "./lib/read-your-write.js";
+import { createSaveOwnerGuard } from "./lib/save-owner.js";
 import { runConsolidationCycle } from "./lib/consolidation-cycle.js";
 import { createVerifyGateService } from "./lib/verify-gate/service.js";
 import { proveClaim as _vgProveClaim } from "./lib/proof-gate.js";
@@ -3636,7 +3637,10 @@ async function gracefulShutdown(signal) {
   }
 
   // Flush state to disk immediately — critical for OOM kills and SIGTERM
-  try {
+  // CB-1507 item 3: a non-owner under the save guard skips the flush too.
+  if (!SAVE_OWNER.isOwner()) {
+    structuredLog("warn", "shutdown_save_skipped_not_owner", {});
+  } else try {
     clearTimeout(_saveTimer); // Cancel any pending debounced save
     const data = JSON.stringify(_serializeState(), null, USE_SQLITE_STATE ? 0 : 2);
     if (USE_SQLITE_STATE && db) {
@@ -13101,6 +13105,20 @@ const STATE_PATH = process.env.STATE_PATH || path.join(DATA_DIR, "concord_state.
 // (lib/read-your-write.js) — a tiny sidecar beside the state file, shared
 // with every snapshot reader in this DATA_DIR, replicas included.
 const CRITICAL_STAMP_PATH = criticalStampPathFor(STATE_PATH);
+// CB-1507 item 3: the owner-only save guard (lib/save-owner.js). OFF by
+// default (CONCORD_SAVE_OWNER_GUARD) — disabled, this process saves
+// exactly as it always has. Enabled, only the process holding the
+// DATA_DIR claim may land snapshot saves or stamp the floor; every
+// saver below asks SAVE_OWNER.isOwner() and skips, loudly, when refused.
+const SAVE_OWNER = createSaveOwnerGuard({ dataDir: DATA_DIR });
+if (SAVE_OWNER.enabled) {
+  const _owned = SAVE_OWNER.claim();
+  structuredLog(_owned ? "info" : "warn", _owned ? "save_owner_claimed" : "save_owner_refused", { ownerId: SAVE_OWNER.ownerId });
+  if (_owned) {
+    const _hb = setInterval(() => { try { SAVE_OWNER.heartbeat(); } catch (_e) { /* fail-soft */ } }, 30000);
+    _hb.unref?.();
+  }
+}
 // How long a snapshot reader waits for a pending critical save to land
 // before serving the newest snapshot anyway (loudly). Covers the
 // critical rate window (2 s) plus the save itself; 0 disables the wait.
@@ -13677,6 +13695,11 @@ const _stringifyStateChunked = (snapshot) => stringifyChunked(snapshot);
 let _stateSaveInFlight = false;
 async function _runAsyncStateSave() {
   _saveTimer = null;
+  // CB-1507 item 3: a non-owner under the save guard never lands a save.
+  if (!SAVE_OWNER.isOwner()) {
+    structuredLog("warn", "state_save_skipped_not_owner", { saver: "async" });
+    return;
+  }
   // Already writing: come back after the coalesce window rather than drop
   // these mutations (and never leave _saveTimer set with nothing scheduled,
   // which would stop saveStateDebounced from ever scheduling again).
@@ -13818,6 +13841,11 @@ globalThis._concordPublishedDTUIds = () => [...PUBLIC_LATTICE.publishedDTUs];
  * where data loss from a 250ms window is unacceptable.
  */
 function saveStateSync() {
+  // CB-1507 item 3: a non-owner under the save guard never lands a save.
+  if (!SAVE_OWNER.isOwner()) {
+    structuredLog("warn", "state_save_skipped_not_owner", { saver: "sync" });
+    return;
+  }
   try {
     clearTimeout(_saveTimer);
     _saveTimer = null; // leading-window coalescing checks truthiness — must reset
@@ -13872,10 +13900,14 @@ function saveStateCritical() {
   // instead of serving pre-write state. Fail-soft: a stamp I/O failure
   // must never block the critical write itself.
   _stateMutationSeq++;
-  try {
-    writeCriticalStamp(CRITICAL_STAMP_PATH, { seq: _stateMutationSeq, at: nowISO() });
-  } catch (e) {
-    structuredLog("warn", "state_critical_stamp_failed", { error: String(e?.message || e) });
+  // CB-1507 item 3: only the save owner stamps the floor — a non-owner's
+  // stamp would move the floor backward (two-writer scenario 2).
+  if (SAVE_OWNER.isOwner()) {
+    try {
+      writeCriticalStamp(CRITICAL_STAMP_PATH, { seq: _stateMutationSeq, at: nowISO() });
+    } catch (e) {
+      structuredLog("warn", "state_critical_stamp_failed", { error: String(e?.message || e) });
+    }
   }
   const sinceLast = Date.now() - _lastSyncSaveAt;
   if (sinceLast >= CRITICAL_SAVE_MIN_INTERVAL_MS) {
@@ -13920,7 +13952,7 @@ process.on("beforeExit", () => {
 // name now, so without this sweep they would accumulate at ~30 MB apiece).
 // Only the writer sweeps — a read replica sharing DATA_DIR must not delete
 // the writer's in-flight tmp.
-if (!READ_REPLICA) {
+if (!READ_REPLICA && SAVE_OWNER.isOwner()) {
   try {
     const removed = sweepStaleStateTmps(STATE_PATH);
     if (removed) structuredLog("info", "state_tmp_swept", { removed });
