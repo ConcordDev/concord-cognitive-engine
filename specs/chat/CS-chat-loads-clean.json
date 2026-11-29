@@ -1,0 +1,22 @@
+{
+  "id": "CS-chat-loads-clean",
+  "lens": "chat",
+  "why": "Chat opens signed in with its composer and no console errors",
+  "path": "/lenses/chat",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [],
+  "expect": [
+    {
+      "visible": {
+        "target": {
+          "role": "button",
+          "name": "Send message"
+        }
+      }
+    },
+    {
+      "noConsoleErrors": {}
+    }
+  ]
+}

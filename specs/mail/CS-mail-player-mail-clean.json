@@ -1,0 +1,23 @@
+{
+  "id": "CS-mail-player-mail-clean",
+  "lens": "mail",
+  "ticket": "FIX-mail-003",
+  "why": "Opening player mail logs no failed /api/lens/run calls",
+  "path": "/lenses/mail",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Player mail"
+      }
+    }
+  ],
+  "expect": [
+    {
+      "noConsoleErrors": {}
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "id": "CS-government-fits-390",
+  "lens": "government",
+  "why": "Government fits a 390px phone: nothing wider than the screen",
+  "path": "/lenses/government",
+  "account": "member",
+  "viewport": "mobile",
+  "steps": [],
+  "expect": [
+    {
+      "noHorizontalScroll": {}
+    }
+  ]
+}

@@ -1,0 +1,55 @@
+{
+  "id": "CS-privacy-inventory-persists",
+  "lens": "privacy",
+  "ticket": "FIX-privacy-001",
+  "why": "A Data Inventory row added in DPO studio is still there after a reload",
+  "path": "/lenses/privacy",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "DPO studio",
+        "match": "contains"
+      }
+    },
+    {
+      "do": "fill",
+      "target": {
+        "role": "textbox",
+        "name": "Data category (e.g. ip_address)\u2026"
+      },
+      "value": "walkcheck_inventory_category"
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Add"
+      }
+    },
+    {
+      "do": "goto",
+      "path": "/lenses/privacy"
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "DPO studio",
+        "match": "contains"
+      }
+    }
+  ],
+  "expect": [
+    {
+      "visible": {
+        "target": {
+          "text": "walkcheck_inventory_category"
+        }
+      }
+    }
+  ]
+}

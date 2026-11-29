@@ -1,0 +1,14 @@
+{
+  "id": "CS-docs-fits-390",
+  "lens": "docs",
+  "why": "Docs fits a 390px phone: nothing wider than the screen",
+  "path": "/lenses/docs",
+  "account": "member",
+  "viewport": "mobile",
+  "steps": [],
+  "expect": [
+    {
+      "noHorizontalScroll": {}
+    }
+  ]
+}

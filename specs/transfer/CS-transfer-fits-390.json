@@ -1,0 +1,14 @@
+{
+  "id": "CS-transfer-fits-390",
+  "lens": "transfer",
+  "why": "Transfer fits a 390px phone: nothing wider than the screen",
+  "path": "/lenses/transfer",
+  "account": "member",
+  "viewport": "mobile",
+  "steps": [],
+  "expect": [
+    {
+      "noHorizontalScroll": {}
+    }
+  ]
+}

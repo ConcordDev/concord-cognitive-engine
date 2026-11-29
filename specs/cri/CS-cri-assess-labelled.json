@@ -1,0 +1,34 @@
+{
+  "id": "CS-cri-assess-labelled",
+  "lens": "cri",
+  "ticket": "FIX-cri-003",
+  "why": "The crisis assessment's number fields keep their labels",
+  "path": "/lenses/cri",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Assess a crisis"
+      }
+    }
+  ],
+  "expect": [
+    {
+      "visible": {
+        "target": {
+          "label": "Affected count"
+        }
+      }
+    },
+    {
+      "visible": {
+        "target": {
+          "label": "Duration hours"
+        }
+      }
+    }
+  ]
+}

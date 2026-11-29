@@ -1,0 +1,22 @@
+{
+  "id": "CS-privacy-loads-clean",
+  "lens": "privacy",
+  "why": "Privacy opens signed in with its heading and no console errors",
+  "path": "/lenses/privacy",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [],
+  "expect": [
+    {
+      "visible": {
+        "target": {
+          "role": "heading",
+          "name": "Privacy"
+        }
+      }
+    },
+    {
+      "noConsoleErrors": {}
+    }
+  ]
+}

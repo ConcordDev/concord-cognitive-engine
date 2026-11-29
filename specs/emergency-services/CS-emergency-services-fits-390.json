@@ -1,0 +1,14 @@
+{
+  "id": "CS-emergency-services-fits-390",
+  "lens": "emergency-services",
+  "why": "Emergency Services fits a 390px phone: nothing wider than the screen",
+  "path": "/lenses/emergency-services",
+  "account": "member",
+  "viewport": "mobile",
+  "steps": [],
+  "expect": [
+    {
+      "noHorizontalScroll": {}
+    }
+  ]
+}

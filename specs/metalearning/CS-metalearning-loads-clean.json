@@ -1,0 +1,22 @@
+{
+  "id": "CS-metalearning-loads-clean",
+  "lens": "metalearning",
+  "why": "Meta-learning opens signed in with its heading and no console errors",
+  "path": "/lenses/metalearning",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [],
+  "expect": [
+    {
+      "visible": {
+        "target": {
+          "role": "heading",
+          "name": "Meta-learning"
+        }
+      }
+    },
+    {
+      "noConsoleErrors": {}
+    }
+  ]
+}
