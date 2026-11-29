@@ -15,7 +15,7 @@
 // so a blocking syscall that stalls the event loop is named (slow_sync_io / event_loop_block.syncIo).
 import { publishGateDenial } from "./lib/dtu-publish-gate.js";
 import { mountPodcastPublicRoutes } from "./domains/podcast-studio.js";
-import { installSlowSyncIoOnce, installSlowNativeOnce, setSlowSyncIoReporter, slowSyncIoSince } from "./lib/slow-sync-io.js";
+import { installSlowSyncIoOnce, installSlowNativeOnce, setSlowSyncIoReporter, slowSyncIoSince, sqlProfileTop, resetSqlProfile } from "./lib/slow-sync-io.js";
 import { persistToolCall as _persistToolCall } from "./lib/chat/tool-call-normalize.js";
 import { getBalance as ledgerBalanceOf } from "./economy/balances.js";
 installSlowSyncIoOnce();
@@ -2362,6 +2362,7 @@ import {
   chatStarted as bgGovernorChatStarted,
   registerStatusProvider,
 } from "./lib/background-governor.js";
+import { noteUserRequest, yieldToTraffic, backgroundYieldStats } from "./lib/background-yield.js";
 // Shard activation (ensureWorldActive/markWorldUserCount/recordWorldActivity) now
 // lives on the live worlds router (routes/worlds.js); the parent only needs the
 // lifecycle + tick-broadcast + health helpers.
@@ -2503,7 +2504,7 @@ import {
   initEmbeddings, embed, cosineSimilarity, findSimilar, semanticSearch,
   findCrossDomainConnections, embedDTU, storeEmbedding, getEmbedding,
   removeEmbedding, backfillEmbeddings, getEmbeddingStatus, isEmbeddingAvailable,
-  trimEmbeddingCache, getEmbeddingCacheSize, setLocalEmbedder, reprobeEmbeddings,
+  trimEmbeddingCache, getEmbeddingCacheSize, setLocalEmbedder, reprobeEmbeddings, flushEmbeddingWrites,
   embeddingEntries, scheduleEmbeddingReprobe, embeddingWarmupPending,
 } from "./embeddings.js";
 import { consolidatedVisibility, applyConsolidatedVisibility, absorbVisibility, backfillConsolidatedVisibility } from "./lib/consolidated-visibility.js";
@@ -2706,6 +2707,14 @@ try { helmet = (await importWithRetry("helmet")).default; } catch (e) {
 try { compression = (await import("compression")).default; } catch (_e) { logger.debug('server', 'optional in all envs', { error: _e?.message }); }
 try { Database = (await import("better-sqlite3")).default; } catch (_e) { logger.debug('server', 'optional - falls back to JSON', { error: _e?.message }); }
 installSlowNativeOnce(Database); // times better-sqlite3 + child_process sync calls into event_loop_block.syncIo
+// CONCORD_SQL_PROFILE=1: every SQLite call totalled per statement; the top 15 by total time are
+// logged as sql_profile_top every 60 s and served at GET /api/admin/sql-profile.
+if (process.env.CONCORD_SQL_PROFILE === "1") {
+  const _sqlProfileTimer = setInterval(() => {
+    try { structuredLog("info", "sql_profile_top", { top: sqlProfileTop(15).map((r) => ({ ...r, sql: r.sql.slice(0, 200) })) }); } catch { /* informational */ }
+  }, 60_000);
+  _sqlProfileTimer.unref?.();
+}
 
 // Sentry — only activates when SENTRY_DSN is set; completely no-op otherwise
 if (process.env.SENTRY_DSN) {
@@ -3624,6 +3633,8 @@ async function gracefulShutdown(signal) {
   } catch (e) {
     console.error("[Shutdown] State save failed:", e.message);
   }
+  // Embedding vectors are written in batches (embeddings.js); land the last batch before db.close.
+  try { flushEmbeddingWrites(); } catch { /* recomputable */ }
   // Drain the WAL off-thread NOW: the state snapshot just written is the last big write, and db.close() will skip
   // its own checkpoint (the worker's connection is open, so it is not the last one). The worker copies it during
   // the feed-flush wait below. Fire-and-forget: it must not add to the ~5 s launchd stop window (a synchronous
@@ -3987,6 +3998,8 @@ resolveFrontendUrl({ mode: "public" });
 // HTTP request logging middleware
 function requestLoggerMiddleware(req, res, next) {
   const startTime = Date.now();
+  // Background loops (embedding backfills) wait while a user request is in flight.
+  try { res.once("close", noteUserRequest(req.path)); } catch { /* never break a request */ }
   // Background governor: count in-flight chat requests (released on close).
   if (typeof req.path === "string" && req.path.startsWith("/api/chat")) {
     try { res.once("close", bgGovernorChatStarted()); } catch { /* never break a request */ }
@@ -65303,6 +65316,30 @@ app.get("/api/admin/verify-gate", requireRole("owner", "admin", "sovereign", "fo
   } catch (e) {
     return res.status(500).json({ ok: false, error: String(e?.message || e) });
   }
+});
+
+app.get("/api/admin/sql-profile", requireRole("owner", "admin", "sovereign", "founder"), (req, res) => {
+  const limit = Math.max(1, Math.min(200, Number(req.query.limit) || 50));
+  const by = ["totalMs", "maxMs", "meanMs", "n"].includes(req.query.by) ? req.query.by : "totalMs";
+  if (req.query.reset === "1") resetSqlProfile();
+  let top = sqlProfileTop(limit, { by });
+  // ?plans=1: EXPLAIN QUERY PLAN for each read/update, flagging full-table scans (index candidates).
+  if (req.query.plans === "1" && db) {
+    top = top.map((r) => {
+      if (!/^(SELECT|UPDATE|DELETE|WITH)\b/i.test(r.sql)) return r;
+      try {
+        // better-sqlite3 needs a value for every parameter even to EXPLAIN; NULLs don't change the plan.
+        const stmt = db.prepare(`EXPLAIN QUERY PLAN ${r.sql}`);
+        const bare = r.sql.replace(/'(?:[^']|'')*'/g, "''");
+        const named = [...new Set(bare.match(/[:@$][A-Za-z_]\w*/g) || [])];
+        const args = named.length ? [Object.fromEntries(named.map((k) => [k.slice(1), null]))] : Array((bare.match(/\?/g) || []).length).fill(null);
+        const plan = stmt.all(...args).map((x) => x.detail);
+        // Any SCAN reads every row, a covering-index scan included; a constant row isn't a table.
+        return { ...r, plan, fullScan: plan.some((d) => /^SCAN /.test(d) && !/CONSTANT ROW/.test(d)) };
+      } catch (e) { return { ...r, plan: null, planError: String(e?.message || e).slice(0, 120) }; }
+    });
+  }
+  res.json({ ok: true, enabled: process.env.CONCORD_SQL_PROFILE === "1", by, top, backgroundYield: backgroundYieldStats() });
 });
 
 app.get("/api/admin/heartbeat-stats", requireRole("owner", "admin", "sovereign", "founder"), (req, res) => {
