@@ -3,6 +3,7 @@
 // React hook for High Power Mode: mode toggle + quota status.
 
 import { useState, useCallback, useEffect } from 'react';
+import { useSmartPolling } from '@/hooks/useSmartPolling';
 
 interface QuotaStatus {
   callsToday: number;
@@ -74,12 +75,21 @@ export function useHighPowerMode(): UseHighPowerModeResult {
     }
   }, [mode, fetchQuota]);
 
-  useEffect(() => {
-    fetchMode();
-    fetchQuota();
-    const interval = setInterval(fetchQuota, 60_000);
-    return () => clearInterval(interval);
-  }, [fetchMode, fetchQuota]);
+  useEffect(() => { fetchMode(); }, [fetchMode]);
+  // The quota is the signed-in user's: not polled for a guest, paused while the tab is
+  // hidden, backed off after a refusal (hooks/useSmartPolling).
+  useSmartPolling(async () => {
+    try {
+      const r = await fetch('/api/brain-mode/quota', { credentials: 'include' });
+      if (!r.ok) return r.status;
+      const data = await r.json();
+      if (data.ok) setQuota(data);
+      return r.status;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'fetch_failed');
+      return undefined;
+    }
+  }, 60_000, { authRequired: true });
 
   return { mode, setMode, quota, refresh: fetchQuota, loading, error };
 }

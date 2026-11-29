@@ -78,33 +78,36 @@ function SystemGuidePanel() {
   // must sit in the main-content gutter so the rail avatar never steals its hit target.
   const sidebarCollapsed = useUIStore((s) => s.sidebarCollapsed);
 
+  // Collapsed, the panel is one button and shows none of this: don't poll for it.
+  const open = !collapsed;
   const { data: health } = useQuery<HealthData>({
     queryKey: ['system-health'],
     queryFn: async () => (await api.get('/api/system/health')).data,
-    refetchInterval: 15_000,
-    retry: 1,
+    refetchInterval: shellPoll(15_000, { authRequired: false }),
+    retry: shellRetry,
+    enabled: open,
   });
 
   const { data: suggestionsData } = useQuery<{ suggestions: Suggestion[] }>({
     queryKey: ['guidance-suggestions'],
     queryFn: async () => (await api.get('/api/guidance/suggestions')).data,
-    refetchInterval: 30_000,
+    refetchInterval: shellPoll(30_000),
+    retry: shellRetry,
+    enabled: open,
   });
 
   const { data: firstWin } = useQuery<FirstWinData>({
     queryKey: ['guidance-first-win'],
     queryFn: async () => (await api.get('/api/guidance/first-win')).data,
-    refetchInterval: 30_000,
+    refetchInterval: shellPoll(30_000),
+    retry: shellRetry,
+    enabled: open,
   });
 
-  const { data: eventsData } = useQuery<{ items: EventItem[] }>({
-    queryKey: ['guidance-events-recent'],
-    queryFn: async () => (await api.get('/api/events/paginated', { params: { limit: 8 } })).data,
-    refetchInterval: 10_000,
-  });
+  // One shared poll with the notification bell and the undo timeline (hooks/useRecentEvents).
+  const { items: events } = useRecentEvents<EventItem>(8, { enabled: open });
 
   const suggestions = suggestionsData?.suggestions || [];
-  const events = eventsData?.items || [];
   const showFirstWin = firstWin && !firstWin.allDone;
 
   if (collapsed) {
@@ -284,5 +287,7 @@ export function formatTime(iso: string | null | undefined): string {
 }
 
 import { withErrorBoundary } from '@/components/common/ErrorBoundary';
+import { useRecentEvents } from '@/hooks/useRecentEvents';
+import { shellPoll, shellRetry } from '@/lib/shell-poll';
 const _WrappedSystemGuidePanel = withErrorBoundary(SystemGuidePanel);
 export { _WrappedSystemGuidePanel as SystemGuidePanel };

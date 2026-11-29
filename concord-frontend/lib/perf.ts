@@ -19,6 +19,14 @@ export interface PerfMetric {
 
 type MetricReporter = (metric: PerfMetric) => void;
 
+/**
+ * At most this many beacons per page load. CLS used to beacon on every layout-shift
+ * batch (~20 in 25 min on the code lens, measured 2026-11-28) to an anonymous route
+ * the load shedder rejects first; the cap is a backstop on top of batching below.
+ */
+export const MAX_BEACONS_PER_PAGE = 30;
+let beaconsSent = 0;
+
 let reporter: MetricReporter = (metric) => {
   if (process.env.NODE_ENV === 'development') {
     console.debug('[Perf]', metric.name, `${metric.value.toFixed(1)}ms`, metric.meta || '');
@@ -26,6 +34,8 @@ let reporter: MetricReporter = (metric) => {
   }
   // In production, beacon metrics to the backend (fire-and-forget, no user data)
   if (typeof navigator !== 'undefined' && navigator.sendBeacon) {
+    if (beaconsSent >= MAX_BEACONS_PER_PAGE) return;
+    beaconsSent += 1;
     // sendBeacon's Content-Type defaults to text/plain;charset=UTF-8 when
     // given a plain string, which the backend's express.json() parser never
     // reads — req.body came back empty server-side, so every beacon 400'd
@@ -49,19 +59,41 @@ function report(name: string, value: number, kind: string, meta?: Record<string,
   reporter({ name, value, kind, timestamp: new Date().toISOString(), meta });
 }
 
+// Values that change for the life of the page (LCP candidates, CLS) are held here and
+// sent once when the page is hidden or unloaded, not on every update; a value is sent
+// again only if it changed since it was last sent.
+const pendingVitals = new Map<string, number>();
+const sentVitals = new Map<string, number>();
+let observing = false;
+
+/** Send each held vital that changed since it was last sent. */
+export function flushWebVitals() {
+  for (const [name, value] of pendingVitals) {
+    if (sentVitals.get(name) === value) continue;
+    sentVitals.set(name, value);
+    report(name, value, 'web-vital');
+  }
+}
+
 /**
  * Observe Web Vitals using the PerformanceObserver API.
- * Call once at app startup (e.g. in Providers.tsx).
+ * Call once at app startup (e.g. in Providers.tsx); later calls are no-ops.
  */
 export function observeWebVitals() {
   if (typeof window === 'undefined' || !('PerformanceObserver' in window)) return;
+  if (observing) return;
+  observing = true;
 
-  // Largest Contentful Paint
+  const onHidden = () => { if (document.visibilityState === 'hidden') flushWebVitals(); };
+  document.addEventListener('visibilitychange', onHidden);
+  window.addEventListener('pagehide', flushWebVitals);
+
+  // Largest Contentful Paint: the last candidate is the value; send it when hidden.
   try {
     const lcpObserver = new PerformanceObserver((list) => {
       const entries = list.getEntries();
       const last = entries[entries.length - 1];
-      if (last) report('LCP', last.startTime, 'web-vital');
+      if (last) pendingVitals.set('LCP', last.startTime);
     });
     lcpObserver.observe({ type: 'largest-contentful-paint', buffered: true });
   } catch { /* unsupported */ }
@@ -86,7 +118,7 @@ export function observeWebVitals() {
           clsValue += (entry as unknown as { value: number }).value;
         }
       }
-      report('CLS', clsValue, 'web-vital');
+      pendingVitals.set('CLS', clsValue);
     });
     clsObserver.observe({ type: 'layout-shift', buffered: true });
   } catch { /* unsupported */ }
@@ -120,4 +152,12 @@ export function markLensLoad(lensId: string) {
   } else {
     setTimeout(cb, 0);
   }
+}
+
+/** Test seam: forget what was observed and sent. */
+export function __resetPerfForTest() {
+  pendingVitals.clear();
+  sentVitals.clear();
+  beaconsSent = 0;
+  observing = false;
 }

@@ -5,7 +5,8 @@
  * Returns online/offline state for each brain with full stats.
  */
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useCallback } from 'react';
+import { useSmartPolling } from '@/hooks/useSmartPolling';
 
 interface BrainStats {
   requests: number;
@@ -100,11 +101,13 @@ export function useBrainHealth() {
   const [brainStatus, setBrainStatus] = useState<BrainHealthStatus>(emptyStatus);
   const [isLoading, setIsLoading] = useState(true);
 
-  const check = useCallback(async () => {
+  const check = useCallback(async (): Promise<number | undefined> => {
+    let status: number | undefined;
     try {
       const res = await fetch('/api/brain/status', {
         signal: AbortSignal.timeout(5000),
       });
+      status = res.status;
       if (res.ok) {
         const data = await res.json();
         const fleet = projectBrainFleet(data?.brains);
@@ -132,13 +135,11 @@ export function useBrainHealth() {
     } finally {
       setIsLoading(false);
     }
+    return status;
   }, []);
 
-  useEffect(() => {
-    check();
-    const interval = setInterval(check, POLL_INTERVAL);
-    return () => clearInterval(interval);
-  }, [check]);
+  // Paused while the tab is hidden; backs off on 429/503 (hooks/useSmartPolling).
+  useSmartPolling(check, POLL_INTERVAL);
 
   return { brainStatus, isLoading, refresh: check };
 }

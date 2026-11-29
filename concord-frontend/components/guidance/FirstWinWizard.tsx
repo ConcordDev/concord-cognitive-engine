@@ -147,8 +147,8 @@ function FirstWinWizard() {
   const { data, isError } = useQuery<FirstWinData>({
     queryKey: ['guidance-first-win'],
     queryFn: async () => (await api.get('/api/guidance/first-win')).data,
-    refetchInterval: 15_000,
-    retry: 1,
+    refetchInterval: shellPoll(15_000),
+    retry: shellRetry,
   });
 
   // First Cycle — the mechanic-onboarding tutorial that runs BEFORE the
@@ -158,8 +158,8 @@ function FirstWinWizard() {
   const { data: tutorial } = useQuery<FirstCycleData>({
     queryKey: ['tutorial-first-cycle'],
     queryFn: async () => (await api.get('/api/tutorial/first-cycle')).data,
-    refetchInterval: 15_000,
-    retry: 1,
+    refetchInterval: shellPoll(15_000),
+    retry: shellRetry,
   });
 
   // Static fallback when guidance API is unavailable (e.g. no SQLite)
@@ -357,5 +357,6 @@ function FirstWinWizard() {
 }
 
 import { withErrorBoundary } from '@/components/common/ErrorBoundary';
+import { shellPoll, shellRetry } from '@/lib/shell-poll';
 const _WrappedFirstWinWizard = withErrorBoundary(FirstWinWizard);
 export { _WrappedFirstWinWizard as FirstWinWizard };
