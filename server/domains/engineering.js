@@ -1787,6 +1787,8 @@ export default function registerEngineeringActions(registerLensAction) {
           combinedStress: stress ? stress.combinedStress : 0,
           axialStress: stress ? stress.axialStress : 0,
           bendingStress: stress ? stress.bendingStress : 0,
+          cIn: stress ? stress.cIn : null,
+          cBasis: stress ? stress.cBasis : null,
           allowableStress: util ? util.allowableStress : null,
         };
       });
