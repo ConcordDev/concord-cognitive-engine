@@ -1,0 +1,14 @@
+{
+  "id": "CS-finance-fits-390",
+  "lens": "finance",
+  "why": "Finance fits a 390px phone: nothing wider than the screen",
+  "path": "/lenses/finance",
+  "account": "member",
+  "viewport": "mobile",
+  "steps": [],
+  "expect": [
+    {
+      "noHorizontalScroll": {}
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "id": "CS-realestate-fits-390",
+  "lens": "realestate",
+  "why": "Property fits a 390px phone: nothing wider than the screen",
+  "path": "/lenses/realestate",
+  "account": "member",
+  "viewport": "mobile",
+  "steps": [],
+  "expect": [
+    {
+      "noHorizontalScroll": {}
+    }
+  ]
+}

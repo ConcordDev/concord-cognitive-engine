@@ -1,0 +1,14 @@
+{
+  "id": "CS-crypto-fits-390",
+  "lens": "crypto",
+  "why": "Crypto fits a 390px phone: nothing wider than the screen",
+  "path": "/lenses/crypto",
+  "account": "member",
+  "viewport": "mobile",
+  "steps": [],
+  "expect": [
+    {
+      "noHorizontalScroll": {}
+    }
+  ]
+}

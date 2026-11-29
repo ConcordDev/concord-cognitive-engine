@@ -54,3 +54,18 @@ test("never overwrites a page without --force, and never overwrites a capability
     assert.equal(fs.readFileSync(map, "utf8"), "the real map", "a capability map is never overwritten, even with --force");
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
+
+test("--key reads rows from a keyed result; --label picks the field each row shows", () => {
+  const app = plan({ lens: "insurance", identity: "Cover", list: "policy-list", key: "policies", label: "carrier" })
+    .files["concord-frontend/components/insurance/cover/CoverApp.tsx"];
+  assert.match(app, /return r\.result\?\.policies \?\? \[\];/, "rows come from result.policies");
+  assert.doesNotMatch(app, /r\.result\?\.items/);
+  assert.match(app, /\{r\.carrier \?\? r\.title \?\? r\.name \?\? r\.id\}/);
+  const t = plan({ lens: "insurance", identity: "Cover", list: "policy-list", key: "policies", label: "carrier" }).files["concord-frontend/tests/insurance-cover.test.tsx"];
+  assert.match(t, /result: \{ policies: \[\] \}/, "the empty-state test mocks the real shape");
+  assert.match(t, /policies: \[\{ id: 'r1', carrier: 'First row' \}\]/, "and a row is shown");
+  // without --key the old behaviour stands
+  assert.match(plan({ lens: "pets", identity: "Kennel", list: "list_pets" }).files["concord-frontend/components/pets/kennel/KennelApp.tsx"], /r\.result\?\.items \?\? \[\]/);
+  assert.throws(() => plan({ lens: "pets", identity: "Kennel", key: "pets" }), /name --list too/);
+  assert.throws(() => plan({ lens: "pets", identity: "Kennel", list: "list_pets", key: "a.b" }), /--key/);
+});

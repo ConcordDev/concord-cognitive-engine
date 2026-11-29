@@ -1,0 +1,14 @@
+{
+  "id": "CS-accounting-fits-390",
+  "lens": "accounting",
+  "why": "Accounting fits a 390px phone: nothing wider than the screen",
+  "path": "/lenses/accounting",
+  "account": "member",
+  "viewport": "mobile",
+  "steps": [],
+  "expect": [
+    {
+      "noHorizontalScroll": {}
+    }
+  ]
+}

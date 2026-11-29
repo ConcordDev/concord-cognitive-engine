@@ -1,0 +1,22 @@
+{
+  "id": "CS-crypto-loads-clean",
+  "lens": "crypto",
+  "why": "Crypto opens with no console errors and its rooms visible",
+  "path": "/lenses/crypto",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [],
+  "expect": [
+    {
+      "visible": {
+        "target": {
+          "role": "tablist",
+          "name": "Crypto rooms"
+        }
+      }
+    },
+    {
+      "noConsoleErrors": {}
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+/*
+ * Property — tokens on the lens-kit contract (lib/lens-kit/contrast.ts).
+ *
+ * TODO (playbook step 2 + the Identity registry): these start as the kit's neutral
+ * defaults so the lens is legible and passes the contrast check. Replace EVERY value
+ * with Property's own palette; no two lenses share a palette family. The check in
+ * tests/lens-kit-number-rule.test.ts runs on this file in every mode it defines.
+ * Dark is the app's default; light follows [data-theme="light"] / .light.
+ */
+.lk-property {
+  background: var(--lk-surface);
+  color: var(--lk-text);
+  --lk-surface: #111113;
+  --lk-surface-raised: #1b1b1f;
+  --lk-text: #ededef;
+  --lk-text-muted: #a1a1aa;
+  --lk-accent: #5b8def;
+  --lk-on-accent: #0a0a0b;
+  --lk-line: #2e2e33;
+  --lk-ok: #4ade80;
+  --lk-warn: #fbbf24;
+  --lk-danger: #f87171;
+}
+[data-theme="light"] .lk-property, .light .lk-property {
+  --lk-surface: #fafafa;
+  --lk-surface-raised: #ffffff;
+  --lk-text: #171717;
+  --lk-text-muted: #525252;
+  --lk-accent: #1d4ed8;
+  --lk-on-accent: #ffffff;
+  --lk-line: #d4d4d4;
+  --lk-ok: #067647;
+  --lk-warn: #93370d;
+  --lk-danger: #b42318;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lk-property *, .lk-property *::before, .lk-property *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}

@@ -1,0 +1,22 @@
+{
+  "id": "CS-finance-loads-clean",
+  "lens": "finance",
+  "why": "Finance opens with no console errors and its rooms visible",
+  "path": "/lenses/finance",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [],
+  "expect": [
+    {
+      "visible": {
+        "target": {
+          "role": "tablist",
+          "name": "Finance rooms"
+        }
+      }
+    },
+    {
+      "noConsoleErrors": {}
+    }
+  ]
+}

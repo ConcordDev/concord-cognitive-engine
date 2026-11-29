@@ -1,0 +1,14 @@
+{
+  "id": "CS-insurance-fits-390",
+  "lens": "insurance",
+  "why": "Insurance fits a 390px phone: nothing wider than the screen",
+  "path": "/lenses/insurance",
+  "account": "member",
+  "viewport": "mobile",
+  "steps": [],
+  "expect": [
+    {
+      "noHorizontalScroll": {}
+    }
+  ]
+}
