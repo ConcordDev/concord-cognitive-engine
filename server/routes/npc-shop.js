@@ -2,46 +2,17 @@
 // NPC vendor system. NPCs sell physical goods (materials, basic tools) for Sparks only.
 // CC is never accepted here — virtual items have no real-world value.
 // Mounted at /api/npc-shop.
+//
+// CI-03: the shop registry is seeded from the bound content catalog —
+// server/lib/npc-vendors.js (14 vendors, incl. the four Hub stalls). The
+// pre-CI-03 hard-coded shops (merchant_01 / smith_01 / mystic_01) shared no
+// vendor, npc, or item ids with that catalog and are retired.
 
 import { Router } from "express";
 import crypto from "crypto";
 import { spendSparks, getBalances } from "../lib/currency.js";
 import { priceModulator } from "../lib/npc-economy.js";
-
-// Hard-coded NPC shops. In the future these can be seeded per-world.
-const NPC_SHOPS = {
-  "merchant_01": {
-    name: "Mara the Merchant",
-    worldId: "concordia-hub",
-    inventory: [
-      { id: "stone",       name: "Stone",          price: 2,  quantity: 99, itemType: "material" },
-      { id: "wood",        name: "Wood",            price: 3,  quantity: 99, itemType: "material" },
-      { id: "clay",        name: "Clay",            price: 2,  quantity: 99, itemType: "material" },
-      { id: "sand",        name: "Sand",            price: 1,  quantity: 99, itemType: "material" },
-      { id: "coal",        name: "Coal",            price: 5,  quantity: 50, itemType: "material" },
-    ],
-  },
-  "smith_01": {
-    name: "Dorin the Smith",
-    worldId: "concordia-hub",
-    inventory: [
-      { id: "iron_ore",    name: "Iron Ore",        price: 12, quantity: 30, itemType: "material" },
-      { id: "copper_wire", name: "Copper Wire",     price: 18, quantity: 20, itemType: "material" },
-      { id: "steel",       name: "Steel Ingot",     price: 40, quantity: 15, itemType: "material" },
-      { id: "rubber",      name: "Rubber",          price: 15, quantity: 20, itemType: "material" },
-    ],
-  },
-  "mystic_01": {
-    name: "Selene the Mystic",
-    worldId: "concordia-hub",
-    inventory: [
-      { id: "glass",       name: "Glass Pane",      price: 8,  quantity: 40, itemType: "material" },
-      { id: "lens_crystal",name: "Lens Crystal",    price: 80, quantity: 5,  itemType: "material" },
-      { id: "mythril_ore", name: "Mythril Ore",     price: 250,quantity: 3,  itemType: "material" },
-      { id: "dragon_stone",name: "Dragon Stone",    price: 500,quantity: 1,  itemType: "material" },
-    ],
-  },
-};
+import { listShops, resolveShop } from "../lib/npc-vendors.js";
 
 export default function createNPCShopRouter({ requireAuth, db }) {
   const router = Router();
@@ -50,22 +21,16 @@ export default function createNPCShopRouter({ requireAuth, db }) {
 
   // GET /api/npc-shop — list all NPC shops
   router.get("/", (_req, res) => {
-    const shops = Object.entries(NPC_SHOPS).map(([id, shop]) => ({
-      id,
-      name: shop.name,
-      worldId: shop.worldId,
-      itemCount: shop.inventory.length,
-    }));
-    res.json({ ok: true, shops });
+    res.json({ ok: true, shops: listShops() });
   });
 
   // GET /api/npc-shop/:npcId — get shop inventory + player's Sparks balance
   router.get("/:npcId", auth, (req, res) => {
     try {
-      const shop = NPC_SHOPS[req.params.npcId];
+      const shop = resolveShop(req.params.npcId);
       if (!shop) return res.status(404).json({ ok: false, error: "shop_not_found" });
       const { sparks } = getBalances(db, _userId(req));
-      res.json({ ok: true, shop: { ...shop, id: req.params.npcId }, sparks });
+      res.json({ ok: true, shop, sparks });
     } catch (err) {
       res.status(500).json({ ok: false, error: 'An unexpected error occurred' });
     }
@@ -75,11 +40,15 @@ export default function createNPCShopRouter({ requireAuth, db }) {
   router.post("/:npcId/buy", auth, (req, res) => {
     try {
       const userId = _userId(req);
-      const shop = NPC_SHOPS[req.params.npcId];
+      const shop = resolveShop(req.params.npcId);
       if (!shop) return res.status(404).json({ ok: false, error: "shop_not_found" });
 
       const { itemId, quantity = 1 } = req.body;
-      if (!itemId || quantity < 1) return res.status(400).json({ ok: false, error: "itemId and quantity required" });
+      // F1 (CI-03 second-builder review, Partner-ruled fold-in 2026-11-25):
+      // quantity must be a positive integer — a fractional or non-numeric
+      // quantity is rejected here, before any Sparks debit or inventory
+      // write (spendSparks carries no integer guard of its own).
+      if (!itemId || !Number.isInteger(quantity) || quantity < 1) return res.status(400).json({ ok: false, error: "itemId and quantity required" });
 
       const item = shop.inventory.find(i => i.id === itemId);
       if (!item) return res.status(404).json({ ok: false, error: "item_not_in_shop" });
