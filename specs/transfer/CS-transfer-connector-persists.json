@@ -1,0 +1,69 @@
+{
+  "id": "CS-transfer-connector-persists",
+  "lens": "transfer",
+  "ticket": "FIX-transfer-001",
+  "why": "A registered connector is still listed after a hard reload",
+  "path": "/lenses/transfer",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "ETL workbench",
+        "match": "contains"
+      }
+    },
+    {
+      "do": "fill",
+      "target": {
+        "role": "textbox",
+        "name": "Connector name\u2026"
+      },
+      "value": "walkcheck-connector"
+    },
+    {
+      "do": "fill",
+      "target": {
+        "role": "textbox",
+        "name": "id,name,email\n1,Alice,a@x.com"
+      },
+      "value": "id,name\n1,Ada"
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Register connector"
+      }
+    },
+    {
+      "do": "wait",
+      "for": {
+        "text": "walkcheck-connector"
+      }
+    },
+    {
+      "do": "goto",
+      "path": "/lenses/transfer"
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "ETL workbench",
+        "match": "contains"
+      }
+    }
+  ],
+  "expect": [
+    {
+      "visible": {
+        "target": {
+          "text": "walkcheck-connector"
+        }
+      }
+    }
+  ]
+}

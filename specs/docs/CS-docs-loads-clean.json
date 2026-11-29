@@ -1,0 +1,22 @@
+{
+  "id": "CS-docs-loads-clean",
+  "lens": "docs",
+  "why": "Docs opens signed in with its heading and no console errors",
+  "path": "/lenses/docs",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [],
+  "expect": [
+    {
+      "visible": {
+        "target": {
+          "role": "heading",
+          "name": "Docs"
+        }
+      }
+    },
+    {
+      "noConsoleErrors": {}
+    }
+  ]
+}

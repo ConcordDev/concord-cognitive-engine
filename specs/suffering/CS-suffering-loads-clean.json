@@ -1,0 +1,22 @@
+{
+  "id": "CS-suffering-loads-clean",
+  "lens": "suffering",
+  "why": "Suffering opens signed in with its heading and no console errors",
+  "path": "/lenses/suffering",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [],
+  "expect": [
+    {
+      "visible": {
+        "target": {
+          "role": "heading",
+          "name": "Suffering"
+        }
+      }
+    },
+    {
+      "noConsoleErrors": {}
+    }
+  ]
+}

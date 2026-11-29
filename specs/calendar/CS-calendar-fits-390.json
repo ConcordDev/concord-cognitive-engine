@@ -1,0 +1,14 @@
+{
+  "id": "CS-calendar-fits-390",
+  "lens": "calendar",
+  "why": "Calendar fits a 390px phone: nothing wider than the screen",
+  "path": "/lenses/calendar",
+  "account": "member",
+  "viewport": "mobile",
+  "steps": [],
+  "expect": [
+    {
+      "noHorizontalScroll": {}
+    }
+  ]
+}

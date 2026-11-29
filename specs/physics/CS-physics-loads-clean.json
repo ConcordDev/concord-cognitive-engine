@@ -1,0 +1,22 @@
+{
+  "id": "CS-physics-loads-clean",
+  "lens": "physics",
+  "why": "Physics opens signed in with its heading and no console errors",
+  "path": "/lenses/physics",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [],
+  "expect": [
+    {
+      "visible": {
+        "target": {
+          "role": "heading",
+          "name": "Physics"
+        }
+      }
+    },
+    {
+      "noConsoleErrors": {}
+    }
+  ]
+}

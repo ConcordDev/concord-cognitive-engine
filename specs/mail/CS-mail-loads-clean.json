@@ -1,0 +1,22 @@
+{
+  "id": "CS-mail-loads-clean",
+  "lens": "mail",
+  "why": "Mail opens signed in with its heading and no console errors",
+  "path": "/lenses/mail",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [],
+  "expect": [
+    {
+      "visible": {
+        "target": {
+          "role": "heading",
+          "name": "Mail"
+        }
+      }
+    },
+    {
+      "noConsoleErrors": {}
+    }
+  ]
+}

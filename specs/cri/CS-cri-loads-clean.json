@@ -1,0 +1,22 @@
+{
+  "id": "CS-cri-loads-clean",
+  "lens": "cri",
+  "why": "CRI opens signed in with its heading and no console errors",
+  "path": "/lenses/cri",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [],
+  "expect": [
+    {
+      "visible": {
+        "target": {
+          "role": "heading",
+          "name": "CRI"
+        }
+      }
+    },
+    {
+      "noConsoleErrors": {}
+    }
+  ]
+}

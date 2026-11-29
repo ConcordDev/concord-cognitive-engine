@@ -1,0 +1,22 @@
+{
+  "id": "CS-paper-loads-clean",
+  "lens": "paper",
+  "why": "Paper opens signed in with its heading and no console errors",
+  "path": "/lenses/paper",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [],
+  "expect": [
+    {
+      "visible": {
+        "target": {
+          "role": "heading",
+          "name": "Paper"
+        }
+      }
+    },
+    {
+      "noConsoleErrors": {}
+    }
+  ]
+}

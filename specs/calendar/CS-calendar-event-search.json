@@ -1,0 +1,20 @@
+{
+  "id": "CS-calendar-event-search",
+  "lens": "calendar",
+  "ticket": "FIX-calendar-009",
+  "why": "The calendar has an event search",
+  "path": "/lenses/calendar",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [],
+  "expect": [
+    {
+      "count": {
+        "target": {
+          "role": "searchbox"
+        },
+        "min": 1
+      }
+    }
+  ]
+}
