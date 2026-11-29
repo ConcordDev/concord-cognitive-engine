@@ -2539,6 +2539,7 @@ let _archiveEmbedBusy = false;
 let _archiveEmbedStats = { slices: 0, embedded: 0, paused: 0, lastLogAt: 0, startedAt: 0 };
 function installArchiveEmbedBackfill() {
   if (_archiveEmbedTimer || _isReadReplicaEnv() || process.env.CONCORD_ARCHIVE_EMBED === "0" || process.env.NODE_ENV === "test") return false;
+  if (skipOnSecondary("archive_embed_backfill", structuredLog)) return false;
   const everyMs = Math.max(2000, Number(process.env.CONCORD_ARCHIVE_EMBED_EVERY_MS) || 10_000);
   _archiveEmbedStats.startedAt = Date.now();
   _archiveEmbedTimer = setInterval(async () => {
@@ -2582,6 +2583,7 @@ function installArchiveEmbedBackfill() {
 
 function startSemanticBackfill(trigger) {
   try { installArchiveEmbedBackfill(); } catch { /* additive */ }
+  if (skipOnSecondary("semantic_backfill", structuredLog)) return false;
   if (_semanticBackfillRunning || !isEmbeddingAvailable() || !(STATE.dtus?.size > 0)) return false;
   if (_isReadReplicaEnv()) {
     structuredLog("info", "backfill_skipped", { trigger, reason: "read_replica" });
@@ -3493,7 +3495,13 @@ function clearTrackedInterval(id) {
 /** Memory-aware setInterval: skips tick if heap exceeds threshold or memory ceiling paused */
 const _THROTTLE_HEAP_LIMIT = 3 * 1024 * 1024 * 1024;
 
+// Jobs that write to or scan shared data (the DB, data/ on disk, outbound webhooks):
+// a secondary copy (NODE_APP_INSTANCE != 0) leaves them to the primary. The
+// in-memory cache sweeps (shadow_dtu_cleanup, index_reconciliation) keep running
+// on every copy, since each copy has its own caches.
+const _PRIMARY_ONLY_INTERVALS = new Set(["attachment_cleanup", "reminder_cleanup", "analytics_snapshots", "global_marketplace_heartbeat", "integrity_check", "lens_sync", "initiative_proactive_tick"]);
 function throttledInterval(fn, ms, name) {
+  if (_PRIMARY_ONLY_INTERVALS.has(name) && skipOnSecondary(name, structuredLog)) return null;
   const staggerDelay = _nextStaggerDelay();
   // Initial fire is staggered; subsequent fires are at the regular interval
   const wrappedFn = async () => {
@@ -3527,6 +3535,7 @@ function throttledInterval(fn, ms, name) {
 }
 
 import { stopFeedManager } from "./lib/feed-manager.js";
+import { isPrimaryInstance, skipOnSecondary } from "./lib/instance-role.js";
 import { feedWriteStats, shutdownFeedPersistence } from "./emergent/feed.js";
 import { runShutdownDurability, writeShutdownLine } from "./lib/shutdown-durability.js";
 import {
@@ -4117,11 +4126,7 @@ const HEARTBEAT_ONLY = process.env.CONCORD_HEARTBEAT_ONLY === "1" || process.env
 // CONCORD_DISABLE_HEARTBEAT / CONCORD_HEARTBEAT_ONLY knobs (those still win).
 // See docs/MULTI_INSTANCE_LAUNCHD.md + infra/launchd/*.plist.example.
 const NODE_APP_INSTANCE_RAW = process.env.NODE_APP_INSTANCE;
-const IS_HEARTBEAT_NODE = (
-  NODE_APP_INSTANCE_RAW === undefined ||
-  NODE_APP_INSTANCE_RAW === "" ||
-  String(NODE_APP_INSTANCE_RAW) === "0"
-);
+const IS_HEARTBEAT_NODE = isPrimaryInstance();
 const AUTH_MODE_VALUES = new Set(["public", "apikey", "jwt", "hybrid"]);
 const LEGACY_AUTH_ENABLED = String(process.env.AUTH_ENABLED || "true").toLowerCase() === "true";
 const AUTH_MODE_RAW = String(process.env.AUTH_MODE || "").toLowerCase().trim();
@@ -6808,7 +6813,7 @@ function initDatabase() {
       // idle-behavior recentCommunicationCount). Re-ANALYZE the stale tables
       // one at a time, off the boot path, then twice a day. Kill switch:
       // CONCORD_SQLITE_STATS_REFRESH=0.
-      if (process.env.CONCORD_SQLITE_STATS_REFRESH !== "0") {
+      if (process.env.CONCORD_SQLITE_STATS_REFRESH !== "0" && !skipOnSecondary("sqlite_stats_refresh", structuredLog)) {
         const _runStatsRefresh = () => {
           import("./lib/sqlite-stats-refresh.js")
             .then(({ refreshStaleStats }) => refreshStaleStats(db))
@@ -7017,7 +7022,7 @@ if (db && !READ_REPLICA) {
   }
 
   // Sprint 32 E5 — backfill e5-large-v2 embeddings (fire-and-forget)
-  try {
+  if (!skipOnSecondary("e5_embed_backfill", structuredLog)) { try {
     const { backfillE5Embeddings } = await import("./lib/embed-backfill.js");
     // Fire backfill in background, don't await
     loopJobs.withJob("embed_backfill", async () => backfillE5Embeddings({ db, embed: (await import("./embeddings.js")).embed, STATE }))
@@ -7033,7 +7038,7 @@ if (db && !READ_REPLICA) {
       });
   } catch (e) {
     structuredLog("debug", "embed_backfill_skipped", { error: e?.message });
-  }
+  } }
 
   // Sprint 32 E6 — initialize attachment store (fire-and-forget)
   try {
@@ -10190,7 +10195,7 @@ function startAutoBackup(intervalHours = 24) {
   }, ms);
   structuredLog("info", "autobackup_enabled", { intervalHours });
 }
-if (String(process.env.AUTO_BACKUP || "true").toLowerCase() === "true") {
+if (String(process.env.AUTO_BACKUP || "true").toLowerCase() === "true" && !skipOnSecondary("auto_backup", structuredLog)) {
   startAutoBackup(_STATE_BACKUP_INTERVAL_HOURS);
 }
 
@@ -14261,7 +14266,7 @@ import { lazy as _lazyModule } from "./lib/lazy-module.js";
         // First run after 1h to let the boot settle.
         const ONE_HOUR_MS = 60 * 60 * 1000;
         const ONE_DAY_MS = 24 * ONE_HOUR_MS;
-        setTimeout(() => {
+        if (!skipOnSecondary("dtu_operations_log_prune", structuredLog)) { setTimeout(() => {
           const dailyPrune = () => {
             try {
               const pruned = mod.pruneOperationsLog(db);
@@ -14277,7 +14282,7 @@ import { lazy as _lazyModule } from "./lib/lazy-module.js";
           dailyPrune();
           const t = setInterval(dailyPrune, ONE_DAY_MS);
           if (t.unref) t.unref();
-        }, ONE_HOUR_MS);
+        }, ONE_HOUR_MS); }
       } catch (e) {
         // Never fatal: a failed redirect must not take down boot.
         structuredLog("warn", "dtu_operations_log_boot_redirect_failed", {
@@ -22276,7 +22281,7 @@ async function initGhostFleet() {
     // HLM slow interval: every 20 minutes — graph computation, CPU-intensive
     let _hlmRunning = false; // in-flight guard: a slow pass over a big store must not overlap the next tick (#1839 pattern)
     const hlmTimer = setInterval(async () => {
-      if (_hlmRunning) return;
+      if (_hlmRunning || skipOnSecondary("hlm_pass", structuredLog)) return;
       _hlmRunning = true;
       try {
         // Off the main thread: runHLMPass is O(n²) over the whole store (3.1 s at 5k DTUs, 41.6 s at 20k) and
@@ -23182,6 +23187,7 @@ async function initGhostFleet() {
   // ── Secondary Heartbeat (5 min) — Entity Economy + History ────────────────
   // Heavier operations that don't need to run frequently
   const secondaryTimer = setInterval(async () => {
+    if (skipOnSecondary("ghost_fleet_secondary_heartbeat", structuredLog)) return;
     try {
       // Entity economy cycle (inflation/deflation, UBI, trade expiry)
       const econ = await import("./emergent/entity-economy.js").catch(() => null);
@@ -23332,6 +23338,7 @@ if (process.env.CONCORD_DISABLE_GHOST_FLEET !== "true") {
 // ── Artifact Garbage Collection Timer (weekly) ──────────────────────────
 // Starts after a short delay so STATE and db are fully ready
 _unrefInTest(setTimeout(async () => {
+  if (skipOnSecondary("artifact_gc", structuredLog)) return;
   try {
     const { initGarbageCollectionTimer: _initGC } = await import("./lib/artifact-gc.js");
     _initGC(STATE, db);
@@ -23345,6 +23352,7 @@ _unrefInTest(setTimeout(async () => {
 // Storage audit fix (2026-07-27): data/photos/ had no orphan sweep at all —
 // see server/lib/photo-gc.js's header comment for the exact leak it closes.
 _unrefInTest(setTimeout(async () => {
+  if (skipOnSecondary("photo_gc", structuredLog)) return;
   try {
     const { initPhotoGarbageCollectionTimer: _initPhotoGC } = await import("./lib/photo-gc.js");
     _initPhotoGC(db);
@@ -41234,7 +41242,7 @@ import { minorAgentScheduler } from "./emergent/minor-agent-scheduler.js";
 minorAgentScheduler.db = db;
 minorAgentScheduler.realtimeEmit = realtimeEmit;
 // Initialize agents for existing emergents after a short delay to avoid blocking boot
-if (!_isReadReplicaEnv()) {
+if (!_isReadReplicaEnv() && !skipOnSecondary("minor_agent_scheduler", structuredLog)) {
   _unrefInTest(setTimeout(async () => {
     try {
       const emergentsMap = STATE?.__emergent?.emergents;
@@ -42259,7 +42267,7 @@ function startWeeklyCouncil() {
   log("council.weekly", "Weekly Council scheduler started", { everyMs: weekMs });
 }
 // Stagger: weekly council at T+270s (6th autonomous task, 45s after ghost fleet)
-_unrefInTest(setTimeout(() => startWeeklyCouncil(), 270_000));
+_unrefInTest(setTimeout(() => { if (!skipOnSecondary("weekly_council", structuredLog)) startWeeklyCouncil(); }, 270_000));
 
 
 // ---- listen ----
@@ -42833,9 +42841,11 @@ if (db) {
     const worldRows = db.prepare("SELECT id FROM worlds WHERE status = 'active'").all();
     for (const { id } of worldRows) {
       const sim = new NPCSimulator(id, db, _selectBrainForNpc);
-      sim.initialize().then(() => sim.start()).catch(e => console.warn(`[npc-sim] ${id}:`, e.message));
+      // A secondary copy loads the simulator (reads) but never runs it: one sim per world.
+      sim.initialize().then(() => { if (!skipOnSecondary("npc_simulators", structuredLog)) sim.start(); }).catch(e => console.warn(`[npc-sim] ${id}:`, e.message));
       npcSimulators.set(id, sim);
     }
+    if (!skipOnSecondary("world_cycles", structuredLog)) {
     // Start daily substrate pattern detection
     startPatternDetection(db, _selectBrainForNpc);
     // Start nightly skill atrophy cycle
@@ -42844,6 +42854,7 @@ if (db) {
     startCrisisWatch(db, realtimeEmit);
     // Start daily NPC property disrepair clock (dead NPC homes decay over time)
     setInterval(() => { try { processDisrepairTick(db); } catch { /* disrepair tick best-effort */ } }, DISREPAIR_TICK_INTERVAL);
+    }
   } catch (e) { console.warn("[worlds] startup failed:", e.message); }
 }
 
@@ -44934,6 +44945,7 @@ async function latticeAutonomousTick() {
 }
 
 function startChicken3Cron() {
+  if (skipOnSecondary("chicken3_cron", structuredLog)) return { ok:false, reason:"secondary_instance" };
   try {
     if (!STATE.__chicken3?.enabled || !STATE.__chicken3?.cronEnabled) return { ok:false, reason:"disabled" };
     const ms = clamp(Number(STATE.__chicken3?.cronIntervalMs ?? 900000), 300000, 3600000);
@@ -81480,8 +81492,10 @@ try {
       _promoRunning = false;
     }
   };
+  if (!skipOnSecondary("auto_promotion", structuredLog)) {
   _unrefInTest(setTimeout(() => _runPromotion({ maxNewMegas: 3, maxNewHypers: 1 }), 15_000));
   _unrefInTest(setInterval(() => _runPromotion({ maxNewMegas: 2, maxNewHypers: 0 }), 6 * 60 * 60 * 1000));
+  }
 } catch (e) {
   structuredLog("warn", "auto_promotion_setup_failed", { error: String(e?.message || e) });
 }
@@ -92237,6 +92251,7 @@ async function syncAllDTUsToLenses() {
 
 // ── Run retroactive tagging on startup (delayed to avoid blocking boot) ──────
 _unrefInTest(setTimeout(async () => {
+  if (skipOnSecondary("retro_tag", structuredLog)) return;
   try {
     structuredLog("info", "retro_tag_starting", {});
     const result = await retroTagAllDTUs();
@@ -93258,11 +93273,14 @@ _unrefInTest(setTimeout(() => {
   cleanStaleDbBackupTemps(BACKUP_DIR).catch((e) =>
     structuredLog("warn", "backup_tmp_cleanup_failed", { error: String(e?.message || e) }));
 }, 0));
+// One copy backs up the shared database; a secondary copy (NODE_APP_INSTANCE != 0) leaves it to the primary.
+if (!skipOnSecondary("db_backup", structuredLog)) {
 _unrefInTest(setTimeout(() => {
   Promise.resolve(_backupOnStartup()).catch((e) =>
     structuredLog("error", "backup_tick_failed", { error: String(e?.message || e) }));
 }, 60000)); // 1 min after start, gated on the newest verified backup
 _unrefInTest(setInterval(_backupTick, _BACKUP_INTERVAL_MS));
+}
 
 register("admin", "backup", (ctx, _input = {}) => {
   const denied = requireAdminRole(ctx); if (denied) return denied;
