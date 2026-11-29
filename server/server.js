@@ -198,7 +198,7 @@ import * as loopJobs from "./lib/loop-job-tracker.js";
 import { createLoopBlockSampler } from "./lib/loop-block-attribution.js";
 import { HUB_WORLD_ID, canonicalWorldId } from "./lib/world-ids.js";
 import { uniqueTmpPath, writeFileAtomicSync, createSnapshotOrdering, sweepStaleStateTmps } from "./lib/state-file-write.js";
-import { criticalStampPathFor, writeCriticalStamp, readCriticalStamp, snapshotSatisfiesFloor } from "./lib/read-your-write.js";
+import { criticalStampPathFor, writeCriticalStamp, readCriticalStamp, snapshotSatisfiesFloor, restartSeqSeed } from "./lib/read-your-write.js";
 import { runConsolidationCycle } from "./lib/consolidation-cycle.js";
 import { createVerifyGateService } from "./lib/verify-gate/service.js";
 import { proveClaim as _vgProveClaim } from "./lib/proof-gate.js";
@@ -13960,6 +13960,26 @@ function loadStateFromDisk() {
 }
 
 const STATE_DISK = loadStateFromDisk();
+
+// CB-1507 item 1: the mutation sequence must survive restarts. The
+// counter above resets to 0 on every boot while the critical-stamp
+// sidecar is durable, so an unseeded process sits below the last
+// stamp's seq for its whole life — every boot load waits out the full
+// RYW wait against a stamp nothing is coming to satisfy, and the first
+// post-restart critical save would stamp a lower seq over the sidecar,
+// moving the floor backward. Seed raise-only from the durable record:
+// the greater of the stamp's seq and the loaded snapshot's saveSeq
+// (lib/read-your-write.js restartSeqSeed). The guard and the wait are
+// untouched — a floor stamped by a writer that died mid-window still
+// waits, bounded, exactly as designed.
+{
+  const _bootFloorStamp = readCriticalStamp(CRITICAL_STAMP_PATH);
+  const _seqSeed = restartSeqSeed({ stamp: _bootFloorStamp, snapshotSaveSeq: STATE_DISK?.saveSeq });
+  if (_seqSeed > _stateMutationSeq) {
+    _stateMutationSeq = _seqSeed;
+    structuredLog("info", "state_seq_seeded_from_disk", { seed: _seqSeed, floorSeq: _bootFloorStamp?.seq ?? null, snapshotSaveSeq: STATE_DISK?.saveSeq ?? null });
+  }
+}
 
 // === MEMORY DIAGNOSTIC — tracks native + heap memory post-load ===
 {
