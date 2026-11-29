@@ -1279,7 +1279,16 @@ export async function executeToolCall(ctx, runMacro, lensActions, call) {
         const text = String(call.params.text || call.params.brief || call.params.prompt || "").slice(0, 4000);
         if (!text.trim()) return { tool: call.tool, ok: false, error: "conkay_design requires text describing the part" };
         const { layoutWouldSubstitute, THREE_D_UNAVAILABLE_REPLY } = await import("./chat/route-3d-ask.js");
-        const { layoutMeshFields, solvedPartMeshFields } = await import("./conkay/cad-glb.js");
+        // The GLB export stack (@gltf-transform, via cad-glb.js) only
+        // annotates the mesh artifact; the safety verdict must not depend
+        // on it loading. When it cannot load, the artifact keeps its
+        // geometry and loses only the annotation fields — the verdict
+        // always returns, exactly as the conkay_design.solve lens action
+        // (which never imports it) already does. (CB-1450 line 1.)
+        let layoutMeshFields = () => ({}), solvedPartMeshFields = () => ({});
+        try {
+          ({ layoutMeshFields, solvedPartMeshFields } = await import("./conkay/cad-glb.js"));
+        } catch { /* annotation only — see above */ }
         const userAsk = typeof ctx?.userPrompt === "string" ? ctx.userPrompt : "";
         const refuseSubstitute = (kind) => (
           layoutWouldSubstitute(userAsk, kind)
