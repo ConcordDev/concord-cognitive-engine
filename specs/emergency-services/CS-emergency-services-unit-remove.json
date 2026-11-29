@@ -55,10 +55,10 @@
       "path": "/lenses/emergency-services"
     },
     {
-      "do": "click",
-      "target": {
+      "do": "wait",
+      "for": {
         "role": "button",
-        "name": "Open the board"
+        "name": "Add to Roster"
       }
     }
   ],

@@ -91,6 +91,18 @@ async function settle(page) {
   await page.waitForLoadState("networkidle", { timeout: 10000 }).catch(() => {});
 }
 
+/** The target's count once it has stayed the same for `holdMs` (polled every 250 ms, capped at `capMs`). */
+async function steadyCount(page, target, holdMs = 1500, capMs = 8000) {
+  let n = await targetAll(page, target).count();
+  let since = Date.now();
+  for (const end = Date.now() + capMs; Date.now() < end;) {
+    await page.waitForTimeout(250);
+    const m = await targetAll(page, target).count();
+    if (m !== n) { n = m; since = Date.now(); } else if (Date.now() - since >= holdMs) break;
+  }
+  return n;
+}
+
 /**
  * Run one validated spec. `browser` is a Playwright browser; nothing global is touched.
  *
@@ -127,9 +139,12 @@ export async function runSpec(spec, { browser, base, shotsDir = null, env = proc
     await page.goto(`${base}${spec.path}`, { waitUntil: "domcontentloaded", timeout: 30000 });
     await settle(page);
     // countChange: count each such target once, after the page settles and before any step.
+    // Network idle alone is not enough: a list fetched after hydration can still be empty
+    // when it fires (docs counted 0 "Untitled" pages, then 2 after one create, because the
+    // existing page rendered late). So the before-count must also hold for 1.5 s.
     const countsBefore = new Map();
     for (const e of spec.expect) {
-      if (e.countChange) { const t = e.countChange.target; countsBefore.set(JSON.stringify(t), await targetAll(page, t).count()); }
+      if (e.countChange) { const t = e.countChange.target; countsBefore.set(JSON.stringify(t), await steadyCount(page, t)); }
     }
     // dialog: the answer for the next native dialog; Playwright dismisses unanswered ones.
     let dialogAnswer = null;

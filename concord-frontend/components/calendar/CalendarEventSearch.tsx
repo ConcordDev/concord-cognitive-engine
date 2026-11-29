@@ -23,7 +23,7 @@ export function CalendarEventSearch({ onPick }: { onPick: (date: Date) => void }
 
   useEffect(() => {
     const query = q.trim();
-    if (!query) { setHits(null); setError(null); return; }
+    if (!query) return; // cleared in change(), not here: no setState inside the effect body
     const mine = ++seq.current;
     const t = setTimeout(async () => {
       setBusy(true);
@@ -44,6 +44,11 @@ export function CalendarEventSearch({ onPick }: { onPick: (date: Date) => void }
     return () => clearTimeout(t);
   }, [q]);
 
+  const change = (v: string) => {
+    setQ(v);
+    if (!v.trim()) { seq.current++; setHits(null); setError(null); setBusy(false); }
+  };
+
   const fmt = (h: Hit) => new Date(h.start).toLocaleString('en-US', h.allDay ? { month: 'short', day: 'numeric', year: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 
   return (
@@ -55,8 +60,8 @@ export function CalendarEventSearch({ onPick }: { onPick: (date: Date) => void }
           id={`${id}-q`}
           type="search"
           value={q}
-          onChange={(e) => setQ(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Escape') setQ(''); }}
+          onChange={(e) => change(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Escape') change(''); }}
           placeholder="Search events"
           className="w-36 bg-transparent py-1 text-[13px] text-zinc-100 placeholder:text-lattice-muted focus:outline-none sm:w-48"
           aria-controls={`${id}-results`}
@@ -71,7 +76,7 @@ export function CalendarEventSearch({ onPick }: { onPick: (date: Date) => void }
               <ul className="max-h-72 overflow-y-auto">
                 {hits.map((h) => (
                   <li key={h.id}>
-                    <button type="button" onClick={() => { onPick(new Date(h.start)); setQ(''); }} className="w-full rounded px-2 py-1.5 text-left hover:bg-white/[0.06]">
+                    <button type="button" onClick={() => { onPick(new Date(h.start)); change(''); }} className="w-full rounded px-2 py-1.5 text-left hover:bg-white/[0.06]">
                       <span className="block truncate text-[13px] text-zinc-100">{h.title}</span>
                       <span className="block truncate text-[11px] text-lattice-muted">{fmt(h)}{h.recurring ? ' · repeats' : ''}{h.location ? ` · ${h.location}` : ''}</span>
                     </button>

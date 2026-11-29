@@ -167,13 +167,23 @@ export function DocsWorkspace() {
   }, [active]);
 
   const [freshPageId, setFreshPageId] = useState<string | null>(null);
+  // One create at a time (FIX-docs-002). Until the new page opens and its title
+  // field takes focus, focus is still on "New doc": an Enter or a second click in
+  // that window used to create a second page.
+  const creatingRef = useRef(false);
   async function createPage(parentId: string | null) {
-    const r = await lensRun('docs', 'page-create', parentId ? { parentId } : {});
-    await refreshTree();
-    if (r.data?.ok) {
-      const id = r.data.result?.page.id as string;
-      await openPage(id);
-      setFreshPageId(id);
+    if (creatingRef.current) return;
+    creatingRef.current = true;
+    try {
+      const r = await lensRun('docs', 'page-create', parentId ? { parentId } : {});
+      await refreshTree();
+      if (r.data?.ok) {
+        const id = r.data.result?.page.id as string;
+        await openPage(id);
+        setFreshPageId(id);
+      }
+    } finally {
+      creatingRef.current = false;
     }
   }
   const createRootRef = useRef<() => void>(() => {});
