@@ -88,6 +88,19 @@ export function httpStatusForLensFailure(error, raw = {}) {
     ) {
       return 200;
     }
+    // A feed in backoff (lib/feed-cache.js unavailable(): status "unavailable" with
+    // reason key_backoff / upstream_backoff / budget_exhausted) is the same kind of
+    // state: the upstream is resting, the panel renders "unavailable, last ok at …"
+    // from the body. Answering it 400 logged a console resource error on every load
+    // of a lens with a resting feed (law, FIX-law-007 / walk 3 check
+    // CS-law-loads-clean). Only that exact shape: a plain 'unavailable' error, or a
+    // backoff reason without the cache's status, still maps below.
+    if (
+      String(raw?.status || "").toLowerCase() === "unavailable" &&
+      (r0 === "key_backoff" || r0 === "upstream_backoff" || r0 === "budget_exhausted")
+    ) {
+      return 200;
+    }
   }
 
   // The ONE opt-in 503: atlas (and automotive's shop locator) mark a real

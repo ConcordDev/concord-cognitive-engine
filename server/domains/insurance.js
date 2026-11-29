@@ -1347,7 +1347,7 @@ export default function registerInsuranceActions(register) {
     } else if (fallbackUserId) {
       list = [{ userId: pactStr(fallbackUserId, 80), sharePct: 100 }];
     }
-    // De-dupe by userId (keep first), then re-balance shares to sum 100.
+    // De-dupe by userId (keep first); shares must be > 0 and sum to exactly 100 (refused otherwise, never rebalanced).
     const seen = new Set();
     list = list.filter((b) => (seen.has(b.userId) ? false : (seen.add(b.userId), true)));
     const total = list.reduce((a, b) => a + b.sharePct, 0);
