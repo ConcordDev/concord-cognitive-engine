@@ -1,0 +1,58 @@
+{
+  "id": "CS-finance-create-persists",
+  "lens": "finance",
+  "why": "What Finance's Add account form saves is listed after a reload",
+  "path": "/lenses/finance/redesign",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Add account"
+      }
+    },
+    {
+      "do": "fill",
+      "target": {
+        "label": "Institution"
+      },
+      "value": "Walkcheck Bank"
+    },
+    {
+      "do": "fill",
+      "target": {
+        "label": "Account name"
+      },
+      "value": "walkcheck-account"
+    },
+    {
+      "do": "fill",
+      "target": {
+        "label": "Balance (USD)"
+      },
+      "value": "1250"
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Save"
+      }
+    },
+    {
+      "do": "goto",
+      "path": "/lenses/finance/redesign"
+    }
+  ],
+  "expect": [
+    {
+      "visible": {
+        "target": {
+          "text": "walkcheck-account"
+        }
+      }
+    }
+  ]
+}
