@@ -23,6 +23,7 @@
  *   + Livable Reality (continuity, constraint, consequences, purpose, sociality, legibility, belonging)
  */
 
+import { findClaimContradictions } from "../lib/claim-contradictions.js";
 import logger from '../logger.js';
 
 import {
@@ -3237,20 +3238,12 @@ function init({ register, STATE, helpers }) {
           }
         }
       }
-      for (let i = 0; i < claimMap.length && audit.contradictions.length < 5; i++) {
-        for (let j = i + 1; j < claimMap.length && audit.contradictions.length < 5; j++) {
-          const a = claimMap[i].claim;
-          const b = claimMap[j].claim;
-          if (claimMap[i].id !== claimMap[j].id) {
-            if ((a.includes("not ") && b === a.replace("not ", "")) ||
-                (b.includes("not ") && a === b.replace("not ", ""))) {
-              audit.contradictions.push({
-                dtuA: { id: claimMap[i].id, claim: claimMap[i].claim.slice(0, 80) },
-                dtuB: { id: claimMap[j].id, claim: claimMap[j].claim.slice(0, 80) },
-              });
-            }
-          }
-        }
+      // O(claims) text index, same first-5 pairs as the old nested loop (lib/claim-contradictions.js).
+      for (const [i, j] of findClaimContradictions(claimMap, 5)) {
+        audit.contradictions.push({
+          dtuA: { id: claimMap[i].id, claim: claimMap[i].claim.slice(0, 80) },
+          dtuB: { id: claimMap[j].id, claim: claimMap[j].claim.slice(0, 80) },
+        });
       }
 
       const totalIssues = audit.staleDtus.length + audit.orphanedLineage.length + audit.lowQuality.length + audit.contradictions.length;
