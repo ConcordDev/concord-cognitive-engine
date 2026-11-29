@@ -468,7 +468,7 @@ import {
   ensurePipelineState,
   selectIntent, buildRetrievalPack,
   builderPhase, criticPhase, synthesizerPhase,
-  noveltyCheck, determineWritePolicy,
+  noveltyCheckAsync, determineWritePolicy,
   formatCandidateAsGRC,
   runPipeline as runAutogenPipeline,
   getPipelineMetrics,
@@ -2860,9 +2860,9 @@ function init({ register, STATE, helpers }) {
     return synthesizerPhase(input.candidate, input.criticResult);
   }, { description: "Run synthesizer phase (canonicalize + deduplicate)", public: false });
 
-  register("emergent", "pipeline.noveltyCheck", (_ctx, input = {}) => {
+  register("emergent", "pipeline.noveltyCheck", async (_ctx, input = {}) => {
     if (!input.candidate) return { ok: false, error: "candidate_required" };
-    return noveltyCheck(STATE, input.candidate, input);
+    return noveltyCheckAsync(STATE, input.candidate, { similarityThreshold: input.similarityThreshold });
   }, { description: "Check candidate novelty against existing DTUs", public: true });
 
   register("emergent", "pipeline.writePolicy", (_ctx, input = {}) => {

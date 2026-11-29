@@ -730,11 +730,16 @@ export function registerGuidanceEndpoints(app, db) {
       const { lens } = req.query;
       const suggestions = [];
 
-      // Count entities
-      const dtuCount = db.prepare("SELECT COUNT(*) as c FROM dtus").get()?.c || 0;
-      const artifactCount = db.prepare("SELECT COUNT(*) as c FROM artifacts").get()?.c || 0;
-      const listingCount = db.prepare("SELECT COUNT(*) as c FROM marketplace_listings WHERE visibility = 'published'").get()?.c || 0;
-      const projectCount = db.prepare("SELECT COUNT(*) as c FROM studio_projects").get()?.c || 0;
+      // Count the caller's own entities. These used to count every user's rows
+      // ("You have N private artifacts" counted everyone's), with a full-table
+      // COUNT on each poll. Scoped to the signed-in user (never a user_id query
+      // param), each is an owner-index lookup. Signed out: nothing is theirs yet.
+      const uid = req.user?.id || null;
+      const own = (sql) => (uid ? db.prepare(sql).get(uid)?.c || 0 : 0);
+      const dtuCount = own("SELECT COUNT(*) as c FROM dtus WHERE creator_id = ?");
+      const artifactCount = own("SELECT COUNT(*) as c FROM artifacts WHERE owner_user_id = ?");
+      const listingCount = own("SELECT COUNT(*) as c FROM marketplace_listings WHERE owner_user_id = ? AND visibility = 'published'");
+      const projectCount = own("SELECT COUNT(*) as c FROM studio_projects WHERE owner_user_id = ?");
 
       // Rule: no DTUs → suggest create
       if (dtuCount === 0) {
@@ -761,7 +766,7 @@ export function registerGuidanceEndpoints(app, db) {
       }
 
       // Rule: artifact exists, not published → suggest publish
-      const unpublishedArtifacts = db.prepare("SELECT COUNT(*) as c FROM artifacts WHERE visibility = 'private'").get()?.c || 0;
+      const unpublishedArtifacts = own("SELECT COUNT(*) as c FROM artifacts WHERE owner_user_id = ? AND visibility = 'private'");
       if (unpublishedArtifacts > 0) {
         suggestions.push({
           id: "publish_artifact",
@@ -788,7 +793,7 @@ export function registerGuidanceEndpoints(app, db) {
       // Studio: project exists + no render → suggest render
       if (lens === "studio" || lens === "music") {
         if (projectCount > 0) {
-          const renderCount = db.prepare("SELECT COUNT(*) as c FROM studio_renders WHERE status = 'completed'").get()?.c || 0;
+          const renderCount = own("SELECT COUNT(*) as c FROM studio_renders r JOIN studio_projects p ON p.id = r.project_id WHERE p.owner_user_id = ? AND r.status = 'completed'");
           if (renderCount === 0) {
             suggestions.push({
               id: "render_project",
@@ -803,9 +808,11 @@ export function registerGuidanceEndpoints(app, db) {
       }
 
       // Recent errors → suggest debug
-      const recentErrorCount = db.prepare(
-        "SELECT COUNT(*) as c FROM events WHERE type LIKE '%error%' OR type LIKE '%FAILED%'"
-      ).get()?.c || 0;
+      // The caller's own errors from the last day. This was every user's error
+      // event ever: a LIKE '%…%' over the whole events table on each poll.
+      const recentErrorCount = own(
+        "SELECT COUNT(*) as c FROM events WHERE actor_user_id = ? AND created_at >= datetime('now', '-1 day') AND (type LIKE '%error%' OR type LIKE '%FAILED%')"
+      );
       if (recentErrorCount > 0) {
         suggestions.push({
           id: "check_errors",

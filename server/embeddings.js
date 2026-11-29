@@ -26,6 +26,7 @@ import * as presenceIdle from "./lib/presence-idle.js";
 import logger from './logger.js';
 import _qdrant from "./lib/qdrant-client.js";
 import { admitExecution } from "./lib/background-governor.js";
+import { yieldToTraffic } from "./lib/background-yield.js";
 
 // ── Configuration ──────────────────────────────────────────────────────────
 const EMBEDDING_MODEL = process.env.CONCORD_EMBED_MODEL || "mxbai-embed-large";
@@ -38,7 +39,6 @@ const EMBEDDING_PASSAGE_PREFIX = process.env.CONCORD_EMBED_PASSAGE_PREFIX || "pa
 // via CONCORD_EMBEDDING_CACHE_MAX. SQLite remains the source of truth;
 // over-cap embeddings fall through to disk lookup.
 const MAX_IN_MEMORY = Number(process.env.CONCORD_EMBEDDING_CACHE_MAX) || 150_000;
-const BACKFILL_BATCH_SIZE = 50;   // Smaller batches to limit RSS growth
 // Sprint 32 — was 5_000 ms, which was tuned for GPU hosts. The deployed
 // pod (RunPod CPU-only A40 container with 7 Ollama instances sharing
 // 9 cores) frequently hits 5-15s on a single embed call under heartbeat
@@ -558,14 +558,7 @@ export function storeEmbedding(dtuId, vec, model = embeddingState.model) {
   embeddingCache.set(dtuId, vec);
 
   // SQLite persistence (dedicated embedding_cache table)
-  if (_db) {
-    try {
-      const buf = Buffer.from(vec.buffer, vec.byteOffset, vec.byteLength);
-      _db.prepare(`INSERT OR REPLACE INTO ${embeddingState.table} (dtu_id, embedding, created_at) VALUES (?, ?, ?)`).run(dtuId, buf, new Date().toISOString());
-    } catch {
-      // Table may not exist yet — silent
-    }
-  }
+  if (_db) _queueEmbeddingWrite(embeddingState.table, dtuId, vec);
 
   // Qdrant ANN index (Item 1) — fire-and-forget, no-op unless VECTOR_DB=qdrant +
   // reachable. Never blocks the write; the in-process cache above stays the
@@ -575,6 +568,55 @@ export function storeEmbedding(dtuId, vec, model = embeddingState.model) {
     _qdrant.upsert(dtuId, vec).catch(() => { /* degrade-gracefully */ });
   }
 }
+
+// ── Batched persistence ──────────────────────────────────────────────────
+// Each vector used to be its own autocommitted INSERT on the main thread: a
+// 60k-DTU backfill was 60k commits, the WAL grew ~4,000 pages every 10 s, and
+// single writes took up to 620 ms (measured 2026-11-29). Writes now queue and
+// land in one transaction every EMBED_FLUSH_MS or EMBED_FLUSH_ROWS rows. The
+// in-memory cache is still updated at once, so readers see the vector
+// immediately; a crash loses at most the unflushed vectors, which the next
+// backfill recomputes.
+const EMBED_FLUSH_MS = Math.max(10, Number(process.env.CONCORD_EMBED_FLUSH_MS) || 250);
+const EMBED_FLUSH_ROWS = Math.max(1, Number(process.env.CONCORD_EMBED_FLUSH_ROWS) || 64);
+const _pendingWrites = new Map(); // `${table}\0${dtuId}` -> [table, dtuId, Buffer, iso]
+let _flushTimer = null;
+
+function _queueEmbeddingWrite(table, dtuId, vec) {
+  // Only typed arrays persist (as before: a plain array never reached the table).
+  if (!ArrayBuffer.isView(vec)) return;
+  const buf = Buffer.from(vec.buffer.slice(vec.byteOffset, vec.byteOffset + vec.byteLength));
+  _pendingWrites.set(`${table}\0${dtuId}`, [table, dtuId, buf, new Date().toISOString()]);
+  if (_pendingWrites.size >= EMBED_FLUSH_ROWS) { flushEmbeddingWrites(); return; }
+  if (!_flushTimer) {
+    _flushTimer = setTimeout(() => { _flushTimer = null; flushEmbeddingWrites(); }, EMBED_FLUSH_MS);
+    _flushTimer.unref?.();
+  }
+}
+
+/** Write every queued vector in one transaction. Safe to call any time (shutdown, tests). */
+export function flushEmbeddingWrites() {
+  if (_flushTimer) { clearTimeout(_flushTimer); _flushTimer = null; }
+  if (!_db || _pendingWrites.size === 0) return 0;
+  const rows = [..._pendingWrites.values()];
+  _pendingWrites.clear();
+  const byTable = new Map();
+  for (const r of rows) { if (!byTable.has(r[0])) byTable.set(r[0], []); byTable.get(r[0]).push(r); }
+  let written = 0;
+  for (const [table, list] of byTable) {
+    try {
+      const stmt = _db.prepare(`INSERT OR REPLACE INTO ${table} (dtu_id, embedding, created_at) VALUES (?, ?, ?)`);
+      _db.transaction((items) => { for (const [, id, buf, iso] of items) stmt.run(id, buf, iso); })(list);
+      written += list.length;
+    } catch {
+      // Table may not exist yet — silent (same as the old per-row write)
+    }
+  }
+  return written;
+}
+
+/** Vectors queued but not yet written (observability, tests). */
+export function pendingEmbeddingWrites() { return _pendingWrites.size; }
 
 /**
  * Get a cached embedding for a DTU.
@@ -593,6 +635,7 @@ export function getEmbedding(dtuId) {
  */
 export function removeEmbedding(dtuId) {
   embeddingCache.delete(dtuId);
+  for (const k of [..._pendingWrites.keys()]) if (k.endsWith(`\0${dtuId}`)) _pendingWrites.delete(k);
   if (_db) {
     try {
       for (const t of _embeddingTables()) _db.prepare(`DELETE FROM ${t} WHERE dtu_id = ?`).run(dtuId);
@@ -695,10 +738,8 @@ export async function backfillEmbeddings(dtusMap, { onProgress = null, governed 
   const delayMs = Number(process.env.CONCORD_EMBED_BACKFILL_DELAY_MS) || 50;
   const maxPauseMs = Number(process.env.CONCORD_EMBED_BACKFILL_MAX_PAUSE_MS) || 6 * 3600_000;
 
-  // Process in small groups of 10, yielding after each group so HTTP
-  // requests can be served during backfill.  Each embedDTU() is an
-  // Ollama HTTP call (~100-500ms), so 10 at a time keeps latency under
-  // 5 seconds per group while still making progress.
+  // Progress is reported every YIELD_EVERY DTUs; the loop yields to user
+  // traffic before every DTU (yieldToTraffic, below).
   const YIELD_EVERY = 10;
 
   let alreadyCached = 0;
@@ -746,7 +787,7 @@ export async function backfillEmbeddings(dtusMap, { onProgress = null, governed 
     }
     if (governed && delayMs) await new Promise(res => { setTimeout(res, delayMs); });
 
-    // Yield to event loop every YIELD_EVERY DTUs — lets HTTP respond
+    // Report progress every YIELD_EVERY DTUs.
     if ((i + 1) % YIELD_EVERY === 0) {
       embeddingState.stats.backfillProgress = i + 1;
       if (onProgress) {
@@ -757,14 +798,15 @@ export async function backfillEmbeddings(dtusMap, { onProgress = null, governed 
           errors,
         });
       }
-      await new Promise(r => { setTimeout(r, 100); });
     }
-
-    // GC every BACKFILL_BATCH_SIZE DTUs to keep RSS stable
-    if ((i + 1) % BACKFILL_BATCH_SIZE === 0 && global.gc) {
-      global.gc();
-    }
+    // Step aside while people are using the server (lib/background-yield.js).
+    // No forced full GC here any more: with --expose-gc (the Mac's launchd
+    // plist, pm2, npm start) it was a full stop-the-world collection every 50
+    // DTUs — 26 s of extra main-thread GC in a 5-minute measured window.
+    const y = await yieldToTraffic();
+    if (y.waitedMs) { embeddingState.stats.backfillYieldMs = (embeddingState.stats.backfillYieldMs || 0) + y.waitedMs; }
   }
+  flushEmbeddingWrites();
 
   embeddingState.stats.backfillComplete = true;
   embeddingState.stats.backfillProgress = unembedded.length;
@@ -994,6 +1036,8 @@ export function getEmbeddingCacheSize() {
 
 export default {
   initEmbeddings,
+  flushEmbeddingWrites,
+  pendingEmbeddingWrites,
   setLocalEmbedder,
   reprobeEmbeddings,
   scheduleEmbeddingReprobe,
