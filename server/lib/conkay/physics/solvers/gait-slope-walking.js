@@ -276,5 +276,9 @@ registerSolver({
   fidelity: 1,
     // Graph-native: runs when any node carries props.gait.slope.
   // The props subtree is passed straight through to slopeWalking.
+  regime: "Static single-support pose on a uniform incline; walkable slope bounded by foot slip (tan θ vs μ) and by tipping about the toe/heel edge, whichever binds first; no dynamic effects",
+  units: { inputs: "m, 1 (μ)", outputs: "deg, m" },
+  tolerance: "exact closed-form (atan and the A·cosθ + B·sinθ = C root); static model only",
+  screening: true,
   targets: graphTargets("gait.slope"),
   run: graphRunner("gait.slope", (ctx, id, props) => envelope(slopeWalking(props))),});

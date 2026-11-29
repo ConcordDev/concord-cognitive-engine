@@ -217,5 +217,9 @@ registerSolver({
   fidelity: 1,
     // Graph-native: runs when any node carries props.stability.pushRecovery.
   // The props subtree is passed straight through to pushRecovery.
+  regime: "Linear inverted pendulum push recovery: a horizontal impulse at CoM height, capture point before/after, recovery by stepping within the supplied maximum step length and friction over the recovery window; no ankle/hip strategy",
+  units: { inputs: "m, m/s, N·s, kg", outputs: "m, s, 1" },
+  tolerance: "exact closed-form LIPM exponential decay over the recovery window",
+  screening: true,
   targets: graphTargets("stability.pushRecovery"),
   run: graphRunner("stability.pushRecovery", (ctx, id, props) => envelope(pushRecovery(props))),});

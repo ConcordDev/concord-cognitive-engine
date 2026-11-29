@@ -266,5 +266,9 @@ registerSolver({
   fidelity: 1,
     // Graph-native: runs when any node carries props.kinematics.legIK.
   // The props subtree is passed straight through to inverseLegIK.
+  regime: "Planar (side-elevation) 3-link leg with the hip fixed in world (single support); closed-form two-bone cosine-rule solution; targets outside the reachable annulus have no solution and report so",
+  units: { inputs: "m", outputs: "rad" },
+  tolerance: "exact closed-form for the planar chain; no iteration",
+  screening: true,
   targets: graphTargets("kinematics.legIK"),
   run: graphRunner("kinematics.legIK", (ctx, id, props) => envelope(inverseLegIK(props))),});

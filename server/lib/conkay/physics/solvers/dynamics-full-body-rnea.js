@@ -485,5 +485,9 @@ registerSolver({
   fidelity: 2,
     // Graph-native: runs when any node carries props.dynamics.fullBody.
   // The props subtree is passed straight through to fullBodyRnea.
+  regime: "Whole-body recursive Newton–Euler over a full humanoid tree (floating pelvis base) at a supplied state (q, qdot, qddot); torques grouped by body region from link ids; optional supplied torque limits checked, never assumed",
+  units: { inputs: "kg, m, rad, rad/s, rad/s²", outputs: "N·m, N, kg" },
+  tolerance: "exact recursion for the stated rigid-body model; no iteration",
+  screening: true,
   targets: graphTargets("dynamics.fullBody"),
   run: graphRunner("dynamics.fullBody", (ctx, id, props) => envelope(fullBodyRnea(props))),});

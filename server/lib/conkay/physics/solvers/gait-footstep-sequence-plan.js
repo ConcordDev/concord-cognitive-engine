@@ -144,5 +144,9 @@ registerSolver({
   fidelity: 1,
     // Graph-native: runs when any node carries props.gait.footstepSequence.
   // The props subtree is passed straight through to footstepSequencePlan.
+  regime: "Successive footsteps chained by the LIPM capture-point handoff (each step's terminal capture point seeds the next); constant CoM height; steps and durations as supplied",
+  units: { inputs: "m, m/s, s", outputs: "m, m/s" },
+  tolerance: "exact closed-form LIPM handoff per step; error compounds only through the supplied step list",
+  screening: true,
   targets: graphTargets("gait.footstepSequence"),
   run: graphRunner("gait.footstepSequence", (ctx, id, props) => envelope(footstepSequencePlan(props))),});

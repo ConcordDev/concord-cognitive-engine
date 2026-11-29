@@ -185,5 +185,9 @@ registerSolver({
   fidelity: 1,
     // Graph-native: runs when any node carries props.dynamics.forwardDeps.
   // The props subtree is passed straight through to dynamicsForward.
+  regime: "Serial chains only (the simplified articulated-body implementation does not branch); rigid links, torques as supplied per frame; integrator selectable (euler | rk4 | semi-implicit) with the caller's dt and step count",
+  units: { inputs: "rad, rad/s, N·m, s", outputs: "rad, rad/s, rad/s²" },
+  tolerance: "integrator-dependent: bounded by the chosen integrator and dt; no internal error control",
+  screening: true,
   targets: graphTargets("dynamics.forwardDeps"),
   run: graphRunner("dynamics.forwardDeps", (ctx, id, props) => envelope(dynamicsForward(props))),});

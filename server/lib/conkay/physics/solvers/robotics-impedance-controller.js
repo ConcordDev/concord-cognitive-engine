@@ -350,5 +350,9 @@ registerSolver({
   fidelity: 1,
     // Graph-native: runs when any node carries props.robotics.impedance.
   // The props subtree is passed straight through to impedanceController.
+  regime: "Operational-space Cartesian impedance at one end-effector pose (translational Jacobian, null-space posture term); discrete stability of the stated gains judged on the second-order plant — gains outside the stable region are reported, not silently applied",
+  units: { inputs: "N, N·m, N/m, rad", outputs: "N·m, Hz, 1 (stability margin)" },
+  tolerance: "exact closed-form for the stated gains and Jacobian at the supplied pose",
+  screening: true,
   targets: graphTargets("robotics.impedance"),
   run: graphRunner("robotics.impedance", (ctx, id, props) => envelope(impedanceController(props))),});

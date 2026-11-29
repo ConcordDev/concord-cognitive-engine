@@ -249,6 +249,10 @@ export const jointGoverningCheck = registerSolver({
   fidelity: 0, // L0 symbolic — pure aggregation
   method: "Verdict aggregator over existing solver envelopes. AISC 360-16 LRFD scope. Maps Joint kind → required limit states; reads envelopes; emits PASS|FAIL|INCOMPLETE|ERROR.",
   reference: "AISC 360-16 Chapter J; ConKay verdict semantics v1 (joint.governing-check)",
+  regime: "AISC 360-16 LRFD joints; the verdict is complete only when every applicable required limit state has an envelope — a missing check reports INCOMPLETE, never PASS; pure aggregation over envelopes already produced, no capacities computed here",
+  units: { inputs: "solver envelopes (verdicts, utilizations)", outputs: "verdict (PASS|FAIL|INCOMPLETE|ERROR), 1" },
+  tolerance: "exact aggregation; no numerical computation of its own",
+  screening: false,
   targets: jointTargets,
   run(ctx, id) {
     // The envelope list is exposed by the design's engine through ctx.

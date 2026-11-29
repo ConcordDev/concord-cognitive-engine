@@ -109,6 +109,10 @@ registerSolver({
   fidelity: 1,
     // Graph-native: runs when any node carries props.gait.capturePointReach.
   // The props subtree is passed straight through to capturePointReachability.
+  regime: "Linear inverted pendulum at constant CoM height (ω₀ = √(g/z_c)); a single step to a supplied landing patch; capture judged by the post-step capture point falling inside the support bounds",
+  units: { inputs: "m, m/s, s", outputs: "m, 1 (reachable)" },
+  tolerance: "exact closed-form LIPM exponential decay; the model itself is the constant-height simplification",
+  screening: true,
   targets: graphTargets("gait.capturePointReach"),
   run: graphRunner("gait.capturePointReach", (ctx, id, props) => envelope(capturePointReachability(props))),
 });

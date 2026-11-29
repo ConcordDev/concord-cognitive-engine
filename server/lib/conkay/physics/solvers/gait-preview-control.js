@@ -193,5 +193,9 @@ registerSolver({
   fidelity: 2,
     // Graph-native: runs when any node carries props.gait.preview.
   // The props subtree is passed straight through to gaitPreviewControl.
+  regime: "Kajita ZMP preview control on the linear inverted pendulum (constant CoM height); reference ZMP tracked over the preview horizon with the closed-form preview gains; no constraints (no ZMP saturation or step adjustment)",
+  units: { inputs: "m, s", outputs: "m, m/s" },
+  tolerance: "exact closed-form gain solution for the stated horizon and sample period",
+  screening: true,
   targets: graphTargets("gait.preview"),
   run: graphRunner("gait.preview", (ctx, id, props) => envelope(gaitPreviewControl(props))),});

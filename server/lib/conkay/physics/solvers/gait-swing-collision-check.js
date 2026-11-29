@@ -88,5 +88,9 @@ registerSolver({
   fidelity: 1,
     // Graph-native: runs when any node carries props.gait.swingCollision.
   // The props subtree is passed straight through to swingCollisionCheck.
+  regime: "Swing-foot capsule swept along the supplied trajectory samples against stance-leg and other supplied capsules; clearance judged at the samples, not continuously",
+  units: { inputs: "m, s", outputs: "m (clearance)" },
+  tolerance: "segment distances by brute-force sampling (10 points per segment) at the supplied trajectory samples; a screening resolution, not an exact swept minimum",
+  screening: true,
   targets: graphTargets("gait.swingCollision"),
   run: graphRunner("gait.swingCollision", (ctx, id, props) => envelope(swingCollisionCheck(props))),});

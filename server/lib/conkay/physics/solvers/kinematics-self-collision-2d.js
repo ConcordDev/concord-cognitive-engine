@@ -159,5 +159,9 @@ registerSolver({
   fidelity: 1,
     // Graph-native: runs when any node carries props.kinematics.selfCollision.
   // The props subtree is passed straight through to selfCollisionCheck2D.
+  regime: "Capsule-versus-capsule pairs for one articulated body in the plane, pairs as configured (exclude list honoured); clearance judged against the supplied minimum clearance (default 0)",
+  units: { inputs: "m, rad", outputs: "m (separation)" },
+  tolerance: "exact capsule distance for the stated geometry at the supplied pose",
+  screening: true,
   targets: graphTargets("kinematics.selfCollision"),
   run: graphRunner("kinematics.selfCollision", (ctx, id, props) => envelope(selfCollisionCheck2D(props))),});

@@ -336,5 +336,9 @@ registerSolver({
   fidelity: 3,
     // Graph-native: runs when any node carries props.humanoid.stepPipeline.
   // The props subtree is passed straight through to humanoidStepPipeline.
+  regime: "One full step end to end (planning → leg IK → range screening → inverse dynamics → actuation, thermal and battery budgets → foot pressure); any stage that cannot compute propagates its NOT_COMPUTED status verbatim — the pipeline adds no model of its own",
+  units: { inputs: "m, m/s, rad", outputs: "rad, N·m, K, Wh (per-stage outputs)" },
+  tolerance: "no numerical computation of its own; each stage carries its own tolerance",
+  screening: true,
   targets: graphTargets("humanoid.stepPipeline"),
   run: graphRunner("humanoid.stepPipeline", (ctx, id, props) => envelope(humanoidStepPipeline(props))),});

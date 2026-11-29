@@ -278,6 +278,10 @@ registerSolver({
   fidelity: 1,
     // Graph-native: runs when any node carries props.stability.dynamic.
   // The props subtree is passed straight through to stabilityDynamic.
+  regime: "Dynamic stability per frame from the supplied CoM trajectory: ZMP inside the active contact patch and inside the friction cone (μ as supplied, default 0.6; check disabled when μ is null); capture point reported alongside",
+  units: { inputs: "kg, m, m/s, m/s²", outputs: "m, 1 (feasibility)" },
+  tolerance: "exact per-frame evaluation of the supplied trajectory; no smoothing or prediction",
+  screening: true,
   targets: graphTargets("stability.dynamic"),
   run: graphRunner("stability.dynamic", (ctx, id, props) => envelope(stabilityDynamic(props))),
 });

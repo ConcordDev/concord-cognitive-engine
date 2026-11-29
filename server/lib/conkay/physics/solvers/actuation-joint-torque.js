@@ -244,6 +244,10 @@ registerSolver({
   fidelity: 1,
     // Graph-native: runs when any node carries props.actuation.torqueScreen.
   // The props subtree is passed straight through to actuationJointTorque.
+  regime: "Articulated tree with per-joint actuator datasheets; torque/speed/gearbox feasibility against the supplied specs over a pose trajectory (inverse-dynamics torques); a check whose spec data is missing reports NOT_COMPUTED per check, never a guessed pass",
+  units: { inputs: "N·m, rad/s, s", outputs: "N·m, 1 (margin)" },
+  tolerance: "exact per-frame evaluation of the supplied trajectory; no integration error of its own",
+  screening: true,
   targets: graphTargets("actuation.torqueScreen"),
   run: graphRunner("actuation.torqueScreen", (ctx, id, props) => envelope(actuationJointTorque(props))),
 });

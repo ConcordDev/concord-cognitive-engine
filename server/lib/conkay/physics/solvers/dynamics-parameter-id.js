@@ -303,5 +303,9 @@ registerSolver({
   fidelity: 1,
     // Graph-native: runs when any node carries props.dynamics.parameterId.
   // The props subtree is passed straight through to parameterId.
+  regime: "Single revolute link rotating about the z axis in the plane (planar pendulum); only the two identifiable inertial combinations are estimated — mass, first moment and inertia are not separately identifiable from this motion",
+  units: { inputs: "rad, rad/s², N·m", outputs: "N·m, kg·m² (the two identifiable combinations)" },
+  tolerance: "linear least squares over the supplied samples; residual set by measurement noise in the samples, not by the solver",
+  screening: true,
   targets: graphTargets("dynamics.parameterId"),
   run: graphRunner("dynamics.parameterId", (ctx, id, props) => envelope(parameterId(props))),});

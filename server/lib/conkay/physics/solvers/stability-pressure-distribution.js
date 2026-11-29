@@ -203,6 +203,10 @@ registerSolver({
   fidelity: 1,
     // Graph-native: runs when any node carries props.stability.pressure.
   // The props subtree is passed straight through to pressureDistribution.
+  regime: "Single rigid foot on a rectangular contact patch in static or dynamic stance; centre of pressure measured or inferred from CoM acceleration by the inverted-pendulum identity; ankle torque against the supplied ceiling (default 90 N·m)",
+  units: { inputs: "m, N", outputs: "Pa, m, N·m" },
+  tolerance: "exact closed-form for the stated patch and load; pressure shape is the model's stated distribution",
+  screening: true,
   targets: graphTargets("stability.pressure"),
   run: graphRunner("stability.pressure", (ctx, id, props) => envelope(pressureDistribution(props))),});
 

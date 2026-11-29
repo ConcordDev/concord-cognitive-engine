@@ -121,6 +121,10 @@ registerSolver({
   fidelity: 1,
     // Graph-native: runs when any node carries props.actuation.thermal.
   // The props subtree is passed straight through to thermalBudgetTrajectory.
+  regime: "Per-motor first-order RC thermal model (copper I²R loss from τ/Kt, constant other losses, exponential approach with the motor's thermal time constant); ambient or heatsink temperature as supplied; screening over the given trajectory",
+  units: { inputs: "N·m, A, Ω, s, K", outputs: "K, kJ" },
+  tolerance: "exact exponential update per sample for the stated first-order model; accuracy bounded by the supplied Kt, R, R_th, τ_th",
+  screening: true,
   targets: graphTargets("actuation.thermal"),
   run: graphRunner("actuation.thermal", (ctx, id, props) => envelope(thermalBudgetTrajectory(props))),
 });

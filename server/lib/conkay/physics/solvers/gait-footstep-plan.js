@@ -298,6 +298,10 @@ registerSolver({
   fidelity: 1,
     // Graph-native: runs when any node carries props.gait.footstepPlan.
   // The props subtree is passed straight through to gaitFootstepPlan.
+  regime: "Single footstep under the linear inverted pendulum model with a five-phase step (double support, shift, lift, swing, landing); ZMP kept inside the support polygon by construction of the preview; one step only",
+  units: { inputs: "m, m/s, rad", outputs: "m, m/s, N·m" },
+  tolerance: "exact for the LIPM preview over the sampled phases; swing path is the stated parabolic arc",
+  screening: true,
   targets: graphTargets("gait.footstepPlan"),
   run: graphRunner("gait.footstepPlan", (ctx, id, props) => envelope(gaitFootstepPlan(props))),});
 

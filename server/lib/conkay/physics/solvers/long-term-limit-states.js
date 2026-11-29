@@ -230,6 +230,10 @@ export const jointFatigue = registerSolver({
   fidelity: 1,
   method: "AISC 360-16 Appendix 3: F_SR = (Cf/N)^(1/3) per Table A-3.1 category; allowable = max(F_SR, F_TH); check ΔF ≤ allowable",
   reference: "AISC 360-16 Appendix 3, Table A-3.1 (design stress range) and Eq. A-3-1",
+  regime: "AISC 360-16 Appendix 3 stress-range fatigue; detail category per Table A-3.1; allowable is the greater of the finite-life curve value and the constant-amplitude threshold F_TH; unfactored stress ranges",
+  units: { inputs: "Pa, 1 (cycles)", outputs: "Pa" },
+  tolerance: "exact closed-form (Eq. A-3-1 cube-root law) over the Table A-3.1 category constants",
+  screening: false,
   targets: jointTargets,
   run(ctx, id) {
     const { bolts } = jointParts(ctx, id);

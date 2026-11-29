@@ -115,6 +115,10 @@ registerSolver({
   fidelity: 1,
     // Graph-native: runs when any node carries props.kinematics.rangeCheck.
   // The props subtree is passed straight through to rangeCheckTrajectory.
+  regime: "Per-joint position (and supplied speed/acceleration) limits over a supplied pose trajectory; a joint without stated limits reports not_computed for that joint, never an assumed range",
+  units: { inputs: "rad, rad/s, rad/s²", outputs: "rad, rad/s (margins)" },
+  tolerance: "exact comparison against the supplied limits at the supplied samples",
+  screening: true,
   targets: graphTargets("kinematics.rangeCheck"),
   run: graphRunner("kinematics.rangeCheck", (ctx, id, props) => envelope(rangeCheckTrajectory(props))),
 });

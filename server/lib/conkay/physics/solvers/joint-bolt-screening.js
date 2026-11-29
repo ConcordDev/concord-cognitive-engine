@@ -640,6 +640,10 @@ registerSolver({
   method: "joint.bolt-screening-adapter",
   fidelity: 2,
   // Graph-native: runs when a node carries props.joint.boltScreen.
+  regime: "Bare joint loads (e.g. joint torques from a dynamics run) screened through the AISC 360-16 bolt limit states via a synthesized design graph; a joint missing any field the checks need is NOT_COMPUTED with the fields named — the screening lies in the load derivation, the capacities are the design checks' own",
+  units: { inputs: "N, N·m, m, Pa", outputs: "N, 1 (utilization)" },
+  tolerance: "exact closed-form of the underlying AISC checks; screening-level inputs",
+  screening: true,
   targets: graphTargets("joint.boltScreen"),
   run: graphRunner("joint.boltScreen", (ctx, id, props) => envelope(boltScreening(props))),
 });

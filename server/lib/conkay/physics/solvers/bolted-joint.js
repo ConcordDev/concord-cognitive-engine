@@ -52,6 +52,10 @@ export const boltShear = registerSolver({
   fidelity: 1,
   method: "AISC 360-16 §J3.6: φRn = 0.75·Fnv·Ab·planes, Fnv = 0.450·Fu (N) / 0.563·Fu (X)",
   reference: "AISC Manual 15th ed. Table 7-1: 7/8 in A325-N single shear φrn = 24.3 kips",
+  regime: "AISC 360-16 LRFD; factored concentric shear shared equally by the bolts (no eccentricity or prying); one or two shear planes; threads included (N) or excluded (X); ASTM structural bolt grades — other grades are a screening extrapolation, as the solver's own warning states",
+  units: { inputs: "m, Pa, N", outputs: "N" },
+  tolerance: "exact closed-form (AISC 360-16 §J3.6); no iteration",
+  screening: false,
   targets: jointTargets,
   run(ctx, id) {
     const { bolts } = jointParts(ctx, id);
@@ -100,6 +104,10 @@ export const boltBearing = registerSolver({
   domain: "structural.bearing",
   fidelity: 1,
   method: "AISC 360-16 §J3.10(a) Eq. J3-6a: φRn = 0.75·2.4·d·t·Fu (plate)",
+  regime: "AISC 360-16 LRFD; bearing of a bolt on a connected plate, deformation at the hole a design consideration (Eq. J3-6a form); factored loads",
+  units: { inputs: "m, Pa, N", outputs: "N" },
+  tolerance: "exact closed-form (AISC 360-16 §J3.10(a)); no iteration",
+  screening: false,
   targets: jointTargets,
   run(ctx, id) {
     const { bolts, plates } = jointParts(ctx, id);
@@ -165,6 +173,10 @@ export const boltTearout = registerSolver({
   fidelity: 1,
   method: "AISC 360-16 §J3.10(c) Eq. J3-6c: φRn = 0.75·1.5·Lc·t·Fu(plate), Lc = L_e − d_h/2, bounded above by Eq. J3-6a bearing capacity (φRn ≤ 0.75·2.4·d·t·Fu).",
   reference: "AISC Manual 15th ed. Part 9, Table 9-3a examples. Calibration of the 1.5 factor is AISC-specific (Eurocode 3 Part 1-8 uses 0.5·f_u; BS 5950 differs again).",
+  regime: "AISC 360-16 LRFD tear-out at a bolt hole, clear distance Lc = Le − dh/2 parallel to the load; capacity bounded above by the §J3.10(a) bearing capacity; factored loads",
+  units: { inputs: "m, Pa, N", outputs: "N" },
+  tolerance: "exact closed-form (AISC 360-16 §J3.10(c)); no iteration",
+  screening: false,
   targets: jointTargets,
   run(ctx, id) {
     const { bolts, plates } = jointParts(ctx, id);
@@ -289,6 +301,10 @@ export const boltTension = registerSolver({
   fidelity: 1,
   method: "AISC 360-16 §J3.6: φRn = 0.75·Fnt·Ab, Fnt = 0.75·Fu (threads N) or 0.60·Fu (threads X). Ab is the bolt's tensile stress area, supplied on Bolt.props.stressArea (not derived from nominal diameter).",
   reference: "AISC Manual 15th ed. Table 7-2 (stress areas by nominal bolt size) and Table J3.2 (tensile strength).",
+  regime: "AISC 360-16 LRFD; pure tensile load on the bolt; tensile stress area supplied per bolt (Table 7-2), not derived from nominal diameter; factored loads",
+  units: { inputs: "m², Pa, N", outputs: "N" },
+  tolerance: "exact closed-form (AISC 360-16 §J3.6); no iteration",
+  screening: false,
   targets: jointTargets,
   run(ctx, id) {
     const { bolts, plates } = jointParts(ctx, id);
@@ -381,6 +397,10 @@ export const boltCombined = registerSolver({
   fidelity: 1,
   method: "AISC 360-16 §J3.7: Fr/(φRn_shear) + Ft/(φRn_tension) ≤ 1.3. Capacities are consumed from joint.bolt-shear and joint.bolt-tension outputs (the per-bolt solvers), not recomputed. 1.3 is the AISC bearing-type calibration; slip-critical uses a different interaction.",
   reference: "AISC Manual 15th ed. Part 9, Table 7-5 and commentary on §J3.7.",
+  regime: "AISC 360-16 LRFD; combined shear plus tension on a bearing-type connection (§J3.7 interaction, 1.3 calibration); capacities consumed from the per-bolt shear and tension checks, not recomputed; slip-critical connections use a different interaction and are out of scope",
+  units: { inputs: "N", outputs: "1 (interaction ratio)" },
+  tolerance: "exact closed-form (AISC 360-16 §J3.7) over the consumed capacities",
+  screening: false,
   targets: jointTargets,
   run(ctx, id) {
     const { bolts, plates } = jointParts(ctx, id);
@@ -480,6 +500,10 @@ export const grossSectionYield = registerSolver({
   fidelity: 1,
   method: "AISC 360-16 §D2-1: φRn = 0.90·Fy·Ag (LRFD). Ag = width·thickness for a flat plate. Reported at joint level because the plate is the connected member; the solver iterates over each plate in the joint and the governing φRn is the minimum.",
   reference: "AISC 360-16 §D2-1; AISC Manual 15th ed. Part 9, Table 9-1 (tensile yielding).",
+  regime: "AISC 360-16 LRFD; tensile yielding on the gross section of the connected plate; flat plate (Ag = width × thickness); the governing plate is the minimum over the joint's plates",
+  units: { inputs: "m, m², Pa, N", outputs: "N" },
+  tolerance: "exact closed-form (AISC 360-16 §D2-1); no iteration",
+  screening: false,
   targets: jointTargets,
   run(ctx, id) {
     const { bolts, plates } = jointParts(ctx, id);
@@ -600,6 +624,10 @@ export const netSectionRupture = registerSolver({
   fidelity: 1,
   method: "AISC 360-16 §D2-2: φRn = 0.75·Fu·Ae, An = Ag − Σ(d_h·t), Ae = U·An. U = 1.0 for a single-bolt connection (no shear lag). Staggered hole patterns and built-up sections require user-supplied Ae (Plate.props.netAreaEffective) or U (Plate.props.shearLagFactor).",
   reference: "AISC 360-16 §D2-2, Table D3.1 (shear lag factors U).",
+  regime: "AISC 360-16 LRFD; tensile rupture on the net section; shear-lag factor U = 1.0 for a single-bolt connection — staggered hole patterns and built-up sections require a supplied effective net area or shear-lag factor",
+  units: { inputs: "m, m², Pa, N", outputs: "N" },
+  tolerance: "exact closed-form (AISC 360-16 §D2-2); no iteration",
+  screening: false,
   targets: jointTargets,
   run(ctx, id) {
     const { bolts, plates } = jointParts(ctx, id);
@@ -768,6 +796,10 @@ export const blockShearRupture = registerSolver({
   fidelity: 1,
   method: "AISC 360-16 §J4-3 Eq. J4-5: φRn = 0.75·[0.6·Fu·Anv + Ubs·Fu·Ant] ≤ 0.75·Fu·Agv. Anv, Ant from holePattern + edgeDistance + edgeDistancePerpendicular. Ubs = 1.0 for uniform tension (the common case).",
   reference: "AISC 360-16 §J4-3; AISC Manual 15th ed. Part 9, Table 9-3a (block-shear).",
+  regime: "AISC 360-16 LRFD; block-shear rupture of a bolt-group tear-out block (§J4-3); tension stress uniform (Ubs = 1.0, the common case); factored loads",
+  units: { inputs: "m, m², Pa, N", outputs: "N" },
+  tolerance: "exact closed-form (AISC 360-16 §J4-3 Eq. J4-5); no iteration",
+  screening: false,
   targets: jointTargets,
   run(ctx, id) {
     const { bolts, plates } = jointParts(ctx, id);
@@ -967,6 +999,10 @@ export const boltGroupDistribution = registerSolver({
   fidelity: 1,
   method: "Crawford-Kulak elastic method: per-bolt force = (P/n) + T·r/Σr² vector sum. Concentric load → equal distribution. Eccentric load → direct + torsional components added vectorially. Center of rotation = centroid of the bolt group (for the elastic method).",
   reference: "Crawford & Kulak 1971; AISC Manual 15th ed. Part 9, Table 7-7 to 7-10 (bolt-group eccentric shear).",
+  regime: "Elastic bolt-group analysis (Crawford–Kulak): concentric load shares equally; eccentric load adds a torsional component about the group centroid; elastic distribution only — the instantaneous-centre (inelastic) method is not used",
+  units: { inputs: "m, N, N·m", outputs: "N" },
+  tolerance: "exact closed-form elastic vector sum; no iteration",
+  screening: false,
   targets: jointTargets,
   run(ctx, id) {
     const { bolts, plates } = jointParts(ctx, id);
@@ -1143,6 +1179,10 @@ export const slipCritical = registerSolver({
   fidelity: 1,
   method: "AISC 360-16 §J3.8 Eq. J3-4: φRn = φ·μ·Du·hf·Tb·ns. φ=1.00 LRFD. μ from Joint.props.fayingSurface (A=0.30, B=0.50, C=0.70). Du=1.13. hf from hole type (1.00 standard, 0.85 long-slot ⊥, 0.70 long-slot ∥). Tb is user-supplied (AISC Table J3.1).",
   reference: "AISC 360-16 §J3.8; AISC Manual 15th ed. Part 9, Table 7-3 (slip coefficients); AISC Table J3.1 (minimum bolt pretension).",
+  regime: "AISC 360-16 LRFD; slip-critical connections checked at the factored-load slip limit (§J3.8); faying surface classes A/B/C (μ = 0.30/0.50/0.70); pretension supplied per Table J3.1; hole factor by hole type",
+  units: { inputs: "N, 1", outputs: "N" },
+  tolerance: "exact closed-form (AISC 360-16 §J3.8 Eq. J3-4); no iteration",
+  screening: false,
   targets: jointTargets,
   run(ctx, id) {
     const { bolts, plates } = jointParts(ctx, id);
@@ -1299,6 +1339,10 @@ export const pryingAction = registerSolver({
   fidelity: 1,
   method: "AISC Steel Design Guide 9 (Kulak-Fisher-Struik), simplified inelastic T-stub: Q = (w·t²/4)·Fy·(b/a). The exact AISC §9 has three cases (elastic, inelastic, plastic) with iterative transition; this solver returns the inelastic value as a screening check.",
   reference: "AISC Manual 14th ed. Part 9 (T-stub); AISC Steel Design Guide 9 (Kulak, Fisher, Struik); AISC 360-16 §9.",
+  regime: "T-stub prying on a bolted flange (AISC Design Guide 9 simplified inelastic case only — the elastic and plastic cases and their iterative transition are not evaluated); returned as a screening value, per the solver's own method note",
+  units: { inputs: "m, Pa, N", outputs: "N" },
+  tolerance: "exact closed-form for the simplified inelastic case; a screening bound, not the full §9 case split",
+  screening: true,
   targets: jointTargets,
   run(ctx, id) {
     const { bolts, plates } = jointParts(ctx, id);
