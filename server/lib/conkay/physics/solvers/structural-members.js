@@ -35,6 +35,15 @@ export const beamFea = registerSolver({
   domains: ["structural.bending", "structural.deflection"],
   fidelity: 2,
   method: "beam-frame direct-stiffness FEA (fea-solver via conkay/beam-study), checked against the closed-form hand calculation",
+  inputBounds: {
+    E: { min: 0, exclusiveMin: true },
+    yield: { min: 0, exclusiveMin: true },
+    length: { min: 0, exclusiveMin: true },
+    height: { min: 0, exclusiveMin: true },
+    flangeWidth: { min: 0, exclusiveMin: true },
+    flangeThickness: { min: 0, exclusiveMin: true },
+    webThickness: { min: 0, exclusiveMin: true },
+  },
   targets: beamTargets("pointLoad"),
   run(ctx, id) {
     const { g, support, mat } = beamInputs(ctx, id);
@@ -94,6 +103,12 @@ export const beamBuckling = registerSolver({
   fidelity: 1,
   method: "Euler critical load Pcr = π²·E·I_min/(K·L)² via engineering-compute columnBuckling",
   reference: "K from AISC 360-16 Commentary Table C-A-7.1 (recommended design values)",
+  inputBounds: {
+    E: { min: 0, exclusiveMin: true },
+    Imin: { min: 0, exclusiveMin: true },
+    length: { min: 0, exclusiveMin: true },
+    K: { min: 0, exclusiveMin: true },
+  },
   targets: beamTargets("compression"),
   run(ctx, id) {
     const { g, support, mat } = beamInputs(ctx, id);

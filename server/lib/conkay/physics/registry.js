@@ -20,6 +20,17 @@
 // Optional declarations (north-star loop, spec section 8 rule 4): regime,
 // units { inputs, outputs }, tolerance and screening (true = screening-level
 // result, not a design check). They ride in every envelope's solver block.
+//
+// Input validity (CK-CR-03, the FIX-physics-003 gate at this layer): the
+// envelope refuses to PASS a run whose numeric inputs are non-finite,
+// whose inputs violate bounds the solver declared in inputBounds
+// ({ <name>: { min, max, exclusiveMin, exclusiveMax } }), or whose numeric
+// outputs are NaN — the raw answer is demoted to NOT_COMPUTED with
+// the named reason, exactly as an input-integrity violation is. Bounds are
+// declared per solver, never invented by the registry: a quantity with no
+// declared bound is checked for finiteness only. Outputs are NaN-checked
+// only: +Infinity is a designed value in factor semantics (a buckling
+// factor against zero buckling demand), NaN never is.
 
 import crypto from "node:crypto";
 
@@ -30,6 +41,14 @@ export function registerSolver(s) {
     if (s[k] == null) throw new Error(`solver ${s.id || "?"}: ${k} required`);
   }
   if (![0, 1, 2, 3, 4].includes(s.fidelity)) throw new Error(`solver ${s.id}: fidelity must be 0-4`);
+  if (s.inputBounds != null) {
+    if (typeof s.inputBounds !== "object" || Array.isArray(s.inputBounds)) throw new Error(`solver ${s.id}: inputBounds must be an object keyed by input name`);
+    for (const [name, b] of Object.entries(s.inputBounds)) {
+      if (!b || typeof b !== "object" || Array.isArray(b)) throw new Error(`solver ${s.id}: inputBounds.${name} must be an object`);
+      for (const k of ["min", "max"]) if (b[k] != null && !Number.isFinite(b[k])) throw new Error(`solver ${s.id}: inputBounds.${name}.${k} must be a finite number`);
+      if (b.min != null && b.max != null && b.min > b.max) throw new Error(`solver ${s.id}: inputBounds.${name} has min > max`);
+    }
+  }
   SOLVERS.set(s.id, Object.freeze({ ...s }));
   return s.id;
 }
@@ -39,18 +58,19 @@ export function getSolver(id) {
 }
 
 export function listSolvers() {
-  return [...SOLVERS.values()].map(({ id, version, domain, domains, fidelity, method, reference, regime, units, tolerance, screening }) => ({
+  return [...SOLVERS.values()].map(({ id, version, domain, domains, fidelity, method, reference, regime, units, tolerance, screening, inputBounds }) => ({
     id, version, domain, domains: domains || [domain], fidelity, method, reference: reference || null,
-    ...declared({ regime, units, tolerance, screening }),
+    ...declared({ regime, units, tolerance, screening, inputBounds }),
   }));
 }
 
-function declared({ regime, units, tolerance, screening }) {
+function declared({ regime, units, tolerance, screening, inputBounds }) {
   return {
     ...(regime != null ? { regime } : {}),
     ...(units != null ? { units } : {}),
     ...(tolerance != null ? { tolerance } : {}),
     ...(screening != null ? { screening: Boolean(screening) } : {}),
+    ...(inputBounds != null ? { inputBounds } : {}),
   };
 }
 
@@ -90,9 +110,53 @@ export function inputIntegrityViolation(raw, { supplied, ignored } = {}) {
   return null;
 }
 
+/**
+ * Input validity guard (CK-CR-03), applied to EVERY solver's raw answer
+ * alongside the integrity guard, over the same evidence: the caller's
+ * `supplied` values and the solver's echoed `inputs`. Returns a reason
+ * string or null.
+ *   - a numeric input that is NaN or ±Infinity: input_non_finite:<name>
+ *   - a numeric input outside the bounds its solver declared in
+ *     inputBounds: input_out_of_range:<name> (value V, declared > B / >= B / < B / <= B)
+ *   - a numeric output that is NaN: output_non_finite:<name>
+ * Inputs are judged at full strength: an infinite or NaN input is never a
+ * designed physical quantity. Outputs are judged on NaN only — a
+ * +Infinity output is a designed value in this corpus (a buckling factor
+ * against a load case with no buckling demand is infinite by construction;
+ * frame-structure.js branches on exactly that), while NaN is never a
+ * designed value anywhere: it is a poisoned computation.
+ * Only scalar numbers are judged (numOf unwraps {value}); strings, ranges
+ * and nested objects are a solver's own business. A quantity with no
+ * declared bound is checked for finiteness only — the registry invents no
+ * physical ranges of its own.
+ */
+export function inputValidityViolation(solver, raw, { supplied } = {}) {
+  const bounds = solver?.inputBounds || null;
+  const checked = new Set();
+  for (const src of [supplied, raw?.inputs]) {
+    for (const [name, v] of Object.entries(src || {})) {
+      if (checked.has(name)) continue;
+      checked.add(name);
+      const val = numOf(v);
+      if (typeof val !== "number") continue;
+      if (!Number.isFinite(val)) return `input_non_finite:${name}`;
+      const b = bounds?.[name];
+      if (!b) continue;
+      if (b.min != null && (b.exclusiveMin ? val <= b.min : val < b.min)) return `input_out_of_range:${name} (value ${val}, declared ${b.exclusiveMin ? ">" : ">="} ${b.min})`;
+      if (b.max != null && (b.exclusiveMax ? val >= b.max : val > b.max)) return `input_out_of_range:${name} (value ${val}, declared ${b.exclusiveMax ? "<" : "<="} ${b.max})`;
+    }
+  }
+  for (const [name, v] of Object.entries(raw?.outputs || {})) {
+    const val = numOf(v);
+    if (typeof val === "number" && Number.isNaN(val)) return `output_non_finite:${name}`;
+  }
+  return null;
+}
+
 /** Wrap a solver's raw answer in the common envelope. */
 export function envelope(solver, target, raw, { runtimeMs, revision, supplied, ignored }) {
-  const violation = raw && !raw.notComputed ? inputIntegrityViolation(raw, { supplied, ignored }) : null;
+  const validity = raw && !raw.notComputed ? inputValidityViolation(solver, raw, { supplied }) : null;
+  const violation = validity || (raw && !raw.notComputed ? inputIntegrityViolation(raw, { supplied, ignored }) : null);
   if (violation) raw = { ...raw, notComputed: violation, outputs: {}, margins: [] };
   const base = {
     runId: runId(solver.id, target),
