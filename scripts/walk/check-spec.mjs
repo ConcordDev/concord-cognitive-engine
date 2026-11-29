@@ -23,12 +23,16 @@
 // Any target may add "nth": n (0-based) when the same target appears more than once.
 //
 // Steps: goto {path} · click {target} · fill {target, value} · select {target, value} ·
-//        press {key, target?} · wait {for: target, timeoutMs?} · scroll {target}
+//        press {key, target?} · wait {for: target, timeoutMs?} · scroll {target} ·
+//        dialog {action: "accept"|"dismiss", promptText?}  answers the NEXT native confirm/alert/prompt
+//          (unarmed, the runner dismisses it — so a "Remove → OK?" confirm can't be tested without this)
 // Expectations (all must hold):
 //   visible {target}            the target is on screen and not covered (a splash, a sticky bar, a floating button)
 //   hidden {target}             the target is not on screen
 //   text {target, equals|contains|matches}   its text
 //   count {target, eq|min|max}  how many match
+//   countChange {target, by}    how many match now, minus how many matched before the first step:
+//                               "Enter creates exactly one page" on an account that already has pages
 //   url {matches}               the address (a regex)
 //   download {ext, contains?}   the last step started a download with this extension (and text)
 //   focusInside {target}        keyboard focus is inside the target (dialogs trap focus)
@@ -50,12 +54,14 @@ const STEPS = {
   press: { key: "string", target: "target?" },
   wait: { for: "target", timeoutMs: "number?" },
   scroll: { target: "target" },
+  dialog: { action: "string", promptText: "string?" },
 };
 const EXPECTS = {
   visible: { target: "target" },
   hidden: { target: "target" },
   text: { target: "target", equals: "string?", contains: "string?", matches: "string?" },
   count: { target: "target", eq: "number?", min: "number?", max: "number?" },
+  countChange: { target: "target", by: "number" },
   url: { matches: "string" },
   download: { ext: "string", contains: "string?" },
   focusInside: { target: "target" },
@@ -119,6 +125,9 @@ export function validateSpec(spec) {
     }
   });
   each(spec.steps, STEPS, "steps");
+  (Array.isArray(spec.steps) ? spec.steps : []).forEach((st, i) => {
+    if (st && st.do === "dialog" && !["accept", "dismiss"].includes(st.action)) errors.push(`steps[${i}](dialog).action: accept or dismiss`);
+  });
   each(spec.expect, EXPECTS, "expect");
   if (Array.isArray(spec.expect) && !spec.expect.length) errors.push("expect: at least one expectation (a check with nothing expected always passes)");
   return { ok: errors.length === 0, errors, spec };

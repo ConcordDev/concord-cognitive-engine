@@ -44,6 +44,17 @@ const PAGES = {
     <a href="data:text/plain,nothing" download="notes.txt">Export</a>
     <script>console.error("boom: failed to load events")</script>
   </body></html>`,
+  // One row per click, or two after a delay (the double-create the docs walk found).
+  "/rows": `<!doctype html><html><body>
+    <ul id="l"><li>row</li><li>row</li></ul>
+    <button onclick="const l=document.getElementById('l');l.append(Object.assign(document.createElement('li'),{textContent:'row'}))">Add one</button>
+    <button onclick="const l=document.getElementById('l');const mk=()=>l.append(Object.assign(document.createElement('li'),{textContent:'row'}));mk();setTimeout(mk,300)">Add twice</button>
+  </body></html>`,
+  // Remove asks a native confirm(); only an OK removes the row.
+  "/confirm": `<!doctype html><html><body>
+    <ul><li id="unit">Engine 9</li></ul>
+    <button onclick="if (confirm('Remove Engine 9?')) document.getElementById('unit').remove()">Remove</button>
+  </body></html>`,
 };
 let server, base, browser;
 let signIns = 0;
@@ -204,4 +215,31 @@ test("an export that saves its file a moment after the click is still seen", asy
   const s = spec({ path: "/late-export", steps: [{ do: "click", target: { role: "button", name: "Export" } }], expect: [{ download: { ext: ".json", contains: "late row" } }] });
   const r = await run(s);
   assert.equal(r.verdict, "PASS", JSON.stringify(r.expect));
+});
+
+test("countChange measures the change from before the steps, and a double create fails", async () => {
+  const target = { role: "listitem" };
+  const one = await run(spec({ path: "/rows", steps: [{ do: "click", target: { role: "button", name: "Add one" } }], expect: [{ countChange: { target, by: 1 } }] }));
+  assert.equal(one.verdict, "PASS", JSON.stringify(one.expect));
+  assert.match(one.expect[0].detail, /count 2 -> 3/);
+  // +1 shows for 300 ms before the second row lands: the check must not pass on the first look.
+  const two = await run(spec({ path: "/rows", steps: [{ do: "click", target: { role: "button", name: "Add twice" } }], expect: [{ countChange: { target, by: 1 } }] }));
+  assert.equal(two.verdict, "FAIL", JSON.stringify(two.expect));
+  assert.match(two.expect[0].detail, /count 2 -> 4/);
+});
+
+test("dialog accept answers a native confirm; an unarmed confirm is dismissed and the check sees it", async () => {
+  const gone = { hidden: { target: { text: "Engine 9" } } };
+  const ok = await run(spec({ path: "/confirm", steps: [{ do: "dialog", action: "accept" }, { do: "click", target: { role: "button", name: "Remove" } }], expect: [gone] }));
+  assert.equal(ok.verdict, "PASS", JSON.stringify(ok.expect));
+  assert.equal(ok.dialogs?.[0]?.answered, "accept");
+  const unarmed = await run(spec({ path: "/confirm", steps: [{ do: "click", target: { role: "button", name: "Remove" } }], expect: [gone] }));
+  assert.equal(unarmed.verdict, "FAIL");
+  assert.equal(unarmed.dialogs?.[0]?.answered, "dismiss (unarmed)");
+});
+
+test("the format checks the new kinds", () => {
+  assert.equal(validateSpec(spec({ steps: [{ do: "dialog", action: "accept" }], expect: [{ countChange: { target: { role: "listitem" }, by: 1 } }] })).ok, true);
+  assert.equal(validateSpec(spec({ steps: [{ do: "dialog", action: "ok" }] })).ok, false);
+  assert.equal(validateSpec(spec({ expect: [{ countChange: { target: { role: "listitem" } } }] })).ok, false);
 });

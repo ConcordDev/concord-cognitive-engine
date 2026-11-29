@@ -130,6 +130,13 @@ export function httpStatusForLensFailure(error, raw = {}) {
   // that explicitly marks a third-party 429 as `upstream_rate_limited`
   // gets the 200 treatment.
   const reason = String(raw?.reason || "").trim().toLowerCase();
+  // The feed-cache sources (public-lookup, public-data, market, food) answer an
+  // outage as `error: "upstream unavailable: <reason>"`, where reason is the cache's
+  // own backoff state (key_backoff, upstream_backoff, budget_exhausted,
+  // quota_exhausted). That is the upstream being down or rationed, never bad input:
+  // the suffering lens logged a 400 on every page load while Wikipedia was
+  // unreachable (FIX-suffering-001).
+  if (e.startsWith("upstream unavailable")) return 200;
   if (
     e === "upstream_unavailable" || e.endsWith("_unreachable") || e === "upstream_rate_limited" ||
     reason === "upstream_unavailable" || reason.endsWith("_unreachable") || reason === "upstream_rate_limited"
