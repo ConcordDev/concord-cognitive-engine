@@ -32403,6 +32403,16 @@ register("chat", "forge.save", (ctx, input) => {
       actorUserId: callerId,
     });
     if (denial) return { ok: false, error: denial.error, status: denial.status, code: denial.code };
+    // #2411 custody (Codex P2): the gate judged the STORED row, so
+    // custody comes from the stored row too — never the body. An owner
+    // saving without owner fields otherwise stored an ownerless row
+    // and locked themselves out; a body naming someone else
+    // re-attributed the DTU. Carry-or-delete the full custody set
+    // dtu-ownership.js reads (concreteUserOwner's fields, plus the
+    // visibility/scope an assignDtuCustody write can set).
+    for (const f of ["ownerId", "createdBy", "createdByUser", "authorId", "author", "userId", "visibility", "scope"]) {
+      if (f in existing) dtu[f] = existing[f]; else delete dtu[f];
+    }
   } else {
     if (!callerId && AUTH_MODE !== "public") return { ok: false, error: "Authentication required", status: 401, code: "AUTH_REQUIRED" };
     // First save: ownership comes from the SESSION ACTOR ONLY (CB-1369
@@ -32451,6 +32461,11 @@ register("chat", "forge.list", (ctx, input) => {
       actorUserId: callerId,
     });
     if (denial) return { ok: false, error: denial.error, status: denial.status, code: denial.code };
+    // #2411 custody (Codex P2): same carry as forge.save — custody
+    // comes from the stored row, never the body (see there).
+    for (const f of ["ownerId", "createdBy", "createdByUser", "authorId", "author", "userId", "visibility", "scope"]) {
+      if (f in existing) dtu[f] = existing[f]; else delete dtu[f];
+    }
   } else {
     if (!callerId && AUTH_MODE !== "public") return { ok: false, error: "Authentication required", status: 401, code: "AUTH_REQUIRED" };
     if (callerId) { dtu.ownerId = callerId; dtu.createdBy = callerId; if (dtu.userId) dtu.userId = callerId; }

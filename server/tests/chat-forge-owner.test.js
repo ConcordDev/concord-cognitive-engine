@@ -149,3 +149,76 @@ test("CB-1369 spoof via list: body owner is overwritten too", () => {
   assert.equal(out.ok, true);
   assert.equal(STATE.dtus.get("dtu_spoof2").ownerId, "bob");
 });
+
+// ── #2411 custody (Codex P2): on the UPDATE path the gate judges the
+// stored row, but the row was then replaced by the request body as-is —
+// an owner saving without owner fields stored an ownerless row and
+// locked herself out, and a body naming someone else re-attributed the
+// DTU. Custody now carries from the stored row in forge.save and
+// forge.list. ─────────────────────────────────────────────────────────
+
+test("#2411 custody: owner saves without owner fields — custody survives and she can save again", () => {
+  freshState();
+  const save = extractHandler("forge.save");
+  const out = save(alice, { dtu: { id: "dtu_victim", title: "v2", meta: {} } });
+  assert.equal(out.ok, true);
+  const stored = STATE.dtus.get("dtu_victim");
+  assert.equal(stored.ownerId, "alice");
+  assert.equal(stored.createdBy, "alice");
+  // The lockout leg: a second owner save must still pass the gate.
+  const out2 = save(alice, { dtu: { id: "dtu_victim", title: "v3", meta: {} } });
+  assert.equal(out2.ok, true);
+  assert.equal(STATE.dtus.get("dtu_victim").title, "v3");
+});
+
+test("#2411 custody: owner saves with a foreign body ownerId — the stored owner stands", () => {
+  freshState();
+  const save = extractHandler("forge.save");
+  const out = save(alice, { dtu: { id: "dtu_victim", title: "v2", ownerId: "bob", createdBy: "bob", meta: {} } });
+  assert.equal(out.ok, true);
+  const stored = STATE.dtus.get("dtu_victim");
+  assert.equal(stored.ownerId, "alice");
+  assert.equal(stored.createdBy, "alice");
+});
+
+test("#2411 custody via list: owner lists without owner fields — custody survives", () => {
+  freshState();
+  const list = extractHandler("forge.list");
+  const out = list(alice, { dtu: { id: "dtu_victim", title: "v2", meta: {} } });
+  assert.equal(out.ok, true);
+  const stored = STATE.dtus.get("dtu_victim");
+  assert.equal(stored.ownerId, "alice");
+  assert.equal(stored.createdBy, "alice");
+});
+
+test("#2411 custody via list: a foreign body ownerId does not re-attribute", () => {
+  freshState();
+  const list = extractHandler("forge.list");
+  const out = list(alice, { dtu: { id: "dtu_victim", title: "v2", ownerId: "bob", createdBy: "bob", meta: {} } });
+  assert.equal(out.ok, true);
+  const stored = STATE.dtus.get("dtu_victim");
+  assert.equal(stored.ownerId, "alice");
+  assert.equal(stored.createdBy, "alice");
+});
+
+test("#2411 custody: visibility and scope ride the stored row, not the body", () => {
+  freshState();
+  STATE.dtus.set("dtu_private", { id: "dtu_private", title: "p", ownerId: "alice", createdBy: "alice", visibility: "private", scope: "user", meta: { forged: true } });
+  const save = extractHandler("forge.save");
+  const out = save(alice, { dtu: { id: "dtu_private", title: "p2", visibility: "public", scope: "local", meta: {} } });
+  assert.equal(out.ok, true);
+  const stored = STATE.dtus.get("dtu_private");
+  assert.equal(stored.visibility, "private");
+  assert.equal(stored.scope, "user");
+});
+
+test("#2411 custody: a custody field the stored row never had cannot be planted via the body", () => {
+  freshState();
+  const save = extractHandler("forge.save");
+  const out = save(alice, { dtu: { id: "dtu_victim", title: "v2", userId: "mallory", author: "mallory", meta: {} } });
+  assert.equal(out.ok, true);
+  const stored = STATE.dtus.get("dtu_victim");
+  assert.equal("userId" in stored, false);
+  assert.equal("author" in stored, false);
+  assert.equal(stored.ownerId, "alice");
+});
