@@ -10,7 +10,10 @@
  * PlasmaPy plasma formulary (the light half of SXE-31; the WarpX PIC leg is its own entry). BSD-3: imported only inside the child kernel process.
  *
  * Licence as catalogued for the pinned release (PlasmaPy
- * 2025.1.0, BSD-3-Clause) at registration time, 2026-11-19.
+ * 2025.8.0, BSD-3-Clause) at registration time, 2026-11-19.
+ * Pin corrected 2026-11-29 (CB-1450 F3): the originally
+ * catalogued 2025.1.0 does not exist on PyPI (2024.10.0 ->
+ * 2025.8.0), so the lane could never provision.
  */
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,7 +23,7 @@ const KERNEL = join(dirname(fileURLToPath(import.meta.url)), "..", "kernels", "k
 
 defineEngine({
   id: "plasmapy",
-  version: "2025.1.0",
+  version: "2025.8.0",
   licence: "BSD-3-Clause",
   linkMode: "process",
   envVar: "CONKAY_ENGINE_PLASMAPY_BIN",
@@ -29,7 +32,7 @@ defineEngine({
   ops: ["health", "formulary"],
   kernel: KERNEL,
   installHint:
-    "PlasmaPy not provisioned on this host: provision the plasmapy driver env (PlasmaPy 2025.1.0) at /opt/concord-engines/plasmapy (see docs/conkay/engines/plasmapy.md). Until then plasma-formulary tiers are NOT_COMPUTED engine_unavailable:plasmapy.",
+    "PlasmaPy not provisioned on this host: provision the plasmapy driver env (PlasmaPy 2025.8.0) at /opt/concord-engines/plasmapy (see docs/conkay/engines/plasmapy.md). Until then plasma-formulary tiers are NOT_COMPUTED engine_unavailable:plasmapy.",
   footprint: { diskMb: 512, memoryMb: 1024, threads: 2 },
   timeoutMs: 120000,
   opSchemas: {

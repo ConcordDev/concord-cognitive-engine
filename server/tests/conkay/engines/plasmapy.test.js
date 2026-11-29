@@ -26,7 +26,7 @@ const ABSENT = { CONKAY_ENGINE_PLASMAPY_BIN: "/nonexistent/plasmapy/bin/python" 
 test("plasmapy entry is registered, valid, and reported engine-dependent", () => {
   const entry = getEngine("plasmapy");
   assert.ok(entry, "plasmapy entry registered");
-  assert.equal(entry.version, "2025.1.0");
+  assert.equal(entry.version, "2025.8.0");
   assert.equal(entry.licence, "BSD-3-Clause");
   assert.equal(entry.linkMode, "process");
   assert.deepEqual(validateManifestEntry(entry), []);
@@ -40,7 +40,7 @@ test("absent env answers NOT_COMPUTED engine_unavailable:plasmapy", async () => 
   const r = await runEngine("plasmapy", "health", {}, { env: ABSENT, fresh: true });
   assert.equal(r.status, "NOT_COMPUTED");
   assert.equal(r.reason, "engine_unavailable:plasmapy");
-  assert.equal(r.provenance.version, "2025.1.0");
+  assert.equal(r.provenance.version, "2025.8.0");
 });
 
 test("malformed request is refused before spawn; unknown op is refused", async () => {

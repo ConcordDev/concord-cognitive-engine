@@ -56,8 +56,10 @@ def run_equilibrium(components, t_k, x_second):
         result = equilibrium(dbf, comps, phases, cond)
     except Exception as e:
         fail(6, "pycalphad equilibrium failed: %s" % e)
-    phase_vals = result.Phase.values[0, 0, 0]
-    frac_vals = result.NP.values[0, 0, 0]
+    # pycalphad 0.11 result layout is (N, P, T, X, vertex): index
+    # through X so both reads are per-vertex rows (CB-1450 F2).
+    phase_vals = result.Phase.values[0, 0, 0, 0]
+    frac_vals = result.NP.values[0, 0, 0, 0]
     stable = {}
     import math
     for name, frac in zip(phase_vals, frac_vals):

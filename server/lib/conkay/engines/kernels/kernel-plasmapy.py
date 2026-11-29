@@ -18,6 +18,7 @@ naming the import.
 """
 import json
 import math
+import os
 import sys
 
 
@@ -27,27 +28,39 @@ def fail(code, message):
 
 
 def run_formulary(n_m3, t_k):
+    # PlasmaPy's data downloader probes api.github.com at import
+    # time and prints failures to fd 1; under the harness's scrubbed
+    # env that garbles the result channel. Hold fd 1 on stderr for
+    # the import + compute so stdout carries only the JSON result
+    # (CB-1450 F3b).
+    saved = os.dup(1)
+    os.dup2(2, 1)
     try:
-        import astropy.units as u
-        from plasmapy.formulary import Debye_length, plasma_frequency
-        from scipy import constants as sc
-    except Exception as e:
-        fail(3, "plasmapy import failed (%s) - the plasmapy driver "
-                "env is not provisioned" % e)
-    # Electron plasma frequency (PlasmaPy's plasma_frequency with no
-    # ion species is the electron frequency).
-    wp = plasma_frequency(n_m3 * u.m ** -3)
-    wp_hz = float(wp.to(u.rad / u.s).value)
-    lam = Debye_length(t_k * u.K, n_m3 * u.m ** -3)
-    lam_m = float(lam.to(u.m).value)
-    wp_exact = math.sqrt(n_m3 * sc.e ** 2 / (sc.epsilon_0 * sc.m_e))
-    lam_exact = math.sqrt(sc.epsilon_0 * sc.k * t_k / (n_m3 * sc.e ** 2))
-    rel_wp = abs(wp_hz - wp_exact) / wp_exact
-    rel_lam = abs(lam_m - lam_exact) / lam_exact
-    return {"omegaP": wp_hz, "expectedOmegaP": wp_exact,
-            "debyeM": lam_m, "expectedDebyeM": lam_exact,
-            "maxRelError": max(rel_wp, rel_lam),
-            "converged": max(rel_wp, rel_lam) < 1e-6}
+        try:
+            import astropy.units as u
+            from plasmapy.formulary import Debye_length, plasma_frequency
+            from scipy import constants as sc
+        except Exception as e:
+            fail(3, "plasmapy import failed (%s) - the plasmapy driver "
+                    "env is not provisioned" % e)
+        # Electron plasma frequency: PlasmaPy 2025.8.0's
+        # plasma_frequency requires the particle (CB-1450 F3a).
+        wp = plasma_frequency(n_m3 * u.m ** -3, "e-")
+        wp_hz = float(wp.to(u.rad / u.s).value)
+        lam = Debye_length(t_k * u.K, n_m3 * u.m ** -3)
+        lam_m = float(lam.to(u.m).value)
+        wp_exact = math.sqrt(n_m3 * sc.e ** 2 / (sc.epsilon_0 * sc.m_e))
+        lam_exact = math.sqrt(sc.epsilon_0 * sc.k * t_k / (n_m3 * sc.e ** 2))
+        rel_wp = abs(wp_hz - wp_exact) / wp_exact
+        rel_lam = abs(lam_m - lam_exact) / lam_exact
+        return {"omegaP": wp_hz, "expectedOmegaP": wp_exact,
+                "debyeM": lam_m, "expectedDebyeM": lam_exact,
+                "maxRelError": max(rel_wp, rel_lam),
+                "converged": max(rel_wp, rel_lam) < 1e-6}
+    finally:
+        sys.stdout.flush()
+        os.dup2(saved, 1)
+        os.close(saved)
 
 
 def main():

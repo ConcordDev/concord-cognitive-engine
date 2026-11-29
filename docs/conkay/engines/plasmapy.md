@@ -9,9 +9,10 @@ by this ticket.
 ## Manifest entry
 
 `server/lib/conkay/engines/entries/plasmapy.js` — id `plasmapy`,
-version pin **2025.1.0**, licence **BSD-3-Clause**
-(as catalogued for the pinned release at registration,
-2026-11-19), link mode **process**. The framework resolves
+version pin **2025.8.0**, licence **BSD-3-Clause**
+(pin corrected 2026-11-29, CB-1450 F3: the originally catalogued
+2025.1.0 does not exist on PyPI; as catalogued for the pinned
+release at registration, 2026-11-19), link mode **process**. The framework resolves
 the engine's driver-env Python via `CONKAY_ENGINE_PLASMAPY_BIN` (default
 `/opt/concord-engines/plasmapy/bin/python`): the env exists
 only where provisioned, so the report's `present` tracks
@@ -20,7 +21,7 @@ provisioning. Ops: `health`, `formulary`. Kernel:
 
 ## Install (host provisioning, H2)
 
-Provision a driver venv at `/opt/concord-engines/plasmapy` (PlasmaPy 2025.1.0, pip pin). Footprint: ~512 MB disk, 1 GB memory, 2 threads.
+Provision a driver venv at `/opt/concord-engines/plasmapy` (PlasmaPy 2025.8.0, pip pin). Footprint: ~512 MB disk, 1 GB memory, 2 threads.
 
 ## Health
 

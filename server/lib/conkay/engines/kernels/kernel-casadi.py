@@ -38,8 +38,11 @@ def run_nlp(cx, cy, s):
     y = opti.variable()
     opti.minimize((x - cx) ** 2 + (y - cy) ** 2)
     opti.subject_to(x + y == s)
+    # "sb": "yes" suppresses Ipopt's EPL banner, which otherwise
+    # prints to stdout ahead of the result JSON and garbles the
+    # kernel channel despite print_level 0 (CB-1450 F1).
     opti.solver("ipopt", {"print_time": False},
-                {"print_level": 0})
+                {"print_level": 0, "sb": "yes"})
     try:
         sol = opti.solve()
     except Exception as e:
