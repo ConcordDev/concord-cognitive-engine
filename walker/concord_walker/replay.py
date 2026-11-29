@@ -16,6 +16,12 @@ re-using that LensWalk as the smoke (adopt_walk — the lens is never walked a s
 Rows go to records/walker.jsonl ONLY, and only when the sha gate passed (live_sha is set);
 otherwise the ledger is dry and nothing is written. Every in-scope ticket gets exactly one
 coverage row with a reason, whatever happened to it.
+
+Corpus cap + carry-over (ULW C19): the per-lens replay budget's cap (ReplayBudget.cap_s)
+bounds every lens's replay; tickets the cap cuts are collected into the run's carry-over
+queue — the lens block's `carryover` list and ReplayRun.carryover — the queue the C7
+revisit machinery consumes. A carried-over ticket keeps its R_BUDGET coverage reason and
+is named in the run record; it is never dropped and never counted as attempted.
 """
 import json, os, time
 from . import coverage as cov
@@ -38,6 +44,8 @@ class ReplayRun:
         # tickets filed by THIS run (the sweep's own new findings) are never replayed
         self.baseline = set(store.base)
         self.results, self.skipped, self.blocks = {}, {}, {}
+        # ULW C19 carry-over queue: tid -> lens, for every ticket the corpus cap cuts
+        self.carryover = {}
 
     # ------------------------------------------------------------ scope
     def lens_tids(self, slug):
@@ -78,6 +86,9 @@ class ReplayRun:
             if self._over_budget(budget_s, t0):
                 self.skipped[tid] = cov.R_BUDGET + " (replay budget %ss, %d/%d done)" % (budget_s, done, len(tids))
                 block["skipped"][tid] = self.skipped[tid]
+                # ULW C19: what the cap cuts goes to the carry-over queue, named
+                self.carryover[tid] = slug
+                block.setdefault("carryover", []).append(tid)
                 continue
             try:
                 res = self.rv.run(tid)
@@ -98,6 +109,8 @@ class ReplayRun:
             if "PENDING_CAPTURE" in str(res.get("notes") or ""):
                 block["pending_capture"] = block.get("pending_capture", 0) + 1
         block["second_walks"] = self.rv.live_walk_count - walks_before
+        if block.get("carryover"):
+            self.log("  replay %s: %d ticket(s) carried over by the corpus cap (ULW C19) — queued for revisit, not dropped" % (slug, len(block["carryover"])))
         self.blocks[slug] = block
         self.log("  replay %s: %s%s" % (slug, block["counts"] or "-", (" skipped %d" % len(block["skipped"])) if block["skipped"] else ""))
         return block

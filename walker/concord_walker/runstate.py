@@ -116,8 +116,22 @@ class ReplayBudget:
     """Per-lens time budget for the REPLAY of original tickets, separate from the sweep's budget.
 
     for_lens(n) = override_s when given, else min(cap_s, base_s + per_ticket_s * n). Replay's clock
-    starts when replay starts (ReplayRun), so a sweep that used its whole 240 s never starves replay."""
-    DEFAULT_BASE_S, DEFAULT_PER_TICKET_S, DEFAULT_CAP_S = 60, 25, 900
+    starts when replay starts (ReplayRun), so a sweep that used its whole 240 s never starves replay.
+
+    cap_s is the per-lens CORPUS CAP (ULW C19): no lens's replay runs longer than the cap,
+    however large its corpus; what the cap cuts is carried over by ReplayRun (named in the
+    lens block's carryover list, queued for revisit), never silently dropped. The defaults
+    are priced from the CB-1422 rerun records (2026-11-27..29, backend 8d54173acb: 2,125
+    replay rows over 266 lenses in walker.jsonl + replay_merged.jsonl): measured per-ticket
+    replay cost median ~54 s, p75 ~90 s, p90 ~132 s; per-lens replay span p95 ~16 min. The
+    old defaults (60 + 25 s/ticket, cap 900) under-allocated for 193 of the 266 lenses, and
+    the rerun only completed on a hand-set desk override (780 s for strategic-adds' 16
+    tickets vs the formula's 460 s) that still cut 13 of 16 — the 10 budget-cut rows of that
+    run are the carry-over population. Priced defaults: base 120 s (per-lens overhead),
+    90 s/ticket (the measured p75), cap 1,800 s (~p99 of measured spans; binds at ~19+
+    tickets, whose tail is exactly what the carry-over queue exists for). Runs may still
+    override per run via config/args; the shipped defaults are now the derived values."""
+    DEFAULT_BASE_S, DEFAULT_PER_TICKET_S, DEFAULT_CAP_S = 120, 90, 1800
 
     def __init__(self, base_s=None, per_ticket_s=None, cap_s=None, override_s=None):
         self.base_s = self.DEFAULT_BASE_S if base_s is None else base_s
