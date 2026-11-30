@@ -271,6 +271,15 @@ export const RECORD_BACKED_LENS_KEYS = new Set([
   "quantumLens",
   "roboticsLens",
   "resonanceLens",
+  // Batch 27 (CB-1507 item 6): self, sandbox, supplychain,
+  // tournaments, transfer, worldmodel. Survival:
+  // server/tests/lens-record-batch27.test.js.
+  "selfLens",
+  "sandboxLens",
+  "supplychainLens",
+  "tournamentsLens",
+  "transferLens",
+  "worldmodelLens",
 ]);
 
 const META_RECORD = "$meta";
