@@ -307,6 +307,15 @@ export const RECORD_BACKED_LENS_KEYS = new Set([
   "manufacturingLens",
   "materialsLens",
   "mentorshipLens",
+  // Batch 31 (CB-1507 item 6): metacognition, offline, psyops,
+  // suffering, ingest, integrations. Survival:
+  // server/tests/lens-record-batch31.test.js.
+  "metacognitionLens",
+  "offlineLens",
+  "psyopsLens",
+  "sufferingLens",
+  "ingestLens",
+  "integrationsLens",
 ]);
 
 const META_RECORD = "$meta";
