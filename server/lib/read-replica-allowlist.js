@@ -61,6 +61,21 @@ const SAFE = [
   /^\/api\/atlas\/(tile|volume|material|subsurface|change|coverage|live)\/?$/,
   /^\/api\/leaderboards(\/[^/]+)?\/?$/,
   /^\/api\/player-inventory\/knowledge\/?$/,
+  // CB-1507 item 5 widening — each handler read whole and confirmed
+  // pure-read (SELECT-only or in-memory reads; no ensure/init calls):
+  // auth session reads (routes/auth.js, mounted at /api/auth) and the
+  // system status/health reads (routes/system.js). Audited and kept
+  // OUT: /api/metrics + /api/health/capabilities (ensureOrganRegistry /
+  // ensureQueues lazy-init), /api/weather (cache-mutating),
+  // /api/auth/csrf-token (issues a cookie).
+  /^\/api\/auth\/me\/?$/,
+  /^\/api\/auth\/2fa\/status\/?$/,
+  /^\/api\/health\/db\/?$/,
+  /^\/api\/health\/ws\/?$/,
+  /^\/api\/health\/deep\/?$/,
+  /^\/api\/status\/?$/,
+  /^\/api\/llm\/status\/?$/,
+  /^\/api\/time\/?$/,
 ];
 
 // Endpoints that LOOK read but mutate on access (write-purity audit DANGER set).

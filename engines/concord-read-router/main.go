@@ -20,6 +20,7 @@
 package main
 
 import (
+	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -62,6 +63,11 @@ var safe = mustCompile([]string{
 	`^/api/marketplace/(lens/[^/]+(/citations|/full)?|by-category/[^/]+|by-classification/[^/]+)/?$`,
 	`^/api/atlas/(tile|volume|material|subsurface|change|coverage|live)/?$`,
 	`^/api/leaderboards(/[^/]+)?/?$`, `^/api/player-inventory/knowledge/?$`,
+	// CB-1507 item 5 widening — kept in sync with the JS allowlist
+	// (same audit basis; see server/lib/read-replica-allowlist.js).
+	`^/api/auth/me/?$`, `^/api/auth/2fa/status/?$`,
+	`^/api/health/db/?$`, `^/api/health/ws/?$`, `^/api/health/deep/?$`,
+	`^/api/status/?$`, `^/api/llm/status/?$`, `^/api/time/?$`,
 })
 
 func isReadSafe(method, path string) bool {
@@ -107,6 +113,21 @@ func main() {
 			log.Printf("replica %s error (%v) — falling back to writer for %s", u.Host, err, req.URL.Path)
 			writer.ServeHTTP(w, req)
 		})
+		// CB-1507 item 5: a replica that REPLIES 5xx falls back too, not
+		// only one that fails to connect. ErrorHandler fires on transport
+		// errors; ModifyResponse runs before the reply is written, and
+		// returning an error from it routes into that same ErrorHandler —
+		// so a 5xx lands in the writer fallback above with no new path.
+		// Only allowlisted GET/HEAD traffic ever reaches a replica proxy,
+		// so re-serving on the writer never replays a request body. A 4xx
+		// (e.g. the replica gate's own 421) is the replica speaking
+		// correctly and passes through untouched.
+		p.ModifyResponse = func(resp *http.Response) error {
+			if resp.StatusCode >= 500 {
+				return fmt.Errorf("replica %s replied %d", u.Host, resp.StatusCode)
+			}
+			return nil
+		}
 		replicas = append(replicas, p)
 	}
 	var rr uint64
