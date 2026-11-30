@@ -6,7 +6,7 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
-import { Loader2, CalendarDays, Plus, Trash2 } from 'lucide-react';
+import { Loader2, CalendarDays, Plus, Trash2, Pencil } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import { ErrorState } from '@/components/ui';
@@ -27,6 +27,8 @@ export function FashionCalendarPanel({ onChange }: { onChange: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [form, setForm] = useState({ kind: 'outfit', refId: '', date: new Date().toISOString().slice(0, 10) });
+  const [editId, setEditId] = useState<string | null>(null);
+  const [editDate, setEditDate] = useState('');
 
   const refreshLists = useCallback(async () => {
     const [o, i] = await Promise.all([
@@ -116,20 +118,46 @@ export function FashionCalendarPanel({ onChange }: { onChange: () => void }) {
               <span className="text-xs text-zinc-200">{e.label}</span>
               <span className="flex items-center gap-2">
                 <span className={cn('text-[10px] uppercase', e.kind === 'outfit' ? 'text-fuchsia-400' : 'text-zinc-400')}>{e.kind}</span>
-                <span className="text-[11px] text-zinc-400">{e.date}</span>
-                <StickyDeleteConfirm
-                  armLabel={<Trash2 className="w-3.5 h-3.5" />}
-                  confirmLabel="Delete log?"
-                  armAriaLabel={`Delete wear log for ${e.label}`}
-                  confirmAriaLabel="Confirm delete"
-                  cancelAriaLabel="Cancel delete"
-                  className="text-rose-400 hover:text-rose-300"
-                  onConfirm={async () => {
-                    const r = await lensRun('fashion', 'calendar-delete', { id: e.id });
-                    if (r.data?.ok === false) { setError(r.data?.error || 'Could not delete the wear log.'); return; }
-                    await refreshCalendar(); onChange();
-                  }}
-                />
+                {editId === e.id ? (
+                  <>
+                    <input type="date" value={editDate} onChange={(ev) => setEditDate(ev.target.value)}
+                      aria-label={`Edit date for wear log of ${e.label}`}
+                      className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1 text-[11px] text-zinc-100" />
+                    <button type="button" aria-label="Save wear log date"
+                      className="text-emerald-400 hover:text-emerald-300 text-[11px] font-medium"
+                      onClick={async () => {
+                        const r = await lensRun('fashion', 'calendar-update', { id: e.id, date: editDate });
+                        if (r.data?.ok === false) { setError(r.data?.error || 'Could not update the wear log.'); return; }
+                        setEditId(null);
+                        await refreshCalendar(); onChange();
+                      }}>Save</button>
+                    <button type="button" aria-label="Cancel edit"
+                      className="text-zinc-400 hover:text-zinc-200 text-[11px]"
+                      onClick={() => setEditId(null)}>Cancel</button>
+                  </>
+                ) : (
+                  <>
+                    <span className="text-[11px] text-zinc-400">{e.date}</span>
+                    <button type="button" aria-label={`Edit wear log for ${e.label}`}
+                      className="text-zinc-400 hover:text-zinc-200"
+                      onClick={() => { setEditId(e.id); setEditDate(e.date); }}>
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                    <StickyDeleteConfirm
+                      armLabel={<Trash2 className="w-3.5 h-3.5" />}
+                      confirmLabel="Delete log?"
+                      armAriaLabel={`Delete wear log for ${e.label}`}
+                      confirmAriaLabel="Confirm delete"
+                      cancelAriaLabel="Cancel delete"
+                      className="text-rose-400 hover:text-rose-300"
+                      onConfirm={async () => {
+                        const r = await lensRun('fashion', 'calendar-delete', { id: e.id });
+                        if (r.data?.ok === false) { setError(r.data?.error || 'Could not delete the wear log.'); return; }
+                        await refreshCalendar(); onChange();
+                      }}
+                    />
+                  </>
+                )}
               </span>
             </li>
           ))}
