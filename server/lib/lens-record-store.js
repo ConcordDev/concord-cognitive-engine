@@ -177,6 +177,16 @@ export const RECORD_BACKED_LENS_KEYS = new Set([
   "fashionLens",
   "musicLens",
   "gameDesignLens",
+  // Batch 16 (CB-1507 item 6): legal (its trust fields are the
+  // user's own practice ledger records), law, mentalHealth,
+  // pharmacy, gov, health. Survival:
+  // server/tests/lens-record-batch16.test.js.
+  "legalLens",
+  "lawLens",
+  "mentalHealthLens",
+  "pharmacyLens",
+  "govLens",
+  "healthLens",
 ]);
 
 const META_RECORD = "$meta";
