@@ -59,6 +59,7 @@ describe("restart survival through the real serialize/hydrate pipeline", () => {
     const serialized = serializeLensState(STATE);
     const writer = createLensRecordStore(new DatabaseSync(dbPath));
     for (const key of BATCH) {
+      assert.ok(RECORD_BACKED_LENS_KEYS.has(key), `${key} is flipped in this batch`);
       const res = writer.syncStore(key, serialized[key]);
       assert.deepEqual(res.conflicts, [], `${key} syncs clean`);
     }
