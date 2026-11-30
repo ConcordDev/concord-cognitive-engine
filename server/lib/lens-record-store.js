@@ -121,6 +121,14 @@ export const RECORD_BACKED_LENS_KEYS = new Set([
   "weldingLens",
   "hvacLens",
   "automotiveLens",
+  // Batch 10 (CB-1507 item 6): aviation, atlas, energy, answers
+  // (Sets as Map values), emergencyServices (a Set as a store
+  // field). Survival: server/tests/lens-record-batch10.test.js.
+  "aviationLens",
+  "atlasLens",
+  "energyLens",
+  "answersLens",
+  "emergencyServicesLens",
 ]);
 
 const META_RECORD = "$meta";
