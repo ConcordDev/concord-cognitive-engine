@@ -289,6 +289,15 @@ export const RECORD_BACKED_LENS_KEYS = new Set([
   "appMakerLens",
   "arLens",
   "artistryLens",
+  // Batch 29 (CB-1507 item 6): bridge (mixed-field: Maps plus a
+  // scalar), commonsense, cri, deities, desert, dtus. Survival:
+  // server/tests/lens-record-batch29.test.js.
+  "bridgeLens",
+  "commonsenseLens",
+  "criLens",
+  "deitiesLens",
+  "desertLens",
+  "dtusLens",
 ]);
 
 const META_RECORD = "$meta";
