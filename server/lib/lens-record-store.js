@@ -298,6 +298,15 @@ export const RECORD_BACKED_LENS_KEYS = new Set([
   "deitiesLens",
   "desertLens",
   "dtusLens",
+  // Batch 30 (CB-1507 item 6): experience, goddess, kingdoms,
+  // manufacturing, materials, mentorship. Survival:
+  // server/tests/lens-record-batch30.test.js.
+  "experienceLens",
+  "goddessLens",
+  "kingdomsLens",
+  "manufacturingLens",
+  "materialsLens",
+  "mentorshipLens",
 ]);
 
 const META_RECORD = "$meta";
