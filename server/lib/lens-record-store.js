@@ -187,6 +187,16 @@ export const RECORD_BACKED_LENS_KEYS = new Set([
   "pharmacyLens",
   "govLens",
   "healthLens",
+  // Batch 17 (CB-1507 item 6): ins (its payments are the user's
+  // own agency records; the money store inheritPacts is a separate
+  // root key, not part of insLens), privacy, admin (mixed-field:
+  // Maps plus a logBuffer array), audit, security. Survival:
+  // server/tests/lens-record-batch17.test.js.
+  "insLens",
+  "privacyLens",
+  "adminLens",
+  "auditLens",
+  "securityLens",
 ]);
 
 const META_RECORD = "$meta";
