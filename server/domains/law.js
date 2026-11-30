@@ -1729,7 +1729,7 @@ export default function registerLawActions(registerLensAction) {
     const lines = text.split(/\r?\n/);
     const clauses = [];
     let current = null;
-    const headingRe = /^\s*((?:\d+(?:\.\d+)*\.?)|(?:[A-Z]\.)|(?:ARTICLE\s+[IVX0-9]+)|(?:SECTION\s+\d+))\s*[.:)-]?\s*(.{0,90}?)\s*$/;
+    const headingRe = /^\s*((?:\d+(?:\.\d+)*\.?)|(?:[A-Z]\.)|(?:ARTICLE\s+[IVX0-9]+)|(?:SECTION\s+\d+))\s*[.:)-]?\s*(.*?)\s*$/;
     const capsHeadingRe = /^\s*([A-Z][A-Z \-&]{4,60})\s*$/;
     // FIX-law-003: contracts whose section headings are plain Title Case
     // ("Confidentiality", "Term and Termination", "Governing Law:") matched
@@ -1748,7 +1748,15 @@ export default function registerLawActions(registerLensAction) {
     for (const raw of lines) {
       const line = raw.trim();
       if (!line) { prevBlank = true; continue; }
-      const h = line.match(headingRe);
+      let h = line.match(headingRe);
+      if (h) {
+        // A long numbered line with no sentence stop anywhere is body
+        // prose in a numbered list, not a heading: demote it so it folds
+        // into the current clause (the pre-fix behaviour) instead of
+        // opening an empty clause the drop-empties filter would erase.
+        const rest = (h[2] || "").trim();
+        if (rest.length > 90 && !/^([^.!?]{1,60}?)[.:]\s+(.+)$/.test(rest) && !/^(.+?[.!?])\s+(.+)$/.test(rest)) h = null;
+      }
       const ch = !h && line.length < 70 ? line.match(capsHeadingRe) : null;
       const tc = !h && !ch ? titleCaseHeading(line, prevBlank) : null;
       prevBlank = false;
@@ -1767,6 +1775,16 @@ export default function registerLawActions(registerLensAction) {
           // and seed the clause text with the remainder.
           const inline = heading.match(/^([^.!?]{1,60}?)[.:]\s+(.+)$/);
           if (inline) { heading = inline[1].trim(); seedText = inline[2].trim(); }
+          else if (heading.length > 90) {
+            // FIX-law-003 (re-walk residue): a numbered heading line whose
+            // heading + first sentence runs past the old 90-char capture
+            // matched no heading rule at all and folded into the previous
+            // clause, losing the clause. Split at the first sentence stop
+            // wherever it falls; a stop-free long line stays whole as the
+            // heading (capped below) rather than being lost.
+            const stop = heading.match(/^(.+?[.!?])\s+(.+)$/);
+            if (stop) { heading = stop[1].trim(); seedText = stop[2].trim(); }
+          }
         }
         current = { title: heading.slice(0, 120) || "Untitled clause", text: seedText };
       } else if (current) {
