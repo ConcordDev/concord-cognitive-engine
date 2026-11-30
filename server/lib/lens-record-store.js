@@ -44,6 +44,15 @@ export const RECORD_BACKED_LENS_KEYS = new Set([
   "calendarLens",
   "researchLens",
   "messageLens",
+  // Batch 2 (CB-1507 item 6): four more Map-field object stores —
+  // fitness, food, eco, thread. Survival:
+  // server/tests/lens-record-batch2.test.js. Whiteboard stays on the
+  // snapshot: its values carry nested Sets the snapshot round-trips
+  // as arrays, which the batch proof cannot cover in the same form.
+  "fitnessLens",
+  "foodLens",
+  "ecoLens",
+  "threadLens",
 ]);
 
 const META_RECORD = "$meta";
