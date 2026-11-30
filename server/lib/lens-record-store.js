@@ -139,6 +139,17 @@ export const RECORD_BACKED_LENS_KEYS = new Set([
   "graphLens",
   "engineeringLens",
   "analyticsLens",
+  // Batch 12 (CB-1507 item 6): defense, ml, metalearning, debug,
+  // lock, disputes (mixed-field: Maps plus a scalar seq). None is
+  // in SNAPSHOT_STORE_CAPS or MONEY_SNAPSHOT_KEYS; the record layer
+  // splits the post-cap, post-scrub serialized envelope. Survival:
+  // server/tests/lens-record-batch12.test.js.
+  "defenseLens",
+  "mlLens",
+  "metalearningLens",
+  "debugLens",
+  "lockLens",
+  "disputesLens",
 ]);
 
 const META_RECORD = "$meta";
