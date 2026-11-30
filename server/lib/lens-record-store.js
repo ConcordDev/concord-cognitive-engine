@@ -358,6 +358,37 @@ export const RECORD_BACKED_LENS_KEYS = new Set([
   // coercion-aware (record path deep-equal to the envelope path).
   // Survival: server/tests/lens-record-batch35.test.js.
   "whiteboardLens",
+  // Batch 36 (CB-1507 item 6): root-shape keys, first group —
+  // sentinel, crisis, mesh, ghost, companion, seasonal, cobuild
+  // root Maps (+ the companion seq scalar), each verified in its
+  // domain's state getter. Survival:
+  // server/tests/lens-record-batch36.test.js.
+  "sentinelCases",
+  "sentinelMonitors",
+  "sentinelTimeline",
+  "sentinelScanConfig",
+  "sentinelQueries",
+  "sentinelAlerts",
+  "crisisPlaybookProgress",
+  "crisisTeams",
+  "crisisTimelines",
+  "crisisAlertAcks",
+  "crisisResources",
+  "meshNodes",
+  "meshMessages",
+  "meshQueue",
+  "meshSeq",
+  "ghostHunts",
+  "ghostHistory",
+  "ghostRank",
+  "companionNotifications",
+  "companionPushPrefs",
+  "_companionNotifSeq",
+  "seasonalChallenges",
+  "seasonalCompetitions",
+  "cobuildSessions",
+  "cobuildTasks",
+  "cobuildAnnotations",
 ]);
 
 const META_RECORD = "$meta";
