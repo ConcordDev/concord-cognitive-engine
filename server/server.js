@@ -198,7 +198,8 @@ import * as loopJobs from "./lib/loop-job-tracker.js";
 import { createLoopBlockSampler } from "./lib/loop-block-attribution.js";
 import { HUB_WORLD_ID, canonicalWorldId } from "./lib/world-ids.js";
 import { uniqueTmpPath, writeFileAtomicSync, createSnapshotOrdering, sweepStaleStateTmps } from "./lib/state-file-write.js";
-import { criticalStampPathFor, writeCriticalStamp, readCriticalStamp, snapshotSatisfiesFloor } from "./lib/read-your-write.js";
+import { criticalStampPathFor, writeCriticalStamp, readCriticalStamp, snapshotSatisfiesFloor, restartSeqSeed } from "./lib/read-your-write.js";
+import { createSaveOwnerGuard } from "./lib/save-owner.js";
 import { runConsolidationCycle } from "./lib/consolidation-cycle.js";
 import { createVerifyGateService } from "./lib/verify-gate/service.js";
 import { proveClaim as _vgProveClaim } from "./lib/proof-gate.js";
@@ -286,6 +287,7 @@ registerHeartbeat("district-snapshot", {
 import { runCreatureFlockCycle } from "./emergent/creature-flock-cycle.js";
 import { LruMap, LruSet } from "./lib/lru-map.js";
 import { serializeLensState, hydrateLensState, LENS_STATE_KEYS } from "./lib/lens-state-persistence.js";
+import { createLensRecordStore, RECORD_BACKED_LENS_KEYS, joinSerializedStore } from "./lib/lens-record-store.js";
 import { pickCount, unavailableTradeSimulation } from "./lib/finance-simulate-guard.js";
 import { resolveFrontendUrl, setFrontendUrlLogger } from "./lib/frontend-url.js";
 registerHeartbeat("creature-flock-cycle", {
@@ -2202,7 +2204,8 @@ import { fullRecoverySequence } from "./lib/cascade-recovery.js";
 import { getScalingStatus } from "./lib/horizontal-scaling.js";
 import { startAllIntervals, stopAllIntervals, getIntervalStatus } from "./lib/interval-registry.js";
 import { getMemoryPressureLevel, initMemoryWatchdog, persistableSettings, clearMemoryPause } from "./lib/memory-pressure.js";
-import { initStateSync, getSyncStatus, stopSync } from "./lib/state-sync.js";
+import { initStateSync, getSyncStatus, stopSync, notifyDTUChange, notifyUserInvalidation } from "./lib/state-sync.js";
+import { initRedis as initRedisAdapter } from "./lib/redis-adapter.js";
 import * as cityStreaming from "./lib/city-streaming.js";
 import { createRequire } from "module";
 const _require = createRequire(import.meta.url);
@@ -3636,7 +3639,10 @@ async function gracefulShutdown(signal) {
   }
 
   // Flush state to disk immediately — critical for OOM kills and SIGTERM
-  try {
+  // CB-1507 item 3: a non-owner under the save guard skips the flush too.
+  if (!SAVE_OWNER.isOwner()) {
+    structuredLog("warn", "shutdown_save_skipped_not_owner", {});
+  } else try {
     clearTimeout(_saveTimer); // Cancel any pending debounced save
     const data = JSON.stringify(_serializeState(), null, USE_SQLITE_STATE ? 0 : 2);
     if (USE_SQLITE_STATE && db) {
@@ -3648,6 +3654,7 @@ async function gracefulShutdown(signal) {
       _stateSnapshotOrder.committed(seq);
     }
     structuredLog("info", "shutdown_state_saved", {});
+    _syncLensRecords();
   } catch (e) {
     console.error("[Shutdown] State save failed:", e.message);
   }
@@ -7159,6 +7166,11 @@ const _USER_CACHE_TTL_MS = Number.isFinite(_parsedUserCacheTtlMs) ? _parsedUserC
 function bustUserCache(userId) {
   if (userId) _userCache.delete(String(userId));
   else _userCache.clear();
+  // CB-1507 item 7: the same bust rides pub/sub so the other server
+  // copy drops its cached copy of this user too. Fire-and-forget:
+  // the publisher is a no-op until state-sync is initialized and the
+  // adapter's publish never throws, so boot-time busts are safe.
+  try { void notifyUserInvalidation(userId || null); } catch { /* sync is best-effort */ }
 }
 globalThis.__concordBustUserCache = bustUserCache; // reachable from routes/lib without an import cycle
 
@@ -13101,6 +13113,47 @@ const STATE_PATH = process.env.STATE_PATH || path.join(DATA_DIR, "concord_state.
 // (lib/read-your-write.js) — a tiny sidecar beside the state file, shared
 // with every snapshot reader in this DATA_DIR, replicas included.
 const CRITICAL_STAMP_PATH = criticalStampPathFor(STATE_PATH);
+// CB-1507 item 3: the owner-only save guard (lib/save-owner.js). OFF by
+// default (CONCORD_SAVE_OWNER_GUARD) — disabled, this process saves
+// exactly as it always has. Enabled, only the process holding the
+// DATA_DIR claim may land snapshot saves or stamp the floor; every
+// saver below asks SAVE_OWNER.isOwner() and skips, loudly, when refused.
+const SAVE_OWNER = createSaveOwnerGuard({ dataDir: DATA_DIR });
+if (SAVE_OWNER.enabled) {
+  const _owned = SAVE_OWNER.claim();
+  structuredLog(_owned ? "info" : "warn", _owned ? "save_owner_claimed" : "save_owner_refused", { ownerId: SAVE_OWNER.ownerId });
+  if (_owned) {
+    const _hb = setInterval(() => { try { SAVE_OWNER.heartbeat(); } catch (_e) { /* fail-soft */ } }, 30000);
+    _hb.unref?.();
+  }
+}
+// CB-1507 item 6: record-by-record persistence for flipped lens stores
+// (lib/lens-record-store.js). RECORD_BACKED_LENS_KEYS starts empty —
+// with no store flipped, every hook below is a no-op and saves are
+// exactly the historical snapshot saves. Batches flip stores in; a
+// flipped store syncs its records after each snapshot landing and
+// hydrates from its records (the snapshot copy is only the one-time
+// import source). Conflicts are logged at error level, never silent.
+let LENS_RECORDS = null;
+try { LENS_RECORDS = createLensRecordStore(db); } catch (e) {
+  structuredLog("error", "lens_record_store_unavailable", { error: String(e?.message || e) });
+}
+const _lensRecordBase = new Map();
+function _syncLensRecords() {
+  if (!LENS_RECORDS || RECORD_BACKED_LENS_KEYS.size === 0) return;
+  try {
+    const serialized = serializeLensState(STATE);
+    for (const key of RECORD_BACKED_LENS_KEYS) {
+      const res = LENS_RECORDS.syncStore(key, serialized[key], _lensRecordBase.get(key));
+      _lensRecordBase.set(key, res.base);
+      for (const c of res.conflicts) {
+        structuredLog("error", "lens_record_conflict", { store: key, record: c.recordId, baseVersion: c.baseVersion, foundVersion: c.foundVersion });
+      }
+    }
+  } catch (e) {
+    structuredLog("error", "lens_record_sync_failed", { error: String(e?.message || e) });
+  }
+}
 // How long a snapshot reader waits for a pending critical save to land
 // before serving the newest snapshot anyway (loudly). Covers the
 // critical rate window (2 s) plus the save itself; 0 disables the wait.
@@ -13478,6 +13531,22 @@ function _hydrateState(obj) {
   // Bucket 2 Gap A: hydrates the 26 STATE.<lens>Lens stores from the
   // snapshot so user data survives restart.
   if (obj.lensState) hydrateLensState(STATE, obj.lensState);
+  // CB-1507 item 6: record-backed stores hydrate from their records —
+  // the records are the authority once a store is flipped; the
+  // snapshot copy above stands only when the store has never synced.
+  if (LENS_RECORDS && RECORD_BACKED_LENS_KEYS.size > 0) {
+    for (const key of RECORD_BACKED_LENS_KEYS) {
+      try {
+        const loaded = LENS_RECORDS.loadStore(key);
+        if (loaded) {
+          hydrateLensState(STATE, { [key]: joinSerializedStore(loaded.records, loaded.shape) });
+          _lensRecordBase.set(key, { records: loaded.records, versions: loaded.versions });
+        }
+      } catch (e) {
+        structuredLog("error", "lens_record_hydrate_failed", { store: key, error: String(e?.message || e) });
+      }
+    }
+  }
 }
 
 
@@ -13677,6 +13746,11 @@ const _stringifyStateChunked = (snapshot) => stringifyChunked(snapshot);
 let _stateSaveInFlight = false;
 async function _runAsyncStateSave() {
   _saveTimer = null;
+  // CB-1507 item 3: a non-owner under the save guard never lands a save.
+  if (!SAVE_OWNER.isOwner()) {
+    structuredLog("warn", "state_save_skipped_not_owner", { saver: "async" });
+    return;
+  }
   // Already writing: come back after the coalesce window rather than drop
   // these mutations (and never leave _saveTimer set with nothing scheduled,
   // which would stop saveStateDebounced from ever scheduling again).
@@ -13741,6 +13815,7 @@ async function _runAsyncStateSave() {
       // Tell the 5-min periodic safety net this state is already on disk
       // so it doesn't re-serialize an unchanged 28 MB two minutes later.
       _lastPeriodicSaveSeq = savedSeq;
+      _syncLensRecords();
       // NOTE: no forced global.gc() here. A full synchronous GC right
       // after allocating a 28 MB string was the worst possible timing —
       // it doubled the stall on the exact hot path this coalescing exists
@@ -13818,6 +13893,11 @@ globalThis._concordPublishedDTUIds = () => [...PUBLIC_LATTICE.publishedDTUs];
  * where data loss from a 250ms window is unacceptable.
  */
 function saveStateSync() {
+  // CB-1507 item 3: a non-owner under the save guard never lands a save.
+  if (!SAVE_OWNER.isOwner()) {
+    structuredLog("warn", "state_save_skipped_not_owner", { saver: "sync" });
+    return;
+  }
   try {
     clearTimeout(_saveTimer);
     _saveTimer = null; // leading-window coalescing checks truthiness — must reset
@@ -13834,6 +13914,7 @@ function saveStateSync() {
     // is on disk now, so an unchanged seq must not trigger a re-serialize.
     _lastPeriodicSaveSeq = savedSeq;
     _lastSyncSaveAt = Date.now();
+    _syncLensRecords();
     // No forced global.gc() — see saveStateDebounced. The memory-pressure
     // watchdog handles GC on a rate limit when the heap actually needs it.
   } catch (e) {
@@ -13872,10 +13953,14 @@ function saveStateCritical() {
   // instead of serving pre-write state. Fail-soft: a stamp I/O failure
   // must never block the critical write itself.
   _stateMutationSeq++;
-  try {
-    writeCriticalStamp(CRITICAL_STAMP_PATH, { seq: _stateMutationSeq, at: nowISO() });
-  } catch (e) {
-    structuredLog("warn", "state_critical_stamp_failed", { error: String(e?.message || e) });
+  // CB-1507 item 3: only the save owner stamps the floor — a non-owner's
+  // stamp would move the floor backward (two-writer scenario 2).
+  if (SAVE_OWNER.isOwner()) {
+    try {
+      writeCriticalStamp(CRITICAL_STAMP_PATH, { seq: _stateMutationSeq, at: nowISO() });
+    } catch (e) {
+      structuredLog("warn", "state_critical_stamp_failed", { error: String(e?.message || e) });
+    }
   }
   const sinceLast = Date.now() - _lastSyncSaveAt;
   if (sinceLast >= CRITICAL_SAVE_MIN_INTERVAL_MS) {
@@ -13920,7 +14005,7 @@ process.on("beforeExit", () => {
 // name now, so without this sweep they would accumulate at ~30 MB apiece).
 // Only the writer sweeps — a read replica sharing DATA_DIR must not delete
 // the writer's in-flight tmp.
-if (!READ_REPLICA) {
+if (!READ_REPLICA && SAVE_OWNER.isOwner()) {
   try {
     const removed = sweepStaleStateTmps(STATE_PATH);
     if (removed) structuredLog("info", "state_tmp_swept", { removed });
@@ -13960,6 +14045,26 @@ function loadStateFromDisk() {
 }
 
 const STATE_DISK = loadStateFromDisk();
+
+// CB-1507 item 1: the mutation sequence must survive restarts. The
+// counter above resets to 0 on every boot while the critical-stamp
+// sidecar is durable, so an unseeded process sits below the last
+// stamp's seq for its whole life — every boot load waits out the full
+// RYW wait against a stamp nothing is coming to satisfy, and the first
+// post-restart critical save would stamp a lower seq over the sidecar,
+// moving the floor backward. Seed raise-only from the durable record:
+// the greater of the stamp's seq and the loaded snapshot's saveSeq
+// (lib/read-your-write.js restartSeqSeed). The guard and the wait are
+// untouched — a floor stamped by a writer that died mid-window still
+// waits, bounded, exactly as designed.
+{
+  const _bootFloorStamp = readCriticalStamp(CRITICAL_STAMP_PATH);
+  const _seqSeed = restartSeqSeed({ stamp: _bootFloorStamp, snapshotSaveSeq: STATE_DISK?.saveSeq });
+  if (_seqSeed > _stateMutationSeq) {
+    _stateMutationSeq = _seqSeed;
+    structuredLog("info", "state_seq_seeded_from_disk", { seed: _seqSeed, floorSeq: _bootFloorStamp?.seq ?? null, snapshotSaveSeq: STATE_DISK?.saveSeq ?? null });
+  }
+}
 
 // === MEMORY DIAGNOSTIC — tracks native + heap memory post-load ===
 {
@@ -20137,6 +20242,8 @@ function upsertDTU(dtu, { broadcast = true, federate = false } = {}) {
   try { if (_dtuQualityMode() === "on") getDtuQuality().annotateInPlace(dtu); } catch (_e) { logger.debug("server", "dtu-quality annotate", { error: _e?.message }); }
 
   STATE.dtus.set(dtu.id, dtu);
+  // CB-1507 item 7: tell the other server copy (best-effort pub/sub).
+  try { void notifyDTUChange(dtu.id, isNew ? "create" : "update", dtu); } catch { /* sync is best-effort */ }
   saveStateDebounced();
 
   // Sync DTU to lens artifacts for domain-based lens views
@@ -28157,6 +28264,8 @@ register("dtu", "delete", async (ctx, input) => {
 
   // Delete the DTU
   STATE.dtus.delete(id);
+  // CB-1507 item 7: tell the other server copy (best-effort pub/sub).
+  try { void notifyDTUChange(id, "delete", null); } catch { /* sync is best-effort */ }
   try { noteDtuWrite(); } catch { /* clock */ }
   SEARCH_INDEX.dirty = true;
   EMBEDDINGS.store.delete(id); // Remove from embedding index
@@ -79683,7 +79792,13 @@ try {
 
 // ── Initialize infrastructure subsystems ────────────────────────────────────
 const _memoryWatchdog = initMemoryWatchdog(STATE);
-try { await initStateSync(STATE); } catch (e) {
+// CB-1507 item 7: connect the pub/sub adapter first (REDIS_URL-gated;
+// a no-op in local-only mode), then init state-sync with the user
+// cache's bust handler registered for real cross-copy invalidation.
+try { await initRedisAdapter(); } catch (e) {
+  structuredLog("warn", "redis_adapter_init_failed", { error: String(e?.message || e) });
+}
+try { await initStateSync(STATE, { bustUserCache }); } catch (e) {
   structuredLog("warn", "state_sync_init_failed", { error: String(e?.message || e) });
 }
 startAllIntervals(structuredLog);
