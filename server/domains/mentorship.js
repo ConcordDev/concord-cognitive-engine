@@ -108,7 +108,25 @@ export default function registerMentorshipActions(registerLensAction) {
     // field). The server now enforces the panel's own contract — usable
     // current skills, a target role, and usable skill gaps. A token that is
     // empty or opens with a JSON brace/bracket is not usable text here.
-    const usable = (v) => { const s = String(v ?? "").trim(); return s.length > 0 && !/^[{[]/.test(s); };
+    // FIX-mentorship-007 (extended): the same gate also waved through
+    // plain keyboard mash ("asdf" in every field produced a full plan on
+    // the CB-1451 live walk). A token that is a keyboard-row walk
+    // (asdf/qwer/zxcv or their reverses), a digit run, or one repeated
+    // character is not usable text either. Real short skills ("Go",
+    // "C++", "Rust") are untouched: the mash test needs 4+ characters
+    // and only fires when NO token in the field is usable.
+    const MASH_ROWS = ["qwertyuiop", "asdfghjkl", "zxcvbnm", "1234567890"];
+    const isMash = (t) => {
+      const s = String(t).toLowerCase().replace(/[^a-z0-9]/g, "");
+      if (s.length < 4) return false;
+      if (/^(.)\1+$/.test(s)) return true;
+      return MASH_ROWS.some((row) => row.includes(s) || row.split("").reverse().join("").includes(s));
+    };
+    const usable = (v) => {
+      const s = String(v ?? "").trim();
+      if (s.length === 0 || /^[{[]/.test(s)) return false;
+      return s.split(/[\s,]+/).filter(Boolean).some((t) => !isMash(t));
+    };
     // explicit currentSkills (component) OR relation skills[]
     const currentSkills = (Array.isArray(data.currentSkills) ? data.currentSkills : (Array.isArray(data.skills) ? data.skills : [])).filter(usable).map(String);
     const gaps = (Array.isArray(data.skillGaps) ? data.skillGaps : []).filter(usable).map(String);
