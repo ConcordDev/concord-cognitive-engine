@@ -103,7 +103,7 @@ export default function registerManufacturingActions(registerLensAction) {
         machines,
         source: machines.length === 0 ? "empty" : "wired-feed",
         notes: machines.length === 0
-          ? "No machines registered. Wire an MES/SCADA feed (OPC-UA, MQTT Sparkplug B, MTConnect agent) or POST machines via manufacturing.machine-register to populate."
+          ? "No machines registered yet. Register one on this board (manufacturing.machine-register), then log readings via manufacturing.iot-reading-ingest to populate it."
           : null,
       },
     };
@@ -120,7 +120,7 @@ export default function registerManufacturingActions(registerLensAction) {
         orders,
         source: orders.length === 0 ? "empty" : "wired-feed",
         notes: orders.length === 0
-          ? "No work orders. Wire an ERP webhook (Tulip/Plex/NetSuite) or POST via manufacturing.work-order-create to populate."
+          ? "No work orders yet. Create one on this board (manufacturing.work-order-create) to populate."
           : null,
       },
     };
@@ -141,7 +141,7 @@ export default function registerManufacturingActions(registerLensAction) {
           product,
           samples: [],
           source: "empty",
-          notes: "No SPC samples logged for this product. Wire a QA gauge feed (gauge bridge or POST via manufacturing.spc-sample-log) to populate.",
+          notes: "No SPC samples logged for this product. Log samples via manufacturing.spc-sample-log to populate.",
         },
       };
     }
@@ -149,11 +149,17 @@ export default function registerManufacturingActions(registerLensAction) {
     const values = samples.map((s) => s.value);
     const mean = values.reduce((s, v) => s + v, 0) / values.length;
     const std = Math.sqrt(values.reduce((s, v) => s + Math.pow(v - mean, 2), 0) / values.length);
-    // upperSpec / lowerSpec come from the sample envelope if provided;
-    // otherwise we infer ±3σ control limits from the data.
-    const upperSpec = samples[0]?.upperSpec ?? mean + 3 * std;
-    const lowerSpec = samples[0]?.lowerSpec ?? mean - 3 * std;
-    const cpk = std > 0 ? Math.min((upperSpec - mean) / (3 * std), (mean - lowerSpec) / (3 * std)) : 0;
+    // upperSpec / lowerSpec come from a sample envelope when the samples
+    // carry a real spec; otherwise they fall back to the data-derived
+    // ±3σ control range — and specSource says which, because Cpk against
+    // derived limits is 1.00 by construction, not a measurement.
+    const specSample = samples.find((s) => s.upperSpec != null && s.lowerSpec != null);
+    const upperSpec = specSample?.upperSpec ?? mean + 3 * std;
+    const lowerSpec = specSample?.lowerSpec ?? mean - 3 * std;
+    // FIX-manufacturing-009: with zero spread (a single sample, or all
+    // samples identical) Cpk is not measurable — report null, never 0.00
+    // beside a note claiming it reads 1.00 by construction.
+    const cpk = std > 0 ? Math.min((upperSpec - mean) / (3 * std), (mean - lowerSpec) / (3 * std)) : null;
     const outOfSpec = samples.filter((s) => s.value > upperSpec || s.value < lowerSpec).length;
     const ppm = (outOfSpec / samples.length) * 1_000_000;
     const inControl = !samples.some((s) => Math.abs(s.value - mean) > 3 * std);
@@ -166,9 +172,10 @@ export default function registerManufacturingActions(registerLensAction) {
         lowerControl: mean - 3 * std,
         centerLine: mean,
         samples,
-        cpk: Math.round(cpk * 100) / 100,
+        cpk: cpk == null ? null : Math.round(cpk * 100) / 100,
         ppm: Math.round(ppm),
         inControl,
+        specSource: specSample ? "samples" : "derived",
         source: "wired-feed",
       },
     };
@@ -234,7 +241,14 @@ export default function registerManufacturingActions(registerLensAction) {
     const availabilityRatio = runCount / readings.length;
     machine.availability = Math.round(availabilityRatio * 100);
 
-    let performanceRatio = 0;
+    // Performance: the span path first — at least two readings with elapsed
+    // run time between their timestamps. A reading that carries its own
+    // runTimeMinutes (collected at ingest — the S3 re-pass remainder) is
+    // the fallback denominator: the cycles since the previous reading over
+    // that stated run time, so a single fresh reading can derive. Until
+    // one of the two exists it is NOT DERIVABLE — leave it null, the same
+    // treatment quality gets below, rather than writing a measured-looking 0.
+    let performanceRatio = null;
     const ideal = Number(machine.idealCycleTime);
     if (Number.isFinite(ideal) && ideal > 0 && readings.length >= 2) {
       const t0 = Date.parse(readings[0].at);
@@ -246,12 +260,36 @@ export default function registerManufacturingActions(registerLensAction) {
         performanceRatio = (ideal * cycles) / runTimeMin;
       }
     }
-    machine.performance = Math.round(performanceRatio * 100);
+    if (performanceRatio == null && Number.isFinite(ideal) && ideal > 0) {
+      const rt = Number(latest.runTimeMinutes);
+      if (Number.isFinite(rt) && rt > 0) {
+        const prev = readings.length >= 2 ? Number(readings[readings.length - 2].cycleCount) : 0;
+        const cycles = Number(latest.cycleCount) - (Number.isFinite(prev) ? prev : 0);
+        if (Number.isFinite(cycles) && cycles >= 0) {
+          performanceRatio = (ideal * cycles) / rt;
+        }
+      }
+    }
+    machine.performance = performanceRatio == null ? null : Math.round(performanceRatio * 100);
+    // Quality derives from the part counts collected at ingest (the S3
+    // re-pass remainder): good / (good + defect) over the readings that
+    // carry counts. No count-carrying reading → not derivable → null,
+    // never a measured-looking 0 or 100.
+    let good = 0;
+    let bad = 0;
+    let counted = false;
+    for (const r of readings) {
+      if (r.goodCount != null && r.defectCount != null) {
+        const g = Number(r.goodCount);
+        const d = Number(r.defectCount);
+        if (Number.isFinite(g) && Number.isFinite(d)) { good += g; bad += d; counted = true; }
+      }
+    }
+    machine.quality = counted && (good + bad) > 0 ? Math.round((good / (good + bad)) * 100) : null;
     const q = machine.quality;
-    if (typeof q === "number" && Number.isFinite(q)) {
+    if (performanceRatio != null && typeof q === "number" && Number.isFinite(q)) {
       machine.oee = Math.round(availabilityRatio * performanceRatio * (q / 100) * 100);
     } else {
-      machine.quality = null;
       machine.oee = null;
     }
     machine.updatedAt = new Date().toISOString();
@@ -287,7 +325,7 @@ export default function registerManufacturingActions(registerLensAction) {
           idealCycleTime: ideal,
           status: "idle",
           availability: 0,
-          performance: 0,
+          performance: null,
           quality: null,
           oee: null,
           lastDowntimeReason: null,
@@ -350,12 +388,36 @@ export default function registerManufacturingActions(registerLensAction) {
       const s = getMfgState(); if (!s) return { ok: false, error: "STATE unavailable" };
       const id = String(params.id ?? "").trim();
       if (!id) return { ok: false, error: "id required" };
-      const status = String(params.status ?? "").trim();
-      if (!WO_STATUSES.has(status)) return { ok: false, error: "status must be queued, in_progress, on_hold, or complete" };
+      // Status and produced quantity are independent updates; either or
+      // both may be supplied. A status-only call behaves exactly as before.
+      const hasStatus = params.status != null && String(params.status).trim() !== "";
+      const hasQty = params.quantityProduced != null;
+      if (!hasStatus && !hasQty) return { ok: false, error: "nothing to update: pass status or quantityProduced" };
+      let status = null;
+      if (hasStatus) {
+        status = String(params.status).trim();
+        if (!WO_STATUSES.has(status)) return { ok: false, error: "status must be queued, in_progress, on_hold, or complete" };
+      }
+      let qty = null;
+      if (hasQty) {
+        qty = finiteInput(params.quantityProduced);
+        if (qty == null || qty < 0) return { ok: false, error: "quantityProduced must be a finite number >= 0" };
+      }
       // Caller-scoped: another user's id is not found. Do not read their list.
       const order = getList(s.workOrders, uid(ctx)).find((o) => o.id === id);
       if (!order) return { ok: false, error: "not found" };
-      order.status = status;
+      if (hasStatus) order.status = status;
+      if (hasQty) order.quantityProduced = qty;
+      // S2 re-pass remainder: status follows production when the caller
+      // did not name a status in the same call. Full quantity completes
+      // the order; partial production starts it — unless it is on hold,
+      // an operator's act that recording production does not silently
+      // clear. An explicit status always wins; status-only calls and
+      // quantity-0 recordings leave status exactly as they found it.
+      if (hasQty && !hasStatus) {
+        if (qty >= order.quantity) order.status = "complete";
+        else if (qty > 0 && order.status !== "on_hold") order.status = "in_progress";
+      }
       order.updatedAt = new Date().toISOString();
       saveMfg();
       return { ok: true, result: { order } };
@@ -372,12 +434,44 @@ export default function registerManufacturingActions(registerLensAction) {
       const subgroup = params.subgroup == null || String(params.subgroup).trim() === ""
         ? null
         : String(params.subgroup).trim().slice(0, 80);
+      // Optional real spec limits. Both or neither, and upper must exceed
+      // lower — a sample carrying a spec is what makes Cpk a measurement
+      // rather than a tautology against data-derived limits.
+      const hasUpper = params.upperSpec != null;
+      const hasLower = params.lowerSpec != null;
+      if (hasUpper !== hasLower) return { ok: false, error: "upperSpec and lowerSpec must be supplied together" };
+      let upperSpec = null;
+      let lowerSpec = null;
+      if (hasUpper) {
+        upperSpec = finiteInput(params.upperSpec);
+        lowerSpec = finiteInput(params.lowerSpec);
+        if (upperSpec == null || lowerSpec == null || !(upperSpec > lowerSpec)) {
+          return { ok: false, error: "upperSpec and lowerSpec must be finite numbers with upperSpec > lowerSpec" };
+        }
+      }
       const sample = { at: new Date().toISOString(), value, subgroup };
+      if (upperSpec != null) { sample.upperSpec = upperSpec; sample.lowerSpec = lowerSpec; }
       const list = getList(s.spcSamples, `${uid(ctx)}::${product}`);
       list.push(sample);
       if (list.length > 500) list.splice(0, list.length - 500);
       saveMfg();
       return { ok: true, result: { product, sample, count: list.length } };
+    } catch (e) { return { ok: false, error: String(e.message || e) }; }
+  });
+
+  // FIX-manufacturing-009: SPC samples gain a delete (by index into the
+  // caller's own list for the product, as rendered by spc-chart).
+  registerLensAction("manufacturing", "spc-sample-delete", (ctx, _a, params = {}) => {
+    try {
+      const s = getMfgState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const product = String(params.product ?? "").trim();
+      if (!product) return { ok: false, error: "product required" };
+      const idx = Number(params.index);
+      const list = getList(s.spcSamples, `${uid(ctx)}::${product}`);
+      if (!Number.isInteger(idx) || idx < 0 || idx >= list.length) return { ok: false, error: "sample index out of range" };
+      const [removed] = list.splice(idx, 1);
+      saveMfg();
+      return { ok: true, result: { product, removed, count: list.length } };
     } catch (e) { return { ok: false, error: String(e.message || e) }; }
   });
 
@@ -441,6 +535,27 @@ export default function registerManufacturingActions(registerLensAction) {
       const s = getExtState(); if (!s) return { ok: false, error: "STATE unavailable" };
       const machineId = String(params.machineId || "").trim();
       if (!machineId) return { ok: false, error: "machineId required" };
+      // S3 re-pass remainder inputs: run time (performance's denominator)
+      // and the good/defect part counts (quality's numerator/denominator).
+      // All optional — a reading without them behaves exactly as before —
+      // but the counts travel as a pair or not at all.
+      let runTimeMinutes = null;
+      if (params.runTimeMinutes != null && params.runTimeMinutes !== "") {
+        runTimeMinutes = finiteInput(params.runTimeMinutes);
+        if (runTimeMinutes == null || runTimeMinutes < 0) return { ok: false, error: "runTimeMinutes must be a finite number >= 0" };
+      }
+      const hasGood = params.goodCount != null && params.goodCount !== "";
+      const hasDefect = params.defectCount != null && params.defectCount !== "";
+      if (hasGood !== hasDefect) return { ok: false, error: "goodCount and defectCount must be supplied together" };
+      let goodCount = null;
+      let defectCount = null;
+      if (hasGood) {
+        goodCount = finiteInput(params.goodCount);
+        defectCount = finiteInput(params.defectCount);
+        if (goodCount == null || goodCount < 0 || defectCount == null || defectCount < 0) {
+          return { ok: false, error: "goodCount and defectCount must be finite numbers >= 0" };
+        }
+      }
       const reading = {
         at: params.at || new Date().toISOString(),
         machineState: params.machineState || "running",
@@ -448,6 +563,9 @@ export default function registerManufacturingActions(registerLensAction) {
         spindleLoad: params.spindleLoad != null ? Number(params.spindleLoad) : null,
         temperature: params.temperature != null ? Number(params.temperature) : null,
         downtimeReason: params.downtimeReason || null,
+        runTimeMinutes,
+        goodCount,
+        defectCount,
       };
       const list = getList(s.iotReadings, `${uid(ctx)}::${machineId}`);
       list.push(reading);
@@ -464,6 +582,23 @@ export default function registerManufacturingActions(registerLensAction) {
     } catch (e) { return { ok: false, error: String(e.message || e) }; }
   });
 
+  // FIX-manufacturing-009: IoT readings gain a delete. The index addresses
+  // the same window iot-machine-state renders (the last 60 readings).
+  registerLensAction("manufacturing", "iot-reading-delete", (ctx, _a, params = {}) => {
+    try {
+      const s = getExtState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const machineId = String(params.machineId || "").trim();
+      if (!machineId) return { ok: false, error: "machineId required" };
+      const idx = Number(params.index);
+      const list = getList(s.iotReadings, `${uid(ctx)}::${machineId}`);
+      const offset = Math.max(0, list.length - 60);
+      if (!Number.isInteger(idx) || idx < 0 || offset + idx >= list.length) return { ok: false, error: "reading index out of range" };
+      const [removed] = list.splice(offset + idx, 1);
+      saveMfg();
+      return { ok: true, result: { machineId, removed, totalReadings: list.length } };
+    } catch (e) { return { ok: false, error: String(e.message || e) }; }
+  });
+
   registerLensAction("manufacturing", "iot-machine-state", (ctx, _a, params = {}) => {
     try {
       const s = getExtState(); if (!s) return { ok: false, error: "STATE unavailable" };
@@ -471,7 +606,7 @@ export default function registerManufacturingActions(registerLensAction) {
       if (!machineId) return { ok: false, error: "machineId required" };
       const list = getList(s.iotReadings, `${uid(ctx)}::${machineId}`);
       if (list.length === 0) {
-        return { ok: true, result: { machineId, source: "empty", readings: [], notes: "No IoT readings. Ingest via manufacturing.iot-reading-ingest (OPC-UA / MQTT Sparkplug B bridge)." } };
+        return { ok: true, result: { machineId, source: "empty", readings: [], notes: "No IoT readings for this machine yet. Ingest a reading via manufacturing.iot-reading-ingest to populate." } };
       }
       const latest = list[list.length - 1];
       const downtimeReasons = {};
@@ -480,7 +615,9 @@ export default function registerManufacturingActions(registerLensAction) {
         if (r.machineState === "running") runCount++;
         if (r.downtimeReason) downtimeReasons[r.downtimeReason] = (downtimeReasons[r.downtimeReason] || 0) + 1;
       }
-      const cycleSpan = list.length > 1 ? (list[list.length - 1].cycleCount - list[0].cycleCount) : 0;
+      // A span needs two readings; with one reading there is no window
+      // delta to report — null, not a 0 that contradicts latestCycleCount.
+      const cycleSpan = list.length > 1 ? (list[list.length - 1].cycleCount - list[0].cycleCount) : null;
       return {
         ok: true,
         result: {
@@ -595,6 +732,8 @@ export default function registerManufacturingActions(registerLensAction) {
       if (!material) return { ok: false, error: "material required" };
       const lots = getList(s.lots, uid(ctx));
       if (lots.some((l) => l.lotNumber === lotNumber)) return { ok: false, error: "lot already registered" };
+      const parentLots = Array.isArray(params.parentLots) ? params.parentLots.map(String) : [];
+      if (parentLots.includes(lotNumber)) return { ok: false, error: "a lot cannot be its own parent" };
       const lot = {
         id: nid("lot"),
         lotNumber,
@@ -603,10 +742,42 @@ export default function registerManufacturingActions(registerLensAction) {
         quantity: Number(params.quantity) || 0,
         supplier: params.supplier || null,
         workOrderId: params.workOrderId || null,
-        parentLots: Array.isArray(params.parentLots) ? params.parentLots.map(String) : [],
+        parentLots,
         createdAt: new Date().toISOString(),
       };
       lots.push(lot);
+      return { ok: true, result: { lot } };
+    } catch (e) { return { ok: false, error: String(e.message || e) }; }
+  });
+
+  // FIX-manufacturing-006: lots gain an update verb (register rejects
+  // duplicate lot numbers, so edits had no path at all).
+  registerLensAction("manufacturing", "lot-update", (ctx, _a, params = {}) => {
+    try {
+      const s = getExtState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const lots = getList(s.lots, uid(ctx));
+      const lot = lots.find((l) => l.id === params.id);
+      if (!lot) return { ok: false, error: "lot not found" };
+      if (params.material != null) {
+        const material = String(params.material).trim();
+        if (!material) return { ok: false, error: "material required" };
+        lot.material = material;
+      }
+      if (params.kind != null) lot.kind = String(params.kind);
+      if (params.quantity != null) {
+        const qty = Number(params.quantity);
+        if (!Number.isFinite(qty) || qty < 0) return { ok: false, error: "quantity must be a finite number >= 0" };
+        lot.quantity = qty;
+      }
+      if (params.supplier !== undefined) lot.supplier = params.supplier ? String(params.supplier) : null;
+      if (params.workOrderId !== undefined) lot.workOrderId = params.workOrderId ? String(params.workOrderId) : null;
+      if (params.parentLots != null) {
+        const parentLots = Array.isArray(params.parentLots) ? params.parentLots.map(String) : [];
+        if (parentLots.includes(lot.lotNumber)) return { ok: false, error: "a lot cannot be its own parent" };
+        lot.parentLots = parentLots;
+      }
+      lot.updatedAt = new Date().toISOString();
+      saveMfg();
       return { ok: true, result: { lot } };
     } catch (e) { return { ok: false, error: String(e.message || e) }; }
   });
@@ -638,11 +809,16 @@ export default function registerManufacturingActions(registerLensAction) {
           children: buildDown(c.lotNumber, seen),
         }));
       }
+      // Upstream is the forest of PARENT trees — the lot itself is the
+      // panel's subject (result.lot), never its own ancestor. The root's
+      // number is pre-seeded into the seen set so a cyclic parent chain
+      // back to the root terminates instead of listing the root upstream.
+      const seenUp = new Set([root.lotNumber]);
       return {
         ok: true,
         result: {
           lot: root,
-          upstream: buildUp(root, new Set()),
+          upstream: root.parentLots.map((p) => buildUp(byNumber.get(p), seenUp)).filter(Boolean),
           downstream: buildDown(target, new Set()),
         },
       };
@@ -913,6 +1089,121 @@ export default function registerManufacturingActions(registerLensAction) {
     } catch (e) { return { ok: false, error: String(e.message || e) }; }
   });
 
+  // ─── Exits: one delete verb per object type ────────────────────────────
+  // Every collection the lens creates can also be removed by its owner.
+  // All deletes are caller-scoped (another user's id is simply not found)
+  // and return the removed record so the caller can receipt or undo it.
+
+  registerLensAction("manufacturing", "machine-delete", (ctx, _a, params = {}) => {
+    try {
+      const s = getExtState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const machineId = String(params.machineId ?? "").trim();
+      if (!machineId) return { ok: false, error: "machineId required" };
+      const machines = getList(s.machines, uid(ctx));
+      const idx = machines.findIndex((m) => m.id === machineId);
+      if (idx < 0) return { ok: false, error: "machine not found" };
+      const [machine] = machines.splice(idx, 1);
+      if (s.iotReadings instanceof Map) s.iotReadings.delete(`${uid(ctx)}::${machineId}`);
+      saveMfg();
+      return { ok: true, result: { deleted: machine } };
+    } catch (e) { return { ok: false, error: String(e.message || e) }; }
+  });
+
+  registerLensAction("manufacturing", "work-order-delete", (ctx, _a, params = {}) => {
+    try {
+      const s = getExtState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const id = String(params.id ?? "").trim();
+      if (!id) return { ok: false, error: "id required" };
+      const orders = getList(s.workOrders, uid(ctx));
+      const idx = orders.findIndex((o) => o.id === id);
+      if (idx < 0) return { ok: false, error: "not found" };
+      const [order] = orders.splice(idx, 1);
+      saveMfg();
+      return { ok: true, result: { deleted: order } };
+    } catch (e) { return { ok: false, error: String(e.message || e) }; }
+  });
+
+  registerLensAction("manufacturing", "work-instruction-delete", (ctx, _a, params = {}) => {
+    try {
+      const s = getExtState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const sets = getList(s.workInstructions, uid(ctx));
+      const idx = sets.findIndex((x) => x.id === params.instructionSetId);
+      if (idx < 0) return { ok: false, error: "instruction set not found" };
+      const [set] = sets.splice(idx, 1);
+      return { ok: true, result: { deleted: set } };
+    } catch (e) { return { ok: false, error: String(e.message || e) }; }
+  });
+
+  registerLensAction("manufacturing", "schedule-job-delete", (ctx, _a, params = {}) => {
+    try {
+      const s = getExtState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const jobs = getList(s.scheduleJobs, uid(ctx));
+      const idx = jobs.findIndex((j) => j.id === params.jobId);
+      if (idx < 0) return { ok: false, error: "job not found" };
+      const [job] = jobs.splice(idx, 1);
+      return { ok: true, result: { deleted: job } };
+    } catch (e) { return { ok: false, error: String(e.message || e) }; }
+  });
+
+  registerLensAction("manufacturing", "lot-delete", (ctx, _a, params = {}) => {
+    try {
+      const s = getExtState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const lotNumber = String(params.lotNumber || "").trim();
+      if (!lotNumber) return { ok: false, error: "lotNumber required" };
+      const lots = getList(s.lots, uid(ctx));
+      const idx = lots.findIndex((l) => l.lotNumber === lotNumber);
+      if (idx < 0) return { ok: false, error: "lot not found" };
+      const [lot] = lots.splice(idx, 1);
+      return { ok: true, result: { deleted: lot } };
+    } catch (e) { return { ok: false, error: String(e.message || e) }; }
+  });
+
+  registerLensAction("manufacturing", "andon-delete", (ctx, _a, params = {}) => {
+    try {
+      const s = getExtState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const alerts = getList(s.andonAlerts, uid(ctx));
+      const idx = alerts.findIndex((x) => x.id === params.alertId);
+      if (idx < 0) return { ok: false, error: "alert not found" };
+      const [alert] = alerts.splice(idx, 1);
+      return { ok: true, result: { deleted: alert } };
+    } catch (e) { return { ok: false, error: String(e.message || e) }; }
+  });
+
+  registerLensAction("manufacturing", "ncr-delete", (ctx, _a, params = {}) => {
+    try {
+      const s = getExtState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const ncrs = getList(s.ncrs, uid(ctx));
+      const idx = ncrs.findIndex((x) => x.id === params.ncrId);
+      if (idx < 0) return { ok: false, error: "ncr not found" };
+      const [ncr] = ncrs.splice(idx, 1);
+      return { ok: true, result: { deleted: ncr } };
+    } catch (e) { return { ok: false, error: String(e.message || e) }; }
+  });
+
+  registerLensAction("manufacturing", "maintenance-plan-delete", (ctx, _a, params = {}) => {
+    try {
+      const s = getExtState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const plans = getList(s.maintenancePlans, uid(ctx));
+      const idx = plans.findIndex((p) => p.id === params.planId);
+      if (idx < 0) return { ok: false, error: "plan not found" };
+      const [plan] = plans.splice(idx, 1);
+      return { ok: true, result: { deleted: plan } };
+    } catch (e) { return { ok: false, error: String(e.message || e) }; }
+  });
+
+  registerLensAction("manufacturing", "inventory-delete", (ctx, _a, params = {}) => {
+    try {
+      const s = getExtState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const sku = String(params.sku || "").trim();
+      if (!sku) return { ok: false, error: "sku required" };
+      const items = getList(s.inventory, uid(ctx));
+      const idx = items.findIndex((x) => x.sku === sku);
+      if (idx < 0) return { ok: false, error: "sku not found" };
+      const [item] = items.splice(idx, 1);
+      return { ok: true, result: { deleted: item } };
+    } catch (e) { return { ok: false, error: String(e.message || e) }; }
+  });
+
   // ── Work-order / quality / downtime actions (deterministic; artifact-based) ──
   // Surface the manufacturing lens buttons that previously hit no macro
   // (advanceStep / generateTraveler / logDowntime / defectAnalysis). Each reads
@@ -966,20 +1257,27 @@ export default function registerManufacturingActions(registerLensAction) {
       : Array.isArray(params.steps) ? params.steps : [];
     const partNumber = artifact.data?.partNumber || params.partNumber || "N/A";
     const qty = Number(artifact.data?.quantity ?? params.quantity ?? 1) || 1;
-    const travelerId = `TRV-${String(artifact.id || artifact.title || "wo").replace(/[^a-zA-Z0-9]/g, "").slice(0, 8).toUpperCase()}-${Date.now().toString(36).slice(-4).toUpperCase()}`;
+    // F10 re-pass remainder: the work order identity comes from the
+    // caller (the panel's Work order field, flat or artifact-wrapped).
+    // The production dispatch's virtual artifact carries no title, so
+    // reading artifact.title printed the literal placeholder "work order"
+    // for a real WO-MW3X… — name the caller's work order, never a stub.
+    const woRaw = String(params.workOrderId ?? artifact.data?.workOrderId ?? artifact.title ?? "").trim();
+    const workOrder = woRaw || "work order";
+    const travelerId = `TRV-${String(artifact.id || workOrder).replace(/[^a-zA-Z0-9]/g, "").slice(0, 8).toUpperCase()}-${Date.now().toString(36).slice(-4).toUpperCase()}`;
     const lines = [
       `ROUTING TRAVELER  ${travelerId}`,
-      `Part: ${partNumber}    Qty: ${qty}    WO: ${artifact.title || "work order"}`,
+      `Part: ${partNumber}    Qty: ${qty}    WO: ${workOrder}`,
       `${"-".repeat(48)}`,
       ...(steps.length
         ? steps.map((s, i) => `  ${String(i + 1).padStart(2, "0")}. ${s?.name || s}   [ op:____  insp:____  date:____ ]`)
-        : ["  (no routing steps defined on this work order)"]),
+        : ["  (no routing steps supplied — add steps in the form to print them here)"]),
       `${"-".repeat(48)}`,
       `Sign-off: __________________   QA: __________________`,
     ];
     return {
       ok: true,
-      result: { travelerId, partNumber, quantity: qty, stepCount: steps.length, content: lines.join("\n") },
+      result: { travelerId, workOrder, partNumber, quantity: qty, stepCount: steps.length, content: lines.join("\n") },
     };
   });
 

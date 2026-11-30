@@ -7,9 +7,24 @@
 // All handlers return { ok: boolean, result?, error? } and never throw.
 
 import { guardAnonWrites } from "../lib/lens-authz.js";
+
+// GB-1539 (FIX-engineering-003): a negative axial load used to fall
+// through the `load > 0` guards and surface as a silently-null factor
+// of safety. Negative loads now refuse in the bounds shape. (Positive
+// engineering loads are deliberately NOT capped by the form-field
+// classes — structural loads are physical quantities, and the
+// ticket's own expected text asks only for negative rejection.)
+function negativeLoadFailure(field, value) {
+  if (value == null) return null;
+  const n = Number(value);
+  if (Number.isFinite(n) && n < 0) {
+    return { ok: false, error: "invalid_input", reason: "bounds_quantity", field, message: `${field} must not be negative (got ${n}).` };
+  }
+  return null;
+}
 import { handlerFailure } from "../lib/lens-action-dispatch.js";
 import { runFEA } from '../lib/simulation/fea-solver.js';
-import { buildBeamStudy, summarizeBeamStudy } from '../lib/conkay/beam-study.js';
+import { buildBeamCalcReceipt, buildBeamStudy, summarizeBeamStudy } from '../lib/conkay/beam-study.js';
 import { parseSafetyFactor, safetyCheck } from '../lib/conkay/nlp-design-intent.js';
 import crypto from 'node:crypto';
 import { meshToSTL } from '../lib/asset-gen/stl-export.js';
@@ -402,6 +417,14 @@ export function solveBeamStudy(data = {}, { onStage } = {}) {
       ...summary,
       utilizationByMember,
       analysisReceipt: study.analysisReceipt,
+      // GB-1534: the signing-grade v2 receipt — inputs AND outputs inside
+      // the signed body (analysisReceipt above is the v1 shape, kept for
+      // the FE for one release).
+      calcReceipt: buildBeamCalcReceipt(
+        { dims: study.dims, support: study.support, loadN: study.loadN, material: mat, segments: study.segments },
+        summary,
+        { utilizationByMember, job: data },
+      ),
     },
   };
 }
@@ -931,6 +954,23 @@ export default function registerEngineeringActions(registerLensAction) {
       const raw = params?.model ?? artifact?.data?.model;
       if (!raw || typeof raw !== 'object') return { ok: false, error: 'model required' };
       const model = cleanModel(raw);
+      // Reference integrity at the persistence boundary: a member, load
+      // or support pointing at a node that does not exist must never be
+      // stored silently — the solver throws on it, and the surface used
+      // to settle such references onto the first remaining node, so the
+      // stored model quietly became a different structure. Refuse with
+      // the dangling reference named; nothing is written.
+      const nodeIds = new Set(model.nodes.map((n) => n.id));
+      const dangling = [];
+      for (const mb of model.members) {
+        if (!nodeIds.has(mb.nodeI)) dangling.push(`member ${mb.id} → node ${mb.nodeI}`);
+        if (!nodeIds.has(mb.nodeJ)) dangling.push(`member ${mb.id} → node ${mb.nodeJ}`);
+      }
+      for (const l of model.loads) if (!nodeIds.has(l.nodeId)) dangling.push(`load → node ${l.nodeId}`);
+      for (const sp of model.supports) if (!nodeIds.has(sp.nodeId)) dangling.push(`support → node ${sp.nodeId}`);
+      if (dangling.length > 0) {
+        return { ok: false, error: `model has references to missing nodes: ${dangling.slice(0, 4).join('; ')}${dangling.length > 4 ? ` (+${dangling.length - 4} more)` : ''}` };
+      }
       const updatedAt = new Date().toISOString();
       s.models.set(egActor(ctx), { model, updatedAt });
       persist();
@@ -953,7 +993,7 @@ export default function registerEngineeringActions(registerLensAction) {
   // when the user ran it; the panels show the time they were computed.
   const WORKSPACE_KEYS = new Set([
     'calcs.structural', 'calcs.thermal', 'calcs.electrical', 'calcs.hydraulic',
-    'physics', 'bench',
+    'physics', 'bench', 'fea.latest',
   ]);
   const WORKSPACE_MAX_BYTES = 64 * 1024;
 
@@ -979,7 +1019,11 @@ export default function registerEngineeringActions(registerLensAction) {
       if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, error: 'state object required' };
       let json;
       try { json = JSON.stringify(raw); } catch { return { ok: false, error: 'state is not serializable' }; }
-      if (json.length > WORKSPACE_MAX_BYTES) return { ok: false, error: `state too large (${json.length} bytes, max ${WORKSPACE_MAX_BYTES})` };
+      // The saved FEA result is a full solve record (per-node
+      // displacements, per-member stresses) and legitimately outgrows
+      // the panel-state cap; it gets its own bounded allowance.
+      const maxBytes = key === 'fea.latest' ? 512 * 1024 : WORKSPACE_MAX_BYTES;
+      if (json.length > maxBytes) return { ok: false, error: `state too large (${json.length} bytes, max ${maxBytes})` };
       const s = engState();
       if (!s) return { ok: false, error: 'state unavailable' };
       const userId = egActor(ctx);
@@ -1225,21 +1269,34 @@ export default function registerEngineeringActions(registerLensAction) {
       const updatedAt = new Date().toISOString();
       const s = engState();
       let jobId = null;
+      let keptDtuId = null;
       if (s) {
         const userId = egActor(ctx);
         const jobs = egList(s.jobs, userId);
         jobId = egId('sim');
         jobs.unshift({ id: jobId, name, type: 'fea-beam-study', status: 'completed', elapsedMs, summary: fea.summary, createdAt: updatedAt });
         if (jobs.length > 50) jobs.length = 50;
+        // Kept-state attaches to the STUDY, not the solve (ConKay F12a): the
+        // solver is deterministic, so a re-solve with identical inputs IS
+        // the solve the kept DTU records — carry its id over. Any input
+        // change starts unkept, as before.
+        const prev = s.beamStudies.get(beamStudyKey(ctx, data));
+        const requiredSf = summary.safetyCheck?.stated ? summary.safetyCheck.requiredSafetyFactor : null;
+        if (prev?.dtuId
+          && prev.material === matId && prev.support === study.support && prev.loadN === study.loadN
+          && (prev.requiredSafetyFactor ?? null) === requiredSf
+          && prev.dims && Object.keys(study.dims).every((k) => prev.dims[k] === study.dims[k])) {
+          keptDtuId = prev.dtuId;
+        }
         s.beamStudies.set(beamStudyKey(ctx, data), {
           workspaceId: egClean(data.workspaceId, 80) || null, name, dims: study.dims, material: matId, support: study.support, loadN: study.loadN,
-          requiredSafetyFactor: summary.safetyCheck?.stated ? summary.safetyCheck.requiredSafetyFactor : null,
+          requiredSafetyFactor: requiredSf,
           jobId, elapsedMs, summary, section: study.section, loadNode: study.loadNode,
-          utilizationByMember: result.utilizationByMember, analysisReceipt: study.analysisReceipt, dtuId: null, updatedAt,
+          utilizationByMember: result.utilizationByMember, analysisReceipt: study.analysisReceipt, dtuId: keptDtuId, updatedAt,
         });
         persist();
       }
-      return { ok: true, result: { jobId, name, updatedAt, ...result } };
+      return { ok: true, result: { jobId, name, updatedAt, ...result, dtuId: keptDtuId } };
     } catch (e) {
       return { ok: false, error: e instanceof Error ? e.message : String(e) };
     }
@@ -1885,8 +1942,56 @@ export default function registerEngineeringActions(registerLensAction) {
   // ─── bom (existing — kept) ───────────────────────────────────────────────
   registerLensAction('engineering', 'bom', (ctx, artifact, params) => {
     try {
-      const items = artifact?.data?.bomItems || artifact?.data?.items || params?.items || [];
-      if (items.length === 0) {
+      let items = artifact?.data?.bomItems || artifact?.data?.items || params?.items || [];
+      let derivedFrom = null;
+      // FIX-engineering-009: with no explicit items the BOM read as
+      // empty even after the user had built a model and saved parts —
+      // the two stores this lens already keeps. Derive the lines from
+      // them: model members grouped by section (material + area +
+      // moment of inertia), quantity = member count, total modelled
+      // length in the description; saved parts one line each. Costs
+      // stay 0/TBD — pricing is the BOM editor's job; this makes the
+      // rollup list what the user actually built.
+      if (!Array.isArray(items) || items.length === 0) {
+        const s = engState();
+        if (s) {
+          const userId = egActor(ctx);
+          const derived = [];
+          const savedModel = s.models instanceof Map ? s.models.get(userId)?.model : null;
+          if (savedModel && Array.isArray(savedModel.members) && savedModel.members.length > 0) {
+            const nodesById = new Map((savedModel.nodes || []).map((n) => [n.id, n]));
+            const groups = new Map();
+            for (const mb of savedModel.members) {
+              const key = `${mb.material || ''}|${mb.area || 0}|${mb.momentI || 0}`;
+              if (!groups.has(key)) groups.set(key, { material: mb.material || '', area: mb.area || 0, momentI: mb.momentI || 0, count: 0, length: 0 });
+              const g = groups.get(key);
+              g.count += 1;
+              const a = nodesById.get(mb.nodeI); const b = nodesById.get(mb.nodeJ);
+              if (a && b) g.length += Math.hypot((b.x || 0) - (a.x || 0), (b.y || 0) - (a.y || 0), (b.z || 0) - (a.z || 0));
+            }
+            for (const g of groups.values()) {
+              derived.push({
+                partNumber: `Member · ${g.material || 'unspecified material'} · A=${g.area} · I=${g.momentI}`,
+                description: `${g.count} model member${g.count === 1 ? '' : 's'}, total length ${Math.round(g.length * 1000) / 1000}`,
+                quantity: g.count, unitCost: 0, supplier: 'TBD',
+              });
+            }
+          }
+          const parts = egList(s.parts, userId);
+          for (const p of parts) {
+            derived.push({
+              partNumber: p.name,
+              description: `${p.designType || p.kind || 'part'}${p.material ? ` · ${p.material}` : ''}`,
+              quantity: 1, unitCost: 0, supplier: 'TBD',
+            });
+          }
+          if (derived.length > 0) {
+            items = derived;
+            derivedFrom = { modelMemberGroups: derived.length - parts.length, savedParts: parts.length };
+          }
+        }
+      }
+      if (!Array.isArray(items) || items.length === 0) {
         return { ok: true, result: { message: 'Add BOM items with part number, quantity, and cost.' } };
       }
       const bom = items.map((i) => {
@@ -1913,6 +2018,7 @@ export default function registerEngineeringActions(registerLensAction) {
           totalCost: Math.round(totalCost * 100) / 100,
           criticalPath: longestLead?.partNumber || 'All in stock',
           uniqueSuppliers: [...new Set(bom.map((b) => b.supplier))].length,
+          ...(derivedFrom ? { derivedFrom } : {}),
         },
       };
     } catch (e) {
@@ -2051,6 +2157,8 @@ export default function registerEngineeringActions(registerLensAction) {
         units = { Pcr: 'kips', length: 'ft', E: 'psi', I: 'in^4' };
       }
 
+      const badLoad = negativeLoadFailure("loadKips", data.loadKips) || negativeLoadFailure("loadN", data.loadN);
+      if (badLoad) return badLoad;
       const loadN = Number.isFinite(Number(data.loadN)) ? Number(data.loadN) : null;
       const loadKips = Number.isFinite(Number(data.loadKips))
         ? Number(data.loadKips)

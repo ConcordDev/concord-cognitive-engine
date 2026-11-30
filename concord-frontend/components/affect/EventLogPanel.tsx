@@ -8,6 +8,7 @@ import { Clock, Filter, ChevronDown, ChevronUp } from 'lucide-react';
 import { useAffectAts } from '@/components/affect/useAffectAts';
 import { EVENT_TYPES, DIMS, eventTypeColor, formatTimeShort } from '@/components/affect/affect-model';
 import { ErrorState } from '@/components/common/EmptyState';
+import { activateOnEnterOrSpace } from '@/lib/a11y/editable-target';
 
 export function EventLogPanel() {
   const { eventList, isLoading, isError, errorMessage, refetchAll } = useAffectAts();
@@ -25,11 +26,21 @@ export function EventLogPanel() {
     }
     if (eventDimFilter !== 'all') {
       filtered = filtered.filter((evt: Record<string, unknown>) => {
+        // Logged events carry their effect in `delta` — a per-dimension
+        // signed-change map (server/affect/store.js). The old filter
+        // never looked at delta, found nothing, and fell through to
+        // `return true`, so the dimension filter filtered nothing (F8).
+        // An event with no effect information fails the filter honestly.
+        const delta = evt.delta;
+        if (delta && typeof delta === 'object' && !Array.isArray(delta)) {
+          const v = (delta as Record<string, unknown>)[eventDimFilter];
+          return typeof v === 'number' && v !== 0;
+        }
         const dims = evt.dimensions || evt.affected_dimensions || evt.changes;
         if (Array.isArray(dims)) return dims.includes(eventDimFilter);
         if (dims && typeof dims === 'object')
           return eventDimFilter in (dims as Record<string, unknown>);
-        return true;
+        return false;
       });
     }
     return filtered;
@@ -58,7 +69,7 @@ export function EventLogPanel() {
               <div>
                 <label className="text-xs text-gray-400 block mb-1">Event Type</label>
                 <select
-                  value={eventFilter}
+ aria-label="Event Type"                  value={eventFilter}
                   onChange={(e) => setEventFilter(e.target.value)}
                   className="input-lattice text-sm"
                 >
@@ -73,7 +84,7 @@ export function EventLogPanel() {
               <div>
                 <label className="text-xs text-gray-400 block mb-1">Dimension</label>
                 <select
-                  value={eventDimFilter}
+ aria-label="Dimension"                  value={eventDimFilter}
                   onChange={(e) => setEventDimFilter(e.target.value)}
                   className="input-lattice text-sm"
                 >
@@ -108,7 +119,7 @@ export function EventLogPanel() {
                       <div key={i} className="lens-card text-sm">
                         <div
                           className="flex items-center gap-3 cursor-pointer"
-                          onClick={() => setExpandedEvent(isExpanded ? null : i)} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }}>
+                          onClick={() => setExpandedEvent(isExpanded ? null : i)} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
                           <div className="w-1 h-8 rounded-full bg-gray-700 shrink-0 relative">
                             <div
                               className={`absolute inset-0 rounded-full ${

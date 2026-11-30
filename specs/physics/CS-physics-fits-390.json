@@ -1,0 +1,14 @@
+{
+  "id": "CS-physics-fits-390",
+  "lens": "physics",
+  "why": "Physics fits a 390px phone: nothing wider than the screen",
+  "path": "/lenses/physics",
+  "account": "member",
+  "viewport": "mobile",
+  "steps": [],
+  "expect": [
+    {
+      "noHorizontalScroll": {}
+    }
+  ]
+}

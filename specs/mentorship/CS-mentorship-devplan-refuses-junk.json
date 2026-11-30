@@ -1,0 +1,66 @@
+{
+  "id": "CS-mentorship-devplan-refuses-junk",
+  "lens": "mentorship",
+  "ticket": "FIX-mentorship-007",
+  "why": "A development plan isn't generated from junk input",
+  "path": "/lenses/mentorship",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Coaching Tools"
+      }
+    },
+    {
+      "do": "fill",
+      "target": {
+        "role": "textbox",
+        "name": "Current skills csv"
+      },
+      "value": "{bad"
+    },
+    {
+      "do": "fill",
+      "target": {
+        "role": "textbox",
+        "name": "Target role"
+      },
+      "value": "{bad"
+    },
+    {
+      "do": "fill",
+      "target": {
+        "role": "textbox",
+        "name": "Skill gaps csv"
+      },
+      "value": "{bad"
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Dev plan developmentPlan"
+      }
+    }
+  ],
+  "expect": [
+    {
+      "visible": {
+        "target": {
+          "text": "not enough info"
+        }
+      }
+    },
+    {
+      "count": {
+        "target": {
+          "text": "26WK"
+        },
+        "eq": 0
+      }
+    }
+  ]
+}

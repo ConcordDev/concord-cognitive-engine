@@ -19,8 +19,10 @@ import { lensRun } from '@/lib/api/client';
 import { TreeDiagram, type TreeNode } from '@/components/viz';
 import {
   Database, Plus, Trash2, Play, RefreshCw, Wifi, X, Edit3, Check,
-  Table2, Columns, FileSpreadsheet, FileJson, GitBranch, Move, Loader2, Pencil,
+  Table2, Columns, FileSpreadsheet, FileJson, GitBranch, Move, Loader2, Pencil, KeyRound,
 } from 'lucide-react';
+import { connectionTestMessage, isRemotePostgresConnection, type ConnectionTestResultShape } from './db-utils';
+import { activateOnEnterOrSpace } from '@/lib/a11y/editable-target';
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -29,8 +31,10 @@ interface Connection {
   name: string;
   engine: string;
   host: string;
+  port: number | null;
   database: string;
   username: string;
+  hasPassword: boolean;
   readOnly: boolean;
   color: string;
   datasetCount: number;
@@ -71,6 +75,8 @@ interface QueryRunResult {
   destructive?: string;
   truncated?: boolean;
   cap?: number;
+  scope?: string;
+  remoteContacted?: boolean;
 }
 
 interface ExplainNode {
@@ -195,16 +201,29 @@ export function LiveDbClient() {
 
   // ── connection manager ────────────────────────────────────────────────
   const [showConnForm, setShowConnForm] = useState(false);
-  const [connForm, setConnForm] = useState({ name: '', engine: 'in-memory', host: 'local', database: '', username: '', readOnly: false });
+  const [connForm, setConnForm] = useState({ name: '', engine: 'in-memory', host: 'local', database: '', username: '', readOnly: false, port: '', password: '' });
 
   const createConn = useCallback(async () => {
     if (!connForm.name.trim()) return;
+    // DBX-5: port is validated here so a typo is a form error, not a
+    // failed save; the password rides only when one was typed (the
+    // server stores it encrypted and never returns it).
+    const payload: Record<string, unknown> = {
+      name: connForm.name, engine: connForm.engine, host: connForm.host,
+      database: connForm.database, username: connForm.username, readOnly: connForm.readOnly,
+    };
+    if (connForm.port.trim()) {
+      const p = Number(connForm.port);
+      if (!Number.isInteger(p) || p < 1 || p > 65535) { flash('err', 'Port must be a whole number between 1 and 65535'); return; }
+      payload.port = p;
+    }
+    if (connForm.password) payload.password = connForm.password;
     setBusy(true);
-    const r = await lensRun('database', 'connection-create', { ...connForm });
+    const r = await lensRun('database', 'connection-create', payload);
     setBusy(false);
     if (r.data.ok) {
       setShowConnForm(false);
-      setConnForm({ name: '', engine: 'in-memory', host: 'local', database: '', username: '', readOnly: false });
+      setConnForm({ name: '', engine: 'in-memory', host: 'local', database: '', username: '', readOnly: false, port: '', password: '' });
       flash('ok', 'Connection saved');
       loadConns();
     } else flash('err', r.data.error || 'Failed to create connection');
@@ -224,11 +243,31 @@ export function LiveDbClient() {
 
   const testConn = useCallback(async (id: string) => {
     setBusy(true);
-    const r = await lensRun<{ connected: boolean; datasets: number; remoteContacted?: boolean }>('database', 'connection-test', { id });
+    const r = await lensRun<ConnectionTestResultShape>('database', 'connection-test', { id });
     setBusy(false);
-    if (r.data.ok && r.data.result) flash('ok', `Workspace copy readable — ${r.data.result.datasets} dataset(s). No remote server was contacted.`);
+    // DBX-5: the sentence follows what the test actually did (remote
+    // stages included) — the mapping lives in db-utils, unit-tested.
+    if (r.data.ok && r.data.result) { const m = connectionTestMessage(r.data.result); flash(m.kind, m.msg); }
     else flash('err', r.data.error || 'Test failed');
   }, [flash]);
+
+  // DBX-5: the stored password can be replaced or removed from the
+  // card — the value itself is never shown (the server never returns
+  // it), so this editor starts empty every time it opens.
+  const [pwEditId, setPwEditId] = useState<string | null>(null);
+  const [pwValue, setPwValue] = useState('');
+  const savePassword = useCallback(async (c: Connection, clear: boolean) => {
+    if (!clear && !pwValue) return;
+    setBusy(true);
+    const r = await lensRun('database', 'connection-update', clear ? { id: c.id, clearPassword: true } : { id: c.id, password: pwValue });
+    setBusy(false);
+    if (r.data.ok) {
+      setPwEditId(null);
+      setPwValue('');
+      flash('ok', clear ? 'Stored password removed' : 'Password saved — stored encrypted, never shown again');
+      loadConns();
+    } else flash('err', r.data.error || 'Password update failed');
+  }, [pwValue, flash, loadConns]);
 
   const toggleReadOnly = useCallback(async (c: Connection) => {
     const r = await lensRun('database', 'connection-update', { id: c.id, readOnly: !c.readOnly });
@@ -638,12 +677,12 @@ export function LiveDbClient() {
         {/* ── Connection manager sidebar ─────────────────────────────── */}
         <div className="lg:col-span-1 panel p-3 space-y-3">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold flex items-center gap-2 text-neon-cyan">
+            <h2 className="text-sm font-semibold flex items-center gap-2 text-neon-cyan">
               <Database className="w-4 h-4" /> Connections
-            </h3>
+            </h2>
             <button
               onClick={() => setShowConnForm((v) => !v)}
-              className="p-1 rounded hover:bg-lattice-surface text-neon-green"
+              className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded p-1 hover:bg-lattice-surface text-neon-green"
               aria-label="New connection"
             >
               <Plus className="w-4 h-4" />
@@ -656,8 +695,10 @@ export function LiveDbClient() {
                 value={connForm.name}
                 onChange={(e) => setConnForm((f) => ({ ...f, name: e.target.value }))}
                 placeholder="Connection name"
+                maxLength={80}
                 className="input-lattice w-full text-xs"
               />
+              {connForm.name.length > 60 && <span className="text-[10px] text-lattice-muted">{connForm.name.length}/80</span>}
               <select
                 value={connForm.engine}
                 onChange={(e) => setConnForm((f) => ({ ...f, engine: e.target.value }))}
@@ -684,6 +725,28 @@ export function LiveDbClient() {
                 placeholder="Username"
                 className="input-lattice w-full text-xs"
               />
+              {(connForm.engine === 'postgresql' || connForm.engine === 'mysql') && (
+                <>
+                  <input
+                    value={connForm.port}
+                    onChange={(e) => setConnForm((f) => ({ ...f, port: e.target.value }))}
+                    placeholder={connForm.engine === 'postgresql' ? 'Port (default 5432)' : 'Port (default 3306)'}
+                    inputMode="numeric"
+                    className="input-lattice w-full text-xs"
+                    aria-label="Port"
+                  />
+                  <input
+                    type="password"
+                    value={connForm.password}
+                    onChange={(e) => setConnForm((f) => ({ ...f, password: e.target.value }))}
+                    placeholder="Password"
+                    autoComplete="new-password"
+                    className="input-lattice w-full text-xs"
+                    aria-label="Password"
+                  />
+                  <p className="text-[10px] text-lattice-muted">The password is stored encrypted and never shown again. With a real host, a {connForm.engine === 'postgresql' ? 'PostgreSQL' : 'MySQL'} connection can be tested against the server{connForm.engine === 'postgresql' ? ' and queried read-only' : ''}.</p>
+                </>
+              )}
               <label className="flex items-center gap-2 text-xs text-gray-400">
                 <input
                   type="checkbox"
@@ -704,7 +767,7 @@ export function LiveDbClient() {
 
           <div className="space-y-1 max-h-[280px] overflow-y-auto">
             {conns.length === 0 && (
-              <p className="text-xs text-gray-400 py-4 text-center">No connections yet — add one to begin. Connections are workspace copies held by Concord; no remote server is contacted.</p>
+              <p className="text-xs text-gray-400 py-4 text-center">No connections yet — add one to begin. Connections start as workspace copies held by Concord; a PostgreSQL connection with a real host can also be tested and queried read-only against its server.</p>
             )}
             {conns.map((c) => (
               <div
@@ -712,7 +775,7 @@ export function LiveDbClient() {
                 className={`rounded border p-2 cursor-pointer transition-colors ${activeConnId === c.id
                   ? 'border-neon-cyan/40 bg-neon-cyan/5'
                   : 'border-lattice-border hover:bg-lattice-surface'}`}
-                onClick={() => setActiveConnId(c.id)} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }}>
+                onClick={() => setActiveConnId(c.id)} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
                 <div className="flex items-center justify-between">
                   <span className="flex items-center gap-1.5 text-xs font-medium text-gray-200">
                     <span className="w-2 h-2 rounded-full" style={{ background: c.color }} />
@@ -726,10 +789,19 @@ export function LiveDbClient() {
                     >
                       <Wifi className="w-3 h-3" />
                     </button>
+                    {(c.engine === 'postgresql' || c.engine === 'mysql') && (
+                      <button
+                        onClick={(e) => { e.stopPropagation(); setPwEditId((v) => (v === c.id ? null : c.id)); setPwValue(''); }}
+                        className="p-0.5 text-gray-400 hover:text-neon-cyan"
+                        aria-label={c.hasPassword ? `Replace stored password for ${c.name}` : `Set a password for ${c.name}`}
+                      >
+                        <KeyRound className="w-3 h-3" />
+                      </button>
+                    )}
                     <button
                       onClick={(e) => { e.stopPropagation(); deleteConn(c.id); }}
                       onBlur={() => setArmedConnDelete((a) => (a === c.id ? null : a))}
-                      className={armedConnDelete === c.id ? 'px-1.5 py-0.5 rounded bg-rose-500 text-white text-[10px] font-semibold' : 'p-0.5 text-gray-400 hover:text-red-400'}
+                      className={armedConnDelete === c.id ? 'px-1.5 py-0.5 rounded bg-rose-600 text-white text-[10px] font-semibold' : 'p-0.5 text-gray-400 hover:text-red-400'}
                       aria-label={armedConnDelete === c.id ? `Confirm delete connection ${c.name}` : 'Delete connection'}
                     >
                       {armedConnDelete === c.id ? `Delete ${c.name}?` : <Trash2 className="w-3 h-3" />}
@@ -738,10 +810,17 @@ export function LiveDbClient() {
                 </div>
                 <div className="flex items-center gap-2 mt-1 text-[10px] text-gray-400">
                   <span>{c.engine}</span>
+                  {isRemotePostgresConnection(c) && (
+                    <>
+                      <span>·</span>
+                      <span>{c.host}{c.port ? `:${c.port}` : ''}</span>
+                    </>
+                  )}
                   <span>·</span>
                   <span>{c.datasetCount} tables</span>
                   <span>·</span>
                   <span>{c.rowTotal} rows</span>
+                  {c.hasPassword && <span className="px-1 rounded bg-lattice-surface text-gray-300">password stored</span>}
                   <button
                     onClick={(e) => { e.stopPropagation(); toggleReadOnly(c); }}
                     className={`ml-auto px-1 rounded ${c.readOnly ? 'bg-amber-500/20 text-amber-300' : 'bg-emerald-500/20 text-emerald-300'}`}
@@ -750,8 +829,42 @@ export function LiveDbClient() {
                   </button>
                 </div>
                 {/* F14: the honesty sentence is the card's permanent state
-                    line, not a transient toast from the test button. */}
-                <p className="mt-1 text-[10px] text-gray-500">Workspace copy — no remote server is contacted.</p>
+                    line, not a transient toast from the test button. DBX-5:
+                    it follows the connection's real shape — a remote
+                    PostgreSQL connection's tests and read-only queries
+                    DO contact the server, and the card must say so. */}
+                {isRemotePostgresConnection(c)
+                  ? <p className="mt-1 text-[10px] text-lattice-muted">Remote PostgreSQL — tests and read-only queries contact {c.host}{c.port ? `:${c.port}` : ''}; the workspace copy below stays local.</p>
+                  : <p className="mt-1 text-[10px] text-lattice-muted">Workspace copy — no remote server is contacted.</p>}
+                {pwEditId === c.id && (
+                  <div className="mt-2 flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                    <input
+                      type="password"
+                      value={pwValue}
+                      onChange={(e) => setPwValue(e.target.value)}
+                      placeholder={c.hasPassword ? 'New password (replaces the stored one)' : 'Password'}
+                      autoComplete="new-password"
+                      className="input-lattice flex-1 text-xs"
+                      aria-label="Connection password"
+                    />
+                    <button
+                      onClick={() => savePassword(c, false)}
+                      disabled={busy || !pwValue}
+                      className="btn-neon px-2 py-1 text-[10px] disabled:opacity-40"
+                    >
+                      Save
+                    </button>
+                    {c.hasPassword && (
+                      <button
+                        onClick={() => savePassword(c, true)}
+                        disabled={busy}
+                        className="px-2 py-1 text-[10px] rounded bg-rose-500/20 text-rose-300 disabled:opacity-40"
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             ))}
           </div>
@@ -760,9 +873,9 @@ export function LiveDbClient() {
           {activeConn && (
             <div className="pt-2 border-t border-lattice-border space-y-2">
               <div className="flex items-center justify-between">
-                <h4 className="text-xs font-semibold text-neon-purple flex items-center gap-1.5">
+                <h3 className="text-xs font-semibold text-neon-purple flex items-center gap-1.5">
                   <Table2 className="w-3.5 h-3.5" /> Datasets
-                </h4>
+                </h3>
                 <button
                   onClick={() => setShowDsForm((v) => !v)}
                   className="p-0.5 rounded hover:bg-lattice-surface text-neon-green"
@@ -830,7 +943,7 @@ export function LiveDbClient() {
                     >
                       <Columns className="w-3 h-3" />
                       {d.name}
-                      <span className="text-gray-600">({d.rowCount})</span>
+                      <span className="text-lattice-muted">({d.rowCount})</span>
                     </button>
                     {renamingDataset === d.id ? (
                       <input
@@ -845,7 +958,7 @@ export function LiveDbClient() {
                     ) : (
                       <button
                         onClick={() => { setRenamingDataset(d.id); setRenameDraft(d.name); }}
-                        className="p-0.5 text-gray-500 hover:text-gray-300"
+                        className="p-0.5 text-lattice-muted hover:text-gray-300"
                         aria-label={`Rename dataset ${d.name}`}
                       >
                         <Pencil className="w-3 h-3" />
@@ -867,7 +980,7 @@ export function LiveDbClient() {
                     <button
                       onClick={() => deleteDataset(d.id)}
                       onBlur={() => setArmedDatasetDelete((a) => (a === d.id ? null : a))}
-                      className={armedDatasetDelete === d.id ? 'px-1.5 py-0.5 rounded bg-rose-500 text-white text-[10px] font-semibold' : 'p-0.5 text-gray-400 hover:text-red-400'}
+                      className={armedDatasetDelete === d.id ? 'px-1.5 py-0.5 rounded bg-rose-600 text-white text-[10px] font-semibold' : 'p-0.5 text-gray-400 hover:text-red-400'}
                       aria-label={armedDatasetDelete === d.id ? `Confirm delete dataset ${d.name}` : 'Delete dataset'}
                     >
                       {armedDatasetDelete === d.id ? `Delete ${d.name}?` : <Trash2 className="w-3 h-3" />}
@@ -1002,7 +1115,7 @@ export function LiveDbClient() {
                       </button>
                       {result && (
                         <span className="text-[11px] text-gray-400 ml-auto">
-                          {result.op} · {result.affected ?? result.rowCount} row(s) · {result.durationMs}ms{result.truncated ? ` · showing first ${result.rows.length} (result capped at ${result.cap ?? 1000})` : ''}
+                          {result.op} · {result.affected ?? result.rowCount} row(s) · {result.durationMs}ms{result.scope === 'remote' ? ' · answered by the remote server' : ''}{result.truncated ? ` · showing first ${result.rows.length} (result capped at ${result.cap ?? 1000})` : ''}
                         </span>
                       )}
                     </div>
@@ -1018,7 +1131,7 @@ export function LiveDbClient() {
                             className="w-full flex items-center justify-between px-2 py-1 text-xs hover:bg-lattice-surface text-left"
                           >
                             <span className="font-mono text-gray-200">{s.value}</span>
-                            <span className={`text-[9px] px-1 rounded ${s.kind === 'keyword' ? 'bg-neon-purple/20 text-neon-purple'
+                            <span className={`text-[9px] px-1 rounded ${s.kind === 'keyword' ? 'bg-neon-purple/20 text-neon-purple-bright'
                               : s.kind === 'table' ? 'bg-neon-cyan/20 text-neon-cyan'
                               : 'bg-neon-green/20 text-neon-green'}`}>
                               {s.kind}{s.type ? `:${s.type}` : ''}
@@ -1045,9 +1158,9 @@ export function LiveDbClient() {
                   {explain && (
                     <div className="panel p-3 space-y-2">
                       <div className="flex items-center justify-between">
-                        <h4 className="text-xs font-semibold text-neon-yellow flex items-center gap-1.5">
+                        <h3 className="text-xs font-semibold text-neon-yellow flex items-center gap-1.5">
                           <GitBranch className="w-3.5 h-3.5" /> Query Plan — total cost {explain.totalCost}, est. {explain.estimatedRows} rows
-                        </h4>
+                        </h3>
                         <button onClick={() => setExplain(null)} className="text-gray-400 hover:text-gray-300" aria-label="Close plan">
                           <X className="w-3.5 h-3.5" />
                         </button>
@@ -1065,10 +1178,10 @@ export function LiveDbClient() {
                   {result && result.success && result.op === 'SELECT' && (
                     <div className="panel p-3 space-y-2">
                       <div className="flex items-center justify-between">
-                        <h4 className="text-xs font-semibold text-neon-green flex items-center gap-1.5">
+                        <h3 className="text-xs font-semibold text-neon-green flex items-center gap-1.5">
                           <Table2 className="w-3.5 h-3.5" /> Result — {result.rowCount} row(s)
                           {canEditGrid && <span className="text-[10px] text-gray-400">· editable</span>}
-                        </h4>
+                        </h3>
                         <div className="flex gap-1.5">
                           <button
                             onClick={() => exportResult('csv')}
@@ -1138,7 +1251,7 @@ export function LiveDbClient() {
                                         ) : (
                                           <span className="block truncate">
                                             {row[col] === null || row[col] === undefined
-                                              ? <span className="text-gray-600 italic">NULL</span>
+                                              ? <span className="text-lattice-muted italic">NULL</span>
                                               : String(row[col])}
                                           </span>
                                         )}
@@ -1150,7 +1263,7 @@ export function LiveDbClient() {
                                       <button
                                         onClick={() => deleteResultRow(rid)}
                                         onBlur={() => setArmedRowDelete((a) => (a === rid ? null : a))}
-                                        className={armedRowDelete === rid ? 'text-[10px] px-1.5 py-0.5 rounded bg-rose-500 text-white font-semibold' : 'text-gray-400 hover:text-red-400'}
+                                        className={armedRowDelete === rid ? 'text-[10px] px-1.5 py-0.5 rounded bg-rose-600 text-white font-semibold' : 'text-gray-400 hover:text-red-400'}
                                         aria-label={armedRowDelete === rid ? 'Confirm delete row' : 'Delete row'}
                                       >
                                         {armedRowDelete === rid ? 'Confirm?' : <Trash2 className="w-3 h-3" />}
@@ -1162,7 +1275,7 @@ export function LiveDbClient() {
                             })}
                             {result.rows.length === 0 && (
                               <tr>
-                                <td colSpan={result.columns.length + 1} className="px-2 py-6 text-center text-gray-600">
+                                <td colSpan={result.columns.length + 1} className="px-2 py-6 text-center text-lattice-muted">
                                   No rows returned.
                                 </td>
                               </tr>
@@ -1229,9 +1342,9 @@ export function LiveDbClient() {
           {/* ── ER DIAGRAM ───────────────────────────────────────────── */}
           {view === 'er' && (
             <div className="panel p-3 space-y-2">
-              <h4 className="text-xs font-semibold text-neon-cyan flex items-center gap-1.5">
+              <h3 className="text-xs font-semibold text-neon-cyan flex items-center gap-1.5">
                 <Move className="w-3.5 h-3.5" /> ER Diagram — drag tables to reposition
-              </h4>
+              </h3>
               {!activeConn && <p className="text-xs text-gray-400">Select a connection.</p>}
               {activeConn && datasets.length === 0 && (
                 <p className="text-xs text-gray-400">No datasets — create one to see the diagram.</p>
@@ -1297,7 +1410,7 @@ export function LiveDbClient() {
                         {d.columns.map((c) => (
                           <div key={c.name} className="flex items-center justify-between text-[10px] font-mono">
                             <span className="text-gray-300">{c.name}</span>
-                            <span className="text-gray-600">{c.type}</span>
+                            <span className="text-lattice-muted">{c.type}</span>
                           </div>
                         ))}
                       </div>
@@ -1306,7 +1419,7 @@ export function LiveDbClient() {
                 </div>
               )}
               {activeConn && datasets.length === 1 && (
-                <p className="text-[11px] text-gray-500">Add a second dataset to draw relations between tables.</p>
+                <p className="text-[11px] text-lattice-muted">Add a second dataset to draw relations between tables.</p>
               )}
               {activeConn && impliedRelations.length > 0 && (
                 <p className="font-serif italic text-[12px] text-gray-400">
@@ -1338,7 +1451,7 @@ export function LiveDbClient() {
                       <option value="">fk column</option>
                       {(datasets.find((d) => d.name === relForm.fromDataset)?.columns || []).map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
                     </select>
-                    <span className="text-gray-500 text-[11px]">→</span>
+                    <span className="text-lattice-muted text-[11px]">→</span>
                     <select value={relForm.toDataset} onChange={(e) => setRelForm({ ...relForm, toDataset: e.target.value, toColumn: '' })}
                       className="bg-lattice-surface border border-lattice-border rounded px-1.5 py-1 text-[11px] text-gray-200" aria-label="Relation target dataset">
                       <option value="">to dataset</option>
@@ -1360,7 +1473,7 @@ export function LiveDbClient() {
           {view === 'history' && (
             <div className="panel p-3 space-y-2">
               <div className="flex items-center justify-between">
-                <h4 className="text-xs font-semibold text-neon-orange">Live Query History ({history.length})</h4>
+                <h3 className="text-xs font-semibold text-neon-orange">Live Query History ({history.length})</h3>
                 <div className="flex gap-2">
                   <button onClick={loadHistory} className="text-gray-400 hover:text-gray-300" aria-label="Refresh history">
                     <RefreshCw className="w-3.5 h-3.5" />

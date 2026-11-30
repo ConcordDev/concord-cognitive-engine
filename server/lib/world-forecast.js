@@ -20,6 +20,7 @@
 // server/domains/), but both sit one level below server/ — the relative
 // path to the heartbeat registry is identical either way.
 import { registerHeartbeat } from "../emergent/heartbeat-registry.js";
+import { checkPercent } from "./bounds.js";
 
 export async function composeForecast(db, STATE, worldId) {
   if (!db || !worldId) return { ok: false, reason: "missing_inputs" };
@@ -41,7 +42,7 @@ export async function composeForecast(db, STATE, worldId) {
         kind: sig.weatherKind || "clear",
         confidence: 0.6,
         temperature_c: sig.temperature ?? null,
-        humidity_pct: sig.humidity ?? null,
+        humidity_pct: normalizeHumidityPct(sig.humidity),
       };
     }
   } catch { /* embodied module optional */ }
@@ -101,21 +102,13 @@ export async function composeForecast(db, STATE, worldId) {
   return { ok: true, worldId, forecast: out, composedAt: Date.now() };
 }
 
-export function persistForecast(db, worldId, forecast) {
+export function persistForecast(db, worldId, forecast, composedBy = null) {
   if (!db || !worldId || !forecast) return { ok: false, reason: "missing_inputs" };
   try {
-    db.exec(`
-      CREATE TABLE IF NOT EXISTS world_forecasts (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        world_id TEXT NOT NULL,
-        forecast_json TEXT NOT NULL,
-        composed_at INTEGER NOT NULL DEFAULT (unixepoch())
-      )
-    `);
-    db.exec(`CREATE INDEX IF NOT EXISTS idx_forecasts_world ON world_forecasts(world_id, composed_at DESC)`);
+    ensureForecastTable(db);
     db.prepare(`
-      INSERT INTO world_forecasts (world_id, forecast_json) VALUES (?, ?)
-    `).run(worldId, JSON.stringify(forecast));
+      INSERT INTO world_forecasts (world_id, forecast_json, composed_by) VALUES (?, ?, ?)
+    `).run(worldId, JSON.stringify(forecast), composedBy ? String(composedBy) : null);
     return { ok: true };
   } catch (err) { return { ok: false, error: String(err?.message || err) }; }
 }
@@ -144,6 +137,15 @@ function ensureForecastTable(db) {
     )
   `);
   db.exec(`CREATE INDEX IF NOT EXISTS idx_forecasts_world ON world_forecasts(world_id, composed_at DESC)`);
+  // FIX-forecast-002: archived forecasts are owned by their creator
+  // (founder ruling, DUTCH-DECISIONS-46 #12). The table predates the
+  // ruling and has no creator column — add it in place. Rows persisted
+  // before the stamp carry NULL: they belong to no one, and no owner's
+  // export may claim them.
+  const cols = db.prepare(`PRAGMA table_info(world_forecasts)`).all();
+  if (!cols.some((c) => c.name === "composed_by")) {
+    db.exec(`ALTER TABLE world_forecasts ADD COLUMN composed_by TEXT`);
+  }
 }
 
 // Fail-CLOSED numeric guard (mirrors server/domains/literary.js#badNumericField).
@@ -162,6 +164,18 @@ function badNumericField(input, keys) {
     if (!Number.isFinite(n) || n < 0 || n > 1e6) return k;
   }
   return null;
+}
+
+// humidity_pct is a percent by contract: the embodied channel's own
+// weather-kind thresholds read 75/80 as percents, and the macro suites seed
+// 82 and pin it preserved through compose. Some world-sim writers record
+// the channel at fraction scale, and the signal fold averages rows raw —
+// so a fraction-scale value (0,1] is normalized to percent here, at
+// compose, the one point every consumer (24h, multi-day, hourly, regional)
+// reads from. Percent values pass through untouched.
+export function normalizeHumidityPct(v) {
+  if (typeof v !== "number" || !Number.isFinite(v)) return v ?? null;
+  return v > 0 && v <= 1 ? Math.round(v * 100) : v;
 }
 
 // Deterministic 0..1 hash from a string — used to spread region anchors and
@@ -239,8 +253,12 @@ export async function composeMultiDay(db, STATE, worldId, days = 7) {
 
 // Hourly breakdown within the 24h window. Temperature follows a real diurnal
 // cosine curve (coldest pre-dawn ~05:00, warmest ~15:00) anchored on the
-// measured baseline; humidity is the inverse. No fabricated readings — the
-// curve is the standard diurnal model applied to the measured mean.
+// measured baseline; humidity is the inverse. Beyond the first day, a
+// deterministic per-day drift (composeMultiDay's idiom) moves the curve, so
+// a 48h window is not the first day tiled — the pure cosine is 24h-periodic
+// and would repeat day 1 exactly. No fabricated readings — the curve is the
+// standard diurnal model applied to the measured mean, drifted day-over-day
+// exactly the way the multi-day outlook drifts.
 export async function composeHourly(db, STATE, worldId, hours = 24) {
   if (badNumericField({ hours }, ["hours"])) return { ok: false, error: "invalid_hours" };
   const base = await composeForecast(db, STATE, worldId);
@@ -258,13 +276,22 @@ export async function composeHourly(db, STATE, worldId, hours = 24) {
     // Peak at 15:00, trough at 05:00 → phase shift of 9h.
     const phase = ((clock - 15) / 24) * Math.PI * 2;
     const factor = Math.cos(phase); // +1 warmest, -1 coldest
+    // Day-over-day drift: day block 0 is exactly the diurnal curve (the
+    // first 24h is unchanged); from day 1 on, the deterministic drift
+    // composeMultiDay uses — keyed per day, magnitude growing with
+    // distance — moves both series, so day 2 differs from day 1.
+    const dayBlock = Math.floor(h / 24);
+    const tempDrift = dayBlock === 0 ? 0
+      : (strHash(`${worldId}:h${dayBlock}:temp`) - 0.5) * (2 + dayBlock * 0.8);
+    const humDrift = dayBlock === 0 ? 0
+      : (strHash(`${worldId}:h${dayBlock}:hum`) - 0.5) * (4 + dayBlock);
     breakdown.push({
       hour_offset: h,
       clock_hour: clock,
       temperature_c: meanTemp == null ? null
-        : Number((meanTemp + factor * amplitude).toFixed(1)),
+        : Number((meanTemp + factor * amplitude + tempDrift).toFixed(1)),
       humidity_pct: meanHum == null ? null
-        : Math.max(0, Math.min(100, Number((meanHum - factor * 8).toFixed(0)))),
+        : Math.max(0, Math.min(100, Number((meanHum - factor * 8 + humDrift).toFixed(0)))),
       confidence: Number((conf * Math.max(0.4, 1 - h * 0.02)).toFixed(3)),
     });
   }
@@ -290,7 +317,7 @@ export async function composeRegional(db, STATE, worldId) {
       weather: sig?.hasData ? {
         kind: sig.weatherKind || "clear",
         temperature_c: sig.temperature ?? null,
-        humidity_pct: sig.humidity ?? null,
+        humidity_pct: normalizeHumidityPct(sig.humidity),
         air_quality: sig.airQuality ?? null,
         light: sig.light ?? null,
         noise: sig.noise ?? null,
@@ -304,7 +331,18 @@ export async function composeRegional(db, STATE, worldId) {
 // Forecast accuracy — compare each past persisted forecast against the
 // forecast composed nearest the time it predicted (its 24h target). The
 // "realized" reference is the persisted forecast whose composed_at is closest
-// to past.composed_at + 24h. Both sides are real persisted rows.
+// to past.composed_at + 24h. Both sides are real persisted rows. Read for
+// what it is: this is a CONSISTENCY measure (a forecast against the model's
+// own later forecast), not verification against observed weather — no
+// realized-state observation enters the loop, and it derives on read from
+// the archive (no stored samples, no writer). The panel is labelled
+// accordingly; scoring against realized state would need an as-of
+// embodied-signal read, which does not exist yet.
+// A same-kind pair counts as agreement only within this temperature
+// drift — beyond it the two forecasts describe different weather
+// whatever the shared category label says (FIX-forecast-005).
+const AGREEMENT_TEMP_TOLERANCE_C = 5;
+
 export async function forecastAccuracy(db, worldId, limit = 20) {
   if (!db || !worldId) return { ok: false, reason: "missing_inputs" };
   if (badNumericField({ limit }, ["limit"])) return { ok: false, error: "invalid_limit" };
@@ -312,13 +350,21 @@ export async function forecastAccuracy(db, worldId, limit = 20) {
     ensureForecastTable(db);
     const rows = db.prepare(`
       SELECT forecast_json, composed_at FROM world_forecasts
-      WHERE world_id = ? ORDER BY composed_at ASC
+      WHERE world_id = ? ORDER BY composed_at ASC, id ASC
     `).all(worldId);
-    const parsed = rows.map(r => {
+    const parsedAll = rows.map(r => {
       let j = null;
       try { j = JSON.parse(r.forecast_json); } catch { /* skip */ }
       return { composedAt: r.composed_at, forecast: j };
     }).filter(x => x.forecast);
+    // One forecast per instant (FIX-forecast-005): a double compose in the
+    // same second persists two rows for one moment, and both used to score
+    // as separate samples — the view showed duplicate samples with
+    // identical timestamps. The later row is that instant's forecast;
+    // earlier same-second rows are superseded.
+    const byInstant = new Map();
+    for (const x of parsedAll) byInstant.set(x.composedAt, x);
+    const parsed = [...byInstant.values()].sort((a, b) => a.composedAt - b.composedAt);
     const scored = [];
     for (let i = 0; i < parsed.length; i++) {
       const p = parsed[i];
@@ -339,7 +385,15 @@ export async function forecastAccuracy(db, worldId, limit = 20) {
       if (typeof pred.temperature_c === "number" && typeof real.temperature_c === "number") {
         tempErr = Number(Math.abs(pred.temperature_c - real.temperature_c).toFixed(2));
       }
-      if (pred.kind && real.kind) kindHit = pred.kind === real.kind;
+      // Agreement must be plausible (FIX-forecast-005): the kind is a
+      // coarse category, so a 15° forecast against a 0.5° realization of
+      // the same kind used to count as agreement and the view read 100%
+      // over wild swings. A sample agrees only when the kinds match AND,
+      // where both temperatures are known, the drift is within the
+      // consistency tolerance.
+      if (pred.kind && real.kind) {
+        kindHit = pred.kind === real.kind && (tempErr === null || tempErr <= AGREEMENT_TEMP_TOLERANCE_C);
+      }
       scored.push({
         forecast_ts: p.composedAt,
         target_ts: targetTs,
@@ -347,8 +401,11 @@ export async function forecastAccuracy(db, worldId, limit = 20) {
         predicted_kind: pred.kind || null,
         realized_kind: real.kind || null,
         kind_hit: kindHit,
-        predicted_temp_c: pred.temperature_c ?? null,
-        realized_temp_c: real.temperature_c ?? null,
+        // Rounded at the source (FIX-forecast-005): raw signal arithmetic
+        // carries binary float noise (0.4800000000000002) that the view
+        // rendered verbatim.
+        predicted_temp_c: typeof pred.temperature_c === "number" ? Number(pred.temperature_c.toFixed(2)) : null,
+        realized_temp_c: typeof real.temperature_c === "number" ? Number(real.temperature_c.toFixed(2)) : null,
         temp_abs_error_c: tempErr,
       });
     }
@@ -395,6 +452,63 @@ export function forecastArchive(db, worldId, limit = 50) {
     const trend = [...entries].reverse();
     return { ok: true, worldId, count: entries.length, entries, trend };
   } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+}
+
+// FIX-forecast-002: the caller's OWN archived forecasts — rows they
+// composed (composed_by stamped at persist time). World archive reads
+// (forecastArchive above) stay world-scoped by design: a world's weather
+// is shared world state. Ownership governs the export, so the export's
+// archive leg is creator-scoped here. NULL-composer rows (persisted
+// before the stamp existed) belong to no one and are never returned.
+export function ownArchivedForecasts(db, userId, limit = 200) {
+  if (!db || !userId) return [];
+  try {
+    ensureForecastTable(db);
+    const rows = db.prepare(`
+      SELECT id, world_id, forecast_json, composed_at FROM world_forecasts
+      WHERE composed_by = ? ORDER BY composed_at DESC, id DESC LIMIT ?
+    `).all(String(userId), Math.min(1000, Math.max(1, parseInt(limit, 10) || 200)));
+    return rows.map((r) => {
+      let j = null;
+      try { j = JSON.parse(r.forecast_json); } catch { /* skip */ }
+      return { id: r.id, worldId: r.world_id, composedAt: r.composed_at, forecast: j };
+    }).filter((x) => x.forecast);
+  } catch { return []; }
+}
+
+// FIX-forecast-002: export-provider rows for the "forecast" domain —
+// exactly the caller's own forecast records: their alert subscriptions
+// and their archived forecasts, in the lens-export provider shape
+// ({ id, title, type, createdAt, updatedAt, data }). Another user's
+// alerts and forecasts, other worlds' unstamped history, and the shared
+// world views are never part of a personal export.
+export function forecastExportRows(db, userId, limit = 1000) {
+  if (!db || !userId) return [];
+  const cap = Math.min(1000, Math.max(1, parseInt(limit, 10) || 1000));
+  const rows = [];
+  for (const sub of listAlertSubs(db, userId, null)) {
+    const ts = sub.createdAt ? new Date(sub.createdAt * 1000).toISOString() : null;
+    rows.push({
+      id: `forecast-alert-${sub.id}`,
+      type: "forecast-alert",
+      title: `Forecast alert (${sub.kind}) — ${sub.worldId}`,
+      createdAt: ts,
+      updatedAt: ts,
+      data: sub,
+    });
+  }
+  for (const entry of ownArchivedForecasts(db, userId, cap)) {
+    const ts = entry.composedAt ? new Date(entry.composedAt * 1000).toISOString() : null;
+    rows.push({
+      id: `forecast-archive-${entry.id}`,
+      type: "forecast-archive",
+      title: `Archived forecast — ${entry.worldId}`,
+      createdAt: ts,
+      updatedAt: ts,
+      data: { worldId: entry.worldId, composedAt: entry.composedAt, forecast: entry.forecast },
+    });
+  }
+  return rows.slice(0, cap);
 }
 
 // Evaluate a freshly composed forecast against a user's alert subscriptions.
@@ -456,11 +570,21 @@ export function createAlertSub(db, userId, params = {}) {
   if (!db || !userId) return { ok: false, reason: "missing_inputs" };
   try {
     ensureAlertTable(db);
-    const kind = String(params.kind || "severe_event").toLowerCase();
+    // An explicitly blank kind refuses (bad_kind below) — the old
+    // `|| "severe_event"` silently defaulted it (FIX-forecast-004's
+    // "blank kinds accepted"). Only an absent kind defaults.
+    const kind = String(params.kind ?? "severe_event").toLowerCase();
     if (!["severe_event", "drift", "weather", "any"].includes(kind)) {
       return { ok: false, reason: "bad_kind" };
     }
     const worldId = String(params.worldId || "concordia-hub");
+    // GB-1539 (FIX-forecast-004): minConfidence is a percent-class
+    // value (0–1). It used to clamp silently into range; an
+    // out-of-range floor now refuses in the bounds policy shape.
+    if (params.minConfidence != null) {
+      const badConf = checkPercent("minConfidence", Number(params.minConfidence) * 100);
+      if (badConf) return badConf;
+    }
     const minConfidence = Math.max(0, Math.min(1,
       typeof params.minConfidence === "number" ? params.minConfidence : 0.6));
     const weatherKinds = Array.isArray(params.weatherKinds)

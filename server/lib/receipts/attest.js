@@ -259,13 +259,49 @@ export function attestReport(report) {
 }
 
 /**
+ * GB-1534: a receipt body carrying `receiptSchema: "concord-calc-receipt/2"`
+ * signs its inputs AND its reported outputs, so a verify verdict covers the
+ * numbers. A body with no receiptSchema is a v1 receipt: the signature
+ * covers only what the v1 body holds (solver identity, an input hash,
+ * assumptions) — the numbers a caller spread NEXT TO it were never signed.
+ */
+export const V1_RECEIPT_NOTE = "v1 receipt — outputs are NOT covered by the signature";
+
+function receiptSchemaOf(receipt) {
+  if (!receipt || typeof receipt !== "object" || Array.isArray(receipt)) return "v1";
+  const s = receipt.receiptSchema;
+  return typeof s === "string" && s ? s : "v1";
+}
+
+/**
  * Check a receipt against `keys` (keyId → base64 raw public key).
  * Defaults to the keys this process publishes.
  * @param {unknown} receipt
  * @param {Record<string, string> | null} [keys]
- * @returns {{ valid: boolean, reason: string | null, keyId?: string, digest?: string }}
+ * @returns {{ valid: boolean, reason: string | null, keyId?: string, digest?: string,
+ *             schema: string, outputsSigned: boolean, note?: string }}
  */
 export function verifyAttestation(receipt, keys = null) {
+  const verdict = verifySignature(receipt, keys);
+  const schema = receiptSchemaOf(receipt);
+  const out = { ...verdict, schema, outputsSigned: schema !== "v1" };
+  // /4 carries a signed referenceCheck; a /4 body without a well-formed one is not a /4 receipt, whatever its signature says.
+  if (verdict.valid && schema === "concord-calc-receipt/4") {
+    const rc = receipt.referenceCheck;
+    const wellFormed = rc && typeof rc === "object" && !Array.isArray(rc)
+      && (rc.status === "within_reference_envelope" || (rc.status === "outside_reference_envelope" && typeof rc.reason === "string" && rc.reason.trim()));
+    if (!wellFormed) return { ...out, valid: false, reason: "malformed_reference_check" };
+    out.referenceCheck = rc.status === "within_reference_envelope" ? { status: rc.status } : { status: rc.status, reason: rc.reason };
+  }
+  // Only the schemas this service has issued; an unknown concord-calc-receipt/N is refused, never waved through.
+  if (verdict.valid && /^concord-calc-receipt\//.test(schema) && !["concord-calc-receipt/2", "concord-calc-receipt/3", "concord-calc-receipt/4"].includes(schema)) {
+    return { ...out, valid: false, reason: "unsupported_schema" };
+  }
+  if (schema === "v1") out.note = V1_RECEIPT_NOTE;
+  return out;
+}
+
+function verifySignature(receipt, keys = null) {
   if (!receipt || typeof receipt !== "object" || Array.isArray(receipt)) {
     return { valid: false, reason: "malformed" };
   }

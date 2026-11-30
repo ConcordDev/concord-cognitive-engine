@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { lensRun } from '@/lib/api/client';
 import { Target, Save, Trash2, Loader2 } from 'lucide-react';
+import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 
 interface BehaviorDef {
   id: string;
@@ -141,7 +142,7 @@ export function DummyPresetPanel({ onApply }: { onApply: (c: AppliedDummyConfig)
 
       <button
         onClick={apply}
-        className="mb-2 w-full rounded bg-amber-600 px-2 py-1 font-semibold text-amber-50 hover:bg-amber-500"
+        className="mb-2 w-full rounded bg-amber-700 px-2 py-1 font-semibold text-amber-50 hover:bg-amber-500"
       >
         Apply to arena
       </button>
@@ -174,9 +175,7 @@ export function DummyPresetPanel({ onApply }: { onApply: (c: AppliedDummyConfig)
                 <div className="truncate text-slate-200">{c.name}</div>
                 <div className="text-[9px] text-slate-400">{c.behaviorId} · {c.count}× {c.hp} HP</div>
               </button>
-              <button onClick={() => remove(c.id)} aria-label="Delete dummy preset" className="text-slate-400 hover:text-rose-400">
-                <Trash2 className="h-3 w-3" />
-              </button>
+              <StickyDeleteConfirm onConfirm={() => { void remove(c.id); }} armLabel={<Trash2 className="h-3 w-3" />} armAriaLabel={`Delete dummy preset ${c.name}`} confirmAriaLabel={`Confirm delete dummy preset ${c.name}`} className="text-slate-400 hover:text-rose-400" />
             </li>
           ))}
         </ul>

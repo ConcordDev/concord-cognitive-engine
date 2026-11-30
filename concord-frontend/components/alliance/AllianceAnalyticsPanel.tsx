@@ -28,13 +28,14 @@
  * in the capability map as a deliberately out-of-scope customization.
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   HeartHandshake, Network, ShieldAlert, Loader2, Play, Plus, X, AlertTriangle,
 } from 'lucide-react';
 import { apiHelpers } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import { ds } from '@/lib/design-system';
+import { dependencyPctError, parseCsvList } from '@/lib/form-guards';
 import { DataTable } from '@/components/ui';
 import type { DataTableColumn } from '@/components/ui';
 
@@ -62,7 +63,7 @@ async function runAllianceMacro<T>(action: string, data: Record<string, unknown>
 }
 
 function csv(v: string): string[] {
-  return v.split(',').map((s) => s.trim()).filter(Boolean);
+  return parseCsvList(v);
 }
 
 function ScoreGauge({ value, max = 100, label }: { value: number; max?: number; label: string }) {
@@ -86,9 +87,11 @@ function ScoreGauge({ value, max = 100, label }: { value: number; max?: number; 
 
 interface CompatibilityResult {
   partnerA: string; partnerB: string; compositeScore: number; compatibilityLevel: string;
-  componentScores: { capabilitySimilarity: number; valuesAlignment: number; resourceSimilarity: number; complementarity: number };
+  componentScores: { capabilitySimilarity: number; valuesAlignment: number; resourceSimilarity: number; strengthSimilarity: number; complementarity: number };
   overlap: { capabilities: string[]; values: string[]; resources: string[] };
   uniqueContributions: Record<string, { capabilities: string[]; resources: string[] }>;
+  weights?: { capabilities: number; values: number; resources: number; complementarity: number };
+  formula?: string;
 }
 
 const LEVEL_COLOR: Record<string, string> = {
@@ -149,10 +152,18 @@ function CompatibilityTool() {
 
       {error && <p className="text-xs text-red-400 flex items-center gap-1.5"><AlertTriangle className="w-3.5 h-3.5" /> {error}</p>}
 
-      <button type="button" onClick={run} disabled={busy} className={cn(ds.btnPrimary, 'text-sm inline-flex items-center gap-2')}>
-        {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
-        Score compatibility
-      </button>
+      {/* FIX-alliance-006: the button sat enabled on blank names and
+          only spoke after a click. It now disables while a name is
+          missing, with the reason beside it. */}
+      <div className="flex items-center gap-3">
+        <button type="button" onClick={run} disabled={busy || !a.name.trim() || !b.name.trim()} className={cn(ds.btnPrimary, 'text-sm inline-flex items-center gap-2')}>
+          {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
+          Score compatibility
+        </button>
+        {(!a.name.trim() || !b.name.trim()) && (
+          <span role="note" className="text-[11px] text-zinc-400">Name both partners to score their compatibility.</span>
+        )}
+      </div>
 
       {result && (
         <div className="space-y-3">
@@ -162,7 +173,7 @@ function CompatibilityTool() {
               {result.compatibilityLevel}
             </span>
           </div>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
             {Object.entries(result.componentScores).map(([k, v]) => (
               <div key={k} className="rounded-md border border-white/10 bg-black/30 p-2.5">
                 <div className="text-[10px] uppercase tracking-wider text-gray-400 truncate">{k.replace(/([A-Z])/g, ' $1')}</div>
@@ -170,6 +181,17 @@ function CompatibilityTool() {
               </div>
             ))}
           </div>
+          {/* F4: the composite is reconstructible — its recipe is printed,
+              and strengths report their own similarity instead of only
+              feeding complementarity. */}
+          {result.formula && (
+            <p className="text-[11px] text-gray-400 leading-relaxed">
+              How this score is computed: {result.formula}
+              {result.weights && (
+                <> Weights — capabilities {result.weights.capabilities}, values {result.weights.values}, resources {result.weights.resources}, complementarity {result.weights.complementarity}. Complementarity measures what the partners do <em>not</em> share; strength similarity is reported separately above.</>
+              )}
+            </p>
+          )}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div className={ds.panel}>
               <h5 className="text-xs font-semibold text-gray-300 mb-2">Overlap</h5>
@@ -267,7 +289,7 @@ function NetworkTool() {
           </div>
           <div className="flex flex-wrap gap-1">
             {nodes.map((n) => (
-              <span key={n.id} className="inline-flex items-center gap-1 text-[11px] px-1.5 py-0.5 rounded bg-neon-purple/10 text-neon-purple border border-neon-purple/20">
+              <span key={n.id} className="inline-flex items-center gap-1 text-[11px] px-1.5 py-0.5 rounded bg-neon-purple/10 text-neon-purple-bright border border-neon-purple/20">
                 {n.name}
                 <button type="button" onClick={() => setNodes((p) => p.filter((x) => x.id !== n.id))} aria-label={`Remove ${n.name}`}><X className="w-3 h-3" /></button>
               </span>
@@ -328,7 +350,9 @@ function NetworkTool() {
 interface AllianceRow { partnerId: string; partnerName: string; dependencyPct: string; categories: string; revenue: string; critical: boolean }
 interface RiskResult {
   overallRiskScore: number; riskLevel: string; hhi: number; hhiClassification: string; diversificationIndex: number;
-  concentrationRisks: { partnerName: string; dependencyPct: number; isConcentrated: boolean }[];
+  concentrationRisks: { partnerName: string; dependencyPct: number; normalizedPct: number; isConcentrated: boolean }[];
+  concentrationThreshold?: number;
+  concentrationBasis?: string;
   singlePointsOfFailure: { category: string; partnerName: string; isCritical: boolean }[];
   summary: { concentratedPartners: number; singleSourceCategories: number; criticalSPOF: number; totalCategories: number };
 }
@@ -340,8 +364,25 @@ const RISK_COLOR: Record<string, string> = {
   critical: 'text-rose-300 bg-rose-500/10 border-rose-500/30',
 };
 
+const RISK_ROWS_KEY = 'concord.alliance.risk-rows';
+
+function loadRiskRows(): AllianceRow[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(RISK_ROWS_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((row) => row && typeof row.partnerName === 'string' && dependencyPctError(String(row.dependencyPct || '')) === null);
+  } catch {
+    return [];
+  }
+}
+
 function RiskTool() {
-  const [rows, setRows] = useState<AllianceRow[]>([]);
+  const [rows, setRows] = useState<AllianceRow[]>(loadRiskRows);
+  useEffect(() => {
+    try { window.localStorage.setItem(RISK_ROWS_KEY, JSON.stringify(rows)); } catch { /* this device refused the write */ }
+  }, [rows]);
   const [draft, setDraft] = useState<AllianceRow>({ partnerId: '', partnerName: '', dependencyPct: '', categories: '', revenue: '', critical: false });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -349,6 +390,8 @@ function RiskTool() {
 
   const addRow = () => {
     if (!draft.partnerName.trim() || !draft.dependencyPct.trim()) { setError('Partner name and dependency % are required.'); return; }
+    const pctProblem = dependencyPctError(draft.dependencyPct);
+    if (pctProblem) { setError(pctProblem); return; }
     setRows((p) => [...p, { ...draft, partnerId: draft.partnerId || `partner_${p.length + 1}` }]);
     setDraft({ partnerId: '', partnerName: '', dependencyPct: '', categories: '', revenue: '', critical: false });
     setError(null);
@@ -374,6 +417,7 @@ function RiskTool() {
   const concCols: DataTableColumn<RiskResult['concentrationRisks'][number]>[] = [
     { id: 'partnerName', header: 'Partner', accessor: (r) => r.partnerName },
     { id: 'dependencyPct', header: 'Dependency %', accessor: (r) => `${r.dependencyPct}%`, sortValue: (r) => r.dependencyPct, sortable: true, align: 'right', monospace: true },
+    { id: 'normalizedPct', header: 'Share of total', accessor: (r) => `${r.normalizedPct}%`, sortValue: (r) => r.normalizedPct, sortable: true, align: 'right', monospace: true },
     { id: 'isConcentrated', header: 'Concentrated', accessor: (r) => r.isConcentrated ? <span className="text-amber-300">yes</span> : <span className="text-gray-500">no</span> },
   ];
 
@@ -423,6 +467,13 @@ function RiskTool() {
           </div>
           <div>
             <h5 className="text-xs font-semibold text-gray-300 mb-1.5">Dependency concentration</h5>
+            {/* F5: the flag follows the stated rule — a partner's share of
+                total dependency against the threshold — not the raw input. */}
+            <p className="text-[11px] text-gray-400 mb-1.5">
+              {result.concentrationBasis
+                ? `Concentrated means: ${result.concentrationBasis}.`
+                : 'Concentrated means the partner\u2019s share of total dependency meets the threshold.'}
+            </p>
             <DataTable columns={concCols} rows={result.concentrationRisks} getRowId={(r) => r.partnerName} density="compact" emptyState="No concentration data." />
           </div>
           {result.singlePointsOfFailure.length > 0 && (
@@ -465,7 +516,7 @@ export function AllianceAnalyticsPanel() {
             onClick={() => setTool(t.id)}
             className={cn(
               'flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all',
-              tool === t.id ? 'bg-neon-purple/20 text-neon-purple border border-neon-purple/30' : 'text-gray-400 hover:text-white hover:bg-lattice-surface'
+              tool === t.id ? 'bg-neon-purple/20 text-neon-purple-bright border border-neon-purple/30' : 'text-gray-400 hover:text-white hover:bg-lattice-surface'
             )}
             title={t.desc}
           >

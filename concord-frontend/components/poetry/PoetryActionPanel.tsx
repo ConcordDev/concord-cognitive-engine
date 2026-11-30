@@ -6,6 +6,7 @@
  * mint/DM/publish/agent.
  */
 
+import { readAgentReply } from '@/lib/agent-reply';
 import { useState } from 'react';
 import {
   Feather, Hash, Music2, BookOpen, ScanSearch,
@@ -141,8 +142,8 @@ export function PoetryActionPanel() {
     try {
       const task = `Poem: "${poemTitle || 'untitled'}" (${meterResult?.possibleForm ?? 'unknown form'}, ${rhymeResult?.scheme ?? '?'} rhyme). Text:\n${poemText.slice(0, 800)}\n\nProvide a one-paragraph close reading: image, sound, structure, and one suggested edit. Plain text.`;
       const r = await api.post('/api/lens/run', { domain: 'chat_agent', name: 'do', input: { task, maxTurns: 3 } });
-      const reply = r.data?.result?.answer ?? r.data?.result?.reply ?? r.data?.result?.summary ?? r.data?.result?.output ?? r.data?.reply;
-      if (reply) { setAgentReply(typeof reply === 'string' ? reply : JSON.stringify(reply, null, 2)); ok('Close reading ready.'); } else err('Agent returned empty.');
+      const reply = readAgentReply(r.data);
+      if (reply.ok) { setAgentReply(reply.text); ok('Close reading ready.'); } else err(reply.reason);
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
 
@@ -152,7 +153,7 @@ export function PoetryActionPanel() {
     { id: 'form' as ActionId, label: 'Form guide', desc: 'formGuide structure rules', icon: BookOpen, accent: '#22c55e', handler: actForm },
     { id: 'frequency' as ActionId, label: 'Words', desc: 'wordFrequency key images', icon: ScanSearch, accent: '#f97316', handler: actFreq },
     { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Mint', desc: mintedDtuId ? `${mintedDtuId.slice(0, 8)}…` : 'Private poem DTU', icon: Sparkles, accent: '#3b82f6', handler: actMint },
-    { id: 'dm' as ActionId, label: 'DM', desc: 'Send poem to reader', icon: Send, accent: '#ec4899', handler: actDm },
+    { id: 'dm' as ActionId, label: 'DM', desc: 'Send poem to reader', icon: Send, accent: '#f472b6', handler: actDm },
     { id: 'publish' as ActionId, label: publishedDtuId ? 'Published' : 'Publish', desc: publishedDtuId ? `${publishedDtuId.slice(0, 8)}…` : 'Public poem DTU + federation', icon: Globe, accent: '#15803d', handler: actPublish },
     { id: 'agent' as ActionId, label: 'Reading', desc: 'Agent: one-paragraph close reading', icon: Wand2, accent: '#eab308', handler: actAgent },
   ];
@@ -166,7 +167,7 @@ export function PoetryActionPanel() {
       </header>
 
       <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
-        <input type="text" value={poemTitle} onChange={(e) => setPoemTitle(e.target.value)} className="md:col-span-2 bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white" placeholder="Poem title" />
+        <input type="text" value={poemTitle} onChange={(e) => setPoemTitle(e.target.value)} maxLength={200} className="md:col-span-2 bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white" placeholder="Poem title" />
         <select value={formType} onChange={(e) => setFormType(e.target.value as typeof formType)} className="bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[11px] text-white">
           {(['sonnet', 'haiku', 'limerick', 'villanelle', 'free-verse'] as const).map(f => <option key={f} value={f}>{f}</option>)}
         </select>

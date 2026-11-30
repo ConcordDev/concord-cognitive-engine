@@ -7,6 +7,7 @@
  * mint/DM/publish/agent.
  */
 
+import { readAgentReply } from '@/lib/agent-reply';
 import { useState } from 'react';
 import { Car, AlertOctagon, Wrench, Search, Sparkles, Send, Globe, Wand2, Loader2, Check, AlertTriangle } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -141,8 +142,8 @@ export function AutomotiveActionPanel() {
     try {
       const task = `Vehicle advisory for ${year} ${make} ${model} @ ${currentMiles} mi. ${vinResult ? `${vinResult.engineDisplacementL}L ${vinResult.engineCylinders}-cyl ${vinResult.fuelType}.` : ''} ${(recallResult?.count ?? recallResult?.recalls?.length ?? 0) > 0 ? `Open recalls: ${recallResult?.recalls?.[0]?.component}.` : 'No active recalls.'} ${maintResult ? `${maintResult.overdueCount ?? 0} maintenance items overdue.` : ''} ${diagResult ? `OBD code ${diagResult.code}: ${diagResult.description}.` : ''} Identify the single most important action for the owner this month + estimated cost. Plain text, 3 sentences max.`;
       const r = await lensRun({ domain: 'chat_agent', name: 'do', input: { task, maxTurns: 3 } });
-      const reply = r.data?.result?.answer ?? r.data?.result?.reply ?? r.data?.result?.summary ?? r.data?.result?.output;
-      if (reply) { setAgentReply(typeof reply === 'string' ? reply : JSON.stringify(reply, null, 2)); ok('Advisory ready.'); } else err('Agent returned empty.');
+      const reply = readAgentReply(r.data);
+      if (reply.ok) { setAgentReply(reply.text); ok('Advisory ready.'); } else err(reply.reason);
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
 
@@ -150,9 +151,9 @@ export function AutomotiveActionPanel() {
     { id: 'vin' as ActionId, label: 'VIN', desc: 'NHTSA vPIC decode', icon: Car, accent: '#3b82f6', handler: actVin },
     { id: 'recall' as ActionId, label: 'Recalls', desc: 'NHTSA recall search', icon: AlertOctagon, accent: '#ef4444', handler: actRecall },
     { id: 'maint' as ActionId, label: 'Maint', desc: 'service schedule', icon: Wrench, accent: '#f59e0b', handler: actMaint },
-    { id: 'diag' as ActionId, label: 'OBD-II', desc: 'diagnosticLookup', icon: Search, accent: '#a855f7', handler: actDiag },
+    { id: 'diag' as ActionId, label: 'OBD-II', desc: 'diagnosticLookup', icon: Search, accent: '#c084fc', handler: actDiag },
     { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Mint', desc: mintedDtuId ? `${mintedDtuId.slice(0, 8)}…` : 'Private vehicle DTU', icon: Sparkles, accent: '#22c55e', handler: actMint },
-    { id: 'dm' as ActionId, label: 'DM', desc: 'Send vehicle brief', icon: Send, accent: '#ec4899', handler: actDm },
+    { id: 'dm' as ActionId, label: 'DM', desc: 'Send vehicle brief', icon: Send, accent: '#f472b6', handler: actDm },
     { id: 'publish' as ActionId, label: publishedDtuId ? 'Published' : 'Publish', desc: publishedDtuId ? `${publishedDtuId.slice(0, 8)}…` : 'Public reference', icon: Globe, accent: '#15803d', handler: actPublish },
     { id: 'agent' as ActionId, label: 'Advise', desc: 'Agent: top action', icon: Wand2, accent: '#eab308', handler: actAgent },
   ];

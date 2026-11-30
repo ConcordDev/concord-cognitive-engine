@@ -1,10 +1,12 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { BookOpen, Plus, Trash2, Loader2, Search, Star, ChevronDown, ChevronRight, Play, FileText, Clock, Lock, Users, Pencil, ArrowUp, ArrowDown } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/hooks/useAuth';
+import { catalogMatchesQuery } from '@/components/education/catalog-search';
+import { activateOnEnterOrSpace } from '@/lib/a11y/editable-target';
 
 export interface Lesson {
   id: string; title: string; videoUrl: string; durationMin: number;
@@ -64,9 +66,7 @@ export function CoursesCatalog({ onSelect, onEnroll }: { onSelect?: (c: Course) 
     setLoading(true);
     try {
       const [a, b] = await Promise.all([
-        searchQuery.trim()
-          ? lensRun({ domain: 'education', action: 'courses-search', input: { query: searchQuery } })
-          : lensRun({ domain: 'education', action: 'courses-list', input: { ...(filterCategory ? { category: filterCategory } : {}), ...(mineOnly ? { mine: true } : {}) } }),
+        lensRun({ domain: 'education', action: 'courses-list', input: { ...(filterCategory ? { category: filterCategory } : {}), ...(mineOnly ? { mine: true } : {}) } }),
         lensRun({ domain: 'education', action: 'enrollments-list', input: {} }),
       ]);
       setCourses((a.data?.result?.courses || a.data?.result?.matches || []) as Course[]);
@@ -165,7 +165,7 @@ export function CoursesCatalog({ onSelect, onEnroll }: { onSelect?: (c: Course) 
   }
 
   async function addLesson(courseId: string) {
-    if (!lessonForm.title.trim()) return;
+    if (!lessonForm.title.trim()) { setLessonErr('Lesson title is required.'); return; }
     setSavingLesson(true);
     try {
       await lensRun({
@@ -185,18 +185,23 @@ export function CoursesCatalog({ onSelect, onEnroll }: { onSelect?: (c: Course) 
     finally { setSavingLesson(false); }
   }
 
+  const visible = useMemo(
+    () => courses.filter((course) => catalogMatchesQuery(course, searchQuery)),
+    [courses, searchQuery],
+  );
+
   return (
     <div className="bg-[#0d1117] border border-cyan-500/20 rounded-lg overflow-hidden">
       <header className="px-4 py-2 border-b border-white/10 flex items-center gap-2">
         <BookOpen className="w-4 h-4 text-cyan-400" />
         <span className="text-xs uppercase font-semibold text-gray-300 tracking-wider">Course catalog</span>
-        <span className="ml-auto text-[10px] text-gray-400">{courses.length}</span>
+        <span className="ml-auto text-[10px] text-gray-400">{visible.length}</span>
         <button aria-label="Add" onClick={() => setCreating(v => !v)} className="p-1 text-gray-400 hover:text-white"><Plus className="w-4 h-4" /></button>
       </header>
 
       <div className="px-3 py-2 border-b border-white/10 flex items-center gap-2">
         <Search className="w-3.5 h-3.5 text-gray-400" />
-        <input value={searchQuery} onChange={e => setSearchQuery(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') refresh(); }} placeholder="Search courses…" className="flex-1 px-2 py-1 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
+        <input value={searchQuery} onChange={e => setSearchQuery(e.target.value)} placeholder="Search courses…" className="flex-1 px-2 py-1 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
         <select value={filterCategory} onChange={e => setFilterCategory(e.target.value)} className="px-2 py-1 text-xs bg-lattice-deep border border-lattice-border rounded text-white">
           <option value="">All categories</option>
           {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
@@ -237,9 +242,11 @@ export function CoursesCatalog({ onSelect, onEnroll }: { onSelect?: (c: Course) 
           <div className="flex items-center justify-center py-6 text-xs text-gray-400"><Loader2 className="w-4 h-4 animate-spin mr-2" /> Loading…</div>
         ) : courses.length === 0 ? (
           <div className="px-3 py-10 text-center text-xs text-gray-400"><BookOpen className="w-6 h-6 mx-auto mb-2 opacity-30" />No courses. Hit + to add one.</div>
+        ) : visible.length === 0 ? (
+          <div className="px-3 py-10 text-center text-xs text-gray-400">No courses match that search.</div>
         ) : (
           <ul className="divide-y divide-white/5">
-            {courses.map(c => {
+            {visible.map(c => {
               const enrolled = enrolledIds.has(c.id);
               const expanded = expandedId === c.id;
               const detail = detailById[c.id];
@@ -250,7 +257,7 @@ export function CoursesCatalog({ onSelect, onEnroll }: { onSelect?: (c: Course) 
                     <div className="w-16 h-12 bg-gradient-to-br from-cyan-900/40 to-violet-900/30 rounded flex items-center justify-center flex-shrink-0">
                       <BookOpen className="w-5 h-5 text-cyan-500/60" />
                     </div>
-                    <div className="flex-1 min-w-0 cursor-pointer" onClick={() => toggleDetail(c)} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }}>
+                    <div className="flex-1 min-w-0 cursor-pointer" onClick={() => toggleDetail(c)} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
                       <div className="flex items-center gap-2">
                         {expanded ? <ChevronDown className="w-3 h-3 text-gray-400 flex-shrink-0" /> : <ChevronRight className="w-3 h-3 text-gray-400 flex-shrink-0" />}
                         <span className="text-sm font-medium text-white truncate">{c.title}</span>
@@ -301,8 +308,8 @@ export function CoursesCatalog({ onSelect, onEnroll }: { onSelect?: (c: Course) 
                                   <li key={l.id} className="flex items-center gap-2 text-[11px] text-gray-300">
                                     <Icon className="w-3 h-3 text-cyan-400/70 flex-shrink-0" />
                                     <span className="truncate flex-1">{l.order}. {l.title}</span>
-                                    <span className="text-[10px] text-gray-500 inline-flex items-center gap-1"><Clock className="w-2.5 h-2.5" />{l.durationMin || '—'}m</span>
-                                    <span className="text-[9px] uppercase text-gray-500">{l.kind}</span>
+                                    <span className="text-[10px] text-gray-400 inline-flex items-center gap-1"><Clock className="w-2.5 h-2.5" />{l.durationMin || '—'}m</span>
+                                    <span className="text-[9px] uppercase text-gray-400">{l.kind}</span>
                                     {isOwner && (
                                       <span className="inline-flex items-center gap-0.5">
                                         <button aria-label="Move lesson up" disabled={l.order <= 1} onClick={() => lessonOp(c.id, 'lessons-move', l.id, { direction: 'up' })} className="p-0.5 text-gray-400 hover:text-white disabled:opacity-30"><ArrowUp className="w-3 h-3" /></button>
@@ -321,7 +328,7 @@ export function CoursesCatalog({ onSelect, onEnroll }: { onSelect?: (c: Course) 
                               <div className="mt-2 space-y-1.5 pb-2">
                                 <div className="grid grid-cols-1 md:grid-cols-4 gap-1.5">
                                   <input value={lessonForm.title} onChange={e => setLessonForm({ ...lessonForm, title: e.target.value })} placeholder="Lesson title" className="col-span-2 px-2 py-1 text-[11px] bg-lattice-deep border border-lattice-border rounded text-white" />
-                                  <select value={lessonForm.kind} onChange={e => setLessonForm({ ...lessonForm, kind: e.target.value as (typeof LESSON_KINDS)[number] })} className="px-1.5 py-1 text-[11px] bg-lattice-deep border border-lattice-border rounded text-white">
+                                  <select aria-label="Lesson type" value={lessonForm.kind} onChange={e => setLessonForm({ ...lessonForm, kind: e.target.value as (typeof LESSON_KINDS)[number] })} className="px-1.5 py-1 text-[11px] bg-lattice-deep border border-lattice-border rounded text-white">
                                     {LESSON_KINDS.map(k => <option key={k} value={k}>{k}</option>)}
                                   </select>
                                   <input type="number" value={lessonForm.durationMin} onChange={e => setLessonForm({ ...lessonForm, durationMin: e.target.value })} placeholder="Min" className="px-2 py-1 text-[11px] bg-lattice-deep border border-lattice-border rounded text-white" />
@@ -339,7 +346,7 @@ export function CoursesCatalog({ onSelect, onEnroll }: { onSelect?: (c: Course) 
                               <button onClick={() => setAddingLesson(true)} className="mt-1.5 mb-2 text-[11px] text-cyan-300 hover:text-cyan-200">+ Add lesson</button>
                             )
                           ) : (
-                            <div className="mt-1.5 mb-2 text-[10px] text-gray-500 inline-flex items-center gap-1"><Lock className="w-2.5 h-2.5" />Only {c.instructor || 'the author'} can add lessons</div>
+                            <div className="mt-1.5 mb-2 text-[10px] text-gray-400 inline-flex items-center gap-1"><Lock className="w-2.5 h-2.5" />Only {c.instructor || 'the author'} can add lessons</div>
                           )}
                         </>
                       )}

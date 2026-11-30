@@ -6,6 +6,7 @@
  * estimateGas + mint/DM/publish/agent.
  */
 
+import { readAgentReply } from '@/lib/agent-reply';
 import { useState } from 'react';
 import {
   Coins, PieChart, Search, ArrowLeftRight, Fuel,
@@ -151,8 +152,8 @@ export function CryptoActionPanel() {
     try {
       const task = `Crypto state: ${portfolioResult ? `$${portfolioResult.totalUsd?.toLocaleString()} portfolio, top alloc ${portfolioResult.topAllocation}, concentration ${portfolioResult.concentrationRisk}.` : ''} ${gasResult ? `${gasNetwork} gas ${gasResult.gwei} gwei (${gasResult.congestion}).` : ''} Suggest the single best rebalance or hedge move for this week. Plain text. Be specific about asset + size.`;
       const r = await lensRun({ domain: 'chat_agent', name: 'do', input: { task, maxTurns: 3 } });
-      const reply = r.data?.result?.answer ?? r.data?.result?.reply ?? r.data?.result?.summary ?? r.data?.result?.output;
-      if (reply) { setAgentReply(typeof reply === 'string' ? reply : JSON.stringify(reply, null, 2)); ok('Move ready.'); } else err('Agent returned empty.');
+      const reply = readAgentReply(r.data);
+      if (reply.ok) { setAgentReply(reply.text); ok('Move ready.'); } else err(reply.reason);
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
 
@@ -162,7 +163,7 @@ export function CryptoActionPanel() {
     { id: 'swap' as ActionId, label: 'Swap', desc: 'swap-quote from→to', icon: ArrowLeftRight, accent: '#8b5cf6', handler: actSwap },
     { id: 'gas' as ActionId, label: 'Gas', desc: 'estimateGas by network', icon: Fuel, accent: '#f97316', handler: actGas },
     { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Mint', desc: mintedDtuId ? `${mintedDtuId.slice(0, 8)}…` : 'Private crypto DTU', icon: Sparkles, accent: '#3b82f6', handler: actMint },
-    { id: 'dm' as ActionId, label: 'DM', desc: 'Send snapshot', icon: Send, accent: '#ec4899', handler: actDm },
+    { id: 'dm' as ActionId, label: 'DM', desc: 'Send snapshot', icon: Send, accent: '#f472b6', handler: actDm },
     { id: 'publish' as ActionId, label: publishedDtuId ? 'Published' : 'Publish', desc: publishedDtuId ? `${publishedDtuId.slice(0, 8)}…` : 'Anonymized allocation + federation', icon: Globe, accent: '#15803d', handler: actPublish },
     { id: 'agent' as ActionId, label: 'Rebal', desc: 'Agent: rebalance/hedge move', icon: Wand2, accent: '#eab308', handler: actAgent },
   ];

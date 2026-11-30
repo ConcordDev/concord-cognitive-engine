@@ -6,6 +6,7 @@
 // veterinary adverse-event feed. Free public source, no API key.
 
 import { guardAnonWrites } from "../lib/lens-authz.js";
+import { registerLensExportProvider } from "../lib/lens-export.js";
 import { needNums, optNum, notComputed, advisory, requireList } from "../lib/lens-inputs.js";
 import { assertPayable } from "../lib/money-guards.js";
 import { bindWave1 } from "../lib/lens-input-schemas-wave1.js";
@@ -25,7 +26,7 @@ export default function registerVeterinaryActions(registerLensAction) {
     return typeof data.species === "string" ? data.species.trim().toLowerCase() : "";
   }
 
-  registerLensAction("veterinary", "triageAssess", advisory("keyword triage heuristic; not a veterinary assessment — call a vet or emergency clinic if in doubt", (ctx, artifact, params) => {
+  registerLensAction("veterinary", "triageAssess", advisory("Not a veterinary assessment and not a substitute for one. Call a veterinarian or an emergency clinic.", (ctx, artifact, params) => {
     const data = vetData(artifact, params);
     const symptomsRaw = requireList(data.symptoms, "symptoms");
     if (symptomsRaw && symptomsRaw.ok === false) return symptomsRaw;
@@ -38,23 +39,85 @@ export default function registerVeterinaryActions(registerLensAction) {
     const urgent = symptoms.some(s => ["vomiting","diarrhea","limping","not-eating","lethargy","swelling"].includes(String((s && s.name) || s || "").toLowerCase()));
     return { ok: true, result: { species, age, symptoms: symptoms.map(s => (s && s.name) || s), triageLevel: emergency ? "EMERGENCY" : urgent ? "urgent" : "routine", responseTime: emergency ? "Immediate — go to emergency vet NOW" : urgent ? "See vet within 24 hours" : "Schedule routine appointment", firstAid: emergency ? ["Keep animal calm", "Do not move if spinal injury suspected", "Apply pressure to bleeding", "Call emergency vet en route"] : [] } };
   }));
-  registerLensAction("veterinary", "weightCheck", (ctx, artifact, _params) => { const data = artifact.data || {}; const _req = needNums(data, ["weight>0"]); const _miss = [...(data.species ? [] : ["species"]), ..._req.missing]; if (_miss.length) return notComputed(_miss, "Weight check needs species and current weight (lbs)."); const species = String(data.species).toLowerCase(); const breed = (data.breed || "").toLowerCase(); const weight = _req.values.weight; const idealRanges = { dog: { small: [5,20], medium: [20,55], large: [55,100] }, cat: { all: [6,14] } }; const range = species === "cat" ? idealRanges.cat.all : weight < 25 ? idealRanges.dog.small : weight < 60 ? idealRanges.dog.medium : idealRanges.dog.large; const inRange = weight >= range[0] && weight <= range[1]; return { ok: true, result: { species, breed: breed || "mixed", currentWeight: weight, idealRange: `${range[0]}-${range[1]} lbs`, status: inRange ? "healthy-weight" : weight < range[0] ? "underweight" : "overweight", recommendation: !inRange ? "Discuss weight management with your vet" : "Weight is in healthy range" } }; });
+  function weightVerdict(species, breed, weight) {
+    const idealRanges = { dog: { small: [5, 20], medium: [20, 55], large: [55, 100] }, cat: { all: [6, 14] } };
+    const range = species === "cat" ? idealRanges.cat.all : weight < 25 ? idealRanges.dog.small : weight < 60 ? idealRanges.dog.medium : idealRanges.dog.large;
+    const inRange = weight >= range[0] && weight <= range[1];
+    return {
+      species,
+      breed: breed || "mixed",
+      currentWeight: weight,
+      idealRange: `${range[0]}-${range[1]} lbs`,
+      status: inRange ? "healthy-weight" : weight < range[0] ? "underweight" : "overweight",
+      recommendation: !inRange ? "Discuss weight management with your vet" : "Weight is in healthy range",
+    };
+  }
+  registerLensAction("veterinary", "weightCheck", (ctx, artifact, params) => {
+    const data = vetData(artifact, params);
+    const patientId = typeof data.patientId === "string" ? data.patientId.trim() : "";
+    if (patientId) {
+      const s = getVetState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const patient = vtPatients(s, vtActor(ctx)).find((p) => p.id === patientId);
+      if (!patient) return { ok: false, error: "patient not found" };
+      const w = patient.weightLbs;
+      if (typeof w !== "number" || !(w > 0)) {
+        return notComputed(["weight"], "Weight is not recorded on this patient.", { scope: "patient" });
+      }
+      const species = String(patient.species || "").toLowerCase();
+      if (!species) return notComputed(["species"], "Species is not recorded on this patient.", { scope: "patient" });
+      return { ok: true, result: { ...weightVerdict(species, String(patient.breed || "").toLowerCase(), w), scope: "patient", weightSource: "record" } };
+    }
+    const _req = needNums(data, ["weight>0"]);
+    const _miss = [...(data.species ? [] : ["species"]), ..._req.missing];
+    if (_miss.length) return notComputed(_miss, "Weight check needs species and current weight (lbs).", { scope: "generic" });
+    return { ok: true, result: { ...weightVerdict(String(data.species).toLowerCase(), String(data.breed || "").toLowerCase(), _req.values.weight), scope: "generic", weightSource: "typed" } };
+  });
   registerLensAction("veterinary", "vaccineSchedule", advisory("generic core-vaccine table; not AAHA/AVMA or WSAVA guidance for this animal — confirm with a veterinarian", (ctx, artifact, params) => {
     const data = vetData(artifact, params);
-    const species = speciesText(data);
-    const age = optNum(data.age);
+    const patientId = typeof data.patientId === "string" ? data.patientId.trim() : "";
+    let species = speciesText(data);
+    let age = optNum(data.age);
+    let vaccinations = [];
+    let scope = "generic";
+    if (patientId) {
+      const s = getVetState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const patient = vtPatients(s, vtActor(ctx)).find((p) => p.id === patientId);
+      if (!patient) return { ok: false, error: "patient not found" };
+      scope = "patient";
+      species = speciesText({ species: patient.species });
+      age = typeof patient.ageYears === "number" && Number.isFinite(patient.ageYears) ? patient.ageYears : null;
+      vaccinations = Array.isArray(patient.vaccinations) ? patient.vaccinations : [];
+    }
     // The core table is dog and cat only. Anything else used to fall
     // through to the dog rows, and a missing age used to become 1 year.
     const missing = [];
     if (species !== "dog" && species !== "cat") missing.push("species");
     if (age == null || age < 0) missing.push("age");
     if (missing.length) {
-      return notComputed(missing, "Vaccine schedule needs species (dog or cat) and age in years. Other species are not on this core table.");
+      const message = scope === "patient"
+        ? "This patient's chart has no dog or cat species, or no age, for the core table."
+        : "Vaccine schedule needs species (dog or cat) and age in years. Other species are not on this core table.";
+      return notComputed(missing, message, { scope });
     }
     const schedules = { dog: [{ vaccine: "Rabies", ageMonths: 3, booster: "1-3 years" }, { vaccine: "DHPP", ageMonths: 2, booster: "annually" }, { vaccine: "Bordetella", ageMonths: 2, booster: "6-12 months" }], cat: [{ vaccine: "Rabies", ageMonths: 3, booster: "1-3 years" }, { vaccine: "FVRCP", ageMonths: 2, booster: "annually" }, { vaccine: "FeLV", ageMonths: 2, booster: "annually" }] };
     const schedule = schedules[species];
     const ageMonths = age * 12;
-    return { ok: true, result: { species, ageMonths: Math.round(ageMonths), vaccines: schedule.map(v => ({ ...v, due: ageMonths >= v.ageMonths ? "due-or-overdue" : `at ${v.ageMonths} months` })), overdueCount: schedule.filter(v => ageMonths >= v.ageMonths).length } };
+    const today = new Date().toISOString().slice(0, 10);
+    const chartDue = (name) => {
+      const hit = vaccinations.find((row) => String(row.vaccine || "").trim().toLowerCase() === name.toLowerCase());
+      if (!hit) return null;
+      const due = typeof hit.nextDue === "string" ? hit.nextDue.trim() : "";
+      if (/^\d{4}-\d{2}-\d{2}$/.test(due)) return due < today ? `recorded, overdue ${due}` : `recorded, due ${due}`;
+      const given = typeof hit.date === "string" ? hit.date.trim() : "";
+      return given ? `recorded ${given}, no due date` : "recorded, no due date";
+    };
+    const vaccines = schedule.map((v) => {
+      const fromChart = chartDue(v.vaccine);
+      const due = fromChart || (ageMonths >= v.ageMonths ? "due-or-overdue" : `at ${v.ageMonths} months`);
+      return { ...v, due, fromChart: fromChart != null };
+    });
+    const overdueCount = vaccines.filter((v) => v.due === "due-or-overdue" || v.due.startsWith("recorded, overdue")).length;
+    return { ok: true, result: { species, ageMonths: Math.round(ageMonths), vaccines, overdueCount, scope } };
   }));
   registerLensAction("veterinary", "costEstimate", (ctx, artifact, _params) => {
     const procedures = artifact.data?.procedures;
@@ -97,6 +160,15 @@ export default function registerVeterinaryActions(registerLensAction) {
     return s;
   }
   function saveVet() {
+    // FIX-veterinary-012: route through the platform's critical save so a
+    // vet mutation (a delete above all) is durable with its read-your-
+    // write floor stamped on return, instead of riding the debounced
+    // coalesce window (up to STATE_SAVE_COALESCE_MS), inside which a
+    // snapshot-served reload could resurrect a deleted record. Falls
+    // back to the debounced save where the critical path is absent.
+    if (typeof globalThis._concordSaveStateCritical === "function") {
+      try { globalThis._concordSaveStateCritical(); return; } catch (_e) { /* fall through */ }
+    }
     if (typeof globalThis._concordSaveStateDebounced === "function") {
       try { globalThis._concordSaveStateDebounced(); } catch (_e) { /* best effort */ }
     }
@@ -116,13 +188,27 @@ export default function registerVeterinaryActions(registerLensAction) {
     if (!SPECIES.includes(species)) {
       return { ok: false, error: "invalid_input", field: "species", reason: "species required" };
     }
+    // A blank age or weight is unrecorded. Explicit 0 stays 0. A bad
+    // number is refused before the patient is stored.
+    const recorded = (key) => {
+      if (!Object.prototype.hasOwnProperty.call(params, key) || params[key] === "" || params[key] == null) {
+        return { ok: true, n: null };
+      }
+      const n = Number(params[key]);
+      if (!Number.isFinite(n) || n < 0) return { ok: false };
+      return { ok: true, n };
+    };
+    const age = recorded("ageYears");
+    if (!age.ok) return { ok: false, error: "invalid_input", field: "ageYears" };
+    const weight = recorded("weightLbs");
+    if (!weight.ok) return { ok: false, error: "invalid_input", field: "weightLbs" };
     const patient = {
       id: vtId("pat"), name,
       species,
       breed: vtClean(params.breed, 80) || "mixed",
       owner: vtClean(params.owner, 120) || "",
-      ageYears: Math.max(0, vtNum(params.ageYears)),
-      weightLbs: Math.max(0, vtNum(params.weightLbs)),
+      ageYears: age.n,
+      weightLbs: weight.n,
       notes: vtClean(params.notes, 1000) || "",
       visits: [], vaccinations: [],
       createdAt: new Date().toISOString(),
@@ -146,9 +232,90 @@ export default function registerVeterinaryActions(registerLensAction) {
     const arr = vtPatients(s, vtActor(ctx));
     const i = arr.findIndex((p) => p.id === params.id);
     if (i < 0) return { ok: false, error: "patient not found" };
-    arr.splice(i, 1);
+    const removed = arr.splice(i, 1)[0];
+    const userId = vtActor(ctx);
+    const dropNamed = (bucket, name) => {
+      const list = vtList(vtCollection(s, bucket), userId);
+      for (let n = list.length - 1; n >= 0; n -= 1) {
+        const row = list[n];
+        if (row.patientId === removed.id || (row.patientName && row.patientName === removed.name)) list.splice(n, 1);
+      }
+    };
+    dropNamed("invoices", removed.name);
+    dropNamed("prescriptions", removed.name);
     saveVet();
     return { ok: true, result: { deleted: params.id } };
+  });
+
+  // Correct a standing chart. Omitted fields stay as stored. A blank name
+  // is refused. A species off the registration list is refused and does not
+  // rewrite the stored species. Explicit age or weight 0 stays 0.
+  registerLensAction("veterinary", "patient-update", (ctx, _a, params = {}) => {
+    try {
+      const s = getVetState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const patient = vtPatients(s, vtActor(ctx)).find((p) => p.id === params.id);
+      if (!patient) return { ok: false, error: "patient not found" };
+      const has = (k) => Object.prototype.hasOwnProperty.call(params, k);
+      const fields = ["name", "species", "breed", "owner", "ageYears", "weightLbs", "notes"];
+      if (!fields.some(has)) return { ok: false, error: "no fields to update" };
+      const next = {};
+      if (has("name")) {
+        const name = vtClean(params.name, 120);
+        if (!name) return { ok: false, error: "patient name required" };
+        next.name = name;
+      }
+      if (has("species")) {
+        const species = String(params.species == null ? "" : params.species).trim().toLowerCase();
+        if (!SPECIES.includes(species)) return { ok: false, error: "invalid_input", field: "species" };
+        next.species = species;
+      }
+      if (has("breed")) next.breed = vtClean(params.breed, 80);
+      if (has("owner")) next.owner = vtClean(params.owner, 120);
+      if (has("notes")) next.notes = vtClean(params.notes, 1000);
+      const recordedNum = (key) => {
+        const raw = params[key];
+        if (raw === "" || raw == null) return { ok: false };
+        const n = Number(raw);
+        if (!Number.isFinite(n) || n < 0) return { ok: false };
+        return { ok: true, n };
+      };
+      if (has("ageYears")) {
+        const age = recordedNum("ageYears");
+        if (!age.ok) return { ok: false, error: "invalid_input", field: "ageYears" };
+        next.ageYears = age.n;
+      }
+      if (has("weightLbs")) {
+        const weight = recordedNum("weightLbs");
+        if (!weight.ok) return { ok: false, error: "invalid_input", field: "weightLbs" };
+        next.weightLbs = weight.n;
+      }
+      Object.assign(patient, next);
+      patient.updatedAt = new Date().toISOString();
+      saveVet();
+      return { ok: true, result: { patient } };
+    } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
+  });
+
+  function vtDeleteChild(ctx, key, patientId, id, missing) {
+    const s = getVetState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const patient = vtPatients(s, vtActor(ctx)).find((p) => p.id === patientId);
+    if (!patient) return { ok: false, error: "patient not found" };
+    const arr = Array.isArray(patient[key]) ? patient[key] : [];
+    const i = arr.findIndex((row) => row.id === id);
+    if (i < 0) return { ok: false, error: missing };
+    arr.splice(i, 1);
+    saveVet();
+    return { ok: true, result: { deleted: id, patientId: patient.id } };
+  }
+
+  registerLensAction("veterinary", "visit-delete", (ctx, _a, params = {}) => {
+    try { return vtDeleteChild(ctx, "visits", params.patientId, params.id, "visit not found"); }
+    catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
+  });
+
+  registerLensAction("veterinary", "vaccine-delete", (ctx, _a, params = {}) => {
+    try { return vtDeleteChild(ctx, "vaccinations", params.patientId, params.id, "vaccination not found"); }
+    catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
   });
 
   registerLensAction("veterinary", "visit-log", (ctx, _a, params = {}) => {
@@ -264,6 +431,40 @@ export default function registerVeterinaryActions(registerLensAction) {
     return s[key];
   }
   const vtList = (col, userId) => { if (!col.has(userId)) col.set(userId, []); return col.get(userId); };
+
+  // The practice chart lives in STATE.veterinaryLens, not the generic
+  // artifact store. The shared Export reads a registered provider.
+  registerLensExportProvider("veterinary", (ctx) => {
+    const s = getVetState();
+    if (!s) return [];
+    const userId = vtActor(ctx);
+    const rows = [];
+    for (const p of vtPatients(s, userId)) {
+      rows.push({ id: p.id, type: "patient", title: p.name || "Patient", createdAt: p.createdAt || null, data: p });
+    }
+    const collections = [
+      ["appointments", "appointment", (r) => r.patientName || "Appointment"],
+      ["invoices", "invoice", (r) => r.patientName || "Invoice"],
+      ["soapNotes", "soap", (r) => r.patientName || "SOAP note"],
+      ["prescriptions", "prescription", (r) => r.drug || "Prescription"],
+      ["labResults", "lab", (r) => r.patientName || r.kind || "Lab result"],
+      ["inventory", "inventory", (r) => r.name || "Inventory item"],
+    ];
+    for (const [key, type, titleOf] of collections) {
+      const col = s[key];
+      if (!(col instanceof Map) || !col.has(userId)) continue;
+      for (const row of col.get(userId)) {
+        rows.push({
+          id: row.id,
+          type,
+          title: titleOf(row),
+          createdAt: row.createdAt || row.prescribedAt || row.date || null,
+          data: row,
+        });
+      }
+    }
+    return rows;
+  });
   const APPT_TYPES = ["wellness", "sick", "surgery", "dental", "emergency", "vaccination", "followup"];
   const APPT_STATUS = ["scheduled", "checked_in", "in_progress", "completed", "no_show", "cancelled"];
 
@@ -420,6 +621,26 @@ export default function registerVeterinaryActions(registerLensAction) {
     } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
   });
 
+  registerLensAction("veterinary", "invoice-void", (ctx, _a, params = {}) => {
+    try {
+      const s = getVetState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const arr = vtList(vtCollection(s, "invoices"), vtActor(ctx));
+      const i = arr.findIndex((iv) => iv.id === params.id);
+      if (i < 0) return { ok: false, error: "invoice not found" };
+      const inv = arr[i];
+      if ((inv.amountPaid || 0) > 0 || inv.status === "paid" || inv.status === "partial") {
+        inv.status = "void";
+        inv.balanceDue = 0;
+        inv.voidedAt = new Date().toISOString();
+        saveVet();
+        return { ok: true, result: { invoice: inv, voided: true } };
+      }
+      arr.splice(i, 1);
+      saveVet();
+      return { ok: true, result: { deleted: params.id } };
+    } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
+  });
+
   // ─── Vaccine-due reminders / overdue alerts ────────────────────────
   registerLensAction("veterinary", "vaccine-reminders", (ctx, _a, params = {}) => {
     try {
@@ -441,6 +662,27 @@ export default function registerVeterinaryActions(registerLensAction) {
           if (due < now) overdue.push(entry);
           else if (due <= horizon) dueSoon.push(entry);
         }
+      }
+      // FIX-veterinary-010: reminders only ever looked at vaccination
+      // nextDue dates, so a booked appointment inside the window was
+      // invisible here — the panel answered "Nothing due in the next
+      // 30 days" with an appointment sitting in it. Scheduled
+      // appointments are reminders too: past-dated ones still marked
+      // scheduled read as overdue (missed), upcoming ones as due soon.
+      const apptCol = vtCollection(s, "appointments");
+      for (const a of vtList(apptCol, vtActor(ctx))) {
+        if (a.status !== "scheduled" || !a.date) continue;
+        const due = new Date(`${a.date}T${a.time || "09:00"}`);
+        if (Number.isNaN(due.getTime())) continue;
+        const daysOut = Math.round((due.getTime() - now.getTime()) / 86400000);
+        const entry = {
+          kind: "appointment",
+          patientId: a.patientId || "", patientName: a.patientName, owner: a.owner || "",
+          vaccine: `Appointment — ${a.type}${a.reason ? `: ${a.reason}` : ""}`,
+          nextDue: a.date, time: a.time || "", daysOut,
+        };
+        if (due < now) overdue.push(entry);
+        else if (due <= horizon) dueSoon.push(entry);
       }
       overdue.sort((a, b) => a.daysOut - b.daysOut);
       dueSoon.sort((a, b) => a.daysOut - b.daysOut);
@@ -492,6 +734,18 @@ export default function registerVeterinaryActions(registerLensAction) {
     } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
   });
 
+  registerLensAction("veterinary", "soap-delete", (ctx, _a, params = {}) => {
+    try {
+      const s = getVetState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const arr = vtList(vtCollection(s, "soapNotes"), vtActor(ctx));
+      const i = arr.findIndex((n) => n.id === params.id);
+      if (i < 0) return { ok: false, error: "note not found" };
+      arr.splice(i, 1);
+      saveVet();
+      return { ok: true, result: { deleted: params.id } };
+    } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
+  });
+
   // ─── Prescription / medication tracking & refills ──────────────────
   registerLensAction("veterinary", "prescription-add", (ctx, _a, params = {}) => {
     try {
@@ -499,11 +753,15 @@ export default function registerVeterinaryActions(registerLensAction) {
       const col = vtCollection(s, "prescriptions");
       const drug = vtClean(params.drug, 120);
       if (!drug) return { ok: false, error: "drug required" };
+      const patientId = vtClean(params.patientId, 60);
+      if (!patientId) return { ok: false, error: "invalid_input", field: "patientId" };
+      const patient = vtPatients(s, vtActor(ctx)).find((p) => p.id === patientId);
+      if (!patient) return { ok: false, error: "patient not found" };
       const refillsTotal = Math.max(0, Math.min(24, vtNum(params.refills)));
       const rx = {
         id: vtId("rx"),
-        patientId: vtClean(params.patientId, 60) || "",
-        patientName: vtClean(params.patientName, 120) || "",
+        patientId: patient.id,
+        patientName: patient.name,
         drug,
         dosage: vtClean(params.dosage, 200) || "",
         frequency: vtClean(params.frequency, 120) || "",
@@ -517,6 +775,19 @@ export default function registerVeterinaryActions(registerLensAction) {
         refillHistory: [],
       };
       vtList(col, vtActor(ctx)).push(rx);
+      saveVet();
+      return { ok: true, result: { prescription: rx } };
+    } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
+  });
+
+  registerLensAction("veterinary", "prescription-discontinue", (ctx, _a, params = {}) => {
+    try {
+      const s = getVetState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const arr = vtList(vtCollection(s, "prescriptions"), vtActor(ctx));
+      const rx = arr.find((row) => row.id === params.id);
+      if (!rx) return { ok: false, error: "prescription not found" };
+      rx.status = "discontinued";
+      rx.discontinuedAt = new Date().toISOString();
       saveVet();
       return { ok: true, result: { prescription: rx } };
     } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
@@ -559,9 +830,30 @@ export default function registerVeterinaryActions(registerLensAction) {
       const owner = vtClean(params.owner, 120);
       if (!owner) return { ok: false, error: "owner name required" };
       const userId = vtActor(ctx);
-      const ownerLc = owner.toLowerCase();
-      const pets = vtPatients(s, userId)
-        .filter((p) => (p.owner || "").toLowerCase() === ownerLc)
+      const queryLc = owner.toLowerCase();
+      const allPatients = vtPatients(s, userId);
+      // FIX-veterinary-011: the portal matched OWNER names only, so
+      // searching the patient's name — the natural front-desk lookup,
+      // and what the ticket's expected state allows ("Patient/owner
+      // match") — found nothing and even echoed the pet's name back
+      // as the portal's owner. Resolve the query as an owner first;
+      // if no owner matches, resolve it as a patient name and open
+      // that patient's owner's portal. The returned `owner` is the
+      // STORED owner name, never the raw query.
+      let matchedOwner = null;
+      let ownerPets = allPatients.filter((p) => (p.owner || "").toLowerCase() === queryLc);
+      if (ownerPets.length > 0) {
+        matchedOwner = ownerPets[0].owner;
+      } else {
+        const byPet = allPatients.filter((p) => (p.name || "").toLowerCase() === queryLc);
+        if (byPet.length > 0) {
+          matchedOwner = byPet[0].owner;
+          const moLc = (matchedOwner || "").toLowerCase();
+          ownerPets = allPatients.filter((p) => (p.owner || "").toLowerCase() === moLc);
+        }
+      }
+      const ownerLc = (matchedOwner || owner).toLowerCase();
+      const pets = ownerPets
         .map((p) => ({
           id: p.id, name: p.name, species: p.species, breed: p.breed,
           ageYears: p.ageYears, weightLbs: p.weightLbs,
@@ -578,7 +870,7 @@ export default function registerVeterinaryActions(registerLensAction) {
       return {
         ok: true,
         result: {
-          owner, pets, appointments: appts, invoices, prescriptions: rxs,
+          owner: matchedOwner || owner, pets, appointments: appts, invoices, prescriptions: rxs,
           petCount: pets.length,
           balanceDue: Math.round(balanceDue * 100) / 100,
         },

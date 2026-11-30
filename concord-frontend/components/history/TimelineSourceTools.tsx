@@ -15,7 +15,7 @@ import { CalcPanel } from '@/components/lens-primitives/CalcPanel';
 interface HistEvent { name: string; date: string; era: string; category: string; significance: 'low' | 'medium' | 'high' | 'critical' }
 interface Source { title: string; type: 'primary' | 'secondary' | 'tertiary'; author: string; date: string; bias: 'none' | 'low' | 'moderate' | 'high' }
 interface TimelineResult { timeline?: Array<{ event: string; date: string; era?: string; significance?: string; category?: string }>; totalEvents?: number; timeSpan?: string; categories?: string[]; eras?: string[]; pivotalEvents?: Array<{ event: string; date: string }> }
-interface SourceResult { title?: string; type?: string; reliabilityScore?: number; classification?: string; corroborationNeeded?: boolean; evaluation?: { sourceType: number; biasAssessment: number; authorAttribution: string; dateProvenance: string } }
+interface SourceResult { title?: string; type?: string; formula?: string; reliabilityScore?: number; classification?: string; corroborationNeeded?: boolean; evaluation?: { sourceType: number; biasAssessment: number; authorAttribution: string; dateProvenance: string } }
 
 const CATEGORIES = ['political', 'military', 'cultural', 'economic', 'scientific', 'religious', 'social'] as const;
 const SIGNIFICANCES = ['low', 'medium', 'high', 'critical'] as const;
@@ -32,6 +32,10 @@ const reliabilityColour = (score?: number) => {
 export function TimelineSourceTools() {
   const [events, setEvents] = useState<HistEvent[]>([{ name: '', date: '', era: '', category: 'political', significance: 'medium' }]);
   const [source, setSource] = useState<Source>({ title: '', type: 'primary', author: '', date: '', bias: 'none' });
+  // An unnamed source must not be scored: with only the form's defaults
+  // (primary / no bias) the evaluator returns 63/100 for a source that
+  // does not exist. Analyze stays disabled until the source has a title.
+  const sourceMissing = !source.title.trim();
 
   const addEvent = () => setEvents((es) => [...es, { name: '', date: '', era: '', category: 'political', significance: 'medium' }]);
   const updateEvent = <K extends keyof HistEvent>(i: number, key: K, value: HistEvent[K]) =>
@@ -92,6 +96,9 @@ export function TimelineSourceTools() {
                   {BIASES.map((b) => <option key={b} value={b}>{b}</option>)}
                 </select></label>
             </div>
+            {sourceMissing && (
+              <p className="text-[11px] text-amber-300">Name the source first — an unnamed source can&rsquo;t be scored. Give it a title and Analyze will run.</p>
+            )}
           </div>
         ),
       }}
@@ -128,6 +135,9 @@ export function TimelineSourceTools() {
                   <span className="text-zinc-400">/100</span>
                 </div>
                 <div className={`inline-block rounded px-2 py-0.5 text-[10px] ${sourceResult.reliabilityScore && sourceResult.reliabilityScore >= 70 ? 'bg-emerald-500/20 text-emerald-200' : sourceResult.reliabilityScore && sourceResult.reliabilityScore >= 40 ? 'bg-amber-500/20 text-amber-200' : 'bg-rose-500/20 text-rose-200'}`}>{sourceResult.classification}</div>
+                {sourceResult.formula && (
+                  <p className="mt-1 text-[10px] text-zinc-500">{sourceResult.formula}</p>
+                )}
                 {sourceResult.corroborationNeeded && <div className="text-amber-300">⚠ Corroboration recommended</div>}
                 {sourceResult.evaluation && (
                   <div className="grid grid-cols-2 gap-1 pt-1">
@@ -142,6 +152,8 @@ export function TimelineSourceTools() {
           </div>
         </>
       )}
+      disabled={sourceMissing}
+      disabledHint="Name the source first — an unnamed source can't be scored."
       dtu={{
         apiSource: 'concord-history-timeline-source',
         title: (t, s) => `History analysis — ${t.totalEvents ?? 0} events · source ${s.reliabilityScore ?? '—'}/100`,

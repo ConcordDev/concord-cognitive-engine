@@ -17,6 +17,7 @@ import {
   Users, Film, MonitorPlay, CheckCircle2, XCircle, AlertTriangle,
   Target, Share2, ChevronRight, GitBranch, Trash2, ArrowRight,
 } from 'lucide-react';
+import { activateOnEnterOrSpace } from '@/lib/a11y/editable-target';
 
 type SuiteTab = 'tests' | 'heatmap' | 'cardsort' | 'survey' | 'panel' | 'clips' | 'prototype';
 
@@ -34,6 +35,35 @@ async function run(action: string, params: Record<string, unknown> = {}): Promis
   const r = await lensRun('experience', action, params);
   if (r.data?.ok) return r.data.result;
   return null;
+}
+
+async function runDelete(action: string, params: Record<string, unknown>): Promise<boolean> {
+  const r = await lensRun('experience', action, params);
+  return !!r.data?.ok;
+}
+
+// Two-step delete control (S3): the first click arms with the scope
+// named, the second click deletes; "Keep" disarms. No native dialogs.
+function DeleteButton({ label, scope, onDelete }: { label: string; scope: string; onDelete: () => void | Promise<void> }) {
+  const [armed, setArmed] = useState(false);
+  if (!armed) {
+    return (
+      <button onClick={() => setArmed(true)} className="text-gray-400 hover:text-red-400 shrink-0" aria-label={label} title={label}>
+        <Trash2 className="w-3.5 h-3.5" />
+      </button>
+    );
+  }
+  return (
+    <span className="flex items-center gap-1.5 shrink-0">
+      <button
+        onClick={async () => { await onDelete(); setArmed(false); }}
+        className="text-[10px] px-2 py-1 rounded bg-red-500/20 text-red-200"
+      >
+        Delete {scope}? Click again to confirm
+      </button>
+      <button onClick={() => setArmed(false)} className="text-[10px] px-2 py-1 rounded bg-zinc-800 text-gray-300">Keep</button>
+    </span>
+  );
 }
 
 // ── Shared bits ────────────────────────────────────────────────────────────
@@ -178,6 +208,7 @@ function TestsPanel() {
                 <p className="text-sm font-medium text-white">{t.name}</p>
                 <p className="text-[11px] text-gray-400">{t.tasks.length} tasks · {t.runCount} runs · {t.successRate}% task success</p>
               </button>
+              <DeleteButton label={`Delete test ${t.name}`} scope="this test, its runs and their clips" onDelete={async () => { if (await runDelete('deleteTest', { testId: t.id })) { if (selected === t.id) setSelected(null); await load(); } }} />
               <span className={`text-sm font-bold ${t.successRate >= 70 ? 'text-neon-green' : t.successRate >= 40 ? 'text-yellow-400' : 'text-red-400'}`}>{t.successRate}%</span>
             </div>
             {selected === t.id && (
@@ -198,7 +229,7 @@ function TestsPanel() {
                   ))}
                 </div>
                 <div className="flex items-center gap-2">
-                  <input className={`${inputCls} max-w-[160px]`} value={participant} onChange={e => setParticipant(e.target.value)} placeholder="Participant name" />
+                  <input className={`${inputCls} max-w-[160px]`} value={participant} onChange={e => setParticipant(e.target.value)} placeholder="Participant name" aria-label="Participant name" />
                   <button onClick={() => recordObserved(t)} disabled={busy} className="btn-neon purple text-xs flex items-center gap-1 disabled:opacity-40">
                     <Play className="w-3 h-3" /> Record run
                   </button>
@@ -217,7 +248,10 @@ function TestsPanel() {
               <div key={r.id} className="bg-zinc-900 border border-zinc-800 rounded p-2">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-medium text-white">{r.participant} · {r.testName}</span>
-                  <span className="text-[11px] text-gray-400">{(r.totalDurationMs / 1000).toFixed(1)}s · {r.successCount}/{r.tasks.length}</span>
+                  <span className="flex items-center gap-2">
+                    <span className="text-[11px] text-gray-400">{(r.totalDurationMs / 1000).toFixed(1)}s · {r.successCount}/{r.tasks.length}</span>
+                    <DeleteButton label={`Delete run by ${r.participant}`} scope="this run and its clips" onDelete={async () => { if (await runDelete('deleteRun', { runId: r.id })) await load(); }} />
+                  </span>
                 </div>
                 <div className="flex flex-wrap gap-1 mt-1.5">
                   {r.tasks.map(tr => (
@@ -250,7 +284,6 @@ function HeatmapPanel() {
   const [name, setName] = useState('');
   const [question, setQuestion] = useState('');
   const startRef = useRef({ t: Date.now() });
-
   const create = async () => {
     if (!name.trim()) return;
     setBusy(true);
@@ -291,10 +324,13 @@ function HeatmapPanel() {
 
       {study && (
         <div className="bg-zinc-900/60 border border-zinc-800 rounded-lg p-3 space-y-3">
-          <p className="text-xs text-gray-300">{study.question}</p>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs text-gray-300">{study.question}</p>
+            <DeleteButton label={`Delete study ${study.name}`} scope="this study and its clicks" onDelete={async () => { if (await runDelete('deleteHeatmapStudy', { studyId: study.id })) { setStudy(null); setResults(null); } }} />
+          </div>
           <div
             onClick={onCanvasClick}
-            className="relative w-full aspect-video bg-zinc-800/50 border border-dashed border-zinc-600 rounded cursor-crosshair select-none flex items-center justify-center" role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }}>
+            className="relative w-full aspect-video bg-zinc-800/50 border border-dashed border-zinc-600 rounded cursor-crosshair select-none flex items-center justify-center" role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
             <span className="text-[11px] text-gray-400">Click anywhere — green box = success target</span>
             {study.target && (
               <div
@@ -405,10 +441,13 @@ function CardSortPanel() {
 
       {studyId && (
         <div className="bg-zinc-900/60 border border-zinc-800 rounded-lg p-3 space-y-3">
-          <SectionHeader icon={Users} title="Submit a sort" hint="Add categories, then click an unassigned card and pick a category." />
+          <div className="flex items-center justify-between gap-2">
+            <SectionHeader icon={Users} title="Submit a sort" hint="Add categories, then click an unassigned card and pick a category." />
+            <DeleteButton label="Delete this card sort study" scope="this study and its submissions" onDelete={async () => { if (await runDelete('deleteCardSort', { studyId })) { setStudyId(null); setCardsForStudy([]); setGroups([]); setResults(null); } }} />
+          </div>
           <div className="flex items-center gap-2">
-            <input className={`${inputCls} max-w-[160px]`} value={participant} onChange={e => setParticipant(e.target.value)} placeholder="Participant" />
-            <input className={`${inputCls} max-w-[160px]`} value={catName} onChange={e => setCatName(e.target.value)} placeholder="New category" />
+            <input className={`${inputCls} max-w-[160px]`} value={participant} onChange={e => setParticipant(e.target.value)} placeholder="Participant" aria-label="Card sort participant" />
+            <input className={`${inputCls} max-w-[160px]`} value={catName} onChange={e => setCatName(e.target.value)} placeholder="New category" aria-label="New category name" />
             <button onClick={addCategory} className="btn-neon text-xs flex items-center gap-1"><Plus className="w-3 h-3" /> Category</button>
           </div>
           <div>
@@ -648,8 +687,8 @@ function SurveyPanel() {
               return (
                 <div key={q.localId} className="bg-zinc-900 border border-zinc-800 rounded p-2 space-y-1.5">
                   <div className="flex items-center gap-2">
-                    <span className="text-[10px] text-gray-500 w-4">{qi + 1}.</span>
-                    <select className={`${inputCls} w-32`} value={q.kind} onChange={e => patchCustomQ(q.localId, { kind: e.target.value as SurveyQKind })}>
+                    <span className="text-[10px] text-gray-400 w-4">{qi + 1}.</span>
+                    <select className={`${inputCls} w-32`} aria-label={`Question ${qi + 1} type`} value={q.kind} onChange={e => patchCustomQ(q.localId, { kind: e.target.value as SurveyQKind })}>
                       <option value="single">Single choice</option>
                       <option value="multi">Multi choice</option>
                       <option value="rating">Rating scale</option>
@@ -657,24 +696,24 @@ function SurveyPanel() {
                       <option value="csat">CSAT (1-5)</option>
                       <option value="text">Free text</option>
                     </select>
-                    <input className={inputCls} value={q.prompt} onChange={e => patchCustomQ(q.localId, { prompt: e.target.value })} placeholder="Question prompt" />
+                    <input className={inputCls} aria-label={`Question ${qi + 1} prompt`} value={q.prompt} onChange={e => patchCustomQ(q.localId, { prompt: e.target.value })} placeholder="Question prompt" />
                     {customQs.length > 1 && (
-                      <button onClick={() => removeCustomQ(q.localId)} className="text-gray-500 hover:text-red-400 shrink-0" aria-label={`Remove question ${qi + 1}`}><Trash2 className="w-3.5 h-3.5" aria-hidden="true" /></button>
+                      <button onClick={() => removeCustomQ(q.localId)} className="text-gray-400 hover:text-red-400 shrink-0" aria-label={`Remove question ${qi + 1}`}><Trash2 className="w-3.5 h-3.5" aria-hidden="true" /></button>
                     )}
                   </div>
                   {['single', 'multi', 'rating'].includes(q.kind) && (
-                    <input className={inputCls} value={q.optionsText} onChange={e => patchCustomQ(q.localId, { optionsText: e.target.value })} placeholder="Options, comma-separated" />
+                    <input className={inputCls} aria-label={`Question ${qi + 1} options`} value={q.optionsText} onChange={e => patchCustomQ(q.localId, { optionsText: e.target.value })} placeholder="Options, comma-separated" />
                   )}
                   {(q.kind === 'single' || q.kind === 'rating') && branchOptions.length > 0 && customQs.length > 1 && (
                     <div className="pl-4 space-y-1 border-l border-zinc-800">
-                      <p className="text-[10px] text-gray-500 flex items-center gap-1"><GitBranch className="w-3 h-3" /> Branch on answer (optional — default is next question in order)</p>
+                      <p className="text-[10px] text-gray-400 flex items-center gap-1"><GitBranch className="w-3 h-3" /> Branch on answer (optional — default is next question in order)</p>
                       {branchOptions.map((o, oi) => {
                         const answerKey = q.kind === 'rating' ? String(oi + 1) : o;
                         return (
                           <div key={answerKey} className="flex items-center gap-1.5 text-[11px]">
                             <span className="text-gray-400 w-24 truncate">&ldquo;{o}&rdquo;</span>
                             <ArrowRight className="w-3 h-3 text-gray-600 shrink-0" />
-                            <select className={`${inputCls} py-1`} value={q.branch[answerKey] || ''} onChange={e => setBranchTarget(q.localId, answerKey, e.target.value)}>
+                            <select className={`${inputCls} py-1`} aria-label={`Branch target for answer ${o}`} value={q.branch[answerKey] || ''} onChange={e => setBranchTarget(q.localId, answerKey, e.target.value)}>
                               <option value="">Next question</option>
                               {customQs.filter(other => other.localId !== q.localId).map(other => (
                                 <option key={other.localId} value={other.localId}>{other.prompt.trim() || `Question ${customQs.indexOf(other) + 1}`}</option>
@@ -699,10 +738,13 @@ function SurveyPanel() {
 
       <div className="space-y-2">
         {surveys.map(s => (
-          <button key={s.id} onClick={() => openSurvey(s)} className={`w-full text-left bg-zinc-900 border rounded-lg p-2.5 flex items-center justify-between ${active?.id === s.id ? 'border-neon-cyan/50' : 'border-zinc-800'}`}>
-            <span className="text-sm text-white">{s.name} <span className="text-[11px] text-gray-400">· {s.template?.toUpperCase() || 'custom'}</span></span>
-            <span className="text-[11px] text-gray-400 flex items-center gap-1">{s.responseCount} responses <ChevronRight className="w-3 h-3" /></span>
-          </button>
+          <div key={s.id} className={`w-full bg-zinc-900 border rounded-lg p-2.5 flex items-center gap-2 ${active?.id === s.id ? 'border-neon-cyan/50' : 'border-zinc-800'}`}>
+            <button onClick={() => openSurvey(s)} className="flex-1 text-left flex items-center justify-between">
+              <span className="text-sm text-white">{s.name} <span className="text-[11px] text-gray-400">· {s.template?.toUpperCase() || 'custom'}</span></span>
+              <span className="text-[11px] text-gray-400 flex items-center gap-1">{s.responseCount} responses <ChevronRight className="w-3 h-3" /></span>
+            </button>
+            <DeleteButton label={`Delete survey ${s.name}`} scope="this survey and its responses" onDelete={async () => { if (await runDelete('deleteSurvey', { surveyId: s.id })) { if (active?.id === s.id) { setActive(null); setCurrent(null); setResults(null); } await load(); } }} />
+          </div>
         ))}
         {surveys.length === 0 && <p className="text-xs text-gray-400">No surveys yet.</p>}
       </div>
@@ -713,7 +755,7 @@ function SurveyPanel() {
 
           {!completed && current && (
             <div className="space-y-2">
-              <input className={`${inputCls} max-w-[200px]`} value={respondent} onChange={e => setRespondent(e.target.value)} placeholder="Respondent name" disabled={answeredCount > 0} />
+              <input className={`${inputCls} max-w-[200px]`} value={respondent} onChange={e => setRespondent(e.target.value)} placeholder="Respondent name" aria-label="Respondent name" disabled={answeredCount > 0} />
               <p className="text-sm text-gray-200">{current.prompt}</p>
 
               {current.kind === 'nps' && (
@@ -765,7 +807,7 @@ function SurveyPanel() {
               )}
               {(current.kind === 'text' || (current.options.length === 0 && (current.kind === 'single' || current.kind === 'multi' || current.kind === 'rating'))) && (
                 <div className="flex gap-1.5">
-                  <input className={inputCls} value={freeText} onChange={e => setFreeText(e.target.value)}
+                  <input className={inputCls} aria-label="Free text answer" value={freeText} onChange={e => setFreeText(e.target.value)}
                     onKeyDown={e => { if (e.key === 'Enter' && freeText.trim()) advance(freeText.trim()); }}
                     placeholder="Your answer" />
                   <button onClick={() => advance(freeText.trim())} disabled={advancing || !freeText.trim()}
@@ -951,8 +993,11 @@ function PanelTab() {
               <p className="text-xs text-white">{p.name} {p.email && <span className="text-gray-600">· {p.email}</span>}</p>
               <p className="text-[10px] text-gray-400">{Object.entries(p.attributes).map(([k, v]) => `${k}: ${v}`).join(' · ') || 'no attributes'}</p>
             </div>
-            <span className={`text-[10px] px-1.5 py-0.5 rounded ${p.status === 'invited' ? 'bg-neon-cyan/15 text-neon-cyan' : p.status === 'invite_not_sent' ? 'bg-amber-500/15 text-amber-300' : 'bg-zinc-800 text-gray-400'}`}>
-              {p.status === 'invite_not_sent' ? 'invite not sent' : p.status}{p.invitedCount > 0 ? ` ×${p.invitedCount}` : ''}
+            <span className="flex items-center gap-2">
+              <span className={`text-[10px] px-1.5 py-0.5 rounded ${p.status === 'invited' ? 'bg-neon-cyan/15 text-neon-cyan' : p.status === 'invite_not_sent' ? 'bg-amber-500/15 text-amber-300' : 'bg-zinc-800 text-gray-400'}`}>
+                {p.status === 'invite_not_sent' ? 'invite not sent' : p.status}{p.invitedCount > 0 ? ` ×${p.invitedCount}` : ''}
+              </span>
+              <DeleteButton label={`Remove participant ${p.name}`} scope="this participant" onDelete={async () => { if (await runDelete('deleteParticipant', { participantId: p.id })) await load(); }} />
             </span>
           </div>
         ))}
@@ -980,19 +1025,28 @@ function ClipsPanel() {
   const [sentiment, setSentiment] = useState('neutral');
   const [selected, setSelected] = useState<string[]>([]);
   const [reelShare, setReelShare] = useState<string | null>(null);
+  const [reels, setReels] = useState<{ id: string; name: string }[]>([]);
+  const [clipError, setClipError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const r = await run('listClips');
     if (r) { setClips(r.clips || []); setBySentiment(r.bySentiment || {}); }
+    const rl = await run('listReels');
+    if (rl) setReels(rl.reels || []);
   }, []);
   useEffect(() => { load(); }, [load]);
 
   const create = async () => {
     if (!runId.trim() || !label.trim()) return;
     setBusy(true);
-    await run('createClip', { runId, label, note, startMs: Number(startMs), endMs: Number(endMs), sentiment });
-    setLabel(''); setNote('');
-    await load();
+    setClipError(null);
+    const res = await lensRun('experience', 'createClip', { runId, label, note, startMs: Number(startMs), endMs: Number(endMs), sentiment });
+    if (res.data?.ok) {
+      setLabel(''); setNote('');
+      await load();
+    } else {
+      setClipError(res.data?.error || 'The clip was not created.');
+    }
     setBusy(false);
   };
 
@@ -1001,6 +1055,7 @@ function ClipsPanel() {
     setBusy(true);
     const r = await run('buildReel', { name: 'Highlight reel', clipIds: selected });
     if (r) setReelShare(r.shareUrl);
+    await load();
     setBusy(false);
   };
 
@@ -1025,6 +1080,7 @@ function ClipsPanel() {
         <button onClick={create} disabled={busy || !runId.trim() || !label.trim()} className="btn-neon cyan text-xs mt-2 flex items-center gap-1 disabled:opacity-40">
           {busy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Plus className="w-3 h-3" />} Create clip
         </button>
+        {clipError && <p role="alert" className="text-[11px] text-red-400 mt-2 flex items-center gap-1"><XCircle className="w-3 h-3" /> {clipError}</p>}
       </div>
 
       {clips.length > 0 && (
@@ -1037,17 +1093,30 @@ function ClipsPanel() {
 
       <div className="space-y-1">
         {clips.map(c => (
-          <label key={c.id} className="bg-zinc-900 border border-zinc-800 rounded p-2 flex items-center gap-2 cursor-pointer">
-            <input type="checkbox" checked={selected.includes(c.id)} onChange={e => setSelected(e.target.checked ? [...selected, c.id] : selected.filter(id => id !== c.id))} />
+          <div key={c.id} className="bg-zinc-900 border border-zinc-800 rounded p-2 flex items-center gap-2">
+            <input type="checkbox" checked={selected.includes(c.id)} onChange={e => setSelected(e.target.checked ? [...selected, c.id] : selected.filter(id => id !== c.id))} aria-label={`Select clip ${c.label}`} />
             <div className="flex-1">
               <p className="text-xs text-white">{c.label} <span className={`text-[10px] ${sentimentColor(c.sentiment)}`}>· {c.sentiment}</span></p>
               <p className="text-[10px] text-gray-400">{c.runId} · {(c.durationMs / 1000).toFixed(1)}s clip</p>
             </div>
             <a href={`/share/clip/${c.shareToken}`} className="text-[10px] text-neon-cyan flex items-center gap-0.5"><Share2 className="w-2.5 h-2.5" /> share</a>
-          </label>
+            <DeleteButton label={`Delete clip ${c.label}`} scope="this clip" onDelete={async () => { if (await runDelete('deleteClip', { clipId: c.id })) { setSelected(sel => sel.filter(id => id !== c.id)); await load(); } }} />
+          </div>
         ))}
         {clips.length === 0 && <p className="text-xs text-gray-400">No clips yet.</p>}
       </div>
+
+      {reels.length > 0 && (
+        <div className="space-y-1">
+          <p className="text-[11px] text-gray-400">Built reels</p>
+          {reels.map(r => (
+            <div key={r.id} className="bg-zinc-900 border border-zinc-800 rounded p-2 flex items-center justify-between gap-2">
+              <span className="text-xs text-white">{r.name}</span>
+              <DeleteButton label={`Delete reel ${r.name}`} scope="this reel (its clips stay)" onDelete={async () => { if (await runDelete('deleteReel', { reelId: r.id })) await load(); }} />
+            </div>
+          ))}
+        </div>
+      )}
 
       {clips.length > 0 && (
         <div>
@@ -1142,10 +1211,13 @@ function PrototypePanel() {
 
       <div className="space-y-1">
         {protos.map(p => (
-          <button key={p.id} onClick={() => openProto(p)} className={`w-full text-left bg-zinc-900 border rounded-lg p-2.5 flex items-center justify-between ${active?.id === p.id ? 'border-neon-cyan/50' : 'border-zinc-800'}`}>
-            <span className="text-sm text-white">{p.name} <span className="text-[11px] text-gray-400">· {p.frames.length} frames</span></span>
-            <span className="text-[11px] text-gray-400">{p.interactionCount} interactions</span>
-          </button>
+          <div key={p.id} className={`w-full bg-zinc-900 border rounded-lg p-2.5 flex items-center gap-2 ${active?.id === p.id ? 'border-neon-cyan/50' : 'border-zinc-800'}`}>
+            <button onClick={() => openProto(p)} className="flex-1 text-left flex items-center justify-between">
+              <span className="text-sm text-white">{p.name} <span className="text-[11px] text-gray-400">· {p.frames.length} frames</span></span>
+              <span className="text-[11px] text-gray-400">{p.interactionCount} interactions</span>
+            </button>
+            <DeleteButton label={`Delete prototype ${p.name}`} scope="this prototype and its interactions" onDelete={async () => { if (await runDelete('deletePrototype', { prototypeId: p.id })) { if (active?.id === p.id) { setActive(null); setAnalytics(null); } await load(); } }} />
+          </div>
         ))}
         {protos.length === 0 && <p className="text-xs text-gray-400">No prototypes registered yet.</p>}
       </div>
@@ -1158,7 +1230,7 @@ function PrototypePanel() {
                 className={`text-[11px] px-2 py-1 rounded ${activeFrame === f.id ? 'bg-neon-cyan text-black font-medium' : 'bg-zinc-800 text-gray-400'}`}>{f.name}</button>
             ))}
           </div>
-          <div onClick={onFrameClick} className="relative w-full aspect-video bg-zinc-800/50 border border-dashed border-zinc-600 rounded cursor-crosshair flex items-center justify-center" role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }}>
+          <div onClick={onFrameClick} className="relative w-full aspect-video bg-zinc-800/50 border border-dashed border-zinc-600 rounded cursor-crosshair flex items-center justify-center" role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
             <span className="text-[11px] text-gray-400 text-center px-4">Click the frame to record an interaction — outer edge counts as a misclick</span>
             {frameHot && (
               <div className="absolute inset-0 grid" style={{ gridTemplateColumns: 'repeat(6, 1fr)', gridTemplateRows: 'repeat(6, 1fr)' }}>

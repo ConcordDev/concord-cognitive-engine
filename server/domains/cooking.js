@@ -7,6 +7,7 @@
 // (falls back to DEMO_KEY rate-limited 1000/hr per IP).
 
 import { guardAnonWrites } from "../lib/lens-authz.js";
+import { dtuListedOwner } from "../lib/dtu-list-source.js";
 import { getMealDbLetter, getUsdaSearch, getUsdaFood } from "../lib/food-feed-sources.js";
 import { fetchPublicUrl } from "../lib/public-fetch.js";
 import { callVision, callVisionUrl } from "../lib/vision-inference.js";
@@ -139,7 +140,7 @@ export default function registerCookingActions(registerLensAction) {
         return { ok: false, status: "unavailable", reason: res.reason, lastOkAt: res.lastOkAt, error: `fdc unavailable: ${res.reason}` };
       }
       const data = res.data;
-      const foods = (data.foods || []).map((f) => ({
+      const mapped = (data.foods || []).map((f) => ({
         fdcId: f.fdcId,
         description: f.description,
         dataType: f.dataType,
@@ -151,6 +152,15 @@ export default function registerCookingActions(registerLensAction) {
         score: f.score,
         publishedDate: f.publishedDate,
       }));
+      // Generic reference foods (Foundation / SR Legacy / FNDDS) lead,
+      // Branded follows — a generic staple (all-purpose flour) must not be
+      // buried under branded rows inside the returned page. Stable within
+      // each class; the explorer's UI groups on the same split.
+      const genericRank = (f) => (f.dataType === "Branded" ? 1 : 0);
+      const foods = mapped
+        .map((f, i) => [genericRank(f), i, f])
+        .sort((a, b) => a[0] - b[0] || a[1] - b[1])
+        .map((x) => x[2]);
       return {
         ok: true,
         result: {
@@ -187,14 +197,25 @@ export default function registerCookingActions(registerLensAction) {
       }
       if (res.data?.notFound) return { ok: false, error: `FDC ID not found: ${fdcId}` };
       const food = res.data;
-      // Build a {nutrientName: { amount, unit }} dict
+      // Build a {nutrientName: { amount, unit }} dict. "Energy" arrives
+      // twice from FDC (kcal and kJ under the same name) — the dict keeps
+      // the kcal entry, never the kJ one, so headline calories are kcal.
       const nutrients = {};
       for (const n of food.foodNutrients || []) {
         const name = n.nutrient?.name || n.nutrientName;
         if (!name) continue;
+        const unit = n.nutrient?.unitName || n.unitName;
+        if (name === "Energy") {
+          const u = String(unit || "").toLowerCase();
+          // A named non-kcal Energy (kJ) never lands in the dict; a
+          // unitless Energy is kcal by FDC convention; once a kcal
+          // entry is held, later Energy entries do not replace it.
+          if (u !== "" && u !== "kcal") continue;
+          if (nutrients.Energy && String(nutrients.Energy.unit || "").toLowerCase() === "kcal") continue;
+        }
         nutrients[name] = {
           amount: n.amount ?? n.value ?? null,
-          unit: n.nutrient?.unitName || n.unitName,
+          unit,
         };
       }
       // Pull out the headline values
@@ -286,6 +307,62 @@ export default function registerCookingActions(registerLensAction) {
 
   // ── Recipes ────────────────────────────────────────────────────
 
+  // FIX-005: CookingActionPanel's Mint posts the recipe as a DTU
+  // (source 'cooking:recipe:mint', meta.cook.recipe) — a different store
+  // from this lens's recipe list, so a minted recipe never appeared in
+  // Recipes ("No recipes found" after reload). One canonical store per
+  // kind: the DTU stays the record and the recipe library reads it as a
+  // view, owner-scoped by the canonical chain (lib/dtu-list-source.js).
+  function mintedRecipeDtus(userId) {
+    const dtus = globalThis._concordSTATE?.dtus;
+    if (!dtus || typeof dtus.values !== "function") return [];
+    const out = [];
+    for (const d of dtus.values()) {
+      const rec = d?.meta?.cook?.recipe;
+      if (!rec || typeof rec !== "object") continue;
+      const tagged = Array.isArray(d.tags) && d.tags.includes("cooking") && d.tags.includes("recipe");
+      if (d.source !== "cooking:recipe:mint" && !tagged) continue;
+      if (dtuListedOwner(d) !== userId) continue;
+      out.push(d);
+    }
+    return out;
+  }
+  function mintedRecipeView(d) {
+    const rec = d.meta.cook.recipe;
+    const title = String(rec.name || "").trim()
+      || String(d.title || "").replace(/^Recipe\s+—\s+/, "")
+      || "Minted recipe";
+    return {
+      id: d.id,
+      number: d.id,
+      title,
+      servings: Math.max(1, Number(rec.servings) || 4),
+      targetServings: Number(rec.targetServings) || Number(rec.servings) || 4,
+      prepMin: 0,
+      cookMin: 0,
+      ingredients: normalizeIngredients(rec.ingredients),
+      steps: [],
+      tags: Array.isArray(d.tags) ? d.tags.map(String) : [],
+      cuisine: "",
+      photoUrl: "",
+      sourceUrl: "",
+      notes: "",
+      ratings: [],
+      madeLog: [],
+      nutrition: null,
+      createdAt: d.createdAt || "",
+      mintedDtu: true,
+    };
+  }
+  // Store recipe, else the caller's minted-DTU view of the same id.
+  function findRecipeCk(s, ctx, id) {
+    const r = listCk(s.recipes, aidCk(ctx)).find(x => x.id === id);
+    if (r) return r;
+    const minted = mintedRecipeDtus(aidCk(ctx)).find(d => d.id === id);
+    return minted ? mintedRecipeView(minted) : null;
+  }
+  const MINTED_READONLY = "Minted recipe DTUs are read-only in the recipe library — the DTU is the record; edit it from the DTU library.";
+
   registerLensAction("cooking", "recipes-list", (ctx, _a, params = {}) => {
     const s = getCookState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const q = String(params.q || "").trim().toLowerCase();
@@ -296,13 +373,23 @@ export default function registerCookingActions(registerLensAction) {
       const col = listCk(s.collections, aidCk(ctx)).find(c => c.id === collectionId);
       const ids = new Set(col?.recipeIds || []);
       list = list.filter(r => ids.has(r.id));
+    } else {
+      // FIX-005: minted recipe DTUs are recipes too — union them in as
+      // views (collections hold store recipes only). Never mutate the
+      // live store array while doing it.
+      const seen = new Set(list.map(r => r.id));
+      for (const v of mintedRecipeDtus(aidCk(ctx)).map(mintedRecipeView)) {
+        if (seen.has(v.id)) continue;
+        if (q && !`${v.title} ${(v.tags || []).join(' ')}`.toLowerCase().includes(q)) continue;
+        list = [...list, v];
+      }
     }
     return { ok: true, result: { recipes: list.slice().sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '')) } };
   });
 
   registerLensAction("cooking", "recipes-get", (ctx, _a, params = {}) => {
     const s = getCookState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const r = listCk(s.recipes, aidCk(ctx)).find(x => x.id === String(params.id || ""));
+    const r = findRecipeCk(s, ctx, String(params.id || ""));
     if (!r) return { ok: false, error: "recipe not found" };
     return { ok: true, result: { recipe: r } };
   });
@@ -355,7 +442,12 @@ export default function registerCookingActions(registerLensAction) {
   registerLensAction("cooking", "recipes-update", (ctx, _a, params = {}) => {
     const s = getCookState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const r = listCk(s.recipes, aidCk(ctx)).find(x => x.id === String(params.id || ""));
-    if (!r) return { ok: false, error: "recipe not found" };
+    if (!r) {
+      // FIX-005: a minted DTU id is a real recipe — name why it refuses
+      // here instead of a bare "not found".
+      if (mintedRecipeDtus(aidCk(ctx)).some(d => d.id === String(params.id || ""))) return { ok: false, error: MINTED_READONLY };
+      return { ok: false, error: "recipe not found" };
+    }
     for (const k of ['title', 'cuisine', 'photoUrl', 'sourceUrl', 'notes']) if (typeof params[k] === 'string') r[k] = params[k];
     if (Number.isFinite(Number(params.servings))) r.servings = Math.max(1, Number(params.servings));
     if (Number.isFinite(Number(params.prepMin))) r.prepMin = Math.max(0, Number(params.prepMin));
@@ -373,7 +465,11 @@ export default function registerCookingActions(registerLensAction) {
     const id = String(params.id || "");
     const list = listCk(s.recipes, userId);
     const i = list.findIndex(r => r.id === id);
-    if (i < 0) return { ok: false, error: "recipe not found" };
+    if (i < 0) {
+      // FIX-005: same named refusal as recipes-update for minted DTU ids.
+      if (mintedRecipeDtus(userId).some(d => d.id === id)) return { ok: false, error: MINTED_READONLY };
+      return { ok: false, error: "recipe not found" };
+    }
     list.splice(i, 1);
     // remove from collections + meal plan
     for (const c of listCk(s.collections, userId)) c.recipeIds = (c.recipeIds || []).filter(rid => rid !== id);
@@ -386,7 +482,7 @@ export default function registerCookingActions(registerLensAction) {
   // Recipe scaling — returns scaled ingredient quantities for a target serving count.
   registerLensAction("cooking", "recipes-scale", (ctx, _a, params = {}) => {
     const s = getCookState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const r = listCk(s.recipes, aidCk(ctx)).find(x => x.id === String(params.id || ""));
+    const r = findRecipeCk(s, ctx, String(params.id || ""));
     if (!r) return { ok: false, error: "recipe not found" };
     const reqTarget = Number(params.targetServings);
     // Fail-CLOSED on poisoned numerics: a non-finite or absurd targetServings
@@ -698,8 +794,26 @@ export default function registerCookingActions(registerLensAction) {
       const filtered = recipes.filter(r => `${r.title} ${(r.tags || []).join(' ')} ${r.cuisine}`.toLowerCase().includes(tagFilter));
       if (filtered.length > 0) pool = filtered;
     }
+    // APPLY mode — persist exactly the assignment list the member reviewed
+    // in a preview (never a fresh shuffle). Every entry is validated
+    // against the member's own recipes; anything else is refused whole.
+    if (Array.isArray(params.assignments)) {
+      const plan = mapCk(s.mealPlan, userId);
+      const applied = [];
+      for (const a of params.assignments) {
+        const date = String(a?.date || "");
+        const slot = MEAL_SLOTS.includes(a?.slot) ? a.slot : null;
+        const recipe = recipes.find(r => r.id === String(a?.recipeId || ""));
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !slot || !recipe) {
+          return { ok: false, error: "assignments must name a date, a valid slot, and one of your recipes" };
+        }
+        applied.push({ date, slot, recipeId: recipe.id, title: recipe.title, servings: Math.max(1, Number(a.servings) || recipe.servings) });
+      }
+      for (const a of applied) plan.set(`${a.date}|${a.slot}`, { recipeId: a.recipeId, servings: a.servings });
+      saveCook();
+      return { ok: true, result: { assigned: applied, applied: true, days, slots, poolSize: pool.length, preference: tagFilter || null, source: 'deterministic' } };
+    }
     // Round-robin assignment, minimising repeats.
-    const plan = mapCk(s.mealPlan, userId);
     const assigned = [];
     let poolIdx = 0;
     const shuffled = [...pool].sort(() => Math.random() - 0.5);
@@ -708,12 +822,21 @@ export default function registerCookingActions(registerLensAction) {
       for (const slot of slots) {
         const recipe = shuffled[poolIdx % shuffled.length];
         poolIdx++;
-        plan.set(`${date}|${slot}`, { recipeId: recipe.id, servings: recipe.servings });
-        assigned.push({ date, slot, recipeId: recipe.id, title: recipe.title });
+        assigned.push({ date, slot, recipeId: recipe.id, title: recipe.title, servings: recipe.servings });
       }
     }
-    saveCook();
-    return { ok: true, result: { assigned, days, slots, poolSize: pool.length, preference: tagFilter || null, source: 'deterministic' } };
+    // PREVIEW mode (the default call shape from the review-step UI):
+    // return the proposal WITHOUT persisting — generation proposes, the
+    // member disposes. `preview: false` keeps the legacy one-call apply
+    // for non-UI callers, and the assignments-apply above is the path
+    // the UI's Apply button takes.
+    if (params.preview === false) {
+      const plan = mapCk(s.mealPlan, userId);
+      for (const a of assigned) plan.set(`${a.date}|${a.slot}`, { recipeId: a.recipeId, servings: a.servings });
+      saveCook();
+      return { ok: true, result: { assigned, applied: true, days, slots, poolSize: pool.length, preference: tagFilter || null, source: 'deterministic' } };
+    }
+    return { ok: true, result: { assigned, applied: false, preview: true, days, slots, poolSize: pool.length, preference: tagFilter || null, source: 'deterministic' } };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
 
@@ -1051,7 +1174,15 @@ export default function registerCookingActions(registerLensAction) {
           const pick = (...names) => {
             for (const n of food.foodNutrients || []) {
               const nm = n.nutrientName || n.nutrient?.name || "";
-              if (names.some((x) => nm === x)) return n.value ?? n.amount ?? 0;
+              if (!names.some((x) => nm === x)) continue;
+              // "Energy" exists in kcal AND kJ under the same name — a
+              // named kJ entry never counts toward a calorie total
+              // (unitless Energy is kcal by FDC convention).
+              if (nm === "Energy") {
+                const eu = String(n.unitName || n.nutrient?.unitName || "").toLowerCase();
+                if (eu !== "" && eu !== "kcal") continue;
+              }
+              return n.value ?? n.amount ?? 0;
             }
             return 0;
           };

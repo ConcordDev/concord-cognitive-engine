@@ -1,0 +1,61 @@
+{
+  "id": "CS-fashion-export-has-closet",
+  "lens": "fashion",
+  "ticket": "FIX-fashion-008",
+  "why": "Export as JSON contains the closet item you just added",
+  "path": "/lenses/fashion",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Add"
+      }
+    },
+    {
+      "do": "fill",
+      "target": {
+        "role": "textbox",
+        "name": "Item name"
+      },
+      "value": "walkcheck-fashion-exp"
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Add to closet"
+      }
+    },
+    {
+      "do": "wait",
+      "for": {
+        "text": "walkcheck-fashion-exp"
+      }
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Export"
+      }
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Export as JSON Full DTU bundle"
+      }
+    }
+  ],
+  "expect": [
+    {
+      "download": {
+        "ext": ".json",
+        "contains": "walkcheck-fashion-exp"
+      }
+    }
+  ]
+}

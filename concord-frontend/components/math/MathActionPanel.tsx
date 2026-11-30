@@ -6,6 +6,7 @@
  * regressionFit + mint/DM/publish/agent.
  */
 
+import { readAgentReply } from '@/lib/agent-reply';
 import { useState } from 'react';
 import {
   Sigma, Calculator, Grid3x3, FunctionSquare, TrendingUp,
@@ -37,7 +38,7 @@ function pickMessage(e: unknown): string {
   return ax?.response?.data?.error ?? ax?.message ?? 'request failed';
 }
 
-interface StatsResult { count?: number; mean?: number; median?: number; stdDev?: number; min?: number; max?: number; q1?: number; q3?: number }
+interface StatsResult { count?: number; mean?: number; median?: number; stdDev?: number; sampleStdDev?: number; modes?: number[]; conventions?: string; min?: number; max?: number; q1?: number; q3?: number }
 interface MatrixEigenvalue { real?: number; imag?: number }
 // server/domains/math.js#matrixOperations returns the computed matrix under `matrix`
 // (transpose/multiply/inverse) — not `result`. rank/eigenvalues have their own fields.
@@ -107,7 +108,7 @@ export function MathActionPanel() {
     setBusy('stats'); setFeedback(null);
     // server/domains/math.js#statisticalAnalysis reads artifact.data.values (not .data) —
     // sending { data } here silently always returned "No numeric values to analyze."
-    try { const r = await callMacro<StatsResult>('statisticalAnalysis', { values: data }); if (r.ok && r.result) { setStatsResult(r.result); pipe.publish('math.stats', r.result, { label: `n=${r.result.count} μ=${r.result.mean?.toFixed(2)}` }); ok(`μ=${r.result.mean?.toFixed(2)}, σ=${r.result.stdDev?.toFixed(2)}.`); } else err(r.error ?? 'stats failed'); }
+    try { const r = await callMacro<StatsResult>('statisticalAnalysis', { values: data }); if (r.ok && r.result) { setStatsResult(r.result); pipe.publish('math.stats', r.result, { label: `n=${r.result.count} μ=${r.result.mean?.toFixed(2)}` }); ok(`μ=${r.result.mean?.toFixed(2)}, σ (population)=${r.result.stdDev?.toFixed(2)}.`); } else err(r.error ?? 'stats failed'); }
     catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
   async function actMatrix() {
@@ -163,13 +164,13 @@ export function MathActionPanel() {
     try {
       const r = await api.post('/api/lens/run', { domain: 'dtu', name: 'create', input: withContentLicense({ title: `Math — ${problem.trim() || 'analysis'}`, tags: ['math', 'analysis'], source: 'math:analysis:mint', meta: { visibility: 'private', consent: { allowCitations: false }, math: { problem, stats: statsResult, matrix: matrixResult, poly: polyResult, regress: regressResult } } }, 'knowledge', ['private']) });
       const id = r.data?.result?.dtu?.id ?? r.data?.dtu?.id ?? r.data?.result?.id;
-      if (id) { setMintedDtuId(id); pipe.publish('math.mintedDtuId', id, { label: `analysis ${id.slice(0, 8)}` }); ok(`Math DTU ${id.slice(0, 8)}…`); } else err('No DTU id.');
+      if (id) { setMintedDtuId(id); pipe.publish('math.mintedDtuId', id, { label: `analysis ${id.slice(0, 8)}` }); ok(`Math DTU ${id}`); } else err('No DTU id.');
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
   async function actDm() {
     if (!recipient.trim()) { err('Recipient required.'); return; }
     setBusy('dm'); setFeedback(null);
-    const body = [`Σ Math brief: ${problem || 'analysis'}`, '', statsResult ? `Stats: μ=${statsResult.mean?.toFixed(2)} σ=${statsResult.stdDev?.toFixed(2)} (n=${statsResult.count})` : '', regressResult ? `Regression: ${regressResult.equation} (R²=${regressResult.rSquared?.toFixed(4)})` : '', polyResult ? `Polynomial: deg ${polyResult.degree}, roots ${polyResult.roots?.map(r => r.toFixed(3)).join(', ')}` : '', mintedDtuId ? `\n[DTU ${mintedDtuId}]` : ''].filter(Boolean).join('\n');
+    const body = [`Σ Math brief: ${problem || 'analysis'}`, '', statsResult ? `Stats: μ=${statsResult.mean?.toFixed(2)} σ (population)=${statsResult.stdDev?.toFixed(2)} (n=${statsResult.count})` : '', regressResult ? `Regression: ${regressResult.equation} (R²=${regressResult.rSquared?.toFixed(4)})` : '', polyResult ? `Polynomial: deg ${polyResult.degree}, roots ${polyResult.roots?.map(r => r.toFixed(3)).join(', ')}` : '', mintedDtuId ? `\n[DTU ${mintedDtuId}]` : ''].filter(Boolean).join('\n');
     try {
       const messageId = await dmRecall.run(async () => {
         const r = await api.post('/api/social/dm', { toUserId: recipient.trim(), content: body });
@@ -190,18 +191,51 @@ export function MathActionPanel() {
         if (pub.data?.ok === false) throw new Error(pub.data?.error ?? 'publish failed');
         return newId as string;
       });
-      if (id) { setPublishedDtuId(id); pipe.publish('math.publishedDtuId', id, { label: `derivation ${id.slice(0, 8)}` }); ok(`Derivation published ${id.slice(0, 8)}… · 30s to recall.`); }
+      if (id) { setPublishedDtuId(id); pipe.publish('math.publishedDtuId', id, { label: `derivation ${id.slice(0, 8)}` }); ok(`Derivation published ${id} · 30s to recall.`); }
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
   async function actAgent() {
     if (!problem.trim()) { err('Problem statement required.'); return; }
     setBusy('agent'); setFeedback(null); setAgentReply(null);
+    // Deterministic first (F6): an equation or bare expression goes to the
+    // CAS Step Solver, which returns real steps immediately. The general
+    // agent is only a fallback for prose problems, and it is bounded — the
+    // old path let one slow agent call lock every bench button behind the
+    // shared busy state for minutes with no receipt at all.
     try {
-      const task = `Math problem: "${problem}". ${statsResult ? `Stats: mean ${statsResult.mean}, σ ${statsResult.stdDev}.` : ''} ${regressResult ? `Regression: ${regressResult.equation} R²=${regressResult.rSquared}.` : ''} Provide a step-by-step solution path. Plain text, numbered steps.`;
-      const r = await api.post('/api/lens/run', { domain: 'chat_agent', name: 'do', input: { task, maxTurns: 4 } });
-      const reply = r.data?.result?.answer ?? r.data?.result?.reply ?? r.data?.result?.summary ?? r.data?.result?.output ?? r.data?.reply;
-      if (reply) { setAgentReply(typeof reply === 'string' ? reply : JSON.stringify(reply, null, 2)); ok('Steps ready.'); } else err('Agent returned empty.');
-    } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
+      const parts = problem.split('=');
+      if (parts.length <= 2) {
+        const left = (parts[0] ?? '').trim();
+        const right = (parts[1] ?? '0').trim();
+        if (left) {
+          const r = await callMacro<{ kind?: string; roots?: unknown; steps?: string[] }>('stepSolve', { left, right, variable: 'x' });
+          if (r.ok && r.result && Array.isArray(r.result.steps) && r.result.steps.length > 0) {
+            const roots = r.result.roots === 'infinite'
+              ? 'infinitely many solutions'
+              : Array.isArray(r.result.roots)
+                ? r.result.roots.map((x) => (typeof x === 'object' && x !== null
+                    ? `${(x as { real?: number }).real} ${(x as { imag?: number }).imag !== undefined && ((x as { imag?: number }).imag as number) >= 0 ? '+' : '−'} ${Math.abs((x as { imag?: number }).imag ?? 0)}i`
+                    : String(x))).join(', ')
+                : '—';
+            setAgentReply([`Step Solver (${r.result.kind ?? 'equation'}) — x = ${roots}`, '', ...r.result.steps.map((s, i) => `${i + 1}. ${s}`)].join('\n'));
+            ok('Steps ready (Step Solver).');
+            return;
+          }
+        }
+      }
+    } catch { /* not solver-shaped — fall through to the agent */ }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const task = `Math problem: "${problem}". ${statsResult ? `Stats: mean ${statsResult.mean}, σ (population) ${statsResult.stdDev}.` : ''} ${regressResult ? `Regression: ${regressResult.equation} R²=${regressResult.rSquared}.` : ''} Provide a step-by-step solution path. Plain text, numbered steps.`;
+      const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('steps-agent-timeout')), 30_000); });
+      const r = await Promise.race([api.post('/api/lens/run', { domain: 'chat_agent', name: 'do', input: { task, maxTurns: 4 } }), timeout]);
+      const reply = readAgentReply(r.data);
+      if (reply.ok) { setAgentReply(reply.text); ok('Steps ready (agent).'); } else err(reply.reason);
+    } catch (e) {
+      if (e instanceof Error && e.message === 'steps-agent-timeout') {
+        err('The Steps Agent did not return within 30s, so the request was stopped instead of leaving the bench locked. Equations and expressions are answered directly by the Step Solver.');
+      } else err(pickMessage(e));
+    } finally { if (timer) clearTimeout(timer); setBusy(null); }
   }
 
   const actions = [
@@ -210,9 +244,9 @@ export function MathActionPanel() {
     { id: 'poly' as ActionId, label: 'Poly', desc: 'polynomialAnalysis roots + derivative', icon: FunctionSquare, accent: '#22c55e', handler: actPoly },
     { id: 'polyGeneral' as ActionId, label: 'Poly⁺', desc: 'polynomialRootsGeneral — any degree, complex roots (Durand-Kerner)', icon: Orbit, accent: '#14b8a6', handler: actPolyGeneral },
     { id: 'regress' as ActionId, label: 'Regress', desc: 'regressionFit R² + equation', icon: TrendingUp, accent: '#f97316', handler: actRegress },
-    { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Mint', desc: mintedDtuId ? `${mintedDtuId.slice(0, 8)}…` : 'Private analysis DTU', icon: Sparkles, accent: '#3b82f6', handler: actMint },
-    { id: 'dm' as ActionId, label: 'DM', desc: 'Send analysis brief', icon: Send, accent: '#ec4899', handler: actDm },
-    { id: 'publish' as ActionId, label: publishedDtuId ? 'Published' : 'Publish', desc: publishedDtuId ? `${publishedDtuId.slice(0, 8)}…` : 'Public derivation + federation', icon: Globe, accent: '#15803d', handler: actPublish },
+    { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Mint', desc: mintedDtuId ? mintedDtuId : 'Private analysis DTU', icon: Sparkles, accent: '#3b82f6', handler: actMint },
+    { id: 'dm' as ActionId, label: 'DM', desc: 'Send analysis brief', icon: Send, accent: '#f472b6', handler: actDm },
+    { id: 'publish' as ActionId, label: publishedDtuId ? 'Published' : 'Publish', desc: publishedDtuId ? publishedDtuId : 'Public derivation + federation', icon: Globe, accent: '#15803d', handler: actPublish },
     { id: 'agent' as ActionId, label: 'Steps', desc: 'Agent: step-by-step solution path', icon: Wand2, accent: '#eab308', handler: actAgent },
   ];
 
@@ -223,29 +257,29 @@ export function MathActionPanel() {
         <h3 className="text-sm font-semibold text-white">Math workbench</h3>
       </header>
 
-      <input type="text" value={problem} onChange={(e) => setProblem(e.target.value)} className="w-full bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white" placeholder="Problem statement (for mint / agent)" />
+      <input type="text" aria-label="Problem statement" value={problem} onChange={(e) => setProblem(e.target.value)} className="w-full bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white" placeholder="Problem statement (for mint / agent)" />
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-        <div><label className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold mb-1 block">Dataset (comma/space-separated)</label><textarea value={dataset} onChange={(e) => setDataset(e.target.value)} rows={3} className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-indigo-200 font-mono focus:outline-none focus:ring-2 focus:ring-indigo-400/40 resize-none" /></div>
-        <div><label className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold mb-1 block">Polynomial coef (high→low)</label><textarea value={polyCoef} onChange={(e) => setPolyCoef(e.target.value)} rows={3} className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-indigo-200 font-mono focus:outline-none focus:ring-2 focus:ring-indigo-400/40 resize-none" /></div>
-        <div><label className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold mb-1 block">Matrix A (rows / lines)</label><textarea value={matrixA} onChange={(e) => setMatrixA(e.target.value)} rows={3} className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-indigo-200 font-mono focus:outline-none focus:ring-2 focus:ring-indigo-400/40 resize-none" /></div>
+        <div><label className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold mb-1 block">Dataset (comma/space-separated)</label><textarea aria-label="Dataset (comma or space separated)" value={dataset} onChange={(e) => setDataset(e.target.value)} rows={3} className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-indigo-200 font-mono focus:outline-none focus:ring-2 focus:ring-indigo-400/40 resize-none" /></div>
+        <div><label className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold mb-1 block">Polynomial coef (high→low)</label><textarea aria-label="Polynomial coefficients, high to low" value={polyCoef} onChange={(e) => setPolyCoef(e.target.value)} rows={3} className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-indigo-200 font-mono focus:outline-none focus:ring-2 focus:ring-indigo-400/40 resize-none" /></div>
+        <div><label className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold mb-1 block">Matrix A (rows / lines)</label><textarea aria-label="Matrix A rows" value={matrixA} onChange={(e) => setMatrixA(e.target.value)} rows={3} className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-indigo-200 font-mono focus:outline-none focus:ring-2 focus:ring-indigo-400/40 resize-none" /></div>
         <div>
           <label className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold mb-1 block">Matrix op</label>
-          <select value={matrixOp} onChange={(e) => setMatrixOp(e.target.value as typeof matrixOp)} className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white">
+          <select aria-label="Matrix operation" value={matrixOp} onChange={(e) => setMatrixOp(e.target.value as typeof matrixOp)} className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white">
             {(['determinant', 'transpose', 'inverse', 'rank', 'eigenvalues', 'multiply'] as const).map(o => <option key={o} value={o}>{o}</option>)}
           </select>
           {matrixOp === 'multiply' && (
             <div className="mt-2">
               <label className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold mb-1 block">Matrix B (rows / lines)</label>
-              <textarea value={matrixB} onChange={(e) => setMatrixB(e.target.value)} rows={3} className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-indigo-200 font-mono focus:outline-none focus:ring-2 focus:ring-indigo-400/40 resize-none" />
+              <textarea aria-label="Matrix B rows" value={matrixB} onChange={(e) => setMatrixB(e.target.value)} rows={3} className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-indigo-200 font-mono focus:outline-none focus:ring-2 focus:ring-indigo-400/40 resize-none" />
             </div>
           )}
         </div>
-        <div><label className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold mb-1 block">Regression X</label><textarea value={regressX} onChange={(e) => setRegressX(e.target.value)} rows={2} className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-indigo-200 font-mono focus:outline-none focus:ring-2 focus:ring-indigo-400/40 resize-none" /></div>
-        <div><label className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold mb-1 block">Regression Y</label><textarea value={regressY} onChange={(e) => setRegressY(e.target.value)} rows={2} className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-indigo-200 font-mono focus:outline-none focus:ring-2 focus:ring-indigo-400/40 resize-none" /></div>
+        <div><label className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold mb-1 block">Regression X</label><textarea aria-label="Regression X values" value={regressX} onChange={(e) => setRegressX(e.target.value)} rows={2} className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-indigo-200 font-mono focus:outline-none focus:ring-2 focus:ring-indigo-400/40 resize-none" /></div>
+        <div><label className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold mb-1 block">Regression Y</label><textarea aria-label="Regression Y values" value={regressY} onChange={(e) => setRegressY(e.target.value)} rows={2} className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-indigo-200 font-mono focus:outline-none focus:ring-2 focus:ring-indigo-400/40 resize-none" /></div>
       </div>
 
-      <input type="text" value={recipient} onChange={(e) => setRecipient(e.target.value)} className="w-full bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white" placeholder="DM recipient" />
+      <input type="text" aria-label="DM recipient" value={recipient} onChange={(e) => setRecipient(e.target.value)} className="w-full bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white" placeholder="DM recipient" />
 
       <div className="flex items-center gap-2 flex-wrap">
         <RecallSlot ctl={dmRecall} />
@@ -275,11 +309,16 @@ export function MathActionPanel() {
             <div className="grid grid-cols-3 gap-2 mt-1 text-[11px] text-zinc-300">
               <div>μ <span className="font-mono text-cyan-300">{statsResult.mean?.toFixed(2)}</span></div>
               <div>med <span className="font-mono text-cyan-300">{statsResult.median}</span></div>
-              <div>σ <span className="font-mono text-cyan-300">{statsResult.stdDev?.toFixed(2)}</span></div>
+              <div>mode <span className="font-mono text-cyan-300">{statsResult.modes && statsResult.modes.length > 0 ? statsResult.modes.join(', ') : '—'}</span></div>
+              <div>σ (population) <span className="font-mono text-cyan-300">{statsResult.stdDev?.toFixed(2)}</span></div>
+              <div>s (sample) <span className="font-mono text-cyan-300">{statsResult.sampleStdDev?.toFixed(2)}</span></div>
               <div>min <span className="font-mono">{statsResult.min}</span></div>
               <div>max <span className="font-mono">{statsResult.max}</span></div>
               <div>IQR <span className="font-mono">{statsResult.q1}–{statsResult.q3}</span></div>
             </div>
+            {statsResult.conventions && (
+              <p className="mt-1.5 text-[10px] leading-snug text-zinc-400">{statsResult.conventions}</p>
+            )}
           </div>
         )}
         {matrixResult && (
@@ -321,7 +360,7 @@ export function MathActionPanel() {
                 {polyGeneralResult.roots.map((root, i) => (
                   <li key={i} className={cn('flex items-center gap-1.5', root.converged === false && 'text-amber-300')}>
                     <span>{formatComplexRoot(root)}</span>
-                    <span className="text-zinc-500">{root.isReal ? '(real)' : '(complex)'}</span>
+                    <span className="text-zinc-400">{root.isReal ? '(real)' : '(complex)'}</span>
                     {root.converged === false && <span title="This root did not converge below tolerance — treat as approximate.">⚠</span>}
                   </li>
                 ))}

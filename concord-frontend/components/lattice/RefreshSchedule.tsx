@@ -20,7 +20,7 @@ import {
   AlertTriangle, RefreshCw,
 } from 'lucide-react';
 
-const BRAINS = ['conscious', 'subconscious', 'utility', 'repair'] as const;
+const BRAINS = ['conscious', 'subconscious', 'utility', 'repair', 'multimodal', 'lattice'] as const;
 
 function ErrorRow({ message, onRetry, retrying }: { message: string; onRetry: () => void; retrying?: boolean }) {
   return (
@@ -70,11 +70,20 @@ async function getJSON<T>(url: string): Promise<T> {
   return r.json() as Promise<T>;
 }
 function postJSON<T = any>(url: string, body: unknown): Promise<T> {
+  // S1 (F1): a refusal must THROW — the retired form resolved on any
+  // response (the admin gate's 403 body included), so the mutation
+  // "succeeded", invalidated, and the control snapped back in silence.
   return fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
-  }).then((r) => r.json());
+  }).then(async (r) => {
+    const data = await r.json().catch(() => null);
+    if (!r.ok || (data && data.ok === false)) {
+      throw new Error(data?.error || `${r.status} ${r.statusText}`);
+    }
+    return data as T;
+  });
 }
 function fmt(ts: number | null): string {
   return ts ? new Date(ts * 1000).toLocaleString() : '—';
@@ -85,12 +94,20 @@ export function RefreshSchedule() {
   const [abBrain, setAbBrain] = useState<string>('conscious');
   const [candidate, setCandidate] = useState('');
   const [traffic, setTraffic] = useState(10);
+  // The candidate tag used to enable Start with anything non-empty —
+  // '!!bad' or 300 chars included. A model tag is a bounded slug (the
+  // placeholder's own shape): validate charset + length before Start.
+  const candidateTrimmed = candidate.trim();
+  const candidateValid = candidateTrimmed.length > 0
+    && candidateTrimmed.length <= 64
+    && /^[A-Za-z0-9][A-Za-z0-9._:\/-]*$/.test(candidateTrimmed);
 
   const schedule = useQuery({
     queryKey: ['lattice-schedule'],
-    queryFn: () => getJSON<{ ok: boolean; schedule: ScheduleRow[] }>('/api/brains/schedule'),
+    queryFn: () => getJSON<{ ok: boolean; canEdit?: boolean; schedule: ScheduleRow[] }>('/api/brains/schedule'),
     refetchInterval: 60_000,
   });
+  const canEdit = schedule.data?.canEdit !== false;
 
   const abTests = useQuery({
     queryKey: ['lattice-ab-tests'],
@@ -102,7 +119,9 @@ export function RefreshSchedule() {
     mutationFn: (b: { brain: string; enabled: boolean; cadence: string }) =>
       postJSON('/api/brains/schedule', b),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['lattice-schedule'] }),
+    onError: (e) => setScheduleError(e instanceof Error ? e.message : 'Schedule change refused'),
   });
+  const [scheduleError, setScheduleError] = useState('');
 
   const startAB = useMutation({
     mutationFn: () =>
@@ -141,6 +160,17 @@ export function RefreshSchedule() {
           manual trigger. Enabled brains run on their cadence; the next-run time advances
           after each pass.
         </p>
+        {!schedule.isLoading && !schedule.isError && !canEdit && (
+          <p className="mb-3 rounded border border-fuchsia-900/40 bg-fuchsia-950/20 px-3 py-2 text-xs text-fuchsia-300">
+            Schedule changes are admin-gated — the same gate as the manual refresh trigger.
+            You can read the current cadence; an admin can change it.
+          </p>
+        )}
+        {scheduleError && (
+          <p role="alert" className="mb-3 rounded border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+            Schedule change refused: {scheduleError}
+          </p>
+        )}
         {schedule.isLoading ? (
           <Loader2 role="status" aria-label="Loading schedule" className="h-4 w-4 animate-spin text-fuchsia-500" />
         ) : schedule.isError ? (
@@ -151,7 +181,10 @@ export function RefreshSchedule() {
           />
         ) : (
           <div className="overflow-x-auto rounded border border-fuchsia-900/40">
-            <table className="w-full font-mono text-xs">
+            {/* FIX-lattice-008: a min-width lets the wrapper's scroll
+                engage — as a bare w-full table the columns squeezed until
+                the last one (Enabled) clipped at 390px. */}
+            <table className="w-full min-w-[560px] font-mono text-xs">
               <thead className="bg-fuchsia-950/40 text-fuchsia-400">
                 <tr>
                   <th className="px-3 py-2 text-left">Brain</th>
@@ -167,6 +200,7 @@ export function RefreshSchedule() {
                     <td className="px-3 py-2 text-fuchsia-300">{r.brain_id}</td>
                     <td className="px-3 py-2">
                       <select
+                        disabled={!canEdit}
                         value={r.cadence}
                         onChange={(e) =>
                           setSchedule.mutate({
@@ -194,7 +228,7 @@ export function RefreshSchedule() {
                             cadence: r.cadence,
                           })
                         }
-                        disabled={setSchedule.isPending}
+                        disabled={!canEdit || setSchedule.isPending}
                         className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] disabled:opacity-40 focus:outline-none focus:ring-2 focus:ring-fuchsia-400 ${
                           r.enabled
                             ? 'bg-emerald-700/40 text-emerald-200'
@@ -250,10 +284,20 @@ export function RefreshSchedule() {
             Candidate model tag
             <input
               value={candidate}
+              maxLength={64}
               onChange={(e) => setCandidate(e.target.value)}
               placeholder="e.g. concord-conscious:v7"
               className="w-56 rounded border border-fuchsia-900/50 bg-black px-2 py-1 text-xs text-fuchsia-200 placeholder:text-fuchsia-800 focus:outline-none focus:ring-2 focus:ring-fuchsia-400"
             />
+            {candidateTrimmed.length > 0 && !candidateValid ? (
+              <span role="alert" className="text-[10px] normal-case tracking-normal text-rose-400">
+                Tags are 1–64 characters: letters, numbers, and . _ - : / — e.g. concord-conscious:v7.
+              </span>
+            ) : (
+              <span className="text-[10px] normal-case tracking-normal text-fuchsia-800">
+                Up to 64 characters. {candidate.length}/64
+              </span>
+            )}
           </label>
           <label className="flex flex-col gap-1 text-[10px] uppercase tracking-wider text-fuchsia-700">
             Traffic % ({traffic})
@@ -269,7 +313,7 @@ export function RefreshSchedule() {
           </label>
           <button
             onClick={() => startAB.mutate()}
-            disabled={startAB.isPending || candidate.trim().length === 0}
+            disabled={startAB.isPending || !candidateValid}
             className="inline-flex items-center gap-1 rounded bg-fuchsia-700/50 px-3 py-1.5 text-xs text-fuchsia-100 hover:bg-fuchsia-600/60 disabled:opacity-40 focus:outline-none focus:ring-2 focus:ring-fuchsia-400"
           >
             {startAB.isPending ? (

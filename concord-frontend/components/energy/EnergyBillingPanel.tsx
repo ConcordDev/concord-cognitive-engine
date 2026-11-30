@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Loader2, Plus, Receipt, Target, Trash2, TrendingUp } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
-import { cn } from '@/lib/utils';
+import { cn, formatFigure } from '@/lib/utils';
 import { ErrorState } from '@/components/ui';
 
 interface Bill {
@@ -102,13 +102,13 @@ export function EnergyBillingPanel({ onChange }: { onChange: () => void }) {
       <section>
         <h3 className="text-xs font-semibold text-zinc-300 mb-2">Utility rate</h3>
         <p className="text-[11px] text-zinc-400 mb-2">
-          Current: <span className="text-zinc-200">${rate?.ratePerKwh}/kWh</span>
+          Current: <span className="text-zinc-200">{formatFigure(rate?.ratePerKwh, { prefix: '$', suffix: '/kWh' })}</span>
           {rate?.utility ? ` · ${rate.utility}` : ''}{isDefaultRate ? ' (default — set yours below)' : ''}
         </p>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
-          <input placeholder="$/kWh" inputMode="decimal" value={rateForm.ratePerKwh} onChange={(e) => setRateForm({ ...rateForm, ratePerKwh: e.target.value })}
+          <input placeholder="$/kWh" aria-label="Your rate in dollars per kWh" inputMode="decimal" value={rateForm.ratePerKwh} onChange={(e) => setRateForm({ ...rateForm, ratePerKwh: e.target.value })}
             className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
-          <input placeholder="Utility" value={rateForm.utility} onChange={(e) => setRateForm({ ...rateForm, utility: e.target.value })}
+          <input placeholder="Utility" aria-label="Utility name" value={rateForm.utility} onChange={(e) => setRateForm({ ...rateForm, utility: e.target.value })}
             className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
           <button type="button" onClick={saveRate}
             className="bg-lime-600 hover:bg-lime-500 text-white text-xs font-medium rounded-lg">Save rate</button>
@@ -122,9 +122,9 @@ export function EnergyBillingPanel({ onChange }: { onChange: () => void }) {
             <Receipt className="w-3.5 h-3.5 text-lime-400" /> This month&apos;s estimate
           </h3>
           <div className="bg-zinc-900/70 border border-zinc-800 rounded-xl p-3">
-            <p className="text-2xl font-bold text-zinc-100">${bill.estimatedBill}</p>
+            <p className="text-2xl font-bold text-zinc-100">{formatFigure(bill.estimatedBill, { prefix: '$' })}</p>
             <p className="text-[11px] text-zinc-400">
-              {bill.netKwh} net kWh ({bill.consumedKwh} used − {bill.solarKwh} solar) at ${bill.ratePerKwh}/kWh
+              {formatFigure(bill.netKwh)} net kWh ({formatFigure(bill.consumedKwh)} used − {formatFigure(bill.solarKwh)} solar) at {formatFigure(bill.ratePerKwh, { prefix: '$', suffix: '/kWh' })}
             </p>
             {bill.solarSavings > 0 && (
               <p className="text-[11px] text-emerald-400 mt-0.5">Solar saved ${bill.solarSavings} this month.</p>
@@ -192,7 +192,7 @@ export function EnergyBillingPanel({ onChange }: { onChange: () => void }) {
               <li key={g.id} className="bg-zinc-900/70 border border-zinc-800 rounded-xl p-3">
                 <div className="flex items-center justify-between">
                   <span className="text-xs text-zinc-200">{g.label} · {g.targetKwh} kWh / {g.period}</span>
-                  <button aria-label="Delete" type="button" onClick={() => delGoal(g.id)} className="text-zinc-600 hover:text-rose-400">
+                  <button aria-label="Delete" type="button" onClick={() => delGoal(g.id)} className="text-lattice-muted hover:text-rose-400">
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
                 </div>

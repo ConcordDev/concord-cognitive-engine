@@ -31,6 +31,7 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { activateOnEnterOrSpace } from '@/lib/a11y/editable-target';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -103,6 +104,7 @@ function formatDuration(seconds: number): string {
 }
 
 function formatViewCount(count: number): string {
+  if (count == null || !Number.isFinite(count)) return '—';
   if (count < 1000) return count.toString();
   if (count < 1000000) return `${(count / 1000).toFixed(1)}K`;
   return `${(count / 1000000).toFixed(1)}M`;
@@ -228,7 +230,7 @@ function AudioPlayer({
       <div
         ref={progressRef}
         onClick={handleSeek}
-        className="px-4 py-3 cursor-pointer" role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }}>
+        className="px-4 py-3 cursor-pointer" role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
         <div className="flex items-end gap-[2px] h-12">
           {waveform.map((h, i) => {
             const filled = (i / waveform.length) * 100 < progress;
@@ -404,7 +406,7 @@ function VideoPlayer({
       {/* Video area */}
       <div
         className="relative aspect-video bg-black flex items-center justify-center cursor-pointer"
-        onClick={togglePlay} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }}>
+        onClick={togglePlay} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
         <video
           ref={videoRef}
           src={videoSrc}
@@ -483,7 +485,7 @@ function VideoPlayer({
             {/* Progress bar */}
             <div
               className="h-1 bg-gray-600 rounded-full mb-3 cursor-pointer group/progress"
-              onClick={handleSeek} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }}>
+              onClick={handleSeek} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
               <div
                 className="h-full bg-neon-cyan rounded-full relative group-hover/progress:h-1.5 transition-all"
                 style={{ width: `${progress}%` }}
@@ -812,7 +814,7 @@ function StreamViewer({
 
           <button
             onClick={() => setShowTipping(prev => !prev)}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-neon-pink/10 text-neon-pink text-sm hover:bg-neon-pink/20 transition-colors"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-neon-pink/10 text-neon-pink-bright text-sm hover:bg-neon-pink/20 transition-colors"
           >
             <Coins className="w-4 h-4" />
             Tip
@@ -846,7 +848,7 @@ function StreamViewer({
                       setPendingTip(null);
                       setShowTipping(false);
                     }}
-                    className="mt-3 w-full rounded-lg bg-neon-pink/20 px-3 py-1.5 text-sm text-neon-pink hover:bg-neon-pink/30"
+                    className="mt-3 w-full rounded-lg bg-neon-pink/20 px-3 py-1.5 text-sm text-neon-pink-bright hover:bg-neon-pink/30"
                   >
                     Send {pendingTip} CC{mediaDTU.authorName ? ` to ${mediaDTU.authorName}` : ''}
                   </button>

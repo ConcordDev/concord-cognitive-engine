@@ -1,0 +1,82 @@
+{
+  "id": "CS-realestate-payment-solver",
+  "lens": "realestate",
+  "why": "Monthly payment on a listing comes from realestate.calc-mortgage with the inputs given, nothing assumed",
+  "path": "/lenses/realestate/redesign",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Add listing"
+      }
+    },
+    {
+      "do": "fill",
+      "target": {
+        "label": "Address"
+      },
+      "value": "2 Walkcheck Lane"
+    },
+    {
+      "do": "fill",
+      "target": {
+        "label": "Asking price (USD)"
+      },
+      "value": "400000"
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Save"
+      }
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Monthly payment for 2 Walkcheck Lane"
+      }
+    },
+    {
+      "do": "fill",
+      "target": {
+        "label": "Interest rate (% a year)"
+      },
+      "value": "6"
+    },
+    {
+      "do": "fill",
+      "target": {
+        "label": "Property tax (% of price a year)"
+      },
+      "value": "1.2"
+    },
+    {
+      "do": "fill",
+      "target": {
+        "label": "Insurance (USD a year)"
+      },
+      "value": "1800"
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Work it out"
+      }
+    }
+  ],
+  "expect": [
+    {
+      "visible": {
+        "target": {
+          "text": "$2,468.56"
+        }
+      }
+    }
+  ]
+}

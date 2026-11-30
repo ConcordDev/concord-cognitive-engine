@@ -1,0 +1,48 @@
+{
+  "id": "CS-home-improvement-escape-assistant",
+  "lens": "home-improvement",
+  "ticket": "FIX-home-improvement-006",
+  "why": "Escape closes the assistant overlay",
+  "path": "/lenses/home-improvement",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Lens tools"
+      }
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "menuitem",
+        "name": "Assistant ⌘/"
+      }
+    },
+    {
+      "do": "wait",
+      "for": {
+        "role": "dialog",
+        "name": "Home improvement assistant",
+        "match": "contains"
+      }
+    },
+    {
+      "do": "press",
+      "key": "Escape"
+    }
+  ],
+  "expect": [
+    {
+      "hidden": {
+        "target": {
+          "role": "dialog",
+          "name": "Home improvement assistant",
+          "match": "contains"
+        }
+      }
+    }
+  ]
+}

@@ -6,13 +6,15 @@
  * quiz-from-text (LLM) + mint/DM/publish/agent.
  */
 
-import { useState } from 'react';
+import { readAgentReply } from '@/lib/agent-reply';
+import { useEffect, useRef, useState } from 'react';
 import { GraduationCap, TrendingUp, BookOpen, ListChecks, Sparkles, Send, Globe, Wand2, Loader2, Check, AlertTriangle } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { api, apiHelpers, lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import { usePipe, useRecallableAction, RecallSlot } from '@/components/panel-polish';
 import { withContentLicense } from '@/components/dtu/ContentClassLicenseFields';
+import { restoreBench } from '@/components/education/bench-restore';
 
 interface MacroEnvelope<T> { ok: boolean; result?: T; error?: string }
 async function callMacro<T>(action: string, input: Record<string, unknown>): Promise<MacroEnvelope<T>> {
@@ -62,6 +64,30 @@ export function EducationActionPanel() {
   const [mintedDtuId, setMintedDtuId] = useState<string | null>(null);
   const [publishedDtuId, setPublishedDtuId] = useState<string | null>(null);
   const [agentReply, setAgentReply] = useState<string | null>(null);
+  const [benchLoadError, setBenchLoadError] = useState<string | null>(null);
+  const benchGen = useRef(0);
+
+  useEffect(() => {
+    const gen = benchGen.current;
+    let cancelled = false;
+    (async () => {
+      try {
+        const r = await callMacro<Record<string, unknown>>('bench-last', {});
+        if (cancelled || benchGen.current !== gen) return;
+        if (!r.ok || !r.result) {
+          setBenchLoadError('Could not load the last grade or progress.');
+          return;
+        }
+        const restored = restoreBench(r.result);
+        if (restored.grade) setGradeResult(restored.grade as GradeResult);
+        if (restored.prog) setProgResult(restored.prog as ProgResult);
+        if (restored.mintedDtuId) setMintedDtuId(restored.mintedDtuId);
+      } catch {
+        if (!cancelled && benchGen.current === gen) setBenchLoadError('Could not load the last grade or progress.');
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
 
   const ok = (m: string) => setFeedback({ kind: 'ok', text: m });
   const err = (m: string) => setFeedback({ kind: 'err', text: m });
@@ -84,7 +110,7 @@ export function EducationActionPanel() {
       // (that shape put the payload at artifact.data.artifact.data.students,
       // which the handler never reads — every grade silently came back empty).
       const r = await callMacro<GradeResult>('gradeCalculation', parsed);
-      if (r.ok && r.result) { setGradeResult(r.result); pipe.publish('education.grade', r.result, { label: `${r.result.studentsGraded} graded · avg ${r.result.classStats?.average}%` }); ok(`${r.result.studentsGraded} graded · class avg ${r.result.classStats?.average}%.`); } else err(r.error ?? 'grade failed');
+      if (r.ok && r.result) { benchGen.current += 1; setGradeResult(r.result); setBenchLoadError(null); pipe.publish('education.grade', r.result, { label: `${r.result.studentsGraded} graded · avg ${r.result.classStats?.average}%` }); ok(`${r.result.studentsGraded} graded · class avg ${r.result.classStats?.average}%.`); } else err(r.error ?? 'grade failed');
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
   async function actProg() {
@@ -95,7 +121,7 @@ export function EducationActionPanel() {
       // progressTrack reads artifact.data.requirements / artifact.data.completions —
       // same double-nesting fix as gradeCalculation above.
       const r = await callMacro<ProgResult>('progressTrack', parsed);
-      if (r.ok && r.result) { setProgResult(r.result); pipe.publish('education.prog', r.result, { label: `Progress ${r.result.overallCompletionPct}%` }); ok(`${r.result.overallCompletionPct}% complete · ${r.result.completedRequirements}/${r.result.totalRequirements} reqs.`); } else err(r.error ?? 'prog failed');
+      if (r.ok && r.result) { benchGen.current += 1; setProgResult(r.result); setBenchLoadError(null); pipe.publish('education.prog', r.result, { label: `Progress ${r.result.overallCompletionPct}%` }); ok(`${r.result.overallCompletionPct}% complete · ${r.result.completedRequirements}/${r.result.totalRequirements} reqs.`); } else err(r.error ?? 'prog failed');
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
   async function actLesson() {
@@ -121,7 +147,15 @@ export function EducationActionPanel() {
     try {
       const r = await lensRun({ domain: 'dtu', name: 'create', input: withContentLicense({ title: `Class — ${lessonTopic}`, tags: ['education', 'class', `grade-${lessonGrade}`], source: 'education:class:mint', meta: { visibility: 'private', consent: { allowCitations: false }, ed: { grade: gradeResult, prog: progResult, lesson: lessonResult, quiz: quizResult } } }, 'knowledge', ['private']) });
       const id = r.data?.result?.dtu?.id ?? r.data?.result?.id;
-      if (id) { setMintedDtuId(id); pipe.publish('education.mintedDtuId', id, { label: `Class DTU ${id.slice(0, 8)}…` }); ok(`Class DTU ${id.slice(0, 8)}…`); } else err('No DTU id.');
+      if (id) {
+        benchGen.current += 1;
+        setMintedDtuId(id);
+        setBenchLoadError(null);
+        pipe.publish('education.mintedDtuId', id, { label: `Class DTU ${id.slice(0, 8)}…` });
+        const noted = await callMacro<{ mintedDtuId?: string }>('bench-note-mint', { dtuId: id });
+        if (noted.ok) ok(`Class DTU ${id.slice(0, 8)}…`);
+        else err(noted.error || 'The class DTU was created. The bench could not store its id.');
+      } else err('No DTU id.');
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
   async function actDm() {
@@ -163,18 +197,18 @@ export function EducationActionPanel() {
     try {
       const task = `Teacher feedback brief. ${gradeResult ? `Class of ${gradeResult.studentsGraded}: average ${gradeResult.classStats?.average}%, range ${gradeResult.classStats?.low}%–${gradeResult.classStats?.high}%.` : ''} ${progResult ? `Program progress: ${progResult.overallCompletionPct}% complete (${progResult.completedRequirements}/${progResult.totalRequirements} requirements).` : ''} ${lessonResult ? `Current lesson: ${lessonResult.plan.title ?? lessonTopic}.` : ''} Give one concrete strength to praise + one specific area for next-week focus. Plain text, 3 sentences max.`;
       const r = await lensRun({ domain: 'chat_agent', name: 'do', input: { task, maxTurns: 3 } });
-      const reply = r.data?.result?.answer ?? r.data?.result?.reply ?? r.data?.result?.summary ?? r.data?.result?.output;
-      if (reply) { setAgentReply(typeof reply === 'string' ? reply : JSON.stringify(reply, null, 2)); ok('Feedback ready.'); } else err('Agent returned empty.');
+      const reply = readAgentReply(r.data);
+      if (reply.ok) { setAgentReply(reply.text); ok('Feedback ready.'); } else err(reply.reason);
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
 
   const actions = [
     { id: 'grade' as ActionId, label: 'Grade', desc: 'gradeCalculation', icon: GraduationCap, accent: '#3b82f6', handler: actGrade },
     { id: 'prog' as ActionId, label: 'Progress', desc: 'progressTrack', icon: TrendingUp, accent: '#22c55e', handler: actProg },
-    { id: 'lesson' as ActionId, label: 'Lesson', desc: 'lesson-plan (LLM)', icon: BookOpen, accent: '#a855f7', handler: actLesson },
+    { id: 'lesson' as ActionId, label: 'Lesson', desc: 'lesson-plan (LLM)', icon: BookOpen, accent: '#c084fc', handler: actLesson },
     { id: 'quiz' as ActionId, label: 'Quiz', desc: 'quiz-from-text (LLM)', icon: ListChecks, accent: '#f59e0b', handler: actQuiz },
     { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Mint', desc: mintedDtuId ? `${mintedDtuId.slice(0, 8)}…` : 'Private class DTU', icon: Sparkles, accent: '#06b6d4', handler: actMint },
-    { id: 'dm' as ActionId, label: 'DM', desc: 'Send class update', icon: Send, accent: '#ec4899', handler: actDm },
+    { id: 'dm' as ActionId, label: 'DM', desc: 'Send class update', icon: Send, accent: '#f472b6', handler: actDm },
     { id: 'publish' as ActionId, label: publishedDtuId ? 'Published' : 'Publish', desc: publishedDtuId ? `${publishedDtuId.slice(0, 8)}…` : 'Public lesson', icon: Globe, accent: '#15803d', handler: actPublish },
     { id: 'agent' as ActionId, label: 'Feedback', desc: 'Agent: praise + focus', icon: Wand2, accent: '#eab308', handler: actAgent },
   ];
@@ -188,15 +222,16 @@ export function EducationActionPanel() {
         <h3 className="text-sm font-semibold text-white">Classroom bench</h3>
         <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-zinc-400">grades · progress · lesson plan · quiz</span>
       </header>
+      {benchLoadError && <p role="status" className="text-[11px] text-red-300">{benchLoadError}</p>}
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
         <div>
           <label className="text-[10px] uppercase tracking-wider text-blue-400 font-semibold">Grades JSON</label>
-          <textarea value={gradesText} onChange={(e) => setGradesText(e.target.value)} rows={6} placeholder={'{"students":[{"studentId":"s1","name":"Alice","grades":[{"category":"hw","score":90,"maxScore":100}]}],"weightScheme":[{"category":"hw","weight":100}]}'} className="w-full bg-zinc-900 border border-zinc-800 rounded px-3 py-1 text-[10px] text-white font-mono mt-1 placeholder:text-zinc-600" />
+          <textarea value={gradesText} onChange={(e) => setGradesText(e.target.value)} rows={6} placeholder={'{"students":[{"studentId":"s1","name":"Alice","grades":[{"category":"hw","score":90,"maxScore":100}]}],"weightScheme":[{"category":"hw","weight":100}]}'} className="w-full bg-zinc-900 border border-zinc-800 rounded px-3 py-1 text-[10px] text-white font-mono mt-1 placeholder:text-zinc-400" />
         </div>
         <div>
           <label className="text-[10px] uppercase tracking-wider text-green-400 font-semibold">Progress JSON</label>
-          <textarea value={progText} onChange={(e) => setProgText(e.target.value)} rows={6} placeholder={'{"requirements":[{"requirementId":"r1","name":"Core","requiredUnits":10}],"completions":[{"requirementId":"r1","completedUnits":4}]}'} className="w-full bg-zinc-900 border border-zinc-800 rounded px-3 py-1 text-[10px] text-white font-mono mt-1 placeholder:text-zinc-600" />
+          <textarea value={progText} onChange={(e) => setProgText(e.target.value)} rows={6} placeholder={'{"requirements":[{"requirementId":"r1","name":"Core","requiredUnits":10}],"completions":[{"requirementId":"r1","completedUnits":4}]}'} className="w-full bg-zinc-900 border border-zinc-800 rounded px-3 py-1 text-[10px] text-white font-mono mt-1 placeholder:text-zinc-400" />
         </div>
         <div className="space-y-1.5">
           <div className="text-[10px] uppercase tracking-wider text-purple-400 font-semibold">Lesson + quiz</div>

@@ -2,7 +2,8 @@
 
 import { useCallback, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { Clock, Plus, Target } from 'lucide-react';
+import { Clock, Plus, Target, Trash2 } from 'lucide-react';
+import { lensRun } from '@/lib/api/client';
 import { useLensData } from '@/lib/hooks/use-lens-data';
 import { EmptyState, ErrorState } from '@/components/ui';
 import { ds } from '@/lib/design-system';
@@ -37,8 +38,27 @@ export function SportsTrainingPanel() {
   const reduceMotion = useReducedMotion();
   const [showAdd, setShowAdd] = useState(false);
   const [form, setForm] = useState(EMPTY);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [pendingId, setPendingId] = useState<string | null>(null);
   const { items, isLoading, isError, error, refetch, create, createMut } =
     useLensData<TrainingLog>('sports', 'TrainingLog', { seed: [] });
+
+  const removeSession = useCallback(async (id: string) => {
+    setPendingId(id);
+    setFormError(null);
+    try {
+      const r = await lensRun('sports', 'training-delete', { id });
+      if (r.data?.ok === false) {
+        setFormError(r.data?.error || 'Session was not deleted.');
+        return;
+      }
+      await refetch();
+    } catch {
+      setFormError('Session was not deleted.');
+    } finally {
+      setPendingId(null);
+    }
+  }, [refetch]);
 
   const handleAdd = useCallback(async () => {
     if (!form.name.trim()) return;
@@ -62,10 +82,10 @@ export function SportsTrainingPanel() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h3 className={cn(ds.heading3, 'flex items-center gap-2')}>
+        <h2 className={cn(ds.heading3, 'flex items-center gap-2')}>
           <Target className="w-4 h-4" style={{ color: 'var(--lens-accent)' }} />
           Training log
-        </h3>
+        </h2>
         <button type="button" onClick={() => setShowAdd((v) => !v)} className={ds.btnSecondary}>
           <Plus className="w-3 h-3" /> Log session
         </button>
@@ -100,7 +120,7 @@ export function SportsTrainingPanel() {
                   placeholder="Duration (min)"
                   className={ds.input}
                 />
-                <select
+                <select aria-label="Intensity"
                   value={form.intensity}
                   onChange={(e) =>
                     setForm((p) => ({
@@ -108,7 +128,7 @@ export function SportsTrainingPanel() {
                       intensity: e.target.value as TrainingLog['intensity'],
                     }))
                   }
-                  className={ds.select}
+                  className={cn('min-h-11', ds.select)}
                 >
                   <option value="light">Light</option>
                   <option value="moderate">Moderate</option>
@@ -133,6 +153,8 @@ export function SportsTrainingPanel() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      {formError && <p role="alert" className="text-xs text-red-300">{formError}</p>}
 
       {isLoading ? (
         <div className={cn(ds.panel, 'text-center text-gray-400')} role="status">
@@ -175,7 +197,18 @@ export function SportsTrainingPanel() {
                     </div>
                   </div>
                 </div>
-                <span className="text-xs text-gray-400 font-mono">{log.date}</span>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="text-xs text-gray-400 font-mono">{log.date}</span>
+                  <button
+                    type="button"
+                    onClick={() => removeSession(item.id)}
+                    disabled={pendingId === item.id}
+                    className="inline-flex min-h-11 min-w-11 items-center justify-center text-gray-400 hover:text-red-400 p-1"
+                    aria-label={`Delete ${item.title || log.name || 'session'}`}
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
             );
           })}

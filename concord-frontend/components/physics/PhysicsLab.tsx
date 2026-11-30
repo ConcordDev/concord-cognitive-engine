@@ -25,6 +25,7 @@ import {
   Ruler, Loader2, GraduationCap, SlidersHorizontal, Move, Box as BoxIcon,
   Circle as CircleIcon, Triangle, Anchor, Link2, Waves, X,
 } from 'lucide-react';
+import { activateOnEnterOrSpace } from '@/lib/a11y/editable-target';
 
 // ─── Scene model (mirrors server/domains/physics.js normalize* shapes) ───
 
@@ -126,6 +127,7 @@ interface SimResult {
   energyTrace: Array<{ t: number; kinetic: number; potential: number; total: number }>;
   collisions: number;
   energyDrift: number;
+  energyDissipated?: number;
 }
 
 interface CurriculumSummary {
@@ -256,11 +258,18 @@ export function PhysicsLab() {
       });
       if (r.data.ok && r.data.result) {
         setScene((s) => ({ ...s, id: r.data.result!.scene.id }));
+        if (r.data.result.scene.shareCode) setShareCode(r.data.result.scene.shareCode);
         setStatus(`Saved "${scene.name}"`);
         await refreshScenes();
       } else {
         setStatus(`Save failed: ${r.data.error || 'unknown'}`);
       }
+    } catch (e) {
+      // A thrown round-trip is exactly how a save can persist server-side
+      // while the surface shows no receipt and a stale list: reconcile
+      // the list with the server either way, and say which happened.
+      await refreshScenes();
+      setStatus(`Save may not have completed: ${e instanceof Error ? e.message : 'request failed'} — the list above reflects the server.`);
     } finally {
       setBusy(null);
     }
@@ -273,6 +282,10 @@ export function PhysicsLab() {
       if (r.data.ok && r.data.result) {
         const sc = r.data.result.scene;
         setScene({ ...sc, settings: { ...defaultSettings(), ...sc.settings } });
+        // The share code is durable on the scene server-side — restore it
+        // onto the surface so it survives a reload (it previously lived
+        // only in this session's share action).
+        setShareCode(sc.shareCode || '');
         setSim(null);
         setSelectedId(null);
         setActiveModule(null);
@@ -283,12 +296,27 @@ export function PhysicsLab() {
     }
   }, []);
 
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
   const deleteScene = useCallback(async (id: string) => {
-    await lensRun('physics', 'scene-delete', { id });
+    const target = savedScenes.find((s) => s.id === id);
+    setConfirmDeleteId(null);
+    try {
+      const r = await lensRun('physics', 'scene-delete', { id });
+      if (!r.data.ok) {
+        setStatus(`Delete failed: ${r.data.error || 'unknown'} — the list above reflects the server.`);
+        await refreshScenes();
+        return;
+      }
+    } catch (e) {
+      setStatus(`Delete may not have completed: ${e instanceof Error ? e.message : 'request failed'} — the list above reflects the server.`);
+      await refreshScenes();
+      return;
+    }
     if (scene.id === id) setScene(emptyScene());
     await refreshScenes();
-    setStatus('Scene deleted');
-  }, [scene.id, refreshScenes]);
+    setStatus(`Deleted "${target?.name || 'scene'}"`);
+  }, [scene.id, refreshScenes, savedScenes]);
 
   // ── Run simulation on the server ──
 
@@ -311,7 +339,7 @@ export function PhysicsLab() {
         setSim(r.data.result);
         setGraphBody(r.data.result.bodies[0]?.id || null);
         setStatus(
-          `Simulated ${r.data.result.duration}s · ${r.data.result.collisions} collisions · energy drift ${r.data.result.energyDrift}`,
+          `Simulated ${r.data.result.duration}s · ${r.data.result.collisions} collisions · energy drift ${r.data.result.energyDrift} J${r.data.result.energyDissipated ? ` (${r.data.result.energyDissipated} J dissipated by impacts)` : ''}`,
         );
       } else {
         setStatus(`Simulation failed: ${r.data.error || 'unknown'}`);
@@ -336,7 +364,29 @@ export function PhysicsLab() {
       if (r.data.ok && r.data.result) {
         setShareCode(r.data.result.shareCode);
         setScene((s) => ({ ...s, shareCode: r.data.result!.shareCode }));
-        setStatus(`Share code created: ${r.data.result.shareCode}`);
+        setStatus(`Share code created: ${r.data.result.shareCode} — anyone with it can load a copy of this scene. Revoke it from the Share & embed box.`);
+      } else {
+        setStatus(`Share failed: ${r.data.error || 'unknown'}`);
+      }
+    } finally {
+      setBusy(null);
+    }
+  }, [scene.id]);
+
+  // FIX-physics-007: minting a share code is a disclosure, so it takes an
+  // explicit confirmation first; and a minted code can be revoked.
+  const [confirmShare, setConfirmShare] = useState(false);
+  const revokeShare = useCallback(async () => {
+    if (!scene.id) return;
+    setBusy('share');
+    try {
+      const r = await lensRun<{ revoked: boolean }>('physics', 'scene-unshare', { id: scene.id });
+      if (r.data.ok) {
+        setShareCode('');
+        setScene((s) => ({ ...s, shareCode: null }));
+        setStatus('Share code revoked — it no longer loads this scene.');
+      } else {
+        setStatus(`Revoke failed: ${r.data.error || 'unknown'}`);
       }
     } finally {
       setBusy(null);
@@ -677,7 +727,7 @@ export function PhysicsLab() {
         </button>
         <button
           type="button"
-          onClick={shareScene}
+          onClick={() => { if (shareCode) { setStatus(`This scene already has a share code: ${shareCode} — revoke it from the Share & embed box.`); } else { setConfirmShare(true); } }}
           disabled={busy === 'share'}
           className="px-3 py-1.5 text-xs rounded bg-fuchsia-500/20 text-fuchsia-200 border border-fuchsia-500/40 flex items-center gap-1 disabled:opacity-50"
         >
@@ -695,7 +745,7 @@ export function PhysicsLab() {
             onMouseUp={endDrag}
             onMouseLeave={endDrag}
             className="relative w-full rounded-lg border border-cyan-500/20 bg-[#070b14] overflow-hidden"
-            style={{ aspectRatio: `${BOUNDS.w} / ${BOUNDS.h}`, cursor: tool === 'select' ? 'default' : 'crosshair' }} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }}>
+            style={{ aspectRatio: `${BOUNDS.w} / ${BOUNDS.h}`, cursor: tool === 'select' ? 'default' : 'crosshair' }} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
             {/* Fluids */}
             {scene.fluids.map((f) => (
               <div
@@ -847,7 +897,7 @@ export function PhysicsLab() {
               </div>
               <ChartKit kind="line" data={graphSeries.data} xKey={graphSeries.xKey} series={graphSeries.series} height={220} />
               <p className="text-[10px] text-zinc-400 font-mono">
-                {sim.duration}s simulated · {sim.collisions} collisions · energy drift {sim.energyDrift} J
+                {sim.duration}s simulated · {sim.collisions} collisions · energy drift {sim.energyDrift} J{sim.energyDissipated ? ` (${sim.energyDissipated} J dissipated by impacts)` : ''}
               </p>
             </div>
           )}
@@ -1034,25 +1084,49 @@ export function PhysicsLab() {
             </div>
             {savedScenes.length === 0 && <p className="text-[11px] text-zinc-400">No saved scenes yet.</p>}
             {savedScenes.map((s) => (
-              <div key={s.id} className="flex items-center justify-between text-[11px] group">
-                <button
-                  type="button"
-                  onClick={() => loadScene(s.id)}
-                  className="text-zinc-300 hover:text-cyan-300 truncate text-left flex-1"
-                >
-                  {s.name}{' '}
-                  <span className="text-zinc-600">
-                    ({s.bodyCount}b/{s.constraintCount}c)
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  aria-label="Delete scene"
-                  onClick={() => deleteScene(s.id)}
-                  className="text-zinc-600 hover:text-red-400 opacity-0 group-hover:opacity-100"
-                >
-                  <Trash2 className="w-3 h-3" />
-                </button>
+              <div key={s.id} className="text-[11px] group">
+                <div className="flex items-center justify-between">
+                  <button
+                    type="button"
+                    onClick={() => loadScene(s.id)}
+                    className="text-zinc-300 hover:text-cyan-300 truncate text-left flex-1"
+                  >
+                    {s.name}{' '}
+                    <span className="text-zinc-600">
+                      ({s.bodyCount}b/{s.constraintCount}c)
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Delete scene"
+                    onClick={() => setConfirmDeleteId(s.id)}
+                    className="text-zinc-600 hover:text-red-400 opacity-0 group-hover:opacity-100"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                  </button>
+                </div>
+                {s.shareCode && (
+                  <div className="text-[9px] font-mono text-fuchsia-300/70 truncate">share: {s.shareCode}</div>
+                )}
+                {confirmDeleteId === s.id && (
+                  <div className="mt-1 flex items-center gap-1.5 rounded border border-red-500/30 bg-red-500/10 px-2 py-1">
+                    <span className="flex-1 text-[10px] text-red-200">Delete “{s.name}”? This cannot be undone.</span>
+                    <button
+                      type="button"
+                      onClick={() => deleteScene(s.id)}
+                      className="rounded bg-red-600 px-1.5 py-0.5 text-[10px] text-white hover:bg-red-500"
+                    >
+                      Delete
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteId(null)}
+                      className="rounded bg-zinc-700 px-1.5 py-0.5 text-[10px] text-zinc-200 hover:bg-zinc-600"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                )}
               </div>
             ))}
           </div>
@@ -1062,9 +1136,24 @@ export function PhysicsLab() {
             <span className="text-xs font-semibold text-zinc-200 flex items-center gap-1">
               <Share2 className="w-3.5 h-3.5 text-fuchsia-400" /> Share &amp; embed
             </span>
+            {confirmShare && !shareCode && (
+              <div className="rounded border border-fuchsia-500/30 bg-fuchsia-500/5 px-2 py-1.5 space-y-1.5">
+                <p className="text-[11px] text-fuchsia-100">Create a share code for this scene? Anyone with the code can load a copy of it. You can revoke the code here at any time.</p>
+                <div className="flex gap-1">
+                  <button type="button" onClick={() => { setConfirmShare(false); void shareScene(); }} disabled={busy === 'share'}
+                    className="px-2 py-1 text-[11px] rounded bg-fuchsia-500/25 text-fuchsia-100 border border-fuchsia-500/40 disabled:opacity-50">Create share code</button>
+                  <button type="button" onClick={() => setConfirmShare(false)}
+                    className="px-2 py-1 text-[11px] rounded border border-white/10 text-zinc-300">Cancel</button>
+                </div>
+              </div>
+            )}
             {shareCode && (
-              <div className="text-[10px] font-mono bg-black/40 border border-white/10 rounded px-2 py-1 text-fuchsia-200 break-all">
-                {shareCode}
+              <div className="space-y-1.5">
+                <div className="text-[10px] font-mono bg-black/40 border border-white/10 rounded px-2 py-1 text-fuchsia-200 break-all">
+                  {shareCode}
+                </div>
+                <button type="button" onClick={() => void revokeShare()} disabled={busy === 'share'}
+                  className="px-2 py-1 text-[11px] rounded border border-rose-500/30 text-rose-200 hover:bg-rose-500/10 disabled:opacity-50">Revoke share code</button>
               </div>
             )}
             <div className="flex gap-1">

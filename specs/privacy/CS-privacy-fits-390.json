@@ -1,0 +1,14 @@
+{
+  "id": "CS-privacy-fits-390",
+  "lens": "privacy",
+  "why": "Privacy fits a 390px phone: nothing wider than the screen",
+  "path": "/lenses/privacy",
+  "account": "member",
+  "viewport": "mobile",
+  "steps": [],
+  "expect": [
+    {
+      "noHorizontalScroll": {}
+    }
+  ]
+}

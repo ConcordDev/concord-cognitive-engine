@@ -1,8 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  Second HTTP worker (NODE_APP_INSTANCE=1) — NO heartbeat.
-  Heap 3072 (or 2048 if RAM tight). Pair with primary; sticky via port/nginx.
+  Second HTTP worker (NODE_APP_INSTANCE=1) — NO heartbeat and no background jobs
+  (server/lib/instance-role.js; the primary runs them). Idle RSS ~1.35 GB on a 60k-DTU
+  database (measured 2026-11-29). Off until this plist is loaded. Needs the DTU sidecar
+  and something in front that keeps each signed-in person on one copy:
+  docs/MULTI_INSTANCE_LAUNCHD.md "The second copy runs no background jobs".
+  Heap 3072 (or 2048 if RAM tight).
   Never commit a filled copy (secrets stay in local plist / .env).
 -->
 <plist version="1.0">

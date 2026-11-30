@@ -6,6 +6,7 @@
  * medications-list / rx-price-compare + mint/DM/publish/agent.
  */
 
+import { readAgentReply } from '@/lib/agent-reply';
 import { useState } from 'react';
 import { Stethoscope, Search, Pill, DollarSign, Sparkles, Send, Globe, Wand2, Loader2, Check, AlertTriangle } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -139,8 +140,8 @@ export function HealthcareActionPanel() {
     try {
       const task = `Patient visit prep. ${triageResult ? `Triage: ${triageResult.severity}. Candidates: ${triageResult.candidates.map(c => `${c.condition} (${Math.round(c.confidence * 100)}%)`).join(', ')}.` : ''} Patient: age ${age}, sex ${sex}. ${description ? `Sx: ${description}` : ''} ${medsResult ? `Currently on ${medsResult.medications.length} meds.` : ''} List the 3 most important questions to ask the provider in this visit. Plain text. End with: "This is not medical advice."`;
       const r = await lensRun({ domain: 'chat_agent', name: 'do', input: { task, maxTurns: 3 } });
-      const reply = r.data?.result?.answer ?? r.data?.result?.reply ?? r.data?.result?.summary ?? r.data?.result?.output;
-      if (reply) { setAgentReply(typeof reply === 'string' ? reply : JSON.stringify(reply, null, 2)); ok('Questions ready.'); } else err('Agent returned empty.');
+      const reply = readAgentReply(r.data);
+      if (reply.ok) { setAgentReply(reply.text); ok('Questions ready.'); } else err(reply.reason);
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
 
@@ -149,8 +150,8 @@ export function HealthcareActionPanel() {
     { id: 'find' as ActionId, label: 'Find MD', desc: 'CMS NPI registry', icon: Search, accent: '#3b82f6', handler: actFind },
     { id: 'meds' as ActionId, label: 'Meds', desc: 'medications-list', icon: Pill, accent: '#22c55e', handler: actMeds },
     { id: 'rx' as ActionId, label: 'Rx price', desc: 'rx-price-compare', icon: DollarSign, accent: '#f59e0b', handler: actRx },
-    { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Mint', desc: mintedDtuId ? `${mintedDtuId.slice(0, 8)}…` : 'Private visit DTU', icon: Sparkles, accent: '#a855f7', handler: actMint },
-    { id: 'dm' as ActionId, label: 'DM', desc: 'Send to caregiver', icon: Send, accent: '#ec4899', handler: actDm },
+    { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Mint', desc: mintedDtuId ? `${mintedDtuId.slice(0, 8)}…` : 'Private visit DTU', icon: Sparkles, accent: '#c084fc', handler: actMint },
+    { id: 'dm' as ActionId, label: 'DM', desc: 'Send to caregiver', icon: Send, accent: '#f472b6', handler: actDm },
     { id: 'publish' as ActionId, label: publishedDtuId ? 'Published' : 'Publish', desc: publishedDtuId ? `${publishedDtuId.slice(0, 8)}…` : 'Public directory', icon: Globe, accent: '#15803d', handler: actPublish },
     { id: 'agent' as ActionId, label: 'Questions', desc: 'Agent: top 3 to ask', icon: Wand2, accent: '#eab308', handler: actAgent },
   ];

@@ -64,7 +64,9 @@ describe('creative producer bench — wiring', () => {
   it('drives runDomain on the creative domain with a single-wrap payload', async () => {
     runDomain.mockResolvedValue({ data: { ok: true, result: { shots: [], totalShots: 0, estimatedRuntime: 0, equipmentList: [] } } });
     const { container, getByText } = render(<CreativeActionPanel />);
-    typeScenes(container, JSON.stringify({ type: 'video', scenes: [] }));
+    // The bench binds pasted scenes to the macro's shape (#2239) and refuses an EMPTY list,
+    // so the wiring test pastes one real scene.
+    typeScenes(container, JSON.stringify({ type: 'video', scenes: [{ name: 'Opening', shots: [{ name: 'Wide' }] }] }));
     await act(async () => { fireEvent.click(getByText('Shots')); });
     await waitFor(() => expect(runDomain).toHaveBeenCalled());
     const [domain, action, payload] = runDomain.mock.calls[0];
@@ -73,6 +75,27 @@ describe('creative producer bench — wiring', () => {
     // single-wrap: input.artifact.data is the ONLY input key (no sibling that defeats the peel).
     const input = (payload as { input: Record<string, unknown> }).input;
     expect(Object.keys(input)).toEqual(['artifact']);
+  });
+
+  it('F5: mint stamps domain/lens so the DTU scores the primaryDomain boost in context.query (findable in the Library)', async () => {
+    const lensRunMod = await import('@/lib/api/client');
+    const lensRunMock = lensRunMod.lensRun as unknown as ReturnType<typeof vi.fn>;
+    lensRunMock.mockReset();
+    lensRunMock.mockResolvedValue({ data: { result: { id: 'dtu-abc123' } } });
+    // Mint first asks for the caller's standing package (packageStatus) and only creates when none exists.
+    runDomain.mockResolvedValue({ data: { ok: true, result: { minted: false } } });
+    const { getByText } = render(<CreativeActionPanel />);
+    await act(async () => { fireEvent.click(getByText('Mint')); });
+    await waitFor(() => expect(lensRunMock).toHaveBeenCalled());
+    const call = lensRunMock.mock.calls.find((c) => (c[0] as { name?: string })?.name === 'create');
+    expect(call).toBeTruthy();
+    const input = (call![0] as { input: Record<string, unknown> }).input;
+    // Without this stamp the minted DTU's `domain` column is null and it loses
+    // the primaryDomain score boost in context.query, so it falls out of the
+    // top-N results in a system with many other domains' DTUs — unfindable.
+    expect(input.domain).toBe('creative');
+    expect(input.lens).toBe('creative');
+    expect((input.meta as Record<string, unknown>)?.lens).toBe('creative');
   });
 });
 

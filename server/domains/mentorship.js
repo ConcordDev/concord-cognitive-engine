@@ -9,8 +9,10 @@
 // Persistent per-user data lives in globalThis._concordSTATE Maps.
 
 import { guardAnonWrites } from "../lib/lens-authz.js";
+import { registerLensExportProvider } from "../lib/lens-export.js";
 import { lookupUserIdentity } from "../lib/user-identity.js";
 import { presentOwnedId } from "../lib/public-actor.js";
+import { isHarnessFixtureName } from "../lib/harness-fixture.js";
 
 export default function registerMentorshipActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
@@ -101,10 +103,38 @@ export default function registerMentorshipActions(registerLensAction) {
 
   registerLensAction("mentorship", "developmentPlan", (ctx, artifact, _params) => {
     const data = artifact?.data || {};
+    // FIX-mentorship-007: the panel declares all three inputs required, but
+    // the action defaulted its way past empty or junk input and emitted a
+    // full 26-week plan from nothing (the walker's repro: '{bad' in every
+    // field). The server now enforces the panel's own contract — usable
+    // current skills, a target role, and usable skill gaps. A token that is
+    // empty or opens with a JSON brace/bracket is not usable text here.
+    // FIX-mentorship-007 (extended): the same gate also waved through
+    // plain keyboard mash ("asdf" in every field produced a full plan on
+    // the CB-1451 live walk). A token that is a keyboard-row walk
+    // (asdf/qwer/zxcv or their reverses), a digit run, or one repeated
+    // character is not usable text either. Real short skills ("Go",
+    // "C++", "Rust") are untouched: the mash test needs 4+ characters
+    // and only fires when NO token in the field is usable.
+    const MASH_ROWS = ["qwertyuiop", "asdfghjkl", "zxcvbnm", "1234567890"];
+    const isMash = (t) => {
+      const s = String(t).toLowerCase().replace(/[^a-z0-9]/g, "");
+      if (s.length < 4) return false;
+      if (/^(.)\1+$/.test(s)) return true;
+      return MASH_ROWS.some((row) => row.includes(s) || row.split("").reverse().join("").includes(s));
+    };
+    const usable = (v) => {
+      const s = String(v ?? "").trim();
+      if (s.length === 0 || /^[{[]/.test(s)) return false;
+      return s.split(/[\s,]+/).filter(Boolean).some((t) => !isMash(t));
+    };
     // explicit currentSkills (component) OR relation skills[]
-    const currentSkills = Array.isArray(data.currentSkills) ? data.currentSkills : (Array.isArray(data.skills) ? data.skills : []);
-    const targetRole = (data.targetRole != null && String(data.targetRole).trim()) ? String(data.targetRole) : "next level";
-    const gaps = Array.isArray(data.skillGaps) ? data.skillGaps : [];
+    const currentSkills = (Array.isArray(data.currentSkills) ? data.currentSkills : (Array.isArray(data.skills) ? data.skills : [])).filter(usable).map(String);
+    const gaps = (Array.isArray(data.skillGaps) ? data.skillGaps : []).filter(usable).map(String);
+    if (currentSkills.length === 0 || gaps.length === 0 || !usable(data.targetRole)) {
+      return { ok: false, error: "not enough info: add your current skills, a target role, and your skill gaps to generate a development plan" };
+    }
+    const targetRole = String(data.targetRole);
     return {
       ok: true,
       result: {
@@ -142,6 +172,14 @@ export default function registerMentorshipActions(registerLensAction) {
   const mNum = (v, d = 0) => { const n = Number(v); return Number.isFinite(n) ? n : d; };
   const mList = (map, k) => { if (!map.has(k)) map.set(k, []); return map.get(k); };
   const mArr = (v) => Array.isArray(v) ? v : (v == null ? [] : [v]);
+  // A mentor profile registered by a QA harness account carries the
+  // harness's own self-labelling ("QA mentor …", "QA bio …"). Such a
+  // profile is a sample, not an active mentor: surfaces label it
+  // instead of presenting it as a real listing. The stored record is
+  // never rewritten — the flag is computed at presentation.
+  const isSampleMentor = (m) => !!m && (
+    isHarnessFixtureName(m.name) || isHarnessFixtureName(m.headline) || /^QA\s/i.test(String(m.name || ""))
+  );
 
   const REQUEST_STATUS = ["pending", "accepted", "declined", "withdrawn"];
   const SESSION_STATUS = ["scheduled", "completed", "cancelled"];
@@ -298,6 +336,7 @@ export default function registerMentorshipActions(registerLensAction) {
       ...ses,
       hostId: mPublicId(s, ses.hostId),
       hostName: ses.hostName || mDisplayName(ctx, ses.hostId, "Mentor") || "Mentor",
+      hostSample: isSampleMentor(s.mentors.get(ses.hostId)),
       attendees: (ses.attendees || []).map((uid) => presentAttendee(s, ctx, uid)),
       isHost: ses.hostId === viewerId,
       isAttending: (ses.attendees || []).includes(viewerId),
@@ -357,7 +396,14 @@ export default function registerMentorshipActions(registerLensAction) {
       const skillFilter = mClean(params.skill, 40).toLowerCase();
       const minRating = mNum(params.minRating, 0);
       const sort = ["rating", "experience", "availability"].includes(params.sort) ? params.sort : "rating";
-      let mentors = [...s.mentors.values()].filter((m) => m.listed);
+      let mentors = [...s.mentors.values()].filter((m) => m.listed).map((m) => ({
+        ...m,
+        // A listed profile whose id is not a user row is a dataset row.
+        // A member who published a profile resolves here.
+        hasAccount: Boolean(lookupUserIdentity(mDb(ctx), m.id).username),
+        // A profile a QA harness registered is labelled a sample.
+        sample: isSampleMentor(m),
+      }));
       if (q) {mentors = mentors.filter((m) =>
         m.name.toLowerCase().includes(q) || m.headline.toLowerCase().includes(q) ||
         m.skills.some((sk) => sk.toLowerCase().includes(q)));}
@@ -368,7 +414,11 @@ export default function registerMentorshipActions(registerLensAction) {
         if (sort === "availability") return (a.menteeCount / a.capacity) - (b.menteeCount / b.capacity);
         return b.rating - a.rating || b.reviewCount - a.reviewCount;
       });
-      const allSkills = [...new Set([...s.mentors.values()].flatMap((m) => m.skills))].sort();
+      // FIX-mentorship-008 residual: the aggregate skills list feeds the
+      // public filter dropdown, where a fixture skill cannot be labelled —
+      // sample (QA harness) profiles' skills stay out of it. The profiles
+      // themselves remain listed and labelled above.
+      const allSkills = [...new Set([...s.mentors.values()].filter((m) => !isSampleMentor(m)).flatMap((m) => m.skills))].sort();
       return { ok: true, result: { mentors, count: mentors.length, skills: allSkills, sort } };
     } catch (e) { return { ok: false, error: e.message }; }
   });
@@ -384,11 +434,29 @@ export default function registerMentorshipActions(registerLensAction) {
       return {
         ok: true,
         result: {
-          mentor,
+          mentor: {
+            ...mentor,
+            hasAccount: Boolean(lookupUserIdentity(mDb(ctx), mentor.id).username),
+            sample: isSampleMentor(mentor),
+          },
           reviews: reviews.slice(-20).reverse(),
           openSlots: Math.max(0, mentor.capacity - mentor.menteeCount),
         },
       };
+    } catch (e) { return { ok: false, error: e.message }; }
+  });
+
+  // Withdraw the caller's own mentor profile — the profile's exit. Removes
+  // ONLY the caller's directory record; reviews and session history are
+  // other parties' records too and are not deleted.
+  registerLensAction("mentorship", "mentor-withdraw", (ctx, _a, _params = {}) => {
+    try {
+      const s = getMentorshipState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const userId = mAid(ctx);
+      if (!s.mentors.has(userId)) return { ok: false, error: "no mentor profile to withdraw" };
+      s.mentors.delete(userId);
+      saveState();
+      return { ok: true, result: { withdrawn: true } };
     } catch (e) { return { ok: false, error: e.message }; }
   });
 
@@ -497,6 +565,31 @@ export default function registerMentorshipActions(registerLensAction) {
   // ── 3. Session scheduling ─────────────────────────────────────────────
   // Single shared record keyed by sessionId — both parties read/write the
   // same object (no per-account mirror that can diverge on complete/notes).
+  // FIX-mentorship-002: sessions live in a Map keyed by SESSION id, so
+  // the shared export's state leg — which looks up the caller's own key
+  // in each state map — never reaches them (goals, keyed by user, ride
+  // it; sessions did not). A member whose only mentorship records were
+  // sessions was told "nothing to export" over standing records.
+  // Register the caller-scoped provider the export module prescribes:
+  // sessions ride scoped by the record's own owner stamp, the same
+  // ownership rule every other export leg applies.
+  registerLensExportProvider("mentorship", (ctx) => {
+    const s = getMentorshipState();
+    if (!s || !(s.sessions instanceof Map)) return [];
+    const userId = mAid(ctx);
+    if (!userId || userId === "anon") return [];
+    return [...s.sessions.values()]
+      .filter((x) => x && String(x.ownerId || x.bookerId || "") === String(userId))
+      .map((x) => ({
+        id: x.id,
+        type: "session",
+        title: x.title || "Mentoring session",
+        createdAt: x.createdAt ?? null,
+        updatedAt: x.updatedAt || x.createdAt || null,
+        data: x,
+      }));
+  });
+
   registerLensAction("mentorship", "session-book", (ctx, _a, params = {}) => {
     try {
       const s = getMentorshipState(); if (!s) return { ok: false, error: "STATE unavailable" };
@@ -772,7 +865,9 @@ export default function registerMentorshipActions(registerLensAction) {
         detail: mClean(params.detail, 800),
         targetDate: mClean(params.targetDate, 20),
         progress: Math.min(100, Math.max(0, Math.round(mNum(params.progress)))),
-        status: "active",
+        // Born coherent: a goal created at full progress is done (the same
+        // contract goal-checkin enforces on every later write).
+        status: Math.min(100, Math.max(0, Math.round(mNum(params.progress)))) >= 100 ? "done" : "active",
         checkIns: [],
         createdAt: mNow(),
         updatedAt: mNow(),
@@ -793,11 +888,16 @@ export default function registerMentorshipActions(registerLensAction) {
       if (!goal) return { ok: false, error: "goal not found" };
       if (params.progress != null) goal.progress = Math.min(100, Math.max(0, Math.round(mNum(params.progress))));
       if (params.status && GOAL_STATUS.includes(params.status)) goal.status = params.status;
+      // Goal coherence contract (the lens's one write path carries it):
+      // status and progress can never contradict — reaching 100 completes
+      // the goal, and marking a goal done SETS its progress to 100, so the
+      // header's achieved count and the goal's own progress always agree.
+      if (goal.progress >= 100 && goal.status === "active") goal.status = "done";
+      if (goal.status === "done") goal.progress = 100;
       const note = mClean(params.note, 600);
       if (note) {
         goal.checkIns.push({ id: mId("ci"), note, progress: goal.progress, at: mNow() });
       }
-      if (goal.progress >= 100 && goal.status === "active") goal.status = "done";
       goal.updatedAt = mNow();
       saveState();
       return { ok: true, result: { goal } };
@@ -823,6 +923,19 @@ export default function registerMentorshipActions(registerLensAction) {
           avgProgress,
         },
       };
+    } catch (e) { return { ok: false, error: e.message }; }
+  });
+
+  registerLensAction("mentorship", "goal-delete", (ctx, _a, params = {}) => {
+    try {
+      const s = getMentorshipState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const userId = mAid(ctx);
+      const arr = mList(s.goals, userId);
+      const i = arr.findIndex((g) => g.id === mClean(params.id || params.goalId, 64));
+      if (i < 0) return { ok: false, error: "goal not found" };
+      const [removed] = arr.splice(i, 1);
+      saveState();
+      return { ok: true, result: { deleted: removed.id } };
     } catch (e) { return { ok: false, error: e.message }; }
   });
 
@@ -929,6 +1042,7 @@ export default function registerMentorshipActions(registerLensAction) {
             ? Math.round((ratings.reduce((a, b) => a + b, 0) / ratings.length) * 10) / 10 : 0,
           avgMentorRating: ratedMentors.length
             ? Math.round((ratedMentors.reduce((a, m) => a + m.rating, 0) / ratedMentors.length) * 10) / 10 : 0,
+          ratedMentorCount: ratedMentors.length,
           cohort,
           scope: "caller",
         },

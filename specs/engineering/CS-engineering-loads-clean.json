@@ -1,0 +1,22 @@
+{
+  "id": "CS-engineering-loads-clean",
+  "lens": "engineering",
+  "why": "Engineering opens signed in with its heading and no console errors",
+  "path": "/lenses/engineering",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [],
+  "expect": [
+    {
+      "visible": {
+        "target": {
+          "role": "heading",
+          "name": "Engineering"
+        }
+      }
+    },
+    {
+      "noConsoleErrors": {}
+    }
+  ]
+}

@@ -78,7 +78,8 @@ describe("request-admission — classifyRequest", () => {
 
   it("the demo lane is narrow: other /api/conkay paths and look-alikes stay SHEDDABLE", () => {
     assert.equal(classifyRequest(makeReq({ path: "/api/conkay/design" })), PRIORITY.SHEDDABLE);
-    assert.equal(classifyRequest(makeReq({ path: "/api/conkay/demo/export" })), PRIORITY.SHEDDABLE);
+    // bulk-shaped: background, shed first (2026-11-28 cost tiers)
+    assert.equal(classifyRequest(makeReq({ path: "/api/conkay/demo/export" })), PRIORITY.BACKGROUND);
     assert.equal(classifyRequest(makeReq({ path: "/api/conkay/demo/beamx" })), PRIORITY.SHEDDABLE);
     assert.equal(classifyRequest(makeReq({ path: "/api/conkay/demo/designsx" })), PRIORITY.SHEDDABLE);
     assert.equal(classifyRequest(makeReq({ path: "/x/api/conkay/demo/beam" })), PRIORITY.SHEDDABLE);
@@ -107,11 +108,11 @@ describe("request-admission — classifyRequest", () => {
     assert.equal(classifyRequest(makeReq({ path: "/api/auth/forgot-password", authed: false })), PRIORITY.SHEDDABLE);
   });
 
-  it("bulk-shaped paths are SHEDDABLE even when authenticated", () => {
-    assert.equal(classifyRequest(makeReq({ path: "/api/export/my-data", authed: true })), PRIORITY.SHEDDABLE);
-    assert.equal(classifyRequest(makeReq({ path: "/api/ingest/bulk-upload", authed: true })), PRIORITY.SHEDDABLE);
-    assert.equal(classifyRequest(makeReq({ path: "/api/artifact/abc123/download", authed: true })), PRIORITY.SHEDDABLE);
-    assert.equal(classifyRequest(makeReq({ path: "/api/substrate/import", authed: true })), PRIORITY.SHEDDABLE);
+  it("bulk-shaped paths never get the signed-in bar: they are BACKGROUND, shed first", () => {
+    assert.equal(classifyRequest(makeReq({ path: "/api/export/my-data", authed: true })), PRIORITY.BACKGROUND);
+    assert.equal(classifyRequest(makeReq({ path: "/api/ingest/bulk-upload", authed: true })), PRIORITY.BACKGROUND);
+    assert.equal(classifyRequest(makeReq({ path: "/api/artifact/abc123/download", authed: true })), PRIORITY.BACKGROUND);
+    assert.equal(classifyRequest(makeReq({ path: "/api/substrate/import", authed: true })), PRIORITY.BACKGROUND);
   });
 });
 
@@ -345,5 +346,53 @@ describe("request-admission — createLoadSheddingMiddleware (integration, real 
     middleware(makeReq({ path: "/api/lens/run", authed: false }), res, () => { nextCalled = true; });
     assert.equal(nextCalled, true);
     assert.equal(res.statusCode, null);
+  });
+});
+
+describe("request-admission — shed by cost (2026-11-28)", () => {
+  const sustained = { enabled: true, shedLagMs: 300, shedLagMsProtected: 900, shedLagMsBackground: 150, strikes: 3, strikesRequired: 3 };
+
+  it("O(1) telemetry and config are never shed, signed in or not", () => {
+    for (const authed of [false, true]) {
+      assert.equal(classifyRequest(makeReq({ path: "/api/metrics/vitals", authed })), PRIORITY.CRITICAL);
+      assert.equal(classifyRequest(makeReq({ path: "/api/config/client", authed })), PRIORITY.CRITICAL);
+    }
+    assert.equal(decideAdmission(PRIORITY.CRITICAL, 5000, sustained).admit, true);
+    // look-alikes are not swept in
+    assert.equal(classifyRequest(makeReq({ path: "/api/metrics/vitals/export" })), PRIORITY.BACKGROUND);
+    assert.equal(classifyRequest(makeReq({ path: "/api/metrics/vitalsx" })), PRIORITY.SHEDDABLE);
+  });
+
+  it("the shell's background pollers and marked requests are BACKGROUND, whoever sends them", () => {
+    for (const path of ["/api/events/paginated", "/api/guidance/suggestions", "/api/guidance/first-win", "/api/tutorial/first-cycle",
+      "/api/initiative/pending", "/api/social/notifications", "/api/social/notifications/count", "/api/notifications/count", "/api/social/dm/conversations"]) {
+      for (const authed of [false, true]) assert.equal(classifyRequest(makeReq({ path, authed })), PRIORITY.BACKGROUND, `${path} ${authed}`);
+    }
+    const marked = { path: "/api/dtus", user: { id: "u1" }, headers: { "x-concord-background": "1" } };
+    assert.equal(classifyRequest(marked), PRIORITY.BACKGROUND);
+  });
+
+  it("a user's own reads keep their bars; background goes first, then anonymous, then signed-in", () => {
+    assert.equal(classifyRequest(makeReq({ path: "/api/dtus", authed: true })), PRIORITY.PROTECTED);
+    assert.equal(classifyRequest(makeReq({ path: "/api/dtus" })), PRIORITY.SHEDDABLE);
+    // at 200 ms sustained only background sheds
+    assert.equal(decideAdmission(PRIORITY.BACKGROUND, 200, sustained).admit, false);
+    assert.equal(decideAdmission(PRIORITY.SHEDDABLE, 200, sustained).admit, true);
+    assert.equal(decideAdmission(PRIORITY.PROTECTED, 200, sustained).admit, true);
+    // at 500 ms anonymous joins; signed-in still admitted
+    assert.equal(decideAdmission(PRIORITY.SHEDDABLE, 500, sustained).admit, false);
+    assert.equal(decideAdmission(PRIORITY.PROTECTED, 500, sustained).admit, true);
+    // not sustained: nothing sheds
+    assert.equal(decideAdmission(PRIORITY.BACKGROUND, 500, { ...sustained, strikes: 1 }).admit, true);
+  });
+
+  it("background has its own strike counter at its own bar", () => {
+    _resetAdmissionForTest();
+    for (let i = 0; i < 3; i++) observeLagWindow({ sustainedMs: 200, latestMs: 200 }, { shedLagMs: 300, shedLagMsProtected: 900, shedLagMsBackground: 150 });
+    const s = observeLagWindow({ sustainedMs: 200, latestMs: 200 }, { shedLagMs: 300, shedLagMsProtected: 900, shedLagMsBackground: 150 });
+    assert.equal(s.background, 4);
+    assert.equal(s.sheddable, 0);
+    assert.equal(s.protected, 0);
+    _resetAdmissionForTest();
   });
 });

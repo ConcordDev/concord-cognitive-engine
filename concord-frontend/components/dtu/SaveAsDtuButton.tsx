@@ -33,6 +33,8 @@ import {
   buildContentLicensePayload,
   type ContentClass,
 } from '@/components/dtu/ContentClassLicenseFields';
+import { DtuId } from '@/components/dtu/DtuId';
+import { activateOnEnterOrSpace } from '@/lib/a11y/editable-target';
 
 export interface SaveAsDtuButtonProps {
   /**
@@ -90,6 +92,13 @@ export interface SaveAsDtuButtonProps {
    * highlighting the saved row, refreshing a "my DTUs" sidebar, etc.
    */
   onSaved?: (dtuId: string) => void;
+  /**
+   * The DTU this item was ALREADY saved as (e.g. a link the caller
+   * persisted on its own record — FIX-cognition-002). When set, the
+   * button mounts in its saved state with the receipt, instead of
+   * inviting a duplicate save after every reload.
+   */
+  initialSavedId?: string;
   /** Optional initial content class (default: dataset for real-data saves). */
   defaultContentClass?: ContentClass | string;
   /** Optional initial license scopes (default: private). */
@@ -156,11 +165,19 @@ export function SaveAsDtuButton({
   confirm = true,
   className = '',
   onSaved,
+  initialSavedId,
   defaultContentClass = 'dataset',
   defaultLicenseScopes,
 }: SaveAsDtuButtonProps) {
   const [open, setOpen] = useState(false);
-  const [savedId, setSavedId] = useState<string | null>(null);
+  const [savedId, setSavedId] = useState<string | null>(initialSavedId || null);
+  const [confirmUndo, setConfirmUndo] = useState(false);
+  const [undoing, setUndoing] = useState(false);
+  // Adopt a persisted link that arrives after mount (callers load their
+  // records async); never override a save made in this session.
+  useEffect(() => {
+    if (initialSavedId) setSavedId((cur) => cur || initialSavedId);
+  }, [initialSavedId]);
   const [editTitle, setEditTitle] = useState(() => clampDtuTitle(title));
   const [editTags, setEditTags] = useState([apiSource, ...extraTags].join(', '));
   const [isGlobal, setIsGlobal] = useState(false);
@@ -169,8 +186,14 @@ export function SaveAsDtuButton({
   const queryClient = useQueryClient();
   const addToast = useUIStore((s) => s.addToast);
 
-  useEffect(() => { setEditTitle(clampDtuTitle(title)); }, [title]);
-  useEffect(() => { setEditTags([apiSource, ...extraTags].join(', ')); }, [apiSource, extraTags]);
+  // Prefill sync runs only while the confirm modal is CLOSED. Once the
+  // user opens it, their edits own the fields: callers re-render on
+  // polls (and some embed a fresh timestamp in the title prop, or pass
+  // an inline extraTags array), which used to overwrite a typed title
+  // mid-edit (F10). The values synced while closed are the ones the
+  // modal opens with.
+  useEffect(() => { if (!open) setEditTitle(clampDtuTitle(title)); }, [title, open]);
+  useEffect(() => { if (!open) setEditTags([apiSource, ...extraTags].join(', ')); }, [apiSource, extraTags, open]);
 
   const createMutation = useMutation({
     mutationFn: async (opts: {
@@ -223,7 +246,11 @@ export function SaveAsDtuButton({
       }
       const id = data?.id || data?.dtu?.id || 'saved';
       setSavedId(id);
-      addToast({ type: 'success', message: `Saved as DTU (source: ${apiSource})` });
+      // The receipt carries the FULL DTU id. It was already in hand here and
+      // simply not rendered — so no surface in any lens let the user copy
+      // the id their save had just minted, and library retrieval by id was
+      // impossible from the receipt (the F8 shape, filed per-lens).
+      addToast({ type: 'success', message: id !== 'saved' ? `Saved as DTU ${id} (source: ${apiSource})` : `Saved as DTU (source: ${apiSource})` });
       queryClient.invalidateQueries({ queryKey: ['dtus-recent'] });
       queryClient.invalidateQueries({ queryKey: ['dtus-mine'] });
       queryClient.invalidateQueries({ queryKey: ['lensDTUs'] });
@@ -254,6 +281,32 @@ export function SaveAsDtuButton({
     e.preventDefault();
     const tags = editTags.split(',').map((t) => t.trim()).filter(Boolean);
     createMutation.mutate({ title: clampDtuTitle(editTitle), tags, isGlobal, contentClass, licenseScopes });
+  };
+
+  // The receipt is the only in-lens handle on the DTU a save just made:
+  // it must be able to take the save back. Two-step (arm, then confirm),
+  // matching the delete guards elsewhere; a successful delete returns
+  // the button to its unsaved state so the row can be saved again.
+  const handleUndoDelete = async () => {
+    if (!savedId || savedId === 'saved') return;
+    if (!confirmUndo) { setConfirmUndo(true); return; }
+    setUndoing(true);
+    try {
+      const resp = await apiHelpers.dtus.delete(savedId) as { data?: { ok?: boolean; error?: string } };
+      if (resp?.data && resp.data.ok === false) throw new Error(resp.data.error || 'delete failed');
+      const goneId = savedId;
+      setSavedId(null);
+      setConfirmUndo(false);
+      queryClient.invalidateQueries({ queryKey: ['dtus-recent'] });
+      queryClient.invalidateQueries({ queryKey: ['dtus-mine'] });
+      queryClient.invalidateQueries({ queryKey: ['lensDTUs'] });
+      addToast({ type: 'success', message: `Deleted DTU ${goneId} — save undone` });
+    } catch (err) {
+      addToast({ type: 'error', message: err instanceof Error ? err.message : 'Could not delete that DTU' });
+      setConfirmUndo(false);
+    } finally {
+      setUndoing(false);
+    }
   };
 
   return (
@@ -287,6 +340,32 @@ export function SaveAsDtuButton({
         )}
         {!compact && <span>{savedId ? 'Saved' : 'Save as DTU'}</span>}
       </button>
+
+      {/* A9 (full-ID display): the receipt names the DTU it made, in
+          full — the ID is the only handle the user has to find the
+          item again, and a checkmark alone strands it. */}
+      {savedId && (
+        <span className="inline-flex items-baseline gap-1 text-[10px] text-zinc-400">
+          Saved as DTU <DtuId id={savedId} />
+          <a
+            href={`/dtu/${savedId}`}
+            className="inline-flex items-center gap-0.5 text-cyan-300/90 underline decoration-dotted underline-offset-2 hover:text-cyan-200"
+            title={`Open DTU ${savedId}`}
+          >
+            Open <ExternalLink className="h-2.5 w-2.5" />
+          </a>
+          {savedId !== 'saved' && (
+            <button
+              type="button"
+              disabled={undoing}
+              onClick={() => void handleUndoDelete()}
+              className="text-zinc-400 hover:text-rose-300 underline decoration-dotted underline-offset-2 disabled:opacity-40"
+            >
+              {undoing ? 'Deleting…' : confirmUndo ? 'Confirm delete' : 'Delete'}
+            </button>
+          )}
+        </span>
+      )}
 
       {open && <SaveModal
         apiSource={apiSource}
@@ -348,7 +427,7 @@ function SaveModal(props: ModalProps) {
       >
         <div
           className="absolute inset-0 bg-black/70 backdrop-blur-sm"
-          onClick={props.onCancel} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }} />
+          onClick={props.onCancel} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace} />
         <motion.form
           onSubmit={props.onSubmit}
           initial={{ scale: 0.96, y: 8 }}
@@ -440,6 +519,15 @@ function SaveModal(props: ModalProps) {
                 {props.isGlobal ? 'Global (shareable)' : 'Private (just you)'}
               </button>
             </div>
+
+            {/* Scope/privacy stated plainly before saving (FIX-goals-010):
+                who will see it, and under which license scopes. */}
+            <p className="text-[11px] leading-relaxed text-zinc-400" role="note">
+              {props.isGlobal
+                ? 'This DTU will be saved as Global — anyone can find and view it.'
+                : 'This DTU will be saved as Private — only you can see it.'}
+              {' '}License scopes: {props.licenseScopes.length ? props.licenseScopes.join(', ') : 'private'}.
+            </p>
 
             {props.apiUrl && (
               <a

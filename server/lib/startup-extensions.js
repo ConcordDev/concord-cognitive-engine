@@ -12,6 +12,7 @@ import fs from "fs";
 import { fileURLToPath } from "url";
 
 import logger from "../logger.js";
+import { skipOnSecondary } from "./instance-role.js";
 
 import { initErrorAlerting } from "./error-alerting.js";
 import { createCDNManager } from "./cdn-manager.js";
@@ -133,9 +134,11 @@ export async function initExtensions(app, db, STATE, io) {
         } catch { /* skip bad feed */ }
       }
     }
-    startFeedManager();
+    // Feed ingest writes DTUs: one copy polls. A secondary copy (NODE_APP_INSTANCE != 0) leaves it to the primary.
+    const feedsHere = !skipOnSecondary("feed_manager", (lvl, ev, d) => logger.info(`[startup-extensions] ${ev}: ${d.job}`, d));
+    if (feedsHere) startFeedManager();
     app.locals.feedManager = feedMgr;
-    logger.info("[startup-extensions] feed manager started", { feeds: ALL_DEFAULT_FEEDS.length });
+    logger.info(feedsHere ? "[startup-extensions] feed manager started" : "[startup-extensions] feed manager registered, polling left to the primary copy", { feeds: ALL_DEFAULT_FEEDS.length });
   } catch (err) {
     logger.warn("[startup-extensions] feed-manager init failed", { err: err?.message });
   }}

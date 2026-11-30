@@ -11,6 +11,7 @@
 
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { writeGmailMessage } from "../lib/connector-client.js";
+import { badNumber, readingOrNull } from "../lib/finite-input.js";
 
 const PROPUBLICA_BASE = "https://projects.propublica.org/nonprofits/api/v2";
 
@@ -160,6 +161,21 @@ export default function registerNonprofitActions(registerLensAction) {
     const page = Number.isFinite(Number(params.page)) ? Number(params.page) : 0;
     try {
       const r = await fetch(`${PROPUBLICA_BASE}/search.json?q=${encodeURIComponent(query)}&page=${page}${state}${ntee}`);
+      // FIX-nonprofit-008: ProPublica answers a no-match search with a
+      // 404 — that is an empty result set, not an outage. Mapping it to
+      // "propublica unreachable" presented every no-match query as a
+      // system failure, and the panel's own "No nonprofits match" state
+      // could never show. Other non-200s remain failures.
+      if (r.status === 404) {
+        return {
+          ok: true,
+          result: {
+            orgs: [], totalResults: 0, numPages: 0, curPage: page,
+            query, state: params.state || null, ntee: params.ntee || null,
+            source: "propublica-nonprofit-explorer",
+          },
+        };
+      }
       if (!r.ok) throw new Error(`propublica ${r.status}`);
       const data = await r.json();
       const orgs = (data.organizations || []).map((o) => ({
@@ -239,8 +255,8 @@ export default function registerNonprofitActions(registerLensAction) {
     const s = getNonprofitState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const c = npCampaigns(s, npActor(ctx)).find((x) => x.id === params.campaignId);
     if (!c) return { ok: false, error: "campaign not found" };
-    const amount = npNum(params.amount);
-    if (amount <= 0) return { ok: false, error: "donation amount must be positive" };
+    const amount = readingOrNull(params.amount, { min: 0.01, max: 1_000_000_000, fallback: null });
+    if (amount === null) return badNumber("amount", "must be a number greater than 0");
     const donation = { id: npId("don"), amount, donor: npClean(params.donor, 120) || "Anonymous",
       recurring: params.recurring === true, at: new Date().toISOString() };
     c.donations.push(donation); saveNonprofit();
@@ -248,11 +264,19 @@ export default function registerNonprofitActions(registerLensAction) {
   });
   registerLensAction("nonprofit", "nonprofit-dashboard", (ctx, _a, _p = {}) => {
     const s = getNonprofitState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const campaigns = npCampaigns(s, npActor(ctx));
+    const actor = npActor(ctx);
+    const campaigns = npCampaigns(s, actor);
     const allDonations = campaigns.flatMap((c) => c.donations);
+    const recurringKeys = new Set();
+    for (const gift of allDonations) {
+      if (gift.recurring) recurringKeys.add(`gift:${String(gift.donor || "anonymous").trim().toLowerCase()}`);
+    }
+    for (const donor of npList(npMap(s, "donors"), actor)) {
+      if ((donor.pledges || []).some((p) => p.status === "active")) recurringKeys.add(`donor:${donor.id}`);
+    }
     return { ok: true, result: { campaigns: campaigns.length, active: campaigns.filter((c) => c.status === "active").length,
       totalRaised: allDonations.reduce((n, d) => n + d.amount, 0), donations: allDonations.length,
-      recurringDonors: allDonations.filter((d) => d.recurring).length } };
+      recurringDonors: recurringKeys.size } };
   });
 
   // ─── Extended STATE accessors (donor CRM, recurring, comms, vols, events) ──
@@ -271,8 +295,10 @@ export default function registerNonprofitActions(registerLensAction) {
   registerLensAction("nonprofit", "donor-create", (ctx, _a, params = {}) => {
     try {
       const s = getNonprofitState(); if (!s) return { ok: false, error: "STATE unavailable" };
-      const name = npClean(params.name, 160);
-      if (!name) return { ok: false, error: "donor name required" };
+      const rawName = String(params.name || "").trim();
+      if (!rawName) return { ok: false, error: "donor name required" };
+      if (rawName.length > 160) return badNumber("name", "must be at most 160 characters");
+      const name = rawName;
       const donor = {
         id: npId("dnr"), name,
         email: npClean(params.email, 160), phone: npClean(params.phone, 40),
@@ -348,6 +374,14 @@ export default function registerNonprofitActions(registerLensAction) {
         receiptIssued: false, ackSent: false,
       };
       d.gifts.push(gift);
+      if (gift.campaign) {
+        const campaign = npCampaigns(s, npActor(ctx)).find((c) => c.id === gift.campaign || c.name === gift.campaign);
+        if (campaign) {
+          campaign.donations = campaign.donations || [];
+          campaign.donations.push({ id: gift.id, amount, at: gift.at, donorId: d.id });
+          campaign.raised = (Number(campaign.raised) || 0) + amount;
+        }
+      }
       saveNonprofit();
       return { ok: true, result: { gift, donor: { ...d, ...donorStats(d) } } };
     } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
@@ -419,8 +453,11 @@ export default function registerNonprofitActions(registerLensAction) {
     }
     if (kind === "receipt") {
       const amt = npNum(params.amount);
-      return { subject: `Your tax receipt`,
-        body: `Dear ${name},\n\nThis confirms your tax-deductible contribution of $${amt.toLocaleString()}. No goods or services were provided in exchange for this gift. Please retain this receipt for your tax records.\n\nThank you,\nThe Team` };
+      // F2: this template asserted the gift was "tax-deductible" — a status
+      // nothing in this lens records or establishes for the organisation.
+      // The receipt confirms the recorded contribution, nothing more.
+      return { subject: `Your contribution receipt`,
+        body: `Dear ${name},\n\nThis confirms your contribution of $${amt.toLocaleString()}, recorded in our donor records. Please retain this receipt for your records.\n\nThank you,\nThe Team` };
     }
     return { subject: npClean(params.subject, 160) || "A note from us",
       body: npClean(params.body, 4000) || `Dear ${name},\n\n` };
@@ -433,6 +470,13 @@ export default function registerNonprofitActions(registerLensAction) {
       const d = donors.find((x) => x.id === params.donorId);
       if (!d) return { ok: false, error: "donor not found" };
       const kind = ["thank_you", "appeal", "receipt", "custom"].includes(params.kind) ? params.kind : "custom";
+      // FIX-nonprofit-013: a custom message IS its subject and body —
+      // composeMessage silently substituted defaults for blanks, so an
+      // empty custom send went out with fabricated content. The
+      // templated kinds generate their own text and are unaffected.
+      if (kind === "custom" && (!npClean(params.subject, 160) || !npClean(params.body, 4000))) {
+        return { ok: false, error: "Subject and body are required for a custom message" };
+      }
       const msg = composeMessage(kind, d, params);
       const delivered = await deliverDonorMail(ctx, d, msg);
       const comm = {
@@ -465,6 +509,9 @@ export default function registerNonprofitActions(registerLensAction) {
       const d = npList(npMap(s, "donors"), npActor(ctx)).find((x) => x.id === params.donorId)
         || { name: npClean(params.donorName, 160) || "Friend" };
       const kind = ["thank_you", "appeal", "receipt", "custom"].includes(params.kind) ? params.kind : "thank_you";
+      if (kind === "custom" && (!npClean(params.subject, 160) || !npClean(params.body, 4000))) {
+        return { ok: false, error: "Subject and body are required for a custom message" };
+      }
       const msg = composeMessage(kind, d, params);
       return { ok: true, result: { kind, ...msg, donor: d.name } };
     } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
@@ -535,7 +582,10 @@ export default function registerNonprofitActions(registerLensAction) {
       return { ok: true, result: { receipt: {
         receiptNo, donorName: d.name, donorAddress: d.address,
         amount: gift.amount, giftDate: gift.at, fund: gift.fund, method: gift.method,
-        statement: "No goods or services were provided in exchange for this contribution. This gift is tax-deductible to the extent allowed by law.",
+        // F2: the statement previously asserted the gift was tax-deductible
+        // (with the quid-pro-quo sentence) for an organisation whose status
+        // this lens nowhere records. It records the contribution only.
+        statement: "This receipt records the contribution shown above. It makes no representation about the gift's tax treatment.",
         issuedAt: npIso(),
       } } };
     } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
@@ -553,8 +603,12 @@ export default function registerNonprofitActions(registerLensAction) {
       return { ok: true, result: { statement: {
         donorName: d.name, donorAddress: d.address, year,
         gifts: gifts.map((g) => ({ date: g.at, amount: g.amount, fund: g.fund })),
-        totalDeductible: total, giftCount: gifts.length,
-        statement: "This annual statement summarizes all tax-deductible contributions for the calendar year. No goods or services were provided in exchange.",
+        // F2: this field was named totalDeductible and the statement asserted
+        // the year's gifts were "all tax-deductible contributions" — for an
+        // organisation whose charitable status nothing in this lens records
+        // or establishes. The statement now totals contributions RECORDED.
+        totalRecorded: total, giftCount: gifts.length,
+        statement: "This annual statement summarizes all contributions recorded for the calendar year.",
       } } };
     } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
   });
@@ -826,13 +880,19 @@ export default function registerNonprofitActions(registerLensAction) {
     } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
   });
 
+  // The volunteer-time value rate. It was applied invisibly (the walk read
+  // "$64 for 2h" and could only imply ~$32/hr); the results now RETURN it as
+  // hourlyRate so the surface states the basis beside the estimate.
+  const VOLUNTEER_HOURLY_RATE = 31.8;
+
   registerLensAction("nonprofit", "volunteer-list", (ctx, _a, _p = {}) => {
     try {
       const s = getNonprofitState(); if (!s) return { ok: false, error: "STATE unavailable" };
       const volunteers = npList(npMap(s, "volunteers"), npActor(ctx));
       const totalHours = volunteers.reduce((n, v) => n + v.totalHours, 0);
       return { ok: true, result: { volunteers, count: volunteers.length,
-        totalHours, estValue: Math.round(totalHours * 31.80) } };
+        totalHours, hourlyRate: VOLUNTEER_HOURLY_RATE,
+        estValue: Math.round(totalHours * VOLUNTEER_HOURLY_RATE) } };
     } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
   });
 
@@ -890,7 +950,8 @@ export default function registerNonprofitActions(registerLensAction) {
       v.totalHours += hours;
       saveNonprofit();
       return { ok: true, result: { shift, totalHours: v.totalHours,
-        estValue: Math.round(v.totalHours * 31.80) } };
+        hourlyRate: VOLUNTEER_HOURLY_RATE,
+        estValue: Math.round(v.totalHours * VOLUNTEER_HOURLY_RATE) } };
     } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
   });
 

@@ -3,7 +3,7 @@
 import { useState, type ComponentProps, type ReactNode } from 'react';
 import { Wheat } from 'lucide-react';
 import { LensShell } from '@/components/lens/LensShell';
-import { LensFeedButton } from '@/components/lens/LensFeedButton';
+import { DTUExportButton } from '@/components/lens/DTUExportButton';
 import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
 import { DepthBadge } from '@/components/lens/DepthBadge';
 import { LiveIndicator } from '@/components/lens/LiveIndicator';
@@ -11,7 +11,7 @@ import { RealtimeDataPanel } from '@/components/lens/RealtimeDataPanel';
 import { ShellPreview } from '@/components/lens/ShellPreview';
 import LiveFeed from '@/components/lens/LiveFeed';
 import WeatherHero, { type WeatherPayload } from '@/components/lens/WeatherHero';
-import { LensFeedPanel } from '@/components/feeds/LensFeedPanel';
+import { AgricultureFeedPanel } from '@/components/agriculture/AgricultureFeedPanel';
 import { PipingProvider } from '@/components/panel-polish';
 import { useLensNav } from '@/hooks/useLensNav';
 import { useLensCommand } from '@/hooks/useLensCommand';
@@ -107,6 +107,10 @@ function AgricultureFarmDesk() {
           <>
             {pending && <span className="animate-pulse text-xs text-neon-blue">Running…</span>}
             <LiveIndicator isLive={isLive} lastUpdated={lastUpdated} compact />
+            {/* FIX-agriculture-005: the page had no .dtu export control;
+                the shared header button's fallback exports the lens
+                rows (fields and pins included via the export provider). */}
+            <DTUExportButton domain="agriculture" data={{}} compact />
           </>
         }
         tabs={FARM_DESK_TABS.map((t) => ({ id: t.id, label: t.label, icon: t.icon }))}
@@ -151,8 +155,7 @@ function AgricultureFarmDesk() {
 
           <ActionResultPanel />
 
-          <LensFeedPanel lensId="agriculture" />
-          <LensFeedButton domain="agriculture" label="Live crop-yield feed" />
+          <AgricultureFeedPanel />
         </div>
       </NorthStarFrame>
 

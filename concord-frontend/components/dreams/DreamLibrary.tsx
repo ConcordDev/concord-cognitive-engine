@@ -28,6 +28,7 @@ interface SearchDream {
   scope?: string;
   priceCc?: number | null;
   tags?: string[];
+  tagsAuthor?: string | null;
 }
 interface TagEntry { tag: string; count: number }
 interface TimelineDay {
@@ -82,12 +83,17 @@ export function DreamLibrary({ onOpen, reloadKey }: { onOpen: (dreamId: string) 
   }, []);
 
   const loadTimeline = useCallback(async () => {
-    const r = await lensRun<{ ok: boolean; days?: TimelineDay[] }>('dreams', 'timeline', {});
+    const r = await lensRun<{ ok: boolean; days?: TimelineDay[] }>('dreams', 'timeline', {
+      tzOffsetMin: new Date().getTimezoneOffset(),
+    });
     if (r.data.ok) setDays(r.data.result?.days || []);
   }, []);
 
   const loadBusiest = useCallback(async () => {
-    const r = await lensRun<BusiestNightResult>('dreams', 'busiest-night', { limit: 20 });
+    const r = await lensRun<BusiestNightResult>('dreams', 'busiest-night', {
+      limit: 20,
+      tzOffsetMin: new Date().getTimezoneOffset(),
+    });
     if (r.data.ok) setBusiest(r.data.result ?? null);
   }, []);
 
@@ -102,7 +108,7 @@ export function DreamLibrary({ onOpen, reloadKey }: { onOpen: (dreamId: string) 
       label: dr.title || 'Dream',
       time: (dr.composedAt || 0) * 1000,
       tone: 'info' as const,
-      detail: `${dr.fragmentCount ?? 0} fragments`,
+      detail: `${dr.fragmentCount ?? 0} substrate events`,
     })),
   );
 
@@ -112,7 +118,7 @@ export function DreamLibrary({ onOpen, reloadKey }: { onOpen: (dreamId: string) 
         <button
           type="button"
           onClick={() => setMode('search')}
-          className={`rounded-lg px-3 py-1.5 text-xs font-medium ${
+          className={`inline-flex min-h-11 items-center rounded-lg px-3 py-1.5 text-xs font-medium ${
             mode === 'search' ? 'bg-purple-700 text-white' : 'bg-zinc-800 text-zinc-400 hover:text-zinc-200'
           }`}
         >
@@ -121,7 +127,7 @@ export function DreamLibrary({ onOpen, reloadKey }: { onOpen: (dreamId: string) 
         <button
           type="button"
           onClick={() => setMode('timeline')}
-          className={`rounded-lg px-3 py-1.5 text-xs font-medium ${
+          className={`inline-flex min-h-11 items-center rounded-lg px-3 py-1.5 text-xs font-medium ${
             mode === 'timeline' ? 'bg-purple-700 text-white' : 'bg-zinc-800 text-zinc-400 hover:text-zinc-200'
           }`}
         >
@@ -130,7 +136,7 @@ export function DreamLibrary({ onOpen, reloadKey }: { onOpen: (dreamId: string) 
         <button
           type="button"
           onClick={() => setMode('busiest')}
-          className={`rounded-lg px-3 py-1.5 text-xs font-medium ${
+          className={`inline-flex min-h-11 items-center rounded-lg px-3 py-1.5 text-xs font-medium ${
             mode === 'busiest' ? 'bg-purple-700 text-white' : 'bg-zinc-800 text-zinc-400 hover:text-zinc-200'
           }`}
         >
@@ -141,7 +147,7 @@ export function DreamLibrary({ onOpen, reloadKey }: { onOpen: (dreamId: string) 
       {mode === 'search' && (
         <>
           <div className="flex flex-wrap gap-2">
-            <input
+            <input id="dreams-search-dream-prose-titles-fragments" name="search-dream-prose-titles-fragments" aria-label="Search dream prose, titles, fragments…"
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -149,20 +155,20 @@ export function DreamLibrary({ onOpen, reloadKey }: { onOpen: (dreamId: string) 
               placeholder="Search dream prose, titles, fragments…"
               className="min-w-[12rem] flex-1 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm text-zinc-100 placeholder:text-zinc-600"
             />
-            <select
+            <select id="dreams-scope" name="scope"
               value={scope}
               onChange={(e) => setScope(e.target.value as '' | 'public' | 'personal')}
-              className="rounded-lg border border-zinc-700 bg-zinc-900 px-2 py-1.5 text-sm text-zinc-300"
+              className="min-h-11 rounded-lg border border-zinc-700 bg-zinc-900 px-2 py-1.5 text-sm text-zinc-300"
             >
               <option value="">All scopes</option>
-              <option value="personal">Personal</option>
+              <option value="personal">Mine — unpublished</option>
               <option value="public">Published</option>
             </select>
             <button
               type="button"
               onClick={() => void runSearch()}
               disabled={searching}
-              className="rounded-lg bg-purple-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-purple-600 disabled:opacity-50"
+              className="inline-flex min-h-11 items-center rounded-lg bg-purple-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-purple-600 disabled:opacity-50"
             >
               {searching ? '…' : 'Search'}
             </button>
@@ -222,11 +228,14 @@ export function DreamLibrary({ onOpen, reloadKey }: { onOpen: (dreamId: string) 
                         </div>
                         <p className="mt-0.5 line-clamp-2 text-xs text-zinc-400">{d.prose}</p>
                         <p className="mt-1 font-mono text-[10px] text-zinc-400">
-                          {d.fragmentCount ?? 0} fragments ·{' '}
+                          {d.fragmentCount ?? 0} substrate events ·{' '}
                           {d.composedAt ? new Date(d.composedAt * 1000).toLocaleDateString() : '—'}
                         </p>
                         {d.tags && d.tags.length > 0 && (
-                          <div className="mt-1 flex flex-wrap gap-1">
+                          <div className="mt-1 flex flex-wrap items-center gap-1">
+                            {d.tagsAuthor && (
+                              <span className="font-mono text-[9px] uppercase tracking-wider text-zinc-500">your tags:</span>
+                            )}
                             {d.tags.map((t) => (
                               <span key={t} className="rounded bg-zinc-800 px-1 font-mono text-[9px] text-zinc-400">
                                 {t}
@@ -270,9 +279,9 @@ export function DreamLibrary({ onOpen, reloadKey }: { onOpen: (dreamId: string) 
                       key={dr.id}
                       type="button"
                       onClick={() => onOpen(dr.id)}
-                      className="rounded-lg border border-zinc-800 bg-zinc-950 px-2 py-1 text-[11px] text-zinc-300 hover:border-purple-700/60 hover:text-zinc-100"
+                      className="inline-flex min-h-11 items-center rounded-lg border border-zinc-800 bg-zinc-950 px-3 text-[11px] text-zinc-300 hover:border-purple-700/60 hover:text-zinc-100"
                     >
-                      {dr.title || 'Dream'} · {dr.fragmentCount ?? 0}f
+                      {dr.title || 'Dream'} · {dr.fragmentCount ?? 0} events
                     </button>
                   ))}
                 </div>

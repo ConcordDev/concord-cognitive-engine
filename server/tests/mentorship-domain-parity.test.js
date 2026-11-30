@@ -103,6 +103,38 @@ describe("mentorship directory / discovery", () => {
     assert.equal(dir.ok, true);
     assert.equal(dir.result.count, 1);
     assert.ok(dir.result.skills.includes("rust"));
+    assert.equal(dir.result.mentors[0].hasAccount, true);
+    assert.equal(dir.result.mentors[0].sample, false);
+  });
+
+  it("a QA-harness mentor profile is labelled a sample in directory, profile, and its hosted sessions", () => {
+    const qa = { actor: { userId: "user_qa", displayName: "QA Harness" }, userId: "user_qa" };
+    call("mentor-register", qa, { name: "QA mentor smtmv820475", headline: "QA bio smtmv820475 is the only mentor acctl may request.", skills: ["rust"] });
+    call("mentor-register", ctxM, { name: "Ada", skills: ["rust"] });
+    const dir = call("mentor-directory", ctxE, {});
+    const qaRow = dir.result.mentors.find((m) => m.name.startsWith("QA mentor"));
+    const adaRow = dir.result.mentors.find((m) => m.name === "Ada");
+    assert.equal(qaRow.sample, true);
+    assert.equal(adaRow.sample, false);
+    const prof = call("mentor-profile", ctxE, { mentorId: "user_qa" });
+    assert.equal(prof.result.mentor.sample, true);
+    // A group session hosted by the harness mentor carries the flag
+    // so the sessions surface can label it too.
+    call("group-session-create", qa, { title: "QA session", startAt: "2030-01-01T10:00:00Z", durationMin: 60, capacity: 5 });
+    const sessions = call("group-session-list", qa, { filter: "hosting" });
+    assert.equal(sessions.result.sessions.length, 1);
+    assert.equal(sessions.result.sessions[0].hostSample, true);
+  });
+
+  it("a profile with no user row is a dataset profile", () => {
+    call("mentor-register", ctxM, { name: "Ada", skills: ["rust"] });
+    const stranger = { actor: { userId: "dataset-row" }, userId: "dataset-row" };
+    call("mentor-register", stranger, { name: "Sample Row", skills: ["rust"] });
+    const dir = call("mentor-directory", ctxE, {});
+    const ada = dir.result.mentors.find((m) => m.name === "Ada");
+    const sample = dir.result.mentors.find((m) => m.name === "Sample Row");
+    assert.equal(ada.hasAccount, true);
+    assert.equal(sample.hasAccount, false);
   });
 
   it("mentor-directory filters by skill", () => {
@@ -357,6 +389,8 @@ describe("mentorship program report", () => {
     const r = call("program-report", ctxM, {});
     assert.equal(r.ok, true);
     assert.equal(r.result.mentors, 1);
+    assert.equal(r.result.ratedMentorCount, 0);
+    assert.equal(r.result.avgMentorRating, 0);
     assert.equal(r.result.activeMatches, 1);
     assert.equal(r.result.matchAcceptanceRate, 100);
     assert.ok(Array.isArray(r.result.cohort));
@@ -375,6 +409,18 @@ describe("mentorship program report", () => {
     const rM = call("program-report", ctxM, {});
     assert.equal(rM.result.goals.total, 2);
     assert.equal(rM.result.sessions.total, 1);
+  });
+
+  it("the mentor average is the mean of listed mentors who have a review", () => {
+    call("mentor-register", ctxM, { name: "Ada" });
+    call("mentor-register", ctxE, { name: "Bob" });
+    call("review-add", ctxE, { mentorId: "user_mentor", rating: 5, comment: "Clear" });
+    call("review-add", { actor: { userId: "user_other" }, userId: "user_other" }, {
+      mentorId: "user_mentor", rating: 3, comment: "Ok",
+    });
+    const r = call("program-report", ctxM, {});
+    assert.equal(r.result.ratedMentorCount, 1);
+    assert.equal(r.result.avgMentorRating, 4);
   });
 });
 

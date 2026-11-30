@@ -1,0 +1,22 @@
+{
+  "id": "CS-graph-zoom-controls",
+  "lens": "graph",
+  "ticket": "FIX-graph-004",
+  "why": "The sky canvas has zoom controls",
+  "path": "/lenses/graph",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [],
+  "expect": [
+    {
+      "count": {
+        "target": {
+          "role": "button",
+          "name": "Zoom",
+          "match": "contains"
+        },
+        "min": 1
+      }
+    }
+  ]
+}

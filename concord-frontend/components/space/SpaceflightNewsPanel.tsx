@@ -25,7 +25,12 @@ interface SpaceflightArticle {
 async function runMacro<T>(domain: string, name: string, input: Record<string, unknown>): Promise<T | null> {
   try {
     const r = await api.post('/api/lens/run', { domain, name, input });
-    return r?.data as T;
+    // /api/lens/run wraps a macro's output under `result` (lens-run-http);
+    // these macros return their payload at their own top level, so the
+    // payload lives at body.result. Reading the body directly returned an
+    // empty panel forever (R2 space pass F8).
+    const body = r?.data as { result?: T } | T | undefined;
+    return ((body as { result?: T })?.result ?? body ?? null) as T | null;
   } catch {
     return null;
   }
@@ -101,6 +106,24 @@ export function SpaceflightNewsPanel({ domain, className }: SpaceflightNewsPanel
       {error && (
         <div className="px-3 py-3 text-xs text-rose-300/80">
           <AlertTriangle className="inline w-3.5 h-3.5 mr-1" /> Spaceflight News unreachable ({error})
+        </div>
+      )}
+
+      {/* FIX-astronomy-007: initial load rendered a blank body — only the
+          header refresh icon spun. A labelled skeleton stands in until the
+          first payload (or error) lands. */}
+      {!error && loading && articles.length === 0 && (
+        <div role="status" aria-label="Loading spaceflight news" className="px-3 py-3 space-y-3">
+          <p className="text-xs text-zinc-400">Loading spaceflight news…</p>
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="flex items-start gap-3 animate-pulse" aria-hidden="true">
+              <div className="w-16 h-16 rounded bg-zinc-800 shrink-0" />
+              <div className="flex-1 space-y-2">
+                <div className="h-3 rounded bg-zinc-800 w-3/4" />
+                <div className="h-2 rounded bg-zinc-800/70 w-1/2" />
+              </div>
+            </div>
+          ))}
         </div>
       )}
 

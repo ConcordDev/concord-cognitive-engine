@@ -100,7 +100,7 @@ function HealthIndicator({
       }`}
     >
       {neutral ? (
-        <span className="w-5 text-center text-xs text-gray-500 shrink-0" aria-hidden="true">—</span>
+        <span className="w-5 text-center text-xs text-gray-400 shrink-0" aria-hidden="true">—</span>
       ) : pass ? (
         <CheckCircle className="w-5 h-5 text-neon-green shrink-0" />
       ) : (
@@ -147,7 +147,7 @@ function StrategyCard({
             className={`text-xs px-2 py-0.5 rounded ${
               hints.preferredIntentBias === 'exploratory'
                 ? 'bg-neon-blue/10 text-neon-blue'
-                : 'bg-neon-purple/10 text-neon-purple'
+                : 'bg-neon-purple/10 text-neon-purple-bright'
             }`}
           >
             {hints.preferredIntentBias ?? 'balanced'}

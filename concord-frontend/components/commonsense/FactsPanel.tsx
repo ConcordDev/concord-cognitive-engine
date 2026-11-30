@@ -206,7 +206,7 @@ export function FactsPanel() {
         <button
           onClick={() => setShowAddForm((s) => !s)}
           className={`flex items-center gap-1 px-3 py-2 rounded-lg text-sm transition-colors ${
-            showAddForm ? 'bg-neon-purple/20 text-neon-purple' : 'bg-lattice-surface text-gray-400 hover:text-white'
+            showAddForm ? 'bg-neon-purple/20 text-neon-purple-bright' : 'bg-lattice-surface text-gray-400 hover:text-white'
           }`}
         >
           <Plus className="w-4 h-4" />
@@ -357,7 +357,7 @@ export function FactsPanel() {
             <h2 className="font-semibold flex items-center gap-2">
               <Search className="w-4 h-4 text-neon-cyan" /> Ask the Built-in Commonsense Base
             </h2>
-            <p className="text-[11px] text-gray-500 -mt-1">
+            <p className="text-[11px] text-gray-400 -mt-1">
               Free-text search over general physical / temporal / social / causal axioms —
               a separate reference base from the fact triples you catalog below.
             </p>

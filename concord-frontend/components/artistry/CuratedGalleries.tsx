@@ -6,6 +6,7 @@ import { lensRun } from '@/lib/api/client';
 import {
   Star, Plus, X, Loader2, ImageIcon, ChevronLeft, Eye, Heart, LayoutGrid,
 } from 'lucide-react';
+import { activateOnEnterOrSpace } from '@/lib/a11y/editable-target';
 
 interface Gallery {
   id: string; curatorId: string; title: string; theme: string; description: string;
@@ -99,7 +100,7 @@ export function CuratedGalleries() {
           <div className="flex items-center gap-2">
             {gallery.featured && <Star className="w-4 h-4 fill-yellow-400 text-yellow-400" />}
             <h2 className="text-lg font-bold">{gallery.title}</h2>
-            <span className="text-[11px] px-2 py-0.5 bg-neon-pink/10 border border-neon-pink/20 rounded-full text-neon-pink">{gallery.theme}</span>
+            <span className="text-[11px] px-2 py-0.5 bg-neon-pink/10 border border-neon-pink/20 rounded-full text-neon-pink-bright">{gallery.theme}</span>
           </div>
           {gallery.description && <p className="text-sm text-gray-400 mt-1">{gallery.description}</p>}
         </div>
@@ -162,8 +163,8 @@ export function CuratedGalleries() {
 
       {/* Create modal */}
       {showCreate && (
-        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4" onClick={() => setShowCreate(false)} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }}>
-          <div className="bg-gray-900 border border-white/10 rounded-lg p-6 w-full max-w-lg max-h-[85vh] overflow-y-auto" onClick={(e) => e.stopPropagation()} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }}>
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4" onClick={() => setShowCreate(false)} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
+          <div className="bg-gray-900 border border-white/10 rounded-lg p-6 w-full max-w-lg max-h-[85vh] overflow-y-auto" onClick={(e) => e.stopPropagation()} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
             <div className="flex justify-between items-center mb-4">
               <h3 className="font-semibold">Curate a Gallery</h3>
               <button onClick={() => setShowCreate(false)} aria-label="Close"><X className="w-4 h-4" /></button>
@@ -185,7 +186,7 @@ export function CuratedGalleries() {
                         onClick={() => togglePick(op.id)}
                         className={`text-[11px] px-2 py-1 rounded-full border transition-colors ${
                           gPicked.has(op.id)
-                            ? 'bg-neon-pink/20 border-neon-pink/30 text-neon-pink'
+                            ? 'bg-neon-pink/20 border-neon-pink/30 text-neon-pink-bright'
                             : 'bg-white/5 border-white/10 text-gray-400 hover:border-neon-pink/30'
                         }`}
                       >

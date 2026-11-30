@@ -1,0 +1,14 @@
+{
+  "id": "CS-paper-fits-390",
+  "lens": "paper",
+  "why": "Paper fits a 390px phone: nothing wider than the screen",
+  "path": "/lenses/paper",
+  "account": "member",
+  "viewport": "mobile",
+  "steps": [],
+  "expect": [
+    {
+      "noHorizontalScroll": {}
+    }
+  ]
+}

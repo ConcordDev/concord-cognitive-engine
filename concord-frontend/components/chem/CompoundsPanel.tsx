@@ -7,7 +7,7 @@ import { useLensData } from '@/lib/hooks/use-lens-data';
 import type { Compound } from './types';
 
 const typeColors = {
-  catalyst: 'bg-neon-purple/20 text-neon-purple border-neon-purple/30',
+  catalyst: 'bg-neon-purple/20 text-neon-purple-bright border-neon-purple/30',
   reagent: 'bg-neon-blue/20 text-neon-blue border-neon-blue/30',
   product: 'bg-neon-green/20 text-neon-green border-neon-green/30',
 };
@@ -44,7 +44,7 @@ export function CompoundsPanel({ onGotoReactions }: { onGotoReactions?: () => vo
             </div>
             <p className="font-mono text-sm text-gray-400">{compound.formula}</p>
             {compound.molecularWeight != null && (
-              <p className="text-xs text-gray-500 mt-1">MW: <span className="text-gray-300 font-mono">{compound.molecularWeight} g/mol</span></p>
+              <p className="text-xs text-gray-400 mt-1">MW:<span className="text-gray-300 font-mono">{compound.molecularWeight} g/mol</span></p>
             )}
           </motion.button>
         ))}

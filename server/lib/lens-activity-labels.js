@@ -210,6 +210,117 @@ export const LENS_ACTIVITY = {
     "pain-list": Q, "intervention-list": Q, "theme-list": Q,
     "trend-view": Q,
   },
+  // Classroom's Stream already names a quiz and a material in the
+  // domain journal. Activity is the platform log. List loads were
+  // recording, so the newest rows were "quiz list" and "material
+  // list" and the write sat under them. Quiet the reads. The write
+  // row uses the same words as the Stream line and the title the
+  // caller sent.
+  classroom: {
+    "quiz-create": { label: "quiz posted", object: { paths: ["input.title", "result.quiz.title"] } },
+    "material-add": { label: "material added", object: { paths: ["input.title", "result.material.title"] } },
+    "assignment-list": Q, "stream-list": Q, gradebook: Q, "material-list": Q,
+    todo: Q, "quiz-list": Q, "quiz-get": Q, "quiz-attempts": Q,
+    list_cohorts: Q,
+  },
+  // Close-out slice A1 (register §2): the eight Activity-slice member
+  // domains carried no block, so their rows fell to the generic probe —
+  // objects missed under leg-specific keys — and their read families
+  // recorded, rotating their own write rows out of the capped log
+  // under the lens's own load traffic (the #1910 defect class, still
+  // live for these domains). Each block below names the object under
+  // the key that leg's call actually carries and quiets pure reads.
+  government: {
+    "foia-create": { object: { paths: ["result.request.subject", "input.subject"] } },
+    "permits-apply": { object: { paths: ["result.permit.type", "result.permit.title", "input.type", "input.title"] } },
+    "service-requests-create": { object: { paths: ["result.request.subject", "result.request.type", "result.request.title", "input.subject", "input.type"] } },
+    "fines-create": { object: { paths: ["result.fine.type", "result.fine.offense", "result.fine.title", "input.type", "input.offense"] } },
+    "voter-registration-submit": { object: { paths: ["result.registration.name", "input.name"] } },
+    "departments-add": { object: { paths: ["result.department.name", "input.name"] } },
+    "inspections-schedule": { object: { paths: ["result.inspection.type", "result.inspection.title", "input.type"] } },
+    "assets-add": { object: { paths: ["result.asset.name", "input.name"] } },
+    "open-data-ingest": { object: { paths: ["input.title", "input.name", "input.query"] } },
+    permitTimeline: Q, violationEscalation: Q, resourceStaging: Q,
+    retentionCheck: Q, "representatives-find": Q, "bills-list": Q,
+    "alerts-current": Q, "foia-list": Q, "budget-breakdown": Q,
+    "departments-list": Q, "service-requests-list": Q,
+    "routing-rules-list": Q, "permits-list": Q, "inspections-list": Q,
+    "assets-list": Q, "open-data-search": Q, "fines-list": Q,
+    "payments-list": Q, "voter-registration-status": Q,
+  },
+  metacognition: {
+    journalLog: { object: { paths: ["result.decision.text", "result.decision.question", "input.text", "input.question"] } },
+    journalResolve: { object: { paths: ["result.decision.text", "result.decision.question", "input.text"] } },
+    reflectionSave: { object: { paths: ["result.reflection.title", "result.reflection.text", "input.title", "input.text"] } },
+    journalList: Q, calibrationReport: Q, learningCurve: Q,
+    accuracyHistory: Q, streakStatus: Q, reflectionList: Q,
+    reflectionPrompts: Q, biasChecklist: Q, strategyLibrary: Q,
+  },
+  metalearning: {
+    srsAddCard: { object: { paths: ["result.card.front", "input.front"] } },
+    srsReview: { object: { paths: ["result.card.front", "input.front"] } },
+    srsDeleteCard: { object: { paths: ["result.card.front"] } },
+    planCreate: { object: { paths: ["result.plan.title", "result.plan.name", "input.title", "input.name"] } },
+    planToggleStep: { object: { paths: ["result.step.title", "result.step.text", "input.title"] } },
+    goalCreate: { object: { paths: ["result.goal.title", "result.goal.text", "input.title", "input.text"] } },
+    experimentCreate: { object: { paths: ["result.experiment.name", "result.experiment.title", "input.name", "input.title"] } },
+    experimentRecordTrial: { object: { paths: ["result.experiment.name", "input.name"] } },
+    journalAdd: { object: { paths: ["result.entry.text", "input.text"] } },
+    transferAnalysis: Q, performanceProfile: Q, srsDue: Q, planList: Q,
+    techniqueLibrary: Q, progressAnalytics: Q, goalList: Q,
+    experimentList: Q, journalList: Q,
+  },
+  reflection: {
+    "journal-create": { object: { paths: ["result.journal.name", "result.journal.title", "input.name", "input.title"] } },
+    "entry-create": { object: { paths: ["result.entry.title", "input.title"] } },
+    "entry-update": { object: { paths: ["result.entry.title", "input.title"] } },
+    "entry-from-template": { object: { paths: ["result.entry.title", "input.title"] } },
+    "voice-entry-create": { object: { paths: ["result.entry.title", "input.title"] } },
+    "entry-encrypt": { object: { paths: ["result.entry.title", "input.title"] } },
+    "entry-decrypt": { object: { paths: ["result.entry.title", "input.title"] } },
+    "entry-attach-media": { object: { paths: ["result.entry.title", "input.title"] } },
+    "entry-remove-media": { object: { paths: ["result.entry.title", "input.title"] } },
+    "entry-set-place": { object: { paths: ["result.entry.title", "input.title"] } },
+    "reflection-goal-set": { object: { paths: ["input.goal", "input.text"] } },
+    "reminder-set": { object: { paths: ["result.reminder.text", "result.reminder.title", "input.text", "input.title"] } },
+    growthMetrics: Q, habitTracking: Q, "journal-list": Q,
+    "entry-list": Q, "entry-detail": Q, "entry-search": Q,
+    "on-this-day": Q, "journal-streak": Q, "journal-stats": Q,
+    "prompt-today": Q, "prompt-library": Q, "prompt-random": Q,
+    "templates-list": Q, "tags-list": Q, "calendar-month": Q,
+    "mood-trend": Q, "reflection-goal-status": Q,
+    "reflection-dashboard": Q, "reminder-status": Q,
+    "entry-timeline": Q, "entry-map": Q, "year-in-review": Q,
+  },
+  experience: {
+    createTest: { object: { paths: ["result.test.name", "result.test.title", "input.name", "input.title"] } },
+    recordRun: { object: { paths: ["result.run.testName", "result.test.name", "input.testName"] } },
+    personaBuilder: { object: { paths: ["result.persona.name", "input.name"] } },
+    createHeatmapStudy: { object: { paths: ["result.study.name", "result.study.title", "input.name", "input.title"] } },
+    createCardSort: { object: { paths: ["result.study.name", "result.study.title", "input.name", "input.title"] } },
+    listTests: Q, listRuns: Q, heatmapResults: Q, cardSortResults: Q,
+  },
+  science: {
+    "dataset-save": { object: { paths: ["result.dataset.name", "result.dataset.title", "input.name", "input.title"] } },
+    chainOfCustody: Q, calibrationCheck: Q, dataQualityReport: Q,
+    sampleAudit: Q, validateProtocol: Q, spatialCluster: Q,
+    "stats-descriptive": Q, "stats-ttest": Q, "stats-correlation": Q,
+    "dataset-list": Q,
+  },
+  cri: {
+    // FIX-cri-014: the Quality Loop tabs load through these dispatches;
+    // opening a tab is a view, not an operator action. bulkRemediate is
+    // a real action for its mutating ops — only its list load is quiet.
+    "trend-history": Q, alerts: Q, compare: Q, "scoreRules-get": Q,
+    rootCause: Q,
+    bulkRemediate: { quietOps: ["list"] },
+  },
+  hvac: {
+    "tech-add": { object: { paths: ["result.technician.name", "input.name"] } },
+    "appointment-create": { object: { paths: ["result.appointment.customer", "result.appointment.customerName", "result.appointment.title", "input.customer", "input.customerName", "input.title"] } },
+    "appointment-assign": { object: { paths: ["result.appointment.customer", "result.appointment.customerName", "result.appointment.title", "input.customer", "input.customerName", "input.title"] } },
+    "code-search": Q, "materials-catalog": Q, "load-list": Q, "tech-list": Q,
+  },
 };
 
 function specFor(domain, action) {
@@ -217,8 +328,16 @@ function specFor(domain, action) {
   return d && typeof d === "object" ? d[action] : undefined;
 }
 
-export function isQuietLensAction(domain, action) {
-  return specFor(domain, action)?.quiet === true;
+export function isQuietLensAction(domain, action, input) {
+  const spec = specFor(domain, action);
+  if (spec?.quiet === true) return true;
+  // Op-dispatched actions can be reads for some ops and writes for
+  // others (cri's bulkRemediate loads with op 'list' on tab open and
+  // mutates on flag/queue/resolve). quietOps names the read ops.
+  if (Array.isArray(spec?.quietOps) && typeof input?.op === "string") {
+    return spec.quietOps.includes(input.op);
+  }
+  return false;
 }
 
 export function lensActivityLabel(domain, action) {

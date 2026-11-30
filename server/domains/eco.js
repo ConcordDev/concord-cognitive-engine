@@ -414,8 +414,12 @@ export default function registerEcoActions(registerLensAction) {
 
       for (const [key, def] of Object.entries(pillar.indicators)) {
         const value = def.value;
-        if (value != null && !isNaN(value)) {
-          const clamped = Math.max(0, Math.min(100, Number(value)));
+        if (value != null && value !== "" && !isNaN(Number(value))) {
+          const n = Number(value);
+          if (!Number.isFinite(n) || n < 0 || n > 100) {
+            return { ok: false, error: "invalid_input", field: key, message: `${def.label} must be a number from 0 to 100.` };
+          }
+          const clamped = n;
           pillarWeightedSum += clamped * def.weight;
           pillarWeightTotal += def.weight;
           subScores.push({
@@ -732,15 +736,48 @@ If unsure, fall back to coarser ranks. Always include at least one suggestion ev
    * latitude (cosine of |lat-23.5|°), tilt match, and azimuth deviation.
    * params: { lat, lng, systemKw, tilt?, azimuth? }
    */
-  registerLensAction("eco", "energy-estimate", (_ctx, _artifact, params = {}) => {
+  registerLensAction("eco", "energy-estimate", (_ctx, artifact, params = {}) => {
   try {
-    // Fail-CLOSED: every numeric is coerced to a finite value within physical
-    // bounds, so a poisoned Infinity/NaN/1e999 never leaks into the kWh totals.
-    const lat = finiteNum(params.lat, 0, { min: -90, max: 90 });
-    const lng = finiteNum(params.lng, 0, { min: -180, max: 180 });
-    const systemKw = finiteNum(params.systemKw, 5, { min: 0.1, max: 1e6 });
-    const tilt = finiteNum(params.tilt, 30, { min: 0, max: 89 });
-    const azimuth = params.azimuth != null ? finiteNum(params.azimuth, 180, { min: 0, max: 360 }) : 180;
+    // A missing site is not a 5 kW plant at 0°, 0°. Latitude 0 and longitude
+    // 0 stay valid when the caller sent them. Tilt and azimuth may use the
+    // model defaults (30° and 180°) and those defaults are labeled.
+    const src = { ...(artifact?.data || {}), ...(params || {}) };
+    const recorded = (v, min, max) => {
+      if (v == null || v === "") return null;
+      const n = typeof v === "number" ? v : parseFloat(v);
+      if (!Number.isFinite(n) || n < min || n > max) return null;
+      return n;
+    };
+    const lat = recorded(src.lat, -90, 90);
+    const lng = recorded(src.lng, -180, 180);
+    const systemKw = recorded(src.systemKw, 0.1, 1e6);
+    const tiltSent = recorded(src.tilt, 0, 89);
+    const azimuthSent = recorded(src.azimuth, 0, 360);
+    const unavailable = [];
+    if (lat == null) unavailable.push("lat");
+    if (lng == null) unavailable.push("lng");
+    if (systemKw == null) unavailable.push("systemKw");
+    if (unavailable.length) {
+      return {
+        ok: true,
+        result: {
+          systemKwp: null,
+          annualKwh: null,
+          monthlyKwh: null,
+          co2AvoidedKgPerYear: null,
+          capacityFactor: null,
+          location: null,
+          source: null,
+          reason: "not_recorded",
+          unavailable,
+          message: `Not recorded: ${unavailable.join(", ")}.`,
+        },
+      };
+    }
+    const tilt = tiltSent == null ? 30 : tiltSent;
+    const azimuth = azimuthSent == null ? 180 : azimuthSent;
+    const tiltAssumed = tiltSent == null;
+    const azimuthAssumed = azimuthSent == null;
 
     // Baseline daily insolation (kWh/m²/day) — NREL average for the US is
     // ~4.5; we modulate by absolute latitude (higher = lower) and seasonal
@@ -778,6 +815,12 @@ If unsure, fall back to coarser ranks. Always include at least one suggestion ev
         capacityFactor,
         source: "concord-pvmodel (NREL-derived constants, deterministic)",
         location: { lat, lng },
+        tilt,
+        azimuth,
+        tiltAssumed,
+        azimuthAssumed,
+        reason: null,
+        unavailable: [],
       },
     };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
@@ -931,6 +974,31 @@ If unsure, fall back to coarser ranks. Always include at least one suggestion ev
     return { ok: true, result: { entry } };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
+
+  registerLensAction("eco", "footprint-update", (ctx, _artifact, params = {}) => {
+    const state = getEcoState();
+    if (!state) return { ok: false, error: "STATE unavailable" };
+    const list = state.footprintLog.get(ecoUserId(ctx)) || [];
+    const entry = list.find((e) => e.id === params.id);
+    if (!entry) return { ok: false, error: "snapshot not found" };
+    if (params.label != null) {
+      const label = String(params.label).trim();
+      if (label.length > 120) return { ok: false, error: "invalid_input", message: "Label must be at most 120 characters." };
+      entry.label = label;
+    }
+    if (params.totalKgCO2e != null && params.totalKgCO2e !== "") {
+      const total = Number(params.totalKgCO2e);
+      if (!isFinite(total) || total < 0) return { ok: false, error: "invalid_input", message: "Total must be a number that is 0 or greater." };
+      entry.totalKgCO2e = Math.round(total * 100) / 100;
+    }
+    if (params.netKgCO2e != null && params.netKgCO2e !== "") {
+      const net = Number(params.netKgCO2e);
+      if (!isFinite(net)) return { ok: false, error: "invalid_input", message: "Net must be a number." };
+      entry.netKgCO2e = Math.round(net * 100) / 100;
+    }
+    persistEco();
+    return { ok: true, result: { entry } };
+  });
 
   /**
    * footprint-history — chronological footprint snapshots + trend analysis.
@@ -1200,15 +1268,19 @@ If unsure, fall back to coarser ranks. Always include at least one suggestion ev
     const lat = Number(params.lat);
     const lng = Number(params.lng);
     if (!isFinite(lat) || !isFinite(lng)) return { ok: false, error: "lat, lng required" };
+    if (lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+      return { ok: false, error: "invalid_input", message: "Latitude must be from -90 to 90 and longitude from -180 to 180." };
+    }
     const label = String(params.label || "").trim();
     if (!label) return { ok: false, error: "label required" };
+    if (label.length > 80) return { ok: false, error: "invalid_input", message: "Label must be at most 80 characters." };
     const userId = ecoUserId(ctx);
     if (!state.savedLocations.has(userId)) state.savedLocations.set(userId, []);
     const list = state.savedLocations.get(userId);
     if (list.length >= 25) return { ok: false, error: "saved-location limit reached (25)" };
     const entry = {
       id: `loc_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-      label: label.slice(0, 80),
+      label,
       lat, lng,
       savedAt: new Date().toISOString(),
     };

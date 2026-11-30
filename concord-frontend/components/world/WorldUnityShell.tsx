@@ -3,8 +3,9 @@
 /**
  * World lens retail shell — Unity WebGL viewport first.
  *
- * Default: full-bleed Concordia WebGL (env UNITY_WEBGL_URL / /unity-client /
- * the Unity living world) with id=concordia-unity-webgl for the ConKay postMessage
+ * Default: full-bleed Concordia WebGL (env UNITY_WEBGL_URL /
+ * NEXT_PUBLIC_UNITY_BUILD_BASE_URL CDN build / /unity-client — the ordered
+ * candidates live in lib/unity-build-url) with id=concordia-unity-webgl for the ConKay postMessage
  * bridge + /unity-ws config injection. Escape (or the floating Menu chip)
  * opens a minimal overlay: leave lens, settings, advanced OS tools.
  *
@@ -21,6 +22,8 @@ import { LensShell } from '@/components/lens/LensShell';
 import { getInjectedJwt } from '@/lib/auth-bridge';
 import { UNITY_IFRAME_ID } from '@/lib/conkay/unity-bridge';
 import { buildUnityIframeSearch, showUnityGatewayDevBadge } from '@/lib/unity-iframe-config';
+import { unityPlayerCandidates } from '@/lib/unity-build-url';
+import { UnityFrame, useReleaseWhenHidden } from '@/components/world/UnityFrame';
 
 const WorldOsSurface = dynamic(() => import('@/components/world/WorldOsSurface'), {
   ssr: false,
@@ -36,20 +39,17 @@ const WorldAccessibilityMenu = dynamic(
   { ssr: false },
 );
 
-const UNITY_WEBGL_URL =
-  process.env.NEXT_PUBLIC_UNITY_WEBGL_URL ||
-  process.env.NEXT_PUBLIC_CONCORDIA_UNITY_URL ||
-  '';
-
 type UnityStatus = 'checking' | 'ready' | 'missing';
 
 type ShellPanel = null | 'menu' | 'settings' | 'advanced';
 
-/** Committed player first. Env override only if it is a real HTML player. */
-const CANDIDATE_SRCS = [
-  UNITY_WEBGL_URL,
-  '/unity-client/index.html',
-].filter((u, i, arr) => Boolean(u) && arr.indexOf(u) === i);
+/**
+ * Player candidates from the shared resolver (lib/unity-build-url):
+ * explicit env override, then the configured CDN build (PF-10), then the
+ * committed same-origin player. Each is probed before it is mounted, so an
+ * override still only wins if it is a real HTML player.
+ */
+const CANDIDATE_SRCS = unityPlayerCandidates();
 
 const LFS_POINTER_PREFIX = 'version https://git-lfs.github.com/spec/v1';
 
@@ -123,6 +123,9 @@ export default function WorldUnityShell() {
   const [status, setStatus] = useState<UnityStatus>('checking');
   const [iframeSrc, setIframeSrc] = useState<string | null>(null);
   const worldId = 'concordia-hub';
+  // A background tab doesn't keep the player (and its gigabytes) alive: after 5 min
+  // hidden it is torn down; Resume reloads it (components/world/UnityFrame.tsx).
+  const [released, resume] = useReleaseWhenHidden();
 
   useEffect(() => {
     let cancelled = false;
@@ -231,14 +234,19 @@ export default function WorldUnityShell() {
         data-unity-status={status}
         className="relative h-full min-h-0 w-full overflow-hidden bg-black"
       >
-        {status === 'ready' && iframeSrc ? (
-          <iframe
-            id={UNITY_IFRAME_ID}
-            title="Concordia Unity"
-            src={iframeSrc}
-            className="absolute inset-0 h-full w-full border-0 bg-black"
-            allow="fullscreen; gamepad; clipboard-read; clipboard-write; accelerometer; gyroscope; pointer-lock"
-          />
+        {status === 'ready' && iframeSrc && released ? (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 px-6 text-center" data-testid="world-unity-released">
+            <p className="text-sm text-zinc-300">The world was paused while this tab was in the background, to free memory.</p>
+            <button
+              type="button"
+              onClick={resume}
+              className="rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-4 py-2 text-xs uppercase tracking-wide text-cyan-200 hover:bg-cyan-500/20"
+            >
+              Resume
+            </button>
+          </div>
+        ) : status === 'ready' && iframeSrc ? (
+          <UnityFrame id={UNITY_IFRAME_ID} src={iframeSrc} />
         ) : (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 px-6 text-center">
             <p className="text-sm text-zinc-300">{chromeHint}</p>
@@ -293,10 +301,12 @@ export default function WorldUnityShell() {
                 <h2 className="text-sm font-semibold text-white">World</h2>
                 <button
                   type="button"
+                  data-overlay-close=""
+                  aria-label="Close"
                   onClick={() => setPanel(null)}
                   className="text-[10px] uppercase tracking-wide text-zinc-400 hover:text-white"
                 >
-                  Close Esc
+                  Close
                 </button>
               </div>
               <ul className="flex flex-col gap-1.5">
