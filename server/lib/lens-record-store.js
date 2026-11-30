@@ -211,6 +211,14 @@ export const RECORD_BACKED_LENS_KEYS = new Set([
   "docsLens",
   "databaseLens",
   "opsLens",
+  // Batch 20 (CB-1507 item 6): forge, fork (mixed-field: a Map
+  // plus a Set held as a store field), lab, legacy, fractal.
+  // Survival: server/tests/lens-record-batch20.test.js.
+  "forgeLens",
+  "forkLens",
+  "labLens",
+  "legacyLens",
+  "fractalLens",
 ]);
 
 const META_RECORD = "$meta";
