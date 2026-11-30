@@ -236,6 +236,15 @@ export const RECORD_BACKED_LENS_KEYS = new Set([
   "sensorLens",
   "simLens",
   "spaceLens",
+  // Batch 23 (CB-1507 item 6): temporal, tools, trades,
+  // understanding, urbanPlanning, vote. Survival:
+  // server/tests/lens-record-batch23.test.js.
+  "temporalLens",
+  "toolsLens",
+  "tradesLens",
+  "understandingLens",
+  "urbanPlanningLens",
+  "voteLens",
 ]);
 
 const META_RECORD = "$meta";
