@@ -257,6 +257,23 @@ describe("timeouts and unreachable upstreams are not HTTP 400 (GB-0489 b)", () =
     assert.equal(httpStatusForLensFailure("lookup failed", { reason: "upstream_timeout" }), 200);
   });
 
+  it("answers a feed-cache outage (\"upstream unavailable: <backoff>\") 200 with the honest body, never 400", () => {
+    // FIX-suffering-001: public-lookup.wiki-summary returned this shape whenever
+    // Wikipedia was unreachable, and the page logged a 400 on every load.
+    for (const reason of ["key_backoff", "upstream_backoff", "budget_exhausted", "quota_exhausted"]) {
+      const raw = { ok: false, status: "unavailable", reason, lastOkAt: null, error: `upstream unavailable: ${reason}` };
+      assert.equal(httpStatusForLensFailure(raw.error, raw), 200, reason);
+      const shaped = shapeLensRunHttp(raw);
+      assert.equal(shaped.status, 200);
+      assert.equal(shaped.body.ok, false, "the body still says it failed");
+      assert.equal(shaped.body.reason, reason);
+    }
+    // bad lookup params are still the client's fault
+    assert.equal(httpStatusForLensFailure("invalid_wiki_summary_params", { ok: false, status: 400 }), 422);
+    // a bare reason token on its own is not the prefix
+    assert.equal(httpStatusForLensFailure("key_backoff"), 400);
+  });
+
   it("keeps every other classification: validation, not-found, authz and a plain refusal are unchanged", () => {
     assert.equal(httpStatusForLensFailure("invalid_timeout"), 422, "an input named *_timeout is still validation");
     assert.equal(httpStatusForLensFailure("invalid_input"), 400);

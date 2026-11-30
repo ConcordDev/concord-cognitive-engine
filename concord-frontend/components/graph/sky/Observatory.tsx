@@ -182,6 +182,8 @@ export default function Observatory() {
                   {([['figures', 'Figures'], ['grid', 'Grid'], ['names', 'Names']] as const).map(([k, l]) => (
                     <button key={k} type="button" className="sk-btn !min-h-[28px] !px-2.5 text-[11.5px]" aria-pressed={layers[k]} onClick={() => setLayers((x) => ({ ...x, [k]: !x[k] }))}>{l}</button>
                   ))}
+                  <button type="button" className="sk-btn !min-h-[28px] !px-2.5 text-[11.5px]" onClick={() => chart.current?.zoomIn()} aria-label="Zoom in" title="Zoom in (+)">+</button>
+                  <button type="button" className="sk-btn !min-h-[28px] !px-2.5 text-[11.5px]" onClick={() => chart.current?.zoomOut()} aria-label="Zoom out" title="Zoom out (−)">−</button>
                   <button type="button" className="sk-btn !min-h-[28px] !px-2.5 text-[11.5px]" onClick={() => chart.current?.reset()}>Whole sky</button>
                 </div>
                 {sky && <p className="sk-mono text-[11px] text-[var(--sk-muted)]" data-testid="sk-counts">{sky.shown} of {sky.visibleTotal} stars · {sky.constellations.length} constellations</p>}

@@ -65,6 +65,16 @@ export function findTodoRanges(lines: string[]): Array<{ lineNumber: number; sta
 
 const Editor = dynamic(() => import('@monaco-editor/react'), { ssr: false });
 
+/**
+ * The semantic providers are registered once per language per page (Monaco's provider
+ * registry is global), so they must not close over one editor instance: they used to
+ * read the FIRST editor's semanticRef forever, which kept that unmounted instance alive
+ * and answered hover/completions with its stale project and path. Each mounted editor
+ * maps its model to its own ref here; a provider looks up the model it is asked about.
+ * A WeakMap: a disposed model (the editor unmounted) drops its entry.
+ */
+const semanticByModel = new WeakMap<object, { current: MonacoWrapperProps['semantic'] }>();
+
 // Concord Dark theme matching the lattice palette
 const CONCORD_DARK_THEME: editor.IStandaloneThemeData = {
   base: 'vs-dark',
@@ -198,6 +208,11 @@ export default function MonacoWrapper({
     try { registerConcordDsl(monaco as unknown as Parameters<typeof registerConcordDsl>[0]); } catch { /* non-fatal */ }
     editor.focus();
     onEditorReady?.(editor);
+    {
+      const m = editor.getModel();
+      if (m) semanticByModel.set(m, semanticRef);
+      editor.onDidChangeModel?.(() => { const nm = editor.getModel(); if (nm) semanticByModel.set(nm, semanticRef); });
+    }
     if (onSelectionChange) {
       editor.onDidChangeCursorSelection(() => {
         const sel = editor.getSelection();
@@ -267,10 +282,16 @@ export default function MonacoWrapper({
     if (inlineCompletion) {
       const lang = resolveLanguage(language);
       const provider = createInlineCompletionsProvider(lang, inlineCompletion);
-      monaco.languages.registerInlineCompletionsProvider(
+      // Registered per editor (it carries this editor's config), so it must go with the
+      // editor: Monaco's registry is global, and an undisposed provider stays registered
+      // for the life of the page. The Proof workbench remounts the editor on every file
+      // switch and every server-side change to an open file (key = path:rev), so these
+      // piled up, and Monaco asked every one of them on each keystroke.
+      const registration = monaco.languages.registerInlineCompletionsProvider(
         lang,
         provider as Parameters<typeof monaco.languages.registerInlineCompletionsProvider>[1],
       );
+      editor.onDidDispose(() => registration?.dispose?.());
     }
 
     // ── Phase 1: real semantic providers (hover / completions / signature) ──
@@ -302,8 +323,8 @@ export default function MonacoWrapper({
         };
 
         monaco.languages.registerHoverProvider(lang, {
-          async provideHover(_model: SemModel, position: SemPos) {
-            const ctx = semanticRef.current; if (!ctx) return null;
+          async provideHover(model: SemModel, position: SemPos) {
+            const ctx = semanticByModel.get(model)?.current; if (!ctx) return null;
             try {
               const r = await ctx.run('lsp-hover', { projectId: ctx.projectId, path: ctx.path, position: { line: position.lineNumber, column: position.column } });
               const hover = r && (r as { found?: boolean; hover?: string }).found ? String((r as { hover?: string }).hover || '') : '';
@@ -319,7 +340,7 @@ export default function MonacoWrapper({
         monaco.languages.registerCompletionItemProvider(lang, {
           triggerCharacters: ['.', '(', '[', '"', "'", '`', '/', '@', '<', '#', ' '],
           async provideCompletionItems(model: SemModel, position: SemPos) {
-            const ctx = semanticRef.current; if (!ctx) return { suggestions: [] };
+            const ctx = semanticByModel.get(model)?.current; if (!ctx) return { suggestions: [] };
             try {
               const word = model.getWordUntilPosition(position);
               const range = { startLineNumber: position.lineNumber, endLineNumber: position.lineNumber, startColumn: word.startColumn, endColumn: word.endColumn };
@@ -340,8 +361,8 @@ export default function MonacoWrapper({
 
         monaco.languages.registerSignatureHelpProvider(lang, {
           signatureHelpTriggerCharacters: ['(', ','],
-          async provideSignatureHelp(_model: SemModel, position: SemPos) {
-            const ctx = semanticRef.current; if (!ctx) return null;
+          async provideSignatureHelp(model: SemModel, position: SemPos) {
+            const ctx = semanticByModel.get(model)?.current; if (!ctx) return null;
             try {
               const r = await ctx.run('lsp-signature', { projectId: ctx.projectId, path: ctx.path, position: { line: position.lineNumber, column: position.column } });
               if (!r || !(r as { found?: boolean }).found) return null;

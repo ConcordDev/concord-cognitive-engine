@@ -15,7 +15,7 @@
 // so a blocking syscall that stalls the event loop is named (slow_sync_io / event_loop_block.syncIo).
 import { publishGateDenial } from "./lib/dtu-publish-gate.js";
 import { mountPodcastPublicRoutes } from "./domains/podcast-studio.js";
-import { installSlowSyncIoOnce, installSlowNativeOnce, setSlowSyncIoReporter, slowSyncIoSince } from "./lib/slow-sync-io.js";
+import { installSlowSyncIoOnce, installSlowNativeOnce, setSlowSyncIoReporter, slowSyncIoSince, sqlProfileTop, resetSqlProfile } from "./lib/slow-sync-io.js";
 import { persistToolCall as _persistToolCall } from "./lib/chat/tool-call-normalize.js";
 import { getBalance as ledgerBalanceOf } from "./economy/balances.js";
 installSlowSyncIoOnce();
@@ -199,7 +199,8 @@ import * as loopJobs from "./lib/loop-job-tracker.js";
 import { createLoopBlockSampler } from "./lib/loop-block-attribution.js";
 import { HUB_WORLD_ID, canonicalWorldId } from "./lib/world-ids.js";
 import { uniqueTmpPath, writeFileAtomicSync, createSnapshotOrdering, sweepStaleStateTmps } from "./lib/state-file-write.js";
-import { criticalStampPathFor, writeCriticalStamp, readCriticalStamp, snapshotSatisfiesFloor } from "./lib/read-your-write.js";
+import { criticalStampPathFor, writeCriticalStamp, readCriticalStamp, snapshotSatisfiesFloor, restartSeqSeed } from "./lib/read-your-write.js";
+import { createSaveOwnerGuard } from "./lib/save-owner.js";
 import { runConsolidationCycle } from "./lib/consolidation-cycle.js";
 import { createVerifyGateService } from "./lib/verify-gate/service.js";
 import { proveClaim as _vgProveClaim } from "./lib/proof-gate.js";
@@ -287,6 +288,7 @@ registerHeartbeat("district-snapshot", {
 import { runCreatureFlockCycle } from "./emergent/creature-flock-cycle.js";
 import { LruMap, LruSet } from "./lib/lru-map.js";
 import { serializeLensState, hydrateLensState, LENS_STATE_KEYS } from "./lib/lens-state-persistence.js";
+import { createLensRecordStore, RECORD_BACKED_LENS_KEYS, joinSerializedStore } from "./lib/lens-record-store.js";
 import { pickCount, unavailableTradeSimulation } from "./lib/finance-simulate-guard.js";
 import { resolveFrontendUrl, setFrontendUrlLogger } from "./lib/frontend-url.js";
 registerHeartbeat("creature-flock-cycle", {
@@ -2043,7 +2045,7 @@ import { getCurrentLagMs as getEventLoopLagMs } from "./lib/event-loop-pressure.
 import { createLoadSheddingMiddleware } from "./lib/request-admission.js";
 import { shouldPauseHeavyBackground, shouldRunConsolidation, shouldPauseBackgroundOrchestration } from "./lib/host-profile.js";
 import * as goSidecar from "./lib/sidecars/go-sidecar-client.js"; // Concurrency Refactor Phase 1 — Whisper/Piper/sandbox off the event loop
-import * as dtuSidecar from "./lib/sidecars/dtu-sidecar-client.js"; // Concurrency Refactor Phase 3 — DTU get/list off the event loop (CONCORD_DTU_SIDECAR=1)
+import * as dtuSidecar from "./lib/sidecars/dtu-sidecar-client.js"; // Concurrency Refactor Phase 3 — DTU get/list off the event loop (on by default; CONCORD_DTU_SIDECAR=0 turns it off)
 import { detectContentInjection } from "./lib/dtu-content-injection.js";
 import { noteDtuWrite, shouldFallbackFromSidecarList, sidecarListTotal, sidecarCandidatePageIsComplete, resolveListLimit, dtuListedOwner, tagFilterTerms, dtuMatchesTagFilter, dtuExcludedFromUserList } from "./lib/dtu-list-source.js";
 // Concurrency Refactor (2026-09-08, session 2 finding): the sidecar's UDS
@@ -2053,8 +2055,17 @@ import { noteDtuWrite, shouldFallbackFromSidecarList, sidecarListTotal, sidecarC
 // WORSE than the pure in-memory path. When lag is already high, skip the
 // sidecar and read STATE.dtus inline (no await boundary). This picks between
 // two functionally-equivalent read paths — it does NOT gate macro execution.
-const _DTU_SIDECAR_LAG_BYPASS_MS = Number(process.env.CONCORD_DTU_SIDECAR_LAG_BYPASS_MS) || 250;
+//
+// 2026-11-28: the bypass is now OPT-IN (unset = never bypass). Measured at 60k
+// DTUs, 16 concurrent GET /api/dtus for 3 min: with the 250 ms bypass, every time
+// lag crossed it the in-memory scan ran ON the loop and pushed lag further up —
+// worst /api/dtus 4,084 ms, worst /health 2,090 ms, burst-lag p99 up to 804 ms.
+// Without it: worst /api/dtus 975 ms, worst /health 298 ms, burst-lag p99 ≤ 48 ms
+// (in-process path: 710 / 455 / 305). Set CONCORD_DTU_SIDECAR_LAG_BYPASS_MS to
+// restore the old behaviour.
+const _DTU_SIDECAR_LAG_BYPASS_MS = Number(process.env.CONCORD_DTU_SIDECAR_LAG_BYPASS_MS) || 0;
 function _dtuSidecarLagBypass() {
+  if (!(_DTU_SIDECAR_LAG_BYPASS_MS > 0)) return false;
   try { return getEventLoopLagMs() > _DTU_SIDECAR_LAG_BYPASS_MS; } catch { return false; }
 }
 // Test seam: NODE_ENV=test may set globalThis.__dtuSidecarList to force the
@@ -2194,7 +2205,8 @@ import { fullRecoverySequence } from "./lib/cascade-recovery.js";
 import { getScalingStatus } from "./lib/horizontal-scaling.js";
 import { startAllIntervals, stopAllIntervals, getIntervalStatus } from "./lib/interval-registry.js";
 import { getMemoryPressureLevel, initMemoryWatchdog, persistableSettings, clearMemoryPause } from "./lib/memory-pressure.js";
-import { initStateSync, getSyncStatus, stopSync } from "./lib/state-sync.js";
+import { initStateSync, getSyncStatus, stopSync, notifyDTUChange, notifyUserInvalidation } from "./lib/state-sync.js";
+import { initRedis as initRedisAdapter } from "./lib/redis-adapter.js";
 import * as cityStreaming from "./lib/city-streaming.js";
 import { createRequire } from "module";
 const _require = createRequire(import.meta.url);
@@ -2363,6 +2375,7 @@ import {
   chatStarted as bgGovernorChatStarted,
   registerStatusProvider,
 } from "./lib/background-governor.js";
+import { noteUserRequest, yieldToTraffic, backgroundYieldStats } from "./lib/background-yield.js";
 // Shard activation (ensureWorldActive/markWorldUserCount/recordWorldActivity) now
 // lives on the live worlds router (routes/worlds.js); the parent only needs the
 // lifecycle + tick-broadcast + health helpers.
@@ -2504,7 +2517,7 @@ import {
   initEmbeddings, embed, cosineSimilarity, findSimilar, semanticSearch,
   findCrossDomainConnections, embedDTU, storeEmbedding, getEmbedding,
   removeEmbedding, backfillEmbeddings, getEmbeddingStatus, isEmbeddingAvailable,
-  trimEmbeddingCache, getEmbeddingCacheSize, setLocalEmbedder, reprobeEmbeddings,
+  trimEmbeddingCache, getEmbeddingCacheSize, setLocalEmbedder, reprobeEmbeddings, flushEmbeddingWrites,
   embeddingEntries, scheduleEmbeddingReprobe, embeddingWarmupPending,
 } from "./embeddings.js";
 import { consolidatedVisibility, applyConsolidatedVisibility, absorbVisibility, backfillConsolidatedVisibility } from "./lib/consolidated-visibility.js";
@@ -2530,6 +2543,7 @@ let _archiveEmbedBusy = false;
 let _archiveEmbedStats = { slices: 0, embedded: 0, paused: 0, lastLogAt: 0, startedAt: 0 };
 function installArchiveEmbedBackfill() {
   if (_archiveEmbedTimer || _isReadReplicaEnv() || process.env.CONCORD_ARCHIVE_EMBED === "0" || process.env.NODE_ENV === "test") return false;
+  if (skipOnSecondary("archive_embed_backfill", structuredLog)) return false;
   const everyMs = Math.max(2000, Number(process.env.CONCORD_ARCHIVE_EMBED_EVERY_MS) || 10_000);
   _archiveEmbedStats.startedAt = Date.now();
   _archiveEmbedTimer = setInterval(async () => {
@@ -2573,6 +2587,7 @@ function installArchiveEmbedBackfill() {
 
 function startSemanticBackfill(trigger) {
   try { installArchiveEmbedBackfill(); } catch { /* additive */ }
+  if (skipOnSecondary("semantic_backfill", structuredLog)) return false;
   if (_semanticBackfillRunning || !isEmbeddingAvailable() || !(STATE.dtus?.size > 0)) return false;
   if (_isReadReplicaEnv()) {
     structuredLog("info", "backfill_skipped", { trigger, reason: "read_replica" });
@@ -2707,6 +2722,14 @@ try { helmet = (await importWithRetry("helmet")).default; } catch (e) {
 try { compression = (await import("compression")).default; } catch (_e) { logger.debug('server', 'optional in all envs', { error: _e?.message }); }
 try { Database = (await import("better-sqlite3")).default; } catch (_e) { logger.debug('server', 'optional - falls back to JSON', { error: _e?.message }); }
 installSlowNativeOnce(Database); // times better-sqlite3 + child_process sync calls into event_loop_block.syncIo
+// CONCORD_SQL_PROFILE=1: every SQLite call totalled per statement; the top 15 by total time are
+// logged as sql_profile_top every 60 s and served at GET /api/admin/sql-profile.
+if (process.env.CONCORD_SQL_PROFILE === "1") {
+  const _sqlProfileTimer = setInterval(() => {
+    try { structuredLog("info", "sql_profile_top", { top: sqlProfileTop(15).map((r) => ({ ...r, sql: r.sql.slice(0, 200) })) }); } catch { /* informational */ }
+  }, 60_000);
+  _sqlProfileTimer.unref?.();
+}
 
 // Sentry — only activates when SENTRY_DSN is set; completely no-op otherwise
 if (process.env.SENTRY_DSN) {
@@ -3476,7 +3499,13 @@ function clearTrackedInterval(id) {
 /** Memory-aware setInterval: skips tick if heap exceeds threshold or memory ceiling paused */
 const _THROTTLE_HEAP_LIMIT = 3 * 1024 * 1024 * 1024;
 
+// Jobs that write to or scan shared data (the DB, data/ on disk, outbound webhooks):
+// a secondary copy (NODE_APP_INSTANCE != 0) leaves them to the primary. The
+// in-memory cache sweeps (shadow_dtu_cleanup, index_reconciliation) keep running
+// on every copy, since each copy has its own caches.
+const _PRIMARY_ONLY_INTERVALS = new Set(["attachment_cleanup", "reminder_cleanup", "analytics_snapshots", "global_marketplace_heartbeat", "integrity_check", "lens_sync", "initiative_proactive_tick"]);
 function throttledInterval(fn, ms, name) {
+  if (_PRIMARY_ONLY_INTERVALS.has(name) && skipOnSecondary(name, structuredLog)) return null;
   const staggerDelay = _nextStaggerDelay();
   // Initial fire is staggered; subsequent fires are at the regular interval
   const wrappedFn = async () => {
@@ -3510,6 +3539,7 @@ function throttledInterval(fn, ms, name) {
 }
 
 import { stopFeedManager } from "./lib/feed-manager.js";
+import { isPrimaryInstance, skipOnSecondary } from "./lib/instance-role.js";
 import { feedWriteStats, shutdownFeedPersistence } from "./emergent/feed.js";
 import { runShutdownDurability, writeShutdownLine } from "./lib/shutdown-durability.js";
 import {
@@ -3610,7 +3640,10 @@ async function gracefulShutdown(signal) {
   }
 
   // Flush state to disk immediately — critical for OOM kills and SIGTERM
-  try {
+  // CB-1507 item 3: a non-owner under the save guard skips the flush too.
+  if (!SAVE_OWNER.isOwner()) {
+    structuredLog("warn", "shutdown_save_skipped_not_owner", {});
+  } else try {
     clearTimeout(_saveTimer); // Cancel any pending debounced save
     const data = JSON.stringify(_serializeState(), null, USE_SQLITE_STATE ? 0 : 2);
     if (USE_SQLITE_STATE && db) {
@@ -3622,9 +3655,12 @@ async function gracefulShutdown(signal) {
       _stateSnapshotOrder.committed(seq);
     }
     structuredLog("info", "shutdown_state_saved", {});
+    _syncLensRecords();
   } catch (e) {
     console.error("[Shutdown] State save failed:", e.message);
   }
+  // Embedding vectors are written in batches (embeddings.js); land the last batch before db.close.
+  try { flushEmbeddingWrites(); } catch { /* recomputable */ }
   // Drain the WAL off-thread NOW: the state snapshot just written is the last big write, and db.close() will skip
   // its own checkpoint (the worker's connection is open, so it is not the last one). The worker copies it during
   // the feed-flush wait below. Fire-and-forget: it must not add to the ~5 s launchd stop window (a synchronous
@@ -3988,6 +4024,8 @@ resolveFrontendUrl({ mode: "public" });
 // HTTP request logging middleware
 function requestLoggerMiddleware(req, res, next) {
   const startTime = Date.now();
+  // Background loops (embedding backfills) wait while a user request is in flight.
+  try { res.once("close", noteUserRequest(req.path)); } catch { /* never break a request */ }
   // Background governor: count in-flight chat requests (released on close).
   if (typeof req.path === "string" && req.path.startsWith("/api/chat")) {
     try { res.once("close", bgGovernorChatStarted()); } catch { /* never break a request */ }
@@ -4096,11 +4134,7 @@ const HEARTBEAT_ONLY = process.env.CONCORD_HEARTBEAT_ONLY === "1" || process.env
 // CONCORD_DISABLE_HEARTBEAT / CONCORD_HEARTBEAT_ONLY knobs (those still win).
 // See docs/MULTI_INSTANCE_LAUNCHD.md + infra/launchd/*.plist.example.
 const NODE_APP_INSTANCE_RAW = process.env.NODE_APP_INSTANCE;
-const IS_HEARTBEAT_NODE = (
-  NODE_APP_INSTANCE_RAW === undefined ||
-  NODE_APP_INSTANCE_RAW === "" ||
-  String(NODE_APP_INSTANCE_RAW) === "0"
-);
+const IS_HEARTBEAT_NODE = isPrimaryInstance();
 const AUTH_MODE_VALUES = new Set(["public", "apikey", "jwt", "hybrid"]);
 const LEGACY_AUTH_ENABLED = String(process.env.AUTH_ENABLED || "true").toLowerCase() === "true";
 const AUTH_MODE_RAW = String(process.env.AUTH_MODE || "").toLowerCase().trim();
@@ -6787,7 +6821,7 @@ function initDatabase() {
       // idle-behavior recentCommunicationCount). Re-ANALYZE the stale tables
       // one at a time, off the boot path, then twice a day. Kill switch:
       // CONCORD_SQLITE_STATS_REFRESH=0.
-      if (process.env.CONCORD_SQLITE_STATS_REFRESH !== "0") {
+      if (process.env.CONCORD_SQLITE_STATS_REFRESH !== "0" && !skipOnSecondary("sqlite_stats_refresh", structuredLog)) {
         const _runStatsRefresh = () => {
           import("./lib/sqlite-stats-refresh.js")
             .then(({ refreshStaleStats }) => refreshStaleStats(db))
@@ -6996,7 +7030,7 @@ if (db && !READ_REPLICA) {
   }
 
   // Sprint 32 E5 — backfill e5-large-v2 embeddings (fire-and-forget)
-  try {
+  if (!skipOnSecondary("e5_embed_backfill", structuredLog)) { try {
     const { backfillE5Embeddings } = await import("./lib/embed-backfill.js");
     // Fire backfill in background, don't await
     loopJobs.withJob("embed_backfill", async () => backfillE5Embeddings({ db, embed: (await import("./embeddings.js")).embed, STATE }))
@@ -7012,7 +7046,7 @@ if (db && !READ_REPLICA) {
       });
   } catch (e) {
     structuredLog("debug", "embed_backfill_skipped", { error: e?.message });
-  }
+  } }
 
   // Sprint 32 E6 — initialize attachment store (fire-and-forget)
   try {
@@ -7133,6 +7167,11 @@ const _USER_CACHE_TTL_MS = Number.isFinite(_parsedUserCacheTtlMs) ? _parsedUserC
 function bustUserCache(userId) {
   if (userId) _userCache.delete(String(userId));
   else _userCache.clear();
+  // CB-1507 item 7: the same bust rides pub/sub so the other server
+  // copy drops its cached copy of this user too. Fire-and-forget:
+  // the publisher is a no-op until state-sync is initialized and the
+  // adapter's publish never throws, so boot-time busts are safe.
+  try { void notifyUserInvalidation(userId || null); } catch { /* sync is best-effort */ }
 }
 globalThis.__concordBustUserCache = bustUserCache; // reachable from routes/lib without an import cycle
 
@@ -10171,7 +10210,7 @@ function startAutoBackup(intervalHours = 24) {
   }, ms);
   structuredLog("info", "autobackup_enabled", { intervalHours });
 }
-if (String(process.env.AUTO_BACKUP || "true").toLowerCase() === "true") {
+if (String(process.env.AUTO_BACKUP || "true").toLowerCase() === "true" && !skipOnSecondary("auto_backup", structuredLog)) {
   startAutoBackup(_STATE_BACKUP_INTERVAL_HOURS);
 }
 
@@ -13077,6 +13116,47 @@ const STATE_PATH = process.env.STATE_PATH || path.join(DATA_DIR, "concord_state.
 // (lib/read-your-write.js) — a tiny sidecar beside the state file, shared
 // with every snapshot reader in this DATA_DIR, replicas included.
 const CRITICAL_STAMP_PATH = criticalStampPathFor(STATE_PATH);
+// CB-1507 item 3: the owner-only save guard (lib/save-owner.js). OFF by
+// default (CONCORD_SAVE_OWNER_GUARD) — disabled, this process saves
+// exactly as it always has. Enabled, only the process holding the
+// DATA_DIR claim may land snapshot saves or stamp the floor; every
+// saver below asks SAVE_OWNER.isOwner() and skips, loudly, when refused.
+const SAVE_OWNER = createSaveOwnerGuard({ dataDir: DATA_DIR });
+if (SAVE_OWNER.enabled) {
+  const _owned = SAVE_OWNER.claim();
+  structuredLog(_owned ? "info" : "warn", _owned ? "save_owner_claimed" : "save_owner_refused", { ownerId: SAVE_OWNER.ownerId });
+  if (_owned) {
+    const _hb = setInterval(() => { try { SAVE_OWNER.heartbeat(); } catch (_e) { /* fail-soft */ } }, 30000);
+    _hb.unref?.();
+  }
+}
+// CB-1507 item 6: record-by-record persistence for flipped lens stores
+// (lib/lens-record-store.js). RECORD_BACKED_LENS_KEYS starts empty —
+// with no store flipped, every hook below is a no-op and saves are
+// exactly the historical snapshot saves. Batches flip stores in; a
+// flipped store syncs its records after each snapshot landing and
+// hydrates from its records (the snapshot copy is only the one-time
+// import source). Conflicts are logged at error level, never silent.
+let LENS_RECORDS = null;
+try { LENS_RECORDS = createLensRecordStore(db); } catch (e) {
+  structuredLog("error", "lens_record_store_unavailable", { error: String(e?.message || e) });
+}
+const _lensRecordBase = new Map();
+function _syncLensRecords() {
+  if (!LENS_RECORDS || RECORD_BACKED_LENS_KEYS.size === 0) return;
+  try {
+    const serialized = serializeLensState(STATE);
+    for (const key of RECORD_BACKED_LENS_KEYS) {
+      const res = LENS_RECORDS.syncStore(key, serialized[key], _lensRecordBase.get(key));
+      _lensRecordBase.set(key, res.base);
+      for (const c of res.conflicts) {
+        structuredLog("error", "lens_record_conflict", { store: key, record: c.recordId, baseVersion: c.baseVersion, foundVersion: c.foundVersion });
+      }
+    }
+  } catch (e) {
+    structuredLog("error", "lens_record_sync_failed", { error: String(e?.message || e) });
+  }
+}
 // How long a snapshot reader waits for a pending critical save to land
 // before serving the newest snapshot anyway (loudly). Covers the
 // critical rate window (2 s) plus the save itself; 0 disables the wait.
@@ -13454,6 +13534,22 @@ function _hydrateState(obj) {
   // Bucket 2 Gap A: hydrates the 26 STATE.<lens>Lens stores from the
   // snapshot so user data survives restart.
   if (obj.lensState) hydrateLensState(STATE, obj.lensState);
+  // CB-1507 item 6: record-backed stores hydrate from their records —
+  // the records are the authority once a store is flipped; the
+  // snapshot copy above stands only when the store has never synced.
+  if (LENS_RECORDS && RECORD_BACKED_LENS_KEYS.size > 0) {
+    for (const key of RECORD_BACKED_LENS_KEYS) {
+      try {
+        const loaded = LENS_RECORDS.loadStore(key);
+        if (loaded) {
+          hydrateLensState(STATE, { [key]: joinSerializedStore(loaded.records, loaded.shape) });
+          _lensRecordBase.set(key, { records: loaded.records, versions: loaded.versions });
+        }
+      } catch (e) {
+        structuredLog("error", "lens_record_hydrate_failed", { store: key, error: String(e?.message || e) });
+      }
+    }
+  }
 }
 
 
@@ -13653,6 +13749,11 @@ const _stringifyStateChunked = (snapshot) => stringifyChunked(snapshot);
 let _stateSaveInFlight = false;
 async function _runAsyncStateSave() {
   _saveTimer = null;
+  // CB-1507 item 3: a non-owner under the save guard never lands a save.
+  if (!SAVE_OWNER.isOwner()) {
+    structuredLog("warn", "state_save_skipped_not_owner", { saver: "async" });
+    return;
+  }
   // Already writing: come back after the coalesce window rather than drop
   // these mutations (and never leave _saveTimer set with nothing scheduled,
   // which would stop saveStateDebounced from ever scheduling again).
@@ -13717,6 +13818,7 @@ async function _runAsyncStateSave() {
       // Tell the 5-min periodic safety net this state is already on disk
       // so it doesn't re-serialize an unchanged 28 MB two minutes later.
       _lastPeriodicSaveSeq = savedSeq;
+      _syncLensRecords();
       // NOTE: no forced global.gc() here. A full synchronous GC right
       // after allocating a 28 MB string was the worst possible timing —
       // it doubled the stall on the exact hot path this coalescing exists
@@ -13794,6 +13896,11 @@ globalThis._concordPublishedDTUIds = () => [...PUBLIC_LATTICE.publishedDTUs];
  * where data loss from a 250ms window is unacceptable.
  */
 function saveStateSync() {
+  // CB-1507 item 3: a non-owner under the save guard never lands a save.
+  if (!SAVE_OWNER.isOwner()) {
+    structuredLog("warn", "state_save_skipped_not_owner", { saver: "sync" });
+    return;
+  }
   try {
     clearTimeout(_saveTimer);
     _saveTimer = null; // leading-window coalescing checks truthiness — must reset
@@ -13810,6 +13917,7 @@ function saveStateSync() {
     // is on disk now, so an unchanged seq must not trigger a re-serialize.
     _lastPeriodicSaveSeq = savedSeq;
     _lastSyncSaveAt = Date.now();
+    _syncLensRecords();
     // No forced global.gc() — see saveStateDebounced. The memory-pressure
     // watchdog handles GC on a rate limit when the heap actually needs it.
   } catch (e) {
@@ -13848,10 +13956,14 @@ function saveStateCritical() {
   // instead of serving pre-write state. Fail-soft: a stamp I/O failure
   // must never block the critical write itself.
   _stateMutationSeq++;
-  try {
-    writeCriticalStamp(CRITICAL_STAMP_PATH, { seq: _stateMutationSeq, at: nowISO() });
-  } catch (e) {
-    structuredLog("warn", "state_critical_stamp_failed", { error: String(e?.message || e) });
+  // CB-1507 item 3: only the save owner stamps the floor — a non-owner's
+  // stamp would move the floor backward (two-writer scenario 2).
+  if (SAVE_OWNER.isOwner()) {
+    try {
+      writeCriticalStamp(CRITICAL_STAMP_PATH, { seq: _stateMutationSeq, at: nowISO() });
+    } catch (e) {
+      structuredLog("warn", "state_critical_stamp_failed", { error: String(e?.message || e) });
+    }
   }
   const sinceLast = Date.now() - _lastSyncSaveAt;
   if (sinceLast >= CRITICAL_SAVE_MIN_INTERVAL_MS) {
@@ -13896,7 +14008,7 @@ process.on("beforeExit", () => {
 // name now, so without this sweep they would accumulate at ~30 MB apiece).
 // Only the writer sweeps — a read replica sharing DATA_DIR must not delete
 // the writer's in-flight tmp.
-if (!READ_REPLICA) {
+if (!READ_REPLICA && SAVE_OWNER.isOwner()) {
   try {
     const removed = sweepStaleStateTmps(STATE_PATH);
     if (removed) structuredLog("info", "state_tmp_swept", { removed });
@@ -13936,6 +14048,26 @@ function loadStateFromDisk() {
 }
 
 const STATE_DISK = loadStateFromDisk();
+
+// CB-1507 item 1: the mutation sequence must survive restarts. The
+// counter above resets to 0 on every boot while the critical-stamp
+// sidecar is durable, so an unseeded process sits below the last
+// stamp's seq for its whole life — every boot load waits out the full
+// RYW wait against a stamp nothing is coming to satisfy, and the first
+// post-restart critical save would stamp a lower seq over the sidecar,
+// moving the floor backward. Seed raise-only from the durable record:
+// the greater of the stamp's seq and the loaded snapshot's saveSeq
+// (lib/read-your-write.js restartSeqSeed). The guard and the wait are
+// untouched — a floor stamped by a writer that died mid-window still
+// waits, bounded, exactly as designed.
+{
+  const _bootFloorStamp = readCriticalStamp(CRITICAL_STAMP_PATH);
+  const _seqSeed = restartSeqSeed({ stamp: _bootFloorStamp, snapshotSaveSeq: STATE_DISK?.saveSeq });
+  if (_seqSeed > _stateMutationSeq) {
+    _stateMutationSeq = _seqSeed;
+    structuredLog("info", "state_seq_seeded_from_disk", { seed: _seqSeed, floorSeq: _bootFloorStamp?.seq ?? null, snapshotSaveSeq: STATE_DISK?.saveSeq ?? null });
+  }
+}
 
 // === MEMORY DIAGNOSTIC — tracks native + heap memory post-load ===
 {
@@ -14242,7 +14374,7 @@ import { lazy as _lazyModule } from "./lib/lazy-module.js";
         // First run after 1h to let the boot settle.
         const ONE_HOUR_MS = 60 * 60 * 1000;
         const ONE_DAY_MS = 24 * ONE_HOUR_MS;
-        setTimeout(() => {
+        if (!skipOnSecondary("dtu_operations_log_prune", structuredLog)) { setTimeout(() => {
           const dailyPrune = () => {
             try {
               const pruned = mod.pruneOperationsLog(db);
@@ -14258,7 +14390,7 @@ import { lazy as _lazyModule } from "./lib/lazy-module.js";
           dailyPrune();
           const t = setInterval(dailyPrune, ONE_DAY_MS);
           if (t.unref) t.unref();
-        }, ONE_HOUR_MS);
+        }, ONE_HOUR_MS); }
       } catch (e) {
         // Never fatal: a failed redirect must not take down boot.
         structuredLog("warn", "dtu_operations_log_boot_redirect_failed", {
@@ -18942,6 +19074,38 @@ register("metalearning", "delete_strategy", (ctx, input = {}) => {
   } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 }, { public: false });
 
+// Edit a strategy's name or domain (FIX-metalearning-003: no item could be edited).
+// Same ownership rule as delete: only the person who defined it. Counts,
+// outcomes and the derived parameters are history, not editable fields.
+register("metalearning", "update_strategy", (ctx, input = {}) => {
+  try {
+  enforceEthosInvariant("metalearning_strategy_update");
+  ensureMetaLearningSystem();
+  const strategyId = String(input.strategyId || "");
+  const strategy = ctx.state.metaLearning.strategies.get(strategyId);
+  if (!strategy) return { ok: false, error: "Strategy not found" };
+  if (!strategy.ownerId) return { ok: false, error: "This strategy predates ownership records — it has no recorded owner, so it can't be edited from the desk." };
+  if (strategy.ownerId !== metaCallerId(ctx)) return { ok: false, error: "You can only edit strategies you defined." };
+  const changes = {};
+  if (input.name !== undefined) {
+    const name = String(input.name ?? "").trim();
+    if (!name) return { ok: false, error: "name can't be empty" };
+    if (name.length > 120) return { ok: false, error: "name must be 120 characters or fewer" };
+    changes.name = name;
+  }
+  if (input.domain !== undefined) {
+    const domain = String(input.domain ?? "").trim().toLowerCase();
+    if (!domain) return { ok: false, error: "domain can't be empty" };
+    if (domain.length > 60) return { ok: false, error: "domain must be 60 characters or fewer" };
+    changes.domain = domain;
+  }
+  if (!Object.keys(changes).length) return { ok: false, error: "nothing to change: send name and/or domain" };
+  Object.assign(strategy, changes, { updatedAt: nowISO() });
+  saveStateDebounced();
+  return { ok: true, strategy: { id: strategy.id, name: strategy.name, domain: strategy.domain, updatedAt: strategy.updatedAt }, changed: Object.keys(changes) };
+  } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+}, { public: false });
+
 register("metalearning", "list_curricula", (ctx, _input = {}) => {
   try {
   enforceEthosInvariant("metalearning_curricula_list");
@@ -20081,6 +20245,8 @@ function upsertDTU(dtu, { broadcast = true, federate = false } = {}) {
   try { if (_dtuQualityMode() === "on") getDtuQuality().annotateInPlace(dtu); } catch (_e) { logger.debug("server", "dtu-quality annotate", { error: _e?.message }); }
 
   STATE.dtus.set(dtu.id, dtu);
+  // CB-1507 item 7: tell the other server copy (best-effort pub/sub).
+  try { void notifyDTUChange(dtu.id, isNew ? "create" : "update", dtu); } catch { /* sync is best-effort */ }
   saveStateDebounced();
 
   // Sync DTU to lens artifacts for domain-based lens views
@@ -22225,7 +22391,7 @@ async function initGhostFleet() {
     // HLM slow interval: every 20 minutes — graph computation, CPU-intensive
     let _hlmRunning = false; // in-flight guard: a slow pass over a big store must not overlap the next tick (#1839 pattern)
     const hlmTimer = setInterval(async () => {
-      if (_hlmRunning) return;
+      if (_hlmRunning || skipOnSecondary("hlm_pass", structuredLog)) return;
       _hlmRunning = true;
       try {
         // Off the main thread: runHLMPass is O(n²) over the whole store (3.1 s at 5k DTUs, 41.6 s at 20k) and
@@ -22539,7 +22705,8 @@ async function initGhostFleet() {
     const ingest = await import("./emergent/ingest-engine.js");
     GHOST_FLEET_STATUS.modules["ingest-engine"] = { loaded: true, loadedAt: new Date().toISOString() };
 
-    register("ingest", "submit_url", (_ctx, input = {}) => ingest.submitUrl(input.userId, input.url, input.tier));
+    // The submitter is the signed-in account; input.userId only for internal callers with no session.
+    register("ingest", "submit_url", (ctx, input = {}) => ingest.submitUrl(ctx?.actor?.userId || input.userId, input.url, input.tier));
     register("ingest", "queue", () => ghostFleetOk(ingest.getQueue()));
     register("ingest", "status", (_ctx, input = {}) => ghostFleetOk(ingest.getIngestStatus(input.ingestId)));
     register("ingest", "stats", () => ghostFleetOk(ingest.getIngestStats()));
@@ -22602,7 +22769,7 @@ async function initGhostFleet() {
     register("quest", "create", (_ctx, input = {}) => quest.createQuest(input.title, input.config));
     register("quest", "get", (_ctx, input = {}) => quest.getQuest(input.id));
     register("quest", "list", (_ctx, input = {}) => quest.listQuests(input.filter));
-    register("quest", "start", (_ctx, input = {}) => quest.startQuest(input.questId, input.userId));
+    register("quest", "start", (ctx, input = {}) => quest.startQuest(input.questId, ctx?.actor?.userId || input.userId));
     register("quest", "complete_step", (_ctx, input = {}) => quest.completeStep(input.questId, input.stepId));
     register("quest", "release_insight", (_ctx, input = {}) => quest.releaseInsight(input.questId, input.insightId));
     register("quest", "active", () => quest.getActiveQuests());
@@ -22628,7 +22795,7 @@ async function initGhostFleet() {
     register("quest", "resolve_moral_branch", async (ctx, input = {}) => {
       const { applyMoralBranchChoice } = await import("./lib/quests/moral-branch.js");
       const database = ctx?.db || db;
-      const userId = input.userId || ctx?.actor?.userId || ctx?.actor?.id || null;
+      const userId = ctx?.actor?.userId || ctx?.actor?.id || input.userId || null;
       const worldId = input.worldId || ctx?.worldId || null;
       return applyMoralBranchChoice(database, {
         userId,
@@ -23130,6 +23297,7 @@ async function initGhostFleet() {
   // ── Secondary Heartbeat (5 min) — Entity Economy + History ────────────────
   // Heavier operations that don't need to run frequently
   const secondaryTimer = setInterval(async () => {
+    if (skipOnSecondary("ghost_fleet_secondary_heartbeat", structuredLog)) return;
     try {
       // Entity economy cycle (inflation/deflation, UBI, trade expiry)
       const econ = await import("./emergent/entity-economy.js").catch(() => null);
@@ -23280,6 +23448,7 @@ if (process.env.CONCORD_DISABLE_GHOST_FLEET !== "true") {
 // ── Artifact Garbage Collection Timer (weekly) ──────────────────────────
 // Starts after a short delay so STATE and db are fully ready
 _unrefInTest(setTimeout(async () => {
+  if (skipOnSecondary("artifact_gc", structuredLog)) return;
   try {
     const { initGarbageCollectionTimer: _initGC } = await import("./lib/artifact-gc.js");
     _initGC(STATE, db);
@@ -23293,6 +23462,7 @@ _unrefInTest(setTimeout(async () => {
 // Storage audit fix (2026-07-27): data/photos/ had no orphan sweep at all —
 // see server/lib/photo-gc.js's header comment for the exact leak it closes.
 _unrefInTest(setTimeout(async () => {
+  if (skipOnSecondary("photo_gc", structuredLog)) return;
   try {
     const { initPhotoGarbageCollectionTimer: _initPhotoGC } = await import("./lib/photo-gc.js");
     _initPhotoGC(db);
@@ -28097,6 +28267,8 @@ register("dtu", "delete", async (ctx, input) => {
 
   // Delete the DTU
   STATE.dtus.delete(id);
+  // CB-1507 item 7: tell the other server copy (best-effort pub/sub).
+  try { void notifyDTUChange(id, "delete", null); } catch { /* sync is best-effort */ }
   try { noteDtuWrite(); } catch { /* clock */ }
   SEARCH_INDEX.dirty = true;
   EMBEDDINGS.store.delete(id); // Remove from embedding index
@@ -32426,6 +32598,35 @@ register("chat", "forge.message", (ctx, input) => {
 register("chat", "forge.save", (ctx, input) => {
   const dtu = input.dtu;
   if (!dtu?.id) return { ok: false, error: "dtu required" };
+  // CB-1323 F1: overwriting an existing DTU rides the canonical mutation
+  // gate (dtu.update/dtu.delete shape) — signed-out 401, ownerless/system
+  // or another user's DTU 403 for non-admins, nothing written on refusal.
+  const existing = STATE.dtus.get(dtu.id);
+  const callerId = ctx?.actor?.userId || ctx?.actor?.id || ctx?.actor?.odId || null;
+  if (existing) {
+    const denial = dtuMutationDenial(existing, ctx, {
+      authMode: AUTH_MODE,
+      verb: "update",
+      actorUserId: callerId,
+    });
+    if (denial) return { ok: false, error: denial.error, status: denial.status, code: denial.code };
+    // #2411 custody (Codex P2): the gate judged the STORED row, so
+    // custody comes from the stored row too — never the body. An owner
+    // saving without owner fields otherwise stored an ownerless row
+    // and locked themselves out; a body naming someone else
+    // re-attributed the DTU. Carry-or-delete the full custody set
+    // dtu-ownership.js reads (concreteUserOwner's fields, plus the
+    // visibility/scope an assignDtuCustody write can set).
+    for (const f of ["ownerId", "createdBy", "createdByUser", "authorId", "author", "userId", "visibility", "scope"]) {
+      if (f in existing) dtu[f] = existing[f]; else delete dtu[f];
+    }
+  } else {
+    if (!callerId && AUTH_MODE !== "public") return { ok: false, error: "Authentication required", status: 401, code: "AUTH_REQUIRED" };
+    // First save: ownership comes from the SESSION ACTOR ONLY (CB-1369
+    // rework) — body-supplied ownerId/userId/createdBy are overwritten,
+    // never honored, so a member cannot plant a DTU under another user.
+    if (callerId) { dtu.ownerId = callerId; dtu.createdBy = callerId; if (dtu.userId) dtu.userId = callerId; }
+  }
   const result = saveForgedDTU(STATE, dtu);
   if (result.ok) recordForgeMetric("saveCount");
   saveStateDebounced();
@@ -32435,6 +32636,18 @@ register("chat", "forge.save", (ctx, input) => {
 register("chat", "forge.delete", (ctx, input) => {
   const dtuId = input.dtuId || input.id;
   if (!dtuId) return { ok: false, error: "dtuId required" };
+  // CB-1323 F1: the delete rides the canonical mutation gate before the
+  // forged-only rule — another user's (or an ownerless/system) DTU is
+  // 403 for non-admins and survives; signed-out is 401.
+  const existing = STATE.dtus.get(dtuId);
+  if (existing) {
+    const denial = dtuMutationDenial(existing, ctx, {
+      authMode: AUTH_MODE,
+      verb: "delete",
+      actorUserId: ctx?.actor?.userId || ctx?.actor?.id || ctx?.actor?.odId || null,
+    });
+    if (denial) return { ok: false, error: denial.error, status: denial.status, code: denial.code };
+  }
   const result = deleteForgedDTU(STATE, dtuId);
   if (result.ok) recordForgeMetric("deleteCount");
   saveStateDebounced();
@@ -32444,6 +32657,26 @@ register("chat", "forge.delete", (ctx, input) => {
 register("chat", "forge.list", (ctx, input) => {
   const dtu = input.dtu;
   if (!dtu?.id) return { ok: false, error: "dtu required" };
+  // CB-1323 F1: saveAndList saves first — the same mutation gate as
+  // forge.save applies before any write.
+  const existing = STATE.dtus.get(dtu.id);
+  const callerId = ctx?.actor?.userId || ctx?.actor?.id || ctx?.actor?.odId || null;
+  if (existing) {
+    const denial = dtuMutationDenial(existing, ctx, {
+      authMode: AUTH_MODE,
+      verb: "update",
+      actorUserId: callerId,
+    });
+    if (denial) return { ok: false, error: denial.error, status: denial.status, code: denial.code };
+    // #2411 custody (Codex P2): same carry as forge.save — custody
+    // comes from the stored row, never the body (see there).
+    for (const f of ["ownerId", "createdBy", "createdByUser", "authorId", "author", "userId", "visibility", "scope"]) {
+      if (f in existing) dtu[f] = existing[f]; else delete dtu[f];
+    }
+  } else {
+    if (!callerId && AUTH_MODE !== "public") return { ok: false, error: "Authentication required", status: 401, code: "AUTH_REQUIRED" };
+    if (callerId) { dtu.ownerId = callerId; dtu.createdBy = callerId; if (dtu.userId) dtu.userId = callerId; }
+  }
   const result = saveAndList(STATE, dtu, { price: input.price || null });
   if (result.ok) recordForgeMetric("listCount");
   saveStateDebounced();
@@ -32528,7 +32761,7 @@ register("shield", "scan", async (ctx, input) => {
 }, { description: "Submit file content or hash for security analysis." });
 
 register("shield", "status", (ctx, input) => {
-  const userId = input.userId || ctx?.actor?.userId || "anonymous";
+  const userId = ctx?.actor?.userId || input.userId || "anonymous";
   // computeSecurityScore returns { score, grade, breakdown } — sending the
   // whole object as `securityScore` renders as the literal string
   // "[object Object]" wherever the frontend does String(securityScore) or
@@ -36272,7 +36505,9 @@ register("economy", "royaltyFlow", async (ctx, input = {}) => {
     // specific DTU) must show every real earner tied to that DTU, not
     // silently narrow to the current caller's own cut of it — those are
     // two different, both legitimate, views and must not collapse into one.
-    const userId = input.userId || input.creatorId || (!dtuId ? ctx?.actor?.userId : null) || null;
+    // SECURITY: the "my own dashboard" shape is always the caller's own earnings; only a DTU-scoped
+    // view (whose earners are shown to everyone who can read the DTU) may narrow to a named earner.
+    const userId = dtuId ? (input.userId || input.creatorId || null) : (ctx?.actor?.userId || input.userId || input.creatorId || null);
     const limit = input.limit;
     const cd = await import("./lib/creator-dashboard.js");
     return cd.computeRoyaltyFlow(db, STATE, { userId, dtuId, limit });
@@ -36600,7 +36835,7 @@ register("settings", "status", (ctx, _input) => {
 
   register("analytics", "personal", (ctx, input = {}) => {
     try {
-      const userId = input.userId || ctx?.actor?.userId || ctx?.actor?.id;
+      const userId = ctx?.actor?.userId || ctx?.actor?.id || input.userId;
       if (!userId) return { ok: false, error: "authentication_required", reason: "authentication_required" };
       const out = getPersonalAnalytics(typeof STATE !== "undefined" ? STATE : ctx?.state, userId);
       return out && typeof out === "object" ? (out.ok !== undefined ? out : { ok: true, ...out }) : { ok: true, result: out };
@@ -37363,7 +37598,8 @@ register("social", "profile", (ctx, input = {}) => {
 
 register("social", "discover", (ctx, input = {}) => {
   try {
-    const userId = input.userId || input.id || ctx?.actor?.userId || ctx?.actor?.id || "anon";
+    // Suggestions are for the signed-in account; input.userId/id only for internal callers with no session.
+    const userId = ctx?.actor?.userId || input.userId || input.id || "anon";
     const out = discoverUsers(STATE, userId);
     return out && typeof out === "object" ? (out.ok !== undefined ? out : { ok: true, ...out }) : { ok: true, users: out };
   } catch (e) {
@@ -38155,7 +38391,7 @@ register("hypothesis", "generate", async (ctx, input = {}) => {
 register("research", "cross-domain-scan", async (ctx, input = {}) => {
   const topic = normalizeText(input.topic || "").trim();
   if (!topic) return { ok: false, error: "topic required" };
-  const userId = input.userId || ctx?.userId || ctx?.actor?.userId;
+  const userId = ctx?.userId || ctx?.actor?.userId || input.userId;
   if (!userId) return { ok: false, error: "userId required" };
   const excludeDomains = new Set((Array.isArray(input.excludeDomains) ? input.excludeDomains : []).map((d) => String(d).toLowerCase()));
 
@@ -38190,7 +38426,7 @@ register("research", "synthesize", async (ctx, input = {}) => {
   const topic = normalizeText(input.topic || "").trim();
   if (!topic) return { ok: false, error: "topic required" };
   const substrateKnowledge = Array.isArray(input.substrateKnowledge) ? input.substrateKnowledge : [];
-  const userId = input.userId || ctx?.userId || ctx?.actor?.userId || "system";
+  const userId = ctx?.userId || ctx?.actor?.userId || input.userId || "system";
 
   // Grounded ONLY in the substrate DTUs the caller actually supplied —
   // never invents claims the account's own knowledge doesn't contain.
@@ -41179,7 +41415,7 @@ import { minorAgentScheduler } from "./emergent/minor-agent-scheduler.js";
 minorAgentScheduler.db = db;
 minorAgentScheduler.realtimeEmit = realtimeEmit;
 // Initialize agents for existing emergents after a short delay to avoid blocking boot
-if (!_isReadReplicaEnv()) {
+if (!_isReadReplicaEnv() && !skipOnSecondary("minor_agent_scheduler", structuredLog)) {
   _unrefInTest(setTimeout(async () => {
     try {
       const emergentsMap = STATE?.__emergent?.emergents;
@@ -42204,7 +42440,7 @@ function startWeeklyCouncil() {
   log("council.weekly", "Weekly Council scheduler started", { everyMs: weekMs });
 }
 // Stagger: weekly council at T+270s (6th autonomous task, 45s after ghost fleet)
-_unrefInTest(setTimeout(() => startWeeklyCouncil(), 270_000));
+_unrefInTest(setTimeout(() => { if (!skipOnSecondary("weekly_council", structuredLog)) startWeeklyCouncil(); }, 270_000));
 
 
 // ---- listen ----
@@ -42778,9 +43014,11 @@ if (db) {
     const worldRows = db.prepare("SELECT id FROM worlds WHERE status = 'active'").all();
     for (const { id } of worldRows) {
       const sim = new NPCSimulator(id, db, _selectBrainForNpc);
-      sim.initialize().then(() => sim.start()).catch(e => console.warn(`[npc-sim] ${id}:`, e.message));
+      // A secondary copy loads the simulator (reads) but never runs it: one sim per world.
+      sim.initialize().then(() => { if (!skipOnSecondary("npc_simulators", structuredLog)) sim.start(); }).catch(e => console.warn(`[npc-sim] ${id}:`, e.message));
       npcSimulators.set(id, sim);
     }
+    if (!skipOnSecondary("world_cycles", structuredLog)) {
     // Start daily substrate pattern detection
     startPatternDetection(db, _selectBrainForNpc);
     // Start nightly skill atrophy cycle
@@ -42789,6 +43027,7 @@ if (db) {
     startCrisisWatch(db, realtimeEmit);
     // Start daily NPC property disrepair clock (dead NPC homes decay over time)
     setInterval(() => { try { processDisrepairTick(db); } catch { /* disrepair tick best-effort */ } }, DISREPAIR_TICK_INTERVAL);
+    }
   } catch (e) { console.warn("[worlds] startup failed:", e.message); }
 }
 
@@ -44879,6 +45118,7 @@ async function latticeAutonomousTick() {
 }
 
 function startChicken3Cron() {
+  if (skipOnSecondary("chicken3_cron", structuredLog)) return { ok:false, reason:"secondary_instance" };
   try {
     if (!STATE.__chicken3?.enabled || !STATE.__chicken3?.cronEnabled) return { ok:false, reason:"disabled" };
     const ms = clamp(Number(STATE.__chicken3?.cronIntervalMs ?? 900000), 300000, 3600000);
@@ -49734,7 +49974,7 @@ register("marketplace", "purchaseWithRoyalties", async (ctx, input) => {
 // ── Royalties Query Endpoint ────────────────────────────────────────────────
 
 register("marketplace", "royalties", async (ctx, input) => {
-  const userId = input?.userId || ctx?.actor?.userId;
+  const userId = ctx?.actor?.userId || input?.userId;
   if (!userId) return { ok: false, error: "userId required" };
 
   const royaltyDtus = [];
@@ -60959,7 +61199,11 @@ register("shard", "stats", async (ctx, _input) => {
 
 // Governor for rate limiting
 register("governor", "configure", (ctx, input) => {
-  const { userId, maxDtusPerHour, maxQueriesPerMinute, heartbeatInterval } = input;
+  const { maxDtusPerHour, maxQueriesPerMinute, heartbeatInterval } = input;
+  // Your own limits, or another account's (or the default) only as an admin.
+  const _gRole = ctx?.actor?.role;
+  const _gAdmin = _gRole === "admin" || _gRole === "owner" || _gRole === "sovereign" || _gRole === "founder";
+  const userId = _gAdmin ? input.userId : (ctx?.actor?.userId || input.userId);
   const governor = {
     userId: userId || "default",
     limits: { maxDtusPerHour: Number(maxDtusPerHour) || 500, maxQueriesPerMinute: Number(maxQueriesPerMinute) || 200, heartbeatInterval: Number(heartbeatInterval) || 10000 },
@@ -60973,7 +61217,8 @@ register("governor", "configure", (ctx, input) => {
 });
 
 register("governor", "check", (ctx, input) => {
-  const { userId, action } = input;
+  const { action } = input;
+  const userId = ctx?.actor?.userId || input.userId;
   const governor = STATE.governors?.get(userId) || STATE.governors?.get("default");
   if (!governor) return { ok: true, allowed: true };
   const now = Date.now();
@@ -60985,7 +61230,8 @@ register("governor", "check", (ctx, input) => {
 });
 
 register("governor", "increment", (ctx, input) => {
-  const { userId, action } = input;
+  const { action } = input;
+  const userId = ctx?.actor?.userId || input.userId;
   const governor = STATE.governors?.get(userId) || STATE.governors?.get("default");
   if (!governor) return { ok: true };
   if (action === "create_dtu") governor.usage.dtusThisHour++;
@@ -65296,6 +65542,30 @@ app.get("/api/admin/verify-gate", requireRole("owner", "admin", "sovereign", "fo
   } catch (e) {
     return res.status(500).json({ ok: false, error: String(e?.message || e) });
   }
+});
+
+app.get("/api/admin/sql-profile", requireRole("owner", "admin", "sovereign", "founder"), (req, res) => {
+  const limit = Math.max(1, Math.min(200, Number(req.query.limit) || 50));
+  const by = ["totalMs", "maxMs", "meanMs", "n"].includes(req.query.by) ? req.query.by : "totalMs";
+  if (req.query.reset === "1") resetSqlProfile();
+  let top = sqlProfileTop(limit, { by });
+  // ?plans=1: EXPLAIN QUERY PLAN for each read/update, flagging full-table scans (index candidates).
+  if (req.query.plans === "1" && db) {
+    top = top.map((r) => {
+      if (!/^(SELECT|UPDATE|DELETE|WITH)\b/i.test(r.sql)) return r;
+      try {
+        // better-sqlite3 needs a value for every parameter even to EXPLAIN; NULLs don't change the plan.
+        const stmt = db.prepare(`EXPLAIN QUERY PLAN ${r.sql}`);
+        const bare = r.sql.replace(/'(?:[^']|'')*'/g, "''");
+        const named = [...new Set(bare.match(/[:@$][A-Za-z_]\w*/g) || [])];
+        const args = named.length ? [Object.fromEntries(named.map((k) => [k.slice(1), null]))] : Array((bare.match(/\?/g) || []).length).fill(null);
+        const plan = stmt.all(...args).map((x) => x.detail);
+        // Any SCAN reads every row, a covering-index scan included; a constant row isn't a table.
+        return { ...r, plan, fullScan: plan.some((d) => /^SCAN /.test(d) && !/CONSTANT ROW/.test(d)) };
+      } catch (e) { return { ...r, plan: null, planError: String(e?.message || e).slice(0, 120) }; }
+    });
+  }
+  res.json({ ok: true, enabled: process.env.CONCORD_SQL_PROFILE === "1", by, top, backgroundYield: backgroundYieldStats() });
 });
 
 app.get("/api/admin/heartbeat-stats", requireRole("owner", "admin", "sovereign", "founder"), (req, res) => {
@@ -79588,7 +79858,13 @@ try {
 
 // ── Initialize infrastructure subsystems ────────────────────────────────────
 const _memoryWatchdog = initMemoryWatchdog(STATE);
-try { await initStateSync(STATE); } catch (e) {
+// CB-1507 item 7: connect the pub/sub adapter first (REDIS_URL-gated;
+// a no-op in local-only mode), then init state-sync with the user
+// cache's bust handler registered for real cross-copy invalidation.
+try { await initRedisAdapter(); } catch (e) {
+  structuredLog("warn", "redis_adapter_init_failed", { error: String(e?.message || e) });
+}
+try { await initStateSync(STATE, { bustUserCache }); } catch (e) {
   structuredLog("warn", "state_sync_init_failed", { error: String(e?.message || e) });
 }
 startAllIntervals(structuredLog);
@@ -81397,8 +81673,10 @@ try {
       _promoRunning = false;
     }
   };
+  if (!skipOnSecondary("auto_promotion", structuredLog)) {
   _unrefInTest(setTimeout(() => _runPromotion({ maxNewMegas: 3, maxNewHypers: 1 }), 15_000));
   _unrefInTest(setInterval(() => _runPromotion({ maxNewMegas: 2, maxNewHypers: 0 }), 6 * 60 * 60 * 1000));
+  }
 } catch (e) {
   structuredLog("warn", "auto_promotion_setup_failed", { error: String(e?.message || e) });
 }
@@ -85348,7 +85626,10 @@ function syllogisticReason(input = {}, userId = "anon") {
       derivation: {
         majorPremise,
         minorPremise,
-        conclusion: `all ${conclusionSubject} are ${conclusionObject}`,
+        // The sentence shown to the person: worded as the premises are ("All dogs are
+        // animals"), not from the singular stored stem ("all dog are animals", FIX-inference-002).
+        // kbWrites below still says exactly what was stored.
+        conclusion: `All ${conclusionSubjectTyped.toLowerCase()} are ${conclusionObject}`,
         rule: "Syllogistic reasoning (Barbara): transitivity of universal premises",
         confidence: 1.0,
         derivedThisRun: !standingU,
@@ -90134,10 +90415,10 @@ function createAsset({ type, title, description, tags, genre, subGenre, bpm, key
 
 app.post('/api/artistry/assets', (req, res) => {
   try {
-    // The owner is the signed-in account (lib/actor-identity.js refuses a body
-    // ownerId that names anyone else); a body ownerId is only honoured with no
-    // session, i.e. AUTH_MODE=public single-user mode.
-    const asset = createAsset({ ...req.body, ownerId: req.user?.id || req.body?.ownerId });
+    // The owner is the signed-in account, never a request field: with no
+    // session (AUTH_MODE=public) the asset is unowned rather than owned by
+    // whoever the body names.
+    const asset = createAsset({ ...req.body, ownerId: req.user?.id || null });
     res.json({ ok: true, asset });
   } catch (e) {
     serverError(res, e, 400);
@@ -92151,6 +92432,7 @@ async function syncAllDTUsToLenses() {
 
 // ── Run retroactive tagging on startup (delayed to avoid blocking boot) ──────
 _unrefInTest(setTimeout(async () => {
+  if (skipOnSecondary("retro_tag", structuredLog)) return;
   try {
     structuredLog("info", "retro_tag_starting", {});
     const result = await retroTagAllDTUs();
@@ -93172,11 +93454,14 @@ _unrefInTest(setTimeout(() => {
   cleanStaleDbBackupTemps(BACKUP_DIR).catch((e) =>
     structuredLog("warn", "backup_tmp_cleanup_failed", { error: String(e?.message || e) }));
 }, 0));
+// One copy backs up the shared database; a secondary copy (NODE_APP_INSTANCE != 0) leaves it to the primary.
+if (!skipOnSecondary("db_backup", structuredLog)) {
 _unrefInTest(setTimeout(() => {
   Promise.resolve(_backupOnStartup()).catch((e) =>
     structuredLog("error", "backup_tick_failed", { error: String(e?.message || e) }));
 }, 60000)); // 1 min after start, gated on the newest verified backup
 _unrefInTest(setInterval(_backupTick, _BACKUP_INTERVAL_MS));
+}
 
 register("admin", "backup", (ctx, _input = {}) => {
   const denied = requireAdminRole(ctx); if (denied) return denied;
@@ -93508,7 +93793,7 @@ register("npc", "schedule", (ctx, input = {}) => {
 // ── Phase 2.3: Forward-sim premonitions (ideas #7, #32) ─────────────────────
 register("forward_sim", "predictions_for_player", (ctx, input = {}) => {
   if (!db) return { ok: false, reason: "no_db" };
-  const userId = input.userId || ctx?.actor?.userId;
+  const userId = ctx?.actor?.userId || input.userId;
   if (!userId) return { ok: false, reason: "no_actor" };
   try {
     const rows = db.prepare(`
@@ -93555,7 +93840,7 @@ register("forward_sim", "active", (ctx, _input = {}) => {
 // ── Phase 2.4: Dream surface (idea #31) ─────────────────────────────────────
 register("dream", "recent_for_player", (ctx, input = {}) => {
   if (!db) return { ok: false, reason: "no_db" };
-  const userId = input.userId || ctx?.actor?.userId;
+  const userId = ctx?.actor?.userId || input.userId;
   if (!userId) return { ok: false, reason: "no_actor" };
   try {
     const rows = db.prepare(`
@@ -93573,7 +93858,7 @@ register("dream", "recent_for_player", (ctx, input = {}) => {
 
 register("dream", "list_for_player", (ctx, input = {}) => {
   if (!db) return { ok: false, reason: "no_db" };
-  const userId = input.userId || ctx?.actor?.userId;
+  const userId = ctx?.actor?.userId || input.userId;
   if (!userId) return { ok: false, reason: "no_actor" };
   const limit = Math.min(100, Math.max(1, Number(input.limit) || 20));
   try {
@@ -93608,7 +93893,7 @@ structuredLog("info", "phase2_substrate_reveal_init", {
 // Phase 3.1: Embodied 7-channel HUD (idea #13).
 register("embodied", "signals_for_player", async (ctx, input = {}) => {
   if (!db) return { ok: false, reason: "no_db" };
-  const userId = input.userId || ctx?.actor?.userId;
+  const userId = ctx?.actor?.userId || input.userId;
   if (!userId) return { ok: false, reason: "no_actor" };
   const worldId = input.worldId || "concordia-hub";
   try {
@@ -93652,7 +93937,7 @@ register("embodied", "channels", (_ctx, _input = {}) => {
 // Phase 3.2: Pain → scars (idea #12).
 register("scars", "list", (ctx, input = {}) => {
   if (!db) return { ok: false, reason: "no_db" };
-  const userId = input.userId || ctx?.actor?.userId;
+  const userId = ctx?.actor?.userId || input.userId;
   if (!userId) return { ok: false, reason: "no_actor" };
   try {
     const rows = db.prepare(`
@@ -93666,7 +93951,7 @@ register("scars", "list", (ctx, input = {}) => {
 
 register("scars", "record", (ctx, input = {}) => {
   if (!db) return { ok: false, reason: "no_db" };
-  const userId = input.userId || ctx?.actor?.userId;
+  const userId = ctx?.actor?.userId || input.userId;
   if (!userId) return { ok: false, reason: "no_actor" };
   const { region, source, severity = 0.3, avatarId = null, label = null } = input || {};
   if (!region || !source) return { ok: false, reason: "missing_region_or_source" };
@@ -93686,7 +93971,7 @@ register("scars", "record", (ctx, input = {}) => {
 // in-place rather than schema-add since that table is already JSON-bag'd.
 register("mount", "bond_event", (ctx, input = {}) => {
   if (!db) return { ok: false, reason: "no_db" };
-  const userId = input.userId || ctx?.actor?.userId;
+  const userId = ctx?.actor?.userId || input.userId;
   if (!userId) return { ok: false, reason: "no_actor" };
   const { mountId, eventKind, magnitude = 0.05, note = null } = input || {};
   if (!mountId || !eventKind) return { ok: false, reason: "missing_mount_or_event" };
@@ -93714,7 +93999,7 @@ register("mount", "bond_event", (ctx, input = {}) => {
 
 register("mount", "bond_state", (ctx, input = {}) => {
   if (!db) return { ok: false, reason: "no_db" };
-  const userId = input.userId || ctx?.actor?.userId;
+  const userId = ctx?.actor?.userId || input.userId;
   const { mountId } = input || {};
   if (!mountId) return { ok: false, reason: "missing_mount" };
   try {
@@ -93738,7 +94023,7 @@ register("mount", "bond_state", (ctx, input = {}) => {
 // Phase 3.4: Fidelity multi-avatar drift (idea #23).
 register("fidelity", "drift", (ctx, input = {}) => {
   if (!db) return { ok: false, reason: "no_db" };
-  const userId = input.userId || ctx?.actor?.userId;
+  const userId = ctx?.actor?.userId || input.userId;
   const { avatarId } = input || {};
   if (!userId || !avatarId) return { ok: false, reason: "missing_user_or_avatar" };
   try {
@@ -93769,7 +94054,7 @@ register("fidelity", "drift", (ctx, input = {}) => {
 
 register("fidelity", "summary", (ctx, input = {}) => {
   if (!db) return { ok: false, reason: "no_db" };
-  const userId = input.userId || ctx?.actor?.userId;
+  const userId = ctx?.actor?.userId || input.userId;
   if (!userId) return { ok: false, reason: "no_actor" };
   try {
     const rows = db.prepare(`
@@ -93905,7 +94190,7 @@ structuredLog("info", "phase4_player_agency_init", {
 register("chat", "timeline", (ctx, input = {}) => {
   try {
   if (!STATE?.sessions) return { ok: false, reason: "no_state_sessions" };
-  const userId = input.userId || ctx?.actor?.userId;
+  const userId = ctx?.actor?.userId || input.userId;
   if (!userId) return { ok: false, reason: "no_actor" };
   const sessionId = input.sessionId;
   const limit = Math.min(500, Math.max(10, Number(input.limit) || 100));
@@ -93996,7 +94281,7 @@ register("reflex", "recent_proposals", (_ctx, input = {}) => {
 
 // Phase 5.3: Semantic search on the user's own thoughts (idea #18).
 register("semantic", "search_thoughts", async (ctx, input = {}) => {
-  const userId = input.userId || ctx?.actor?.userId;
+  const userId = ctx?.actor?.userId || input.userId;
   if (!userId) return { ok: false, reason: "no_actor" };
   const text = input.text || "";
   if (!text || text.length < 2) return { ok: false, reason: "query_too_short" };
@@ -94221,7 +94506,7 @@ register("federation", "commune_status", (ctx, input = {}) => {
 // Phase 6.3: ActivityPub bridge (idea #21).
 register("federation", "outbox", async (ctx, input = {}) => {
   if (!db) return { ok: false, reason: "no_db" };
-  const userId = input.userId || ctx?.actor?.userId;
+  const userId = ctx?.actor?.userId || input.userId;
   if (!userId) return { ok: false, reason: "no_actor" };
   try {
     const ap = await import("./lib/activitypub-bridge.js");
@@ -94230,7 +94515,7 @@ register("federation", "outbox", async (ctx, input = {}) => {
 }, { note: "Read a user's ActivityPub outbox (federated DTU announcements)." });
 
 register("federation", "actor", async (ctx, input = {}) => {
-  const userId = input.userId || ctx?.actor?.userId;
+  const userId = ctx?.actor?.userId || input.userId;
   if (!userId) return { ok: false, reason: "no_actor" };
   try {
     const ap = await import("./lib/activitypub-bridge.js");
@@ -94315,7 +94600,7 @@ register("narrative", "ripple_report", (_ctx, input = {}) => {
 register("npc", "lie_probability", (ctx, input = {}) => {
   if (!db) return { ok: false, reason: "no_db" };
   const { npcId, topic = "unknown" } = input || {};
-  const userId = input.userId || ctx?.actor?.userId;
+  const userId = ctx?.actor?.userId || input.userId;
   if (!npcId || !userId) return { ok: false, reason: "missing_inputs" };
   let probability = 0;
   let signals = {};
@@ -94494,7 +94779,7 @@ register("federation", "inbox_receive", async (ctx, input = {}) => {
 
 register("federation", "inbox", async (ctx, input = {}) => {
   if (!db) return { ok: false, reason: "no_db" };
-  const userId = input.userId || ctx?.actor?.userId;
+  const userId = ctx?.actor?.userId || input.userId;
   if (!userId) return { ok: false, reason: "no_actor" };
   try {
     const ap = await import("./lib/activitypub-bridge.js");
@@ -96227,7 +96512,7 @@ register("therapy", "compose_field", async (ctx, input = {}) => {
 
 register("therapy", "active_fields", (ctx, input = {}) => {
   if (!db) return { ok: false, reason: "no_db" };
-  const userId = input.userId || ctx?.actor?.userId;
+  const userId = ctx?.actor?.userId || input.userId;
   if (!userId) return { ok: false, reason: "no_actor" };
   try {
     const now = Math.floor(Date.now() / 1000);

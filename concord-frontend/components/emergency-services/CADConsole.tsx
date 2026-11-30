@@ -730,6 +730,7 @@ export function CADConsole() {
                     <button
                       onClick={() => beginEdit(u)}
                       disabled={busy}
+                      aria-label={`Edit ${u.name}`}
                       className="rounded border border-zinc-700 bg-zinc-800 px-2 py-1 text-[11px] text-zinc-200 hover:bg-zinc-700 disabled:opacity-40"
                     >
                       Edit
@@ -737,6 +738,7 @@ export function CADConsole() {
                     <button
                       onClick={() => { setConfirmDeleteId(u.id); setEditingId(null); }}
                       disabled={busy}
+                      aria-label={`Remove ${u.name}`}
                       className="rounded border border-rose-500/30 bg-rose-500/10 px-2 py-1 text-[11px] text-rose-200 hover:bg-rose-500/20 disabled:opacity-40"
                     >
                       Remove

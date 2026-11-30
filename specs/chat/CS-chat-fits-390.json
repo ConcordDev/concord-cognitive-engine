@@ -1,0 +1,14 @@
+{
+  "id": "CS-chat-fits-390",
+  "lens": "chat",
+  "why": "Chat fits a 390px phone: nothing wider than the screen",
+  "path": "/lenses/chat",
+  "account": "member",
+  "viewport": "mobile",
+  "steps": [],
+  "expect": [
+    {
+      "noHorizontalScroll": {}
+    }
+  ]
+}

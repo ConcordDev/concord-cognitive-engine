@@ -161,6 +161,21 @@ export default function registerNonprofitActions(registerLensAction) {
     const page = Number.isFinite(Number(params.page)) ? Number(params.page) : 0;
     try {
       const r = await fetch(`${PROPUBLICA_BASE}/search.json?q=${encodeURIComponent(query)}&page=${page}${state}${ntee}`);
+      // FIX-nonprofit-008: ProPublica answers a no-match search with a
+      // 404 — that is an empty result set, not an outage. Mapping it to
+      // "propublica unreachable" presented every no-match query as a
+      // system failure, and the panel's own "No nonprofits match" state
+      // could never show. Other non-200s remain failures.
+      if (r.status === 404) {
+        return {
+          ok: true,
+          result: {
+            orgs: [], totalResults: 0, numPages: 0, curPage: page,
+            query, state: params.state || null, ntee: params.ntee || null,
+            source: "propublica-nonprofit-explorer",
+          },
+        };
+      }
       if (!r.ok) throw new Error(`propublica ${r.status}`);
       const data = await r.json();
       const orgs = (data.organizations || []).map((o) => ({

@@ -24,6 +24,7 @@
     "test:e2e:core": "playwright test --config=playwright.config.ts",
     "test:e2e:infra": "playwright test --config=playwright-infra.config.ts",
     "test:e2e:walk": "playwright test --config=playwright-walk.config.ts",
+    "test:e2e:soak": "playwright test --config=playwright-soak.config.ts",
     "test:a11y": "npx playwright test tests/e2e/accessibility.spec.ts",
     "type-check": "tsc --noEmit",
     "type-check:ci": "NODE_OPTIONS='--max-old-space-size=8192' tsc --noEmit",

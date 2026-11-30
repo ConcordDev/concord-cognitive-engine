@@ -1,0 +1,36 @@
+{
+  "id": "CS-realestate-dialog-escape",
+  "lens": "realestate",
+  "why": "Escape closes Property's Add listing form",
+  "path": "/lenses/realestate/redesign",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Add listing"
+      }
+    },
+    {
+      "do": "wait",
+      "for": {
+        "role": "dialog"
+      }
+    },
+    {
+      "do": "press",
+      "key": "Escape"
+    }
+  ],
+  "expect": [
+    {
+      "hidden": {
+        "target": {
+          "role": "dialog"
+        }
+      }
+    }
+  ]
+}

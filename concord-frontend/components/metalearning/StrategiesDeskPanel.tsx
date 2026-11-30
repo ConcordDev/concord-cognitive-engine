@@ -12,7 +12,7 @@ import { useRealtimeLens } from '@/hooks/useRealtimeLens';
 import {
   Plus, TrendingUp, Award, ArrowRight, BarChart3, Zap, BookOpen,
   Brain, Target, Lightbulb, Puzzle, Sparkles, Waypoints, History, Wand2,
-  ThumbsUp, ThumbsDown, Loader2, Trash2,
+  ThumbsUp, ThumbsDown, Loader2, Trash2, Pencil,
 } from 'lucide-react';
 
 interface Strategy {
@@ -66,6 +66,9 @@ export function StrategiesDeskPanel() {
   const [strategyTypeFilter, setStrategyTypeFilter] = useState<string>('all');
   const [outcomeBusyId, setOutcomeBusyId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  // Inline edit of one strategy's name/domain (FIX-metalearning-003).
+  const [editing, setEditing] = useState<{ id: string; name: string; domain: string } | null>(null);
+  const [editError, setEditError] = useState<string | null>(null);
   const newNameInputRef = useRef<HTMLInputElement>(null);
   const curriculumInputRef = useRef<HTMLInputElement>(null);
   const strategySearchInputRef = useRef<HTMLInputElement>(null);
@@ -156,6 +159,20 @@ export function StrategiesDeskPanel() {
       queryClient.invalidateQueries({ queryKey: ['metalearning-best'] });
     },
     onSettled: () => setOutcomeBusyId(null),
+  });
+
+  const updateStrategyMut = useMutation({
+    mutationFn: (e: { id: string; name: string; domain: string }) => apiHelpers.metalearning.updateStrategy(e.id, { name: e.name, domain: e.domain }),
+    onSuccess: (res) => {
+      // A refusal (not yours, empty name) arrives as a 200 with ok:false: keep the form open with the server's words.
+      const data = res.data as { ok?: boolean; error?: string } | undefined;
+      if (data?.ok === false) { setEditError(data.error || 'That strategy could not be saved.'); return; }
+      setEditing(null);
+      setEditError(null);
+      queryClient.invalidateQueries({ queryKey: ['metalearning-strategies'] });
+      queryClient.invalidateQueries({ queryKey: ['metalearning-best'] });
+    },
+    onError: (err) => setEditError(err instanceof Error ? err.message : 'That strategy could not be saved.'),
   });
 
   const deleteStrategyMut = useMutation({
@@ -387,10 +404,36 @@ export function StrategiesDeskPanel() {
           <div className="space-y-2 max-h-96 overflow-y-auto">
             {visibleStrategies.map((s, index) => (
               <motion.div key={s.id} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * 0.05 }} className="lens-card">
-                <div className="flex items-center justify-between">
-                  <span className="font-medium text-sm">{s.name}</span>
-                  <span className="text-xs px-2 py-0.5 rounded bg-lattice-surface text-gray-400">{s.domain}</span>
-                </div>
+                {editing?.id === s.id ? (
+                  <form
+                    className="grid gap-2"
+                    onSubmit={(e) => { e.preventDefault(); updateStrategyMut.mutate(editing); }}
+                    aria-label={`Edit strategy ${s.name}`}
+                  >
+                    <label className="text-[11px] text-gray-400">
+                      Strategy name
+                      <input value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })}
+                        className="mt-0.5 w-full rounded bg-lattice-deep border border-white/10 px-2 py-1 text-sm text-white" autoFocus />
+                    </label>
+                    <label className="text-[11px] text-gray-400">
+                      Subject domain
+                      <input value={editing.domain} onChange={(e) => setEditing({ ...editing, domain: e.target.value })}
+                        className="mt-0.5 w-full rounded bg-lattice-deep border border-white/10 px-2 py-1 text-sm text-white" />
+                    </label>
+                    {editError && <p role="alert" className="text-[11px] text-red-400">{editError}</p>}
+                    <div className="flex gap-2">
+                      <button type="submit" disabled={updateStrategyMut.isPending} className="px-2 py-1 rounded text-[11px] bg-neon-purple/20 text-neon-purple-bright border border-neon-purple/40 disabled:opacity-40">
+                        {updateStrategyMut.isPending ? 'Saving…' : 'Save strategy'}
+                      </button>
+                      <button type="button" onClick={() => { setEditing(null); setEditError(null); }} className="px-2 py-1 rounded text-[11px] text-gray-400 border border-white/10">Cancel</button>
+                    </div>
+                  </form>
+                ) : (
+                  <div className="flex items-center justify-between">
+                    <span className="font-medium text-sm">{s.name}</span>
+                    <span className="text-xs px-2 py-0.5 rounded bg-lattice-surface text-gray-400">{s.domain}</span>
+                  </div>
+                )}
                 {s.avgPerformance != null ? (
                   <div className="mt-2">
                     <div className="h-1.5 bg-lattice-deep rounded-full overflow-hidden">
@@ -432,6 +475,14 @@ export function StrategiesDeskPanel() {
                     className="flex items-center gap-1 px-2 py-1 rounded text-[11px] bg-neon-purple/10 text-neon-purple-bright border border-neon-purple/20 hover:bg-neon-purple/20 disabled:opacity-40 ml-auto"
                   >
                     {outcomeBusyId === s.id && adaptStrategyMut.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : <Wand2 className="w-3 h-3" />} Adapt
+                  </button>
+                  <button
+                    onClick={() => { setEditError(null); setEditing({ id: s.id, name: s.name, domain: s.domain }); }}
+                    className="p-1 rounded text-gray-400 hover:text-white transition-colors"
+                    title="Edit strategy"
+                    aria-label={`Edit strategy ${s.name}`}
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
                   </button>
                   {confirmDeleteId === s.id ? (
                     <button

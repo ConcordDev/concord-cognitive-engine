@@ -1,0 +1,14 @@
+{
+  "id": "CS-mail-fits-390",
+  "lens": "mail",
+  "why": "Mail fits a 390px phone: nothing wider than the screen",
+  "path": "/lenses/mail",
+  "account": "member",
+  "viewport": "mobile",
+  "steps": [],
+  "expect": [
+    {
+      "noHorizontalScroll": {}
+    }
+  ]
+}

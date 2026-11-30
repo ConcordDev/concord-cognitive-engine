@@ -380,7 +380,25 @@ const REVIEWED = {
   // `SELECT 1 FROM ${getEmbeddingStatus(0).table || "embedding_cache"} WHERE dtu_id = ?` — the table name comes
   // from embeddings.js's embeddingState.table (PRIMARY_TABLE, or PRIMARY_TABLE + "__" + a model slug reduced to
   // [a-z0-9_] by tableForModel(), the same source as the 4 reviewed embeddings.js sites); dtu_id is bound.
-  "server.js": 6,
+  // server.js 6 -> 7 (2026-11-29): GET /api/admin/sql-profile?plans=1 runs `EXPLAIN QUERY PLAN ${r.sql}`. r.sql is
+  // the source text of a statement the server itself prepared (captured by lib/slow-sync-io.js's SQL profile from
+  // Statement.source / exec's first argument), never request input; the route is owner/admin-only, EXPLAIN does
+  // not execute the statement, and its parameters are bound as NULLs.
+  "server.js": 7,
+  // domains/photos-darkroom.js (1) — release-update: `${sets.join(", ")}` joins only the literal fragments
+  // "title = ?", "description = ?", "price_cc = ?"; every value is pushed to args and bound, id bound.
+  "domains/photos-darkroom.js": 1,
+  // domains/podcast-studio.js (2) — `IN (${ph})` where ph = ids.map(() => "?").join(","): placeholders only;
+  // the ids and creator_id are bound.
+  "domains/podcast-studio.js": 2,
+  // lib/photo-gallery.js (1) — `SELECT ${cols}` where cols is one of two literal column lists in a fallback
+  // loop for older schemas; user_id and LIMIT are bound.
+  "lib/photo-gallery.js": 1,
+  // lib/darkroom/store.js (2) — library query: `${where.join(" AND ")}` joins literal fragments (every value
+  // pushed to args and bound; the text filter's LIKE pattern is bound too) and `${order}` is SORTS[...] with a
+  // fallback, an allowlist map of literal ORDER BY clauses; batch update: `${sets.join(", ")}` joins literal
+  // "col = ?" fragments, id and user_id bound.
+  "lib/darkroom/store.js": 2,
 };
 
 function walk(dir, out = []) {

@@ -1,0 +1,30 @@
+{
+  "id": "CS-government-spending-no-false-offline",
+  "lens": "government",
+  "ticket": "FIX-government-013",
+  "why": "Opening Spending never shows a false 'working offline' banner",
+  "path": "/lenses/government",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Spending"
+      }
+    }
+  ],
+  "expect": [
+    {
+      "hidden": {
+        "target": {
+          "text": "Working offline"
+        }
+      }
+    },
+    {
+      "noConsoleErrors": {}
+    }
+  ]
+}

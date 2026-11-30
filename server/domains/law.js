@@ -1754,8 +1754,21 @@ export default function registerLawActions(registerLensAction) {
       prevBlank = false;
       if (h || ch || tc) {
         if (current) clauses.push(current);
-        const heading = h ? (h[2] || h[1]).trim() : ch ? ch[1].trim() : tc;
-        current = { title: heading.slice(0, 120) || "Untitled clause", text: "" };
+        let heading = h ? (h[2] || h[1]).trim() : ch ? ch[1].trim() : tc;
+        let seedText = "";
+        if (h && heading) {
+          // Inline body (FIX-law-003 residue): the commonest paste shape
+          // puts the heading and its first sentence on ONE line —
+          // "1. Term. This agreement lasts one year." The heading rule
+          // swallows the whole line as the title, leaving the clause's
+          // text empty, and the drop-empties filter below then returns
+          // ZERO clauses for the whole document. Split the heading
+          // proper (up to the first sentence stop) from the remainder
+          // and seed the clause text with the remainder.
+          const inline = heading.match(/^([^.!?]{1,60}?)[.:]\s+(.+)$/);
+          if (inline) { heading = inline[1].trim(); seedText = inline[2].trim(); }
+        }
+        current = { title: heading.slice(0, 120) || "Untitled clause", text: seedText };
       } else if (current) {
         current.text += (current.text ? " " : "") + line;
       } else {

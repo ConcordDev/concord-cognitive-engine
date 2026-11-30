@@ -1,0 +1,36 @@
+{
+  "id": "CS-finance-dialog-escape",
+  "lens": "finance",
+  "why": "Escape closes Finance's Add account form",
+  "path": "/lenses/finance/redesign",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Add account"
+      }
+    },
+    {
+      "do": "wait",
+      "for": {
+        "role": "dialog"
+      }
+    },
+    {
+      "do": "press",
+      "key": "Escape"
+    }
+  ],
+  "expect": [
+    {
+      "hidden": {
+        "target": {
+          "role": "dialog"
+        }
+      }
+    }
+  ]
+}

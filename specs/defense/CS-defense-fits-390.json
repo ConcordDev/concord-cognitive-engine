@@ -1,0 +1,14 @@
+{
+  "id": "CS-defense-fits-390",
+  "lens": "defense",
+  "why": "Defense fits a 390px phone: nothing wider than the screen",
+  "path": "/lenses/defense",
+  "account": "member",
+  "viewport": "mobile",
+  "steps": [],
+  "expect": [
+    {
+      "noHorizontalScroll": {}
+    }
+  ]
+}

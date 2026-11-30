@@ -88,6 +88,19 @@ export function httpStatusForLensFailure(error, raw = {}) {
     ) {
       return 200;
     }
+    // A feed in backoff (lib/feed-cache.js unavailable(): status "unavailable" with
+    // reason key_backoff / upstream_backoff / budget_exhausted) is the same kind of
+    // state: the upstream is resting, the panel renders "unavailable, last ok at …"
+    // from the body. Answering it 400 logged a console resource error on every load
+    // of a lens with a resting feed (law, FIX-law-007 / walk 3 check
+    // CS-law-loads-clean). Only that exact shape: a plain 'unavailable' error, or a
+    // backoff reason without the cache's status, still maps below.
+    if (
+      String(raw?.status || "").toLowerCase() === "unavailable" &&
+      (r0 === "key_backoff" || r0 === "upstream_backoff" || r0 === "budget_exhausted")
+    ) {
+      return 200;
+    }
   }
 
   // The ONE opt-in 503: atlas (and automotive's shop locator) mark a real
@@ -117,6 +130,13 @@ export function httpStatusForLensFailure(error, raw = {}) {
   // that explicitly marks a third-party 429 as `upstream_rate_limited`
   // gets the 200 treatment.
   const reason = String(raw?.reason || "").trim().toLowerCase();
+  // The feed-cache sources (public-lookup, public-data, market, food) answer an
+  // outage as `error: "upstream unavailable: <reason>"`, where reason is the cache's
+  // own backoff state (key_backoff, upstream_backoff, budget_exhausted,
+  // quota_exhausted). That is the upstream being down or rationed, never bad input:
+  // the suffering lens logged a 400 on every page load while Wikipedia was
+  // unreachable (FIX-suffering-001).
+  if (e.startsWith("upstream unavailable")) return 200;
   if (
     e === "upstream_unavailable" || e.endsWith("_unreachable") || e === "upstream_rate_limited" ||
     reason === "upstream_unavailable" || reason.endsWith("_unreachable") || reason === "upstream_rate_limited"

@@ -15,7 +15,7 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { coords, type Constellation, type SkyLine, type Star } from './gx';
 
-export interface SkyHandle { pointAt: (id: string) => void; reset: () => void }
+export interface SkyHandle { pointAt: (id: string) => void; reset: () => void; zoomIn: () => void; zoomOut: () => void }
 interface Overlay { lines: [string, string][]; colour: string; dashed?: boolean; width?: number }
 interface View { s: number; tx: number; ty: number }
 
@@ -171,10 +171,10 @@ export const SkyChart = forwardRef<SkyHandle, {
     }
     return best;
   };
-  const zoomAt = (mx: number, my: number, factor: number) => setView((v) => {
+  const zoomAt = useCallback((mx: number, my: number, factor: number) => setView((v) => {
     const s = Math.max(0.6, Math.min(24, v.s * factor)); const k = s / v.s;
     return { s, tx: mx - (mx - v.tx - (size.w - span) / 2) * k - (size.w - span) / 2, ty: my - (my - v.ty - (size.h - span) / 2) * k - (size.h - span) / 2 };
-  });
+  }), [size.w, size.h, span]);
   const local = (e: { clientX: number; clientY: number }) => { const r = canvas.current!.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
 
   useEffect(() => {
@@ -201,7 +201,10 @@ export const SkyChart = forwardRef<SkyHandle, {
       easeTo({ s: zoom, tx: size.w / 2 - ((size.w - span) / 2 + s.x * span * zoom), ty: size.h / 2 - ((size.h - span) / 2 + s.y * span * zoom) });
     },
     reset: () => easeTo({ s: 1, tx: 0, ty: 0 }),
-  }), [byId, view.s, size, span, easeTo]);
+    // The on-screen buttons zoom about the centre, the same steps as the + / - keys.
+    zoomIn: () => zoomAt(size.w / 2, size.h / 2, 1.25),
+    zoomOut: () => zoomAt(size.w / 2, size.h / 2, 0.8),
+  }), [byId, view.s, size, span, easeTo, zoomAt]);
 
   return (
     <div ref={wrap} className="relative h-full w-full" data-testid="sk-sky">
