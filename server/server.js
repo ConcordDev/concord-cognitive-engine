@@ -13,11 +13,16 @@
 
 // Must stay the first import: it wraps node:fs's sync calls before the later modules bind them,
 // so a blocking syscall that stalls the event loop is named (slow_sync_io / event_loop_block.syncIo).
-import { installSlowSyncIoOnce, installSlowNativeOnce, setSlowSyncIoReporter, slowSyncIoSince } from "./lib/slow-sync-io.js";
+import { publishGateDenial } from "./lib/dtu-publish-gate.js";
+import { mountPodcastPublicRoutes } from "./domains/podcast-studio.js";
+import { installSlowSyncIoOnce, installSlowNativeOnce, setSlowSyncIoReporter, slowSyncIoSince, sqlProfileTop, resetSqlProfile } from "./lib/slow-sync-io.js";
 import { persistToolCall as _persistToolCall } from "./lib/chat/tool-call-normalize.js";
+import { getBalance as ledgerBalanceOf } from "./economy/balances.js";
 installSlowSyncIoOnce();
 import expressRateLimit from "express-rate-limit";
 import { findActiveUserRowByEmail, emailsMatchIgnoreCase } from "./lib/user-email-lookup.js";
+import { whiteboardRoomAllowed } from "./lib/whiteboard-room.js";
+import { lensExhaustEmitTarget } from "./lib/lens-dtu-emit.js";
 import { podPick as _podPick } from "./lib/pod-profile.js";
 import { createDtuQualityService as _createDtuQualityService, dtuQualityMode as _dtuQualityMode } from "./lib/dtu-quality/service.js";
 import { router as p2pSignallingRouter } from "./lib/p2p-dtu-signalling.js";
@@ -53,12 +58,15 @@ import {
 import { isQuietLensAction, lensActivityLabel, lensActivityObject } from "./lib/lens-activity-labels.js";
 import { dtuSkipsAutoTag } from "./lib/dtu-auto-tag.js";
 import { relationEdges as dtuRelationEdges } from "./lib/dtu-relations.js";
+import { shelfOf as _skyShelfOf } from "./lib/dtu-shelf.js";
+import { buildSky as _buildSky, route as _skyRoute, magnitude as _skyMagnitude, SPECTRAL as _SKY_SPECTRAL } from "./lib/star-chart.js";
 import { substrateCounts, derivedLayerCounts } from "./lib/substrate-counts.js";
 import { hasUsableBrainInput, needsInputError } from "./lib/brain-action-input.js";
 import { aggregateTopicCounts } from "./lib/trending-topics.js";
 import { normalizeTagList, sanitizeDtuTags, scrubStoredTags } from "./lib/dtu-tags.js";
 import { collectPaginatedEvents, emptyEventsPage } from "./lib/events-page.js";
 import { humanMacroAclDenial } from "./lib/macro-acl-human-gate.js";
+import { macroGateFor } from "./lib/macro-acl-human-gate.js";
 import { forumModDenial } from "./lib/forum-mod-gate.js";
 import { personaCreateDenial, personaModifyDenial, personaListVisible, personaPromptVisible, personaRosterPutDenial } from "./lib/persona-legacy-gate.js";
 import { lensUpdateDenial, lensOwnerlessDenial, isOwnerlessArtifact } from "./lib/lens-update-gate.js";
@@ -112,6 +120,10 @@ import cors from "cors";
 import crypto from "crypto";
 import v8 from "node:v8";
 import { checkMacroArgs, validateRegistry } from "./lib/macro-contract.js";
+import { validateIrAgainstSolvers } from "./lib/cross-model-validator.js";
+import { validateArtifactSchemas, validateArtifactSchemaTargets } from "./lib/cross-model-dtu.js";
+import { getVocabulary } from "./lib/quality-gate.js";
+import { censusAccess } from "./lib/macro-access.js";
 import { buildAnalyticsGroundingBlock, groundingUserId } from "./lib/lens-grounding.js";
 import { createSqliteBridgeService } from "./lib/dtu-bridge/service.js";
 import { privateDtuHiddenFrom, ctxMayReadDtu, viewerIdFromCtx } from "./lib/dtu-read-access.js";
@@ -122,11 +134,12 @@ import { filterVisibleSearchHits, materializeIndexedHits, searchCandidateLimit }
 import { handleArchaeology, handleSubstrateDiff, handleTimeCrystalDetect } from "./lib/knowledge-archaeology.js";
 import { artifactDtuForViewer, publicArtifactRef } from "./lib/artifact-access.js";
 import { publishableDtuForCaller } from "./lib/public-lattice-access.js";
-import { lookupUserIdentity } from "./lib/user-identity.js";
+import { lookupUserIdentity, enrichActorIdentity } from "./lib/user-identity.js";
 import {
   addSpoFact as _inferenceAddSpoFact,
   querySpoFacts as _inferenceQuerySpoFacts,
   getDeskStatus as _inferenceGetDeskStatus,
+  noteDeskOperation as _inferenceNoteDeskOperation,
   actorIdFromCtx as _inferenceActorId,
 } from "./lib/inference-lens-kb.js";
 import { validateMimeType } from "./lib/upload-mime.js";
@@ -136,9 +149,12 @@ import { dtuMatchesDomain, dtuKind } from "./lib/art-dtu-filter.js";
 import { MACRO_INPUT_HINTS } from "./lib/macro-input-hints.js";
 import { deriveConkayVerdictEmit as _deriveConkayVerdictEmit } from "./lib/conkay-verdict-bridge.js";
 import { resolvePiperVoice } from "./lib/voice-piper-voice.js";
-import { peelRedundantArtifactWrapper as _peelRedundantArtifactWrapper } from "./lib/lens-input-normalize.js";
+import { lensRunParams as _lensRunParams, peelRedundantArtifactWrapper as _peelRedundantArtifactWrapper } from "./lib/lens-input-normalize.js";
 import { httpErrorFromLensAction as _httpErrorFromLensAction } from "./lib/lens-action-http.js";
 import { shapeLensRunHttp as _shapeLensRunHttp, respondMacroResult as _respondMacroResult } from "./lib/lens-run-http.js";
+import { applyReceiptDeclaration as _applyReceiptDeclaration } from "./lib/receipts/declarations.js";
+import { checkTitle as boundsCheckTitle, checkText as boundsCheckText } from "./lib/bounds.js";
+import { isUserNotification as _isUserNotification } from "./lib/notification-queue.js";
 import { createLensRunLogger as _createLensRunLogger } from "./lib/lens-run-log.js";
 import { resolveDualRegistry as _resolveDualRegistry } from "./lib/dual-registry-resolve.js";
 import {
@@ -149,6 +165,7 @@ import { startSSE } from "./lib/sse.js";
 import { stringifyChunked } from "./lib/chunked-json.js";
 import { writeFileChunkedYielding } from "./lib/chunked-write.js";
 import { createLensArtifactStore } from "./lib/lens-artifact-store.js";
+import { sweepArtifactExhausts } from "./lib/dtu-family.js";
 import fs from "fs";
 import { startWalCheckpointer, walCheckpointerEnabled } from "./lib/wal-checkpointer.js";
 import path from "path";
@@ -181,6 +198,8 @@ import * as loopJobs from "./lib/loop-job-tracker.js";
 import { createLoopBlockSampler } from "./lib/loop-block-attribution.js";
 import { HUB_WORLD_ID, canonicalWorldId } from "./lib/world-ids.js";
 import { uniqueTmpPath, writeFileAtomicSync, createSnapshotOrdering, sweepStaleStateTmps } from "./lib/state-file-write.js";
+import { criticalStampPathFor, writeCriticalStamp, readCriticalStamp, snapshotSatisfiesFloor, restartSeqSeed } from "./lib/read-your-write.js";
+import { createSaveOwnerGuard } from "./lib/save-owner.js";
 import { runConsolidationCycle } from "./lib/consolidation-cycle.js";
 import { createVerifyGateService } from "./lib/verify-gate/service.js";
 import { proveClaim as _vgProveClaim } from "./lib/proof-gate.js";
@@ -268,6 +287,7 @@ registerHeartbeat("district-snapshot", {
 import { runCreatureFlockCycle } from "./emergent/creature-flock-cycle.js";
 import { LruMap, LruSet } from "./lib/lru-map.js";
 import { serializeLensState, hydrateLensState, LENS_STATE_KEYS } from "./lib/lens-state-persistence.js";
+import { createLensRecordStore, RECORD_BACKED_LENS_KEYS, joinSerializedStore } from "./lib/lens-record-store.js";
 import { pickCount, unavailableTradeSimulation } from "./lib/finance-simulate-guard.js";
 import { resolveFrontendUrl, setFrontendUrlLogger } from "./lib/frontend-url.js";
 registerHeartbeat("creature-flock-cycle", {
@@ -1846,11 +1866,20 @@ registerHeartbeat("scheduled-posts", {
   // filter (processScheduledPosts walks every pending post regardless of
   // which world it was authored in). Parent-only.
   scope: "global",
-  handler: async ({ state }) => {
+  handler: async ({ state, db }) => {
     try {
       const sl = await import("./emergent/social-layer.js").catch(() => null);
       if (!sl?.processScheduledPosts) return { ok: false, reason: "no_export" };
-      return sl.processScheduledPosts(state);
+      const mapResult = sl.processScheduledPosts(state);
+      // The live queue: the frontend schedules into the SQL-backed store
+      // (routes/social-groups.js → social_scheduled_posts), which had no
+      // consumer at all. Drain it on the same tick through the same
+      // publish path — one scheduler for both scheduled-post queues.
+      let sqlResult = null;
+      if (typeof sl.processScheduledSqlPosts === "function") {
+        sqlResult = sl.processScheduledSqlPosts(db, state);
+      }
+      return { ...mapResult, sql: sqlResult };
     } catch (err) {
       structuredLog("warn", "scheduled_posts_failed", { error: err?.message });
       return { ok: false, reason: "exception" };
@@ -2015,9 +2044,9 @@ import { getCurrentLagMs as getEventLoopLagMs } from "./lib/event-loop-pressure.
 import { createLoadSheddingMiddleware } from "./lib/request-admission.js";
 import { shouldPauseHeavyBackground, shouldRunConsolidation, shouldPauseBackgroundOrchestration } from "./lib/host-profile.js";
 import * as goSidecar from "./lib/sidecars/go-sidecar-client.js"; // Concurrency Refactor Phase 1 — Whisper/Piper/sandbox off the event loop
-import * as dtuSidecar from "./lib/sidecars/dtu-sidecar-client.js"; // Concurrency Refactor Phase 3 — DTU get/list off the event loop (CONCORD_DTU_SIDECAR=1)
+import * as dtuSidecar from "./lib/sidecars/dtu-sidecar-client.js"; // Concurrency Refactor Phase 3 — DTU get/list off the event loop (on by default; CONCORD_DTU_SIDECAR=0 turns it off)
 import { detectContentInjection } from "./lib/dtu-content-injection.js";
-import { noteDtuWrite, shouldFallbackFromSidecarList, sidecarListTotal, sidecarCandidatePageIsComplete, resolveListLimit, dtuListedOwner, tagFilterTerms, dtuMatchesTagFilter } from "./lib/dtu-list-source.js";
+import { noteDtuWrite, shouldFallbackFromSidecarList, sidecarListTotal, sidecarCandidatePageIsComplete, resolveListLimit, dtuListedOwner, tagFilterTerms, dtuMatchesTagFilter, dtuExcludedFromUserList } from "./lib/dtu-list-source.js";
 // Concurrency Refactor (2026-09-08, session 2 finding): the sidecar's UDS
 // double-hop is a WIN under normal load but a LOSS under loop starvation — a
 // starved loop can't schedule the `await fetch(sidecar)` continuation promptly,
@@ -2025,8 +2054,17 @@ import { noteDtuWrite, shouldFallbackFromSidecarList, sidecarListTotal, sidecarC
 // WORSE than the pure in-memory path. When lag is already high, skip the
 // sidecar and read STATE.dtus inline (no await boundary). This picks between
 // two functionally-equivalent read paths — it does NOT gate macro execution.
-const _DTU_SIDECAR_LAG_BYPASS_MS = Number(process.env.CONCORD_DTU_SIDECAR_LAG_BYPASS_MS) || 250;
+//
+// 2026-11-28: the bypass is now OPT-IN (unset = never bypass). Measured at 60k
+// DTUs, 16 concurrent GET /api/dtus for 3 min: with the 250 ms bypass, every time
+// lag crossed it the in-memory scan ran ON the loop and pushed lag further up —
+// worst /api/dtus 4,084 ms, worst /health 2,090 ms, burst-lag p99 up to 804 ms.
+// Without it: worst /api/dtus 975 ms, worst /health 298 ms, burst-lag p99 ≤ 48 ms
+// (in-process path: 710 / 455 / 305). Set CONCORD_DTU_SIDECAR_LAG_BYPASS_MS to
+// restore the old behaviour.
+const _DTU_SIDECAR_LAG_BYPASS_MS = Number(process.env.CONCORD_DTU_SIDECAR_LAG_BYPASS_MS) || 0;
 function _dtuSidecarLagBypass() {
+  if (!(_DTU_SIDECAR_LAG_BYPASS_MS > 0)) return false;
   try { return getEventLoopLagMs() > _DTU_SIDECAR_LAG_BYPASS_MS; } catch { return false; }
 }
 // Test seam: NODE_ENV=test may set globalThis.__dtuSidecarList to force the
@@ -2043,7 +2081,7 @@ async function _dtuSidecarListCall(args) {
 }
 import { BRAIN_CONFIG, SYSTEM_TO_BRAIN, BRAIN_PRIORITY, getBrainForSystem, getActiveBrainConfig, getSystemStatus, pickBrainEndpoint, noteEndpointStart, noteEndpointFinish, resolveBrainModel } from "./lib/brain-config.js";
 import { answerConfidence, smallModelPromptSuffix } from "./lib/answer-confidence.js";
-import { authenticatedBrainStatus, brainStatusForViewer, denyAnonymousBrainRead, mountBrainStatusRoute } from "./lib/brain-status-public.js";
+import { authenticatedBrainStatus, brainStatusForViewer, denyAnonymousBrainRead, mountBrainStatusRoute, viewerCanSeeBrainUrls } from "./lib/brain-status-public.js";
 import { installOllamaRequestGuard } from "./lib/ollama-request-guard.js";
 // Every brain request: num_ctx pinned per model (so ollama loads each model
 // once instead of reloading on every caller's different window) and, opt-in,
@@ -2095,13 +2133,13 @@ import {
 } from "./plugins/loader.js";
 import { initDTUStore, createDTUStore } from "./lib/dtu-store.js";
 import { configureWriteSpill, waitForWriteQuiet, replaySpill, spilledIsNewer, spillStats } from "./lib/shutdown-write-gate.js";
-import { assignDtuCustody, dtuMutationDenial, normalizeOwnerlessDtus, founderSeedCustody, stampFounderSeed } from "./lib/dtu-ownership.js";
+import { assignDtuCustody, dtuMutationDenial, normalizeOwnerlessDtus, founderSeedCustody, stampFounderSeed, DTU_ADMIN_ROLES } from "./lib/dtu-ownership.js";
 import { dtuReadDenial, credibilityAdminDenial, collabParticipantDenial } from "./lib/dtu-macro-guards.js";
 import { exportableDtus, exportBulkDenial } from "./lib/export-filter.js";
 import { dtuImportDecision, importAuthDenial, stampImportedDtu } from "./lib/dtu-import-guard.js";
 import { renderAndAttach, hasRenderer as _hasRenderer } from "./lib/render-engine.js";
 import { registerAllRenderers } from "./lib/render-registry.js";
-import { getArtifactSchema } from "./lib/artifact-schemas.js";
+import { getArtifactSchema, listArtifactSchemas, schemasReady } from "./lib/artifact-schemas.js";
 import { getExemplarArtifact } from "./lib/exemplar-artifacts.js";
 import "./lib/vocabularies.js";
 import { BoundedMap } from "./lib/bounded-map.js";
@@ -2134,7 +2172,7 @@ import { billMacroCall } from "./lib/macro-billing.js";
 import { checkUserQuota, incrementUserQuota } from "./lib/macro-quota.js";
 // Gate D — per-macro param-schema validation (opt-in via spec.paramSchema).
 import { validateParamSchema } from "./lib/macro-param-schema.js";
-import { invokeLensHandler, rememberLensActionSpec, lensActionSpec } from "./lib/lens-action-dispatch.js";
+import { invokeLensHandler, rememberLensActionSpec, lensActionSpec, lensActionGuestRead } from "./lib/lens-action-dispatch.js";
 import { rejectNonFiniteInput as _rejectNonFiniteInput } from "./lib/finite-input.js";
 // World Lens / MMO presence system
 import * as cityPresence from "./lib/city-presence.js";
@@ -2166,7 +2204,8 @@ import { fullRecoverySequence } from "./lib/cascade-recovery.js";
 import { getScalingStatus } from "./lib/horizontal-scaling.js";
 import { startAllIntervals, stopAllIntervals, getIntervalStatus } from "./lib/interval-registry.js";
 import { getMemoryPressureLevel, initMemoryWatchdog, persistableSettings, clearMemoryPause } from "./lib/memory-pressure.js";
-import { initStateSync, getSyncStatus, stopSync } from "./lib/state-sync.js";
+import { initStateSync, getSyncStatus, stopSync, notifyDTUChange, notifyUserInvalidation } from "./lib/state-sync.js";
+import { initRedis as initRedisAdapter } from "./lib/redis-adapter.js";
 import * as cityStreaming from "./lib/city-streaming.js";
 import { createRequire } from "module";
 const _require = createRequire(import.meta.url);
@@ -2261,13 +2300,14 @@ import {
   rememberCompletedChatTurn,
 } from "./lib/chat/turn-pipeline.js";
 import { initializeManifests, getManifestStats, registerUserLens, registerEmergentLens } from "./lib/lens-manifest.js";
-import { DOMAIN_RULES, validateArtifact, computeFields, getValidTransitions, scoreArtifact, getDomainSchema } from "./lib/domain-logic.js";
+import { DOMAIN_RULES, validateArtifact, artifactDataWithTitle, computeFields, getValidTransitions, scoreArtifact, getDomainSchema } from "./lib/domain-logic.js";
+import { resolveMeshSendDtu } from "./lib/mesh-send-dtu.js";
 import { EXTENDED_DOMAIN_RULES } from "./lib/domain-logic-extended.js";
 import { reconcileArtifactTypes } from "./lib/lens-artifact-types.js";
 import { pickLegacyShadow } from "./lib/whiteboard-board-artifacts.js";
 import { accumulate as accumulateSessionContext, getContextSnapshot, getAccumulatorMetrics, cleanupExpiredSessions as cleanupAccumulatorSessions } from "./lib/session-context-accumulator.js";
 import { detectForge, runForgePipeline, saveForgedDTU, deleteForgedDTU, saveAndList, iterateForge, recordForgeMetric, getForgeMetrics, recordEmergentContribution } from "./lib/inline-dtu-forge.js";
-import { initializeShield, scanContent as shieldScanContent, scanHashAgainstLattice, runAnalysisPipeline as shieldAnalyze, classifyWithYARA, runProphet as shieldProphet, runSurgeon as shieldSurgeon, runGuardian as shieldGuardian, propagateThreatToLattice, shieldHeartbeatTick, computeSecurityScore, detectShieldIntent, performSweep, processUserReport, getThreatFeed, getFirewallRules, getPredictions, getShieldMetrics, queueScan as shieldQueueScan, createThreatDTU, THREAT_SUBTYPES, SCAN_MODES } from "./lib/concord-shield.js";
+import { initializeShield, scanContent as shieldScanContent, scanHashAgainstLattice, runAnalysisPipeline as shieldAnalyze, classifyWithYARA, runProphet as shieldProphet, runSurgeon as shieldSurgeon, runGuardian as shieldGuardian, propagateThreatToLattice, shieldHeartbeatTick, computeSecurityScore, detectShieldIntent, performSweep, processUserReport, retractUserReport, getThreatFeed, getFirewallRules, getPredictions, getShieldMetrics, queueScan as shieldQueueScan, createThreatDTU, THREAT_SUBTYPES, SCAN_MODES } from "./lib/concord-shield.js";
 import registerShieldRoutes from "./routes/shield.js";
 import { initializeMesh, detectChannels as meshDetectChannels, getChannelStatus as meshGetChannelStatus, getNodeId as meshGetNodeId, sendDTU as meshSendDTU, receiveDTU as meshReceiveDTU, initiateTransfer as meshInitiateTransfer, getTransferStatus as meshGetTransferStatus, registerPeer as meshRegisterPeer, getPeers as meshGetPeers, getTopology as meshGetTopology, getMeshMetrics, getTransmissionStats as meshGetTransmissionStats, getPendingQueue as meshGetPendingQueue, configureRelay as meshConfigureRelay, detectMeshIntent, meshHeartbeatTick, planOfflineSync as meshPlanOfflineSync, TRANSPORT_LAYERS, TRANSPORT_LIST, RELAY_PRIORITIES } from "./lib/concord-mesh.js";
 import registerMeshRoutes from "./routes/mesh.js";
@@ -2334,6 +2374,7 @@ import {
   chatStarted as bgGovernorChatStarted,
   registerStatusProvider,
 } from "./lib/background-governor.js";
+import { noteUserRequest, yieldToTraffic, backgroundYieldStats } from "./lib/background-yield.js";
 // Shard activation (ensureWorldActive/markWorldUserCount/recordWorldActivity) now
 // lives on the live worlds router (routes/worlds.js); the parent only needs the
 // lifecycle + tick-broadcast + health helpers.
@@ -2376,6 +2417,7 @@ import {
   initSpotCheck,
 } from "./emergent/repair-cortex.js";
 import { createRoleGate } from "./lib/role-gate.js";
+import { registerLensExportProvider } from "./lib/lens-export.js";
 import { registerDbConsoleRoutes, dbMacroDenied } from "./lib/db-console.js";
 import { registerRepairCortexStatusRoutes } from "./lib/repair-cortex-status-routes.js";
 import {
@@ -2474,12 +2516,12 @@ import {
   initEmbeddings, embed, cosineSimilarity, findSimilar, semanticSearch,
   findCrossDomainConnections, embedDTU, storeEmbedding, getEmbedding,
   removeEmbedding, backfillEmbeddings, getEmbeddingStatus, isEmbeddingAvailable,
-  trimEmbeddingCache, getEmbeddingCacheSize, setLocalEmbedder, reprobeEmbeddings,
+  trimEmbeddingCache, getEmbeddingCacheSize, setLocalEmbedder, reprobeEmbeddings, flushEmbeddingWrites,
   embeddingEntries, scheduleEmbeddingReprobe, embeddingWarmupPending,
 } from "./embeddings.js";
 import { consolidatedVisibility, applyConsolidatedVisibility, absorbVisibility, backfillConsolidatedVisibility } from "./lib/consolidated-visibility.js";
 import { isPublicFeedSource, backfillPublicFeedItems, asPublicFeedMember } from "./lib/public-feed-sources.js";
-import { wrapFeedIngestHandler, currentFeedIngest, stripFeedIngestMarker, feedIngestMarkerFor, isQuarantined, isOpenVisibility, quarantineVisibility, revertUnprovenPublicFeedItems, hideQuarantinedRows, privatizeUserSourcedRows, recloseConsolidatedNodes } from "./lib/feed-ingest-provenance.js";
+import { wrapFeedIngestHandler, currentFeedIngest, stripFeedIngestMarker, feedIngestMarkerFor, feedIngestScope, isQuarantined, isOpenVisibility, quarantineVisibility, revertUnprovenPublicFeedItems, hideQuarantinedRows, privatizeUserSourcedRows, recloseConsolidatedNodes } from "./lib/feed-ingest-provenance.js";
 import { searchArchiveByVector, loadArchivedDtu, tierBoost as _dtuTierBoost, orderConsolidatedFirst, memberCount as _dtuMemberCount, strongDtuMatch } from "./lib/archive-retrieval.js";
 
 // One backfill at a time. Started at boot, when the CPU embedder is
@@ -2500,6 +2542,7 @@ let _archiveEmbedBusy = false;
 let _archiveEmbedStats = { slices: 0, embedded: 0, paused: 0, lastLogAt: 0, startedAt: 0 };
 function installArchiveEmbedBackfill() {
   if (_archiveEmbedTimer || _isReadReplicaEnv() || process.env.CONCORD_ARCHIVE_EMBED === "0" || process.env.NODE_ENV === "test") return false;
+  if (skipOnSecondary("archive_embed_backfill", structuredLog)) return false;
   const everyMs = Math.max(2000, Number(process.env.CONCORD_ARCHIVE_EMBED_EVERY_MS) || 10_000);
   _archiveEmbedStats.startedAt = Date.now();
   _archiveEmbedTimer = setInterval(async () => {
@@ -2543,6 +2586,7 @@ function installArchiveEmbedBackfill() {
 
 function startSemanticBackfill(trigger) {
   try { installArchiveEmbedBackfill(); } catch { /* additive */ }
+  if (skipOnSecondary("semantic_backfill", structuredLog)) return false;
   if (_semanticBackfillRunning || !isEmbeddingAvailable() || !(STATE.dtus?.size > 0)) return false;
   if (_isReadReplicaEnv()) {
     structuredLog("info", "backfill_skipped", { trigger, reason: "read_replica" });
@@ -2677,6 +2721,14 @@ try { helmet = (await importWithRetry("helmet")).default; } catch (e) {
 try { compression = (await import("compression")).default; } catch (_e) { logger.debug('server', 'optional in all envs', { error: _e?.message }); }
 try { Database = (await import("better-sqlite3")).default; } catch (_e) { logger.debug('server', 'optional - falls back to JSON', { error: _e?.message }); }
 installSlowNativeOnce(Database); // times better-sqlite3 + child_process sync calls into event_loop_block.syncIo
+// CONCORD_SQL_PROFILE=1: every SQLite call totalled per statement; the top 15 by total time are
+// logged as sql_profile_top every 60 s and served at GET /api/admin/sql-profile.
+if (process.env.CONCORD_SQL_PROFILE === "1") {
+  const _sqlProfileTimer = setInterval(() => {
+    try { structuredLog("info", "sql_profile_top", { top: sqlProfileTop(15).map((r) => ({ ...r, sql: r.sql.slice(0, 200) })) }); } catch { /* informational */ }
+  }, 60_000);
+  _sqlProfileTimer.unref?.();
+}
 
 // Sentry — only activates when SENTRY_DSN is set; completely no-op otherwise
 if (process.env.SENTRY_DSN) {
@@ -3446,7 +3498,13 @@ function clearTrackedInterval(id) {
 /** Memory-aware setInterval: skips tick if heap exceeds threshold or memory ceiling paused */
 const _THROTTLE_HEAP_LIMIT = 3 * 1024 * 1024 * 1024;
 
+// Jobs that write to or scan shared data (the DB, data/ on disk, outbound webhooks):
+// a secondary copy (NODE_APP_INSTANCE != 0) leaves them to the primary. The
+// in-memory cache sweeps (shadow_dtu_cleanup, index_reconciliation) keep running
+// on every copy, since each copy has its own caches.
+const _PRIMARY_ONLY_INTERVALS = new Set(["attachment_cleanup", "reminder_cleanup", "analytics_snapshots", "global_marketplace_heartbeat", "integrity_check", "lens_sync", "initiative_proactive_tick"]);
 function throttledInterval(fn, ms, name) {
+  if (_PRIMARY_ONLY_INTERVALS.has(name) && skipOnSecondary(name, structuredLog)) return null;
   const staggerDelay = _nextStaggerDelay();
   // Initial fire is staggered; subsequent fires are at the regular interval
   const wrappedFn = async () => {
@@ -3480,6 +3538,7 @@ function throttledInterval(fn, ms, name) {
 }
 
 import { stopFeedManager } from "./lib/feed-manager.js";
+import { isPrimaryInstance, skipOnSecondary } from "./lib/instance-role.js";
 import { feedWriteStats, shutdownFeedPersistence } from "./emergent/feed.js";
 import { runShutdownDurability, writeShutdownLine } from "./lib/shutdown-durability.js";
 import {
@@ -3580,7 +3639,10 @@ async function gracefulShutdown(signal) {
   }
 
   // Flush state to disk immediately — critical for OOM kills and SIGTERM
-  try {
+  // CB-1507 item 3: a non-owner under the save guard skips the flush too.
+  if (!SAVE_OWNER.isOwner()) {
+    structuredLog("warn", "shutdown_save_skipped_not_owner", {});
+  } else try {
     clearTimeout(_saveTimer); // Cancel any pending debounced save
     const data = JSON.stringify(_serializeState(), null, USE_SQLITE_STATE ? 0 : 2);
     if (USE_SQLITE_STATE && db) {
@@ -3592,9 +3654,12 @@ async function gracefulShutdown(signal) {
       _stateSnapshotOrder.committed(seq);
     }
     structuredLog("info", "shutdown_state_saved", {});
+    _syncLensRecords();
   } catch (e) {
     console.error("[Shutdown] State save failed:", e.message);
   }
+  // Embedding vectors are written in batches (embeddings.js); land the last batch before db.close.
+  try { flushEmbeddingWrites(); } catch { /* recomputable */ }
   // Drain the WAL off-thread NOW: the state snapshot just written is the last big write, and db.close() will skip
   // its own checkpoint (the worker's connection is open, so it is not the last one). The worker copies it during
   // the feed-flush wait below. Fire-and-forget: it must not add to the ~5 s launchd stop window (a synchronous
@@ -3958,6 +4023,8 @@ resolveFrontendUrl({ mode: "public" });
 // HTTP request logging middleware
 function requestLoggerMiddleware(req, res, next) {
   const startTime = Date.now();
+  // Background loops (embedding backfills) wait while a user request is in flight.
+  try { res.once("close", noteUserRequest(req.path)); } catch { /* never break a request */ }
   // Background governor: count in-flight chat requests (released on close).
   if (typeof req.path === "string" && req.path.startsWith("/api/chat")) {
     try { res.once("close", bgGovernorChatStarted()); } catch { /* never break a request */ }
@@ -4066,11 +4133,7 @@ const HEARTBEAT_ONLY = process.env.CONCORD_HEARTBEAT_ONLY === "1" || process.env
 // CONCORD_DISABLE_HEARTBEAT / CONCORD_HEARTBEAT_ONLY knobs (those still win).
 // See docs/MULTI_INSTANCE_LAUNCHD.md + infra/launchd/*.plist.example.
 const NODE_APP_INSTANCE_RAW = process.env.NODE_APP_INSTANCE;
-const IS_HEARTBEAT_NODE = (
-  NODE_APP_INSTANCE_RAW === undefined ||
-  NODE_APP_INSTANCE_RAW === "" ||
-  String(NODE_APP_INSTANCE_RAW) === "0"
-);
+const IS_HEARTBEAT_NODE = isPrimaryInstance();
 const AUTH_MODE_VALUES = new Set(["public", "apikey", "jwt", "hybrid"]);
 const LEGACY_AUTH_ENABLED = String(process.env.AUTH_ENABLED || "true").toLowerCase() === "true";
 const AUTH_MODE_RAW = String(process.env.AUTH_MODE || "").toLowerCase().trim();
@@ -6757,7 +6820,7 @@ function initDatabase() {
       // idle-behavior recentCommunicationCount). Re-ANALYZE the stale tables
       // one at a time, off the boot path, then twice a day. Kill switch:
       // CONCORD_SQLITE_STATS_REFRESH=0.
-      if (process.env.CONCORD_SQLITE_STATS_REFRESH !== "0") {
+      if (process.env.CONCORD_SQLITE_STATS_REFRESH !== "0" && !skipOnSecondary("sqlite_stats_refresh", structuredLog)) {
         const _runStatsRefresh = () => {
           import("./lib/sqlite-stats-refresh.js")
             .then(({ refreshStaleStats }) => refreshStaleStats(db))
@@ -6966,7 +7029,7 @@ if (db && !READ_REPLICA) {
   }
 
   // Sprint 32 E5 — backfill e5-large-v2 embeddings (fire-and-forget)
-  try {
+  if (!skipOnSecondary("e5_embed_backfill", structuredLog)) { try {
     const { backfillE5Embeddings } = await import("./lib/embed-backfill.js");
     // Fire backfill in background, don't await
     loopJobs.withJob("embed_backfill", async () => backfillE5Embeddings({ db, embed: (await import("./embeddings.js")).embed, STATE }))
@@ -6982,7 +7045,7 @@ if (db && !READ_REPLICA) {
       });
   } catch (e) {
     structuredLog("debug", "embed_backfill_skipped", { error: e?.message });
-  }
+  } }
 
   // Sprint 32 E6 — initialize attachment store (fire-and-forget)
   try {
@@ -7103,6 +7166,11 @@ const _USER_CACHE_TTL_MS = Number.isFinite(_parsedUserCacheTtlMs) ? _parsedUserC
 function bustUserCache(userId) {
   if (userId) _userCache.delete(String(userId));
   else _userCache.clear();
+  // CB-1507 item 7: the same bust rides pub/sub so the other server
+  // copy drops its cached copy of this user too. Fire-and-forget:
+  // the publisher is a no-op until state-sync is initialized and the
+  // adapter's publish never throws, so boot-time busts are safe.
+  try { void notifyUserInvalidation(userId || null); } catch { /* sync is best-effort */ }
 }
 globalThis.__concordBustUserCache = bustUserCache; // reachable from routes/lib without an import cycle
 
@@ -8627,6 +8695,9 @@ function authMiddleware(req, res, next) {
     "/api/detective/open", "/api/detective/crime",
     // Phase BE1 — photos public feed.
     "/api/photos/world",
+    // The Darkroom — a published photo release's watermarked proof (and, when
+    // free, its download). Each route checks the release itself (lib/darkroom/releases.js).
+    "/api/photos/releases",
     // Ambient chat — public read (district feed); post requires auth.
     "/api/ambient-chat/list",
     // Concord Link — public reads for anchors, cost preview, walker bazaar.
@@ -8746,6 +8817,14 @@ function authMiddleware(req, res, next) {
   // handler verifies a signature and writes nothing. Unconditional so a
   // stale Authorization header cannot turn a public check into a 401.
   if (req.method === "POST" && req.path === "/api/receipts/verify") return next();
+  // GB-1534: public calc sheet. Same shape as the verify check — the body is
+  // a receipt the caller already has; the handler verifies it first, renders
+  // it, and writes nothing.
+  if (req.method === "POST" && req.path === "/api/receipts/sheet") return next();
+  // Stored-receipt read-by-id. GET only, exact one-segment shape; reads one
+  // signed calc artifact, no user data. Rate limit: read.receipt-keys.
+  // /api/receipts/keys serves the same document as /.well-known/concord-receipt-keys.json.
+  if (req.method === "GET" && /^\/api\/receipts\/(?:keys|[A-Za-z0-9_-]{8,80})$/.test(req.path)) return next();
   // Gate 1 POST bypass: ActivityPub inbox. Per W3C AP §7 federated peers
   // POST activities here without any local auth — authentication is the
   // HTTP-Signature on the request, verified by the inbox handler itself
@@ -8864,6 +8943,15 @@ function authMiddleware(req, res, next) {
   if (req.method === "POST" && /^\/api\/spectate\/[^/]+\/subscribe$/.test(req.path)) return next();
   if (req.method === "POST" && req.path === "/api/spectate/heartbeat") return next();
   if (req.method === "GET" && /^\/api\/spectate\/[^/]+\/feed$/.test(req.path)) return next();
+  // The Auction House (Market lens) public window: GET-only, read handlers
+  // only (domains/market-house.js PUBLIC_READS — catalogue, lot, trending,
+  // showcase, pay board), run with no actor. Nothing here can write.
+  if (req.method === "GET" && /^\/api\/market\/house\/public\/[a-z-]{3,40}$/.test(req.path)) return next();
+  // Podcast public feed + its WebVTT transcripts (domains/podcast-studio.js):
+  // GET-only, read-only, built from published for-everyone episodes of a show
+  // made on Concord. Podcast apps (Apple Podcasts, Spotify) fetch these with
+  // no account, so they cannot sit behind auth.
+  if (req.method === "GET" && /^\/api\/podcast\/(shows\/[A-Za-z0-9_:-]{3,120}\/feed\.xml|episodes\/[A-Za-z0-9_:-]{3,120}\/transcript\.vtt)$/.test(req.path)) return next();
   // No-login ConKay demo: GET-only, compute-only beam FEA, plus the results
   // page's precomputed showcase snapshots (routes/conkay-demo.js).
   // Nothing under this prefix reads or writes user data.
@@ -8971,6 +9059,19 @@ function authMiddleware(req, res, next) {
     }
   }
 
+  // GB-1536 §2b: a guestRead lens action is a public/sample READ that
+  // happens to travel over POST /api/lens/run. Credential resolution
+  // has already failed at this point, so no identity can be lost by
+  // letting exactly those calls proceed as anonymous — the H1 gate at
+  // the route re-checks the spec flag itself, and the handler only
+  // ever sees an anon actor. Anything else unresolved is a 401.
+  if (req.method === "POST" && req.path === "/api/lens/run") {
+    try {
+      const _gb = req.body && typeof req.body === "object" ? req.body : null;
+      if (_gb && lensActionGuestRead(_gb.domain, _gb.action)) return next();
+    } catch { /* fail closed */ }
+  }
+
   return res.status(401).json({
     ok: false,
     error: "Unauthorized",
@@ -9054,11 +9155,27 @@ function productionWriteAuthMiddleware(req, res, next) {
   // Exact path, not a prefix, so no other route under /api/receipts/ is opened.
   // Rate limit: write.receipt-verify. See routes/receipts.js.
   if (method === "POST" && req.path === "/api/receipts/verify") return next();
-  // In production, require at least an API key or authenticated session for writes
-  if (!req.user && !req.headers["x-api-key"] && !req.cookies?.concord_auth && !req.headers.authorization) {
-    return res.status(401).json({ ok: false, error: "Authentication required for write operations in production", code: "PROD_WRITE_AUTH" });
+  // GB-1534: POST /api/receipts/sheet verifies a receipt and renders its
+  // calc sheet; it writes nothing. Exact path, same discipline as verify.
+  // Rate limit: write.receipt-verify. See routes/receipts.js.
+  if (method === "POST" && req.path === "/api/receipts/sheet") return next();
+  // GB-1536 §2b: the guestRead pass — a public/sample READ travelling
+  // over POST /api/lens/run is not a write. Let exactly those through
+  // to the H1 gate (which re-checks the spec flag); the body must
+  // already be parsed, and any doubt fails closed to the 401 below.
+  if (method === "POST" && req.path === "/api/lens/run") {
+    try {
+      const _gb = req.body && typeof req.body === "object" ? req.body : null;
+      if (_gb && lensActionGuestRead(_gb.domain, _gb.action)) return next();
+    } catch { /* fail closed */ }
   }
-  return next();
+  // GB-1536: credential PRESENCE is not validity. req.user is resolved
+  // upstream from a verified session cookie/JWT or a hash-matched API
+  // key; reaching this line means it stayed unresolved, so a garbage
+  // Authorization header, a junk x-api-key or a forged concord_auth
+  // cookie must not carry a write. (Verified callers resolved req.user
+  // upstream and already returned next() at the top of this function.)
+  return res.status(401).json({ ok: false, error: "Authentication required for write operations in production", code: "PROD_WRITE_AUTH" });
 }
 
 // H1 — lens-action authz gate. /api/lens/run + the lens.run macro dispatch
@@ -10090,7 +10207,7 @@ function startAutoBackup(intervalHours = 24) {
   }, ms);
   structuredLog("info", "autobackup_enabled", { intervalHours });
 }
-if (String(process.env.AUTO_BACKUP || "true").toLowerCase() === "true") {
+if (String(process.env.AUTO_BACKUP || "true").toLowerCase() === "true" && !skipOnSecondary("auto_backup", structuredLog)) {
   startAutoBackup(_STATE_BACKUP_INTERVAL_HOURS);
 }
 
@@ -10329,11 +10446,16 @@ const _BOT_UA_RE = /\b(bot|crawler|spider|scraper|python-requests|aiohttp|httpx|
 // from the bot guard is the only way the public actor + inbox + outbox
 // can interop with the wider Fediverse.
 const _AP_PUBLIC_RE = /^\/api\/federation\/users\/[^/]+(?:\/(inbox|outbox|followers|following))?$/;
+const _RECEIPT_PUBLIC_RE = /^(?:GET|HEAD) \/api\/receipts\/(?:keys|[A-Za-z0-9_-]{8,80})$|^POST \/api\/receipts\/verify$/;
 function botGuardMiddleware(req, res, next) {
   if (req.user?.id) return next(); // authenticated — pass (requires identity on alwaysPublic too)
   if (!req.path.startsWith("/api/")) return next(); // non-API — pass
   if (_HEALTH_PROBE_RE.test(req.path)) return next(); // health probes — pass
   if (_AP_PUBLIC_RE.test(req.path)) return next(); // federation discovery — pass
+  // Public receipts are meant to be fetched and verified by scripts (curl,
+  // python-requests, CI). Exact shapes only; normal rate limiting still applies
+  // (read.receipt-keys / write.receipt-verify). /sheet is NOT exempt.
+  if (_RECEIPT_PUBLIC_RE.test(req.method + " " + req.path)) return next();
   // INC-72: inbound ingest webhooks are sent by external automation (Zapier,
   // cron jobs, curl). The 32-hex token in the exact route is the credential.
   if (req.method === "POST" && INGEST_WEBHOOK_RE.test(req.path)) return next();
@@ -10854,7 +10976,11 @@ function realtimeEmit(event, payload, { sessionId = "", orgId = "", userId = "",
   // history. Best-effort; failures silently swallow so emit path stays
   // open. Skipped for tick-fast meta-events (heartbeat ack, etc.).
   try {
-    if (_timelineRecordFn && !event.startsWith("_") && !_TIMELINE_SKIP_EVENTS.has(event)) {
+    // Only broadcast events belong on the shared timeline. An event sent to
+    // one user, one org or one session is private to them (a shared board's
+    // card titles, a trade request, a mail) and the timeline is readable by
+    // anyone, so those never land there.
+    if (_timelineRecordFn && !event.startsWith("_") && !_TIMELINE_SKIP_EVENTS.has(event) && !userId && !orgId && !sessionId) {
       const tdb = STATE?.db || globalThis._concordDB;
       if (tdb) {
         _timelineRecordFn(tdb, event, payload || {}, {
@@ -11422,7 +11548,7 @@ async function tryInitWebSockets(server) {
     socket.emit("hello", { clientId, version: VERSION, ts: nowISO(), authenticated: socket.data.authenticated });
 
     // Room management
-    socket.on("room:join", ({ room }) => {
+    socket.on("room:join", async ({ room }) => {
       if (!room || typeof room !== "string") return;
 
       // Authorization check: require authenticated user (in production)
@@ -11432,11 +11558,48 @@ async function tryInitWebSockets(server) {
         return;
       }
 
+      // SECURITY: per-user rooms carry that user's private realtime
+      // traffic (direct messages, sale and invite notifications, …).
+      // A socket may only ever join its OWN user room — the server
+      // already auto-joins it on connection; an explicit join of
+      // another user's room is refused.
+      const userMatch = room.match(/^user:(.+)$/);
+      if (userMatch) {
+        if (!socket.data.userId || socket.data.userId !== userMatch[1]) {
+          console.warn('[ws] Cross-user room join blocked:', { userId: socket.data.userId, room });
+          socket.emit('error', { code: 'UNAUTHORIZED', message: 'Not authorized to join this room' });
+          return;
+        }
+      }
+
+      // SECURITY: party rooms are for the party's current members.
+      // Membership is the caller's own current party (getMyParty, the
+      // same lookup the connection handler auto-join uses); the leg
+      // fails closed on any lookup error.
+      const partyMatch = room.match(/^party:(.+)$/);
+      if (partyMatch) {
+        let isMember = false;
+        try {
+          const { getMyParty } = await import("./lib/parties.js");
+          const mine = socket.data.userId ? getMyParty(db, socket.data.userId) : null;
+          isMember = !!mine && mine.party_id === partyMatch[1];
+        } catch { isMember = false; }
+        if (!isMember) {
+          console.warn('[ws] Non-member party room join blocked:', { userId: socket.data.userId, room });
+          socket.emit('error', { code: 'UNAUTHORIZED', message: 'Not authorized to join this party' });
+          return;
+        }
+      }
+
       // SECURITY: session-scoped rooms must verify the session BELONGS
       // TO the connecting user. Previously we only checked that the
       // session existed, which let user A join `session:<bob-private>`
       // as long as the session was valid — exposing Bob's realtime
-      // events to A. Now we also verify ownership.
+      // events to A. Now we also verify ownership. Owner-less sessions
+      // are no longer joinable by elimination: an authenticated socket
+      // must be the session's owner or one of its participants
+      // (participantIds — the Set modern records carry — read alongside
+      // the legacy participants array).
       const sessionMatch = room.match(/^session:(.+)$/);
       if (sessionMatch) {
         const sessionId = sessionMatch[1];
@@ -11447,11 +11610,13 @@ async function tryInitWebSockets(server) {
         }
         const uid = socket.data.userId;
         const sessOwner = sess.userId || sess.ownerId || sess.createdBy;
-        const participants = Array.isArray(sess.participants) ? sess.participants : [];
+        const participantSet = new Set();
+        if (Array.isArray(sess.participants)) for (const p of sess.participants) participantSet.add(p);
+        if (Array.isArray(sess.participantIds)) for (const p of sess.participantIds) participantSet.add(p);
+        else if (sess.participantIds && typeof sess.participantIds.forEach === "function") sess.participantIds.forEach((p) => participantSet.add(p));
         const allowed =
-          !sessOwner || // legacy sessions without owner — allow (back-compat)
-          sessOwner === uid ||
-          participants.includes(uid);
+          !!uid &&
+          ((!!sessOwner && sessOwner === uid) || participantSet.has(uid));
         if (!allowed) {
           console.warn('[ws] Cross-user session room join blocked:', { userId: uid, room, sessOwner });
           socket.emit('error', { code: 'UNAUTHORIZED', message: 'Not authorized to join this session' });
@@ -11494,6 +11659,26 @@ async function tryInitWebSockets(server) {
           socket.emit('error', { code: 'UNAUTHORIZED', message: 'Join the astronomy session before listening' });
           return;
         }
+      }
+
+      const whiteboardMatch = room.match(/^whiteboard:(.+)$/);
+      if (whiteboardMatch && !whiteboardRoomAllowed(STATE, socket.data.userId, whiteboardMatch[1])) {
+        console.warn('[ws] Non-member whiteboard room join blocked:', { userId: socket.data.userId, room });
+        socket.emit('error', { code: 'UNAUTHORIZED', message: 'Join this board before listening' });
+        return;
+      }
+
+      // Default-deny: only known platform room prefixes may be joined
+      // at all. The prefixes with their own authorization checks above
+      // (user:, party:, session:, org:, astronomy:, whiteboard:) have
+      // already been decided; the remaining known prefixes keep their
+      // standing authenticated-only rule. Unknown prefixes — and
+      // prefix-less room names — are refused.
+      const KNOWN_ROOM_PREFIXES = ["user:", "party:", "session:", "org:", "astronomy:", "whiteboard:", "collab:", "code:", "law:", "workspace:", "world:", "house:"];
+      if (!KNOWN_ROOM_PREFIXES.some((p) => room.startsWith(p))) {
+        console.warn('[ws] Unknown room prefix join blocked:', { userId: socket.data.userId, room });
+        socket.emit('error', { code: 'UNAUTHORIZED', message: 'Not authorized to join this room' });
+        return;
       }
 
       socket.join(room); try { _socketRoomBridge?.writeBehindJoin(room, socket.id); } catch (_e) { /* fail-soft */ }
@@ -11540,14 +11725,22 @@ async function tryInitWebSockets(server) {
 
       // SECURITY: subscribe must verify the user owns / is a
       // participant of the session before joining its room. Same gap
-      // that `room:join` had.
+      // that `room:join` had — and the same rule SB-04 landed there:
+      // owner or participant only (participantIds, the Set modern
+      // records carry, read alongside the legacy participants array);
+      // owner-less sessions are not joinable through this door either.
       if (sessionId) {
         const sess = STATE.sessions?.get(sessionId);
         if (sess) {
           const uid = socket.data.userId;
           const sessOwner = sess.userId || sess.ownerId || sess.createdBy;
-          const participants = Array.isArray(sess.participants) ? sess.participants : [];
-          const allowed = !sessOwner || sessOwner === uid || participants.includes(uid);
+          const participantSet = new Set();
+          if (Array.isArray(sess.participants)) for (const p of sess.participants) participantSet.add(p);
+          if (Array.isArray(sess.participantIds)) for (const p of sess.participantIds) participantSet.add(p);
+          else if (sess.participantIds && typeof sess.participantIds.forEach === "function") sess.participantIds.forEach((p) => participantSet.add(p));
+          const allowed =
+            !!uid &&
+            ((!!sessOwner && sessOwner === uid) || participantSet.has(uid));
           if (allowed) {
             c.sessionId = sessionId;
             socket.join(`session:${sessionId}`);
@@ -12916,6 +13109,55 @@ async function tryInitNativeWebSockets(server) {
 // Production: SQLite (if available). Dev fallback: JSON file.
 // This prevents "DTUs disappeared" when server restarts or hot-reloads.
 const STATE_PATH = process.env.STATE_PATH || path.join(DATA_DIR, "concord_state.json");
+// FIX-veterinary-012: the read-your-write floor stamp for critical saves
+// (lib/read-your-write.js) — a tiny sidecar beside the state file, shared
+// with every snapshot reader in this DATA_DIR, replicas included.
+const CRITICAL_STAMP_PATH = criticalStampPathFor(STATE_PATH);
+// CB-1507 item 3: the owner-only save guard (lib/save-owner.js). OFF by
+// default (CONCORD_SAVE_OWNER_GUARD) — disabled, this process saves
+// exactly as it always has. Enabled, only the process holding the
+// DATA_DIR claim may land snapshot saves or stamp the floor; every
+// saver below asks SAVE_OWNER.isOwner() and skips, loudly, when refused.
+const SAVE_OWNER = createSaveOwnerGuard({ dataDir: DATA_DIR });
+if (SAVE_OWNER.enabled) {
+  const _owned = SAVE_OWNER.claim();
+  structuredLog(_owned ? "info" : "warn", _owned ? "save_owner_claimed" : "save_owner_refused", { ownerId: SAVE_OWNER.ownerId });
+  if (_owned) {
+    const _hb = setInterval(() => { try { SAVE_OWNER.heartbeat(); } catch (_e) { /* fail-soft */ } }, 30000);
+    _hb.unref?.();
+  }
+}
+// CB-1507 item 6: record-by-record persistence for flipped lens stores
+// (lib/lens-record-store.js). RECORD_BACKED_LENS_KEYS starts empty —
+// with no store flipped, every hook below is a no-op and saves are
+// exactly the historical snapshot saves. Batches flip stores in; a
+// flipped store syncs its records after each snapshot landing and
+// hydrates from its records (the snapshot copy is only the one-time
+// import source). Conflicts are logged at error level, never silent.
+let LENS_RECORDS = null;
+try { LENS_RECORDS = createLensRecordStore(db); } catch (e) {
+  structuredLog("error", "lens_record_store_unavailable", { error: String(e?.message || e) });
+}
+const _lensRecordBase = new Map();
+function _syncLensRecords() {
+  if (!LENS_RECORDS || RECORD_BACKED_LENS_KEYS.size === 0) return;
+  try {
+    const serialized = serializeLensState(STATE);
+    for (const key of RECORD_BACKED_LENS_KEYS) {
+      const res = LENS_RECORDS.syncStore(key, serialized[key], _lensRecordBase.get(key));
+      _lensRecordBase.set(key, res.base);
+      for (const c of res.conflicts) {
+        structuredLog("error", "lens_record_conflict", { store: key, record: c.recordId, baseVersion: c.baseVersion, foundVersion: c.foundVersion });
+      }
+    }
+  } catch (e) {
+    structuredLog("error", "lens_record_sync_failed", { error: String(e?.message || e) });
+  }
+}
+// How long a snapshot reader waits for a pending critical save to land
+// before serving the newest snapshot anyway (loudly). Covers the
+// critical rate window (2 s) plus the save itself; 0 disables the wait.
+const RYW_WAIT_MS = Math.max(0, Number(process.env.CONCORD_RYW_WAIT_MS || 3000));
 const IS_PRODUCTION = (process.env.NODE_ENV || "").toLowerCase() === "production";
 const USE_SQLITE_STATE = db && (IS_PRODUCTION || process.env.STATE_BACKEND === "sqlite");
 let _saveTimer = null;
@@ -13003,6 +13245,10 @@ function _serializeState() {
   return {
     version: VERSION,
     savedAt: nowISO(),
+    // FIX-veterinary-012: the mutation sequence this snapshot serializes,
+    // so a snapshot reader can order it against the critical-save floor
+    // (lib/read-your-write.js). Additive — hydration reads named keys.
+    saveSeq: _stateMutationSeq,
     ...(dtuStoreActive ? {} : { dtus: toArr(STATE.dtus) }),
     shadowDtus: toArr(STATE.shadowDtus),
     wrappers: toArr(STATE.wrappers),
@@ -13285,6 +13531,22 @@ function _hydrateState(obj) {
   // Bucket 2 Gap A: hydrates the 26 STATE.<lens>Lens stores from the
   // snapshot so user data survives restart.
   if (obj.lensState) hydrateLensState(STATE, obj.lensState);
+  // CB-1507 item 6: record-backed stores hydrate from their records —
+  // the records are the authority once a store is flipped; the
+  // snapshot copy above stands only when the store has never synced.
+  if (LENS_RECORDS && RECORD_BACKED_LENS_KEYS.size > 0) {
+    for (const key of RECORD_BACKED_LENS_KEYS) {
+      try {
+        const loaded = LENS_RECORDS.loadStore(key);
+        if (loaded) {
+          hydrateLensState(STATE, { [key]: joinSerializedStore(loaded.records, loaded.shape) });
+          _lensRecordBase.set(key, { records: loaded.records, versions: loaded.versions });
+        }
+      } catch (e) {
+        structuredLog("error", "lens_record_hydrate_failed", { store: key, error: String(e?.message || e) });
+      }
+    }
+  }
 }
 
 
@@ -13302,7 +13564,7 @@ function _normalizeSettingsDefaults() {
   }
 }
 
-function loadStateFromDisk() {
+function _loadStateFromDiskOnce() {
   // INC-100: debounced saves durable-write JSON (yielding I/O) and skip the
   // sync SQLite blob upsert by default. Prefer the newer of SQLite vs JSON by
   // savedAt so a crash after a debounced save still restores the latest state.
@@ -13377,6 +13639,7 @@ function loadStateFromDisk() {
         path: c.path || STATE_PATH,
         backend: c.source === "sqlite" ? "sqlite" : (USE_SQLITE_STATE ? "json (preferred)" : "json"),
         savedAt: c.savedAt || obj.savedAt || null,
+        saveSeq: Number.isFinite(obj.saveSeq) ? obj.saveSeq : null,
       };
     } catch (e) {
       lastErr = e;
@@ -13483,6 +13746,11 @@ const _stringifyStateChunked = (snapshot) => stringifyChunked(snapshot);
 let _stateSaveInFlight = false;
 async function _runAsyncStateSave() {
   _saveTimer = null;
+  // CB-1507 item 3: a non-owner under the save guard never lands a save.
+  if (!SAVE_OWNER.isOwner()) {
+    structuredLog("warn", "state_save_skipped_not_owner", { saver: "async" });
+    return;
+  }
   // Already writing: come back after the coalesce window rather than drop
   // these mutations (and never leave _saveTimer set with nothing scheduled,
   // which would stop saveStateDebounced from ever scheduling again).
@@ -13547,6 +13815,7 @@ async function _runAsyncStateSave() {
       // Tell the 5-min periodic safety net this state is already on disk
       // so it doesn't re-serialize an unchanged 28 MB two minutes later.
       _lastPeriodicSaveSeq = savedSeq;
+      _syncLensRecords();
       // NOTE: no forced global.gc() here. A full synchronous GC right
       // after allocating a 28 MB string was the worst possible timing —
       // it doubled the stall on the exact hot path this coalescing exists
@@ -13606,6 +13875,17 @@ function saveStateDebounced() {
 // Eagerly expose so domain files loaded before saveStateDebounced first
 // runs can still trigger persistence (snippets, snapshots, etc.).
 globalThis._concordSaveStateDebounced = saveStateDebounced;
+// Domain code that changes an existing DTU's visibility or licence (e.g. a
+// music release publishing its cover) persists it through the normal DTU write
+// path instead of mutating STATE.dtus in memory only.
+globalThis._concordUpsertDTU = (dtu) => upsertDTU(dtu, { broadcast: false });
+// The Binder (domains/dtus-binder.js) reads with the same visibility rule as
+// the DTU list routes and publishes through the gated lattice publish.
+globalThis._concordUserVisibleDTUs = (viewerId) => userVisibleDTUs(viewerId);
+globalThis._concordPublishDTU = (id) => publishDTU(id);
+globalThis._concordUnpublishDTU = (id) => unpublishDTU(id);
+globalThis._concordIsPublishedDTU = (id) => PUBLIC_LATTICE.publishedDTUs.has(id);
+globalThis._concordPublishedDTUIds = () => [...PUBLIC_LATTICE.publishedDTUs];
 
 /**
  * Synchronous state save — bypasses debounce entirely.
@@ -13613,6 +13893,11 @@ globalThis._concordSaveStateDebounced = saveStateDebounced;
  * where data loss from a 250ms window is unacceptable.
  */
 function saveStateSync() {
+  // CB-1507 item 3: a non-owner under the save guard never lands a save.
+  if (!SAVE_OWNER.isOwner()) {
+    structuredLog("warn", "state_save_skipped_not_owner", { saver: "sync" });
+    return;
+  }
   try {
     clearTimeout(_saveTimer);
     _saveTimer = null; // leading-window coalescing checks truthiness — must reset
@@ -13629,6 +13914,7 @@ function saveStateSync() {
     // is on disk now, so an unchanged seq must not trigger a re-serialize.
     _lastPeriodicSaveSeq = savedSeq;
     _lastSyncSaveAt = Date.now();
+    _syncLensRecords();
     // No forced global.gc() — see saveStateDebounced. The memory-pressure
     // watchdog handles GC on a rate limit when the heap actually needs it.
   } catch (e) {
@@ -13639,6 +13925,7 @@ function saveStateSync() {
     }
   }
 }
+globalThis._concordSaveStateSync = saveStateSync;
 
 /**
  * Critical state save — for operations that must not sit in the coalescing
@@ -13658,6 +13945,23 @@ const CRITICAL_SAVE_MIN_INTERVAL_MS = Math.max(0, Number(process.env.CONCORD_CRI
 let _lastSyncSaveAt = 0;
 let _criticalCatchupTimer = null;
 function saveStateCritical() {
+  // FIX-veterinary-012: stamp the read-your-write floor BEFORE the
+  // rate-window decision (lib/read-your-write.js). The stamp is bytes
+  // and lands synchronously even when the full save below defers to the
+  // catch-up timer, so a snapshot reader booting inside the window can
+  // tell the on-disk snapshot predates this write and wait for the save
+  // instead of serving pre-write state. Fail-soft: a stamp I/O failure
+  // must never block the critical write itself.
+  _stateMutationSeq++;
+  // CB-1507 item 3: only the save owner stamps the floor — a non-owner's
+  // stamp would move the floor backward (two-writer scenario 2).
+  if (SAVE_OWNER.isOwner()) {
+    try {
+      writeCriticalStamp(CRITICAL_STAMP_PATH, { seq: _stateMutationSeq, at: nowISO() });
+    } catch (e) {
+      structuredLog("warn", "state_critical_stamp_failed", { error: String(e?.message || e) });
+    }
+  }
   const sinceLast = Date.now() - _lastSyncSaveAt;
   if (sinceLast >= CRITICAL_SAVE_MIN_INTERVAL_MS) {
     saveStateSync();
@@ -13672,6 +13976,11 @@ function saveStateCritical() {
   }, Math.max(50, CRITICAL_SAVE_MIN_INTERVAL_MS - sinceLast));
   if (typeof _criticalCatchupTimer?.unref === "function") _criticalCatchupTimer.unref();
 }
+
+// Eagerly expose so domain files (which cannot reach this lexical
+// scope) can route durability-critical writes through the critical
+// path — FIX-veterinary-012 routes the veterinary lens's saveVet here.
+globalThis._concordSaveStateCritical = saveStateCritical;
 
 // ---- Periodic Safety-Net Save ----
 // REMOVED (audit 2026-07-27): a second, UNCONDITIONAL 2-minute
@@ -13696,14 +14005,66 @@ process.on("beforeExit", () => {
 // name now, so without this sweep they would accumulate at ~30 MB apiece).
 // Only the writer sweeps — a read replica sharing DATA_DIR must not delete
 // the writer's in-flight tmp.
-if (!READ_REPLICA) {
+if (!READ_REPLICA && SAVE_OWNER.isOwner()) {
   try {
     const removed = sweepStaleStateTmps(STATE_PATH);
     if (removed) structuredLog("info", "state_tmp_swept", { removed });
   } catch (_e) { /* best effort */ }
 }
 
+// FIX-veterinary-012: the read-your-write floor guard. When a critical
+// save has stamped a floor (lib/read-your-write.js), a snapshot older
+// than that floor must not be served as current: the writer's save is
+// still inside its rate window or in flight. Re-read on a bounded wait
+// until a satisfying snapshot lands; if none does, serve the newest
+// anyway and say so at error level — degraded loudly, never silently,
+// and never a boot blocker. With no stamp the guard is inert and the
+// load is exactly the historical one.
+function loadStateFromDisk() {
+  const stamp = readCriticalStamp(CRITICAL_STAMP_PATH);
+  let result = _loadStateFromDiskOnce();
+  if (!stamp || !result?.loaded) return result;
+  const satisfied = () => snapshotSatisfiesFloor(
+    { saveSeq: result.saveSeq, savedAt: result.savedAt },
+    readCriticalStamp(CRITICAL_STAMP_PATH) || stamp,
+  );
+  if (satisfied()) return result;
+  const deadline = Date.now() + RYW_WAIT_MS;
+  const waitCell = new Int32Array(new SharedArrayBuffer(4));
+  while (Date.now() < deadline) {
+    try { Atomics.wait(waitCell, 0, 0, 100); } catch (_e) { break; }
+    result = _loadStateFromDiskOnce();
+    if (!result?.loaded || satisfied()) break;
+  }
+  if (result?.loaded && !satisfied()) {
+    structuredLog("error", "state_ryw_floor_unsatisfied", { floorSeq: stamp.seq, floorAt: stamp.at, loadedSeq: result.saveSeq ?? null, loadedSavedAt: result.savedAt ?? null });
+  } else if (result?.loaded) {
+    structuredLog("info", "state_ryw_floor_satisfied_after_wait", { floorSeq: stamp.seq });
+  }
+  return result;
+}
+
 const STATE_DISK = loadStateFromDisk();
+
+// CB-1507 item 1: the mutation sequence must survive restarts. The
+// counter above resets to 0 on every boot while the critical-stamp
+// sidecar is durable, so an unseeded process sits below the last
+// stamp's seq for its whole life — every boot load waits out the full
+// RYW wait against a stamp nothing is coming to satisfy, and the first
+// post-restart critical save would stamp a lower seq over the sidecar,
+// moving the floor backward. Seed raise-only from the durable record:
+// the greater of the stamp's seq and the loaded snapshot's saveSeq
+// (lib/read-your-write.js restartSeqSeed). The guard and the wait are
+// untouched — a floor stamped by a writer that died mid-window still
+// waits, bounded, exactly as designed.
+{
+  const _bootFloorStamp = readCriticalStamp(CRITICAL_STAMP_PATH);
+  const _seqSeed = restartSeqSeed({ stamp: _bootFloorStamp, snapshotSaveSeq: STATE_DISK?.saveSeq });
+  if (_seqSeed > _stateMutationSeq) {
+    _stateMutationSeq = _seqSeed;
+    structuredLog("info", "state_seq_seeded_from_disk", { seed: _seqSeed, floorSeq: _bootFloorStamp?.seq ?? null, snapshotSaveSeq: STATE_DISK?.saveSeq ?? null });
+  }
+}
 
 // === MEMORY DIAGNOSTIC — tracks native + heap memory post-load ===
 {
@@ -13775,6 +14136,28 @@ if (_DTU_STORE_READY && db) {
   // Replace STATE.dtus with the write-through store
   STATE.dtus = dtuStore;
 }
+
+// GB-1536 one-time backfill, inside the state-load migration path above:
+// rows whose owner was stamped only in creator_id (the code lens's
+// snippet/snapshot saves) get ownerId := creator_id where ownerId is
+// missing, so DTU list/visibility/export paths stop treating them as
+// ownerless. Idempotent — a row that already carries ownerId is never
+// touched — and written through the store so SQLite (the source of
+// truth) carries it too. Best-effort: a backfill failure must never
+// stop the boot.
+try {
+  let _gb1536Backfilled = 0;
+  for (const _dtu of [...STATE.dtus.values()]) {
+    if (_dtu && _dtu.creator_id && !_dtu.ownerId) {
+      _dtu.ownerId = _dtu.creator_id;
+      STATE.dtus.set(_dtu.id, _dtu);
+      _gb1536Backfilled++;
+    }
+  }
+  if (_gb1536Backfilled > 0) {
+    structuredLog("info", "gb1536_creator_id_owner_backfill", { backfilled: _gb1536Backfilled });
+  }
+} catch (_e) { /* best effort — boot continues */ }
 
 // ── Lens-artifact write-through store ──────────────────────────────────────
 //
@@ -13988,7 +14371,7 @@ import { lazy as _lazyModule } from "./lib/lazy-module.js";
         // First run after 1h to let the boot settle.
         const ONE_HOUR_MS = 60 * 60 * 1000;
         const ONE_DAY_MS = 24 * ONE_HOUR_MS;
-        setTimeout(() => {
+        if (!skipOnSecondary("dtu_operations_log_prune", structuredLog)) { setTimeout(() => {
           const dailyPrune = () => {
             try {
               const pruned = mod.pruneOperationsLog(db);
@@ -14004,7 +14387,7 @@ import { lazy as _lazyModule } from "./lib/lazy-module.js";
           dailyPrune();
           const t = setInterval(dailyPrune, ONE_DAY_MS);
           if (t.unref) t.unref();
-        }, ONE_HOUR_MS);
+        }, ONE_HOUR_MS); }
       } catch (e) {
         // Never fatal: a failed redirect must not take down boot.
         structuredLog("warn", "dtu_operations_log_boot_redirect_failed", {
@@ -14660,7 +15043,7 @@ function _recordLensActivity(domain, action, ctx, input, result) {
     if (!userId || userId === "anon" || userId === "system") return;
     if (ctx?.internal === true || ctx?.actor?.internal === true) return;
     if (typeof domain !== "string" || !domain || typeof action !== "string" || !action) return;
-    if (isQuietLensAction(domain, action)) return;
+    if (isQuietLensAction(domain, action, input)) return;
     const verb = lensActivityLabel(domain, action);
     const label = lensActivityObject(domain, action, input, result);
     log(domain, label ? `${verb}: ${label}` : verb, { domain, action }, userId);
@@ -15218,6 +15601,11 @@ async function runMacro(domain, name, input, ctx) {
   // publicReadDomains: domain+name allowlist for read-only macros (Gate 2 of 3)
   // CRITICAL: Every frontend macro call domain must be listed here
   const publicReadDomains = {
+    // Released films and animations are public pages: anyone may browse the
+    // gallery and open one. What they can WATCH is decided at the media
+    // stream (signed-out: the platform preview; priced: the sale preview).
+    animation: new Set(["anim-release-list", "anim-release-get"]),
+    "film-studios": new Set(["film-release-list", "film-release-get"]),
     // Wave 8b — the authored cosmology is the player-facing canon (hidden_truth
     // stripped in the lib); the codex reads it without auth.
     lore: new Set(["list", "get", "facets", "spine"]),
@@ -15245,7 +15633,7 @@ async function runMacro(domain, name, input, ctx) {
     "move-builder": new Set(["compose", "catalog", "list", "get"]),
     // Photos — only the public world gallery feed is world-visible; mine/get/share
     // are per-user / owner-gated and intentionally NOT listed.
-    photos: new Set(["world"]),
+    photos: new Set(["world", "release-list", "release-get"]),
     // Society — World Bank open-data reads (anonymous-safe; the handlers require
     // no auth). The per-user saved-chart macros (wb-save-chart/wb-list-charts/
     // wb-load-chart) are intentionally NOT listed — they self-scope by actor.
@@ -15351,7 +15739,7 @@ async function runMacro(domain, name, input, ctx) {
     scope: new Set(["metrics", "status", "dtus", "promote", "checkCitations", "royaltyPreview", "overrides"]),
     lattice: new Set(["resonance", "status", "stats"]),
     guidance: new Set(["suggestions", "status"]),
-    graph: new Set(["visual", "visualData", "forceGraph", "edges", "stats", "neighbors", "search"]),
+    graph: new Set(["visual", "visualData", "forceGraph", "edges", "stats", "neighbors", "search", "sky", "star", "route"]),
     // events.list/recent/log/paginated read the process-wide STATE.logs ring
     // (other sessions' chat). Not a public read — handlers require an actor
     // and return only that caller's rows. See lib/log-access.js.
@@ -15650,6 +16038,10 @@ async function runMacro(domain, name, input, ctx) {
     // CONCORD_CIVIC_BONDS — these resolve only when the kill-switch is enabled.
     civic_bonds: new Set(["list", "get", "spillover", "ledger"]),
     sonic_glyph: new Set(["spell_to_chord"]),
+    // Music storefront reads (Liner Notes): published releases, artist pages by
+    // handle, new releases and search. Drafts stay owner-only inside the
+    // handlers; buy/follow/play/edit stay actor-gated.
+    music: new Set(["artist-page", "release-get", "releases-new", "catalog-search"]),
     // Phase 9.4 — economy primitives (auth-gated for write ops; reads here)
     sponsorship: new Set(["list_for_user"]),
     staking: new Set(["list_for_user"]),
@@ -15705,7 +16097,7 @@ async function runMacro(domain, name, input, ctx) {
     "/api/diseases/plagues", "/api/drift", "/api/festivals", "/api/foundry/worlds",
     // "/api/evo-asset" — see Gate 1's matching addition + comment.
     "/api/evo-asset",
-    "/api/garage", "/api/lfg/open", "/api/mentors", "/api/photos/world",
+    "/api/garage", "/api/lfg/open", "/api/mentors", "/api/photos/world", "/api/photos/releases",
     "/api/reasoning/trace", "/api/sports/league", "/api/tournaments/active",
     "/api/webrtc/ice-servers", "/api/worlds/spectator-counts",
     // "/api/settings" restored — see Gate 1's matching correction comment.
@@ -17377,6 +17769,39 @@ register("worldmodel", "list_snapshots", (ctx, _input = {}) => {
   } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 }, { public: true });
 
+register("worldmodel", "delete_snapshot", (ctx, input = {}) => {
+  try {
+  enforceEthosInvariant("worldmodel_delete_snapshot");
+  ensureWorldModel();
+
+  const snapId = String(input.snapshotId || input.id || "");
+  if (!snapId) return { ok: false, error: "snapshotId required" };
+
+  const idx = ctx.state.worldModel.snapshots.findIndex(s => s.id === snapId);
+  if (idx < 0) return { ok: false, error: "Snapshot not found" };
+
+  ctx.state.worldModel.snapshots.splice(idx, 1);
+  saveStateDebounced();
+  return { ok: true, id: snapId, deleted: true };
+  } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+}, { public: false });
+
+register("worldmodel", "delete_simulation", (ctx, input = {}) => {
+  try {
+  enforceEthosInvariant("worldmodel_delete_simulation");
+  ensureWorldModel();
+
+  const simId = String(input.simId || input.id || "");
+  if (!simId) return { ok: false, error: "simId required" };
+
+  if (!ctx.state.worldModel.simulations.has(simId)) return { ok: false, error: "Simulation not found" };
+
+  ctx.state.worldModel.simulations.delete(simId);
+  saveStateDebounced();
+  return { ok: true, id: simId, deleted: true };
+  } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+}, { public: false });
+
 register("worldmodel", "extract_from_dtu", (ctx, input = {}) => {
   try {
   enforceEthosInvariant("worldmodel_extract");
@@ -17601,11 +18026,22 @@ register("transfer", "classify_domain", (ctx, input = {}) => {
   try {
   enforceEthosInvariant("transfer_classify");
   const dtuId = String(input.dtuId || "");
-  if (!dtuId) return { ok: false, error: "dtuId required" };
-  const dtu = ctx.state.dtus?.get(dtuId);
-  if (!dtu) return { ok: false, error: "DTU not found" };
-  const domain = classifyDomain(dtu);
-  return { ok: true, dtuId, domain };
+  if (dtuId) {
+    const dtu = ctx.state.dtus?.get(dtuId);
+    if (!dtu) return { ok: false, error: "DTU not found" };
+    const domain = classifyDomain(dtu);
+    return { ok: true, dtuId, domain };
+  }
+  // FIX-transfer-009: the Transfer UI classifies free text — it sends
+  // { content } and has no DTU to point at, so every classification
+  // from the UI died on "dtuId required". Classify the text through
+  // the platform's own pseudo-DTU shape (the multi-lens convergence
+  // pattern) instead of demanding a stored record.
+  const content = String(input.content || "").trim();
+  if (!content) return { ok: false, error: "dtuId or content required — pass a DTU id, or the text to classify" };
+  const pseudoDtu = { title: content.slice(0, 200), human: { summary: content.slice(0, 2000) }, tags: [] };
+  const domain = classifyDomain(pseudoDtu);
+  return { ok: true, domain, classifiedFrom: "content" };
   } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 }, { public: true });
 
@@ -17629,10 +18065,21 @@ register("transfer", "list_patterns", (ctx, _input = {}) => {
 register("transfer", "find_analogies", (ctx, input = {}) => {
   try {
   enforceEthosInvariant("transfer_analogies");
-  const targetDomain = String(input.domain || "general");
-  const query = String(input.query || "");
+  // FIX-transfer-008: the Transfer UI sends { source, target } — this
+  // macro read only { query, domain }, so every UI search ran with an
+  // empty query against "general" and returned []. Accept the UI's
+  // field names (the FIX-transfer-009 classify_domain shape).
+  const targetDomain = String(input.target || input.domain || "general");
+  const query = String(input.source || input.query || input.text || "");
   const results = findAnalogousPatterns(targetDomain, query);
-  return { ok: true, results };
+  if (results.length > 0) return { ok: true, results };
+  // Honest empty state: name why nothing came back instead of a bare [].
+  ensureTransferEngine();
+  const patternCount = STATE.transfer.patterns.size;
+  const note = patternCount === 0
+    ? "No analogy patterns have been extracted yet. Extract a pattern from DTUs first, then find analogies against it."
+    : `Patterns exist, but none from a domain other than "${targetDomain}" — analogies only cross domains.`;
+  return { ok: true, results, note };
   } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 }, { public: true });
 
@@ -17987,7 +18434,75 @@ register("grounding", "link_calendar", (ctx, input = {}) => {
 
 register("grounding", "propose_action", (ctx, input = {}) => {
   enforceEthosInvariant("grounding_propose");
-  return proposeAction(input);
+  const _proposer = lensRequireActor(ctx);
+  // A11: an action whose proposer cannot be stamped is not created.
+  // The unstamped (legacy) shape is withdrawable under the legacy
+  // rule alone; minting new ones would keep that population growing.
+  if (!_proposer.ok) return { ok: false, error: "auth_required" };
+  return proposeAction({ ...input, proposedBy: _proposer.actorId });
+}, { public: false });
+
+register("grounding", "remove_sensor", (ctx, input = {}) => {
+  enforceEthosInvariant("grounding_sensor_remove");
+  const sensorId = String(input.sensorId || "");
+  if (!sensorId) return { ok: false, error: "sensorId required" };
+  ensureGroundingEngine();
+  // Removal is the owner's exit: another account's sensor reads as
+  // "not found", the same discipline record_reading applies.
+  const _sn = STATE.grounding?.sensors?.get?.(sensorId);
+  if (!_sn) return { ok: false, error: "Sensor not found" };
+  if (_sn.ownerId) {
+    if (!lensRequireOwner(ctx, _sn.ownerId).ok) return { ok: false, error: "Sensor not found" };
+  } else if (!["owner", "admin", "founder"].includes(ctx.actor?.role)) {
+    // A11 (legacy unstamped): a pre-stamping sensor carries no owner;
+    // it is NOT public — removal is role-held, mirroring the approve gate.
+    return { ok: false, error: "Sensor not found" };
+  }
+  return removeSensor(sensorId);
+}, { public: false });
+
+register("grounding", "remove_reading", (ctx, input = {}) => {
+  enforceEthosInvariant("grounding_reading_remove");
+  const readingId = String(input.readingId || "");
+  if (!readingId) return { ok: false, error: "readingId required" };
+  ensureGroundingEngine();
+  // Ownership derives via the parent sensor, as record_reading checks it.
+  const _rd = STATE.grounding?.readings?.find?.(r => r.id === readingId);
+  if (!_rd) return { ok: false, error: "Reading not found" };
+  const _sn = STATE.grounding?.sensors?.get?.(_rd.sensorId);
+  if (_sn?.ownerId) {
+    if (!lensRequireOwner(ctx, _sn.ownerId).ok) return { ok: false, error: "Reading not found" };
+  } else if (!["owner", "admin", "founder"].includes(ctx.actor?.role)) {
+    // A11 (legacy unstamped): the parent sensor carries no owner —
+    // the reading's removal is role-held, as the sensor's is.
+    return { ok: false, error: "Reading not found" };
+  }
+  return removeReading(readingId);
+}, { public: false });
+
+register("grounding", "withdraw_action", (ctx, input = {}) => {
+  enforceEthosInvariant("grounding_withdraw");
+  const actionId = String(input.actionId || "");
+  if (!actionId) return { ok: false, error: "actionId required" };
+  ensureGroundingEngine();
+  const _act = STATE.grounding?.pendingActions?.find?.(a => a.id === actionId);
+  if (!_act) return { ok: false, error: "Action not found" };
+  // The proposer's own exit, taken before any consent decision. Actions
+  // proposed since proposer-stamping are owner-scoped (an owner/admin/
+  // founder may also withdraw, mirroring the approve gate).
+  if (_act.proposedBy) {
+    const _own = lensRequireOwner(ctx, _act.proposedBy).ok;
+    const _role = ["owner", "admin", "founder"].includes(ctx.actor?.role);
+    if (!_own && !_role) return { ok: false, error: "Only the proposer can withdraw this action" };
+  } else if (!["owner", "admin", "founder"].includes(ctx.actor?.role)) {
+    // A11 (legacy unstamped withdrawal): an action proposed before
+    // stamping carries no proposer. It is NOT withdrawable by any
+    // signed-in account — only the roles the approve gate trusts may
+    // withdraw it, so a legacy item keeps a role-held exit and loses
+    // its public one.
+    return { ok: false, error: "Only the proposer can withdraw this action" };
+  }
+  return withdrawAction(actionId);
 }, { public: false });
 
 register("grounding", "approve_action", (ctx, input = {}) => {
@@ -18049,7 +18564,15 @@ register("reasoning", "status", (ctx, _input = {}) => {
 
 register("reasoning", "create_chain", (ctx, input = {}) => {
   enforceEthosInvariant("reasoning_create");
-  return createReasoningChain(input);
+  // Owner from auth ctx — never trust client-supplied user ids (INC-59).
+  return createReasoningChain(input, _inferenceActorId(ctx));
+}, { public: false });
+
+register("reasoning", "delete_chain", (ctx, input = {}) => {
+  enforceEthosInvariant("reasoning_delete");
+  const chainId = String(input.chainId || "");
+  if (!chainId) return { ok: false, error: "chainId required" };
+  return deleteReasoningChain(chainId, _inferenceActorId(ctx));
 }, { public: false });
 
 register("reasoning", "add_step", (ctx, input = {}) => {
@@ -18090,7 +18613,7 @@ register("reasoning", "list_chains", (ctx, _input = {}) => {
   ensureReasoningEngine();
   const chains = Array.from(ctx.state.reasoning.chains.values())
     .slice(-50)
-    .map(c => ({ id: c.id, question: c.question, status: c.status, stepCount: c.steps.length, confidence: c.confidence }));
+    .map(c => ({ id: c.id, ownerId: c.ownerId ?? null, question: c.question, type: c.type, status: c.status, stepCount: c.steps.length, confidence: c.confidence }));
   return { ok: true, chains };
   } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 }, { public: true });
@@ -18130,8 +18653,15 @@ register("inference", "syllogism", (ctx, input = {}) => {
 register("inference", "forward_chain", (ctx, input = {}) => {
   enforceEthosInvariant("inference_forward_chain");
   const derivations = forwardChain(input.maxIterations);
+  if (derivations.length > 0) _inferenceNoteDeskOperation(_inferenceActorId(ctx), "derivation", derivations.length);
   return {
     ok: true,
+    // S-INF-3 (F5): the persistence contract, stated in the result —
+    // derivations are kept in the engine's derived store (the count is
+    // its size); the desk Facts list shows asserted facts, and the
+    // derived facts answer queries alongside them.
+    derivedTotal: STATE.reasoning?.knowledgeBase?.derived?.size ?? 0,
+    persistence: "Derivations are kept in the engine's derived store and count toward the Derived total; the Facts list shows asserted facts only.",
     derivations: derivations.map(d => ({
       subject: d.subject,
       predicate: d.predicate,
@@ -18163,10 +18693,9 @@ register("hypothesis", "status", (ctx, _input = {}) => {
   } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 }, { public: true });
 
-register("hypothesis", "propose", (ctx, input = {}) => {
-  enforceEthosInvariant("hypothesis_propose");
-  return proposeHypothesis(input);
-}, { public: false });
+register("hypothesis", "propose", (_ctx, input = {}) => _hypothesisEngineCall("proposeHypothesis", [
+  input.statement, input.domain, input.priority, { force: input.force === true },
+]), { public: false });
 
 register("hypothesis", "design_experiment", (ctx, input = {}) => {
   enforceEthosInvariant("hypothesis_experiment");
@@ -18189,31 +18718,32 @@ register("hypothesis", "evaluate", (ctx, input = {}) => {
   return evaluateHypothesis(hypothesisId);
 }, { public: false });
 
-register("hypothesis", "get", (ctx, input = {}) => {
-  try {
-  enforceEthosInvariant("hypothesis_get");
-  ensureHypothesisEngine();
+// FIX-hypothesis-004: propose/get/list used to read and write the
+// monolith's own STATE.hypothesisEngine store (above) while the Lab and
+// the Ghost Fleet registrations use server/emergent/hypothesis-engine.js
+// — two stores, two envelopes, and which one answered depended on the
+// Ghost Fleet's 20s boot timer: a proposal written to one store read
+// back "Hypothesis not found" from the other, and the Lab list (which
+// expects emergent DTU shapes) showed 0 for monolith summaries. All
+// three now delegate to the emergent engine through the same
+// _hypothesisEngineCall path metrics/add_test/delete already use, so
+// the Lab's actions reach the one engine at any boot phase. The Ghost
+// Fleet re-registration of the same three stays as a same-target shadow.
+register("hypothesis", "get", async (_ctx, input = {}) => {
+  const { loadHypothesisEngine, HYPOTHESIS_ENGINE_UNAVAILABLE } = await import("./lib/hypothesis-rest.js");
+  const hypo = await loadHypothesisEngine();
+  if (!hypo?.getHypothesis) return { ...HYPOTHESIS_ENGINE_UNAVAILABLE };
   const hypothesisId = String(input.hypothesisId || input.id || "");
   if (!hypothesisId) return { ok: false, error: "hypothesisId required" };
-  const h = ctx.state.hypothesisEngine.hypotheses.get(hypothesisId);
-  if (!h) return { ok: false, error: "Hypothesis not found" };
-  return { ok: true, hypothesis: h };
-  } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+  const h = hypo.getHypothesis(hypothesisId);
+  return h ? { ok: true, hypothesis: h } : { ok: false, error: "not_found" };
 }, { public: true });
 
-register("hypothesis", "list", (ctx, input = {}) => {
-  try {
-  enforceEthosInvariant("hypothesis_list");
-  ensureHypothesisEngine();
-  const state = input.state;
-  let hypotheses = Array.from(ctx.state.hypothesisEngine.hypotheses.values());
-  if (state) hypotheses = hypotheses.filter(h => h.state === state);
-  hypotheses = hypotheses.slice(-50).map(h => ({
-    id: h.id, statement: h.statement.slice(0, 100), state: h.state,
-    posteriorConfidence: h.posteriorConfidence, evidenceCount: h.evidenceFor.length + h.evidenceAgainst.length
-  }));
-  return { ok: true, hypotheses };
-  } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+register("hypothesis", "list", async (_ctx, input = {}) => {
+  const { loadHypothesisEngine, HYPOTHESIS_ENGINE_UNAVAILABLE } = await import("./lib/hypothesis-rest.js");
+  const hypo = await loadHypothesisEngine();
+  if (!hypo?.listHypotheses) return { ...HYPOTHESIS_ENGINE_UNAVAILABLE };
+  return ghostFleetOk(hypo.listHypotheses(input.status));
 }, { public: true });
 
 // Lifecycle-engine names the REST routes and HypothesisLab call. Ghost
@@ -18238,9 +18768,20 @@ async function _hypothesisEngineCall(method, args) {
 }
 register("hypothesis", "metrics", () => _hypothesisEngineCall("getHypothesisMetrics", []), { public: true });
 register("hypothesis", "add_test", (_ctx, input = {}) => _hypothesisEngineCall("addTest", [input.hypothesisId, input.description]), { public: false });
+register("hypothesis", "delete", (_ctx, input = {}) => _hypothesisEngineCall("deleteHypothesis", [input.id]), { public: false });
 register("hypothesis", "add_evidence", (_ctx, input = {}) => _hypothesisEngineCall("addEvidence", [
   input.hypothesisId, input.side, input.dtuId, input.weight, input.summary,
 ]), { public: false });
+// FIX-hypothesis-004 (cont.): the remaining Lab lifecycle actions existed
+// ONLY as Ghost Fleet registrations, so before the fleet's boot timer
+// landed they were unregistered entirely. Same delegation, same engine.
+register("hypothesis", "update_test", (_ctx, input = {}) => _hypothesisEngineCall("updateTestResult", [input.hypothesisId, input.testId, input.result]), { public: false });
+register("hypothesis", "add_prediction", (_ctx, input = {}) => _hypothesisEngineCall("addPrediction", [input.hypothesisId, input.statement]), { public: false });
+register("hypothesis", "verify_prediction", (_ctx, input = {}) => _hypothesisEngineCall("verifyPrediction", [input.hypothesisId, input.predIndex, input.verified]), { public: false });
+register("hypothesis", "confirm", (_ctx, input = {}) => _hypothesisEngineCall("confirmHypothesis", [input.id]), { public: false });
+register("hypothesis", "reject", (_ctx, input = {}) => _hypothesisEngineCall("rejectHypothesis", [input.id, input.reason]), { public: false });
+register("hypothesis", "refine", (_ctx, input = {}) => _hypothesisEngineCall("refineHypothesis", [input.id, input.newStatement]), { public: false });
+register("hypothesis", "archive", (_ctx, input = {}) => _hypothesisEngineCall("archiveHypothesis", [input.id]), { public: false });
 
 // ===== END HYPOTHESIS ENGINE MACROS =====
 
@@ -18263,9 +18804,14 @@ register("metacognition", "status", (ctx, _input = {}) => {
 
 register("metacognition", "assess", (ctx, input = {}) => {
   enforceEthosInvariant("metacognition_assess");
-  const topic = String(input.topic || "");
+  const topic = String(input.topic || input.domain || "");
   if (!topic) return { ok: false, error: "topic required" };
-  return assessKnowledge(topic);
+  // S-MC-1: an assessment of the USER's competence in a domain is
+  // computed from the user's own prediction record in that domain
+  // (assessDomainFromRecord). It no longer returns assessKnowledge's
+  // DTU-coverage score, which measures the platform's corpus on a
+  // topic — identical for every user — and presented it as skill.
+  return assessDomainFromRecord(topic);
 }, { public: true });
 
 register("metacognition", "predict", (ctx, input = {}) => {
@@ -18279,6 +18825,13 @@ register("metacognition", "resolve_prediction", (ctx, input = {}) => {
   if (!predictionId) return { ok: false, error: "predictionId required" };
   const wasCorrect = input.correct === true || input.wasCorrect === true;
   return resolvePrediction(predictionId, wasCorrect);
+}, { public: false });
+
+register("metacognition", "prediction_delete", (ctx, input = {}) => {
+  enforceEthosInvariant("metacognition_prediction_delete");
+  const predictionId = String(input.predictionId || input.id || "");
+  if (!predictionId) return { ok: false, error: "predictionId required" };
+  return deletePrediction(predictionId);
 }, { public: false });
 
 register("metacognition", "calibration", (ctx, _input = {}) => {
@@ -18300,16 +18853,20 @@ register("metacognition", "select_strategy", (ctx, input = {}) => {
 register("metacognition", "blind_spots", (ctx, _input = {}) => {
   try {
   enforceEthosInvariant("metacognition_blindspots");
-  ensureMetacognitionSystem();
-  const spots = ctx.state.metacognition.blindSpots.slice(-20);
-  return { ok: true, blindSpots: spots };
+  // S-MC-1/F2: blind spots derive from the prediction record
+  // (computeRecordBlindSpots) — no longer the stored complements of
+  // the coverage score (1 - knowledgeScore over the platform corpus).
+  return { ok: true, blindSpots: computeRecordBlindSpots() };
   } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 }, { public: true });
 
 // Introspection macros
-register("metacognition", "introspect", (ctx, _input = {}) => {
+register("metacognition", "introspect", (ctx, input = {}) => {
   enforceEthosInvariant("metacognition_introspect");
-  return introspectOnFailures();
+  // S-MC-3: the focus the panel collects actually scopes the run
+  // (this macro used to discard its input entirely).
+  const focus = String(input?.focus || "").trim();
+  return introspectOnFailures(focus);
 }, { public: true });
 
 register("metacognition", "analyze_failure", (ctx, input = {}) => {
@@ -18366,6 +18923,16 @@ register("metacognition", "assessments_list", (ctx, _input = {}) => {
   ensureMetacognitionSystem();
   const assessments = ctx.state.metacognition.assessments.slice(-100).slice().reverse();
   return { ok: true, assessments, total: assessments.length };
+  } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+}, { public: true });
+
+// Per-domain competence from the record (S-MC-1): the Knowledge
+// Confidence Map and the Skill Timeline read THIS, never the
+// coverage assessments.
+register("metacognition", "domain_record", (ctx, _input = {}) => {
+  try {
+  enforceEthosInvariant("metacognition_domain_record");
+  return { ok: true, domains: computeDomainRecord() };
   } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 }, { public: true });
 
@@ -18433,7 +19000,7 @@ register("metalearning", "status", (ctx, _input = {}) => {
 
 register("metalearning", "define_strategy", (ctx, input = {}) => {
   enforceEthosInvariant("metalearning_define");
-  return defineLearningStrategy(input);
+  return defineLearningStrategy(input, metaCallerId(ctx));
 }, { public: false });
 
 register("metalearning", "record_outcome", (ctx, input = {}) => {
@@ -18454,7 +19021,7 @@ register("metalearning", "curriculum", (ctx, input = {}) => {
   enforceEthosInvariant("metalearning_curriculum");
   const topic = String(input.topic || "");
   if (!topic) return { ok: false, error: "topic required" };
-  return generateCurriculum(topic, input);
+  return generateCurriculum(topic, input, metaCallerId(ctx));
 }, { public: true });
 
 register("metalearning", "best_strategy", (ctx, input = {}) => {
@@ -18470,10 +19037,96 @@ register("metalearning", "list_strategies", (ctx, _input = {}) => {
   enforceEthosInvariant("metalearning_list");
   ensureMetaLearningSystem();
   const strategies = Array.from(ctx.state.metaLearning.strategies.values())
-    .map(s => ({ id: s.id, name: s.name, domain: s.domain, uses: s.uses, avgPerformance: s.avgPerformance }));
+    .map(s => ({
+      id: s.id, name: s.name, domain: s.domain, ownerId: s.ownerId || null,
+      uses: s.uses, successes: s.successes, failures: s.failures,
+      // Derived from the counts at read time, so a strategy recorded
+      // under the old rule also reads true; null until the first
+      // outcome — the surface renders "no outcomes yet", not a figure.
+      avgPerformance: s.uses ? Math.round((s.successes / s.uses) * 10000) / 10000 : null,
+      parameters: s.parameters,
+      createdAt: s.createdAt,
+    }));
   return { ok: true, strategies };
   } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 }, { public: true });
+
+register("metalearning", "delete_strategy", (ctx, input = {}) => {
+  try {
+  enforceEthosInvariant("metalearning_strategy_delete");
+  ensureMetaLearningSystem();
+  const strategyId = String(input.strategyId || "");
+  const strategy = ctx.state.metaLearning.strategies.get(strategyId);
+  if (!strategy) return { ok: false, error: "Strategy not found" };
+  if (!strategy.ownerId) return { ok: false, error: "This strategy predates ownership records — it has no recorded owner, so it can't be deleted from the desk." };
+  if (strategy.ownerId !== metaCallerId(ctx)) return { ok: false, error: "You can only delete strategies you defined." };
+  ctx.state.metaLearning.strategies.delete(strategyId);
+  // Its outcome history goes with it — orphaned rows would keep
+  // feeding adaptation windows for a strategy that no longer exists.
+  // The adaptation log keeps its name-snapshot entries as history.
+  const before = ctx.state.metaLearning.performance.length;
+  ctx.state.metaLearning.performance = ctx.state.metaLearning.performance.filter(p => p.strategyId !== strategyId);
+  saveStateDebounced();
+  return { ok: true, deleted: strategyId, name: strategy.name, outcomesRemoved: before - ctx.state.metaLearning.performance.length };
+  } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+}, { public: false });
+
+// Edit a strategy's name or domain (FIX-metalearning-003: no item could be edited).
+// Same ownership rule as delete: only the person who defined it. Counts,
+// outcomes and the derived parameters are history, not editable fields.
+register("metalearning", "update_strategy", (ctx, input = {}) => {
+  try {
+  enforceEthosInvariant("metalearning_strategy_update");
+  ensureMetaLearningSystem();
+  const strategyId = String(input.strategyId || "");
+  const strategy = ctx.state.metaLearning.strategies.get(strategyId);
+  if (!strategy) return { ok: false, error: "Strategy not found" };
+  if (!strategy.ownerId) return { ok: false, error: "This strategy predates ownership records — it has no recorded owner, so it can't be edited from the desk." };
+  if (strategy.ownerId !== metaCallerId(ctx)) return { ok: false, error: "You can only edit strategies you defined." };
+  const changes = {};
+  if (input.name !== undefined) {
+    const name = String(input.name ?? "").trim();
+    if (!name) return { ok: false, error: "name can't be empty" };
+    if (name.length > 120) return { ok: false, error: "name must be 120 characters or fewer" };
+    changes.name = name;
+  }
+  if (input.domain !== undefined) {
+    const domain = String(input.domain ?? "").trim().toLowerCase();
+    if (!domain) return { ok: false, error: "domain can't be empty" };
+    if (domain.length > 60) return { ok: false, error: "domain must be 60 characters or fewer" };
+    changes.domain = domain;
+  }
+  if (!Object.keys(changes).length) return { ok: false, error: "nothing to change: send name and/or domain" };
+  Object.assign(strategy, changes, { updatedAt: nowISO() });
+  saveStateDebounced();
+  return { ok: true, strategy: { id: strategy.id, name: strategy.name, domain: strategy.domain, updatedAt: strategy.updatedAt }, changed: Object.keys(changes) };
+  } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+}, { public: false });
+
+register("metalearning", "list_curricula", (ctx, _input = {}) => {
+  try {
+  enforceEthosInvariant("metalearning_curricula_list");
+  ensureMetaLearningSystem();
+  const curricula = ctx.state.metaLearning.curriculum.slice(-50).slice().reverse();
+  return { ok: true, curricula, total: curricula.length };
+  } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+}, { public: true });
+
+register("metalearning", "delete_curriculum", (ctx, input = {}) => {
+  try {
+  enforceEthosInvariant("metalearning_curriculum_delete");
+  ensureMetaLearningSystem();
+  const curriculumId = String(input.curriculumId || "");
+  const idx = ctx.state.metaLearning.curriculum.findIndex(c => c.id === curriculumId);
+  if (idx === -1) return { ok: false, error: "Curriculum not found" };
+  const target = ctx.state.metaLearning.curriculum[idx];
+  if (!target.ownerId) return { ok: false, error: "This curriculum is part of the shared platform corpus — it has no recorded owner, so it can't be deleted from the desk." };
+  if (target.ownerId !== metaCallerId(ctx)) return { ok: false, error: "You can only delete curricula you generated." };
+  const [removed] = ctx.state.metaLearning.curriculum.splice(idx, 1);
+  saveStateDebounced();
+  return { ok: true, deleted: curriculumId, topic: removed.topic };
+  } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+}, { public: false });
 
 register("metalearning", "adaptations", (ctx, _input = {}) => {
   try {
@@ -19589,6 +20242,8 @@ function upsertDTU(dtu, { broadcast = true, federate = false } = {}) {
   try { if (_dtuQualityMode() === "on") getDtuQuality().annotateInPlace(dtu); } catch (_e) { logger.debug("server", "dtu-quality annotate", { error: _e?.message }); }
 
   STATE.dtus.set(dtu.id, dtu);
+  // CB-1507 item 7: tell the other server copy (best-effort pub/sub).
+  try { void notifyDTUChange(dtu.id, isNew ? "create" : "update", dtu); } catch { /* sync is best-effort */ }
   saveStateDebounced();
 
   // Sync DTU to lens artifacts for domain-based lens views
@@ -19643,6 +20298,8 @@ function upsertDTU(dtu, { broadcast = true, federate = false } = {}) {
         title: dtu.title,
         tier: dtu.tier,
         tags: dtu.tags,
+        userId: dtu.ownerUserId || dtu.ownerId || dtu.createdBy || dtu.author || null,
+        creatorId: dtu.ownerUserId || dtu.ownerId || dtu.createdBy || dtu.author || null,
       };
       if (isNew) {
         realtimeEmit("dtu:created", dtuBroadcastPayload);
@@ -20737,8 +21394,36 @@ function addToSRS(dtuId) {
   const dtu = STATE.dtus.get(dtuId);
   if (!dtu) return { ok: false, error: "DTU not found" };
 
+  if (SRS.cards.has(dtuId)) {
+    const card = SRS.cards.get(dtuId);
+    return {
+      ok: true,
+      already: true,
+      dtuId,
+      nextReview: card.nextReview,
+      message: "Already scheduled",
+    };
+  }
   getSRSCard(dtuId); // Initialize if not exists
-  return { ok: true, dtuId, message: "Added to SRS" };
+  const created = SRS.cards.get(dtuId);
+  return { ok: true, dtuId, nextReview: created?.nextReview, message: "Added to SRS" };
+}
+
+function listScheduledSRS() {
+  const now = new Date().toISOString();
+  const items = [];
+  for (const [dtuId, card] of SRS.cards) {
+    const dtu = STATE.dtus.get(dtuId);
+    if (!dtu) continue;
+    items.push({
+      dtuId,
+      title: dtu.title || dtu.human?.title || dtuId,
+      nextReview: card.nextReview,
+      due: String(card.nextReview || "") <= now,
+    });
+  }
+  items.sort((a, b) => String(a.nextReview).localeCompare(String(b.nextReview)));
+  return { ok: true, items, total: items.length };
 }
 
 function removeFromSRS(dtuId) {
@@ -21703,7 +22388,7 @@ async function initGhostFleet() {
     // HLM slow interval: every 20 minutes — graph computation, CPU-intensive
     let _hlmRunning = false; // in-flight guard: a slow pass over a big store must not overlap the next tick (#1839 pattern)
     const hlmTimer = setInterval(async () => {
-      if (_hlmRunning) return;
+      if (_hlmRunning || skipOnSecondary("hlm_pass", structuredLog)) return;
       _hlmRunning = true;
       try {
         // Off the main thread: runHLMPass is O(n²) over the whole store (3.1 s at 5k DTUs, 41.6 s at 20k) and
@@ -21982,7 +22667,7 @@ async function initGhostFleet() {
     // registrations at ~9709/9735/9745 with the full implementation
     // from ./emergent/hypothesis-engine.js. Marked with note so the
     // duplicate-registration warning in register() stays quiet.
-    register("hypothesis", "propose", (_ctx, input = {}) => hypo.proposeHypothesis(input.statement, input.domain, input.priority), { note: "ghost_fleet_shadow_ok" });
+    register("hypothesis", "propose", (_ctx, input = {}) => hypo.proposeHypothesis(input.statement, input.domain, input.priority, { force: input.force === true }), { note: "ghost_fleet_shadow_ok" });
     register("hypothesis", "get", (_ctx, input = {}) => {
       // Always return an envelope, never raw null — getHypothesis(undefined) and
       // unknown ids return null, which violates the macro contract (a macro must
@@ -22000,6 +22685,7 @@ async function initGhostFleet() {
     register("hypothesis", "reject", (_ctx, input = {}) => hypo.rejectHypothesis(input.id, input.reason));
     register("hypothesis", "refine", (_ctx, input = {}) => hypo.refineHypothesis(input.id, input.newStatement));
     register("hypothesis", "archive", (_ctx, input = {}) => hypo.archiveHypothesis(input.id));
+    register("hypothesis", "delete", (_ctx, input = {}) => hypo.deleteHypothesis(input.id));
     register("hypothesis", "metrics", () => hypo.getHypothesisMetrics(), { note: "intentional_shadow_ok" });
 
     structuredLog("info", "ghost_fleet_module_loaded", { name: "hypothesis-engine", macros: 13 });
@@ -22016,7 +22702,8 @@ async function initGhostFleet() {
     const ingest = await import("./emergent/ingest-engine.js");
     GHOST_FLEET_STATUS.modules["ingest-engine"] = { loaded: true, loadedAt: new Date().toISOString() };
 
-    register("ingest", "submit_url", (_ctx, input = {}) => ingest.submitUrl(input.userId, input.url, input.tier));
+    // The submitter is the signed-in account; input.userId only for internal callers with no session.
+    register("ingest", "submit_url", (ctx, input = {}) => ingest.submitUrl(ctx?.actor?.userId || input.userId, input.url, input.tier));
     register("ingest", "queue", () => ghostFleetOk(ingest.getQueue()));
     register("ingest", "status", (_ctx, input = {}) => ghostFleetOk(ingest.getIngestStatus(input.ingestId)));
     register("ingest", "stats", () => ghostFleetOk(ingest.getIngestStats()));
@@ -22079,7 +22766,7 @@ async function initGhostFleet() {
     register("quest", "create", (_ctx, input = {}) => quest.createQuest(input.title, input.config));
     register("quest", "get", (_ctx, input = {}) => quest.getQuest(input.id));
     register("quest", "list", (_ctx, input = {}) => quest.listQuests(input.filter));
-    register("quest", "start", (_ctx, input = {}) => quest.startQuest(input.questId, input.userId));
+    register("quest", "start", (ctx, input = {}) => quest.startQuest(input.questId, ctx?.actor?.userId || input.userId));
     register("quest", "complete_step", (_ctx, input = {}) => quest.completeStep(input.questId, input.stepId));
     register("quest", "release_insight", (_ctx, input = {}) => quest.releaseInsight(input.questId, input.insightId));
     register("quest", "active", () => quest.getActiveQuests());
@@ -22105,7 +22792,7 @@ async function initGhostFleet() {
     register("quest", "resolve_moral_branch", async (ctx, input = {}) => {
       const { applyMoralBranchChoice } = await import("./lib/quests/moral-branch.js");
       const database = ctx?.db || db;
-      const userId = input.userId || ctx?.actor?.userId || ctx?.actor?.id || null;
+      const userId = ctx?.actor?.userId || ctx?.actor?.id || input.userId || null;
       const worldId = input.worldId || ctx?.worldId || null;
       return applyMoralBranchChoice(database, {
         userId,
@@ -22607,6 +23294,7 @@ async function initGhostFleet() {
   // ── Secondary Heartbeat (5 min) — Entity Economy + History ────────────────
   // Heavier operations that don't need to run frequently
   const secondaryTimer = setInterval(async () => {
+    if (skipOnSecondary("ghost_fleet_secondary_heartbeat", structuredLog)) return;
     try {
       // Entity economy cycle (inflation/deflation, UBI, trade expiry)
       const econ = await import("./emergent/entity-economy.js").catch(() => null);
@@ -22675,8 +23363,77 @@ if (process.env.CONCORD_DISABLE_GHOST_FLEET !== "true") {
           } else {
             structuredLog("info", "macro_registry_validated", { domains: rep.domains, macros: rep.macros });
           }
+        // Cohesive R-2 phase 1 — declared-access census (report-only).
+        // Declarations ride spec.access on Gate D's chassis; nothing
+        // here enforces or infers — the census is the baseline every
+        // later declaration moves, and an invalid declaration is named
+        // loudly because it looks like evidence and is not.
+        try {
+          const ac = censusAccess(MACROS);
+          structuredLog("info", "macro_access_census", {
+            total: ac.total, declared: ac.declared, invalid: ac.invalid, undeclared: ac.undeclared,
+          });
+          if (ac.invalid > 0) {
+            logger.error("macro-access", "invalid access declarations", {
+              count: ac.invalid, violations: ac.violations.slice(0, 20),
+            });
+          }
+        } catch (e) {
+          logger.error("macro-access", "access census failed", { error: e?.message });
+        }
         } catch (e) {
           logger.error("macro-contract", "registry validation failed", { error: e?.message });
+        }
+        if (process.env.CONCORD_BOOT_CROSS_MODEL_REPORT === "1") {
+          // Cohesive R-3 — cross-model boot report (report-only). Runs the
+          // cross-model validators where their registries are live: the
+          // artifact-schema registry, the quality gate's vocabularies, the
+          // solver registry, and LENS_ACTIONS (monolith-scoped until boot,
+          // which is why schema-target-resolves exists only here). Counts
+          // always log; findings log loudly; nothing here can fail boot.
+          schemasReady
+            .then(async () => {
+              try {
+                const schemas = listArtifactSchemas();
+                const lensReg = globalThis.__concordLensActions;
+                const targets = validateArtifactSchemaTargets({
+                  schemas,
+                  lensActions: lensReg instanceof Map ? lensReg : new Map(),
+                });
+                const artifacts = validateArtifactSchemas({ schemas, getVocabulary });
+                let irReport = null;
+                try {
+                  await import("./lib/conkay/index.js");
+                  const { listSolvers } = await import("./lib/conkay/physics/registry.js");
+                  const { buildSentinelM1IR } = await import("./lib/conkay/demos/sentinel-m1.js");
+                  irReport = validateIrAgainstSolvers({
+                    solvers: listSolvers(),
+                    documents: [{ location: "demos/sentinel-m1 buildSentinelM1IR()", ir: buildSentinelM1IR() }],
+                  });
+                } catch (e) {
+                  logger.error("cross-model", "IR report leg failed", { error: e?.message });
+                }
+                structuredLog("info", "cross_model_boot_report", {
+                  schemaTargets: { schemas: targets.checked.schemas, lensActions: targets.checked.lensActions, errors: targets.errors.length },
+                  artifactSchemas: { schemas: artifacts.checked.schemas, errors: artifacts.errors.length, warnings: artifacts.warnings.length },
+                  irSolvers: irReport ? { requirements: irReport.checked.requirements, solvers: irReport.checked.solversConsulted, errors: irReport.errors.length, warnings: irReport.warnings.length } : null,
+                });
+                const findings = [
+                  ...targets.errors.map((f) => ({ desk: "cross-model-targets", ...f })),
+                  ...artifacts.errors.map((f) => ({ desk: "cross-model-artifacts", ...f })),
+                  ...artifacts.warnings.map((f) => ({ desk: "cross-model-artifacts", ...f })),
+                  ...(irReport ? [...irReport.errors, ...irReport.warnings].map((f) => ({ desk: "cross-model-ir", ...f })) : []),
+                ];
+                if (findings.length) {
+                  logger.error("cross-model", "cross-model findings at boot", { count: findings.length, findings: findings.slice(0, 20) });
+                }
+              } catch (e) {
+                logger.error("cross-model", "boot report failed", { error: e?.message });
+              }
+            })
+            .catch((e) => {
+              logger.error("cross-model", "boot report failed", { error: e?.message });
+            });
         }
       })
       .catch(err => {
@@ -22688,6 +23445,7 @@ if (process.env.CONCORD_DISABLE_GHOST_FLEET !== "true") {
 // ── Artifact Garbage Collection Timer (weekly) ──────────────────────────
 // Starts after a short delay so STATE and db are fully ready
 _unrefInTest(setTimeout(async () => {
+  if (skipOnSecondary("artifact_gc", structuredLog)) return;
   try {
     const { initGarbageCollectionTimer: _initGC } = await import("./lib/artifact-gc.js");
     _initGC(STATE, db);
@@ -22701,6 +23459,7 @@ _unrefInTest(setTimeout(async () => {
 // Storage audit fix (2026-07-27): data/photos/ had no orphan sweep at all —
 // see server/lib/photo-gc.js's header comment for the exact leak it closes.
 _unrefInTest(setTimeout(async () => {
+  if (skipOnSecondary("photo_gc", structuredLog)) return;
   try {
     const { initPhotoGarbageCollectionTimer: _initPhotoGC } = await import("./lib/photo-gc.js");
     _initPhotoGC(db);
@@ -25514,6 +26273,10 @@ function publishDTU(dtuId) {
   const dtu = STATE.dtus.get(dtuId);
   if (!dtu) return { ok: false, error: "DTU not found" };
   if (isQuarantined(dtu)) return { ok: false, error: "quarantined", message: "Quarantined DTUs cannot be published." };
+  // Knowledge must carry a current, non-refuted check receipt; personal and
+  // system rows are never published (lib/dtu-publish-gate.js).
+  const gate = publishGateDenial(dtu);
+  if (gate) return { ok: false, ...gate };
 
   PUBLIC_LATTICE.publishedDTUs.add(dtuId);
   PUBLIC_LATTICE.enabled = true;
@@ -26581,6 +27344,8 @@ async function pipelineCommitDTU(ctx, dtu, opts={}) {
     // Broadcast DTU birth so LiveDTUFeed, ActivityFeed, and lens views see pipeline-committed DTUs
     realtimeEmit("dtu:created", {
       dtuId: dtu.id, title: dtu.title, tier: dtu.tier, tags: dtu.tags,
+      userId: dtu.ownerUserId || dtu.ownerId || dtu.createdBy || dtu.author || null,
+      creatorId: dtu.ownerUserId || dtu.ownerId || dtu.createdBy || dtu.author || null,
     });
     // v2.0 Workstream 6c: realtime fast-path for public timeline posts so
     // they appear instantly in other players' feeds (and so the
@@ -27017,6 +27782,17 @@ register("dtu", "create", async (ctx, input) => {
   if (_federationTier === "regional" && !_dtuLocationRegional) _federationTier = "local";
   if (_federationTier === "national" && !_dtuLocationNational) _federationTier = "local";
 
+  // A13 (feed admission): a create stamped with the server-only feedIngest
+  // marker is a wrapped lens feed action ingesting in the open. It takes
+  // the feed-manager's own form — global scope, attributed to its lens via
+  // publishedFromLens — so selectGlobalFeed can admit it. The marker is
+  // stamped only by the wrapper and stripped from request bodies, so an
+  // ordinary create asking for global scope still lands local below.
+  const _fiScope = feedIngestScope(meta.feedIngest, _defaultVisibility);
+  if (_fiScope === "global" && meta.feedIngest?.domain) {
+    meta.publishedFromLens = String(meta.feedIngest.domain).toLowerCase();
+  }
+
   const dtu = {
     id: uid("dtu"),
     title,
@@ -27051,7 +27827,7 @@ register("dtu", "create", async (ctx, input) => {
     },
     machine: { ...machineIn },
     cretiHuman: "",
-    scope: (input.scope === "personal" || input.scope === "local") ? input.scope : "local",  // Scope Separation: default Local; personal locker may opt in
+    scope: _fiScope === "global" ? "global" : (input.scope === "personal" || input.scope === "local") ? input.scope : "local",  // Scope Separation: default Local; personal locker may opt in; provenanced feed ingest (A13) takes global
     createdAt: nowISO(),
     updatedAt: nowISO(),
     authority: { model: "council", score: 0, votes: {} },
@@ -27488,9 +28264,41 @@ register("dtu", "delete", async (ctx, input) => {
 
   // Delete the DTU
   STATE.dtus.delete(id);
+  // CB-1507 item 7: tell the other server copy (best-effort pub/sub).
+  try { void notifyDTUChange(id, "delete", null); } catch { /* sync is best-effort */ }
   try { noteDtuWrite(); } catch { /* clock */ }
   SEARCH_INDEX.dirty = true;
   EMBEDDINGS.store.delete(id); // Remove from embedding index
+
+  // FIX-world-observatory-009: deleting a lens artifact's CREATE exhaust
+  // DTU (the vault record a Quick Capture makes) removes the artifact it
+  // points at — the capture is one record in two stores, and deleting
+  // the record the user can see must not leave the lens copy behind to
+  // keep exporting with no delete path. Narrow by construction: only
+  // the create-action exhaust cascades (update/run/export exhausts are
+  // lifecycle bookkeeping — the artifact lives on), only while the
+  // artifact is still the same owner's unpublished record (a published
+  // artifact has a life beyond this pointer and keeps it), and a
+  // missing artifact is a no-op (deleted lens-side first).
+  if (dtu.machine?.kind === "lens_exhaust" && dtu.machine?.action === "create" && typeof dtu.machine?.artifactId === "string") {
+    try {
+      const artifact = STATE.lensArtifacts.get(dtu.machine.artifactId);
+      const vis = artifact?.meta?.visibility;
+      if (artifact && artifact.ownerId === dtu.ownerId && vis !== "published" && vis !== "public") {
+        STATE.lensArtifacts.delete(artifact.id);
+        _lensDomainIndexRemove(artifact.domain, artifact.id);
+        _lensEmitDTU(ctx, artifact.domain, "delete", artifact.type, artifact);
+        // The canonical archive/delete verb (CB-0554 ruling (1)): the
+        // artifact is gone, so its remaining lifecycle exhausts (update /
+        // run / export — and the delete exhaust just minted) are orphans
+        // naming a dead record; sweep the family whole (FIX-ux-suite-015).
+        // The narrowness pins stand: this runs only inside the create-
+        // exhaust cascade, so a lifecycle-exhaust delete on a living
+        // artifact still changes nothing.
+        sweepArtifactExhausts(STATE, artifact, { onDtuRemoved: _sweepDtuSideEffects });
+      }
+    } catch (e) { log("dtu.warn", `lens artifact cascade (${id}): ${e?.message}`); }
+  }
   saveStateDebounced();
 
   // Storage audit fix (2026-07-27): clean up the per-DTU legacy artifact
@@ -27542,6 +28350,29 @@ register("dtu", "delete", async (ctx, input) => {
   return { ok: true, deleted: { id, title: dtu.title } };
   } finally { releaseMutex(); }
 }, { description: "Delete a DTU by id" });
+
+// The canonical archive/delete verb (founder ruling, CB-0554 (1)): ONE
+// owner-scoped verb for removing a DTU record family, so no lens invents its
+// own delete variant. Accepts a DTU id or a lens artifact id and delegates to
+// the matching canonical delete path — dtu.delete for a DTU, lens.delete for
+// an artifact — each of which applies its own owner gate and completes the
+// family (lib/dtu-family.js): the linked artifact (create-exhaust cascade,
+// unpublished only) and every exhaust DTU of a removed artifact are removed
+// with the primary record. Holds no mutex while delegating (the platform
+// mutex is not reentrant; the delegate paths acquire it themselves).
+register("dtu", "archive", async (ctx, input) => {
+  const id = String(input.id || input.dtuId || input.artifactId || "");
+  if (!id) return { ok: false, error: "Missing id" };
+  if (STATE.dtus.has(id)) {
+    const out = await runMacro("dtu", "delete", { id }, ctx);
+    return { ...out, via: "dtu.archive" };
+  }
+  if (STATE.lensArtifacts.has(id)) {
+    const out = await runMacro("lens", "delete", { id }, ctx);
+    return { ...out, via: "dtu.archive" };
+  }
+  return { ok: false, error: "DTU not found" };
+}, { description: "Canonical owner-scoped archive/delete verb: remove a DTU or lens artifact and its whole exhaust family" });
 
 // Admin custody: set visibility and owner on existing DTUs by id.
 // Persists through upsertDTU so STATE.dtus and dtu_store stay in sync
@@ -27652,15 +28483,22 @@ register("dtu", "list", async (ctx, input) => {
           // quarantine:* rows are never listed to anyone but their owner
           // (lib/dtu-read-access.js); the sidecar filter predates that rule.
           const narrowed = narrowListedDtus(r.dtus.filter((d) => !(isQuarantined(d) && privateDtuHiddenFrom(d, userId))));
-          const items = narrowed.slice(0, limit);
+          const visible = narrowed.filter((d) => !dtuExcludedFromUserList(d));
+          // A partial sidecar page that still holds automatic chat rows
+          // cannot be recounted here. Fall through to the in-process list.
+          if (visible.length !== narrowed.length && !pageComplete) {
+            /* fall through */
+          } else {
+          const items = visible.slice(0, limit);
           if (typeof calculateFreshness === "function") {
             for (const d of items) {
               d._freshness = calculateFreshness(d);
               d._freshnessLabel = freshnessLabel(d._freshness);
             }
           }
-          const total = postFilter ? narrowed.length : sidecarListTotal(r);
+          const total = (postFilter || visible.length !== narrowed.length) ? visible.length : sidecarListTotal(r);
           return { ok: true, dtus: items, limit, offset, total, _source: "dtu-sidecar" };
+          }
         }
       }
     } catch (_e) { logger.debug("server", "dtu-sidecar list unavailable — inline fallback", { error: _e?.message }); }
@@ -27668,8 +28506,7 @@ register("dtu", "list", async (ctx, input) => {
 
   // Filter out shadow/repair/system DTUs - internal, not real user content.
   // Pass viewer ID so private/user-scoped uploads by other users are hidden.
-  const INTERNAL_KINDS = new Set(["shadow", "pattern_shadow", "repair_record", "royalty_record", "session_context", "linguistic_map", "audit_trail", "system_metric", "repair_dtu", "client_error"]);
-  let items = userVisibleDTUs(userId).filter(d => !isShadowDTU(d) && !INTERNAL_KINDS.has(d.machine?.kind) && d.tier !== "shadow");
+    let items = userVisibleDTUs(userId).filter(d => !dtuExcludedFromUserList(d));
 
   // ── Scope Hierarchy Enforcement ──────────────────────────────────
   // Scopes: local → regional → national → global (strict containment)
@@ -27779,8 +28616,7 @@ register("dtu", "recent", (ctx, input = {}) => {
   try {
     const limit = clamp(Number(input.limit || 20), 1, 200);
     const userId = ctx?.actor?.id || ctx?.actor?.userId || ctx?.actor?.odId || null;
-    const INTERNAL_KINDS = new Set(["shadow", "pattern_shadow", "repair_record", "royalty_record", "session_context", "linguistic_map", "audit_trail", "system_metric", "repair_dtu", "client_error"]);
-    let items = userVisibleDTUs(userId).filter(d => !isShadowDTU(d) && !INTERNAL_KINDS.has(d.machine?.kind) && d.tier !== "shadow");
+        let items = userVisibleDTUs(userId).filter(d => !dtuExcludedFromUserList(d));
     items = items.sort((a,b)=> (b.createdAt||"").localeCompare(a.createdAt||"")).slice(0, limit);
     return { ok: true, dtus: items, limit, total: items.length };
   } catch (e) {
@@ -27791,8 +28627,7 @@ register("dtu", "recent", (ctx, input = {}) => {
 register("dtu", "count", (ctx, input = {}) => {
   try {
     const userId = ctx?.actor?.id || ctx?.actor?.userId || ctx?.actor?.odId || null;
-    const INTERNAL_KINDS = new Set(["shadow", "pattern_shadow", "repair_record", "royalty_record", "session_context", "linguistic_map", "audit_trail", "system_metric", "repair_dtu", "client_error"]);
-    const items = userVisibleDTUs(userId).filter(d => !isShadowDTU(d) && !INTERNAL_KINDS.has(d.machine?.kind) && d.tier !== "shadow");
+        const items = userVisibleDTUs(userId).filter(d => !dtuExcludedFromUserList(d));
     return { ok: true, count: items.length };
   } catch (e) {
     return { ok: false, error: "handler_error", message: String(e?.message || e) };
@@ -27829,8 +28664,7 @@ register("dtu", "paginated", (ctx, input = {}) => {
     // list is already registered above; but MACROS may not be populated until after all registers.
     // Safer: compute via direct filter like list.
     const userId = ctx?.actor?.id || ctx?.actor?.userId || ctx?.actor?.odId || null;
-    const INTERNAL_KINDS = new Set(["shadow", "pattern_shadow", "repair_record", "royalty_record", "session_context", "linguistic_map", "audit_trail", "system_metric", "repair_dtu", "client_error"]);
-    let items = userVisibleDTUs(userId).filter(d => !isShadowDTU(d) && !INTERNAL_KINDS.has(d.machine?.kind) && d.tier !== "shadow");
+        let items = userVisibleDTUs(userId).filter(d => !dtuExcludedFromUserList(d));
     items = items.sort((a,b)=> (b.createdAt||"").localeCompare(a.createdAt||""));
     const total = items.length;
     items = items.slice(offset, offset + pageSize);
@@ -28966,7 +29800,27 @@ if (_isTimeQuery(prompt)) {
 // is never a weather question — let the compute router take it.
 if (_isWeatherQuery(prompt) && !_routeComputeQuestion(prompt)) {
   const tz = String(localSettings?.timezone || "America/New_York");
-  const loc = _extractLocation(prompt) || String(localSettings?.defaultLocation || "Poughkeepsie, NY");
+  let loc = _extractLocation(prompt) || String(localSettings?.defaultLocation || "Poughkeepsie, NY");
+  // GB-1500 CKPT-18 (FIX-forecast-001): a "place" that is really the whole sentence is re-read with one constrained call.
+  const _wxExtracted = _extractLocation(prompt);
+  if (_wxExtracted && (_wxExtracted.length > 40 || _wxExtracted.split(/\s+/).length > 4)) {
+    try {
+      const { cockpitFlag: _ckFlag } = await import("./lib/cockpit/flags.js");
+      if (_ckFlag("ASK_CONTEXT")) {
+        const { extractSlots: _extractSlots } = await import("./lib/cockpit/slot-extract.js");
+        const { defaultProfile: _ckProfile } = await import("./lib/cockpit/model-caps.js");
+        const sl = await _extractSlots({ text: prompt, slots: [{ name: "place", description: "city or region the person wants weather for", required: true }], profile: _ckProfile(), db, userId: ctx?.actor?.userId });
+        if (sl.ok) loc = sl.values.place;
+        else {
+          const reply = "Which place do you want the forecast for?";
+          sess.messages.push({ role:"assistant", content: reply, ts: nowISO(), meta: { llmUsed:false, source:"weather" } });
+          _persistDeterministicTurn(reply, { llmUsed: false, source: "weather" });
+          saveStateDebounced();
+          return { ok:true, reply, sessionId, mode, llmUsed:false, meta:{ panel:"chat", sessionId, mode, llmUsed:false, source:"weather" } };
+        }
+      }
+    } catch { /* fall through to the extracted place */ }
+  }
   try {
     const wx = await getWeather(loc, { timeZone: tz });
     if (!wx.ok) {
@@ -29015,6 +29869,35 @@ if (_isWeatherQuery(prompt) && !_routeComputeQuestion(prompt)) {
       for (let _i = sess.messages.length - 1; _i >= 0; _i--) {
         const _m = sess.messages[_i];
         if (_m?.role === "assistant") { _prevAgentRoute = _m.meta?.agentRoute || null; _prevReply = String(_m.content || ""); break; }
+      }
+      // GB-1500 CKPT-16: with CONCORD_COCKPIT_ROUTE on, the cockpit decides whether this turn is an
+      // answer, one call, a run, or the reply to a waiting run. null means "not ours": the old route runs.
+      let _cockpitTurn = null;
+      try {
+        const { cockpitFlag: _cockpitFlag } = await import("./lib/cockpit/flags.js");
+        if (_cockpitFlag("ROUTE") && ctx?.actor?.userId) {
+          const { handleChatTurn: _handleCockpitTurn } = await import("./lib/cockpit/chat-entry.js");
+          _cockpitTurn = await _handleCockpitTurn({
+            db: ctx?.db || globalThis._concordSTATE?.db || null, userId: ctx.actor.userId,
+            chatSessionId: sessionId || null, message: prompt, lensContext: currentLens || null,
+            surface: "chat", prevRoute: _prevAgentRoute, prevReply: _prevReply,
+            runMacro, lensActions: LENS_ACTIONS,
+            chatProgress: (e) => { try { _chatProgress(ctx, e); } catch { /* progress never blocks */ } },
+            deadlineMs: Date.now() + 25000,
+          });
+        }
+      } catch (_ckErr) { console.warn("[cockpit] chat entry failed, using the old route:", _ckErr?.message || _ckErr); }
+      if (_cockpitTurn?.handled) {
+        const _ckReply = _cockpitTurn.reply;
+        const _ckMeta = { llmUsed: true, mode, source: "chat_agent", agentRoute: "cockpit", cockpit: _cockpitTurn.meta.cockpit, toolCallCount: 0, tools: [] };
+        sess.messages.push({ role: "assistant", content: _ckReply, ts: nowISO(), meta: _ckMeta });
+        _persistDeterministicTurn(_ckReply, _ckMeta);
+        saveStateDebounced();
+        return {
+          ok: true, reply: _ckReply, content: _ckReply, sessionId, mode, llmUsed: true,
+          route: "chat_agent", agentRoute: "cockpit", toolCalls: [], artifacts: [], sources: [],
+          meta: { panel: "chat", sessionId, ..._ckMeta },
+        };
       }
       const _agentRouteKind = _ar.chatAgentRoute(prompt, { prevRoute: _prevAgentRoute, prevReply: _prevReply });
       const _agentCtx = { ...ctx, db: ctx?.db || globalThis._concordSTATE?.db || null };
@@ -30419,6 +31302,7 @@ ${_operatorV6Block}` : "";
   // before it happens on a CSL rejection, and gives a single point to attach
   // cslRouted/proofArtifact onto every result (Task 6) without editing any
   // individual case.
+  const _cockpitRetryOn = (await import("./lib/cockpit/flags.js")).cockpitFlag("RETRY");
   const _executeToolCalls = async (calls) => {
     const results = [];
     for (const call of calls.slice(0, 5)) { // cap at 5 tool calls per turn
@@ -30429,7 +31313,12 @@ ${_operatorV6Block}` : "";
         result = { tool: call.tool, ok: false, error: _gate.reason || "csl_rejected" };
       } else {
         // running/done reach a streaming client as the call really starts and ends
-        result = await _chatWithToolProgress(ctx, call, () => _executeToolCall(call));
+        result = await _chatWithToolProgress(ctx, call, async () => {
+          if (!_cockpitRetryOn) return _executeToolCall(call);
+          const { runWithRetry } = await import("./lib/cockpit/retry-policy.js");
+          const { getToolSpec } = await import("./lib/cockpit/tool-spec.js");
+          return (await runWithRetry(_executeToolCall, call, { getSpec: (id) => getToolSpec(id, { lensActions: LENS_ACTIONS }) })).result;
+        });
       }
       if (_gate) {
         result.cslRouted = !!_gate.cslRouted;
@@ -30438,6 +31327,10 @@ ${_operatorV6Block}` : "";
       }
       results.push(result);
       ctx.log("chat_tools", "Tool executed", { tool: call.tool, ok: result.ok, error: result.error || null });
+      try {
+        const { recordToolOutcomeEvent } = await import("./lib/cockpit/telemetry.js");
+        recordToolOutcomeEvent(ctx?.db, { userId: ctx?.actor?.userId, sessionId: ctx?.reqMeta?.sessionId || null, surface: "chat", call, result });
+      } catch { /* telemetry never blocks a turn */ }
     }
     return results;
   };
@@ -30876,6 +31769,19 @@ ${_operatorV6Block}` : "";
             _toolResults[_i] = await _executeToolCall(_next);
           }
           _toolCallsExecuted = _toolResults;
+        }
+        // GB-1500 CKPT-05: plain chat has one tool round; when every call failed
+        // for a recoverable reason, run one bounded recovery pass before giving up.
+        if (_cockpitRetryOn && _toolResults.length && _toolResults.every((r) => !r.ok)) {
+          const { classifyFailure } = await import("./lib/cockpit/failure-taxonomy.js");
+          const _recoverable = _toolResults.every((r) => classifyFailure(r).retryable);
+          if (_recoverable) {
+            const { chatAgentRecoveryTurn } = await import("./lib/cockpit/retry-policy.js");
+            const _rec = await chatAgentRecoveryTurn({ runMacro, ctx, prompt, failed: _toolResults, lensActions: LENS_ACTIONS });
+            if (_rec?.ok && Array.isArray(_rec.toolCalls) && _rec.toolCalls.some((t) => t.ok)) {
+              _toolResults.length = 0; _toolResults.push(..._rec.toolCalls); _toolCallsExecuted = _toolResults;
+            }
+          }
         }
         const _arithOnly = _toolResults.length > 0 && _toolResults.every((r) => r.ok && r.key === "symbolic.evaluate" && r.expression);
 
@@ -31689,6 +32595,35 @@ register("chat", "forge.message", (ctx, input) => {
 register("chat", "forge.save", (ctx, input) => {
   const dtu = input.dtu;
   if (!dtu?.id) return { ok: false, error: "dtu required" };
+  // CB-1323 F1: overwriting an existing DTU rides the canonical mutation
+  // gate (dtu.update/dtu.delete shape) — signed-out 401, ownerless/system
+  // or another user's DTU 403 for non-admins, nothing written on refusal.
+  const existing = STATE.dtus.get(dtu.id);
+  const callerId = ctx?.actor?.userId || ctx?.actor?.id || ctx?.actor?.odId || null;
+  if (existing) {
+    const denial = dtuMutationDenial(existing, ctx, {
+      authMode: AUTH_MODE,
+      verb: "update",
+      actorUserId: callerId,
+    });
+    if (denial) return { ok: false, error: denial.error, status: denial.status, code: denial.code };
+    // #2411 custody (Codex P2): the gate judged the STORED row, so
+    // custody comes from the stored row too — never the body. An owner
+    // saving without owner fields otherwise stored an ownerless row
+    // and locked themselves out; a body naming someone else
+    // re-attributed the DTU. Carry-or-delete the full custody set
+    // dtu-ownership.js reads (concreteUserOwner's fields, plus the
+    // visibility/scope an assignDtuCustody write can set).
+    for (const f of ["ownerId", "createdBy", "createdByUser", "authorId", "author", "userId", "visibility", "scope"]) {
+      if (f in existing) dtu[f] = existing[f]; else delete dtu[f];
+    }
+  } else {
+    if (!callerId && AUTH_MODE !== "public") return { ok: false, error: "Authentication required", status: 401, code: "AUTH_REQUIRED" };
+    // First save: ownership comes from the SESSION ACTOR ONLY (CB-1369
+    // rework) — body-supplied ownerId/userId/createdBy are overwritten,
+    // never honored, so a member cannot plant a DTU under another user.
+    if (callerId) { dtu.ownerId = callerId; dtu.createdBy = callerId; if (dtu.userId) dtu.userId = callerId; }
+  }
   const result = saveForgedDTU(STATE, dtu);
   if (result.ok) recordForgeMetric("saveCount");
   saveStateDebounced();
@@ -31698,6 +32633,18 @@ register("chat", "forge.save", (ctx, input) => {
 register("chat", "forge.delete", (ctx, input) => {
   const dtuId = input.dtuId || input.id;
   if (!dtuId) return { ok: false, error: "dtuId required" };
+  // CB-1323 F1: the delete rides the canonical mutation gate before the
+  // forged-only rule — another user's (or an ownerless/system) DTU is
+  // 403 for non-admins and survives; signed-out is 401.
+  const existing = STATE.dtus.get(dtuId);
+  if (existing) {
+    const denial = dtuMutationDenial(existing, ctx, {
+      authMode: AUTH_MODE,
+      verb: "delete",
+      actorUserId: ctx?.actor?.userId || ctx?.actor?.id || ctx?.actor?.odId || null,
+    });
+    if (denial) return { ok: false, error: denial.error, status: denial.status, code: denial.code };
+  }
   const result = deleteForgedDTU(STATE, dtuId);
   if (result.ok) recordForgeMetric("deleteCount");
   saveStateDebounced();
@@ -31707,6 +32654,26 @@ register("chat", "forge.delete", (ctx, input) => {
 register("chat", "forge.list", (ctx, input) => {
   const dtu = input.dtu;
   if (!dtu?.id) return { ok: false, error: "dtu required" };
+  // CB-1323 F1: saveAndList saves first — the same mutation gate as
+  // forge.save applies before any write.
+  const existing = STATE.dtus.get(dtu.id);
+  const callerId = ctx?.actor?.userId || ctx?.actor?.id || ctx?.actor?.odId || null;
+  if (existing) {
+    const denial = dtuMutationDenial(existing, ctx, {
+      authMode: AUTH_MODE,
+      verb: "update",
+      actorUserId: callerId,
+    });
+    if (denial) return { ok: false, error: denial.error, status: denial.status, code: denial.code };
+    // #2411 custody (Codex P2): same carry as forge.save — custody
+    // comes from the stored row, never the body (see there).
+    for (const f of ["ownerId", "createdBy", "createdByUser", "authorId", "author", "userId", "visibility", "scope"]) {
+      if (f in existing) dtu[f] = existing[f]; else delete dtu[f];
+    }
+  } else {
+    if (!callerId && AUTH_MODE !== "public") return { ok: false, error: "Authentication required", status: 401, code: "AUTH_REQUIRED" };
+    if (callerId) { dtu.ownerId = callerId; dtu.createdBy = callerId; if (dtu.userId) dtu.userId = callerId; }
+  }
   const result = saveAndList(STATE, dtu, { price: input.price || null });
   if (result.ok) recordForgeMetric("listCount");
   saveStateDebounced();
@@ -31735,6 +32702,25 @@ register("chat", "route.metrics", (ctx, input) => {
 
 // ===== CONCORD SHIELD MACROS =====
 // Security scanning, threat intelligence, and collective immunity.
+//
+// ADMIN GATE (sentinel-014, founder ruling "Restrict to admins", 2026-11-19):
+// the five platform-wide shield macros — firewall · metrics · predictions ·
+// threats · sweep — read global shield state (or, for sweep, trigger a full
+// system sweep) and were callable by ANY authenticated member with no role
+// check (GB-1545 review; premise reproduced by execution 2026-11-19: member,
+// user, and role-less callers all received ok:true, sweep included). They are
+// now gated IN-HANDLER off ctx.actor.role — the platform's existing
+// admin-gate idiom (domains/admin.js's requireAdminRole; the server.js-local
+// requireOpsSubstrateAdminRole precedent) — whose denial text matches the
+// frontend's isForbidden() regex (/insufficient permission/i) and the
+// walker's NO_ACCESS_TEXT vocabulary. The member-facing shield macros
+// (scan · status · report · retract-report · prophet · surgeon · guardian)
+// stay member-facing by the same ruling; Sentinel's lens surface stays up.
+function requireShieldAdminRole(ctx) {
+  const role = ctx?.actor?.role || "";
+  if (["owner", "admin", "founder"].includes(role)) return null;
+  return { ok: false, error: "Insufficient permissions: admin role required" };
+}
 
 register("shield", "scan", async (ctx, input) => {
   const content = input.content || input.data || "";
@@ -31772,7 +32758,7 @@ register("shield", "scan", async (ctx, input) => {
 }, { description: "Submit file content or hash for security analysis." });
 
 register("shield", "status", (ctx, input) => {
-  const userId = input.userId || ctx?.actor?.userId || "anonymous";
+  const userId = ctx?.actor?.userId || input.userId || "anonymous";
   // computeSecurityScore returns { score, grade, breakdown } — sending the
   // whole object as `securityScore` renders as the literal string
   // "[object Object]" wherever the frontend does String(securityScore) or
@@ -31795,6 +32781,7 @@ register("shield", "status", (ctx, input) => {
 }, { description: "Get user's security score and Shield status." });
 
 register("shield", "threats", (ctx, input) => {
+  const _denied = requireShieldAdminRole(ctx); if (_denied) return _denied;
   const limit = Number(input.limit) || 50;
   const subtype = input.subtype || null;
   const feed = getThreatFeed(limit, subtype);
@@ -31814,27 +32801,37 @@ register("shield", "report", (ctx, input) => {
     description: input.description,
   }, userId, STATE);
   return result;
-}, { description: "Report a suspected threat to the collective lattice." });
+}, { description: "Save a private, unverified threat report. It does not enter the lattice or the score until reviewed." });
+
+register("shield", "retract-report", (ctx, input) => {
+  const userId = ctx?.actor?.userId || input.userId || "";
+  const id = input.id || input.threatId || input.reportId;
+  return retractUserReport(id, userId, STATE);
+}, { description: "Retract the caller's own unverified threat report." });
 
 register("shield", "firewall", (ctx, input) => {
+  const _denied = requireShieldAdminRole(ctx); if (_denied) return _denied;
   const limit = Number(input.limit) || 50;
   const rules = getFirewallRules(limit);
   return { ok: true, rules, count: rules.length };
 }, { description: "Get currently active firewall rules generated by Guardian." });
 
 register("shield", "predictions", (ctx, input) => {
+  const _denied = requireShieldAdminRole(ctx); if (_denied) return _denied;
   const limit = Number(input.limit) || 20;
   const predictions = getPredictions(limit);
   return { ok: true, predictions, count: predictions.length };
 }, { description: "Get Prophet's predicted upcoming threats." });
 
 register("shield", "sweep", async (ctx, input) => {
+  const _denied = requireShieldAdminRole(ctx); if (_denied) return _denied;
   const userId = ctx?.actor?.userId || input.userId || "anonymous";
   const result = await performSweep(STATE, { userId, depth: input.depth || "standard" });
   return { ok: true, sweep: result };
 }, { description: "Perform a full system security sweep." });
 
 register("shield", "metrics", (ctx, input) => {
+  const _denied = requireShieldAdminRole(ctx); if (_denied) return _denied;
   return getShieldMetrics();
 }, { description: "Get Concord Shield metrics and tool availability." });
 
@@ -31888,20 +32885,20 @@ register("mesh", "send", async (ctx, input) => {
   // — the caller already has whatever content they put in it — so only the
   // id-resolved path is gated. Mirrors the dtu.create lineage-consent check
   // above: owner, system/founder-authored, or public/global-scope all pass.
-  let dtu = input.dtu || null;
-  if (!dtu && input.dtuId) {
-    const stored = STATE.dtus?.get(input.dtuId);
-    if (stored) {
-      const _meshUserId = ctx?.actor?.userId || ctx?.actor?.id || "anon";
-      const isOwner = !stored.ownerId || stored.ownerId === _meshUserId ||
-        stored.ownerId === "system" || stored.ownerId === "founder";
-      const vis = stored.meta?.visibility || stored.visibility;
-      const isPublic = vis === "published" || vis === "public" || stored.scope === "global";
-      if (!isOwner && !isPublic) return { ok: false, error: "not_your_dtu" };
-      dtu = stored;
-    }
+  const _meshUserId = ctx?.actor?.userId || ctx?.actor?.id || "anon";
+  let _meshLocal = null;
+  if (_meshUserId && _meshUserId !== "anon") {
+    try { _meshLocal = getUserUniverse(_meshUserId)?.localDTUs || null; } catch { _meshLocal = null; }
   }
-  if (!dtu) return { ok: false, error: "No DTU specified. Provide dtu or dtuId." };
+  const _meshResolved = resolveMeshSendDtu({
+    stateDtus: STATE.dtus,
+    localDtus: _meshLocal,
+    dtuId: input?.dtuId,
+    inlineDtu: input?.dtu || null,
+    userId: _meshUserId,
+  });
+  if (!_meshResolved.ok) return _meshResolved;
+  const dtu = _meshResolved.dtu;
   const result = meshSendDTU(dtu, input.destination || input.destinationNodeId || "broadcast", {
     proximity: input.proximity,
     priorityClass: input.priorityClass,
@@ -35277,7 +36274,15 @@ register("dtu", "lineage", (ctx, input = {}) => {
         .map((p) => (typeof p === "string" ? p : p?.id))
         .filter(Boolean);
     }
-    const childIds = Array.isArray(dtu.lineage?.children) ? dtu.lineage.children : [];
+    let childIds = Array.isArray(dtu.lineage?.children) ? dtu.lineage.children : [];
+    // FIX-graph-009: legacy records also carry top-level `parents` /
+    // `children` arrays, which the detail view's Metadata tab counts.
+    // The two fields are the same relation stamped in different eras;
+    // union them (deduped) so the Lineage view and the Metadata count
+    // can never disagree about how many links a DTU has.
+    const normIds = (arr) => (Array.isArray(arr) ? arr.map((p) => (typeof p === "string" ? p : p?.id)).filter(Boolean) : []);
+    parentIds = [...new Set([...parentIds, ...normIds(dtu.parents)])];
+    childIds = [...new Set([...childIds, ...normIds(dtu.children)])];
     const parents = parentIds.map((pid) => _dtuLineageRef(pid, ctx));
     const children = childIds.map((cid) => _dtuLineageRef(cid, ctx));
 
@@ -35497,7 +36502,9 @@ register("economy", "royaltyFlow", async (ctx, input = {}) => {
     // specific DTU) must show every real earner tied to that DTU, not
     // silently narrow to the current caller's own cut of it — those are
     // two different, both legitimate, views and must not collapse into one.
-    const userId = input.userId || input.creatorId || (!dtuId ? ctx?.actor?.userId : null) || null;
+    // SECURITY: the "my own dashboard" shape is always the caller's own earnings; only a DTU-scoped
+    // view (whose earners are shown to everyone who can read the DTU) may narrow to a named earner.
+    const userId = dtuId ? (input.userId || input.creatorId || null) : (ctx?.actor?.userId || input.userId || input.creatorId || null);
     const limit = input.limit;
     const cd = await import("./lib/creator-dashboard.js");
     return cd.computeRoyaltyFlow(db, STATE, { userId, dtuId, limit });
@@ -35825,7 +36832,7 @@ register("settings", "status", (ctx, _input) => {
 
   register("analytics", "personal", (ctx, input = {}) => {
     try {
-      const userId = input.userId || ctx?.actor?.userId || ctx?.actor?.id;
+      const userId = ctx?.actor?.userId || ctx?.actor?.id || input.userId;
       if (!userId) return { ok: false, error: "authentication_required", reason: "authentication_required" };
       const out = getPersonalAnalytics(typeof STATE !== "undefined" ? STATE : ctx?.state, userId);
       return out && typeof out === "object" ? (out.ok !== undefined ? out : { ok: true, ...out }) : { ok: true, result: out };
@@ -36588,7 +37595,8 @@ register("social", "profile", (ctx, input = {}) => {
 
 register("social", "discover", (ctx, input = {}) => {
   try {
-    const userId = input.userId || input.id || ctx?.actor?.userId || ctx?.actor?.id || "anon";
+    // Suggestions are for the signed-in account; input.userId/id only for internal callers with no session.
+    const userId = ctx?.actor?.userId || input.userId || input.id || "anon";
     const out = discoverUsers(STATE, userId);
     return out && typeof out === "object" ? (out.ok !== undefined ? out : { ok: true, ...out }) : { ok: true, users: out };
   } catch (e) {
@@ -37380,7 +38388,7 @@ register("hypothesis", "generate", async (ctx, input = {}) => {
 register("research", "cross-domain-scan", async (ctx, input = {}) => {
   const topic = normalizeText(input.topic || "").trim();
   if (!topic) return { ok: false, error: "topic required" };
-  const userId = input.userId || ctx?.userId || ctx?.actor?.userId;
+  const userId = ctx?.userId || ctx?.actor?.userId || input.userId;
   if (!userId) return { ok: false, error: "userId required" };
   const excludeDomains = new Set((Array.isArray(input.excludeDomains) ? input.excludeDomains : []).map((d) => String(d).toLowerCase()));
 
@@ -37415,7 +38423,7 @@ register("research", "synthesize", async (ctx, input = {}) => {
   const topic = normalizeText(input.topic || "").trim();
   if (!topic) return { ok: false, error: "topic required" };
   const substrateKnowledge = Array.isArray(input.substrateKnowledge) ? input.substrateKnowledge : [];
-  const userId = input.userId || ctx?.userId || ctx?.actor?.userId || "system";
+  const userId = ctx?.userId || ctx?.actor?.userId || input.userId || "system";
 
   // Grounded ONLY in the substrate DTUs the caller actually supplied —
   // never invents claims the account's own knowledge doesn't contain.
@@ -38132,7 +39140,7 @@ register("market","library", (ctx, _input) => {
 register("paper","create", (ctx, input) => {
   const topic = normalizeText(input.topic || "Untitled Paper");
   const id = uid("paper");
-  const paper = { id, orgId: ctx.actor.orgId, topic, outline: [], sections: [], refs: [], status:"draft", createdAt: nowISO(), updatedAt: nowISO() };
+  const paper = { id, orgId: ctx.actor.orgId, createdBy: ctx.actor.userId || ctx.actor.id || null, ownerId: ctx.actor.userId || ctx.actor.id || null, topic, outline: [], sections: [], refs: [], status:"draft", createdAt: nowISO(), updatedAt: nowISO() };
   STATE.papers.set(id, paper);
   saveStateDebounced();
   return { ok:true, paper };
@@ -38141,7 +39149,27 @@ register("paper","create", (ctx, input) => {
 register("paper","build", (ctx, input) => {
   const id = String(input.paperId||"");
   const p = STATE.papers.get(id);
-  if (!p) return { ok:false, error:"paper not found" };
+  if (!p) return { ok:false, error:"paper not found", status:404 };
+  // CB-1324 F2, reworked CB-1369: papers are USER-owned (create stamps
+  // createdBy/ownerId from the session actor) and build OVERWRITES
+  // outline/sections/refs — the caller must be the owning user or an
+  // admin-class role. The org comparison this replaces was vacuous:
+  // orgId defaults to "default" for every member, so any member passed
+  // it. Secured modes: signed-out 401, non-owner (incl. ownerless
+  // pre-stamp papers) 403 for non-admins, nothing written on refusal.
+  // AUTH_MODE=public keeps the local-first exception, mirroring
+  // dtuMutationDenial.
+  if (AUTH_MODE !== "public") {
+    const actor = ctx?.actor || null;
+    const callerId = actor?.userId || actor?.id || actor?.odId || null;
+    if (!callerId) return { ok:false, error:"Authentication required", status:401, code:"AUTH_REQUIRED" };
+    if (!DTU_ADMIN_ROLES.has(String(actor?.role || ""))) {
+      const paperOwner = p.createdBy || p.ownerId || null;
+      if (paperOwner !== callerId) {
+        return { ok:false, error:"unauthorized: you can only build your own papers", status:403, code:"FORBIDDEN" };
+      }
+    }
+  }
   // Minimal build: pick top DTUs by tags/topic and build a markdown-ish outline.
   const topic = p.topic;
   const { top } = retrieveDTUs(topic, { topK: 8, minScore: 0.06, randomK: 0, oppositeK: 0 });
@@ -38546,7 +39574,19 @@ register("verify","lineageLink", (ctx, input) => {
   if (!childId || !parents.length) return { ok:false, reason:"missing_child_or_parents" };
   // Only link regular DTUs - shadow DTUs are internal
   const child = STATE.dtus.get(childId);
-  if (!child || isShadowDTU(child)) return { ok:false, reason:"child_not_found" };
+  if (!child || isShadowDTU(child)) return { ok:false, reason:"child_not_found", status:404 };
+  // CB-1324 F3: lineage is the provenance record — appending parents to a
+  // DTU is a mutation of that DTU and rides the canonical gate (the
+  // dtu.update shape): signed-out 401, another user's or an
+  // ownerless/system DTU 403 for non-admins, nothing written on refusal.
+  // Parent back-links stay ungated by design: they only record the claim
+  // this (now owner-gated) call makes.
+  const denial = dtuMutationDenial(child, ctx, {
+    authMode: AUTH_MODE,
+    verb: "update",
+    actorUserId: ctx?.actor?.userId || ctx?.actor?.id || ctx?.actor?.odId || null,
+  });
+  if (denial) return { ok:false, reason:"forbidden_not_owner", error: denial.error, status: denial.status, code: denial.code };
   child.lineage = child.lineage || { parents:[], children:[] };
   child.lineage.parents = Array.from(new Set([...(child.lineage.parents||[]), ...parents]));
   child.updatedAt = nowISO();
@@ -38959,6 +39999,24 @@ register("resonance", "boundary", (ctx, input = {}) => {
     timestamp: nowISO(),
   });
 
+  // Pairs surfacing: the full crossPairs set used to leave this macro only
+  // as a 10-pair slice, so the Pairs view's headline count (pairsFound)
+  // could not be audited. Callers may now page the whole set, and the score
+  // distribution ships with every reading so uniformity is visible as
+  // uniformity.
+  const pairsOffset = clamp(Math.floor(Number(input.pairsOffset ?? 0)) || 0, 0, crossPairs.length);
+  const pairsLimit = clamp(Math.floor(Number(input.pairsLimit ?? 10)) || 10, 1, 500);
+  const scoreBuckets = [[0, 0.03], [0.03, 0.1], [0.1, 0.3], [0.3, 0.5], [0.5, 0.7], [0.7, 0.9], [0.9, 1.01]]
+    .map(([min, max]) => ({
+      min,
+      max: Math.min(max, 1),
+      count: crossPairs.filter((x) => x.resonance >= min && x.resonance < max).length,
+    }));
+  const sortedScores = crossPairs.map((x) => x.resonance).sort((a, b) => a - b);
+  const scorePct = (q) => (sortedScores.length
+    ? Math.round(sortedScores[Math.min(sortedScores.length - 1, Math.floor(q * sortedScores.length))] * 1000) / 1000
+    : 0);
+
   return {
     ok: true,
     signal: Math.round(signal * 1000) / 1000,
@@ -38981,6 +40039,10 @@ register("resonance", "boundary", (ctx, input = {}) => {
       topResonance: Math.round(topResonance * 1000) / 1000,
       avgResonance: Math.round(avgResonance * 1000) / 1000,
       topPairs: crossPairs.slice(0, 10),
+      pairsOffset,
+      pairsLimit,
+      pairsPage: crossPairs.slice(pairsOffset, pairsOffset + pairsLimit),
+      scoreDistribution: { buckets: scoreBuckets, p50: scorePct(0.5), p90: scorePct(0.9) },
     },
   };
 }, { summary: "Resonance boundary detection: measures cross-domain constraint alignment at the frontier of the knowledge graph. Positive signal = x=0 showing coherence when probed by x=1." });
@@ -39496,6 +40558,7 @@ configureMiddleware(app, {
   productionWriteAuthMiddleware,
   csrfMiddleware,
   NODE_ENV,
+  AUTH_MODE,
 });
 
 // One hub id (lib/world-ids.js). Older clients and saved state still send the
@@ -39842,6 +40905,17 @@ function _llmReadyForReq(req) {
 
 function deterministicFallbackReply(req) {
   const mode = String(req?.body?.mode || "chat");
+  // Close-out A3 (Genus 1): this fallback fires when the pipeline produced
+  // NO reply. If the request carried a substantive question, answering with
+  // the cold-start greeting pretends no question was asked — the canned
+  // Assistant defect at its 60th–74th lens. Say plainly that no answer was
+  // produced. The greeting remains for genuine cold starts (nothing asked).
+  const asked = String(
+    req?.body?.prompt || req?.body?.message || req?.body?.query || req?.body?.content || "",
+  ).trim();
+  if (asked) {
+    return "I don't have an answer for that right now — nothing came back from the part of Concord that answers questions. Please try again, or rephrase the question.";
+  }
   // Cold-start clarity invariant: keep it helpful and short.
   return (
     mode === "chat"
@@ -40073,6 +41147,17 @@ allowMacro("dtu", "shadow_access", _ACL_ADMIN);
 allowMacro("goals", "approve", _ACL_OWNER);
 allowMacro("goals", "activate", _ACL_OWNER);
 allowMacro("goals", "config", _ACL_OWNER);
+// CB-1324 machinery tagging: platform operator machinery that predates
+// the ACL matrix and carried no tag, so the human gate passed members —
+// the DTU merge sweeps, the MEGA promotion engine, the synthesis
+// heartbeat, and emergent-agent control. Admin-tier per-macro entries:
+// the human gate now denies members; internal callers bypass as before.
+allowMacro("dtu", "dedupeSweep", _ACL_ADMIN);
+allowMacro("evolution", "dedupe", _ACL_ADMIN);
+allowMacro("system", "promotionTick", _ACL_ADMIN);
+allowMacro("heartbeat", "tick", _ACL_ADMIN);
+allowMacro("agent", "enable", _ACL_ADMIN);
+allowMacro("agent", "tick", _ACL_ADMIN);
 allowMacro("chicken3", "meta_propose", _ACL_OWNER);
 allowMacro("chicken3", "meta_commit_quiet", _ACL_OWNER);
 allowMacro("entity", "terminal_approve", _ACL_ADMIN);
@@ -40180,6 +41265,11 @@ app.use((req, res, next) => {
       if (!a.ok) return res.status(401).json({ ok:false, error: a.error });
       req.actor = a.actor;
     }
+    // Close-out A12 — the bridge-actor guarantee: an actor constructed for a
+    // real account carries that account's resolved identity (displayName +
+    // username, from the users table), so domain stamps never trust a
+    // client-passed name or fall back to the raw user id (Message F1).
+    try { req.actor = enrichActorIdentity(STATE?.db || globalThis._concordDB, req.actor); } catch { /* identity stays as constructed */ }
   } catch (e) {
     return res.status(500).json({ ok:false, error: String(e?.message || e) });
   }
@@ -40322,7 +41412,7 @@ import { minorAgentScheduler } from "./emergent/minor-agent-scheduler.js";
 minorAgentScheduler.db = db;
 minorAgentScheduler.realtimeEmit = realtimeEmit;
 // Initialize agents for existing emergents after a short delay to avoid blocking boot
-if (!_isReadReplicaEnv()) {
+if (!_isReadReplicaEnv() && !skipOnSecondary("minor_agent_scheduler", structuredLog)) {
   _unrefInTest(setTimeout(async () => {
     try {
       const emergentsMap = STATE?.__emergent?.emergents;
@@ -41347,7 +42437,7 @@ function startWeeklyCouncil() {
   log("council.weekly", "Weekly Council scheduler started", { everyMs: weekMs });
 }
 // Stagger: weekly council at T+270s (6th autonomous task, 45s after ghost fleet)
-_unrefInTest(setTimeout(() => startWeeklyCouncil(), 270_000));
+_unrefInTest(setTimeout(() => { if (!skipOnSecondary("weekly_council", structuredLog)) startWeeklyCouncil(); }, 270_000));
 
 
 // ---- listen ----
@@ -41921,9 +43011,11 @@ if (db) {
     const worldRows = db.prepare("SELECT id FROM worlds WHERE status = 'active'").all();
     for (const { id } of worldRows) {
       const sim = new NPCSimulator(id, db, _selectBrainForNpc);
-      sim.initialize().then(() => sim.start()).catch(e => console.warn(`[npc-sim] ${id}:`, e.message));
+      // A secondary copy loads the simulator (reads) but never runs it: one sim per world.
+      sim.initialize().then(() => { if (!skipOnSecondary("npc_simulators", structuredLog)) sim.start(); }).catch(e => console.warn(`[npc-sim] ${id}:`, e.message));
       npcSimulators.set(id, sim);
     }
+    if (!skipOnSecondary("world_cycles", structuredLog)) {
     // Start daily substrate pattern detection
     startPatternDetection(db, _selectBrainForNpc);
     // Start nightly skill atrophy cycle
@@ -41932,6 +43024,7 @@ if (db) {
     startCrisisWatch(db, realtimeEmit);
     // Start daily NPC property disrepair clock (dead NPC homes decay over time)
     setInterval(() => { try { processDisrepairTick(db); } catch { /* disrepair tick best-effort */ } }, DISREPAIR_TICK_INTERVAL);
+    }
   } catch (e) { console.warn("[worlds] startup failed:", e.message); }
 }
 
@@ -41947,12 +43040,13 @@ app.use("/api/blueprints", createBlueprintsRouter({ requireAuth, db }));
 // account (GET only; see routes/conkay-demo.js and the authMiddleware
 // bypass for /api/conkay/demo/*). Mounted before the signed-in routers.
 import createConkayDemoRouter from "./routes/conkay-demo.js";
-app.use("/api/conkay/demo", createConkayDemoRouter({ rateLimit: perEndpointRateLimit("read.conkay-demo") }));
+app.use("/api/conkay/demo", createConkayDemoRouter({ rateLimit: perEndpointRateLimit("read.conkay-demo"), db }));
 // Public Ed25519 receipt keys + POST /api/receipts/verify (no auth, rate-limited).
 import createReceiptRouter from "./routes/receipts.js";
 app.use(createReceiptRouter({
   readLimit: perEndpointRateLimit("read.receipt-keys"),
   verifyLimit: perEndpointRateLimit("write.receipt-verify"),
+  db,
 }));
 // ConKay free-text NLP → design intent → FEA/partMesh mesh arrays (v1 apply_mesh path)
 import createConkayDesignRouter from "./routes/conkay-design.js";
@@ -44021,6 +45115,7 @@ async function latticeAutonomousTick() {
 }
 
 function startChicken3Cron() {
+  if (skipOnSecondary("chicken3_cron", structuredLog)) return { ok:false, reason:"secondary_instance" };
   try {
     if (!STATE.__chicken3?.enabled || !STATE.__chicken3?.cronEnabled) return { ok:false, reason:"disabled" };
     const ms = clamp(Number(STATE.__chicken3?.cronIntervalMs ?? 900000), 300000, 3600000);
@@ -45697,6 +46792,7 @@ let _vgIter = null;
 function getVerifyGate() {
   if (_verifyGateSvc) return _verifyGateSvc;
   _verifyGateSvc = createVerifyGateService({
+    // (deps are also handed to the Binder's on-demand check: see _concordVerifyDeps below)
     store: {
       get: (id) => STATE.dtus.get(id) || null,
       annotate: (id, v) => { const d = STATE.dtus.get(id); if (!d) return; d.meta = { ...(d.meta || {}), verification: v }; upsertDTU(d, { broadcast: false }); },
@@ -45740,6 +46836,18 @@ function getVerifyGate() {
   });
   return _verifyGateSvc;
 }
+// The same checker dependencies the background gate uses, for an on-demand
+// check of one DTU (dtus.card-check). Lazily built with the gate.
+let _vgDepsRef = null;
+globalThis._concordVerifyDeps = () => {
+  if (_vgDepsRef) return _vgDepsRef;
+  _vgDepsRef = {
+    dtuExists: async (id) => STATE.dtus.has(id) || Boolean(db?.prepare?.("SELECT 1 FROM dtus WHERE id = ? LIMIT 1").get(id)),
+    yieldNow: () => new Promise((resolve) => { setImmediate(resolve); }),
+    proveClaim: _vgProveClaim,
+  };
+  return _vgDepsRef;
+};
 
 async function _promoteClusterBatch(ctx, clusters, { tier, minCluster, budgetMs, startedAt }) {
   let attempted = 0;
@@ -47670,6 +48778,9 @@ register("marketplace", "list", async (ctx, input) => {
   if (dtu.ownerId && dtu.ownerId !== userId) {
     return { ok: false, error: "not_your_dtu" };
   }
+  // Same rule as the public lattice: knowledge is checked before it goes on sale.
+  const publishGate = publishGateDenial(dtu);
+  if (publishGate) return { ok: false, ...publishGate };
   // Owner private work may be local (dtu.create default) or personal (locker).
   // Block already-global / already-marketplace scopes from a second list path.
   // (Uploaded media DTUs are global/user by design — free listen-only path.)
@@ -48603,8 +49714,9 @@ register("marketplace", "purchaseWithRoyalties", async (ctx, input) => {
     const buyerId = ctx?.actor?.userId || ctx?.actor?.id;
     if (!buyerId) return { ok: false, error: "authentication_required" };
     try { ensureEconomicState(); } catch { /* idempotent — best-effort init */ }
-    const buyerWallet = STATE.economic?.wallets?.get(buyerId);
-    const buyerBalance = buyerWallet?.balance || 0;
+    // The ledger is the balance (the number the wallet shows; coin purchases
+    // and every credit/debit bridge land there). getWallet syncs the cache.
+    const buyerBalance = getWallet(buyerId).balance || 0;
     if (buyerBalance < price) {
       return { ok: false, error: "insufficient_balance", balance: buyerBalance, price };
     }
@@ -48641,8 +49753,10 @@ register("marketplace", "purchaseWithRoyalties", async (ctx, input) => {
     const amount = Math.round(creatorPool * royalty.rate * 100) / 100;
     remainingPool -= amount;
 
-    // Check if recipient wallet exists — hold in escrow if not
-    const recipientWallet = STATE.economic?.wallets?.get(royalty.originalCreator);
+    // Hold in escrow only when the recipient is no account at all: a real user
+    // with no in-memory wallet entry yet is still paid (their balance lives on
+    // the ledger).
+    const recipientWallet = STATE.economic?.wallets?.get(royalty.originalCreator) || (isKnownAccount(royalty.originalCreator) ? getWallet(royalty.originalCreator) : null);
     const paymentTarget = recipientWallet ? royalty.originalCreator : "escrow";
     payments.push({
       recipient: paymentTarget,
@@ -48857,7 +49971,7 @@ register("marketplace", "purchaseWithRoyalties", async (ctx, input) => {
 // ── Royalties Query Endpoint ────────────────────────────────────────────────
 
 register("marketplace", "royalties", async (ctx, input) => {
-  const userId = input?.userId || ctx?.actor?.userId;
+  const userId = ctx?.actor?.userId || input?.userId;
   if (!userId) return { ok: false, error: "userId required" };
 
   const royaltyDtus = [];
@@ -49025,14 +50139,27 @@ function _graphVisibleEdge(e, viewerId) {
   return _graphCanSeeId(e.source, viewerId) && _graphCanSeeId(e.target, viewerId);
 }
 
+// A DTU's lineage comes in two shapes: dtu.create with `parents` writes
+// { parents: [...] }, with `lineage: [...]` it keeps the bare array of
+// parent refs (ids or { id }). Both are real lineage; the index used to
+// read only the first, so every array-form child was missing its edge.
+function _lineageParentsOf(d) {
+  const l = d?.lineage;
+  const raw = Array.isArray(l) ? l : (Array.isArray(l?.parents) ? l.parents : []);
+  return raw.map((p) => (typeof p === "string" ? p : p?.id)).filter((p) => typeof p === "string" && p);
+}
+function _lineageChildrenOf(d) {
+  const l = d?.lineage;
+  return !Array.isArray(l) && Array.isArray(l?.children) ? l.children.filter((c) => typeof c === "string" && c) : [];
+}
+
 function rebuildGraphIndex() {
   GRAPH_INDEX.nodes.clear();
   GRAPH_INDEX.edges.clear();
   for (const [id, dtu] of STATE.dtus.entries()) {
     GRAPH_INDEX.nodes.set(id, { id, title: dtu.title, tier: dtu.tier, tags: dtu.tags || [], lineageDepth: 0 });
-    const lineage = dtu.lineage || {};
-    for (const parentId of (lineage.parents || [])) { GRAPH_INDEX.edges.set(`${parentId}->${id}`, { id: `${parentId}->${id}`, source: parentId, target: id, type: "parent" }); }
-    for (const childId of (lineage.children || [])) { GRAPH_INDEX.edges.set(`${id}->${childId}`, { id: `${id}->${childId}`, source: id, target: childId, type: "child" }); }
+    for (const parentId of _lineageParentsOf(dtu)) { GRAPH_INDEX.edges.set(`${parentId}->${id}`, { id: `${parentId}->${id}`, source: parentId, target: id, type: "parent" }); }
+    for (const childId of _lineageChildrenOf(dtu)) { GRAPH_INDEX.edges.set(`${id}->${childId}`, { id: `${id}->${childId}`, source: id, target: childId, type: "child" }); }
     for (const tag of (dtu.tags || [])) {
       const tagNodeId = `tag:${tag}`;
       if (!GRAPH_INDEX.nodes.has(tagNodeId)) GRAPH_INDEX.nodes.set(tagNodeId, { id: tagNodeId, type: "tag", label: tag });
@@ -49045,7 +50172,7 @@ function rebuildGraphIndex() {
     for (const e of dtuRelationEdges(dtu)) { GRAPH_INDEX.edges.set(e.id, e); }
   }
   // Compute lineage depths
-  const roots = Array.from(STATE.dtus.values()).filter(d => !d.lineage?.parents?.length || d.tier === "core");
+  const roots = Array.from(STATE.dtus.values()).filter(d => !_lineageParentsOf(d).length || d.tier === "core");
   const visited = new Set();
   const queue = roots.map(r => ({ id: r.id, depth: 0 }));
   while (queue.length > 0) {
@@ -49055,7 +50182,7 @@ function rebuildGraphIndex() {
     const node = GRAPH_INDEX.nodes.get(id);
     if (node) node.lineageDepth = depth;
     const dtu = STATE.dtus.get(id);
-    for (const childId of (dtu?.lineage?.children || [])) { if (!visited.has(childId)) queue.push({ id: childId, depth: depth + 1 }); }
+    for (const childId of _lineageChildrenOf(dtu)) { if (!visited.has(childId)) queue.push({ id: childId, depth: depth + 1 }); }
   }
   GRAPH_INDEX.dirty = false;
 }
@@ -49225,6 +50352,125 @@ app.get("/api/graph/search", async (req, res) => {
   } catch (e) {
     res.status(500).json({ ok: false, error: String(e?.message || e), results: [] });
   }
+});
+
+// ── The star chart (Graph lens) ──────────────────────────────────────────
+// The lattice as a sky: lib/star-chart.js does the astronomy (magnitude from
+// real links + citations, class from the shelf, constellations by modularity,
+// a stable seeded layout). These read the same privacy-filtered
+// GRAPH_INDEX as the force graph; personal records and system rows never
+// chart. A sky is cached briefly per viewer and index version.
+const _SKY_CACHE = new Map();
+function _skyCitations() {
+  const counts = new Map();
+  try {
+    const db = STATE.db || globalThis._concordDB;
+    if (db?.prepare) for (const r of db.prepare("SELECT dtu_id, citation_count FROM dtu_citations WHERE citation_count > 0").all()) counts.set(r.dtu_id, Number(r.citation_count) || 0);
+  } catch { /* table optional: no citations recorded */ }
+  return counts;
+}
+function _skyGraph(ctx) {
+  _ensureGraphIndex();
+  const viewer = _graphViewer(ctx);
+  const cites = _skyCitations();
+  return {
+    viewer,
+    nodes: GRAPH_INDEX.nodes,
+    edges: [...GRAPH_INDEX.edges.values()].filter((e) => _graphVisibleEdge(e, viewer)),
+    dtu: (id) => STATE.dtus.get(id) || null,
+    canSee: (id) => _graphCanSeeId(id, viewer) && !!STATE.dtus.get(id),
+    shelfOf: (d) => _skyShelfOf(d).shelf,
+    citations: (id) => cites.get(id) || 0,
+  };
+}
+function _skyMaps(userId) {
+  const maps = userId ? (STATE.graphLens?.maps?.get?.(userId) || []) : [];
+  return Array.isArray(maps) ? maps : [];
+}
+register("graph", "sky", (ctx, input = {}) => {
+  try {
+    const include = Array.isArray(input.include) ? input.include.map(String).filter((x) => /^[A-Za-z0-9_:.-]{1,120}$/.test(x)).slice(0, 200) : [];
+    const limit = Math.max(20, Math.min(1500, Math.round(Number(input.limit) || 400)));
+    const viewer = _graphViewer(ctx);
+    _ensureGraphIndex();
+    const key = `${viewer || "anon"}|${GRAPH_INDEX.builtVersion}|${limit}|${include.join(",")}`;
+    const hit = _SKY_CACHE.get(key);
+    if (hit && Date.now() - hit.at < 30_000 && !GRAPH_INDEX.dirty) return { ok: true, ...hit.sky, cached: true };
+    const sky = _buildSky(_skyGraph(ctx), { limit, include });
+    _SKY_CACHE.set(key, { at: Date.now(), sky });
+    if (_SKY_CACHE.size > 200) _SKY_CACHE.delete(_SKY_CACHE.keys().next().value);
+    return { ok: true, ...sky, classes: _SKY_SPECTRAL };
+  } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+});
+register("graph", "route", (ctx, input = {}) => {
+  try {
+    const from = String(input.from || ""); const to = String(input.to || "");
+    if (!from || !to) return { ok: false, error: "choose two stars" };
+    const g = _skyGraph(ctx);
+    const r = _skyRoute(g, from, to, Math.max(1, Math.min(10, Math.round(Number(input.maxHops) || 8))));
+    if (!r.ok) return r;
+    const named = (id) => ({ id, title: String(STATE.dtus.get(id)?.title || "Untitled").slice(0, 120) });
+    return { ...r, stops: r.path ? r.path.map(named) : [] };
+  } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+});
+// One star's catalogue card: what it is, how bright and why, where it came
+// from (lineage — the old Genome view), what it's linked to, and which of
+// your own charts it's in.
+register("graph", "star", (ctx, input = {}) => {
+  try {
+    const id = String(input.id || "");
+    const g = _skyGraph(ctx);
+    const dtu = g.dtu(id);
+    if (!dtu || !g.canSee(id)) return { ok: false, error: "star not found" };
+    const shelf = _skyShelfOf(dtu).shelf;
+    const linked = new Map();
+    const relations = [];
+    for (const e of g.edges) {
+      if (e.type === "tagged" || e.source === e.target) continue;
+      if (e.source !== id && e.target !== id) continue;
+      const other = e.source === id ? e.target : e.source;
+      if (!g.canSee(other)) continue;
+      linked.set(other, true);
+      if (relations.length < 40) relations.push({ id: other, title: String(STATE.dtus.get(other)?.title || "Untitled").slice(0, 120), type: e.type, direction: e.source === id ? "out" : "in" });
+    }
+    const vis = (ids) => (Array.isArray(ids) ? ids : []).filter((x) => g.canSee(x)).slice(0, 12).map((x) => ({ id: x, title: String(STATE.dtus.get(x)?.title || "Untitled").slice(0, 120) }));
+    const parents = vis(_lineageParentsOf(dtu));
+    const children = vis([..._lineageChildrenOf(dtu), ...[...linked.keys()].filter((o) => _lineageParentsOf(STATE.dtus.get(o)).includes(id))].filter((v, i, a) => a.indexOf(v) === i));
+    const citations = g.citations(id);
+    const owner = dtu.author || dtu.ownerId || dtu.userId || dtu.createdBy || null;
+    let ownerName = null;
+    try { ownerName = owner ? (STATE.db?.prepare?.("SELECT username FROM users WHERE id = ?").get(String(owner))?.username || null) : null; } catch { ownerName = null; }
+    const charts = _skyMaps(g.viewer).filter((m) => (m.nodes || []).some((n) => n.dtuId === id)).map((m) => ({ id: m.id, title: m.title }));
+    const sp = _SKY_SPECTRAL[shelf] || null;
+    return {
+      ok: true,
+      star: {
+        id, title: String(dtu.title || "Untitled").slice(0, 200), shelf, spectral: sp?.letter || null, colour: sp?.colour || null,
+        charted: !!sp, magnitude: _skyMagnitude(linked.size, citations), links: linked.size, citations,
+        tier: dtu.tier || null, createdAt: dtu.createdAt || null, tags: (dtu.tags || []).slice(0, 10),
+        summary: String(dtu.human?.summary || dtu.cretiHuman || "").slice(0, 600),
+        owner: ownerName, isMine: !!g.viewer && owner === g.viewer,
+        parents, children, relations, charts,
+      },
+    };
+  } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+});
+// Your own constellations: each of your maps, drawn between the stars its
+// nodes stand for (the DTUs they link to). Lines from a map stay yours —
+// they are drawn from the map, never written into anyone else's star.
+register("graph", "my-constellations", (ctx) => {
+  try {
+    const g = _skyGraph(ctx);
+    if (!g.viewer) return { ok: true, constellations: [] };
+    const out = [];
+    for (const m of _skyMaps(g.viewer)) {
+      const byNode = new Map((m.nodes || []).filter((n) => n.dtuId && g.canSee(n.dtuId)).map((n) => [n.id, n.dtuId]));
+      const stars = [...new Set(byNode.values())];
+      const lines = (m.edges || []).map((e) => [byNode.get(e.from), byNode.get(e.to)]).filter(([a, b]) => a && b && a !== b);
+      out.push({ id: m.id, title: m.title, stars, lines, nodes: (m.nodes || []).length });
+    }
+    return { ok: true, constellations: out };
+  } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
 
 app.get("/api/graph/force", async (req, res) => {
@@ -49573,10 +50819,27 @@ function _lensIsOwnerActor(ctx, artifact) {
   const userId = ctx?.actor?.userId;
   return !!userId && (artifact.ownerId === userId || artifact.createdBy === userId || artifact.createdByUser === userId);
 }
+// GB-1536: placeholder identities are not a person (the lens-authz
+// doctrine). An anonymous actor is held to the hard guest rule — only
+// explicitly public/published content — in EVERY domain, social ones
+// included, and ownerless rows fall for anon (office call, CB-0594).
+const _LENS_ANON_IDS = new Set(["anon", "anonymous", "guest"]);
+function _lensActorIsAnon(ctx) {
+  const uid = ctx?.actor?.userId;
+  return !uid || _LENS_ANON_IDS.has(String(uid).toLowerCase());
+}
+function _lensAnonVisible(artifact) {
+  const vis = artifact?.meta?.visibility;
+  return vis === "published" || vis === "public";
+}
+
 // Read visibility — same rule `lens.list`/`lens.get` already enforce: system/
 // anonymous-owned artifacts and social-domain artifacts are open; everything
 // else requires ownership, admin, or an explicit published/public visibility.
+// GB-1536: anonymous actors are scoped FIRST by the guest rule above —
+// the social bypass and the ownerless-open branch never apply to them.
 function _lensArtifactVisible(ctx, artifact) {
+  if (_lensActorIsAnon(ctx)) return _lensAnonVisible(artifact);
   if (LENS_SOCIAL_DOMAINS.has(artifact.domain)) return true;
   if (!artifact.ownerId || artifact.ownerId === "anon") return true;
   if (_lensIsOwnerActor(ctx, artifact) || _lensIsAdminActor(ctx)) return true;
@@ -49660,17 +50923,41 @@ function _presentLensArtifact(artifact, ctx) {
   return presented;
 }
 
+// Per-DTU cleanup for exhausts removed by the family sweep (lib/dtu-family.js):
+// the same index/embedding/write-clock hygiene dtu.delete applies to its own
+// target, factored so a swept sibling gets exactly the deleted DTU's treatment.
+function _sweepDtuSideEffects(dtuId) {
+  try { EMBEDDINGS.store.delete(dtuId); } catch { /* index cleanup is best-effort */ }
+  try { SEARCH_INDEX.dirty = true; } catch { /* same */ }
+  try { noteDtuWrite(); } catch { /* clock */ }
+}
+
 function _lensEmitDTU(ctx, domain, action, artifactType, artifact, extra={}) {
   try {
     const dtuId = uid("dtu");
     // INC-SWEEP agents F1 — shadow exhaust of a private fleet artifact must
     // carry owner + private visibility so anon/acct2 cannot read the id.
     const ownerId = artifact?.ownerId || ctx?.actor?.userId || null;
+    // Close-out A3 (Genus 3): the exhaust DTU is the artifact's only
+    // presence in the DTU store, so it must carry the record it points
+    // at. The artifact-titled summary belongs in human.summary — the
+    // field the inverted index and the search fallback actually read —
+    // not only in the top-level summary no search path consults; and
+    // the artifact's own text rides creti, the scanned body field.
+    // Without both, a capture is unretrievable by construction.
+    const titledSummary = `${action} ${artifactType} "${artifact.title || artifact.id}" in ${domain} lens`;
+    const artifactText = [
+      artifact?.title,
+      artifact?.data?.content,
+      artifact?.data?.text,
+      artifact?.data?.body,
+    ].filter((t) => typeof t === "string" && t.trim()).join("\n").slice(0, 4000);
     const dtu = {
       id: dtuId,
       title: `Lens:${domain} ${action} ${artifactType}`,
       tier: "regular",
-      summary: `${action} ${artifactType} "${artifact.title || artifact.id}" in ${domain} lens`,
+      summary: titledSummary,
+      creti: artifactText || undefined,
       content: JSON.stringify({ domain, action, artifactType, artifactId: artifact.id, ...extra }),
       tags: [`lens:${domain}`, `artifact:${artifactType}`, `action:${action}`],
       createdAt: nowISO(),
@@ -49678,7 +50965,7 @@ function _lensEmitDTU(ctx, domain, action, artifactType, artifact, extra={}) {
       ownerId: ownerId || undefined,
       visibility: "private",
       machine: { kind: "lens_exhaust", domain, action, artifactType, artifactId: artifact.id },
-      human: { summary: `${action} ${artifactType} in ${domain}` },
+      human: { summary: titledSummary },
       claims: extra.claims || [],
     };
     STATE.dtus.set(dtuId, dtu);
@@ -49708,19 +50995,23 @@ function _lensEmitDTU(ctx, domain, action, artifactType, artifact, extra={}) {
       updateCrossDomainContext(extra.sessionId, domain, action, dtuId, artifact.title);
     }
 
-    // MEGA SPEC: Emit new WebSocket events for artifact lifecycle
-    realtimeEmit("artifact:rendered", {
-      dtuId, domain, action, fileType: artifact.type || artifactType,
-    });
-    // Broadcast DTU birth so LiveDTUFeed and ActivityFeed see lens-generated DTUs
-    realtimeEmit("dtu:created", {
-      dtuId, title: dtu.title, tier: dtu.tier, tags: dtu.tags,
-    });
-    // Separate event so ActivityFeed can distinguish lens-generated DTUs from user-created ones
-    realtimeEmit("lens:dtu_generated", {
-      dtuId, domain, action, artifactType, artifactId: artifact.id,
-      title: dtu.title, timestamp: nowISO(),
-    });
+    // The owner's own feed still hears the birth. Title and tags stay in
+    // that user's room — a global emit handed every signed-in socket the
+    // artifact title (FIX-xl-ws-001). No owner, no emit.
+    const exhaustRoom = lensExhaustEmitTarget(ownerId);
+    if (exhaustRoom) {
+      realtimeEmit("artifact:rendered", {
+        dtuId, domain, action, fileType: artifact.type || artifactType,
+      }, exhaustRoom);
+      realtimeEmit("dtu:created", {
+        dtuId, title: dtu.title, tier: dtu.tier, tags: dtu.tags,
+        userId: ownerId || null, creatorId: ownerId || null,
+      }, exhaustRoom);
+      realtimeEmit("lens:dtu_generated", {
+        dtuId, domain, action, artifactType, artifactId: artifact.id,
+        title: dtu.title, timestamp: nowISO(),
+      }, exhaustRoom);
+    }
 
     saveStateDebounced();
 
@@ -49751,14 +51042,32 @@ register("lens", "list", (ctx, input={}) => {
 
   // User sovereignty: filter by ownership for non-social domains
   const SOCIAL_DOMAINS = new Set(["forum", "feed", "marketplace", "collab", "thread", "vote", "alliance", "global", "news", "questmarket"]);
-  if (!SOCIAL_DOMAINS.has(domain)) {
+  const isActivityMint = (a) => {
+    const from = a?.meta?.createdFrom;
+    if (from === "dtu-auto-sync" || from === "integrity-repair") return true;
+    if (typeof a?.id === "string" && a.id.startsWith("dtu_lens_")) return true;
+    if (typeof a?.title === "string" && a.title.startsWith("Lens:")) return true;
+    return false;
+  };
+  if (_lensActorIsAnon(ctx)) {
+    // GB-1536 hard privacy rule: a guest sees only explicitly public /
+    // published rows, in EVERY domain — the social-domain bypass below
+    // does not apply to anonymous actors, ownerless rows fall (CB-0594),
+    // and activity mints (owner-only exhaust) never ride.
+    artifacts = artifacts.filter(a => !isActivityMint(a) && _lensAnonVisible(a));
+  } else if (!SOCIAL_DOMAINS.has(domain)) {
     const currentUserId = ctx.actor?.userId || "anon";
     artifacts = artifacts.filter(a => {
-      // System/anonymous artifacts are always visible (backward compat)
+      // Hotfix 2026-11-09: activity-minted mirrors (private exhaust copied
+      // public as system) are owner-only. System-owned activity mints stay hidden.
+      if (isActivityMint(a)) {
+        return !!(a.ownerId && a.ownerId !== "system" && a.ownerId !== "anon" && a.ownerId === currentUserId);
+      }
+      // Ownerless / anonymous scaffolding stays visible (backward compat)
       if (!a.ownerId || a.ownerId === "anon") return true;
       // User's own artifacts are always visible
       if (a.ownerId === currentUserId) return true;
-      // Published or public artifacts are visible to everyone
+      // Genuinely public/published catalog (feeds, shared work) stays visible
       const vis = a.meta?.visibility;
       if (vis === "published" || vis === "public") return true;
       return false;
@@ -49772,6 +51081,14 @@ register("lens", "list", (ctx, input={}) => {
   return { ok: true, artifacts, total, domain, type, schema: _domainRule ? { types: _domainRule.types, validStatuses: _domainRule.validStatuses } : null };
 });
 
+// GB-1536 guestRead opt-ins for the two core read macros: lens.list and
+// lens.get are not write-shaped, make no LLM call, and — with the
+// anon scoping in their filters (anonymous actors see only public /
+// published / system rows; ownerless rows fall for anon) — return only
+// public content to a guest. See docs/audits/GUEST_READ_AUDIT.md.
+rememberLensActionSpec("lens.list", { guestRead: true });
+rememberLensActionSpec("lens.get", { guestRead: true });
+
 register("lens", "get", (ctx, input={}) => {
   const { id, domain } = input;
   if (!id) return { ok: false, error: "id required" };
@@ -49782,6 +51099,11 @@ register("lens", "get", (ctx, input={}) => {
   const currentUserId = ctx.actor?.userId || "anon";
   const vis = artifact.meta?.visibility;
   const SOCIAL_DOMAINS = new Set(["forum", "feed", "marketplace", "collab", "thread", "vote", "alliance", "global", "news", "questmarket"]);
+  // GB-1536: anonymous actors get the guest rule in every domain (the
+  // social bypass never applies to them); don't reveal existence.
+  if (_lensActorIsAnon(ctx) && !_lensAnonVisible(artifact)) {
+    return { ok: false, error: "not found" };
+  }
   if (!SOCIAL_DOMAINS.has(artifact.domain) && artifact.ownerId && artifact.ownerId !== "anon" && artifact.ownerId !== currentUserId && vis !== "published" && vis !== "public") {
     return { ok: false, error: "not found" }; // Don't reveal existence
   }
@@ -49802,6 +51124,22 @@ register("lens", "create", async (ctx, input={}) => {
   const trimmedTitle = typeof title === "string" ? title.trim() : (title == null ? "" : String(title).trim());
   if ((domain === "lab" || domain === "agents") && !trimmedTitle) {
     return { ok: false, error: "title required" };
+  }
+  // GB-1539 bounds policy at the shared artifact layer: EVERY artifact
+  // title is the TITLE class (200) — a 600-char agent name
+  // (FIX-agents-004) or any other over-limit title refuses here, once,
+  // for every lens riding this create path. Capture artifacts
+  // (QuickCapture, FIX-ux-suite-008) also bound their note-class
+  // content (5,000) at this same layer.
+  const badTitle = boundsCheckTitle("title", trimmedTitle);
+  if (badTitle) return badTitle;
+  if (type === "capture") {
+    const badCapture = boundsCheckText("content", data?.content, "note");
+    if (badCapture) return badCapture;
+  }
+  // Education's classroom dialog must not store a blank record as "New artifact".
+  if (domain === "education" && !trimmedTitle) {
+    return { ok: false, error: "Title is required." };
   }
 
   // v5.5: Scope enforcement via capability bridge
@@ -49827,8 +51165,13 @@ register("lens", "create", async (ctx, input={}) => {
   }
 
   // Domain-specific validation
-  const validation = validateArtifact(domain, type, data, meta);
+  const validation = validateArtifact(domain, type, artifactDataWithTitle(data, trimmedTitle), meta);
   if (!validation.ok) {
+    // Education's dialog used to toast the bare token. The rule error
+    // already names the field (type or status). Other domains keep the token.
+    if (domain === "education" && validation.errors?.length) {
+      return { ok: false, error: String(validation.errors[0]), errors: validation.errors, warnings: validation.warnings };
+    }
     return { ok: false, error: "validation_failed", errors: validation.errors, warnings: validation.warnings };
   }
 
@@ -49908,7 +51251,12 @@ register("lens", "update", async (ctx, input={}) => {
   }
 
   const before = { title: artifact.title, data: { ...artifact.data } };
-  if (title !== undefined) artifact.title = title;
+  if (title !== undefined) {
+    // GB-1539: updates carry the same title bound as creates.
+    const badTitle = boundsCheckTitle("title", typeof title === "string" ? title.trim() : title);
+    if (badTitle) return badTitle;
+    artifact.title = title;
+  }
   if (data !== undefined) {
     const merged = { ...artifact.data, ...data };
     artifact.data = computeFields(artifact.domain, artifact.type, merged);
@@ -49941,7 +51289,16 @@ register("lens", "delete", async (ctx, input={}) => {
   _lensDomainIndexRemove(artifact.domain, id);
   saveStateDebounced();
   _lensEmitDTU(ctx, artifact.domain, "delete", artifact.type, artifact);
-  return { ok: true, deleted: id };
+  // The canonical archive/delete verb (CB-0554 ruling (1)): deleting the
+  // artifact removes its whole exhaust family — the create/update/delete
+  // 'Lens:<domain> …' DTUs are bookkeeping for this record, and leaving them
+  // in the owner's vault left dead records naming a piece that no longer
+  // exists (FIX-crafting-002). The delete exhaust minted just above is part
+  // of the family and is swept with it. Authorization is the owner gate
+  // above; the sweep inherits it.
+  const sweptExhausts = sweepArtifactExhausts(STATE, artifact, { onDtuRemoved: _sweepDtuSideEffects });
+  if (sweptExhausts.length) saveStateDebounced();
+  return { ok: true, deleted: id, sweptExhausts: sweptExhausts.length };
   } finally { releaseMutex(); }
 });
 
@@ -49951,8 +51308,11 @@ register("lens", "run", async (ctx, input={}) => {
   // H1: same anon gate as the /api/lens/run handler — the lens-action dispatch below
   // bypasses the runMacro ACL, so block anonymous callers in secured production.
   // Internal/system callers have a real (non-"anon") actor.userId and pass through.
-  if (_lensActionForbiddenForAnon(ctx)) return { ok: false, error: "forbidden: authentication required" };
+  // GB-1536: the artifact is fetched silently first so a guestRead-marked
+  // action (spec opt-in on the artifact's domain) can pass; the gate's
+  // answer for everything else is unchanged.
   const artifact = STATE.lensArtifacts.get(id);
+  if (_lensActionForbiddenForAnon(ctx) && !(artifact && lensActionGuestRead(artifact.domain, action))) return { ok: false, error: "forbidden: authentication required" };
   if (!artifact) return { ok: false, error: "not found" };
   // Same visibility rule as lens.get/lens.list — a private, non-social
   // artifact can only be acted on by its owner or an admin. Previously
@@ -50392,6 +51752,12 @@ register("lens", "bulkCreate", (ctx, input={}) => {
 // These REST routes expose the observability panel and profile data.
 
 app.get("/api/context/panel/:sessionId", asyncHandler(async (req, res) => {
+  // GB-1536: a session's working set is that session owner's context
+  // (their DTU titles + activation) — never a guest read. Closed to
+  // logged-out callers here; see docs/audits/GUEST_READ_AUDIT.md.
+  if (!req.user?.id) {
+    return res.status(401).json({ ok: false, error: "auth_required" });
+  }
   res.json(await runMacro("emergent", "context.panel", { sessionId: req.params.sessionId, lens: req.query.lens }, makeCtx(req)));
 }));
 
@@ -50400,6 +51766,18 @@ app.get("/api/context/profiles", asyncHandler(async (req, res) => {
 }));
 
 app.get("/api/context/user/:userId", asyncHandler(async (req, res) => {
+  // GB-1536: a user's context profile is that user's data. The macro
+  // was registered public:true and answered for ANY userId — the route
+  // now self-gates: the caller must be that user or an admin (the same
+  // shape as /api/context/inspector below). Guests get 401.
+  const callerId = req.user?.id || null;
+  if (!callerId) {
+    return res.status(401).json({ ok: false, error: "auth_required" });
+  }
+  const role = req.user?.role;
+  if (callerId !== req.params.userId && role !== "admin" && role !== "owner" && role !== "founder") {
+    return res.status(403).json({ ok: false, error: "forbidden" });
+  }
   res.json(await runMacro("emergent", "context.userProfile", { userId: req.params.userId }, makeCtx(req)));
 }));
 
@@ -50449,6 +51827,16 @@ app.get("/api/dtus/:id/artifact", asyncHandler(async (req, res) => {
 }));
 
 app.get("/api/lens/:domain/:id/dtus", asyncHandler(async (req, res) => {
+  // GB-1536: this route returned the FULL DTU bodies linked to any
+  // artifact with no visibility check at all. Gate it on the artifact's
+  // own visibility (the /api/dtus/:id/context pattern): a viewer who
+  // cannot see the artifact gets a 404, so private artifacts' linked
+  // DTUs never leak by id — and guests see only public artifacts' DTUs.
+  const artifact = STATE.lensArtifacts.get(req.params.id);
+  if (!artifact) return res.status(404).json({ ok: false, error: "artifact_not_found" });
+  if (!_lensArtifactVisible(makeCtx(req), artifact)) {
+    return res.status(404).json({ ok: false, error: "artifact_not_found" });
+  }
   res.json(getArtifactDTUs(STATE, req.params.id));
 }));
 
@@ -51126,6 +52514,28 @@ try {
   structuredLog("warn", "chat_agent_stream_mount_failed", { error: String(streamErr?.message || streamErr) });
 }
 
+// GB-1500 cockpit routes (failure counts now; run routes in later tickets).
+try {
+  const { mountCockpitRoutes } = await import("./routes/cockpit.js");
+  const { makeExec: _cockpitMakeExec } = await import("./lib/cockpit/executor.js");
+  const { verifyStep: _cockpitVerify } = await import("./lib/cockpit/verifier.js");
+  const { publishRun: _cockpitPublish } = await import("./lib/cockpit/events.js");
+  // One factory for the routes and the pump, so a run behaves the same however it is driven.
+  globalThis.__cockpitMakeDeps = (run) => ({
+    exec: _cockpitMakeExec({ db, userId: run.userId, sessionId: run.chatSessionId, runMacro, lensActions: LENS_ACTIONS, surface: run.surface, runId: run.id }),
+    lensActions: LENS_ACTIONS,
+    verify: _cockpitVerify,
+    emit: (e) => _cockpitPublish(e.runId, e),
+  });
+  mountCockpitRoutes({ app, db, makeDeps: globalThis.__cockpitMakeDeps, lensActions: LENS_ACTIONS });
+} catch (e) { console.warn("[cockpit] routes not mounted:", e?.message || e); }
+
+// GB-1500 cockpit pump: resumes due runs. Does nothing unless CONCORD_COCKPIT_RUNS is on.
+try {
+  const { startCockpitPump } = await import("./lib/cockpit/pump.js");
+  globalThis.__cockpitPump = startCockpitPump({ db, makeDeps: globalThis.__cockpitMakeDeps });
+} catch (e) { console.warn("[cockpit] pump not started:", e?.message || e); }
+
 // MCP tools address (domain, macro) pairs that may live in EITHER registry:
 // most exposed tools are canonical macros (MACROS, reachable by runMacro), but
 // some — e.g. the math CAS (`math.symbolicCompute`) — are registerLensAction
@@ -51207,6 +52617,11 @@ try {
           const row = _mcpDb.prepare("SELECT role FROM users WHERE id = ?").get(actor.userId);
           if (row?.role) actor = { ...actor, role: String(row.role) };
         } catch { /* role stays unset → treated as non-operator */ }
+      }
+      // A12: the same bridge-actor guarantee on the MCP path — the token's
+      // actor gains the account's resolved identity beside its role.
+      if (actor?.userId && _mcpDb) {
+        try { actor = enrichActorIdentity(_mcpDb, actor); } catch { /* identity stays as constructed */ }
       }
       return { db: _mcpDb, actor, state: STATE };
     },
@@ -51339,18 +52754,10 @@ app.post("/api/lens/run", async (req, res) => {
   };
   try {
     const body = req.body || {};
-    const { domain } = body;
     // Accept both macro-style {domain, name, input} and legacy lens-action
-    // {domain, action, ...rest}. `name` and `action` are aliases.
-    const action = body.action || body.name;
-    const rest = _peelRedundantArtifactWrapper(
-      body.input && typeof body.input === "object"
-        ? body.input
-        : (() => {
-            const { domain: _d, action: _a, name: _n, input: _i, ...r } = body;
-            return r;
-          })()
-    );
+    // {domain, action, ...rest}. `name` is the action only when `action`
+    // is absent, so a payload field named name is not discarded.
+    const { domain, action, rest } = _lensRunParams(body);
     if (!domain || !action) { _lrNote("pre_dispatch", false, "domain_action_required"); return res.status(400).json({ ok: false, error: "domain and action required" }); }
     if (enforcePlatformInternalLensRole(req, res, domain, requireRole)) { _lrNote("pre_dispatch", false, "platform_internal_role"); return; }
     // Non-finite guard for BOTH the lens-action and macro paths (1e999 → Infinity).
@@ -51370,7 +52777,11 @@ app.post("/api/lens/run", async (req, res) => {
     // H1: gate the whole dispatch (lens-action AND macro paths) for anonymous callers
     // in secured production — the runMacro ACL doesn't protect this surface (see
     // _lensActionForbiddenForAnon). Reads use the GET /api/lens/:domain[/:id] routes.
-    if (_lensActionForbiddenForAnon(ctx)) {
+    // GB-1536: guestRead actions (spec opt-in, deny-by-default) are the
+    // one pass-through — an anonymous caller may run an action only
+    // when its spec is marked guestRead (non-write-shaped, no LLM,
+    // public/sample rows only; see docs/audits/GUEST_READ_AUDIT.md).
+    if (_lensActionForbiddenForAnon(ctx) && !lensActionGuestRead(domain, action)) {
       _lrNote("pre_dispatch", false, "authentication_required", { code: "LENS_AUTH" });
       return res.status(401).json({ ok: false, error: "authentication required", code: "LENS_AUTH" });
     }
@@ -51404,7 +52815,8 @@ app.post("/api/lens/run", async (req, res) => {
         emitMacroLife("macro:completed", { ok: false, ms: Date.now() - _lifeStartedAt, error: _httpErr.body.error });
         return res.status(_httpErr.status).json(_httpErr.body);
       }
-      const shaped = _shapeLensRunHttp(lensRaw);
+      // Receipt declarations hook: the ONE signing decision (lib/receipts/declarations.js). Never fails the solve.
+      const shaped = _shapeLensRunHttp(_applyReceiptDeclaration({ domain, action, inputs: rest, raw: lensRaw, db }));
       const result = shaped.body.ok ? shaped.body.result : shaped.body;
       _lrNote("lens_action", shaped.body.ok !== false, shaped.body.error, { reason: shaped.body.reason, code: shaped.body.code });
       emitMacroLife("macro:completed", { ok: shaped.body.ok !== false, ms: Date.now() - _lifeStartedAt });
@@ -51431,7 +52843,7 @@ app.post("/api/lens/run", async (req, res) => {
         emitMacroLife("macro:completed", { ok: false, ms: Date.now() - _lifeStartedAt, error: _macroHttpErr.body.error });
         return res.status(_macroHttpErr.status).json(_macroHttpErr.body);
       }
-      const shaped = _shapeLensRunHttp(macroRaw);
+      const shaped = _shapeLensRunHttp(_applyReceiptDeclaration({ domain, action, inputs: rest, raw: macroRaw, db }));
       const result = shaped.body.ok ? shaped.body.result : shaped.body;
       _lrNote("macro", shaped.body.ok !== false, shaped.body.error, { reason: shaped.body.reason, code: shaped.body.code });
       emitMacroLife("macro:completed", { ok: shaped.body.ok !== false, ms: Date.now() - _lifeStartedAt });
@@ -51560,7 +52972,11 @@ app.get("/api/lens/:domain/:id", async (req, res) => {
 app.post("/api/lens/:domain", async (req, res) => {
   try {
     const ctx = makeCtx(req);
-    _respondMacroResult(res, await runMacro("lens", "create", { domain: req.params.domain, ...req.body }, ctx));
+    const _createResult = await runMacro("lens", "create", { domain: req.params.domain, ...req.body }, ctx);
+    // Close-out A1: artifact-layer writes record Activity like lens/run
+    // dispatches do — this route family was the recorder's blind spot.
+    if (_createResult?.ok !== false) _recordLensActivity(req.params.domain, "create", ctx, { ...(req.body || {}) }, _createResult);
+    _respondMacroResult(res, _createResult);
   } catch (e) {
     const msg = String(e?.message || e);
     const status = msg.startsWith("forbidden") ? 403 : 500;
@@ -51570,7 +52986,12 @@ app.post("/api/lens/:domain", async (req, res) => {
 app.put("/api/lens/:domain/:id", async (req, res) => {
   try {
     const ctx = makeCtx(req);
-    _respondMacroResult(res, await runMacro("lens", "update", { id: req.params.id, ...req.body }, ctx));
+    const _updateResult = await runMacro("lens", "update", { id: req.params.id, ...req.body }, ctx);
+    if (_updateResult?.ok !== false) {
+      const _art = STATE.lensArtifacts.get(req.params.id);
+      _recordLensActivity(req.params.domain, "update", ctx, { ...(req.body || {}), title: (req.body && req.body.title) || _art?.title || "" }, _updateResult);
+    }
+    _respondMacroResult(res, _updateResult);
   } catch (e) {
     const msg = String(e?.message || e);
     const status = msg.startsWith("forbidden") ? 403 : 500;
@@ -51580,7 +53001,10 @@ app.put("/api/lens/:domain/:id", async (req, res) => {
 app.delete("/api/lens/:domain/:id", async (req, res) => {
   try {
     const ctx = makeCtx(req);
-    _respondMacroResult(res, await runMacro("lens", "delete", { id: req.params.id }, ctx));
+    const _artBefore = STATE.lensArtifacts.get(req.params.id);
+    const _deleteResult = await runMacro("lens", "delete", { id: req.params.id }, ctx);
+    if (_deleteResult?.ok !== false) _recordLensActivity(req.params.domain, "delete", ctx, { title: _artBefore?.title || "" }, _deleteResult);
+    _respondMacroResult(res, _deleteResult);
   } catch (e) {
     const msg = String(e?.message || e);
     const status = msg.startsWith("forbidden") ? 403 : 500;
@@ -51614,10 +53038,18 @@ app.post("/api/lens/:domain/:id/publish", async (req, res) => {
       return res.status(403).json({ ok: false, error: "not your artifact" });
     }
     artifact.meta = artifact.meta || {};
-    artifact.meta.visibility = "published";
-    artifact.meta.publishedAt = new Date().toISOString();
+    const unpublish = req.body?.unpublish === true;
+    if (unpublish) {
+      artifact.meta.visibility = "private";
+      delete artifact.meta.publishedAt;
+    } else {
+      artifact.meta.visibility = "published";
+      artifact.meta.publishedAt = new Date().toISOString();
+    }
     artifact.updatedAt = new Date().toISOString();
     saveStateDebounced();
+    // Close-out A1: the publish mutation records like any other write.
+    _recordLensActivity(req.params.domain, unpublish ? "unpublish" : "publish", ctx, { title: artifact.title || "" }, { artifact });
     res.json({ ok: true, artifact: _presentLensArtifact(artifact, ctx) });
   } catch (e) {
     res.status(500).json({ ok: false, error: String(e?.message || e) });
@@ -51631,6 +53063,12 @@ app.post("/api/lens/:domain/:id/run", async (req, res) => {
     // nested handler refusal is not HTTP 200 { ok:true, result:{ ok:false } }.
     const raw = await runMacro("lens", "run", { id: req.params.id, ...req.body }, ctx);
     const shaped = _shapeLensRunHttp(raw);
+    // Close-out A1: an artifact-scoped run is a lens dispatch — record it
+    // under the action it ran, exactly as /api/lens/run does.
+    if (shaped.body.ok !== false) {
+      const _runAction = typeof req.body?.action === "string" && req.body.action ? req.body.action : "run";
+      _recordLensActivity(req.params.domain, _runAction, ctx, { ...(req.body || {}) }, shaped.body.ok ? shaped.body.result : shaped.body);
+    }
     return res.status(shaped.status).json(shaped.body);
   } catch (e) {
     const msg = String(e?.message || e);
@@ -51660,7 +53098,11 @@ app.get("/api/lens/:domain/schema", (req, res) => {
 app.post("/api/lens/:domain/bulk", async (req, res) => {
   try {
     const ctx = makeCtx(req);
-    res.json(await runMacro("lens", "bulkCreate", { domain: req.params.domain, ...req.body }, ctx));
+    const _bulkResult = await runMacro("lens", "bulkCreate", { domain: req.params.domain, ...req.body }, ctx);
+    // Close-out A1: one row for the bulk act itself — never one per item,
+    // so a large import cannot flood the capped activity log.
+    if (_bulkResult?.ok !== false) _recordLensActivity(req.params.domain, "bulk-create", ctx, {}, _bulkResult);
+    res.json(_bulkResult);
   } catch (e) {
     const msg = String(e?.message || e);
     const status = msg.startsWith("forbidden") ? 403 : 500;
@@ -55843,6 +57285,13 @@ app.get("/api/lens-actions/:domain", (req, res) => {
     // shape this way. Absent for the rest — AutoActionStrip falls back to
     // its raw-JSON editor when `fields` is undefined.
     const fields = MACRO_INPUT_HINTS[`${domain}.${name}`];
+    // GB-1538 genus leg 4 (FIX-grounding-001, office ruling (i)): annotate
+    // actions the human ACL gate would deny to a member, from the gate's
+    // own rule lookup (macroGateFor shares humanMacroAclDenial's logic, so
+    // this cannot drift from enforcement). The frontend skips gated
+    // actions for users who cannot run them; the 403 stays honest for
+    // direct calls.
+    const gate = macroGateFor({ domain, name, macroAcl: MACRO_ACL, macroAclDomain: MACRO_ACL_DOMAIN });
     return {
       action: name,
       desc: ai?.desc || null,
@@ -55853,6 +57302,7 @@ app.get("/api/lens-actions/:domain", (req, res) => {
       isLive: /^live_/.test(name),
       isCompute: !ai && !/^live_/.test(name),
       ...(fields ? { fields } : {}),
+      ...(gate ? { gated: true, requiresRole: gate.requiresRole } : {}),
     };
   });
   res.json({ ok: true, domain, total: actions.length, actions });
@@ -56328,6 +57778,41 @@ app.delete("/api/chat/sessions/:id", requireAuth(), async (req, res) => {
       if (mem && (!mem.ownerId || mem.ownerId === userId)) STATE.sessions.delete(sessionId);
     } catch { /* in-memory copy is best-effort */ }
     res.json({ ok: true, sessionId, deletedMessages: r.deleted });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: String(err?.message || err) });
+  }
+});
+
+// Rename one of the signed-in user's conversations. Owner-only.
+app.patch("/api/chat/sessions/:id", requireAuth(), async (req, res) => {
+  try {
+    const userId = req.user?.id || req.actor?.userId;
+    if (!userId) return res.status(401).json({ ok: false, error: "auth_required" });
+    const { renameChatSession } = await import("./lib/chat-session-store.js");
+    const r = renameChatSession(STATE.db, String(req.params.id || "").slice(0, 200), userId, req.body?.title);
+    if (!r.ok) return res.status(r.error === "not_found" ? 404 : r.error === "forbidden" ? 403 : 400).json(r);
+    res.json(r);
+  } catch (err) {
+    res.status(500).json({ ok: false, error: String(err?.message || err) });
+  }
+});
+
+// "Branch from here": copy the owner's thread up to one message into a new
+// session on the server, so the branch follows the user to every device and
+// the model sees exactly that history on its next turn.
+app.post("/api/chat/sessions/:id/fork", requireAuth(), async (req, res) => {
+  try {
+    const userId = req.user?.id || req.actor?.userId;
+    if (!userId) return res.status(401).json({ ok: false, error: "auth_required" });
+    const { forkChatSession } = await import("./lib/chat-session-store.js");
+    const r = forkChatSession(STATE.db, {
+      sessionId: String(req.params.id || "").slice(0, 200),
+      ownerId: userId,
+      uptoId: req.body?.uptoId,
+      newSessionId: `chat-${crypto.randomUUID()}`,
+    });
+    if (!r.ok) return res.status(r.error === "not_found" || r.error === "message_not_in_session" ? 404 : r.error === "forbidden" ? 403 : 400).json(r);
+    res.json(r);
   } catch (err) {
     res.status(500).json({ ok: false, error: String(err?.message || err) });
   }
@@ -59391,7 +60876,7 @@ register("whiteboard", "update", (ctx, input) => {
   try { _wbSyncShadows(dtu, wb.title); }
   catch (e) { structuredLog("error", "whiteboard_artifact_sync_failed", { id: whiteboardId, error: String(e?.message || e) }); }
   saveStateDebounced();
-  realtimeEmit("whiteboard:updated", { whiteboardId, elementCount: wb.elements.length }, {});
+  realtimeEmit("whiteboard:updated", { whiteboardId, elementCount: wb.elements.length }, { userId: dtu.ownerId || ctx?.actor?.userId || "" });
   return { ok: true, whiteboard: wb };
 });
 
@@ -59711,7 +61196,11 @@ register("shard", "stats", async (ctx, _input) => {
 
 // Governor for rate limiting
 register("governor", "configure", (ctx, input) => {
-  const { userId, maxDtusPerHour, maxQueriesPerMinute, heartbeatInterval } = input;
+  const { maxDtusPerHour, maxQueriesPerMinute, heartbeatInterval } = input;
+  // Your own limits, or another account's (or the default) only as an admin.
+  const _gRole = ctx?.actor?.role;
+  const _gAdmin = _gRole === "admin" || _gRole === "owner" || _gRole === "sovereign" || _gRole === "founder";
+  const userId = _gAdmin ? input.userId : (ctx?.actor?.userId || input.userId);
   const governor = {
     userId: userId || "default",
     limits: { maxDtusPerHour: Number(maxDtusPerHour) || 500, maxQueriesPerMinute: Number(maxQueriesPerMinute) || 200, heartbeatInterval: Number(heartbeatInterval) || 10000 },
@@ -59725,7 +61214,8 @@ register("governor", "configure", (ctx, input) => {
 });
 
 register("governor", "check", (ctx, input) => {
-  const { userId, action } = input;
+  const { action } = input;
+  const userId = ctx?.actor?.userId || input.userId;
   const governor = STATE.governors?.get(userId) || STATE.governors?.get("default");
   if (!governor) return { ok: true, allowed: true };
   const now = Date.now();
@@ -59737,7 +61227,8 @@ register("governor", "check", (ctx, input) => {
 });
 
 register("governor", "increment", (ctx, input) => {
-  const { userId, action } = input;
+  const { action } = input;
+  const userId = ctx?.actor?.userId || input.userId;
   const governor = STATE.governors?.get(userId) || STATE.governors?.get("default");
   if (!governor) return { ok: true };
   if (action === "create_dtu") governor.usage.dtusThisHour++;
@@ -60288,8 +61779,15 @@ register("integration", "list", (_ctx, _input) => {
   return { ok: true, integrations };
 });
 
-app.post("/api/webhooks", asyncHandler(async (req, res) => res.json(await runMacro("webhook", "register", req.body, makeCtx(req)))));
-app.get("/api/webhooks", asyncHandler(async (req, res) => res.json(await runMacro("webhook", "list", {}, makeCtx(req)))));
+app.post("/api/webhooks", asyncHandler(async (req, res) => {
+  const ctx = makeCtx(req);
+  const result = registerWh(STATE, { ...(req.body || {}), ownerId: ctx?.actor?.userId || req.user?.id || null });
+  res.status(result.ok ? 200 : 422).json(result);
+}));
+app.get("/api/webhooks", asyncHandler(async (req, res) => {
+  const ctx = makeCtx(req);
+  res.json(listWebhooks(STATE, ctx?.actor?.userId || req.user?.id || null));
+}));
 app.delete("/api/webhooks/:id", asyncHandler(async (req, res) => res.json(await runMacro("webhook", "delete", { webhookId: req.params.id }, makeCtx(req)))));
 app.post("/api/webhooks/:id/toggle", asyncHandler(async (req, res) => res.json(await runMacro("webhook", "toggle", { webhookId: req.params.id, ...req.body }, makeCtx(req)))));
 // Webhook auth — per-domain HMAC secret management
@@ -60509,6 +62007,11 @@ app.get("/api/system/health", (req, res) => {
     const total = dtus.length;
     const sessions = STATE.sessions?.size || 0;
     const brainStatus = brainStatusForViewer(typeof getBrainStatus === "function" ? getBrainStatus() : {}, req.user);
+    // Instance runtime detail (uptime, memory, DTU/session counts, store
+    // status, scheduler stats) is operator-only — the same viewer scoping
+    // brainStatusForViewer applies to the brain block above. Members and
+    // anonymous callers get the status signal and nothing operational.
+    const operatorViewer = viewerCanSeeBrainUrls(req.user);
     const uptime = process.uptime();
 
     // Heartbeat liveness. `__governorTickAt` is stamped on EVERY governorTick
@@ -60541,9 +62044,7 @@ app.get("/api/system/health", (req, res) => {
       fetchScheduler = getSchedulerStats();
     } catch { /* module not loaded yet — leave null */ }
 
-    return res.json({
-      ok: true,
-      health: {
+    const health = {
         status: "operational",
         uptime: Math.floor(uptime),
         dtuCount: total,
@@ -60566,7 +62067,10 @@ app.get("/api/system/health", (req, res) => {
             return ts && (Date.now() - new Date(ts).getTime()) < 604800000;
           }).length,
         },
-      },
+    };
+    return res.json({
+      ok: true,
+      health: operatorViewer ? health : { status: health.status, brains: brainStatus },
     });
   } catch (e) {
     return res.status(500).json({ ok: false, error: String(e?.message || e) });
@@ -61631,6 +63135,10 @@ app.get("/api/srs/due", (req, res) => {
   res.json(result);
 });
 
+app.get("/api/srs/scheduled", (_req, res) => {
+  res.json(listScheduledSRS());
+});
+
 app.post("/api/srs/:dtuId/add", (req, res) => {
   try {
     const result = addToSRS(req.params.dtuId);
@@ -62105,8 +63613,9 @@ app.post("/api/esign/:token/sign", perEndpointRateLimit("write.esign"), async (r
 // owner/animation from its own server-side `shares` Map keyed by the
 // token — a valid token for animation A can only ever resolve animation
 // A's frames, never anyone else's. `share-get`'s own logic (unchanged
-// here) already redacts `frames` when the owner disabled downloads, and
-// never returns anything beyond the single share record + its animation.
+// here) returns the frames and the soundtrack (streamed through the share
+// token) so the page can play it, and never anything beyond the single
+// share record + its animation.
 function _runAnimationShareAction(token) {
   const handler = LENS_ACTIONS.get("animation.share-get");
   if (!handler) return { ok: false, error: "portal_unavailable" };
@@ -62117,6 +63626,9 @@ function _runAnimationShareAction(token) {
 }
 
 // GET — anyone with the share link opens it. Public, no auth.
+// Podcast: a show's public RSS feed and its episodes' WebVTT transcripts.
+mountPodcastPublicRoutes(app);
+
 app.get("/api/animation/share/:token", async (req, res) => {
   try {
     const result = await _runAnimationShareAction(req.params.token);
@@ -64027,6 +65539,30 @@ app.get("/api/admin/verify-gate", requireRole("owner", "admin", "sovereign", "fo
   } catch (e) {
     return res.status(500).json({ ok: false, error: String(e?.message || e) });
   }
+});
+
+app.get("/api/admin/sql-profile", requireRole("owner", "admin", "sovereign", "founder"), (req, res) => {
+  const limit = Math.max(1, Math.min(200, Number(req.query.limit) || 50));
+  const by = ["totalMs", "maxMs", "meanMs", "n"].includes(req.query.by) ? req.query.by : "totalMs";
+  if (req.query.reset === "1") resetSqlProfile();
+  let top = sqlProfileTop(limit, { by });
+  // ?plans=1: EXPLAIN QUERY PLAN for each read/update, flagging full-table scans (index candidates).
+  if (req.query.plans === "1" && db) {
+    top = top.map((r) => {
+      if (!/^(SELECT|UPDATE|DELETE|WITH)\b/i.test(r.sql)) return r;
+      try {
+        // better-sqlite3 needs a value for every parameter even to EXPLAIN; NULLs don't change the plan.
+        const stmt = db.prepare(`EXPLAIN QUERY PLAN ${r.sql}`);
+        const bare = r.sql.replace(/'(?:[^']|'')*'/g, "''");
+        const named = [...new Set(bare.match(/[:@$][A-Za-z_]\w*/g) || [])];
+        const args = named.length ? [Object.fromEntries(named.map((k) => [k.slice(1), null]))] : Array((bare.match(/\?/g) || []).length).fill(null);
+        const plan = stmt.all(...args).map((x) => x.detail);
+        // Any SCAN reads every row, a covering-index scan included; a constant row isn't a table.
+        return { ...r, plan, fullScan: plan.some((d) => /^SCAN /.test(d) && !/CONSTANT ROW/.test(d)) };
+      } catch (e) { return { ...r, plan: null, planError: String(e?.message || e).slice(0, 120) }; }
+    });
+  }
+  res.json({ ok: true, enabled: process.env.CONCORD_SQL_PROFILE === "1", by, top, backgroundYield: backgroundYieldStats() });
 });
 
 app.get("/api/admin/heartbeat-stats", requireRole("owner", "admin", "sovereign", "founder"), (req, res) => {
@@ -67985,6 +69521,36 @@ function sumCompletedQuestXp(userId) {
   return { xp, completed };
 }
 
+// FIX-game-004 (founder ruling (2), 2026-11-13): period XP for the
+// leaderboard's Weekly/Monthly filters. The score-bearing events already
+// carry timestamps in their source records — DTUs their createdAt,
+// council votes their timestamp, quest completions the artifact updatedAt
+// the completion handler stamps — so a period score is the SAME formula
+// as refreshGameProfile's lifetime XP, summed over events at or after
+// the window start. Quest completions are dated by updatedAt (the stamp
+// the completion write leaves); an artifact edited after completion
+// counts at its last edit, which is the honest limit of the record.
+function gamePeriodXp(userId, sinceMs) {
+  const inWindow = (t) => {
+    const ms = new Date(t).getTime();
+    return Number.isFinite(ms) && ms >= sinceMs;
+  };
+  const mine = (d) => d.authorId === userId || d.source === userId;
+  const dtus = dtusArray().filter(d => mine(d) && inWindow(d.createdAt));
+  const mega = dtus.filter(d => d.tier === "mega").length;
+  const hyper = dtus.filter(d => d.tier === "hyper").length;
+  const votes = Array.from(STATE.councilVotes?.values() || []).flat()
+    .filter(v => v.voterId === userId && inWindow(v.timestamp)).length;
+  let questXp = 0;
+  for (const art of _lensDomainArtifacts("game")) {
+    if (!art || art.type !== "quest" || art.ownerId !== userId) continue;
+    if (art.data?.status !== "completed" || !inWindow(art.updatedAt)) continue;
+    const reward = Number(art.data?.xpReward);
+    if (Number.isFinite(reward)) questXp += Math.max(0, Math.min(2000, reward));
+  }
+  return (dtus.length * 10) + (mega * 50) + (hyper * 100) + (votes * 5) + questXp;
+}
+
 function refreshGameProfile(userId) {
   const profile = getGameProfile(userId);
   const dtuCount = dtusArray().filter(d => d.authorId === userId || d.source === userId).length;
@@ -68055,19 +69621,33 @@ app.get("/api/game/leaderboard", (req, res) => {
   const knownUsers = new Set(Array.from(STATE.gameProfiles.keys()));
   dtusArray().forEach(d => { if (d.authorId) knownUsers.add(d.authorId); if (d.source) knownUsers.add(d.source); });
   for (const uid of knownUsers) {
-    if (!STATE.gameProfiles.has(uid)) getGameProfile(uid);
-    const p = STATE.gameProfiles.get(uid);
-    const userDtus = dtusArray().filter(d => d.authorId === uid || d.source === uid);
-    const questXp = sumCompletedQuestXp(uid).xp;
-    p.xp = (userDtus.length * 10) + (userDtus.filter(d => d.tier === "mega").length * 50) + (userDtus.filter(d => d.tier === "hyper").length * 100) + questXp;
-    p.level = Math.floor(Math.sqrt(p.xp / 100)) + 1;
-    p.badges = computeAchievements(uid).filter(a => a.earned).map(a => a.id);
+    // One XP computation: the leaderboard reads the same refreshed
+    // profile /api/game/profile serves. Its own copy of the formula
+    // had drifted — it omitted the votes x5 term refreshGameProfile
+    // counts — so the leaderboard's row for the signed-in user
+    // disagreed with their header/dashboard XP (FIX-game-001).
+    refreshGameProfile(uid);
   }
+  // FIX-game-004: ?period=weekly|monthly ranks by XP earned inside the
+  // window (gamePeriodXp over the timestamped score events); alltime —
+  // and any absent/unknown period — keeps the lifetime board exactly as
+  // before. Badges are lifetime honours and stay the profile's count in
+  // every period; xp and level are the period figures.
+  const period = String(req.query?.period || "alltime").toLowerCase();
+  const windowMs = period === "weekly" ? 7 * 24 * 3600 * 1000
+    : period === "monthly" ? 30 * 24 * 3600 * 1000 : 0;
+  const since = windowMs ? Date.now() - windowMs : 0;
   const entries = Array.from(STATE.gameProfiles.values())
-    .map(p => ({ userId: p.userId, xp: p.xp || 0, level: p.level || 1, badges: (p.badges || []).length, badgeList: p.badges || [] }))
+    .map(p => {
+      if (!windowMs) {
+        return { userId: p.userId, xp: p.xp || 0, level: p.level || 1, badges: (p.badges || []).length, badgeList: p.badges || [] };
+      }
+      const xp = gamePeriodXp(p.userId, since);
+      return { userId: p.userId, xp, level: Math.floor(Math.sqrt(xp / 100)) + 1, badges: (p.badges || []).length, badgeList: p.badges || [] };
+    })
     .sort((a, b) => b.xp - a.xp)
     .slice(0, 20);
-  res.json({ ok: true, leaderboard: entries, totalPlayers: STATE.gameProfiles.size });
+  res.json({ ok: true, leaderboard: entries, totalPlayers: STATE.gameProfiles.size, period: windowMs ? period : "alltime" });
 });
 
 // POST /api/game/quests/:questId/complete — mark the quest artifact completed.
@@ -68101,9 +69681,68 @@ app.get("/api/notifications/count", (req, res) => {
   ensureQueues();
   const userId = req.user?.id;
   const all = STATE.queues?.notifications || [];
-  const userNotifs = userId ? all.filter(n => !n.targetUserId || n.targetUserId === userId) : all;
+  // FIX-social-020: the queue also holds the autogen pipeline's operator
+  // proposals (dtu_proposal) — never a user's notifications, in the count
+  // or the list. isUserNotification is the one discriminator (lib).
+  const userNotifs = all.filter(n => _isUserNotification(n) && (!userId || !n.targetUserId || n.targetUserId === userId));
   const unread = userNotifs.filter(n => !n.readAt);
   res.json({ ok: true, count: userNotifs.length, unread: unread.length });
+});
+
+// Platform Chrome II (close-out B3) — the platform notification queue gains
+// the list + read surface the bell's panel reads. Until now the queue was
+// write-and-count only: enqueueNotification fed it and /count tallied it,
+// but no route ever listed it, so the bell could only ever read the separate
+// social store (F16's split). Items are the caller's (targetUserId match) or
+// global (no targetUserId), newest first — the /count route's own filter.
+app.get("/api/notifications", (req, res) => {
+  ensureQueues();
+  const userId = req.user?.id;
+  const limit = Math.min(Number(req.query.limit) || 50, 200);
+  const all = STATE.queues?.notifications || [];
+  const mine = all.filter(n => _isUserNotification(n) && (!userId || !n.targetUserId || n.targetUserId === userId));
+  const notifications = [...mine]
+    .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")))
+    .slice(0, limit);
+  res.json({ ok: true, notifications });
+});
+
+app.post("/api/notifications/read-all", (req, res) => {
+  ensureQueues();
+  const userId = req.user?.id;
+  const all = STATE.queues?.notifications || [];
+  let marked = 0;
+  for (const n of all) {
+    if (_isUserNotification(n) && (!userId || !n.targetUserId || n.targetUserId === userId) && !n.readAt) {
+      n.readAt = new Date().toISOString();
+      marked++;
+    }
+  }
+  if (marked) saveStateDebounced();
+  res.json({ ok: true, marked });
+});
+
+app.post("/api/notifications/:id/read", (req, res) => {
+  ensureQueues();
+  const userId = req.user?.id;
+  const item = (STATE.queues?.notifications || []).find(n => n.id === req.params.id);
+  if (!item || !_isUserNotification(item)) return res.status(404).json({ ok: false, error: "Notification not found" });
+  if (userId && item.targetUserId && item.targetUserId !== userId) {
+    return res.status(404).json({ ok: false, error: "Notification not found" });
+  }
+  if (!item.readAt) { item.readAt = new Date().toISOString(); saveStateDebounced(); }
+  res.json({ ok: true });
+});
+
+app.delete("/api/notifications/:id", (req, res) => {
+  ensureQueues();
+  const userId = req.user?.id;
+  const all = STATE.queues?.notifications || [];
+  const idx = all.findIndex(n => n.id === req.params.id && _isUserNotification(n) && (!userId || !n.targetUserId || n.targetUserId === userId));
+  if (idx < 0) return res.status(404).json({ ok: false, error: "Notification not found" });
+  all.splice(idx, 1);
+  saveStateDebounced();
+  res.json({ ok: true });
 });
 
 // Links
@@ -68412,7 +70051,10 @@ app.get("/api/economy/balance", requireAuth(), (req, res) => {
     }
     userId = requestedUserId;
   }
-  const wallet = STATE.economic?.wallets?.get(userId);
+  // getWallet keeps the cache in step with economy_ledger, so this is the same
+  // balance the marketplace spends from (a raw map read showed 0 for CC that
+  // arrived through a coin purchase).
+  const wallet = getWallet(userId);
   res.json({ ok: true, balance: wallet?.balance || 0, tier: wallet?.tier || "free" });
 });
 
@@ -69305,10 +70947,23 @@ app.get("/api/affect/state", (req, res) => {
   res.json({ ok: true, state });
 });
 
+// FIX-affect-002: ATS sessions are per-caller (the middleware derives
+// user_<id> / an anon fingerprint). A write naming any other session is
+// refused unless the caller is an operator — the lens opens on the
+// shared "default" session, so without this any member could reset or
+// drive shared state.
+function atsWriteSession(req, requested) {
+  const own = req._atsSessionId || "default";
+  const isOperator = req.user?.role === "admin" || req.user?.role === "sovereign";
+  const target = requested || own;
+  return target === own || isOperator ? target : null;
+}
+
 // POST /api/affect/event — apply an affect event
 app.post("/api/affect/event", (req, res) => {
   if (!ATS) return res.status(501).json({ ok: false, error: "ATS not loaded" });
-  const sessionId = req.body?.source?.sessionId || req._atsSessionId || "default";
+  const sessionId = atsWriteSession(req, req.body?.source?.sessionId || req.body?.sessionId);
+  if (!sessionId) return res.status(403).json({ ok: false, error: "forbidden", message: "Affect sessions can only be changed by their owner or an operator." });
   const result = ATS.emitAffectEvent(sessionId, req.body);
   if (!result.ok) return res.status(400).json(result);
   res.json(result);
@@ -69320,13 +70975,14 @@ app.get("/api/affect/policy", (req, res) => {
   const sessionId = req.query.sessionId || req._atsSessionId || "default";
   const policy = ATS.getSessionPolicy(sessionId);
   if (!policy) return res.status(404).json({ ok: false, error: "Session not found" });
-  res.json({ ok: true, policy });
+  res.json({ ok: true, policy, derivations: ATS.POLICY_DERIVATIONS || null });
 });
 
 // POST /api/affect/reset — reset to baseline or cooldown
 app.post("/api/affect/reset", (req, res) => {
   if (!ATS) return res.status(501).json({ ok: false, error: "ATS not loaded" });
-  const sessionId = req.body?.sessionId || req._atsSessionId || "default";
+  const sessionId = atsWriteSession(req, req.body?.sessionId);
+  if (!sessionId) return res.status(403).json({ ok: false, error: "forbidden", message: "Affect sessions can only be changed by their owner or an operator." });
   const mode = req.body?.mode || "baseline";
   const result = ATS.resetAffect(sessionId, mode);
   res.json(result);
@@ -69838,7 +71494,7 @@ app.delete("/api/social/post/:postId", requireAuth(), (req, res) => {
 app.get("/api/social/posts/user/:userId", (req, res) => {
   try {
     const viewerId = req.user?.id || req.actor?.userId || null;
-    res.json(socialGetUserPosts(STATE, req.params.userId, { limit: Number(req.query.limit || 30), offset: Number(req.query.offset || 0), viewerId }));
+    res.json(socialGetUserPosts(STATE, req.params.userId, { limit: Number(req.query.limit || 30), offset: Number(req.query.offset || 0), viewerId, mediaOnly: req.query.mediaOnly === "true" || req.query.mediaOnly === "1" }));
   } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 });
 
@@ -70054,6 +71710,9 @@ app.get("/api/social/feed/explore", (req, res) => {
 // ---- Social DMs ----
 app.post("/api/social/dm", requireAuth(), (req, res) => {
   try {
+    // SB-14: DM routes require a real session in every AUTH_MODE —
+    // requireAuth() is a pass-through in public mode, so the handler gates.
+    if (!req.user?.id) return res.status(401).json({ ok: false, error: "auth_required" });
     const fromUserId = req.user?.id || req.actor?.userId || "anon";
      
     // eslint-disable-next-line no-restricted-syntax
@@ -70063,6 +71722,9 @@ app.post("/api/social/dm", requireAuth(), (req, res) => {
 
 app.get("/api/social/dm/conversations", requireAuth(), (req, res) => {
   try {
+    // SB-14: DM routes require a real session in every AUTH_MODE —
+    // requireAuth() is a pass-through in public mode, so the handler gates.
+    if (!req.user?.id) return res.status(401).json({ ok: false, error: "auth_required" });
     const userId = req.user?.id || req.actor?.userId || "anon";
     res.json(socialGetConversations(STATE, userId));
   } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
@@ -70077,6 +71739,9 @@ function respondSocialDm(res, result) {
 
 app.get("/api/social/dm/:conversationId", requireAuth(), (req, res) => {
   try {
+    // SB-14: DM routes require a real session in every AUTH_MODE —
+    // requireAuth() is a pass-through in public mode, so the handler gates.
+    if (!req.user?.id) return res.status(401).json({ ok: false, error: "auth_required" });
     const userId = req.user?.id || req.actor?.userId || null;
     respondSocialDm(res, socialGetMessages(STATE, req.params.conversationId, { limit: Number(req.query.limit || 50), offset: Number(req.query.offset || 0), userId }));
   } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
@@ -70084,6 +71749,9 @@ app.get("/api/social/dm/:conversationId", requireAuth(), (req, res) => {
 
 app.delete("/api/social/dm/:messageId", requireAuth(), (req, res) => {
   try {
+    // SB-14: DM routes require a real session in every AUTH_MODE —
+    // requireAuth() is a pass-through in public mode, so the handler gates.
+    if (!req.user?.id) return res.status(401).json({ ok: false, error: "auth_required" });
     const userId = req.user?.id || req.actor?.userId || null;
     respondSocialDm(res, socialRecallMessage(STATE, { messageId: req.params.messageId, userId }));
   } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
@@ -70091,6 +71759,9 @@ app.delete("/api/social/dm/:messageId", requireAuth(), (req, res) => {
 
 app.post("/api/social/dm/read", requireAuth(), (req, res) => {
   try {
+    // SB-14: DM routes require a real session in every AUTH_MODE —
+    // requireAuth() is a pass-through in public mode, so the handler gates.
+    if (!req.user?.id) return res.status(401).json({ ok: false, error: "auth_required" });
     const userId = req.user?.id || req.actor?.userId || null;
     respondSocialDm(res, socialMarkMessagesRead(STATE, { userId, conversationId: req.body?.conversationId }));
   } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
@@ -70099,6 +71770,9 @@ app.post("/api/social/dm/read", requireAuth(), (req, res) => {
 // Param-path variant: frontend calls POST /api/social/dm/:conversationId/read
 app.post("/api/social/dm/:conversationId/read", requireAuth(), (req, res) => {
   try {
+    // SB-14: DM routes require a real session in every AUTH_MODE —
+    // requireAuth() is a pass-through in public mode, so the handler gates.
+    if (!req.user?.id) return res.status(401).json({ ok: false, error: "auth_required" });
     const userId = req.user?.id || req.actor?.userId || null;
     respondSocialDm(res, socialMarkMessagesRead(STATE, { userId, conversationId: req.params.conversationId }));
   } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
@@ -70904,6 +72578,16 @@ app.get("/api/dtus/search/semantic", asyncHandler(async (req, res) => {
   const results = await semanticSearch(String(q), all, { lens: lens || null, topK });
 
   // Enrich results with DTU data
+  // Ownership class rides every result (FIX-inference-008): the
+  // cross-domain panel shows these records' titles and snippets, and a
+  // reader must be able to tell whose record each one is — the viewer's
+  // own, another member's, or a platform/ownerless record. The class is
+  // all that is added; no owner identifier is exposed.
+  const ownershipOf = (d) => {
+    const owner = d?.ownerId || d?.userId || d?.meta?.ownerId || null;
+    if (!owner || owner === "system") return "platform";
+    return viewerId && String(owner) === String(viewerId) ? "mine" : "member";
+  };
   const enriched = results.map(r => {
     const dtu = all.find(d => d.id === r.id);
     return {
@@ -70914,6 +72598,7 @@ app.get("/api/dtus/search/semantic", asyncHandler(async (req, res) => {
       score: Math.round(r.score * 1000) / 1000,
       rawSimilarity: Math.round((r.rawSimilarity || 0) * 1000) / 1000,
       summary: (dtu?.human?.summary || dtu?.cretiHuman || "").slice(0, 300),
+      ownership: ownershipOf(dtu),
     };
   });
   // Archived DTUs keep their vectors; include them (archive=0 opts out).
@@ -70930,6 +72615,7 @@ app.get("/api/dtus/search/semantic", asyncHandler(async (req, res) => {
           score: Math.round(h.sim * w * 1000) / 1000,
           rawSimilarity: Math.round(h.sim * 1000) / 1000,
           summary: (h.dtu.human?.summary || h.dtu.cretiHuman || "").slice(0, 300),
+          ownership: ownershipOf(h.dtu),
           archived: h.dtu._archived || true,
         });
       }
@@ -72242,17 +73928,36 @@ app.get("/api/dream/convergences", requireAuth(), requireRole("owner"), asyncHan
 }));
 
 // App Maker
-app.get("/api/apps", requireAuth(), asyncHandler(async (_req, res) => {
+app.get("/api/apps", requireAuth(), asyncHandler(async (req, res) => {
   const m = await import("./emergent/app-maker.js");
-  res.json(m.listApps());
+  const base = m.listApps();
+  // F9 — one app object: the caller's Studio projects ride the same list as
+  // app objects, projected from the appmaker domain's own store. The stores
+  // are not merged; the union is at this read and writes route to the owner.
+  const mine = m.collectCallerProjects(globalThis._concordSTATE?.appMakerLens, req.user);
+  const seen = new Set(base.apps.map((a) => a.id));
+  const projected = mine
+    .filter(({ project }) => project?.id && !seen.has(project.id))
+    .map(({ project, ownerKey }) => m.projectAsApp(project, ownerKey));
+  res.json({ ok: true, apps: [...base.apps, ...projected] });
 }));
 app.get("/api/apps/:id", requireAuth(), asyncHandler(async (req, res) => {
   const m = await import("./emergent/app-maker.js");
-  res.json(m.getApp(req.params.id));
+  const found = m.getApp(req.params.id);
+  if (found.ok) return res.json(found);
+  const mine = m.collectCallerProjects(globalThis._concordSTATE?.appMakerLens, req.user);
+  const hit = mine.find(({ project }) => project?.id === req.params.id);
+  if (hit) return res.json({ ok: true, app: m.projectAsApp(hit.project, hit.ownerKey) });
+  return res.json(found);
 }));
-app.post("/api/apps", requireAuth(), asyncHandler(async (req, res) => {
+app.post("/api/apps", requireAuth(), perEndpointRateLimit("write.apps"), asyncHandler(async (req, res) => {
   const m = await import("./emergent/app-maker.js");
-  res.json(m.createApp(req.body));
+  // The author of record is the AUTHENTICATED CALLER, never the request
+  // body: the promote verb's ownership check stands on this stamp, so a
+  // client-supplied author is ignored (the integrity leg of the B7 ruling).
+  const author = m.appCallerKey(req.user);
+  if (!author) return res.status(401).json({ ok: false, error: "Authentication required" });
+  res.json(m.createApp({ ...(req.body || {}), author }));
 }));
 app.post("/api/apps/:id/validate", requireAuth(), asyncHandler(async (req, res) => {
   const m = await import("./emergent/app-maker.js");
@@ -72260,9 +73965,63 @@ app.post("/api/apps/:id/validate", requireAuth(), asyncHandler(async (req, res) 
   if (!app.ok) return res.json(app);
   res.json(m.validateApp(app.app));
 }));
-app.post("/api/apps/:id/promote", requireAuth(), requireRole("owner"), asyncHandler(async (req, res) => {
+app.post("/api/apps/:id/promote", requireAuth(), perEndpointRateLimit("write.apps"), asyncHandler(async (req, res) => {
   const m = await import("./emergent/app-maker.js");
-  res.json(m.promoteApp(req.params.id));
+  // Founder ruling (decision walk #1, Decision 11): promote is an owner
+  // action checked against OWNERSHIP. The platform 'owner' ROLE gate that
+  // stood on this route made the verb unusable by the app's own creator;
+  // only this route's gate changes — the admin promotion pipeline below
+  // keeps its role gate entire.
+  const callerKey = m.appCallerKey(req.user);
+  const found = m.getApp(req.params.id);
+  if (found.ok) {
+    if (!m.isAppOwner(found.app, callerKey)) {
+      return res.status(403).json({ ok: false, error: "Insufficient permissions: only the app's owner can promote it" });
+    }
+    return res.json(m.promoteApp(req.params.id));
+  }
+  const mine = m.collectCallerProjects(globalThis._concordSTATE?.appMakerLens, req.user);
+  const hit = mine.find(({ project }) => project?.id === req.params.id);
+  if (hit) {
+    // The projection only ever surfaces the caller's own shelf, so holding
+    // the project here IS the ownership check — by construction.
+    const r = m.promoteProject(hit.project);
+    if (r.ok && typeof globalThis._concordSaveStateDebounced === "function") {
+      try { globalThis._concordSaveStateDebounced(); } catch (_e) { /* best effort */ }
+    }
+    return res.json(r);
+  }
+  return res.json(found);
+}));
+app.put("/api/apps/:id", requireAuth(), perEndpointRateLimit("write.apps"), asyncHandler(async (req, res) => {
+  const m = await import("./emergent/app-maker.js");
+  const found = m.getApp(req.params.id);
+  if (!found.ok) {
+    const mine = m.collectCallerProjects(globalThis._concordSTATE?.appMakerLens, req.user);
+    if (mine.some(({ project }) => project?.id === req.params.id)) {
+      return res.json({ ok: false, error: "Studio projects are edited in Studio" });
+    }
+    return res.json(found);
+  }
+  if (!m.isAppOwner(found.app, m.appCallerKey(req.user))) {
+    return res.status(403).json({ ok: false, error: "Insufficient permissions: only the app's owner can edit it" });
+  }
+  res.json(m.updateApp(req.params.id, req.body || {}));
+}));
+app.delete("/api/apps/:id", requireAuth(), perEndpointRateLimit("write.apps"), asyncHandler(async (req, res) => {
+  const m = await import("./emergent/app-maker.js");
+  const found = m.getApp(req.params.id);
+  if (!found.ok) {
+    const mine = m.collectCallerProjects(globalThis._concordSTATE?.appMakerLens, req.user);
+    if (mine.some(({ project }) => project?.id === req.params.id)) {
+      return res.json({ ok: false, error: "Studio projects are deleted in Studio" });
+    }
+    return res.json(found);
+  }
+  if (!m.isAppOwner(found.app, m.appCallerKey(req.user))) {
+    return res.status(403).json({ ok: false, error: "Insufficient permissions: only the app's owner can delete it" });
+  }
+  res.json(m.deleteApp(req.params.id));
 }));
 
 // Reality Explorer
@@ -78094,7 +79853,13 @@ try {
 
 // ── Initialize infrastructure subsystems ────────────────────────────────────
 const _memoryWatchdog = initMemoryWatchdog(STATE);
-try { await initStateSync(STATE); } catch (e) {
+// CB-1507 item 7: connect the pub/sub adapter first (REDIS_URL-gated;
+// a no-op in local-only mode), then init state-sync with the user
+// cache's bust handler registered for real cross-copy invalidation.
+try { await initRedisAdapter(); } catch (e) {
+  structuredLog("warn", "redis_adapter_init_failed", { error: String(e?.message || e) });
+}
+try { await initStateSync(STATE, { bustUserCache }); } catch (e) {
   structuredLog("warn", "state_sync_init_failed", { error: String(e?.message || e) });
 }
 startAllIntervals(structuredLog);
@@ -78562,7 +80327,7 @@ async function _runMacroFromGateway(domain, name, input, gatewayCtx) {
     ctx.actor.internal = false;
     ctx.actor.kind = ctx.actor.kind || "user";
   }
-  if (_lensActionForbiddenForAnon(ctx)) {
+  if (_lensActionForbiddenForAnon(ctx) && !lensActionGuestRead(domain, name)) {
     return { ok: false, reason: "authentication required", error: "authentication required", code: "LENS_AUTH" };
   }
   const rest = _peelRedundantArtifactWrapper(input && typeof input === "object" ? input : {});
@@ -79903,8 +81668,10 @@ try {
       _promoRunning = false;
     }
   };
+  if (!skipOnSecondary("auto_promotion", structuredLog)) {
   _unrefInTest(setTimeout(() => _runPromotion({ maxNewMegas: 3, maxNewHypers: 1 }), 15_000));
   _unrefInTest(setInterval(() => _runPromotion({ maxNewMegas: 2, maxNewHypers: 0 }), 6 * 60 * 60 * 1000));
+  }
 } catch (e) {
   structuredLog("warn", "auto_promotion_setup_failed", { error: String(e?.message || e) });
 }
@@ -80988,6 +82755,7 @@ function createWorldEntity(input = {}) {
     source: {
       dtuIds: Array.isArray(input.dtuIds) ? input.dtuIds.slice(0, 50) : [],
       extractedFrom: input.extractedFrom || null,
+      extractedBy: input.extractedBy || null,
       createdBy: input.createdBy || "system"
     },
 
@@ -81631,7 +83399,13 @@ function extractEntitiesFromDtu(dtu) {
         salience: 0.3,
         dtuIds: [dtuId],
         extractedFrom: dtuId,
-        createdBy: "auto_extract"
+        // FIX-entity-009: the entity belongs to the DTU's owner —
+        // stamping the literal "auto_extract" made the creating user
+        // a stranger to their own entity (the update/delete ownership
+        // gate refused them). The extractor keeps the provenance in
+        // extractedBy; ownership follows the DTU.
+        extractedBy: "auto_extract",
+        createdBy: dtu.creatorId || dtu.creator_id || dtu.ownerId || dtu.createdBy || "auto_extract"
       });
 
       if (result.ok) extracted.push(result.entity);
@@ -82771,12 +84545,22 @@ function recordSensorReading(sensorId, value, timestamp = null) {
   const sensor = STATE.grounding.sensors.get(sensorId);
   if (!sensor) return { ok: false, error: "Sensor not found" };
 
+  // FIX-grounding-003: a reading's value was stored as given — 'abc', NaN
+  // and objects all landed in the readings log. Mirror the sensor lens's
+  // rule (domains/sensor.js reading-record): coerce, require finite, and
+  // refuse by name; a supplied timestamp must at least parse.
+  const numValue = Number(value);
+  if (!Number.isFinite(numValue)) return { ok: false, error: "numeric value required" };
+  if (timestamp != null && Number.isNaN(new Date(timestamp).getTime())) {
+    return { ok: false, error: "invalid timestamp" };
+  }
+
   const reading = {
     id: uid("reading"),
     sensorId,
     sensorName: sensor.name,
     type: sensor.type,
-    value,
+    value: numValue,
     unit: sensor.unit,
     timestamp: timestamp || nowISO()
   };
@@ -82873,6 +84657,7 @@ function proposeAction(input) {
     description: String(input.description || "").slice(0, 500),
     payload: input.payload || {},
     goalId,
+    proposedBy: input.proposedBy || null,
     status: STATE.grounding.config.requireActionConsent ? "pending_consent" : "approved",
     proposedAt: nowISO(),
     executedAt: null,
@@ -82932,6 +84717,65 @@ function approveAction(actionId) {
   saveStateDebounced();
 
   return { ok: true, action, result };
+}
+
+// Remove a sensor and its readings (the exit for registerSensor)
+function removeSensor(sensorId) {
+  ensureGroundingEngine();
+
+  const sensor = STATE.grounding.sensors.get(sensorId);
+  if (!sensor) return { ok: false, error: "Sensor not found" };
+
+  STATE.grounding.sensors.delete(sensorId);
+  const before = STATE.grounding.readings.length;
+  STATE.grounding.readings = STATE.grounding.readings.filter(r => r.sensorId !== sensorId);
+  const readingsRemoved = before - STATE.grounding.readings.length;
+
+  saveStateDebounced();
+  return { ok: true, removed: { sensorId, readingsRemoved } };
+}
+
+// Remove a single reading (the exit for recordSensorReading)
+function removeReading(readingId) {
+  ensureGroundingEngine();
+
+  const idx = STATE.grounding.readings.findIndex(r => r.id === readingId);
+  if (idx === -1) return { ok: false, error: "Reading not found" };
+
+  const [reading] = STATE.grounding.readings.splice(idx, 1);
+  // Keep the sensor's lastReading honest: if the removed reading was its
+  // latest, fall back to the newest remaining one (or none).
+  const sensor = STATE.grounding.sensors.get(reading.sensorId);
+  if (sensor && sensor.lastReading && sensor.lastReading.id === reading.id) {
+    const remaining = STATE.grounding.readings.filter(r => r.sensorId === reading.sensorId);
+    sensor.lastReading = remaining.length ? remaining[remaining.length - 1] : null;
+  }
+
+  saveStateDebounced();
+  return { ok: true, removed: { readingId } };
+}
+
+// Withdraw a pending action (the exit for proposeAction — the proposer's
+// retraction, taken before any consent decision; the withdrawal itself is
+// kept in the action history so the exit stays auditable)
+function withdrawAction(actionId) {
+  ensureGroundingEngine();
+
+  const actionIndex = STATE.grounding.pendingActions.findIndex(a => a.id === actionId);
+  if (actionIndex === -1) return { ok: false, error: "Action not found" };
+
+  const [action] = STATE.grounding.pendingActions.splice(actionIndex, 1);
+  action.status = "withdrawn";
+  action.withdrawnAt = nowISO();
+  STATE.grounding.actionHistory.push(action);
+
+  // Cap history
+  if (STATE.grounding.actionHistory.length > STATE.grounding.config.maxActionHistory) {
+    STATE.grounding.actionHistory = STATE.grounding.actionHistory.slice(-STATE.grounding.config.maxActionHistory);
+  }
+
+  saveStateDebounced();
+  return { ok: true, action };
 }
 
 function executeNotificationAction(action) {
@@ -83039,7 +84883,7 @@ function ensureReasoningEngine() {
 }
 
 // Create a new reasoning chain
-function createReasoningChain(input = {}) {
+function createReasoningChain(input = {}, ownerId = null) {
   ensureReasoningEngine();
 
   const id = uid("chain");
@@ -83047,6 +84891,12 @@ function createReasoningChain(input = {}) {
 
   const chain = {
     id,
+    // Ownership (FIX-reasoning-005, chains leg): chains were unowned
+    // global engine state — anyone could read the list and no one could
+    // delete. The creator's actor id is stamped at creation (from ctx,
+    // never from client input — INC-59) and delete_chain is scoped to it.
+    // Chains created before this model carry ownerId null.
+    ownerId: ownerId ? String(ownerId) : null,
     question: String(input.question || "").slice(0, 1000),
     goal: String(input.goal || "derive_conclusion").slice(0, 200),
     type: String(input.type || "deductive").slice(0, 50),
@@ -83063,6 +84913,27 @@ function createReasoningChain(input = {}) {
   STATE.reasoning.stats.chainsCreated++;
 
   return { ok: true, chain };
+}
+
+// Delete a reasoning chain — owner-scoped (FIX-reasoning-005, chains leg).
+// Only the chain's stamped owner may delete it. Legacy chains (ownerId
+// null, created before the ownership model) are not member-deletable;
+// they remain for the desk to clear. The chain's steps go with it.
+function deleteReasoningChain(chainId, ownerId) {
+  ensureReasoningEngine();
+
+  const chain = STATE.reasoning.chains.get(chainId);
+  if (!chain) return { ok: false, error: "Chain not found" };
+  if (!chain.ownerId || !ownerId || chain.ownerId !== String(ownerId)) {
+    return { ok: false, error: "forbidden: not your chain" };
+  }
+  STATE.reasoning.chains.delete(chainId);
+  if (STATE.reasoning.steps instanceof Map) {
+    for (const [stepId, step] of STATE.reasoning.steps) {
+      if (step && step.chainId === chainId) STATE.reasoning.steps.delete(stepId);
+    }
+  }
+  return { ok: true, deleted: chainId };
 }
 
 // Add a step to a reasoning chain
@@ -83340,7 +85211,29 @@ function addInferenceFact(input = {}, userId = "anon") {
   saveStateDebounced();
 
   const derived = forwardChain();
-  return { ok: true, fact: desk.fact, newDerivations: derived.length };
+  // S-INF-2 (F4): the receipt counts only the derivations THIS fact
+  // caused — the transitive closure over derivedFrom.factId starting at
+  // the new fact. The raw chain delta also fires standing rules over old
+  // facts, which is how an unmatched fact once reported "4".
+  const caused = new Set([desk.fact.id]);
+  let attributable = 0;
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const d of derived) {
+      if (d.derivedFrom?.factId && caused.has(d.derivedFrom.factId) && !caused.has(d.id)) {
+        caused.add(d.id);
+        attributable++;
+        grew = true;
+      }
+    }
+  }
+  return {
+    ok: true,
+    fact: desk.fact,
+    newDerivations: attributable,
+    ...(desk.contradiction ? { contradiction: desk.contradiction } : {}),
+  };
 }
 
 // Add an inference rule
@@ -83632,24 +85525,135 @@ function syllogisticReason(input = {}, userId = "anon") {
   const category = _singularizeCategory(majorMatch[1].toLowerCase());
   const property = majorMatch[2].toLowerCase();
 
-  // Parse minor premise (Z is X)
+  // S-INF-2 (F2): category matching is morphology-tolerant — the major's
+  // category and the minor's are compared on a stem (singularized, with
+  // the ie/y variation folded), so razzy / razzies / razzie are one
+  // category to the user, as they should be.
+  const stem = (w) => _singularizeCategory(String(w).toLowerCase()).replace(/ie$/, "y");
+
+  // Parse minor premise — two supported shapes, stated up front in the
+  // view: singular ("Z is X") and the canonical universal Barbara
+  // ("All Z are X"), which the form once refused outright.
+  const minorUniversal = String(minorPremise || "").match(/^all\s+(\w+)\s+are\s+(.+)$/i);
   const minorMatch = String(minorPremise || "").match(/^(?:a\s+)?(\w+)\s+is\s+(?:a\s+)?(\w+)$/i);
-  if (!minorMatch) {
-    return { ok: false, error: "Minor premise must be in form 'X is Y'" };
+  if (!minorUniversal && !minorMatch) {
+    return { ok: false, step: "parse", error: "Minor premise must be in form 'X is Y' or 'All X are Y'" };
   }
+
+  if (minorUniversal) {
+    // Canonical Barbara, in either slot order — the two universal premises
+    // chain through their shared middle term whichever field each was
+    // typed into:
+    //   subclass order: All X are Y + All Z are X ⊢ All Z are Y
+    //     (the minor names a subclass of the major's subject);
+    //   chain order:    All X are Y + All Y are Z ⊢ All X are Z
+    //     (the minor's subject is the major's object).
+    // Only the subclass order was tried before, so the audit's chain-order
+    // entry ('All A are B' / 'All B are C') was refused with
+    // 'Category mismatch: "c" does not match "a"' — it compared the minor's
+    // object against the major's subject and never tried the chain
+    // (FIX-inference-002).
+    const minorCategoryTyped = minorUniversal[1];
+    const minorObject = minorUniversal[2].toLowerCase();
+    const minorCategory = _singularizeCategory(minorCategoryTyped.toLowerCase());
+    let conclusionSubject, conclusionSubjectTyped, conclusionObject, minorFactObject, ruleConsequent;
+    if (stem(minorObject) === stem(category)) {
+      conclusionSubject = minorCategory;
+      conclusionSubjectTyped = minorCategoryTyped;
+      conclusionObject = property;
+      minorFactObject = category;
+      ruleConsequent = property;
+    } else if (stem(minorCategory) === stem(property)) {
+      conclusionSubject = category;
+      conclusionSubjectTyped = majorMatch[1];
+      conclusionObject = minorObject;
+      minorFactObject = minorObject;
+      ruleConsequent = minorObject;
+    } else {
+      return {
+        ok: false,
+        step: "category",
+        error: `Category mismatch: "${minorObject}" does not match "${category}"`
+      };
+    }
+    addInferenceFact({
+      subject: category, predicate: "is", object: property, universal: true, source: "major_premise"
+    }, userId);
+    addInferenceFact({
+      subject: minorCategory, predicate: "is", object: minorFactObject, universal: true, source: "minor_premise"
+    }, userId);
+    addInferenceRule({
+      name: `All ${category} are ${ruleConsequent}`,
+      type: "implication",
+      antecedent: { predicate: "is", object: category },
+      consequent: { predicate: "is", object: ruleConsequent },
+      confidence: 1.0
+    });
+    _inferenceNoteDeskOperation(userId, "inference");
+    // The universal conclusion is entailed directly (transitivity of the
+    // two universals); it is recorded in the derived store so re-runs
+    // find it standing — the same determinism contract as the singular
+    // path (S-INF-1).
+    const kbU = STATE.reasoning.knowledgeBase;
+    const standingU = [...kbU.facts.values(), ...kbU.derived.values()].find(d =>
+      d.subject === conclusionSubject && d.predicate === "is" && d.object === conclusionObject && d.universal
+    );
+    if (!standingU) {
+      const derivedFact = {
+        id: uid("derived"),
+        subject: conclusionSubject,
+        predicate: "is",
+        object: conclusionObject,
+        universal: true,
+        negated: false,
+        confidence: 1.0,
+        createdAt: nowISO(),
+        derivedFrom: { rule: "syllogism-barbara", factId: null }
+      };
+      kbU.derived.set(derivedFact.id, derivedFact);
+      kbU.stats.factsDeduced++;
+      _inferenceNoteDeskOperation(userId, "derivation");
+      saveStateDebounced();
+    }
+    return {
+      ok: true,
+      conclusion: `All ${conclusionSubjectTyped.toLowerCase()} are ${conclusionObject}`,
+      derivation: {
+        majorPremise,
+        minorPremise,
+        // The sentence shown to the person: worded as the premises are ("All dogs are
+        // animals"), not from the singular stored stem ("all dog are animals", FIX-inference-002).
+        // kbWrites below still says exactly what was stored.
+        conclusion: `All ${conclusionSubjectTyped.toLowerCase()} are ${conclusionObject}`,
+        rule: "Syllogistic reasoning (Barbara): transitivity of universal premises",
+        confidence: 1.0,
+        derivedThisRun: !standingU,
+        alreadyDerived: Boolean(standingU)
+      },
+      kbWrites: {
+        premisesStored: [`all ${category} are ${property}`, `all ${minorCategory} are ${minorFactObject}`],
+        ruleAdded: `All ${category} are ${ruleConsequent}`,
+        conclusionStored: true
+      }
+    };
+  }
+
   const subject = minorMatch[1].toLowerCase();
   const subjectCategory = minorMatch[2].toLowerCase();
 
   // Check if minor premise's category matches major premise's subject
-  if (subjectCategory !== category) {
+  if (stem(subjectCategory) !== stem(category)) {
     return {
       ok: false,
+      step: "category",
       error: `Category mismatch: "${subjectCategory}" does not match "${category}"`
     };
   }
 
-  // Add facts and rule to knowledge base (desk store + legacy engine)
-  addInferenceFact({
+  // Add facts and rule to knowledge base (desk store + legacy engine).
+  // S-INF-3 (F5): the writes are DISCLOSED in the result (kbWrites) —
+  // the syllogism view states what a run stores, where it happens.
+  const majorAdd = addInferenceFact({
     subject: category,
     predicate: "is",
     object: property,
@@ -83657,7 +85661,7 @@ function syllogisticReason(input = {}, userId = "anon") {
     source: "major_premise"
   }, userId);
 
-  addInferenceFact({
+  const minorAdd = addInferenceFact({
     subject,
     predicate: "is",
     object: category,
@@ -83671,32 +85675,78 @@ function syllogisticReason(input = {}, userId = "anon") {
     consequent: { predicate: "is", object: property },
     confidence: 1.0
   });
+  _inferenceNoteDeskOperation(userId, "inference");
 
   // Perform inference
   const derivations = forwardChain();
 
-  // Look for the conclusion
-  const conclusion = derivations.find(d =>
+  // S-INF-1 (F1): the conclusion is looked up in the STANDING knowledge
+  // base (facts + derived), not only in this run's delta. forwardChain
+  // returns only NEW derivations — its seen-set is seeded with every
+  // previously derived fact — so a delta-only search derived correctly
+  // exactly once and then refused every identical re-run for the rest of
+  // the session, across reloads (the persisted derived set was the
+  // poison). Determinism is definitional here: the same premises derive
+  // the same conclusion on the 1st, 2nd and 10th run.
+  const kb = STATE.reasoning.knowledgeBase;
+  const inDelta = derivations.find(d =>
     d.subject === subject && d.predicate === "is" && d.object === property
   );
+  const standing = [...kb.facts.values(), ...kb.derived.values()].find(d =>
+    d.subject === subject && d.predicate === "is" && d.object === property
+  );
+  const conclusion = inDelta || standing;
 
   if (conclusion) {
+    // S-INF-2 (F2): conclusions render in the minor's number — a singular
+    // subject does not take a plural property ("bloop is lazzies").
+    const renderedProperty = /^\w+$/.test(property) ? _singularizeCategory(property) : property;
+    // Desk counters: derivations this run caused (closure over the two
+    // premise facts through the delta's derivedFrom chain).
+    const causedByRun = new Set([majorAdd?.fact?.id, minorAdd?.fact?.id].filter(Boolean));
+    let runDerived = 0;
+    let grewRun = true;
+    while (grewRun) {
+      grewRun = false;
+      for (const d of derivations) {
+        if (d.derivedFrom?.factId && causedByRun.has(d.derivedFrom.factId) && !causedByRun.has(d.id)) {
+          causedByRun.add(d.id);
+          runDerived++;
+          grewRun = true;
+        }
+      }
+    }
+    if (runDerived > 0) _inferenceNoteDeskOperation(userId, "derivation", runDerived);
     return {
       ok: true,
-      conclusion: `${subject.charAt(0).toUpperCase() + subject.slice(1)} is ${property}`,
+      conclusion: `${subject.charAt(0).toUpperCase() + subject.slice(1)} is ${renderedProperty}`,
+      kbWrites: {
+        premisesStored: [`all ${category} are ${property}`, `${subject} is ${category}`],
+        ruleAdded: `All ${category} are ${property}`,
+        conclusionStored: true
+      },
       derivation: {
         majorPremise,
         minorPremise,
         conclusion: `${subject} is ${property}`,
         rule: "Syllogistic reasoning via universal instantiation and modus ponens",
-        confidence: conclusion.confidence
+        confidence: conclusion.confidence,
+        // D3: determinism made visible — whether this run derived the
+        // conclusion fresh or it already stood derived from the same
+        // premises (the answer is the same either way, and says so).
+        derivedThisRun: Boolean(inDelta),
+        alreadyDerived: !inDelta
       }
     };
   }
 
+  // D1: a failure names its step — the parse and category steps returned
+  // above; this is the derive step, and it says what the chain held and
+  // what it was looking for.
   return {
     ok: false,
-    error: "Could not derive conclusion",
+    step: "derive",
+    error: `Derivation step: the chain ran over ${kb.facts.size} facts and ${kb.rules.size} rules and no path derives "${subject} is ${property}" — the middle term "${category}" connects "${subject}" to the rule, but the rule's consequent does not reach "${property}" from the standing facts.`,
     derivations: derivations.map(d => `${d.subject} ${d.predicate} ${d.object}`)
   };
 }
@@ -84054,6 +86104,78 @@ function ensureMetacognitionSystem() {
 }
 
 // Assess current state of knowledge on a topic
+// ── Record-derived competence (S-MC-1) ─────────────────────────────
+// A domain figure in this lens is a statistic of the user's own
+// prediction record in that domain: resolved count, accuracy, Brier,
+// mean confidence. assessKnowledge (below) measures something else
+// entirely — the platform's DTU coverage on a topic — and its score
+// must never again be presented as the user's skill.
+function domainRecordStats(domain) {
+  ensureMetacognitionSystem();
+  const want = String(domain || "general").toLowerCase();
+  const all = Array.from(STATE.metacognition.predictions.values());
+  const inDomain = all.filter(p => String(p.domain || "general").toLowerCase() === want);
+  const resolved = inDomain.filter(p => p.outcome !== null);
+  const correct = resolved.filter(p => p.outcome === "correct").length;
+  const r4 = (v) => Math.round(v * 10000) / 10000;
+  return {
+    domain: String(domain || "general"),
+    predictions: inDomain.length,
+    resolved: resolved.length,
+    correct,
+    accuracy: resolved.length > 0 ? r4(correct / resolved.length) : null,
+    brierScore: resolved.length > 0
+      ? r4(resolved.reduce((sum, p) => sum + Math.pow(p.confidence - (p.outcome === "correct" ? 1 : 0), 2), 0) / resolved.length)
+      : null,
+    meanConfidence: resolved.length > 0
+      ? r4(resolved.reduce((sum, p) => sum + p.confidence, 0) / resolved.length)
+      : null,
+    lastResolvedAt: resolved.length > 0
+      ? resolved.map(p => p.resolvedAt || p.createdAt).sort().slice(-1)[0] : null,
+  };
+}
+
+function assessDomainFromRecord(topic) {
+  const stats = domainRecordStats(topic);
+  if (stats.resolved === 0) {
+    return { ok: true, assessment: { ...stats, skill: null,
+      note: `No resolved predictions in "${stats.domain}" yet \u2014 there is no record to assess competence from. Log and resolve predictions in this domain and the assessment will be computed from them.` } };
+  }
+  return { ok: true, assessment: { ...stats, skill: stats.accuracy,
+    note: `Computed from your record: ${stats.correct} of ${stats.resolved} resolved predictions correct in "${stats.domain}" (Brier ${stats.brierScore}).` } };
+}
+
+function computeDomainRecord() {
+  ensureMetacognitionSystem();
+  const domains = new Set(Array.from(STATE.metacognition.predictions.values()).map(p => String(p.domain || "general")));
+  return Array.from(domains)
+    .map(d => { const st = domainRecordStats(d); return { ...st, skill: st.accuracy }; })
+    .sort((a, b) => b.resolved - a.resolved || a.domain.localeCompare(b.domain));
+}
+
+// Blind spots from the record (S-MC-1/F2): a domain is a blind spot
+// when the user's own resolved predictions there fail at least half
+// the time on a real sample. Severity IS the observed failure rate
+// and the gaps name the counts — never a complement of a corpus
+// statistic.
+function computeRecordBlindSpots() {
+  const spots = [];
+  for (const st of computeDomainRecord()) {
+    if (st.resolved >= 2 && st.accuracy != null && st.accuracy <= 0.5) {
+      const failed = st.resolved - st.correct;
+      spots.push({
+        topic: st.domain,
+        severity: Math.round((1 - st.accuracy) * 10000) / 10000,
+        gaps: [`${failed} of ${st.resolved} resolved predictions in "${st.domain}" were incorrect`],
+        recommendation: `Your record in "${st.domain}" is ${st.correct}/${st.resolved} \u2014 consider lowering confidence there until it improves.`,
+        identifiedAt: st.lastResolvedAt,
+        resolvedCount: st.resolved,
+      });
+    }
+  }
+  return spots.sort((a, b) => b.severity - a.severity).slice(0, 20);
+}
+
 function assessKnowledge(topic) {
   ensureMetacognitionSystem();
   ensureSemanticEngine();
@@ -84183,6 +86305,33 @@ function resolvePrediction(predictionId, wasCorrect) {
   return { ok: true, prediction };
 }
 
+// Delete a prediction (F15). The calibration counters are decremented
+// in step, so the report stays a function of the surviving record —
+// the same recompute-on-delete the Decision Journal already proves.
+function deletePrediction(predictionId) {
+  ensureMetacognitionSystem();
+  const prediction = STATE.metacognition.predictions.get(predictionId);
+  if (!prediction) return { ok: false, error: "Prediction not found" };
+  STATE.metacognition.predictions.delete(predictionId);
+  const cal = STATE.metacognition.calibration;
+  cal.totalPredictions = Math.max(0, cal.totalPredictions - 1);
+  if (prediction.outcome !== null) {
+    const bucket = Math.ceil(prediction.confidence * 10) / 10;
+    if (cal.buckets[bucket]) {
+      cal.buckets[bucket].total = Math.max(0, cal.buckets[bucket].total - 1);
+      if (prediction.outcome === "correct") {
+        cal.buckets[bucket].correct = Math.max(0, cal.buckets[bucket].correct - 1);
+        cal.correctPredictions = Math.max(0, cal.correctPredictions - 1);
+      }
+      if (cal.buckets[bucket].total === 0) delete cal.buckets[bucket];
+    } else if (prediction.outcome === "correct") {
+      cal.correctPredictions = Math.max(0, cal.correctPredictions - 1);
+    }
+  }
+  saveStateDebounced();
+  return { ok: true, removed: predictionId };
+}
+
 // Get calibration report
 function getCalibrationReport() {
   ensureMetacognitionSystem();
@@ -84210,6 +86359,22 @@ function getCalibrationReport() {
     .reduce((sum, b) => sum + b.calibrationError, 0) /
     Math.max(Object.values(bucketStats).filter(b => b.calibrationError !== null).length, 1);
 
+  // One label scale for the whole lens (F12): ECE over the resolved
+  // record, labelled on the shared thresholds of lib/calibration-
+  // math.js's calibrationQualityLabel (<0.05 excellent \u00b7 <0.10 good \u00b7
+  // <0.20 moderate \u00b7 else poor) \u2014 the same scale the journal and
+  // predictions-analysis surfaces use. `interpretation` derives FROM
+  // that quality, so the two fields can never tell different stories.
+  const resolvedTotal = Object.values(bucketStats).reduce((sum, b) => sum + b.total, 0);
+  const ece = resolvedTotal > 0
+    ? Object.values(bucketStats).reduce((sum, b) => sum + (b.calibrationError != null ? b.calibrationError * b.total : 0), 0) / resolvedTotal
+    : null;
+  const quality = ece == null ? null
+    : ece < 0.05 ? "excellent" : ece < 0.1 ? "good" : ece < 0.2 ? "moderate" : "poor";
+  const interpretation = quality === "excellent" || quality === "good" ? "well-calibrated"
+    : quality === "moderate" ? "moderately calibrated"
+    : quality === "poor" ? "poorly calibrated" : null;
+
   return {
     ok: true,
     report: {
@@ -84218,8 +86383,9 @@ function getCalibrationReport() {
       overallAccuracy,
       buckets: bucketStats,
       avgCalibrationError,
-      interpretation: avgCalibrationError < 0.1 ? "well-calibrated" :
-                      avgCalibrationError < 0.2 ? "moderately calibrated" : "poorly calibrated"
+      ece: ece != null ? Math.round(ece * 10000) / 10000 : null,
+      quality,
+      interpretation
     }
   };
 }
@@ -84230,23 +86396,38 @@ function selectStrategy(problemDescription) {
 
   const lower = problemDescription.toLowerCase();
 
+  // S-MC-2: the advisor selects from the lens's own Thinking-Strategy
+  // Library \u2014 the same twelve strategies strategyLibrary serves
+  // (names and guidance mirror THINKING_STRATEGIES in
+  // server/domains/metacognition.js), each with the problem shapes it
+  // answers. Before this, the advisor matched a private seven-item
+  // list that shared no entries with the library, an estimation
+  // problem could never reach Fermi estimation, and two different
+  // problems whose text happened to share an early keyword received
+  // the identical answer.
   const strategies = [
-    { name: "deductive", trigger: /prove|must|necessarily|follows|therefore/i, description: "Apply logical rules to derive certain conclusions" },
-    { name: "inductive", trigger: /pattern|trend|usually|often|generally/i, description: "Generalize from specific observations" },
-    { name: "abductive", trigger: /explain|why|cause|reason|because/i, description: "Find the best explanation for observations" },
-    { name: "analogical", trigger: /similar|like|compare|analogy|same as/i, description: "Map from known to unknown via similarity" },
-    { name: "decomposition", trigger: /break down|parts|components|step by step/i, description: "Divide problem into smaller parts" },
-    { name: "simulation", trigger: /what if|scenario|imagine|suppose/i, description: "Run mental simulation of possibilities" },
-    { name: "empirical", trigger: /test|measure|observe|experiment|data/i, description: "Gather evidence through observation" }
+    { id: "fermi", name: "Fermi estimation", trigger: /how many|how much|estimate|roughly|order of magnitude|number of .{0,40} in |population of/i, description: "When you need a rough number fast. Decompose into factors you can estimate, multiply, sanity-check the order of magnitude." },
+    { id: "premortem", name: "Pre-mortem", trigger: /plan|launch|commit|rollout|release|project/i, description: "Before committing to a plan, imagine it has failed and explain why. Assume failure 6 months out; list every plausible cause; harden against the top ones." },
+    { id: "inversion", name: "Inversion", trigger: /stuck|unclear|how (can|do) (i|we) (achieve|succeed|get)/i, description: "When the path forward is unclear. Instead of asking how to succeed, ask what would guarantee failure \u2014 then avoid it." },
+    { id: "base_rates", name: "Base-rate reasoning", trigger: /odds|chance|likely|probability|forecast|predict|will it/i, description: "When estimating the odds of an outcome. Start from how often this class of event happens, then adjust for specifics." },
+    { id: "second_order", name: "Second-order thinking", trigger: /consequence|downstream|long[- ]term|side effect/i, description: "When a choice has downstream consequences. Ask 'and then what?' at least twice for each option." },
+    { id: "steelman", name: "Steelmanning", trigger: /opposing|disagree|counterargument|other side|critic/i, description: "When evaluating an opposing view. State the strongest version of the other side before critiquing it." },
+    { id: "occam", name: "Occam's razor", trigger: /explain|explanation|why did|cause of|reason for/i, description: "When choosing between explanations. Prefer the explanation requiring the fewest unsupported assumptions." },
+    { id: "red_team", name: "Red teaming", trigger: /risk|review (the|our|my) plan|high[- ]stakes|vulnerab/i, description: "Before a high-stakes commitment. Assign someone (or yourself) to actively attack the plan." },
+    { id: "five_whys", name: "Five whys", trigger: /root cause|keeps happening|recurring|why does/i, description: "When diagnosing a root cause. Ask 'why' repeatedly until you reach a cause you can act on." },
+    { id: "outside_view", name: "Outside view", trigger: /my (project|startup|plan|app)|timeline|how long will|similar (projects|efforts)/i, description: "When your plan feels uniquely promising. Compare against a reference class of similar past efforts." },
+    { id: "decision_tree", name: "Decision tree", trigger: /choose between|decide between|which (one|option)|uncertain outcome/i, description: "When outcomes branch on uncertain events. Map options, chance nodes and payoffs; compute expected value per branch." },
+    { id: "rubber_duck", name: "Rubber-duck explanation", trigger: /confused|don\u2019t understand|how does .{0,30} work/i, description: "When stuck on a problem. Explain the problem step-by-step out loud as if to a novice." },
   ];
 
-  const matches = strategies.filter(s => s.trigger.test(lower));
-  const selected = matches.length > 0 ? matches[0] : { name: "mixed", description: "Combine multiple reasoning approaches" };
+  const matches = strategies.filter(st => st.trigger.test(lower));
+  const selected = matches.length > 0 ? matches[0]
+    : { id: "base_rates", name: "Base-rate reasoning", description: "No library strategy matched this problem's shape directly \u2014 start from the base rate: how often does this class of thing happen? Then adjust for the specifics of your case." };
 
   STATE.metacognition.strategies.push({
     problem: problemDescription.slice(0, 200),
-    selected: selected.name,
-    alternatives: matches.slice(1).map(s => s.name),
+    selected: selected.id,
+    alternatives: matches.slice(1).map(st => st.id),
     selectedAt: nowISO()
   });
   STATE.metacognition.stats.strategiesUsed++;
@@ -84256,7 +86437,11 @@ function selectStrategy(problemDescription) {
     STATE.metacognition.strategies = STATE.metacognition.strategies.slice(-200);
   }
 
-  return { ok: true, strategy: selected, alternatives: matches.slice(1) };
+  return {
+    ok: true,
+    strategy: { id: selected.id, name: selected.name, description: selected.description },
+    alternatives: matches.slice(1).map(st => ({ id: st.id, name: st.name, description: st.description }))
+  };
 }
 
 // ===== METACOGNITION INTROSPECTION =====
@@ -84275,18 +86460,34 @@ function ensureIntrospectionState() {
   }
 }
 
-// Introspect on past predictions to understand failure patterns
-function introspectOnFailures() {
+// Introspect on past predictions to understand failure patterns.
+// `focus` (S-MC-3) scopes the run to predictions whose statement or
+// domain mentions a focus term, and the result names its scope \u2014 a
+// run that ignores its focus is a finding, not a feature.
+function introspectOnFailures(focus = "") {
   ensureMetacognitionSystem();
   ensureIntrospectionState();
 
-  const predictions = Array.from(STATE.metacognition.predictions.values())
+  const allResolved = Array.from(STATE.metacognition.predictions.values())
     .filter(p => p.outcome !== null);
+  const focusTerms = String(focus || "").toLowerCase().split(/[^a-z0-9]+/).filter(t => t.length >= 3);
+  let predictions = allResolved;
+  if (focusTerms.length > 0) {
+    predictions = allResolved.filter(p => {
+      const hay = `${p.statement || ""} ${p.domain || ""}`.toLowerCase();
+      return focusTerms.some(t => hay.includes(t));
+    });
+  }
 
   if (predictions.length < 3) {
     return {
       ok: true,
-      message: "Insufficient data for introspection (need at least 3 resolved predictions)",
+      message: focusTerms.length > 0
+        ? `Insufficient data for introspection on "${focus}" (need at least 3 resolved predictions in scope; ${predictions.length} found of ${allResolved.length} resolved)`
+        : "Insufficient data for introspection (need at least 3 resolved predictions)",
+      focus: focus || null,
+      scopedCount: predictions.length,
+      totalResolved: allResolved.length,
       failurePatterns: [],
       recommendations: []
     };
@@ -84353,7 +86554,11 @@ function introspectOnFailures() {
     });
   }
 
-  // Pattern 4: Consistent failure on certain question types
+  // Pattern 4: Consistent failure on certain question types.
+  // S-MC-3: a topic word is a PATTERN only if it discriminates \u2014
+  // over-represented in failures relative to successes. Words counted
+  // in failures alone (the old mechanism) surface whatever the user
+  // habitually types, successes included, and call it a weakness.
   const failureKeywords = {};
   for (const f of failures) {
     const words = String(f.statement || "").toLowerCase().split(/\s+/);
@@ -84363,9 +86568,19 @@ function introspectOnFailures() {
       }
     }
   }
+  const successKeywords = {};
+  for (const f of successes) {
+    const words = String(f.statement || "").toLowerCase().split(/\s+/);
+    for (const word of words) {
+      if (word.length > 4) {
+        successKeywords[word] = (successKeywords[word] || 0) + 1;
+      }
+    }
+  }
 
   const commonFailureWords = Object.entries(failureKeywords)
-    .filter(([_word, count]) => count >= 2)
+    .filter(([word, count]) => count >= 2
+      && (count / Math.max(failures.length, 1)) > ((successKeywords[word] || 0) / Math.max(successes.length, 1)))
     .sort((a, b) => b[1] - a[1])
     .slice(0, 3);
 
@@ -84405,6 +86620,9 @@ function introspectOnFailures() {
   const introspectionResult = {
     id: uid("intro"),
     timestamp: nowISO(),
+    focus: focus || null,
+    scopedCount: predictions.length,
+    totalResolved: allResolved.length,
     totalPredictions: predictions.length,
     failures: failures.length,
     successes: successes.length,
@@ -84414,15 +86632,25 @@ function introspectOnFailures() {
     confidenceAdjustments: { ...STATE.metacognition.introspection.confidenceAdjustments }
   };
 
-  STATE.metacognition.introspection.failurePatterns.push({
+  // F14: re-running an unchanged analysis updates its record instead
+  // of appending a duplicate \u2014 the history versions by change, not
+  // by click.
+  const historyEntry = {
     ...introspectionResult,
     patterns: failurePatterns.map(p => p.type)
-  });
+  };
+  const history = STATE.metacognition.introspection.failurePatterns;
+  const lastEntry = history[history.length - 1];
+  const entrySignature = (e) => `${e.focus || ""}|${e.totalPredictions}|${e.failures}|${(e.patterns || []).join(",")}`;
+  if (lastEntry && entrySignature(lastEntry) === entrySignature(historyEntry)) {
+    history[history.length - 1] = historyEntry;
+  } else {
+    history.push(historyEntry);
+  }
 
   // Cap history
-  if (STATE.metacognition.introspection.failurePatterns.length > 50) {
-    STATE.metacognition.introspection.failurePatterns =
-      STATE.metacognition.introspection.failurePatterns.slice(-50);
+  if (history.length > 50) {
+    STATE.metacognition.introspection.failurePatterns = history.slice(-50);
   }
 
   STATE.metacognition.introspection.lastIntrospection = nowISO();
@@ -84660,6 +86888,11 @@ function getIntrospectionStatus() {
     ok: true,
     lastIntrospection: STATE.metacognition.introspection.lastIntrospection,
     failurePatternCount: STATE.metacognition.introspection.failurePatterns.length,
+    // F13: patterns FOUND (summed over runs) vs RUNS stored \u2014 the
+    // panel's "N failure pattern(s)" label reads patternsFound; the
+    // run count is reported separately under its own name.
+    runsCount: STATE.metacognition.introspection.failurePatterns.length,
+    patternsFound: STATE.metacognition.introspection.failurePatterns.reduce((sum, e) => sum + (Array.isArray(e.patterns) ? e.patterns.length : 0), 0),
     strategyModificationCount: STATE.metacognition.introspection.strategyModifications.length,
     learningEventCount: STATE.metacognition.introspection.learningEvents.length,
     confidenceAdjustments: STATE.metacognition.introspection.confidenceAdjustments,
@@ -84672,20 +86905,46 @@ function adjustConfidenceFromLearning(domain, baseConfidence) {
   ensureMetacognitionSystem();
   ensureIntrospectionState();
 
-  const adjustment = STATE.metacognition.introspection.confidenceAdjustments[domain] || 1.0;
-  const adjustedConfidence = clamp(baseConfidence * adjustment, 0.1, 0.95);
-
+  // S-MC-2: the adjustment derives from the recorded performance in
+  // the domain \u2014 the calibration gap between stated confidence and
+  // observed accuracy across resolved predictions \u2014 applied to the
+  // estimate. (Before this, the adjuster read only the adjustments
+  // map introspection writes, so on any record introspection had not
+  // mined it returned \u00d71.00 under a claim of "given historical
+  // performance in a domain".) Below the sample threshold it states
+  // the volume of history it needs instead of silently returning
+  // \u00d71.00.
+  const stats = domainRecordStats(domain);
+  const MIN_RESOLVED = 3;
+  if (stats.resolved < MIN_RESOLVED) {
+    return {
+      ok: true,
+      original: baseConfidence,
+      adjusted: baseConfidence,
+      factor: 1.0,
+      domain,
+      resolvedCount: stats.resolved,
+      requiredCount: MIN_RESOLVED,
+      explanation: `Only ${stats.resolved} resolved prediction${stats.resolved === 1 ? "" : "s"} in "${domain}" \u2014 the adjuster needs at least ${MIN_RESOLVED} to move an estimate. No adjustment applied.`
+    };
+  }
+  const gap = stats.meanConfidence - stats.accuracy;
+  const adjustedConfidence = clamp(baseConfidence - gap, 0.05, 0.95);
+  const r4 = (v) => Math.round(v * 10000) / 10000;
   return {
     ok: true,
     original: baseConfidence,
-    adjusted: adjustedConfidence,
-    factor: adjustment,
+    adjusted: r4(adjustedConfidence),
+    factor: baseConfidence > 0 ? r4(adjustedConfidence / baseConfidence) : 1.0,
     domain,
-    explanation: adjustment < 1.0
-      ? `Confidence reduced due to historical weakness in "${domain}"`
-      : adjustment > 1.0
-        ? `Confidence boosted due to historical strength in "${domain}"`
-        : "No adjustment applied"
+    resolvedCount: stats.resolved,
+    accuracy: stats.accuracy,
+    meanConfidence: stats.meanConfidence,
+    explanation: gap > 0.02
+      ? `In "${domain}": ${stats.resolved} resolved predictions, ${(stats.accuracy * 100).toFixed(0)}% accurate at ${(stats.meanConfidence * 100).toFixed(0)}% average confidence \u2014 an overconfidence gap of ${(gap * 100).toFixed(0)} points, applied to this estimate.`
+      : gap < -0.02
+        ? `In "${domain}": ${stats.resolved} resolved predictions, ${(stats.accuracy * 100).toFixed(0)}% accurate at ${(stats.meanConfidence * 100).toFixed(0)}% average confidence \u2014 an underconfidence gap of ${(-gap * 100).toFixed(0)} points, applied to this estimate.`
+        : `In "${domain}": ${stats.resolved} resolved predictions, ${(stats.accuracy * 100).toFixed(0)}% accurate at ${(stats.meanConfidence * 100).toFixed(0)}% average confidence \u2014 well calibrated, no adjustment needed.`
   };
 }
 
@@ -84978,8 +87237,17 @@ function ensureMetaLearningSystem() {
   }
 }
 
+// The caller a metalearning generation or deletion acts for: the
+// authenticated actor's id, or null when the call is anonymous. Ownership
+// in this system is stamped from this and only this (delete-ownership
+// fix, 2026-11-14) — a record with no ownerId is legacy / platform corpus.
+function metaCallerId(ctx) {
+  const id = ctx?.actor?.userId;
+  return id && id !== "anon" ? String(id) : null;
+}
+
 // Define a learning strategy
-function defineLearningStrategy(input = {}) {
+function defineLearningStrategy(input = {}, ownerId = null) {
   ensureMetaLearningSystem();
 
   const id = uid("strat");
@@ -84987,6 +87255,7 @@ function defineLearningStrategy(input = {}) {
     id,
     name: String(input.name || "").slice(0, 100) || "Unnamed Strategy",
     domain: String(input.domain || "general").slice(0, 100),
+    ownerId: ownerId || null,
 
     // Parameters that can be adjusted
     parameters: {
@@ -84997,11 +87266,18 @@ function defineLearningStrategy(input = {}) {
       consolidationThreshold: clamp(Number(input.consolidationThreshold || 0.7), 0.1, 1)
     },
 
-    // Performance tracking
+    // Performance tracking. S-META-1: there is no performance figure
+    // before the first outcome — avgPerformance stays null until
+    // recordStrategyOutcome derives it as the success rate
+    // (successes / uses) from the counts below. (It was seeded 0.5
+    // and then averaged per-outcome scores the surface sent —
+    // 0.85 per success, 0.25 per failure — so the card displayed a
+    // mean of undisclosed constants wearing the label "avg
+    // performance", at 0 outcomes a bare seed.)
     uses: 0,
     successes: 0,
     failures: 0,
-    avgPerformance: 0.5,
+    avgPerformance: null,
 
     createdAt: nowISO(),
     updatedAt: nowISO()
@@ -85025,8 +87301,12 @@ function recordStrategyOutcome(strategyId, outcome) {
   if (success) strategy.successes++;
   else strategy.failures++;
 
-  // Update running average
-  strategy.avgPerformance = (strategy.avgPerformance * (strategy.uses - 1) + performance) / strategy.uses;
+  // S-META-1: the displayed figure is the success rate, recomputed
+  // from the counts on every outcome so it can always be
+  // hand-checked against them. The per-outcome performance score
+  // still lands in the history below, where adaptStrategy uses it
+  // as an internal tuning signal — it no longer feeds the figure.
+  strategy.avgPerformance = strategy.successes / strategy.uses;
   strategy.updatedAt = nowISO();
 
   // Record in performance history
@@ -85049,7 +87329,7 @@ function recordStrategyOutcome(strategyId, outcome) {
   }
 
   saveStateDebounced();
-  return { ok: true, strategy, newAvgPerformance: strategy.avgPerformance };
+  return { ok: true, strategy, newAvgPerformance: strategy.avgPerformance, successRate: strategy.avgPerformance };
 }
 
 // Adapt strategy parameters based on performance
@@ -85067,55 +87347,90 @@ function adaptStrategy(strategyId) {
     .filter(p => p.strategyId === strategyId)
     .slice(-cfg.performanceWindow);
 
+  // S-META-3: an adaptation pass always answers with its working —
+  // what it counted, what rule it applied, and either the changes it
+  // made (before → after, every tuned parameter) or the reason it
+  // made none. (Before this, a below-threshold pass returned a
+  // message the surface never rendered — a silent no-op — and the
+  // firing condition was nowhere stated.)
   if (recent.length < cfg.minSamples) {
-    return { ok: true, message: "Insufficient data for adaptation" };
+    return {
+      ok: true,
+      adapted: false,
+      reason: "needs_data",
+      outcomesCounted: recent.length,
+      requiredCount: cfg.minSamples,
+      message: `Adaptation needs at least ${cfg.minSamples} recorded outcomes to read a trend — this strategy has ${recent.length}. No parameters changed.`,
+    };
   }
 
   const recentAvg = recent.reduce((sum, p) => sum + p.performance, 0) / recent.length;
   const successRate = recent.filter(p => p.success).length / recent.length;
+  const changes = [];
+  const tune = (parameter, to, describe) => {
+    const from = strategy.parameters[parameter];
+    if (from === to) return;
+    strategy.parameters[parameter] = to;
+    changes.push({ parameter, from, to });
+    adaptations.push(describe(from, to));
+  };
 
-  // Adapt based on performance
+  // Adapt based on performance. All three parameters the surface
+  // names are tuned here — learning rate included (it never was).
   if (recentAvg < 0.4) {
-    // Poor performance: increase exploration, decrease batch size
-    const oldExploration = strategy.parameters.explorationRate;
-    strategy.parameters.explorationRate = clamp(oldExploration + cfg.adaptationRate, 0, 0.5);
-    adaptations.push(`Increased exploration from ${oldExploration.toFixed(2)} to ${strategy.parameters.explorationRate.toFixed(2)}`);
-
-    const oldBatch = strategy.parameters.batchSize;
-    strategy.parameters.batchSize = Math.max(1, oldBatch - 1);
-    adaptations.push(`Decreased batch size from ${oldBatch} to ${strategy.parameters.batchSize}`);
+    // Poor performance: explore more, smaller batches, faster updates
+    tune("explorationRate", clamp(strategy.parameters.explorationRate + cfg.adaptationRate, 0, 0.5),
+      (f, t) => `Increased exploration from ${f.toFixed(2)} to ${t.toFixed(2)}`);
+    tune("batchSize", Math.max(1, strategy.parameters.batchSize - 1),
+      (f, t) => `Decreased batch size from ${f} to ${t}`);
+    tune("learningRate", clamp(strategy.parameters.learningRate + cfg.adaptationRate / 2, 0.01, 1),
+      (f, t) => `Increased learning rate from ${f.toFixed(2)} to ${t.toFixed(2)}`);
   } else if (recentAvg > 0.7 && successRate > 0.8) {
-    // Good performance: decrease exploration, can increase batch
-    const oldExploration = strategy.parameters.explorationRate;
-    strategy.parameters.explorationRate = clamp(oldExploration - cfg.adaptationRate, 0.05, 1);
-    adaptations.push(`Decreased exploration from ${oldExploration.toFixed(2)} to ${strategy.parameters.explorationRate.toFixed(2)}`);
+    // Good performance: exploit what works, steadier updates
+    tune("explorationRate", clamp(strategy.parameters.explorationRate - cfg.adaptationRate, 0.05, 1),
+      (f, t) => `Decreased exploration from ${f.toFixed(2)} to ${t.toFixed(2)}`);
+    tune("learningRate", clamp(strategy.parameters.learningRate - cfg.adaptationRate / 2, 0.01, 1),
+      (f, t) => `Decreased learning rate from ${f.toFixed(2)} to ${t.toFixed(2)}`);
 
     STATE.metaLearning.stats.performanceImprovements++;
   }
 
-  if (adaptations.length > 0) {
-    STATE.metaLearning.adaptations.push({
-      strategyId,
-      strategyName: strategy.name,
-      adaptations,
-      triggerPerformance: recentAvg,
-      adaptedAt: nowISO()
-    });
-    STATE.metaLearning.stats.strategiesAdapted++;
-    strategy.updatedAt = nowISO();
+  if (changes.length === 0) {
+    return {
+      ok: true,
+      adapted: false,
+      reason: "in_band",
+      outcomesCounted: recent.length,
+      recentAvg: Math.round(recentAvg * 10000) / 10000,
+      successRate: Math.round(successRate * 10000) / 10000,
+      message: `No adaptation: recent performance (${recentAvg.toFixed(2)} average, ${(successRate * 100).toFixed(0)}% success over the last ${recent.length} outcomes) is inside the healthy band. Adaptation fires below 0.40 average, or above 0.70 with a success rate over 80%.`,
+    };
+  }
 
-    // Cap adaptations
-    if (STATE.metaLearning.adaptations.length > 200) {
-      STATE.metaLearning.adaptations = STATE.metaLearning.adaptations.slice(-200);
-    }
+  STATE.metaLearning.adaptations.push({
+    strategyId,
+    strategyName: strategy.name,
+    adaptations,
+    changes,
+    triggerPerformance: recentAvg,
+    triggerSuccessRate: Math.round(successRate * 10000) / 10000,
+    outcomesCounted: recent.length,
+    adaptedAt: nowISO()
+  });
+  STATE.metaLearning.stats.strategiesAdapted++;
+  strategy.updatedAt = nowISO();
+
+  // Cap adaptations
+  if (STATE.metaLearning.adaptations.length > 200) {
+    STATE.metaLearning.adaptations = STATE.metaLearning.adaptations.slice(-200);
   }
 
   saveStateDebounced();
-  return { ok: true, adaptations, newParameters: strategy.parameters };
+  return { ok: true, adapted: true, adaptations, changes, newParameters: strategy.parameters, outcomesCounted: recent.length };
 }
 
 // Generate a curriculum (learning sequence) for a topic
-function generateCurriculum(topic, input = {}) {
+function generateCurriculum(topic, input = {}, ownerId = null) {
   ensureMetaLearningSystem();
   ensureSemanticEngine();
 
@@ -85132,21 +87447,34 @@ function generateCurriculum(topic, input = {}) {
     return aScore - bScore;  // Start with simpler, more relevant
   });
 
-  // Build curriculum
-  const steps = sorted.slice(0, maxSteps).map((dtu, i) => ({
+  // Build curriculum. Steps are existing corpus DTUs — deduped by
+  // id (the same material appeared twice in one curriculum) — and
+  // the object says what it is: assembled from the corpus, ordered
+  // foundational → advanced. The surface renders the steps as a
+  // readable plan with this provenance attached (S-META-2).
+  const seen = new Set();
+  const deduped = sorted.filter((dtu) => {
+    if (!dtu.dtuId || seen.has(dtu.dtuId)) return false;
+    seen.add(dtu.dtuId);
+    return true;
+  });
+  const steps = deduped.slice(0, maxSteps).map((dtu, i, arr) => ({
     order: i + 1,
     dtuId: dtu.dtuId,
     title: dtu.title,
-    difficulty: i / maxSteps,  // Increases through curriculum
+    difficulty: i / Math.max(1, arr.length),  // Increases through curriculum
     rationale: i === 0 ? "Start with fundamentals" :
-               i < maxSteps / 3 ? "Build foundational understanding" :
-               i < 2 * maxSteps / 3 ? "Develop intermediate knowledge" :
+               i < arr.length / 3 ? "Build foundational understanding" :
+               i < 2 * arr.length / 3 ? "Develop intermediate knowledge" :
                "Advanced integration"
   }));
 
   const curriculum = {
     id: uid("curr"),
     topic,
+    source: "corpus",
+    ownerId: ownerId || null,
+    provenance: `Assembled from ${steps.length} DTU${steps.length === 1 ? "" : "s"} in the platform corpus matching "${topic}", ordered from foundational to advanced. Steps are existing material, not newly written lessons.`,
     steps,
     estimatedEffort: steps.length * 0.5,  // Rough estimate in hours
     prerequisites: [],
@@ -85169,16 +87497,25 @@ function generateCurriculum(topic, input = {}) {
 function getBestStrategy(domain) {
   ensureMetaLearningSystem();
 
+  const rate = (s) => (s.uses ? s.successes / s.uses : 0);
   const strategies = Array.from(STATE.metaLearning.strategies.values())
     .filter(s => s.domain === domain || s.domain === "general")
     .filter(s => s.uses >= 3)  // Enough data
-    .sort((a, b) => b.avgPerformance - a.avgPerformance);
+    // Ranked by the success rate (S-META-1's figure); ties go to the
+    // earliest created — the rule is stated in the result's basis.
+    .sort((a, b) => (rate(b) - rate(a)) || String(a.createdAt).localeCompare(String(b.createdAt)));
 
   if (strategies.length === 0) {
     return { ok: true, strategy: null, message: "No strategies with sufficient data for this domain" };
   }
 
-  return { ok: true, strategy: strategies[0], alternatives: strategies.slice(1, 3) };
+  const best = strategies[0];
+  return {
+    ok: true,
+    strategy: { ...best, avgPerformance: Math.round(rate(best) * 10000) / 10000 },
+    alternatives: strategies.slice(1, 3),
+    basis: "Highest success rate among strategies with 3+ outcomes; ties go to the earliest created.",
+  };
 }
 
 // ===== END META-LEARNING SYSTEM =====
@@ -86522,8 +88859,26 @@ function ensureEconomicState() {
 }
 
 // ---- Wallet Management ----
+// A real account (users table) — royalties to it are paid, not escrowed.
+function isKnownAccount(userId) {
+  if (!userId || !db) return false;
+  try { return !!db.prepare("SELECT 1 FROM users WHERE id = ?").get(String(userId)); } catch { return false; }
+}
+
 function getWallet(odId) {
   ensureEconomicState();
+  const synced = () => {
+    // economy_ledger is the source of truth for CC balances: Stripe coin
+    // purchases, the test credit and every creditWallet/debitWallet bridge
+    // write there. The in-memory wallet is a cache kept in step with it, so a
+    // balance check here sees the same number the wallet UI shows.
+    const w = STATE.economic.wallets.get(odId);
+    if (w && db) {
+      try { w.balance = ledgerBalanceOf(db, odId).balance; } catch { /* no ledger table yet: keep the cache */ }
+    }
+    return w;
+  };
+  if (STATE.economic.wallets.has(odId)) return synced();
   if (!STATE.economic.wallets.has(odId)) {
     STATE.economic.wallets.set(odId, {
       odId,
@@ -86537,7 +88892,7 @@ function getWallet(odId) {
       updatedAt: Date.now(),
     });
   }
-  return STATE.economic.wallets.get(odId);
+  return synced();
 }
 
 function creditWallet(odId, amount, reason = '', refId = null) {
@@ -88055,7 +90410,10 @@ function createAsset({ type, title, description, tags, genre, subGenre, bpm, key
 
 app.post('/api/artistry/assets', (req, res) => {
   try {
-    const asset = createAsset(req.body);
+    // The owner is the signed-in account, never a request field: with no
+    // session (AUTH_MODE=public) the asset is unowned rather than owned by
+    // whoever the body names.
+    const asset = createAsset({ ...req.body, ownerId: req.user?.id || null });
     res.json({ ok: true, asset });
   } catch (e) {
     serverError(res, e, 400);
@@ -88570,8 +90928,11 @@ const LICENSE_TYPES = Object.freeze({
 app.post('/api/artistry/marketplace/beats', (req, res) => {
   try {
     const art = ensureArtistryState();
-    const { title, assetId, bpm, key, genre, tags, licenses, ownerId, previewAssetId } = req.body;
-    if (!ownerId) return res.status(400).json({ error: 'Missing ownerId' });
+    const { title, assetId, bpm, key, genre, tags, licenses, previewAssetId } = req.body;
+    // The seller is the signed-in account, never a body field (a body ownerId let
+    // anyone list under someone else's name).
+    const ownerId = req.user?.id;
+    if (!ownerId) return res.status(401).json({ error: 'auth_required' });
     const listingId = `beat_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     const listing = {
       id: listingId, type: 'beat', title: title || 'Untitled Beat', assetId,
@@ -88612,8 +90973,9 @@ app.get('/api/artistry/marketplace/beats', (req, res) => {
 app.post('/api/artistry/marketplace/stems', (req, res) => {
   try {
     const art = ensureArtistryState();
-    const { title, assetIds, parentTrackId, genre, tags, price, ownerId } = req.body;
-    if (!ownerId) return res.status(400).json({ error: 'Missing ownerId' });
+    const { title, assetIds, parentTrackId, genre, tags, price } = req.body;
+    const ownerId = req.user?.id; // the signed-in seller, never a body field
+    if (!ownerId) return res.status(401).json({ error: 'auth_required' });
     if (price != null && (typeof price !== 'number' || price < 0)) return res.status(400).json({ error: 'Invalid price' });
     const listingId = `stem_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     art.stemStore.set(listingId, {
@@ -88638,8 +91000,9 @@ app.get('/api/artistry/marketplace/stems', (req, res) => {
 app.post('/api/artistry/marketplace/samples', (req, res) => {
   try {
     const art = ensureArtistryState();
-    const { title, assetIds, sampleCount, genre, tags, price, description, ownerId } = req.body;
-    if (!ownerId) return res.status(400).json({ error: 'Missing ownerId' });
+    const { title, assetIds, sampleCount, genre, tags, price, description } = req.body;
+    const ownerId = req.user?.id; // the signed-in seller, never a body field
+    if (!ownerId) return res.status(401).json({ error: 'auth_required' });
     if (price != null && (typeof price !== 'number' || price < 0)) return res.status(400).json({ error: 'Invalid price' });
     const listingId = `samp_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     art.sampleStore.set(listingId, {
@@ -88664,8 +91027,9 @@ app.get('/api/artistry/marketplace/samples', (req, res) => {
 app.post('/api/artistry/marketplace/art', (req, res) => {
   try {
     const art = ensureArtistryState();
-    const { title, assetId, artType, style, tags, price, description, ownerId, dimensions } = req.body;
-    if (!ownerId) return res.status(400).json({ error: 'Missing ownerId' });
+    const { title, assetId, artType, style, tags, price, description, dimensions } = req.body;
+    const ownerId = req.user?.id; // the signed-in seller, never a body field
+    if (!ownerId) return res.status(401).json({ error: 'auth_required' });
     if (price != null && (typeof price !== 'number' || price < 0)) return res.status(400).json({ error: 'Invalid price' });
     const listingId = `art_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     art.artStore.set(listingId, {
@@ -88811,8 +91175,13 @@ function computeCitationRoyaltyRate(usageCount) {
 app.post('/api/artistry/marketplace/purchase', (req, res) => {
   try {
     const art = ensureArtistryState();
-    const { buyerId, listingId, listingType, licenseType, purchaseId: clientPurchaseId } = req.body;
-    if (!buyerId || !listingId) return res.status(400).json({ error: 'Missing buyerId or listingId' });
+    const { listingId, listingType, licenseType, purchaseId: clientPurchaseId } = req.body;
+    // SECURITY: the buyer is the signed-in account. This used to read buyerId
+    // from the body, so any signed-in user could debit ANOTHER user's balance
+    // to buy their own listing. A body buyerId is ignored.
+    const buyerId = req.user?.id;
+    if (!buyerId) return res.status(401).json({ error: 'auth_required' });
+    if (!listingId) return res.status(400).json({ error: 'Missing listingId' });
 
     // ── Deterministic purchaseId ────────────────────────────────────────
     // Client can send a purchaseId for idempotency; otherwise server generates one.
@@ -89912,7 +92281,23 @@ function applyAutoTagging(dtu) {
  */
 function syncDTUToLensArtifacts(dtu) {
   try {
+    // Hotfix 2026-11-09 export-leak: never mirror private / lens_exhaust
+    // activity into public system lens artifacts. Inherit real owner + visibility.
     if (!dtu || !dtu.id) return 0;
+    if (dtu.machine?.kind === "lens_exhaust") return 0;
+    const vis = String(dtu.meta?.visibility || dtu.visibility || "private");
+    if (
+      vis === "private" ||
+      vis === "internal" ||
+      dtu.privacy === "private" ||
+      dtu.privacy === "followers-only" ||
+      dtu.scope === "user"
+    ) {
+      return 0;
+    }
+    if (vis !== "public" && vis !== "published" && vis !== "marketplace") return 0;
+    const ownerId = dtu.ownerId || dtu.createdBy || dtu.entityId || null;
+    if (!ownerId) return 0;
     const domains = (dtu.tags || []).filter(t => LENS_DOMAIN_KEYWORDS[t]);
     let synced = 0;
     for (const domain of domains) {
@@ -89922,7 +92307,7 @@ function syncDTUToLensArtifacts(dtu) {
           id: key,
           domain,
           type: dtu.tier || "regular",
-          ownerId: dtu.createdBy || dtu.entityId || "system",
+          ownerId,
           title: dtu.title || "Untitled DTU",
           data: {
             dtuId: dtu.id,
@@ -89933,8 +92318,8 @@ function syncDTUToLensArtifacts(dtu) {
           },
           meta: {
             tags: dtu.tags || [],
-            status: "published",
-            visibility: "public",
+            status: vis === "published" ? "published" : "draft",
+            visibility: vis === "marketplace" ? "public" : vis,
             scope: dtu.scope || "local",
             createdFrom: "dtu-auto-sync",
           },
@@ -90042,6 +92427,7 @@ async function syncAllDTUsToLenses() {
 
 // ── Run retroactive tagging on startup (delayed to avoid blocking boot) ──────
 _unrefInTest(setTimeout(async () => {
+  if (skipOnSecondary("retro_tag", structuredLog)) return;
   try {
     structuredLog("info", "retro_tag_starting", {});
     const result = await retroTagAllDTUs();
@@ -91063,11 +93449,14 @@ _unrefInTest(setTimeout(() => {
   cleanStaleDbBackupTemps(BACKUP_DIR).catch((e) =>
     structuredLog("warn", "backup_tmp_cleanup_failed", { error: String(e?.message || e) }));
 }, 0));
+// One copy backs up the shared database; a secondary copy (NODE_APP_INSTANCE != 0) leaves it to the primary.
+if (!skipOnSecondary("db_backup", structuredLog)) {
 _unrefInTest(setTimeout(() => {
   Promise.resolve(_backupOnStartup()).catch((e) =>
     structuredLog("error", "backup_tick_failed", { error: String(e?.message || e) }));
 }, 60000)); // 1 min after start, gated on the newest verified backup
 _unrefInTest(setInterval(_backupTick, _BACKUP_INTERVAL_MS));
+}
 
 register("admin", "backup", (ctx, _input = {}) => {
   const denied = requireAdminRole(ctx); if (denied) return denied;
@@ -91399,7 +93788,7 @@ register("npc", "schedule", (ctx, input = {}) => {
 // ── Phase 2.3: Forward-sim premonitions (ideas #7, #32) ─────────────────────
 register("forward_sim", "predictions_for_player", (ctx, input = {}) => {
   if (!db) return { ok: false, reason: "no_db" };
-  const userId = input.userId || ctx?.actor?.userId;
+  const userId = ctx?.actor?.userId || input.userId;
   if (!userId) return { ok: false, reason: "no_actor" };
   try {
     const rows = db.prepare(`
@@ -91446,7 +93835,7 @@ register("forward_sim", "active", (ctx, _input = {}) => {
 // ── Phase 2.4: Dream surface (idea #31) ─────────────────────────────────────
 register("dream", "recent_for_player", (ctx, input = {}) => {
   if (!db) return { ok: false, reason: "no_db" };
-  const userId = input.userId || ctx?.actor?.userId;
+  const userId = ctx?.actor?.userId || input.userId;
   if (!userId) return { ok: false, reason: "no_actor" };
   try {
     const rows = db.prepare(`
@@ -91464,7 +93853,7 @@ register("dream", "recent_for_player", (ctx, input = {}) => {
 
 register("dream", "list_for_player", (ctx, input = {}) => {
   if (!db) return { ok: false, reason: "no_db" };
-  const userId = input.userId || ctx?.actor?.userId;
+  const userId = ctx?.actor?.userId || input.userId;
   if (!userId) return { ok: false, reason: "no_actor" };
   const limit = Math.min(100, Math.max(1, Number(input.limit) || 20));
   try {
@@ -91499,7 +93888,7 @@ structuredLog("info", "phase2_substrate_reveal_init", {
 // Phase 3.1: Embodied 7-channel HUD (idea #13).
 register("embodied", "signals_for_player", async (ctx, input = {}) => {
   if (!db) return { ok: false, reason: "no_db" };
-  const userId = input.userId || ctx?.actor?.userId;
+  const userId = ctx?.actor?.userId || input.userId;
   if (!userId) return { ok: false, reason: "no_actor" };
   const worldId = input.worldId || "concordia-hub";
   try {
@@ -91543,7 +93932,7 @@ register("embodied", "channels", (_ctx, _input = {}) => {
 // Phase 3.2: Pain → scars (idea #12).
 register("scars", "list", (ctx, input = {}) => {
   if (!db) return { ok: false, reason: "no_db" };
-  const userId = input.userId || ctx?.actor?.userId;
+  const userId = ctx?.actor?.userId || input.userId;
   if (!userId) return { ok: false, reason: "no_actor" };
   try {
     const rows = db.prepare(`
@@ -91557,7 +93946,7 @@ register("scars", "list", (ctx, input = {}) => {
 
 register("scars", "record", (ctx, input = {}) => {
   if (!db) return { ok: false, reason: "no_db" };
-  const userId = input.userId || ctx?.actor?.userId;
+  const userId = ctx?.actor?.userId || input.userId;
   if (!userId) return { ok: false, reason: "no_actor" };
   const { region, source, severity = 0.3, avatarId = null, label = null } = input || {};
   if (!region || !source) return { ok: false, reason: "missing_region_or_source" };
@@ -91577,7 +93966,7 @@ register("scars", "record", (ctx, input = {}) => {
 // in-place rather than schema-add since that table is already JSON-bag'd.
 register("mount", "bond_event", (ctx, input = {}) => {
   if (!db) return { ok: false, reason: "no_db" };
-  const userId = input.userId || ctx?.actor?.userId;
+  const userId = ctx?.actor?.userId || input.userId;
   if (!userId) return { ok: false, reason: "no_actor" };
   const { mountId, eventKind, magnitude = 0.05, note = null } = input || {};
   if (!mountId || !eventKind) return { ok: false, reason: "missing_mount_or_event" };
@@ -91605,7 +93994,7 @@ register("mount", "bond_event", (ctx, input = {}) => {
 
 register("mount", "bond_state", (ctx, input = {}) => {
   if (!db) return { ok: false, reason: "no_db" };
-  const userId = input.userId || ctx?.actor?.userId;
+  const userId = ctx?.actor?.userId || input.userId;
   const { mountId } = input || {};
   if (!mountId) return { ok: false, reason: "missing_mount" };
   try {
@@ -91629,7 +94018,7 @@ register("mount", "bond_state", (ctx, input = {}) => {
 // Phase 3.4: Fidelity multi-avatar drift (idea #23).
 register("fidelity", "drift", (ctx, input = {}) => {
   if (!db) return { ok: false, reason: "no_db" };
-  const userId = input.userId || ctx?.actor?.userId;
+  const userId = ctx?.actor?.userId || input.userId;
   const { avatarId } = input || {};
   if (!userId || !avatarId) return { ok: false, reason: "missing_user_or_avatar" };
   try {
@@ -91660,7 +94049,7 @@ register("fidelity", "drift", (ctx, input = {}) => {
 
 register("fidelity", "summary", (ctx, input = {}) => {
   if (!db) return { ok: false, reason: "no_db" };
-  const userId = input.userId || ctx?.actor?.userId;
+  const userId = ctx?.actor?.userId || input.userId;
   if (!userId) return { ok: false, reason: "no_actor" };
   try {
     const rows = db.prepare(`
@@ -91796,7 +94185,7 @@ structuredLog("info", "phase4_player_agency_init", {
 register("chat", "timeline", (ctx, input = {}) => {
   try {
   if (!STATE?.sessions) return { ok: false, reason: "no_state_sessions" };
-  const userId = input.userId || ctx?.actor?.userId;
+  const userId = ctx?.actor?.userId || input.userId;
   if (!userId) return { ok: false, reason: "no_actor" };
   const sessionId = input.sessionId;
   const limit = Math.min(500, Math.max(10, Number(input.limit) || 100));
@@ -91887,7 +94276,7 @@ register("reflex", "recent_proposals", (_ctx, input = {}) => {
 
 // Phase 5.3: Semantic search on the user's own thoughts (idea #18).
 register("semantic", "search_thoughts", async (ctx, input = {}) => {
-  const userId = input.userId || ctx?.actor?.userId;
+  const userId = ctx?.actor?.userId || input.userId;
   if (!userId) return { ok: false, reason: "no_actor" };
   const text = input.text || "";
   if (!text || text.length < 2) return { ok: false, reason: "query_too_short" };
@@ -92112,7 +94501,7 @@ register("federation", "commune_status", (ctx, input = {}) => {
 // Phase 6.3: ActivityPub bridge (idea #21).
 register("federation", "outbox", async (ctx, input = {}) => {
   if (!db) return { ok: false, reason: "no_db" };
-  const userId = input.userId || ctx?.actor?.userId;
+  const userId = ctx?.actor?.userId || input.userId;
   if (!userId) return { ok: false, reason: "no_actor" };
   try {
     const ap = await import("./lib/activitypub-bridge.js");
@@ -92121,7 +94510,7 @@ register("federation", "outbox", async (ctx, input = {}) => {
 }, { note: "Read a user's ActivityPub outbox (federated DTU announcements)." });
 
 register("federation", "actor", async (ctx, input = {}) => {
-  const userId = input.userId || ctx?.actor?.userId;
+  const userId = ctx?.actor?.userId || input.userId;
   if (!userId) return { ok: false, reason: "no_actor" };
   try {
     const ap = await import("./lib/activitypub-bridge.js");
@@ -92206,7 +94595,7 @@ register("narrative", "ripple_report", (_ctx, input = {}) => {
 register("npc", "lie_probability", (ctx, input = {}) => {
   if (!db) return { ok: false, reason: "no_db" };
   const { npcId, topic = "unknown" } = input || {};
-  const userId = input.userId || ctx?.actor?.userId;
+  const userId = ctx?.actor?.userId || input.userId;
   if (!npcId || !userId) return { ok: false, reason: "missing_inputs" };
   let probability = 0;
   let signals = {};
@@ -92385,7 +94774,7 @@ register("federation", "inbox_receive", async (ctx, input = {}) => {
 
 register("federation", "inbox", async (ctx, input = {}) => {
   if (!db) return { ok: false, reason: "no_db" };
-  const userId = input.userId || ctx?.actor?.userId;
+  const userId = ctx?.actor?.userId || input.userId;
   if (!userId) return { ok: false, reason: "no_actor" };
   try {
     const ap = await import("./lib/activitypub-bridge.js");
@@ -92723,17 +95112,46 @@ register("inheritance", "open_listing", (ctx, input = {}) => {
   } catch (err) { return { ok: false, error: String(err?.message || err) }; }
 }, { note: "Mentor opens an heir-slot listing for a dying NPC. Currency: CC." });
 
+register("inheritance", "close_listing", (ctx, input = {}) => {
+  if (!db) return { ok: false, reason: "no_db" };
+  const userId = ctx?.actor?.userId;
+  if (!userId) return { ok: false, reason: "no_actor" };
+  const listingId = input?.listingId ?? input?.id;
+  if (!listingId) return { ok: false, reason: "missing_listing" };
+  try {
+    const listing = db.prepare(`SELECT * FROM inheritance_market_listings WHERE id = ?`).get(listingId);
+    if (!listing) return { ok: false, reason: "listing_not_found" };
+    if (listing.mentor_user_id !== userId) return { ok: false, reason: "not_your_listing" };
+    if (listing.status !== "open") return { ok: false, reason: "not_open" };
+    db.prepare(`UPDATE inheritance_market_listings SET status = 'withdrawn' WHERE id = ?`).run(listingId);
+    return { ok: true, listingId, status: "withdrawn" };
+  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+}, { note: "Mentor withdraws their own open heir-slot listing." });
+
 register("inheritance", "claim_slot", (ctx, input = {}) => {
   if (!db) return { ok: false, reason: "no_db" };
   const userId = ctx?.actor?.userId;
   if (!userId) return { ok: false, reason: "no_actor" };
-  const { listingId } = input || {};
-  if (!listingId) return { ok: false, reason: "missing_listingId" };
+  const listingId = input?.listingId ?? input?.id ?? input?.params?.listingId;
+  if (!listingId) return { ok: false, error: "missing_listingId", reason: "missing_listingId" };
+  try {
+    db.exec(`CREATE TABLE IF NOT EXISTS inheritance_market_listings (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      dying_npc_id TEXT NOT NULL,
+      mentor_user_id TEXT NOT NULL,
+      heir_slot_price_cc INTEGER NOT NULL,
+      buyer_user_id TEXT,
+      status TEXT NOT NULL DEFAULT 'open',
+      listed_at INTEGER NOT NULL DEFAULT (unixepoch()),
+      claimed_at INTEGER,
+      resolved_at INTEGER
+    )`);
+  } catch { /* table already present */ }
   try {
     const listing = db.prepare(`SELECT * FROM inheritance_market_listings WHERE id = ?`).get(listingId);
-    if (!listing) return { ok: false, reason: "listing_not_found" };
-    if (listing.status !== "open") return { ok: false, reason: "already_claimed" };
-    if (listing.mentor_user_id === userId) return { ok: false, reason: "cannot_claim_own" };
+    if (!listing) return { ok: false, error: "listing_not_found", reason: "listing_not_found" };
+    if (listing.status !== "open") return { ok: false, error: "already_claimed", reason: "already_claimed" };
+    if (listing.mentor_user_id === userId) return { ok: false, error: "cannot_claim_own", reason: "cannot_claim_own" };
     db.prepare(`
       UPDATE inheritance_market_listings
       SET buyer_user_id = ?, status = 'locked', claimed_at = unixepoch()
@@ -93079,13 +95497,17 @@ structuredLog("info", "phase9_2_spectator_init", {
 // ── Phase 9.3: Voice / music / foresight ────────────────────────────────────
 
 // #16 Concordia weather forecasting.
-register("forecast", "compose", async (_ctx, input = {}) => {
+register("forecast", "compose", async (ctx, input = {}) => {
   if (!db) return { ok: false, reason: "no_db" };
   const { worldId = "concordia-hub", persist = true } = input || {};
   try {
     const lib = await import("./lib/world-forecast.js");
     const r = await lib.composeForecast(db, STATE, worldId);
-    if (r.ok && persist) lib.persistForecast(db, worldId, r.forecast);
+    // FIX-forecast-002: stamp the composer — archived forecasts are
+    // owned by their creator, and the export's archive leg is scoped
+    // by this stamp. Anonymous/system composes carry no stamp and
+    // belong to no one's export.
+    if (r.ok && persist) lib.persistForecast(db, worldId, r.forecast, ctx?.actor?.userId || null);
     return r;
   } catch (err) { return { ok: false, error: String(err?.message || err) }; }
 }, { note: "Compose 24h forecast for a world. Combines forward-sim + drift + faction + embodied baselines." });
@@ -93153,7 +95575,7 @@ register("forecast", "archive", async (_ctx, input = {}) => {
 // Alert subscriptions — per-user, persisted.
 register("forecast", "subscribeAlert", async (ctx, input = {}) => {
   if (!db) return { ok: false, reason: "no_db" };
-  const userId = ctx?.actor?.userId || ctx?.userId;
+  const userId = ctx?.actor?.userId;
   if (!userId) return { ok: false, reason: "no_user" };
   try {
     const lib = await import("./lib/world-forecast.js");
@@ -93163,7 +95585,7 @@ register("forecast", "subscribeAlert", async (ctx, input = {}) => {
 
 register("forecast", "listAlerts", async (ctx, input = {}) => {
   if (!db) return { ok: false, reason: "no_db" };
-  const userId = ctx?.actor?.userId || ctx?.userId;
+  const userId = ctx?.actor?.userId;
   if (!userId) return { ok: false, reason: "no_user" };
   try {
     const lib = await import("./lib/world-forecast.js");
@@ -93174,7 +95596,7 @@ register("forecast", "listAlerts", async (ctx, input = {}) => {
 
 register("forecast", "unsubscribeAlert", async (ctx, input = {}) => {
   if (!db) return { ok: false, reason: "no_db" };
-  const userId = ctx?.actor?.userId || ctx?.userId;
+  const userId = ctx?.actor?.userId;
   if (!userId) return { ok: false, reason: "no_user" };
   try {
     const lib = await import("./lib/world-forecast.js");
@@ -93184,13 +95606,28 @@ register("forecast", "unsubscribeAlert", async (ctx, input = {}) => {
 
 register("forecast", "checkAlerts", async (ctx, input = {}) => {
   if (!db) return { ok: false, reason: "no_db" };
-  const userId = ctx?.actor?.userId || ctx?.userId;
+  const userId = ctx?.actor?.userId;
   if (!userId) return { ok: false, reason: "no_user" };
   try {
     const lib = await import("./lib/world-forecast.js");
     return await lib.checkAlerts(db, STATE, userId, input?.worldId);
   } catch (err) { return { ok: false, error: String(err?.message || err) }; }
 }, { note: "Compose a fresh forecast and return which alert subscriptions trip." });
+
+// FIX-forecast-002: the forecast domain's export provider. Until now the
+// domain registered none, so a personal export came back empty while
+// the caller's alerts and archived forecasts existed. The provider
+// returns exactly the caller's own records (lib.forecastExportRows) —
+// alerts and archived forecasts are owned by their creator
+// (DUTCH-DECISIONS-46 #12), owner-scoped like every other provider.
+registerLensExportProvider("forecast", async (ctx) => {
+  const userId = ctx?.actor?.userId || null;
+  if (!userId || !db) return [];
+  try {
+    const lib = await import("./lib/world-forecast.js");
+    return lib.forecastExportRows(db, userId);
+  } catch { return []; }
+});
 
 // #18 Glyph spell as music.
 register("sonic_glyph", "spell_to_chord", (_ctx, input = {}) => {
@@ -93504,65 +95941,70 @@ register("bounty", "resolve", (_ctx, input = {}) => {
   } catch (err) { return { ok: false, error: String(err?.message || err) }; }
 }, { note: "Resolve a bounty after maintainer merge. Pays winners proportionally; 5% platform cut on losing pool." });
 
-// Generation hop (Group B B9 — the Bounties pair; founder-ruled
-// 2026-11-05: BUILD the hop, generation proposes ONLY). A registered
-// repair-cortex fix + a detector finding become a STAGED bounty: an
-// autofix_proposals row in 'pending_review', surfaced by bounty.list_open
-// and the Autofix staking view like any reflex-born proposal. The hop
-// never applies the fix (application stays behind the repair doctrine's
-// approval gates) and moves no money. Kill-switch mirrors reflex.*:
-// CONCORD_AUTOFIX_LOOP=true must be set or the macro short-circuits.
-register("bounty", "propose_from_fix", async (_ctx, input = {}) => {
-  if (process.env.CONCORD_AUTOFIX_LOOP !== "true") {
-    return { ok: false, reason: "autofix_loop_disabled" };
-  }
-  if (!db) return { ok: false, reason: "no_db" };
-  const { fixId, finding } = input || {};
-  if (!fixId || !finding) return { ok: false, reason: "missing_inputs" };
-  try {
-    const { getFix } = await import("./lib/autofix/index.js");
-    const { shapeBountyProposal } = await import("./lib/autofix/bounty-proposal.js");
-    const shaped = shapeBountyProposal(getFix(fixId), finding);
-    if (!shaped.ok) return shaped;
-    db.exec(`
-      CREATE TABLE IF NOT EXISTS autofix_proposals (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        proposal_id INTEGER NOT NULL,
-        proposal_kind TEXT NOT NULL,
-        forge_output_json TEXT NOT NULL,
-        pr_url TEXT,
-        status TEXT NOT NULL DEFAULT 'pending_review',
-        created_at INTEGER NOT NULL DEFAULT (unixepoch())
-      )
-    `);
-    // Dedupe: an open staged proposal for the same fix + file is
-    // returned, never duplicated.
-    const open = db.prepare(`
-      SELECT id, forge_output_json FROM autofix_proposals
-      WHERE proposal_kind = ? AND status = 'pending_review'
-    `).all(shaped.proposalKind);
-    for (const row of open) {
-      try {
-        const prior = JSON.parse(row.forge_output_json);
-        if (prior && prior.dedupeKey === shaped.dedupeKey) {
-          return { ok: true, autofixId: row.id, fixId, deduped: true, next: "Human reviews via /lenses/autofix-queue, then triggers .github/workflows/autofix.yml" };
-        }
-      } catch { /* unparseable legacy row — not a dedupe match */ }
+// HV-13 port gate (Mega Plan v2 §6): the propose_from_fix macro registers
+// only when CONCORD_BOUNTY_PROPOSE_FROM_FIX=1 — off by default, the macro
+// is absent from the registry entirely. Its internal CONCORD_AUTOFIX_LOOP
+// kill-switch stands as written inside the handler.
+if (process.env.CONCORD_BOUNTY_PROPOSE_FROM_FIX === "1") {
+  // Generation hop (Group B B9 — the Bounties pair; founder-ruled
+  // 2026-11-05: BUILD the hop, generation proposes ONLY). A registered
+  // repair-cortex fix + a detector finding become a STAGED bounty: an
+  // autofix_proposals row in 'pending_review', surfaced by bounty.list_open
+  // and the Autofix staking view like any reflex-born proposal. The hop
+  // never applies the fix (application stays behind the repair doctrine's
+  // approval gates) and moves no money. Kill-switch mirrors reflex.*:
+  // CONCORD_AUTOFIX_LOOP=true must be set or the macro short-circuits.
+  register("bounty", "propose_from_fix", async (_ctx, input = {}) => {
+    if (process.env.CONCORD_AUTOFIX_LOOP !== "true") {
+      return { ok: false, reason: "autofix_loop_disabled" };
     }
-    const r = db.prepare(`
-      INSERT INTO autofix_proposals (proposal_id, proposal_kind, forge_output_json)
-      VALUES (?, ?, ?)
-    `).run(0, shaped.proposalKind, JSON.stringify(shaped.payload));
-    return {
-      ok: true,
-      autofixId: r.lastInsertRowid,
-      fixId,
-      deduped: false,
-      next: "Human reviews via /lenses/autofix-queue, then triggers .github/workflows/autofix.yml",
-    };
-  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
-}, { note: "Generation hop: stage a bounty proposal from a registered autofix fix + a detector finding. Proposes only — never applies the fix. Gated by CONCORD_AUTOFIX_LOOP=true." });
-
+    if (!db) return { ok: false, reason: "no_db" };
+    const { fixId, finding } = input || {};
+    if (!fixId || !finding) return { ok: false, reason: "missing_inputs" };
+    try {
+      const { getFix } = await import("./lib/autofix/index.js");
+      const { shapeBountyProposal } = await import("./lib/autofix/bounty-proposal.js");
+      const shaped = shapeBountyProposal(getFix(fixId), finding);
+      if (!shaped.ok) return shaped;
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS autofix_proposals (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          proposal_id INTEGER NOT NULL,
+          proposal_kind TEXT NOT NULL,
+          forge_output_json TEXT NOT NULL,
+          pr_url TEXT,
+          status TEXT NOT NULL DEFAULT 'pending_review',
+          created_at INTEGER NOT NULL DEFAULT (unixepoch())
+        )
+      `);
+      // Dedupe: an open staged proposal for the same fix + file is
+      // returned, never duplicated.
+      const open = db.prepare(`
+        SELECT id, forge_output_json FROM autofix_proposals
+        WHERE proposal_kind = ? AND status = 'pending_review'
+      `).all(shaped.proposalKind);
+      for (const row of open) {
+        try {
+          const prior = JSON.parse(row.forge_output_json);
+          if (prior && prior.dedupeKey === shaped.dedupeKey) {
+            return { ok: true, autofixId: row.id, fixId, deduped: true, next: "Human reviews via /lenses/autofix-queue, then triggers .github/workflows/autofix.yml" };
+          }
+        } catch { /* unparseable legacy row — not a dedupe match */ }
+      }
+      const r = db.prepare(`
+        INSERT INTO autofix_proposals (proposal_id, proposal_kind, forge_output_json)
+        VALUES (?, ?, ?)
+      `).run(0, shaped.proposalKind, JSON.stringify(shaped.payload));
+      return {
+        ok: true,
+        autofixId: r.lastInsertRowid,
+        fixId,
+        deduped: false,
+        next: "Human reviews via /lenses/autofix-queue, then triggers .github/workflows/autofix.yml",
+      };
+    } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+  }, { note: "Generation hop: stage a bounty proposal from a registered autofix fix + a detector finding. Proposes only — never applies the fix. Gated by CONCORD_AUTOFIX_LOOP=true." });
+}
 
 // #22 NPC psyops detector — flag NPCs whose skill_revisions diverge
 // suspiciously fast from cohort baseline.
@@ -94065,7 +96507,7 @@ register("therapy", "compose_field", async (ctx, input = {}) => {
 
 register("therapy", "active_fields", (ctx, input = {}) => {
   if (!db) return { ok: false, reason: "no_db" };
-  const userId = input.userId || ctx?.actor?.userId;
+  const userId = ctx?.actor?.userId || input.userId;
   if (!userId) return { ok: false, reason: "no_actor" };
   try {
     const now = Math.floor(Date.now() / 1000);
