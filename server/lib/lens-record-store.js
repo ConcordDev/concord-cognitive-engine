@@ -389,6 +389,31 @@ export const RECORD_BACKED_LENS_KEYS = new Set([
   "cobuildSessions",
   "cobuildTasks",
   "cobuildAnnotations",
+  // Batch 37 (CB-1507 item 6): root Maps, second group —
+  // crafting, profile roots, mathCAS, genesis, digitalTwins,
+  // district, notary, esign, chem, society, standards, dreams,
+  // global. Survival: server/tests/lens-record-batch37.test.js.
+  "craftingGrids",
+  "craftingQueue",
+  "craftingHistory",
+  "craftingDiscoveries",
+  "craftingFavorites",
+  "playerProfiles",
+  "profileVisitors",
+  "_profileVisitorSeq",
+  "mathCAS",
+  "genesisSavedSearches",
+  "digitalTwins",
+  "districtSnapshots",
+  "notaryRecords",
+  "esignLinks",
+  "chemStructures",
+  "chemLabNotebook",
+  "societyCharts",
+  "standardsSaved",
+  "dreamTags",
+  "dreamInterpretations",
+  "globalSavedViews",
 ]);
 
 const META_RECORD = "$meta";
