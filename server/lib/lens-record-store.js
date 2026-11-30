@@ -150,6 +150,15 @@ export const RECORD_BACKED_LENS_KEYS = new Set([
   "debugLens",
   "lockLens",
   "disputesLens",
+  // Batch 13 (CB-1507 item 6): classroom, hr, marketing, diy,
+  // events. Survival: server/tests/lens-record-batch13.test.js.
+  // (nonprofitLens and homeImprovementLens join the lazy deferred
+  // group: dynamic key helpers, call-site field sets.)
+  "classroomLens",
+  "hrLens",
+  "marketingLens",
+  "diyLens",
+  "eventsLens",
 ]);
 
 const META_RECORD = "$meta";
