@@ -88,3 +88,24 @@ export function snapshotSatisfiesFloor(snapshot, stamp) {
   if (!hasSeq && !hasAt) return false;
   return true;
 }
+
+/**
+ * The mutation sequence a booting process must start from so the
+ * sequence — and the floor it feeds — survives restarts (CB-1507
+ * item 1). The in-memory counter resets to 0 on every boot while the
+ * stamp sidecar is durable, so an unseeded process spends its whole
+ * life below the last stamp's seq: every boot's load waits out the
+ * full bounded wait against a stamp nothing is coming to satisfy,
+ * and the first post-restart critical save stamps a LOWER seq over
+ * the sidecar, moving the floor backward. The durable record of how
+ * far the sequence had reached exists in exactly two places at boot:
+ * the stamp itself and the loaded snapshot's saveSeq. The seed is
+ * the greater of the two (0 when neither exists); seeding is
+ * raise-only, so a boot that has already mutated past both is never
+ * rewound. Absent or corrupt inputs seed 0 — the historical boot.
+ */
+export function restartSeqSeed({ stamp, snapshotSaveSeq } = {}) {
+  const fromStamp = stamp && Number.isFinite(stamp.seq) ? stamp.seq : 0;
+  const fromSnapshot = Number.isFinite(snapshotSaveSeq) ? snapshotSaveSeq : 0;
+  return Math.max(0, fromStamp, fromSnapshot);
+}
