@@ -168,6 +168,15 @@ export const RECORD_BACKED_LENS_KEYS = new Set([
   "newsLens",
   "podcastLens",
   "voiceLens",
+  // Batch 15 (CB-1507 item 6): realestate, studio, art, fashion
+  // (mixed-field: Maps plus a communityPosts array), music,
+  // gameDesign. Survival: server/tests/lens-record-batch15.test.js.
+  "realestateLens",
+  "studioLens",
+  "artLens",
+  "fashionLens",
+  "musicLens",
+  "gameDesignLens",
 ]);
 
 const META_RECORD = "$meta";
