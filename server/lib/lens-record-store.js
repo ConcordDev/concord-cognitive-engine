@@ -197,6 +197,13 @@ export const RECORD_BACKED_LENS_KEYS = new Set([
   "adminLens",
   "auditLens",
   "securityLens",
+  // Batch 18 (CB-1507 item 6): commandCenter, attention,
+  // grounding, invariant. Survival:
+  // server/tests/lens-record-batch18.test.js.
+  "commandCenterLens",
+  "attentionLens",
+  "groundingLens",
+  "invariantLens",
 ]);
 
 const META_RECORD = "$meta";
