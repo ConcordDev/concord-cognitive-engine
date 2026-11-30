@@ -38,7 +38,12 @@
 
 /** Stores flipped to record-backed persistence, batch by batch. */
 export const RECORD_BACKED_LENS_KEYS = new Set([
-  // (empty in the core — batches add keys with their survival tests)
+  // Batch 1 (CB-1507 item 6): three object stores whose fields are all
+  // Map<userId, X> — calendar, research, message. Non-money, no secret
+  // scrubbing. Survival: server/tests/lens-record-batch1.test.js.
+  "calendarLens",
+  "researchLens",
+  "messageLens",
 ]);
 
 const META_RECORD = "$meta";
