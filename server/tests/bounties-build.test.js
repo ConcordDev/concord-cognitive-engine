@@ -70,13 +70,18 @@ describe("F5 — zero reward is rejected, never rewritten", () => {
 });
 
 describe("F4 — poster lifecycle (update / cancel)", () => {
-  it("owner edits text fields and the reward before any submission", () => {
+  // HV-13 RECONCILIATION (branch-wins, plan §6): the branch's
+  // FIX-bounties-001 lifecycle rules the reward and milestone structure
+  // are the bounty's POSTED TERMS and are not editable — cancel and
+  // repost to change them. The build's reward-edit leg is reconciled to
+  // that rule: text edits land; a supplied rewardCc changes nothing.
+  it("owner edits text fields before any submission; the posted reward is not editable", () => {
     const b = makeBounty();
     const r = call("update", owner, { bountyId: b.id, title: "Fix the auth race (updated)", rewardCc: 150 });
     assert.equal(r.ok, true, r.error);
     assert.equal(r.result.bounty.title, "Fix the auth race (updated)");
-    assert.equal(r.result.bounty.rewardCc, 150);
-    assert.equal(r.result.bounty.poolCc, 150);
+    assert.equal(r.result.bounty.rewardCc, 100);
+    assert.equal(r.result.bounty.poolCc, 100);
   });
   it("a non-owner cannot edit", () => {
     const b = makeBounty();
@@ -84,14 +89,19 @@ describe("F4 — poster lifecycle (update / cancel)", () => {
     assert.equal(r.ok, false);
     assert.match(r.error, /only the bounty owner/);
   });
-  it("the reward locks once work is submitted; text stays editable", () => {
+  // HV-13 RECONCILIATION (branch-wins): under FIX-bounties-001 the edit
+  // window closes entire at the first submission — text included — so
+  // neither leg of the build's lock rule survives as written; the
+  // refusal and its words are the branch's.
+  it("edits close entire once work is submitted", () => {
     const b = makeBounty();
     submitWork(b.id);
     const money = call("update", owner, { bountyId: b.id, rewardCc: 5 });
     assert.equal(money.ok, false);
-    assert.match(money.error, /work has been submitted/);
+    assert.match(money.error, /only be edited before the first submission/);
     const text = call("update", owner, { bountyId: b.id, title: "Fix the auth race (clarified)" });
-    assert.equal(text.ok, true, text.error);
+    assert.equal(text.ok, false);
+    assert.match(text.error, /only be edited before the first submission/);
   });
   it("owner cancels an unsubmitted bounty; it leaves the open pool", () => {
     const b = makeBounty();
@@ -102,12 +112,16 @@ describe("F4 — poster lifecycle (update / cancel)", () => {
     assert.equal(list.result.totals.openPoolCc, 0);
     assert.equal(list.result.totals.bountyCount, 0);
   });
-  it("cancel is refused with a live submission, and for a non-owner", () => {
+  // HV-13 RECONCILIATION (branch-wins): FIX-bounties-001 refuses cancel
+  // for accepted / disputed / paid states, not for a pending submission
+  // — no CC is escrowed when a bounty is posted, so a pending submission
+  // holds nothing to protect. The non-owner refusal stands as built.
+  it("owner cancels with a pending submission; a non-owner is refused", () => {
     const b = makeBounty();
     submitWork(b.id);
     const byOwner = call("cancel", owner, { bountyId: b.id });
-    assert.equal(byOwner.ok, false);
-    assert.match(byOwner.error, /submissions awaiting an outcome/);
+    assert.equal(byOwner.ok, true, byOwner.error);
+    assert.equal(byOwner.result.bounty.status, "cancelled");
     const fresh = makeBounty();
     const byOther = call("cancel", claimant, { bountyId: fresh.id });
     assert.equal(byOther.ok, false);

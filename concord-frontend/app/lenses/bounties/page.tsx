@@ -184,6 +184,15 @@ export default function BountiesPage() {
     filters.query || filters.category || filters.difficulty || filters.status || filters.tag,
   );
 
+  // The board list is server-filtered (and capped at 100), so the stat
+  // cards sum the loaded set — label their scope instead of presenting
+  // them as board-wide totals (FIX-bounties-006).
+  const statsScope = (filters.query || filters.category || filters.difficulty || filters.status || filters.tag)
+    ? 'current filter'
+    : total > bounties.length
+      ? `first ${bounties.length} of ${total}`
+      : 'all bounties';
+
 
   return (
     <LensShell lensId="bounties" asMain={false}>
@@ -217,18 +226,14 @@ export default function BountiesPage() {
                   <div className="text-lg font-bold text-amber-300 flex items-center gap-1">
                     <Coins className="w-4 h-4" /> {boardTotals ? boardTotals.openPoolCc : viewStats.openPool} CC
                   </div>
-                  {filtersActive && (
-                    <div className="text-[10px] text-zinc-500 mt-0.5">{viewStats.openPool} CC in current view</div>
-                  )}
+                  <div className="text-[10px] text-lattice-muted">{statsScope}</div>
                 </div>
                 <div className="rounded-2xl border border-white/10 bg-[#111] px-4 py-3">
                   <div className="text-[10px] text-zinc-400 uppercase tracking-wide">Paid out · whole board</div>
                   <div className="text-lg font-bold text-emerald-300 flex items-center gap-1">
                     <Coins className="w-4 h-4" /> {boardTotals ? boardTotals.paidOutCc : viewStats.paidOut} CC
                   </div>
-                  {filtersActive && (
-                    <div className="text-[10px] text-zinc-500 mt-0.5">{viewStats.paidOut} CC in current view</div>
-                  )}
+                  <div className="text-[10px] text-lattice-muted">{statsScope}</div>
                 </div>
               </div>
 
@@ -274,6 +279,10 @@ export default function BountiesPage() {
                       currentUserId={currentUserId}
                       currentUserRole={user?.role}
                       onChanged={onBountyChanged}
+                      onRemoved={(id) => {
+                        setBounties((prev) => prev.filter((x) => x.id !== id));
+                        setActivityKey((k) => k + 1);
+                      }}
                     />
                   ))}
                 </ul>
