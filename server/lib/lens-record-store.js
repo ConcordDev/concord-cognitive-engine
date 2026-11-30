@@ -414,6 +414,20 @@ export const RECORD_BACKED_LENS_KEYS = new Set([
   "dreamTags",
   "dreamInterpretations",
   "globalSavedViews",
+  // Batch 38 (CB-1507 item 6): the root plain objects — settings,
+  // personas, lawEnforcement, game, cognitiveReplay, newsParity,
+  // federation (actorKeys omitted upstream in
+  // preparePersistedState), telecom, codeQuality. Survival:
+  // server/tests/lens-record-batch38.test.js.
+  "_settings",
+  "_personas",
+  "_lawEnforcement",
+  "game",
+  "cognitiveReplay",
+  "newsParity",
+  "federation",
+  "telecom",
+  "codeQuality",
 ]);
 
 const META_RECORD = "$meta";
