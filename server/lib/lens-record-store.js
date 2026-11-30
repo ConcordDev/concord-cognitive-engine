@@ -324,6 +324,18 @@ export const RECORD_BACKED_LENS_KEYS = new Set([
   "conLens",
   "writingLens",
   "wellnessTherapy",
+  // Batch 33 (CB-1507 item 6): the lazy-census group — field sets
+  // censused from call sites (see the batch-33 premise note):
+  // logistics, veterinary, consulting, nonprofit,
+  // homeImprovement, environment, government. Survival:
+  // server/tests/lens-record-batch33.test.js.
+  "logisticsLens",
+  "veterinaryLens",
+  "consultingLens",
+  "nonprofitLens",
+  "homeImprovementLens",
+  "environmentLens",
+  "governmentLens",
 ]);
 
 const META_RECORD = "$meta";
