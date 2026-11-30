@@ -37,6 +37,11 @@ describe("events.event CRUD", () => {
     assert.equal(call("event-create", ctxA, {}).ok, false);
     assert.equal(call("event-create", ctxA, { name: "X", type: "weird" }).result.event.type, "social");
   });
+  it("loads an event by eventId, the key the Host tabs send", () => {
+    const e = newEvent();
+    assert.equal(call("event-detail", ctxA, { eventId: e.id }).result.event.id, e.id);
+    assert.equal(call("event-detail", ctxA, { id: e.id }).result.event.id, e.id);
+  });
   it("updates and deletes an event", () => {
     const e = newEvent();
     call("event-update", ctxA, { id: e.id, status: "confirmed", budget: 12000 });
@@ -86,8 +91,48 @@ describe("events.dashboard", () => {
     assert.equal(d.result.totalEvents, 2);
     assert.equal(d.result.totalBudget, 15000);
     assert.equal(d.result.openTasks, 1);
+    assert.equal(d.result.statedNet, 0);
+    assert.equal(d.result.formula, "Budgeted − Actual = Net");
+    assert.equal(d.result.totalSpent, 0);
+    assert.equal(d.result.avgAttendance, 0);
+    assert.equal(d.result.rsvpRate, 0);
+    assert.equal(d.result.netPosition, 0);
     assert.equal(d.result.upcoming, 2);
     assert.equal(d.result.past, 0);
+  });
+
+  it("states one net: budgeted minus actual", () => {
+    const e = newEvent(ctxA, { budget: 1000 });
+    call("budget-line-add", ctxA, { eventId: e.id, label: "Venue", category: "venue", kind: "expense", budgeted: 600, actual: 100 });
+    call("budget-line-add", ctxA, { eventId: e.id, label: "Food", category: "food", kind: "expense", budgeted: 400, actual: 150 });
+    call("budget-line-add", ctxA, { eventId: e.id, label: "Grant", category: "grant", kind: "revenue", budgeted: 9000, actual: 9000 });
+    const summary = call("budget-summary", ctxA, { eventId: e.id }).result;
+    assert.equal(summary.budgetedExpense, 1000);
+    assert.equal(summary.actualExpense, 250);
+    assert.equal(summary.statedNet, 750);
+    assert.equal(summary.formula, "Budgeted − Actual = Net");
+    assert.equal(summary.byCategory.venue.budgeted, 600);
+    assert.equal(summary.byCategory.food.actual, 150);
+    assert.equal(summary.byCategory.grant, undefined);
+    const dash = call("events-dashboard", ctxA, {}).result;
+    assert.equal(dash.statedBudgeted, 1000);
+    assert.equal(dash.statedActual, 250);
+    assert.equal(dash.statedNet, 750);
+    assert.equal(dash.formula, summary.formula);
+  });
+
+  it("reads attendance and spend from the operations records", () => {
+    const e = newEvent(ctxA, { guestCount: 0, budget: 1000 });
+    const tier = call("tier-create", ctxA, { eventId: e.id, name: "General", price: 25, quantity: 10 }).result.tier;
+    const reg = call("register-attendee", ctxA, { eventId: e.id, tierId: tier.id, name: "PR5EV Guest One", email: "one@test.local" }).result.registration;
+    call("check-in", ctxA, { eventId: e.id, registrationId: reg.id });
+    call("budget-line-add", ctxA, { eventId: e.id, label: "Venue", category: "venue", kind: "expense", budgeted: 1000, actual: 250 });
+    const d = call("events-dashboard", ctxA, {}).result;
+    assert.equal(d.avgAttendance, 100);
+    assert.equal(d.totalSpent, 250);
+    assert.equal(d.rsvpRate, 10);
+    // A tier price is not money received. Net is revenue-line actuals minus expense actuals.
+    assert.equal(d.netPosition, -250);
   });
 
   it("counts a past date as past, not upcoming", () => {

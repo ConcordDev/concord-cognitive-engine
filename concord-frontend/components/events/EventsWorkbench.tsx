@@ -52,6 +52,9 @@ import {
   Armchair,
 } from 'lucide-react';
 import { Icon as SvgIcon } from '@/components/icons/Icon';
+import { OperationsBudgetPanel } from './OperationsBudgetPanel';
+import { OperationsStorePanel } from './OperationsStorePanel';
+import { activateOnEnterOrSpace } from '@/lib/a11y/editable-target';
 import { countsAsPast, countsAsUpcoming, utcToday } from './event-when';
 
 /** Adapts the bespoke SvgIcon (name-prop API) to the lucide-icon-component
@@ -437,6 +440,7 @@ export function EventsWorkbench({
   const [formTitle, setFormTitle] = useState('');
   const [formStatus, setFormStatus] = useState('planning');
   const [formFields, setFormFields] = useState<Record<string, string>>({});
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   // Determine current artifact type
   const typeMap: Record<ModeTab, ArtifactType> = {
@@ -459,6 +463,18 @@ export function EventsWorkbench({
   const [eventsLoading, setEventsLoading] = useState(true);
   const [isError, setIsError] = useState(false);
   const [error, setError] = useState<{ message: string } | null>(null);
+  const [statedBudget, setStatedBudget] = useState<{
+    statedBudgeted: number;
+    statedActual: number;
+    statedNet: number;
+    formula: string;
+  } | null>(null);
+  const [opsFigures, setOpsFigures] = useState<{
+    rsvpRate: number;
+    avgAttendance: number;
+    totalSpent: number;
+    netPosition: number;
+  } | null>(null);
 
   const fetchEventsReal = useCallback(async (): Promise<LensItem[]> => {
     const listRes = await lensRun({ domain: 'events', action: 'event-list', input: {} });
@@ -482,6 +498,33 @@ export function EventsWorkbench({
     setError(null);
     try {
       setEvents(await fetchEventsReal());
+      const dash = await lensRun({ domain: 'events', action: 'events-dashboard', input: {} });
+      if (dash.data.ok === false) throw new Error(dash.data.error || 'Failed to load dashboard');
+      const result = (dash.data.result || {}) as {
+        statedBudgeted?: number;
+        statedActual?: number;
+        statedNet?: number;
+        formula?: string;
+        rsvpRate?: number;
+        avgAttendance?: number;
+        totalSpent?: number;
+        netPosition?: number;
+      };
+      const statedBudgeted = Number(result.statedBudgeted);
+      const statedActual = Number(result.statedActual);
+      const statedNet = Number(result.statedNet);
+      setStatedBudget({
+        statedBudgeted: Number.isFinite(statedBudgeted) ? statedBudgeted : 0,
+        statedActual: Number.isFinite(statedActual) ? statedActual : 0,
+        statedNet: Number.isFinite(statedNet) ? statedNet : 0,
+        formula: result.formula || 'Budgeted − Actual = Net',
+      });
+      setOpsFigures({
+        rsvpRate: Number(result.rsvpRate) || 0,
+        avgAttendance: Number(result.avgAttendance) || 0,
+        totalSpent: Number(result.totalSpent) || 0,
+        netPosition: Number(result.netPosition) || 0,
+      });
     } catch (e) {
       setIsError(true);
       setError({ message: e instanceof Error ? e.message : 'Failed to load events' });
@@ -542,28 +585,28 @@ export function EventsWorkbench({
     create: createGuest,
     update: updateGuest,
     remove: removeGuest,
-  } = useLensData('events', 'Guest', { seed: EMPTY_DATA.Guest, enabled: mode === 'guests' });
+  } = useLensData('events', 'Guest', { seed: EMPTY_DATA.Guest, enabled: false });
   const {
     items: runofshows,
     isLoading: rosLoading,
     create: createROS,
     update: updateROS,
     remove: removeROS,
-  } = useLensData('events', 'RunOfShow', { seed: EMPTY_DATA.RunOfShow, enabled: mode === 'runofshow' });
+  } = useLensData('events', 'RunOfShow', { seed: EMPTY_DATA.RunOfShow, enabled: false });
   const {
     items: budgets,
     isLoading: budgetLoading,
     create: createBudget,
     update: updateBudget,
     remove: removeBudget,
-  } = useLensData('events', 'Budget', { seed: EMPTY_DATA.Budget, enabled: mode === 'budget' || mode === 'dashboard' });
+  } = useLensData('events', 'Budget', { seed: EMPTY_DATA.Budget, enabled: mode === 'dashboard' });
   const {
     items: tickets,
     isLoading: ticketsLoading,
     create: createTicket,
     update: updateTicket,
     remove: removeTicket,
-  } = useLensData('events', 'TicketTier', { seed: EMPTY_DATA.TicketTier, enabled: mode === 'tickets' });
+  } = useLensData('events', 'TicketTier', { seed: EMPTY_DATA.TicketTier, enabled: mode === 'events' || mode === 'tickets' });
 
   // RSVP / Ticket purchase state
   const [rsvpLoading, setRsvpLoading] = useState<string | null>(null);
@@ -743,6 +786,15 @@ export function EventsWorkbench({
   };
 
   const handleSave = async () => {
+    setSaveError(null);
+    if (mode === 'tickets') {
+      const saleStart = String(formFields.saleStart || '').trim();
+      const saleEnd = String(formFields.saleEnd || '').trim();
+      if (saleStart && saleEnd && saleEnd < saleStart) {
+        setSaveError('Sale end has to be on or after the sale start.');
+        return;
+      }
+    }
     const { create, update } = getCrud();
     const data: Record<string, unknown> = {};
     Object.entries(formFields).forEach(([k, v]) => {
@@ -772,8 +824,24 @@ export function EventsWorkbench({
           ? num
           : v;
     });
+    if (mode === 'tickets' && data.eventName && !data.eventId) {
+      const named = events.find((e) => e.title === String(data.eventName));
+      if (named) data.eventId = named.id;
+    }
     if (editing) {
+      const previous = mode === 'events' ? events.find((e) => e.id === editing) : null;
       await update(editing, { title: formTitle, data, meta: { status: formStatus } });
+      if (previous && previous.title !== formTitle) {
+        const related = tickets.filter((t) => {
+          const td = t.data as Record<string, unknown>;
+          return td.eventId === editing || td.eventName === previous.title;
+        });
+        for (const tier of related) {
+          await updateTicket(tier.id, {
+            data: { ...(tier.data as Record<string, unknown>), eventId: editing, eventName: formTitle },
+          });
+        }
+      }
     } else {
       await create({ title: formTitle, data, meta: { status: formStatus } });
       // Announce new event via social post
@@ -827,22 +895,6 @@ export function EventsWorkbench({
     );
     const vendorsPending = vendors.filter((v) => v.meta?.status === 'pending').length;
     const vendorsConfirmed = vendors.filter((v) => v.meta?.status === 'confirmed').length;
-    const totalRegistered = events.reduce(
-      (s, e) => s + Number((e.data as Record<string, unknown>).registered || 0),
-      0
-    );
-    const totalCapacity = events.reduce(
-      (s, e) => s + Number((e.data as Record<string, unknown>).capacity || 0),
-      0
-    );
-    const avgAttendance = pct(totalRegistered, totalCapacity);
-    const budgetTotal = budgets.reduce((s, b) => {
-      const cats = parseJsonSafe<Array<{ budgeted: number; actual: number }>>(
-        (b.data as Record<string, unknown>).categories,
-        []
-      );
-      return s + cats.reduce((c, cat) => c + (cat.actual || 0), 0);
-    }, 0);
     const sponsorTotal = budgets.reduce((s, b) => {
       const sps = parseJsonSafe<Array<{ amount: number }>>(
         (b.data as Record<string, unknown>).sponsorships,
@@ -858,8 +910,6 @@ export function EventsWorkbench({
       revenueMonth,
       vendorsPending,
       vendorsConfirmed,
-      avgAttendance,
-      budgetTotal,
       sponsorTotal,
     };
   }, [events, vendors, budgets]);
@@ -988,7 +1038,9 @@ export function EventsWorkbench({
     }
   };
 
-  if (isLoading) {
+  const storeMode = mode === 'runofshow' || mode === 'guests';
+
+  if (isLoading && mode !== 'budget' && !storeMode) {
     return (
       <div className="flex items-center justify-center h-full p-8" role="status" aria-live="polite" aria-busy="true">
         <div className="text-center space-y-3">
@@ -1000,7 +1052,7 @@ export function EventsWorkbench({
     );
   }
 
-  if (isError) {
+  if (isError && mode !== 'budget' && !storeMode) {
     return (
       <div className="flex items-center justify-center h-full p-8" role="alert" aria-live="assertive">
         <ErrorState error={error?.message} onRetry={refetch} />
@@ -1039,9 +1091,9 @@ export function EventsWorkbench({
         <MetricCard
           icon={Users}
           label="Avg Attendance"
-          value={`${dashMetrics.avgAttendance}%`}
-          sub="across all events"
-          trend={dashMetrics.avgAttendance > 70 ? 'up' : 'down'}
+          value={opsFigures ? `${opsFigures.avgAttendance}%` : '—'}
+          sub="Checked in ÷ registered"
+          trend={opsFigures && opsFigures.avgAttendance > 70 ? 'up' : 'down'}
         />
       </div>
 
@@ -1111,7 +1163,7 @@ export function EventsWorkbench({
             <div className="flex items-center justify-between">
               <span className={ds.textMuted}>Total Spent</span>
               <span className="text-amber-400 font-semibold">
-                {fmtCurrency(dashMetrics.budgetTotal)}
+                {fmtCurrency(opsFigures?.totalSpent ?? 0)}
               </span>
             </div>
             <div className="flex items-center justify-between">
@@ -1121,15 +1173,22 @@ export function EventsWorkbench({
               </span>
             </div>
             <div className="flex items-center justify-between">
+              <span className={ds.textMuted}>{statedBudget?.formula || 'Budgeted − Actual = Net'}</span>
+              <span className={cn('font-semibold', (statedBudget?.statedNet ?? 0) >= 0 ? 'text-green-400' : 'text-red-400')}>
+                {statedBudget
+                  ? `${fmtCurrency(statedBudget.statedBudgeted)} − ${fmtCurrency(statedBudget.statedActual)} = ${fmtCurrency(statedBudget.statedNet)}`
+                  : '—'}
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
               <span className={ds.textMuted}>Net Position</span>
               {(() => {
-                const net =
-                  dashMetrics.revenueMonth + dashMetrics.sponsorTotal - dashMetrics.budgetTotal;
+                const net = opsFigures?.netPosition ?? 0;
                 return (
                   <span
                     className={cn('font-semibold', net >= 0 ? 'text-green-400' : 'text-red-400')}
                   >
-                    {fmtCurrency(net)}
+                    {opsFigures ? fmtCurrency(net) : '—'}
                   </span>
                 );
               })()}
@@ -1168,7 +1227,7 @@ export function EventsWorkbench({
                   onClick={() => {
                     onSelectMode('events');
                     setDetailId(evt.id);
-                  }} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }}>
+                  }} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
                   <EvtIcon className="w-5 h-5 text-neon-pink shrink-0" />
                   <span className={cn(ds.textMono, 'w-24 text-neon-cyan shrink-0')}>
                     {String(d.date || '').slice(5)}
@@ -1176,7 +1235,12 @@ export function EventsWorkbench({
                   <div className="flex-1 min-w-0">
                     <p className="text-sm text-gray-200 truncate">{evt.title}</p>
                     <p className={cn(ds.textMuted, 'truncate')}>
-                      {String(d.venue || '')} -- Cap: {Number(d.capacity || 0).toLocaleString()}
+                      {String(d.venue || '')} -- {(() => {
+                        const tickets = Number(d.ticketCapacity || 0);
+                        const guests = Number(d.capacity || 0);
+                        const cap = tickets > 0 ? tickets : guests;
+                        return cap > 0 ? `Cap: ${cap.toLocaleString()}` : 'Cap not set';
+                      })()}
                     </p>
                   </div>
                   <ProgressBar
@@ -1226,7 +1290,7 @@ export function EventsWorkbench({
           className={cn(
             ds.btnSmall,
             typeFilter === 'all'
-              ? 'bg-neon-pink/20 text-neon-pink border border-neon-pink/50'
+              ? 'bg-neon-pink/20 text-neon-pink-bright border border-neon-pink/50'
               : ds.btnGhost
           )}
         >
@@ -1241,7 +1305,7 @@ export function EventsWorkbench({
               className={cn(
                 ds.btnSmall,
                 typeFilter === t.id
-                  ? 'bg-neon-pink/20 text-neon-pink border border-neon-pink/50'
+                  ? 'bg-neon-pink/20 text-neon-pink-bright border border-neon-pink/50'
                   : ds.btnGhost
               )}
             >
@@ -1368,9 +1432,10 @@ export function EventsWorkbench({
     const relatedVendors = vendors.filter(
       (v) => (v.data as Record<string, unknown>).assignedEvent === item.title
     );
-    const relatedTickets = tickets.filter(
-      (t) => (t.data as Record<string, unknown>).eventName === item.title
-    );
+    const relatedTickets = tickets.filter((t) => {
+      const td = t.data as Record<string, unknown>;
+      return td.eventId === item.id || td.eventName === item.title;
+    });
     const relatedROS = runofshows.filter(
       (r) => (r.data as Record<string, unknown>).eventName === item.title
     );
@@ -1534,7 +1599,7 @@ export function EventsWorkbench({
                   </div>
                 </div>
               ) : (
-                <p className={ds.textMuted}>No attendees yet. Be the first to RSVP!</p>
+                <p className={ds.textMuted}>No attendees yet — registrations will appear here as guests RSVP.</p>
               );
             })()}
           </div>
@@ -1775,7 +1840,7 @@ export function EventsWorkbench({
               .split(',')
               .filter(Boolean);
             return (
-              <div key={item.id} className={ds.panelHover} onClick={() => openEdit(item.id)} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }}>
+              <div key={item.id} className={ds.panelHover} onClick={() => openEdit(item.id)} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
                 <div className="flex items-start justify-between mb-3">
                   <div className="flex items-center gap-2">
                     <Building2 className="w-5 h-5 text-neon-cyan" />
@@ -1950,7 +2015,7 @@ export function EventsWorkbench({
               const payColor = STATUS_COLORS[String(d.paymentStatus)] || 'gray-400';
               const paidPct = pct(Number(d.paidAmount || 0), Number(d.contractCost || 1));
               return (
-                <div key={item.id} className={ds.panelHover} onClick={() => openEdit(item.id)} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }}>
+                <div key={item.id} className={ds.panelHover} onClick={() => openEdit(item.id)} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
                   <div className="flex items-start justify-between mb-2">
                     <div className="flex items-center gap-2 min-w-0">
                       <CatIcon className="w-5 h-5 text-neon-cyan shrink-0" />
@@ -2059,339 +2124,7 @@ export function EventsWorkbench({
   );
 
   // ---------------------------------------------------------------------------
-  // Render: Run-of-Show
-  // ---------------------------------------------------------------------------
-  const renderRunOfShow = () => (
-    <div className="space-y-4">
-      {filtered.length === 0 ? (
-        <div className="text-center py-12">
-          <ListChecks className="w-10 h-10 text-gray-600 mx-auto mb-3" />
-          <p className={ds.textMuted}>No run-of-show timelines found</p>
-          <button onClick={openCreate} className={cn(ds.btnGhost, 'mt-3')}>
-            <Plus className="w-4 h-4" /> Create one
-          </button>
-        </div>
-      ) : (
-        filtered.map((item) => {
-          const d = item.data as Record<string, unknown>;
-          const segments = parseJsonSafe<
-            Array<{
-              time: string;
-              duration: number;
-              activity: string;
-              responsible: string;
-              avCues: string;
-              transition: string;
-              contingency: string;
-            }>
-          >(d.segments, []);
-          const st = item.meta?.status as string;
-          return (
-            <div key={item.id} className={ds.panel}>
-              <div className="flex items-center justify-between mb-4">
-                <div className="flex items-center gap-3">
-                  <ListChecks className="w-6 h-6 text-amber-400" />
-                  <div>
-                    <h3 className={ds.heading3}>{item.title}</h3>
-                    <p className={ds.textMuted}>
-                      {String(d.eventName || '')} -- {String(d.date || '')}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className={ds.badge(STATUS_COLORS[st] || 'gray-400')}>{st}</span>
-                  <button onClick={() => openEdit(item.id)} className={ds.btnGhost} aria-label="Edit">
-                    <Edit2 className="w-4 h-4" />
-                  </button>
-                  <button
-                    onClick={() => removeROS(item.id)}
-                    className={cn(ds.btnGhost, 'hover:text-red-400')}
-                  aria-label="Delete">
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-              {/* Segments table */}
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="text-left text-gray-400 border-b border-lattice-border">
-                      <th className="pb-2 pr-3 w-16">Time</th>
-                      <th className="pb-2 pr-3 w-14">Dur.</th>
-                      <th className="pb-2 pr-3">Activity</th>
-                      <th className="pb-2 pr-3">Responsible</th>
-                      <th className="pb-2 pr-3">AV / Tech Cues</th>
-                      <th className="pb-2 pr-3">Transition</th>
-                      <th className="pb-2">Contingency</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-lattice-border">
-                    {segments.map((seg, i) => (
-                      <tr key={i} className="text-gray-300 hover:bg-lattice-elevated/30">
-                        <td className={cn('py-2 pr-3', ds.textMono, 'text-neon-cyan')}>
-                          {seg.time}
-                        </td>
-                        <td className="py-2 pr-3 text-gray-400">{seg.duration}m</td>
-                        <td className="py-2 pr-3 font-medium">{seg.activity}</td>
-                        <td className="py-2 pr-3 text-gray-400">{seg.responsible}</td>
-                        <td className="py-2 pr-3 text-xs text-gray-400">{seg.avCues}</td>
-                        <td className="py-2 pr-3 text-xs text-gray-400">{seg.transition}</td>
-                        <td className="py-2 text-xs text-amber-400/80">{seg.contingency}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              {segments.length === 0 && (
-                <p className={cn(ds.textMuted, 'py-4 text-center')}>No segments added yet</p>
-              )}
-              {/* The real run-of-show timeline (agenda-item-add/agenda-timeline) lives in
-                  Event Operations, keyed to a STATE-backed event — link there instead of a
-                  same-page action that would run against this generic artifact's mismatched
-                  shape. */}
-              <div className="flex items-center gap-2 mt-3 pt-3 border-t border-lattice-border">
-                <button onClick={jumpToEventOps} className={cn(ds.btnSecondary, ds.btnSmall)}>
-                  <ListChecks className="w-4 h-4" /> Build real run-of-show in Event Operations
-                </button>
-              </div>
-            </div>
-          );
-        })
-      )}
-    </div>
-  );
-
-  // ---------------------------------------------------------------------------
-  // Render: Budget
-  // ---------------------------------------------------------------------------
-  const renderBudget = () => (
-    <div className="space-y-4">
-      {filtered.length === 0 ? (
-        <div className="text-center py-12">
-          <DollarSign className="w-10 h-10 text-gray-600 mx-auto mb-3" />
-          <p className={ds.textMuted}>No budgets found</p>
-          <button onClick={openCreate} className={cn(ds.btnGhost, 'mt-3')}>
-            <Plus className="w-4 h-4" /> Create budget
-          </button>
-        </div>
-      ) : (
-        filtered.map((item) => {
-          const d = item.data as Record<string, unknown>;
-          const categories = parseJsonSafe<
-            Array<{ name: string; budgeted: number; actual: number; notes: string }>
-          >(d.categories, []);
-          const sponsorships = parseJsonSafe<
-            Array<{ sponsor: string; amount: number; tier: string }>
-          >(d.sponsorships, []);
-          const totalBudgeted = categories.reduce((s, c) => s + c.budgeted, 0);
-          const totalActual = categories.reduce((s, c) => s + c.actual, 0);
-          const totalSponsors = sponsorships.reduce((s, sp) => s + sp.amount, 0);
-          const attendees = Number(d.attendeeCount || 1);
-          const perAttendee = attendees > 0 ? totalActual / attendees : 0;
-          const overallBudget = Number(d.totalBudget || 0);
-          const st = item.meta?.status as string;
-
-          return (
-            <div key={item.id} className={ds.panel}>
-              <div className="flex items-center justify-between mb-4">
-                <div className="flex items-center gap-3">
-                  <DollarSign className="w-6 h-6 text-green-400" />
-                  <div>
-                    <h3 className={ds.heading3}>{item.title}</h3>
-                    <p className={ds.textMuted}>
-                      {String(d.eventName || '')} -- {attendees.toLocaleString()} attendees
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className={ds.badge(STATUS_COLORS[st] || 'gray-400')}>{st}</span>
-                  <button onClick={() => openEdit(item.id)} className={ds.btnGhost} aria-label="Edit">
-                    <Edit2 className="w-4 h-4" />
-                  </button>
-                  <button
-                    onClick={() => removeBudget(item.id)}
-                    className={cn(ds.btnGhost, 'hover:text-red-400')}
-                  aria-label="Delete">
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-
-              {/* Summary cards */}
-              <div className={ds.grid4}>
-                <div className="p-3 bg-lattice-elevated rounded-lg">
-                  <p className={ds.textMuted}>Total Budget</p>
-                  <p className="text-lg font-bold">{fmtCurrency(overallBudget)}</p>
-                </div>
-                <div className="p-3 bg-lattice-elevated rounded-lg">
-                  <p className={ds.textMuted}>Total Spent</p>
-                  <p
-                    className={cn(
-                      'text-lg font-bold',
-                      totalActual > overallBudget ? 'text-red-400' : 'text-white'
-                    )}
-                  >
-                    {fmtCurrency(totalActual)}
-                  </p>
-                </div>
-                <div className="p-3 bg-lattice-elevated rounded-lg">
-                  <p className={ds.textMuted}>Sponsorship Revenue</p>
-                  <p className="text-lg font-bold text-green-400">{fmtCurrency(totalSponsors)}</p>
-                </div>
-                <div className="p-3 bg-lattice-elevated rounded-lg">
-                  <p className={ds.textMuted}>Cost Per Attendee</p>
-                  <p className="text-lg font-bold">{fmtCurrency(perAttendee)}</p>
-                </div>
-              </div>
-
-              {/* Budget utilization bar */}
-              <div className="mt-4 mb-4">
-                <p className={cn(ds.textMuted, 'mb-1')}>Budget Utilization</p>
-                <ProgressBar
-                  value={totalActual}
-                  max={overallBudget}
-                  color={totalActual > overallBudget ? 'red-400' : 'green-400'}
-                />
-              </div>
-
-              {/* Category breakdown */}
-              <div className="overflow-x-auto mb-4">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="text-left text-gray-400 border-b border-lattice-border">
-                      <th className="pb-2 pr-4">Category</th>
-                      <th className="pb-2 pr-4 text-right">Budgeted</th>
-                      <th className="pb-2 pr-4 text-right">Actual</th>
-                      <th className="pb-2 pr-4 text-right">Variance</th>
-                      <th className="pb-2 pr-4">Usage</th>
-                      <th className="pb-2">Notes</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-lattice-border">
-                    {categories.map((cat, i) => {
-                      const variance = cat.budgeted - cat.actual;
-                      const usage = pct(cat.actual, cat.budgeted);
-                      return (
-                        <tr key={i} className="text-gray-300">
-                          <td className="py-2 pr-4 font-medium capitalize">{cat.name}</td>
-                          <td className="py-2 pr-4 text-right">{fmtCurrency(cat.budgeted)}</td>
-                          <td className="py-2 pr-4 text-right">{fmtCurrency(cat.actual)}</td>
-                          <td
-                            className={cn(
-                              'py-2 pr-4 text-right font-medium',
-                              variance >= 0 ? 'text-green-400' : 'text-red-400'
-                            )}
-                          >
-                            {variance >= 0 ? '+' : ''}
-                            {fmtCurrency(variance)}
-                          </td>
-                          <td className="py-2 pr-4 w-32">
-                            <div className="w-full h-1.5 bg-lattice-elevated rounded-full overflow-hidden">
-                              <div
-                                className={cn(
-                                  'h-full rounded-full',
-                                  usage > 100 ? 'bg-red-400' : 'bg-neon-cyan'
-                                )}
-                                style={{ width: `${Math.min(120, usage)}%` }}
-                              />
-                            </div>
-                          </td>
-                          <td className="py-2 text-xs text-gray-400">{cat.notes}</td>
-                        </tr>
-                      );
-                    })}
-                    <tr className="text-white font-semibold border-t-2 border-lattice-border">
-                      <td className="py-2 pr-4">Total</td>
-                      <td className="py-2 pr-4 text-right">{fmtCurrency(totalBudgeted)}</td>
-                      <td className="py-2 pr-4 text-right">{fmtCurrency(totalActual)}</td>
-                      <td
-                        className={cn(
-                          'py-2 pr-4 text-right',
-                          totalBudgeted - totalActual >= 0 ? 'text-green-400' : 'text-red-400'
-                        )}
-                      >
-                        {totalBudgeted - totalActual >= 0 ? '+' : ''}
-                        {fmtCurrency(totalBudgeted - totalActual)}
-                      </td>
-                      <td className="py-2 pr-4" />
-                      <td className="py-2" />
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-
-              {/* Sponsorships */}
-              {sponsorships.length > 0 && (
-                <div>
-                  <h4 className={cn(ds.heading3, 'text-base mb-2 flex items-center gap-2')}>
-                    <Crown className="w-4 h-4 text-amber-400" /> Sponsorships
-                  </h4>
-                  <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
-                    {sponsorships.map((sp, i) => (
-                      <div
-                        key={i}
-                        className="flex items-center justify-between p-2 bg-lattice-elevated rounded-lg"
-                      >
-                        <div>
-                          <p className="text-sm font-medium">{sp.sponsor}</p>
-                          <p className="text-xs text-gray-400">{sp.tier}</p>
-                        </div>
-                        <span className="text-sm font-semibold text-green-400">
-                          {fmtCurrency(sp.amount)}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* P&L summary */}
-              <div className="mt-4 p-3 bg-lattice-elevated rounded-lg">
-                <div className="flex items-center justify-between">
-                  <span className="text-sm text-gray-400">Profit / Loss</span>
-                  {(() => {
-                    const evtRevenue = events.find((e) => e.title === d.eventName);
-                    const rev =
-                      Number((evtRevenue?.data as Record<string, unknown>)?.revenue || 0) +
-                      totalSponsors;
-                    const pl = rev - totalActual;
-                    return (
-                      <div className="text-right">
-                        <p className="text-xs text-gray-400">
-                          Revenue: {fmtCurrency(rev)} - Costs: {fmtCurrency(totalActual)}
-                        </p>
-                        <p
-                          className={cn(
-                            'text-lg font-bold',
-                            pl >= 0 ? 'text-green-400' : 'text-red-400'
-                          )}
-                        >
-                          {pl >= 0 ? '+' : ''}
-                          {fmtCurrency(pl)}
-                        </p>
-                      </div>
-                    );
-                  })()}
-                </div>
-              </div>
-
-              {/* Line-item budget reconciliation (budget-line-add/budget-summary) and the
-                  quick budgetReconcile calculator both live in Event Operations' Budget /
-                  Production tabs, keyed to a STATE-backed event. */}
-              <div className="flex items-center gap-2 mt-3 pt-3 border-t border-lattice-border">
-                <button onClick={jumpToEventOps} className={cn(ds.btnSecondary, ds.btnSmall)}>
-                  <PieChart className="w-4 h-4" /> Reconcile in Event Operations
-                </button>
-              </div>
-            </div>
-          );
-        })
-      )}
-    </div>
-  );
-
-  // ---------------------------------------------------------------------------
-  // Render: Tickets
+  // Render: Content by mode
   // ---------------------------------------------------------------------------
   const renderTickets = () => {
     // Group by event
@@ -2465,7 +2198,11 @@ export function EventsWorkbench({
                   </div>
                   <div className="p-2 bg-lattice-elevated rounded-lg text-center">
                     <p className="text-xs text-gray-400">Remaining</p>
-                    <p className="text-sm font-bold">{(totalAvail - totalSold).toLocaleString()}</p>
+                    {/* FIX-events-008: comps are seats given away — they
+                        consume capacity. Remaining used to subtract only
+                        paid sales, so 50 available with 3 comps still
+                        read Remaining 50 instead of 47. */}
+                    <p className="text-sm font-bold">{Math.max(0, totalAvail - totalSold - totalComp).toLocaleString()}</p>
                   </div>
                   <div className="p-2 bg-lattice-elevated rounded-lg text-center">
                     <p className="text-xs text-gray-400">Checked In</p>
@@ -2492,15 +2229,21 @@ export function EventsWorkbench({
                     const td = t.data as Record<string, unknown>;
                     const sold = Number(td.sold || 0);
                     const avail = Number(td.totalAvailable || 0);
+                    const comps = Number(td.compTickets || 0);
                     const price = Number(td.price || 0);
                     const tierRev = sold * price;
                     const st = t.meta?.status as string;
-                    const soldOut = sold >= avail;
+                    // FIX-events-006: a blank Total Available (0) means
+                    // NO CAP — the server tier model treats quantity 0
+                    // as unlimited — not a tier that is instantly sold
+                    // out (0 >= 0). Comps consume seats (events-008),
+                    // so they count toward filling a capped tier.
+                    const soldOut = avail > 0 && sold + comps >= avail;
                     return (
                       <div
                         key={t.id}
                         className={cn(ds.panelHover, 'relative')}
-                        onClick={() => openEdit(t.id)} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }}>
+                        onClick={() => openEdit(t.id)} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
                         {soldOut && (
                           <div className="absolute top-2 right-2">
                             <span className={ds.badge('red-400')}>SOLD OUT</span>
@@ -2510,11 +2253,17 @@ export function EventsWorkbench({
                         <p className="text-xl font-bold text-neon-cyan mb-2">
                           {fmtCurrency(price)}
                         </p>
-                        <ProgressBar
-                          value={sold}
-                          max={avail}
-                          color={soldOut ? 'red-400' : 'neon-cyan'}
-                        />
+                        {avail > 0 ? (
+                          <ProgressBar
+                            value={sold + comps}
+                            max={avail}
+                            color={soldOut ? 'red-400' : 'neon-cyan'}
+                          />
+                        ) : (
+                          <p className="text-xs text-gray-400">
+                            No cap set · {sold.toLocaleString()} sold{comps > 0 ? ` · ${comps.toLocaleString()} comps` : ''}
+                          </p>
+                        )}
                         <div className="grid grid-cols-2 gap-2 mt-2 text-xs">
                           <div>
                             <span className="text-gray-400">Revenue:</span>{' '}
@@ -2577,74 +2326,7 @@ export function EventsWorkbench({
   // ---------------------------------------------------------------------------
   // Render: Guests
   // ---------------------------------------------------------------------------
-  const renderGuests = () => (
-    <div className="space-y-3">
-      {filtered.length === 0 ? (
-        <div className="text-center py-12">
-          <ClipboardList className="w-10 h-10 text-gray-600 mx-auto mb-3" />
-          <p className={ds.textMuted}>No guests found</p>
-          <button onClick={openCreate} className={cn(ds.btnGhost, 'mt-3')}>
-            <Plus className="w-4 h-4" /> Add Guest
-          </button>
-        </div>
-      ) : (
-        <div className={ds.grid3}>
-          {filtered.map((item) => {
-            const d = item.data as Record<string, unknown>;
-            const st = item.meta?.status as string;
-            return (
-              <div key={item.id} className={ds.panelHover} onClick={() => openEdit(item.id)} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }}>
-                <div className="flex items-start justify-between mb-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <Users className="w-5 h-5 text-neon-cyan shrink-0" />
-                    <h3 className={cn(ds.heading3, 'truncate')}>{item.title}</h3>
-                  </div>
-                  <span className={ds.badge(STATUS_COLORS[st] || 'gray-400')}>{st}</span>
-                </div>
-                <div className="space-y-1 mb-3">
-                  {Boolean(d.email) && <p className={ds.textMuted}>{String(d.email)}</p>}
-                  {Boolean(d.phone) && <p className="text-xs text-gray-400">{String(d.phone)}</p>}
-                  {Boolean(d.dietaryRestrictions) && (
-                    <p className="text-xs text-amber-400">{String(d.dietaryRestrictions)}</p>
-                  )}
-                  {Boolean(d.tableAssignment) && (
-                    <p className="text-xs text-gray-400">Table: {String(d.tableAssignment)}</p>
-                  )}
-                  {Boolean(d.plusOne) && (
-                    <p className="text-xs text-neon-purple">+1: {String(d.plusOneName || 'Yes')}</p>
-                  )}
-                </div>
-                <div className="flex items-center justify-end gap-1 pt-2 border-t border-lattice-border mt-2">
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      openEdit(item.id);
-                    }}
-                    className={ds.btnGhost}
-                  aria-label="Edit">
-                    <Edit2 className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      removeGuest(item.id);
-                    }}
-                    className={cn(ds.btnGhost, 'hover:text-red-400')}
-                  aria-label="Delete">
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
 
-  // ---------------------------------------------------------------------------
-  // Render: Content by mode
-  // ---------------------------------------------------------------------------
   const renderContent = () => {
     switch (mode) {
       case 'dashboard':
@@ -2656,13 +2338,13 @@ export function EventsWorkbench({
       case 'vendors':
         return renderVendors();
       case 'runofshow':
-        return renderRunOfShow();
+        return <OperationsStorePanel kind="segments" />;
       case 'budget':
-        return renderBudget();
+        return <OperationsBudgetPanel />;
       case 'tickets':
         return renderTickets();
       case 'guests':
-        return renderGuests();
+        return <OperationsStorePanel kind="guests" />;
       default:
         return null;
     }
@@ -2670,7 +2352,7 @@ export function EventsWorkbench({
 
   return (
     <div className="space-y-4">
-      {mode !== 'dashboard' && (
+      {mode !== 'dashboard' && mode !== 'budget' && mode !== 'runofshow' && mode !== 'guests' && (
         <div className="flex justify-end">
           <button onClick={openCreate} className={ds.btnPrimary}>
             <Plus className="w-4 h-4" /> New{' '}
@@ -2694,19 +2376,11 @@ export function EventsWorkbench({
           const past = allEvts.filter((e) =>
             countsAsPast((e.data as Record<string, unknown>).date, today)
           ).length;
-          const totalCap = allEvts.reduce(
-            (s, e) => s + Number((e.data as Record<string, unknown>).capacity || 0),
-            0
-          );
-          const totalReg = allEvts.reduce(
-            (s, e) => s + Number((e.data as Record<string, unknown>).registered || 0),
-            0
-          );
-          const rsvpRate = totalCap > 0 ? Math.round((totalReg / totalCap) * 100) : 0;
+          const rsvpRate = opsFigures ? opsFigures.rsvpRate : null;
           return [
             { label: 'Upcoming', value: upcoming, icon: CalendarDays },
             { label: 'Past Events', value: past, icon: CheckCircle2 },
-            { label: 'RSVP Rate', value: `${rsvpRate}%`, icon: Users },
+            { label: 'RSVP Rate', value: rsvpRate === null ? '—' : `${rsvpRate}%`, icon: Users },
             { label: 'Total Events', value: allEvts.length, icon: Sparkles },
           ].map((stat) => (
             <div key={stat.label} className={ds.panel + ' flex items-center gap-3 p-3'}>
@@ -2721,8 +2395,8 @@ export function EventsWorkbench({
       </div>
       )}
 
-      {/* Filters (non-dashboard) */}
-      {mode !== 'dashboard' && (
+      {/* Filters. The Budget view reads the Host lines, not this artifact list; tickets, run of show, and guests are the Operations store. */}
+      {mode !== 'dashboard' && mode !== 'budget' && mode !== 'runofshow' && mode !== 'guests' && (
         <div className="flex flex-wrap items-center gap-3">
           <div className="relative flex-1 min-w-[200px] max-w-md">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
@@ -2758,18 +2432,6 @@ export function EventsWorkbench({
                     {s}
                   </option>
                 ))}
-              {mode === 'runofshow' &&
-                ['draft', 'finalized'].map((s) => (
-                  <option key={s} value={s}>
-                    {s}
-                  </option>
-                ))}
-              {mode === 'budget' &&
-                ['active', 'draft', 'finalized'].map((s) => (
-                  <option key={s} value={s}>
-                    {s}
-                  </option>
-                ))}
               {mode === 'tickets' &&
                 ['active', 'completed', 'cancelled'].map((s) => (
                   <option key={s} value={s}>
@@ -2782,7 +2444,7 @@ export function EventsWorkbench({
       )}
 
       {/* Loading */}
-      {isLoading ? (
+      {isLoading && mode !== 'budget' && !storeMode ? (
         <div className="text-center py-12">
           <p className={ds.textMuted}>Loading event data...</p>
         </div>
@@ -2794,7 +2456,7 @@ export function EventsWorkbench({
       {/* Editor modal */}
       {showEditor && (
         <>
-          <div className={ds.modalBackdrop} onClick={resetForm} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }} />
+          <div className={ds.modalBackdrop} onClick={resetForm} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace} />
           <div className={ds.modalContainer}>
             <div className={cn(ds.modalPanel, 'max-w-2xl max-h-[90vh] flex flex-col')}>
               <div className="flex items-center justify-between p-4 border-b border-lattice-border shrink-0">
@@ -2833,7 +2495,7 @@ export function EventsWorkbench({
                       </option>
                     ))}
                     {mode === 'guests' &&
-                      ['confirmed', 'pending', 'declined'].map((s) => (
+                      ['pending', 'declined'].map((s) => (
                         <option key={`g-${s}`} value={s}>
                           {s}
                         </option>
@@ -2926,6 +2588,9 @@ export function EventsWorkbench({
                   </div>
                 ))}
               </div>
+              {saveError && (
+                <p role="alert" className="px-4 pt-3 text-xs text-rose-300">{saveError}</p>
+              )}
               <div className="flex items-center justify-between gap-2 p-4 border-t border-lattice-border shrink-0">
                 <div>
                   {editing && (
@@ -2950,7 +2615,7 @@ export function EventsWorkbench({
                   <button
                     onClick={handleSave}
                     className={ds.btnPrimary}
-                    disabled={!formTitle.trim()}
+                    disabled={!formTitle.trim() || (mode === 'tickets' && !!formFields.saleStart && !!formFields.saleEnd && formFields.saleEnd < formFields.saleStart)}
                   >
                     {editing ? 'Update' : 'Create'}
                   </button>
