@@ -219,6 +219,15 @@ export const RECORD_BACKED_LENS_KEYS = new Set([
   "labLens",
   "legacyLens",
   "fractalLens",
+  // Batch 21 (CB-1507 item 6): daily, meta, platform,
+  // productivity, reasoning, reflection. Survival:
+  // server/tests/lens-record-batch21.test.js.
+  "dailyLens",
+  "metaLens",
+  "platformLens",
+  "productivityLens",
+  "reasoningLens",
+  "reflectionLens",
 ]);
 
 const META_RECORD = "$meta";
