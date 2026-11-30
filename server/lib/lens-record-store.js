@@ -129,6 +129,16 @@ export const RECORD_BACKED_LENS_KEYS = new Set([
   "energyLens",
   "answersLens",
   "emergencyServicesLens",
+  // Batch 11 (CB-1507 item 6): code, physics, creator (its revenue
+  // fields are the creator's own off-platform records), graph
+  // (mixed-field: Maps plus a scalar error string), engineering,
+  // analytics. Survival: server/tests/lens-record-batch11.test.js.
+  "codeLens",
+  "physicsLens",
+  "creatorLens",
+  "graphLens",
+  "engineeringLens",
+  "analyticsLens",
 ]);
 
 const META_RECORD = "$meta";
