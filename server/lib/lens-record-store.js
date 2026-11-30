@@ -53,6 +53,15 @@ export const RECORD_BACKED_LENS_KEYS = new Set([
   "foodLens",
   "ecoLens",
   "threadLens",
+  // Batch 3 (CB-1507 item 6): six more Map-field object stores —
+  // agriculture, bio, chat, education, projects, science. Survival:
+  // server/tests/lens-record-batch3.test.js.
+  "agricultureLens",
+  "bioLens",
+  "chatLens",
+  "educationLens",
+  "projectsLens",
+  "scienceLens",
 ]);
 
 const META_RECORD = "$meta";
