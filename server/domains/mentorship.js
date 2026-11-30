@@ -9,6 +9,7 @@
 // Persistent per-user data lives in globalThis._concordSTATE Maps.
 
 import { guardAnonWrites } from "../lib/lens-authz.js";
+import { registerLensExportProvider } from "../lib/lens-export.js";
 import { lookupUserIdentity } from "../lib/user-identity.js";
 import { presentOwnedId } from "../lib/public-actor.js";
 import { isHarnessFixtureName } from "../lib/harness-fixture.js";
@@ -546,6 +547,31 @@ export default function registerMentorshipActions(registerLensAction) {
   // ── 3. Session scheduling ─────────────────────────────────────────────
   // Single shared record keyed by sessionId — both parties read/write the
   // same object (no per-account mirror that can diverge on complete/notes).
+  // FIX-mentorship-002: sessions live in a Map keyed by SESSION id, so
+  // the shared export's state leg — which looks up the caller's own key
+  // in each state map — never reaches them (goals, keyed by user, ride
+  // it; sessions did not). A member whose only mentorship records were
+  // sessions was told "nothing to export" over standing records.
+  // Register the caller-scoped provider the export module prescribes:
+  // sessions ride scoped by the record's own owner stamp, the same
+  // ownership rule every other export leg applies.
+  registerLensExportProvider("mentorship", (ctx) => {
+    const s = getMentorshipState();
+    if (!s || !(s.sessions instanceof Map)) return [];
+    const userId = mAid(ctx);
+    if (!userId || userId === "anon") return [];
+    return [...s.sessions.values()]
+      .filter((x) => x && String(x.ownerId || x.bookerId || "") === String(userId))
+      .map((x) => ({
+        id: x.id,
+        type: "session",
+        title: x.title || "Mentoring session",
+        createdAt: x.createdAt ?? null,
+        updatedAt: x.updatedAt || x.createdAt || null,
+        data: x,
+      }));
+  });
+
   registerLensAction("mentorship", "session-book", (ctx, _a, params = {}) => {
     try {
       const s = getMentorshipState(); if (!s) return { ok: false, error: "STATE unavailable" };
