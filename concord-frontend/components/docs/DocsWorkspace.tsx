@@ -18,9 +18,10 @@ import { lensRun } from '@/lib/api/client';
 import { useLensStatePersistence } from '@/lib/lens-state-persistence';
 import { cn } from '@/lib/utils';
 import { setDocsWorkspaceSnapshot } from './docsSession';
+import { downloadPageExport } from './exportPages';
 import { requestDelete } from './delete-safety-store';
 import { ConfirmDeleteButton, DeleteReceiptToast, useDeleteSafety } from './DeleteSafety';
-import { BlockEditorRow } from './BlockEditorRow';
+import { BlockEditorRow, blockDeleteLabel } from './BlockEditorRow';
 import { TemplatePicker } from './TemplatePicker';
 import { VersionHistoryPanel } from './VersionHistoryPanel';
 import { CommentsPanel } from './CommentsPanel';
@@ -57,6 +58,55 @@ export function requestNewDoc() {
   window.dispatchEvent(new Event(DOCS_NEW_EVENT));
 }
 
+/**
+ * The page title field (S-DOCS-3 / F13). Edits are local and commit on
+ * blur/Enter — the previous form fired page-update per keystroke. An
+ * empty title is refused visibly (the server keeps the stored title,
+ * so accepting the keystrokes would desync editor and list silently),
+ * and a server refusal (a duplicate title — [[title]] links resolve
+ * by title) reverts the field and names the reason.
+ */
+function PageTitleField({ title, pageId, onCommit, onNotice, focusOnMount }: {
+  title: string;
+  pageId: string;
+  onCommit: (t: string) => Promise<boolean>;
+  onNotice: (msg: string | null) => void;
+  focusOnMount?: boolean;
+}) {
+  const [draft, setDraft] = useState(title);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const focusedFor = useRef<string | null>(null);
+  useEffect(() => { setDraft(title); }, [title, pageId]);
+  // FIX-docs-002: a freshly created page takes keyboard focus in its title
+  // (the Notion/Docs create flow). Without this, focus stayed on the
+  // still-focused "New page" button, so the user's next Enter re-clicked
+  // it and minted a second page.
+  useEffect(() => {
+    if (focusOnMount && focusedFor.current !== pageId) {
+      focusedFor.current = pageId;
+      inputRef.current?.focus();
+      inputRef.current?.select();
+    }
+  }, [focusOnMount, pageId]);
+  const commit = async () => {
+    const t = draft.trim();
+    if (t === title) return;
+    if (!t) {
+      setDraft(title);
+      onNotice('A page needs a title — the rename was reverted.');
+      return;
+    }
+    const ok = await onCommit(t);
+    if (!ok) setDraft(title);
+  };
+  return (
+    <input ref={inputRef} value={draft} onChange={e => setDraft(e.target.value)} onBlur={() => void commit()}
+      onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+      aria-label="Page title"
+      className="flex-1 bg-transparent text-lg font-bold text-zinc-100 focus:outline-none border-b border-transparent focus:border-zinc-700" />
+  );
+}
+
 export function DocsWorkspace() {
   const [pages, setPages] = useState<PageMeta[]>([]);
   const [active, setActive] = useState<Page | null>(null);
@@ -64,11 +114,12 @@ export function DocsWorkspace() {
   const didRestore = useRef(false);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const [results, setResults] = useState<{ id: string; title: string; icon: string; snippet?: string }[] | null>(null);
+  const [results, setResults] = useState<{ id: string; kind?: string; title: string; icon: string; snippet?: string }[] | null>(null);
   const [tab, setTab] = useState<Tab>('editor');
   const [side, setSide] = useState<SidePanel>('none');
   const [showTemplates, setShowTemplates] = useState(false);
   const [openCommentCount, setOpenCommentCount] = useState(0);
+  const [titleNotice, setTitleNotice] = useState<string | null>(null);
 
   const refreshTree = useCallback(async () => {
     const r = await lensRun('docs', 'page-list', {});
@@ -115,10 +166,25 @@ export function DocsWorkspace() {
     return () => { alive = false; };
   }, [active]);
 
+  const [freshPageId, setFreshPageId] = useState<string | null>(null);
+  // One create at a time (FIX-docs-002). Until the new page opens and its title
+  // field takes focus, focus is still on "New doc": an Enter or a second click in
+  // that window used to create a second page.
+  const creatingRef = useRef(false);
   async function createPage(parentId: string | null) {
-    const r = await lensRun('docs', 'page-create', parentId ? { parentId } : {});
-    await refreshTree();
-    if (r.data?.ok) await openPage(r.data.result?.page.id as string);
+    if (creatingRef.current) return;
+    creatingRef.current = true;
+    try {
+      const r = await lensRun('docs', 'page-create', parentId ? { parentId } : {});
+      await refreshTree();
+      if (r.data?.ok) {
+        const id = r.data.result?.page.id as string;
+        await openPage(id);
+        setFreshPageId(id);
+      }
+    } finally {
+      creatingRef.current = false;
+    }
   }
   const createRootRef = useRef<() => void>(() => {});
   useEffect(() => {
@@ -158,11 +224,15 @@ export function DocsWorkspace() {
       },
     });
   }
-  async function renamePage(title: string) {
-    if (!active) return;
+  async function renamePage(title: string): Promise<{ ok: boolean; error?: string }> {
+    if (!active) return { ok: false };
+    const r = await lensRun('docs', 'page-update', { id: active.id, title });
+    if (!r.data?.ok) {
+      return { ok: false, error: r.data?.error || 'Rename failed.' };
+    }
     setActive({ ...active, title });
-    await lensRun('docs', 'page-update', { id: active.id, title });
     await refreshTree();
+    return { ok: true };
   }
   async function setIcon(icon: string) {
     if (!active || !icon.trim()) return;
@@ -185,10 +255,29 @@ export function DocsWorkspace() {
     await lensRun('docs', 'block-update', { pageId: active.id, blockId, ...patch });
     await reloadActive();
   }
-  async function deleteBlock(blockId: string) {
+  // Block delete rides the same safeguard as page/database deletes
+  // (S1 follow-up; the Lead's ruling that S1's confirmation policy
+  // extends to block-level delete — uniform coverage for
+  // user-authored content, the deferred-commit Undo window as the
+  // proportionate form). A confirmed block delete registers with the
+  // registry: the block leaves the editor at once (the pending
+  // filter at render) and the block-delete macro runs only when the
+  // window lapses; Undo cancels it outright.
+  function deleteBlock(blockId: string) {
     if (!active) return;
-    await lensRun('docs', 'block-delete', { pageId: active.id, blockId });
-    await reloadActive();
+    const pageId = active.id;
+    const block = active.blocks.find((b) => b.id === blockId);
+    requestDelete({
+      key: `block:${pageId}:${blockId}`,
+      label: block ? blockDeleteLabel(block) : 'block',
+      commit: async () => {
+        const r = await lensRun('docs', 'block-delete', { pageId, blockId });
+        await reloadActive();
+        if (r.data && r.data.ok === false) {
+          throw new Error(String(r.data.error || 'block-delete failed'));
+        }
+      },
+    });
   }
   async function reorderBlock(blockId: string, direction: 'up' | 'down') {
     if (!active) return;
@@ -196,11 +285,25 @@ export function DocsWorkspace() {
     await reloadActive();
   }
 
-  async function runSearch() {
+  const searchRunRef = useRef(0);
+  const runSearch = useCallback(async (raw: string) => {
+    const q = raw.trim();
+    if (!q) { setResults(null); return; }
+    const run = ++searchRunRef.current;
+    const r = await lensRun('docs', 'docs-search', { query: q });
+    if (run !== searchRunRef.current) return; // a newer keystroke superseded this run
+    setResults((r.data?.result?.results as { id: string; kind?: string; title: string; icon: string; snippet?: string }[]) || []);
+  }, []);
+
+  // Search runs as the user types (S3 / F2). The control previously
+  // searched only on Enter, so typing accepted input and changed
+  // nothing — the tree below kept listing every page. Debounced;
+  // Enter still runs the search immediately.
+  useEffect(() => {
     if (!search.trim()) { setResults(null); return; }
-    const r = await lensRun('docs', 'docs-search', { query: search.trim() });
-    setResults((r.data?.result?.results as { id: string; title: string; icon: string; snippet?: string }[]) || []);
-  }
+    const t = setTimeout(() => { void runSearch(search); }, 250);
+    return () => clearTimeout(t);
+  }, [search, runSearch]);
 
   async function snapshotNow() {
     if (!active) return;
@@ -260,7 +363,7 @@ export function DocsWorkspace() {
               <div className="relative flex-1">
                 <Search className="w-3 h-3 text-zinc-400 absolute left-2 top-1/2 -translate-y-1/2" />
                 <input value={search} onChange={e => setSearch(e.target.value)}
-                  onKeyDown={e => { if (e.key === 'Enter') void runSearch(); }}
+                  onKeyDown={e => { if (e.key === 'Enter') void runSearch(search); }}
                   placeholder="Search" className="w-full bg-zinc-950 border border-zinc-800 rounded pl-6 pr-2 py-1 text-xs text-zinc-200" />
               </div>
               <button onClick={() => createPage(null)} title="New page"
@@ -274,10 +377,15 @@ export function DocsWorkspace() {
                   {results.length} results{' '}
                   <button onClick={() => { setResults(null); setSearch(''); }} className="text-zinc-400 underline">clear</button>
                 </p>
+                {results.length === 0 && (
+                  <p className="text-[11px] text-zinc-400 italic px-2">
+                    No pages match &ldquo;{search.trim()}&rdquo;.
+                  </p>
+                )}
                 {results.map(r => (
-                  <button key={r.id} onClick={() => { void openPage(r.id); setResults(null); }}
+                  <button key={r.id} onClick={() => { if (r.kind === 'database') { setTab('database'); } else { void openPage(r.id); } setResults(null); }}
                     className="block w-full text-left px-2 py-1 text-xs text-zinc-300 hover:bg-zinc-800 rounded">
-                    <span className="truncate block">{r.icon} {r.title}</span>
+                    <span className="truncate block">{r.icon} {r.title}{r.kind === 'database' && <span className="ml-1 text-[9px] uppercase tracking-wide text-zinc-400">Database</span>}</span>
                     {r.snippet && <span className="block text-[10px] text-zinc-400 truncate">{r.snippet}</span>}
                   </button>
                 ))}
@@ -300,18 +408,26 @@ export function DocsWorkspace() {
               <div className="flex items-center gap-2 mb-2">
                 <input value={active.icon} onChange={e => setIcon(e.target.value)} maxLength={4}
                   className="w-9 text-center text-xl bg-transparent" />
-                <input value={active.title} onChange={e => renamePage(e.target.value)}
-                  className="flex-1 bg-transparent text-lg font-bold text-zinc-100 focus:outline-none border-b border-transparent focus:border-zinc-700" />
+                <PageTitleField title={active.title} pageId={active.id} focusOnMount={active.id === freshPageId}
+                  onCommit={async (t) => { const r = await renamePage(t); if (!r.ok) setTitleNotice(r.error ?? 'Rename failed.'); else setTitleNotice(null); return r.ok; }}
+                  onNotice={setTitleNotice} />
                 <ConfirmDeleteButton itemLabel={active.title || 'Untitled page'} deleteTitle="Delete page"
                   onConfirm={() => deletePage(active.id)} iconClassName="w-4 h-4"
                   className="p-1 text-rose-400 hover:bg-rose-500/10 rounded" />
               </div>
+              {titleNotice && (
+                <p className="text-[11px] text-amber-300 mb-1">{titleNotice}</p>
+              )}
 
               {/* page toolbar */}
               <div className="flex flex-wrap items-center gap-1 mb-3 pb-2 border-b border-zinc-800">
                 <button onClick={snapshotNow}
                   className="px-1.5 py-0.5 text-[10px] rounded border border-zinc-800 text-zinc-400 hover:text-zinc-100 hover:border-zinc-600">
                   Save version
+                </button>
+                <button onClick={() => downloadPageExport(active)} data-testid="docs-export-page"
+                  className="px-1.5 py-0.5 text-[10px] rounded border border-zinc-800 text-zinc-400 hover:text-zinc-100 hover:border-zinc-600">
+                  Export page
                 </button>
                 <PanelTab icon={<History className="w-3 h-3" />} label="History" active={side === 'versions'}
                   onClick={() => setSide(side === 'versions' ? 'none' : 'versions')} />
@@ -334,15 +450,17 @@ export function DocsWorkspace() {
               </div>
 
               <div className="space-y-1">
-                {active.blocks.map(b => (
-                  <BlockEditorRow key={b.id} block={b}
-                    cursors={presence.cursors.filter(c => c.blockId === b.id)}
-                    onChange={(patch) => updateBlock(b.id, patch)}
-                    onDelete={() => deleteBlock(b.id)}
-                    onUp={() => reorderBlock(b.id, 'up')}
-                    onDown={() => reorderBlock(b.id, 'down')}
-                    onFocus={() => presence.ping(b.id)} />
-                ))}
+                {active.blocks
+                  .filter(b => !pendingKeys.includes(`block:${active.id}:${b.id}`))
+                  .map(b => (
+                    <BlockEditorRow key={b.id} block={b}
+                      cursors={presence.cursors.filter(c => c.blockId === b.id)}
+                      onChange={(patch) => updateBlock(b.id, patch)}
+                      onDelete={() => deleteBlock(b.id)}
+                      onUp={() => reorderBlock(b.id, 'up')}
+                      onDown={() => reorderBlock(b.id, 'down')}
+                      onFocus={() => presence.ping(b.id)} />
+                  ))}
                 {active.blocks.length === 0 && (
                   <p className="text-[11px] text-zinc-400 italic py-2">Empty page — add a block below.</p>
                 )}
@@ -433,7 +551,7 @@ function PageTreeNode({ page, depth, activeId, childrenOf, onOpen, onAddChild, o
         onDragEnd={() => { dragRef.current = false; }}
         className={cn('group flex items-center gap-1 rounded px-1.5 py-1 hover:bg-zinc-800', activeId === page.id && 'bg-zinc-800')}
         style={{ paddingLeft: `${6 + depth * 12}px` }}>
-        <button onClick={() => onOpen(page.id)} className="flex-1 text-left text-xs text-zinc-300 truncate">
+        <button onClick={() => onOpen(page.id)} className="flex-1 min-w-0 text-left text-xs text-zinc-300 truncate">
           {page.icon} {page.title}
         </button>
         {page.parentId && (

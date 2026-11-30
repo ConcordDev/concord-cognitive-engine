@@ -48,6 +48,7 @@ interface SyncRun {
   startedAt: number; finishedAt: number; recordsScanned: number;
   recordsExtracted: number; recordsLoaded: number; duplicatesRemoved: number;
   byteVolume: number; failures: number; status: string; replayOf?: string;
+  source?: string; error?: string;
   newCursor: unknown; cursorField: string;
 }
 interface MappingRule {
@@ -263,10 +264,13 @@ function ConnectorsTab({
     }
   };
 
+  const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
+
   const remove = async (id: string) => {
     setBusy(true);
     const r = await lensRun('ingest', 'deleteConnection', { connectionId: id });
     setBusy(false);
+    setConfirmRemoveId(null);
     if (r.data.ok) {
       flash('ok', 'Connection removed');
       await reloadConnections();
@@ -289,7 +293,7 @@ function ConnectorsTab({
               <div className="flex items-center justify-between">
                 <span className="text-sm font-medium text-white">{c.name}</span>
                 {c.requiresOAuth && (
-                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-neon-purple/20 text-neon-purple">OAuth</span>
+                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-neon-purple/20 text-neon-purple-bright">OAuth</span>
                 )}
               </div>
               <p className="text-xs text-gray-400 capitalize">{c.category} · {c.auth}</p>
@@ -317,7 +321,7 @@ function ConnectorsTab({
             </button>
           </div>
           {selected.requiresOAuth && selected.oauth && (
-            <p className="text-xs text-neon-purple bg-neon-purple/10 rounded p-2">
+            <p className="text-xs text-neon-purple-bright bg-neon-purple/10 rounded p-2">
               OAuth ({selected.oauth.provider}) — saving creates a pending connection with an authorize URL.
             </p>
           )}
@@ -330,6 +334,7 @@ function ConnectorsTab({
                 </label>
                 {f.type === 'select' ? (
                   <select
+                    aria-label={f.label}
                     value={config[f.key] ?? ''}
                     onChange={(e) => setConfig((c) => ({ ...c, [f.key]: e.target.value }))}
                     className="w-full px-3 py-1.5 bg-lattice-surface border border-lattice-border rounded text-xs text-white focus:outline-none focus:border-neon-cyan"
@@ -341,6 +346,7 @@ function ConnectorsTab({
                   </select>
                 ) : (
                   <input
+                    aria-label={f.label}
                     type={f.type === 'password' ? 'password' : f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text'}
                     value={config[f.key] ?? ''}
                     onChange={(e) => setConfig((c) => ({ ...c, [f.key]: e.target.value }))}
@@ -388,14 +394,33 @@ function ConnectorsTab({
                   </a>
                 )}
               </div>
-              <button
-                onClick={() => remove(c.id)}
-                disabled={busy}
-                className="p-1.5 rounded hover:bg-red-500/10 text-gray-400 hover:text-red-400 disabled:opacity-40"
-                aria-label="Delete connection"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-              </button>
+              {confirmRemoveId === c.id ? (
+                <span className="flex items-center gap-1.5 flex-shrink-0">
+                  <button
+                    onClick={() => remove(c.id)}
+                    disabled={busy}
+                    className="text-[11px] px-2 py-1 rounded bg-red-500/20 text-red-300 hover:bg-red-500/30 disabled:opacity-40"
+                  >
+                    Confirm remove
+                  </button>
+                  <button
+                    onClick={() => setConfirmRemoveId(null)}
+                    disabled={busy}
+                    className="text-[11px] px-2 py-1 rounded bg-white/5 text-gray-300 hover:bg-white/10 disabled:opacity-40"
+                  >
+                    Cancel
+                  </button>
+                </span>
+              ) : (
+                <button
+                  onClick={() => setConfirmRemoveId(c.id)}
+                  disabled={busy}
+                  className="p-1.5 rounded hover:bg-red-500/10 text-gray-400 hover:text-red-400 disabled:opacity-40"
+                  aria-label="Delete connection"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
           ))}
           {connections.length === 0 && (
@@ -426,6 +451,15 @@ function SchedulesTab({
   const [cadence, setCadence] = useState('daily');
   const [mode, setMode] = useState<'incremental' | 'full'>('incremental');
 
+  // FIX-ingest-004: the inline New Sync Schedule form had no way to
+  // dismiss it — no Cancel, and Escape did nothing. Cancel (and Escape
+  // while the form has focus) now reset it to its defaults.
+  const resetScheduleForm = () => {
+    setConnId('');
+    setCadence('daily');
+    setMode('incremental');
+  };
+
   const create = async () => {
     if (!connId) return flash('err', 'Pick a connection first');
     setBusy(true);
@@ -447,10 +481,13 @@ function SchedulesTab({
     else flash('err', r.data.error || 'Toggle failed');
   };
 
+  const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
+
   const remove = async (id: string) => {
     setBusy(true);
     const r = await lensRun('ingest', 'deleteSchedule', { scheduleId: id });
     setBusy(false);
+    setConfirmRemoveId(null);
     if (r.data.ok) {
       flash('ok', 'Schedule removed');
       await reload();
@@ -461,10 +498,14 @@ function SchedulesTab({
 
   return (
     <div className="space-y-4">
-      <div className="p-4 rounded-lg bg-black/40 border border-white/10 space-y-3">
+      <div
+        className="p-4 rounded-lg bg-black/40 border border-white/10 space-y-3"
+        onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); resetScheduleForm(); } }}
+      >
         <h3 className="text-sm font-semibold text-white">New Sync Schedule</h3>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <select
+            aria-label="Schedule connection"
             value={connId}
             onChange={(e) => setConnId(e.target.value)}
             className="px-3 py-1.5 bg-lattice-surface border border-lattice-border rounded text-xs text-white"
@@ -475,6 +516,7 @@ function SchedulesTab({
             ))}
           </select>
           <select
+            aria-label="Schedule cadence"
             value={cadence}
             onChange={(e) => setCadence(e.target.value)}
             className="px-3 py-1.5 bg-lattice-surface border border-lattice-border rounded text-xs text-white"
@@ -482,6 +524,7 @@ function SchedulesTab({
             {CADENCES.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
           <select
+            aria-label="Schedule mode"
             value={mode}
             onChange={(e) => setMode(e.target.value as 'incremental' | 'full')}
             className="px-3 py-1.5 bg-lattice-surface border border-lattice-border rounded text-xs text-white"
@@ -490,14 +533,24 @@ function SchedulesTab({
             <option value="full">full refresh</option>
           </select>
         </div>
-        <button
-          onClick={create}
-          disabled={busy}
-          className="px-4 py-2 bg-neon-cyan/20 border border-neon-cyan/40 rounded-lg text-xs font-medium text-neon-cyan hover:bg-neon-cyan/30 disabled:opacity-40 flex items-center gap-1.5"
-        >
-          {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
-          Create Schedule
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={create}
+            disabled={busy}
+            className="px-4 py-2 bg-neon-cyan/20 border border-neon-cyan/40 rounded-lg text-xs font-medium text-neon-cyan hover:bg-neon-cyan/30 disabled:opacity-40 flex items-center gap-1.5"
+          >
+            {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
+            Create Schedule
+          </button>
+          <button
+            type="button"
+            onClick={resetScheduleForm}
+            disabled={busy}
+            className="px-3 py-2 rounded-lg border border-white/10 text-xs text-gray-300 hover:bg-white/5 disabled:opacity-40"
+          >
+            Cancel
+          </button>
+        </div>
       </div>
 
       <div className="space-y-2">
@@ -530,7 +583,7 @@ function SchedulesTab({
                     s.lastDrainStatus === 'drained' ? 'text-neon-green'
                       : s.lastDrainStatus === 'push_reviewed' ? 'text-neon-cyan'
                         : s.lastDrainStatus === 'error' ? 'text-red-400'
-                          : 'text-gray-500'
+                          : 'text-gray-400'
                   }>
                     {s.lastDrainStatus === 'drained'
                       ? `drained ${s.lastDrainRecordCount ?? 0} record${(s.lastDrainRecordCount ?? 0) === 1 ? '' : 's'}`
@@ -540,18 +593,37 @@ function SchedulesTab({
                           ? `drain error: ${s.lastDrainReason}`
                           : `skipped: ${s.lastDrainReason}`}
                   </span>
-                  {s.lastDrainAt && <span className="text-gray-600"> · {fmtTime(s.lastDrainAt)}</span>}
+                  {s.lastDrainAt && <span className="text-gray-400"> · {fmtTime(s.lastDrainAt)}</span>}
                 </p>
               )}
             </div>
-            <button
-              onClick={() => remove(s.id)}
-              disabled={busy}
-              className="p-1.5 rounded hover:bg-red-500/10 text-gray-400 hover:text-red-400 disabled:opacity-40"
-              aria-label="Delete schedule"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-            </button>
+            {confirmRemoveId === s.id ? (
+              <span className="flex items-center gap-1.5 flex-shrink-0">
+                <button
+                  onClick={() => remove(s.id)}
+                  disabled={busy}
+                  className="text-[11px] px-2 py-1 rounded bg-red-500/20 text-red-300 hover:bg-red-500/30 disabled:opacity-40"
+                >
+                  Confirm remove
+                </button>
+                <button
+                  onClick={() => setConfirmRemoveId(null)}
+                  disabled={busy}
+                  className="text-[11px] px-2 py-1 rounded bg-white/5 text-gray-300 hover:bg-white/10 disabled:opacity-40"
+                >
+                  Cancel
+                </button>
+              </span>
+            ) : (
+              <button
+                onClick={() => setConfirmRemoveId(s.id)}
+                disabled={busy}
+                className="p-1.5 rounded hover:bg-red-500/10 text-gray-400 hover:text-red-400 disabled:opacity-40"
+                aria-label="Delete schedule"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
         ))}
         {schedules.length === 0 && (
@@ -578,12 +650,37 @@ function TransformsTab({
   const [rules, setRules] = useState<MappingRule[]>([]);
   const [preview, setPreview] = useState<{ before: any; after: any }[] | null>(null);
   const [meta, setMeta] = useState<{ input: string[]; output: string[]; dropped: string[]; derived: string[] } | null>(null);
+  // Unsaved-work guard: switching the connection loads that connection's
+  // saved mapping OVER the rules being edited — that used to happen
+  // silently and eat the work. The snapshot tracks the last loaded/saved
+  // rules; any divergence is unsaved, and a switch asks first.
+  const [savedSnapshot, setSavedSnapshot] = useState('[]');
+  const [pendingConnId, setPendingConnId] = useState<string | null>(null);
+  const dirty = JSON.stringify(rules) !== savedSnapshot;
 
   const loadMapping = useCallback(async (id: string) => {
     if (!id) return;
     const r = await lensRun('ingest', 'getMapping', { connectionId: id });
-    if (r.data.ok && r.data.result) setRules(r.data.result.mapping || []);
+    if (r.data.ok && r.data.result) {
+      const mapping = r.data.result.mapping || [];
+      setRules(mapping);
+      setSavedSnapshot(JSON.stringify(mapping));
+    }
   }, []);
+
+  const onSelectConnection = (id: string) => {
+    if (id === connId) return;
+    if (dirty) { setPendingConnId(id); return; }
+    setConnId(id);
+    void loadMapping(id);
+  };
+
+  const confirmSwitch = () => {
+    if (pendingConnId == null) return;
+    setConnId(pendingConnId);
+    void loadMapping(pendingConnId);
+    setPendingConnId(null);
+  };
 
   const addRule = () => setRules((r) => [...r, { action: 'rename', from: '', to: '' }]);
   const updateRule = (i: number, patch: Partial<MappingRule>) =>
@@ -619,7 +716,10 @@ function TransformsTab({
     setBusy(true);
     const r = await lensRun('ingest', 'saveMapping', { connectionId: connId, mapping: rules });
     setBusy(false);
-    if (r.data.ok) flash('ok', `Mapping saved (${rules.length} rule${rules.length !== 1 ? 's' : ''})`);
+    if (r.data.ok) {
+      setSavedSnapshot(JSON.stringify(rules));
+      flash('ok', `Mapping saved (${rules.length} rule${rules.length !== 1 ? 's' : ''})`);
+    }
     else flash('err', r.data.error || 'Save failed');
   };
 
@@ -627,11 +727,9 @@ function TransformsTab({
     <div className="space-y-4">
       <div className="flex items-center gap-3 flex-wrap">
         <select
+          aria-label="Save connection"
           value={connId}
-          onChange={(e) => {
-            setConnId(e.target.value);
-            loadMapping(e.target.value);
-          }}
+          onChange={(e) => onSelectConnection(e.target.value)}
           className="px-3 py-1.5 bg-lattice-surface border border-lattice-border rounded text-xs text-white"
         >
           <option value="">Connection (for save)…</option>
@@ -639,13 +737,37 @@ function TransformsTab({
             <option key={c.id} value={c.id}>{c.connectorName} ({c.id.slice(0, 10)})</option>
           ))}
         </select>
-        <span className="text-xs text-gray-400">{rules.length} rule{rules.length !== 1 ? 's' : ''}</span>
+        <span className="text-xs text-gray-400">
+          {rules.length} rule{rules.length !== 1 ? 's' : ''}
+          {dirty && <span className="text-yellow-400"> · unsaved changes</span>}
+        </span>
       </div>
+
+      {pendingConnId != null && (
+        <div className="flex items-center gap-2 p-2.5 rounded-lg text-xs bg-yellow-500/10 border border-yellow-500/20 text-yellow-200 flex-wrap">
+          <span className="flex-1">
+            Loading {connections.find((c) => c.id === pendingConnId)?.connectorName || 'that connection'}&rsquo;s saved mapping will discard your unsaved rules.
+          </span>
+          <button
+            onClick={confirmSwitch}
+            className="px-2 py-1 rounded bg-yellow-500/20 text-yellow-100 hover:bg-yellow-500/30"
+          >
+            Load anyway
+          </button>
+          <button
+            onClick={() => setPendingConnId(null)}
+            className="px-2 py-1 rounded bg-white/5 text-gray-200 hover:bg-white/10"
+          >
+            Keep editing
+          </button>
+        </div>
+      )}
 
       <div className="space-y-2">
         {rules.map((rule, i) => (
           <div key={i} className="flex items-center gap-2 p-2 rounded bg-black/30 border border-white/5">
             <select
+              aria-label={`Rule ${i + 1} action`}
               value={rule.action}
               onChange={(e) => updateRule(i, { action: e.target.value as MappingRule['action'] })}
               className="px-2 py-1 bg-lattice-surface border border-lattice-border rounded text-[11px] text-white"
@@ -658,6 +780,7 @@ function TransformsTab({
             </select>
             {rule.action !== 'derive' && (
               <input
+                aria-label={`Rule ${i + 1} from field`}
                 placeholder="from field"
                 value={rule.from ?? ''}
                 onChange={(e) => updateRule(i, { from: e.target.value })}
@@ -666,6 +789,7 @@ function TransformsTab({
             )}
             {(rule.action === 'rename' || rule.action === 'derive') && (
               <input
+                aria-label={`Rule ${i + 1} to field`}
                 placeholder="to field"
                 value={rule.to ?? ''}
                 onChange={(e) => updateRule(i, { to: e.target.value })}
@@ -674,6 +798,7 @@ function TransformsTab({
             )}
             {rule.action === 'cast' && (
               <select
+                aria-label={`Rule ${i + 1} cast type`}
                 value={rule.castTo ?? 'string'}
                 onChange={(e) => updateRule(i, { castTo: e.target.value })}
                 className="px-2 py-1 bg-lattice-surface border border-lattice-border rounded text-[11px] text-white"
@@ -685,6 +810,7 @@ function TransformsTab({
             )}
             {rule.action === 'derive' && (
               <input
+                aria-label={`Rule ${i + 1} constant value`}
                 placeholder="constant value"
                 value={rule.value ?? ''}
                 onChange={(e) => updateRule(i, { value: e.target.value })}
@@ -711,6 +837,7 @@ function TransformsTab({
       <div>
         <label className="text-xs text-gray-400 block mb-1">Sample records (JSON array)</label>
         <textarea
+          aria-label="Sample records (JSON array)"
           value={sampleJson}
           onChange={(e) => setSampleJson(e.target.value)}
           rows={5}
@@ -722,7 +849,7 @@ function TransformsTab({
         <button
           onClick={runPreview}
           disabled={busy}
-          className="px-4 py-2 bg-neon-purple/20 border border-neon-purple/40 rounded-lg text-xs font-medium text-neon-purple hover:bg-neon-purple/30 disabled:opacity-40 flex items-center gap-1.5"
+          className="px-4 py-2 bg-neon-purple/20 border border-neon-purple/40 rounded-lg text-xs font-medium text-neon-purple-bright hover:bg-neon-purple/30 disabled:opacity-40 flex items-center gap-1.5"
         >
           {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Wand2 className="w-3.5 h-3.5" />}
           Preview Transform
@@ -789,18 +916,26 @@ function RunsTab({
   const [recordsJson, setRecordsJson] = useState(
     '[\n  {"id": 1, "updated_at": "2026-01-01"},\n  {"id": 2, "updated_at": "2026-01-02"}\n]',
   );
+  const [sourceMode, setSourceMode] = useState<'endpoint' | 'payload'>('endpoint');
+  const selectedConn = connections.find((c) => c.id === connId);
+  const canFetch = selectedConn?.connectorId === 'rest-api';
+  const effectiveMode = canFetch ? sourceMode : 'payload';
 
   const runSync = async () => {
     if (!connId) return flash('err', 'Pick a connection');
-    let records: any[];
-    try {
-      records = JSON.parse(recordsJson);
-      if (!Array.isArray(records)) throw new Error('not array');
-    } catch {
-      return flash('err', 'Records must be a JSON array');
+    let payload: Record<string, unknown> = { connectionId: connId };
+    if (effectiveMode === 'payload') {
+      let records: any[];
+      try {
+        records = JSON.parse(recordsJson);
+        if (!Array.isArray(records)) throw new Error('not array');
+      } catch {
+        return flash('err', 'Records must be a JSON array');
+      }
+      payload = { ...payload, records };
     }
     setBusy(true);
-    const r = await lensRun('ingest', 'runSync', { connectionId: connId, records });
+    const r = await lensRun('ingest', 'runSync', payload);
     setBusy(false);
     if (r.data.ok && r.data.result) {
       flash(
@@ -810,6 +945,7 @@ function RunsTab({
       await reload();
     } else {
       flash('err', r.data.error || 'Sync failed');
+      await reload();
     }
   };
 
@@ -843,6 +979,7 @@ function RunsTab({
       <div className="p-4 rounded-lg bg-black/40 border border-white/10 space-y-3">
         <h3 className="text-sm font-semibold text-white">Run a Sync</h3>
         <select
+          aria-label="Run sync connection"
           value={connId}
           onChange={(e) => setConnId(e.target.value)}
           className="px-3 py-1.5 bg-lattice-surface border border-lattice-border rounded text-xs text-white"
@@ -852,12 +989,36 @@ function RunsTab({
             <option key={c.id} value={c.id}>{c.connectorName} ({c.id.slice(0, 10)})</option>
           ))}
         </select>
-        <textarea
-          value={recordsJson}
-          onChange={(e) => setRecordsJson(e.target.value)}
-          rows={5}
-          className="w-full px-3 py-2 bg-lattice-surface border border-lattice-border rounded text-xs text-white font-mono focus:outline-none focus:border-neon-cyan resize-y"
-        />
+        {canFetch && (
+          <select
+            value={sourceMode}
+            onChange={(e) => setSourceMode(e.target.value as 'endpoint' | 'payload')}
+            className="px-3 py-1.5 bg-lattice-surface border border-lattice-border rounded text-xs text-white"
+            aria-label="Sync source"
+          >
+            <option value="endpoint">Fetch from the configured endpoint</option>
+            <option value="payload">Paste records (payload run)</option>
+          </select>
+        )}
+        {effectiveMode === 'endpoint' && selectedConn ? (
+          <p className="text-[11px] text-gray-400">
+            Will fetch <span className="text-gray-200 font-mono">{String(selectedConn.config?.baseUrl || '')}{String(selectedConn.config?.path || '')}</span> — the
+            endpoint this connection is configured with.
+          </p>
+        ) : (
+          <>
+            <p className="text-[11px] text-gray-400">
+              Payload run — this syncs the records below, <span className="text-gray-200">not</span> the connection&rsquo;s endpoint, and the run log labels it that way.
+            </p>
+            <textarea
+              aria-label="Run sync records (JSON array)"
+              value={recordsJson}
+              onChange={(e) => setRecordsJson(e.target.value)}
+              rows={5}
+              className="w-full px-3 py-2 bg-lattice-surface border border-lattice-border rounded text-xs text-white font-mono focus:outline-none focus:border-neon-cyan resize-y"
+            />
+          </>
+        )}
         <div className="flex items-center gap-2">
           <button
             onClick={runSync}
@@ -916,17 +1077,22 @@ function RunsTab({
               <div className="flex items-center gap-2">
                 <span className="text-xs font-medium text-white">{r.connectorName}</span>
                 <span className="text-[10px] text-gray-400">{r.mode}</span>
+                {r.source && <span className="text-[10px] text-neon-cyan">{r.source}</span>}
                 {r.replayOf && <span className="text-[10px] text-neon-purple">replay</span>}
               </div>
-              <p className="text-[11px] text-gray-400">
-                {r.recordsScanned} scanned → {r.recordsExtracted} extracted → {r.recordsLoaded} loaded
-                {r.duplicatesRemoved > 0 && ` · ${r.duplicatesRemoved} dedup`} · {fmtBytes(r.byteVolume)} · {fmtTime(r.finishedAt)}
-              </p>
+              {r.status === 'failed' ? (
+                <p className="text-[11px] text-red-400">Failed{r.error ? `: ${r.error}` : ''} · {fmtTime(r.finishedAt)}</p>
+              ) : (
+                <p className="text-[11px] text-gray-400">
+                  {r.recordsScanned} scanned → {r.recordsExtracted} extracted → {r.recordsLoaded} loaded
+                  {r.duplicatesRemoved > 0 && ` · ${r.duplicatesRemoved} dedup`} · {fmtBytes(r.byteVolume)} · {fmtTime(r.finishedAt)}
+                </p>
+              )}
             </div>
             <button
               onClick={() => replay(r.id)}
               disabled={busy}
-              className="text-[11px] px-2 py-1 rounded bg-neon-purple/15 text-neon-purple hover:bg-neon-purple/25 disabled:opacity-40 flex items-center gap-1"
+              className="text-[11px] px-2 py-1 rounded bg-neon-purple/15 text-neon-purple-bright hover:bg-neon-purple/25 disabled:opacity-40 flex items-center gap-1"
             >
               <RefreshCw className="w-3 h-3" /> Replay
             </button>
@@ -1005,6 +1171,7 @@ function DedupTab({
       <div>
         <label className="text-xs text-gray-400 block mb-1">Strategy</label>
         <select
+          aria-label="Dedup strategy"
           value={cfg.strategy}
           onChange={(e) => setCfg({ ...cfg, strategy: e.target.value })}
           className="w-full px-3 py-1.5 bg-lattice-surface border border-lattice-border rounded text-xs text-white"
@@ -1013,11 +1180,22 @@ function DedupTab({
           <option value="exact">exact</option>
           <option value="key-field">key-field</option>
         </select>
+        {/* FIX-ingest-009: the strategies and threshold were bare names
+            with no explanation. These lines describe what the sync
+            actually does with each choice. */}
+        <p className="text-[11px] text-gray-400 mt-1.5" data-testid="dedup-strategy-help">
+          {cfg.strategy === 'exact'
+            ? 'exact: only records identical in every field count as duplicates (field order does not matter).'
+            : cfg.strategy === 'key-field'
+              ? 'key-field: records sharing the same value of the key field below are duplicates; a record missing that field is always kept.'
+              : 'semantic-hash: near-duplicates — records whose content is at least the similarity threshold alike (word-level comparison, field order ignored) count as duplicates.'}
+        </p>
       </div>
       {cfg.strategy === 'key-field' && (
         <div>
           <label className="text-xs text-gray-400 block mb-1">Key field</label>
           <input
+            aria-label="Dedup key field"
             value={cfg.keyField ?? ''}
             onChange={(e) => setCfg({ ...cfg, keyField: e.target.value })}
             className="w-full px-3 py-1.5 bg-lattice-surface border border-lattice-border rounded text-xs text-white"
@@ -1029,6 +1207,7 @@ function DedupTab({
           Similarity threshold: {cfg.threshold.toFixed(2)}
         </label>
         <input
+          aria-label="Similarity threshold"
           type="range"
           min={0.5}
           max={1}
@@ -1037,6 +1216,9 @@ function DedupTab({
           onChange={(e) => setCfg({ ...cfg, threshold: Number(e.target.value) })}
           className="w-full"
         />
+        <p className="text-[11px] text-gray-400 mt-1">
+          Applies to semantic-hash only: 1.00 means content must match word-for-word; lower values also catch lightly edited copies.
+        </p>
       </div>
       <button
         onClick={save}
@@ -1058,7 +1240,7 @@ interface OcrResult {
   avgConfidence: number | null; lowConfidencePages: number[];
   headings: { page: number; text: string }[];
   perPage: { page: number; wordCount: number; charCount: number; lineCount: number; headingCount: number; confidence: number | null; empty: boolean }[];
-  chunkCount: number; documentText: string;
+  chunkCount: number; chunks: string[]; documentText: string;
 }
 
 function OcrTab({
@@ -1110,6 +1292,7 @@ function OcrTab({
         </label>
       </div>
       <textarea
+        aria-label="Paste extracted document text"
         value={text}
         onChange={(e) => setText(e.target.value)}
         rows={6}
@@ -1154,11 +1337,47 @@ function OcrTab({
               <h4 className="text-xs font-semibold text-white">Detected Headings</h4>
               {result.headings.slice(0, 12).map((h, i) => (
                 <div key={i} className="flex items-center gap-1.5 text-[11px] text-gray-300">
-                  <ChevronRight className="w-3 h-3 text-gray-600" />
-                  <span className="text-gray-600">p{h.page}</span>
+                  <ChevronRight className="w-3 h-3 text-gray-400" />
+                  <span className="text-gray-400">p{h.page}</span>
                   <span className="truncate">{h.text}</span>
                 </div>
               ))}
+            </div>
+          )}
+          {/* FIX-ingest-008: the macro returns the full structure —
+              per-page fields and the chunk texts themselves — but the
+              tab used to render only the count tiles, so there was
+              nothing to review. The structured output is shown below:
+              every page's fields, then every chunk's text. */}
+          {result.perPage.length > 0 && (
+            <div className="space-y-1">
+              <h4 className="text-xs font-semibold text-white">Pages</h4>
+              {result.perPage.map((p) => (
+                <div key={p.page} className="flex flex-wrap items-center gap-x-2 text-[11px] text-gray-300">
+                  <span className="text-gray-400">p{p.page}</span>
+                  <span>{p.wordCount} words</span>
+                  <span className="text-gray-400">·</span>
+                  <span>{p.lineCount} lines</span>
+                  <span className="text-gray-400">·</span>
+                  <span>{p.headingCount} headings</span>
+                  <span className="text-gray-400">·</span>
+                  <span>{p.confidence != null ? `${(p.confidence * 100).toFixed(0)}% confidence` : 'no confidence reported'}</span>
+                  {p.empty && <span className="text-yellow-400">· empty page</span>}
+                </div>
+              ))}
+            </div>
+          )}
+          {result.chunks.length > 0 && (
+            <div className="space-y-1.5">
+              <h4 className="text-xs font-semibold text-white">Chunks for review</h4>
+              <div className="space-y-1.5 max-h-64 overflow-y-auto">
+                {result.chunks.map((c, i) => (
+                  <div key={i} className="rounded border border-lattice-border bg-lattice-surface px-2.5 py-2">
+                    <p className="text-[10px] uppercase tracking-wider text-gray-400">Chunk {i + 1} · {c.length} chars</p>
+                    <p className="mt-1 whitespace-pre-wrap text-[11px] text-gray-300">{c}</p>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
         </div>
@@ -1196,10 +1415,13 @@ function WebhookTab({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const [confirmRotate, setConfirmRotate] = useState(false);
+
   const rotate = async () => {
     setBusy(true);
     await loadEndpoint(true);
     setBusy(false);
+    setConfirmRotate(false);
     flash('ok', 'Webhook token rotated');
   };
 
@@ -1248,13 +1470,33 @@ function WebhookTab({
               Received: <span className="text-neon-green">{endpoint.recordsReceived}</span>
             </span>
             <span className="text-gray-400">Last: {fmtTime(endpoint.lastReceivedAt)}</span>
-            <button
-              onClick={rotate}
-              disabled={busy}
-              className="text-neon-purple hover:underline disabled:opacity-40"
-            >
-              Rotate token
-            </button>
+            {confirmRotate ? (
+              <span className="flex items-center gap-1.5">
+                <span className="text-yellow-300">Rotating invalidates the current URL.</span>
+                <button
+                  onClick={rotate}
+                  disabled={busy}
+                  className="px-2 py-0.5 rounded bg-neon-purple/20 text-neon-purple-bright hover:bg-neon-purple/30 disabled:opacity-40"
+                >
+                  Confirm rotate
+                </button>
+                <button
+                  onClick={() => setConfirmRotate(false)}
+                  disabled={busy}
+                  className="px-2 py-0.5 rounded bg-white/5 text-gray-300 hover:bg-white/10 disabled:opacity-40"
+                >
+                  Cancel
+                </button>
+              </span>
+            ) : (
+              <button
+                onClick={() => setConfirmRotate(true)}
+                disabled={busy}
+                className="text-neon-purple hover:underline disabled:opacity-40"
+              >
+                Rotate token
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -1262,6 +1504,7 @@ function WebhookTab({
       <div className="p-4 rounded-lg bg-black/40 border border-white/10 space-y-2">
         <h3 className="text-sm font-semibold text-white">Test Push</h3>
         <textarea
+          aria-label="Test push JSON payload"
           value={pushJson}
           onChange={(e) => setPushJson(e.target.value)}
           rows={4}

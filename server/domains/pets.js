@@ -4,7 +4,7 @@
 
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { handlerFailure } from "../lib/lens-action-dispatch.js";
-import { requireList } from "../lib/lens-inputs.js";
+import { optNum, requireList } from "../lib/lens-inputs.js";
 export default function registerPetsActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
   /**
@@ -14,7 +14,7 @@ export default function registerPetsActions(registerLensAction) {
    */
   registerLensAction("pets", "vaccinationSchedule", (ctx, artifact, _params) => {
   try {
-    const data = artifact.data || {};
+    const data = { ...(artifact && artifact.data), ...(_params || {}) };
     const species = (data.species || "dog").toLowerCase();
     const ageYears = parseFloat(data.age) || 1;
     const vaccinations = requireList(data.vaccinations, "vaccinations");
@@ -46,7 +46,7 @@ export default function registerPetsActions(registerLensAction) {
 
     const results = speciesSchedule.map(vaccine => {
       const lastVax = vaccinations
-        .filter(v => v.type === vaccine.type || v.vaccineType === vaccine.type)
+        .filter(v => v.type === vaccine.type || v.vaccineType === vaccine.type || v.name === vaccine.type)
         .sort((a, b) => new Date(b.date || b.vaccineDate || 0).getTime() - new Date(a.date || a.vaccineDate || 0).getTime())[0];
 
       let status;
@@ -55,8 +55,9 @@ export default function registerPetsActions(registerLensAction) {
 
       if (lastVax) {
         const lastDate = new Date(lastVax.date || lastVax.vaccineDate);
-        const expiryDate = lastVax.expiry || lastVax.vaccineExpiry
-          ? new Date(lastVax.expiry || lastVax.vaccineExpiry)
+        const expiryRaw = lastVax.expiry || lastVax.vaccineExpiry || lastVax.nextDueDate;
+        const expiryDate = expiryRaw
+          ? new Date(expiryRaw)
           : new Date(lastDate.getTime() + vaccine.intervalMonths * 30.44 * 86400000);
 
         if (expiryDate > now) {
@@ -69,9 +70,9 @@ export default function registerPetsActions(registerLensAction) {
           daysUntilDue = -Math.ceil((now.getTime() - expiryDate.getTime()) / 86400000);
         }
       } else if (ageYears >= vaccine.startAge) {
-        status = "overdue";
-        nextDue = "ASAP";
-        daysUntilDue = 0;
+        status = "not-on-record";
+        nextDue = null;
+        daysUntilDue = null;
       } else {
         status = "not-yet-eligible";
         const eligibleDate = new Date(now.getTime() + (vaccine.startAge - ageYears) * 365.25 * 86400000);
@@ -92,6 +93,7 @@ export default function registerPetsActions(registerLensAction) {
 
     const overdueCount = results.filter(r => r.status === "overdue").length;
     const currentCount = results.filter(r => r.status === "current").length;
+    const notOnRecord = results.filter(r => r.status === "not-on-record").length;
 
     return {
       ok: true,
@@ -103,13 +105,17 @@ export default function registerPetsActions(registerLensAction) {
           total: results.length,
           current: currentCount,
           overdue: overdueCount,
-          complianceRate: results.length > 0
-            ? Math.round((currentCount / results.filter(r => r.status !== "not-yet-eligible").length) * 100) || 0
-            : 100,
+          notOnRecord,
+          complianceRate: (() => {
+            const scored = results.filter(r => r.status !== "not-yet-eligible" && r.status !== "not-on-record");
+            return scored.length > 0 ? Math.round((currentCount / scored.length) * 100) : null;
+          })(),
         },
         urgentAction: overdueCount > 0
           ? `${overdueCount} vaccination(s) overdue — schedule vet visit immediately`
-          : "All vaccinations current",
+          : notOnRecord > 0
+            ? `${notOnRecord} vaccination(s) are not on this record`
+            : "All vaccinations current",
       },
     };
     } catch (e) { return handlerFailure(e); }
@@ -122,7 +128,7 @@ export default function registerPetsActions(registerLensAction) {
    */
   registerLensAction("pets", "weightTracker", (ctx, artifact, _params) => {
   try {
-    const data = artifact.data || {};
+    const data = { ...(artifact && artifact.data), ...(_params || {}) };
     const species = (data.species || "dog").toLowerCase();
     const currentWeight = parseFloat(data.weight) || 0;
     const historyList = requireList(data.weightHistory, "weightHistory");
@@ -131,7 +137,6 @@ export default function registerPetsActions(registerLensAction) {
 
     // Ideal weight ranges by species (lbs)
     const idealRanges = {
-      dog: { min: 5, max: 100, note: "Varies greatly by breed" },
       cat: { min: 6, max: 14, note: "Most adult cats 8-11 lbs" },
       rabbit: { min: 2, max: 11, note: "Varies by breed" },
       bird: { min: 0.01, max: 3, note: "Varies by species" },
@@ -139,12 +144,14 @@ export default function registerPetsActions(registerLensAction) {
       hamster: { min: 0.06, max: 0.15, note: "Syrian hamsters 5-7 oz" },
     };
 
-    const range = idealRanges[species] || idealRanges.dog;
+    const range = idealRanges[species] || { min: null, max: null, note: "No breed-specific range is on file." };
 
-    // Weight trend analysis
-    let trend = "stable";
-    let weeklyChange = 0;
+    // Weight trend analysis. One weigh-in is not a trend.
+    let trend = null;
+    let weeklyChange = null;
+    let trendNote = "One weigh-in is not a trend.";
     if (history.length >= 2) {
+      trendNote = null;
       const recent = history.slice(-5);
       const oldest = recent[0];
       const newest = recent[recent.length - 1];
@@ -154,14 +161,16 @@ export default function registerPetsActions(registerLensAction) {
         weeklyChange = Math.round((totalChange / daysDiff) * 7 * 100) / 100;
         if (weeklyChange > 0.5) trend = "gaining";
         else if (weeklyChange < -0.5) trend = "losing";
+        else trend = "steady";
       }
+      if (weeklyChange == null) trendNote = "One weigh-in is not a trend.";
     }
 
     // Body condition assessment
     let condition = "normal";
     if (species === "cat" && currentWeight > 14) condition = "overweight";
     else if (species === "cat" && currentWeight < 6) condition = "underweight";
-    else if (species === "dog" && currentWeight > range.max * 1.2) condition = "overweight";
+    else if (species === "dog" && range.max != null && currentWeight > range.max * 1.2) condition = "overweight";
 
     const alerts = [];
     if (condition === "overweight") alerts.push("Weight above ideal range — consult vet about diet plan");
@@ -176,6 +185,7 @@ export default function registerPetsActions(registerLensAction) {
         idealRange: range,
         trend,
         weeklyChange,
+        trendNote,
         condition,
         historyCount: history.length,
         alerts,
@@ -194,9 +204,10 @@ export default function registerPetsActions(registerLensAction) {
    */
   registerLensAction("pets", "feedingPlan", (ctx, artifact, _params) => {
   try {
-    const data = artifact.data || {};
+    const data = { ...(artifact && artifact.data), ...(_params || {}) };
     const species = (data.species || "dog").toLowerCase();
-    const weight = parseFloat(data.weight) || 10;
+    const weight = optNum(data.weight);
+    if (!(weight > 0)) return { ok: false, error: "invalid_input", field: "weight", message: "Weight must be a number greater than 0." };
     const age = parseFloat(data.age) || 1;
     const activity = (data.activityLevel || data.intensity || "moderate").toLowerCase();
 
@@ -235,6 +246,7 @@ export default function registerPetsActions(registerLensAction) {
         lifeStage,
         activityLevel: activity,
         dailyCalories,
+        basis: `RER 70 × (weight lb / 2.205)^0.75 × ${multiplier} (${lifeStage}). Cups assume 350 kcal per cup. Not a feeding prescription.`,
         portions: {
           cupsPerDay,
           mealsPerDay,
@@ -328,7 +340,7 @@ export default function registerPetsActions(registerLensAction) {
    */
   registerLensAction("pets", "medicationReminder", (ctx, artifact, _params) => {
   try {
-    const data = artifact.data || {};
+    const data = { ...(artifact && artifact.data), ...(_params || {}) };
     const medList = (data.medications || "").split(",").map(m => m.trim()).filter(Boolean);
     const schedules = requireList(data.schedules, "schedules");
     if (!Array.isArray(schedules)) return schedules;
@@ -346,7 +358,14 @@ export default function registerPetsActions(registerLensAction) {
       const freq = (schedule.frequency || "daily").toLowerCase();
       const intervalHours = freq === "daily" ? 24 : freq === "twice-daily" ? 12 : freq === "weekly" ? 168 : 24;
 
-      if (!lastDose) return { medication: med, status: "no-record", action: "Record first dose" };
+      if (!lastDose || Number.isNaN(lastDose.getTime())) return { medication: med, status: "no-record", action: "Record first dose" };
+      if (!/T\d{2}:\d{2}/.test(String(schedule.lastDose))) {
+        return {
+          medication: med, frequency: freq, lastDose: String(schedule.lastDose),
+          status: "no-time", hoursUntilDue: null,
+          action: "No time of day is on this medication. A next dose is not computed.",
+        };
+      }
 
       const nextDue = new Date(lastDose.getTime() + intervalHours * 3600000);
       const hoursUntil = (nextDue.getTime() - now.getTime()) / 3600000;
@@ -538,6 +557,12 @@ export default function registerPetsActions(registerLensAction) {
   const paid = (ctx) => ctx?.actor?.userId || ctx?.userId || "anon";
   const plistB = (map, k) => { if (!map.has(k)) map.set(k, []); return map.get(k); };
   const pnum = (v, d = 0) => { const n = Number(v); return Number.isFinite(n) ? n : d; };
+  const petWeight = (v) => {
+    if (v == null || v === "") return { weightKg: 0 };
+    const n = Number(v);
+    if (!Number.isFinite(n) || n <= 0 || n > 500) return { error: "Weight must be a number greater than 0." };
+    return { weightKg: Math.round(n * 100) / 100 };
+  };
   const pclean = (v, max = 200) => String(v == null ? "" : v).trim().slice(0, max);
   const pday = (v) => pclean(v, 10).slice(0, 10);
   const findPet = (s, userId, petId) => (s.pets.get(userId) || []).find((p) => p.id === petId) || null;
@@ -565,6 +590,8 @@ export default function registerPetsActions(registerLensAction) {
     const s = getPetState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const name = pclean(params.name, 80);
     if (!name) return { ok: false, error: "name required" };
+    const weighed = petWeight(params.weightKg);
+    if (weighed.error) return { ok: false, error: "invalid_input", field: "weightKg", message: weighed.error };
     const species = pclean(params.species, 40).toLowerCase() || "dog";
     const pet = {
       id: pid("pet"),
@@ -573,7 +600,7 @@ export default function registerPetsActions(registerLensAction) {
       sex: ["male", "female", "unknown"].includes(String(params.sex).toLowerCase())
         ? String(params.sex).toLowerCase() : "unknown",
       birthdate: pday(params.birthdate) || null,
-      weightKg: Math.max(0, pnum(params.weightKg)),
+      weightKg: weighed.weightKg,
       microchipId: pclean(params.microchipId, 40) || null,
       photo: pclean(params.photo, 500) || null,
       neutered: params.neutered === true,
@@ -596,7 +623,11 @@ export default function registerPetsActions(registerLensAction) {
     if (!pet) return { ok: false, error: "pet not found" };
     if (params.name != null) { const n = pclean(params.name, 80); if (n) pet.name = n; }
     if (params.breed != null) pet.breed = pclean(params.breed, 80) || null;
-    if (params.weightKg != null) pet.weightKg = Math.max(0, pnum(params.weightKg));
+    if (params.weightKg != null) {
+      const w = petWeight(params.weightKg);
+      if (w.error) return { ok: false, error: "invalid_input", field: "weightKg", message: w.error };
+      pet.weightKg = w.weightKg;
+    }
     if (params.birthdate != null) pet.birthdate = pday(params.birthdate) || null;
     if (params.microchipId != null) pet.microchipId = pclean(params.microchipId, 40) || null;
     if (params.photo != null) pet.photo = pclean(params.photo, 500) || null;
@@ -637,6 +668,9 @@ export default function registerPetsActions(registerLensAction) {
     if (!pet) return { ok: false, error: "pet not found" };
     const reminders = s.reminders.get(pet.id) || [];
     const vaccines = s.vaccines.get(pet.id) || [];
+    const weights = (s.weights.get(pet.id) || []).slice()
+      .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    const lastWeight = weights.length ? weights[weights.length - 1] : null;
     return {
       ok: true,
       result: {
@@ -645,10 +679,11 @@ export default function registerPetsActions(registerLensAction) {
           vaccines: vaccines.length,
           medications: (s.medications.get(pet.id) || []).filter((m) => m.active).length,
           vetVisits: (s.vetVisits.get(pet.id) || []).length,
-          weightLogs: (s.weights.get(pet.id) || []).length,
+          weightLogs: weights.length,
         },
         overdueVaccines: vaccines.filter((v) => dueState(v.nextDueDate) === "overdue").length,
         openReminders: reminders.filter((r) => !r.done).length,
+        latestWeighIn: lastWeight ? { weightKg: lastWeight.weightKg, date: lastWeight.date } : null,
       },
     };
     } catch (e) { return handlerFailure(e); }
@@ -757,7 +792,7 @@ export default function registerPetsActions(registerLensAction) {
     plistB(s.vetVisits, visit.petId).push(visit);
     if (visit.cost > 0) {
       plistB(s.expenses, visit.petId).push({
-        id: pid("exp"), petId: visit.petId, category: "vet",
+        id: pid("exp"), petId: visit.petId, category: "vet", visitId: visit.id,
         amount: visit.cost, date: visit.date, note: `Vet visit: ${reason}`, createdAt: pnow(),
       });
     }
@@ -776,20 +811,37 @@ export default function registerPetsActions(registerLensAction) {
     };
   });
 
+  registerLensAction("pets", "vet-visit-delete", (ctx, _a, params = {}) => {
+    const s = getPetState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    if (!findPet(s, paid(ctx), params.petId)) return { ok: false, error: "pet not found" };
+    const arr = s.vetVisits.get(String(params.petId)) || [];
+    const i = arr.findIndex((v) => v.id === params.id);
+    if (i < 0) return { ok: false, error: "vet visit not found" };
+    const [visit] = arr.splice(i, 1);
+    const expenses = s.expenses.get(String(params.petId));
+    if (expenses) {
+      for (let j = expenses.length - 1; j >= 0; j--) {
+        if (expenses[j].visitId === visit.id) expenses.splice(j, 1);
+      }
+    }
+    savePetState();
+    return { ok: true, result: { deleted: params.id } };
+  });
+
   // ── Weight tracking ─────────────────────────────────────────────────
   registerLensAction("pets", "weight-log", (ctx, _a, params = {}) => {
     const s = getPetState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const pet = findPet(s, paid(ctx), params.petId);
     if (!pet) return { ok: false, error: "pet not found" };
-    const weightKg = pnum(params.weightKg);
-    if (weightKg <= 0) return { ok: false, error: "weightKg must be > 0" };
+    const weighed = petWeight(params.weightKg);
+    if (weighed.error || weighed.weightKg <= 0) return { ok: false, error: "invalid_input", field: "weightKg", message: weighed.error || "Weight must be a number greater than 0." };
+    const weightKg = weighed.weightKg;
     const entry = {
       id: pid("wt"), petId: pet.id,
       weightKg: Math.round(weightKg * 100) / 100,
       date: pday(params.date) || pday(pnow()), createdAt: pnow(),
     };
     plistB(s.weights, pet.id).push(entry);
-    pet.weightKg = entry.weightKg;
     savePetState();
     return { ok: true, result: { entry } };
   });

@@ -1,6 +1,8 @@
 import { describe, it, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
+import Database from "better-sqlite3";
 import registerFitnessActions from "../domains/fitness.js";
+import { packDtuData } from "../lib/dtu-at-rest.js";
 
 const ACTIONS = new Map();
 function register(domain, name, fn) { ACTIONS.set(`${domain}.${name}`, fn); }
@@ -21,7 +23,10 @@ const ctxB = { actor: { userId: "user_b" }, userId: "user_b" };
 
 describe("fitness.workout-list/save", () => {
   it("save + list scoped per user", () => {
-    const w = { id: "wo1", title: "Push day", startedAt: new Date().toISOString(), exercises: [] };
+    // Fixture carries one exercise: since the F5 fix, workout-save
+    // refuses a session with no exercises (see the pin below), so the
+    // scoping fixture can no longer ride an empty session.
+    const w = { id: "wo1", title: "Push day", startedAt: new Date().toISOString(), exercises: [{ id: "ex1", name: "Bench Press", sets: [{ reps: 5, weight: 60, done: true }] }] };
     assert.equal(call("workout-save", ctxA, { workout: w }).ok, true);
     const list = call("workout-list", ctxA, {});
     assert.equal(list.result.workouts.length, 1);
@@ -30,6 +35,16 @@ describe("fitness.workout-list/save", () => {
 
   it("rejects empty workout payload", () => {
     assert.equal(call("workout-save", ctxA, {}).ok, false);
+  });
+
+  it("F5: rejects a session with no exercises (empty-session Finish)", () => {
+    const empty = { id: "wo_empty", title: "Empty", startedAt: new Date().toISOString(), exercises: [] };
+    const r = call("workout-save", ctxA, { workout: empty });
+    assert.equal(r.ok, false);
+    assert.match(r.error, /no exercises/);
+    const noEx = { id: "wo_noex", title: "NoEx", startedAt: new Date().toISOString() };
+    assert.equal(call("workout-save", ctxA, { workout: noEx }).ok, false);
+    assert.equal(call("workout-list", ctxA, {}).result.workouts.length, 0);
   });
 });
 
@@ -391,6 +406,21 @@ describe("fitness.club-* + challenge-*", () => {
     assert.equal(c.myProgress.value, 55);
   });
 
+  it("a stranger listing challenges does not receive other people's activity totals", () => {
+    const ch = call("challenge-create", ctxA, {
+      name: "Private miles", metric: "distance", target: 100,
+      startDate: daysAgoISO(5), endDate: daysAgoISO(-25),
+    }).result.challenge;
+    call("activity-create", ctxA, { type: "run", distanceKm: 30, durationSec: 9000, date: daysAgoISO(1) });
+    const list = call("challenge-list", ctxB, {});
+    const row = list.result.challenges.find((c) => c.id === ch.id);
+    assert.ok(row);
+    assert.equal(row.joined, false);
+    assert.equal(row.leaderboard.length, 0);
+    assert.equal(row.myProgress.value, 0);
+    assert.equal(JSON.stringify(row).includes("30"), false);
+  });
+
   it("challenge rejects bad metric", () => {
     assert.equal(call("challenge-create", ctxA, { name: "X", metric: "kudos", target: 5 }).ok, false);
   });
@@ -619,5 +649,373 @@ describe("fitness.fitness-freshness (relative effort + fitness/freshness trend)"
     assert.equal(r.ok, true);
     assert.equal(r.result.fitness, 0);
     assert.deepEqual(r.result.weeklyEffort, []);
+  });
+});
+
+describe("fitness.activity-log / recovery-log (manual write paths, F12)", () => {
+  it("activity-log refuses an all-empty log and stores a real one as source manual", () => {
+    assert.equal(call("activity-log", ctxA, { date: daysAgoISO(0) }).ok, false);
+    const r = call("activity-log", ctxA, { date: daysAgoISO(0), exerciseMinutes: 45, steps: 8000 });
+    assert.equal(r.ok, true);
+    assert.equal(r.result.entry.source, "manual");
+    const s = call("activity-summary", ctxA, { days: 7 });
+    assert.equal(s.ok, true);
+    const today = s.result.days.find((d) => d.date === daysAgoISO(0));
+    assert.ok(today, "logged day appears in activity-summary");
+    assert.equal(today.exerciseMinutes, 45);
+    assert.equal(today.steps, 8000);
+    assert.equal(today.source, "manual");
+  });
+
+  it("activity-log upserts by date instead of duplicating the day", () => {
+    call("activity-log", ctxA, { date: daysAgoISO(1), exerciseMinutes: 20 });
+    const r2 = call("activity-log", ctxA, { date: daysAgoISO(1), exerciseMinutes: 35 });
+    assert.equal(r2.result.created, false);
+    const s = call("activity-summary", ctxA, { days: 7 });
+    const rows = s.result.days.filter((d) => d.date === daysAgoISO(1));
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].exerciseMinutes, 35);
+  });
+
+  it("recovery-log requires sleepHours and feeds recovery-history as source manual", () => {
+    assert.equal(call("recovery-log", ctxA, { date: daysAgoISO(0) }).ok, false);
+    const r = call("recovery-log", ctxA, { date: daysAgoISO(0), sleepHours: 7.5, restingHr: 58, hrv: 62 });
+    assert.equal(r.ok, true);
+    assert.equal(r.result.entry.source, "manual");
+    const h = call("recovery-history", ctxA, { days: 14 });
+    assert.equal(h.ok, true);
+    const day = h.result.days.find((d) => d.date === daysAgoISO(0));
+    assert.ok(day, "logged night appears in recovery-history");
+    assert.equal(day.sleepDurationHours, 7.5);
+    assert.equal(day.restingHr, 58);
+  });
+
+  it("manual logs are scoped per user", () => {
+    call("activity-log", ctxA, { date: daysAgoISO(0), exerciseMinutes: 10 });
+    const s = call("activity-summary", ctxB, { days: 7 });
+    assert.equal(s.result.days.length, 0);
+  });
+});
+
+describe("fitness.activity-summary derived minutes from real logs (F4)", () => {
+  it("a Hub activity and a finished Log workout surface as a logged day", () => {
+    call("activity-create", ctxA, { type: "run", distanceKm: 5, durationSec: 1800, date: daysAgoISO(2) });
+    const start = new Date(Date.now() - 2 * 86400000 - 3600000).toISOString();
+    const end = new Date(Date.now() - 2 * 86400000).toISOString();
+    call("workout-save", ctxA, {
+      workout: {
+        id: "wo_f4", title: "Logged session", startedAt: start, finishedAt: end,
+        exercises: [{ id: "ex1", name: "Squat", sets: [{ reps: 5, weight: 100, done: true }] }],
+      },
+    });
+    const s = call("activity-summary", ctxA, { days: 7 });
+    assert.equal(s.ok, true);
+    const day = s.result.days.find((d) => d.date === daysAgoISO(2));
+    assert.ok(day, "derived day present — the Activity view is no longer dead after logging");
+    assert.equal(day.source, "logged");
+    // 30 min Hub run + 60 min Log session = 90 derived exercise minutes.
+    assert.equal(day.exerciseMinutes, 90);
+    // Only exercise minutes are derived — nothing is invented.
+    assert.equal(day.moveCalories, 0);
+    assert.equal(day.steps, 0);
+    assert.equal(s.result.source, "logged");
+  });
+
+  it("a stored device/manual row wins over derivation (no double-count)", () => {
+    call("activity-create", ctxA, { type: "run", distanceKm: 5, durationSec: 1800, date: daysAgoISO(3) });
+    call("activity-log", ctxA, { date: daysAgoISO(3), exerciseMinutes: 25 });
+    const s = call("activity-summary", ctxA, { days: 7 });
+    const day = s.result.days.find((d) => d.date === daysAgoISO(3));
+    assert.equal(day.source, "manual");
+    assert.equal(day.exerciseMinutes, 25);
+  });
+});
+
+describe("fitness.feed / feed-library — the stored listing (F14 completion)", () => {
+  // The wger v2 list payload carries name: null (verified live) — real
+  // names live in exerciseinfo translations. The seen set is corpus
+  // level, so the seen form is the reachable state and must carry
+  // names + full DTU ids; the listing is read back from stored state.
+  const LIST = { results: [
+    { id: 184, uuid: "uuid-184", name: null, description: null },
+    { id: 185, uuid: "uuid-185", name: null, description: null },
+  ] };
+  const NAMES = { 184: "Deadlifts", 185: "Squats" };
+  let created, realFetch;
+  function feedCtx(searchDtus = []) {
+    return {
+      actor: { userId: "user_a" }, userId: "user_a",
+      macro: { run: async (domain, action, input) => {
+        if (domain === "dtu" && action === "create") {
+          const dtu = { id: `dtu_test_${input.meta.exerciseId}`, title: input.title, meta: input.meta };
+          created.set(dtu.id, dtu);
+          return { ok: true, dtu };
+        }
+        if (domain === "dtu" && action === "search") return { ok: true, dtus: searchDtus };
+        throw new Error(`unexpected macro ${domain}.${action}`);
+      } },
+    };
+  }
+  function stubFetch() {
+    globalThis.fetch = async (url) => {
+      const u = String(url);
+      const info = u.match(/exerciseinfo\/(\d+)\//);
+      if (info) return { ok: true, json: async () => ({ translations: [{ language: 2, name: NAMES[info[1]], description: "<p>d</p>" }] }) };
+      if (u.includes("/exercise/")) return { ok: true, json: async () => LIST };
+      throw new Error("unexpected fetch " + u);
+    };
+  }
+
+  it("fresh pull records real names (exerciseinfo) + DTU ids in the stored library", async () => {
+    created = new Map(); realFetch = globalThis.fetch; stubFetch();
+    try {
+      const ctx = feedCtx();
+      const r = await call("feed", ctx, {});
+      assert.equal(r.ok, true);
+      assert.equal(r.result.ingested, 2);
+      assert.deepEqual(r.result.exercises.map((e) => e.name), ["Deadlifts", "Squats"]);
+      assert.deepEqual(r.result.exercises.map((e) => e.dtuId), ["dtu_test_184", "dtu_test_185"]);
+      assert.equal(created.get("dtu_test_184").title, "Exercise: Deadlifts");
+      const lib = await call("feed-library", ctx, {});
+      assert.deepEqual(lib.result.items, [
+        { name: "Deadlifts", dtuId: "dtu_test_184", exerciseId: 184 },
+        { name: "Squats", dtuId: "dtu_test_185", exerciseId: 185 },
+      ]);
+    } finally { globalThis.fetch = realFetch; }
+  });
+
+  it("the SEEN pull (the reachable state) still lists real names + full DTU ids", async () => {
+    created = new Map(); realFetch = globalThis.fetch; stubFetch();
+    try {
+      const ctx = feedCtx();
+      await call("feed", ctx, {});
+      const r2 = await call("feed", ctx, {});
+      assert.equal(r2.result.ingested, 0);
+      assert.equal(r2.result.skipped, 2);
+      assert.deepEqual(r2.result.exercises.map((e) => [e.name, e.dtuId, e.fresh]), [
+        ["Deadlifts", "dtu_test_184", false],
+        ["Squats", "dtu_test_185", false],
+      ]);
+    } finally { globalThis.fetch = realFetch; }
+  });
+
+  it("feed-library answers from stored state with the network down (reload persistence)", async () => {
+    created = new Map(); realFetch = globalThis.fetch; stubFetch();
+    try {
+      const ctx = feedCtx();
+      await call("feed", ctx, {});
+      globalThis.fetch = async () => { throw new Error("network down"); };
+      const lib = await call("feed-library", ctx, {});
+      assert.equal(lib.ok, true);
+      assert.equal(lib.result.items.length, 2);
+      assert.equal(lib.result.items[0].dtuId, "dtu_test_184");
+    } finally { globalThis.fetch = realFetch; }
+  });
+
+  it("a legacy batch (seen before the library existed) heals: name from exerciseinfo, id recovered by meta.exerciseId", async () => {
+    created = new Map(); realFetch = globalThis.fetch; stubFetch();
+    try {
+      const legacy = [
+        { id: "dtu_legacy_184", title: "Exercise: Exercise 184", meta: { exerciseId: 184, uuid: "uuid-184", name: "Exercise 184" } },
+        { id: "dtu_legacy_185", title: "Exercise: Exercise 185", meta: { exerciseId: 185, uuid: "uuid-185", name: "Exercise 185" } },
+      ];
+      const ctx = feedCtx(legacy);
+      const s = globalThis._concordSTATE.fitnessLens ?? (globalThis._concordSTATE.fitnessLens = {});
+      // Reach the domain state the way the handler does: one no-op call
+      // materialises the bucket, then seed the legacy seen set.
+      await call("feed-library", ctx, {});
+      s.feedSeen = new Set(["wger_uuid-184", "wger_uuid-185"]);
+      const r = await call("feed", ctx, {});
+      assert.equal(r.result.ingested, 0);
+      assert.equal(r.result.skipped, 2);
+      assert.deepEqual(r.result.exercises.map((e) => [e.name, e.dtuId]), [
+        ["Deadlifts", "dtu_legacy_184"],
+        ["Squats", "dtu_legacy_185"],
+      ]);
+      assert.equal(created.size, 0); // healed, not re-ingested — no duplicates
+    } finally { globalThis.fetch = realFetch; }
+  });
+});
+
+describe("fitness.feed seen-set ids — corpus-scan recovery (re-check #2 remainder)", () => {
+  // Re-check #2 (2026-11-05): names healed live, but the 10 legacy
+  // rows carried no DTU id — the search-based recovery adopted
+  // nothing on prod (search is ranking/scale-bound, 25-result cap,
+  // and degrades with the embedding service). The deterministic
+  // channel is the corpus itself: STATE.dtus indexed by the
+  // meta.exerciseId the ingest stamped. These pins run with search
+  // returning NOTHING — the prod shape.
+  const LIST1 = { results: [{ id: 184, uuid: "uuid-184", name: null, description: null }] };
+  let realFetch;
+  function stubFetch1() {
+    globalThis.fetch = async (url) => {
+      const u = String(url);
+      if (u.includes("/exerciseinfo/")) return { ok: true, json: async () => ({ translations: [{ language: 2, name: "Deadlifts", description: "<p>d</p>" }] }) };
+      if (u.includes("/exercise/")) return { ok: true, json: async () => LIST1 };
+      throw new Error("unexpected fetch " + u);
+    };
+  }
+  function deadSearchCtx() {
+    return {
+      actor: { userId: "user_a" }, userId: "user_a",
+      macro: { run: async (domain, action) => {
+        if (domain === "dtu" && action === "search") return { ok: true, dtus: [] }; // prod shape
+        if (domain === "dtu" && action === "create") throw new Error("must not re-ingest a legacy row");
+        throw new Error(`unexpected macro ${domain}.${action}`);
+      } },
+    };
+  }
+  function seedLegacyCorpus() {
+    globalThis._concordSTATE.dtus.set("dtu_legacy_184", {
+      id: "dtu_legacy_184", title: "Exercise: Exercise 184",
+      meta: { exerciseId: 184, uuid: "uuid-184", name: "Exercise 184" },
+      tags: ["fitness", "feed", "exercise", "wger"], source: "wger-feed",
+    });
+  }
+
+  it("a legacy row adopts its corpus DTU id on pull even when search returns nothing", async () => {
+    realFetch = globalThis.fetch; stubFetch1();
+    try {
+      const ctx = deadSearchCtx();
+      seedLegacyCorpus();
+      await call("feed-library", ctx, {}); // materialise the state bucket
+      const s = globalThis._concordSTATE.fitnessLens;
+      s.feedSeen = new Set(["wger_uuid-184"]);
+      const r = await call("feed", ctx, {});
+      assert.equal(r.result.ingested, 0);
+      assert.deepEqual(r.result.exercises, [{ name: "Deadlifts", dtuId: "dtu_legacy_184", fresh: false }]);
+    } finally { globalThis.fetch = realFetch; }
+  });
+
+  it("feed-library reconciles a null-id entry from the corpus on read (no pull needed)", async () => {
+    realFetch = globalThis.fetch; stubFetch1();
+    try {
+      const ctx = deadSearchCtx();
+      seedLegacyCorpus();
+      await call("feed-library", ctx, {});
+      const s = globalThis._concordSTATE.fitnessLens;
+      s.feedLibrary.set("wger_uuid-184", { exerciseId: 184, uuid: "uuid-184", name: "Deadlifts", dtuId: null });
+      const lib = await call("feed-library", ctx, {});
+      assert.deepEqual(lib.result.items, [{ name: "Deadlifts", dtuId: "dtu_legacy_184", exerciseId: 184 }]);
+      // Adopted into the stored entry, not just the response.
+      assert.equal(s.feedLibrary.get("wger_uuid-184").dtuId, "dtu_legacy_184");
+    } finally { globalThis.fetch = realFetch; }
+  });
+});
+
+describe("fitness.feed seen-set ids — store-level recovery (re-check #3 remainder)", () => {
+  // Re-check #3 (2026-11-09): the corpus scan healed nothing on prod
+  // either — because the legacy rows are no longer IN the corpus.
+  // The platform's cold-DTU archive (lib/dtu-archive.js) moves rows
+  // whose updated_at is older than 7 days out of dtu_store into
+  // dtu_store_archive (gzip-packed data), and neither STATE.dtus nor
+  // dtu.search reads the archive; feedSeen/feedLibrary persist in
+  // lens state, so pulls keep counting the rows as seen while every
+  // corpus-keyed channel is blind to them. These pins run in that
+  // exact shape: STATE.dtus EMPTY of wger rows, search returning
+  // nothing, the rows present only in the store tables (reached via
+  // ctx.db, the handle lens actions receive).
+  const LIST1 = { results: [{ id: 184, uuid: "uuid-184", name: null, description: null }] };
+  let realFetch;
+  function stubFetch1() {
+    globalThis.fetch = async (url) => {
+      const u = String(url);
+      if (u.includes("/exerciseinfo/")) return { ok: true, json: async () => ({ translations: [{ language: 2, name: "Deadlifts", description: "<p>d</p>" }] }) };
+      if (u.includes("/exercise/")) return { ok: true, json: async () => LIST1 };
+      throw new Error("unexpected fetch " + u);
+    };
+  }
+  function storeDb() {
+    const db = new Database(":memory:");
+    db.exec("CREATE TABLE dtu_store (id TEXT, title TEXT, source TEXT, data TEXT)");
+    db.exec("CREATE TABLE dtu_store_archive (id TEXT, title TEXT, source TEXT, data BLOB)");
+    return db;
+  }
+  function storeCtx(db) {
+    return {
+      actor: { userId: "user_a" }, userId: "user_a", db,
+      macro: { run: async (domain, action) => {
+        if (domain === "dtu" && action === "search") return { ok: true, dtus: [] }; // archive-blind, as on prod
+        if (domain === "dtu" && action === "create") throw new Error("must not re-ingest a legacy row");
+        throw new Error(`unexpected macro ${domain}.${action}`);
+      } },
+    };
+  }
+  function seedEntry() {
+    const s = globalThis._concordSTATE.fitnessLens;
+    s.feedLibrary.set("wger_uuid-184", { exerciseId: 184, uuid: "uuid-184", name: "Deadlifts", dtuId: null });
+    return s;
+  }
+
+  it("feed-library adopts from a PACKED ARCHIVE row by its stamped meta.exerciseId (corpus empty)", async () => {
+    const db = storeDb();
+    try {
+      const record = {
+        id: "dtu_arch_184", title: "Exercise: Exercise 184",
+        meta: { exerciseId: 184, uuid: "uuid-184", name: "Exercise 184" },
+        tags: ["fitness", "feed", "exercise", "wger"], source: "wger-feed",
+      };
+      db.prepare("INSERT INTO dtu_store_archive (id, title, source, data) VALUES (?, ?, 'wger-feed', ?)")
+        .run(record.id, record.title, packDtuData(JSON.stringify(record)));
+      const ctx = storeCtx(db);
+      await call("feed-library", ctx, {}); // materialise the state bucket
+      const s = seedEntry();
+      const lib = await call("feed-library", ctx, {});
+      assert.deepEqual(lib.result.items, [{ name: "Deadlifts", dtuId: "dtu_arch_184", exerciseId: 184 }]);
+      assert.equal(s.feedLibrary.get("wger_uuid-184").dtuId, "dtu_arch_184"); // persisted, not just rendered
+    } finally { db.close(); }
+  });
+
+  it("feed-library adopts from an archive row whose meta is gone, by the title-encoded exercise id", async () => {
+    const db = storeDb();
+    try {
+      const record = { id: "dtu_arch_184", title: "Exercise: Exercise 184", source: "wger-feed", tags: ["fitness", "feed", "exercise", "wger"] };
+      db.prepare("INSERT INTO dtu_store_archive (id, title, source, data) VALUES (?, ?, 'wger-feed', ?)")
+        .run(record.id, record.title, packDtuData(JSON.stringify(record)));
+      const ctx = storeCtx(db);
+      await call("feed-library", ctx, {});
+      seedEntry();
+      const lib = await call("feed-library", ctx, {});
+      assert.deepEqual(lib.result.items, [{ name: "Deadlifts", dtuId: "dtu_arch_184", exerciseId: 184 }]);
+    } finally { db.close(); }
+  });
+
+  it("feed-library adopts from the LIVE store table by meta.uuid when exerciseId is absent", async () => {
+    const db = storeDb();
+    try {
+      const record = {
+        id: "dtu_live_184", title: "Exercise: Deadlifts",
+        meta: { uuid: "uuid-184", name: "Deadlifts" },
+        tags: ["fitness", "feed", "exercise", "wger"], source: "wger-feed",
+      };
+      db.prepare("INSERT INTO dtu_store (id, title, source, data) VALUES (?, ?, 'wger-feed', ?)")
+        .run(record.id, record.title, JSON.stringify(record));
+      const ctx = storeCtx(db);
+      await call("feed-library", ctx, {});
+      seedEntry();
+      const lib = await call("feed-library", ctx, {});
+      assert.deepEqual(lib.result.items, [{ name: "Deadlifts", dtuId: "dtu_live_184", exerciseId: 184 }]);
+    } finally { db.close(); }
+  });
+
+  it("the SEEN pull heals a legacy entry from the archive (no re-ingest, search dead)", async () => {
+    realFetch = globalThis.fetch; stubFetch1();
+    const db = storeDb();
+    try {
+      const record = {
+        id: "dtu_arch_184", title: "Exercise: Exercise 184",
+        meta: { exerciseId: 184, uuid: "uuid-184", name: "Exercise 184" },
+        tags: ["fitness", "feed", "exercise", "wger"], source: "wger-feed",
+      };
+      db.prepare("INSERT INTO dtu_store_archive (id, title, source, data) VALUES (?, ?, 'wger-feed', ?)")
+        .run(record.id, record.title, packDtuData(JSON.stringify(record)));
+      const ctx = storeCtx(db);
+      await call("feed-library", ctx, {}); // materialise the state bucket
+      const s = globalThis._concordSTATE.fitnessLens;
+      s.feedSeen = new Set(["wger_uuid-184"]);
+      const r = await call("feed", ctx, {});
+      assert.equal(r.result.ingested, 0);
+      assert.deepEqual(r.result.exercises, [{ name: "Deadlifts", dtuId: "dtu_arch_184", fresh: false }]);
+    } finally { globalThis.fetch = realFetch; db.close(); }
   });
 });

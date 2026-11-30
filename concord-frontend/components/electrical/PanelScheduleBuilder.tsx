@@ -12,6 +12,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { LayoutGrid, Plus, Trash2, Loader2, Gauge } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
+import { SafetyNote } from './SafetyNote';
 
 interface Circuit {
   id: string; position: number; name: string; description: string;
@@ -116,6 +117,10 @@ export function PanelScheduleBuilder() {
         <button type="button" onClick={() => setShowNew((s) => !s)} className="inline-flex items-center gap-1 rounded bg-indigo-500 px-2 py-1 text-xs font-semibold text-white hover:bg-indigo-400"><Plus className="h-3 w-3" />New panel</button>
       </header>
 
+      <div className="px-4 pt-3">
+        <SafetyNote />
+      </div>
+
       <div className="p-4 space-y-3">
         {showNew && (
           <div className="grid grid-cols-4 gap-2 rounded-lg border border-indigo-500/15 bg-zinc-950/40 p-3">
@@ -196,7 +201,7 @@ export function PanelScheduleBuilder() {
                   <span className="font-mono text-amber-300">{c.breaker}A</span>
                   <span className="font-mono text-zinc-400">{c.wireGauge}</span>
                   <span className="font-mono text-cyan-300">{c.phase}{c.poles === 2 ? ' (2P)' : ''}</span>
-                  <button aria-label="Delete" type="button" onClick={() => removeCircuit.mutate(c.id)} className="text-zinc-600 hover:text-rose-300"><Trash2 className="mx-auto h-3 w-3" /></button>
+                  <button aria-label="Delete" type="button" onClick={() => removeCircuit.mutate(c.id)} className="text-zinc-400 hover:text-rose-300"><Trash2 className="mx-auto h-3 w-3" /></button>
                 </div>
               ))}
               {schedule.circuits.length === 0 && <div className="rounded border border-dashed border-zinc-800 p-3 text-center text-[10px] text-zinc-400">No circuits — add one below.</div>}

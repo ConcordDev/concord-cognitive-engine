@@ -23,6 +23,7 @@
  * lookup, not a fabricated match.
  */
 
+import { readAgentReply } from '@/lib/agent-reply';
 import { useState, useEffect, useRef } from 'react';
 import { Shield, MapPin, FileText, BarChart3, Sparkles, Send, Globe, Wand2, Loader2, Check, AlertTriangle, Plus, X, FolderSearch } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -31,7 +32,7 @@ import { cn } from '@/lib/utils';
 import { usePipe, useRecallableAction, RecallSlot } from '@/components/panel-polish';
 import { withContentLicense } from '@/components/dtu/ContentClassLicenseFields';
 
-interface MacroEnvelope<T> { ok: boolean; result?: T; error?: string }
+interface MacroEnvelope<T> { ok: boolean; result?: T; error?: string; reason?: string }
 async function callMacro<T>(action: string, input: Record<string, unknown>): Promise<MacroEnvelope<T>> {
   const r = await apiHelpers.lens.runDomain('law-enforcement', action, { input });
   const data = (r as { data?: { ok: boolean; result?: T } }).data;
@@ -44,12 +45,12 @@ type Feedback = { kind: 'ok' | 'err'; text: string } | null;
 type ActionId = 'case' | 'patrol' | 'report' | 'stats' | 'mint' | 'dm' | 'publish' | 'agent';
 function pickMessage(e: unknown): string { const ax = e as { response?: { data?: { error?: string } }; message?: string }; return ax?.response?.data?.error ?? ax?.message ?? 'request failed'; }
 
-interface CaseResult { caseId?: string; evidenceCount: number; witnessCount: number; suspectCount: number; caseStrength: number; prosecutable: boolean; status: string; nextSteps: string[] }
+interface CaseResult { caseId?: string; evidenceCount: number; bookedEvidenceCount?: number; stagedEvidenceCount?: number; linkedCase?: { caseNumber: string; title: string; status: string } | null; witnessCount: number; suspectCount: number; caseStrength: number; prosecutable: boolean; status: string; nextSteps: string[]; scope?: string }
 interface ResolvedCase { id: string; caseNumber: string; title: string; status: string; assignedDetective: string }
 interface ZoneRec { zone: string; crimeRate: number; population: number; currentPatrols: number; recommended: number }
-interface PatrolResult { zones: ZoneRec[]; totalUnitsNeeded: number; totalCurrentUnits: number; hotspots: string[] }
+interface PatrolResult { zones: ZoneRec[]; totalUnitsNeeded: number; totalCurrentUnits: number; hotspots: string[]; scope?: string }
 interface ReportResult { reportId: string; complete: boolean; missingFields: string[]; type: string; date: string; location: string; severity: string; status: string }
-interface CrimeStatsResult { totalIncidents: number; byType: { type: string; count: number }[]; clearanceRate: number; mostCommon: string; trend: string }
+interface CrimeStatsResult { totalIncidents: number; byType: { type: string; count: number }[]; clearanceRate: number; mostCommon: string; trend: string; scope?: string; sources?: { mappedIncidents: number; cases: number; stagedRows: number }; message?: string }
 
 // ---- small repeatable-row form primitives ---------------------------------
 
@@ -105,6 +106,7 @@ export function LawEnforcementActionPanel() {
   const [recipient, setRecipient] = useState('');
 
   const [busy, setBusy] = useState<ActionId | null>(null);
+  const [armingConfirm, setArmingConfirm] = useState<'dm' | 'publish' | null>(null);
   const [feedback, setFeedback] = useState<Feedback>(null);
   const [caseResult, setCaseResult] = useState<CaseResult | null>(null);
   const [patrolResult, setPatrolResult] = useState<PatrolResult | null>(null);
@@ -144,6 +146,15 @@ export function LawEnforcementActionPanel() {
   async function actCase() {
     const evidence = evidenceRows.map((v) => v.trim()).filter(Boolean).map((description) => ({ description }));
     const witnesses = witnessRows.map((v) => v.trim()).filter(Boolean).map((name) => ({ name }));
+    // FIX-law-enforcement-006: the links count used to be expanded into
+    // a real array of that length — a huge typed count built a huge
+    // array in the browser and shipped it. Refuse out-of-range counts
+    // by name before anything is built or sent.
+    for (const s of suspectRows) {
+      if (!s.name.trim() || !s.evidenceLinks.trim()) continue;
+      const links = parseInt(s.evidenceLinks, 10);
+      if (!Number.isFinite(links) || links < 0 || links > 1000) { err(`Suspect "${s.name.trim()}": evidence links must be a whole number between 0 and 1,000.`); return; }
+    }
     const suspects = suspectRows
       .filter((s) => s.name.trim())
       .map((s) => ({ name: s.name.trim(), evidenceLinks: Array(Math.max(0, parseInt(s.evidenceLinks, 10) || 0)).fill(true) }));
@@ -151,7 +162,7 @@ export function LawEnforcementActionPanel() {
     setBusy('case'); setFeedback(null);
     try {
       const r = await callMacro<CaseResult>('caseAnalysis', { artifact: { data: { caseId: caseId.trim() || undefined, evidence, witnesses, suspects } } });
-      if (r.ok && r.result) { setCaseResult(r.result); pipe.publish('le.case', r.result, { label: `Case ${r.result.caseStrength}/100` }); ok(`Strength ${r.result.caseStrength} · ${r.result.status}.`); } else err(r.error ?? 'case failed');
+      if (r.ok && r.result) { setCaseResult(r.result); pipe.publish('le.case', r.result, { label: `Case ${r.result.caseStrength}/100` }); ok(`Strength ${r.result.caseStrength} · ${r.result.status}.`); } else err(r.reason ?? r.error ?? 'case failed');
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
 
@@ -160,10 +171,22 @@ export function LawEnforcementActionPanel() {
       .filter((z) => z.name.trim())
       .map((z) => ({ name: z.name.trim(), crimeRate: z.crimeRate, population: z.population, currentPatrols: z.currentPatrols }));
     if (zones.length === 0) { err('Add at least one patrol zone.'); return; }
+    // FIX-law-enforcement-006: refuse out-of-range zone numbers by name
+    // here (the server refuses them too) — negatives and absurd
+    // magnitudes used to compute straight into the plan (Patrol -1/-1;
+    // "need 100000000 units"). Blank still counts as 0.
+    for (const z of zones) {
+      const rate = z.crimeRate.trim() === '' ? 0 : Number(z.crimeRate);
+      const pop = z.population.trim() === '' ? 0 : Number(z.population);
+      const cur = z.currentPatrols.trim() === '' ? 0 : Number(z.currentPatrols);
+      if (!Number.isFinite(rate) || rate < 0 || rate > 10000) { err(`Zone "${z.name}": crime rate must be a number between 0 and 10,000.`); return; }
+      if (!Number.isFinite(pop) || pop < 0 || pop > 100000000) { err(`Zone "${z.name}": population must be a number between 0 and 100,000,000.`); return; }
+      if (!Number.isFinite(cur) || cur < 0 || cur > 100000) { err(`Zone "${z.name}": current patrols must be a number between 0 and 100,000.`); return; }
+    }
     setBusy('patrol'); setFeedback(null);
     try {
       const r = await callMacro<PatrolResult>('patrolOptimize', { artifact: { data: { zones } } });
-      if (r.ok && r.result) { setPatrolResult(r.result); pipe.publish('le.patrol', r.result, { label: `Patrol ${r.result.hotspots.length} hotspots` }); ok(`${r.result.hotspots.length} hotspots · need ${r.result.totalUnitsNeeded} units.`); } else err(r.error ?? 'patrol failed');
+      if (r.ok && r.result) { setPatrolResult(r.result); pipe.publish('le.patrol', r.result, { label: `Patrol plan ${r.result.totalCurrentUnits}/${r.result.totalUnitsNeeded} units` }); ok(`${r.result.hotspots.length} high-rate staged zone(s) · need ${r.result.totalUnitsNeeded} units.`); } else err(r.reason ?? r.error ?? 'patrol failed');
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
 
@@ -187,14 +210,19 @@ export function LawEnforcementActionPanel() {
   }
 
   async function actStats() {
+    // S1: no staged rows are required — crimeStats reads the lens's own
+    // records (Crime Map incidents + cases on file) and counts any rows
+    // staged here alongside them, naming the scope in the result.
     const incidents = incidentRows
       .filter((i) => i.type.trim())
       .map((i) => ({ type: i.type.trim(), resolved: i.resolved }));
-    if (incidents.length === 0) { err('Add at least one incident log entry.'); return; }
     setBusy('stats'); setFeedback(null);
     try {
       const r = await callMacro<CrimeStatsResult>('crimeStats', { artifact: { data: { incidents } } });
-      if (r.ok && r.result) { setStatsResult(r.result); pipe.publish('le.stats', r.result, { label: `Stats ${r.result.totalIncidents}, ${r.result.clearanceRate}% cleared` }); ok(`${r.result.totalIncidents} incidents · ${r.result.clearanceRate}% cleared.`); } else err(r.error ?? 'stats failed');
+      if (r.ok && r.result) {
+        if (typeof r.result.totalIncidents === 'number') { setStatsResult(r.result); pipe.publish('le.stats', r.result, { label: `Stats ${r.result.totalIncidents}, ${r.result.clearanceRate}% cleared` }); ok(`${r.result.totalIncidents} incidents · ${r.result.clearanceRate}% cleared.`); }
+        else { setStatsResult(null); ok(r.result.message ?? 'No incidents on record yet.'); }
+      } else err(r.error ?? 'stats failed');
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
 
@@ -212,7 +240,7 @@ export function LawEnforcementActionPanel() {
     setBusy('dm'); setFeedback(null);
     const body = [`🚓 Beat report`, '',
       caseResult ? `Case: strength ${caseResult.caseStrength}/100 · ${caseResult.status} · ${caseResult.prosecutable ? '✓ prosecutable' : '✗ insufficient'}` : '',
-      patrolResult ? `Patrol: ${patrolResult.totalCurrentUnits}/${patrolResult.totalUnitsNeeded} units · hotspots: ${patrolResult.hotspots.join(', ')}` : '',
+      patrolResult ? `Patrol plan (staged zones): ${patrolResult.totalCurrentUnits}/${patrolResult.totalUnitsNeeded} units · high-rate staged zones: ${patrolResult.hotspots.join(', ') || 'none'}` : '',
       reportResult ? `IR ${reportResult.reportId}: ${reportResult.type} @ ${reportResult.location}${reportResult.complete ? '' : ` (missing: ${reportResult.missingFields.join(', ')})`}` : '',
       statsResult ? `Stats: ${statsResult.totalIncidents} incidents · ${statsResult.clearanceRate}% cleared · top: ${statsResult.mostCommon}` : '',
       mintedDtuId ? `\n[DTU ${mintedDtuId}]` : '',
@@ -246,20 +274,32 @@ export function LawEnforcementActionPanel() {
   async function actAgent() {
     setBusy('agent'); setFeedback(null); setAgentReply(null);
     try {
-      const task = `Watch commander brief. ${caseResult ? `Open case: strength ${caseResult.caseStrength}/100 (${caseResult.status}).` : ''} ${patrolResult ? `Patrol: ${patrolResult.totalCurrentUnits}/${patrolResult.totalUnitsNeeded} units, hotspots: ${patrolResult.hotspots.join(', ')}.` : ''} ${statsResult ? `${statsResult.totalIncidents} incidents this period, ${statsResult.clearanceRate}% clearance.` : ''} Identify single highest-leverage allocation change for next shift + one community-engagement opportunity. Plain text, 3 sentences max.`;
+      // F4 grounding: the brief is generated ONLY from figures the lens
+      // can show. Hotspot claims come from the Crime Map — the lens's
+      // detector of record — read fresh here; the patrol workbench's
+      // staged zones are planning rows, never detections, and are not
+      // cited as hotspots. When the detector reads zero, the brief is
+      // told so in words and cannot cite a hotspot.
+      let mapFact = 'Crime Map detector: not run yet this session.';
+      try {
+        const m = await lensRun<{ hotspotCount: number; total: number }>('law-enforcement', 'crimeMap', {});
+        const res = (m.data as { result?: { hotspotCount: number; total: number } })?.result;
+        if (res) mapFact = `Crime Map detector: ${res.hotspotCount} hotspot(s) detected across ${res.total} mapped incident(s)${res.hotspotCount === 0 ? ' — no hotspot is detected this period; do not cite one' : ''}.`;
+      } catch { /* keep the not-run wording — honest either way */ }
+      const task = `Watch commander brief. Use ONLY the figures in this prompt; do not invent detections, counts, or places. ${mapFact} ${caseResult ? `Case strength: ${caseResult.caseStrength}/100 (${caseResult.status})${caseResult.scope ? ` — ${caseResult.scope}` : ''}` : 'No case analysis run.'} ${statsResult ? `Crime stats: ${statsResult.totalIncidents} incidents, ${statsResult.clearanceRate}% clearance${statsResult.scope ? ` — ${statsResult.scope}` : ''}` : 'No crime stats run.'} ${patrolResult ? `Patrol plan (staged workbench zones, planning figures only): ${patrolResult.totalCurrentUnits}/${patrolResult.totalUnitsNeeded} units allocated.` : ''} Identify single highest-leverage allocation change for next shift + one community-engagement opportunity. Plain text, 3 sentences max.`;
       const r = await api.post('/api/lens/run', { domain: 'chat_agent', name: 'do', input: { task, maxTurns: 3 } });
-      const reply = r.data?.result?.answer ?? r.data?.result?.reply ?? r.data?.result?.summary ?? r.data?.result?.output ?? r.data?.reply;
-      if (reply) { setAgentReply(typeof reply === 'string' ? reply : JSON.stringify(reply, null, 2)); ok('Brief ready.'); } else err('Agent returned empty.');
+      const reply = readAgentReply(r.data);
+      if (reply.ok) { setAgentReply(reply.text); ok('Brief ready.'); } else err(reply.reason);
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
 
   const actions = [
-    { id: 'case' as ActionId, label: 'Case', desc: 'caseAnalysis', icon: Shield, accent: '#a855f7', handler: actCase },
+    { id: 'case' as ActionId, label: 'Case', desc: 'caseAnalysis', icon: Shield, accent: '#c084fc', handler: actCase },
     { id: 'patrol' as ActionId, label: 'Patrol', desc: 'patrolOptimize', icon: MapPin, accent: '#3b82f6', handler: actPatrol },
     { id: 'report' as ActionId, label: 'Report', desc: 'incidentReport', icon: FileText, accent: '#f59e0b', handler: actReport },
     { id: 'stats' as ActionId, label: 'Stats', desc: 'crimeStats', icon: BarChart3, accent: '#22c55e', handler: actStats },
     { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Mint', desc: mintedDtuId ? `${mintedDtuId.slice(0, 8)}…` : 'Private beat DTU', icon: Sparkles, accent: '#06b6d4', handler: actMint },
-    { id: 'dm' as ActionId, label: 'DM', desc: 'Send beat report', icon: Send, accent: '#ec4899', handler: actDm },
+    { id: 'dm' as ActionId, label: 'DM', desc: 'Send beat report', icon: Send, accent: '#f472b6', handler: actDm },
     { id: 'publish' as ActionId, label: publishedDtuId ? 'Published' : 'Publish', desc: publishedDtuId ? `${publishedDtuId.slice(0, 8)}…` : 'Anon stats', icon: Globe, accent: '#15803d', handler: actPublish },
     { id: 'agent' as ActionId, label: 'Brief', desc: 'Agent: shift brief', icon: Wand2, accent: '#eab308', handler: actAgent },
   ];
@@ -379,18 +419,41 @@ export function LawEnforcementActionPanel() {
       <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-2">
         {actions.map(act => {
           const Icon = act.icon; const isBusy = busy === act.id;
+          // FIX-law-enforcement-007: the two outbound tiles — DM (sends a
+          // beat report to a person) and Publish (mints a PUBLIC DTU) —
+          // arm a named confirm before they fire. Analysis tiles run
+          // directly, as before.
+          const confirmId = act.id === 'dm' || act.id === 'publish' ? act.id : null;
+          const needsConfirm = confirmId !== null;
+          const armed = armingConfirm === act.id;
           return (
-            <button key={act.id} type="button" disabled={!!busy} onClick={act.handler}
-              className={cn('flex flex-col items-start gap-1.5 p-2.5 rounded-lg text-left border transition-all', 'bg-zinc-900/40 border-zinc-800 hover:bg-zinc-800/60 hover:border-zinc-700', 'disabled:opacity-40 disabled:cursor-not-allowed')}>
+            <button key={act.id} type="button" disabled={!!busy}
+              onClick={() => { if (confirmId && !armed) { setArmingConfirm(confirmId); return; } setArmingConfirm(null); void act.handler(); }}
+              aria-pressed={needsConfirm ? armed : undefined}
+              className={cn('flex flex-col items-start gap-1.5 p-2.5 rounded-lg text-left border transition-all', armed ? 'bg-amber-500/10 border-amber-500/50' : 'bg-zinc-900/40 border-zinc-800 hover:bg-zinc-800/60 hover:border-zinc-700', 'disabled:opacity-40 disabled:cursor-not-allowed')}>
               <div className="w-7 h-7 rounded-md flex items-center justify-center" style={{ backgroundColor: act.accent + '20', color: act.accent }}>
                 {isBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Icon className="w-3.5 h-3.5" />}
               </div>
-              <div className="text-[11px] font-semibold text-zinc-100 leading-tight">{act.label}</div>
-              <div className="text-[10px] text-zinc-400 leading-tight line-clamp-2">{act.desc}</div>
+              <div className="text-[11px] font-semibold text-zinc-100 leading-tight">{armed ? `Confirm ${act.label}?` : act.label}</div>
+              <div className="text-[10px] text-zinc-400 leading-tight line-clamp-2">{armed ? 'Click again to confirm — or Cancel below' : act.desc}</div>
             </button>
           );
         })}
       </div>
+      {armingConfirm && (
+        <div role="alert" className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/5 px-3 py-2 text-xs text-amber-200">
+          <span>
+            {armingConfirm === 'dm'
+              ? `Send this beat report${recipient.trim() ? ` to ${recipient.trim()}` : ''}? It leaves the lens as a direct message.`
+              : 'Publish these crime stats as a public, anonymized DTU? Anyone will be able to read it.'}
+          </span>
+          <button type="button" className="rounded bg-amber-600/30 px-2 py-1 font-medium text-amber-100 hover:bg-amber-600/50"
+            onClick={() => { const a = actions.find((x) => x.id === armingConfirm); setArmingConfirm(null); if (a) void a.handler(); }}>
+            {armingConfirm === 'dm' ? 'Confirm send' : 'Confirm publish'}
+          </button>
+          <button type="button" className="rounded bg-zinc-700/40 px-2 py-1 text-zinc-300" onClick={() => setArmingConfirm(null)}>Cancel</button>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-2">
         {caseResult && (
@@ -400,13 +463,15 @@ export function LawEnforcementActionPanel() {
             <div className={cn('text-[11px] font-semibold capitalize', STATUS_COLOR[caseResult.status])}>{caseResult.status.replace(/-/g, ' ')}</div>
             <div className="text-[10px] text-zinc-400">E {caseResult.evidenceCount} · W {caseResult.witnessCount} · S {caseResult.suspectCount}</div>
             {caseResult.nextSteps.map((s, i) => <div key={i} className="text-[10px] text-purple-200 mt-0.5">→ {s}</div>)}
+            {caseResult.scope && <div className="text-[9px] text-zinc-500 mt-1 leading-snug">{caseResult.scope}</div>}
           </div>
         )}
         {patrolResult && (
           <div className="rounded-md border border-blue-500/30 bg-blue-500/5 p-2.5 max-h-44 overflow-y-auto">
             <div className="text-[10px] uppercase tracking-wider text-blue-300 font-semibold">Patrol · {patrolResult.totalCurrentUnits}/{patrolResult.totalUnitsNeeded}</div>
-            {patrolResult.hotspots.length > 0 && <div className="text-[11px] text-red-300 font-semibold">⚠ hotspots: {patrolResult.hotspots.join(', ')}</div>}
+            {patrolResult.hotspots.length > 0 && <div className="text-[11px] text-red-300 font-semibold">⚠ high-rate staged zones: {patrolResult.hotspots.join(', ')}</div>}
             {patrolResult.zones.map((z, i) => <div key={i} className={cn('text-[10px] mt-0.5', z.recommended > z.currentPatrols ? 'text-amber-300' : 'text-zinc-300')}><span className="font-mono">{z.zone}</span> · CR {z.crimeRate} · {z.currentPatrols}/{z.recommended} units</div>)}
+            {patrolResult.scope && <div className="text-[9px] text-zinc-500 mt-1 leading-snug">{patrolResult.scope}</div>}
           </div>
         )}
         {reportResult && (
@@ -423,6 +488,7 @@ export function LawEnforcementActionPanel() {
             <div className="text-2xl font-bold text-green-300">{statsResult.clearanceRate}%<span className="text-xs text-zinc-400"> cleared</span></div>
             <div className="text-[10px] text-zinc-400">{statsResult.totalIncidents} total · top: {statsResult.mostCommon}</div>
             {statsResult.byType.slice(0, 4).map((t, i) => <div key={i} className="text-[10px] text-zinc-300 mt-0.5">{t.type}: {t.count}</div>)}
+            {statsResult.scope && <div className="text-[9px] text-zinc-500 mt-1 leading-snug">{statsResult.scope}</div>}
           </div>
         )}
       </div>

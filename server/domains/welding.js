@@ -106,6 +106,17 @@ export default function registerWeldingActions(registerLensAction) {
       const inspection = inspections.find(i => i.item === c.item || i.id === c.item);
       return { ...c, status: inspection ? (inspection.passed ? "pass" : "fail") : "pending" };
     });
+    // The inspector's own findings count (F4): a user-entered inspection that
+    // matches no built-in item is an inspection item in its own right — it is
+    // appended as its own row and counted in the totals and the verdict,
+    // never silently dropped from the run's output.
+    const matchedNames = new Set(baseChecklist.map((c) => c.item));
+    for (const i of inspections) {
+      const name = typeof i.item === "string" && i.item.trim() ? i.item.trim() : (typeof i.id === "string" ? i.id : "");
+      if (!name || matchedNames.has(name)) continue;
+      matchedNames.add(name);
+      checklist.push({ item: name, category: "user", required: true, status: i.passed ? "pass" : "fail" });
+    }
     const passed = checklist.filter(c => c.status === "pass").length;
     const failed = checklist.filter(c => c.status === "fail").length;
     const pending = checklist.filter(c => c.status === "pending").length;
@@ -127,6 +138,7 @@ export default function registerWeldingActions(registerLensAction) {
     if (!(w.estimates instanceof Map)) w.estimates = new Map(); // userId -> Array<estimate>
     if (!(w.invoices instanceof Map)) w.invoices = new Map();  // userId -> Array<invoice>
     if (!(w.wps instanceof Map)) w.wps = new Map();           // userId -> Array<wps>
+    if (!(w.pqr instanceof Map)) w.pqr = new Map();           // userId -> Array<pqr>
     if (!(w.certs instanceof Map)) w.certs = new Map();       // userId -> Array<cert>
     if (!(w.portal instanceof Map)) w.portal = new Map();     // token -> { ownerId, kind, refId }
     return w;
@@ -150,8 +162,11 @@ export default function registerWeldingActions(registerLensAction) {
   // crypto.randomBytes(24) base64url, no timestamp prefix.
   const wPortalToken = () => crypto.randomBytes(24).toString("base64url");
   const wActor = (ctx) => ctx?.actor?.userId || ctx?.userId || "anon";
+  const wActorName = (ctx) => ctx?.actor?.name || ctx?.actor?.displayName || ctx?.userName || wActor(ctx);
   const wClean = (v, max = 400) => String(v == null ? "" : v).trim().slice(0, max);
   const wNum = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
+  // A hyphen between two numbers is a range ("90-140"). A leading minus is a negative.
+  const wHasNegative = (v) => /(?:^|[^\d])-\d/.test(String(v ?? ""));
   const wList = (s, key, userId) => { if (!s[key].has(userId)) s[key].set(userId, []); return s[key].get(userId); };
   const noState = { ok: false, error: "state_unavailable" };
   const DAY_MS = 86400000;
@@ -242,6 +257,17 @@ export default function registerWeldingActions(registerLensAction) {
           scheduledCount: jobs.filter((j) => j.scheduledDate).length,
         },
       };
+    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+  });
+
+  // The job's own surface (F5): every job the user holds, in full — the
+  // calendar projects jobs onto days, but a job must be openable, operable
+  // and completable on its own legs, not only through its invoice.
+  registerLensAction("welding", "job-list", (ctx, _a, _params = {}) => {
+    try {
+      const s = getWeldState(); if (!s) return noState;
+      const jobs = wList(s, "jobs", wActor(ctx)).slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      return { ok: true, result: { jobs } };
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
   });
 
@@ -348,7 +374,34 @@ export default function registerWeldingActions(registerLensAction) {
       if (!job) return { ok: false, error: "job_not_found" };
       const est = job.estimateId ? wList(s, "estimates", userId).find((e) => e.id === job.estimateId) : null;
       const invoices = wList(s, "invoices", userId);
-      const amount = est ? est.total : Math.max(0, wNum(params.amount));
+      const explicit = wNum(params.amount);
+      const hasExplicit = params.amount != null && String(params.amount).trim() !== "" && explicit > 0;
+      const contract = wNum(job.contractValue);
+      let lineItems;
+      let subtotal;
+      let tax;
+      let amount;
+      if (est) {
+        lineItems = est.lineItems;
+        subtotal = est.subtotal;
+        tax = est.tax;
+        amount = est.total;
+      } else if (hasExplicit) {
+        lineItems = [{ description: job.title || "Job", quantity: 1, unitPrice: explicit, kind: "labor" }];
+        subtotal = explicit;
+        tax = 0;
+        amount = explicit;
+      } else if (contract > 0) {
+        lineItems = [{ description: "Contract", quantity: 1, unitPrice: contract, kind: "labor" }];
+        subtotal = contract;
+        tax = 0;
+        amount = contract;
+      } else {
+        return { ok: false, error: "This job has no estimate, contract value, or amount. Enter an amount before generating an invoice." };
+      }
+      if (!(amount > 0)) {
+        return { ok: false, error: "Invoice total must be greater than zero. Enter an amount or use an estimate that has a price." };
+      }
       const seq = invoices.length + 1;
       const token = wPortalToken();
       const inv = {
@@ -358,9 +411,9 @@ export default function registerWeldingActions(registerLensAction) {
         estimateId: job.estimateId || null,
         client: job.client,
         title: job.title,
-        lineItems: est ? est.lineItems : [],
-        subtotal: est ? est.subtotal : amount,
-        tax: est ? est.tax : 0,
+        lineItems,
+        subtotal,
+        tax,
         amount,
         amountPaid: 0,
         balance: amount,
@@ -375,6 +428,23 @@ export default function registerWeldingActions(registerLensAction) {
       s.portal.set(token, { ownerId: userId, kind: "invoice", refId: inv.id });
       job.invoiceId = inv.id;
       job.status = "completed";
+      saveWeld();
+      return { ok: true, result: { invoice: inv } };
+    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+  });
+
+  // Unpaid invoices can change their due date. Paid ones stay as recorded.
+  registerLensAction("welding", "invoice-update", (ctx, _a, params = {}) => {
+    try {
+      const s = getWeldState(); if (!s) return noState;
+      const inv = wList(s, "invoices", wActor(ctx)).find((i) => i.id === params.invoiceId);
+      if (!inv) return { ok: false, error: "invoice_not_found" };
+      if (inv.status === "paid") return { ok: false, error: "Paid invoices can't be edited." };
+      if (params.dueDate != null && String(params.dueDate).trim() !== "") {
+        const d = wClean(params.dueDate, 40);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return { ok: false, error: "Due date must be YYYY-MM-DD." };
+        inv.dueDate = d;
+      }
       saveWeld();
       return { ok: true, result: { invoice: inv } };
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
@@ -433,6 +503,14 @@ export default function registerWeldingActions(registerLensAction) {
       const s = getWeldState(); if (!s) return noState;
       const userId = wActor(ctx);
       const list = wList(s, "wps", userId);
+      const missing = [];
+      if (!wClean(params.fillerMetal, 80)) missing.push("fillerMetal");
+      if (!wClean(params.amperageRange, 60)) missing.push("amperageRange");
+      if (!wClean(params.thicknessRange, 60)) missing.push("thicknessRange");
+      const negative = ["amperageRange", "voltageRange", "travelSpeed", "thicknessRange", "preheat"].filter((k) => wHasNegative(params[k]));
+      if (missing.length || negative.length) {
+        return { ok: false, error: "invalid_wps", result: { missing, negative } };
+      }
       const wps = {
         id: wId("wps"),
         wpsNumber: wClean(params.wpsNumber, 60) || `WPS-${String(list.length + 1).padStart(3, "0")}`,
@@ -483,10 +561,60 @@ export default function registerWeldingActions(registerLensAction) {
       if (!wps.thicknessRange) missing.push("thicknessRange");
       if (missing.length) return { ok: false, error: "incomplete_wps", result: { missing } };
       wps.status = "approved";
-      wps.approvedBy = wClean(params.approvedBy, 120) || "Certified Welding Inspector";
+      // The stamp names the account that actually clicked (F7): the former
+      // default asserted "Certified Welding Inspector" — an attestation by a
+      // role the approver does not hold. An explicitly supplied name stands;
+      // otherwise the stamp is the actor's own name/id, never a title.
+      wps.approvedBy = wClean(params.approvedBy, 120) || wActorName(ctx);
       wps.approvedAt = new Date().toISOString();
       saveWeld();
       return { ok: true, result: { wps } };
+    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+  });
+
+  // ── PQR (Procedure Qualification Record) ──────────────────────────
+  // The qualification-evidence half of the compliance set: the record that
+  // a procedure was test-welded and passed, which a WPS stands on.
+  registerLensAction("welding", "pqr-create", (ctx, _a, params = {}) => {
+    try {
+      const s = getWeldState(); if (!s) return noState;
+      const userId = wActor(ctx);
+      const list = wList(s, "pqr", userId);
+      if (!wClean(params.welder, 160) || !wClean(params.wpsNumber, 60)) {
+        return { ok: false, error: "invalid_pqr", result: { missing: [!wClean(params.welder, 160) ? "welder" : null, !wClean(params.wpsNumber, 60) ? "wpsNumber" : null].filter(Boolean) } };
+      }
+      if (wHasNegative(params.couponThickness) || wHasNegative(params.qualifiedRange)) {
+        return { ok: false, error: "negative_value" };
+      }
+      const outcome = (v) => (v === "pass" || v === "fail" ? v : "not_recorded");
+      const pqr = {
+        id: wId("pqr"),
+        pqrNumber: wClean(params.pqrNumber, 60) || `PQR-${String(list.length + 1).padStart(3, "0")}`,
+        wpsNumber: wClean(params.wpsNumber, 60),
+        process: wClean(params.process, 40) || "SMAW",
+        baseMetal: wClean(params.baseMetal, 120) || "mild-steel",
+        baseMetalSpec: wClean(params.baseMetalSpec, 80),
+        couponThickness: wClean(params.couponThickness, 60),
+        jointDesign: wClean(params.jointDesign, 120),
+        welder: wClean(params.welder, 160),
+        testDate: wClean(params.testDate, 40),
+        tensileResult: outcome(params.tensileResult),
+        bendResult: outcome(params.bendResult),
+        qualifiedRange: wClean(params.qualifiedRange, 120),
+        code: wClean(params.code, 60) || "AWS D1.1",
+        notes: wClean(params.notes, 1000),
+        createdAt: new Date().toISOString(),
+      };
+      list.push(pqr); saveWeld();
+      return { ok: true, result: { pqr } };
+    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+  });
+
+  registerLensAction("welding", "pqr-list", (ctx, _a, _params = {}) => {
+    try {
+      const s = getWeldState(); if (!s) return noState;
+      const list = wList(s, "pqr", wActor(ctx));
+      return { ok: true, result: { pqr: list.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt)) } };
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
   });
 
@@ -495,6 +623,14 @@ export default function registerWeldingActions(registerLensAction) {
     try {
       const s = getWeldState(); if (!s) return noState;
       const list = wList(s, "certs", wActor(ctx));
+      // FIX-welding-002: a certification whose expiry precedes its issued
+      // date was stored without a word. Both dates are ISO (the form's
+      // date inputs); a reversed pair is refused by name.
+      const issuedD = wClean(params.issuedDate, 40);
+      const expiryD = wClean(params.expiryDate, 40);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(issuedD) && /^\d{4}-\d{2}-\d{2}$/.test(expiryD) && expiryD < issuedD) {
+        return { ok: false, error: "expiry date must be on or after the issued date" };
+      }
       const cert = {
         id: wId("cert"),
         welder: wClean(params.welder, 160) || "Unnamed welder",
@@ -577,6 +713,11 @@ export default function registerWeldingActions(registerLensAction) {
       if (!Array.isArray(job.photos)) job.photos = [];
       const url = wClean(params.url, 2000);
       if (!url) return { ok: false, error: "url_required" };
+      let parsedUrl;
+      try { parsedUrl = new URL(url); } catch { parsedUrl = null; }
+      if (!parsedUrl || (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:")) {
+        return { ok: false, error: "url_must_be_http" };
+      }
       const photo = {
         id: wId("ph"),
         url,
@@ -721,6 +862,29 @@ export default function registerWeldingActions(registerLensAction) {
       message: "Online payment isn't available yet for this invoice. Please contact the business directly to arrange payment.",
     };
   });
+
+  // ── Deletes — every object type the lens creates has an exit (F3) ──
+  const wDelete = (key, idParam, notFound) => (ctx, _a, params = {}) => {
+    try {
+      const s = getWeldState(); if (!s) return noState;
+      const userId = wActor(ctx);
+      const list = wList(s, key, userId);
+      const idx = list.findIndex((o) => o.id === params[idParam]);
+      if (idx < 0) return { ok: false, error: notFound };
+      const [removed] = list.splice(idx, 1);
+      // A deleted document's portal link dies with it: the token is the only
+      // gate on the public view, so it must not outlive the record.
+      if (removed.portalToken) s.portal.delete(removed.portalToken);
+      saveWeld();
+      return { ok: true, result: { deleted: removed.id } };
+    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+  };
+  registerLensAction("welding", "job-delete", wDelete("jobs", "jobId", "job_not_found"));
+  registerLensAction("welding", "estimate-delete", wDelete("estimates", "estimateId", "estimate_not_found"));
+  registerLensAction("welding", "invoice-delete", wDelete("invoices", "invoiceId", "invoice_not_found"));
+  registerLensAction("welding", "wps-delete", wDelete("wps", "wpsId", "wps_not_found"));
+  registerLensAction("welding", "cert-delete", wDelete("certs", "certId", "cert_not_found"));
+  registerLensAction("welding", "pqr-delete", wDelete("pqr", "pqrId", "pqr_not_found"));
 
   // ── Operations dashboard rollup ───────────────────────────────────
   registerLensAction("welding", "ops-summary", (ctx, _a, _params = {}) => {

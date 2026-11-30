@@ -5,6 +5,7 @@ import { GraphView, type GraphNode, type GraphEdge } from '@/components/atlas/Gr
 import { useLensData } from '@/lib/hooks/use-lens-data';
 import { lensRun } from '@/lib/api/client';
 import { BookOpen, Search, Network, ShieldCheck, FileText, Loader2, Sparkles, PenLine, Download, AlertTriangle } from 'lucide-react';
+import { EmptyState } from '@/components/common/EmptyState';
 import {
   type Hit, type SearchPayload, type GraphPayload, type Stats, type ResonanceEdge, type ResonancePayload,
   type AnnotationData, type ChunkDetail,
@@ -61,17 +62,24 @@ export function SearchPanel() {
     setSearched(true);
     setSearchError(null);
     try {
-      const [s, g] = await Promise.all([
-        lensRun<SearchPayload>('literary', 'search', { query: q, limit: 12 }),
-        lensRun<GraphPayload>('literary', 'semantic_graph', { query: q, limit: 24 }),
-      ]);
+      // Sequenced, not parallel: one submission must produce ONE error
+      // surface. Fired together, a validation failure rejected BOTH calls
+      // and the client's error toast fired per rejection (the double toast).
+      const s = await lensRun<SearchPayload>('literary', 'search', { query: q, limit: 12 });
       if (s.data?.ok === false) throw new Error(s.data?.error || 'search_failed');
       const payload = s.data?.result;
       setHits(payload?.results || []);
       setSemantic(!!payload?.semantic);
-      const gp = g.data?.result;
-      setGraph({ nodes: gp?.nodes || [], edges: gp?.edges || [] });
       setSelected(null);
+      // The graph is an adjunct to the results — its failure degrades to an
+      // empty graph, never to a second error for the same submission.
+      try {
+        const g = await lensRun<GraphPayload>('literary', 'semantic_graph', { query: q, limit: 24 });
+        const gp = g.data?.result;
+        setGraph({ nodes: gp?.nodes || [], edges: gp?.edges || [] });
+      } catch {
+        setGraph({ nodes: [], edges: [] });
+      }
     } catch (e) {
       setSearchError(e instanceof Error ? e.message : 'Search failed');
       setHits([]);
@@ -197,12 +205,14 @@ export function SearchPanel() {
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
+              maxLength={200}
               onKeyDown={(e) => { if (e.key === 'Enter') runSearch(); }}
               placeholder="Search themes, passages, authors — e.g. “mortality and conscience”"
               className="flex-1 bg-transparent outline-none text-sm placeholder:text-zinc-600"
               aria-label="Literary search query"
             />
           </div>
+          {query.length > 0 && <span className="self-center text-[10px] text-zinc-500">{query.length}/200</span>}
           <button
             type="button"
             onClick={runSearch}
@@ -215,13 +225,11 @@ export function SearchPanel() {
         </div>
 
         {corpusEmpty && (
-          <div className="rounded-lg border border-amber-900/50 bg-amber-950/20 p-4 text-sm text-amber-200/90">
-            <p className="font-medium mb-1">No corpus ingested yet.</p>
-            <p className="text-amber-200/70">
-              Run <code className="px-1 rounded bg-black/30">node scripts/ingest-gutenberg.mjs</code> to mirror a
-              public-domain starter set into the lattice, then search returns grounded passages with provenance.
-            </p>
-          </div>
+          <EmptyState
+            icon={<BookOpen className="h-6 w-6" />}
+            title="No works in the library yet"
+            description="Search stays empty until works are in the library. Nothing here asks you to run a script."
+          />
         )}
 
         {loading && (
@@ -242,7 +250,7 @@ export function SearchPanel() {
           </div>
         )}
 
-        {searched && !corpusEmpty && !searchError && (
+        {searched && !searchError && (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <section className="lg:col-span-2 space-y-3" aria-label="Search results">
               <div className="flex items-center justify-between">
@@ -262,7 +270,14 @@ export function SearchPanel() {
                   {semantic ? 'Grounded (hybrid)' : 'Keyword only'}
                 </span>
               </div>
-              {hits.length === 0 && !loading && (
+              {hits.length === 0 && !loading && corpusEmpty && (
+                <p className="text-sm text-amber-200/80" role="status">
+                  No passages can match yet — the corpus isn&apos;t ingested on this deployment, so there is
+                  nothing to search. Once the ingest named in the banner above runs, this search returns
+                  grounded passages with provenance.
+                </p>
+              )}
+              {hits.length === 0 && !loading && !corpusEmpty && (
                 <p className="text-sm text-zinc-500">No passages matched. Try broader terms.</p>
               )}
               {hits.map((h) => (

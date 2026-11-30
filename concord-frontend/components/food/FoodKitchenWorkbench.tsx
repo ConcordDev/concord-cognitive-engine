@@ -33,6 +33,7 @@ import { ArtifactRenderer } from '@/components/artifact/ArtifactRenderer';
 import { ArtifactUploader } from '@/components/artifact/ArtifactUploader';
 import { FeedbackWidget } from '@/components/feedback/FeedbackWidget';
 import { VisionAnalyzeButton } from '@/components/common/VisionAnalyzeButton';
+import { activateOnEnterOrSpace } from '@/lib/a11y/editable-target';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -160,6 +161,43 @@ const PANTRY_LOCATIONS = ['Refrigerator', 'Freezer', 'Pantry Shelf', 'Spice Rack
 
 const seedData: { title: string; data: Record<string, unknown> }[] = [];
 
+/**
+ * Parse the Recipe editor's Ingredients textarea (one per line,
+ * "name qty unit" — the same line format the Ops bench uses) into the
+ * workbench's ingredient shape. A line without a qty/unit tail is kept
+ * as a name-only ingredient rather than dropped: the text the user
+ * typed is the record. (food.md S1: the dialog collected no ingredients
+ * at all while the lens's downstream — shopping-list generation, the
+ * scaler, the dashboard's food-cost math — is made of them.)
+ */
+export function parseIngredientLines(text: string): { item: string; qty: string; unit: string; cost: number }[] {
+  return text
+    .split('\n')
+    .map(l => l.trim())
+    .filter(Boolean)
+    .map(line => {
+      const m = line.match(/^(.+?)\s+([\d.]+)\s+(\S+)$/);
+      if (m) return { item: m[1], qty: m[2], unit: m[3], cost: 0 };
+      return { item: line, qty: '', unit: '', cost: 0 };
+    });
+}
+
+/**
+ * The messages a refused save shows. The lens.create validation path
+ * answers 422 with { error: "validation_failed", errors: [...] } where
+ * each error names its field/value ("Invalid status \"prep\" for domain
+ * \"food\"…") — those strings are the form's answer; the bare code is a
+ * wall. Falls back to the envelope's single error, then the message.
+ */
+export function saveErrorMessages(e: unknown): string[] {
+  const ax = e as { response?: { data?: { errors?: unknown; error?: string } }; message?: string };
+  const errs = ax?.response?.data?.errors;
+  if (Array.isArray(errs) && errs.length) return errs.map(String);
+  const single = ax?.response?.data?.error;
+  if (typeof single === 'string' && single) return [single];
+  return [ax?.message || 'Save failed.'];
+}
+
 // ---------------------------------------------------------------------------
 // Component
 // ---------------------------------------------------------------------------
@@ -260,6 +298,8 @@ export function FoodKitchenWorkbench({ group }: { group: KitchenGroup }) {
   const [formProtein, setFormProtein] = useState('');
   const [formCarbs, setFormCarbs] = useState('');
   const [formFat, setFormFat] = useState('');
+  const [formIngredients, setFormIngredients] = useState('');
+  const [saveErrors, setSaveErrors] = useState<string[]>([]);
   const [actionResult, setActionResult] = useState<Record<string, unknown> | null>(null);
 
   // Labor tracking
@@ -321,6 +361,7 @@ export function FoodKitchenWorkbench({ group }: { group: KitchenGroup }) {
     setFormShiftStart(''); setFormShiftEnd(''); setFormStation('Grill'); setFormHourlyRate('15');
     setFormPopularity('50'); setFormSalesVolume('0');
     setFormCalories(''); setFormProtein(''); setFormCarbs(''); setFormFat('');
+    setFormIngredients(''); setSaveErrors([]);
     setEditorOpen(true);
   };
 
@@ -344,10 +385,13 @@ export function FoodKitchenWorkbench({ group }: { group: KitchenGroup }) {
     setFormSalesVolume(String(d.salesVolume || '0'));
     setFormCalories(d.calories ? String(d.calories) : ''); setFormProtein(d.protein ? String(d.protein) : '');
     setFormCarbs(d.carbs ? String(d.carbs) : ''); setFormFat(d.fat ? String(d.fat) : '');
+    setFormIngredients((d.ingredients || []).map(ing => `${ing.item} ${ing.qty} ${ing.unit}`.trim()).join('\n'));
+    setSaveErrors([]);
     setEditorOpen(true);
   };
 
   const handleSave = async () => {
+    setSaveErrors([]);
     const base: Record<string, unknown> = {
       name: formName, type: activeArtifactType, status: formStatus,
       description: formDescription, category: formCategory,
@@ -357,6 +401,7 @@ export function FoodKitchenWorkbench({ group }: { group: KitchenGroup }) {
       Object.assign(base, {
         servings: parseInt(formServings) || 1, prepTime: parseInt(formPrepTime) || 0, cookTime: parseInt(formCookTime) || 0, section: formSection,
         calories: parseFloat(formCalories) || 0, protein: parseFloat(formProtein) || 0, carbs: parseFloat(formCarbs) || 0, fat: parseFloat(formFat) || 0,
+        ingredients: parseIngredientLines(formIngredients),
       });
     } else if (activeArtifactType === 'MealPlan') {
       Object.assign(base, { day: formSection, mealType: formCategory, recipeRef: formNotes });
@@ -374,10 +419,20 @@ export function FoodKitchenWorkbench({ group }: { group: KitchenGroup }) {
       Object.assign(base, { employee: formEmployee, role: formRole, shiftStart: formShiftStart, shiftEnd: formShiftEnd, station: formStation, hourlyRate: parseFloat(formHourlyRate) || 15 });
     }
     const payload = { title: formName, data: base as Partial<FoodArtifact>, meta: { status: formStatus, tags: [activeArtifactType, formCategory || formSection || ''] } };
-    if (activeArtifactType === 'MealPlan') {
-      if (editingItem) { await updateMealPlan(editingItem.id, payload); } else { await createMealPlan(payload); }
-    } else {
-      if (editingItem) { await update(editingItem.id, payload); } else { await create(payload); }
+    try {
+      if (activeArtifactType === 'MealPlan') {
+        if (editingItem) { await updateMealPlan(editingItem.id, payload); } else { await createMealPlan(payload); }
+      } else {
+        if (editingItem) { await update(editingItem.id, payload); } else { await create(payload); }
+      }
+    } catch (e) {
+      // S1 (food.md F2): a refused save names its fields. The server's
+      // validation errors ride the 422 body (errors[]) — surface them in
+      // the editor and keep it open, instead of the old shape where the
+      // rejection vanished and the dialog just sat there (or closed over
+      // a create that never landed).
+      setSaveErrors(saveErrorMessages(e));
+      return;
     }
     setEditorOpen(false);
   };
@@ -536,12 +591,12 @@ export function FoodKitchenWorkbench({ group }: { group: KitchenGroup }) {
     const scaledCost = (d.cost || 0) * scaleFactor;
 
     return (
-      <div className={ds.modalBackdrop} onClick={() => setRecipeScaleId(null)} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }}>
+      <div className={ds.modalBackdrop} onClick={() => setRecipeScaleId(null)} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
         <div className={ds.modalContainer}>
-          <div className={cn(ds.modalPanel, 'max-w-2xl max-h-[85vh] overflow-y-auto')} onClick={e => e.stopPropagation()} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }}>
+          <div className={cn(ds.modalPanel, 'max-w-2xl max-h-[85vh] overflow-y-auto')} onClick={e => e.stopPropagation()} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
             <div className="flex items-center justify-between p-6 border-b border-lattice-border">
               <div>
-                <h2 className={ds.heading2}>Recipe Scaler</h2>
+                <h2 className={cn(ds.heading2, 'text-zinc-100')}>Recipe Scaler</h2>
                 <p className={ds.textMuted}>{item.title}</p>
               </div>
               <button onClick={() => setRecipeScaleId(null)} className={ds.btnGhost} aria-label="Close"><X className="w-5 h-5" /></button>
@@ -652,7 +707,7 @@ export function FoodKitchenWorkbench({ group }: { group: KitchenGroup }) {
     return (
       <div className="space-y-6">
         <div className="flex items-center justify-between">
-          <h2 className={cn(ds.heading2, 'flex items-center gap-2')}>
+          <h2 className={cn(ds.heading2, 'flex items-center gap-2 text-zinc-100')}>
             <PieChart className="w-5 h-5 text-neon-cyan" /> Menu Engineering Matrix
           </h2>
           <button onClick={() => setShowMenuMatrix(false)} className={ds.btnGhost}><X className="w-4 h-4" /> Close</button>
@@ -677,7 +732,7 @@ export function FoodKitchenWorkbench({ group }: { group: KitchenGroup }) {
                     {quadrants[q].map(({ item, data }) => {
                       const foodCostPct = data.price > 0 ? (data.cost / data.price) * 100 : 0;
                       return (
-                        <div key={item.id} className="flex items-center justify-between p-2 rounded-lg bg-lattice-elevated/50 hover:bg-lattice-elevated cursor-pointer" onClick={() => openEdit(item)} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }}>
+                        <div key={item.id} className="flex items-center justify-between p-2 rounded-lg bg-lattice-elevated/50 hover:bg-lattice-elevated cursor-pointer" onClick={() => openEdit(item)} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
                           <div>
                             <p className="text-sm font-medium">{item.title}</p>
                             <p className={cn(ds.textMuted, 'text-xs')}>{data.section || data.category}</p>
@@ -730,7 +785,7 @@ export function FoodKitchenWorkbench({ group }: { group: KitchenGroup }) {
     return (
       <div className="space-y-4">
         <div className="flex items-center justify-between">
-          <h2 className={cn(ds.heading2, 'flex items-center gap-2')}>
+          <h2 className={cn(ds.heading2, 'flex items-center gap-2 text-zinc-100')}>
             <Trash2 className="w-5 h-5 text-red-400" /> Waste Log
           </h2>
           <button onClick={() => setShowWasteLog(false)} className={ds.btnGhost}><X className="w-4 h-4" /> Close</button>
@@ -828,7 +883,7 @@ export function FoodKitchenWorkbench({ group }: { group: KitchenGroup }) {
     return (
       <div className="space-y-4">
         <div className="flex items-center justify-between">
-          <h2 className={cn(ds.heading2, 'flex items-center gap-2')}>
+          <h2 className={cn(ds.heading2, 'flex items-center gap-2 text-zinc-100')}>
             <ClipboardList className="w-5 h-5 text-cyan-400" /> Inventory Count Sheet
           </h2>
           <div className="flex items-center gap-2">
@@ -898,7 +953,7 @@ export function FoodKitchenWorkbench({ group }: { group: KitchenGroup }) {
     return (
       <div className="space-y-4">
         <div className="flex items-center justify-between">
-          <h2 className={cn(ds.heading2, 'flex items-center gap-2')}>
+          <h2 className={cn(ds.heading2, 'flex items-center gap-2 text-zinc-100')}>
             <DollarSign className="w-5 h-5 text-green-400" /> Supplier Price Comparison
           </h2>
           <button onClick={() => setShowSupplierCompare(false)} className={ds.btnGhost}><X className="w-4 h-4" /> Close</button>
@@ -955,7 +1010,7 @@ export function FoodKitchenWorkbench({ group }: { group: KitchenGroup }) {
     return (
       <div className="space-y-4">
         <div className="flex items-center justify-between">
-          <h2 className={cn(ds.heading2, 'flex items-center gap-2')}>
+          <h2 className={cn(ds.heading2, 'flex items-center gap-2 text-zinc-100')}>
             <ClipboardList className="w-5 h-5 text-green-400" /> Prep List
           </h2>
           <div className="flex items-center gap-2">
@@ -1062,7 +1117,7 @@ export function FoodKitchenWorkbench({ group }: { group: KitchenGroup }) {
     return (
       <div className="space-y-4">
         <div className="flex items-center justify-between">
-          <h2 className={cn(ds.heading2, 'flex items-center gap-2')}>
+          <h2 className={cn(ds.heading2, 'flex items-center gap-2 text-zinc-100')}>
             <Armchair className="w-5 h-5 text-blue-400" /> Floor Plan & Tables
           </h2>
           <button onClick={() => setShowFloorPlan(false)} className={ds.btnGhost}><X className="w-4 h-4" /> Close</button>
@@ -1206,7 +1261,7 @@ export function FoodKitchenWorkbench({ group }: { group: KitchenGroup }) {
     return (
       <div className="space-y-4">
         <div className="flex items-center justify-between">
-          <h2 className={cn(ds.heading2, 'flex items-center gap-2')}>
+          <h2 className={cn(ds.heading2, 'flex items-center gap-2 text-zinc-100')}>
             <CalendarDays className="w-5 h-5 text-purple-400" /> Labor Schedule
           </h2>
           <div className="flex items-center gap-2">
@@ -1339,7 +1394,7 @@ export function FoodKitchenWorkbench({ group }: { group: KitchenGroup }) {
     return (
       <div className="space-y-6">
         <div className={ds.sectionHeader}>
-          <h2 className={cn(ds.heading2, 'flex items-center gap-2')}>
+          <h2 className={cn(ds.heading2, 'flex items-center gap-2 text-zinc-100')}>
             <CalendarDays className="w-5 h-5 text-neon-cyan" /> Weekly Meal Plan
           </h2>
           <div className="flex items-center gap-2">
@@ -1373,12 +1428,12 @@ export function FoodKitchenWorkbench({ group }: { group: KitchenGroup }) {
                     <div key={`${day}-${mealType}`}
                       className={cn('p-2 rounded-lg border border-lattice-border bg-lattice-surface min-h-[70px]',
                         'hover:border-neon-cyan/30 transition-colors cursor-pointer')}
-                      onClick={() => addMealQuick(day, mealType)} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }}>
+                      onClick={() => addMealQuick(day, mealType)} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
                       {meals.length > 0 ? meals.map(m => {
                         const md = m.data as unknown as FoodArtifact;
                         return (
                           <div key={m.id} className="group/meal flex items-center gap-1 text-xs p-1.5 rounded bg-neon-cyan/10 text-neon-cyan mb-1"
-                            onClick={e => { e.stopPropagation(); openEdit(m); }} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }}>
+                            onClick={e => { e.stopPropagation(); openEdit(m); }} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
                             <span className="truncate flex-1">{m.title}</span>
                             {md.calories ? <span className="text-gray-400">{md.calories}cal</span> : null}
                             <button
@@ -1509,7 +1564,7 @@ export function FoodKitchenWorkbench({ group }: { group: KitchenGroup }) {
       <div className="space-y-6">
         <div className={ds.sectionHeader}>
           <div>
-            <h2 className={cn(ds.heading2, 'flex items-center gap-2')}>
+            <h2 className={cn(ds.heading2, 'flex items-center gap-2 text-zinc-100')}>
               <ShoppingCart className="w-5 h-5 text-green-400" /> Shopping List
             </h2>
             <p className={ds.textMuted}>{checkedCount}/{totalItems} items checked off</p>
@@ -1607,7 +1662,7 @@ export function FoodKitchenWorkbench({ group }: { group: KitchenGroup }) {
 
     return (
       <div className="space-y-6">
-        <h2 className={cn(ds.heading2, 'flex items-center gap-2')}>
+        <h2 className={cn(ds.heading2, 'flex items-center gap-2 text-zinc-100')}>
           <Flame className="w-5 h-5 text-orange-400" /> Nutrition Tracker
         </h2>
 
@@ -1676,7 +1731,7 @@ export function FoodKitchenWorkbench({ group }: { group: KitchenGroup }) {
               {recipesWithNutrition.map(recipe => {
                 const d = recipe.data as unknown as FoodArtifact;
                 return (
-                  <div key={recipe.id} className="flex items-center justify-between p-3 rounded-lg bg-lattice-elevated/50 hover:bg-lattice-elevated cursor-pointer" onClick={() => openEdit(recipe)} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }}>
+                  <div key={recipe.id} className="flex items-center justify-between p-3 rounded-lg bg-lattice-elevated/50 hover:bg-lattice-elevated cursor-pointer" onClick={() => openEdit(recipe)} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
                     <div>
                       <p className="font-medium text-white">{recipe.title}</p>
                       <p className={ds.textMuted}>{d.servings || 1} servings - {d.category}</p>
@@ -1726,7 +1781,7 @@ export function FoodKitchenWorkbench({ group }: { group: KitchenGroup }) {
     return (
       <div className="space-y-6">
         <div className={ds.sectionHeader}>
-          <h2 className={cn(ds.heading2, 'flex items-center gap-2')}>
+          <h2 className={cn(ds.heading2, 'flex items-center gap-2 text-zinc-100')}>
             <Package className="w-5 h-5 text-neon-cyan" /> Pantry Inventory
           </h2>
           <button onClick={openCreate} className={ds.btnPrimary}><Plus className="w-4 h-4" /> Add Item</button>
@@ -1736,7 +1791,7 @@ export function FoodKitchenWorkbench({ group }: { group: KitchenGroup }) {
         <div className={ds.grid3}>
           <div className={cn(ds.panel, 'border-l-4 border-l-neon-cyan')}>
             <p className={ds.textMuted}>Total Items</p>
-            <p className={ds.heading2}>{pantryItems.length}</p>
+            <p className={cn(ds.heading2, 'text-zinc-100')}>{pantryItems.length}</p>
           </div>
           <div className={cn(ds.panel, 'border-l-4 border-l-yellow-400')}>
             <p className={ds.textMuted}>Expiring Soon</p>
@@ -1793,7 +1848,7 @@ export function FoodKitchenWorkbench({ group }: { group: KitchenGroup }) {
                   const d = item.data as unknown as FoodArtifact;
                   const daysLeft = d.expiryDate ? Math.ceil((new Date(d.expiryDate).getTime() - new Date().getTime()) / (1000 * 60 * 60 * 24)) : 999;
                   return (
-                    <div key={item.id} className="flex items-center justify-between p-3 rounded-lg bg-lattice-elevated/50 hover:bg-lattice-elevated cursor-pointer" onClick={() => openEdit(item)} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }}>
+                    <div key={item.id} className="flex items-center justify-between p-3 rounded-lg bg-lattice-elevated/50 hover:bg-lattice-elevated cursor-pointer" onClick={() => openEdit(item)} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
                       <div className="flex-1">
                         <p className="text-sm font-medium text-white">{item.title}</p>
                         <div className="flex items-center gap-3 mt-1 text-xs text-gray-400">
@@ -1886,10 +1941,10 @@ export function FoodKitchenWorkbench({ group }: { group: KitchenGroup }) {
         <div className="flex flex-wrap items-center gap-3">
           <div className="relative flex-1 min-w-[220px]">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-            <input ref={searchInputRef}
+            <input ref={searchInputRef} aria-label={`Search ${activeTab}`}
               type="text" value={searchQuery} onChange={e => setSearchQuery(e.target.value)} placeholder={`Search ${activeTab}...`} className={cn(ds.input, 'pl-10')} />
           </div>
-          <select value={filterStatus} onChange={e => setFilterStatus(e.target.value as Status | 'all')} className={cn(ds.select, 'w-40')}>
+          <select aria-label="Recipe status" value={filterStatus} onChange={e => setFilterStatus(e.target.value as Status | 'all')} className={cn(ds.select, 'w-40')}>
             <option value="all">All statuses</option>
             {Object.entries(STATUS_CONFIG).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
           </select>
@@ -2179,11 +2234,11 @@ export function FoodKitchenWorkbench({ group }: { group: KitchenGroup }) {
   const renderEditor = () => {
     if (!editorOpen) return null;
     return (
-      <div className={ds.modalBackdrop} onClick={() => setEditorOpen(false)} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }}>
+      <div className={ds.modalBackdrop} onClick={() => setEditorOpen(false)} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
         <div className={ds.modalContainer}>
-          <div className={cn(ds.modalPanel, 'max-w-2xl max-h-[85vh] overflow-y-auto')} onClick={e => e.stopPropagation()} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }}>
+          <div className={cn(ds.modalPanel, 'max-w-2xl max-h-[85vh] overflow-y-auto')} onClick={e => e.stopPropagation()} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
             <div className="flex items-center justify-between p-6 border-b border-lattice-border">
-              <h2 className={ds.heading2}>{editingItem ? `Edit ${activeArtifactType}` : `New ${activeArtifactType}`}</h2>
+              <h2 className={cn(ds.heading2, 'text-zinc-100')}>{editingItem ? `Edit ${activeArtifactType}` : `New ${activeArtifactType}`}</h2>
               <button onClick={() => setEditorOpen(false)} className={ds.btnGhost} aria-label="Close"><X className="w-5 h-5" /></button>
             </div>
             <div className="p-6 space-y-4">
@@ -2193,7 +2248,7 @@ export function FoodKitchenWorkbench({ group }: { group: KitchenGroup }) {
               </div>
               <div>
                 <label className={ds.label}>Description</label>
-                <DraftedTextarea lensId="food" draftKey="recipe-description" initial={formDescription} onValueChange={setFormDescription} rows={2} className={ds.textarea} placeholder="Description..." />
+                <DraftedTextarea lensId="food" draftKey={`food-description-${activeArtifactType.toLowerCase()}`} initial={formDescription} onValueChange={setFormDescription} rows={2} className={ds.textarea} placeholder="Description..." />
               </div>
               <div className={ds.grid3}>
                 <div>
@@ -2263,6 +2318,10 @@ export function FoodKitchenWorkbench({ group }: { group: KitchenGroup }) {
                         <input type="number" value={formFat} onChange={e => setFormFat(e.target.value)} className={ds.input} placeholder="0" />
                       </div>
                     </div>
+                  </div>
+                  <div>
+                    <label className={ds.label}>Ingredients (one per line: name qty unit)</label>
+                    <textarea value={formIngredients} onChange={e => setFormIngredients(e.target.value)} rows={4} className={ds.textarea} placeholder={'flour 200 g\nsugar 100 g'} />
                   </div>
                 </>
               )}
@@ -2339,11 +2398,11 @@ export function FoodKitchenWorkbench({ group }: { group: KitchenGroup }) {
                   <div className={ds.grid2}>
                     <div>
                       <label className={ds.label}>Expiry Date</label>
-                      <input type="date" value={formDateTime} onChange={e => setFormDateTime(e.target.value)} className={ds.input} />
+                      <input type="text" inputMode="numeric" placeholder="YYYY-MM-DD" value={formDateTime} onChange={e => setFormDateTime(e.target.value)} className={ds.input} />
                     </div>
                     <div>
                       <label className={ds.label}>Purchase Date</label>
-                      <input type="date" value={formShiftStart} onChange={e => setFormShiftStart(e.target.value)} className={ds.input} />
+                      <input type="text" inputMode="numeric" placeholder="YYYY-MM-DD" value={formShiftStart} onChange={e => setFormShiftStart(e.target.value)} className={ds.input} />
                     </div>
                   </div>
                 </>
@@ -2451,9 +2510,17 @@ export function FoodKitchenWorkbench({ group }: { group: KitchenGroup }) {
 
               <div>
                 <label className={ds.label}>Notes</label>
-                <DraftedTextarea lensId="food" draftKey="recipe-notes" initial={formNotes} onValueChange={setFormNotes} rows={2} className={ds.textarea} placeholder="Notes..." />
+                <DraftedTextarea lensId="food" draftKey={`food-notes-${activeArtifactType.toLowerCase()}`} initial={formNotes} onValueChange={setFormNotes} rows={2} className={ds.textarea} placeholder="Notes..." />
               </div>
             </div>
+            {saveErrors.length > 0 && (
+              <div className="mx-6 mb-4 rounded border border-red-500/30 bg-red-500/10 px-3 py-2 text-[12px] text-red-300" role="alert">
+                <p className="font-semibold">Couldn’t save — the server refused:</p>
+                <ul className="list-disc pl-5">
+                  {saveErrors.map((msg, i) => <li key={i}>{msg}</li>)}
+                </ul>
+              </div>
+            )}
             <div className="flex items-center justify-between p-6 border-t border-lattice-border">
               <div className="flex items-center gap-2">
                 {activeTab === 'recipes' && editingItem && (
@@ -2635,7 +2702,7 @@ export function FoodKitchenWorkbench({ group }: { group: KitchenGroup }) {
           {items.slice(0, 5).map(item => {
             const d = item.data as unknown as FoodArtifact;
             return (
-              <div key={item.id} className="flex items-center gap-3 p-3 rounded-lg bg-lattice-surface/50 hover:bg-lattice-surface cursor-pointer" onClick={() => openEdit(item)} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }}>
+              <div key={item.id} className="flex items-center gap-3 p-3 rounded-lg bg-lattice-surface/50 hover:bg-lattice-surface cursor-pointer" onClick={() => openEdit(item)} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
                 <div className="flex-1 min-w-0">
                   <p className="font-medium truncate">{item.title}</p>
                   <p className={ds.textMuted}>{d.type} {d.category ? `- ${d.category}` : ''}</p>

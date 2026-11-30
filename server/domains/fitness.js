@@ -1,5 +1,8 @@
+import { randomBytes } from "node:crypto";
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { presentOwnedId, publicActor } from "../lib/public-actor.js";
+import { badNumber, readingOrNull } from "../lib/finite-input.js";
+import { unpackDtuData } from "../lib/dtu-at-rest.js";
 
 export default function registerFitnessActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
@@ -231,6 +234,7 @@ export default function registerFitnessActions(registerLensAction) {
       "workouts", "recoveryEntries", "activityEntries",
       "activities", "routes", "goals", "gear", "hrvSamples",
       "segments", "segmentEfforts", "clubs", "challenges",
+      "feedLibrary",
     ]) {
       if (!(s[k] instanceof Map)) s[k] = new Map();
     }
@@ -255,6 +259,13 @@ export default function registerFitnessActions(registerLensAction) {
     const userId = ctx?.actor?.userId || ctx?.userId || "anon";
     const w = params.workout;
     if (!w || typeof w !== "object") return { ok: false, error: "workout payload required" };
+    // F5: an empty session is not a workout. The Log logger's Finish used
+    // to accept a session with zero exercises and persist "0 exercises ·
+    // 0 sets" as a logged workout; refuse it at the store so no caller
+    // can write one.
+    if (!Array.isArray(w.exercises) || w.exercises.length === 0) {
+      return { ok: false, error: "workout has no exercises — add at least one exercise before finishing" };
+    }
     if (!state.workouts.has(userId)) state.workouts.set(userId, []);
     state.workouts.get(userId).push(w);
     saveStateIfAvailable();
@@ -395,6 +406,43 @@ export default function registerFitnessActions(registerLensAction) {
 });
 
   /**
+   * recovery-log — the manual write path recovery-history's empty note
+   * has always named ("POST entries to fitness.recovery-log to
+   * populate"). It did not exist: a member with no wearable was promised
+   * a manual log that no action backed (F12). This registers it. The row
+   * lands in the same recoveryEntries store wearable-sync writes,
+   * upserted by date; a fresh row is labelled source "manual" so it is
+   * never mistaken for a device reading. Sleep hours are the one
+   * required field — the member always knows them; every other metric
+   * is stored only when actually supplied (never defaulted into being).
+   */
+  registerLensAction("fitness", "recovery-log", (ctx, _a, params = {}) => {
+  try {
+    const state = getFitState();
+    if (!state) return { ok: false, error: "STATE unavailable" };
+    const userId = ctx?.actor?.userId || ctx?.userId || "anon";
+    const date = fday(params.date) || fday(new Date().toISOString());
+    const sleepHours = Math.round(fnum(params.sleepHours) * 100) / 100;
+    if (!(sleepHours > 0)) return { ok: false, error: "sleepHours must be > 0 — log at least the night's sleep duration" };
+    if (!(state.recoveryEntries instanceof Map)) state.recoveryEntries = new Map();
+    const rows = flistB(state.recoveryEntries, userId);
+    const ex = rows.find((r) => r.date === date);
+    const row = ex || { date };
+    row.sleepHours = sleepHours;
+    const opt = (key, val, hi) => { const n = fnum(val); if (n > 0) row[key] = Math.min(hi, n); };
+    opt("recoveryScore", params.recoveryScore, 100);
+    opt("restingHr", params.restingHr, 220);
+    opt("hrv", params.hrv, 500);
+    opt("sleepQualityPct", params.sleepQualityPct, 100);
+    opt("strain", params.strain, 21);
+    if (!ex) { row.source = "manual"; rows.push(row); }
+    row.manualLoggedAt = new Date().toISOString();
+    saveStateIfAvailable();
+    return { ok: true, result: { entry: row, created: !ex } };
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+});
+
+  /**
    * activity-summary — Reads from STATE.fitnessLens.activityEntries,
    * populated by real device integrations or fitness.activity-log macro.
    * No synthesized Apple Fitness-style rings.
@@ -431,18 +479,100 @@ export default function registerFitnessActions(registerLensAction) {
         standGoal: Math.max(1, Math.round(fnum(d.standGoal, DEFAULT_STAND_GOAL))),
         steps: Math.max(0, Math.round(fnum(d.steps))),
         stepsGoal: Math.max(1, Math.round(fnum(d.stepsGoal, DEFAULT_STEPS_GOAL))),
+        source: d.source || "device",
         raw: d,
       }));
+    // F4: the rings used to read ONLY device/manual rows, so a member who
+    // logged workouts in the Log view and activities in the Training Hub
+    // all week still saw "No activity data yet." Merge exercise minutes
+    // derived from those real logs for days that have no stored row:
+    // Hub activities contribute their recorded duration; finished Log
+    // workouts contribute their start→finish span. Stored rows always
+    // win (no double-counting), and only exercise minutes are derived —
+    // Move / Stand / Steps stay 0 on derived days rather than being
+    // invented. Derived days are labelled source "logged".
+    const byDate = new Map(days.map((d) => [d.date, d]));
+    const derivedMin = new Map();
+    const addDerived = (dateStr, min) => {
+      if (!dateStr || !(min > 0)) return;
+      const t = new Date(dateStr + "T00:00:00Z").getTime();
+      if (isNaN(t) || t < cutoff) return;
+      derivedMin.set(dateStr, (derivedMin.get(dateStr) || 0) + min);
+    };
+    for (const a of state.activities?.get(userId) || []) {
+      addDerived(fday(a.date), Math.round(fnum(a.durationSec) / 60));
+    }
+    for (const w of state.workouts?.get(userId) || []) {
+      const start = new Date(w.startedAt || "").getTime();
+      const end = new Date(w.finishedAt || "").getTime();
+      if (isNaN(start) || isNaN(end) || end <= start) continue;
+      addDerived(new Date(end).toISOString().slice(0, 10), Math.round((end - start) / 60000));
+    }
+    let derivedDays = 0;
+    for (const [dateStr, min] of derivedMin) {
+      if (byDate.has(dateStr)) continue;
+      derivedDays++;
+      byDate.set(dateStr, {
+        date: dateStr,
+        moveCalories: 0, moveGoal: DEFAULT_MOVE_GOAL,
+        exerciseMinutes: min, exerciseGoal: DEFAULT_EXERCISE_GOAL,
+        standHours: 0, standGoal: DEFAULT_STAND_GOAL,
+        steps: 0, stepsGoal: DEFAULT_STEPS_GOAL,
+        source: "logged",
+        raw: null,
+      });
+    }
+    const merged = [...byDate.values()].sort((a, b) => String(a.date).localeCompare(String(b.date)));
     return {
       ok: true,
       result: {
-        days,
-        source: days.length === 0 ? "empty" : "device",
-        notes: days.length === 0
+        days: merged,
+        source: merged.length === 0 ? "empty" : days.length === 0 ? "logged" : "device",
+        notes: merged.length === 0
           ? "No activity data logged. Connect a wearable (Apple Watch, Fitbit, Garmin) or POST entries to fitness.activity-log to populate."
-          : null,
+          : derivedDays > 0 && days.length === 0
+            ? "Exercise minutes derived from your logged workouts and Training Hub activities. Connect a wearable or log manually for Move, Stand and Steps."
+            : null,
       },
     };
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+});
+
+  /**
+   * activity-log — the manual write path activity-summary's note has
+   * always named ("POST entries to fitness.activity-log to populate").
+   * It did not exist (F12's sibling gap; F4's dead view was read-only
+   * for anyone without a wearable). This registers it: one row per
+   * date upserted into the activityEntries store wearable-sync writes
+   * and activity-summary reads, labelled source "manual". At least one
+   * real metric is required — an all-empty log is refused rather than
+   * stored as a fabricated zero day.
+   */
+  registerLensAction("fitness", "activity-log", (ctx, _a, params = {}) => {
+  try {
+    const state = getFitState();
+    if (!state) return { ok: false, error: "STATE unavailable" };
+    const userId = ctx?.actor?.userId || ctx?.userId || "anon";
+    const date = fday(params.date) || fday(new Date().toISOString());
+    const exerciseMinutes = Math.max(0, Math.round(fnum(params.exerciseMinutes)));
+    const activeCalories = Math.max(0, Math.round(fnum(params.activeCalories ?? params.moveCalories)));
+    const steps = Math.max(0, Math.round(fnum(params.steps)));
+    const standHours = Math.max(0, Math.round(fnum(params.standHours) * 10) / 10);
+    if (exerciseMinutes <= 0 && activeCalories <= 0 && steps <= 0 && standHours <= 0) {
+      return { ok: false, error: "log at least one metric (exerciseMinutes, activeCalories, steps or standHours)" };
+    }
+    if (!(state.activityEntries instanceof Map)) state.activityEntries = new Map();
+    const rows = flistB(state.activityEntries, userId);
+    const ex = rows.find((r) => r.date === date);
+    const row = ex || { date };
+    if (exerciseMinutes > 0) row.exerciseMinutes = exerciseMinutes;
+    if (activeCalories > 0) row.activeCalories = activeCalories;
+    if (steps > 0) row.steps = steps;
+    if (standHours > 0) row.standHours = standHours;
+    if (!ex) { row.source = "manual"; rows.push(row); }
+    row.manualLoggedAt = new Date().toISOString();
+    saveStateIfAvailable();
+    return { ok: true, result: { entry: row, created: !ex } };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
 
@@ -581,8 +711,12 @@ Generate the plan.`;
   // ─── Strava + Garmin Connect 2026 parity ────────────────────────────
   // Activities, segments, routes, training-load (CTL/ATL/TSB),
   // Garmin physiology (readiness/body-battery/HRV/VO2max/race-predictor),
-  // goals, PRs, gear, clubs, challenges. All STATE-backed, per-user
-  // scoped, real sports-science math. No fabricated data.
+  // goals, PRs, gear, clubs, challenges. All STATE-backed, real
+  // sports-science math. No fabricated data. Scoping is split, and
+  // the split is the design (Strava parity, FIX-fitness-003):
+  // activities, goals, PRs and gear are per-user; segments, clubs
+  // and challenges are SHARED platform-wide — created by a member,
+  // visible to every member. The create flows say so in the UI.
 
   const fid = (p) => `${p}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
   const fnow = () => new Date().toISOString();
@@ -703,9 +837,11 @@ Generate the plan.`;
     const userId = faid(ctx);
     const type = String(params.type || "").toLowerCase();
     if (!ACTIVITY_TYPES.includes(type)) return { ok: false, error: `type required (${ACTIVITY_TYPES.join("/")})` };
-    const durationSec = fnum(params.durationSec);
-    if (durationSec <= 0) return { ok: false, error: "durationSec must be > 0" };
-    const distanceKm = Math.max(0, fnum(params.distanceKm));
+    const durationSec = readingOrNull(params.durationSec, { min: 1, max: 86400, fallback: null });
+    if (durationSec === null) return badNumber("durationSec", "must be a number of seconds from 1 to 86400");
+    const distanceGiven = params.distanceKm !== undefined && params.distanceKm !== null && params.distanceKm !== "";
+    const distanceKm = distanceGiven ? readingOrNull(params.distanceKm, { min: 0, max: 1000, fallback: null }) : 0;
+    if (distanceKm === null) return badNumber("distanceKm", "must be a number of kilometres from 0 to 1000");
     const act = {
       id: fid("act"),
       type,
@@ -848,6 +984,7 @@ Generate the plan.`;
       const best = efforts.length ? Math.min(...efforts.map((e) => e.timeSeconds)) : null;
       return presentOwnedId(ctx, faid(ctx), {
         ...seg,
+        isOwner: seg.ownerUserId === faid(ctx),
         effortCount: efforts.length,
         myBestSeconds: mine.length ? Math.min(...mine.map((e) => e.timeSeconds)) : null,
         courseRecordSeconds: best,
@@ -995,7 +1132,9 @@ Generate the plan.`;
       // fall back to the best recent run in the athlete's log
       const runs = (s.activities.get(faid(ctx)) || [])
         .filter((a) => a.type === "run" && a.distanceKm >= 1.5 && a.durationSec > 0);
-      if (!runs.length) return { ok: false, error: "supply distanceKm + durationSec, or log a run ≥1.5km" };
+      if (!runs.length) {
+        return { ok: true, result: { empty: true, vo2max: null, reason: "Log a run of at least 1.5 km to estimate VO2max." } };
+      }
       const best = runs.reduce((m, a) => (vdotFromEffort(a.distanceKm * 1000, a.durationSec / 60)
         > vdotFromEffort(m.distanceKm * 1000, m.durationSec / 60) ? a : m));
       distanceMeters = best.distanceKm * 1000;
@@ -1031,7 +1170,9 @@ Generate the plan.`;
     if (vdot <= 0) {
       const runs = (s.activities.get(faid(ctx)) || [])
         .filter((a) => a.type === "run" && a.distanceKm >= 1.5 && a.durationSec > 0);
-      if (!runs.length) return { ok: false, error: "supply vo2max, or log a run ≥1.5km" };
+      if (!runs.length) {
+        return { ok: true, result: { empty: true, predictions: [], reason: "Log a run of at least 1.5 km for finish-time predictions." } };
+      }
       vdot = Math.max(...runs.map((a) => vdotFromEffort(a.distanceKm * 1000, a.durationSec / 60)));
       source = "best logged run";
     }
@@ -1074,8 +1215,9 @@ Generate the plan.`;
   try {
     const s = getFitState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const samples = [...(s.hrvSamples.get(faid(ctx)) || [])].sort((a, b) => a.date.localeCompare(b.date));
+    const recentRows = samples.slice(-8).map((x) => ({ id: x.id, date: x.date, rmssd: x.rmssd }));
     if (samples.length < 3) {
-      return { ok: true, result: { status: "insufficient_data", samples: samples.length, notes: "Log at least 3 nightly HRV readings for a status." } };
+      return { ok: true, result: { status: "insufficient_data", samples: samples.length, recent: recentRows, notes: "Log at least 3 nightly HRV readings for a status." } };
     }
     const recent = samples.slice(-7);
     const recentAvg = recent.reduce((a, x) => a + x.rmssd, 0) / recent.length;
@@ -1095,10 +1237,21 @@ Generate the plan.`;
         deviationPct: Math.round((ratio - 1) * 1000) / 10,
         samples: samples.length,
         latest: samples[samples.length - 1],
+        recent: recentRows,
       },
     };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
+
+  registerLensAction("fitness", "hrv-delete", (ctx, _a, params = {}) => {
+    const s = getFitState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const list = s.hrvSamples.get(faid(ctx)) || [];
+    const idx = list.findIndex((x) => x.id === String(params.id || ""));
+    if (idx < 0) return { ok: false, error: "HRV sample not found" };
+    const [removed] = list.splice(idx, 1);
+    saveStateIfAvailable();
+    return { ok: true, result: { deleted: removed.id } };
+  });
 
   registerLensAction("fitness", "training-readiness", (ctx, _a, params = {}) => {
   try {
@@ -1354,6 +1507,7 @@ Generate the plan.`;
         ...rest,
         memberCount: members.length,
         joined: members.includes(userId),
+        isOwner: c.ownerUserId === userId,
       }, "ownerUserId", { label: "Athlete", nameKey: "ownerDisplayName" });
     });
     return { ok: true, result: { clubs, count: clubs.length } };
@@ -1365,10 +1519,59 @@ Generate the plan.`;
     if (!club) return { ok: false, error: "club not found" };
     const userId = faid(ctx);
     const leaving = params.leave === true;
-    if (leaving) club.members = club.members.filter((m) => m !== userId);
+    if (leaving) {
+      club.members = club.members.filter((m) => m !== userId);
+      if (club.members.length === 0) {
+        s.clubs.delete(club.id);
+        saveStateIfAvailable();
+        return { ok: true, result: { joined: false, memberCount: 0, deleted: true } };
+      }
+    }
     else if (!club.members.includes(userId)) club.members.push(userId);
     saveStateIfAvailable();
     return { ok: true, result: { joined: !leaving, memberCount: club.members.length } };
+  });
+
+  registerLensAction("fitness", "club-delete", (ctx, _a, params = {}) => {
+    const s = getFitState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const club = s.clubs.get(String(params.id || ""));
+    if (!club) return { ok: false, error: "club not found" };
+    if (club.ownerUserId !== faid(ctx)) return { ok: false, error: "only the owner can delete this club" };
+    s.clubs.delete(club.id);
+    saveStateIfAvailable();
+    return { ok: true, result: { deleted: club.id } };
+  });
+
+  registerLensAction("fitness", "segment-delete", (ctx, _a, params = {}) => {
+    const s = getFitState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const seg = s.segments.get(String(params.id || ""));
+    if (!seg) return { ok: false, error: "segment not found" };
+    if (seg.ownerUserId !== faid(ctx)) return { ok: false, error: "only the owner can delete this segment" };
+    s.segments.delete(seg.id);
+    s.segmentEfforts.delete(seg.id);
+    saveStateIfAvailable();
+    return { ok: true, result: { deleted: seg.id } };
+  });
+
+  registerLensAction("fitness", "challenge-delete", (ctx, _a, params = {}) => {
+    const s = getFitState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const ch = s.challenges.get(String(params.id || ""));
+    if (!ch) return { ok: false, error: "challenge not found" };
+    if (ch.ownerUserId !== faid(ctx)) return { ok: false, error: "only the owner can delete this challenge" };
+    s.challenges.delete(ch.id);
+    saveStateIfAvailable();
+    return { ok: true, result: { deleted: ch.id } };
+  });
+
+  registerLensAction("fitness", "workout-delete", (ctx, _a, params = {}) => {
+    const s = getFitState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = faid(ctx);
+    const list = s.workouts.get(userId) || [];
+    const idx = list.findIndex((w) => w.id === String(params.id || ""));
+    if (idx < 0) return { ok: false, error: "workout not found" };
+    const [removed] = list.splice(idx, 1);
+    saveStateIfAvailable();
+    return { ok: true, result: { deleted: removed.id } };
   });
 
   // ── Challenges ──────────────────────────────────────────────────────
@@ -1419,27 +1622,33 @@ Generate the plan.`;
     if (params.mine) challenges = challenges.filter((c) => c.participants.includes(userId));
     const today = fday(fnow());
     challenges = challenges.map((ch) => {
+      const joined = ch.participants.includes(userId);
       const myActs = s.activities.get(userId) || [];
-      const myValue = challengeProgress(ch, myActs);
-      // leaderboard across all participants
-      const board = ch.participants.map((p) => ({
-        userId: p,
-        value: challengeProgress(ch, s.activities.get(p) || []),
-      })).sort((a, b) => b.value - a.value)
-        .map((x, i) => {
-          const card = publicActor(ctx, userId, x.userId, "Athlete");
-          return {
-            rank: i + 1,
-            value: x.value,
-            isMe: card.isMine,
-            displayName: card.displayName,
-            ...(card.isMine ? { userId: x.userId } : {}),
-          };
-        });
+      const myValue = joined ? challengeProgress(ch, myActs) : 0;
+      // Other people's private activity totals are visible only to someone
+      // who joined this challenge. A listing by a stranger used to read
+      // every participant's activity Map.
+      const board = joined
+        ? ch.participants.map((p) => ({
+          userId: p,
+          value: challengeProgress(ch, s.activities.get(p) || []),
+        })).sort((a, b) => b.value - a.value)
+          .map((x, i) => {
+            const card = publicActor(ctx, userId, x.userId, "Athlete");
+            return {
+              rank: i + 1,
+              value: x.value,
+              isMe: card.isMine,
+              displayName: card.displayName,
+              ...(card.isMine ? { userId: x.userId } : {}),
+            };
+          })
+        : [];
       const { participants, ...rest } = ch;
       return {
         ...presentOwnedId(ctx, userId, rest, "ownerUserId", { label: "Athlete", nameKey: "ownerDisplayName" }),
-        joined: participants.includes(userId),
+        isOwner: ch.ownerUserId === userId,
+        joined,
         active: today >= ch.startDate && today <= ch.endDate,
         participantCount: participants.length,
         myProgress: { value: myValue, pct: Math.round(fclamp(myValue / ch.target, 0, 1) * 100), complete: myValue >= ch.target },
@@ -1499,7 +1708,9 @@ Generate the plan.`;
   // Parity backlog — Strava / Garmin 2026 feature gap closure.
   // GPS recording + GPX import, wearable sync, map heatmap, photos +
   // comments, live Beacon, training-plan calendar, fitness-freshness.
-  // All STATE-backed, per-user scoped, real user input only.
+  // All STATE-backed, real user input only. Scoping follows the
+  // parity split above: personal training data is per-user;
+  // segments, clubs and challenges are shared platform-wide.
   // ════════════════════════════════════════════════════════════════════
 
   function getFitState2() {
@@ -1960,7 +2171,7 @@ Generate the plan.`;
       ? String(params.type).toLowerCase() : "run";
     const beacon = {
       id: fid("beacon"),
-      shareToken: `bcn_${Math.random().toString(36).slice(2, 12)}`,
+      shareToken: `bcn_${randomBytes(24).toString("base64url")}`,
       userId, type,
       status: "live",
       startedAt: fnow(),
@@ -2013,9 +2224,11 @@ Generate the plan.`;
     if (!beacon) return { ok: false, error: "beacon not found" };
     const isOwner = beacon.userId === userId;
     const isFollower = beacon.followers.includes(userId);
-    if (!isOwner && !isFollower && !params.shareToken) {
+    const holdsToken = params.shareToken && beacon.shareToken === String(params.shareToken);
+    if (!isOwner && !isFollower && !holdsToken) {
       return { ok: false, error: "not authorised to view this beacon" };
     }
+    const revealGps = isOwner || isFollower;
     return {
       ok: true,
       result: {
@@ -2026,11 +2239,11 @@ Generate the plan.`;
           startedAt: beacon.startedAt,
           endedAt: beacon.endedAt,
           lastUpdate: beacon.lastUpdate,
-          position: beacon.position,
-          distanceKm: beacon.distanceKm,
-          durationSec: beacon.durationSec,
+          position: revealGps ? beacon.position : null,
+          distanceKm: revealGps ? beacon.distanceKm : null,
+          durationSec: revealGps ? beacon.durationSec : null,
           followerCount: beacon.followers.length,
-          track: beacon.pings.map((p) => ({ lat: p.lat, lon: p.lon })),
+          track: revealGps ? beacon.pings.map((p) => ({ lat: p.lat, lon: p.lon })) : [],
         },
         isOwner,
       },
@@ -2287,9 +2500,159 @@ Generate the plan.`;
 
   // feed — ingest real exercises from the open wger workout database as
   // visible DTUs. Free public API, no key.
+  //
+  // F14 (completed by the feed-library fix): the listing contract is the
+  // STORED library, not the pull response. Three facts the first build
+  // missed, all verified live (R3 re-pass + re-check, 2026-11-04):
+  //  (1) the wger v2 list payload carries name: null — real names and
+  //      descriptions live in exerciseinfo/<id> translations;
+  //  (2) the seen set is corpus-level (one shared domain state), so the
+  //      only reachable pull state for most batches is "already seen" —
+  //      the seen form must carry names + full DTU ids too;
+  //  (3) a listing held in the pull response dies on reload — the batch
+  //      must be recorded durably at ingest (feedLibrary, a Map in the
+  //      domain state, revived by getFitState like every other store)
+  //      and read back through fitness.feed-library.
+  // Legacy batches (ingested before the library existed) heal at their
+  // next pull: the name always resolves from exerciseinfo, and the DTU
+  // id is recovered from the corpus by the meta.exerciseId the ingest
+  // stamped at create time.
+  async function wgerExerciseInfo(ex) {
+    try {
+      const r = await fetch(`https://wger.de/api/v2/exerciseinfo/${ex.id}/?format=json`);
+      if (!r.ok) return { name: null, desc: "" };
+      const info = await r.json();
+      const trs = Array.isArray(info?.translations) ? info.translations : [];
+      const tr = trs.find((t) => t?.language === 2) || trs[0];
+      const name = typeof tr?.name === "string" && tr.name.trim() ? tr.name.trim() : null;
+      const desc = String(tr?.description || "").replace(/<[^>]+>/g, "").trim();
+      return { name, desc };
+    } catch { return { name: null, desc: "" }; }
+  }
+
+  async function recoverFeedDtuId(ctx, ex, name) {
+    // Last-resort recovery for a pre-library ingest, via corpus search
+    // on the meta.exerciseId stamped at create. NOTE (re-check #2,
+    // 2026-11-05): on prod this returned nothing adoptable for any of
+    // the 10 legacy rows — search is ranking/scale-bound (25-result
+    // cap) and degrades with the embedding service, so it cannot be
+    // the primary channel. The deterministic channel is the corpus
+    // scan below; search stays only as a fallback for a store the
+    // scan cannot see.
+    try {
+      for (const q of [name, `Exercise ${ex.id}`]) {
+        if (!q) continue;
+        const res = await ctx.macro.run("dtu", "search", { q, limit: 25 });
+        const dtus = Array.isArray(res?.dtus) ? res.dtus : [];
+        const hit = dtus.find((d) => d?.meta?.exerciseId === ex.id)
+          || dtus.find((d) => d?.title === `Exercise: ${name}` || d?.title === `Exercise: Exercise ${ex.id}`);
+        if (hit?.id) return hit.id;
+      }
+    } catch { /* recovery is best-effort; the name still heals */ }
+    return null;
+  }
+
+  // Deterministic id recovery: the corpus itself is the record of
+  // what the feed ingested. One scan of the DTU store indexes every
+  // wger-feed DTU by the meta.exerciseId its ingest stamped (domains
+  // read STATE.dtus directly — the all.js pattern). No dependence on
+  // search ranking, corpus scale, or the embedding service.
+  function feedCorpusIndex() {
+    const byExercise = new Map();
+    const STATE = globalThis._concordSTATE;
+    if (!STATE?.dtus?.values) return byExercise;
+    for (const d of STATE.dtus.values()) {
+      const exId = d?.meta?.exerciseId;
+      if (typeof exId === "number" && typeof d?.id === "string"
+        && (d?.source === "wger-feed" || (Array.isArray(d?.tags) && d.tags.includes("wger")))) {
+        if (!byExercise.has(exId)) byExercise.set(exId, d.id); // earliest wins
+      }
+    }
+    return byExercise;
+  }
+
+  // Adopt ids for every library entry that lacks one, from the corpus
+  // index. Returns how many entries were healed.
+  function adoptFeedIdsFromCorpus(s, index = feedCorpusIndex()) {
+    let adopted = 0;
+    for (const entry of s.feedLibrary.values()) {
+      if (!entry.dtuId && index.has(entry.exerciseId)) {
+        entry.dtuId = index.get(entry.exerciseId);
+        adopted++;
+      }
+    }
+    return adopted;
+  }
+
+  // Store-level recovery (re-check #3, 2026-11-09): the corpus scan
+  // above sees only the in-memory cache, and the platform's cold-DTU
+  // archive (lib/dtu-archive.js) moves rows whose updated_at is older
+  // than 7 days out of that cache into dtu_store_archive — a table
+  // neither STATE.dtus nor dtu.search reads. The legacy feed rows
+  // crossed that line before re-check #2, so both earlier channels
+  // (search, then the corpus scan) were blind to rows that still
+  // exist. This index reads the store's own tables through ctx.db —
+  // dtu_store (plain JSON) and dtu_store_archive (gzip-packed) —
+  // and keys each wger-feed row by every identifier it carries:
+  // the stamped meta.exerciseId, the stamped meta.uuid, and the
+  // title-encoded keys ("Exercise: Exercise <id>" from the era when
+  // the wger list payload's null name made the fallback label the
+  // title; "Exercise: <name>" for name matching).
+  function feedStoreIndex(ctx) {
+    const db = ctx?.db || globalThis._concordSTATE?.db || null;
+    if (!db || typeof db.prepare !== "function") return null;
+    const byExercise = new Map(), byUuid = new Map(), byTitleName = new Map();
+    const add = (d) => {
+      if (!d || typeof d.id !== "string") return;
+      const exId = d?.meta?.exerciseId;
+      if (typeof exId === "number" && !byExercise.has(exId)) byExercise.set(exId, d.id);
+      const uuid = d?.meta?.uuid;
+      if (typeof uuid === "string" && uuid && !byUuid.has(uuid)) byUuid.set(uuid, d.id);
+      const title = typeof d.title === "string" ? d.title : "";
+      const legacy = title.match(/^Exercise: Exercise (\d+)$/);
+      if (legacy && !byExercise.has(Number(legacy[1]))) byExercise.set(Number(legacy[1]), d.id);
+      const named = title.match(/^Exercise: (.+)$/);
+      if (named && !byTitleName.has(named[1])) byTitleName.set(named[1], d.id);
+    };
+    for (const [table, packed] of [["dtu_store", false], ["dtu_store_archive", true]]) {
+      try {
+        const rows = db.prepare(`SELECT data FROM ${table} WHERE source = 'wger-feed'`).all();
+        for (const row of rows) {
+          try { add(JSON.parse(packed ? unpackDtuData(row.data) : row.data)); } catch { /* one bad row never blocks the rest */ }
+        }
+      } catch { /* table absent on minimal builds — the other channels stand */ }
+    }
+    return { byExercise, byUuid, byTitleName };
+  }
+
+  function storeIdFor(index, exerciseId, uuid, name) {
+    if (!index) return null;
+    return index.byExercise.get(exerciseId) || index.byUuid.get(uuid) || index.byTitleName.get(name) || null;
+  }
+
+  // Adopt ids for every library entry that lacks one, from the store
+  // index. Returns how many entries were healed.
+  function adoptFeedIdsFromStore(s, ctx, index = feedStoreIndex(ctx)) {
+    if (!index) return 0;
+    let adopted = 0;
+    for (const entry of s.feedLibrary.values()) {
+      if (entry.dtuId) continue;
+      const id = storeIdFor(index, entry.exerciseId, entry.uuid, entry.name);
+      if (id) { entry.dtuId = id; adopted++; }
+    }
+    return adopted;
+  }
+
+  function feedLibraryList(s) {
+    return [...(s.feedLibrary?.values() || [])]
+      .map((e) => ({ name: e.name, dtuId: e.dtuId ?? null, exerciseId: e.exerciseId }))
+      .sort((a, b) => a.exerciseId - b.exerciseId);
+  }
+
   registerLensAction("fitness", "feed", async (ctx, _a, params = {}) => {
     const s = getFitState(); if (!s) return { ok: false, error: "STATE unavailable" };
     if (!(s.feedSeen instanceof Set)) s.feedSeen = new Set();
+    if (!(s.feedLibrary instanceof Map)) s.feedLibrary = new Map();
     const limit = Math.max(1, Math.min(20, Math.round(Number(params.limit) || 12)));
     const offset = (new Date().getDate() * limit) % 200;
     try {
@@ -2298,27 +2661,91 @@ Generate the plan.`;
       const data = await r.json();
       const exercises = (Array.isArray(data?.results) ? data.results : []).slice(0, limit);
       let ingested = 0, skipped = 0; const dtuIds = [];
+      const surfaced = [];
+      let corpusIndex = null; // built lazily, only if a legacy entry needs an id
+      let storeIndex = null; // same laziness for the store-level index
       for (const ex of exercises) {
-        const id = `wger_${ex.uuid || ex.id}`;
-        if (s.feedSeen.has(id)) { skipped++; continue; }
-        const name = ex.name || `Exercise ${ex.id}`;
-        const desc = String(ex.description || "").replace(/<[^>]+>/g, "").trim();
-        const title = `Exercise: ${name}`;
-        const res = await ctx.macro.run("dtu", "create", {
-          title,
-          creti: `${title}\n\n${desc || "An exercise from the wger open workout database."}`.slice(0, 3000),
-          tags: ["fitness", "feed", "exercise", "wger"],
-          source: "wger-feed",
-          visibility: "public", visibilityScope: "global", // public external feed (lib/public-feed-sources.js)
-          meta: { exerciseId: ex.id, uuid: ex.uuid, name },
-        });
-        if (res?.ok && res.dtu) { ingested++; dtuIds.push(res.dtu.id); s.feedSeen.add(id); }
+        const key = `wger_${ex.uuid || ex.id}`;
+        const info = await wgerExerciseInfo(ex);
+        const name = info.name || (typeof ex.name === "string" && ex.name.trim() ? ex.name.trim() : `Exercise ${ex.id}`);
+        let entry = s.feedLibrary.get(key) || null;
+        // fresh = never ingested anywhere (not in the library, not in
+        // the legacy seen set). Anything else is the seen form — the
+        // only state most pulls can reach, so it carries full data.
+        const fresh = !entry && !s.feedSeen.has(key);
+        let created = false;
+        if (!entry) entry = { exerciseId: ex.id, uuid: ex.uuid || null, name, dtuId: null };
+        if (fresh || entry.pendingCreate) {
+          const title = `Exercise: ${name}`;
+          const res = await ctx.macro.run("dtu", "create", {
+            title,
+            creti: `${title}\n\n${info.desc || "An exercise from the wger open workout database."}`.slice(0, 3000),
+            tags: ["fitness", "feed", "exercise", "wger"],
+            source: "wger-feed",
+            visibility: "public", visibilityScope: "global", // public external feed (lib/public-feed-sources.js)
+            meta: { exerciseId: ex.id, uuid: ex.uuid, name },
+          });
+          if (res?.ok && res.dtu) {
+            entry.dtuId = res.dtu.id; entry.pendingCreate = false;
+            created = true; ingested++; dtuIds.push(res.dtu.id);
+          } else if (fresh) {
+            // Create failed transiently: remember to retry the create
+            // (not the recovery) on the next sighting.
+            entry.pendingCreate = true;
+          }
+        }
+        if (!created) skipped++;
+        // Heal the stored record on every sighting: real name from
+        // exerciseinfo (replacing any fallback label), and the DTU id
+        // for a legacy entry (ingested before the library existed) —
+        // corpus scan first (deterministic), then the store-level
+        // scan (which also sees archived rows), search only as the
+        // last fallback.
+        if (info.name) entry.name = info.name;
+        if (!entry.dtuId && !entry.pendingCreate) {
+          if (!corpusIndex) corpusIndex = feedCorpusIndex();
+          entry.dtuId = corpusIndex.get(ex.id) ?? null;
+          if (!entry.dtuId) {
+            if (!storeIndex) storeIndex = feedStoreIndex(ctx);
+            entry.dtuId = storeIdFor(storeIndex, ex.id, ex.uuid, entry.name);
+          }
+          if (!entry.dtuId) entry.dtuId = await recoverFeedDtuId(ctx, ex, entry.name);
+        }
+        s.feedLibrary.set(key, entry);
+        if (entry.dtuId) s.feedSeen.add(key);
+        surfaced.push({ name: entry.name, dtuId: entry.dtuId ?? null, fresh });
+      }
+      // Bound the library (batches land daily; oldest drop first).
+      while (s.feedLibrary.size > 500) {
+        const oldest = s.feedLibrary.keys().next().value;
+        if (oldest === undefined) break;
+        s.feedLibrary.delete(oldest);
       }
       saveStateIfAvailable();
-      return { ok: true, result: { ingested, skipped, source: "wger-exercises", dtuIds } };
+      return { ok: true, result: { ingested, skipped, source: "wger-exercises", dtuIds, exercises: surfaced, library: feedLibraryList(s) } };
     } catch (e) {
       return { ok: false, error: `wger unreachable: ${e instanceof Error ? e.message : String(e)}` };
     }
+  });
+
+  // feed-library — the stored wger batch listing (names + full DTU
+  // ids), read from domain state: no fetch, no ingest. This is what
+  // the lens's feed panel renders on mount, so the listing persists
+  // across reload exactly as stored.
+  registerLensAction("fitness", "feed-library", async (ctx, _a, _params = {}) => {
+    const s = getFitState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    if (!(s.feedLibrary instanceof Map)) s.feedLibrary = new Map();
+    // Reconcile on read: any entry still missing its DTU id adopts it
+    // from the corpus index (deterministic scan — see feedCorpusIndex),
+    // then from the store-level index (which also sees archived rows —
+    // see feedStoreIndex), so the stored listing carries ids even
+    // before the next pull.
+    if ([...s.feedLibrary.values()].some((e) => !e.dtuId)) {
+      let healed = adoptFeedIdsFromCorpus(s);
+      if ([...s.feedLibrary.values()].some((e) => !e.dtuId)) healed += adoptFeedIdsFromStore(s, ctx);
+      if (healed > 0) saveStateIfAvailable();
+    }
+    return { ok: true, result: { source: "wger-exercises", items: feedLibraryList(s) } };
   });
 };
 

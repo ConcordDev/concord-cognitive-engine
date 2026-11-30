@@ -6,6 +6,7 @@
  * / violationEscalation + mint/DM/publish/agent.
  */
 
+import { readAgentReply } from '@/lib/agent-reply';
 import { useState } from 'react';
 import {
   Landmark, Users, FileSearch, AlertOctagon, FileBadge,
@@ -14,6 +15,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { api, apiHelpers, lensRun } from '@/lib/api/client';
+import { LocalRecordNotice } from './LocalRecordNotice';
 import { cn } from '@/lib/utils';
 import { usePipe, useRecallableAction, RecallSlot } from '@/components/panel-polish';
 import { withContentLicense } from '@/components/dtu/ContentClassLicenseFields';
@@ -106,6 +108,9 @@ export function GovernmentActionPanel() {
   }
   async function actDm() {
     if (!recipient.trim()) { err('Recipient required.'); return; }
+    const me = await lensRun<{ actor?: { userId?: string } }>('auth', 'whoami');
+    const mine = me.data?.result?.actor?.userId;
+    if (mine && recipient.trim() === mine) { err('A message to yourself is not delivered. Pick someone else.'); return; }
     setBusy('dm'); setFeedback(null);
     const body = [`🏛 Civic brief — ZIP ${zip}`, '',
       reps.length ? `Reps: ${reps.slice(0, 3).map(r => r.name).join(', ')}` : '',
@@ -141,8 +146,8 @@ export function GovernmentActionPanel() {
     try {
       const task = `Civic context: ZIP ${zip}, ${reps.length} reps known, tracking "${billQuery}" (${bills.length} bills). ${permitResult ? `Permit timeline ~${permitResult.estimatedWeeks}w.` : ''} Draft a 3-line constituent letter advocating for action on the top relevant bill. Plain text.`;
       const r = await lensRun({ domain: 'chat_agent', name: 'do', input: { task, maxTurns: 3 } });
-      const reply = r.data?.result?.answer ?? r.data?.result?.reply ?? r.data?.result?.summary ?? r.data?.result?.output;
-      if (reply) { setAgentReply(typeof reply === 'string' ? reply : JSON.stringify(reply, null, 2)); ok('Letter draft ready.'); } else err('Agent returned empty.');
+      const reply = readAgentReply(r.data);
+      if (reply.ok) { setAgentReply(reply.text); ok('Letter draft ready.'); } else err(reply.reason);
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
 
@@ -152,7 +157,7 @@ export function GovernmentActionPanel() {
     { id: 'permit' as ActionId, label: 'Permit', desc: 'permitTimeline by type', icon: FileBadge, accent: '#22c55e', handler: actPermit },
     { id: 'violation' as ActionId, label: 'Violation', desc: 'violationEscalation tier', icon: AlertOctagon, accent: '#ef4444', handler: actViolation },
     { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Mint', desc: mintedDtuId ? `${mintedDtuId.slice(0, 8)}…` : 'Private civic DTU', icon: Sparkles, accent: '#3b82f6', handler: actMint },
-    { id: 'dm' as ActionId, label: 'DM', desc: 'Send civic brief', icon: Send, accent: '#ec4899', handler: actDm },
+    { id: 'dm' as ActionId, label: 'DM', desc: 'Send civic brief', icon: Send, accent: '#f472b6', handler: actDm },
     { id: 'publish' as ActionId, label: publishedDtuId ? 'Published' : 'Publish', desc: publishedDtuId ? `${publishedDtuId.slice(0, 8)}…` : 'Public civic guide + federation', icon: Globe, accent: '#15803d', handler: actPublish },
     { id: 'agent' as ActionId, label: 'Letter', desc: 'Agent: 3-line constituent letter', icon: Wand2, accent: '#eab308', handler: actAgent },
   ];
@@ -165,17 +170,21 @@ export function GovernmentActionPanel() {
         <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-zinc-400">govtrack · usaspending</span>
       </header>
 
+      <LocalRecordNotice>
+        These tools work inside Concord only: a civic brief DM goes to another Concord user, a published guide is a Concord document, and a drafted letter stays a draft. Nothing here is sent to any representative, agency, or official channel.
+      </LocalRecordNotice>
+
       <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
-        <input type="text" maxLength={5} value={zip} onChange={(e) => setZip(e.target.value.replace(/\D/g, ''))} className="bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white font-mono" placeholder="ZIP" />
-        <input type="text" value={billQuery} onChange={(e) => setBillQuery(e.target.value)} className="md:col-span-2 bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white" placeholder="Bill query" />
-        <select value={permitType} onChange={(e) => setPermitType(e.target.value as typeof permitType)} className="bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[11px] text-white">
+        <input aria-label="ZIP" type="text" maxLength={5} value={zip} onChange={(e) => setZip(e.target.value.replace(/\D/g, ''))} className="bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white font-mono" placeholder="ZIP" />
+        <input aria-label="Bill query" type="text" value={billQuery} onChange={(e) => setBillQuery(e.target.value)} className="md:col-span-2 bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white" placeholder="Bill query" />
+        <select aria-label="Permit type" value={permitType} onChange={(e) => setPermitType(e.target.value as typeof permitType)} className="bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[11px] text-white">
           {(['building', 'business', 'zoning', 'environmental'] as const).map(p => <option key={p} value={p}>{p}</option>)}
         </select>
-        <select value={violationSeverity} onChange={(e) => setViolationSeverity(e.target.value as typeof violationSeverity)} className="bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[11px] text-white">
+        <select aria-label="Violation severity" value={violationSeverity} onChange={(e) => setViolationSeverity(e.target.value as typeof violationSeverity)} className="bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[11px] text-white">
           {(['minor', 'moderate', 'severe'] as const).map(s => <option key={s} value={s}>{s}</option>)}
         </select>
         <div className="md:col-span-5 flex items-center gap-2 flex-wrap">
-          <input type="text" value={recipient} onChange={(e) => setRecipient(e.target.value)} className="flex-1 bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white" placeholder="DM recipient" />
+          <input aria-label="DM recipient" type="text" value={recipient} onChange={(e) => setRecipient(e.target.value)} className="flex-1 bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white" placeholder="DM recipient" />
           <RecallSlot ctl={dmRecall} />
           <RecallSlot ctl={publishRecall} />
         </div>

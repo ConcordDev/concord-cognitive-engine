@@ -34,8 +34,8 @@ export function QueueAnalyticsPanel({
   const [sub, setSub] = useState<SubTab>('theory');
   const [serverCount, setServerCount] = useState(Math.max(1, servers));
   const [algorithm, setAlgorithm] = useState<'weighted_fair' | 'deadline_monotonic' | 'priority_preemptive'>('weighted_fair');
-  const [maxCapacity, setMaxCapacity] = useState(200);
-  const [targetFillRatio, setTargetFillRatio] = useState(0.7);
+  const [maxCapacity, setMaxCapacity] = useState('200');
+  const [targetFillRatio, setTargetFillRatio] = useState('0.7');
   const [busy, setBusy] = useState(false);
   const [theoryResult, setTheoryResult] = useState<Record<string, unknown> | null>(null);
   const [scheduleResult, setScheduleResult] = useState<Record<string, unknown> | null>(null);
@@ -95,6 +95,10 @@ export function QueueAnalyticsPanel({
   };
 
   const runBackpressure = async () => {
+    const cap = Number(maxCapacity);
+    const fill = Number(targetFillRatio);
+    if (!Number.isFinite(cap) || cap < 1) { setError('Target capacity must be a number of at least 1.'); return; }
+    if (!Number.isFinite(fill) || fill < 0.1 || fill > 1) { setError('Target fill ratio must be a number from 0.1 to 1.'); return; }
     setBusy(true);
     setError(null);
     try {
@@ -108,8 +112,8 @@ export function QueueAnalyticsPanel({
       const egressRate = Math.round((recentCompletions / 5) * 100) / 100;
       const depth = pendingJobs.length + allJobs.filter((j) => j.status === 'failed').length;
       const res = await lensRun('queue', 'backpressure', {
-        metrics: { queueDepth: depth, maxCapacity, ingressRate, egressRate },
-        targetFillRatio,
+        metrics: { queueDepth: depth, maxCapacity: cap, ingressRate, egressRate },
+        targetFillRatio: fill,
       });
       if (res.data.ok === false) setError(res.data.error || 'Computation failed');
       else setBpResult(res.data.result as Record<string, unknown>);
@@ -136,7 +140,7 @@ export function QueueAnalyticsPanel({
               key={t.key}
               onClick={() => setSub(t.key)}
               className={`rounded px-2.5 py-1 transition-colors ${
-                sub === t.key ? 'bg-neon-purple/20 text-neon-purple' : 'text-zinc-400 hover:text-white'
+                sub === t.key ? 'bg-neon-purple/20 text-neon-purple-bright' : 'text-zinc-400 hover:text-white'
               }`}
             >
               {t.label}
@@ -168,15 +172,20 @@ export function QueueAnalyticsPanel({
             <button
               onClick={runTheory}
               disabled={busy || (arrivals.length < 2 && completions.length < 2)}
-              className="flex items-center gap-1.5 rounded-lg bg-neon-purple/20 px-3 py-1.5 text-xs text-neon-purple hover:bg-neon-purple/30 disabled:opacity-40"
+              className="flex min-h-11 items-center gap-1.5 rounded-lg bg-neon-purple/20 px-3 py-1.5 text-xs text-neon-purple-bright hover:bg-neon-purple/30 disabled:opacity-40"
             >
               {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />} Analyze
             </button>
           </div>
+          {arrivals.length < 2 && completions.length < 2 && (
+            <p className="text-[11px] text-amber-200/90">
+              Analyze needs at least 2 arrivals or 2 completions. A single scheduled job is not enough; enqueue or finish another job, then run it again.
+            </p>
+          )}
           {theoryResult && (
             <div className="grid grid-cols-1 gap-3 rounded-lg border border-white/10 bg-black/30 p-3 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <p className="text-[10px] uppercase tracking-wide text-zinc-500">Rates &amp; utilization</p>
+                <p className="text-[10px] uppercase tracking-wide text-lattice-muted">Rates &amp; utilization</p>
                 <StatRow label="Arrival rate (λ)" value={`${String((theoryResult.rates as Record<string, unknown>)?.arrivalRate ?? '—')}/s`} />
                 <StatRow label="Service rate (μ)" value={`${String((theoryResult.rates as Record<string, unknown>)?.serviceRate ?? '—')}/s`} />
                 <StatRow
@@ -187,12 +196,12 @@ export function QueueAnalyticsPanel({
                 <StatRow label="Status" value={String((theoryResult.utilization as Record<string, unknown>)?.status ?? '—')} />
               </div>
               <div className="space-y-1.5">
-                <p className="text-[10px] uppercase tracking-wide text-zinc-500">
+                <p className="text-[10px] uppercase tracking-wide text-lattice-muted">
                   {serverCount > 1 ? 'M/M/c model' : 'M/M/1 model'}
                 </p>
                 {(() => {
                   const model = (serverCount > 1 ? theoryResult.mmcModel : theoryResult.mm1Model) as Record<string, unknown> | undefined;
-                  if (!model || 'note' in model) return <p className="text-xs text-zinc-500">{String(model?.note ?? 'Not applicable')}</p>;
+                  if (!model || 'note' in model) return <p className="text-xs text-lattice-muted">{String(model?.note ?? 'Not applicable')}</p>;
                   return (
                     <>
                       <StatRow label="Avg wait (Wq)" value={`${String(model.avgWaitTimeSeconds ?? model.avgWaitTime ?? '—')}s`} />
@@ -204,7 +213,7 @@ export function QueueAnalyticsPanel({
               </div>
               {!!theoryResult.serviceTimeDistribution && typeof theoryResult.serviceTimeDistribution === 'object' && (
                 <div className="col-span-full space-y-1.5 border-t border-white/10 pt-2">
-                  <p className="text-[10px] uppercase tracking-wide text-zinc-500">Service time distribution</p>
+                  <p className="text-[10px] uppercase tracking-wide text-lattice-muted">Service time distribution</p>
                   <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-zinc-300">
                     {Object.entries(theoryResult.serviceTimeDistribution as Record<string, unknown>).map(([k, v]) => (
                       <span key={k}>
@@ -239,7 +248,7 @@ export function QueueAnalyticsPanel({
             <button
               onClick={runSchedule}
               disabled={busy || pendingJobs.length === 0}
-              className="flex items-center gap-1.5 rounded-lg bg-neon-purple/20 px-3 py-1.5 text-xs text-neon-purple hover:bg-neon-purple/30 disabled:opacity-40"
+              className="flex items-center gap-1.5 rounded-lg bg-neon-purple/20 px-3 py-1.5 text-xs text-neon-purple-bright hover:bg-neon-purple/30 disabled:opacity-40"
             >
               {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />} Simulate
             </button>
@@ -266,7 +275,7 @@ export function QueueAnalyticsPanel({
                   <div className="space-y-1">
                     {(scheduleResult.schedule as Array<Record<string, unknown>> | undefined)?.slice(0, 8).map((row, i) => (
                       <div key={i} className="flex items-center gap-3 rounded bg-black/40 px-2 py-1 text-[11px]">
-                        <span className="w-6 text-zinc-500">#{String(row.order)}</span>
+                        <span className="w-6 text-lattice-muted">#{String(row.order)}</span>
                         <span className="flex-1 truncate font-mono text-zinc-300">{String(row.id)}</span>
                         <span className="text-zinc-400">wait {String(row.waitTime)}ms</span>
                         {row.meetsDeadline === false && <span className="text-rose-400">deadline missed</span>}
@@ -293,7 +302,7 @@ export function QueueAnalyticsPanel({
                 type="number"
                 min={1}
                 value={maxCapacity}
-                onChange={(e) => setMaxCapacity(Math.max(1, Number(e.target.value) || 1))}
+                onChange={(e) => setMaxCapacity(e.target.value)}
                 className="w-20 rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-sm text-white"
               />
             </label>
@@ -305,14 +314,14 @@ export function QueueAnalyticsPanel({
                 max={1}
                 step={0.05}
                 value={targetFillRatio}
-                onChange={(e) => setTargetFillRatio(Math.min(1, Math.max(0.1, Number(e.target.value) || 0.7)))}
+                onChange={(e) => setTargetFillRatio(e.target.value)}
                 className="w-16 rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-sm text-white"
               />
             </label>
             <button
               onClick={runBackpressure}
               disabled={busy}
-              className="flex items-center gap-1.5 rounded-lg bg-neon-purple/20 px-3 py-1.5 text-xs text-neon-purple hover:bg-neon-purple/30 disabled:opacity-40"
+              className="flex items-center gap-1.5 rounded-lg bg-neon-purple/20 px-3 py-1.5 text-xs text-neon-purple-bright hover:bg-neon-purple/30 disabled:opacity-40"
             >
               {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Wind className="h-3.5 w-3.5" />} Compute
             </button>
@@ -320,7 +329,7 @@ export function QueueAnalyticsPanel({
           {bpResult && (
             <div className="grid grid-cols-1 gap-3 rounded-lg border border-white/10 bg-black/30 p-3 sm:grid-cols-3">
               <div className="space-y-1.5">
-                <p className="text-[10px] uppercase tracking-wide text-zinc-500">Current state</p>
+                <p className="text-[10px] uppercase tracking-wide text-lattice-muted">Current state</p>
                 <StatRow label="Fill ratio" value={`${String((bpResult.currentState as Record<string, unknown>)?.fillRatio ?? '—')}%`} />
                 <StatRow
                   label="Health"
@@ -335,14 +344,14 @@ export function QueueAnalyticsPanel({
                 />
               </div>
               <div className="space-y-1.5">
-                <p className="text-[10px] uppercase tracking-wide text-zinc-500 flex items-center gap-1">
+                <p className="text-[10px] uppercase tracking-wide text-lattice-muted flex items-center gap-1">
                   <GaugeCircle className="h-3 w-3" /> Backpressure
                 </p>
                 <StatRow label="Signal" value={String((bpResult.backpressure as Record<string, unknown>)?.signal ?? '—')} />
                 <StatRow label="Level" value={String((bpResult.backpressure as Record<string, unknown>)?.level ?? '—')} />
               </div>
               <div className="space-y-1.5">
-                <p className="text-[10px] uppercase tracking-wide text-zinc-500">Throttling</p>
+                <p className="text-[10px] uppercase tracking-wide text-lattice-muted">Throttling</p>
                 <StatRow label="Active tier" value={String((bpResult.throttling as Record<string, unknown>)?.activeTier ?? '—')} />
                 <StatRow label="Recommended ingress" value={String((bpResult.throttling as Record<string, unknown>)?.recommendedIngressRate ?? '—')} />
               </div>

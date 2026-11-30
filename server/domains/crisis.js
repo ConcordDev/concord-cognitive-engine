@@ -27,6 +27,7 @@ import { nwsHeaders } from "../lib/keyless-atmosphere.js";
 import { triggerCrisis, CRISIS_TYPES } from "../lib/world-crisis.js";
 import { mirrorToGateways } from "../lib/gateway-fanout.js";
 import { lookupUserIdentity } from "../lib/user-identity.js";
+import { registerLensExportProvider } from "../lib/lens-export.js";
 
 // Fail-CLOSED numeric guard (parity with server/domains/literary.js):
 // returns the first poisoned key (NaN/Infinity/1e308/negative/over-cap) or
@@ -37,6 +38,21 @@ function badNumericField(input, keys) {
     if (input[k] === undefined || input[k] === null) continue;
     const n = Number(input[k]);
     if (!Number.isFinite(n) || n < 0 || n > 1e6) return k;
+  }
+  return null;
+}
+
+// Epoch-MILLISECONDS fields (poll cursors) live at ~1.7e12 — six orders of
+// magnitude above the quantity cap above. Guarding a cursor with the
+// quantity cap rejects every legitimate cursor (the alerts feed's cursor is
+// Date.now()), so the poll fails closed on its own happy path forever.
+// Same fail-closed spirit at the field's own scale: NaN / negative /
+// Infinity / absurd magnitudes still reject.
+function badEpochMsField(input, keys) {
+  for (const k of keys) {
+    if (input[k] === undefined || input[k] === null) continue;
+    const n = Number(input[k]);
+    if (!Number.isFinite(n) || n < 0 || n > 1e14) return k;
   }
   return null;
 }
@@ -267,7 +283,158 @@ function triageScore(crisis, nowSec) {
   return { score, priority, impact: Math.round(impact * 100), urgency: Math.round(urgency * 100), ageHours: Math.round(ageHours) };
 }
 
+// ---- the console's own filed reports, for the triage board ---------------
+// Incident reports are lens artifacts (STATE.lensArtifacts, domain
+// "crisis-ops", type "incident_report") — a different store from
+// world_crises, so the board never saw them. One record set: the actor's
+// own reports rank alongside world crises, scored on the same ladder
+// shape (severity impact + age urgency), rows labelled source: "report".
+const REPORT_IMPACT = { critical: 0.95, major: 0.75, minor: 0.5, info: 0.3 };
+function reportTriageScore(severity, createdMs, nowSec) {
+  const ageHours = Math.max(0, (nowSec * 1000 - createdMs) / 3600000);
+  const urgency = Math.max(0.2, 1 - Math.min(1, ageHours / 48) * 0.6);
+  const impact = REPORT_IMPACT[String(severity || "minor").toLowerCase()] ?? 0.5;
+  const raw = impact * 0.6 + urgency * 0.4;
+  const score = Math.round(raw * 100);
+  let priority = "low";
+  if (score >= 80) priority = "critical";
+  else if (score >= 60) priority = "high";
+  else if (score >= 40) priority = "moderate";
+  return { score, priority, impact: Math.round(impact * 100), urgency: Math.round(urgency * 100), ageHours: Math.round(ageHours) };
+}
+function artifactMs(v) {
+  if (v == null) return 0;
+  const n = Number(v);
+  if (Number.isFinite(n) && n > 0) return n < 1e12 ? n * 1000 : n; // seconds or ms
+  const p = Date.parse(String(v));
+  return Number.isFinite(p) ? p : 0;
+}
+function readFiledReports(userId, nowSec) {
+  if (!userId) return [];
+  try {
+    const store = globalThis._concordSTATE?.lensArtifacts;
+    if (!store || typeof store.values !== "function") return [];
+    const out = [];
+    for (const art of store.values()) {
+      if (!art || art.domain !== "crisis-ops" || art.type !== "incident_report") continue;
+      if (art.ownerId !== userId) continue;
+      const createdMs = artifactMs(art.createdAt ?? art.created_at) || nowSec * 1000;
+      out.push({
+        id: art.id,
+        type: "Incident report",
+        description: String(art.title || "Untitled report").slice(0, 200),
+        location: art.data?.location || null,
+        severity: String(art.data?.severity || art.meta?.status || "minor"),
+        started_at: Math.floor(createdMs / 1000),
+        source: "report",
+        triage: reportTriageScore(art.data?.severity || art.meta?.status, createdMs, nowSec),
+      });
+      if (out.length >= 50) break;
+    }
+    return out;
+  } catch { return []; }
+}
+
+function crisisExportRows(ctx) {
+  const db = ctx?.db;
+  const userId = ctx?.actor?.userId || ctx?.userId || null;
+  if (!userId) return [];
+  const S = stores();
+  const rows = [];
+
+  // Crises the caller declared: timeline events carry the server-stamped
+  // authority:"declarer" flag with by === declarer (crisis.js:217-228).
+  const declaredIds = [];
+  for (const [crisisId, events] of S.crisisTimelines.entries()) {
+    if ((events || []).some((ev) => ev.authority === "declarer" && ev.by === userId)) {
+      declaredIds.push(crisisId);
+    }
+  }
+  // Crises the caller staffs (as responder or assigner).
+  const staffedIds = new Set(declaredIds);
+  for (const [crisisId, team] of S.crisisTeams.entries()) {
+    if ((team || []).some((m) => m.responder === userId || m.assignedBy === userId)) {
+      staffedIds.add(crisisId);
+    }
+  }
+
+  // 1) Crises (declared only — the caller's own records).
+  if (db && declaredIds.length) {
+    const marks = declaredIds.map(() => "?").join(",");
+    let crises = [];
+    try {
+      crises = db.prepare(
+        `SELECT id, type, description, origin_world_id, started_at, resolved_at
+           FROM world_crises WHERE id IN (${marks})`
+      ).all(...declaredIds);
+    } catch { crises = []; }
+    for (const c of crises) {
+      rows.push({
+        id: c.id,
+        type: "crisis",
+        title: c.description || c.type || c.id,
+        createdAt: c.started_at || null,
+        updatedAt: c.resolved_at || c.started_at || null,
+        data: {
+          crisisType: c.type || null,
+          worldId: c.origin_world_id || null,
+          resolved: !!c.resolved_at,
+        },
+      });
+    }
+  }
+
+  // 2) Assets — the caller's own resource inventory.
+  const resources = S.crisisResources.get(userId);
+  if (resources) {
+    for (const r of resources.values()) {
+      rows.push({
+        id: r.id,
+        type: "asset",
+        title: r.name || r.id,
+        createdAt: r.createdAt || null,
+        updatedAt: r.updatedAt || r.createdAt || null,
+        data: {
+          category: r.category || null,
+          quantity: r.quantity ?? null,
+          unit: r.unit || null,
+          deployed: r.deployed ?? 0,
+        },
+      });
+    }
+  }
+
+  // 3) Responders — rosters of crises the caller declared or staffs,
+  // projected exactly as crisis.team projects them (display name + isMe).
+  for (const crisisId of staffedIds) {
+    const team = S.crisisTeams.get(crisisId) || [];
+    for (const m of team) {
+      // m.responder is stored as a free-text display string at assign time
+      // (crisis.assign: String(responder).slice(0, 80)) — never a raw user id.
+      // assignedBy IS a raw id, so it goes out only via projectMember's
+      // public label (name + isMe), exactly as crisis.team emits it.
+      const p = projectMember(db, m, userId, crisisId);
+      rows.push({
+        id: m.id,
+        type: "responder",
+        title: m.responder || "Responder",
+        createdAt: m.assignedAt || null,
+        updatedAt: m.assignedAt || null,
+        data: {
+          crisisId,
+          role: m.role || null,
+          assignedByName: p?.assignedByName || null,
+          assignedByIsMe: !!p?.assignedByIsMe,
+        },
+      });
+    }
+  }
+
+  return rows;
+}
+
 export default function registerCrisisMacros(register) {
+  registerLensExportProvider("crisis", crisisExportRows);
   // ---- existing macros (unchanged) ----------------------------------
   register("crisis", "active_for_player", async (ctx, input = {}) => {
     const db = ctx?.db;
@@ -293,7 +460,7 @@ export default function registerCrisisMacros(register) {
           `).all(userId);
         }
       } catch { /* table may not exist */ }
-      return { ok: true, crises: rows, suggestions };
+      return { ok: true, crises: rows, suggestions, crisisTypes: Object.keys(CRISIS_TYPES) };
     } catch (err) {
       return { ok: false, reason: "query_failed", err: String(err?.message || err) };
     }
@@ -477,8 +644,10 @@ export default function registerCrisisMacros(register) {
          ORDER BY started_at DESC
          LIMIT 50
       `).all(worldId);
-      const ranked = rows
-        .map((c) => ({ ...c, triage: triageScore(c, nowSec) }))
+      const world = rows
+        .map((c) => ({ ...c, source: "world", triage: triageScore(c, nowSec) }));
+      const reports = readFiledReports(ctx?.actor?.userId, nowSec);
+      const ranked = [...world, ...reports]
         .sort((a, b) => b.triage.score - a.triage.score);
       const summary = {
         critical: ranked.filter((r) => r.triage.priority === "critical").length,
@@ -486,7 +655,7 @@ export default function registerCrisisMacros(register) {
         moderate: ranked.filter((r) => r.triage.priority === "moderate").length,
         low: ranked.filter((r) => r.triage.priority === "low").length,
       };
-      return { ok: true, result: { ranked, summary, total: ranked.length } };
+      return { ok: true, result: { ranked, summary, total: ranked.length, reports: reports.length } };
     } catch (err) {
       return { ok: false, error: String(err?.message || err) };
     }
@@ -496,7 +665,14 @@ export default function registerCrisisMacros(register) {
   register("crisis", "playbook", async (ctx, input = {}) => {
     try {
       const { crisisType, crisisId } = input || {};
-      if (!crisisType) return { ok: false, error: "missing_crisis_type" };
+      if (!crisisType) {
+        // Catalogue read: the console's Playbooks library lists every
+        // playbook without needing a live crisis to attach progress to.
+        const playbooks = Object.entries(PLAYBOOKS).map(([key, pb]) => ({
+          key, title: pb.title, total: pb.steps.length,
+        }));
+        return { ok: true, result: { playbooks } };
+      }
       const pb = playbookFor(crisisType);
       let done = new Set();
       const userId = ctx?.actor?.userId;
@@ -593,7 +769,11 @@ export default function registerCrisisMacros(register) {
   register("crisis", "team", async (ctx, input = {}) => {
     try {
       const { crisisId } = input || {};
-      if (!crisisId) return { ok: false, error: "missing_crisis_id" };
+      if (!crisisId) {
+        // Roles-only read: the command structure (roles) renders in the
+        // console's at-rest state; the roster itself is per-crisis.
+        return { ok: true, result: { crisisId: null, team: [], byRole: {}, roles: COMMAND_ROLES, count: 0 } };
+      }
       const viewerId = ctx?.actor?.userId || null;
       const S = stores();
       const team = (S.crisisTeams.get(crisisId) || []).map((m) => projectMember(ctx?.db, m, viewerId, crisisId));
@@ -692,7 +872,7 @@ export default function registerCrisisMacros(register) {
     if (!db) return { ok: false, error: "no_db" };
     try {
       const userId = ctx?.actor?.userId;
-      const badNum = badNumericField(input, ["sinceMs"]);
+      const badNum = badEpochMsField(input, ["sinceMs"]);
       if (badNum) return { ok: false, reason: "bad_numeric_field", field: badNum };
       const { worldId, sinceMs } = input || {};
       const since = Number(sinceMs) || 0;
@@ -783,10 +963,12 @@ export default function registerCrisisMacros(register) {
     try {
       const userId = ctx?.actor?.userId;
       if (!userId) return { ok: false, error: "no_actor" };
-      const badNum = badNumericField(input, ["quantity"]);
-      if (badNum) return { ok: false, error: "bad_numeric_field", field: badNum };
       const { resourceId, name, category, quantity, unit } = input || {};
       if (!name) return { ok: false, error: "missing_name" };
+      const qty = Number(quantity);
+      if (!Number.isInteger(qty) || qty < 1 || qty > 1_000_000) {
+        return { ok: false, error: "invalid_input", field: "quantity", message: "Quantity must be a whole number from 1 to 1,000,000." };
+      }
       const S = stores();
       let map = S.crisisResources.get(userId);
       if (!map) { map = new Map(); S.crisisResources.set(userId, map); }
@@ -796,9 +978,9 @@ export default function registerCrisisMacros(register) {
         id,
         name: String(name).slice(0, 80),
         category: String(category || "general").slice(0, 40),
-        quantity: Math.max(0, Math.floor(Number(quantity) || 0)),
+        quantity: qty,
         unit: String(unit || "units").slice(0, 20),
-        deployed: Math.min(prior.deployed || 0, Math.max(0, Math.floor(Number(quantity) || 0))),
+        deployed: Math.min(prior.deployed || 0, qty),
         createdAt: prior.createdAt,
         updatedAt: Date.now(),
       };
@@ -850,4 +1032,25 @@ export default function registerCrisisMacros(register) {
       return { ok: false, error: String(err?.message || err) };
     }
   }, { note: "Deploy (or recall) a resource quantity against a crisis." });
+
+  register("crisis", "resource_delete", async (ctx, input = {}) => {
+    try {
+      const userId = ctx?.actor?.userId;
+      if (!userId) return { ok: false, error: "no_actor" };
+      const { resourceId } = input || {};
+      if (!resourceId) return { ok: false, error: "missing_resource_id" };
+      const S = stores();
+      const map = S.crisisResources.get(userId);
+      const resource = map?.get(resourceId);
+      if (!resource) return { ok: false, error: "resource_not_found" };
+      if ((resource.deployed || 0) > 0) {
+        return { ok: false, error: "resource_deployed", message: "Recall the deployed units before deleting this asset." };
+      }
+      map.delete(resourceId);
+      persist();
+      return { ok: true, result: { deleted: resourceId } };
+    } catch (err) {
+      return { ok: false, error: String(err?.message || err) };
+    }
+  }, { note: "Delete a deployable resource from the player's inventory (refused while units are deployed)." });
 }

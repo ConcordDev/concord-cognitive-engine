@@ -11,6 +11,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Users, Loader2, Trash2, Plus, AlertTriangle } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
+import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import { ChartKit } from '@/components/viz';
 
 interface WeekRow { week: string; hours: number; capacity: number; utilizationPct: number; overbooked: boolean }
@@ -18,9 +19,21 @@ interface PlanRow { consultantId: string; name: string; role: string; weeklyCapa
 interface Allocation { id: string; consultantId: string; engagementId: string; week: string; hours: number; consultantName: string; engagementName: string }
 interface EngagementOption { id: string; name: string }
 
+// The current ISO week as a real default value (e.g. 2026-W21) — the field
+// must never show an example that reads as a value while actually empty.
+function currentIsoWeek(): string {
+  const now = new Date();
+  const d = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+  const dayNum = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  const weekNo = Math.ceil((((d.getTime() - yearStart.getTime()) / 86400000) + 1) / 7);
+  return `${d.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+}
+
 export function StaffingPlanner({ engagements }: { engagements: EngagementOption[] }) {
   const [cForm, setCForm] = useState({ name: '', role: '', weeklyCapacity: '', costRate: '' });
-  const [aForm, setAForm] = useState({ consultantId: '', engagementId: '', week: '', hours: '' });
+  const [aForm, setAForm] = useState(() => ({ consultantId: '', engagementId: '', week: currentIsoWeek(), hours: '' }));
   const [error, setError] = useState('');
 
   const { data, isLoading, isError, error: loadError, refetch } = useQuery({
@@ -59,7 +72,7 @@ export function StaffingPlanner({ engagements }: { engagements: EngagementOption
       week: aForm.week.trim(), hours: Number(aForm.hours),
     });
     if (!r.data?.ok) { setError(r.data?.error || 'Allocation failed'); return; }
-    setAForm({ consultantId: '', engagementId: '', week: '', hours: '' });
+    setAForm({ consultantId: '', engagementId: '', week: currentIsoWeek(), hours: '' });
     await refetch();
   }
   async function delAllocation(id: string) {
@@ -100,17 +113,17 @@ export function StaffingPlanner({ engagements }: { engagements: EngagementOption
       </div>
 
       <div className="bg-zinc-900/60 border border-zinc-800 rounded-lg p-2.5 flex flex-wrap gap-1.5">
-        <select value={aForm.consultantId} onChange={e => setAForm({ ...aForm, consultantId: e.target.value })}
-          className="flex-1 min-w-[110px] bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-200">
+        <select aria-label="Consultant" onChange={e => setAForm({ ...aForm, consultantId: e.target.value })}
+          className="min-h-11 flex-1 min-w-[110px] bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-200">
           <option value="">Consultant…</option>
           {rows.map(r => <option key={r.consultantId} value={r.consultantId}>{r.name}</option>)}
         </select>
-        <select value={aForm.engagementId} onChange={e => setAForm({ ...aForm, engagementId: e.target.value })}
-          className="flex-1 min-w-[110px] bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-200">
+        <select aria-label="Engagement" onChange={e => setAForm({ ...aForm, engagementId: e.target.value })}
+          className="min-h-11 flex-1 min-w-[110px] bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-200">
           <option value="">Engagement…</option>
           {engagements.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
         </select>
-        <input value={aForm.week} onChange={e => setAForm({ ...aForm, week: e.target.value })} placeholder="2026-W21"
+        <input value={aForm.week} onChange={e => setAForm({ ...aForm, week: e.target.value })} placeholder="week (YYYY-Www)" aria-label="Week"
           className="w-24 bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-200" />
         <input value={aForm.hours} onChange={e => setAForm({ ...aForm, hours: e.target.value })} placeholder="hours"
           className="w-16 bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-200" />
@@ -162,9 +175,8 @@ export function StaffingPlanner({ engagements }: { engagements: EngagementOption
           <ul className="space-y-1">
             {allocations.map(a => (
               <li key={a.id} className="group flex items-center gap-2 text-[11px] text-zinc-300">
-                <span className="flex-1 truncate">{a.consultantName} → {a.engagementName} · {a.week} · {a.hours}h</span>
-                <button onClick={() => delAllocation(a.id)} aria-label="Remove allocation"
-                  className="opacity-0 group-hover:opacity-100 text-rose-400"><Trash2 className="w-3 h-3" /></button>
+                <span className="flex-1 truncate">{a.consultantName} → {a.engagementName}{engagements.some(e => e.id === a.engagementId) ? '' : ' (deleted engagement)'} · {a.week} · {a.hours}h</span>
+                <StickyDeleteConfirm onConfirm={() => { void delAllocation(a.id); }} armLabel={<Trash2 className="w-3 h-3" />} armAriaLabel={`Remove allocation ${a.consultantName} ${a.week}`} confirmAriaLabel={`Confirm remove allocation ${a.consultantName} ${a.week}`} className="opacity-0 group-hover:opacity-100 text-rose-400" />
               </li>
             ))}
           </ul>

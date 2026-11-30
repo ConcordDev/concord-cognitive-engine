@@ -11,6 +11,7 @@
 // each slice is a few rows), and pauses itself when swap is nearly full.
 import { execFile } from "node:child_process";
 import { archiveRowToDtu } from "./archive-retrieval.js";
+import { yieldToTraffic } from "./background-yield.js";
 
 export const PHASES = Object.freeze([
   { name: "archive_consolidated", table: "dtu_store_archive", where: "tier IN ('mega','hyper')" },
@@ -72,10 +73,12 @@ const yieldLoop = () => new Promise((r) => { setImmediate(r); });
  * @param {() => Promise<number|null>} [p.swapFreeMb]
  * @param {number} [p.minSwapFreeMb]
  * @param {() => number} [p.now]
+ * @param {(opts?: object) => Promise<unknown>} [p.yieldFn]  waits while users are active (lib/background-yield.js)
  */
 export async function runArchiveEmbedSlice({
   db, embedDTU, hasEmbedding, batch = 12, budgetMs = 1500,
   swapFreeMb = readSwapFreeMb, minSwapFreeMb = 500, now = Date.now, rescanMs = 6 * 3600_000, scanFactor = 16,
+  yieldFn = yieldToTraffic,
 }) {
   let prog = readProgress(db);
   if (prog.done) {
@@ -106,6 +109,9 @@ export async function runArchiveEmbedSlice({
       p.last_rowid = r.rid;
       if (!r.id || hasEmbedding(r.id)) { skipped++; continue; }
       tried++;
+      // Step aside while people are using the server; the wait counts against the slice budget.
+      await yieldFn({ maxWaitMs: Math.max(0, budgetMs - (now() - t0)) });
+      if (now() - t0 >= budgetMs) { p.last_rowid = r.rid - 1; break; }
       const dtu = archiveRowToDtu(getRow.get(r.rid));
       if (!dtu || !dtu.id || dtu.tier === "shadow") { skipped++; continue; }
       try {

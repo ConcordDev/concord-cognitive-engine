@@ -13,6 +13,7 @@ import {
   Table2, Loader2, Plus, LayoutGrid, Rows3,
 } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
+import { BOUNDS, numberInBounds } from '@/lib/bounds';
 import { cn } from '@/lib/utils';
 import { requestDelete } from './delete-safety-store';
 import { ConfirmDeleteButton, useDeleteSafety } from './DeleteSafety';
@@ -145,7 +146,7 @@ export function DatabaseViews() {
           {visibleList.map(d => (
             <li key={d.id}
               className={cn('group flex items-center gap-1 rounded px-1.5 py-1 hover:bg-zinc-800', active?.id === d.id && 'bg-zinc-800')}>
-              <button onClick={() => open(d.id)} className="flex-1 text-left text-xs text-zinc-300 truncate">
+              <button onClick={() => open(d.id)} className="flex-1 min-w-0 text-left text-xs text-zinc-300 truncate">
                 <Table2 className="w-3 h-3 inline mr-1 text-zinc-400" />{d.name}
                 <span className="text-[10px] text-zinc-400 ml-1">{d.rowCount} rows</span>
               </button>
@@ -212,6 +213,29 @@ function DbCell({ col, value, onChange }: {
   value: string | number | boolean | undefined;
   onChange: (v: string | number | boolean) => void;
 }) {
+  // Text/number/date cells edit a local draft and commit on blur/Enter
+  // (S-DOCS-4 / F12): the write-through form committed per keystroke
+  // over a server round-trip, and a lagging refresh could overwrite an
+  // in-flight keystroke — the character loss the pass convicted.
+  // Discrete controls (checkbox, select) keep immediate commit: they
+  // cannot lose characters.
+  const [draft, setDraft] = useState(String(value ?? ''));
+  const [editing, setEditing] = useState(false);
+  const [cellError, setCellError] = useState('');
+  useEffect(() => { if (!editing) setDraft(String(value ?? '')); }, [value, editing]);
+  const commitDraft = () => {
+    // GB-1539 (FIX-docs-007): a number cell outside the NUMBER class
+    // (non-numeric, negative, over 1,000,000) does NOT commit — the
+    // old path sent it and the server silently stored 0. The refusal
+    // shows inline and the draft stays editable.
+    if (col.type === 'number' && draft.trim() !== '' && !numberInBounds(Number(draft), BOUNDS.NUMBER_MAX)) {
+      setCellError(`${col.name} must be a number between 0 and ${BOUNDS.NUMBER_MAX}.`);
+      return;
+    }
+    setCellError('');
+    setEditing(false);
+    if (draft !== String(value ?? '')) onChange(col.type === 'number' ? Number(draft) : draft);
+  };
   if (col.type === 'checkbox') {
     return <input type="checkbox" checked={value === true} onChange={e => onChange(e.target.checked)} className="accent-emerald-500" />;
   }
@@ -225,11 +249,20 @@ function DbCell({ col, value, onChange }: {
     );
   }
   return (
-    <input
-      type={col.type === 'number' ? 'number' : col.type === 'date' ? 'date' : 'text'}
-      value={String(value ?? '')}
-      onChange={e => onChange(col.type === 'number' ? Number(e.target.value) : e.target.value)}
-      className="w-full bg-transparent text-xs text-zinc-200 focus:outline-none focus:bg-zinc-800/50 rounded px-1" />
+    <span className="block">
+      <input
+        type={col.type === 'number' ? 'number' : col.type === 'date' ? 'date' : 'text'}
+        value={draft}
+        min={col.type === 'number' ? 0 : undefined}
+        max={col.type === 'number' ? BOUNDS.NUMBER_MAX : undefined}
+        onFocus={() => setEditing(true)}
+        onChange={e => setDraft(e.target.value)}
+        onBlur={commitDraft}
+        onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+        aria-invalid={cellError ? true : undefined}
+        className={`w-full bg-transparent text-xs text-zinc-200 focus:outline-none focus:bg-zinc-800/50 rounded px-1 ${cellError ? 'ring-1 ring-rose-500/60' : ''}`} />
+      {cellError && <span role="alert" className="block text-[10px] text-rose-400 mt-0.5">{cellError}</span>}
+    </span>
   );
 }
 

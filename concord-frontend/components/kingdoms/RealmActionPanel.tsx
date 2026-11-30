@@ -8,6 +8,7 @@
  * inheritance / election), plus mint/DM/publish/agent.
  */
 
+import { readAgentReply } from '@/lib/agent-reply';
 import { useState, useEffect } from 'react';
 import {
   Crown, Scroll, Sword, Heart, Vote, FileText, Sparkles, Send, Globe, Wand2,
@@ -371,9 +372,9 @@ export function RealmActionPanel() {
       ].filter(Boolean).join(' ');
       // Handler contract is input.message (task is accepted as a fleet-wide alias).
       const r = await api.post('/api/lens/run', { domain: 'chat_agent', name: 'do', input: { message, maxTurns: 4 } });
-      const reply = r.data?.result?.answer ?? r.data?.result?.reply ?? r.data?.result?.summary ?? r.data?.result?.output ?? r.data?.reply;
-      if (reply) { setAgentReply(typeof reply === 'string' ? reply : JSON.stringify(reply, null, 2)); ok('Council member spoke.'); }
-      else err('Agent returned empty.');
+      const reply = readAgentReply(r.data);
+      if (reply.ok) { setAgentReply(reply.text); ok('Council member spoke.'); }
+      else err(reply.reason);
     } catch (e) { err(pickMessage(e)); }
     finally { setBusy(null); }
   }
@@ -382,21 +383,21 @@ export function RealmActionPanel() {
     { id: 'list',        label: 'Realms',     desc: 'List all realms on the map',           icon: Map,        accent: '#06b6d4', handler: actList },
     { id: 'mine',        label: 'My realm',   desc: 'Current realm status',                 icon: Crown,      accent: '#eab308', handler: actMine },
     { id: 'decree',      label: 'Decree',     desc: 'Propose a regional decree',            icon: Scroll,     accent: '#8b5cf6', handler: actDecree },
-    { id: 'loyalty',     label: 'Loyalty',    desc: 'Recompute realm loyalty',              icon: Heart,      accent: '#ec4899', handler: actLoyalty },
+    { id: 'loyalty',     label: 'Loyalty',    desc: 'Recompute realm loyalty',              icon: Heart,      accent: '#f472b6', handler: actLoyalty },
     { id: 'conquest',    label: 'Conquest',   desc: 'Takeover via conquest',                icon: Sword,      accent: '#ef4444', handler: () => actTakeover('conquest') },
     { id: 'inheritance', label: 'Inheritance', desc: 'Takeover via inheritance',            icon: FileText,   accent: '#22c55e', handler: () => actTakeover('inheritance') },
     { id: 'election',    label: 'Election',   desc: 'Takeover via election',                icon: Vote,       accent: '#06b6d4', handler: () => actTakeover('election') },
     { id: 'mint',        label: mintedDtuId      ? 'Saved'     : 'Mint snapshot',  desc: mintedDtuId      ? `DTU ${mintedDtuId.slice(0, 8)}…`     : 'Private realm-state DTU',                icon: Sparkles, accent: '#3b82f6', handler: actMint },
     { id: 'dm',          label: 'DM ally',    desc: 'Send realm dispatch to ally',          icon: Send,       accent: '#f97316', handler: actDm },
     { id: 'publish',     label: publishedDtuId ? 'Published' : 'Publish decree', desc: publishedDtuId ? `DTU ${publishedDtuId.slice(0, 8)}…` : 'Public decree DTU + federation',          icon: Globe,    accent: '#15803d', handler: actPublish, disabled: !decreeResult },
-    { id: 'agent',       label: 'Council',    desc: 'Agent in the voice of a CK3 council',  icon: Wand2,      accent: '#a855f7', handler: actAgent },
+    { id: 'agent',       label: 'Council',    desc: 'Agent in the voice of a CK3 council',  icon: Wand2,      accent: '#c084fc', handler: actAgent },
   ];
 
   return (
     <div className="rounded-lg border border-amber-500/20 bg-gradient-to-br from-zinc-950 to-amber-950/10 p-3 space-y-3">
       <header className="flex items-center gap-2 border-b border-amber-500/10 pb-2">
         <Crown className="h-4 w-4 text-amber-400" />
-        <h3 className="text-sm font-semibold text-white">Realm command</h3>
+        <h2 className="text-sm font-semibold text-white">Realm command</h2>
         <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-zinc-400">crusader kings III</span>
         {myRealm && <span className="ml-auto text-[10px] text-amber-300 font-semibold">👑 {myRealm.name}</span>}
       </header>

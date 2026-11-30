@@ -3,6 +3,14 @@
 
 const EXTENDED_DOMAIN_RULES = new Map();
 
+// A free status dropdown has no workflow. Every status can move to every
+// other status, so an edit is not refused as invalid_transition.
+function freeTransitions(statuses) {
+  const transitions = {};
+  for (const from of statuses) transitions[from] = statuses.filter((s) => s !== from);
+  return transitions;
+}
+
 // === Data (Datasets & Data Science) ===
 EXTENDED_DOMAIN_RULES.set("data", {
   types: ["dataset", "pipeline", "query", "report", "dashboard"],
@@ -1031,11 +1039,47 @@ EXTENDED_DOMAIN_RULES.set("all", {
 });
 
 // === Aviation ===
+// === Aviation (reconciled 2026-11-04, GB-1088 wave 1) ===
+// The rule below was authored in a vocabulary the lens never sends: its
+// types (flight-plan/inspection/logbook/checklist/incident) and statuses
+// match nothing the Aviation surfaces submit, so validateArtifact refused
+// EVERY create from the lens's records panels (the determination probe's
+// "validation failed" on the core aircraft create, R2 2026-11-01) and
+// Quick Capture beside them. The lens's own vocabulary — the seven
+// OpsRecordsPanel kinds and their status sets in
+// concord-frontend/components/aviation/aviation-ops.ts, plus the generic
+// layer's 'capture' — is reconciled in alongside the legacy vocabulary
+// (kept entire, so no legacy-shaped record strands), in the shape of the
+// science reconciliation in domain-logic.js. The FE statuses transition
+// freely among themselves (spread AFTER the legacy keys, so the one
+// shared status, "completed", takes the permissive list); the legacy
+// transition map is otherwise intact. The domain's own verb layer
+// (aircraft-add, logbook-add, plan-create, … in server/domains/aviation.js)
+// is a separate store and is not gated by this rule. Pinned by
+// server/tests/aviation-full-build.test.js.
+const AVIATION_FRONTEND_STATUSES = [
+  // Flight (aviation-ops FLIGHT_STATUSES; "completed" is shared with the
+  // legacy map and handled in transitions below)
+  "planned", "dispatched", "airborne", "cancelled", "diverted",
+  // Aircraft (AIRCRAFT_STATUSES)
+  "airworthy", "in-maintenance", "grounded", "stored",
+  // WorkOrder (MX_CATEGORIES ride the status field)
+  "scheduled", "unscheduled", "ad-compliance", "sb-compliance", "inspection", "overhaul",
+  // Charter (CHARTER_STATUSES; "completed"/"cancelled" shared above)
+  "inquiry", "quoted", "confirmed",
+  // Weather (FLIGHT_CATEGORIES ride the status field)
+  "VFR", "MVFR", "IFR", "LIFR",
+];
 EXTENDED_DOMAIN_RULES.set("aviation", {
-  types: ["flight-plan", "inspection", "logbook", "checklist", "incident"],
-  validStatuses: ["draft", "filed", "approved", "active", "completed", "archived"],
-  transitions: { draft: ["filed", "archived"], filed: ["approved", "draft"], approved: ["active"], active: ["completed"], completed: ["archived"], archived: [] },
-  requiredFields: { "flight-plan": ["title"] },
+  types: ["flight-plan", "inspection", "logbook", "checklist", "incident",
+    "Aircraft", "Charter", "Flight", "Pilot", "Weather", "WeightBalance", "WorkOrder", "capture"],
+  validStatuses: ["draft", "filed", "approved", "active", "completed", "archived",
+    ...AVIATION_FRONTEND_STATUSES],
+  transitions: { draft: ["filed", "archived"], filed: ["approved", "draft"], approved: ["active"], active: ["completed"], completed: ["archived"], archived: [],
+    ...Object.fromEntries([...AVIATION_FRONTEND_STATUSES, "completed"].map((s) => [s, [...AVIATION_FRONTEND_STATUSES, "completed"]])) },
+  requiredFields: { "flight-plan": ["title"],
+    Aircraft: ["title"], Charter: ["title"], Flight: ["title"], Pilot: ["title"],
+    Weather: ["title"], WeightBalance: ["title"], WorkOrder: ["title"], capture: ["title"] },
   computedFields: (type, data) => { data.checklistComplete = (data.items || []).filter(i => i.checked).length; return data; },
   scoring: (type, data) => Math.round(((data.items || []).length > 0 ? 0.5 : 0.2) * 100) / 100,
 });
@@ -1086,7 +1130,23 @@ EXTENDED_DOMAIN_RULES.set("daily", {
   validStatuses: ["draft", "logged", "reviewed", "archived"],
   transitions: { draft: ["logged", "archived"], logged: ["reviewed", "archived"], reviewed: ["archived"], archived: [] },
   requiredFields: { journal: ["title"] },
-  computedFields: (type, data) => { data.wordCount = (data.content || "").split(/\s+/).filter(Boolean).length; return data; },
+  // FIX-daily-005: Daily entries carry their text in `notes` (Today-panel
+  // artifacts: notes/workedOn/learned/goals) or `body` (journal entries) —
+  // counting only `content` left wordCount at 0 in every export of a
+  // non-empty entry. Count the entry's actual text fields, in the same
+  // composition the domain's own read-back (dyTodayEntry) uses.
+  computedFields: (type, data) => {
+    const parts = [];
+    if (typeof data.content === "string" && data.content) parts.push(data.content);
+    if (typeof data.body === "string" && data.body) parts.push(data.body);
+    if (!parts.length) {
+      for (const k of ["notes", "workedOn", "learned", "goals"]) {
+        if (typeof data[k] === "string" && data[k]) parts.push(data[k]);
+      }
+    }
+    data.wordCount = parts.join(" ").split(/\s+/).filter(Boolean).length;
+    return data;
+  },
   scoring: (type, data) => Math.round(((data.content || "").length > 50 ? 0.5 : 0.2) * 100) / 100,
 });
 
@@ -1101,10 +1161,28 @@ EXTENDED_DOMAIN_RULES.set("database", {
 });
 
 // === Environment ===
+// Status vocabulary aligned to the page's real Status union (F2, Review 2
+// first pass 2026-10-31): FieldOpsPanel's Status is
+// active | monitoring | critical | remediation | closed | seasonal and every
+// create sends meta.status (default "active"). The old vocabulary
+// (draft/collecting/analyzed/published/archived) shared NO status with the
+// page, so validateArtifact rejected 100% of Site Manager creates with
+// validation_failed regardless of fields — the stale-vocabulary genus
+// domain-logic.js documents for services/security (audit #240). Transitions
+// are a complete graph: the editor is a free status dropdown with no
+// workflow gate. "capture" joins the types on the Quick Capture precedent:
+// a capture is an in-domain DTU creation (retail F10 shape).
 EXTENDED_DOMAIN_RULES.set("environment", {
-  types: ["assessment", "monitoring", "policy", "report", "impact-study"],
-  validStatuses: ["draft", "collecting", "analyzed", "published", "archived"],
-  transitions: { draft: ["collecting", "archived"], collecting: ["analyzed"], analyzed: ["published", "collecting"], published: ["archived"], archived: [] },
+  types: ["assessment", "monitoring", "policy", "report", "impact-study", "capture"],
+  validStatuses: ["active", "monitoring", "critical", "remediation", "closed", "seasonal"],
+  transitions: {
+    active: ["monitoring", "critical", "remediation", "closed", "seasonal"],
+    monitoring: ["active", "critical", "remediation", "closed", "seasonal"],
+    critical: ["active", "monitoring", "remediation", "closed", "seasonal"],
+    remediation: ["active", "monitoring", "critical", "closed", "seasonal"],
+    closed: ["active", "monitoring", "critical", "remediation", "seasonal"],
+    seasonal: ["active", "monitoring", "critical", "remediation", "closed"],
+  },
   requiredFields: { assessment: ["title"] },
   computedFields: (type, data) => { data.metricCount = (data.metrics || []).length; return data; },
   scoring: (type, data) => Math.round(((data.metrics || []).length > 0 ? 0.5 : 0.2) * 100) / 100,
@@ -1161,11 +1239,23 @@ EXTENDED_DOMAIN_RULES.set("fitness", {
 });
 
 // === Food ===
+// This rule was authored for a generic recipe/meal-plan/inventory
+// vocabulary that was never reconciled against the real frontend — the
+// same stale-vocabulary class fixed for trades/services/security.
+// FoodKitchenWorkbench's ArtifactType union is Recipe | MealPlan |
+// ShoppingItem | PantryItem | Menu | InventoryItem | Booking | Batch |
+// Shift and its Status union is prep | active | 86d | seasonal |
+// archived, so every dialog create in the lens failed validateArtifact:
+// Recipe/PantryItem/MealPlan on the status check (the form's default
+// status "prep" is not a rule status), Menu/InventoryItem/Booking/
+// Batch/Shift on the type check as well (no rule type, and Menu had no
+// create path at any layer). The rule now carries the frontend's real
+// vocabulary alongside the macro-era lowercase types and statuses.
 EXTENDED_DOMAIN_RULES.set("food", {
-  types: ["recipe", "meal-plan", "inventory", "nutrition", "review"],
-  validStatuses: ["draft", "tested", "published", "archived"],
+  types: ["recipe", "meal-plan", "inventory", "nutrition", "review", "Recipe", "MealPlan", "ShoppingItem", "PantryItem", "Menu", "InventoryItem", "Booking", "Batch", "Shift"],
+  validStatuses: ["draft", "tested", "published", "archived", "prep", "active", "86d", "seasonal"],
   transitions: { draft: ["tested", "archived"], tested: ["published", "draft"], published: ["archived"], archived: [] },
-  requiredFields: { recipe: ["title"] },
+  requiredFields: { recipe: ["title"], Recipe: ["name"], MealPlan: ["name"], ShoppingItem: ["name"], PantryItem: ["name"], Menu: ["name"], InventoryItem: ["name"], Booking: ["name"], Batch: ["name"], Shift: ["name"] },
   computedFields: (type, data) => { data.ingredientCount = (data.ingredients || []).length; data.totalCalories = (data.ingredients || []).reduce((s, i) => s + (i.calories || 0), 0); return data; },
   scoring: (type, data) => Math.round(((data.ingredients || []).length > 0 ? 0.5 : 0.2) * 100) / 100,
 });
@@ -1192,7 +1282,11 @@ EXTENDED_DOMAIN_RULES.set("game", {
 
 // === Government ===
 EXTENDED_DOMAIN_RULES.set("government", {
-  types: ["policy", "regulation", "permit", "report", "public-comment"],
+  // "capture" admitted on the retail/environment precedent: Quick Capture
+  // mints type "capture" through the shared capture path; without it this
+  // rule rejects every capture as validation_failed (Government F5 — the
+  // capture genus's ninth failing domain, closed at registry by #78(e)).
+  types: ["policy", "regulation", "permit", "report", "public-comment", "capture"],
   validStatuses: ["draft", "proposed", "public-comment", "enacted", "repealed", "archived"],
   transitions: { draft: ["proposed", "archived"], proposed: ["public-comment", "draft"], "public-comment": ["enacted", "proposed"], enacted: ["repealed", "archived"], repealed: ["archived"], archived: [] },
   requiredFields: { policy: ["title"] },
@@ -1312,7 +1406,10 @@ EXTENDED_DOMAIN_RULES.set("music", {
 
 // === Nonprofit ===
 EXTENDED_DOMAIN_RULES.set("nonprofit", {
-  types: ["campaign", "donor", "grant", "volunteer", "report"],
+  // "capture" admitted on the retail/environment precedent: Quick Capture
+  // failed validation_failed here (the capture genus's eighth domain,
+  // cross-check #77(f)) because the rule admitted no capture type.
+  types: ["campaign", "donor", "grant", "volunteer", "report", "capture"],
   validStatuses: ["draft", "active", "funded", "completed", "archived"],
   transitions: { draft: ["active", "archived"], active: ["funded", "completed", "archived"], funded: ["completed", "archived"], completed: ["archived"], archived: [] },
   requiredFields: { campaign: ["title"] },
@@ -1331,10 +1428,25 @@ EXTENDED_DOMAIN_RULES.set("questmarket", {
 });
 
 // === Realestate ===
+// The desk (ArtifactDeskPanel STATUSES_BY_TYPE) sends meta.status values
+// such as active, prospecting, and vacant. The old list
+// (draft/listed/under-contract/sold/leased/archived) shared almost none of
+// those words, so every New Record create was validation_failed. The union
+// keeps the old words so a record already stored under them still validates.
+// The dropdown is free, so transitions are a complete graph.
+const REALESTATE_STATUSES = [
+  "draft", "listed", "under-contract", "sold", "leased", "archived",
+  "coming_soon", "active", "pending", "contingent", "withdrawn", "expired",
+  "listing_prep", "offer", "under_contract", "inspection", "appraisal", "clear_to_close", "closed", "fell_through",
+  "in_progress", "completed", "presented",
+  "vacant", "application", "month_to_month", "notice_given", "eviction",
+  "prospecting", "analysis", "due_diligence", "passed",
+  "scheduled", "confirmed", "cancelled", "no_show",
+];
 EXTENDED_DOMAIN_RULES.set("realestate", {
   types: ["listing", "property", "appraisal", "contract", "inspection"],
-  validStatuses: ["draft", "listed", "under-contract", "sold", "leased", "archived"],
-  transitions: { draft: ["listed", "archived"], listed: ["under-contract", "archived"], "under-contract": ["sold", "leased", "listed"], sold: ["archived"], leased: ["archived"], archived: [] },
+  validStatuses: REALESTATE_STATUSES,
+  transitions: freeTransitions(REALESTATE_STATUSES),
   requiredFields: { listing: ["title"] },
   computedFields: (type, data) => { data.sqft = data.sqft || 0; data.pricePerSqft = data.sqft > 0 ? Math.round((data.price || 0) / data.sqft) : 0; return data; },
   scoring: (type, data) => Math.round(((data.price || 0) > 0 ? 0.4 : 0.1) * 100) / 100,
@@ -1342,7 +1454,12 @@ EXTENDED_DOMAIN_RULES.set("realestate", {
 
 // === Retail ===
 EXTENDED_DOMAIN_RULES.set("retail", {
-  types: ["product", "order", "inventory", "promotion", "return"],
+  // "capture" is the Quick Capture dialog's type (components/common/
+  // QuickCapture.tsx creates { type: "capture" } in the open lens). Ruled
+  // domains reject any type outside this list with validation_failed —
+  // Retail refused every capture (the capture genus's fifth domain) until
+  // the type the dialog actually sends was admitted here.
+  types: ["product", "order", "inventory", "promotion", "return", "capture"],
   validStatuses: ["draft", "active", "sold", "returned", "archived"],
   transitions: { draft: ["active", "archived"], active: ["sold", "archived"], sold: ["returned", "archived"], returned: ["archived"], archived: [] },
   requiredFields: { product: ["title"] },
@@ -1361,10 +1478,24 @@ EXTENDED_DOMAIN_RULES.set("science", {
 });
 
 // === Security ===
+// Cases (SecurityOpsPanel getStatusesForTab) send detected/active/online
+// and the rest of the per-tab lists. The old list
+// (draft/identified/triaging/mitigated/resolved/archived) rejected every
+// default, so Incident, Asset, and Access creates were validation_failed
+// with the form filled in. Old words stay valid. The dropdown is free.
+const SECURITY_STATUSES = [
+  "draft", "identified", "triaging", "mitigated", "resolved", "archived",
+  "detected", "triaged", "contained", "eradicated", "recovered", "closed",
+  "active", "inactive", "maintenance",
+  "completed", "scheduled", "cancelled",
+  "online", "offline",
+  "expired", "suspended", "revoked",
+  "monitoring",
+];
 EXTENDED_DOMAIN_RULES.set("security", {
   types: ["vulnerability", "incident", "policy", "audit", "scan"],
-  validStatuses: ["draft", "identified", "triaging", "mitigated", "resolved", "archived"],
-  transitions: { draft: ["identified", "archived"], identified: ["triaging"], triaging: ["mitigated", "resolved"], mitigated: ["resolved", "triaging"], resolved: ["archived"], archived: [] },
+  validStatuses: SECURITY_STATUSES,
+  transitions: freeTransitions(SECURITY_STATUSES),
   requiredFields: { vulnerability: ["title"] },
   computedFields: (type, data) => { data.severity = data.severity || "medium"; data.cvss = data.cvss || null; return data; },
   scoring: (type, data) => Math.round(((data.cvss || 0) > 0 ? 0.5 : 0.2) * 100) / 100,

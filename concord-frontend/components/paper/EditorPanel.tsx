@@ -23,10 +23,13 @@ import {
   RefreshCw, Sparkles, ShieldCheck, AlertCircle, type LucideIcon
 } from 'lucide-react';
 import { ErrorState } from '@/components/common/EmptyState';
+import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import { useMutation } from '@tanstack/react-query';
 import { apiHelpers } from '@/lib/api/client';
 import { ds } from '@/lib/design-system';
 import { cn } from '@/lib/utils';
+import { setLensPublishTarget } from '@/lib/lens-publish-target';
+import { activateOnEnterOrSpace } from '@/lib/a11y/editable-target';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -112,6 +115,12 @@ const PAPER_SECTIONS = [
 ];
 
 const HYPOTHESIS_STATUSES: HypothesisData['status'][] = ['proposed', 'testing', 'supported', 'refuted'];
+// F13: tab singulars spelled whole — the naive slice(0, -1) produced
+// "New Hypothese", "New Evidenc", "New Synthesi" in an academic lens.
+const TAB_SINGULAR: Record<ModeTab, string> = {
+  papers: 'Paper', hypotheses: 'Hypothesis', evidence: 'Evidence',
+  experiments: 'Experiment', synthesis: 'Synthesis', bibliography: 'Citation',
+};
 const EVIDENCE_STRENGTHS: EvidenceData['strength'][] = ['weak', 'moderate', 'strong'];
 const EVIDENCE_TYPES: EvidenceData['type'][] = ['empirical', 'theoretical', 'anecdotal'];
 const EXPERIMENT_STATUSES: ExperimentData['status'][] = ['planned', 'running', 'completed', 'failed'];
@@ -149,7 +158,7 @@ function formatAPA(c: CitationData & { title?: string }): string {
 }
 
 function formatMLA(c: CitationData & { title?: string }): string {
-  const authors = c.authors || 'Unknown';
+  const authors = (c.authors || 'Unknown').replace(/\.$/, '');
   const title = c.title || 'Untitled';
   const journal = c.journal || '';
   const vol = c.volume ? ` ${c.volume}` : '';
@@ -159,7 +168,7 @@ function formatMLA(c: CitationData & { title?: string }): string {
 }
 
 function formatChicago(c: CitationData & { title?: string }): string {
-  const authors = c.authors || 'Unknown';
+  const authors = (c.authors || 'Unknown').replace(/\.$/, '');
   const title = c.title || 'Untitled';
   const journal = c.journal ? ` ${c.journal}` : '';
   const vol = c.volume ? ` ${c.volume}` : '';
@@ -179,6 +188,16 @@ function formatCitation(c: CitationData & { title?: string }, style: CitationDat
 // ---------------------------------------------------------------------------
 // Component
 // ---------------------------------------------------------------------------
+
+// ── S1 bridge: a Library paper seeds a Manuscript. PaperLibrary calls
+// requestManuscriptSeed, the page switches the view, and this panel —
+// freshly mounted — consumes the pending seed once, the same pattern
+// as PaperLibrary's own requestAddPaper.
+export interface ManuscriptSeed { title: string; abstract?: string; authors?: string[]; year?: number | null; doi?: string | null }
+let manuscriptSeedPending: ManuscriptSeed | null = null;
+export function requestManuscriptSeed(seed: ManuscriptSeed) {
+  manuscriptSeedPending = seed;
+}
 
 export function EditorPanel() {
   // ---- State ----
@@ -226,6 +245,11 @@ export function EditorPanel() {
   const [detailOpen, setDetailOpen] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
   const [editorContent, setEditorContent] = useState('');
+  // S4 (F7 iii): sections hold DISTINCT bodies. The composer edits the
+  // ACTIVE section's body; saving persists every section plus the
+  // joined content (downstream word count / readability read the join).
+  const [editorSections, setEditorSections] = useState<PaperSection[]>([]);
+  const [activeSection, setActiveSection] = useState<string>('');
   const [editorTitle, setEditorTitle] = useState('');
   const [expandedSections, setExpandedSections] = useState<Set<string>>(new Set(['Abstract']));
   const [sortField, setSortField] = useState<'updatedAt' | 'title'>('updatedAt');
@@ -292,6 +316,31 @@ export function EditorPanel() {
 
   // Fetch all types for dashboard stats
   const { items: allPapers } = useLensData('paper', 'project', { noSeed: true });
+  // Consume a Library seed once: create the manuscript project from it
+  // (the abstract lands in the Abstract section) and open it.
+  const { create: createProject } = useLensData('paper', 'project', { noSeed: true });
+  useEffect(() => {
+    const seed = manuscriptSeedPending;
+    if (!seed) return;
+    manuscriptSeedPending = null;
+    void (async () => {
+      const created = await createProject({
+        title: seed.title,
+        data: {
+          wordCount: 0,
+          excerpt: (seed.abstract || '').slice(0, 200),
+          content: seed.abstract || '',
+          sections: PAPER_SECTIONS.map(h => ({ heading: h, body: h === 'Abstract' ? (seed.abstract || '') : '' })),
+          seededFromLibrary: { authors: seed.authors || [], year: seed.year ?? null, doi: seed.doi ?? null },
+        },
+        meta: { tags: [] },
+      });
+      const id = (created as { id?: string } | null)?.id;
+      if (id) setSelectedItemId(id);
+      showToast('success', 'Seeded a manuscript from your library paper.');
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const { items: allHypotheses } = useLensData('paper', 'hypothesis', { noSeed: true });
   const { items: allEvidence } = useLensData('paper', 'evidence', { noSeed: true });
   const { items: allExperiments } = useLensData('paper', 'experiment', { noSeed: true });
@@ -333,6 +382,9 @@ export function EditorPanel() {
     () => paperItems.find(i => i.id === selectedItemId) || null,
     [paperItems, selectedItemId]
   );
+  useEffect(() => {
+    if (selectedItem?.id) setLensPublishTarget('paper', selectedItem.id, selectedItem.title);
+  }, [selectedItem]);
 
   const sortedItems = useMemo(() => {
     const clone = [...paperItems];
@@ -365,13 +417,29 @@ export function EditorPanel() {
     });
   }, []);
 
-  const wordCount = useMemo(() => editorContent.split(/\s+/).filter(Boolean).length, [editorContent]);
+  // Word count spans every section, with the active section's live
+  // edit applied — not just the section on screen.
+  const wordCount = useMemo(() => {
+    const joined = editorSections.length
+      ? editorSections.map(sec => sec.heading === activeSection ? editorContent : (sec.body || '')).join('\n')
+      : editorContent;
+    return joined.split(/\s+/).filter(Boolean).length;
+  }, [editorContent, editorSections, activeSection]);
   const readingTime = useMemo(() => Math.max(1, Math.ceil(wordCount / 250)), [wordCount]);
 
   const openEditor = useCallback((item: LensItem) => {
     const d = getData<PaperData>(item);
     setEditorTitle(item.title);
-    setEditorContent(d.content || d.excerpt || '');
+    const storedSections = (d.sections && d.sections.length > 0)
+      ? d.sections
+      : PAPER_SECTIONS.map(h => ({ heading: h, body: '' }));
+    const sections = storedSections.map(sec => ({ ...sec }));
+    if (!sections.some(sec => (sec.body || '').trim()) && (d.content || d.excerpt)) {
+      sections[0] = { ...sections[0], body: d.content || d.excerpt || '' };
+    }
+    setEditorSections(sections);
+    setActiveSection(sections[0]?.heading || '');
+    setEditorContent(sections[0]?.body || '');
     setSelectedItemId(item.id);
     setEditorOpen(true);
     setReadability(null);
@@ -379,43 +447,75 @@ export function EditorPanel() {
 
   const saveEditor = useCallback(async () => {
     if (!selectedItemId) return;
+    const sections = editorSections.map(sec =>
+      sec.heading === activeSection ? { ...sec, body: editorContent } : sec,
+    );
+    const joined = sections.map(sec => sec.body || '').filter(Boolean).join('\n\n');
     await updateArtifact(selectedItemId, {
       title: editorTitle,
       data: {
-        content: editorContent,
-        excerpt: editorContent.slice(0, 200),
-        wordCount,
+        ...(selectedItem?.data as Record<string, unknown> || {}),
+        content: joined,
+        sections,
+        excerpt: joined.slice(0, 200),
+        wordCount: joined.split(/\s+/).filter(Boolean).length,
       },
     });
     setEditorOpen(false);
-  }, [selectedItemId, editorTitle, editorContent, wordCount, updateArtifact]);
+  }, [selectedItemId, editorTitle, editorContent, updateArtifact, editorSections, activeSection, selectedItem]);
 
   const openDetail = useCallback((item: LensItem) => {
     setSelectedItemId(item.id);
     setDetailOpen(true);
   }, []);
 
+  // ── S4 (F7): the argument model becomes operable — hypothesis status
+  // transitions and evidence↔hypothesis links, written to BOTH sides.
+  // Links cross artifact kinds, so they go through the generic lens
+  // update path for each side's own kind.
+  const { update: updateHypothesisItem } = useLensData('paper', 'hypothesis', { noSeed: true });
+  const { update: updateEvidenceItem } = useLensData('paper', 'evidence', { noSeed: true });
+  const handleHypothesisStatus = useCallback(async (item: LensItem, status: HypothesisData['status']) => {
+    const d = getData<HypothesisData>(item);
+    await updateHypothesisItem(item.id, { data: { ...d, status } });
+    refetch();
+  }, [updateHypothesisItem, refetch]);
+  const handleLinkChange = useCallback(async (hypothesis: LensItem, evidence: LensItem, linked: boolean) => {
+    const hd = getData<HypothesisData>(hypothesis);
+    const ed = getData<EvidenceData>(evidence);
+    const hLinks = new Set(hd.linkedEvidence || []);
+    const eLinks = new Set(ed.linkedHypotheses || []);
+    if (linked) { hLinks.add(evidence.id); eLinks.add(hypothesis.id); }
+    else { hLinks.delete(evidence.id); eLinks.delete(hypothesis.id); }
+    await updateHypothesisItem(hypothesis.id, { data: { ...hd, linkedEvidence: [...hLinks] } });
+    await updateEvidenceItem(evidence.id, { data: { ...ed, linkedHypotheses: [...eLinks] } });
+    refetch();
+  }, [updateHypothesisItem, updateEvidenceItem, refetch]);
+
   const handleCreate = useCallback(async () => {
     try {
+      let created: { id?: string; item?: { id?: string }; artifact?: { id?: string } } | undefined;
       switch (activeTab) {
         case 'papers':
-          await createArtifact({ title: newTitle || 'Untitled Paper', data: { wordCount: 0, excerpt: '', content: '', sections: PAPER_SECTIONS.map(h => ({ heading: h, body: '' })) }, meta: { tags: [] } });
+          created = await createArtifact({ title: newTitle || 'Untitled Paper', data: { wordCount: 0, excerpt: '', content: '', sections: PAPER_SECTIONS.map(h => ({ heading: h, body: '' })) }, meta: { tags: [] } });
           break;
         case 'hypotheses':
-          await createArtifact({ title: newTitle || 'Untitled Hypothesis', data: { statement: newStatement, status: 'proposed', confidence: 50, linkedEvidence: [], linkedExperiments: [], rationale: '' }, meta: { tags: [] } });
+          created = await createArtifact({ title: newTitle || 'Untitled Hypothesis', data: { statement: newStatement, status: 'proposed', confidence: 50, linkedEvidence: [], linkedExperiments: [], rationale: '' }, meta: { tags: [] } });
           break;
         case 'evidence':
-          await createArtifact({ title: newTitle || 'Untitled Evidence', data: { source: newSource, strength: newStrength, type: newEvidenceType, summary: '', linkedHypotheses: [] }, meta: { tags: [] } });
+          created = await createArtifact({ title: newTitle || 'Untitled Evidence', data: { source: newSource, strength: newStrength, type: newEvidenceType, summary: '', linkedHypotheses: [] }, meta: { tags: [] } });
           break;
         case 'experiments':
-          await createArtifact({ title: newTitle || 'Untitled Experiment', data: { status: 'planned', methodology: newMethodology, results: '', conclusions: '', linkedHypothesis: '', linkedEvidence: [] }, meta: { tags: [] } });
+          created = await createArtifact({ title: newTitle || 'Untitled Experiment', data: { status: 'planned', methodology: newMethodology, results: '', conclusions: '', linkedHypothesis: '', linkedEvidence: [] }, meta: { tags: [] } });
           break;
         case 'bibliography':
-          await createArtifact({ title: newTitle || 'Untitled Citation', data: { doi: newDoi, authors: newAuthors, year: parseInt(newYear) || undefined, journal: newJournal, citedByCount: 0 }, meta: { tags: [] } });
+          created = await createArtifact({ title: newTitle || 'Untitled Citation', data: { doi: newDoi, authors: newAuthors, year: parseInt(newYear) || undefined, journal: newJournal, citedByCount: 0 }, meta: { tags: [] } });
           break;
         default:
           break;
       }
+      const savedId = created?.id || created?.item?.id || created?.artifact?.id;
+      if (savedId) setLensPublishTarget('paper', savedId, newTitle || undefined);
       setCreateModalOpen(false);
       resetCreateForm();
     } catch (err) {
@@ -454,6 +554,26 @@ export function EditorPanel() {
     }
   }, []);
 
+  // handleDomainActionFor: the same domain-action runner, addressed to
+  // an explicit item (the Synthesis selector's paper) instead of
+  // whichever item the detail selection happens to hold.
+  const handleDomainActionFor = useCallback(async (item: LensItem, action: string) => {
+    setSelectedItemId(item.id);
+    const response = await runArtifact.mutateAsync({ id: item.id, action });
+    const inner = (response?.result ?? null) as Record<string, unknown> | null;
+    const failed = response?.ok === false || (inner && typeof inner === 'object' && inner.ok === false);
+    if (failed) {
+      const msg = String((response as Record<string, unknown>)?.error || inner?.error || inner?.message || 'Unknown error');
+      setSynthesisResult(`Action failed: ${msg}`);
+      showToast('error', `${action} failed: ${msg}`);
+      return;
+    }
+    if (action === 'synthesize') {
+      const synthesis = inner?.synthesis as { narrative?: string } | undefined;
+      setSynthesisResult(synthesis?.narrative ? synthesis.narrative : (typeof inner === 'string' ? inner : JSON.stringify(inner, null, 2)));
+    }
+  }, [runArtifact]);
+
   const handleDomainAction = useCallback(async (action: string) => {
     if (!selectedItemId || !selectedItem) return;
     try {
@@ -485,7 +605,7 @@ export function EditorPanel() {
       if (action === 'validate') {
         const emp = inner?.empirical as { passRate?: number; issueCount?: number; claimsChecked?: number } | null | undefined;
         const validated = Number(inner?.validated ?? 0);
-        if (emp) {
+        if (emp && (emp.claimsChecked ?? 0) > 0) {
           setValidationResults(prev => ({ ...prev, [selectedItemId]: { passRate: emp.passRate ?? 1, issueCount: emp.issueCount ?? 0, claimsChecked: emp.claimsChecked ?? 0 } }));
           showToast(emp.issueCount ? 'warning' : 'success', `Validated ${validated} claim${validated === 1 ? '' : 's'} — ${Math.round((emp.passRate ?? 1) * 100)}% pass, ${emp.issueCount ?? 0} issue${(emp.issueCount ?? 0) === 1 ? '' : 's'}.`);
         } else {
@@ -500,7 +620,12 @@ export function EditorPanel() {
         if (summary) {
           const keywords = (inner?.keywords as string[] | undefined) || [];
           setSynthesisResult(`${summary}\n\nKeywords: ${keywords.length ? keywords.join(', ') : '—'}`);
-          showToast('success', 'Abstract generated — see the Synthesis tab.');
+          const data = (selectedItem.data || {}) as Record<string, unknown>;
+          const sections = Array.isArray(data.sections)
+            ? (data.sections as Array<{ heading?: string; body?: string }>).map((s) => s.heading === 'Abstract' ? { ...s, body: summary } : s)
+            : undefined;
+          await updateArtifact(selectedItemId, { data: { ...data, abstract: summary, ...(sections ? { sections } : {}) } });
+          showToast('success', 'Abstract written into the Abstract section.');
         } else {
           showToast('info', String(inner?.message || 'Add more text to this item before generating an abstract.'));
         }
@@ -510,10 +635,11 @@ export function EditorPanel() {
       } else if (action === 'export_pdf') {
         const exp = inner as { filename?: string; content?: string } | undefined;
         if (exp?.content) {
-          const blob = new Blob([exp.content], { type: 'text/plain;charset=utf-8' });
+          const isPdf = (exp as { format?: string }).format === 'pdf' || (exp.filename || '').endsWith('.pdf');
+          const blob = new Blob([exp.content], { type: isPdf ? 'application/pdf' : 'text/plain;charset=utf-8' });
           const url = URL.createObjectURL(blob);
           const a = document.createElement('a');
-          a.href = url; a.download = exp.filename || 'paper.txt'; a.click();
+          a.href = url; a.download = exp.filename || (isPdf ? 'paper.pdf' : 'paper.txt'); a.click();
           URL.revokeObjectURL(url);
           setSynthesisResult(`Exported ${exp.filename || 'paper.txt'} (${exp.content.length} chars).`);
           showToast('success', `Exported ${exp.filename || 'paper.txt'}.`);
@@ -613,7 +739,7 @@ export function EditorPanel() {
     <>
     <div className="space-y-4">
       {/* ---- Manuscript header ---- */}
-      <header className={ds.sectionHeader}>
+      <header className={cn(ds.sectionHeader, 'flex-wrap')}>
         <div className="flex items-center gap-3">
           <div className="p-2 rounded-lg bg-[var(--lens-accent)]/20 border border-[var(--lens-accent)]/30">
             <FileText className="w-6 h-6 text-[var(--lens-accent)]" />
@@ -625,7 +751,7 @@ export function EditorPanel() {
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button onClick={handleExportCSV} className={cn(ds.btnGhost, ds.btnSmall)} title="Export CSV">
             <Download className="w-4 h-4" /> CSV
           </button>
@@ -642,7 +768,7 @@ export function EditorPanel() {
             className={ds.btnPrimary}
           >
             <Plus className="w-4 h-4" />
-            New {activeTab === 'bibliography' ? 'Citation' : activeTab.slice(0, -1).replace(/^./, c => c.toUpperCase())}
+            New {TAB_SINGULAR[activeTab]}
           </button>
         </div>
       </header>
@@ -693,7 +819,7 @@ export function EditorPanel() {
               {tab.label}
               <span className={cn(
                 'text-xs px-1.5 py-0.5 rounded-full',
-                isActive ? 'bg-neon-purple/20 text-neon-purple' : 'bg-lattice-surface text-gray-400'
+                isActive ? 'bg-neon-purple/20 text-neon-purple-bright' : 'bg-lattice-surface text-gray-400'
               )}>
                 {activeTab === tab.key ? sortedItems.length : '--'}
               </span>
@@ -716,12 +842,12 @@ export function EditorPanel() {
           />
           <kbd className="hidden sm:inline-block absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-white/30 bg-white/5 border border-white/10 rounded px-1.5 py-0.5 font-mono pointer-events-none">/</kbd>
         </div>
-        <select value={selectedTag || ''} onChange={e => setSelectedTag(e.target.value || null)} className={cn(ds.select, 'w-auto min-w-[140px]')}>
+        <select aria-label="Filter by tag" value={selectedTag || ''} onChange={e => setSelectedTag(e.target.value || null)} className={cn(ds.select, 'min-h-11 w-auto min-w-[140px]')}>
           <option value="">All Tags</option>
           {allTags.map(tag => <option key={tag} value={tag}>{tag}</option>)}
         </select>
         {(activeTab === 'hypotheses' || activeTab === 'experiments') && (
-          <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)} className={cn(ds.select, 'w-auto min-w-[140px]')}>
+          <select aria-label="Filter by status" value={statusFilter} onChange={e => setStatusFilter(e.target.value)} className={cn(ds.select, 'min-h-11 w-auto min-w-[140px]')}>
             <option value="">All Statuses</option>
             {(activeTab === 'hypotheses' ? HYPOTHESIS_STATUSES : EXPERIMENT_STATUSES).map(s => (
               <option key={s} value={s}>{s}</option>
@@ -779,7 +905,7 @@ export function EditorPanel() {
                     className={cn(
                       'w-full text-left flex items-center gap-2 px-2 py-1.5 rounded text-sm transition-colors',
                       expandedSections.has(section)
-                        ? 'bg-neon-purple/10 text-neon-purple'
+                        ? 'bg-neon-purple/10 text-neon-purple-bright'
                         : 'text-gray-400 hover:text-white hover:bg-lattice-elevated'
                     )}
                   >
@@ -809,19 +935,25 @@ export function EditorPanel() {
                   </div>
                 </div>
                 {/* Section navigation */}
-                <div className="flex flex-wrap gap-1">
-                  {PAPER_SECTIONS.map(s => (
+                <div className="flex flex-wrap items-center gap-1">
+                  {editorSections.map(sec => (
                     <button
-                      key={s}
-                      onClick={() => toggleSection(s)}
+                      key={sec.heading}
+                      onClick={() => {
+                        // Bank the outgoing section's edit before switching.
+                        setEditorSections(prev => prev.map(x => x.heading === activeSection ? { ...x, body: editorContent } : x));
+                        setActiveSection(sec.heading);
+                        setEditorContent(sec.body || '');
+                      }}
                       className={cn(
                         'text-xs px-2 py-0.5 rounded-full transition-colors',
-                        expandedSections.has(s) ? 'bg-neon-purple/20 text-neon-purple' : 'bg-lattice-surface text-gray-400 hover:text-gray-300'
+                        activeSection === sec.heading ? 'bg-neon-purple/20 text-neon-purple-bright' : 'bg-lattice-surface text-gray-400 hover:text-gray-300'
                       )}
                     >
-                      {s}
+                      {sec.heading}
                     </button>
                   ))}
+                  <span className="ml-1 text-[10px] text-zinc-400">Editing: {activeSection} — each section keeps its own text</span>
                 </div>
                 <PaperComposer
                   content={editorContent}
@@ -880,18 +1012,18 @@ export function EditorPanel() {
           )}
 
           {/* ---- Tab-Specific Content ---- */}
-          {activeTab === 'papers' && !editorOpen && <PapersGrid items={sortedItems} onEdit={openEditor} onSelect={openDetail} onValidate={(item) => validateMutation.mutate({ id: item.id, title: item.title, data: item.data as Record<string, unknown> })} validationResults={validationResults} isValidating={validateMutation.isPending} />}
+          {activeTab === 'papers' && !editorOpen && <PapersGrid items={sortedItems} onEdit={openEditor} onSelect={openDetail} onDelete={async (item) => { await removeArtifact(item.id); if (selectedItemId === item.id) { setDetailOpen(false); setSelectedItemId(null); } }} onValidate={(item) => validateMutation.mutate({ id: item.id, title: item.title, data: item.data as Record<string, unknown> })} validationResults={validationResults} isValidating={validateMutation.isPending} />}
           {activeTab === 'hypotheses' && <HypothesesList items={sortedItems} onSelect={openDetail} allEvidence={allEvidence} />}
           {activeTab === 'evidence' && <EvidenceBoard items={sortedItems} onSelect={openDetail} />}
           {activeTab === 'experiments' && <ExperimentLog items={sortedItems} onSelect={openDetail} />}
-          {activeTab === 'synthesis' && <SynthesisEngine items={sortedItems} allHypotheses={allHypotheses} allEvidence={allEvidence} allExperiments={allExperiments} synthesisResult={synthesisResult} onRunSynthesize={() => { if (sortedItems[0]) { setSelectedItemId(sortedItems[0].id); handleDomainAction('synthesize'); } }} isPending={runArtifact.isPending} />}
+          {activeTab === 'synthesis' && <SynthesisEngine items={sortedItems} allHypotheses={allHypotheses} allEvidence={allEvidence} allExperiments={allExperiments} synthesisResult={synthesisResult} onRunSynthesize={(paperId: string) => { const it = allPapers.find(p => p.id === paperId); if (it) { setSelectedItemId(it.id); void handleDomainActionFor(it, 'synthesize'); } }} isPending={runArtifact.isPending} />}
           {activeTab === 'bibliography' && <BibliographyManager items={sortedItems} onSelect={openDetail} citationStyle={citationStyle} onStyleChange={setCitationStyle} />}
 
           {sortedItems.length === 0 && !editorOpen && (
             <div className={cn(ds.panel, 'text-center py-16')}>
               <BookOpen className="w-12 h-12 text-gray-600 mx-auto mb-4" />
               <p className={ds.heading3}>No {activeTab} found</p>
-              <p className={cn(ds.textMuted, 'mt-2')}>Create your first {activeTab === 'bibliography' ? 'citation' : activeTab.slice(0, -1)} to get started.</p>
+              <p className={cn(ds.textMuted, 'mt-2')}>Create your first {TAB_SINGULAR[activeTab].toLowerCase()} to get started.</p>
               <button onClick={() => { resetCreateForm(); setCreateModalOpen(true); }} className={cn(ds.btnPrimary, 'mt-4')}>
                 <Plus className="w-4 h-4" /> Create
               </button>
@@ -904,6 +1036,17 @@ export function EditorPanel() {
           <div className={cn(ds.panel, 'w-[35%] min-w-[300px] max-h-[calc(100vh-200px)] overflow-y-auto space-y-4 sticky top-6')}>
             <div className="flex items-center justify-between">
               <h3 className={ds.heading3}>Detail</h3>
+              <StickyDeleteConfirm
+                onConfirm={async () => {
+                  await removeArtifact(selectedItem.id);
+                  setDetailOpen(false);
+                  setSelectedItemId(null);
+                }}
+                armLabel={<><Trash2 className="w-3.5 h-3.5" /> Delete</>}
+                armAriaLabel="Delete manuscript"
+                confirmLabel="Delete this manuscript?"
+                className={cn(ds.btnDanger, ds.btnSmall)}
+              />
               <button onClick={() => setDetailOpen(false)} className={ds.btnGhost} aria-label="Panel right close">
                 <PanelRightClose className="w-4 h-4" />
               </button>
@@ -925,7 +1068,7 @@ export function EditorPanel() {
                 <div className="flex flex-wrap gap-1 mt-1">
                   {(selectedItem.meta?.tags || []).length > 0
                     ? selectedItem.meta.tags.map((t: string) => (
-                        <span key={t} className="text-xs px-2 py-0.5 rounded bg-neon-purple/20 text-neon-purple">{t}</span>
+                        <span key={t} className="text-xs px-2 py-0.5 rounded bg-neon-purple/20 text-neon-purple-bright">{t}</span>
                       ))
                     : <span className={ds.textMuted}>No tags</span>
                   }
@@ -946,8 +1089,8 @@ export function EditorPanel() {
 
               {/* Tab-specific detail fields */}
               {activeTab === 'papers' && <PaperDetailFields item={selectedItem} />}
-              {activeTab === 'hypotheses' && <HypothesisDetailFields item={selectedItem} allEvidence={allEvidence} />}
-              {activeTab === 'evidence' && <EvidenceDetailFields item={selectedItem} />}
+              {activeTab === 'hypotheses' && <HypothesisDetailFields item={selectedItem} allEvidence={allEvidence} allHypotheses={allHypotheses} onLink={handleLinkChange} onStatus={handleHypothesisStatus} />}
+              {activeTab === 'evidence' && <EvidenceDetailFields item={selectedItem} allHypotheses={allHypotheses} onLink={handleLinkChange} />}
               {activeTab === 'experiments' && <ExperimentDetailFields item={selectedItem} />}
               {activeTab === 'bibliography' && <CitationDetailFields item={selectedItem} citationStyle={citationStyle} />}
 
@@ -1005,12 +1148,12 @@ export function EditorPanel() {
       {/* ---- Create Modal ---- */}
       {createModalOpen && (
         <>
-          <div className={ds.modalBackdrop} onClick={() => setCreateModalOpen(false)} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }} />
+          <div className={ds.modalBackdrop} onClick={() => setCreateModalOpen(false)} tabIndex={0} onKeyDown={activateOnEnterOrSpace} />
           <div className={ds.modalContainer}>
             <div className={cn(ds.modalPanel, 'max-w-lg p-6 space-y-4')}>
               <div className="flex items-center justify-between">
                 <h2 className={ds.heading2}>
-                  New {activeTab === 'bibliography' ? 'Citation' : activeTab.slice(0, -1).replace(/^./, c => c.toUpperCase())}
+                  New {TAB_SINGULAR[activeTab]}
                 </h2>
                 <button onClick={() => setCreateModalOpen(false)} className={ds.btnGhost} aria-label="Close"><X className="w-5 h-5" /></button>
               </div>
@@ -1018,7 +1161,7 @@ export function EditorPanel() {
               <div className="space-y-3">
                 <div>
                   <label className={ds.label}>Title</label>
-                  <input type="text" value={newTitle} onChange={e => setNewTitle(e.target.value)} className={ds.input} placeholder="Enter title..." />
+                  <input type="text" autoFocus value={newTitle} onChange={e => setNewTitle(e.target.value)} className={ds.input} placeholder="Enter title..." aria-label="Title" />
                 </div>
 
                 {activeTab === 'hypotheses' && (
@@ -1044,13 +1187,13 @@ export function EditorPanel() {
                     <div className="grid grid-cols-2 gap-3">
                       <div>
                         <label className={ds.label}>Strength</label>
-                        <select value={newStrength} onChange={e => setNewStrength(e.target.value as EvidenceData['strength'])} className={ds.select}>
+                        <select aria-label="Evidence strength" value={newStrength} onChange={e => setNewStrength(e.target.value as EvidenceData['strength'])} className={cn(ds.select, 'min-h-11')}>
                           {EVIDENCE_STRENGTHS.map(s => <option key={s} value={s}>{s}</option>)}
                         </select>
                       </div>
                       <div>
                         <label className={ds.label}>Type</label>
-                        <select value={newEvidenceType} onChange={e => setNewEvidenceType(e.target.value as EvidenceData['type'])} className={ds.select}>
+                        <select aria-label="Evidence type" value={newEvidenceType} onChange={e => setNewEvidenceType(e.target.value as EvidenceData['type'])} className={cn(ds.select, 'min-h-11')}>
                           {EVIDENCE_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
                         </select>
                       </div>
@@ -1081,7 +1224,7 @@ export function EditorPanel() {
                       </div>
                       <div>
                         <label className={ds.label}>Year</label>
-                        <input type="text" value={newYear} onChange={e => setNewYear(e.target.value)} className={ds.input} placeholder="2024" />
+                        <input type="text" name="citation-year" autoComplete="off" value={newYear} onChange={e => setNewYear(e.target.value)} className={ds.input} placeholder="2024" aria-label="Year" />
                       </div>
                     </div>
                     <div>
@@ -1141,10 +1284,10 @@ export function EditorPanel() {
           onClick={() => setPaletteOpen(false)}
           role="dialog"
           aria-modal="true"
-          aria-label="Quick search" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }}>
+          aria-label="Quick search" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
           <div
             className="bg-[#0d1117] border border-violet-500/40 rounded-xl w-full max-w-xl shadow-2xl overflow-hidden"
-            onClick={(e) => e.stopPropagation()} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }}>
+            onClick={(e) => e.stopPropagation()} tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
             <div className="flex items-center gap-2 px-4 py-3 border-b border-white/10">
               <Search className="w-4 h-4 text-violet-400" />
               <input
@@ -1391,7 +1534,7 @@ function PaperComposer({
         <div className="flex items-center gap-1">
           <button
             onClick={() => setShowPreview((v) => !v)}
-            className={cn('text-xs px-2 py-1 rounded transition-colors flex items-center gap-1', showPreview ? 'bg-neon-purple/20 text-neon-purple' : 'text-gray-400 hover:text-white hover:bg-lattice-elevated')}
+            className={cn('text-xs px-2 py-1 rounded transition-colors flex items-center gap-1', showPreview ? 'bg-neon-purple/20 text-neon-purple-bright' : 'text-gray-400 hover:text-white hover:bg-lattice-elevated')}
             title="Toggle preview"
           >
             <BookOpen className="w-3 h-3" /> Preview
@@ -1474,10 +1617,11 @@ function StatCard({ icon: Icon, label, value, color }: { icon: LucideIcon; label
 }
 
 // ---- Papers Grid ----
-function PapersGrid({ items, onEdit, onSelect, onValidate, validationResults, isValidating }: {
+function PapersGrid({ items, onEdit, onSelect, onDelete, onValidate, validationResults, isValidating }: {
   items: LensItem[];
   onEdit: (item: LensItem) => void;
   onSelect: (item: LensItem) => void;
+  onDelete: (item: LensItem) => void;
   onValidate: (item: LensItem) => void;
   validationResults: Record<string, { passRate: number; issueCount: number; claimsChecked: number }>;
   isValidating?: boolean;
@@ -1510,7 +1654,7 @@ function PapersGrid({ items, onEdit, onSelect, onValidate, validationResults, is
             )}
             <div className="flex flex-wrap gap-1">
               {(item.meta?.tags || []).slice(0, 3).map((tag: string) => (
-                <span key={tag} className="text-xs px-2 py-0.5 rounded bg-neon-purple/20 text-neon-purple">{tag}</span>
+                <span key={tag} className="text-xs px-2 py-0.5 rounded bg-neon-purple/20 text-neon-purple-bright">{tag}</span>
               ))}
             </div>
             <div className="flex items-center justify-between pt-2 border-t border-lattice-border">
@@ -1524,6 +1668,9 @@ function PapersGrid({ items, onEdit, onSelect, onValidate, validationResults, is
                 <button onClick={e => { e.stopPropagation(); onEdit(item); }} className={cn(ds.btnGhost, 'text-xs px-1.5 py-0.5')} title="Edit">
                   <Edit3 className="w-3 h-3 text-neon-cyan" />
                 </button>
+                <span onClick={e => e.stopPropagation()}>
+                  <StickyDeleteConfirm onConfirm={() => onDelete(item)} armLabel={<Trash2 className="w-3 h-3" />} armAriaLabel="Delete manuscript" confirmLabel="Delete?" className={cn(ds.btnGhost, 'min-h-11 text-xs px-1.5 py-0.5 text-rose-300')} />
+                </span>
               </div>
             </div>
           </motion.div>
@@ -1543,7 +1690,7 @@ function HypothesesList({ items, onSelect, allEvidence: _allEvidence }: { items:
         const linkedCount = (d.linkedEvidence || []).length;
         const statusColor = STATUS_COLORS[d.status || 'proposed'] || 'gray-400';
         return (
-          <div key={item.id} className={cn(ds.panelHover)} onClick={() => onSelect(item)} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }}>
+          <div key={item.id} className={cn(ds.panelHover)} onClick={() => onSelect(item)} tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
             <div className="flex items-start gap-4">
               <div className="flex-1 space-y-2">
                 <div className="flex items-center gap-2">
@@ -1618,7 +1765,7 @@ function EvidenceBoard({ items, onSelect }: { items: LensItem[]; onSelect: (item
               const d = getData<EvidenceData>(item);
               const typeColor = STATUS_COLORS[d.type || 'empirical'];
               return (
-                <div key={item.id} className={cn(ds.panelHover, 'space-y-2')} onClick={() => onSelect(item)} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }}>
+                <div key={item.id} className={cn(ds.panelHover, 'space-y-2')} onClick={() => onSelect(item)} tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
                   <h4 className="text-sm font-medium text-white">{item.title}</h4>
                   {d.summary && <p className={cn(ds.textMuted, 'text-xs line-clamp-2')}>{d.summary}</p>}
                   <div className="flex items-center gap-2">
@@ -1658,7 +1805,7 @@ function ExperimentLog({ items, onSelect }: { items: LensItem[]; onSelect: (item
         const d = getData<ExperimentData>(item);
         const statusColor = STATUS_COLORS[d.status || 'planned'];
         return (
-          <div key={item.id} className={cn(ds.panelHover)} onClick={() => onSelect(item)} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }}>
+          <div key={item.id} className={cn(ds.panelHover)} onClick={() => onSelect(item)} tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
             <div className="flex items-start gap-4">
               <div className={cn('p-2 rounded-lg', `bg-${statusColor}/20`)}>
                 <Beaker className={`w-5 h-5 text-${statusColor}`} />
@@ -1709,14 +1856,16 @@ function ExperimentLog({ items, onSelect }: { items: LensItem[]; onSelect: (item
 
 // ---- Synthesis Engine ----
 function SynthesisEngine({ items, allHypotheses, allEvidence, allExperiments, synthesisResult, onRunSynthesize, isPending }: {
+  onRunSynthesize: (paperId: string) => void;
   items: LensItem[];
   allHypotheses: LensItem[];
   allEvidence: LensItem[];
   allExperiments: LensItem[];
   synthesisResult: string | null;
-  onRunSynthesize: () => void;
   isPending: boolean;
 }) {
+  const [synthPaperId, setSynthPaperId] = useState<string>('');
+  useEffect(() => { if (!synthPaperId && items.length > 0) setSynthPaperId(items[0].id); }, [items, synthPaperId]);
   // Cross-reference analysis
   const supportedHypotheses = allHypotheses.filter(h => getData<HypothesisData>(h).status === 'supported');
   const refutedHypotheses = allHypotheses.filter(h => getData<HypothesisData>(h).status === 'refuted');
@@ -1792,11 +1941,22 @@ function SynthesisEngine({ items, allHypotheses, allEvidence, allExperiments, sy
 
       {/* Generate Synthesis */}
       <div className={cn(ds.panel, 'space-y-3')}>
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
           <h3 className={cn(ds.heading3, 'text-sm flex items-center gap-2')}>
             <Brain className="w-4 h-4 text-neon-purple" /> AI Synthesis
           </h3>
-          <button onClick={onRunSynthesize} className={cn(ds.btnPrimary, ds.btnSmall)} disabled={isPending || items.length === 0}>
+          {/* F8: the selector the copy always promised — Generate runs
+              against the paper chosen here, not the first item sorted. */}
+          <select
+            value={synthPaperId}
+            onChange={(e) => setSynthPaperId(e.target.value)}
+            className={cn(ds.select, 'min-h-11 w-auto min-w-[180px]')}
+            aria-label="Paper to synthesize"
+          >
+            {items.length === 0 && <option value="">No papers yet</option>}
+            {items.map((it) => <option key={it.id} value={it.id}>{it.title}</option>)}
+          </select>
+          <button onClick={() => synthPaperId && onRunSynthesize(synthPaperId)} className={cn(ds.btnPrimary, ds.btnSmall)} disabled={isPending || !synthPaperId}>
             {isPending ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
             Generate Synthesis
           </button>
@@ -1806,7 +1966,7 @@ function SynthesisEngine({ items, allHypotheses, allEvidence, allExperiments, sy
             <pre className={cn(ds.textMono, 'whitespace-pre-wrap text-gray-300')}>{synthesisResult}</pre>
           </div>
         ) : (
-          <p className={ds.textMuted}>Select a paper and click &quot;Generate Synthesis&quot; to cross-reference all findings.</p>
+          <p className={ds.textMuted}>Choose a paper above and click &quot;Generate Synthesis&quot; to cross-reference its findings.</p>
         )}
       </div>
     </div>
@@ -1873,7 +2033,7 @@ function BibliographyManager({ items, onSelect, citationStyle, onStyleChange }: 
               className={cn(
                 'text-xs px-3 py-1 rounded-full font-medium uppercase transition-colors',
                 citationStyle === s
-                  ? 'bg-neon-purple/20 text-neon-purple border border-neon-purple/30'
+                  ? 'bg-neon-purple/20 text-neon-purple-bright border border-neon-purple/30'
                   : 'bg-lattice-surface text-gray-400 hover:text-white border border-lattice-border'
               )}
             >
@@ -1933,7 +2093,7 @@ function BibliographyManager({ items, onSelect, citationStyle, onStyleChange }: 
           const d = getData<CitationData>(item);
           const formatted = formatCitation({ ...d, title: item.title }, citationStyle);
           return (
-            <div key={item.id} className={cn(ds.panelHover, 'space-y-2')} onClick={() => onSelect(item)} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }}>
+            <div key={item.id} className={cn(ds.panelHover, 'space-y-2')} onClick={() => onSelect(item)} tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
               <div className="flex items-start gap-3">
                 <Library className="w-5 h-5 text-neon-purple mt-0.5" />
                 <div className="flex-1 space-y-1">
@@ -2006,7 +2166,11 @@ function PaperDetailFields({ item }: { item: LensItem }) {
   );
 }
 
-function HypothesisDetailFields({ item, allEvidence }: { item: LensItem; allEvidence: LensItem[] }) {
+function HypothesisDetailFields({ item, allEvidence, onLink, onStatus }: {
+  item: LensItem; allEvidence: LensItem[]; allHypotheses?: LensItem[];
+  onLink?: (hypothesis: LensItem, evidence: LensItem, linked: boolean) => void;
+  onStatus?: (item: LensItem, status: HypothesisData['status']) => void;
+}) {
   const d = getData<HypothesisData>(item);
   const confidence = d.confidence ?? 50;
   const statusColor = STATUS_COLORS[d.status || 'proposed'];
@@ -2043,24 +2207,57 @@ function HypothesisDetailFields({ item, allEvidence }: { item: LensItem; allEvid
         </div>
       )}
       <div>
+        <span className={ds.label}>Status</span>
+        {onStatus ? (
+          <select
+            value={d.status || 'proposed'}
+            onChange={(e) => onStatus(item, e.target.value as HypothesisData['status'])}
+            className={cn(ds.select, 'min-h-11 mt-1 w-auto')}
+            aria-label="Hypothesis status"
+          >
+            {HYPOTHESIS_STATUSES.map((st) => <option key={st} value={st}>{st}</option>)}
+          </select>
+        ) : (
+          <p className="text-sm text-gray-300 capitalize">{d.status || 'proposed'}</p>
+        )}
+      </div>
+      <div>
         <span className={ds.label}>Linked Evidence ({(d.linkedEvidence || []).length})</span>
         <div className="space-y-1 mt-1">
           {(d.linkedEvidence || []).map(eid => {
             const ev = allEvidence.find(e => e.id === eid);
             return (
               <div key={eid} className="text-xs text-gray-400 flex items-center gap-1">
-                <Link2 className="w-3 h-3" /> {ev ? ev.title : eid}
+                <Link2 className="w-3 h-3" /> <span className="flex-1">{ev ? ev.title : eid}</span>
+                {onLink && ev && (
+                  <button onClick={() => onLink(item, ev, false)} className="text-rose-300 underline">Unlink</button>
+                )}
               </div>
             );
           })}
           {(d.linkedEvidence || []).length === 0 && <p className={cn(ds.textMuted, 'text-xs')}>No linked evidence</p>}
+          {onLink && allEvidence.filter(e => !(d.linkedEvidence || []).includes(e.id)).length > 0 && (
+            <div className="pt-1">
+              <span className={ds.label}>Link evidence</span>
+              <div className="mt-1 flex flex-wrap gap-1">
+                {allEvidence.filter(e => !(d.linkedEvidence || []).includes(e.id)).map(e => (
+                  <button key={e.id} onClick={() => onLink(item, e, true)} className="rounded border border-lattice-border px-2 py-0.5 text-[10px] text-gray-300 hover:border-neon-purple/50">
+                    + {e.title}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </>
   );
 }
 
-function EvidenceDetailFields({ item }: { item: LensItem }) {
+function EvidenceDetailFields({ item, allHypotheses, onLink }: {
+  item: LensItem; allHypotheses?: LensItem[];
+  onLink?: (hypothesis: LensItem, evidence: LensItem, linked: boolean) => void;
+}) {
   const d = getData<EvidenceData>(item);
   const strengthColor = STATUS_COLORS[d.strength || 'moderate'];
   const typeColor = STATUS_COLORS[d.type || 'empirical'];
@@ -2094,7 +2291,30 @@ function EvidenceDetailFields({ item }: { item: LensItem }) {
       )}
       <div>
         <span className={ds.label}>Linked Hypotheses ({(d.linkedHypotheses || []).length})</span>
-        {(d.linkedHypotheses || []).length === 0 && <p className={cn(ds.textMuted, 'text-xs')}>No linked hypotheses</p>}
+        <div className="space-y-1 mt-1">
+          {(d.linkedHypotheses || []).map(hid => {
+            const h = (allHypotheses || []).find(x => x.id === hid);
+            return (
+              <div key={hid} className="flex items-center gap-1 text-xs text-gray-400">
+                <Link2 className="w-3 h-3" /> <span className="flex-1">{h ? h.title : hid}</span>
+                {onLink && h && <button onClick={() => onLink(h, item, false)} className="text-rose-300 underline">Unlink</button>}
+              </div>
+            );
+          })}
+          {(d.linkedHypotheses || []).length === 0 && <p className={cn(ds.textMuted, 'text-xs')}>No linked hypotheses</p>}
+          {onLink && (allHypotheses || []).filter(h => !(d.linkedHypotheses || []).includes(h.id)).length > 0 && (
+            <div className="pt-1">
+              <span className={ds.label}>Link hypothesis</span>
+              <div className="mt-1 flex flex-wrap gap-1">
+                {(allHypotheses || []).filter(h => !(d.linkedHypotheses || []).includes(h.id)).map(h => (
+                  <button key={h.id} onClick={() => onLink(h, item, true)} className="rounded border border-lattice-border px-2 py-0.5 text-[10px] text-gray-300 hover:border-neon-purple/50">
+                    + {h.title}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
       </div>
     </>
   );

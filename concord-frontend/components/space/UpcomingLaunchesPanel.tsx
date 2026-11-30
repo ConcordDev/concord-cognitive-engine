@@ -30,7 +30,12 @@ interface Launch {
 async function runMacro<T>(domain: string, name: string, input: Record<string, unknown>): Promise<T | null> {
   try {
     const r = await api.post('/api/lens/run', { domain, name, input });
-    return r?.data as T;
+    // /api/lens/run wraps a macro's output under `result` (lens-run-http);
+    // these macros return their payload at their own top level, so the
+    // payload lives at body.result. Reading the body directly returned an
+    // empty panel forever (R2 space pass F8).
+    const body = r?.data as { result?: T } | T | undefined;
+    return ((body as { result?: T })?.result ?? body ?? null) as T | null;
   } catch {
     return null;
   }
@@ -108,6 +113,20 @@ export function UpcomingLaunchesPanel({ domain, className }: UpcomingLaunchesPan
       {error && (
         <div className="px-3 py-3 text-xs text-rose-300/80">
           <AlertTriangle className="inline w-3.5 h-3.5 mr-1" /> Launch Library unreachable ({error})
+        </div>
+      )}
+
+      {/* FIX-astronomy-007: labelled skeleton during the initial load —
+          the body was blank with only the header icon spinning. */}
+      {!error && loading && launches.length === 0 && (
+        <div role="status" aria-label="Loading upcoming launches" className="px-3 py-3 space-y-3">
+          <p className="text-xs text-zinc-400">Loading upcoming launches…</p>
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="space-y-2 animate-pulse" aria-hidden="true">
+              <div className="h-3 rounded bg-zinc-800 w-2/3" />
+              <div className="h-2 rounded bg-zinc-800/70 w-1/3" />
+            </div>
+          ))}
         </div>
       )}
 

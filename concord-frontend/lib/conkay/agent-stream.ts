@@ -27,6 +27,15 @@ export interface AgentDone {
   /** Set by the server only when the small local backup model answered (GPU brain offline). */
   confidence?: 'low';
   confidenceReason?: string;
+  /** Set when the cockpit ran this turn as a run (the `done` event carries it). */
+  cockpitRunId?: string;
+}
+
+/** A `cockpit:*` SSE event (step / run / confirm progress) for a run the server started. */
+export interface CockpitEvent {
+  event: string;
+  runId?: string;
+  [k: string]: unknown;
 }
 
 export interface SseEvent {
@@ -65,17 +74,21 @@ export async function streamConKayAgent(args: {
   message: string;
   history: Array<{ role: string; content: string }>;
   persona: string;
+  /** The ConKay build open in the Workshop: Kay edits and sizes THAT build (the server loads it for this person). */
+  buildId?: string | null;
   signal?: AbortSignal;
   onToken: (chunk: string) => void;
   onToolCall: (call: AgentToolCall) => void;
   /** A song, image, audio preview or 3D model the server attached to this turn. */
   onArtifact?: (artifact: Record<string, unknown>) => void;
+  /** A cockpit progress event. Never a token. */
+  onCockpit?: (e: CockpitEvent) => void;
 }): Promise<AgentDone> {
   const res = await fetch(`${getApiBase()}/api/chat-agent/stream`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ message: args.message, history: args.history, persona: args.persona }),
+    body: JSON.stringify({ message: args.message, history: args.history, persona: args.persona, ...(args.buildId ? { buildId: args.buildId } : {}) }),
     signal: args.signal,
   });
   const reader = res.body?.getReader();
@@ -97,6 +110,7 @@ export async function streamConKayAgent(args: {
       if (event === 'token') args.onToken(String((data as { chunk?: unknown }).chunk ?? ''));
       else if (event === 'tool_call') args.onToolCall(data as AgentToolCall);
       else if (event === 'artifact') args.onArtifact?.(data);
+      else if (event.startsWith('cockpit:')) args.onCockpit?.({ ...data, event, runId: data.runId ? String(data.runId) : undefined });
       else if (event === 'done') {
         done = {
           ok: data.ok !== false,
@@ -105,6 +119,7 @@ export async function streamConKayAgent(args: {
           model: data.model ? String(data.model) : undefined,
           confidence: data.answerConfidence === 'low' ? 'low' : undefined,
           confidenceReason: data.answerConfidenceReason ? String(data.answerConfidenceReason) : undefined,
+          cockpitRunId: data.cockpitRunId ? String(data.cockpitRunId) : undefined,
         };
       }
     }
@@ -150,7 +165,7 @@ export function stripToolCallLeak(text: string): { text: string; leaked: boolean
 export function agentFailure(error?: string): string {
   const e = String(error || '');
   if (/fetch failed|ECONNREFUSED|llm|model|provider|ollama|no_brain|unavailable|503/i.test(e)) {
-    return 'ConKay’s language model is not reachable right now, so I can’t answer free-form questions. Study edits, FEA runs, sweeps, saving and keeping as a DTU still work.';
+    return 'I can’t reach my language model right now, so I can’t answer that yet. Try again in a minute. Building and checking parts in the Workshop still works without it.';
   }
   if (/401|no_actor/i.test(e)) return 'Sign in to talk to ConKay.';
   return `ConKay could not answer${e ? ` (${e})` : ''}.`;

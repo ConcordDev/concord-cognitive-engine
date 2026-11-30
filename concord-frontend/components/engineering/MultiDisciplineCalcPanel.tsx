@@ -72,7 +72,7 @@ function humanizeKey(k: string): string {
 function ResultCard({ title, result }: { title: string; result: CalcResult | null | undefined }) {
   if (!result) {
     return (
-      <div className="rounded-lg border border-white/10 bg-black/20 p-3 text-xs text-gray-500">
+      <div className="rounded-lg border border-white/10 bg-black/20 p-3 text-xs text-gray-400">
         <p className="font-semibold text-gray-400 mb-1">{title}</p>
         Run the calculation to see results.
       </div>
@@ -95,7 +95,7 @@ function ResultCard({ title, result }: { title: string; result: CalcResult | nul
       <p className="text-xl font-mono font-bold text-neon-cyan">
         {fmt(result.value)} <span className="text-xs text-gray-400">{result.unit}</span>
       </p>
-      {result.formula && <p className="text-[10px] text-gray-500 font-mono">{result.formula}</p>}
+      {result.formula && <p className="text-[10px] text-gray-400 font-mono">{result.formula}</p>}
       {extras.length > 0 && (
         <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 pt-1 border-t border-white/5">
           {extras.map(([k, v]) => (
@@ -125,14 +125,16 @@ function ResultCard({ title, result }: { title: string; result: CalcResult | nul
 
 // ── Small field primitives ──────────────────────────────────────────────────
 function NumField({
-  label, value, onChange, step = 'any',
-}: { label: string; value: number | ''; onChange: (v: number | '') => void; step?: string }) {
+  label, value, onChange, step = 'any', min,
+}: { label: string; value: number | ''; onChange: (v: number | '') => void; step?: string; min?: number }) {
   return (
     <div>
       <label className="text-[10px] text-gray-400 block mb-0.5">{label}</label>
       <input
         type="number"
+        aria-label={label}
         step={step}
+        min={min}
         value={value}
         onChange={(e) => onChange(e.target.value === '' ? '' : parseFloat(e.target.value))}
         className="w-full bg-black/30 border border-white/10 rounded px-2 py-1 text-xs font-mono"
@@ -147,6 +149,7 @@ function SelectField({
     <div>
       <label className="text-[10px] text-gray-400 block mb-0.5">{label}</label>
       <select
+        aria-label={label}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         className="w-full bg-black/30 border border-white/10 rounded px-2 py-1 text-xs"
@@ -169,7 +172,7 @@ function binder<S extends { inp: Rec }>(set: Dispatch<SetStateAction<S>>, sub: '
 
 function Computed({ at, testId }: { at: string | null | undefined; testId: string }) {
   if (!at) return null;
-  return <p data-testid={testId} className="text-[10px] text-zinc-500">Computed {computedAt(at)} · saved with your inputs</p>;
+  return <p data-testid={testId} className="text-[10px] text-zinc-400">Computed {computedAt(at)} · saved with your inputs</p>;
 }
 
 function SectionHead({ icon, title, save, testId }: { icon: ReactNode; title: string; save: WsSaveState; testId: string }) {
@@ -194,8 +197,10 @@ const STRUCT_DEFAULTS = {
   conn: { boltDiameter: 0.75 as Num, boltGrade: 'a325', numBolts: 4 as Num, loadType: 'single' },
   result: null as StructRes | null,
   resultAt: null as string | null,
+  resultSig: '',
   connResult: null as CalcResult | null,
   connAt: null as string | null,
+  connSig: '',
 };
 
 function StructuralSection() {
@@ -207,18 +212,26 @@ function StructuralSection() {
   const [connectionLoading, setConnectionLoading] = useState(false);
   const [connectionError, setConnectionError] = useState('');
 
+  // The inputs a structural run actually sends — a displayed result is
+  // scoped to these; editing any of them afterwards marks it stale.
+  const structInputs = () => ({
+    loadKips: n(i.loadKips, 0), lengthFt: n(i.lengthFt, 1), modulusE: n(i.modulusE, 1), momentI: n(i.momentI, 1), kFactor: n(i.kFactor, 1),
+    windMph: n(i.windMph, 0), wallHeightFt: n(i.wallHeightFt, 1), wallThicknessIn: n(i.wallThicknessIn, 1),
+    concreteFc: n(i.concreteFc, 4000), rebarSpacingIn: n(i.rebarSpacingIn, 12), rebarSize: parseInt(i.rebarSize, 10),
+    weldSize: n(i.weldSize, 0.25), length: n(i.weldLength, 1), material: i.weldMaterial,
+  });
+  const structStale = !!st.result && st.resultSig !== '' && st.resultSig !== JSON.stringify(structInputs());
+  const connInputs = () => ({ boltDiameter: n(c.boltDiameter, 0.75), boltGrade: c.boltGrade, numBolts: n(c.numBolts, 1), loadType: c.loadType });
+  const connStale = !!st.connResult && st.connSig !== '' && st.connSig !== JSON.stringify(connInputs());
+
   const run = async () => {
     setLoading(true); setError('');
+    const sent = structInputs();
     const r = await lensRun<{ ok: boolean; results: StructRes }>(
       'engineering', 'structuralCheck',
-      {
-        loadKips: n(i.loadKips, 0), lengthFt: n(i.lengthFt, 1), modulusE: n(i.modulusE, 1), momentI: n(i.momentI, 1), kFactor: n(i.kFactor, 1),
-        windMph: n(i.windMph, 0), wallHeightFt: n(i.wallHeightFt, 1), wallThicknessIn: n(i.wallThicknessIn, 1),
-        concreteFc: n(i.concreteFc, 4000), rebarSpacingIn: n(i.rebarSpacingIn, 12), rebarSize: parseInt(i.rebarSize, 10),
-        weldSize: n(i.weldSize, 0.25), length: n(i.weldLength, 1), material: i.weldMaterial,
-      },
+      sent,
     );
-    if (r.data.ok && r.data.result) setSt((s) => ({ ...s, result: r.data.result!.results, resultAt: new Date().toISOString() }));
+    if (r.data.ok && r.data.result) setSt((s) => ({ ...s, result: r.data.result!.results, resultAt: new Date().toISOString(), resultSig: JSON.stringify(sent) }));
     else setError(r.data.error || 'Structural check failed');
     setLoading(false);
   };
@@ -226,11 +239,12 @@ function StructuralSection() {
   // ── Bolted connection (AISC allowable shear) — engineering.connectionCheck ──
   const runConnection = async () => {
     setConnectionLoading(true); setConnectionError('');
+    const sent = connInputs();
     const r = await lensRun<CalcResult>(
       'engineering', 'connectionCheck',
-      { boltDiameter: n(c.boltDiameter, 0.75), boltGrade: c.boltGrade, numBolts: n(c.numBolts, 1), loadType: c.loadType },
+      sent,
     );
-    if (r.data.ok && r.data.result) setSt((s) => ({ ...s, connResult: r.data.result!, connAt: new Date().toISOString() }));
+    if (r.data.ok && r.data.result) setSt((s) => ({ ...s, connResult: r.data.result!, connAt: new Date().toISOString(), connSig: JSON.stringify(sent) }));
     else setConnectionError(r.data.error || 'Connection check failed');
     setConnectionLoading(false);
   };
@@ -241,7 +255,7 @@ function StructuralSection() {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
         <div className="space-y-1.5">
           <p className="text-[10px] uppercase tracking-wider text-blue-400 font-semibold">Column (Euler buckling)</p>
-          <NumField label="Axial load (kips)" value={i.loadKips} onChange={b('loadKips')} />
+          <NumField label="Axial load (kips)" value={i.loadKips} onChange={b('loadKips')} min={0} />
           <NumField label="Unbraced length (ft)" value={i.lengthFt} onChange={b('lengthFt')} />
           <NumField label="Modulus E (psi)" value={i.modulusE} onChange={b('modulusE')} />
           <NumField label="Moment of inertia I (in⁴)" value={i.momentI} onChange={b('momentI')} />
@@ -274,7 +288,13 @@ function StructuralSection() {
       {error && <p role="alert" className="text-xs text-red-400">{error}</p>}
       {st.result && (
         <>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+          {structStale && (
+            <p role="alert" className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+              Stale — the structural inputs changed after this result was computed. It describes the earlier
+              inputs; run the check again for the current ones.
+            </p>
+          )}
+          <div className={`grid grid-cols-1 md:grid-cols-3 gap-2 ${structStale ? 'opacity-50' : ''}`}>
             <ResultCard title="Column — critical buckling load (Pcr)" result={st.result.buckling} />
             <ResultCard title="Wall — shear factor of safety" result={st.result.bending} />
             <ResultCard title="Weld — allowable shear capacity" result={st.result.weld} />
@@ -304,7 +324,13 @@ function StructuralSection() {
         {connectionError && <p role="alert" className="text-xs text-red-400">{connectionError}</p>}
         {st.connResult && (
           <>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+            {connStale && (
+              <p role="alert" className="text-xs text-amber-300">
+                Stale — the connection inputs changed after this result was computed; check again for the
+                current ones.
+              </p>
+            )}
+            <div className={`grid grid-cols-1 md:grid-cols-3 gap-2 ${connStale ? 'opacity-50' : ''}`}>
               <ResultCard title="Connection — allowable shear capacity" result={st.connResult} />
             </div>
             <Computed at={st.connAt} testId="calc-connection-at" />

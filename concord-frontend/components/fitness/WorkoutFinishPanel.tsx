@@ -17,7 +17,8 @@
  *                          given the progression on these lifts"
  */
 
-import { useState } from 'react';
+import { readAgentReply } from '@/lib/agent-reply';
+import { useEffect, useState } from 'react';
 import {
   Dumbbell, TrendingUp, Heart, Sparkles, Send, Globe, Wand2, Save,
   Loader2, Check, AlertTriangle, Plus, X,
@@ -26,6 +27,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { api, apiHelpers, lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import { withContentLicense } from '@/components/dtu/ContentClassLicenseFields';
+import { useLensStatePersistence } from '@/lib/lens-state-persistence';
+import { UserPicker } from '@/components/social/UserPicker';
 
 interface LiftEntry {
   name: string;
@@ -62,19 +65,40 @@ interface ProgressionResult {
 }
 interface HrZoneResult {
   maxHr?: number;
+  method?: string;
   zones?: Array<{ zone: number; name: string; lowBpm: number; highBpm: number; purpose: string }>;
 }
 
 export function WorkoutFinishPanel() {
-  const [title, setTitle] = useState('');
-  const [lifts, setLifts] = useState<LiftEntry[]>([{ name: 'Squat', sets: [{ reps: 5, weight: 0, rir: 2 }] }]);
-  const [avgHr, setAvgHr] = useState('');
+  // F8: this panel unmounts whenever the member switches lens tabs, and
+  // every field used to live in plain useState — the form reset
+  // wholesale on remount, then the HR tile refused on the very fields
+  // it had failed to register. The draft now persists through the
+  // lens UI-state store and restores on mount.
+  const { restore, persist } = useLensStatePersistence('fitness-finish');
+  const [savedForm] = useState<Record<string, unknown>>(() => restore() ?? {});
+  const str = (v: unknown, fallback: string) => (typeof v === 'string' ? v : fallback);
+  const [title, setTitle] = useState(str(savedForm.title, ''));
+  const [lifts, setLifts] = useState<LiftEntry[]>(
+    Array.isArray(savedForm.lifts) && savedForm.lifts.length > 0
+      ? (savedForm.lifts as LiftEntry[])
+      : [{ name: 'Squat', sets: [{ reps: 5, weight: 0, rir: 2 }] }],
+  );
+  const [avgHr, setAvgHr] = useState(str(savedForm.avgHr, ''));
   // Distinct from avgHr: fitness.hr-zones computes max-HR zone bands from age
   // + RESTING HR (Tanaka/Fox/Karvonen), not from a workout's average HR.
-  const [restingHr, setRestingHr] = useState('');
-  const [age, setAge] = useState('30');
-  const [partnerId, setPartnerId] = useState('');
-  const [isPr, setIsPr] = useState(false);
+  const [restingHr, setRestingHr] = useState(str(savedForm.restingHr, ''));
+  const [age, setAge] = useState(str(savedForm.age, '30'));
+  const [partnerId, setPartnerId] = useState(str(savedForm.partnerId, ''));
+  // FIX-fitness-017: the partner was a raw user id typed from memory.
+  // It is now picked from user search; the label persists alongside
+  // the id so the restored draft still says who the partner is.
+  const [partnerLabel, setPartnerLabel] = useState(str(savedForm.partnerLabel, ''));
+  const [isPr, setIsPr] = useState(savedForm.isPr === true);
+
+  useEffect(() => {
+    persist({ title, lifts, avgHr, restingHr, age, partnerId, partnerLabel, isPr });
+  }, [title, lifts, avgHr, restingHr, age, partnerId, partnerLabel, isPr, persist]);
 
   const [busy, setBusy] = useState<ActionId | null>(null);
   const [feedback, setFeedback] = useState<Feedback>(null);
@@ -142,7 +166,11 @@ export function WorkoutFinishPanel() {
     try {
       // fitness.hr-zones reads age + restingHr (Tanaka/Fox/Karvonen), not
       // workout-average HR — restingHr is a distinct field from avgHr above.
-      const r = await callMacro<HrZoneResult>('hr-zones', { age: parseInt(age, 10), restingHr: parseInt(restingHr, 10) });
+      // F11: this tile collects resting HR, so it asks for Karvonen
+      // (HR-reserve) bands — the method that actually uses resting HR —
+      // instead of silently taking the server's Tanaka %-of-max default
+      // the way it used to. The method is named on the result below.
+      const r = await callMacro<HrZoneResult>('hr-zones', { age: parseInt(age, 10), restingHr: parseInt(restingHr, 10), method: 'karvonen' });
       if (r.ok && r.result) { setHrResult(r.result); ok('HR zones computed.'); }
       else err(r.error ?? 'HR zones failed');
     } catch (e) { err(pickMessage(e)); }
@@ -171,7 +199,10 @@ export function WorkoutFinishPanel() {
         notes: '',
       };
       const r = await callMacro<{ id?: string }>('workout-save', { workout });
-      if (r.ok && r.result?.id) { setSavedWorkoutId(r.result.id); ok(`Workout saved ${r.result.id.slice(0, 8)}…`); }
+      // F6: receipts used to truncate the id ("wo_abc123…"), leaving the
+      // save findable in no list. The full id is the receipt; the save
+      // itself lands in the Log view's workout list (same store).
+      if (r.ok && r.result?.id) { setSavedWorkoutId(r.result.id); ok(`Workout saved — ${r.result.id} (find it in the Log view)`); }
       else err(r.error ?? 'save failed');
     } catch (e) { err(pickMessage(e)); }
     finally { setBusy(null); }
@@ -203,16 +234,16 @@ export function WorkoutFinishPanel() {
         }, 'knowledge', ['private']),
       });
       const dtu = r.data?.result?.dtu ?? r.data?.result;
-      const id = dtu?.id ?? dtu?.dtuId;
-      if (id) { setMintedDtuId(id); ok(`Workout DTU ${id.slice(0, 8)}…`); }
-      else err('No DTU id returned.');
+      const id = dtu?.id ?? dtu?.dtuId ?? r.data?.result?.id;
+      if (r.data?.ok && id) { setMintedDtuId(id); ok(`Workout DTU minted — ${id}`); }
+      else err(r.data?.message || r.data?.error || 'No DTU id returned.');
     } catch (e) { err(pickMessage(e)); }
     finally { setBusy(null); }
   }
 
   async function actDm() {
     if (!ready) { err('Add at least one logged lift.'); return; }
-    if (!partnerId.trim()) { err('Enter a training-partner user id.'); return; }
+    if (!partnerId.trim()) { err('Pick a training partner from the search results — a name, not a user id.'); return; }
     setBusy('dm'); setFeedback(null);
     const liftLines = lifts.filter(l => l.name.trim()).map(l => {
       const top = l.sets.reduce((max, s) => s.weight > (max?.weight ?? 0) ? s : max, l.sets[0]);
@@ -228,7 +259,7 @@ export function WorkoutFinishPanel() {
     ].filter(Boolean).join('\n');
     try {
       const r = await api.post('/api/social/dm', { toUserId: partnerId.trim(), content: body });
-      if (r.data?.ok !== false) { ok(`Sent to ${partnerId.trim()}.`); setPartnerId(''); }
+      if (r.data?.ok !== false) { ok(`Sent to ${partnerLabel || partnerId.trim()}.`); setPartnerId(''); setPartnerLabel(''); }
       else err(r.data?.error ?? 'send failed');
     } catch (e) { err(pickMessage(e)); }
     finally { setBusy(null); }
@@ -257,10 +288,10 @@ export function WorkoutFinishPanel() {
         }, 'knowledge', ['private', 'public_view', 'social_post']),
       });
       const dtu = r.data?.result?.dtu ?? r.data?.result;
-      const id = dtu?.id ?? dtu?.dtuId;
-      if (!id) { err('No DTU id returned.'); return; }
+      const id = dtu?.id ?? dtu?.dtuId ?? r.data?.result?.id;
+      if (!r.data?.ok || !id) { err(r.data?.message || r.data?.error || 'No DTU id returned.'); return; }
       const pub = await api.post(`/api/dtus/${encodeURIComponent(id)}/publish`);
-      if (pub.data?.ok !== false) { setPublishedDtuId(id); ok(`PR published ${id.slice(0, 8)}…`); }
+      if (pub.data?.ok !== false) { setPublishedDtuId(id); ok(`PR published — ${id}`); }
       else err(pub.data?.error ?? 'publish flag failed');
     } catch (e) { err(pickMessage(e)); }
     finally { setBusy(null); }
@@ -286,22 +317,22 @@ export function WorkoutFinishPanel() {
         domain: 'chat_agent', name: 'do',
         input: { task, maxTurns: 4 },
       });
-      const reply = r.data?.result?.reply ?? r.data?.result?.summary ?? r.data?.result?.output;
-      if (reply) {
-        setAgentReply(typeof reply === 'string' ? reply : JSON.stringify(reply, null, 2));
+      const reply = readAgentReply(r.data);
+      if (reply.ok) {
+        setAgentReply(reply.text);
         ok('Next workout drafted.');
-      } else err('Agent returned empty.');
+      } else err(reply.reason);
     } catch (e) { err(pickMessage(e)); }
     finally { setBusy(null); }
   }
 
   const actions: Array<{ id: ActionId; label: string; desc: string; icon: React.ComponentType<{ className?: string }>; accent: string; handler: () => void; disabled?: boolean }> = [
     { id: 'progression', label: 'Progression',   desc: 'Suggested next-session weights per lift',  icon: TrendingUp, accent: '#22c55e', handler: actProgression, disabled: !ready },
-    { id: 'hrzones',     label: 'HR zones',       desc: 'Compute zones from avg HR + age',          icon: Heart,      accent: '#ef4444', handler: actHr },
-    { id: 'save',        label: savedWorkoutId   ? 'Saved'     : 'Save workout',  desc: savedWorkoutId   ? `id ${savedWorkoutId.slice(0, 8)}…`  : 'Persist to fitness.workout-save log',          icon: Save,      accent: '#06b6d4', handler: actSave,      disabled: !ready || !!savedWorkoutId },
-    { id: 'mint',        label: mintedDtuId      ? 'Minted'    : 'Mint DTU',      desc: mintedDtuId      ? `DTU ${mintedDtuId.slice(0, 8)}…`     : 'Private DTU with full set table',              icon: Sparkles,  accent: '#3b82f6', handler: actMint,      disabled: !ready || !!mintedDtuId },
-    { id: 'dm',          label: 'DM partner',     desc: 'Send workout summary to training partner',  icon: Send,       accent: '#ec4899', handler: actDm,        disabled: !ready },
-    { id: 'publish',     label: publishedDtuId   ? 'PR published' : 'Publish PR', desc: publishedDtuId   ? `DTU ${publishedDtuId.slice(0, 8)}…` : isPr ? 'Public PR DTU + federation' : 'Mark as PR first', icon: Globe, accent: '#15803d', handler: actPublish, disabled: !ready || !isPr || !!publishedDtuId },
+    { id: 'hrzones',     label: 'HR zones',       desc: 'Karvonen zones from resting HR + age, with a verdict for your avg HR',          icon: Heart,      accent: '#ef4444', handler: actHr },
+    { id: 'save',        label: savedWorkoutId   ? 'Saved'     : 'Save workout',  desc: savedWorkoutId   ? `id ${savedWorkoutId}`  : 'Persist to your workout log (Log view)',          icon: Save,      accent: '#06b6d4', handler: actSave,      disabled: !ready || !!savedWorkoutId },
+    { id: 'mint',        label: mintedDtuId      ? 'Minted'    : 'Mint DTU',      desc: mintedDtuId      ? `DTU ${mintedDtuId}`     : 'Private DTU with full set table',              icon: Sparkles,  accent: '#3b82f6', handler: actMint,      disabled: !ready || !!mintedDtuId },
+    { id: 'dm',          label: 'DM partner',     desc: 'Send workout summary to training partner',  icon: Send,       accent: '#f472b6', handler: actDm,        disabled: !ready },
+    { id: 'publish',     label: publishedDtuId   ? 'PR published' : 'Publish PR', desc: publishedDtuId   ? `DTU ${publishedDtuId}` : isPr ? 'Public PR DTU + federation' : 'Mark as PR first', icon: Globe, accent: '#15803d', handler: actPublish, disabled: !ready || !isPr || !!publishedDtuId },
     { id: 'agent',       label: 'Next workout',   desc: 'Agent drafts the next session',             icon: Wand2,      accent: '#eab308', handler: actAgent,     disabled: !ready },
   ];
 
@@ -316,10 +347,15 @@ export function WorkoutFinishPanel() {
       </header>
 
       <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
-        <input type="text" value={title} onChange={(e) => setTitle(e.target.value)} className="md:col-span-2 bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white focus:outline-none focus:ring-2 focus:ring-orange-400/40" placeholder="Workout title (Push Day, Legs A, …)" />
-        <input type="text" value={partnerId} onChange={(e) => setPartnerId(e.target.value)} className="bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white focus:outline-none focus:ring-2 focus:ring-pink-400/40" placeholder="Training-partner user id" />
+        <input id="fitness-workout-title-push-day-legs-a" name="workout-title-push-day-legs-a" aria-label="Workout title (Push Day, Legs A, …)" type="text" value={title} onChange={(e) => setTitle(e.target.value)} className="md:col-span-2 bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white focus:outline-none focus:ring-2 focus:ring-orange-400/40" placeholder="Workout title (Push Day, Legs A, …)" />
+        <UserPicker
+          value={partnerId ? { userId: partnerId, username: partnerLabel || partnerId, displayName: partnerLabel || undefined } : null}
+          onPick={(u) => { setPartnerId(u?.userId || ''); setPartnerLabel(u ? (u.displayName || u.username) : ''); }}
+          placeholder="Training partner — search by name"
+          ariaLabel="Training partner"
+        />
         <label className="flex items-center gap-2 px-3 py-1.5 rounded border border-zinc-800 bg-zinc-900 text-[12px] text-zinc-300 cursor-pointer hover:bg-zinc-800">
-          <input type="checkbox" checked={isPr} onChange={(e) => setIsPr(e.target.checked)} className="rounded" />
+          <input id="fitness-field-24" name="field-24" type="checkbox" checked={isPr} onChange={(e) => setIsPr(e.target.checked)} className="rounded" />
           🏆 PR session
         </label>
       </div>
@@ -328,7 +364,7 @@ export function WorkoutFinishPanel() {
         {lifts.map((lift, li) => (
           <div key={li} className="rounded-md border border-zinc-800 bg-zinc-900/40 p-2 space-y-1.5">
             <div className="flex items-center gap-2">
-              <input type="text" value={lift.name} onChange={(e) => updateLiftName(li, e.target.value)} className="flex-1 bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-[12px] text-white font-semibold focus:outline-none focus:ring-2 focus:ring-orange-400/40" placeholder="Lift name (Squat, Bench, …)" />
+              <input id="fitness-lift-name-squat-bench" name="lift-name-squat-bench" aria-label="Lift name (Squat, Bench, …)" type="text" value={lift.name} onChange={(e) => updateLiftName(li, e.target.value)} className="flex-1 bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-[12px] text-white font-semibold focus:outline-none focus:ring-2 focus:ring-orange-400/40" placeholder="Lift name (Squat, Bench, …)" />
               <button type="button" onClick={() => addSet(li)} className="inline-flex items-center gap-1 px-2 py-1 rounded bg-orange-500/15 text-orange-300 text-[10px] hover:bg-orange-500/25"><Plus className="w-3 h-3" /> set</button>
               <button type="button" onClick={() => removeLift(li)} className="p-1 rounded hover:bg-zinc-800 text-zinc-400" aria-label="Remove lift"><X className="w-3 h-3" /></button>
             </div>
@@ -341,9 +377,9 @@ export function WorkoutFinishPanel() {
               {lift.sets.map((s, si) => (
                 <>
                   <span key={`n-${si}`} className="text-[11px] text-zinc-400 font-mono px-1">{si + 1}</span>
-                  <input key={`w-${si}`} type="number" value={s.weight || ''} onChange={(e) => updateSet(li, si, 'weight', parseFloat(e.target.value) || 0)} className="bg-zinc-950 border border-zinc-800 rounded px-2 py-0.5 text-[11px] text-white font-mono focus:outline-none focus:ring-1 focus:ring-orange-400/40" />
-                  <input key={`r-${si}`} type="number" value={s.reps || ''} onChange={(e) => updateSet(li, si, 'reps', parseInt(e.target.value, 10) || 0)} className="bg-zinc-950 border border-zinc-800 rounded px-2 py-0.5 text-[11px] text-white font-mono focus:outline-none focus:ring-1 focus:ring-orange-400/40" />
-                  <input key={`i-${si}`} type="number" value={s.rir ?? ''} onChange={(e) => updateSet(li, si, 'rir', parseInt(e.target.value, 10) || 0)} className="bg-zinc-950 border border-zinc-800 rounded px-2 py-0.5 text-[11px] text-white font-mono focus:outline-none focus:ring-1 focus:ring-orange-400/40" placeholder="2" />
+                  <input id="fitness-field-25" name="field-25" key={`w-${si}`} type="number" value={s.weight || ''} onChange={(e) => updateSet(li, si, 'weight', parseFloat(e.target.value) || 0)} className="bg-zinc-950 border border-zinc-800 rounded px-2 py-0.5 text-[11px] text-white font-mono focus:outline-none focus:ring-1 focus:ring-orange-400/40" />
+                  <input id="fitness-field-26" name="field-26" key={`r-${si}`} type="number" value={s.reps || ''} onChange={(e) => updateSet(li, si, 'reps', parseInt(e.target.value, 10) || 0)} className="bg-zinc-950 border border-zinc-800 rounded px-2 py-0.5 text-[11px] text-white font-mono focus:outline-none focus:ring-1 focus:ring-orange-400/40" />
+                  <input id="fitness-2" name="2" aria-label="2" key={`i-${si}`} type="number" value={s.rir ?? ''} onChange={(e) => updateSet(li, si, 'rir', parseInt(e.target.value, 10) || 0)} className="bg-zinc-950 border border-zinc-800 rounded px-2 py-0.5 text-[11px] text-white font-mono focus:outline-none focus:ring-1 focus:ring-orange-400/40" placeholder="2" />
                   <button key={`d-${si}`} type="button" onClick={() => removeSet(li, si)} className="p-0.5 rounded hover:bg-zinc-800 text-zinc-600" aria-label="Remove set"><X className="w-3 h-3" /></button>
                 </>
               ))}
@@ -358,15 +394,15 @@ export function WorkoutFinishPanel() {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
         <div>
           <label className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold mb-1 block">Age (HR zones)</label>
-          <input type="text" value={age} onChange={(e) => setAge(e.target.value.replace(/\D/g, ''))} className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white font-mono focus:outline-none focus:ring-2 focus:ring-red-400/40" />
+          <input id="fitness-age-2" name="age-2" type="text" value={age} onChange={(e) => setAge(e.target.value.replace(/\D/g, ''))} className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white font-mono focus:outline-none focus:ring-2 focus:ring-red-400/40" />
         </div>
         <div>
           <label className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold mb-1 block">Resting HR (zones)</label>
-          <input type="text" value={restingHr} onChange={(e) => setRestingHr(e.target.value.replace(/\D/g, ''))} className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white font-mono focus:outline-none focus:ring-2 focus:ring-red-400/40" placeholder="60" />
+          <input id="fitness-60" name="60" aria-label="60" type="text" value={restingHr} onChange={(e) => setRestingHr(e.target.value.replace(/\D/g, ''))} className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white font-mono focus:outline-none focus:ring-2 focus:ring-red-400/40" placeholder="60" />
         </div>
         <div>
           <label className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold mb-1 block">Avg HR (this workout)</label>
-          <input type="text" value={avgHr} onChange={(e) => setAvgHr(e.target.value.replace(/\D/g, ''))} className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white font-mono focus:outline-none focus:ring-2 focus:ring-red-400/40" placeholder="130" />
+          <input id="fitness-130" name="130" aria-label="130" type="text" value={avgHr} onChange={(e) => setAvgHr(e.target.value.replace(/\D/g, ''))} className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white font-mono focus:outline-none focus:ring-2 focus:ring-red-400/40" placeholder="130" />
         </div>
       </div>
 
@@ -413,8 +449,23 @@ export function WorkoutFinishPanel() {
       {hrResult?.zones?.length ? (
         <div className="rounded-md border border-red-500/30 bg-red-500/5 p-2.5 space-y-1">
           <div className="text-[10px] uppercase tracking-wider text-red-300 font-semibold flex items-center gap-1.5">
-            <Heart className="w-3 h-3" /> HR zones (max ~ {hrResult.maxHr} bpm)
+            <Heart className="w-3 h-3" /> HR zones (max ~ {hrResult.maxHr} bpm) · {(hrResult.method || 'karvonen') === 'karvonen' ? 'Karvonen (HR reserve)' : hrResult.method}
           </div>
+          {(() => {
+            // F11: name the zone the entered average HR actually sits
+            // in — the verdict the tile used to omit entirely.
+            const avg = parseInt(avgHr, 10);
+            if (!avg || isNaN(avg)) return null;
+            const zones = hrResult.zones!;
+            const hit = zones.find((z, i) => avg >= z.lowBpm && (i === zones.length - 1 ? avg <= z.highBpm : avg < z.highBpm));
+            return (
+              <p className="text-[11px] text-zinc-200">
+                {hit
+                  ? <>Your avg HR <strong className="text-red-200">{avg} bpm</strong> sits in <strong className="text-red-200">Zone {hit.zone} · {hit.name}</strong> ({hit.lowBpm}–{hit.highBpm} bpm).</>
+                  : <>Your avg HR <strong className="text-red-200">{avg} bpm</strong> falls outside these bands.</>}
+              </p>
+            );
+          })()}
           <div className="grid grid-cols-2 md:grid-cols-5 gap-1">
             {hrResult.zones.map(z => (
               <div key={z.zone} className="rounded bg-zinc-900/60 px-2 py-1 text-[10px]">

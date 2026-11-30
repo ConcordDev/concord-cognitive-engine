@@ -16,27 +16,58 @@ import assert from "node:assert/strict";
 import { lensRun, depthCtx } from "./_harness.js";
 import { _setExperienceMailerForTest } from "../../domains/experience.js";
 
+
+// S4: a clip is a cut from one of the caller's own recorded runs.
+async function recordedRun(c) {
+  const t = await lensRun("experience", "createTest", { params: { name: "Clip source", tasks: ["Do the thing"] } }, c);
+  const r = await lensRun("experience", "recordRun", {
+    params: { testId: t.result.test.id, participant: "P", tasks: [{ taskId: t.result.test.tasks[0].id, success: true, durationMs: 100 }] },
+  }, c);
+  return r.result.run.id;
+}
+
 describe("experience — analytical calc contracts (exact computed values)", () => {
-  it("usabilityScore: SUS formula caps at 100 and grades A", async () => {
+  it("usabilityScore: perfect inputs score 100 / grade A with the hand-checkable components", async () => {
+    const r = await lensRun("experience", "usabilityScore", {
+      data: { taskSuccessRate: 100, avgTimeSeconds: 0, errorCount: 0, satisfactionScore: 100 },
+    });
+    // FIX-experience-002: all four terms are percents, each worth at most 25.
+    // 0.25 * (100 + max(0,100-0/2) + max(0,100-0) + 100) = 100
+    assert.equal(r.result.susScore, 100);
+    assert.equal(r.result.grade, "A");
+    assert.deepEqual(r.result.components, { taskSuccess: 25, time: 25, errors: 25, satisfaction: 25 });
+    assert.equal(r.result.benchmark, "Industry average SUS score is 68");
+  });
+
+  it("usabilityScore: a 4% success rate no longer pins the score at 100 (regression for the x25 percent bug)", async () => {
     const r = await lensRun("experience", "usabilityScore", {
       data: { taskSuccessRate: 4, avgTimeSeconds: 40, errorCount: 2, satisfactionScore: 80 },
     });
-    // sus = 4*25 + max(0,100-40/2)*.25 + max(0,100-2*10)*.25 + 80*.25
-    //     = 100 + 20 + 20 + 20 = 160 → min(100,160)
-    assert.equal(r.result.susScore, 100);
-    assert.equal(r.result.grade, "A");
-    assert.equal(r.result.benchmark, "Industry average SUS score is 68");
+    // 0.25 * (4 + 80 + 80 + 80) = 61
+    assert.equal(r.result.susScore, 61);
+    assert.equal(r.result.grade, "C");
   });
 
   it("usabilityScore: middling inputs land a C grade with exact sus", async () => {
     const r = await lensRun("experience", "usabilityScore", {
-      data: { taskSuccessRate: 2, avgTimeSeconds: 100, errorCount: 4, satisfactionScore: 50 },
+      data: { taskSuccessRate: 60, avgTimeSeconds: 100, errorCount: 4, satisfactionScore: 50 },
     });
-    // 2*25 + max(0,100-50)*.25 + max(0,100-40)*.25 + 50*.25
-    // = 50 + 12.5 + 15 + 12.5 = 90 → round 90... wait recompute below
-    // 50 + (50*.25=12.5) + (60*.25=15) + (50*.25=12.5) = 90 → grade A (>=80)
-    assert.equal(r.result.susScore, 90);
-    assert.equal(r.result.grade, "A");
+    // 0.25 * (60 + max(0,100-50) + max(0,100-40) + 50) = 0.25 * 220 = 55 → C (50..67)
+    assert.equal(r.result.susScore, 55);
+    assert.equal(r.result.grade, "C");
+  });
+
+  it("usabilityScore: a blank field or an out-of-range percent is refused, not scored", async () => {
+    const blank = await lensRun("experience", "usabilityScore", {
+      data: { taskSuccessRate: "", avgTimeSeconds: 40, errorCount: 2, satisfactionScore: 80 },
+    });
+    assert.equal(blank.result.ok, false);
+    assert.match(blank.result.error, /Missing or invalid field\(s\): taskSuccessRate/);
+    const over = await lensRun("experience", "usabilityScore", {
+      data: { taskSuccessRate: 101, avgTimeSeconds: 40, errorCount: 2, satisfactionScore: 80 },
+    });
+    assert.equal(over.result.ok, false);
+    assert.match(over.result.error, /taskSuccessRate must be a percent from 0 to 100/);
   });
 
   it("journeyMap: averages satisfaction and identifies the lowest stage", async () => {
@@ -352,8 +383,9 @@ describe("experience — invitations + highlight clips/reels (shared ctx)", () =
   });
 
   it("createClip: derives durationMs, clamps endMs above startMs, mints a shareUrl", async () => {
+    const runId = await recordedRun(ctx);
     const clip = await lensRun("experience", "createClip", {
-      params: { runId: "uxr_abc", label: "Aha moment", startMs: 1000, endMs: 4000, sentiment: "positive" },
+      params: { runId, label: "Aha moment", startMs: 1000, endMs: 4000, sentiment: "positive" },
     }, ctx);
     assert.equal(clip.result.clip.durationMs, 3000); // 4000 - 1000
     assert.equal(clip.result.clip.sentiment, "positive");
@@ -361,7 +393,7 @@ describe("experience — invitations + highlight clips/reels (shared ctx)", () =
 
     // endMs below startMs is clamped to startMs + 1
     const clamped = await lensRun("experience", "createClip", {
-      params: { runId: "uxr_abc", startMs: 5000, endMs: 100 },
+      params: { runId, startMs: 5000, endMs: 100 },
     }, ctx);
     assert.equal(clamped.result.clip.startMs, 5000);
     assert.equal(clamped.result.clip.endMs, 5001);
@@ -375,11 +407,13 @@ describe("experience — invitations + highlight clips/reels (shared ctx)", () =
   });
 
   it("listClips: filters by runId and tallies sentiment + total duration", async () => {
-    const c1 = await lensRun("experience", "createClip", { params: { runId: "run_X", startMs: 0, endMs: 1000, sentiment: "positive" } }, ctx);
-    const c2 = await lensRun("experience", "createClip", { params: { runId: "run_X", startMs: 0, endMs: 2000, sentiment: "negative" } }, ctx);
-    await lensRun("experience", "createClip", { params: { runId: "run_Y", startMs: 0, endMs: 9000, sentiment: "positive" } }, ctx);
+    const run_X = await recordedRun(ctx);
+    const run_Y = await recordedRun(ctx);
+    const c1 = await lensRun("experience", "createClip", { params: { runId: run_X, startMs: 0, endMs: 1000, sentiment: "positive" } }, ctx);
+    const c2 = await lensRun("experience", "createClip", { params: { runId: run_X, startMs: 0, endMs: 2000, sentiment: "negative" } }, ctx);
+    await lensRun("experience", "createClip", { params: { runId: run_Y, startMs: 0, endMs: 9000, sentiment: "positive" } }, ctx);
 
-    const onlyX = await lensRun("experience", "listClips", { params: { runId: "run_X" } }, ctx);
+    const onlyX = await lensRun("experience", "listClips", { params: { runId: run_X } }, ctx);
     assert.equal(onlyX.result.count, 2);
     assert.equal(onlyX.result.bySentiment.positive, 1);
     assert.equal(onlyX.result.bySentiment.negative, 1);
@@ -389,8 +423,9 @@ describe("experience — invitations + highlight clips/reels (shared ctx)", () =
   });
 
   it("buildReel: orders selected clips, sums duration, mints reel shareUrl", async () => {
-    const a = await lensRun("experience", "createClip", { params: { runId: "reel_run", startMs: 0, endMs: 1500 } }, ctx);
-    const b = await lensRun("experience", "createClip", { params: { runId: "reel_run", startMs: 0, endMs: 2500 } }, ctx);
+    const reelRun = await recordedRun(ctx);
+    const a = await lensRun("experience", "createClip", { params: { runId: reelRun, startMs: 0, endMs: 1500 } }, ctx);
+    const b = await lensRun("experience", "createClip", { params: { runId: reelRun, startMs: 0, endMs: 2500 } }, ctx);
     const reel = await lensRun("experience", "buildReel", {
       params: { name: "Top moments", clipIds: [b.result.clip.id, a.result.clip.id] },
     }, ctx);

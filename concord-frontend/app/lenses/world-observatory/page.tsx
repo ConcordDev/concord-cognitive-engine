@@ -52,6 +52,7 @@ import {
 interface WorldSummary {
   worldId: string;
   name: string;
+  isTestWorld?: boolean;
   activeUsers: number;
   factionCount: number;
   realmCount: number;
@@ -115,6 +116,8 @@ interface HealthFinding {
 }
 
 interface WorldDetail {
+  worldName?: string | null;
+  isTestWorld?: boolean;
   worldId: string;
   population: { activeUsers: number };
   factions: { count: number; states: FactionState[]; relations: FactionRelation[] };
@@ -163,6 +166,37 @@ const OBS_TABS: { id: ObsView; label: string; keys: string; hint: string; icon: 
   { id: 'liveness', label: 'Liveness', keys: '5', hint: 'Faction scheduler liveness findings', icon: ShieldAlert },
 ];
 
+// S3 (F5): the export carries the DISPLAYED state — the header's
+// generic artifact export rode a kind with no rows and produced token
+// files. This one serializes what the reader is looking at.
+// F8: loyalty values render rounded to one decimal — whole numbers
+// stay whole ("60"), leaked floats die ("36.13999999999999" → "36.1").
+function fmtLoyalty(n: unknown): string {
+  const v = Math.round(Number(n) * 10) / 10;
+  return Number.isInteger(v) ? String(v) : v.toFixed(1);
+}
+
+function exportObservatory(format: 'json' | 'csv', overview: WorldSummary[], detail: WorldDetail | null) {
+  const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+  let blob: Blob; let name: string;
+  if (format === 'json') {
+    blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), worlds: overview, detail }, null, 2)], { type: 'application/json' });
+    name = `world-observatory-${stamp}.json`;
+  } else {
+    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const rows = [
+      ['world', 'test_data', 'active_users', 'factions', 'realms', 'districts', 'stuck_schedulers'].join(','),
+      ...overview.map((w) => [esc(w.name), w.isTestWorld ? 'yes' : 'no', w.activeUsers, w.factionCount, w.realmCount, w.districtCount, w.stuckFactionSchedulers].join(',')),
+    ];
+    blob = new Blob([rows.join('\n')], { type: 'text/csv' });
+    name = `world-observatory-${stamp}.csv`;
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
 export default function WorldObservatoryPage() {
   const [view, setView] = useState<ObsView>('worlds');
   const [overview, setOverview] = useState<WorldSummary[]>([]);
@@ -172,11 +206,28 @@ export default function WorldObservatoryPage() {
   const [overviewError, setOverviewError] = useState<string | null>(null);
   const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
   const [lastRefresh, setLastRefresh] = useState<Date | null>(null);
+  /** S4 (F8): a MANUAL refresh receipt, distinct from the auto scan —
+   * the retired surface advanced one stamp for both, so a refresh
+   * could never be verified from the surface. */
+  const [lastManualRefresh, setLastManualRefresh] = useState<Date | null>(null);
 
   const [selectedWorldId, setSelectedWorldId] = useState<string | null>(null);
+  const [worldQuery, setWorldQuery] = useState('');
+  const [factionQuery, setFactionQuery] = useState('');
+  const [districtQuery, setDistrictQuery] = useState('');
   const [detail, setDetail] = useState<WorldDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
+
+  const worldNeedle = worldQuery.trim().toLowerCase();
+  const visibleWorlds = overview.filter((w) =>
+    !worldNeedle || `${w.name} ${w.worldId}`.toLowerCase().includes(worldNeedle));
+  const factionNeedle = factionQuery.trim().toLowerCase();
+  const visibleFactionStates = (detail?.factions.states ?? []).filter((s) =>
+    !factionNeedle || `${s.factionId} ${s.stance} ${s.phase ?? ''}`.toLowerCase().includes(factionNeedle));
+  const districtNeedle = districtQuery.trim().toLowerCase();
+  const visibleDistricts = (detail?.districts ?? []).filter((d) =>
+    !districtNeedle || `${d.name} ${d.lightingTag ?? ''}`.toLowerCase().includes(districtNeedle));
 
   // Tracks the in-flight worldId so a slow response for a since-deselected
   // world can't clobber the currently-selected world's detail panel.
@@ -243,6 +294,8 @@ export default function WorldObservatoryPage() {
   const selectWorld = useCallback(
     (worldId: string) => {
       setSelectedWorldId(worldId);
+      setFactionQuery('');
+      setDistrictQuery('');
       loadDetail(worldId);
     },
     [loadDetail],
@@ -261,6 +314,11 @@ export default function WorldObservatoryPage() {
     if (selectedWorldId) loadDetail(selectedWorldId);
   }, [refreshOverview, selectedWorldId, loadDetail]);
 
+  const manualRefresh = useCallback(() => {
+    setLastManualRefresh(new Date());
+    refreshAll();
+  }, [refreshAll]);
+
   useEffect(() => {
     void Promise.resolve().then(refreshOverview);
   }, [refreshOverview]);
@@ -276,7 +334,7 @@ export default function WorldObservatoryPage() {
 
   useLensCommand(
     [
-      { id: 'refresh', keys: 'r', description: 'Refresh the observatory now', category: 'actions', action: refreshAll },
+      { id: 'refresh', keys: 'r', description: 'Refresh the observatory now', category: 'actions', action: manualRefresh },
       ...OBS_TABS.map((t) => ({
         id: `obs-${t.id}`,
         keys: t.keys,
@@ -356,7 +414,10 @@ export default function WorldObservatoryPage() {
               </span>
             )}
             {lastRefresh && <span>scanned {lastRefresh.toLocaleTimeString()}</span>}
-            <span>{overview.length} world{overview.length === 1 ? '' : 's'}</span>
+            {lastManualRefresh && <span className="text-cyan-300">manual refresh {lastManualRefresh.toLocaleTimeString()}</span>}
+            <span>{overview.filter((w) => !w.isTestWorld).length} world{overview.filter((w) => !w.isTestWorld).length === 1 ? '' : 's'}{overview.some((w) => w.isTestWorld) ? ` · ${overview.filter((w) => w.isTestWorld).length} test` : ''}</span>
+            <button type="button" onClick={() => exportObservatory('json', overview, detail)} className="inline-flex min-h-[40px] items-center rounded-full border border-white/15 px-2.5 py-1 hover:bg-white/10" title="Download the displayed observatory state as JSON">Export JSON</button>
+            <button type="button" onClick={() => exportObservatory('csv', overview, detail)} className="inline-flex min-h-[40px] items-center rounded-full border border-white/15 px-2.5 py-1 hover:bg-white/10" title="Download the world grid as CSV">Export CSV</button>
             <span>{totalActiveUsers} active user{totalActiveUsers === 1 ? '' : 's'}</span>
           </div>
         }
@@ -367,7 +428,7 @@ export default function WorldObservatoryPage() {
         cta={{
           label: overviewLoading ? 'Refreshing…' : 'Refresh observatory',
           icon: RefreshCcw,
-          onClick: refreshAll,
+          onClick: manualRefresh,
           title: 'Rescan all worlds (R)',
           disabled: overviewLoading,
         }}
@@ -376,7 +437,7 @@ export default function WorldObservatoryPage() {
           {overviewError && (
             <div role="alert" className="flex items-center gap-2 rounded-md border border-red-500/40 bg-red-500/10 px-3 py-1.5 text-[11px] text-red-200">
               <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" /> <span className="flex-1 break-words">{overviewError}</span>
-              <button onClick={refreshOverview} disabled={overviewLoading} className="shrink-0 rounded border border-red-400/40 bg-red-500/10 px-2 py-0.5 text-[10px] font-medium text-red-100 hover:bg-red-500/20 disabled:opacity-50">
+              <button onClick={refreshOverview} disabled={overviewLoading} className="inline-flex min-h-[40px] shrink-0 items-center justify-center rounded border border-red-400/40 bg-red-500/10 px-2 py-0.5 text-[10px] font-medium text-red-100 hover:bg-red-500/20 disabled:opacity-50">
                 Retry
               </button>
             </div>
@@ -388,10 +449,22 @@ export default function WorldObservatoryPage() {
               <Radar className="h-4 w-4" /> Worlds
             </h2>
             {overview.length === 0 ? (
-              <p className="text-[11px] text-slate-500">No worlds detected on this instance.</p>
+              <p className="text-[11px] text-slate-400">No worlds detected on this instance.</p>
             ) : (
-              <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" role="list" aria-label="World summary grid">
-                {overview.map((w) => {
+              <>
+              <input
+                type="text"
+                value={worldQuery}
+                onChange={(e) => setWorldQuery(e.target.value)}
+                placeholder="Search worlds by name…"
+                aria-label="Search worlds"
+                className="mb-2.5 w-full min-h-[40px] rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-100"
+              />
+              {visibleWorlds.length === 0 ? (
+                <p className="text-[11px] text-slate-400">No worlds match your search.</p>
+              ) : (
+              <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" role="group" aria-label="World summary grid">
+                {visibleWorlds.map((w) => {
                   const selected = w.worldId === selectedWorldId;
                   const stuck = w.stuckFactionSchedulers > 0;
                   return (
@@ -410,6 +483,9 @@ export default function WorldObservatoryPage() {
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="truncate text-[13px] font-semibold text-slate-100">{w.name}</span>
+                        {w.isTestWorld && (
+                          <span className="shrink-0 rounded-full bg-amber-500/20 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-amber-200">Test data</span>
+                        )}
                         {stuck ? (
                           <span className="flex shrink-0 items-center gap-1 rounded-full bg-red-500/20 px-1.5 py-0.5 text-[9px] font-medium text-red-200">
                             <ShieldAlert className="h-3 w-3" aria-hidden="true" />
@@ -422,7 +498,7 @@ export default function WorldObservatoryPage() {
                           </span>
                         )}
                       </div>
-                      <p className="truncate font-mono text-[10px] text-slate-500">{w.worldId}</p>
+                      <p className="truncate font-mono text-[10px] text-slate-400">{w.worldId}</p>
                       <div className="grid grid-cols-4 gap-1.5 text-center">
                         <MiniStat icon={Users} value={w.activeUsers} label="users" />
                         <MiniStat icon={Flag} value={w.factionCount} label="factions" />
@@ -433,6 +509,8 @@ export default function WorldObservatoryPage() {
                   );
                 })}
               </div>
+              )}
+              </>
             )}
           </div>
 
@@ -441,14 +519,14 @@ export default function WorldObservatoryPage() {
           {view !== 'worlds' && (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Choose a world">
-                {overview.length === 0 && <span className="text-[11px] text-zinc-500">No worlds detected on this instance.</span>}
+                {overview.length === 0 && <span className="text-[11px] text-zinc-400">No worlds detected on this instance.</span>}
                 {overview.map((w) => (
                   <button
                     key={w.worldId}
                     type="button"
                     onClick={() => selectWorld(w.worldId)}
                     aria-pressed={w.worldId === selectedWorldId}
-                    className={`rounded-full border px-3 py-1 text-[12px] transition-colors ${
+                    className={`inline-flex min-h-[40px] items-center rounded-full border px-3 py-1 text-[12px] transition-colors ${
                       w.worldId === selectedWorldId
                         ? 'border-cyan-400/70 bg-cyan-500/10 text-cyan-100'
                         : 'border-white/10 text-zinc-400 hover:text-zinc-100'
@@ -474,6 +552,11 @@ export default function WorldObservatoryPage() {
 
               {detail && detail.worldId === selectedWorldId && (
                 <>
+              {detail.isTestWorld && (
+                <p className="mb-4 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200">
+                  TEST DATA — this world is test/harness data, not a canon world. Its figures are shown for completeness and are badged everywhere they appear.
+                </p>
+              )}
               {view === 'factions' && (
                 <div className="mb-4 flex flex-wrap gap-3">
                   <Metric label="active users" value={String(detail.population.activeUsers)} />
@@ -488,7 +571,7 @@ export default function WorldObservatoryPage() {
                       <Flag className="h-3.5 w-3.5" /> Factions
                     </h3>
                     {detail.factions.count === 0 ? (
-                      <p className="text-[11px] text-slate-500">No factions have a living presence in this world.</p>
+                      <p className="text-[11px] text-slate-400">No factions have a living presence in this world.</p>
                     ) : (
                       <div className="space-y-2">
                         {/* F3: card factionCount = living presence; this tab lists stance rows only. */}
@@ -500,8 +583,19 @@ export default function WorldObservatoryPage() {
                             ? ` · ${detail.factions.count - detail.factions.states.length} present without a strategy stance`
                             : ''}
                         </p>
+                        <input
+                          type="text"
+                          value={factionQuery}
+                          onChange={(e) => setFactionQuery(e.target.value)}
+                          placeholder="Filter factions by id or stance…"
+                          aria-label="Filter factions"
+                          className="w-full min-h-[40px] rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-100"
+                        />
+                        {visibleFactionStates.length === 0 && (
+                          <p className="text-[11px] text-slate-400">No factions match your filter.</p>
+                        )}
                         <div className="grid gap-1.5 sm:grid-cols-2">
-                          {detail.factions.states.map((s) => (
+                          {visibleFactionStates.map((s) => (
                             <div key={s.factionId} className="rounded border border-fuchsia-500/20 bg-fuchsia-500/5 px-2.5 py-1.5 text-[11px]">
                               <div className="flex items-center justify-between">
                                 <span className="font-mono font-semibold text-fuchsia-200">{s.factionId}</span>
@@ -515,10 +609,17 @@ export default function WorldObservatoryPage() {
                           ))}
                         </div>
                         {detail.factions.relations.length === 0 ? (
-                          <p className="text-[11px] text-slate-500">No tracked relations between these factions yet.</p>
+                          <p className="text-[11px] text-slate-400">No tracked relations between these factions yet.</p>
                         ) : (
-                          <div className="flex flex-wrap gap-1.5">
-                            {detail.factions.relations.map((r) => (
+                          <div className="space-y-2">
+                            <p className="text-[11px] text-slate-400">
+                              Relations touching this world&rsquo;s factions. Edges whose other side has no living presence here are grouped as cross-world — they are not this world&rsquo;s internal relations.
+                            </p>
+                            {[{ label: 'Within this world', items: detail.factions.relations.filter((r) => !r.crossWorld) }, { label: 'Cross-world relations', items: detail.factions.relations.filter((r) => r.crossWorld) }].filter((g) => g.items.length > 0).map((g) => (
+                            <div key={g.label}>
+                              <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">{g.label}</p>
+                              <div className="flex flex-wrap gap-1.5">
+                            {g.items.map((r) => (
                               <span
                                 key={`${r.a}:${r.b}`}
                                 className={`flex items-center gap-1.5 rounded-full border px-2 py-1 text-[10px] ${relationTone(r.kind)}`}
@@ -537,6 +638,9 @@ export default function WorldObservatoryPage() {
                                 )}
                               </span>
                             ))}
+                              </div>
+                            </div>
+                            ))}
                           </div>
                         )}
                       </div>
@@ -553,7 +657,7 @@ export default function WorldObservatoryPage() {
                       <Crown className="h-3.5 w-3.5" /> Realms
                     </h3>
                     {detail.realms.length === 0 ? (
-                      <p className="text-[11px] text-slate-500">No realms have formed in this world yet.</p>
+                      <p className="text-[11px] text-slate-400">No realms have formed in this world yet.</p>
                     ) : (
                       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                         {detail.realms.map((r) => (
@@ -579,7 +683,7 @@ export default function WorldObservatoryPage() {
                                 <span>no citizens tracked</span>
                               ) : (
                                 <span>
-                                  {r.citizens.count} citizen{r.citizens.count === 1 ? '' : 's'} · loyalty avg {r.citizens.avg} (range {r.citizens.low}–{r.citizens.high})
+                                  {r.citizens.count} citizen{r.citizens.count === 1 ? '' : 's'} · loyalty avg {fmtLoyalty(r.citizens.avg)} (range {fmtLoyalty(r.citizens.low)}–{fmtLoyalty(r.citizens.high)})
                                 </span>
                               )}
                             </div>
@@ -599,8 +703,17 @@ export default function WorldObservatoryPage() {
                       <Building2 className="h-3.5 w-3.5" /> Districts
                     </h3>
                     {detail.districts.length === 0 ? (
-                      <p className="text-[11px] text-slate-500">No districts platted in this world yet.</p>
+                      <p className="text-[11px] text-slate-400">No districts platted in this world yet.</p>
                     ) : (
+                      <>
+                      <input
+                        type="text"
+                        value={districtQuery}
+                        onChange={(e) => setDistrictQuery(e.target.value)}
+                        placeholder="Filter districts by name or lighting…"
+                        aria-label="Filter districts"
+                        className="mb-2 w-full min-h-[40px] rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-100"
+                      />
                       <div className="overflow-x-auto">
                         <table className="w-full text-[11px]" aria-label="District density">
                           <caption className="sr-only">Per-district area, building count, and lighting tag</caption>
@@ -613,7 +726,7 @@ export default function WorldObservatoryPage() {
                             </tr>
                           </thead>
                           <tbody>
-                            {detail.districts.map((d) => (
+                            {visibleDistricts.map((d) => (
                               <tr key={d.id} className="border-b border-zinc-900">
                                 <td className="px-2 py-1 text-slate-200">{d.name}</td>
                                 <td className="px-2 py-1 text-right font-mono text-slate-300">
@@ -625,9 +738,13 @@ export default function WorldObservatoryPage() {
                                 <td className="px-2 py-1 text-slate-400">{d.lightingTag ?? '—'}</td>
                               </tr>
                             ))}
+                            {visibleDistricts.length === 0 && (
+                              <tr><td colSpan={4} className="px-2 py-2 text-slate-400">No districts match your filter.</td></tr>
+                            )}
                           </tbody>
                         </table>
                       </div>
+                      </>
                     )}
                   </div>
 
@@ -673,7 +790,7 @@ function MiniStat({ icon: Icon, value, label }: { icon: React.ComponentType<{ cl
     <div className="flex flex-col items-center gap-0.5 rounded bg-black/20 py-1">
       <Icon className="h-3 w-3 text-slate-400" aria-hidden="true" />
       <span className="font-mono text-[11px] font-semibold text-slate-100">{value}</span>
-      <span className="text-[8px] uppercase tracking-wide text-slate-500">{label}</span>
+      <span className="text-[8px] uppercase tracking-wide text-slate-400">{label}</span>
     </div>
   );
 }
@@ -681,7 +798,7 @@ function MiniStat({ icon: Icon, value, label }: { icon: React.ComponentType<{ cl
 function Metric({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-lg border border-zinc-800 bg-zinc-950/40 px-2.5 py-1.5">
-      <div className="text-[10px] uppercase tracking-wider text-slate-500">{label}</div>
+      <div className="text-[10px] uppercase tracking-wider text-slate-400">{label}</div>
       <div className="mt-0.5 text-sm font-semibold tabular-nums text-slate-100">{value}</div>
     </div>
   );

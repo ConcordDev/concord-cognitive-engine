@@ -11,6 +11,7 @@
  * from a real macro round-trip — no mock data.
  */
 
+import { readAgentReply } from '@/lib/agent-reply';
 import { useState } from 'react';
 import { Hammer, GitBranch, ShieldCheck, TrendingUp, Sparkles, Send, Globe, Wand2, Loader2, Check, AlertTriangle } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -24,6 +25,7 @@ import {
   RecallSlot,
 } from '@/components/panel-polish';
 import { withContentLicense } from '@/components/dtu/ContentClassLicenseFields';
+import { useBenchStore } from './bench-store';
 
 interface MacroEnvelope<T> { ok: boolean; result?: T; error?: string }
 async function callMacro<T>(action: string, input: Record<string, unknown>): Promise<MacroEnvelope<T>> {
@@ -78,28 +80,40 @@ const PHASE_COLS: ColumnSpec<PhaseRow>[] = [
 
 export function ConstructionActionPanel() {
   const pipe = usePipe();
+  // F8: this bench and ProcorePanel are two editors over ONE store — seed
+  // every tool's rows and last result from the shared bench store and
+  // write back on compute, so work done on either surface exists on both.
+  const bench = useBenchStore();
 
-  const [lineItems, setLineItems] = useState<LineItemRow[]>([]);
-  const [laborPercent, setLaborPercent] = useState('40');
-  const [squareFootage, setSquareFootage] = useState('');
+  const [lineItems, setLineItems] = useState<LineItemRow[]>(() => bench.takeoff
+    ? bench.takeoff.payload.lineItems.map((i) => ({ description: i.description, quantity: String(i.quantity), unit: i.unit, unitCost: String(i.unitCost), wastePercent: String(i.wastePercent) }))
+    : []);
+  const [laborPercent, setLaborPercent] = useState(() => bench.takeoff?.payload.laborPercent != null ? String(bench.takeoff.payload.laborPercent) : '40');
+  const [squareFootage, setSquareFootage] = useState(() => bench.takeoff?.payload.squareFootage != null ? String(bench.takeoff.payload.squareFootage) : '');
 
-  const [tasks, setTasks] = useState<TaskRow[]>([]);
+  const [tasks, setTasks] = useState<TaskRow[]>(() => bench.cpm
+    ? bench.cpm.payload.tasks.map((t) => ({ name: t.name, duration: String(t.duration), dependencies: t.dependencies.join(', ') }))
+    : []);
 
-  const [checklist, setChecklist] = useState<ChecklistRow[]>([]);
-  const [incidentsCount, setIncidentsCount] = useState('0');
-  const [workers, setWorkers] = useState('');
-  const [hoursWorked, setHoursWorked] = useState('');
+  const [checklist, setChecklist] = useState<ChecklistRow[]>(() => bench.safety
+    ? bench.safety.payload.safetyChecklist.map((c) => ({ item: c.item, passed: c.passed ? 'yes' : 'no', critical: c.critical ? 'yes' : 'no' }))
+    : []);
+  const [incidentsCount, setIncidentsCount] = useState(() => bench.safety ? String(bench.safety.payload.incidents) : '0');
+  const [workers, setWorkers] = useState(() => bench.safety?.payload.workerCount ? String(bench.safety.payload.workerCount) : '');
+  const [hoursWorked, setHoursWorked] = useState(() => bench.safety?.payload.totalHoursWorked ? String(bench.safety.payload.totalHoursWorked) : '');
 
-  const [phases, setPhases] = useState<PhaseRow[]>([]);
+  const [phases, setPhases] = useState<PhaseRow[]>(() => bench.progress
+    ? bench.progress.payload.phases.map((p) => ({ phase: p.name, plannedPercent: String(p.plannedPercent), actualPercent: String(p.actualPercent) }))
+    : []);
 
   const [recipient, setRecipient] = useState('');
 
   const [busy, setBusy] = useState<ActionId | null>(null);
   const [feedback, setFeedback] = useState<Feedback>(null);
-  const [takeoffResult, setTakeoffResult] = useState<TakeoffResult | null>(null);
-  const [cpmResult, setCpmResult] = useState<CpmResult | null>(null);
-  const [safetyResult, setSafetyResult] = useState<SafetyResult | null>(null);
-  const [progResult, setProgResult] = useState<ProgResult | null>(null);
+  const [takeoffResult, setTakeoffResult] = useState<TakeoffResult | null>(() => (bench.takeoff?.result as TakeoffResult) ?? null);
+  const [cpmResult, setCpmResult] = useState<CpmResult | null>(() => (bench.cpm?.result as CpmResult) ?? null);
+  const [safetyResult, setSafetyResult] = useState<SafetyResult | null>(() => (bench.safety?.result as SafetyResult) ?? null);
+  const [progResult, setProgResult] = useState<ProgResult | null>(() => (bench.progress?.result as ProgResult) ?? null);
   const [mintedDtuId, setMintedDtuId] = useState<string | null>(null);
   const [publishedDtuId, setPublishedDtuId] = useState<string | null>(null);
   const [agentReply, setAgentReply] = useState<string | null>(null);
@@ -124,7 +138,7 @@ export function ConstructionActionPanel() {
       if (laborPercent.trim()) data.laborPercent = Number(laborPercent);
       if (squareFootage.trim()) data.squareFootage = Number(squareFootage);
       const r = await callMacro<TakeoffResult>('takeoffEstimate', { artifact: { data } });
-      if (r.ok && r.result) { setTakeoffResult(r.result); pipe.publish('construction.takeoff', r.result, { label: `Takeoff $${r.result.grandTotal.toLocaleString()}` }); ok(`$${r.result.grandTotal.toLocaleString()} grand total.`); } else err(r.error ?? 'takeoff failed');
+      if (r.ok && r.result) { setTakeoffResult(r.result); bench.setTool('takeoff', { payload: { lineItems: data.lineItems as Array<{ description: string; quantity: number; unit: string; unitCost: number; wastePercent: number }>, laborPercent: data.laborPercent as number | undefined, squareFootage: data.squareFootage as number | undefined }, result: r.result }); pipe.publish('construction.takeoff', r.result, { label: `Takeoff $${r.result.grandTotal.toLocaleString()}` }); ok(`$${r.result.grandTotal.toLocaleString()} grand total.`); } else err(r.error ?? 'takeoff failed');
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
   async function actCpm() {
@@ -139,7 +153,7 @@ export function ConstructionActionPanel() {
         })),
       };
       const r = await callMacro<CpmResult>('criticalPath', { artifact: { data } });
-      if (r.ok && r.result) { setCpmResult(r.result); pipe.publish('construction.cpm', r.result, { label: `CPM ${r.result.projectDuration}d` }); ok(`${r.result.projectDuration}d · CP: ${r.result.criticalPath.join(' → ')}.`); } else err(r.error ?? 'cpm failed');
+      if (r.ok && r.result) { setCpmResult(r.result); bench.setTool('cpm', { payload: data, result: r.result }); pipe.publish('construction.cpm', r.result, { label: `CPM ${r.result.projectDuration}d` }); ok(`${r.result.projectDuration}d · CP: ${r.result.criticalPath.join(' → ')}.`); } else err(r.error ?? 'cpm failed');
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
   async function actSafety() {
@@ -154,7 +168,7 @@ export function ConstructionActionPanel() {
         totalHoursWorked: Number(hoursWorked) || 0,
       };
       const r = await callMacro<SafetyResult>('safetyCompliance', { artifact: { data } });
-      if (r.ok && r.result) { setSafetyResult(r.result); pipe.publish('construction.safety', r.result, { label: `Safety ${r.result.complianceRate}%` }); ok(`${r.result.complianceRate}% · TRIR ${r.result.incidentRate} · ${r.result.rating}.`); } else err(r.error ?? 'safety failed');
+      if (r.ok && r.result) { setSafetyResult(r.result); bench.setTool('safety', { payload: { safetyChecklist: data.safetyChecklist, incidents: data.incidents.length, workerCount: data.workerCount, totalHoursWorked: data.totalHoursWorked }, result: r.result }); pipe.publish('construction.safety', r.result, { label: `Safety ${r.result.complianceRate}%` }); ok(`${r.result.complianceRate}% · TRIR ${r.result.incidentRate} · ${r.result.rating}.`); } else err(r.error ?? 'safety failed');
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
   async function actProgress() {
@@ -168,7 +182,7 @@ export function ConstructionActionPanel() {
         })),
       };
       const r = await callMacro<ProgResult>('progressReport', { artifact: { data } });
-      if (r.ok && r.result) { setProgResult(r.result); pipe.publish('construction.progress', r.result, { label: `${r.result.overallActualPercent}% (${r.result.projectStatus})` }); ok(`${r.result.overallActualPercent}% vs ${r.result.overallPlannedPercent}% (${r.result.projectStatus}).`); } else err(r.error ?? 'progress failed');
+      if (r.ok && r.result) { setProgResult(r.result); bench.setTool('progress', { payload: { phases: data.phases }, result: r.result }); pipe.publish('construction.progress', r.result, { label: `${r.result.overallActualPercent}% (${r.result.projectStatus})` }); ok(`${r.result.overallActualPercent}% vs ${r.result.overallPlannedPercent}% (${r.result.projectStatus}).`); } else err(r.error ?? 'progress failed');
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
   async function actMint() {
@@ -218,18 +232,18 @@ export function ConstructionActionPanel() {
     try {
       const task = `Construction PM review. ${takeoffResult ? `Estimate $${takeoffResult.grandTotal.toLocaleString()}${takeoffResult.costPerSqFt ? ` ($${takeoffResult.costPerSqFt}/sf)` : ''}.` : ''} ${cpmResult ? `${cpmResult.projectDuration}-day schedule, critical path: ${cpmResult.criticalPath.join(' → ')}.` : ''} ${safetyResult ? `Safety ${safetyResult.complianceRate}% (${safetyResult.rating})${safetyResult.criticalFailures.length ? `, critical: ${safetyResult.criticalFailures.join(', ')}` : ''}.` : ''} ${progResult ? `Status: ${progResult.projectStatus}${progResult.behindPhases.length ? `, behind: ${progResult.behindPhases.join(', ')}` : ''}.` : ''} Identify single highest-priority action for the week + one risk to flag. Plain text, 3 sentences max.`;
       const r = await api.post('/api/lens/run', { domain: 'chat_agent', name: 'do', input: { task, maxTurns: 3 } });
-      const reply = r.data?.result?.answer ?? r.data?.result?.reply ?? r.data?.result?.summary ?? r.data?.result?.output ?? r.data?.reply;
-      if (reply) { setAgentReply(typeof reply === 'string' ? reply : JSON.stringify(reply, null, 2)); ok('Brief ready.'); } else err('Agent returned empty.');
+      const reply = readAgentReply(r.data);
+      if (reply.ok) { setAgentReply(reply.text); ok('Brief ready.'); } else err(reply.reason);
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
 
   const actions = [
     { id: 'takeoff' as ActionId, label: 'Takeoff', desc: 'takeoffEstimate', icon: Hammer, accent: '#f59e0b', handler: actTakeoff },
-    { id: 'cpm' as ActionId, label: 'CPM', desc: 'criticalPath (CPM)', icon: GitBranch, accent: '#a855f7', handler: actCpm },
+    { id: 'cpm' as ActionId, label: 'CPM', desc: 'criticalPath (CPM)', icon: GitBranch, accent: '#c084fc', handler: actCpm },
     { id: 'safety' as ActionId, label: 'Safety', desc: 'OSHA TRIR', icon: ShieldCheck, accent: '#ef4444', handler: actSafety },
     { id: 'progress' as ActionId, label: 'Progress', desc: 'plan vs actual', icon: TrendingUp, accent: '#22c55e', handler: actProgress },
     { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Mint', desc: mintedDtuId ? `${mintedDtuId.slice(0, 8)}…` : 'Private job DTU', icon: Sparkles, accent: '#06b6d4', handler: actMint },
-    { id: 'dm' as ActionId, label: 'DM', desc: 'Send jobsite brief', icon: Send, accent: '#ec4899', handler: actDm },
+    { id: 'dm' as ActionId, label: 'DM', desc: 'Send jobsite brief', icon: Send, accent: '#f472b6', handler: actDm },
     { id: 'publish' as ActionId, label: publishedDtuId ? 'Published' : 'Publish', desc: publishedDtuId ? `${publishedDtuId.slice(0, 8)}…` : 'Anon cost benchmark', icon: Globe, accent: '#15803d', handler: actPublish },
     { id: 'agent' as ActionId, label: 'PM brief', desc: 'Agent: weekly action', icon: Wand2, accent: '#eab308', handler: actAgent },
   ];
@@ -283,7 +297,7 @@ export function ConstructionActionPanel() {
           <StructuredArrayEditor<PhaseRow> value={phases} onChange={setPhases} template={{ phase: '', plannedPercent: '', actualPercent: '' }} columns={PHASE_COLS} accent="green" maxRows={60} />
         </div>
         <div className="md:col-span-2 flex items-center gap-2 flex-wrap">
-          <input type="text" value={recipient} onChange={(e) => setRecipient(e.target.value)} className="flex-1 bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[11px] text-white" placeholder="DM recipient" />
+          <input aria-label="DM recipient" type="text" value={recipient} onChange={(e) => setRecipient(e.target.value)} className="flex-1 bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[11px] text-white" placeholder="DM recipient" />
           <RecallSlot ctl={dmRecall} />
           <RecallSlot ctl={publishRecall} />
         </div>

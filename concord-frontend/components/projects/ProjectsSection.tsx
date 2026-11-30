@@ -12,6 +12,7 @@ import {
   Flag, Users, Settings2, Briefcase, Radio, History, Inbox, ListTodo,
 } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
+import { useLensStatePersistence } from '@/lib/lens-state-persistence';
 import { cn } from '@/lib/utils';
 import { Skeleton, ErrorState } from '@/components/ui';
 import { PjBoardPanel } from './PjBoardPanel';
@@ -125,6 +126,10 @@ export function ProjectsSection() {
     return () => window.removeEventListener('projects:new', openComposer);
   }, [openComposer]);
 
+  // FIX-projects-005: last-selected-project persistence, through the shared
+  // lens UI-state store (the Linear/Asana restore-on-return behaviour).
+  const { restore, persist } = useLensStatePersistence('projects');
+
   const refreshProjects = useCallback(async () => {
     const r = await lensRun('projects', 'project-list', {});
     if (r.data?.ok === false) {
@@ -135,7 +140,13 @@ export function ProjectsSection() {
     setLoadError(null);
     const list: Project[] = r.data?.result?.projects || [];
     setProjects(list);
-    setActiveProject((prev) => (list.some((p) => p.id === prev) ? prev : list[0]?.id || ''));
+    setActiveProject((prev) => {
+      if (list.some((p) => p.id === prev)) return prev;
+      // FIX-projects-005: restore the last selected project (persisted
+      // below) when it still exists, instead of snapping to list[0].
+      const saved = restore()?.activeProject;
+      return typeof saved === 'string' && list.some((p) => p.id === saved) ? saved : list[0]?.id || '';
+    });
     setLoading(false);
     // D3 landing: exactly once per mount, if the caller has open work
     // assigned to them, My Work is the landing view (the morning
@@ -148,7 +159,7 @@ export function ProjectsSection() {
         if ((mine.data?.result?.count || 0) > 0) setTab('mywork');
       }
     }
-  }, []);
+  }, [restore]);
 
   const refreshDash = useCallback(async () => {
     if (!activeProject) { setDash(null); return; }
@@ -158,6 +169,13 @@ export function ProjectsSection() {
 
   useEffect(() => { void refreshProjects(); }, [refreshProjects]);
   useEffect(() => { void refreshDash(); }, [refreshDash]);
+
+  // Persist every selection change so a reload (or a later visit) restores
+  // the project the user was actually working in — merged into the lens's
+  // stored UI state rather than overwriting any other keys it may hold.
+  useEffect(() => {
+    if (activeProject) persist({ ...(restore() ?? {}), activeProject });
+  }, [activeProject, persist, restore]);
 
   // D2 (triage as the front door): when the open project has
   // un-triaged issues, the lens says so at the top — one click to
@@ -350,7 +368,7 @@ export function ProjectsSection() {
                       </button>
                     ))}
                   </div>
-                  {starter && <p className="text-[11px] text-gray-500">Starts with example issues already in it — one is already done, so goals and progress have something true to count.</p>}
+                  {starter && <p className="text-[11px] text-lattice-muted">Starts with example issues already in it — one is already done, so goals and progress have something true to count.</p>}
                   <input ref={nameInputRef} aria-label="New project name" placeholder="New project name" value={form.name} onChange={(e) => { setForm({ ...form, name: e.target.value }); setDupNameWarn(false); }}
                     className="w-full bg-lattice-void border border-lattice-border rounded-lg px-2 py-1.5 text-xs text-white" />
                   <input aria-label="Project key" placeholder="KEY" value={form.key} onChange={(e) => { setForm({ ...form, key: e.target.value }); setDupNameWarn(false); }}
@@ -403,7 +421,7 @@ export function ProjectsSection() {
                     Open the sample project
                   </button>
                 </div>
-                <p className="text-[11px] text-gray-500">The sample is a real project with example issues — edit or delete it freely.</p>
+                <p className="text-[11px] text-lattice-muted">The sample is a real project with example issues — edit or delete it freely.</p>
               </div>
             ) : (
               <p className="text-[11px] text-gray-400 italic px-4 py-8 text-center">No project open. Reopen one from the Closed row above, or start a new project.</p>
@@ -451,7 +469,7 @@ export function ProjectsSection() {
                 <div className="flex flex-wrap items-center gap-2 px-4 py-2 border-b border-lattice-border">
                   <span className="text-[11px] text-amber-200">Archive “{project.name}”? It leaves the switcher; you can restore it from Portfolio.</span>
                   <button type="button" onClick={archiveProject}
-                    className="px-2 py-1 text-[11px] font-medium bg-amber-600 hover:bg-amber-500 text-white rounded-lg">Archive project</button>
+                    className="px-2 py-1 text-[11px] font-medium bg-amber-700 hover:bg-amber-500 text-white rounded-lg">Archive project</button>
                   <button type="button" onClick={() => setConfirming(null)}
                     className="px-2 py-1 text-[11px] text-zinc-300">Cancel</button>
                 </div>
@@ -473,7 +491,7 @@ export function ProjectsSection() {
                     <button key={t.id} type="button" onClick={() => setTab(t.id)}
                       aria-current={active ? 'page' : undefined}
                       className={cn('inline-flex items-center gap-2 whitespace-nowrap rounded-full px-4 py-1.5 text-[14px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-400',
-                        active ? 'bg-white/10 text-zinc-50' : 'text-zinc-500 hover:text-zinc-200')}>
+                        active ? 'bg-white/10 text-zinc-50' : 'text-lattice-muted hover:text-zinc-200')}>
                       <Icon className="h-3.5 w-3.5" /> {t.label}
                     </button>
                   );

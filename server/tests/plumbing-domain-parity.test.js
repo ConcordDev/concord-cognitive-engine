@@ -114,13 +114,17 @@ describe("plumbing price book with markup", () => {
     assert.equal(r.result.item.price, 6);
   });
 
-  it("priceBookList reports average margin", () => {
+  it("priceBookList reports average markup AND the true average margin", () => {
     call("priceItemAdd", ctxA, { name: "Labor", kind: "labor", cost: 60, markupPct: 100 });
     call("priceItemAdd", ctxA, { name: "Valve", kind: "part", cost: 10, markupPct: 0 });
     const lst = call("priceBookList", ctxA, {});
     assert.equal(lst.ok, true);
     assert.equal(lst.result.count, 2);
-    assert.equal(lst.result.avgMarginPct, 50);
+    // F3: the old pin (avgMarginPct === 50) asserted the mean MARKUP under the
+    // margin name. Markup mean is (100 + 0) / 2 = 50; true margins are
+    // (120-60)/120 = 50% and (10-10)/10 = 0% → mean 25.
+    assert.equal(lst.result.avgMarkupPct, 50);
+    assert.equal(lst.result.avgMarginPct, 25);
   });
 
   it("priceItemUpdate recomputes price; priceItemRemove deletes", () => {
@@ -147,7 +151,7 @@ describe("plumbing quote-to-invoice flow", () => {
   });
 
   it("invoiceRecordPayment marks partial then paid", () => {
-    const inv = call("invoiceFromQuote", ctxA, { lines: [{ name: "X", quantity: 1, unitPrice: 100 }] }).result.invoice;
+    const inv = call("invoiceFromQuote", ctxA, { client: "Acme", lines: [{ name: "X", quantity: 1, unitPrice: 100 }] }).result.invoice;
     const p1 = call("invoiceRecordPayment", ctxA, { invoiceId: inv.id, amount: 40, method: "card" });
     assert.equal(p1.result.invoice.status, "partial");
     assert.equal(p1.result.balanceDue, 60);
@@ -157,7 +161,7 @@ describe("plumbing quote-to-invoice flow", () => {
   });
 
   it("invoiceList reports outstanding + collected totals", () => {
-    const inv = call("invoiceFromQuote", ctxA, { lines: [{ name: "X", quantity: 1, unitPrice: 200 }] }).result.invoice;
+    const inv = call("invoiceFromQuote", ctxA, { client: "Acme", lines: [{ name: "X", quantity: 1, unitPrice: 200 }] }).result.invoice;
     call("invoiceRecordPayment", ctxA, { invoiceId: inv.id, amount: 50 });
     const lst = call("invoiceList", ctxA, {});
     assert.equal(lst.ok, true);
@@ -333,7 +337,7 @@ describe("plumbing ops summary + tenant isolation", () => {
   it("opsSummary aggregates dispatch, invoices, plans, parts", () => {
     const today = new Date().toISOString().slice(0, 10);
     call("dispatchAssign", ctxA, { jobTitle: "Today job", date: today });
-    call("invoiceFromQuote", ctxA, { lines: [{ name: "X", quantity: 1, unitPrice: 100 }] });
+    call("invoiceFromQuote", ctxA, { client: "Acme", lines: [{ name: "X", quantity: 1, unitPrice: 100 }] });
     call("planCreate", ctxA, { client: "Acme", cadence: "annual", fee: 200 });
     call("partStock", ctxA, { name: "Low", quantity: 0, reorderAt: 5 });
     const s = call("opsSummary", ctxA, {});

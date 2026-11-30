@@ -9,6 +9,7 @@
  * publish/import for cross-panel hand-off, recall-window on DM + publish.
  */
 
+import { readAgentReply } from '@/lib/agent-reply';
 import { useState } from 'react';
 import { Users, Trophy, Vote, Scale, Sparkles, Send, Globe, Wand2, Loader2, Check, AlertTriangle } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -230,13 +231,13 @@ export function CollabActionPanel() {
     try {
       const task = `Team facilitator brief. ${sessionResult ? `Session balance: ${sessionResult.balanceRating} (Gini ${sessionResult.participationBalance}, ${sessionResult.totalMessages} msgs across ${sessionResult.totalParticipants} ppl).` : ''} ${contribResult ? `Top contributor: ${contribResult.topContributor}.` : ''} ${consResult ? `${consResult.status}.` : ''} ${loadResult ? `${loadResult.overloadedMembers} overloaded teammates.` : ''} Identify single most important facilitation move + one structural change. Plain text, 3 sentences max.`;
       const r = await api.post('/api/lens/run', { domain: 'chat_agent', name: 'do', input: { task, maxTurns: 3 } });
-      const reply = r.data?.result?.answer ?? r.data?.result?.reply ?? r.data?.result?.summary ?? r.data?.result?.output ?? r.data?.reply;
-      if (reply) {
-        const text = typeof reply === 'string' ? reply : JSON.stringify(reply, null, 2);
+      const reply = readAgentReply(r.data);
+      if (reply.ok) {
+        const text = reply.text;
         setAgentReply(text);
         pipe.publish('collab.agentReply', text, { label: 'Facilitator brief' });
         ok('Brief ready.');
-      } else err('Agent returned empty.');
+      } else err(reply.reason);
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
 
@@ -244,9 +245,9 @@ export function CollabActionPanel() {
     { id: 'session' as ActionId, label: 'Session', desc: 'sessionAnalytics + Gini', icon: Users, accent: '#3b82f6', handler: actSession },
     { id: 'contrib' as ActionId, label: 'Score', desc: 'contributionScore', icon: Trophy, accent: '#f59e0b', handler: actContrib },
     { id: 'consensus' as ActionId, label: 'Consensus', desc: 'detectConsensus', icon: Vote, accent: '#22c55e', handler: actConsensus },
-    { id: 'load' as ActionId, label: 'Workload', desc: 'balanceWorkload', icon: Scale, accent: '#a855f7', handler: actLoad },
+    { id: 'load' as ActionId, label: 'Workload', desc: 'balanceWorkload', icon: Scale, accent: '#c084fc', handler: actLoad },
     { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Mint', desc: mintedDtuId ? `${mintedDtuId.slice(0, 8)}…` : 'Private team DTU', icon: Sparkles, accent: '#06b6d4', handler: actMint },
-    { id: 'dm' as ActionId, label: 'DM', desc: 'Send team brief', icon: Send, accent: '#ec4899', handler: actDm },
+    { id: 'dm' as ActionId, label: 'DM', desc: 'Send team brief', icon: Send, accent: '#f472b6', handler: actDm },
     { id: 'publish' as ActionId, label: publishedDtuId ? 'Published' : 'Publish', desc: publishedDtuId ? `${publishedDtuId.slice(0, 8)}…` : 'Anon health card', icon: Globe, accent: '#15803d', handler: actPublish },
     { id: 'agent' as ActionId, label: 'Facilitate', desc: 'Agent: next move', icon: Wand2, accent: '#eab308', handler: actAgent },
   ];

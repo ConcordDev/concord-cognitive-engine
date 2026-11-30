@@ -48,7 +48,7 @@ export function ComparePanel() {
       <div className={card}>
         <h3 className="mb-3 text-sm font-semibold text-emerald-300">Scenario vs counterfactual</h3>
         {entities.length === 0 ? (
-          <p className="text-xs text-emerald-700">Create entities before comparing scenarios.</p>
+          <p className="text-xs text-emerald-500">Create entities before comparing scenarios.</p>
         ) : (
           <div className="flex flex-wrap items-end gap-4">
             <label className="text-[11px] text-emerald-600">steps {steps}
@@ -79,6 +79,10 @@ export function ComparePanel() {
             <Stat label="Net swing" value={result.totalSwing} tone={result.totalSwing >= 0 ? 'good' : 'bad'} />
             <span className={`text-xs ${result.totalSwing >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>{result.verdict}</span>
           </div>
+          {/* FIX-worldmodel-006: an identically-configured compare says why it ties. */}
+          {(result as { hint?: string | null }).hint && (
+            <p className="text-xs text-amber-400">{(result as { hint?: string | null }).hint}</p>
+          )}
           <div className="grid gap-4 lg:grid-cols-2">
             <div className={card}>
               <h4 className="mb-2 text-xs font-semibold text-indigo-300">Baseline trajectory</h4>
@@ -98,6 +102,36 @@ export function ComparePanel() {
           <div className={card}>
             <h4 className="mb-2 text-xs font-semibold text-emerald-300">Per-entity delta (counterfactual − baseline)</h4>
             <ChartKit kind="bar" data={result.delta as unknown as Record<string, unknown>[]} xKey="step" series={series} height={240} />
+          </div>
+          <div className={card}>
+            <h4 className="mb-2 text-xs font-semibold text-emerald-300">Per-entity final values</h4>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="text-[10px] uppercase tracking-wider text-emerald-500">
+                    <th className="py-1 pr-3 font-medium">Entity</th>
+                    <th className="py-1 pr-3 font-medium">Baseline final</th>
+                    <th className="py-1 pr-3 font-medium">Counterfactual final</th>
+                    <th className="py-1 font-medium">Delta</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {Object.keys(result.entityNames).map((id) => {
+                    const b = Number(result.baseline.finalState?.[id] ?? 0);
+                    const c = Number(result.counterfactual.finalState?.[id] ?? 0);
+                    const d = Number((c - b).toFixed(4));
+                    return (
+                      <tr key={id} className="border-t border-emerald-900/30">
+                        <td className="py-1 pr-3 text-emerald-100">{result.entityNames[id]}</td>
+                        <td className="py-1 pr-3 font-mono text-indigo-300">{b.toLocaleString(undefined, { maximumFractionDigits: 4 })}</td>
+                        <td className="py-1 pr-3 font-mono text-amber-300">{c.toLocaleString(undefined, { maximumFractionDigits: 4 })}</td>
+                        <td className={`py-1 font-mono ${d > 0 ? 'text-emerald-300' : d < 0 ? 'text-rose-300' : 'text-emerald-600'}`}>{d > 0 ? '+' : ''}{d.toLocaleString(undefined, { maximumFractionDigits: 4 })}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           </div>
         </>
       )}

@@ -29,7 +29,8 @@
  * macro the shape it actually reads, verified against `server/domains/science.js`.
  */
 
-import { useState } from 'react';
+import { readAgentReply } from '@/lib/agent-reply';
+import { useEffect, useState } from 'react';
 import {
   FlaskConical, ShieldCheck, CheckCircle2, ListChecks, GitMerge, Eye,
   Sparkles, Send, Globe, Wand2, Plus, Trash2,
@@ -38,6 +39,7 @@ import {
 import { motion, AnimatePresence } from 'framer-motion';
 import { api, apiHelpers, lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
+import { useLensState } from '@/hooks/useLensState';
 import { usePipe, useRecallableAction, RecallSlot } from '@/components/panel-polish';
 import { withContentLicense } from '@/components/dtu/ContentClassLicenseFields';
 
@@ -82,26 +84,63 @@ interface SampleRow {
 }
 interface CustodyRow { transferredTo: string; receivedBy: string; date: string }
 
-export function ExperimentActionPanel() {
-  const [name, setName] = useState('');
-  const [protocol, setProtocol] = useState('');
-  const [samples, setSamples] = useState('');
-  const [instruments, setInstruments] = useState('');
-  const [dmRecipient, setDmRecipient] = useState('');
+// The bench's shipped example content. It stands AS VALUES on first load
+// (S3): the panel's checks run on the protocol the panel displays, instead
+// of the example living only in placeholder text over empty state, which
+// no action button could ever see.
+const SHIPPED_PROTOCOL = '1. Preparation: inoculate 5 mL LB+amp\n2. Execution: grow to OD600 = 0.6, induce with IPTG\n3. Data collection: read plate at 590nm\n4. Cleanup: autoclave waste';
+const SHIPPED_SAMPLES = 'S-001\nS-002';
+const SHIPPED_INSTRUMENTS = 'NanoDrop spectrophotometer';
 
-  const [calibRows, setCalibRows] = useState<CalibRow[]>([{ name: '', serial: '', calibrationDate: '', nextCalibration: '' }]);
-  const [safetyRows, setSafetyRows] = useState<SafetyRow[]>([{ desc: '', verified: false }]);
-  const [sampleRows, setSampleRows] = useState<SampleRow[]>([{ id: '', name: '', reqTemp: '', actualTemp: '', expiryDate: '', requiresGloves: false, glovesUsed: false, requiresSterile: false, sterileConfirmed: false }]);
-  const [custodySampleName, setCustodySampleName] = useState('');
-  const [custodyRows, setCustodyRows] = useState<CustodyRow[]>([{ transferredTo: '', receivedBy: '', date: '' }]);
+interface LabBenchDraft {
+  name?: string; protocol?: string; samples?: string; instruments?: string; dmRecipient?: string;
+  calibRows?: CalibRow[]; safetyRows?: SafetyRow[]; sampleRows?: SampleRow[];
+  custodySampleName?: string; custodyRows?: CustodyRow[];
+  calibrationResult?: MacroResult | null; protocolResult?: MacroResult | null;
+  auditResult?: MacroResult | null; custodyResult?: MacroResult | null;
+}
+
+export function ExperimentActionPanel() {
+  // Draft persistence (S5): the bench's form + check results ride the
+  // lens-state store, restored on mount and saved on change, so they
+  // survive reloads like the Workbench dataset does. Session artifacts
+  // (mint/publish ids, the vision read, the agent reply) are NOT
+  // persisted — they name acts of this session only.
+  const { restored, save: saveLensState } = useLensState('science');
+  const draft = restored?.customState?.labBenchDraft as LabBenchDraft | undefined;
+  const [name, setName] = useState(() => draft?.name ?? '');
+  const [protocol, setProtocol] = useState(() => draft?.protocol ?? SHIPPED_PROTOCOL);
+  const [samples, setSamples] = useState(() => draft?.samples ?? SHIPPED_SAMPLES);
+  const [instruments, setInstruments] = useState(() => draft?.instruments ?? SHIPPED_INSTRUMENTS);
+  const [dmRecipient, setDmRecipient] = useState(() => draft?.dmRecipient ?? '');
+
+  const [calibRows, setCalibRows] = useState<CalibRow[]>(() => (draft?.calibRows?.length ? draft.calibRows : [{ name: '', serial: '', calibrationDate: '', nextCalibration: '' }]));
+  const [safetyRows, setSafetyRows] = useState<SafetyRow[]>(() => (draft?.safetyRows?.length ? draft.safetyRows : [{ desc: '', verified: false }]));
+  const [sampleRows, setSampleRows] = useState<SampleRow[]>(() => (draft?.sampleRows?.length ? draft.sampleRows : [{ id: '', name: '', reqTemp: '', actualTemp: '', expiryDate: '', requiresGloves: false, glovesUsed: false, requiresSterile: false, sterileConfirmed: false }]));
+  const [custodySampleName, setCustodySampleName] = useState(() => draft?.custodySampleName ?? '');
+  const [custodyRows, setCustodyRows] = useState<CustodyRow[]>(() => (draft?.custodyRows?.length ? draft.custodyRows : [{ transferredTo: '', receivedBy: '', date: '' }]));
 
   const [busy, setBusy] = useState<ActionId | null>(null);
   const [feedback, setFeedback] = useState<Feedback>(null);
 
-  const [calibrationResult, setCalibrationResult] = useState<MacroResult | null>(null);
-  const [protocolResult, setProtocolResult] = useState<MacroResult | null>(null);
-  const [auditResult, setAuditResult] = useState<MacroResult | null>(null);
-  const [custodyResult, setCustodyResult] = useState<MacroResult | null>(null);
+  const [calibrationResult, setCalibrationResult] = useState<MacroResult | null>(() => draft?.calibrationResult ?? null);
+  const [protocolResult, setProtocolResult] = useState<MacroResult | null>(() => draft?.protocolResult ?? null);
+  const [auditResult, setAuditResult] = useState<MacroResult | null>(() => draft?.auditResult ?? null);
+  const [custodyResult, setCustodyResult] = useState<MacroResult | null>(() => draft?.custodyResult ?? null);
+
+  useEffect(() => {
+    saveLensState({
+      customState: {
+        ...(restored?.customState ?? {}),
+        labBenchDraft: {
+          name, protocol, samples, instruments, dmRecipient,
+          calibRows, safetyRows, sampleRows, custodySampleName, custodyRows,
+          calibrationResult, protocolResult, auditResult, custodyResult,
+        },
+      },
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [name, protocol, samples, instruments, dmRecipient, calibRows, safetyRows, sampleRows, custodySampleName, custodyRows, calibrationResult, protocolResult, auditResult, custodyResult]);
   const [visionResult, setVisionResult] = useState<string | null>(null);
   const [mintDtuId, setMintDtuId] = useState<string | null>(null);
   const [publishedDtuId, setPublishedDtuId] = useState<string | null>(null);
@@ -131,7 +170,10 @@ export function ExperimentActionPanel() {
 
   const namedCalibRows = () => calibRows.filter(r => r.name.trim());
   const namedSampleRows = () => sampleRows.filter(r => r.id.trim() || r.name.trim());
-  const namedCustodyRows = () => custodyRows.filter(r => r.transferredTo.trim() && r.receivedBy.trim());
+  // A row carrying a transfer on either side is a transfer record: the
+  // chain the panel reports must count the rows the user rendered, not
+  // only the rows filled on both sides (S3 — the count matches its rows).
+  const namedCustodyRows = () => custodyRows.filter(r => r.transferredTo.trim() || r.receivedBy.trim());
 
   /* ---- calibration: the macro checks ONE piece of equipment at a time, so
      a multi-instrument check is N real calls, aggregated client-side. ---- */
@@ -192,7 +234,9 @@ export function ExperimentActionPanel() {
         };
         setProtocolResult(summary);
         pipe.publish('science.protocol', summary, { label: summary.status ?? 'protocol' });
-        ok('Protocol validated.');
+        // The receipt echoes the verdict (S3): a needs_revision result is
+        // not trailed by a success line claiming validation.
+        ok(rr.status === 'approved' ? 'Protocol validated.' : 'Protocol checked — needs revision (see the issues below).');
       } else err(r.error ?? 'protocol validate failed');
     } catch (e) { err(pickMessage(e)); }
     finally { setBusy(null); }
@@ -238,7 +282,7 @@ export function ExperimentActionPanel() {
 
   async function actCustody() {
     const rows = namedCustodyRows();
-    if (!rows.length) { err('Add at least one transfer (transferred to + received by).'); return; }
+    if (!rows.length) { err('Add at least one transfer row.'); return; }
     setBusy('custody'); setFeedback(null);
     try {
       const r = await callMacro<{ intact: boolean; transfers: number; gaps: Array<{ position: number; expected: string; actual: string }> }>('chainOfCustody', {
@@ -385,11 +429,11 @@ export function ExperimentActionPanel() {
         domain: 'chat_agent', name: 'do',
         input: { task, maxTurns: 5 },
       });
-      const reply = r.data?.result?.reply ?? r.data?.result?.summary ?? r.data?.result?.output ?? r.data?.reply;
-      if (reply) {
-        setAgentReply(typeof reply === 'string' ? reply : JSON.stringify(reply, null, 2));
+      const reply = readAgentReply(r.data);
+      if (reply.ok) {
+        setAgentReply(reply.text);
         ok('Replication plan ready.');
-      } else err('Agent returned empty.');
+      } else err(reply.reason);
     } catch (e) { err(pickMessage(e)); }
     finally { setBusy(null); }
   }
@@ -400,7 +444,7 @@ export function ExperimentActionPanel() {
     { id: 'audit',       label: 'Sample audit',  desc: 'Storage / expiry / handling compliance',       icon: ListChecks,    accent: '#eab308', handler: actAudit,       disabled: namedSampleRows().length === 0 },
     { id: 'custody',     label: 'Chain custody', desc: 'Sample provenance transfer chain',             icon: GitMerge,      accent: '#8b5cf6', handler: actCustody,     disabled: namedCustodyRows().length === 0 },
     { id: 'mint',        label: mintDtuId      ? 'Saved'     : 'Mint experiment',  desc: mintDtuId      ? `DTU ${mintDtuId.slice(0, 8)}…`      : 'Private DTU with full experiment state',                icon: Sparkles, accent: '#3b82f6', handler: actMint,        disabled: !ready || !!mintDtuId },
-    { id: 'dm',          label: 'DM collaborator', desc: 'Send protocol + samples + DTU embed',         icon: Send,          accent: '#ec4899', handler: actDm,          disabled: !ready },
+    { id: 'dm',          label: 'DM collaborator', desc: 'Send protocol + samples + DTU embed',         icon: Send,          accent: '#f472b6', handler: actDm,          disabled: !ready },
     { id: 'publish',     label: publishedDtuId ? 'Published' : 'Publish protocol', desc: publishedDtuId ? `DTU ${publishedDtuId.slice(0, 8)}…` : 'Public protocol DTU + federation',                       icon: Globe,    accent: '#15803d', handler: actPublish,     disabled: !ready || !!publishedDtuId },
     { id: 'agent',       label: 'Replication',   desc: 'Agent: minimum-viable replication plan',       icon: Wand2,         accent: '#f97316', handler: actAgent,       disabled: !ready },
   ];
@@ -449,11 +493,11 @@ export function ExperimentActionPanel() {
         </p>
         {calibRows.map((r, i) => (
           <div key={i} className="grid grid-cols-[1fr_1fr_1fr_1fr_auto] gap-1">
-            <input value={r.name} onChange={(e) => setCalibRows(rs => rs.map((x, j) => j === i ? { ...x, name: e.target.value } : x))} placeholder="Instrument name" className="px-1.5 py-1 text-[11px] bg-zinc-900 border border-zinc-800 rounded text-white" />
-            <input value={r.serial} onChange={(e) => setCalibRows(rs => rs.map((x, j) => j === i ? { ...x, serial: e.target.value } : x))} placeholder="Serial #" className="px-1.5 py-1 text-[11px] bg-zinc-900 border border-zinc-800 rounded text-white" />
-            <input type="date" value={r.calibrationDate} onChange={(e) => setCalibRows(rs => rs.map((x, j) => j === i ? { ...x, calibrationDate: e.target.value } : x))} className="px-1.5 py-1 text-[11px] bg-zinc-900 border border-zinc-800 rounded text-white" title="Last calibration" />
-            <input type="date" value={r.nextCalibration} onChange={(e) => setCalibRows(rs => rs.map((x, j) => j === i ? { ...x, nextCalibration: e.target.value } : x))} className="px-1.5 py-1 text-[11px] bg-zinc-900 border border-zinc-800 rounded text-white" title="Next calibration due" />
-            <button type="button" onClick={() => setCalibRows(rs => rs.filter((_, j) => j !== i))} className="text-zinc-600 hover:text-red-400" aria-label="Remove instrument"><Trash2 className="w-3.5 h-3.5" /></button>
+            <input value={r.name} onChange={(e) => setCalibRows(rs => rs.map((x, j) => j === i ? { ...x, name: e.target.value } : x))} aria-label="Instrument name" placeholder="Instrument name" className="px-1.5 py-1 text-[11px] bg-zinc-900 border border-zinc-800 rounded text-white" />
+            <input value={r.serial} onChange={(e) => setCalibRows(rs => rs.map((x, j) => j === i ? { ...x, serial: e.target.value } : x))} aria-label="Instrument serial number" placeholder="Serial #" className="px-1.5 py-1 text-[11px] bg-zinc-900 border border-zinc-800 rounded text-white" />
+            <input type="date" value={r.calibrationDate} onChange={(e) => setCalibRows(rs => rs.map((x, j) => j === i ? { ...x, calibrationDate: e.target.value } : x))} className="px-1.5 py-1 text-[11px] bg-zinc-900 border border-zinc-800 rounded text-white" aria-label="Last calibration date" title="Last calibration" />
+            <input type="date" value={r.nextCalibration} onChange={(e) => setCalibRows(rs => rs.map((x, j) => j === i ? { ...x, nextCalibration: e.target.value } : x))} className="px-1.5 py-1 text-[11px] bg-zinc-900 border border-zinc-800 rounded text-white" aria-label="Next calibration due date" title="Next calibration due" />
+            <button type="button" onClick={() => setCalibRows(rs => rs.filter((_, j) => j !== i))} className="inline-flex min-h-10 min-w-10 items-center justify-center text-zinc-600 hover:text-red-400" aria-label="Remove instrument"><Trash2 className="w-3.5 h-3.5" /></button>
           </div>
         ))}
         <button type="button" onClick={() => setCalibRows(rs => [...rs, { name: '', serial: '', calibrationDate: '', nextCalibration: '' }])} className="text-[11px] text-teal-400 hover:text-teal-200"><Plus className="w-3 h-3 inline" /> Add instrument</button>
@@ -466,11 +510,11 @@ export function ExperimentActionPanel() {
         </p>
         {safetyRows.map((r, i) => (
           <div key={i} className="flex items-center gap-1.5">
-            <input value={r.desc} onChange={(e) => setSafetyRows(rs => rs.map((x, j) => j === i ? { ...x, desc: e.target.value } : x))} placeholder="e.g. Fume hood inspected" className="flex-1 px-1.5 py-1 text-[11px] bg-zinc-900 border border-zinc-800 rounded text-white" />
+            <input value={r.desc} onChange={(e) => setSafetyRows(rs => rs.map((x, j) => j === i ? { ...x, desc: e.target.value } : x))} aria-label="Safety check description" placeholder="e.g. Fume hood inspected" className="flex-1 px-1.5 py-1 text-[11px] bg-zinc-900 border border-zinc-800 rounded text-white" />
             <label className="flex items-center gap-1 text-[10px] text-zinc-400">
               <input type="checkbox" checked={r.verified} onChange={(e) => setSafetyRows(rs => rs.map((x, j) => j === i ? { ...x, verified: e.target.checked } : x))} /> verified
             </label>
-            <button type="button" onClick={() => setSafetyRows(rs => rs.filter((_, j) => j !== i))} className="text-zinc-600 hover:text-red-400" aria-label="Remove safety check"><Trash2 className="w-3.5 h-3.5" /></button>
+            <button type="button" onClick={() => setSafetyRows(rs => rs.filter((_, j) => j !== i))} className="inline-flex min-h-10 min-w-10 items-center justify-center text-zinc-600 hover:text-red-400" aria-label="Remove safety check"><Trash2 className="w-3.5 h-3.5" /></button>
           </div>
         ))}
         <button type="button" onClick={() => setSafetyRows(rs => [...rs, { desc: '', verified: false }])} className="text-[11px] text-teal-400 hover:text-teal-200"><Plus className="w-3 h-3 inline" /> Add safety check</button>
@@ -484,7 +528,7 @@ export function ExperimentActionPanel() {
         {sampleRows.map((r, i) => (
           <div key={i} className="rounded border border-zinc-800 p-1.5 space-y-1">
             <div className="grid grid-cols-[1fr_1fr_1fr] gap-1">
-              <input value={r.id} onChange={(e) => setSampleRows(rs => rs.map((x, j) => j === i ? { ...x, id: e.target.value } : x))} placeholder="Sample ID" className="px-1.5 py-1 text-[11px] bg-zinc-900 border border-zinc-800 rounded text-white" />
+              <input value={r.id} onChange={(e) => setSampleRows(rs => rs.map((x, j) => j === i ? { ...x, id: e.target.value } : x))} aria-label="Sample ID" placeholder="Sample ID" className="px-1.5 py-1 text-[11px] bg-zinc-900 border border-zinc-800 rounded text-white" />
               <input value={r.name} onChange={(e) => setSampleRows(rs => rs.map((x, j) => j === i ? { ...x, name: e.target.value } : x))} placeholder="Name" className="px-1.5 py-1 text-[11px] bg-zinc-900 border border-zinc-800 rounded text-white" />
               <input type="date" value={r.expiryDate} onChange={(e) => setSampleRows(rs => rs.map((x, j) => j === i ? { ...x, expiryDate: e.target.value } : x))} className="px-1.5 py-1 text-[11px] bg-zinc-900 border border-zinc-800 rounded text-white" title="Expiry date" />
             </div>
@@ -497,7 +541,7 @@ export function ExperimentActionPanel() {
               <label className="flex items-center gap-1"><input type="checkbox" checked={r.glovesUsed} onChange={(e) => setSampleRows(rs => rs.map((x, j) => j === i ? { ...x, glovesUsed: e.target.checked } : x))} /> gloves used</label>
               <label className="flex items-center gap-1"><input type="checkbox" checked={r.requiresSterile} onChange={(e) => setSampleRows(rs => rs.map((x, j) => j === i ? { ...x, requiresSterile: e.target.checked } : x))} /> sterile required</label>
               <label className="flex items-center gap-1"><input type="checkbox" checked={r.sterileConfirmed} onChange={(e) => setSampleRows(rs => rs.map((x, j) => j === i ? { ...x, sterileConfirmed: e.target.checked } : x))} /> sterile confirmed</label>
-              <button type="button" onClick={() => setSampleRows(rs => rs.filter((_, j) => j !== i))} className="ml-auto text-zinc-600 hover:text-red-400" aria-label="Remove sample"><Trash2 className="w-3.5 h-3.5" /></button>
+              <button type="button" onClick={() => setSampleRows(rs => rs.filter((_, j) => j !== i))} className="ml-auto inline-flex min-h-10 min-w-10 items-center justify-center text-zinc-600 hover:text-red-400" aria-label="Remove sample"><Trash2 className="w-3.5 h-3.5" /></button>
             </div>
           </div>
         ))}
@@ -515,7 +559,7 @@ export function ExperimentActionPanel() {
             <input value={r.transferredTo} onChange={(e) => setCustodyRows(rs => rs.map((x, j) => j === i ? { ...x, transferredTo: e.target.value } : x))} placeholder="Transferred to" className="px-1.5 py-1 text-[11px] bg-zinc-900 border border-zinc-800 rounded text-white" />
             <input value={r.receivedBy} onChange={(e) => setCustodyRows(rs => rs.map((x, j) => j === i ? { ...x, receivedBy: e.target.value } : x))} placeholder="Received by (next row)" className="px-1.5 py-1 text-[11px] bg-zinc-900 border border-zinc-800 rounded text-white" />
             <input type="date" value={r.date} onChange={(e) => setCustodyRows(rs => rs.map((x, j) => j === i ? { ...x, date: e.target.value } : x))} className="px-1.5 py-1 text-[11px] bg-zinc-900 border border-zinc-800 rounded text-white" />
-            <button type="button" onClick={() => setCustodyRows(rs => rs.filter((_, j) => j !== i))} className="text-zinc-600 hover:text-red-400" aria-label="Remove transfer"><Trash2 className="w-3.5 h-3.5" /></button>
+            <button type="button" onClick={() => setCustodyRows(rs => rs.filter((_, j) => j !== i))} className="inline-flex min-h-10 min-w-10 items-center justify-center text-zinc-600 hover:text-red-400" aria-label="Remove transfer"><Trash2 className="w-3.5 h-3.5" /></button>
           </div>
         ))}
         <button type="button" onClick={() => setCustodyRows(rs => [...rs, { transferredTo: '', receivedBy: '', date: '' }])} className="text-[11px] text-teal-400 hover:text-teal-200"><Plus className="w-3 h-3 inline" /> Add transfer</button>

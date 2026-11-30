@@ -16,7 +16,7 @@ interface Course {
   durationHours: number; mandatory: boolean; assignedCount: number; completedCount: number;
 }
 interface Assignment {
-  id: string; employeeId: string; employeeName: string; courseId: string;
+  id: string; employeeId: string; employeeName: string; employeeStatus?: string; courseId: string;
   courseTitle: string; dueDate: string | null; progress: number; status: string;
 }
 
@@ -114,7 +114,7 @@ export function HrLearningPanel() {
                 Mandatory
               </label>
               <button type="button" onClick={addCourse}
-                className="col-span-4 flex items-center justify-center gap-1 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium rounded-lg px-2 py-1.5">
+                className="col-span-4 flex items-center justify-center gap-1 bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-medium rounded-lg px-2 py-1.5">
                 <Plus className="w-3.5 h-3.5" /> Add course
               </button>
             </div>
@@ -157,7 +157,7 @@ export function HrLearningPanel() {
               <input type="date" value={assignForm.dueDate} onChange={(e) => setAssignForm({ ...assignForm, dueDate: e.target.value })}
                 className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
               <button type="button" onClick={assign}
-                className="flex items-center justify-center gap-1 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium rounded-lg px-2 py-1.5">
+                className="flex items-center justify-center gap-1 bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-medium rounded-lg px-2 py-1.5">
                 <Plus className="w-3.5 h-3.5" /> Assign
               </button>
             </div>
@@ -179,7 +179,7 @@ export function HrLearningPanel() {
             {visibleAssignments.map((a) => (
               <li key={a.id} className="bg-zinc-900/70 border border-zinc-800 rounded-lg px-3 py-2">
                 <div className="flex items-center justify-between">
-                  <p className="text-xs text-zinc-200">{a.employeeName} · {a.courseTitle}</p>
+                  <p className="text-xs text-zinc-200">{a.employeeName}{a.employeeStatus === "terminated" ? " (Former)" : ""} · {a.courseTitle}</p>
                   <span className={cn('text-[10px] capitalize',
                     a.status === 'completed' ? 'text-emerald-300' : a.status === 'in_progress' ? 'text-amber-300' : 'text-zinc-400')}>
                     {a.status.replace(/_/g, ' ')}

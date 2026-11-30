@@ -84,12 +84,17 @@ export default function CreativeLensPage() {
   // DTU context (v3.0 artifact support) — real substrate, unrelated to the
   // removed CRUD system.
   const {
-    contextDTUs: creativeDTUs, hyperDTUs, megaDTUs, regularDTUs,
+    domainDTUs, hyperDTUs, megaDTUs, regularDTUs,
     tierDistribution, publishToMarketplace: publishDTU,
     refetch: refetchDTUs,
   } = useLensDTUs({ lens: 'creative' });
 
-  const creativeArtifacts = creativeDTUs.filter((d: DTU) => d.artifact);
+  // The Library grid lists the lens's OWN artifact DTUs (the domain
+  // list, newest first). It used to read contextDTUs — context.query
+  // is a relevance search across the whole lattice, so a fresh
+  // upload (title = its filename) could never rank into its top
+  // results and the Library never showed what was uploaded to it.
+  const creativeArtifacts = domainDTUs.filter((d: DTU) => d.artifact);
 
 
   return (
@@ -135,13 +140,14 @@ export default function CreativeLensPage() {
             </>
           )}
 
-          {view === 'bench' && (
-            <section className="rounded-2xl border border-white/10 bg-[#111] p-4">
-              <PipingProvider>
-                <CreativeActionPanel />
-              </PipingProvider>
-            </section>
-          )}
+          {/* Bench stays mounted (hidden via CSS, not unmounted) across view
+              switches — its JSON fields, macro results and mint state used
+              to wipe on every visit to Library/Community and back. */}
+          <section className={view === 'bench' ? 'rounded-2xl border border-white/10 bg-[#111] p-4' : 'hidden'}>
+            <PipingProvider>
+              <CreativeActionPanel />
+            </PipingProvider>
+          </section>
 
           {view === 'library' && (
             <section className="grid grid-cols-1 gap-6 lg:grid-cols-3">

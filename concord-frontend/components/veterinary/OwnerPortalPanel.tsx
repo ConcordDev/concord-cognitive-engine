@@ -9,6 +9,7 @@ import {
   VetInvoice,
   VetPrescription,
   SPECIES_EMOJI,
+  recordedMeasure,
 } from './vet-types';
 
 interface OwnerPortalData {
@@ -55,7 +56,7 @@ export function OwnerPortalPanel() {
           <input
             value={ownerName}
             onChange={(e) => setOwnerName(e.target.value)}
-            placeholder="Owner name — view their pets, visits, bills & meds"
+            placeholder="Owner or patient name — view their pets, visits, bills & meds"
             className="w-full rounded border border-zinc-800 bg-zinc-900 py-2 pl-9 pr-3 text-sm text-white"
           />
         </div>
@@ -103,7 +104,7 @@ export function OwnerPortalPanel() {
                 <div key={p.id} className="rounded bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-300">
                   <span className="mr-1">{SPECIES_EMOJI[p.species] || '🐾'}</span>
                   <span className="font-semibold text-white">{p.name}</span> · {p.breed} ·{' '}
-                  {p.ageYears}yr · {p.weightLbs}lb · {p.visits.length} visit(s)
+                  age {recordedMeasure(p.ageYears, 'yr')} · weight {recordedMeasure(p.weightLbs, 'lb')} · {p.visits.length} visit(s)
                 </div>
               ))
             )}

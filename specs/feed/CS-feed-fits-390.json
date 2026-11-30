@@ -1,0 +1,14 @@
+{
+  "id": "CS-feed-fits-390",
+  "lens": "feed",
+  "why": "Feed fits a 390px phone: nothing wider than the screen",
+  "path": "/lenses/feed",
+  "account": "member",
+  "viewport": "mobile",
+  "steps": [],
+  "expect": [
+    {
+      "noHorizontalScroll": {}
+    }
+  ]
+}

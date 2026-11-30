@@ -219,16 +219,13 @@ export function MonitorPanel() {
     const currentTick = hb.data?.currentTick;
     if (currentTick == null || history.length === 0) return;
 
-    // tickDurationMs derived from the gap between the last two real
-    // tick rows minus the documented 15s governor interval (anything
-    // above the interval is the block's own runtime).
-    let tickDurationMs = 0;
-    if (history.length >= 2) {
-      const a = new Date(history[history.length - 2].at).getTime();
-      const b = new Date(history[history.length - 1].at).getTime();
-      const gap = b - a;
-      if (Number.isFinite(gap) && gap > 0) tickDurationMs = Math.max(0, gap - 15_000);
-    }
+    // No duration is derived here: the governor is interval-driven, so
+    // the gap between tick rows is the interval itself and carries no
+    // duration signal (an earlier build subtracted the interval and
+    // sent the ~always-zero residue, which is why the latency
+    // histogram read "0 samples" forever). Real block durations are
+    // measured server-side and the histogram reads them there.
+    const tickDurationMs = 0;
 
     const run = async () => {
       await lensRun('tick', 'recordSample', {
@@ -508,7 +505,7 @@ export function MonitorPanel() {
               </thead>
               <tbody className="divide-y divide-zinc-900">
                 {detail.length === 0 && (
-                  <tr><td colSpan={7} className="px-3 py-6 text-center text-zinc-600">
+                  <tr><td colSpan={7} className="px-3 py-6 text-center text-lattice-muted">
                     Recording the registered heartbeat modules — refresh after the next governor tick.
                   </td></tr>
                 )}
@@ -521,7 +518,7 @@ export function MonitorPanel() {
                       <td className="px-3 py-2 font-mono text-zinc-400">every {m.frequency}</td>
                       <td className="px-3 py-2 font-mono text-zinc-400">{m.periodHuman}</td>
                       <td className="px-3 py-2 font-mono text-zinc-400">{fmtMs(m.sinceRunMs)} ago</td>
-                      <td className={`px-3 py-2 font-mono ${m.recentErrors > 0 ? 'text-red-400' : 'text-zinc-600'}`}>
+                      <td className={`px-3 py-2 font-mono ${m.recentErrors > 0 ? 'text-red-400' : 'text-lattice-muted'}`}>
                         {m.errorCount}{m.recentErrors > 0 ? ` (+${m.recentErrors})` : ''}
                       </td>
                       <td className="px-3 py-2">
@@ -709,7 +706,7 @@ export function MonitorPanel() {
                     <div key={w.label} className="rounded-lg border border-zinc-800 bg-zinc-950/40 p-3">
                       <div className="flex items-center justify-between">
                         <span className="text-[11px] uppercase tracking-wider text-zinc-400">{w.label} uptime</span>
-                        <Clock className="h-3.5 w-3.5 text-zinc-600" />
+                        <Clock className="h-3.5 w-3.5 text-lattice-muted" />
                       </div>
                       <div className={`mt-1 font-mono text-2xl ${color}`}>
                         {pct == null ? '—' : `${pct}%`}

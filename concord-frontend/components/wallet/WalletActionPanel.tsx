@@ -6,6 +6,7 @@
  * spendingTrend + mint/DM/publish/agent.
  */
 
+import { readAgentReply } from '@/lib/agent-reply';
 import { useState } from 'react';
 import {
   Wallet, PieChart, Tags, AlertCircle, TrendingUp,
@@ -151,8 +152,8 @@ export function WalletActionPanel() {
     try {
       const task = `Wallet: ${balanceResult ? `$${balanceResult.totalUsd?.toLocaleString()} portfolio.` : ''} ${budgetResult ? `Budget ${budgetResult.onTrack ? 'on track' : 'over'}.` : ''} ${trendResult ? `Spending ${trendResult.direction} (${trendResult.changePct}%).` : ''} Identify the single rebalance move (asset or spend) that highest-leverage improves financial health. Plain text.`;
       const r = await api.post('/api/lens/run', { domain: 'chat_agent', name: 'do', input: { task, maxTurns: 3 } });
-      const reply = r.data?.result?.answer ?? r.data?.result?.reply ?? r.data?.result?.summary ?? r.data?.result?.output ?? r.data?.reply;
-      if (reply) { setAgentReply(typeof reply === 'string' ? reply : JSON.stringify(reply, null, 2)); ok('Rebalance ready.'); } else err('Agent returned empty.');
+      const reply = readAgentReply(r.data);
+      if (reply.ok) { setAgentReply(reply.text); ok('Rebalance ready.'); } else err(reply.reason);
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
 
@@ -162,7 +163,7 @@ export function WalletActionPanel() {
     { id: 'budget' as ActionId, label: 'Budget', desc: 'budgetCheck on track?', icon: AlertCircle, accent: '#f97316', handler: actBudget },
     { id: 'trend' as ActionId, label: 'Trend', desc: 'spendingTrend direction', icon: TrendingUp, accent: '#8b5cf6', handler: actTrend },
     { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Mint', desc: mintedDtuId ? `${mintedDtuId.slice(0, 8)}…` : 'Private wallet DTU', icon: Sparkles, accent: '#3b82f6', handler: actMint },
-    { id: 'dm' as ActionId, label: 'DM', desc: 'Send snapshot to advisor', icon: Send, accent: '#ec4899', handler: actDm },
+    { id: 'dm' as ActionId, label: 'DM', desc: 'Send snapshot to advisor', icon: Send, accent: '#f472b6', handler: actDm },
     { id: 'publish' as ActionId, label: publishedDtuId ? 'Published' : 'Publish', desc: publishedDtuId ? `${publishedDtuId.slice(0, 8)}…` : 'Anonymized spending insight DTU', icon: Globe, accent: '#15803d', handler: actPublish },
     { id: 'agent' as ActionId, label: 'Rebalance', desc: 'Agent: single rebalance move', icon: Wand2, accent: '#eab308', handler: actAgent },
   ];

@@ -4,6 +4,7 @@ import { showToast } from '@/components/common/Toasts';
 import { useEffect, useState } from 'react';
 import { Calendar, Loader2, Plus, AlertCircle, Gavel, Users, FileText, ScanText, Check, Milestone } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
+import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import { calendarDateKey } from '@/lib/calendar-date';
 import { cn } from '@/lib/utils';
 
@@ -48,6 +49,16 @@ const RULES = [
   { id: 'frcp-36-rfa',             name: 'FRCP 36(a)(3) — Respond to RFA (30 days)' },
   { id: 'frcp-56-msj-response',    name: 'FRCP 56 — MSJ response (21 days, local-rule typical)' },
   { id: 'frap-4-notice-appeal',    name: 'FRAP 4(a)(1)(A) — Notice of appeal (30 days)' },
+  // State response times — computed server-side from the lens's procedure
+  // reference; the result carries the citation, counting note and the
+  // reference's disclaimer (LG-S5).
+  { id: 'ca-response', name: 'California — CCP § 412.20 — Respond to complaint (30 days)' },
+  { id: 'tx-response', name: 'Texas — Tex. R. Civ. P. 99 — Answer (20 days)' },
+  { id: 'ny-response', name: 'New York — CPLR 320(a) — Answer (20 days)' },
+  { id: 'fl-response', name: 'Florida — Fla. R. Civ. P. 1.140 — Answer (20 days)' },
+  { id: 'il-response', name: 'Illinois — Respond/appear (30 days; see result disclaimer)' },
+  { id: 'oh-response', name: 'Ohio — Civ.R. 12(A) — Answer (28 days)' },
+  { id: 'ga-response', name: 'Georgia — O.C.G.A. § 9-11-12(a) — Answer (30 days)' },
 ];
 
 export function CalendarPanel() {
@@ -58,7 +69,7 @@ export function CalendarPanel() {
   const [showCalc, setShowCalc] = useState(false);
   const [draft, setDraft] = useState<{ title: string; kind: CalEvent['kind']; date: string; time: string; location: string; matterId: string; description: string }>({ title: '', kind: 'deadline', date: '', time: '', location: '', matterId: '', description: '' });
   const [calc, setCalc] = useState({ rule: '', triggerDate: '', matterId: '' });
-  const [calcResult, setCalcResult] = useState<{ rule: string; ruleName: string; adjustedDeadline: string; rawDeadline: string; rolledForward: boolean; days: number } | null>(null);
+  const [calcResult, setCalcResult] = useState<{ rule: string; ruleName: string; adjustedDeadline: string; rawDeadline: string; rolledForward: boolean; days: number; citation?: string; state?: string; disclaimer?: string; countingNote?: string } | null>(null);
   const [showParse, setShowParse] = useState(false);
   const [docText, setDocText] = useState('');
   const [parseMatterId, setParseMatterId] = useState('');
@@ -116,7 +127,7 @@ export function CalendarPanel() {
           date: calcResult.adjustedDeadline,
           matterId: calc.matterId || undefined,
           sourceRule: calc.rule,
-          description: `Auto-computed from court rule ${calc.rule} triggered ${calc.triggerDate} (${calcResult.days} days). ${calcResult.rolledForward ? 'Rolled forward past weekend/holiday per FRCP 6(a).' : ''}`,
+          description: `Auto-computed from ${calcResult.citation || `court rule ${calc.rule}`} triggered ${calc.triggerDate} (${calcResult.days} days). ${calcResult.rolledForward ? (calcResult.citation ? 'Rolled forward past weekend/holiday.' : 'Rolled forward past weekend/holiday per FRCP 6(a).') : ''}`,
         },
       });
       setCalcResult(null);
@@ -230,8 +241,12 @@ export function CalendarPanel() {
                 <div className="text-gray-400 mt-1">{calcResult.ruleName}</div>
                 <div className="text-[10px] text-gray-400 mt-1">
                   {calcResult.days} days from {calc.triggerDate}.
-                  {calcResult.rolledForward && ` Raw was ${calcResult.rawDeadline}; rolled forward to next business day per FRCP 6(a)(1)(C).`}
+                  {calcResult.rolledForward && (calcResult.citation
+                    ? ` Raw was ${calcResult.rawDeadline}; rolled forward to the next business day.`
+                    : ` Raw was ${calcResult.rawDeadline}; rolled forward to next business day per FRCP 6(a)(1)(C).`)}
                 </div>
+                {calcResult.countingNote && <div className="text-[10px] text-gray-400 mt-1">{calcResult.countingNote}</div>}
+                {calcResult.disclaimer && <div className="text-[10px] text-amber-200/70 mt-1">{calcResult.disclaimer}</div>}
                 <button onClick={bookCalcResult} className="mt-2 px-2.5 py-1 text-[11px] rounded bg-emerald-500 text-black font-bold hover:bg-emerald-400">Add to calendar</button>
               </div>
             )}
@@ -381,13 +396,13 @@ export function CalendarPanel() {
               {upcoming.length > 0 && (
                 <>
                   <div className="px-4 py-1 bg-amber-500/[0.04] text-[10px] uppercase tracking-wider text-amber-300 font-semibold">Upcoming</div>
-                  <EventList events={upcoming} />
+                  <EventList events={upcoming} onDeleted={() => void refresh()} />
                 </>
               )}
               {past.length > 0 && (
                 <>
                   <div className="px-4 py-1 bg-white/[0.02] text-[10px] uppercase tracking-wider text-gray-400 font-semibold">Past</div>
-                  <EventList events={past.slice(-15).reverse()} muted />
+                  <EventList events={past.slice(-15).reverse()} muted onDeleted={() => void refresh()} />
                 </>
               )}
             </>
@@ -398,7 +413,8 @@ export function CalendarPanel() {
   );
 }
 
-function EventList({ events, muted }: { events: CalEvent[]; muted?: boolean }) {
+function EventList({ events, muted, onDeleted }: { events: CalEvent[]; muted?: boolean; onDeleted?: () => void }) {
+  const [armedId, setArmedId] = useState<string | null>(null);
   return (
     <ul className="divide-y divide-white/5">
       {events.map(e => {
@@ -414,6 +430,19 @@ function EventList({ events, muted }: { events: CalEvent[]; muted?: boolean }) {
               {e.sourceRule && <div className="text-[9px] text-amber-300 font-mono">{e.sourceRule}</div>}
             </div>
             <span className="text-[9px] uppercase px-1.5 py-0.5 rounded bg-white/5 text-gray-400">{e.kind}</span>
+            <StickyDeleteConfirm
+              armed={armedId === e.id}
+              onArm={() => setArmedId(e.id)}
+              onCancel={() => setArmedId(null)}
+              onConfirm={async () => {
+                await lensRun({ domain: 'legal', action: 'calendar-delete', input: { id: e.id } });
+                setArmedId(null);
+                onDeleted?.();
+              }}
+              armLabel="Delete"
+              confirmLabel={`Delete “${e.title}”?`}
+              className="text-[11px] text-rose-300 underline"
+            />
           </li>
         );
       })}

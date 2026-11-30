@@ -19,6 +19,24 @@ import { CrossLensRecentsPanel } from '@/components/lens/CrossLensRecentsPanel';
 import { DepthBadge } from '@/components/lens/DepthBadge';
 import { OpenLibrarySearch } from '@/components/classroom/OpenLibrarySearch';
 import { ClassroomWorkspace } from '@/components/classroom/ClassroomWorkspace';
+import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
+import { cohortStillListed, parseClassroomCohort } from '@/components/classroom/quiz-attempt';
+
+const COHORT_SCOPE_KEY = 'classroom-active-cohort';
+
+function readStoredCohort(): number | null {
+  if (typeof sessionStorage === 'undefined') return null;
+  try { return parseClassroomCohort(sessionStorage.getItem(COHORT_SCOPE_KEY)); }
+  catch { return null; }
+}
+
+function writeStoredCohort(id: number | null) {
+  if (typeof sessionStorage === 'undefined') return;
+  try {
+    if (id == null) sessionStorage.removeItem(COHORT_SCOPE_KEY);
+    else sessionStorage.setItem(COHORT_SCOPE_KEY, String(id));
+  } catch { /* storage blocked */ }
+}
 
 interface Cohort {
   id: number;
@@ -30,7 +48,7 @@ interface Cohort {
   enroled_at?: number;
 }
 
-type CohortCard = 'create' | 'enrol' | 'submit' | 'list';
+type CohortCard = 'create' | 'enrol' | 'list';
 
 function teacherLabel(c: Cohort): string {
   const named = c.teacher_display_name?.trim();
@@ -77,7 +95,7 @@ const VIEWS: { id: ClassView; label: string; keys: string; hint: string; icon: t
   { id: 'library', label: 'Library', keys: '3', hint: 'Open Library book search', icon: Library },
 ];
 
-const inputCls = 'w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-[13px] text-zinc-100 placeholder:text-zinc-600 focus:border-teal-400/50 focus:outline-none';
+const inputCls = 'w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-[13px] text-zinc-100 placeholder:text-lattice-muted focus:border-teal-400/50 focus:outline-none';
 const submitCls = 'w-full rounded-full bg-white/10 py-2 text-[13px] text-zinc-100 transition-colors hover:bg-white/15 disabled:opacity-40';
 
 export default function ClassroomPage() {
@@ -109,7 +127,6 @@ export default function ClassroomPage() {
   const [studying, setStudying] = useState<Cohort[]>([]);
   const [createForm, setCreateForm] = useState({ name: '', rubricDtuId: '' });
   const [enrolForm, setEnrolForm] = useState({ cohortId: '', studentUserId: '' });
-  const [submitForm, setSubmitForm] = useState({ cohortId: '', dtuId: '' });
   const [status, setStatus] = useState<string | null>(null);
   // A server refusal stays on the card that caused it. Success toasts clear;
   // refusals do not, and the form fields stay so the attempt is visible.
@@ -127,9 +144,18 @@ export default function ClassroomPage() {
     const r = await macro('classroom', 'list_cohorts');
     setLoading(false);
     if (r?.ok) {
-      setTeaching(r.teaching || []);
-      setStudying(r.studying || []);
+      const teachingRows = r.teaching || [];
+      const studyingRows = r.studying || [];
+      setTeaching(teachingRows);
+      setStudying(studyingRows);
       setLoadError(null);
+      const ids = [...teachingRows, ...studyingRows].map((c) => c.id);
+      const stored = readStoredCohort();
+      setActiveCohort((cur) => {
+        const next = cohortStillListed(cur ?? stored, ids);
+        if (next !== stored) writeStoredCohort(next);
+        return next;
+      });
     } else {
       // null (swallowed fetch failure) or { ok:false } → surface, don't silently blank.
       setLoadError(r?.error || r?.reason || 'Could not reach the classroom service.');
@@ -165,17 +191,10 @@ export default function ClassroomPage() {
     else noteRefusal('enrol', r);
   };
 
-  const submit = async () => {
-    if (!submitForm.cohortId || !submitForm.dtuId) return;
-    const r = await macro('classroom', 'submit_homework', { cohortId: Number(submitForm.cohortId), dtuId: submitForm.dtuId });
-    if (r?.ok) noteOk(`✓ Submitted (#${r.submissionId})`);
-    else noteRefusal('submit', r);
-  };
-
   const archive = async (cohortId: number) => {
     const r = await macro('classroom', 'archive_cohort', { cohortId });
     if (r?.ok) {
-      if (activeCohort === cohortId) setActiveCohort(null);
+      if (activeCohort === cohortId) { setActiveCohort(null); writeStoredCohort(null); }
       noteOk('✓ Cohort archived');
       await refresh();
     } else noteRefusal('list', r);
@@ -184,7 +203,7 @@ export default function ClassroomPage() {
   const leave = async (cohortId: number) => {
     const r = await macro('classroom', 'leave_cohort', { cohortId });
     if (r?.ok) {
-      if (activeCohort === cohortId) setActiveCohort(null);
+      if (activeCohort === cohortId) { setActiveCohort(null); writeStoredCohort(null); }
       noteOk('✓ Left the cohort');
       await refresh();
     } else noteRefusal('list', r);
@@ -198,22 +217,27 @@ export default function ClassroomPage() {
     <li key={c.id} className="flex items-center gap-2">
       <button
         type="button"
-        onClick={() => setActiveCohort(activeCohort === c.id ? null : c.id)}
+        onClick={() => {
+          const next = activeCohort === c.id ? null : c.id;
+          setActiveCohort(next);
+          writeStoredCohort(next);
+        }}
         className={cn(
           'flex min-w-0 flex-1 items-center justify-between gap-3 rounded-xl border px-3 py-2.5 text-left text-[13px] transition-colors',
           activeCohort === c.id ? 'border-teal-400/40 bg-teal-400/10' : 'border-white/10 bg-white/[0.02] hover:border-white/20',
         )}
       >
-        <span className="truncate text-zinc-100"><span className="font-mono text-zinc-500">#{c.id}</span> {c.name}</span>
-        <span className="shrink-0 text-zinc-500">{right}</span>
+        <span className="truncate text-zinc-100"><span className="font-mono text-lattice-muted">#{c.id}</span> {c.name}</span>
+        <span className="shrink-0 text-lattice-muted">{right}</span>
       </button>
-      <button
-        type="button"
-        onClick={action.onClick}
+      <StickyDeleteConfirm
+        onConfirm={action.onClick}
+        armLabel={action.label}
+        confirmLabel={`${action.label} this cohort?`}
+        armAriaLabel={`${action.label} ${c.name}`}
+        confirmAriaLabel={`Confirm ${action.label.toLowerCase()} ${c.name}`}
         className="shrink-0 rounded-full border border-white/15 px-2.5 py-1 text-[11px] text-zinc-300 hover:border-rose-400/40 hover:text-rose-100"
-      >
-        {action.label}
-      </button>
+      />
     </li>
   );
 
@@ -244,7 +268,7 @@ export default function ClassroomPage() {
                 title={`${v.hint} (${v.keys})`}
                 className={cn(
                   'inline-flex items-center gap-2 whitespace-nowrap rounded-full px-4 py-1.5 text-[14px] transition-colors',
-                  on ? 'bg-white/10 text-zinc-50' : 'text-zinc-500 hover:text-zinc-200',
+                  on ? 'bg-white/10 text-zinc-50' : 'text-lattice-muted hover:text-zinc-200',
                 )}
               >
                 <Icon className="h-3.5 w-3.5" />
@@ -255,9 +279,15 @@ export default function ClassroomPage() {
           })}
         </nav>
 
-        {status && (
-          <div className="mb-4 rounded-xl border border-teal-400/30 bg-teal-400/10 px-3 py-2 text-[13px] text-teal-100">{status}</div>
-        )}
+        {/* FIX-classroom-010: the status line's slot is always reserved —
+            when '✓ Left the cohort' appeared and vanished after 4s, the
+            cohort cards below shifted twice and clicks landed on the
+            wrong row. The banner now fills a fixed-height live region. */}
+        <div className="mb-4 min-h-[38px]" aria-live="polite">
+          {status && (
+            <div className="rounded-xl border border-teal-400/30 bg-teal-400/10 px-3 py-2 text-[13px] text-teal-100">{status}</div>
+          )}
+        </div>
 
         {loadError && (
           <div role="alert" className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-rose-700/50 bg-rose-950/50 px-3 py-2 text-[13px] text-rose-200">
@@ -270,50 +300,67 @@ export default function ClassroomPage() {
 
         {view === 'cohorts' && (
           <div className="space-y-5">
-            <div className="grid gap-5 md:grid-cols-3">
+            <div className="grid gap-5 md:grid-cols-2">
               <section className={cn(cardCls, 'space-y-2.5')}>
                 <h2 className="text-[13px] font-medium text-zinc-300">Create a cohort</h2>
-                <input id="classroom-cohort-name" type="text" placeholder="Cohort name" value={createForm.name}
+                <input id="classroom-cohort-name" name="name" type="text" placeholder="Cohort name" value={createForm.name}
                   onChange={(e) => setCreateForm({ ...createForm, name: e.target.value })} className={inputCls} />
-                <input type="text" placeholder="Rubric DTU id (optional)" value={createForm.rubricDtuId}
+                <input id="classroom-cohort-rubric" name="rubricDtuId" type="text" placeholder="Rubric DTU id (optional)" value={createForm.rubricDtuId}
                   onChange={(e) => setCreateForm({ ...createForm, rubricDtuId: e.target.value })} className={inputCls} />
                 <button onClick={create} disabled={!createForm.name} className={submitCls}>Create</button>
                 {refusal('create')}
               </section>
               <section className={cn(cardCls, 'space-y-2.5')}>
                 <h2 className="text-[13px] font-medium text-zinc-300">Enrol</h2>
-                <input type="text" placeholder="Cohort id" value={enrolForm.cohortId}
+                <input id="classroom-enrol-cohort" name="cohortId" type="text" placeholder="Cohort id" value={enrolForm.cohortId}
                   onChange={(e) => setEnrolForm({ ...enrolForm, cohortId: e.target.value })} className={inputCls} />
-                <input type="text" placeholder="Student id (optional, self if blank)" value={enrolForm.studentUserId}
+                <input id="classroom-enrol-student" name="studentUserId" type="text" placeholder="Student id (optional, self if blank)" value={enrolForm.studentUserId}
                   onChange={(e) => setEnrolForm({ ...enrolForm, studentUserId: e.target.value })} className={inputCls} />
                 <button onClick={enrol} disabled={!enrolForm.cohortId} className={submitCls}>Enrol</button>
                 {refusal('enrol')}
               </section>
-              <section className={cn(cardCls, 'space-y-2.5')}>
-                <h2 className="text-[13px] font-medium text-zinc-300">Submit homework</h2>
-                <input type="text" placeholder="Cohort id" value={submitForm.cohortId}
-                  onChange={(e) => setSubmitForm({ ...submitForm, cohortId: e.target.value })} className={inputCls} />
-                <input type="text" placeholder="DTU id" value={submitForm.dtuId}
-                  onChange={(e) => setSubmitForm({ ...submitForm, dtuId: e.target.value })} className={inputCls} />
-                <button onClick={submit} disabled={!submitForm.cohortId || !submitForm.dtuId} className={submitCls}>Submit</button>
-                {refusal('submit')}
-              </section>
             </div>
+            <p className="text-[13px] text-lattice-muted">Hand work in on an assignment in the workspace. This view does not take a homework DTU.</p>
 
-            {loading && <div role="status" aria-busy="true" className="text-[13px] italic text-zinc-500">Loading classroom cohorts…</div>}
+            {loading && <div role="status" aria-busy="true" className="text-[13px] italic text-lattice-muted">Loading classroom cohorts…</div>}
             {refusal('list')}
+
+            {activeCohort !== null && (() => {
+              const t = teaching.find((c) => c.id === activeCohort);
+              const st = studying.find((c) => c.id === activeCohort);
+              const c = t || st;
+              if (!c) return null;
+              return (
+                <section className={cn(cardCls, 'space-y-1')} aria-label={`Cohort ${c.id} details`}>
+                  <h2 className="text-[13px] font-medium text-zinc-300">
+                    Cohort #{c.id} — {c.name}
+                  </h2>
+                  <p className="text-[12px] text-lattice-muted">
+                    {t ? 'You teach this cohort' : `You study in this cohort · teacher: ${teacherLabel(c)}`}
+                    {typeof c.enrolled === 'number' ? ` · ${c.enrolled} student${c.enrolled === 1 ? '' : 's'} enrolled` : ''}
+                    {c.rubric_dtu_id ? ` · rubric DTU ${c.rubric_dtu_id}` : ' · no rubric DTU attached'}
+                  </p>
+                  <p className="text-[12px] text-lattice-muted">
+                    The workspace below is scoped to this cohort.{' '}
+                    <button type="button" onClick={() => { setActiveCohort(null); writeStoredCohort(null); }}
+                      className="text-teal-300 underline hover:text-teal-200">Clear scope</button>
+                    {' '}to return to all your work. A named student roster is not available in this view yet.
+                  </p>
+                </section>
+              );
+            })()}
 
             <div className="grid gap-5 lg:grid-cols-2">
               <section className={cardCls}>
                 <h2 className="mb-3 text-[13px] font-medium text-zinc-300">Teaching</h2>
                 {loading || loadError ? null : teaching.length === 0
-                  ? <p className="text-[13px] italic text-zinc-500">No cohorts you teach.</p>
+                  ? <p className="text-[13px] italic text-lattice-muted">No cohorts you teach.</p>
                   : <ul className="space-y-1.5">{teaching.map((c) => cohortRow(c, `${c.enrolled ?? 0} students`, { label: 'Archive', onClick: () => void archive(c.id) }))}</ul>}
               </section>
               <section className={cardCls}>
                 <h2 className="mb-3 text-[13px] font-medium text-zinc-300">Studying</h2>
                 {loading || loadError ? null : studying.length === 0
-                  ? <p className="text-[13px] italic text-zinc-500">No cohorts you are enrolled in.</p>
+                  ? <p className="text-[13px] italic text-lattice-muted">No cohorts you are enrolled in.</p>
                   : <ul className="space-y-1.5">{studying.map((c) => cohortRow(c, teacherLabel(c), { label: 'Leave', onClick: () => void leave(c.id) }))}</ul>}
               </section>
             </div>
@@ -322,8 +369,15 @@ export default function ClassroomPage() {
 
         {view === 'workspace' && (
           <section>
-            <p className="mb-3 text-[13px] text-zinc-500">
-              {activeCohort ? `Scoped to cohort #${activeCohort}. Pick another on the Cohorts view.` : 'Showing all your work. Select a cohort on the Cohorts view to scope it.'}
+            <p className="mb-3 text-[13px] text-lattice-muted">
+              {activeCohort ? (
+                <>
+                  {`Scoped to cohort #${activeCohort}. Pick another on the Cohorts view, or `}
+                  <button type="button" onClick={() => { setActiveCohort(null); writeStoredCohort(null); }}
+                    className="text-teal-300 underline hover:text-teal-200">clear the scope</button>
+                  {' to see all your work.'}
+                </>
+              ) : 'Showing all your work. Select a cohort on the Cohorts view to scope it.'}
             </p>
             <ClassroomWorkspace cohortId={activeCohort} />
           </section>
@@ -337,6 +391,7 @@ export default function ClassroomPage() {
 
         <CrossLensRecentsPanel lensId="classroom" sinceDays={7} limit={6} hideWhenEmpty className="mt-8" />
 
+        {view !== 'cohorts' && (
         <button
           type="button"
           onClick={newCohort}
@@ -346,6 +401,7 @@ export default function ClassroomPage() {
           <Plus className="h-4 w-4" />
           Create a cohort
         </button>
+        )}
       </div>
     </LensShell>
   );

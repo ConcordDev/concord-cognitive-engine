@@ -6,6 +6,7 @@
  * perf-takeoff / perf-landing + mint/DM/publish/agent.
  */
 
+import { readAgentReply } from '@/lib/agent-reply';
 import { useState } from 'react';
 import { Plane, Cloud, MapPin, ArrowDown, Sparkles, Send, Globe, Wand2, Loader2, Check, AlertTriangle } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -146,8 +147,8 @@ export function AviationActionPanel() {
       const m = wxResult?.reports?.[0];
       const task = `Pre-flight brief. ${aptResult ? `Departing ${aptResult.airport.ident} (${aptResult.airport.name}), elev ${aptResult.airport.elev_ft} ft, ${aptResult.airport.runways[0]?.length ?? '?'} ft longest runway.` : ''} ${m ? `Wx: ${m.flightCategory}, ${m.tempC}°C, wind ${m.windDir}@${m.windSpd}${m.windGust ? `G${m.windGust}` : ''} kt, vis ${m.visibilityMi} sm.` : ''} ${toResult ? `Takeoff ground roll ${toResult.groundRoll_ft} ft / over50 ${toResult.over50ft_ft} ft.` : ''} Identify the go/no-go call + one specific risk to brief. Plain text, 3 sentences max.`;
       const r = await lensRun({ domain: 'chat_agent', name: 'do', input: { task, maxTurns: 3 } });
-      const reply = r.data?.result?.answer ?? r.data?.result?.reply ?? r.data?.result?.summary ?? r.data?.result?.output;
-      if (reply) { setAgentReply(typeof reply === 'string' ? reply : JSON.stringify(reply, null, 2)); ok('Briefed.'); } else err('Agent returned empty.');
+      const reply = readAgentReply(r.data);
+      if (reply.ok) { setAgentReply(reply.text); ok('Briefed.'); } else err(reply.reason);
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
 
@@ -157,7 +158,7 @@ export function AviationActionPanel() {
     { id: 'to' as ActionId, label: 'Takeoff', desc: 'C172 perf model', icon: Plane, accent: '#22c55e', handler: actTo },
     { id: 'ldg' as ActionId, label: 'Landing', desc: 'C172 perf model', icon: ArrowDown, accent: '#f59e0b', handler: actLdg },
     { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Mint', desc: mintedDtuId ? `${mintedDtuId.slice(0, 8)}…` : 'Private prep DTU', icon: Sparkles, accent: '#8b5cf6', handler: actMint },
-    { id: 'dm' as ActionId, label: 'DM', desc: 'Send brief to crew', icon: Send, accent: '#ec4899', handler: actDm },
+    { id: 'dm' as ActionId, label: 'DM', desc: 'Send brief to crew', icon: Send, accent: '#f472b6', handler: actDm },
     { id: 'publish' as ActionId, label: publishedDtuId ? 'Published' : 'Publish', desc: publishedDtuId ? `${publishedDtuId.slice(0, 8)}…` : 'Public airport profile', icon: Globe, accent: '#15803d', handler: actPublish },
     { id: 'agent' as ActionId, label: 'Brief', desc: 'Agent: go/no-go + risk', icon: Wand2, accent: '#eab308', handler: actAgent },
   ];

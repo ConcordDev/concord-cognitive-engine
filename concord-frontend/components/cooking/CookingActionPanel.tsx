@@ -9,7 +9,8 @@
  * window on DM + publish, USDA result rows promote to ingredient grams.
  */
 
-import { useState } from 'react';
+import { readAgentReply } from '@/lib/agent-reply';
+import { useEffect, useState } from 'react';
 import { ChefHat, Apple, Calculator, Shuffle, Sparkles, Send, Globe, Wand2, Loader2, Check, AlertTriangle, Plus } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { api, apiHelpers, lensRun } from '@/lib/api/client';
@@ -21,7 +22,6 @@ import {
   PipeImporter,
   useRecallableAction,
   RecallSlot,
-  LoadFromSubstrate,
 } from '@/components/panel-polish';
 import { withContentLicense } from '@/components/dtu/ContentClassLicenseFields';
 
@@ -75,6 +75,61 @@ export function CookingActionPanel() {
   const [mintedDtuId, setMintedDtuId] = useState<string | null>(null);
   const [publishedDtuId, setPublishedDtuId] = useState<string | null>(null);
   const [agentReply, setAgentReply] = useState<string | null>(null);
+  // Bench recipe loader (S-CK2-6 + F7 remainder): ONE control over BOTH
+  // stores, each group labelled by its source. The first build put a
+  // box combobox + "Load" beside the pre-existing "Load recipe" DTU
+  // dropdown; at R3's re-pass the reviewer selected the account's box
+  // recipe and the record that landed was a minted DTU from the other
+  // store — a silent wrong record. Here the selected record IS the
+  // loaded record by construction: one selection, one Load, and the
+  // receipt names the record and its store.
+  const [boxRecipes, setBoxRecipes] = useState<{ id: string; title: string; servings: number; ingredients: { name: string; qty: number | null; unit: string }[] }[]>([]);
+  const [dtuRecipes, setDtuRecipes] = useState<RecipeDtu[]>([]);
+  const [pick, setPick] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const r = await lensRun({ domain: 'cooking', action: 'recipes-list', input: {} });
+        if (!cancelled) setBoxRecipes((r.data?.result?.recipes || []) as typeof boxRecipes);
+      } catch { /* the DTU group remains available */ }
+      try {
+        const r = await api.get('/api/dtus', { params: { tag: 'recipe', limit: 50 } });
+        const list = (r.data?.dtus ?? r.data?.items ?? []) as RecipeDtu[];
+        if (!cancelled) setDtuRecipes(list.filter((d) => d?.meta?.recipe?.ingredients?.length));
+      } catch { /* the recipe-box group remains available */ }
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function loadPicked() {
+    if (pick.startsWith('box:')) {
+      const r = boxRecipes.find((x) => `box:${x.id}` === pick);
+      if (!r) { err('That recipe is no longer in your recipe box — pick another.'); return; }
+      setRecipeName(r.title);
+      if (r.servings > 0) { setBaseServings(r.servings); setTargetServings(r.servings); }
+      setIngredients((r.ingredients || []).map((i) => ({
+        name: i.name ?? '', quantity: i.qty != null ? String(i.qty) : '', unit: i.unit || 'g', grams: '',
+      })));
+      ok(`Loaded "${r.title}" from your recipe box (${r.ingredients?.length ?? 0} ingredients).`);
+      return;
+    }
+    if (pick.startsWith('dtu:')) {
+      const d = dtuRecipes.find((x) => `dtu:${x.id}` === pick);
+      const r = d?.meta?.recipe;
+      if (!d || !r) { err('That recipe DTU is no longer available — pick another.'); return; }
+      if (r.name) setRecipeName(r.name);
+      if (typeof r.servings === 'number' && r.servings > 0) { setBaseServings(r.servings); setTargetServings(r.servings); }
+      setIngredients((r.ingredients ?? []).map((i) => ({
+        name: i.name ?? '', quantity: i.quantity ?? '', unit: i.unit ?? 'g', grams: i.grams ?? '',
+      })));
+      ok(`Loaded "${r.name ?? d.title ?? d.id}" from your recipe DTUs (${r.ingredients?.length ?? 0} ingredients).`);
+      return;
+    }
+    err('Pick a recipe to load first.');
+  }
 
   const ok = (m: string) => setFeedback({ kind: 'ok', text: m });
   const err = (m: string) => setFeedback({ kind: 'err', text: m });
@@ -162,8 +217,8 @@ export function CookingActionPanel() {
       const id = r.data?.result?.dtu?.id ?? r.data?.result?.id;
       if (id) {
         setMintedDtuId(id);
-        pipe.publish('cooking.mintedDtuId', id, { label: `Recipe DTU ${id.slice(0, 8)}…` });
-        ok(`Recipe DTU ${id.slice(0, 8)}…`);
+        pipe.publish('cooking.mintedDtuId', id, { label: `Recipe DTU ${id}` });
+        ok(`Recipe DTU ${id}`);
       } else err('No DTU id.');
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
@@ -202,8 +257,8 @@ export function CookingActionPanel() {
       });
       if (id) {
         setPublishedDtuId(id);
-        pipe.publish('cooking.publishedDtuId', id, { label: `Public recipe ${id.slice(0, 8)}…` });
-        ok(`Published ${id.slice(0, 8)}… · 30s to recall.`);
+        pipe.publish('cooking.publishedDtuId', id, { label: `Public recipe ${id}` });
+        ok(`Published ${id} · 30s to recall.`);
       }
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
@@ -212,13 +267,13 @@ export function CookingActionPanel() {
     try {
       const task = `Home cook advisor. ${scaleResult ? `Making ${scaleResult.recipe}, ${scaleResult.targetServings ?? '—'} servings.` : ''} ${nutrResult && nutrResult.perServing != null ? `Per serving: ${nutrResult.perServing} cal${nutrResult.macros ? `, ${nutrResult.macros.protein} protein` : ''}.` : ''} ${subResult?.substitutions[0] ? `Substituting ${subResult.ingredient} with ${subResult.substitutions[0].sub}.` : ''} Suggest one technique tip + one flavor enhancement. Plain text, 3 sentences max.`;
       const r = await lensRun({ domain: 'chat_agent', name: 'do', input: { task, maxTurns: 3 } });
-      const reply = r.data?.result?.answer ?? r.data?.result?.reply ?? r.data?.result?.summary ?? r.data?.result?.output;
-      if (reply) {
-        const text = typeof reply === 'string' ? reply : JSON.stringify(reply, null, 2);
+      const reply = readAgentReply(r.data);
+      if (reply.ok) {
+        const text = reply.text;
         setAgentReply(text);
         pipe.publish('cooking.agentReply', text, { label: 'Chef tips' });
         ok('Tips ready.');
-      } else err('Agent returned empty.');
+      } else err(reply.reason);
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
 
@@ -233,10 +288,10 @@ export function CookingActionPanel() {
     { id: 'usda' as ActionId, label: 'USDA', desc: 'FoodData Central', icon: Apple, accent: '#22c55e', handler: actUsda },
     { id: 'scale' as ActionId, label: 'Scale', desc: 'scaleRecipe', icon: ChefHat, accent: '#f59e0b', handler: actScale },
     { id: 'nutr' as ActionId, label: 'Nutrition', desc: 'nutritionEstimate', icon: Calculator, accent: '#3b82f6', handler: actNutr },
-    { id: 'sub' as ActionId, label: 'Substitute', desc: 'substitution', icon: Shuffle, accent: '#a855f7', handler: actSub },
-    { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Mint', desc: mintedDtuId ? `${mintedDtuId.slice(0, 8)}…` : 'Private recipe DTU', icon: Sparkles, accent: '#06b6d4', handler: actMint },
-    { id: 'dm' as ActionId, label: 'DM', desc: 'Send recipe brief', icon: Send, accent: '#ec4899', handler: actDm },
-    { id: 'publish' as ActionId, label: publishedDtuId ? 'Published' : 'Publish', desc: publishedDtuId ? `${publishedDtuId.slice(0, 8)}…` : 'Public recipe', icon: Globe, accent: '#15803d', handler: actPublish },
+    { id: 'sub' as ActionId, label: 'Substitute', desc: 'substitution', icon: Shuffle, accent: '#c084fc', handler: actSub },
+    { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Mint', desc: mintedDtuId ?? 'Private recipe DTU', icon: Sparkles, accent: '#06b6d4', handler: actMint },
+    { id: 'dm' as ActionId, label: 'DM', desc: 'Send recipe brief', icon: Send, accent: '#f472b6', handler: actDm },
+    { id: 'publish' as ActionId, label: publishedDtuId ? 'Published' : 'Publish', desc: publishedDtuId ?? 'Public recipe', icon: Globe, accent: '#15803d', handler: actPublish },
     { id: 'agent' as ActionId, label: 'Tips', desc: 'Agent: tech + flavor', icon: Wand2, accent: '#eab308', handler: actAgent },
   ];
 
@@ -276,31 +331,27 @@ export function CookingActionPanel() {
           <div className="flex items-end justify-between gap-2">
             <label className="text-[10px] uppercase tracking-wider text-amber-400 font-semibold">Ingredients ({ingredients.length})</label>
             <div className="flex items-center gap-1">
-              <LoadFromSubstrate<RecipeDtu>
-                label="Load recipe"
-                compact
-                emptyHint="No recipe DTUs yet — mint one to populate."
-                fetcher={async () => {
-                  const r = await api.get('/api/dtus', { params: { tag: 'recipe', limit: 50 } });
-                  const list = (r.data?.dtus ?? r.data?.items ?? []) as RecipeDtu[];
-                  return list.filter((d) => d?.meta?.recipe?.ingredients?.length);
-                }}
-                describe={(d) => ({
-                  id: d.id,
-                  primary: d.title ?? d.meta?.recipe?.name ?? d.id,
-                  secondary: `${d.meta?.recipe?.ingredients?.length ?? 0} ingredients · ${d.meta?.recipe?.servings ?? '?'} servings`,
-                })}
-                onSelect={(d) => {
-                  const r = d.meta?.recipe;
-                  if (!r) { err('Selected DTU has no recipe meta.'); return; }
-                  if (r.name) setRecipeName(r.name);
-                  if (typeof r.servings === 'number' && r.servings > 0) { setBaseServings(r.servings); setTargetServings(r.servings); }
-                  setIngredients((r.ingredients ?? []).map((i) => ({
-                    name: i.name ?? '', quantity: i.quantity ?? '', unit: i.unit ?? 'g', grams: i.grams ?? '',
-                  })));
-                  ok(`Loaded recipe "${r.name ?? d.id.slice(0, 8)}" (${r.ingredients?.length ?? 0} ingredients).`);
-                }}
-              />
+              <select
+                value={pick}
+                onChange={(e) => setPick(e.target.value)}
+                aria-label="Load a recipe into the bench"
+                className="max-w-[10rem] bg-zinc-900 border border-zinc-800 rounded px-1.5 py-1 text-[11px] text-white"
+              >
+                <option value="">Load a recipe…</option>
+                {boxRecipes.length > 0 && (
+                  <optgroup label="Recipe box">
+                    {boxRecipes.map((r) => <option key={r.id} value={`box:${r.id}`}>{r.title}</option>)}
+                  </optgroup>
+                )}
+                {dtuRecipes.length > 0 && (
+                  <optgroup label="Recipe DTUs">
+                    {dtuRecipes.map((d) => <option key={d.id} value={`dtu:${d.id}`}>{d.title ?? d.meta?.recipe?.name ?? d.id}</option>)}
+                  </optgroup>
+                )}
+              </select>
+              <button type="button" onClick={loadPicked} disabled={!pick} className="px-2 py-1 text-[11px] rounded border border-amber-500/30 text-amber-300 hover:bg-amber-500/10 disabled:opacity-40">
+                Load
+              </button>
               <PipeImporter<IngRow[]> accept={['cooking.ingredientsImport']} onImport={(rows) => Array.isArray(rows) && setIngredients(rows)} compact />
             </div>
           </div>

@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { lensRun } from '@/lib/api/client';
+import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import { cn } from '@/lib/utils';
 import { CwBinderPanel } from './CwBinderPanel';
 import { CwCorkboardPanel } from './CwCorkboardPanel';
@@ -55,6 +56,7 @@ export function CreativeWritingSection() {
   const [tab, setTab] = useState<TabId>('binder');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [armedId, setArmedId] = useState<string | null>(null);
   const [form, setForm] = useState({ title: '', genre: 'fiction', targetWords: '' });
   const [editingSettings, setEditingSettings] = useState(false);
   const [settingsForm, setSettingsForm] = useState({ title: '', genre: '', targetWords: '' });
@@ -146,7 +148,16 @@ export function CreativeWritingSection() {
                   )}
                   {activeProject !== p.id && <span className="absolute inset-0 bg-zinc-800 rounded-lg -z-10" aria-hidden="true" />}
                   <button type="button" onClick={() => setActiveProject(p.id)}>{p.title}</button>
-                  <button type="button" onClick={() => delProject(p.id)} className="text-zinc-300/70 hover:text-rose-200">×</button>
+                  <StickyDeleteConfirm
+                    armed={armedId === p.id}
+                    onArm={() => setArmedId(p.id)}
+                    onCancel={() => setArmedId(null)}
+                    onConfirm={() => { setArmedId(null); void delProject(p.id); }}
+                    armLabel="×"
+                    confirmLabel={`Delete “${p.title}”?`}
+                    armAriaLabel={`Delete ${p.title}`}
+                    className="text-zinc-300/70 hover:text-rose-200"
+                  />
                 </span>
               ))}
             </div>
@@ -159,7 +170,7 @@ export function CreativeWritingSection() {
                 onChange={(e) => setForm({ ...form, targetWords: e.target.value })}
                 className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
               <button type="button" onClick={addProject}
-                className="flex items-center justify-center gap-1 bg-amber-600 hover:bg-amber-500 text-white text-xs font-medium rounded-lg">
+                className="flex items-center justify-center gap-1 bg-amber-700 hover:bg-amber-500 text-white text-xs font-medium rounded-lg">
                 <Plus className="w-3.5 h-3.5" /> Manuscript
               </button>
             </div>
@@ -185,7 +196,7 @@ export function CreativeWritingSection() {
                   </div>
                   <div className="flex items-center gap-2">
                     <button type="button" onClick={saveSettings}
-                      className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium bg-amber-600 hover:bg-amber-500 text-white rounded-lg">
+                      className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium bg-amber-700 hover:bg-amber-500 text-white rounded-lg">
                       <Check className="w-3.5 h-3.5" /> Save
                     </button>
                     <button type="button" onClick={() => setEditingSettings(false)}
@@ -206,7 +217,7 @@ export function CreativeWritingSection() {
                       <Stat label="Threads" value={dash.threads} />
                     </div>
                     <button aria-label="Manuscript settings" type="button" onClick={openSettings}
-                      className="text-zinc-500 hover:text-amber-300 shrink-0" title="Edit manuscript settings">
+                      className="text-lattice-muted hover:text-amber-300 shrink-0" title="Edit manuscript settings">
                       <Settings2 className="w-4 h-4" />
                     </button>
                   </div>

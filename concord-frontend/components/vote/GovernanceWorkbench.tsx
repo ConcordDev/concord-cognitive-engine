@@ -13,7 +13,10 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { lensRun } from '@/lib/api/client';
+import { useCurrentUser } from '@/hooks/use-current-user';
+import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import { ChartKit } from '@/components/viz';
 import {
   Plus, X, Vote, ListChecks, Users, ShieldCheck, Network, Layers,
@@ -67,6 +70,7 @@ interface PollResults {
     method: string;
     ranking: TallyRow[];
     winner: string | null;
+    tied: string[];
     rounds: Array<{ round: number; tally: TallyRow[]; exhausted: number }> | null;
   };
   resolution: {
@@ -128,6 +132,7 @@ function fmtDate(d?: string | null): string {
 // ---------------------------------------------------------------------------
 
 export function GovernanceWorkbench() {
+  const queryClient = useQueryClient();
   const [polls, setPolls] = useState<Poll[]>([]);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState<string | null>(null);
@@ -141,11 +146,15 @@ export function GovernanceWorkbench() {
     if (data.ok && data.result) {
       setPolls(data.result.polls);
       setSelectedId((cur) => cur && data.result!.polls.some((p) => p.id === cur) ? cur : data.result!.polls[0]?.id ?? null);
+      // The page header's stat cards read this same list through their own
+      // query — invalidate it so a create / cast / close shows there
+      // in-session instead of a cycle later (F5).
+      queryClient.invalidateQueries({ queryKey: ['vote-lens', 'poll-list-summary'] });
     } else {
       setErr(data.error || 'Failed to load polls.');
     }
     setLoading(false);
-  }, []);
+  }, [queryClient]);
 
   useEffect(() => {
     loadPolls();
@@ -171,7 +180,7 @@ export function GovernanceWorkbench() {
                 key={v}
                 onClick={() => setView(v)}
                 className={`px-3 py-1 text-xs rounded-md transition-colors ${
-                  view === v ? 'bg-neon-purple/20 text-neon-purple' : 'text-zinc-400 hover:text-white'
+                  view === v ? 'bg-neon-purple/20 text-neon-purple-bright' : 'text-zinc-400 hover:text-white'
                 }`}
               >
                 {v === 'polls' ? 'Polls' : 'Opinion Clusters'}
@@ -183,7 +192,7 @@ export function GovernanceWorkbench() {
           </button>
           <button
             onClick={() => setShowCreate(true)}
-            className="flex items-center gap-1.5 rounded-lg bg-neon-purple/20 px-3 py-1.5 text-xs font-medium text-neon-purple border border-neon-purple/30 hover:bg-neon-purple/30"
+            className="flex items-center gap-1.5 rounded-lg bg-neon-purple/20 px-3 py-1.5 text-xs font-medium text-neon-purple-bright border border-neon-purple/30 hover:bg-neon-purple/30"
           >
             <Plus className="h-3.5 w-3.5" /> New Poll
           </button>
@@ -200,6 +209,15 @@ export function GovernanceWorkbench() {
         <OpinionClusterPanel />
       ) : loading ? (
         <div className="py-12 text-center text-sm text-zinc-400">Loading governance polls…</div>
+      ) : polls.length === 0 && err ? (
+        <div className="rounded-xl border border-rose-500/30 bg-rose-500/5 py-12 text-center">
+          <AlertCircle className="mx-auto h-8 w-8 text-rose-400" />
+          <p className="mt-2 text-sm text-rose-300">Polls could not be loaded.</p>
+          <p className="text-xs text-zinc-400">{err}</p>
+          <button onClick={loadPolls} className="mt-3 rounded-lg border border-zinc-700 px-3 py-1.5 text-xs text-zinc-300 hover:text-white">
+            Retry
+          </button>
+        </div>
       ) : polls.length === 0 ? (
         <div className="rounded-xl border border-dashed border-zinc-800 py-12 text-center">
           <ListChecks className="mx-auto h-8 w-8 text-zinc-600" />
@@ -265,6 +283,14 @@ export function GovernanceWorkbench() {
 
 function PollDetail({ poll, onChanged }: { poll: Poll; onChanged: () => void }) {
   const [tab, setTab] = useState<'vote' | 'results' | 'delegate' | 'audit'>('vote');
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const { data: meData } = useCurrentUser();
+  const mine = !!meData?.user?.id && meData.user.id === poll.owner;
+  const removePoll = async () => {
+    const r = await lensRun('vote', 'poll-delete', { pollId: poll.id });
+    if (!r.data?.ok) { setDeleteError(r.data?.message || r.data?.error || 'Could not delete that poll.'); return; }
+    onChanged();
+  };
 
   return (
     <div className="rounded-xl border border-zinc-800 bg-zinc-950/40 p-4">
@@ -282,7 +308,11 @@ function PollDetail({ poll, onChanged }: { poll: Poll; onChanged: () => void }) 
           </div>
         </div>
         <span className={`shrink-0 rounded border px-2 py-0.5 text-[11px] uppercase ${STATUS_TONE[poll.status]}`}>{poll.status}</span>
+        {mine && (
+          <StickyDeleteConfirm onConfirm={() => void removePoll()} armAriaLabel={`Delete poll ${poll.title}`} confirmAriaLabel={`Confirm delete poll ${poll.title}`} className="shrink-0 text-rose-300" />
+        )}
       </div>
+      {deleteError && <p role="alert" className="mt-2 text-xs text-rose-300">{deleteError}</p>}
 
       <div className="mt-4 flex gap-1 border-b border-zinc-800">
         {([
@@ -394,7 +424,7 @@ function BallotPanel({ poll, onCast }: { poll: Poll; onCast: () => void }) {
                   }`}
                 >
                   <span className={`flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-bold ${
-                    rank >= 0 ? 'bg-neon-purple/30 text-neon-purple' : 'bg-zinc-800 text-zinc-400'
+                    rank >= 0 ? 'bg-neon-purple/30 text-neon-purple-bright' : 'bg-zinc-800 text-zinc-400'
                   }`}>
                     {rank >= 0 ? rank + 1 : '–'}
                   </span>
@@ -477,7 +507,7 @@ function BallotPanel({ poll, onCast }: { poll: Poll; onCast: () => void }) {
       <button
         onClick={submit}
         disabled={busy || (poll.method === 'quadratic' && creditsSpent > poll.creditBudget)}
-        className="w-full rounded-lg bg-neon-purple/20 py-2 text-sm font-medium text-neon-purple border border-neon-purple/30 hover:bg-neon-purple/30 disabled:opacity-40"
+        className="w-full rounded-lg bg-neon-purple/20 py-2 text-sm font-medium text-neon-purple-bright border border-neon-purple/30 hover:bg-neon-purple/30 disabled:opacity-40"
       >
         {busy ? 'Casting…' : 'Cast Ballot'}
       </button>
@@ -514,7 +544,15 @@ function ResultsPanel({ poll, onClosed }: { poll: Poll; onClosed: () => void }) 
   if (loading) return <div className="py-8 text-center text-xs text-zinc-400">Tallying…</div>;
   if (!res) return <div className="py-8 text-center text-xs text-zinc-400">No results available.</div>;
 
-  const outcomeTone = res.resolution.outcome === 'passed'
+  // While the poll is OPEN the tally is a lead, not an outcome (F3): the
+  // banner speaks provisionally and no final language renders. Final
+  // language comes from the server's resolution, which since S1/S4 can
+  // also be "unresolved" or "tied".
+  const isOpen = res.status === 'open';
+  const tied = res.tally.tied || [];
+  const outcomeTone = isOpen
+    ? 'text-amber-300 bg-amber-500/10 border-amber-500/30'
+    : res.resolution.outcome === 'passed'
     ? 'text-emerald-300 bg-emerald-500/10 border-emerald-500/30'
     : res.resolution.outcome === 'failed'
     ? 'text-rose-300 bg-rose-500/10 border-rose-500/30'
@@ -524,10 +562,19 @@ function ResultsPanel({ poll, onClosed }: { poll: Poll; onClosed: () => void }) 
     <div className="space-y-4">
       <div className={`rounded-lg border px-3 py-2.5 ${outcomeTone}`}>
         <div className="flex items-center gap-2 text-sm font-semibold uppercase">
-          {res.resolution.outcome === 'passed' ? <CheckCircle2 className="h-4 w-4" /> : <XCircle className="h-4 w-4" />}
-          {res.resolution.outcome}
+          {isOpen ? <AlertCircle className="h-4 w-4" />
+            : res.resolution.outcome === 'passed' ? <CheckCircle2 className="h-4 w-4" />
+            : res.resolution.outcome === 'failed' ? <XCircle className="h-4 w-4" />
+            : <AlertCircle className="h-4 w-4" />}
+          {isOpen ? 'Provisional — voting still open' : res.resolution.outcome}
         </div>
-        <p className="mt-0.5 text-xs opacity-90">{res.resolution.detail}</p>
+        <p className="mt-0.5 text-xs opacity-90">{isOpen
+          ? (tied.length > 1
+            ? `${tied.join(' and ')} are tied for the lead under ${res.tally.method} voting — no outcome until close.`
+            : res.tally.winner
+              ? `${res.tally.winner} is leading under ${res.tally.method} voting — final outcome at close.`
+              : 'No ballots cast yet.')
+          : res.resolution.detail}</p>
         <p className="mt-1 text-[11px] opacity-70">
           Quorum {res.resolution.totalBallots}/{res.resolution.quorum} · {res.resolution.quorumMet ? 'met' : 'not met'}
           {res.delegatedBallots > 0 && ` · ${res.delegatedBallots} delegated ballot(s) folded in`}
@@ -555,7 +602,9 @@ function ResultsPanel({ poll, onClosed }: { poll: Poll; onClosed: () => void }) 
         <div className="space-y-1">
           {res.tally.ranking.map((row, i) => {
             const val = row.votes ?? row.total ?? row.effectiveVotes ?? 0;
-            const isWinner = row.option === res.tally.winner;
+            const isWinner = !isOpen && row.option === res.tally.winner;
+            const isLeader = isOpen && row.option === res.tally.winner;
+            const isTied = tied.includes(row.option);
             return (
               <div key={row.option} className={`flex items-center gap-2 rounded border px-2.5 py-1.5 text-xs ${
                 isWinner ? 'border-emerald-500/40 bg-emerald-500/5' : 'border-zinc-800'
@@ -566,6 +615,8 @@ function ResultsPanel({ poll, onClosed }: { poll: Poll; onClosed: () => void }) 
                 {row.avg != null && <span className="text-zinc-400">avg {row.avg}</span>}
                 <span className="font-mono font-semibold text-neon-purple">{val}</span>
                 {isWinner && <span className="rounded bg-emerald-500/20 px-1.5 text-[10px] text-emerald-300">WINNER</span>}
+                {isLeader && <span className="rounded bg-cyan-500/20 px-1.5 text-[10px] text-cyan-300">LEADING</span>}
+                {isTied && <span className="rounded bg-amber-500/20 px-1.5 text-[10px] text-amber-300">TIE</span>}
               </div>
             );
           })}
@@ -659,6 +710,9 @@ function DelegationPanel({ poll }: { poll: Poll }) {
 
   const revoke = async (pollId: string) => {
     setBusy(true);
+    // The "Delegation set." confirmation must not outlive the delegation
+    // it confirmed (F9).
+    setMsg(null);
     await lensRun('vote', 'revoke-delegation', pollId === '*' ? {} : { pollId });
     setBusy(false);
     load();
@@ -685,7 +739,7 @@ function DelegationPanel({ poll }: { poll: Poll }) {
           <button
             onClick={delegate}
             disabled={busy || !target.trim()}
-            className="rounded bg-neon-purple/20 px-3 py-1.5 text-xs text-neon-purple border border-neon-purple/30 hover:bg-neon-purple/30 disabled:opacity-40"
+            className="rounded bg-neon-purple/20 px-3 py-1.5 text-xs text-neon-purple-bright border border-neon-purple/30 hover:bg-neon-purple/30 disabled:opacity-40"
           >
             Delegate
           </button>
@@ -932,7 +986,7 @@ function OpinionClusterPanel() {
       <button
         onClick={run}
         disabled={busy || validComments.length < 1 || voters.filter((v) => v.voter.trim()).length < 2}
-        className="rounded-lg bg-neon-purple/20 px-4 py-2 text-sm font-medium text-neon-purple border border-neon-purple/30 hover:bg-neon-purple/30 disabled:opacity-40"
+        className="rounded-lg bg-neon-purple/20 px-4 py-2 text-sm font-medium text-neon-purple-bright border border-neon-purple/30 hover:bg-neon-purple/30 disabled:opacity-40"
       >
         {busy ? 'Clustering…' : 'Cluster Opinions'}
       </button>
@@ -1001,6 +1055,7 @@ function OpinionClusterPanel() {
 // ---------------------------------------------------------------------------
 
 function CreatePollModal({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
+  const { data: meData } = useCurrentUser();
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [method, setMethod] = useState<VoteMethod>('plurality');
@@ -1023,6 +1078,18 @@ function CreatePollModal({ onClose, onCreated }: { onClose: () => void; onCreate
     const opts = options.map((o) => o.trim()).filter(Boolean);
     if (!title.trim()) { setErr('Title required.'); return; }
     if (opts.length < 2) { setErr('At least 2 options required.'); return; }
+    // FIX-vote-003: refuse duplicate options at the form, naming the
+    // duplicate, instead of creating a ballot with identical choices.
+    const seenOpts = new Map<string, string>();
+    for (const o of opts) {
+      const k = o.toLowerCase();
+      if (seenOpts.has(k)) { setErr(`Options must be unique \u2014 "${seenOpts.get(k)}" appears more than once.`); return; }
+      seenOpts.set(k, o);
+    }
+    const days = Number(durationDays);
+    if (!Number.isInteger(days) || days < 1 || days > 365) { setErr('Duration must be a whole number of days from 1 to 365.'); return; }
+    const quorumN = Number(quorum);
+    if (quorum.trim() && (!Number.isFinite(quorumN) || quorumN < 0)) { setErr('Quorum must be a number that is 0 or greater.'); return; }
     setBusy(true);
 
     const input: Record<string, unknown> = {
@@ -1030,8 +1097,8 @@ function CreatePollModal({ onClose, onCreated }: { onClose: () => void; onCreate
       description: description.trim() || undefined,
       method,
       options: opts,
-      durationDays: Number(durationDays) || 0,
-      quorum: Number(quorum) || 0,
+      durationDays: days,
+      quorum: quorum.trim() ? quorumN : 0,
     };
     if (useThreshold) input.passThreshold = (Number(passThreshold) || 50) / 100;
     if (restricted) {
@@ -1049,11 +1116,14 @@ function CreatePollModal({ onClose, onCreated }: { onClose: () => void; onCreate
     }
     if (method === 'score') input.scoreMax = Number(scoreMax) || 5;
     if (method === 'quadratic') input.creditBudget = Number(creditBudget) || 100;
+    // Creator attribution (F6): the poll records who created it — the
+    // signed-in account's display name, never a blanket "Anonymous".
+    if (meData?.user) input.ownerLabel = meData.user.displayName || meData.user.username;
 
     const { data } = await lensRun('vote', 'poll-create', input);
     setBusy(false);
     if (data.ok) onCreated();
-    else setErr(data.error || 'Failed to create poll.');
+    else setErr(data.message || data.error || 'Failed to create poll.');
   };
 
   return (
@@ -1080,8 +1150,9 @@ function CreatePollModal({ onClose, onCreated }: { onClose: () => void; onCreate
 
         <div>
           <label className="mb-1 block text-xs text-zinc-400">Description</label>
-          <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={2}
+          <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={2} maxLength={2000}
             className="w-full resize-none rounded border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-white" placeholder="Optional context" />
+          <p className="mt-0.5 text-right text-[10px] text-zinc-500">{description.length}/2,000</p>
         </div>
 
         <div className="grid grid-cols-2 gap-3">
@@ -1179,7 +1250,7 @@ function CreatePollModal({ onClose, onCreated }: { onClose: () => void; onCreate
             Cancel
           </button>
           <button onClick={submit} disabled={busy}
-            className="flex-1 rounded-lg bg-neon-purple/20 py-2 text-sm font-medium text-neon-purple border border-neon-purple/30 hover:bg-neon-purple/30 disabled:opacity-40">
+            className="flex-1 rounded-lg bg-neon-purple/20 py-2 text-sm font-medium text-neon-purple-bright border border-neon-purple/30 hover:bg-neon-purple/30 disabled:opacity-40">
             {busy ? 'Creating…' : 'Create Poll'}
           </button>
         </div>

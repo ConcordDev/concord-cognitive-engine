@@ -16,6 +16,7 @@
  *                           {use case}? trade-offs vs alternatives?"
  */
 
+import { readAgentReply } from '@/lib/agent-reply';
 import { useState } from 'react';
 import { calendarDateKey, shiftDateKey } from '@/lib/calendar-date';
 import {
@@ -204,18 +205,18 @@ export function MaterialActionMenu({ material, onClose }: { material: MaterialLi
         domain: 'chat_agent', name: 'do',
         input: { task, maxTurns: 5 },
       });
-      const reply = r.data?.result?.reply ?? r.data?.result?.summary ?? r.data?.result?.output ?? r.data?.reply;
-      if (reply) {
-        setAgentReply(typeof reply === 'string' ? reply : JSON.stringify(reply, null, 2));
+      const reply = readAgentReply(r.data);
+      if (reply.ok) {
+        setAgentReply(reply.text);
         ok('Engineering brief ready.');
-      } else err('Agent returned empty.');
+      } else err(reply.reason);
     } catch (e) { err(pickMessage(e)); }
     finally { setBusy(null); }
   }
 
   const panes: { id: PaneId; label: string; icon: React.ComponentType<{ className?: string }>; accent: string }[] = [
     { id: 'spec',    label: 'Spec',    icon: Sparkles,  accent: '#06b6d4' },
-    { id: 'quote',   label: 'Quote',   icon: Send,      accent: '#ec4899' },
+    { id: 'quote',   label: 'Quote',   icon: Send,      accent: '#f472b6' },
     { id: 'compare', label: 'Compare', icon: GitCompare, accent: '#8b5cf6' },
     { id: 'publish', label: 'Publish', icon: Globe,     accent: '#22c55e' },
     { id: 'agent',   label: 'Agent',   icon: Wand2,     accent: '#eab308' },

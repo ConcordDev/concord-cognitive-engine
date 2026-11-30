@@ -170,7 +170,7 @@ export function MusicLibraryPanel({ onChange }: { onChange: () => void }) {
             <Users className="w-3.5 h-3.5 text-zinc-400" /> Collaborative
           </label>
           <button type="button" onClick={createPlaylist}
-            className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg">
+            className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium bg-emerald-700 hover:bg-emerald-600 text-white rounded-lg">
             <Plus className="w-3.5 h-3.5" /> Create
           </button>
         </div>
@@ -251,7 +251,7 @@ export function MusicLibraryPanel({ onChange }: { onChange: () => void }) {
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search tracks…"
             className="flex-1 bg-zinc-950 border border-zinc-700 rounded-lg px-2.5 py-1.5 text-xs text-zinc-100" />
           <button type="button" onClick={() => setShowAdd((v) => !v)}
-            className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg">
+            className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium bg-emerald-700 hover:bg-emerald-600 text-white rounded-lg">
             <Plus className="w-3.5 h-3.5" /> Add
           </button>
         </div>
@@ -269,7 +269,7 @@ export function MusicLibraryPanel({ onChange }: { onChange: () => void }) {
             <input placeholder="Genre" value={form.genre} onChange={(e) => setForm({ ...form, genre: e.target.value })}
               className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
             <button type="button" onClick={add}
-              className="col-span-3 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium rounded-lg px-2 py-1.5">Add to library</button>
+              className="col-span-3 bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-medium rounded-lg px-2 py-1.5">Add to library</button>
           </div>
         )}
 
@@ -333,7 +333,7 @@ export function MusicLibraryPanel({ onChange }: { onChange: () => void }) {
                 <h3 id="track-detail-title" className="text-sm font-bold text-zinc-100 truncate">{detail.title}</h3>
                 <p className="text-xs text-zinc-400 truncate">{detail.artist}{detail.album ? ` · ${detail.album}` : ''}</p>
               </div>
-              <button type="button" onClick={() => setDetail(null)} aria-label="Close details" className="text-zinc-500 hover:text-zinc-200 shrink-0"><X className="w-4 h-4" /></button>
+              <button type="button" data-overlay-close="" onClick={() => setDetail(null)} aria-label="Close details" className="text-zinc-400 hover:text-zinc-200 shrink-0"><X className="w-4 h-4" /></button>
             </div>
             <dl className="grid grid-cols-2 gap-2 text-[11px]">
               <Field label="Genre" value={detail.genre || '—'} />
@@ -344,7 +344,7 @@ export function MusicLibraryPanel({ onChange }: { onChange: () => void }) {
             </dl>
             <div className="flex gap-2">
               <button type="button" onClick={() => { void play(detail.id); setDetail(null); }}
-                className="flex-1 flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-medium bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg"><Play className="w-3.5 h-3.5" /> Play</button>
+                className="flex-1 flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-medium bg-emerald-700 hover:bg-emerald-600 text-white rounded-lg"><Play className="w-3.5 h-3.5" /> Play</button>
               <button type="button" onClick={() => { void queueNext(detail.id); setDetail(null); }}
                 className="flex-1 flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-medium bg-zinc-800 hover:bg-zinc-700 text-zinc-100 rounded-lg"><ListStart className="w-3.5 h-3.5" /> Play next</button>
             </div>
@@ -358,7 +358,7 @@ export function MusicLibraryPanel({ onChange }: { onChange: () => void }) {
 function Field({ label, value }: { label: string; value: string }) {
   return (
     <div className="bg-zinc-900/70 border border-zinc-800 rounded-lg px-2.5 py-1.5">
-      <dt className="text-[9px] text-zinc-500 uppercase tracking-wide">{label}</dt>
+      <dt className="text-[9px] text-zinc-400 uppercase tracking-wide">{label}</dt>
       <dd className="text-zinc-200 truncate">{value}</dd>
     </div>
   );

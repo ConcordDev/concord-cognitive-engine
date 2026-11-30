@@ -51,14 +51,27 @@ import { useUIStore } from '@/store/ui';
 import { EmployerBrowser } from '@/components/careers/EmployerBrowser';
 import { ReputationGate, type ReputationInfo } from '@/components/careers/ReputationGate';
 import { CareerLadderPath } from '@/components/careers/CareerLadderPath';
+import { SportsCareerPanel } from '@/components/careers/SportsCareerPanel';
 
 interface Track { id: string; category: string; activity: string; branch: string[] }
 interface CareerProgress { tier: number; xp: number; highestTier: number; shifts: number }
 interface WorkResult {
   ok: boolean; trackId?: string; tier?: number; performanceScore?: number; wage?: number; xp?: number; paid?: boolean; reason?: string;
   progress?: CareerProgress; promotion?: { tier: number; title: string } | null; nextTierXp?: number | null;
-  retryAt?: number;
+  retryAt?: number; cooldownSeconds?: number; retryAfterSeconds?: number; sparksBalance?: number;
 }
+// careers.progress — the per-track record plus the account-wide shift rule
+// and the sparks balance, stated by the server (never hard-coded here).
+interface ProgressResult {
+  ok: boolean; progress?: CareerProgress;
+  sparksBalance?: number; cooldownSeconds?: number; nextShiftAt?: number | null;
+}
+
+const formatCooldown = (seconds: number): string => {
+  if (seconds % 3600 === 0) return `${seconds / 3600} hour${seconds === 3600 ? '' : 's'}`;
+  if (seconds % 60 === 0) return `${seconds / 60} minutes`;
+  return `${seconds} seconds`;
+};
 // server/lib/professions.js#tierInfo — one rung of a track's 10-tier ladder.
 interface TierInfo {
   tier: number; title: string; skillGate: number; wageBase: number;
@@ -91,12 +104,16 @@ export default function CareersLens() {
   const [lastAccuracy, setLastAccuracy] = useState<number | null>(null);
   const [last, setLast] = useState<WorkResult | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [wageError, setWageError] = useState<Record<string, string>>({});
   const [working, setWorking] = useState(false);
   const [negBusy, setNegBusy] = useState<string | null>(null);
   const [counterWage, setCounterWage] = useState<Record<string, string>>({});
   const [ladder, setLadder] = useState<TierInfo[]>([]);
   const [ladderLoading, setLadderLoading] = useState(false);
   const [reputation, setReputation] = useState<ReputationInfo | null>(null);
+  const [sparksBalance, setSparksBalance] = useState<number | null>(null);
+  const [cooldownSeconds, setCooldownSeconds] = useState<number | null>(null);
+  const [nextShiftAt, setNextShiftAt] = useState<number | null>(null);
   const addToast = useUIStore((s) => s.addToast);
 
   const refresh = useCallback(async () => {
@@ -136,8 +153,13 @@ export default function CareersLens() {
 
   const loadProgress = useCallback(async (trackId: string) => {
     try {
-      const r = (await lensRun<{ ok: boolean; progress?: CareerProgress }>('careers', 'progress', { trackId })).data.result;
+      const r = (await lensRun<ProgressResult>('careers', 'progress', { trackId })).data.result;
       setProgress(r?.ok && r.progress ? r.progress : null);
+      if (r?.ok) {
+        setSparksBalance(typeof r.sparksBalance === 'number' ? r.sparksBalance : null);
+        setCooldownSeconds(typeof r.cooldownSeconds === 'number' ? r.cooldownSeconds : null);
+        setNextShiftAt(typeof r.nextShiftAt === 'number' ? r.nextShiftAt : null);
+      }
     } catch { setProgress(null); }
   }, []);
   useEffect(() => { if (state === 'ready' && selected) void Promise.resolve().then(() => loadProgress(selected)); }, [state, selected, loadProgress]);
@@ -159,6 +181,8 @@ export default function CareersLens() {
       setLast(r);
       if (r?.ok) {
         if (r.progress) setProgress(r.progress);
+        if (typeof r.sparksBalance === 'number') setSparksBalance(r.sparksBalance);
+        void loadProgress(selected);
         setNote(`Worked a ${selected} shift — earned ${r.wage} sparks (+${r.xp} XP).`);
         addToast({ type: 'success', message: `Shift complete — earned ${r.wage} sparks (+${r.xp} XP).`, duration: 2500 });
         if (r.promotion) addToast({ type: 'success', message: `Promoted to tier ${r.promotion.tier}: ${r.promotion.title}`, duration: 4000 });
@@ -168,20 +192,37 @@ export default function CareersLens() {
           setContracts(c?.contracts || []);
         } catch { /* non-fatal */ }
       } else if (r?.reason === 'shift_cooldown' && r.retryAt) {
+        // A designed wait, worded as one — with the rule's own numbers:
+        // the opening time and how long the wait is.
         const at = new Date(r.retryAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-        setNote(`You've already worked a paid shift. Next one opens at ${at}.`);
+        const wait = typeof r.retryAfterSeconds === 'number'
+          ? ` — about ${Math.max(1, Math.round(r.retryAfterSeconds / 60))} minute${Math.round(r.retryAfterSeconds / 60) === 1 ? '' : 's'} from now`
+          : '';
+        setNote(`One paid shift per ${typeof r.cooldownSeconds === 'number' ? formatCooldown(r.cooldownSeconds) : 'cooldown'} across all tracks. Next one opens at ${at}${wait}.`);
         addToast({ type: 'info', message: `Next paid shift opens at ${at}.` });
+        setNextShiftAt(r.retryAt);
+        if (typeof r.cooldownSeconds === 'number') setCooldownSeconds(r.cooldownSeconds);
       } else {
-        setNote(`Couldn't work: ${r?.reason || 'failed'}`);
-        addToast({ type: 'error', message: `Shift could not be worked: ${r?.reason || 'failed'}.` });
+        setNote(`Couldn't work: ${r?.reason || 'the shift did not go through'}`);
+        addToast({ type: 'error', message: `Shift could not be worked: ${r?.reason || 'the shift did not go through'}.` });
       }
     } catch {
-      setNote('Shift failed.');
-      addToast({ type: 'error', message: 'Shift request failed — please try again.' });
+      setNote('The shift request did not go through.');
+      addToast({ type: 'error', message: 'Shift request did not go through — please try again.' });
     } finally {
       setWorking(false);
     }
-  }, [selected, addToast]);
+  }, [selected, addToast, loadProgress]);
+
+  // FIX-careers-003: Clock in started the timing marker with no way
+  // back out except Stop (which works the shift) and no stated state.
+  // Clock out abandons the started shift without working it.
+  const onClockOut = useCallback(() => {
+    if (timingStart === null || working) return;
+    setTimingStart(null);
+    setMarkerPos(0);
+    setNote('Clocked out — the shift was abandoned, nothing was worked or earned.');
+  }, [timingStart, working]);
 
   const onShiftButton = useCallback(() => {
     if (working) return;
@@ -232,7 +273,7 @@ export default function CareersLens() {
     <NorthStarFrame
       lensId="careers"
       crumb="Careers"
-      subtitle="Jobs and sports run on one engine: play a shift, climb a ten-tier ladder, and negotiate contracts with real employers."
+      subtitle="Jobs and sports run on one engine: play a shift, climb a ten-tier ladder, and negotiate contracts with employers across the world."
       actions={
         <button onClick={() => void refresh()} className="rounded-full border border-white/10 p-2 text-zinc-400 transition-colors hover:text-white" aria-label="Refresh careers" title="Refresh">
           <RefreshCw className="w-4 h-4" aria-hidden="true" />
@@ -260,9 +301,9 @@ export default function CareersLens() {
         </div>
       ) : tracks.length === 0 ? (
         <div role="status" className="rounded-lg border border-white/10 bg-black/40 p-6 text-center animate-in fade-in duration-200 motion-reduce:animate-none">
-          <Briefcase className="w-8 h-8 mx-auto mb-2 text-gray-600" aria-hidden="true" />
+          <Briefcase className="w-8 h-8 mx-auto mb-2 text-lattice-muted" aria-hidden="true" />
           <p className="text-gray-300 text-sm font-medium">No professions available yet.</p>
-          <p className="text-gray-500 text-xs mt-1">The profession taxonomy is empty. Refresh once the career substrate is seeded.</p>
+          <p className="text-lattice-muted text-xs mt-1">The profession taxonomy is empty. Refresh once the career substrate is seeded.</p>
           <button onClick={() => void refresh()} aria-label="Refresh professions" className="mt-3 bg-amber-600 hover:bg-amber-500 transition-colors text-black text-xs font-medium rounded px-3 py-1">
             Refresh
           </button>
@@ -285,6 +326,15 @@ export default function CareersLens() {
               >
                 {working ? 'Working…' : timingStart === null ? 'Play shift' : 'Stop'}
               </button>
+              {timingStart !== null && !working && (
+                <button
+                  onClick={onClockOut}
+                  aria-label="Clock out without working the shift"
+                  className="border border-white/15 hover:border-white/30 transition-colors text-zinc-300 font-medium rounded px-3 py-1"
+                >
+                  Clock out
+                </button>
+              )}
               {progress && (
                 <span className="text-xs text-gray-400 tabular-nums">
                   Tier {progress.tier} · {progress.xp} XP{progress.tier < 10 ? ` / ${progress.tier * 100} to promote` : ' · top tier'} · {progress.shifts} shifts
@@ -303,10 +353,20 @@ export default function CareersLens() {
                 <div className="absolute inset-y-0 left-[40%] w-[20%] bg-amber-500/25" />
                 <div className="absolute inset-y-0 w-1 rounded bg-amber-200" style={{ left: `calc(${(markerPos * 100).toFixed(2)}% - 2px)` }} />
               </div>
-              <p className="mt-1 text-[11px] text-gray-500">
+              <p className="mt-1 text-[11px] text-lattice-muted" role="status">
                 {timingStart !== null
-                  ? 'Stop the marker inside the shaded zone. Closer to the centre is a better shift.'
-                  : 'Start a shift, then stop the marker in the centre. Accuracy is your shift skill.'}
+                  ? 'You are clocked in. Stop the marker inside the shaded zone to work the shift (closer to the centre is a better shift), or Clock out to abandon it.'
+                  : 'You are clocked out. Start a shift, then stop the marker in the centre. Accuracy is your shift skill.'}
+              </p>
+              <p className="mt-1 text-[11px] text-lattice-muted">
+                {sparksBalance !== null && (
+                  <>Balance: <span className="text-amber-200 tabular-nums">{sparksBalance} sparks</span>{cooldownSeconds !== null ? ' · ' : ''}</>
+                )}
+                {cooldownSeconds !== null && (cooldownSeconds > 0
+                  ? (nextShiftAt && nextShiftAt > Date.now()
+                    ? <>One paid shift per {formatCooldown(cooldownSeconds)} across all tracks · next opens {new Date(nextShiftAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.</>
+                    : <>One paid shift per {formatCooldown(cooldownSeconds)} across all tracks.</>)
+                  : 'Paid shifts are not rate-limited on this server.')}
               </p>
             </div>
             {last?.ok && (
@@ -329,7 +389,7 @@ export default function CareersLens() {
                 <Loader2 className="w-3 h-3 animate-spin motion-reduce:animate-none" aria-hidden="true" /> Loading ladder…
               </div>
             ) : ladder.length === 0 ? (
-              <p className="text-gray-500 text-xs">No ladder data for this track.</p>
+              <p className="text-lattice-muted text-xs">No ladder data for this track.</p>
             ) : (
               <>
               <CareerLadderPath ladder={ladder} currentTier={progress?.tier ?? 1} gatedTiers={reputation?.gatedTiers ?? []} />
@@ -339,31 +399,39 @@ export default function CareersLens() {
                   return (
                     <li key={t.tier} className={`flex items-center justify-between gap-2 bg-black/30 border rounded px-2 py-1 ${gated ? 'border-red-500/20 opacity-60' : 'border-white/5'}`}>
                       <span className="flex items-center gap-1.5 min-w-0">
-                        <span className="text-gray-500 tabular-nums w-5 shrink-0">{t.tier}.</span>
+                        <span className="text-lattice-muted tabular-nums w-5 shrink-0">{t.tier}.</span>
                         <span className="text-gray-100 truncate">{t.title}</span>
                         {t.isBranchPoint && <GitBranch className="w-3 h-3 text-sky-300 shrink-0" aria-label="Branch point" />}
                         {t.isMastery && <Star className="w-3 h-3 text-amber-300 shrink-0" aria-label="Mastery tier" />}
-                        {gated && <Lock className="w-3 h-3 text-red-400 shrink-0" aria-label={`Gated by reputation — requires more than ${reputation?.reputation} reputation`} />}
+                        {gated && <Lock className="w-3 h-3 text-red-400 shrink-0" aria-label={`Contract-gated by reputation — your contracts reach tier ${reputation?.gateTier}`} />}
                       </span>
                       <span className="text-gray-400 shrink-0 tabular-nums">gate {t.skillGate} · {t.wageBase} sparks/shift</span>
                     </li>
                   );
                 })}
               </ol>
+              <p className="mt-2 text-[11px] text-lattice-muted">
+                Two different rules, kept apart: climbing this ladder is promotion, earned with XP (the gate column).
+                The lock marks <span className="text-gray-400">contract</span> hireability, which runs on reputation —
+                your reach and its next rung are in My reputation below.
+              </p>
               </>
             )}
           </section>
 
           {/* Reputation (checklist item 7) + Employer discovery (checklist item 6) */}
           <ReputationGate trackId={selected} onLoaded={setReputation} />
-          <EmployerBrowser trackId={selected} onContractProposed={() => void refreshContracts()} />
+          <EmployerBrowser trackId={selected} gateTier={reputation?.gateTier ?? null} onContractProposed={() => void refreshContracts()} />
+
+          {/* Sports — the sports_careers domain, surfaced in this lens */}
+          <SportsCareerPanel />
 
           {/* Taxonomy */}
           <section className="rounded-2xl border border-white/10 bg-[#111] p-4" aria-label="Professions">
             <h2 className="text-sm font-semibold text-amber-100 mb-2">Professions</h2>
             {Object.entries(byCategory).map(([cat, ts]) => (
               <div key={cat} className="mb-2">
-                <div className="text-xs uppercase tracking-wide text-gray-500">{cat}</div>
+                <div className="text-xs uppercase tracking-wide text-lattice-muted">{cat}</div>
                 <div className="flex flex-wrap gap-2 mt-1">
                   {ts.map((t) => <span key={t.id} className="text-xs bg-white/5 border border-white/10 rounded px-2 py-0.5">{t.id}</span>)}
                 </div>
@@ -375,7 +443,7 @@ export default function CareersLens() {
           <section className="rounded-2xl border border-white/10 bg-[#111] p-4" aria-label="My contracts">
             <h2 className="text-sm font-semibold text-amber-100 mb-2">My contracts ({contracts.length})</h2>
             {contracts.length === 0 ? (
-              <p className="text-gray-500 text-xs">No active contracts. Negotiate one to lock in a wage.</p>
+              <p className="text-lattice-muted text-xs">No active contracts. Negotiate one to lock in a wage.</p>
             ) : (
               <ul className="space-y-1.5 text-xs">
                 {contracts.map((c) => (
@@ -386,29 +454,40 @@ export default function CareersLens() {
                     </div>
                     {NEGOTIABLE.has(c.status) && (
                       <div className="mt-1.5 flex flex-wrap items-center gap-1.5 border-t border-white/10 pt-1.5">
-                        <span className="text-gray-500">Awaiting response —</span>
+                        <span className="text-lattice-muted">Awaiting response —</span>
                         <button
                           onClick={() => negotiate('accept', c.id)}
                           disabled={negBusy === c.id}
                           aria-label={`Accept contract ${c.id}`}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-600/70 hover:bg-emerald-600 text-emerald-50 disabled:opacity-50"
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-700/70 hover:bg-emerald-700 text-emerald-50 disabled:opacity-50"
                         ><Check className="w-3 h-3" aria-hidden="true" /> accept</button>
                         <input
                           type="number" min={0}
                           aria-label={`Counter wage for contract ${c.id}`}
                           placeholder={String(c.base_wage_sparks)}
                           value={counterWage[c.id] ?? ''}
-                          onChange={(e) => setCounterWage((m) => ({ ...m, [c.id]: e.target.value }))}
+                          onChange={(e) => {
+                            setCounterWage((m) => ({ ...m, [c.id]: e.target.value }));
+                            setWageError((m) => ({ ...m, [c.id]: '' }));
+                          }}
+                          aria-invalid={wageError[c.id] ? true : undefined}
+                          aria-describedby={wageError[c.id] ? `wage-error-${c.id}` : undefined}
                           className="w-16 px-1.5 py-0.5 rounded bg-black/60 border border-white/10 text-gray-100"
                         />
                         <button
                           onClick={() => {
-                            const wage = Number(counterWage[c.id]);
-                            void negotiate('counter', c.id, { baseWage: Number.isFinite(wage) && wage > 0 ? wage : undefined });
+                            const raw = (counterWage[c.id] ?? '').trim();
+                            const wage = Number(raw);
+                            if (!raw || !Number.isFinite(wage) || wage < 0 || wage > 1_000_000) {
+                              setWageError((m) => ({ ...m, [c.id]: 'Wage has to be a number from 0 to 1,000,000.' }));
+                              return;
+                            }
+                            setWageError((m) => ({ ...m, [c.id]: '' }));
+                            void negotiate('counter', c.id, { baseWage: wage });
                           }}
                           disabled={negBusy === c.id}
                           aria-label={`Send counter-offer for contract ${c.id}`}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-600/70 hover:bg-amber-600 text-amber-50 disabled:opacity-50"
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-700/70 hover:bg-amber-700 text-amber-50 disabled:opacity-50"
                         ><ArrowLeftRight className="w-3 h-3" aria-hidden="true" /> counter</button>
                         <button
                           onClick={() => negotiate('reject', c.id)}
@@ -418,6 +497,9 @@ export default function CareersLens() {
                         ><X className="w-3 h-3" aria-hidden="true" /> reject</button>
                       </div>
                     )}
+                    {wageError[c.id] ? (
+                      <p id={`wage-error-${c.id}`} role="alert" className="mt-1 text-rose-300">{wageError[c.id]}</p>
+                    ) : null}
                   </li>
                 ))}
               </ul>

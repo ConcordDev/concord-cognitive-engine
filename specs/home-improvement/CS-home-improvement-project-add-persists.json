@@ -1,0 +1,51 @@
+{
+  "id": "CS-home-improvement-project-add-persists",
+  "lens": "home-improvement",
+  "why": "A project you create is listed after a reload",
+  "path": "/lenses/home-improvement",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "New Project"
+      }
+    },
+    {
+      "do": "fill",
+      "target": {
+        "role": "textbox",
+        "name": "Project name..."
+      },
+      "value": "walkcheck-home-improvement-a"
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Create Project"
+      }
+    },
+    {
+      "do": "wait",
+      "for": {
+        "text": "walkcheck-home-improvement-a"
+      }
+    },
+    {
+      "do": "goto",
+      "path": "/lenses/home-improvement"
+    }
+  ],
+  "expect": [
+    {
+      "visible": {
+        "target": {
+          "text": "walkcheck-home-improvement-a"
+        }
+      }
+    }
+  ]
+}

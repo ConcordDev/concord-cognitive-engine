@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { LensShell } from '@/components/lens/LensShell';
 import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
 import { DepthBadge } from '@/components/lens/DepthBadge';
@@ -16,6 +16,7 @@ import { MarketingScoringPanel } from '@/components/marketing/MarketingScoringPa
 import { MarketingSEOPanel } from '@/components/marketing/MarketingSEOPanel';
 import { MarketingContactsPanel } from '@/components/marketing/MarketingContactsPanel';
 import { MarketingCalendarPanel } from '@/components/marketing/MarketingCalendarPanel';
+import { MarketResearchSection } from '@/components/marketing/MarketResearchSection';
 import { PipingProvider } from '@/components/panel-polish';
 import { useLensNav } from '@/hooks/useLensNav';
 import { useLensCommand } from '@/hooks/useLensCommand';
@@ -25,7 +26,6 @@ import {
   SlidersHorizontal, Contact, CalendarDays, Sparkles,
 } from 'lucide-react';
 import { useRealtimeLens } from '@/hooks/useRealtimeLens';
-import { LiveIndicator } from '@/components/lens/LiveIndicator';
 import { DTUExportButton } from '@/components/lens/DTUExportButton';
 import { RealtimeDataPanel } from '@/components/lens/RealtimeDataPanel';
 
@@ -63,7 +63,17 @@ export default function MarketingLensPage() {
   useLensNav('marketing');
   const { latestData: realtimeData, isLive, lastUpdated, insights } = useRealtimeLens('marketing');
 
-  const [studioTab, setStudioTab] = useState<StudioTab>('email');
+  const [studioTab, setStudioTab] = useState<StudioTab>(() => {
+    try {
+      const raw = sessionStorage.getItem('concord:marketing:studio');
+      if (raw && STUDIO_TABS.some((t) => t.id === raw)) return raw as StudioTab;
+    } catch { /* storage unavailable */ }
+    return 'email';
+  });
+
+  useEffect(() => {
+    try { sessionStorage.setItem('concord:marketing:studio', studioTab); } catch { /* storage unavailable */ }
+  }, [studioTab]);
 
   const composeEmail = useCallback(() => {
     setStudioTab('email');
@@ -115,7 +125,13 @@ export default function MarketingLensPage() {
         subtitle="Campaigns, leads, content, automation and analytics."
         actions={
           <>
-            <LiveIndicator isLive={isLive} lastUpdated={lastUpdated} />
+            {/* One honest tier statement (build(marketing) S1): the heading
+                carried a green-dot "LIVE" pill — the realtime layer's
+                connection flag — beside a "Data tier: Simulated" banner,
+                two claims in contradiction (Review 5 G2/F1). The pill is
+                removed from this page's heading; the LensShell tier banner
+                is the page's tier statement. A tier-aware indicator is the
+                shared template item, priced once — not forked here. */}
             <DTUExportButton domain="marketing" data={{}} compact />
           </>
         }
@@ -148,6 +164,8 @@ export default function MarketingLensPage() {
           </nav>
           <div className="p-4">{renderStudioPanel()}</div>
         </section>
+
+        <MarketResearchSection />
 
         <section className="space-y-2">
           <h2 className="flex items-center gap-2 text-sm font-semibold text-white px-1">

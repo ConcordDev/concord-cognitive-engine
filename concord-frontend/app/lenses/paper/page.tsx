@@ -8,7 +8,7 @@
  * is a panel that owns its hooks. Page is a thin shell.
  */
 
-import { useCallback, useMemo, useState, type ComponentType } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ComponentType } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { BookMarked, FileText, Highlighter, Plus, Search } from 'lucide-react';
 import { LensShell } from '@/components/lens/LensShell';
@@ -72,6 +72,17 @@ export default function PaperLensPage() {
     { lensId: 'paper' },
   );
 
+  // S1 bridges: panels ask the page to switch views (a Library paper
+  // opening in the Manuscript dispatches 'paper:view').
+  useEffect(() => {
+    const onView = (e: Event) => {
+      const v = (e as CustomEvent<string>).detail;
+      if (v === 'library' || v === 'editor' || v === 'workbench' || v === 'discover') setActive(v);
+    };
+    window.addEventListener('paper:view', onView);
+    return () => window.removeEventListener('paper:view', onView);
+  }, []);
+
   const Panel = PANELS[active];
   const motionProps = useMemo(
     () => (reduceMotion
@@ -118,7 +129,7 @@ export default function PaperLensPage() {
                 aria-current={on ? 'page' : undefined}
                 className={cn(
                   'inline-flex items-center gap-2 whitespace-nowrap rounded-full px-4 py-1.5 text-[14px] transition-colors',
-                  on ? 'bg-white/10 text-zinc-50' : 'text-zinc-500 hover:text-zinc-200',
+                  on ? 'bg-white/10 text-zinc-50' : 'text-zinc-400 hover:text-zinc-200',
                 )}
               >
                 <Icon className="h-3.5 w-3.5" />

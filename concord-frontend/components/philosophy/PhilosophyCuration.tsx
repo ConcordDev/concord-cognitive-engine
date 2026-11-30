@@ -34,6 +34,7 @@ interface GridBlock {
 }
 interface PublicChannel {
   id: string; title: string; description: string; ownerId: string;
+  ownerName?: string | null;
   blockCount: number; collaboratorCount: number; publishedAt: string;
 }
 interface PublicDetailBlock {
@@ -90,7 +91,12 @@ export function PhilosophyCuration() {
     const r = await lensRun('philosophy', 'channel-list', {});
     if (r.data.ok) setChannels((r.data.result as { channels: ChannelMeta[] })?.channels || []);
   }, []);
-  useEffect(() => { void loadChannels(); }, [loadChannels]);
+  // Refetch on every tab selection, not only at mount: the sub-tab
+  // gates read this list, and a channel created in the Channels
+  // section (a sibling surface) after this component mounted used to
+  // leave Image Grid / Collaborators / Embeds gated on a stale
+  // snapshot until a full reload (F6).
+  useEffect(() => { void loadChannels(); }, [loadChannels, tab]);
 
   // Deep-link from a search result into the Image Grid tab, focused on
   // its owning channel. `token` forces the target effect to re-fire even
@@ -104,7 +110,7 @@ export function PhilosophyCuration() {
     <div>
       <div className="flex items-center gap-2 mb-3">
         <Network className="w-4 h-4 text-amber-400" />
-        <h3 className="text-sm font-bold text-zinc-100">Curation Studio</h3>
+        <h2 className="text-sm font-bold text-zinc-100">Curation Studio</h2>
       </div>
 
       <div className="flex flex-wrap gap-1 mb-4">
@@ -148,6 +154,8 @@ function ImageGridTab({ channels, onMutate, focus }: { channels: ChannelMeta[]; 
   const [imgUrl, setImgUrl] = useState('');
   const [caption, setCaption] = useState('');
   const [busy, setBusy] = useState(false);
+  const [imgError, setImgError] = useState<string | null>(null);
+  const [confirmTileId, setConfirmTileId] = useState<string | null>(null);
 
   const load = useCallback(async (id: string) => {
     if (!id) { setBlocks([]); return; }
@@ -176,13 +184,18 @@ function ImageGridTab({ channels, onMutate, focus }: { channels: ChannelMeta[]; 
     });
     setBusy(false);
     if (r.data.ok) {
+      setImgError(null);
       setImgUrl(''); setCaption('');
       await load(channelId);
       onMutate();
+    } else {
+      // A refusal (e.g. a non-URL image URL) speaks — it used to vanish.
+      setImgError(r.data.error || 'Image could not be added.');
     }
   }
   async function del(id: string) {
     await lensRun('philosophy', 'block-delete', { id });
+    setConfirmTileId(null);
     await load(channelId);
     onMutate();
   }
@@ -194,9 +207,9 @@ function ImageGridTab({ channels, onMutate, focus }: { channels: ChannelMeta[]; 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap gap-1.5">
-        <select
+        <select aria-label="Channel for the image block"
           value={channelId} onChange={(e) => setChannelId(e.target.value)}
-          className="bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-xs text-zinc-200"
+          className="min-h-11 bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-xs text-zinc-200"
         >
           {channels.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
         </select>
@@ -215,11 +228,13 @@ function ImageGridTab({ channels, onMutate, focus }: { channels: ChannelMeta[]; 
         />
         <button
           onClick={addImage} disabled={busy || !imgUrl.trim() || !caption.trim()}
-          className="px-3 py-1 text-xs rounded bg-amber-600 hover:bg-amber-500 text-white font-semibold disabled:opacity-40 inline-flex items-center gap-1"
+          className="px-3 py-1 text-xs rounded bg-amber-700 hover:bg-amber-500 text-white font-semibold disabled:opacity-40 inline-flex items-center gap-1"
         >
           {busy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Plus className="w-3 h-3" />}Add image
         </button>
       </div>
+      {!busy && (!imgUrl.trim() || !caption.trim()) && <p className="text-[11px] text-zinc-500" role="note">Add an image URL and a caption to add the image.</p>}
+      {imgError && <p className="text-[11px] text-rose-300" role="alert">{imgError}</p>}
 
       {loading ? (
         <div className="flex justify-center py-6 text-zinc-400"><Loader2 className="w-4 h-4 animate-spin" /></div>
@@ -239,11 +254,16 @@ function ImageGridTab({ channels, onMutate, focus }: { channels: ChannelMeta[]; 
               <div className="p-2">
                 <div className="flex items-start gap-1">
                   <p className="flex-1 text-[11px] text-zinc-300 line-clamp-2">{b.content}</p>
-                  {b.canDelete !== false && (
-                    <button aria-label="Delete" onClick={() => del(b.id)} className="opacity-0 group-hover:opacity-100 text-rose-400 shrink-0">
+                  {b.canDelete !== false && (confirmTileId === b.id ? (
+                    <span className="flex items-center gap-1 shrink-0">
+                      <button aria-label="Confirm delete" onClick={() => del(b.id)} className="inline-flex min-h-11 items-center px-1.5 py-0.5 text-[10px] rounded bg-rose-600 text-white font-semibold">Delete?</button>
+                      <button aria-label="Cancel delete" onClick={() => setConfirmTileId(null)} className="inline-flex min-h-11 items-center px-1.5 py-0.5 text-[10px] rounded bg-zinc-800 text-zinc-300">Keep</button>
+                    </span>
+                  ) : (
+                    <button aria-label="Delete" onClick={() => setConfirmTileId(b.id)} className="inline-flex min-h-11 min-w-11 items-center justify-center opacity-0 group-hover:opacity-100 text-rose-400 shrink-0">
                       <Trash2 className="w-3 h-3" />
                     </button>
-                  )}
+                  ))}
                 </div>
                 {b.channelCount > 1 && (
                   <p className="text-[9px] text-amber-400 mt-1">in {b.channelCount} channels</p>
@@ -324,7 +344,7 @@ function SearchTab({ channels, onOpenChannel }: { channels: ChannelMeta[]; onOpe
         </div>
         <button
           onClick={() => runSearch(query)} disabled={loading || !query.trim()}
-          className="px-3 py-1.5 text-xs rounded bg-amber-600 hover:bg-amber-500 text-white font-semibold disabled:opacity-40 inline-flex items-center gap-1"
+          className="px-3 py-1.5 text-xs rounded bg-amber-700 hover:bg-amber-500 text-white font-semibold disabled:opacity-40 inline-flex items-center gap-1"
         >
           {loading ? <Loader2 className="w-3 h-3 animate-spin" /> : <Search className="w-3 h-3" />}Search
         </button>
@@ -372,12 +392,12 @@ function SearchTab({ channels, onOpenChannel }: { channels: ChannelMeta[]; onOpe
                         <BlockKindIcon kind={b.kind} />
                         <span className="text-[9px] uppercase font-bold">{b.kind}</span>
                         {b.channelIds.length > 1 && (
-                          <span className="text-[9px] text-zinc-500 ml-auto">in {b.channelIds.length} channels</span>
+                          <span className="text-[9px] text-zinc-400 ml-auto">in {b.channelIds.length} channels</span>
                         )}
                       </div>
                       <p className="text-[11px] text-zinc-300 mt-1">{b.excerpt}</p>
                       {b.channelIds[0] && (
-                        <p className="text-[9px] text-zinc-500 mt-1">in {channelTitle(b.channelIds[0])}</p>
+                        <p className="text-[9px] text-zinc-400 mt-1">in {channelTitle(b.channelIds[0])}</p>
                       )}
                     </button>
                   </li>
@@ -399,7 +419,7 @@ function DiscoverTab() {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<PublicChannel[]>([]);
   const [loading, setLoading] = useState(true);
-  const [open, setOpen] = useState<{ channel: ChannelMeta; ownerId: string; blocks: PublicDetailBlock[] } | null>(null);
+  const [open, setOpen] = useState<{ channel: ChannelMeta; ownerId: string; ownerName?: string | null; blocks: PublicDetailBlock[] } | null>(null);
 
   const search = useCallback(async (q: string) => {
     setLoading(true);
@@ -412,8 +432,8 @@ function DiscoverTab() {
   async function openChannel(id: string) {
     const r = await lensRun('philosophy', 'public-channel-detail', { id });
     if (r.data.ok) {
-      const res = r.data.result as { channel: ChannelMeta; ownerId: string; blocks: PublicDetailBlock[] };
-      setOpen({ channel: res.channel, ownerId: res.ownerId, blocks: res.blocks });
+      const res = r.data.result as { channel: ChannelMeta; ownerId: string; ownerName?: string | null; blocks: PublicDetailBlock[] };
+      setOpen({ channel: res.channel, ownerId: res.ownerId, ownerName: res.ownerName, blocks: res.blocks });
     }
   }
 
@@ -429,7 +449,7 @@ function DiscoverTab() {
             className="w-full pl-7 pr-2 py-1.5 bg-zinc-950 border border-zinc-800 rounded text-xs text-zinc-200"
           />
         </div>
-        <button onClick={() => search(query)} className="px-3 py-1.5 text-xs rounded bg-amber-600 hover:bg-amber-500 text-white font-semibold">
+        <button onClick={() => search(query)} className="px-3 py-1.5 text-xs rounded bg-amber-700 hover:bg-amber-500 text-white font-semibold">
           Search
         </button>
       </div>
@@ -451,7 +471,7 @@ function DiscoverTab() {
                 <span>{c.blockCount} blocks</span>
                 <span>·</span>
                 <span>{c.collaboratorCount} collaborators</span>
-                <span className="ml-auto text-zinc-600">by {c.ownerId}</span>
+                <span className="ml-auto text-zinc-400">by {c.ownerName || 'a Concord member'}</span>
               </div>
             </button>
           ))}
@@ -462,9 +482,9 @@ function DiscoverTab() {
         <div className="bg-zinc-950 border border-amber-800/40 rounded-lg p-3">
           <div className="flex items-center gap-2 mb-2">
             <Globe className="w-3.5 h-3.5 text-amber-400" />
-            <h4 className="text-sm font-bold text-zinc-100">{open.channel.title}</h4>
-            <span className="text-[10px] text-zinc-400">by {open.ownerId}</span>
-            <button aria-label="Open" onClick={() => setOpen(null)} className="ml-auto text-zinc-400 hover:text-zinc-200">
+            <h3 className="text-sm font-bold text-zinc-100">{open.channel.title}</h3>
+            <span className="text-[10px] text-zinc-400">by {open.ownerName || 'a Concord member'}</span>
+            <button aria-label="Close" onClick={() => setOpen(null)} className="inline-flex min-h-11 min-w-11 items-center justify-center ml-auto text-zinc-400 hover:text-zinc-200">
               <X className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -541,9 +561,9 @@ function CollaboratorsTab({ channels }: { channels: ChannelMeta[] }) {
 
   return (
     <div className="space-y-3">
-      <select
+      <select aria-label="Channel to manage"
         value={channelId} onChange={(e) => setChannelId(e.target.value)}
-        className="bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-xs text-zinc-200"
+        className="min-h-11 bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-xs text-zinc-200"
       >
         {channels.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
       </select>
@@ -558,13 +578,13 @@ function CollaboratorsTab({ channels }: { channels: ChannelMeta[] }) {
             onClick={togglePublish}
             className={cn(
               'px-3 py-1 text-xs rounded font-semibold',
-              isPublic ? 'bg-emerald-600 hover:bg-emerald-500 text-white' : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-200',
+              isPublic ? 'bg-emerald-700 hover:bg-emerald-600 text-white' : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-200',
             )}
           >
             {isPublic ? 'Public' : 'Make public'}
           </button>
         ) : (
-          <span className="text-[10px] text-zinc-500">{isPublic ? 'Public' : 'Private'}</span>
+          <span className="text-[10px] text-zinc-400">{isPublic ? 'Public' : 'Private'}</span>
         )}
       </div>
 
@@ -584,7 +604,7 @@ function CollaboratorsTab({ channels }: { channels: ChannelMeta[] }) {
             />
             <button
               onClick={add} disabled={busy || !newUser.trim()}
-              className="px-3 py-1 text-xs rounded bg-amber-600 hover:bg-amber-500 text-white font-semibold disabled:opacity-40"
+              className="px-3 py-1 text-xs rounded bg-amber-700 hover:bg-amber-500 text-white font-semibold disabled:opacity-40"
             >
               Add
             </button>
@@ -599,7 +619,7 @@ function CollaboratorsTab({ channels }: { channels: ChannelMeta[] }) {
               <li key={u} className="flex items-center gap-2 bg-zinc-950 border border-zinc-800 rounded px-2 py-1">
                 <Users className="w-3 h-3 text-amber-400" />
                 <span className="flex-1 text-[11px] text-zinc-200">{u}</span>
-                {isOwner && <button aria-label="Delete" onClick={() => remove(u)} className="text-rose-400"><Trash2 className="w-3 h-3" /></button>}
+                {isOwner && <button aria-label="Delete" onClick={() => remove(u)} className="inline-flex min-h-11 min-w-11 items-center justify-center text-rose-400"><Trash2 className="w-3 h-3" /></button>}
               </li>
             ))}
           </ul>
@@ -648,9 +668,9 @@ function EmbedTab({ channels, onMutate }: { channels: ChannelMeta[]; onMutate: (
         Pull a rich Wikipedia preview (thumbnail + extract) into a channel as an embed block.
       </p>
       <div className="bg-zinc-950 border border-zinc-800 rounded-lg p-2 flex flex-wrap gap-1.5">
-        <select
+        <select aria-label="Channel for the embed block"
           value={channelId} onChange={(e) => setChannelId(e.target.value)}
-          className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-200"
+          className="min-h-11 bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-200"
         >
           {channels.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
         </select>
@@ -662,11 +682,12 @@ function EmbedTab({ channels, onMutate }: { channels: ChannelMeta[]; onMutate: (
         />
         <button
           onClick={embed} disabled={busy || !title.trim()}
-          className="px-3 py-1 text-xs rounded bg-amber-600 hover:bg-amber-500 text-white font-semibold disabled:opacity-40 inline-flex items-center gap-1"
+          className="px-3 py-1 text-xs rounded bg-amber-700 hover:bg-amber-500 text-white font-semibold disabled:opacity-40 inline-flex items-center gap-1"
         >
           {busy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Link2 className="w-3 h-3" />}Embed
         </button>
       </div>
+      {!busy && !title.trim() && <p className="text-[11px] text-zinc-500" role="note">Enter a Wikipedia article title to embed it.</p>}
       {error && <p className="text-[11px] text-rose-400">{error}</p>}
       {last && (
         <div className="flex gap-3 bg-zinc-900/60 border border-emerald-800/40 rounded-lg p-3">
@@ -726,9 +747,9 @@ function ReferenceTab() {
   return (
     <div className="space-y-3">
       <div className="bg-zinc-950 border border-zinc-800 rounded-lg p-2 flex flex-wrap gap-1.5">
-        <select
+        <select aria-label="Reference kind"
           value={kind} onChange={(e) => setKind(e.target.value as 'concept' | 'thinker')}
-          className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-200"
+          className="min-h-11 bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-200"
         >
           <option value="concept">Concept</option>
           <option value="thinker">Thinker</option>
@@ -747,7 +768,7 @@ function ReferenceTab() {
         </button>
         <button
           onClick={() => lookup(true)} disabled={busy || !topic.trim()}
-          className="px-3 py-1 text-xs rounded bg-amber-600 hover:bg-amber-500 text-white font-semibold disabled:opacity-40"
+          className="px-3 py-1 text-xs rounded bg-amber-700 hover:bg-amber-500 text-white font-semibold disabled:opacity-40"
         >
           Save page
         </button>
@@ -804,7 +825,7 @@ function ReferenceTab() {
                   <p className="text-[11px] font-semibold text-zinc-200 truncate">{p.title}</p>
                   <p className="text-[9px] text-zinc-400">{p.kind}</p>
                 </button>
-                <button aria-label="Delete" onClick={() => del(p.id)} className="opacity-0 group-hover:opacity-100 text-rose-400">
+                <button aria-label="Delete" onClick={() => del(p.id)} className="inline-flex min-h-11 min-w-11 items-center justify-center opacity-0 group-hover:opacity-100 text-rose-400">
                   <Trash2 className="w-3 h-3" />
                 </button>
               </li>
@@ -891,7 +912,7 @@ function GraphTab() {
               return (
                 <li key={i} className="flex items-center gap-1.5 text-[11px] text-zinc-300 bg-zinc-950 border border-zinc-800 rounded px-2 py-1">
                   <span className="text-amber-300">{a?.label || br.a}</span>
-                  <ChevronRight className="w-3 h-3 text-zinc-600" />
+                  <ChevronRight className="w-3 h-3 text-zinc-400" />
                   <span className="text-amber-300">{b?.label || br.b}</span>
                 </li>
               );
@@ -1005,7 +1026,7 @@ function DebateTab() {
         <p className="text-[11px] text-zinc-400">Private unless you mark a debate public. Support, object, rebut, or clarify.</p>
         <button
           onClick={() => setShowNew((s) => !s)}
-          className="ml-auto px-2.5 py-1 text-xs rounded bg-amber-600 hover:bg-amber-500 text-white font-semibold inline-flex items-center gap-1"
+          className="ml-auto px-2.5 py-1 text-xs rounded bg-amber-700 hover:bg-amber-500 text-white font-semibold inline-flex items-center gap-1"
         >
           <Plus className="w-3 h-3" />New debate
         </button>
@@ -1033,15 +1054,15 @@ function DebateTab() {
             <span>Public: any signed-in user can read and reply</span>
           </label>
           <div className="flex gap-1.5">
-            <select
+            <select aria-label="Branch"
               value={draft.branch} onChange={(e) => setDraft({ ...draft, branch: e.target.value })}
-              className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-200"
+              className="min-h-11 bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-200"
             >
               {BRANCHES.map((b) => <option key={b} value={b}>{b}</option>)}
             </select>
             <button
               onClick={createThread} disabled={busy || !draft.title.trim() || !draft.claim.trim()}
-              className="px-3 py-1 text-xs rounded bg-amber-600 hover:bg-amber-500 text-white font-semibold disabled:opacity-40"
+              className="px-3 py-1 text-xs rounded bg-amber-700 hover:bg-amber-500 text-white font-semibold disabled:opacity-40"
             >
               Create
             </button>
@@ -1079,9 +1100,9 @@ function DebateTab() {
 
         {open ? (
           <div className="bg-zinc-900/60 border border-zinc-800 rounded-lg p-3">
-            <h4 className="text-sm font-bold text-zinc-100">{open.thread.title}</h4>
+            <h3 className="text-sm font-bold text-zinc-100">{open.thread.title}</h3>
             <p className="text-[11px] text-zinc-400 italic mt-0.5">{open.thread.claim}</p>
-            <p className="text-[10px] text-zinc-500 mt-0.5">
+            <p className="text-[10px] text-zinc-400 mt-0.5">
               {open.thread.public === true ? 'public' : 'private'}
               {debateByline(open.thread) ? ` · ${debateByline(open.thread)}` : ''}
             </p>
@@ -1149,9 +1170,9 @@ function DebateTab() {
             {open.thread.status !== 'resolved' && (
               <div className="bg-zinc-950 border border-zinc-800 rounded-lg p-2 mt-2 space-y-1.5">
                 <div className="flex gap-1.5">
-                  <select
+                  <select aria-label="Stance"
                     value={post.stance} onChange={(e) => setPost({ ...post, stance: e.target.value })}
-                    className="bg-zinc-900 border border-zinc-800 rounded px-1.5 py-1 text-xs text-zinc-200"
+                    className="min-h-11 bg-zinc-900 border border-zinc-800 rounded px-1.5 py-1 text-xs text-zinc-200"
                   >
                     <option value="support">Support</option>
                     <option value="object">Object</option>
@@ -1173,7 +1194,7 @@ function DebateTab() {
                   />
                   <button
                     onClick={submitPost} disabled={busy || !post.body.trim()}
-                    className="px-3 py-1 text-xs rounded bg-amber-600 hover:bg-amber-500 text-white font-semibold disabled:opacity-40"
+                    className="px-3 py-1 text-xs rounded bg-amber-700 hover:bg-amber-500 text-white font-semibold disabled:opacity-40"
                   >
                     Post
                   </button>

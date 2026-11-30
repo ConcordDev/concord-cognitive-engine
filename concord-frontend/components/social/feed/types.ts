@@ -47,6 +47,7 @@ export interface SocialPost {
   repostCount: number;
   viewerReaction: string | null;
   viewerReposted: boolean;
+  isPinned?: boolean;
   editedAt?: string | null;
 }
 
@@ -65,6 +66,7 @@ export interface SocialReply {
 export interface DMThreadSummary {
   threadKey: string;
   with: string;
+  withName?: string;
   lastMessage: { id: string; from: string; body: string; createdAt: string } | null;
   messageCount: number;
   unread: number;

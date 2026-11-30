@@ -241,7 +241,7 @@ export function AirQualityActionStack() {
       if (reply) {
         setAgentReply(typeof reply === 'string' ? reply : JSON.stringify(reply, null, 2));
         ok('Agent finished risk brief.');
-      } else err('Agent returned empty.');
+      } else err('The assistant sent back no reply. Try again.');
     } catch (e) { err(pickMessage(e)); }
     finally { setBusy(null); }
   }
@@ -262,7 +262,7 @@ export function AirQualityActionStack() {
 
   const actions: Array<{ id: ActionId; label: string; desc: string; icon: React.ComponentType<{ className?: string }>; accent: string; handler: () => void; disabled?: boolean }> = [
     { id: 'mint',    label: snapshotDtuId  ? 'Snapshot saved' : 'Mint snapshot',    desc: snapshotDtuId  ? `DTU ${snapshotDtuId.slice(0, 8)}…` : 'Private DTU + obs + tags',                       icon: Sparkles, accent: '#06b6d4', handler: actMint,    disabled: !dominant || !!snapshotDtuId },
-    { id: 'dm',      label: 'DM alert',                                              desc: dominant ? `DM the Open-Meteo brief + guidance` : 'Load AQI first',                                          icon: Send,     accent: '#ec4899', handler: actDm,      disabled: !dominant },
+    { id: 'dm',      label: 'DM alert',                                              desc: dominant ? `DM the Open-Meteo brief + guidance` : 'Load AQI first',                                          icon: Send,     accent: '#f472b6', handler: actDm,      disabled: !dominant },
     { id: 'publish', label: publishedDtuId ? 'Report published' : 'Publish report', desc: publishedDtuId ? `DTU ${publishedDtuId.slice(0, 8)}…` : 'Public community DTU + federation flag',         icon: Globe,    accent: '#22c55e', handler: actPublish, disabled: !dominant || !!publishedDtuId },
     { id: 'agent',   label: 'Risk brief (agent)',                                    desc: 'Agent assesses today\'s plans against the reading',                                                     icon: Wand2,    accent: '#eab308', handler: actAgent,   disabled: !dominant },
     { id: 'csv',     label: 'Copy CSV',                                              desc: dominant ? `${observations.length} row${observations.length === 1 ? '' : 's'} → clipboard` : '—',         icon: FileDown, accent: '#3b82f6', handler: actCsv,     disabled: !dominant },
@@ -272,7 +272,7 @@ export function AirQualityActionStack() {
     <div className="rounded-lg border border-cyan-500/20 bg-zinc-950/60 p-3 space-y-3">
       <header className="flex items-center gap-2 border-b border-cyan-500/10 pb-2">
         <Wind className="h-4 w-4 text-cyan-400" />
-        <h3 className="text-sm font-semibold text-white">Air quality actions</h3>
+        <h2 className="text-sm font-semibold text-white">Air quality actions</h2>
         <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-zinc-400">
           open-meteo · live
         </span>

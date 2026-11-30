@@ -1,0 +1,23 @@
+{
+  "id": "CS-fashion-fits-390",
+  "lens": "fashion",
+  "ticket": "FIX-fashion-013",
+  "why": "At 390px nothing is wider than the phone, and the Add button isn't under the floating button",
+  "path": "/lenses/fashion",
+  "account": "member",
+  "viewport": "mobile",
+  "steps": [],
+  "expect": [
+    {
+      "noHorizontalScroll": {}
+    },
+    {
+      "visible": {
+        "target": {
+          "role": "button",
+          "name": "Add"
+        }
+      }
+    }
+  ]
+}

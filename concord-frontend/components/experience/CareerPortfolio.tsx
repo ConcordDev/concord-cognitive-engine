@@ -48,6 +48,7 @@ import {
   Globe, Lock, Users,
 } from 'lucide-react';
 import { Icon as SvgIcon } from '@/components/icons/Icon';
+import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 
 const inputCls = 'w-full bg-zinc-900 border border-zinc-700 rounded px-2 py-1.5 text-xs text-white focus:border-neon-cyan focus:outline-none';
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
@@ -69,8 +70,8 @@ interface PortfolioData {
 const EMPTY_PORTFOLIO: PortfolioData = { skills: [], experience: [], education: [], endorsements: [], snapshots: [] };
 
 export function CareerPortfolio() {
-  const { user } = useAuth();
-  const { items, isLoading, create, update } = useLensData<PortfolioData>('experience', 'portfolio', { noSeed: true, limit: 1 });
+  const { user, isLoading: authLoading } = useAuth();
+  const { items, isLoading, create, update, remove } = useLensData<PortfolioData>('experience', 'portfolio', { noSeed: true, limit: 50 });
   // Directory: a second, higher-limit fetch of the SAME domain/type. The
   // backend's non-social-domain visibility rule (server.js `lens.list`,
   // ~38836-38849) already returns the caller's own artifacts PLUS every
@@ -84,8 +85,14 @@ export function CareerPortfolio() {
   const [result, setResult] = useState<{ kind: string; data: Record<string, unknown> } | null>(null);
   const [view, setView] = useState<'mine' | 'directory'>('mine');
   const [peerStatus, setPeerStatus] = useState<Record<string, 'ok' | 'error'>>({});
+  const [armDeletePortfolio, setArmDeletePortfolio] = useState(false);
+  // Row editing: which experience / education row is open in its form.
+  const [editExp, setEditExp] = useState<number | null>(null);
+  const [editEdu, setEditEdu] = useState<number | null>(null);
 
-  // Skill draft
+  // Skill draft. FIX-experience-004: skills gain the edit the
+  // experience/education rows already had.
+  const [editSkill, setEditSkill] = useState<string | null>(null);
   const [skillName, setSkillName] = useState('');
   const [skillCategory, setSkillCategory] = useState('technical');
   const [skillLevel, setSkillLevel] = useState('intermediate');
@@ -98,12 +105,25 @@ export function CareerPortfolio() {
   const [institution, setInstitution] = useState(''); const [degree, setDegree] = useState('');
   const [field, setField] = useState(''); const [year, setYear] = useState('');
 
-  const portfolio = items[0];
+  // My Portfolio is the caller's OWN artifact — selected by owner, never
+  // items.at(0). The lens list serves own + published + ownerless artifacts
+  // to any caller, so adopting the first row served one account another
+  // account's record as its own, and wrote new contents into whichever
+  // artifact happened to head the list (F1/F2). The directory fetch below
+  // is the same list; peers are everything that is not this artifact.
+  const portfolio = useMemo(
+    () => items.find(p => !!user?.id && p.ownerId === user.id),
+    [items, user]
+  );
   const data: PortfolioData = useMemo(() => ({ ...EMPTY_PORTFOLIO, ...(portfolio?.data || {}) }), [portfolio]);
 
   const doCreate = async () => {
     setCreating(true);
-    await create({ title: 'My Portfolio', data: EMPTY_PORTFOLIO });
+    // FIX-experience-005: title the portfolio for its OWNER. The old
+    // constant 'My Portfolio' is a first-person label — correct on the
+    // owner's own tab, wrong on every peer's Directory, where the
+    // entry then appeared to be the viewer's own unnamed portfolio.
+    await create({ title: user?.username ? `${user.username}'s Portfolio` : 'My Portfolio', data: EMPTY_PORTFOLIO });
     setCreating(false);
   };
 
@@ -112,28 +132,101 @@ export function CareerPortfolio() {
     await update(portfolio.id, { data: { ...data, ...patch } });
   };
 
+  const clearSkillDraft = () => {
+    setEditSkill(null);
+    setSkillName(''); setSkillCategory('technical'); setSkillLevel('intermediate');
+    setSkillYears('1'); setSkillEvidence('');
+  };
+  const startEditSkill = (s: Skill) => {
+    setEditSkill(s.id);
+    setSkillName(s.name); setSkillCategory(s.category); setSkillLevel(s.level);
+    setSkillYears(String(s.yearsExperience));
+    setSkillEvidence(s.evidence.join('\n'));
+  };
   const addSkill = async () => {
     if (!skillName.trim()) return;
     const skill: Skill = {
-      id: skillName.trim().toLowerCase().replace(/\s+/g, '-'),
+      // An edit keeps the skill's id — endorsements key on it.
+      id: editSkill ?? skillName.trim().toLowerCase().replace(/\s+/g, '-'),
       name: skillName.trim(), category: skillCategory, level: skillLevel,
       yearsExperience: Number(skillYears) || 0,
       evidence: skillEvidence.split('\n').map(s => s.trim()).filter(Boolean),
     };
-    await saveData({ skills: [...data.skills.filter(s => s.id !== skill.id), skill] });
-    setSkillName(''); setSkillEvidence(''); setSkillYears('1');
+    if (editSkill) {
+      await saveData({ skills: data.skills.map(s => (s.id === editSkill ? skill : s)) });
+    } else {
+      await saveData({ skills: [...data.skills.filter(s => s.id !== skill.id), skill] });
+    }
+    clearSkillDraft();
   };
   const removeSkill = async (id: string) => saveData({ skills: data.skills.filter(s => s.id !== id) });
 
   const addExperience = async () => {
     if (!role.trim() || !company.trim()) return;
-    await saveData({ experience: [...data.experience, { role: role.trim(), company: company.trim(), startDate, endDate }] });
+    const entry: ExperienceEntry = { role: role.trim(), company: company.trim(), startDate, endDate };
+    if (editExp !== null) {
+      await saveData({ experience: data.experience.map((e, i) => (i === editExp ? entry : e)) });
+      setEditExp(null);
+    } else {
+      await saveData({ experience: [...data.experience, entry] });
+    }
     setRole(''); setCompany(''); setStartDate(''); setEndDate('');
+  };
+  const startEditExperience = (i: number) => {
+    const e = data.experience[i];
+    if (!e) return;
+    setEditExp(i);
+    setRole(e.role); setCompany(e.company); setStartDate(e.startDate || ''); setEndDate(e.endDate || '');
+  };
+  const removeExperience = async (i: number) => {
+    if (editExp === i) { setEditExp(null); setRole(''); setCompany(''); setStartDate(''); setEndDate(''); }
+    await saveData({ experience: data.experience.filter((_, x) => x !== i) });
   };
   const addEducation = async () => {
     if (!institution.trim()) return;
-    await saveData({ education: [...data.education, { institution: institution.trim(), degree, field, year }] });
+    const entry: EducationEntry = { institution: institution.trim(), degree, field, year };
+    if (editEdu !== null) {
+      await saveData({ education: data.education.map((e, i) => (i === editEdu ? entry : e)) });
+      setEditEdu(null);
+    } else {
+      await saveData({ education: [...data.education, entry] });
+    }
     setInstitution(''); setDegree(''); setField(''); setYear('');
+  };
+  const startEditEducation = (i: number) => {
+    const e = data.education[i];
+    if (!e) return;
+    setEditEdu(i);
+    setInstitution(e.institution); setDegree(e.degree || ''); setField(e.field || ''); setYear(e.year || '');
+  };
+  const removeEducation = async (i: number) => {
+    if (editEdu === i) { setEditEdu(null); setInstitution(''); setDegree(''); setField(''); setYear(''); }
+    await saveData({ education: data.education.filter((_, x) => x !== i) });
+  };
+
+  const deletePortfolio = async () => {
+    if (!portfolio) return;
+    setBusy('delete-portfolio');
+    await remove(portfolio.id);
+    setArmDeletePortfolio(false);
+    setBusy(null);
+  };
+
+  const exportPortfolioJson = () => {
+    if (!portfolio) return;
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      title: portfolio.title,
+      visibility: portfolio.meta?.visibility || 'private',
+      data,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `experience-portfolio-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   const saveSnapshot = async () => {
@@ -163,6 +256,12 @@ export function CareerPortfolio() {
   // Other users' published portfolios only — the backend already excludes
   // private ones (see the header comment above), this just drops our own
   // entry from the list we endorse *others* from.
+  // FIX-experience-005: while auth is still resolving, user.id is
+  // unknown and this filter counts the viewer's OWN portfolio as a
+  // peer (ownerId !== '') — the Directory tab flashed (2) during load
+  // and settled to (1) once /api/auth/me landed. The count (and the
+  // directory's loading state) therefore wait for auth + fetch to
+  // settle; the filter itself is unchanged.
   const otherPortfolios = useMemo(
     () => directoryItems.filter(p => p.ownerId !== (user?.id || '') && p.id !== portfolio?.id),
     [directoryItems, user, portfolio]
@@ -204,7 +303,7 @@ export function CareerPortfolio() {
         </button>
         <button role="tab" aria-selected={view === 'directory'} onClick={() => setView('directory')}
           className={`px-3 py-2 text-xs font-medium flex items-center gap-1.5 border-b-2 -mb-px transition-colors ${view === 'directory' ? 'text-white border-neon-cyan' : 'text-gray-400 border-transparent hover:text-gray-200'}`}>
-          <Users className="w-3.5 h-3.5" /> Directory{otherPortfolios.length > 0 ? ` (${otherPortfolios.length})` : ''}
+          <Users className="w-3.5 h-3.5" /> Directory{!authLoading && !directoryLoading && otherPortfolios.length > 0 ? ` (${otherPortfolios.length})` : ''}
         </button>
       </div>
 
@@ -226,7 +325,7 @@ export function CareerPortfolio() {
               server's existing published/public visibility rule. */}
           <div className="flex items-center justify-between gap-2 bg-zinc-900/60 border border-zinc-800 rounded-lg px-3 py-2">
             <div className="flex items-center gap-2 text-xs">
-              {isPublished ? <Globe className="w-3.5 h-3.5 text-neon-green" /> : <Lock className="w-3.5 h-3.5 text-gray-500" />}
+              {isPublished ? <Globe className="w-3.5 h-3.5 text-neon-green" /> : <Lock className="w-3.5 h-3.5 text-gray-400" />}
               <span className={isPublished ? 'text-neon-green' : 'text-gray-400'}>
                 {isPublished ? 'Published — visible to peers in the Directory' : 'Private — only you can see this'}
               </span>
@@ -254,14 +353,29 @@ export function CareerPortfolio() {
             <button onClick={() => callAction('validate_claims')} disabled={!!busy || data.skills.length === 0} className="btn-neon text-xs flex items-center gap-1 disabled:opacity-40">
               {busy === 'validate_claims' ? <Loader2 className="w-3 h-3 animate-spin" /> : <ShieldCheck className="w-3 h-3" />} Validate claims
             </button>
+            <button onClick={exportPortfolioJson} disabled={!!busy} className="btn-neon text-xs flex items-center gap-1 disabled:opacity-40">
+              <FileText className="w-3 h-3" /> Export portfolio (JSON)
+            </button>
+            {!armDeletePortfolio ? (
+              <button onClick={() => setArmDeletePortfolio(true)} disabled={!!busy} className="btn-neon text-xs flex items-center gap-1 text-red-300 disabled:opacity-40">
+                <Trash2 className="w-3 h-3" /> Delete portfolio
+              </button>
+            ) : (
+              <>
+                <button onClick={deletePortfolio} disabled={!!busy} className="btn-neon text-xs flex items-center gap-1 bg-red-500/20 text-red-200 disabled:opacity-40">
+                  {busy === 'delete-portfolio' ? <Loader2 className="w-3 h-3 animate-spin" /> : <Trash2 className="w-3 h-3" />} Delete this portfolio and its contents? Click again to confirm
+                </button>
+                <button onClick={() => setArmDeletePortfolio(false)} className="btn-neon text-xs">Keep</button>
+              </>
+            )}
           </div>
-          {data.snapshots.length === 0 && <p className="text-[10px] text-gray-500">Compare needs at least one saved snapshot — save one before making further changes to see a real diff.</p>}
+          {data.snapshots.length === 0 && <p className="text-[10px] text-gray-400">Compare needs at least one saved snapshot — save one before making further changes to see a real diff.</p>}
 
           {result && <ActionResult kind={result.kind} data={result.data} />}
 
           {/* Skills */}
           <section className="space-y-2">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-400 flex items-center gap-1.5"><Award className="w-3.5 h-3.5" /> Skills</h3>
+            <h2 className="text-xs font-semibold uppercase tracking-wide text-gray-400 flex items-center gap-1.5"><Award className="w-3.5 h-3.5" /> Skills</h2>
             <div className="bg-zinc-900/60 border border-zinc-800 rounded-lg p-3 grid grid-cols-1 sm:grid-cols-5 gap-2">
               <Field label="Skill"><input className={inputCls} value={skillName} onChange={e => setSkillName(e.target.value)} placeholder="Mixing" /></Field>
               <Field label="Category">
@@ -277,7 +391,10 @@ export function CareerPortfolio() {
               <Field label="Years"><input type="number" min={0} className={inputCls} value={skillYears} onChange={e => setSkillYears(e.target.value)} /></Field>
               <Field label="Evidence links (one per line)"><input className={inputCls} value={skillEvidence} onChange={e => setSkillEvidence(e.target.value)} placeholder="https://..." /></Field>
             </div>
-            <button onClick={addSkill} disabled={!skillName.trim()} className="btn-neon cyan text-xs flex items-center gap-1 disabled:opacity-40"><Plus className="w-3 h-3" /> Add skill</button>
+            <div className="flex items-center gap-2">
+              <button onClick={addSkill} disabled={!skillName.trim()} className="btn-neon cyan text-xs flex items-center gap-1 disabled:opacity-40"><Plus className="w-3 h-3" /> {editSkill ? 'Save changes' : 'Add skill'}</button>
+              {editSkill && <button onClick={clearSkillDraft} className="btn-neon text-xs">Cancel edit</button>}
+            </div>
 
             <div className="space-y-1.5">
               {data.skills.map(s => {
@@ -288,7 +405,18 @@ export function CareerPortfolio() {
                       <p className="text-xs text-white">{s.name} <span className="text-[10px] text-gray-400">· {s.category} · {s.level} · {s.yearsExperience}y</span></p>
                       <p className="text-[10px] text-gray-400">{s.evidence.length} evidence link{s.evidence.length === 1 ? '' : 's'} · {endorseCount} endorsement{endorseCount === 1 ? '' : 's'} <span className="text-gray-600">(peer-only — publish above so others can endorse you)</span></p>
                     </div>
-                    <button onClick={() => removeSkill(s.id)} className="text-gray-500 hover:text-red-400 shrink-0" aria-label="remove skill"><Trash2 className="w-3.5 h-3.5" /></button>
+                    <span className="flex items-center gap-2 shrink-0">
+                      <button onClick={() => startEditSkill(s)} className="text-gray-400 hover:text-white" aria-label={`edit skill ${s.name}`}>Edit</button>
+                      <StickyDeleteConfirm
+                        onConfirm={() => removeSkill(s.id)}
+                        armLabel={<Trash2 className="w-3.5 h-3.5" />}
+                        confirmLabel="Remove skill?"
+                        armAriaLabel="remove skill"
+                        confirmAriaLabel={`Confirm remove skill ${s.name}`}
+                        cancelAriaLabel="Cancel remove skill"
+                        className="text-gray-400 hover:text-red-400"
+                      />
+                    </span>
                   </div>
                 );
               })}
@@ -299,7 +427,7 @@ export function CareerPortfolio() {
           {/* Experience + Education side by side */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <section className="space-y-2">
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-400 flex items-center gap-1.5"><Briefcase className="w-3.5 h-3.5" /> Experience</h3>
+              <h2 className="text-xs font-semibold uppercase tracking-wide text-gray-400 flex items-center gap-1.5"><Briefcase className="w-3.5 h-3.5" /> Experience</h2>
               <div className="bg-zinc-900/60 border border-zinc-800 rounded-lg p-3 space-y-2">
                 <div className="grid grid-cols-2 gap-2">
                   <Field label="Role"><input className={inputCls} value={role} onChange={e => setRole(e.target.value)} /></Field>
@@ -307,18 +435,25 @@ export function CareerPortfolio() {
                   <Field label="Start"><input className={inputCls} value={startDate} onChange={e => setStartDate(e.target.value)} placeholder="2023-01" /></Field>
                   <Field label="End (blank = current)"><input className={inputCls} value={endDate} onChange={e => setEndDate(e.target.value)} placeholder="2024-06" /></Field>
                 </div>
-                <button onClick={addExperience} disabled={!role.trim() || !company.trim()} className="btn-neon text-xs flex items-center gap-1 disabled:opacity-40"><Plus className="w-3 h-3" /> Add</button>
+                <button onClick={addExperience} disabled={!role.trim() || !company.trim()} className="btn-neon text-xs flex items-center gap-1 disabled:opacity-40"><Plus className="w-3 h-3" /> {editExp !== null ? 'Save changes' : 'Add'}</button>
+                {editExp !== null && <button onClick={() => { setEditExp(null); setRole(''); setCompany(''); setStartDate(''); setEndDate(''); }} className="btn-neon text-xs ml-2">Cancel edit</button>}
               </div>
               <div className="space-y-1">
                 {data.experience.map((e, i) => (
-                  <div key={i} className="bg-zinc-900 border border-zinc-800 rounded p-2 text-xs text-white">{e.role} · {e.company} <span className="text-[10px] text-gray-400">({e.startDate || '?'} – {e.endDate || 'present'})</span></div>
+                  <div key={i} className="bg-zinc-900 border border-zinc-800 rounded p-2 text-xs text-white flex items-center justify-between gap-2">
+                    <span>{e.role} · {e.company} <span className="text-[10px] text-gray-400">({e.startDate || '?'} – {e.endDate || 'present'})</span></span>
+                    <span className="flex items-center gap-2 shrink-0">
+                      <button onClick={() => startEditExperience(i)} className="text-gray-400 hover:text-white" aria-label={`edit experience ${e.role}`}>Edit</button>
+                      <button onClick={() => removeExperience(i)} className="text-gray-400 hover:text-red-400" aria-label={`delete experience ${e.role}`}><Trash2 className="w-3.5 h-3.5" /></button>
+                    </span>
+                  </div>
                 ))}
                 {data.experience.length === 0 && <p className="text-xs text-gray-400">No experience entries yet.</p>}
               </div>
             </section>
 
             <section className="space-y-2">
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-400 flex items-center gap-1.5"><GraduationCap className="w-3.5 h-3.5" /> Education</h3>
+              <h2 className="text-xs font-semibold uppercase tracking-wide text-gray-400 flex items-center gap-1.5"><GraduationCap className="w-3.5 h-3.5" /> Education</h2>
               <div className="bg-zinc-900/60 border border-zinc-800 rounded-lg p-3 space-y-2">
                 <div className="grid grid-cols-2 gap-2">
                   <Field label="Institution"><input className={inputCls} value={institution} onChange={e => setInstitution(e.target.value)} /></Field>
@@ -326,11 +461,18 @@ export function CareerPortfolio() {
                   <Field label="Field"><input className={inputCls} value={field} onChange={e => setField(e.target.value)} /></Field>
                   <Field label="Year"><input className={inputCls} value={year} onChange={e => setYear(e.target.value)} /></Field>
                 </div>
-                <button onClick={addEducation} disabled={!institution.trim()} className="btn-neon text-xs flex items-center gap-1 disabled:opacity-40"><Plus className="w-3 h-3" /> Add</button>
+                <button onClick={addEducation} disabled={!institution.trim()} className="btn-neon text-xs flex items-center gap-1 disabled:opacity-40"><Plus className="w-3 h-3" /> {editEdu !== null ? 'Save changes' : 'Add'}</button>
+                {editEdu !== null && <button onClick={() => { setEditEdu(null); setInstitution(''); setDegree(''); setField(''); setYear(''); }} className="btn-neon text-xs ml-2">Cancel edit</button>}
               </div>
               <div className="space-y-1">
                 {data.education.map((e, i) => (
-                  <div key={i} className="bg-zinc-900 border border-zinc-800 rounded p-2 text-xs text-white">{e.degree} {e.field ? `in ${e.field}` : ''} · {e.institution} <span className="text-[10px] text-gray-400">{e.year}</span></div>
+                  <div key={i} className="bg-zinc-900 border border-zinc-800 rounded p-2 text-xs text-white flex items-center justify-between gap-2">
+                    <span>{e.degree} {e.field ? `in ${e.field}` : ''} · {e.institution} <span className="text-[10px] text-gray-400">{e.year}</span></span>
+                    <span className="flex items-center gap-2 shrink-0">
+                      <button onClick={() => startEditEducation(i)} className="text-gray-400 hover:text-white" aria-label={`edit education ${e.institution}`}>Edit</button>
+                      <button onClick={() => removeEducation(i)} className="text-gray-400 hover:text-red-400" aria-label={`delete education ${e.institution}`}><Trash2 className="w-3.5 h-3.5" /></button>
+                    </span>
+                  </div>
                 ))}
                 {data.education.length === 0 && <p className="text-xs text-gray-400">No education entries yet.</p>}
               </div>
@@ -342,7 +484,7 @@ export function CareerPortfolio() {
       {view === 'directory' && (
         <PeerDirectory
           items={otherPortfolios}
-          isLoading={directoryLoading}
+          isLoading={directoryLoading || authLoading}
           busy={busy}
           peerStatus={peerStatus}
           onEndorse={endorsePeerSkill}
@@ -365,7 +507,7 @@ function PeerDirectory({ items, isLoading, busy, peerStatus, onEndorse }: {
   if (items.length === 0) {
     return (
       <div className="rounded-lg border border-dashed border-zinc-700 bg-zinc-900/40 p-6 text-center space-y-1">
-        <Users className="w-6 h-6 mx-auto text-gray-500" />
+        <Users className="w-6 h-6 mx-auto text-gray-400" />
         <p className="text-sm text-white">No published portfolios yet</p>
         <p className="text-xs text-gray-400 max-w-sm mx-auto">When another user publishes their portfolio, it shows up here — real endorsements only happen peer to peer.</p>
       </div>
@@ -378,7 +520,12 @@ function PeerDirectory({ items, isLoading, busy, peerStatus, onEndorse }: {
         const endorsements = p.data?.endorsements || [];
         return (
           <div key={p.id} className="bg-zinc-900/60 border border-zinc-800 rounded-lg p-3 space-y-2">
-            <p className="text-xs font-semibold text-white flex items-center gap-1.5"><Briefcase className="w-3.5 h-3.5 text-gray-400" /> {p.title}</p>
+            {/* FIX-experience-005: a legacy portfolio still titled with
+                the generic creation default names nobody — and reads as
+                the VIEWER's own portfolio. Say whose it is honestly:
+                a peer's. (New portfolios are titled for their owner at
+                creation, so their real title renders above.) */}
+            <p className="text-xs font-semibold text-white flex items-center gap-1.5"><Briefcase className="w-3.5 h-3.5 text-gray-400" /> {p.title && p.title !== 'My Portfolio' ? p.title : "A peer's portfolio"}</p>
             <div className="space-y-1">
               {skills.map(s => {
                 const key = `${p.id}:${s.id}`;
@@ -386,7 +533,7 @@ function PeerDirectory({ items, isLoading, busy, peerStatus, onEndorse }: {
                 const status = peerStatus[key];
                 return (
                   <div key={s.id} className="flex items-center justify-between gap-2 text-xs">
-                    <span className="text-gray-300">{s.name} <span className="text-[10px] text-gray-500">· {s.category} · {s.level} · {endorseCount} endorsement{endorseCount === 1 ? '' : 's'}</span></span>
+                    <span className="text-gray-300">{s.name} <span className="text-[10px] text-gray-400">· {s.category} · {s.level} · {endorseCount} endorsement{endorseCount === 1 ? '' : 's'}</span></span>
                     <div className="flex items-center gap-1.5 shrink-0">
                       {status === 'ok' && <CheckCircle2 className="w-3.5 h-3.5 text-neon-green" aria-label="endorsed" />}
                       {status === 'error' && <span className="text-[10px] text-red-400">already endorsed</span>}
@@ -401,7 +548,7 @@ function PeerDirectory({ items, isLoading, busy, peerStatus, onEndorse }: {
                   </div>
                 );
               })}
-              {skills.length === 0 && <p className="text-[11px] text-gray-500">No skills listed yet.</p>}
+              {skills.length === 0 && <p className="text-[11px] text-gray-400">No skills listed yet.</p>}
             </div>
           </div>
         );

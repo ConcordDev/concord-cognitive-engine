@@ -56,8 +56,13 @@ export default function registerGroundingActions(registerLensAction) {
    */
   registerLensAction("grounding", "factCheck", (ctx, artifact, _params) => {
   try {
-    const claim = artifact.data?.claim || {};
-    const evidence = artifact.data?.evidence || [];
+    // FIX-grounding-008/009: the verification panel sends claim/evidence
+    // as action params; these handlers read only artifact.data, so a call
+    // without an attached DTU starved them (no claim, 0 evidence ->
+    // 'unverifiable', or a crash on a null artifact). Params are the
+    // fallback; an attached artifact still wins.
+    const claim = artifact?.data?.claim || _params.claim || {};
+    const evidence = artifact?.data?.evidence || _params.evidence || [];
     const claimText = (claim.text || "").toLowerCase();
 
     if (!claimText) {
@@ -220,7 +225,7 @@ export default function registerGroundingActions(registerLensAction) {
    */
   registerLensAction("grounding", "sourceCredibility", (ctx, artifact, _params) => {
   try {
-    const sources = artifact.data?.sources || [];
+    const sources = artifact?.data?.sources || _params.sources || [];
     if (sources.length === 0) {
       return { ok: true, result: { message: "No sources provided." } };
     }
@@ -396,8 +401,8 @@ export default function registerGroundingActions(registerLensAction) {
    */
   registerLensAction("grounding", "claimDecomposition", (ctx, artifact, _params) => {
   try {
-    const claim = artifact.data?.claim || {};
-    const evidence = artifact.data?.evidence || [];
+    const claim = artifact?.data?.claim || _params.claim || {};
+    const evidence = artifact?.data?.evidence || _params.evidence || [];
     const text = claim.text || "";
 
     if (!text) {
@@ -641,11 +646,55 @@ export default function registerGroundingActions(registerLensAction) {
   // thing regardless of which macro produced the evidence.
   const EVIDENCE_SUPPORT_WORDS = ["confirmed", "verified", "proven", "true", "correct", "accurate", "supports", "demonstrates", "shows", "found that"];
   const EVIDENCE_CONTRADICT_WORDS = ["false", "incorrect", "wrong", "disproven", "debunked", "myth", "inaccurate", "misleading", "no evidence", "contrary"];
-  function inferStance(text) {
+  const STANCE_STOPWORDS = new Set([
+    "the", "a", "an", "is", "are", "was", "were", "be", "been", "have",
+    "has", "had", "do", "does", "did", "will", "would", "to", "of", "in",
+    "for", "on", "with", "at", "by", "from", "as", "and", "but", "or",
+    "not", "so", "if", "that", "this", "it", "its", "i", "we", "you",
+    "they", "he", "she", "what", "which", "who", "how", "where", "why", "when",
+  ]);
+  const STANCE_NEGATIONS = ["not", "no", "never", "neither", "nor", "cannot"];
+  function stanceTokens(text) {
+    return String(text || "").toLowerCase().replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter((w) => w.length > 2 && !STANCE_STOPWORDS.has(w));
+  }
+  function stanceOverlap(a, b) {
+    const ta = stanceTokens(a);
+    const tb = stanceTokens(b);
+    if (!ta.length || !tb.length) return 0;
+    const fa = {};
+    const fb = {};
+    for (const t of ta) fa[t] = (fa[t] || 0) + 1;
+    for (const t of tb) fb[t] = (fb[t] || 0) + 1;
+    let dot = 0, ma = 0, mb = 0;
+    for (const t of new Set([...Object.keys(fa), ...Object.keys(fb)])) {
+      const x = fa[t] || 0;
+      const y = fb[t] || 0;
+      dot += x * y;
+      ma += x * x;
+      mb += y * y;
+    }
+    const denom = Math.sqrt(ma) * Math.sqrt(mb);
+    return denom > 0 ? dot / denom : 0;
+  }
+  function inferStance(text, claimText) {
     const lc = String(text || "").toLowerCase();
     const sup = EVIDENCE_SUPPORT_WORDS.filter((w) => lc.includes(w)).length;
     const con = EVIDENCE_CONTRADICT_WORDS.filter((w) => lc.includes(w)).length;
-    return sup > con ? "supports" : con > sup ? "contradicts" : "neutral";
+    if (sup > con) return "supports";
+    if (con > sup) return "contradicts";
+    // Entailment fallback: when the verdict-word signals are absent or tied,
+    // judge the excerpt against the CLAIM's own content (the factCheck
+    // macro's method): a passage that restates the claim's substance
+    // supports it; the same restatement under negation contradicts it;
+    // anything else stays neutral. Claim-less callers (discoverCoverage
+    // titles) keep the keyword-only behaviour above.
+    if (claimText) {
+      if (stanceOverlap(text, claimText) >= 0.4) {
+        const negated = lc.split(/\s+/).some((w) => STANCE_NEGATIONS.includes(w) || w.endsWith("n't"));
+        return negated ? "contradicts" : "supports";
+      }
+    }
+    return "neutral";
   }
 
   // Generic English stopwords stripped when turning a free-text claim into
@@ -688,7 +737,7 @@ export default function registerGroundingActions(registerLensAction) {
         const text = gClean(ev.text, 1000);
         const bias = biasFor(ev.sourceUrl);
         let stance = ev.stance && ["supports", "contradicts", "neutral"].includes(ev.stance) ? ev.stance : null;
-        if (!stance) stance = inferStance(text);
+        if (!stance) stance = inferStance(text, claim);
         // Source weight: factuality (0-1) blended with reliability tier.
         const relTier = { "very-high": 1.0, high: 0.85, medium: 0.6, low: 0.35, unrated: 0.5 };
         const fact = bias && bias.factuality != null ? bias.factuality / 100 : 0.5;
@@ -743,9 +792,10 @@ export default function registerGroundingActions(registerLensAction) {
           leanSpread,
           spectrumCoverage: leanSpread >= 4 ? "broad" : leanSpread >= 2 ? "moderate" : "narrow",
           citations,
-          notes: knownSources < citations.length
-            ? `${citations.length - knownSources} source(s) have no published bias rating — verdict weighted at neutral reliability for those.`
-            : "All sources have published reliability ratings.",
+          notes: (knownSources < citations.length
+            ? `${citations.length - knownSources} source(s) have no published bias rating — verdict weighted at neutral reliability for those. `
+            : "All sources have published reliability ratings. ")
+            + "probabilityTrue is the source-weighted share of decisive evidence (supporting vs contradicting; neutral evidence excluded) — an evidence measure, not a measured probability that the claim is true.",
         },
       };
     } catch (e) {
@@ -1008,6 +1058,48 @@ export default function registerGroundingActions(registerLensAction) {
   });
 
   /**
+   * recordActivity
+   * Append a non-check workbench activity to the audit trail
+   * (FIX-grounding-012). recordCheck covers fact checks; Source tier,
+   * Decompose, and the verification-DTU mint ran without leaving any
+   * trail entry, so the Audit trail tab could not reconstruct them.
+   * The panel reports each completed activity here, best-effort, the
+   * same courtesy pattern as recordCheck.
+   * params: { kind: "source-tier" | "decompose" | "mint", claim?, summary?, dtuId? }
+   */
+  registerLensAction("grounding", "recordActivity", (ctx, _a, params = {}) => {
+    try {
+      const g = getGroundingState();
+      if (!g) return { ok: false, error: "STATE unavailable" };
+      const userId = gActor(ctx);
+      const LABELS = {
+        "source-tier": "source tier scored",
+        "decompose": "claim decomposed",
+        "mint": "verification DTU minted",
+      };
+      const label = LABELS[params.kind];
+      if (!label) return { ok: false, error: "kind must be one of: source-tier, decompose, mint" };
+      const dtuId = gClean(params.dtuId, 80);
+      if (params.kind === "mint" && !dtuId) return { ok: false, error: "dtuId required for a mint record" };
+      const entry = {
+        id: gId("audit"),
+        action: label,
+        claim: gClean(params.claim, 1000).slice(0, 160),
+        verdict: params.kind === "mint" ? dtuId : (gClean(params.summary, 160) || label),
+        ...(dtuId ? { dtuId } : {}),
+        at: new Date().toISOString(),
+      };
+      gList(g.trail, userId).unshift(entry);
+      const trail = g.trail.get(userId);
+      if (trail.length > 400) trail.length = 400;
+      saveGrounding();
+      return { ok: true, result: { recorded: entry } };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message || e) };
+    }
+  });
+
+  /**
    * auditTrail
    * Return the per-user claim verification history + audit log.
    * params: { limit? }
@@ -1081,27 +1173,48 @@ export default function registerGroundingActions(registerLensAction) {
         : [];
       const news = Array.isArray(json && json.news) ? json.news : [];
 
+      // FIX-grounding-011: item-level citations. The featured payload
+      // carries each article's page URL (content_urls.desktop.page);
+      // fall back to the canonical wiki URL built from the article's
+      // own title — never to an invented source.
+      const pageUrl = (art) => {
+        const cu = art && art.content_urls && art.content_urls.desktop && art.content_urls.desktop.page;
+        if (typeof cu === "string" && cu) return cu;
+        const raw = gClean(art && art.title, 200) || gClean(art && art.titles && art.titles.normalized, 200);
+        return raw ? `https://en.wikipedia.org/wiki/${encodeURIComponent(raw.replace(/\s+/g, "_"))}` : null;
+      };
+
       const items = [];
       for (const n of news.slice(0, limit)) {
         const story = gClean(n && n.story, 400).replace(/<[^>]+>/g, "");
         if (story) {
+          const firstLink = Array.isArray(n.links) ? n.links[0] : null;
           items.push({
             kind: "news",
             headline: story,
             suggestedClaim: story.split(/[.;]/)[0].trim().slice(0, 240),
             checkability: "high",
+            sourceUrl: pageUrl(firstLink),
+            sourceName: "Wikipedia — In the news",
           });
         }
       }
       for (const a of articles.slice(0, limit)) {
         const title = gClean(a && a.titles && a.titles.normalized, 200) || gClean(a && a.title, 200);
         if (title && !title.startsWith("Special:") && !title.startsWith("Main Page")) {
+          // FIX-grounding-011: a most-read entry supports NO truth claim
+          // — the API reports readership, not reporting. The item used
+          // to mint `Recent reporting about "<title>" is accurate.` for
+          // every topic, a claim the source does not make, in the lens
+          // whose whole job is checking claims. Topics now carry their
+          // citation and an honest note instead of a fabricated claim.
           items.push({
             kind: "topic",
             headline: title,
-            suggestedClaim: `Recent reporting about "${title}" is accurate.`,
             views: Math.round(Number(a && a.views) || 0),
-            checkability: "medium",
+            sourceUrl: pageUrl(a),
+            sourceName: "Wikipedia — Most read",
+            note: "Trending by readership — this source reports views, not a claim. Open the article and pick a statement to check.",
           });
         }
       }

@@ -29,8 +29,42 @@ import {
   moveVehicle,
   occupantCount,
   despawnVehicle,
+  updateVehicle,
 } from "../lib/world-vehicles.js";
 import { actorId as authzActorId, isAdmin } from "../lib/lens-authz.js";
+import { resolveUserDisplay } from "../lib/friend-presence.js";
+import { registerLensExportProvider } from "../lib/lens-export.js";
+
+function garageExportRows(ctx) {
+  const db = ctx?.db;
+  const userId = actorId(ctx);
+  if (!db || !userId) return [];
+  try {
+    const vehicles = db.prepare(`
+      SELECT id, world_id, kind, owner_kind, owner_id, capacity, fare_cc, condition_pct, created_at
+      FROM world_vehicles
+      WHERE owner_kind = 'player' AND owner_id = ?
+      ORDER BY created_at DESC LIMIT 500
+    `).all(userId);
+    return vehicles.map((row) => ({
+      id: row.id,
+      type: "vehicle",
+      title: row.kind || "Vehicle",
+      createdAt: row.created_at || null,
+      updatedAt: row.created_at || null,
+      data: {
+        id: row.id,
+        worldId: row.world_id,
+        kind: row.kind,
+        capacity: row.capacity,
+        fareCc: row.fare_cc,
+        conditionPct: row.condition_pct,
+      },
+    }));
+  } catch {
+    return [];
+  }
+}
 
 function actorId(ctx) {
   return authzActorId(ctx);
@@ -62,6 +96,7 @@ function clampStr(v, n, fallback) {
 }
 
 export default function registerGarageMacros(register) {
+  registerLensExportProvider("garage", garageExportRows);
   // ── reads (headless-safe) ──────────────────────────────────────────────
 
   /**
@@ -73,7 +108,33 @@ export default function registerGarageMacros(register) {
     if (!db) return { ok: false, reason: "no_db" };
     const worldId = clampStr(input.worldId, 64, "concordia-hub");
     const kind = input.kind ? clampStr(input.kind, 32, null) : null;
-    return { ok: true, worldId, vehicles: listVehiclesInWorld(db, worldId, { kind }) };
+    const vehicles = listVehiclesInWorld(db, worldId, { kind });
+    // F3 completion — the World table is the third surface. `mine` and the
+    // inspector (`get`) already render the caller's own vehicles under the
+    // account's resolved display identity; this list's projection omits
+    // owner_id entirely, so an own vehicle read here fell back to the bare
+    // owner_kind ("player") and the three-forms disagreement survived on
+    // exactly this surface. Stamp ONLY the caller's own rows — the ids come
+    // from the same owner-scoped read `mine` performs — with isMine and the
+    // same ownerDisplay the other two surfaces print. Every other row is
+    // untouched: no owner_id is added anywhere, so the privacy projection
+    // the renderer relies on stands.
+    const userId = actorId(ctx);
+    if (userId && vehicles.length > 0) {
+      try {
+        const own = db.prepare(
+          `SELECT id FROM world_vehicles WHERE world_id = ? AND owner_kind = 'player' AND owner_id = ?`
+        ).all(worldId, userId);
+        if (own.length > 0) {
+          const ownIds = new Set(own.map((r) => r.id));
+          const displayName = resolveUserDisplay(db, [userId])[userId]?.displayName || userId.slice(0, 8);
+          for (const v of vehicles) {
+            if (ownIds.has(v.id)) { v.isMine = true; v.ownerDisplay = displayName; }
+          }
+        }
+      } catch { /* stamping is additive — the unstamped list still returns */ }
+    }
+    return { ok: true, worldId, vehicles };
   }, { note: "list vehicles in a world (kind-filterable)" });
 
   /**
@@ -98,6 +159,11 @@ export default function registerGarageMacros(register) {
         ? db.prepare(`SELECT ${cols} FROM world_vehicles WHERE world_id = ? AND owner_kind = 'player' AND owner_id = ? AND kind = ? ORDER BY created_at DESC LIMIT 200`)
         : db.prepare(`SELECT ${cols} FROM world_vehicles WHERE world_id = ? AND owner_kind = 'player' AND owner_id = ? ORDER BY created_at DESC LIMIT 200`);
       const vehicles = kind ? stmt.all(worldId, userId, kind) : stmt.all(worldId, userId);
+      // F3: every row here is owned by the SAME caller, so resolve the
+      // display name once and stamp it — "My fleet" should read the
+      // account's real display identity, not a raw owner_id fragment.
+      const displayName = resolveUserDisplay(db, [userId])[userId]?.displayName || userId.slice(0, 8);
+      for (const v of vehicles) v.ownerDisplay = displayName;
       return { ok: true, worldId, vehicles };
     } catch (e) {
       return { ok: true, worldId, vehicles: [], reason: e?.message };
@@ -114,9 +180,18 @@ export default function registerGarageMacros(register) {
     if (!input.vehicleId) return { ok: false, reason: "no_vehicle_id" };
     const vehicle = getVehicle(db, String(input.vehicleId));
     if (!vehicle) return { ok: false, reason: "vehicle_not_found" };
+    const projected = projectVehicle(vehicle, actorId(ctx));
+    // F3: the inspector is the one surface that can legitimately show the
+    // owner (the player's own vehicle, isMine:true) — resolve the raw
+    // owner_id to the account's real display identity instead of leaving a
+    // raw UUID fragment for the user to read.
+    if (projected.isMine && projected.owner_kind === "player" && projected.owner_id) {
+      projected.ownerDisplay = resolveUserDisplay(db, [projected.owner_id])[projected.owner_id]?.displayName
+        || projected.owner_id.slice(0, 8);
+    }
     return {
       ok: true,
-      vehicle: projectVehicle(vehicle, actorId(ctx)),
+      vehicle: projected,
       occupants: occupantCount(db, String(input.vehicleId)),
     };
   }, { note: "get one vehicle by id (with live occupant count)" });
@@ -149,6 +224,8 @@ export default function registerGarageMacros(register) {
       fare_cc: input.fare_cc != null ? Number(input.fare_cc) : null,
       route_id: input.route_id != null ? clampStr(input.route_id, 64, null) : null,
       position: input.position && typeof input.position === "object" ? input.position : null,
+      name: clampStr(input.name, 80, ""),
+      spec: clampStr(input.spec, 280, ""),
     });
   }
 
@@ -210,6 +287,24 @@ export default function registerGarageMacros(register) {
     if (!input.vehicleId) return { ok: false, reason: "no_vehicle_id" };
     return despawnVehicle(db, String(input.vehicleId), "player", userId);
   }, { note: "despawn a vehicle the calling player owns" });
+
+  /**
+   * garage.update — FIX-garage-001: the owner edits their vehicle's
+   * name / spec / capacity (the inspector's edit form). Owner-only,
+   * enforced in the lib. input: { vehicleId, name?, spec?, capacity? }
+   */
+  register("garage", "update", async (ctx, input = {}) => {
+    const db = ctx?.db;
+    if (!db) return { ok: false, reason: "no_db" };
+    const userId = actorId(ctx);
+    if (!userId) return { ok: false, reason: "no_user" };
+    if (!input.vehicleId) return { ok: false, reason: "no_vehicle_id" };
+    return updateVehicle(db, String(input.vehicleId), "player", userId, {
+      name: input.name !== undefined ? clampStr(input.name, 80, "") : undefined,
+      spec: input.spec !== undefined ? clampStr(input.spec, 280, "") : undefined,
+      capacity: input.capacity != null ? Number(input.capacity) : undefined,
+    });
+  }, { note: "edit a vehicle the calling player owns (name / spec / capacity)" });
 
   register("garage", "move", async (ctx, input = {}) => {
     const db = ctx?.db;

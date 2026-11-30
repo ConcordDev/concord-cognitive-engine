@@ -92,7 +92,7 @@ export function BrowsePanel() {
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
-      className="flex gap-6 items-start"
+      className="flex flex-col gap-6 items-start lg:flex-row"
     >
       <div className="flex-1 min-w-0 space-y-6">
         {featured && (
@@ -244,7 +244,7 @@ export function BrowsePanel() {
               onClick={() => m.setViewMode('grid')}
               className={cn(
                 'p-2 rounded-l-lg transition-colors',
-                m.viewMode === 'grid' ? 'bg-neon-purple/20 text-neon-purple' : 'text-gray-400 hover:text-white'
+                m.viewMode === 'grid' ? 'bg-neon-purple/20 text-neon-purple-bright' : 'text-gray-400 hover:text-white'
               )}
               aria-label="Grid3 x3"
             >
@@ -254,7 +254,7 @@ export function BrowsePanel() {
               onClick={() => m.setViewMode('list')}
               className={cn(
                 'p-2 rounded-r-lg transition-colors',
-                m.viewMode === 'list' ? 'bg-neon-purple/20 text-neon-purple' : 'text-gray-400 hover:text-white'
+                m.viewMode === 'list' ? 'bg-neon-purple/20 text-neon-purple-bright' : 'text-gray-400 hover:text-white'
               )}
               aria-label="List view"
             >
@@ -317,7 +317,7 @@ export function BrowsePanel() {
           <div className="text-center py-16 text-gray-400">
             <Search className="w-10 h-10 mx-auto mb-3 opacity-40" />
             <p className="mb-1 font-medium text-gray-400">No items match your filters</p>
-            <p className="text-sm mb-5 text-gray-600">
+            <p className="text-sm mb-5 text-lattice-muted">
               Try broader filters or be the first to list something
             </p>
             <button
@@ -398,7 +398,7 @@ export function BrowsePanel() {
         </div>
       </div>
 
-      <div className="w-72 shrink-0 space-y-4 sticky top-4">
+      <div className="w-full shrink-0 space-y-4 lg:sticky lg:top-4 lg:w-72">
         <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3 space-y-2">
           <div className="flex items-center gap-2 text-xs text-gray-400 font-medium">
             <Activity className="w-3.5 h-3.5 text-neon-green" /> Recent Activity

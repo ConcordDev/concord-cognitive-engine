@@ -1,0 +1,51 @@
+{
+  "id": "CS-inference-syllogism-barbara",
+  "lens": "inference",
+  "ticket": "FIX-inference-002",
+  "why": "Barbara (All A are B, All B are C) derives All A are C, worded as the premises are (All dogs are animals)",
+  "path": "/lenses/inference",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Syllogism",
+        "match": "contains"
+      }
+    },
+    {
+      "do": "fill",
+      "target": {
+        "role": "textbox",
+        "name": "Major premise: All X are Y"
+      },
+      "value": "All mammals are animals"
+    },
+    {
+      "do": "fill",
+      "target": {
+        "role": "textbox",
+        "name": "Minor premise: Z is X"
+      },
+      "value": "All dogs are mammals"
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Derive Conclusion"
+      }
+    }
+  ],
+  "expect": [
+    {
+      "visible": {
+        "target": {
+          "text": "All dogs are animals"
+        }
+      }
+    }
+  ]
+}

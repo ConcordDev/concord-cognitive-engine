@@ -1,0 +1,24 @@
+{
+  "id": "CS-physics-notebook-clean",
+  "lens": "physics",
+  "ticket": "FIX-physics-002",
+  "why": "The Notebook's arXiv feed loads without a console error",
+  "path": "/lenses/physics",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Notebook",
+        "match": "contains"
+      }
+    }
+  ],
+  "expect": [
+    {
+      "noConsoleErrors": {}
+    }
+  ]
+}

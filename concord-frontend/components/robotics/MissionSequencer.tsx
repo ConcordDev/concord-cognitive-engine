@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { lensRun } from '@/lib/api/client';
 import { ListChecks, Plus, Trash2, Play, RotateCcw, Square, CheckCircle2, Circle, XCircle, Loader2 } from 'lucide-react';
 import type { RobotRow } from './FleetManager';
+import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 
 interface MissionStep { index: number; command: string; status: string; durationMs: number; executedAt?: string }
 interface Mission {
@@ -16,7 +17,7 @@ const STEP_ICON: Record<string, typeof Circle> = {
 };
 const STEP_COLOR: Record<string, string> = {
   pending: 'text-gray-400', complete: 'text-green-400', failed: 'text-red-400',
-  aborted: 'text-gray-600', running: 'text-neon-cyan',
+  aborted: 'text-lattice-muted', running: 'text-neon-cyan',
 };
 const MISSION_COLOR: Record<string, string> = {
   queued: 'text-yellow-400', running: 'text-neon-cyan', complete: 'text-green-400', failed: 'text-red-400',
@@ -31,6 +32,7 @@ export function MissionSequencer({ robots }: { robots: RobotRow[] }) {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [robotId, setRobotId] = useState('');
   const [priority, setPriority] = useState('5');
@@ -50,12 +52,17 @@ export function MissionSequencer({ robots }: { robots: RobotRow[] }) {
     if (!name.trim()) { setErr('Mission name required'); return; }
     const steps = stepsText.split('\n').map(s => s.trim()).filter(Boolean);
     if (steps.length === 0) { setErr('At least one step required'); return; }
-    setBusy('create'); setErr(null);
+    setBusy('create'); setErr(null); setNotice(null);
+    const queuedName = name.trim();
     const r = await lensRun('robotics', 'missionCreate', {
-      name: name.trim(), robotId: robotId || undefined,
+      name: queuedName, robotId: robotId || undefined,
       priority: parseInt(priority) || 5, steps,
     });
-    if (r.data?.ok) { setName(''); await load(); }
+    if (r.data?.ok) {
+      setNotice(`Mission "${queuedName}" queued — ${steps.length} steps, status QUEUED. It is in the list below.`);
+      setName('');
+      await load();
+    }
     else setErr(r.data?.error || 'Create failed');
     setBusy(null);
   };
@@ -104,6 +111,8 @@ export function MissionSequencer({ robots }: { robots: RobotRow[] }) {
 
       {err && <p className="text-xs text-red-400">{err}</p>}
 
+      {notice && <p className="text-xs text-emerald-300">{notice}</p>}
+
       {loading ? (
         <div className="flex justify-center py-6"><Loader2 className="w-6 h-6 animate-spin text-neon-cyan" /></div>
       ) : missions.length === 0 ? (
@@ -134,10 +143,7 @@ export function MissionSequencer({ robots }: { robots: RobotRow[] }) {
                       className="p-1.5 rounded bg-red-400/20 text-red-400 hover:bg-red-400/30 disabled:opacity-40" aria-label="Abort mission">
                       <Square className="w-3.5 h-3.5" />
                     </button>
-                    <button onClick={() => remove(m.id)} disabled={busy === m.id}
-                      className="p-1.5 rounded text-gray-400 hover:text-red-400" aria-label="Delete mission">
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    <StickyDeleteConfirm onConfirm={() => remove(m.id)} disabled={busy === m.id} armAriaLabel={`Delete mission ${m.name || m.id}`} confirmAriaLabel={`Confirm delete mission ${m.name || m.id}`} className="p-1.5 rounded text-gray-400 hover:text-red-400" armLabel={<Trash2 className="w-3.5 h-3.5" />} />
                   </div>
                 </div>
                 <div className="h-1.5 bg-white/10 rounded-full mb-2">

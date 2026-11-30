@@ -12,6 +12,7 @@ import {
 import { getNewsRssPool, ensureNewsRssSource, dedupHashOf } from "../lib/news-sources.js";
 import { summaryForItem } from "../lib/news-summarizer.js";
 import { hostTier, contentPolicyFor } from "../lib/news-outlet-policy.js";
+import { registerNewsSituation } from "./news-situation.js";
 
 // ── Real headlines via GDELT Project (free, no key) ──
 //
@@ -74,7 +75,17 @@ async function getGdeltArticles(category) {
   return raceTimeout(pending, gdelt.userWaitMs, warming);
 }
 
-export default function registerNewsActions(registerLensAction) {
+export default function registerNewsActions(registerLensActionOuter) {
+  // Keep a handle on this domain's own handlers so composite views (the
+  // Situation Room) call them directly: the global macro runner does not
+  // hold lens actions, so going through it reported "macro not found".
+  const own = new Map();
+  let registerLensAction = (domain, name, fn) => { if (domain === "news") own.set(name, fn); return registerLensActionOuter(domain, name, fn); };
+  const callOwn = (name, ctx, params) => {
+    const fn = own.get(name);
+    if (!fn) return { ok: false, error: `news.${name} is not registered` };
+    return fn(ctx, { id: null, data: {}, meta: {} }, params);
+  };
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
   /**
    * biasDetection
@@ -432,6 +443,16 @@ export default function registerNewsActions(registerLensAction) {
     const articles = artifact.data?.articles || [];
     if (articles.length < 2) {
       return { ok: true, result: { message: "Need at least 2 articles to track narrative." } };
+    }
+    // F4/D4 — the honest null its sibling engines return: narrative
+    // tracking compares framing ACROSS TIME, so a set whose articles
+    // share a single timestamp (or carry none) has no time windows —
+    // stability/shift figures over it would be verdict-shaped decoration.
+    const distinctTs = new Set(
+      articles.map((a) => new Date(a.date).getTime()).filter((t) => !Number.isNaN(t)),
+    );
+    if (distinctTs.size < 2) {
+      return { ok: true, result: { message: "Not available: narrative tracking compares framing across time, and this set's articles share a single timestamp (or carry none) — there are no time windows to compare. Add headlines spread over time." } };
     }
 
     const windowSize = params.windowSize || 3;
@@ -1562,5 +1583,7 @@ export default function registerNewsActions(registerLensAction) {
       },
     };
   });
-}
 
+  // ── The Situation Room (news-situation.js): map, timeline, arcs ──
+  registerNewsSituation(registerLensAction, { getNewsState, categories: Object.keys(CATEGORY_QUERIES), callOwn });
+}

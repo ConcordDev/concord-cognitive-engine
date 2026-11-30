@@ -1,0 +1,58 @@
+{
+  "id": "CS-nonprofit-donor-add-persists",
+  "lens": "nonprofit",
+  "why": "A donor you add is listed after a reload",
+  "path": "/lenses/nonprofit",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Workbench"
+      }
+    },
+    {
+      "do": "fill",
+      "target": {
+        "role": "textbox",
+        "name": "Donor name *"
+      },
+      "value": "walkcheck-nonprofit-donor"
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Add donor"
+      }
+    },
+    {
+      "do": "wait",
+      "for": {
+        "text": "walkcheck-nonprofit-donor"
+      }
+    },
+    {
+      "do": "goto",
+      "path": "/lenses/nonprofit"
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Workbench"
+      }
+    }
+  ],
+  "expect": [
+    {
+      "visible": {
+        "target": {
+          "text": "walkcheck-nonprofit-donor"
+        }
+      }
+    }
+  ]
+}

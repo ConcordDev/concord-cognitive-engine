@@ -33,6 +33,7 @@ export function MarketingLeadsPanel({ onChange }: { onChange: () => void }) {
   const [form, setForm] = useState({ name: '', email: '', source: 'direct', campaignId: '', value: '' });
   const [scoreFor, setScoreFor] = useState<string | null>(null);
   const [scoreForm, setScoreForm] = useState({ emailOpens: '', linkClicks: '', pageViews: '', formSubmits: '' });
+  const [scoreOut, setScoreOut] = useState<{ id: string; score: number; grade: string; basis: string } | null>(null);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -74,10 +75,33 @@ export function MarketingLeadsPanel({ onChange }: { onChange: () => void }) {
   };
   const del = async (id: string) => { await lensRun('marketing', 'lead-delete', { id }); await refresh(); };
   const score = async (id: string) => {
-    await lensRun('marketing', 'lead-score', {
-      id, emailOpens: Number(scoreForm.emailOpens) || 0, linkClicks: Number(scoreForm.linkClicks) || 0,
+    const signals = {
+      emailOpens: Number(scoreForm.emailOpens) || 0, linkClicks: Number(scoreForm.linkClicks) || 0,
       pageViews: Number(scoreForm.pageViews) || 0, formSubmits: Number(scoreForm.formSubmits) || 0,
-    });
+    };
+    const r = await lensRun('marketing', 'lead-score', { id, ...signals });
+    // Show the computed score and its basis (build(marketing) S5 — Review 5
+    // F5): lead-score RETURNS { score, grade } and this path used to ignore
+    // the return, so scoring on empty signals was a silent no-op — a 0 with
+    // no basis looked exactly like nothing happening.
+    const res = (r.data?.result || null) as {
+      score?: number; grade?: string;
+      weights?: { emailOpens?: number; linkClicks?: number; pageViews?: number; formSubmits?: number };
+      points?: { emailOpens?: number; linkClicks?: number; pageViews?: number; formSubmits?: number };
+    } | null;
+    if (r.data?.ok !== false && res && typeof res.score === 'number') {
+      const w = res.weights || { emailOpens: 2, linkClicks: 6, pageViews: 3, formSubmits: 20 };
+      const p = res.points || {
+        emailOpens: signals.emailOpens * (w.emailOpens || 0),
+        linkClicks: signals.linkClicks * (w.linkClicks || 0),
+        pageViews: signals.pageViews * (w.pageViews || 0),
+        formSubmits: signals.formSubmits * (w.formSubmits || 0),
+      };
+      setScoreOut({
+        id, score: res.score, grade: res.grade || '',
+        basis: `opens ${signals.emailOpens} × ${w.emailOpens} = ${p.emailOpens} · clicks ${signals.linkClicks} × ${w.linkClicks} = ${p.linkClicks} · views ${signals.pageViews} × ${w.pageViews} = ${p.pageViews} · submits ${signals.formSubmits} × ${w.formSubmits} = ${p.formSubmits}. Grade A is 75+, B is 50+, C is 25+, else D.`,
+      });
+    }
     setScoreFor(null);
     setScoreForm({ emailOpens: '', linkClicks: '', pageViews: '', formSubmits: '' });
     await refresh();
@@ -186,6 +210,12 @@ export function MarketingLeadsPanel({ onChange }: { onChange: () => void }) {
                     className="mt-1.5 flex items-center gap-1 text-[11px] text-orange-400 hover:text-orange-300">
                     <Gauge className="w-3 h-3" /> Score this lead
                   </button>
+                )}
+                {scoreOut && scoreOut.id === l.id && (
+                  <p className="mt-1.5 text-[11px] text-zinc-300">
+                    Score {scoreOut.score} · grade {scoreOut.grade}
+                    <span className="text-zinc-500"> — {scoreOut.basis}</span>
+                  </p>
                 )}
               </li>
             ))}
