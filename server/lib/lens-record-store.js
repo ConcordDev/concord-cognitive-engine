@@ -262,6 +262,15 @@ export const RECORD_BACKED_LENS_KEYS = new Set([
   "creativeLens",
   "customLens",
   "ethicsLens",
+  // Batch 26 (CB-1507 item 6): neuro, organ, paper, quantum,
+  // robotics, resonance. Survival:
+  // server/tests/lens-record-batch26.test.js.
+  "neuroLens",
+  "organLens",
+  "paperLens",
+  "quantumLens",
+  "roboticsLens",
+  "resonanceLens",
 ]);
 
 const META_RECORD = "$meta";
