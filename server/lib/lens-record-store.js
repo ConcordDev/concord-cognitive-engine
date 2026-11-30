@@ -447,6 +447,18 @@ export const RECORD_BACKED_LENS_KEYS = new Set([
   "servicesLens",
   "sponsorshipLens",
   "walletLens",
+  // Batch 40 (CB-1507 item 6): the root money keys + inheritance
+  // pair — the MONEY_SNAPSHOT_KEYS stores (secret-scrubbed inside
+  // serializeLensState before the split) and the bequest pair.
+  // The DB ledger remains the only balance authority (Tier M).
+  // Survival: server/tests/lens-record-batch40.test.js.
+  "predictionMarkets",
+  "inheritPacts",
+  "insAms",
+  "serviceListings",
+  "serviceOrders",
+  "inheritanceEstates",
+  "inheritanceNotices",
 ]);
 
 const META_RECORD = "$meta";
