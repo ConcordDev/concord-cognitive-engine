@@ -101,6 +101,15 @@ export const RECORD_BACKED_LENS_KEYS = new Set([
   "debateLens",
   "miningLens",
   "syncLens",
+  // Batch 8 (CB-1507 item 6): five more Map-field object stores —
+  // wellness, parenting, forestry, landscaping, carpentry. Survival:
+  // server/tests/lens-record-batch8.test.js. (veterinaryLens joins
+  // logisticsLens on the deferred list: lazy call-site collections.)
+  "wellnessLens",
+  "parentingLens",
+  "forestryLens",
+  "landscapingLens",
+  "carpentryLens",
 ]);
 
 const META_RECORD = "$meta";
