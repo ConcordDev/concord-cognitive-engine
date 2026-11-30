@@ -253,6 +253,15 @@ export const RECORD_BACKED_LENS_KEYS = new Set([
   "tickLens",
   "queueLens",
   "observeLens",
+  // Batch 25 (CB-1507 item 6): cognition, council (mixed-field:
+  // Maps plus an array field), creative, custom, ethics
+  // (mixed-field: Maps plus a scalar). Survival:
+  // server/tests/lens-record-batch25.test.js.
+  "cognitionLens",
+  "councilLens",
+  "creativeLens",
+  "customLens",
+  "ethicsLens",
 ]);
 
 const META_RECORD = "$meta";
