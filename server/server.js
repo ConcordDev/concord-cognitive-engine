@@ -2202,7 +2202,8 @@ import { fullRecoverySequence } from "./lib/cascade-recovery.js";
 import { getScalingStatus } from "./lib/horizontal-scaling.js";
 import { startAllIntervals, stopAllIntervals, getIntervalStatus } from "./lib/interval-registry.js";
 import { getMemoryPressureLevel, initMemoryWatchdog, persistableSettings, clearMemoryPause } from "./lib/memory-pressure.js";
-import { initStateSync, getSyncStatus, stopSync } from "./lib/state-sync.js";
+import { initStateSync, getSyncStatus, stopSync, notifyDTUChange, notifyUserInvalidation } from "./lib/state-sync.js";
+import { initRedis as initRedisAdapter } from "./lib/redis-adapter.js";
 import * as cityStreaming from "./lib/city-streaming.js";
 import { createRequire } from "module";
 const _require = createRequire(import.meta.url);
@@ -7159,6 +7160,11 @@ const _USER_CACHE_TTL_MS = Number.isFinite(_parsedUserCacheTtlMs) ? _parsedUserC
 function bustUserCache(userId) {
   if (userId) _userCache.delete(String(userId));
   else _userCache.clear();
+  // CB-1507 item 7: the same bust rides pub/sub so the other server
+  // copy drops its cached copy of this user too. Fire-and-forget:
+  // the publisher is a no-op until state-sync is initialized and the
+  // adapter's publish never throws, so boot-time busts are safe.
+  try { void notifyUserInvalidation(userId || null); } catch { /* sync is best-effort */ }
 }
 globalThis.__concordBustUserCache = bustUserCache; // reachable from routes/lib without an import cycle
 
@@ -20137,6 +20143,8 @@ function upsertDTU(dtu, { broadcast = true, federate = false } = {}) {
   try { if (_dtuQualityMode() === "on") getDtuQuality().annotateInPlace(dtu); } catch (_e) { logger.debug("server", "dtu-quality annotate", { error: _e?.message }); }
 
   STATE.dtus.set(dtu.id, dtu);
+  // CB-1507 item 7: tell the other server copy (best-effort pub/sub).
+  try { void notifyDTUChange(dtu.id, isNew ? "create" : "update", dtu); } catch { /* sync is best-effort */ }
   saveStateDebounced();
 
   // Sync DTU to lens artifacts for domain-based lens views
@@ -28157,6 +28165,8 @@ register("dtu", "delete", async (ctx, input) => {
 
   // Delete the DTU
   STATE.dtus.delete(id);
+  // CB-1507 item 7: tell the other server copy (best-effort pub/sub).
+  try { void notifyDTUChange(id, "delete", null); } catch { /* sync is best-effort */ }
   try { noteDtuWrite(); } catch { /* clock */ }
   SEARCH_INDEX.dirty = true;
   EMBEDDINGS.store.delete(id); // Remove from embedding index
@@ -79683,7 +79693,13 @@ try {
 
 // ── Initialize infrastructure subsystems ────────────────────────────────────
 const _memoryWatchdog = initMemoryWatchdog(STATE);
-try { await initStateSync(STATE); } catch (e) {
+// CB-1507 item 7: connect the pub/sub adapter first (REDIS_URL-gated;
+// a no-op in local-only mode), then init state-sync with the user
+// cache's bust handler registered for real cross-copy invalidation.
+try { await initRedisAdapter(); } catch (e) {
+  structuredLog("warn", "redis_adapter_init_failed", { error: String(e?.message || e) });
+}
+try { await initStateSync(STATE, { bustUserCache }); } catch (e) {
   structuredLog("warn", "state_sync_init_failed", { error: String(e?.message || e) });
 }
 startAllIntervals(structuredLog);
