@@ -428,6 +428,25 @@ export const RECORD_BACKED_LENS_KEYS = new Set([
   "federation",
   "telecom",
   "codeQuality",
+  // Batch 39 (CB-1507 item 6): the money-adjacent lens stores —
+  // business records, personal tracking, market/order records;
+  // the DB ledger (user_wallets + economy_ledger) is the only
+  // balance authority and is untouched (audit Tier M). Survival:
+  // server/tests/lens-record-batch39.test.js.
+  "accountingLens",
+  "cryptoLens",
+  "financeLens",
+  "marketsLens",
+  "marketplaceLens",
+  "retailLens",
+  "billingLens",
+  "blackMarketLens",
+  "bountiesLens",
+  "marketLens",
+  "questmarketLens",
+  "servicesLens",
+  "sponsorshipLens",
+  "walletLens",
 ]);
 
 const META_RECORD = "$meta";
