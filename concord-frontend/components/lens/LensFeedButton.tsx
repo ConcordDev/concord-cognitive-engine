@@ -17,7 +17,7 @@ interface FeedResult { ingested: number; skipped: number; source: string; dtuIds
  * `compact` renders an inline header button (result/error in its tooltip and a
  * small status line) instead of the full-width banner card.
  */
-export function LensFeedButton({ domain, label, compact = false }: { domain: string; label?: string; compact?: boolean }) {
+export function LensFeedButton({ domain, label, compact = false, errorText }: { domain: string; label?: string; compact?: boolean; errorText?: string }) {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<FeedResult | null>(null);
   const [err, setErr] = useState('');
@@ -34,8 +34,8 @@ export function LensFeedButton({ domain, label, compact = false }: { domain: str
     const status = err
       ? err
       : result
-        ? `Ingested ${result.ingested} new DTU${result.ingested === 1 ? '' : 's'} from ${result.source}${result.skipped > 0 ? ` · ${result.skipped} already seen` : ''}`
-        : 'Ingest real items from a free public source as DTUs';
+        ? `Ingested ${result.ingested} new DTU${result.ingested === 1 ? '' : 's'} from ${result.source}${result.skipped > 0 ? ` · ${result.skipped} already seen` : ''} — saved to My Vault`
+        : 'Ingest real items from a free public source as DTUs — saved to My Vault';
     return (
       <span className="inline-flex items-center gap-1.5">
         <button
@@ -62,10 +62,10 @@ export function LensFeedButton({ domain, label, compact = false }: { domain: str
         <Rss className="w-4 h-4 text-emerald-400" />
         <div className="min-w-0 flex-1">
           <p className="text-xs font-bold text-zinc-100">{label || 'Live data feed'}</p>
-          <p className="text-[10px] text-zinc-400">Ingests real items from a free public source as DTUs.</p>
+          <p className="text-[10px] text-zinc-400">Ingests real items from a free public source as DTUs — saved to My Vault.</p>
         </div>
         <button onClick={pull} disabled={busy}
-          className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white disabled:opacity-50 inline-flex items-center gap-1">
+          className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white disabled:opacity-50 inline-flex items-center gap-1">
           {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Rss className="w-3.5 h-3.5" />}
           Pull feed
         </button>
@@ -73,11 +73,11 @@ export function LensFeedButton({ domain, label, compact = false }: { domain: str
       {result && (
         <p className="mt-2 text-[11px] text-emerald-300 inline-flex items-center gap-1">
           <Check className="w-3 h-3" />
-          Ingested {result.ingested} new DTU{result.ingested === 1 ? '' : 's'} from {result.source}
+          Ingested {result.ingested} new DTU{result.ingested === 1 ? '' : 's'} from {result.source} — saved to My Vault
           {result.skipped > 0 && <span className="text-zinc-400"> · {result.skipped} already seen</span>}
         </p>
       )}
-      {err && <p className="mt-2 text-[11px] text-rose-400">{err}</p>}
+      {err && <p className="mt-2 text-[11px] text-rose-400">{errorText || err}</p>}
     </div>
   );
 }

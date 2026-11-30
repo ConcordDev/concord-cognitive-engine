@@ -2,13 +2,14 @@
 
 /**
  * CommsLog — classification-tagged communications record, channel-filtered.
- * Backed by defense.comms-post / comms-ack / comms-delete /
- * comms-log macros.
+ * Backed by defense.comms-post / comms-ack / comms-update /
+ * comms-delete / comms-log macros.
  */
 
 import { useState, useEffect, useCallback } from 'react';
 import { lensRun } from '@/lib/api/client';
-import { Trash2, Loader2, Radio, Check, Tag, Send } from 'lucide-react';
+import { Loader2, Radio, Check, Tag, Send, Pencil } from 'lucide-react';
+import { ConfirmDeleteButton } from './ConfirmDeleteButton';
 
 interface CommsMessage {
   id: string;
@@ -55,6 +56,7 @@ export function CommsLog() {
   const [data, setData] = useState<CommsLogResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [channelFilter, setChannelFilter] = useState<string | null>(null);
 
@@ -113,6 +115,23 @@ export function CommsLog() {
     setBusy(false);
   }, [channel, body, classification, precedence, sender, channelFilter, refresh]);
 
+  // FIX-defense-003: log entries gain an in-place edit (body text).
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editBody, setEditBody] = useState('');
+  const saveEdit = useCallback(async (message: { id: string }) => {
+    if (!editBody.trim()) return;
+    setBusy(true);
+    setError(null);
+    const r = await lensRun('defense', 'comms-update', { id: message.id, body: editBody.trim() });
+    if (r.data?.ok) {
+      setEditingId(null);
+      await refresh(channelFilter);
+    } else {
+      setError(r.data?.error || 'Failed to update message');
+    }
+    setBusy(false);
+  }, [editBody, channelFilter, refresh]);
+
   const ack = useCallback(async (id: string) => {
     setBusy(true);
     const r = await lensRun('defense', 'comms-ack', { id });
@@ -121,11 +140,17 @@ export function CommsLog() {
     setBusy(false);
   }, [channelFilter, refresh]);
 
-  const remove = useCallback(async (id: string) => {
+  const remove = useCallback(async (message: { id: string; channel: string }) => {
     setBusy(true);
-    const r = await lensRun('defense', 'comms-delete', { id });
-    if (r.data?.ok) await refresh(channelFilter);
-    else setError(r.data?.error || 'Failed to delete message');
+    setNotice(null);
+    setError(null);
+    const r = await lensRun('defense', 'comms-delete', { id: message.id });
+    if (r.data?.ok) {
+      setNotice(`Deleted message on ${message.channel}`);
+      await refresh(channelFilter);
+    } else {
+      setError(r.data?.error || 'Failed to delete message');
+    }
     setBusy(false);
   }, [channelFilter, refresh]);
 
@@ -155,6 +180,12 @@ export function CommsLog() {
       {error && (
         <div className="rounded-md border border-red-500/30 bg-red-500/10 px-3 py-1.5 text-xs text-red-400">
           {error}
+        </div>
+      )}
+
+      {notice && (
+        <div className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs text-emerald-400">
+          {notice}
         </div>
       )}
 
@@ -222,16 +253,39 @@ export function CommsLog() {
                     </button>
                   )}
                   <button
-                    onClick={() => remove(m.id)}
+                    onClick={() => {
+                      setEditingId(editingId === m.id ? null : m.id);
+                      setEditBody(m.body);
+                    }}
                     disabled={busy}
-                    aria-label="Delete message"
-                    className="p-1 text-zinc-400 hover:text-red-400 disabled:opacity-50"
+                    title="Edit message"
+                    aria-label={`Edit message on ${m.channel}`}
+                    className="p-1 text-zinc-400 hover:text-zinc-100 disabled:opacity-50"
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
+                    <Pencil className="w-3.5 h-3.5" />
                   </button>
+                  <ConfirmDeleteButton
+                    ariaLabel="Delete message"
+                    itemLabel={`message on ${m.channel}`}
+                    disabled={busy}
+                    onConfirm={() => remove(m)}
+                  />
                 </div>
               </div>
-              <p className="text-xs text-zinc-200 mt-1 whitespace-pre-wrap">{m.body}</p>
+              {editingId === m.id ? (
+                <div className="mt-2 space-y-2">
+                  <textarea value={editBody} onChange={(e) => setEditBody(e.target.value)}
+                    aria-label="Edit message body" rows={2}
+                    className="w-full rounded bg-zinc-900 border border-zinc-700 px-2 py-1 text-xs text-white" />
+                  <div className="flex gap-2">
+                    <button onClick={() => saveEdit(m)} disabled={!editBody.trim() || busy}
+                      className="rounded bg-purple-600 hover:bg-purple-500 px-2.5 py-1 text-xs font-medium text-white disabled:opacity-50">Save</button>
+                    <button onClick={() => setEditingId(null)} className="text-xs text-zinc-400 px-1.5">Cancel</button>
+                  </div>
+                </div>
+              ) : (
+                <p className="text-xs text-zinc-200 mt-1 whitespace-pre-wrap">{m.body}</p>
+              )}
               <div className="flex items-center justify-between mt-1">
                 <span className="text-[10px] text-zinc-400">{fmtTime(m.postedAt)}</span>
                 {m.acknowledged && (

@@ -34,6 +34,8 @@ import {
   FileText, Quote, Loader2,
 } from 'lucide-react';
 import { useLensData } from '@/lib/hooks/use-lens-data';
+import { daysUntilCalendarDate, formatCalendarDate } from '@/lib/calendar-date';
+import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import { useRunArtifact } from '@/lib/hooks/use-lens-artifacts';
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui';
 import { cn } from '@/lib/utils';
@@ -62,9 +64,7 @@ interface CaseData {
 }
 
 function deadlineDays(deadlineStr: string): number | null {
-  if (!deadlineStr) return null;
-  const diff = new Date(deadlineStr).getTime() - Date.now();
-  return Math.ceil(diff / (1000 * 60 * 60 * 24));
+  return daysUntilCalendarDate(deadlineStr);
 }
 
 export function CaseFiles({ onCasesChange }: { onCasesChange?: (cases: CaseFileSummary[]) => void }) {
@@ -88,7 +88,7 @@ export function CaseFiles({ onCasesChange }: { onCasesChange?: (cases: CaseFileS
   const caseSearchInputRef = useRef<HTMLInputElement>(null);
   const newCaseInputRef = useRef<HTMLInputElement>(null);
 
-  const { isLoading, isError, error, refetch, items: caseItems, create: createCase, update: updateCase } =
+  const { isLoading, isError, error, refetch, items: caseItems, create: createCase, update: updateCase, remove: removeCase } =
     useLensData<CaseData>('law', 'case', { noSeed: true });
 
   // `law.draft` / `law.cite` (server.js:40502-40515) mutate a real, live
@@ -411,7 +411,13 @@ export function CaseFiles({ onCasesChange }: { onCasesChange?: (cases: CaseFileS
                         {daysLeft > 0 ? `${daysLeft}d` : daysLeft === 0 ? 'Today' : 'Overdue'}
                       </span>
                     )}
-                    <span className="text-xs text-gray-400">{new Date(item.createdAt).toLocaleDateString()}</span>
+                    <span className="text-xs text-gray-400">{formatCalendarDate(item.createdAt) || new Date(item.createdAt).toLocaleDateString()}</span>
+                    <StickyDeleteConfirm
+                      onConfirm={() => { void removeCase(item.id); }}
+                      armLabel="Delete"
+                      confirmLabel="Delete this case?"
+                      className="text-[11px] text-rose-300"
+                    />
                   </div>
                 </div>
 
@@ -459,7 +465,7 @@ export function CaseFiles({ onCasesChange }: { onCasesChange?: (cases: CaseFileS
                         >
                           <Calendar className="w-3.5 h-3.5 shrink-0" />
                           <span>
-                            Filing deadline: {new Date(deadline).toLocaleDateString()}
+                            Filing deadline: {formatCalendarDate(deadline) || deadline}
                             {daysLeft !== null && (
                               <span className="font-semibold ml-1">
                                 ({daysLeft > 0 ? `${daysLeft} days remaining` : daysLeft === 0 ? 'Due today' : 'OVERDUE'})
@@ -511,7 +517,7 @@ export function CaseFiles({ onCasesChange }: { onCasesChange?: (cases: CaseFileS
                         </div>
                       </div>
                       {(judge || outcome !== 'pending') && (
-                        <p className="text-[10px] text-gray-500 flex items-center gap-1">
+                        <p className="text-[10px] text-lattice-muted flex items-center gap-1">
                           <Gavel className="w-3 h-3" />
                           {judge ? `Presiding: ${judge}` : 'No judge recorded'}
                           {item.data?.closedAt && <span> · closed {new Date(item.data.closedAt).toLocaleDateString()}</span>}
@@ -531,7 +537,7 @@ export function CaseFiles({ onCasesChange }: { onCasesChange?: (cases: CaseFileS
                                 <span className="flex items-center gap-1.5 min-w-0">
                                   <FileText className="w-3 h-3 text-neon-purple shrink-0" />
                                   <span className="truncate text-white">{d.title}</span>
-                                  <span className="text-[9px] text-gray-500 shrink-0">v{d.version}</span>
+                                  <span className="text-[9px] text-lattice-muted shrink-0">v{d.version}</span>
                                 </span>
                                 <span className="text-[9px] px-1.5 py-0.5 rounded border border-white/10 bg-white/5 text-gray-400 shrink-0 capitalize">{d.status}</span>
                               </div>
@@ -543,12 +549,12 @@ export function CaseFiles({ onCasesChange }: { onCasesChange?: (cases: CaseFileS
                                   <span className="truncate text-white">{c.source}</span>
                                   <span className="truncate text-gray-400">— {c.text}</span>
                                 </span>
-                                <span className="text-[9px] text-gray-500 shrink-0">{Math.round(c.relevance * 100)}%</span>
+                                <span className="text-[9px] text-lattice-muted shrink-0">{Math.round(c.relevance * 100)}%</span>
                               </div>
                             ))}
                           </div>
                         ) : (
-                          <p className="text-[11px] text-gray-500">No drafts or citations logged for this case yet.</p>
+                          <p className="text-[11px] text-lattice-muted">No drafts or citations logged for this case yet.</p>
                         )}
 
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
@@ -571,7 +577,7 @@ export function CaseFiles({ onCasesChange }: { onCasesChange?: (cases: CaseFileS
                                 onClick={() => addDraft(item)}
                                 disabled={!draftTitle.trim() || lawActionBusy === 'draft'}
                                 aria-label="Add draft"
-                                className="px-1.5 rounded bg-neon-purple/15 text-neon-purple hover:bg-neon-purple/25 disabled:opacity-40 shrink-0"
+                                className="px-1.5 rounded bg-neon-purple/15 text-neon-purple-bright hover:bg-neon-purple/25 disabled:opacity-40 shrink-0"
                               >
                                 {lawActionBusy === 'draft' ? <Loader2 className="w-3 h-3 animate-spin" /> : <Plus className="w-3 h-3" />}
                               </button>

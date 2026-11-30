@@ -214,7 +214,11 @@ describe("/api/lens/run and artifact create failure status", { timeout: 180000 }
       type: "project",
       title: "Reload Me",
       data: { title: "Reload Me", bpm: 96 },
-      meta: { status: "draft" },
+      // GB-1536: this suite runs as the anonymous local-first actor, and a
+      // guest's list read only returns public/published rows (create defaults
+      // to private). Mark the draft public so the fresh read can see it; the
+      // lifecycle status is still "draft", asserted below.
+      meta: { status: "draft", visibility: "public" },
     });
     assert.equal(good.status, 200, JSON.stringify(good.body));
     assert.equal(good.body.ok, true);
@@ -251,6 +255,23 @@ describe("timeouts and unreachable upstreams are not HTTP 400 (GB-0489 b)", () =
     }
     // the reason channel counts too
     assert.equal(httpStatusForLensFailure("lookup failed", { reason: "upstream_timeout" }), 200);
+  });
+
+  it("answers a feed-cache outage (\"upstream unavailable: <backoff>\") 200 with the honest body, never 400", () => {
+    // FIX-suffering-001: public-lookup.wiki-summary returned this shape whenever
+    // Wikipedia was unreachable, and the page logged a 400 on every load.
+    for (const reason of ["key_backoff", "upstream_backoff", "budget_exhausted", "quota_exhausted"]) {
+      const raw = { ok: false, status: "unavailable", reason, lastOkAt: null, error: `upstream unavailable: ${reason}` };
+      assert.equal(httpStatusForLensFailure(raw.error, raw), 200, reason);
+      const shaped = shapeLensRunHttp(raw);
+      assert.equal(shaped.status, 200);
+      assert.equal(shaped.body.ok, false, "the body still says it failed");
+      assert.equal(shaped.body.reason, reason);
+    }
+    // bad lookup params are still the client's fault
+    assert.equal(httpStatusForLensFailure("invalid_wiki_summary_params", { ok: false, status: 400 }), 422);
+    // a bare reason token on its own is not the prefix
+    assert.equal(httpStatusForLensFailure("key_backoff"), 400);
   });
 
   it("keeps every other classification: validation, not-found, authz and a plain refusal are unchanged", () => {

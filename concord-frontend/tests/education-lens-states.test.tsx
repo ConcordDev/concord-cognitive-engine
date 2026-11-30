@@ -82,10 +82,8 @@ vi.mock('@/components/mobile/MobileTabBar', () => ({ MobileTabBar: () => null })
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { username: 'ada' } }) }));
 vi.mock('@/components/lens/CrossLensRecentsPanel', () => ({ CrossLensRecentsPanel: () => null }));
 vi.mock('@/components/lens/DepthBadge', () => ({ DepthBadge: () => null }));
-vi.mock('@/components/lens/UniversalActions', () => ({ UniversalActions: () => null }));
 vi.mock('@/components/lens/DTUExportButton', () => ({ DTUExportButton: () => null }));
 vi.mock('@/components/lens/RealtimeDataPanel', () => ({ RealtimeDataPanel: () => null }));
-vi.mock('@/components/lens/LensFeaturePanel', () => ({ LensFeaturePanel: () => null }));
 vi.mock('@/components/lens/LiveIndicator', () => ({ LiveIndicator: () => null }));
 vi.mock('@/components/lens/ShellPreview', () => ({ ShellPreview: () => null }));
 vi.mock('@/components/lens/LiveFeed', () => ({ default: () => null }));
@@ -204,6 +202,12 @@ describe('education lens — four UX states', () => {
     // Try-again must re-invoke the backend fetch (refetch), not be a dead button.
     await act(async () => { fireEvent.click(getByText(/Try again/i)); });
     await waitFor(() => expect(refetch).toHaveBeenCalled());
+  });
+
+  it('Open a lesson sits in the header and is not a fixed overlay', () => {
+    const { getByRole } = render(<EducationLensPage />);
+    const btn = getByRole('button', { name: /open a lesson/i });
+    expect(btn.className).not.toMatch(/\bfixed\b/);
   });
 
   it('POPULATED: a real student artifact renders with its title + subject', async () => {

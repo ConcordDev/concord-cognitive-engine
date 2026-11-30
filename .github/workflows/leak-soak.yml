@@ -1,0 +1,109 @@
+name: Leak Soak (nightly)
+
+# Holds signed-in lenses open against a running site and fails if their memory
+# grows (concord-frontend/tests/e2e/leak-soak.spec.ts, lib/soak/leak-verdict.ts).
+# Nightly + manual only — never a PR gate: it needs a real backend and takes
+# SOAK_MINUTES per lens.
+#
+# Needs (none are created by this workflow):
+#   secrets.CONCORD_SOAK_USER   fixture account (email or username) — NOT a real user's
+#   secrets.CONCORD_SOAK_PASS   its password
+#   vars.CONCORD_SOAK_BASE_URL  site under test, e.g. https://staging.concord-os.org
+# Optional repository variables:
+#   vars.CONCORD_SOAK_LENSES    comma list (default code,chat,feed)
+#   vars.CONCORD_SOAK_MINUTES   per lens (default 30)
+#   vars.CONCORD_SOAK_MAX_MB_PER_MIN  heap slope limit (default 0.1)
+# With any of the three required values missing, the soak job is skipped and the
+# run says why; it does not fail.
+
+on:
+  schedule:
+    - cron: '17 7 * * *'
+  workflow_dispatch:
+    inputs:
+      lenses:
+        description: "Comma list of lenses (default: vars.CONCORD_SOAK_LENSES or code,chat,feed)"
+        required: false
+      minutes:
+        description: "Minutes per lens (default: vars.CONCORD_SOAK_MINUTES or 30)"
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Soak configured?
+    runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+    steps:
+      - id: check
+        env:
+          SOAK_USER: ${{ secrets.CONCORD_SOAK_USER }}
+          SOAK_PASS: ${{ secrets.CONCORD_SOAK_PASS }}
+          SOAK_BASE: ${{ vars.CONCORD_SOAK_BASE_URL }}
+        run: |
+          missing=""
+          [ -n "$SOAK_USER" ] || missing="$missing secrets.CONCORD_SOAK_USER"
+          [ -n "$SOAK_PASS" ] || missing="$missing secrets.CONCORD_SOAK_PASS"
+          [ -n "$SOAK_BASE" ] || missing="$missing vars.CONCORD_SOAK_BASE_URL"
+          if [ -n "$missing" ]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Leak soak skipped::not configured — missing:$missing"
+            echo "Leak soak skipped: missing$missing" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  soak:
+    name: Leak soak (signed in)
+    needs: check
+    if: needs.check.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    defaults:
+      run:
+        working-directory: ./concord-frontend
+    env:
+      BASE_URL: ${{ vars.CONCORD_SOAK_BASE_URL }}
+      CONCORD_WALK_MEMBER_USER: ${{ secrets.CONCORD_SOAK_USER }}
+      CONCORD_WALK_MEMBER_PASS: ${{ secrets.CONCORD_SOAK_PASS }}
+      SOAK_LENSES: ${{ inputs.lenses || vars.CONCORD_SOAK_LENSES || 'code,chat,feed' }}
+      SOAK_MINUTES: ${{ inputs.minutes || vars.CONCORD_SOAK_MINUTES || '30' }}
+      SOAK_MAX_MB_PER_MIN: ${{ vars.CONCORD_SOAK_MAX_MB_PER_MIN || '0.1' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: concord-frontend/package-lock.json
+      - name: Install
+        run: npm ci --prefer-offline --no-audit --no-fund || (sleep 5 && npm ci) || (sleep 10 && npm ci)
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Soak
+        run: npm run test:e2e:soak
+      - name: Summary
+        if: always()
+        run: |
+          echo "## Leak soak — $SOAK_LENSES, $SOAK_MINUTES min each" >> "$GITHUB_STEP_SUMMARY"
+          for f in test-results/leak-soak/*.json; do
+            [ -f "$f" ] || continue
+            node -e 'const j=require(process.argv[1]);const v=j.verdict;console.log(`- **${j.lens}**: ${v.ok?"pass":"FAIL"} — heap ${v.heapMBPerMin.toFixed(3)} MB/min, DOM ${(v.nodesGrowth*100).toFixed(0)}%, listeners ${(v.listenersGrowth*100).toFixed(0)}% (${v.samplesUsed} samples)${v.reasons.length?" — "+v.reasons.join("; "):""}`)' "$PWD/$f" >> "$GITHUB_STEP_SUMMARY"
+          done
+      - name: Upload samples
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: leak-soak-${{ github.run_id }}
+          path: concord-frontend/test-results/leak-soak/
+          if-no-files-found: ignore
+          retention-days: 14

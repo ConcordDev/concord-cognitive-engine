@@ -6,7 +6,7 @@
  * Displays recent events that have undo tokens, with a visual timeline.
  */
 
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api/client';
 import { Undo2, Clock, CheckCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -33,13 +33,8 @@ function UndoTimeline() {
   const queryClient = useQueryClient();
   const addToast = useUIStore((s) => s.addToast);
 
-  const { data, isLoading, refetch } = useQuery<EventsResponse>({
-    queryKey: ['undo-timeline'],
-    queryFn: async () => (await api.get('/api/events/paginated', { params: { limit: 30 } })).data,
-    refetchInterval: 10_000,
-  });
-
-  const items = data?.items || [];
+  // One shared poll with the notification bell and the guide panel (hooks/useRecentEvents).
+  const { items, isLoading, refetch } = useRecentEvents<EventsResponse['items'][number]>(30);
   // Only show items that have undo tokens (undoable actions)
   const undoableItems = items.filter((item) => item.undoToken);
   // Also show non-undoable for context (like UNDO_APPLIED)
@@ -51,7 +46,7 @@ function UndoTimeline() {
       addToast({ type: 'success', message: `Undone: ${summary}` });
       refetch();
       queryClient.invalidateQueries({ queryKey: ['activity-feed'] });
-      queryClient.invalidateQueries({ queryKey: ['guidance-events-recent'] });
+      queryClient.invalidateQueries({ queryKey: RECENT_EVENTS_KEY });
     } catch {
       addToast({ type: 'error', message: 'Failed to undo action' });
     }
@@ -168,5 +163,6 @@ function formatTime(iso: string): string {
 }
 
 import { withErrorBoundary } from '@/components/common/ErrorBoundary';
+import { useRecentEvents, RECENT_EVENTS_KEY } from '@/hooks/useRecentEvents';
 const _WrappedUndoTimeline = withErrorBoundary(UndoTimeline);
 export { _WrappedUndoTimeline as UndoTimeline };

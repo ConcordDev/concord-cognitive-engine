@@ -9,7 +9,7 @@ import { useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   Calculator, Play, CheckCircle, XCircle, Sigma, Plus, Trash2,
-  History, TrendingUp, Loader2,
+  History, TrendingUp, Loader2, Pencil,
 } from 'lucide-react';
 import { useLensData } from '@/lib/hooks/use-lens-data';
 import { lensRun } from '@/lib/api/client';
@@ -72,12 +72,38 @@ export function FormulaNotebookPanel() {
     error: formulaErr,
     refetch: refetchFormula,
     create: createFormula,
+    update: updateFormula,
     remove: removeFormula,
   } = useLensData<FormulaRecord>('math', 'formula', { seed: [] });
+
+  // FIX-math-002: saved formulas gain an edit — the card form below writes
+  // through the same lens update path create/delete already use.
+  const [editingFormulaId, setEditingFormulaId] = useState<string | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editLatex, setEditLatex] = useState('');
+  const [editDesc, setEditDesc] = useState('');
+  const [editCat, setEditCat] = useState('general');
+  const beginEditFormula = (item: { id: string; data: FormulaRecord }) => {
+    setEditingFormulaId(item.id);
+    setEditName(item.data.name || '');
+    setEditLatex(item.data.latex || '');
+    setEditDesc(item.data.description || '');
+    setEditCat(item.data.category || 'general');
+  };
+  const saveEditFormula = async () => {
+    if (!editingFormulaId || !editName.trim() || !editLatex.trim()) return;
+    await updateFormula(editingFormulaId, {
+      title: editName,
+      data: { name: editName, latex: editLatex, description: editDesc, category: editCat } as Partial<FormulaRecord>,
+    });
+    setEditingFormulaId(null);
+  };
 
   const [expression, setExpression] = useState('');
   const [result, setResult] = useState<{ value: string; verified: boolean } | null>(null);
   const [evaluating, setEvaluating] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [formulaSaveError, setFormulaSaveError] = useState<string | null>(null);
 
   const [newFormulaName, setNewFormulaName] = useState('');
   const [newFormulaLatex, setNewFormulaLatex] = useState('');
@@ -89,10 +115,11 @@ export function FormulaNotebookPanel() {
     if (!expression.trim()) return;
     setEvaluating(true);
     setResult(null);
+    setSaveError(null);
+    let evalValue: string;
+    let verified: boolean;
     try {
       const r = await lensRun<{ answer?: unknown; kind?: string }>('math', 'naturalQuery', { query: expression });
-      let evalValue: string;
-      let verified: boolean;
       if (r.data.ok && r.data.result) {
         const answer = r.data.result.answer;
         evalValue = answer != null ? String(answer) : 'No result';
@@ -101,7 +128,18 @@ export function FormulaNotebookPanel() {
         evalValue = `Error: ${r.data.error || 'Could not evaluate expression'}`;
         verified = false;
       }
-      setResult({ value: evalValue, verified });
+    } catch {
+      // The evaluation call itself failed — report exactly that, and do
+      // not persist anything dressed as a computation.
+      setResult({ value: 'Error: Failed to evaluate', verified: false });
+      setEvaluating(false);
+      return;
+    }
+    setResult({ value: evalValue, verified });
+    // Persistence is a separate step with its own failure surface (F7):
+    // the old single-try shape let a save failure overwrite a computed
+    // result and report it as "Failed to evaluate".
+    try {
       await createExpression({
         title: expression,
         data: {
@@ -110,10 +148,13 @@ export function FormulaNotebookPanel() {
           verified,
           evaluatedAt: new Date().toISOString(),
         } as unknown as Partial<ExpressionRecord>,
-        meta: { tags: ['math', verified ? 'verified' : 'unverified'], status: verified ? 'verified' : 'error' },
+        // meta.status must come from the math domain rule's validStatuses
+        // (draft/conjecture/in-proof/proven/published/archived) — the old
+        // 'verified'/'error' values failed create validation outright (F7).
+        meta: { tags: ['math', verified ? 'verified' : 'unverified'], status: verified ? 'proven' : 'draft' },
       });
     } catch {
-      setResult({ value: 'Error: Failed to evaluate', verified: false });
+      setSaveError('Computed, but the result could not be saved to the notebook.');
     } finally {
       setEvaluating(false);
     }
@@ -121,16 +162,26 @@ export function FormulaNotebookPanel() {
 
   const handleSaveFormula = async () => {
     if (!newFormulaName.trim() || !newFormulaLatex.trim()) return;
-    await createFormula({
-      title: newFormulaName,
-      data: {
-        name: newFormulaName,
-        latex: newFormulaLatex,
-        description: newFormulaDesc,
-        category: newFormulaCat,
-      } as unknown as Partial<FormulaRecord>,
-      meta: { tags: ['math', 'formula', newFormulaCat], status: 'active' },
-    });
+    setFormulaSaveError(null);
+    try {
+      await createFormula({
+        title: newFormulaName,
+        data: {
+          name: newFormulaName,
+          latex: newFormulaLatex,
+          description: newFormulaDesc,
+          category: newFormulaCat,
+        } as unknown as Partial<FormulaRecord>,
+        // 'draft' is a valid status under the math domain rule; the old
+        // 'active' failed create validation on every save (F8).
+        meta: { tags: ['math', 'formula', newFormulaCat], status: 'draft' },
+      });
+    } catch {
+      // Keep the form open with its contents — a rejected save (F8) must
+      // read as a save failure, not silently swallow the formula.
+      setFormulaSaveError('Save failed — the formula was not stored. Try again.');
+      return;
+    }
     setNewFormulaName('');
     setNewFormulaLatex('');
     setNewFormulaDesc('');
@@ -196,6 +247,9 @@ export function FormulaNotebookPanel() {
             {result.value}
           </div>
         )}
+        {saveError && (
+          <p className="mt-2 text-xs text-amber-300" role="status">{saveError}</p>
+        )}
       </section>
 
       {expressionItems.length === 0 ? (
@@ -258,10 +312,10 @@ export function FormulaNotebookPanel() {
 
         {showAddFormula && (
           <div className="space-y-2 mb-4 p-3 rounded-lg bg-lattice-deep border border-lattice-border">
-            <input type="text" value={newFormulaName} onChange={(e) => setNewFormulaName(e.target.value)} placeholder="Name (e.g. Pythagorean Theorem)" className={ds.input} />
-            <input type="text" value={newFormulaLatex} onChange={(e) => setNewFormulaLatex(e.target.value)} placeholder="LaTeX (e.g. a^2 + b^2 = c^2)" className={cn(ds.input, 'font-mono')} />
-            <input type="text" value={newFormulaDesc} onChange={(e) => setNewFormulaDesc(e.target.value)} placeholder="Description" className={ds.input} />
-            <select value={newFormulaCat} onChange={(e) => setNewFormulaCat(e.target.value)} className={ds.select}>
+            <input type="text" aria-label="Formula name" value={newFormulaName} onChange={(e) => setNewFormulaName(e.target.value)} placeholder="Name (e.g. Pythagorean Theorem)" className={ds.input} />
+            <input type="text" aria-label="Formula LaTeX" value={newFormulaLatex} onChange={(e) => setNewFormulaLatex(e.target.value)} placeholder="LaTeX (e.g. a^2 + b^2 = c^2)" className={cn(ds.input, 'font-mono')} />
+            <input type="text" aria-label="Formula description" value={newFormulaDesc} onChange={(e) => setNewFormulaDesc(e.target.value)} placeholder="Description" className={ds.input} />
+            <select aria-label="Formula category" value={newFormulaCat} onChange={(e) => setNewFormulaCat(e.target.value)} className={ds.select}>
               <option value="general">General</option>
               <option value="algebra">Algebra</option>
               <option value="calculus">Calculus</option>
@@ -277,8 +331,12 @@ export function FormulaNotebookPanel() {
             )}
             <div className="flex gap-2">
               <button type="button" onClick={handleSaveFormula} disabled={!newFormulaName.trim() || !newFormulaLatex.trim()} className={ds.btnPrimary}>Save</button>
+              {!newFormulaName.trim() ? <span role="note" className="text-xs text-gray-400 self-center">Formula name is required.</span> : !newFormulaLatex.trim() && <span role="note" className="text-xs text-gray-400 self-center">Formula LaTeX is required.</span>}
               <button type="button" onClick={() => setShowAddFormula(false)} className={ds.btnGhost}>Cancel</button>
             </div>
+            {formulaSaveError && (
+              <p className="text-xs text-red-300" role="alert">{formulaSaveError}</p>
+            )}
           </div>
         )}
 
@@ -314,15 +372,44 @@ export function FormulaNotebookPanel() {
                         </span>
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => removeFormula(item.id)}
-                      className="opacity-0 group-hover:opacity-100 p-1 hover:bg-red-500/20 rounded"
-                      aria-label="Delete formula"
-                    >
-                      <Trash2 className="h-3 w-3 text-red-400" />
-                    </button>
+                    <span className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => beginEditFormula(item)}
+                        className="opacity-0 group-hover:opacity-100 p-1 hover:bg-zinc-500/20 rounded"
+                        aria-label="Edit formula"
+                      >
+                        <Pencil className="h-3 w-3 text-zinc-300" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => removeFormula(item.id)}
+                        className="opacity-0 group-hover:opacity-100 p-1 hover:bg-red-500/20 rounded"
+                        aria-label="Delete formula"
+                      >
+                        <Trash2 className="h-3 w-3 text-red-400" />
+                      </button>
+                    </span>
                   </div>
+                  {editingFormulaId === item.id && (
+                    <div className="space-y-2 mb-2 p-3 rounded-lg bg-lattice-deep border border-lattice-border">
+                      <input type="text" aria-label="Edit formula name" value={editName} onChange={(e) => setEditName(e.target.value)} placeholder="Name" className={ds.input} />
+                      <input type="text" aria-label="Edit formula LaTeX" value={editLatex} onChange={(e) => setEditLatex(e.target.value)} placeholder="LaTeX" className={cn(ds.input, 'font-mono')} />
+                      <input type="text" aria-label="Edit formula description" value={editDesc} onChange={(e) => setEditDesc(e.target.value)} placeholder="Description" className={ds.input} />
+                      <select aria-label="Edit formula category" value={editCat} onChange={(e) => setEditCat(e.target.value)} className={ds.select}>
+                        <option value="general">General</option>
+                        <option value="algebra">Algebra</option>
+                        <option value="calculus">Calculus</option>
+                        <option value="geometry">Geometry</option>
+                        <option value="statistics">Statistics</option>
+                        <option value="physics">Physics</option>
+                      </select>
+                      <div className="flex gap-2">
+                        <button type="button" onClick={saveEditFormula} disabled={!editName.trim() || !editLatex.trim()} className={ds.btnPrimary}>Save changes</button>
+                        <button type="button" onClick={() => setEditingFormulaId(null)} className={ds.btnGhost}>Cancel</button>
+                      </div>
+                    </div>
+                  )}
                   <div className="p-3 bg-lattice-deep rounded-lg mb-2 border border-white/5 text-center overflow-x-auto">
                     <MathFormula latex={item.data.latex} displayMode className="text-lg" />
                   </div>

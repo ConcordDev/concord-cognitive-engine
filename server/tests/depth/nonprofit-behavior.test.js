@@ -234,7 +234,9 @@ describe("nonprofit — campaign + donation CRUD round-trips (shared ctx)", () =
     const c = await lensRun("nonprofit", "campaign-create", { params: { name: "Zero Gift", goal: 10 } }, ctx);
     const bad = await lensRun("nonprofit", "donation-log", { params: { campaignId: c.result.campaign.id, amount: 0 } }, ctx);
     assert.equal(bad.result.ok, false);
-    assert.ok(bad.result.error.includes("donation amount must be positive"));
+    assert.equal(bad.result.error, "invalid_input");
+    assert.equal(bad.result.field, "amount");
+    assert.match(bad.result.message, /amount must be a number greater than 0/);
   });
 
   it("validation: donation-log against an unknown campaign is rejected", async () => {
@@ -329,7 +331,11 @@ describe("nonprofit — donor CRM + segmentation + receipts (shared ctx)", () =>
     const ann = await lensRun("nonprofit", "receipt-annual", { params: { donorId, year: 2026 } }, ctx);
     assert.equal(ann.result.statement.year, 2026);
     assert.equal(ann.result.statement.giftCount, 2);
-    assert.equal(ann.result.statement.totalDeductible, 750); // 500 + 250
+    // Renamed by the F2 fix: the field was totalDeductible, asserting a tax
+    // status the lens nowhere records. It now totals contributions recorded.
+    assert.equal(ann.result.statement.totalRecorded, 750); // 500 + 250
+    assert.equal(ann.result.statement.totalDeductible, undefined);
+    assert.doesNotMatch(ann.result.statement.statement, /deductib/i);
   });
 
   it("validation: receipt-generate against a missing gift is rejected", async () => {

@@ -1,0 +1,23 @@
+{
+  "id": "CS-death-insurance-loads-clean",
+  "lens": "death-insurance",
+  "ticket": "FIX-death-insurance-008",
+  "why": "The lens opens with no console errors (no 422/400/404s on load)",
+  "path": "/lenses/death-insurance",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [],
+  "expect": [
+    {
+      "visible": {
+        "target": {
+          "role": "heading",
+          "name": "Inheritance"
+        }
+      }
+    },
+    {
+      "noConsoleErrors": {}
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "id": "CS-chat-mobile-compose",
+  "lens": "chat",
+  "ticket": "FIX-007",
+  "why": "On a phone the message box takes typing and Send is on screen",
+  "path": "/lenses/chat",
+  "account": "member",
+  "viewport": "mobile",
+  "steps": [
+    {
+      "do": "fill",
+      "target": {
+        "role": "textbox",
+        "name": "Message Concord"
+      },
+      "value": "walkcheck hello"
+    }
+  ],
+  "expect": [
+    {
+      "visible": {
+        "target": {
+          "role": "button",
+          "name": "Send message"
+        }
+      }
+    }
+  ]
+}

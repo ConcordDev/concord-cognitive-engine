@@ -6,6 +6,7 @@
  * mint/DM/publish/agent.
  */
 
+import { readAgentReply } from '@/lib/agent-reply';
 import { useState } from 'react';
 import { ShieldCheck, FileSearch, Activity, ListChecks, Sparkles, Send, Globe, Wand2, Loader2, Check, AlertTriangle } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -145,8 +146,8 @@ export function AuditActionPanel() {
     try {
       const task = `Internal audit memo. ${compResult ? `${compResult.framework}: ${compResult.complianceRate}% compliance.${(compResult.gaps?.length ?? 0) > 0 ? ` Gaps: ${compResult.gaps?.map(g => g.requirement).slice(0, 3).join(', ')}.` : ''}` : ''} ${riskResult ? `Audit risk ${riskResult.auditRisk}, ${riskResult.riskLevel}.` : ''} ${trailResult?.anomalies?.length ? `${trailResult.anomalies.length} trail anomalies.` : ''} Identify single highest-priority finding for management response + suggested remediation timeline. Plain text, 3 sentences max.`;
       const r = await api.post('/api/lens/run', { domain: 'chat_agent', name: 'do', input: { task, maxTurns: 3 } });
-      const reply = r.data?.result?.answer ?? r.data?.result?.reply ?? r.data?.result?.summary ?? r.data?.result?.output ?? r.data?.reply;
-      if (reply) { setAgentReply(typeof reply === 'string' ? reply : JSON.stringify(reply, null, 2)); ok('Memo ready.'); } else err('Agent returned empty.');
+      const reply = readAgentReply(r.data);
+      if (reply.ok) { setAgentReply(reply.text); ok('Memo ready.'); } else err(reply.reason);
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
 
@@ -154,9 +155,9 @@ export function AuditActionPanel() {
     { id: 'comp' as ActionId, label: 'Compliance', desc: 'complianceCheck', icon: ShieldCheck, accent: '#22c55e', handler: actComp },
     { id: 'trail' as ActionId, label: 'Audit trail', desc: 'trailAnalysis', icon: FileSearch, accent: '#3b82f6', handler: actTrail },
     { id: 'risk' as ActionId, label: 'Risk score', desc: 'riskScore (CR×DR×IR)', icon: Activity, accent: '#ef4444', handler: actRisk },
-    { id: 'sample' as ActionId, label: 'Sample plan', desc: 'samplingPlan', icon: ListChecks, accent: '#a855f7', handler: actSample },
+    { id: 'sample' as ActionId, label: 'Sample plan', desc: 'samplingPlan', icon: ListChecks, accent: '#c084fc', handler: actSample },
     { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Mint', desc: mintedDtuId ? `${mintedDtuId.slice(0, 8)}…` : 'Private findings DTU', icon: Sparkles, accent: '#06b6d4', handler: actMint },
-    { id: 'dm' as ActionId, label: 'DM', desc: 'Send findings', icon: Send, accent: '#ec4899', handler: actDm },
+    { id: 'dm' as ActionId, label: 'DM', desc: 'Send findings', icon: Send, accent: '#f472b6', handler: actDm },
     { id: 'publish' as ActionId, label: publishedDtuId ? 'Published' : 'Publish', desc: publishedDtuId ? `${publishedDtuId.slice(0, 8)}…` : 'Public compliance card', icon: Globe, accent: '#15803d', handler: actPublish },
     { id: 'agent' as ActionId, label: 'Memo', desc: 'Agent: management memo', icon: Wand2, accent: '#eab308', handler: actAgent },
   ];

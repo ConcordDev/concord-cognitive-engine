@@ -6,8 +6,9 @@
  * mint/DM/publish/agent.
  */
 
-import { useState } from 'react';
-import { Megaphone, FlaskConical, Filter, Users, Sparkles, Send, Globe, Wand2, Loader2, Check, AlertTriangle } from 'lucide-react';
+import { readAgentReply } from '@/lib/agent-reply';
+import { useEffect, useState } from 'react';
+import { Megaphone, FlaskConical, Filter, Users, Sparkles, Send, Globe, Wand2, Loader2, Check, AlertTriangle, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { api, apiHelpers, lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
@@ -35,8 +36,11 @@ interface FunnelResult { stages: FunnelStage[]; overallConversion: number; bigge
 interface Segment { segment: string; users: number; totalSpend: number; avgSpend: number; share: number }
 interface SegmentResult { totalUsers: number; segments: Segment[]; highValue?: string; pareto: string }
 
-// No seeded data — every input starts empty. Paste real campaign / A/B /
-// funnel / user JSON, or fill the ROI inputs from a live campaign.
+// Inputs start empty by design — nothing here is seeded as if it were the
+// user's own data. Each analyzer has a "Load example" button (build(marketing)
+// S7 — Review 5 F7): user-invoked, clearly sample data, editable in place,
+// and the example JSON matches the pinned server-test shapes so it runs
+// clean on the first try.
 export function MarketingActionPanel() {
   const [campaignName, setCampaignName] = useState('');
   const [spend, setSpend] = useState('');
@@ -60,6 +64,57 @@ export function MarketingActionPanel() {
 
   const ok = (m: string) => setFeedback({ kind: 'ok', text: m });
   const err = (m: string) => setFeedback({ kind: 'err', text: m });
+
+  // FIX-marketing-015: an ROI result is tied to its campaign by name —
+  // when that campaign is deleted (or renamed away) in the Campaigns
+  // panel, the card clears with a note instead of outliving its subject.
+  // Every result card also carries its own dismiss control: an analysis
+  // output always has a lifecycle the user can end.
+  useEffect(() => {
+    const onRemoved = (e: Event) => {
+      const name = (e as CustomEvent<{ name?: string }>).detail?.name;
+      if (name && roiResult && roiResult.campaign === name) {
+        setRoiResult(null);
+        ok(`Cleared the ROI analysis for “${name}” — its campaign was deleted.`);
+      }
+    };
+    window.addEventListener('marketing:campaign-removed', onRemoved);
+    return () => window.removeEventListener('marketing:campaign-removed', onRemoved);
+  }, [roiResult]);
+
+  // Example payloads (build(marketing) S7). Shapes pinned to the server
+  // tests, so each example computes on first run: A/B → Treatment wins
+  // +40% and significant; funnel → 6% overall, leak at Buy; segment → vip
+  // is the high-value group. They are sample data, never the user's.
+  const EXAMPLE_AB = JSON.stringify({
+    variants: [
+      { name: 'Control', visitors: 1000, conversions: 50 },
+      { name: 'Treatment', visitors: 1200, conversions: 84 },
+    ],
+  }, null, 2);
+  const EXAMPLE_FUNNEL = JSON.stringify({
+    stages: [
+      { name: 'Visit', count: 1000 },
+      { name: 'Cart', count: 300 },
+      { name: 'Buy', count: 60 },
+    ],
+  }, null, 2);
+  const EXAMPLE_USERS = JSON.stringify({
+    users: [
+      { segment: 'vip', spend: 500 },
+      { segment: 'vip', spend: 300 },
+      { segment: 'free', spend: 0 },
+      { segment: 'free', spend: 0 },
+    ],
+  }, null, 2);
+  const loadRoiExample = () => {
+    setCampaignName('Spring launch'); setSpend('1000'); setRevenue('4200');
+    setLeads('120'); setConversions('18');
+    ok('Example loaded — edit it freely, then run ROI.');
+  };
+  const loadAbExample = () => { setAbText(EXAMPLE_AB); ok('Example loaded — edit it freely, then run A/B.'); };
+  const loadFunnelExample = () => { setFunnelText(EXAMPLE_FUNNEL); ok('Example loaded — edit it freely, then run Funnel.'); };
+  const loadUsersExample = () => { setUsersText(EXAMPLE_USERS); ok('Example loaded — edit it freely, then run Segment.'); };
 
   const pipe = usePipe();
   const dmRecall = useRecallableAction({ label: 'DM', windowMs: 60_000, onUndo: async (id) => { await api.delete(`/api/social/dm/${encodeURIComponent(id)}`); } });
@@ -99,7 +154,9 @@ export function MarketingActionPanel() {
     try {
       const r = await lensRun({ domain: 'dtu', name: 'create', input: withContentLicense({ title: `Marketing — ${campaignName}`, tags: ['marketing', 'campaign', roiResult?.grade].filter((t): t is string => !!t), source: 'marketing:report:mint', meta: { visibility: 'private', consent: { allowCitations: false }, mkt: { roi: roiResult, ab: abResult, funnel: funnelResult, seg: segResult } } }, 'knowledge', ['private']) });
       const id = r.data?.result?.dtu?.id ?? r.data?.result?.id;
-      if (id) { setMintedDtuId(id); pipe.publish('marketing.mintedDtuId', id, { label: `Report DTU ${id.slice(0, 8)}…` }); ok(`Report DTU ${id.slice(0, 8)}…`); } else err('No DTU id.');
+      // The receipt carries the FULL DTU id (build(marketing) S7 — Review 5
+      // F7): a truncated id is not a receipt, it cannot be cited or pasted.
+      if (id) { setMintedDtuId(id); pipe.publish('marketing.mintedDtuId', id, { label: `Report DTU ${id}` }); ok(`Report DTU ${id}`); } else err('No DTU id.');
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
   async function actDm() {
@@ -133,7 +190,7 @@ export function MarketingActionPanel() {
         if (pub.data?.ok === false) throw new Error(pub.data?.error ?? 'publish failed');
         return newId as string;
       });
-      if (id) { setPublishedDtuId(id); pipe.publish('marketing.publishedDtuId', id, { label: `Public playbook ${id.slice(0, 8)}…` }); ok(`Published ${id.slice(0, 8)}… · 30s to recall.`); }
+      if (id) { setPublishedDtuId(id); pipe.publish('marketing.publishedDtuId', id, { label: `Public playbook ${id}` }); ok(`Published ${id} · 30s to recall.`); }
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
   async function actAgent() {
@@ -141,19 +198,19 @@ export function MarketingActionPanel() {
     try {
       const task = `Growth marketing review. ${roiResult ? `Campaign ${roiResult.campaign}: ROI ${roiResult.roi}% (${roiResult.grade}).` : ''} ${abResult ? `A/B: ${abResult.recommendation}.` : ''} ${funnelResult ? `Funnel leak: ${funnelResult.biggestLeakage} (${funnelResult.leakageRate}%).` : ''} ${segResult?.highValue ? `High-value segment: ${segResult.highValue}.` : ''} Identify the single highest-ROI next action this quarter. Plain text, 3 sentences max.`;
       const r = await lensRun({ domain: 'chat_agent', name: 'do', input: { task, maxTurns: 3 } });
-      const reply = r.data?.result?.answer ?? r.data?.result?.reply ?? r.data?.result?.summary ?? r.data?.result?.output;
-      if (reply) { setAgentReply(typeof reply === 'string' ? reply : JSON.stringify(reply, null, 2)); ok('Play ready.'); } else err('Agent returned empty.');
+      const reply = readAgentReply(r.data);
+      if (reply.ok) { setAgentReply(reply.text); ok('Play ready.'); } else err(reply.reason);
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
 
   const actions = [
     { id: 'roi' as ActionId, label: 'ROI', desc: 'campaignROI', icon: Megaphone, accent: '#f59e0b', handler: actRoi },
-    { id: 'ab' as ActionId, label: 'A/B', desc: 'abTestAnalysis', icon: FlaskConical, accent: '#a855f7', handler: actAb },
+    { id: 'ab' as ActionId, label: 'A/B', desc: 'abTestAnalysis', icon: FlaskConical, accent: '#c084fc', handler: actAb },
     { id: 'funnel' as ActionId, label: 'Funnel', desc: 'funnelOptimize', icon: Filter, accent: '#3b82f6', handler: actFunnel },
     { id: 'seg' as ActionId, label: 'Segment', desc: 'audienceSegment', icon: Users, accent: '#22c55e', handler: actSeg },
-    { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Mint', desc: mintedDtuId ? `${mintedDtuId.slice(0, 8)}…` : 'Private report DTU', icon: Sparkles, accent: '#06b6d4', handler: actMint },
-    { id: 'dm' as ActionId, label: 'DM', desc: 'Send report', icon: Send, accent: '#ec4899', handler: actDm },
-    { id: 'publish' as ActionId, label: publishedDtuId ? 'Published' : 'Publish', desc: publishedDtuId ? `${publishedDtuId.slice(0, 8)}…` : 'Anon playbook', icon: Globe, accent: '#15803d', handler: actPublish },
+    { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Mint', desc: mintedDtuId || 'Private report DTU', icon: Sparkles, accent: '#06b6d4', handler: actMint },
+    { id: 'dm' as ActionId, label: 'DM', desc: 'Send report', icon: Send, accent: '#f472b6', handler: actDm },
+    { id: 'publish' as ActionId, label: publishedDtuId ? 'Published' : 'Publish', desc: publishedDtuId || 'Anon playbook', icon: Globe, accent: '#15803d', handler: actPublish },
     { id: 'agent' as ActionId, label: 'Play', desc: 'Agent: top play', icon: Wand2, accent: '#eab308', handler: actAgent },
   ];
 
@@ -177,6 +234,7 @@ export function MarketingActionPanel() {
             <input type="text" value={leads} onChange={(e) => setLeads(e.target.value)} className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white font-mono" placeholder="Leads" />
             <input type="text" value={conversions} onChange={(e) => setConversions(e.target.value)} className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white font-mono" placeholder="Conversions" />
           </div>
+          <button type="button" onClick={loadRoiExample} className="text-[10px] text-amber-400 hover:text-amber-300">Load example</button>
           <input type="text" value={recipient} onChange={(e) => setRecipient(e.target.value)} className="w-full bg-zinc-900 border border-zinc-800 rounded px-3 py-1 text-[11px] text-white" placeholder="DM recipient" />
           <div className="flex items-center gap-2 flex-wrap">
             <RecallSlot ctl={dmRecall} />
@@ -184,13 +242,22 @@ export function MarketingActionPanel() {
           </div>
         </div>
         <div>
-          <label className="text-[10px] uppercase tracking-wider text-purple-400 font-semibold">A/B variants JSON</label>
+          <div className="flex items-center justify-between">
+            <label className="text-[10px] uppercase tracking-wider text-purple-400 font-semibold">A/B variants JSON</label>
+            <button type="button" onClick={loadAbExample} className="text-[10px] text-purple-400 hover:text-purple-300">Load example</button>
+          </div>
           <textarea value={abText} onChange={(e) => setAbText(e.target.value)} rows={6} className="w-full bg-zinc-900 border border-zinc-800 rounded px-3 py-1 text-[10px] text-white font-mono mt-1" />
         </div>
         <div>
-          <label className="text-[10px] uppercase tracking-wider text-blue-400 font-semibold">Funnel JSON</label>
+          <div className="flex items-center justify-between">
+            <label className="text-[10px] uppercase tracking-wider text-blue-400 font-semibold">Funnel JSON</label>
+            <button type="button" onClick={loadFunnelExample} className="text-[10px] text-blue-400 hover:text-blue-300">Load example</button>
+          </div>
           <textarea value={funnelText} onChange={(e) => setFunnelText(e.target.value)} rows={3} className="w-full bg-zinc-900 border border-zinc-800 rounded px-3 py-1 text-[10px] text-white font-mono mt-1" />
-          <label className="text-[10px] uppercase tracking-wider text-green-400 font-semibold mt-1 block">Users JSON</label>
+          <div className="flex items-center justify-between mt-1">
+            <label className="text-[10px] uppercase tracking-wider text-green-400 font-semibold">Users JSON</label>
+            <button type="button" onClick={loadUsersExample} className="text-[10px] text-green-400 hover:text-green-300">Load example</button>
+          </div>
           <textarea value={usersText} onChange={(e) => setUsersText(e.target.value)} rows={2} className="w-full bg-zinc-900 border border-zinc-800 rounded px-3 py-1 text-[10px] text-white font-mono mt-1" />
         </div>
       </div>
@@ -214,7 +281,11 @@ export function MarketingActionPanel() {
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-2">
         {roiResult && (
           <div className={cn('rounded-md border p-2.5', roiResult.profitable ? 'border-emerald-500/30 bg-emerald-500/5' : 'border-red-500/30 bg-red-500/5')}>
-            <div className="text-[10px] uppercase tracking-wider text-amber-300 font-semibold">{roiResult.campaign} · {roiResult.grade}</div>
+            <div className="flex items-start justify-between gap-2">
+              <div className="text-[10px] uppercase tracking-wider text-amber-300 font-semibold">{roiResult.campaign} · {roiResult.grade}</div>
+              <button type="button" aria-label="Clear ROI result" onClick={() => setRoiResult(null)} className="text-zinc-500 hover:text-zinc-200"><X className="h-3 w-3" /></button>
+            </div>
+            <p className="text-[10px] text-zinc-400">These figures are the numbers typed here. They are not the campaign's recorded ROAS.</p>
             <div className={cn('text-2xl font-bold', GRADE_COLOR[roiResult.grade])}>{roiResult.roi}%<span className="text-xs text-zinc-400"> ROI</span></div>
             <div className="text-[10px] text-zinc-400">CPL ${roiResult.costPerLead} · CPA ${roiResult.costPerAcquisition}</div>
             <div className="text-[10px] text-zinc-400">conv rate {roiResult.conversionRate}%</div>
@@ -222,28 +293,37 @@ export function MarketingActionPanel() {
         )}
         {abResult && (
           <div className={cn('rounded-md border p-2.5 max-h-48 overflow-y-auto', abResult.statisticallySignificant ? 'border-emerald-500/30 bg-emerald-500/5' : 'border-amber-500/30 bg-amber-500/5')}>
-            <div className="text-[10px] uppercase tracking-wider text-purple-300 font-semibold">A/B · {abResult.winner} (+{abResult.lift}%)</div>
+            <div className="flex items-start justify-between gap-2">
+              <div className="text-[10px] uppercase tracking-wider text-purple-300 font-semibold">A/B · {abResult.winner} (+{abResult.lift}%)</div>
+              <button type="button" aria-label="Clear A/B result" onClick={() => setAbResult(null)} className="text-zinc-500 hover:text-zinc-200"><X className="h-3 w-3" /></button>
+            </div>
             <div className="text-[10px] text-zinc-400">{abResult.totalVisitors.toLocaleString()} visitors · {abResult.statisticallySignificant ? '✓ significant' : '⏳ keep testing'}</div>
             {abResult.variants.map((v, i) => <div key={i} className="text-[10px] text-zinc-300 mt-0.5 flex items-center gap-2"><span className="font-mono w-24 truncate">{v.name}</span><div className="flex-1 h-1 bg-zinc-800 rounded-full overflow-hidden"><div className="h-full bg-purple-400" style={{ width: `${Math.min(100, v.conversionRate * 10)}%` }} /></div><span className="text-purple-200 font-mono">{v.conversionRate}%</span></div>)}
           </div>
         )}
         {funnelResult && (
           <div className="rounded-md border border-blue-500/30 bg-blue-500/5 p-2.5 max-h-48 overflow-y-auto">
-            <div className="text-[10px] uppercase tracking-wider text-blue-300 font-semibold">Funnel · {funnelResult.overallConversion}%</div>
+            <div className="flex items-start justify-between gap-2">
+              <div className="text-[10px] uppercase tracking-wider text-blue-300 font-semibold">Funnel · {funnelResult.overallConversion}%</div>
+              <button type="button" aria-label="Clear funnel result" onClick={() => setFunnelResult(null)} className="text-zinc-500 hover:text-zinc-200"><X className="h-3 w-3" /></button>
+            </div>
             {funnelResult.stages.map((s, i) => <div key={i} className="text-[10px] text-zinc-300 mt-0.5"><div className="flex items-center gap-2"><span className="font-mono w-20 truncate">{s.stage}</span><div className="flex-1 h-1 bg-zinc-800 rounded-sm overflow-hidden"><div className="h-full bg-blue-400" style={{ width: `${s.convFromTop}%` }} /></div><span className="font-mono text-blue-200">{s.visitors.toLocaleString()}</span></div>{i > 0 && <div className="text-[9px] text-zinc-400 ml-20">drop {s.dropoff}%</div>}</div>)}
             <div className="text-[10px] text-amber-300 mt-1 italic">{funnelResult.quickWin}</div>
           </div>
         )}
         {segResult && (
           <div className="rounded-md border border-green-500/30 bg-green-500/5 p-2.5 max-h-48 overflow-y-auto">
-            <div className="text-[10px] uppercase tracking-wider text-green-300 font-semibold">Segments · {segResult.totalUsers} users</div>
+            <div className="flex items-start justify-between gap-2">
+              <div className="text-[10px] uppercase tracking-wider text-green-300 font-semibold">Segments · {segResult.totalUsers} users</div>
+              <button type="button" aria-label="Clear segment result" onClick={() => setSegResult(null)} className="text-zinc-500 hover:text-zinc-200"><X className="h-3 w-3" /></button>
+            </div>
             <div className="text-[10px] text-emerald-300">{segResult.pareto}</div>
             {segResult.segments.map((s, i) => <div key={i} className="text-[10px] text-zinc-300 mt-0.5"><strong className="text-green-200">{s.segment}</strong> · {s.users} ({s.share}%) · avg ${s.avgSpend}</div>)}
           </div>
         )}
       </div>
 
-      {agentReply && (<div className="rounded-md border border-yellow-500/30 bg-yellow-500/5 p-3 max-h-60 overflow-y-auto"><div className="flex items-center gap-1.5 text-yellow-400 font-semibold mb-1.5 uppercase tracking-wider text-[10px]"><Wand2 className="w-3 h-3" /> Top play</div><pre className="whitespace-pre-wrap font-sans text-[11px] text-zinc-200 leading-relaxed">{agentReply}</pre></div>)}
+      {agentReply && (<div className="rounded-md border border-yellow-500/30 bg-yellow-500/5 p-3 max-h-60 overflow-y-auto"><div className="flex items-center gap-1.5 text-yellow-400 font-semibold mb-1.5 uppercase tracking-wider text-[10px]"><Wand2 className="w-3 h-3" /> Top play<button type="button" aria-label="Clear play" onClick={() => setAgentReply(null)} className="ml-auto text-zinc-500 hover:text-zinc-200"><X className="h-3 w-3" /></button></div><pre className="whitespace-pre-wrap font-sans text-[11px] text-zinc-200 leading-relaxed">{agentReply}</pre></div>)}
 
       <AnimatePresence>
         {feedback && (<motion.div key={feedback.text} initial={{ opacity: 0, y: -2 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -2 }} className={cn('px-3 py-2 rounded text-[11px] flex items-start gap-2 border', feedback.kind === 'ok' ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30' : 'bg-red-500/10 text-red-300 border-red-500/30')}>{feedback.kind === 'ok' ? <Check className="h-3 w-3 mt-0.5" /> : <AlertTriangle className="h-3 w-3 mt-0.5" />}<span>{feedback.text}</span></motion.div>)}

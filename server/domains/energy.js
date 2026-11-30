@@ -23,6 +23,7 @@ function finiteNum(v, fallback = 0, min, max) {
 }
 
 import { guardAnonWrites } from "../lib/lens-authz.js";
+import { badNumber, readingOrNull } from "../lib/finite-input.js";
 import { eiaRetailPrice } from "../lib/sourced-inputs.js";
 import { notComputed } from "../lib/lens-inputs.js";
 export default function registerEnergyActions(registerLensAction) {
@@ -75,9 +76,13 @@ export default function registerEnergyActions(registerLensAction) {
     if (roofSqFt == null) unavailable.push("roofAreaSqFt");
     if (sunHours == null) unavailable.push("peakSunHours");
     if (usageKWh == null) unavailable.push("monthlyUsageKWh");
+    // Annual savings use this assumed retail rate. It is returned on the
+    // result so the surface can name it. It is not the account rate.
+    const assumedSavingsUsdPerKwh = 0.12;
     const blank = {
       roofArea: null, maxPanels: null, systemSizeKW: null, monthlyProductionKWh: null,
       coveragePercent: null, estimatedCost: null, afterTaxCredit: null, annualSavings: null,
+      savingsRateUsdPerKwh: null,
       paybackYears: null, recommendation: null,
     };
     if (unavailable.length) {
@@ -90,9 +95,9 @@ export default function registerEnergyActions(registerLensAction) {
     const monthlyProduction = systemKW * sunHours * 30 * 0.8;
     const coveragePercent = Math.round((monthlyProduction / usageKWh) * 100);
     const costEstimate = Math.round(systemKW * 2800);
-    const annualSavings = Math.round(Math.min(monthlyProduction, usageKWh) * 12 * 0.12);
+    const annualSavings = Math.round(Math.min(monthlyProduction, usageKWh) * 12 * assumedSavingsUsdPerKwh);
     const paybackYears = annualSavings > 0 ? Math.round((costEstimate * 0.7) / annualSavings * 10) / 10 : 0; // 30% tax credit
-    return { ok: true, result: { roofArea: roofSqFt, maxPanels, systemSizeKW: Math.round(systemKW * 10) / 10, monthlyProductionKWh: Math.round(monthlyProduction), coveragePercent, estimatedCost: costEstimate, afterTaxCredit: Math.round(costEstimate * 0.7), annualSavings, paybackYears, recommendation: coveragePercent >= 100 ? "Solar can cover 100% of usage" : `Solar can cover ${coveragePercent}% of usage`, reason: null, unavailable: [] } };
+    return { ok: true, result: { roofArea: roofSqFt, maxPanels, systemSizeKW: Math.round(systemKW * 10) / 10, monthlyProductionKWh: Math.round(monthlyProduction), coveragePercent, estimatedCost: costEstimate, afterTaxCredit: Math.round(costEstimate * 0.7), annualSavings, savingsRateUsdPerKwh: assumedSavingsUsdPerKwh, paybackYears, recommendation: coveragePercent >= 100 ? "Solar can cover 100% of usage" : `Solar can cover ${coveragePercent}% of usage`, reason: null, unavailable: [] } };
   });
   registerLensAction("energy", "carbonFootprint", (ctx, artifact, _params) => {
     const data = artifact.data || {};
@@ -219,6 +224,9 @@ export default function registerEnergyActions(registerLensAction) {
    * natural gas, nuclear, hydro, solar, wind, etc.). Latest monthly
    * data from EIA seriesId ELEC.GEN.*.M.
    * params: { region?: "US"|"CAL"|"TEX"|"NY"|... (regionId from EIA) }
+   * result.mix[]: { fuel, mwh, sharePct }. sharePct is that fuel's
+   * percent of latest-period generation, one decimal. The Rates panel
+   * formats sharePct. There is no field named pct.
    */
   registerLensAction("energy", "eia-generation-mix", async (_ctx, _artifact, params = {}) => {
     const region = String(params.region || "US").toUpperCase().trim();
@@ -367,12 +375,16 @@ export default function registerEnergyActions(registerLensAction) {
   registerLensAction("energy", "device-add", (ctx, _a, params = {}) => {
     const s = getEnergyState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const name = enClean(params.name, 80);
-    if (!name) return { ok: false, error: "device name required" };
+    if (!name) return { ok: false, error: "device name required", message: "Device name is required." };
+    const wattage = params.wattage === undefined || params.wattage === null || params.wattage === ""
+      ? 0
+      : readingOrNull(params.wattage, { min: 0, max: 1_000_000, fallback: null });
+    if (wattage === null) return badNumber("wattage", "must be a number from 0 to 1000000");
     const device = {
       id: enId("dev"), name,
       category: DEVICE_CATEGORIES.includes(String(params.category).toLowerCase())
         ? String(params.category).toLowerCase() : "appliance",
-      wattage: Math.max(0, Math.round(enNum(params.wattage))),
+      wattage: Math.round(wattage),
       alwaysOn: params.alwaysOn === true,
       createdAt: enNow(),
     };
@@ -385,11 +397,23 @@ export default function registerEnergyActions(registerLensAction) {
     const s = getEnergyState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = enAid(ctx);
     const readings = s.readings.get(userId) || [];
+    // FIX-energy-001: a meter's live samples integrate to kWh too (see
+    // liveKwhBetween) — reported beside totalKwh, which stays the
+    // logged-readings total it has always been.
+    ensureLiveState(s);
+    const liveByDevice = new Map();
+    for (const x of s.livePower.get(userId) || []) {
+      if (!x.deviceId) continue;
+      if (!liveByDevice.has(x.deviceId)) liveByDevice.set(x.deviceId, []);
+      liveByDevice.get(x.deviceId).push(x);
+    }
     const devices = (s.devices.get(userId) || []).map((d) => {
       const dr = readings.filter((r) => r.deviceId === d.id);
+      const series = (liveByDevice.get(d.id) || []).slice().sort((a, b) => a.ts - b.ts);
       return {
         ...d,
         totalKwh: Math.round(dr.reduce((a, r) => a + r.kwh, 0) * 100) / 100,
+        liveKwh: liveKwhBetween(series),
         readingCount: dr.length,
       };
     });
@@ -401,7 +425,11 @@ export default function registerEnergyActions(registerLensAction) {
     const device = findDevice(s, enAid(ctx), params.id);
     if (!device) return { ok: false, error: "device not found" };
     if (params.name != null) { const n = enClean(params.name, 80); if (n) device.name = n; }
-    if (params.wattage != null) device.wattage = Math.max(0, Math.round(enNum(params.wattage)));
+    if (params.wattage != null && params.wattage !== "") {
+      const wattage = readingOrNull(params.wattage, { min: 0, max: 1_000_000, fallback: null });
+      if (wattage === null) return badNumber("wattage", "must be a number from 0 to 1000000");
+      device.wattage = Math.round(wattage);
+    }
     if (params.alwaysOn != null) device.alwaysOn = params.alwaysOn === true;
     if (params.category != null && DEVICE_CATEGORIES.includes(String(params.category).toLowerCase())) {
       device.category = String(params.category).toLowerCase();
@@ -720,6 +748,22 @@ export default function registerEnergyActions(registerLensAction) {
     }
   }
 
+  // FIX-energy-001: the energy under a wattage series. A live sample is
+  // an instantaneous reading, so the energy it represents accrues across
+  // the interval to the next sample of the SAME meter — trapezoidal
+  // integration ((w1 + w2) / 2 × Δt). A lone sample accrues nothing yet;
+  // samples were previously never integrated at all, so submitted
+  // wattage fed the Now/Peak/Avg tiles but no kWh figure anywhere.
+  // Series must be one meter's samples, sorted by ts.
+  function liveKwhBetween(series) {
+    let kwh = 0;
+    for (let i = 1; i < series.length; i++) {
+      const dtH = (series[i].ts - series[i - 1].ts) / 3600000;
+      if (dtH > 0) kwh += ((series[i - 1].watts + series[i].watts) / 2) * dtH / 1000;
+    }
+    return Math.round(kwh * 1000) / 1000;
+  }
+
   // ── Real-time consumption stream ────────────────────────────────────
   // A "live sample" is a user-submitted instantaneous wattage reading
   // (from a smart meter / clamp / plug). The macro keeps a rolling
@@ -773,12 +817,15 @@ export default function registerEnergyActions(registerLensAction) {
     const current = wattValues.length ? wattValues[wattValues.length - 1] : 0;
     const peak = wattValues.length ? Math.max(...wattValues) : 0;
     const avg = wattValues.length ? Math.round(wattValues.reduce((a, v) => a + v, 0) / wattValues.length) : 0;
+    const kwh = liveKwhBetween(samples);
     return {
       ok: true,
       result: {
         samples: samples.map((x) => ({ id: x.id, watts: x.watts, at: x.at, deviceName: x.deviceName })),
         current, peak, avgWatts: avg,
         count: samples.length,
+        kwh,
+        cost: enCost(kwh, userRate(s, userId)),
         minutes,
       },
     };

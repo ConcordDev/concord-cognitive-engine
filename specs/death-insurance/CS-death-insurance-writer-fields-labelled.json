@@ -1,0 +1,34 @@
+{
+  "id": "CS-death-insurance-writer-fields-labelled",
+  "lens": "death-insurance",
+  "why": "Payout, Premium and Days are labelled fields a screen reader can announce (today the labels aren't tied to their inputs)",
+  "path": "/lenses/death-insurance",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [],
+  "expect": [
+    {
+      "visible": {
+        "target": {
+          "label": "Payout",
+          "match": "contains"
+        }
+      }
+    },
+    {
+      "visible": {
+        "target": {
+          "label": "Premium",
+          "match": "contains"
+        }
+      }
+    },
+    {
+      "visible": {
+        "target": {
+          "label": "Days"
+        }
+      }
+    }
+  ]
+}

@@ -28,12 +28,17 @@ interface ArxivPaper {
   pdfUrl: string;
 }
 
-async function runMacro<T>(domain: string, name: string, input: Record<string, unknown> = {}): Promise<T | null> {
+async function runMacro<T>(domain: string, name: string, input: Record<string, unknown> = {}): Promise<{ data: T | null; error: string | null }> {
   try {
     const r = await lensRun({ domain, name, input });
-    return r?.data as T;
+    // lensRun unwraps the { ok, result } envelope: the handler's own
+    // return value rides at data.result, and a handler refusal's
+    // reason at data.error. Reading the handler's fields (papers,
+    // category) off data itself renders every successful fetch as
+    // empty — the dead-panel shape this fixes.
+    return { data: (r?.data?.result ?? null) as T | null, error: r?.data?.error ?? null };
   } catch {
-    return null;
+    return { data: null, error: null };
   }
 }
 
@@ -59,14 +64,14 @@ export function ArxivPanel({ domain, title, limit = 15, className }: ArxivPanelP
   const fetchData = useCallback(async (q?: string) => {
     setLoading(true);
     setError(null);
-    const r = await runMacro<{ ok: boolean; papers?: ArxivPaper[]; category?: string; fetchedAt?: number; reason?: string }>(
+    const { data: r, error: runError } = await runMacro<{ ok: boolean; papers?: ArxivPaper[]; category?: string; fetchedAt?: number; reason?: string }>(
       domain, 'live_arxiv', { limit, ...(q ? { query: q } : {}) },
     );
     if (r?.ok) {
       setPapers(r.papers || []);
       setCategory(r.category || '');
       setUpdatedAt(r.fetchedAt || Math.floor(Date.now() / 1000));
-    } else setError(r?.reason || 'fetch_failed');
+    } else setError(r?.reason || runError || 'fetch_failed');
     setLoading(false);
   }, [domain, limit]);
 
@@ -86,7 +91,16 @@ export function ArxivPanel({ domain, title, limit = 15, className }: ArxivPanelP
           {title || `arXiv · ${domain}`}
           {category && <span className="ml-2 text-[10px] font-mono text-zinc-400">cat:{category}</span>}
         </h3>
-        <span className="text-[10px] text-emerald-400 font-mono">REAL data</span>
+        {/* The badge states the feed's actual condition: REAL data only
+            when papers are in hand; a failed or empty feed says so
+            instead of wearing the badge over nothing (F13). */}
+        {error ? (
+          <span className="text-[10px] text-rose-400 font-mono">feed unavailable</span>
+        ) : papers.length > 0 ? (
+          <span className="text-[10px] text-emerald-400 font-mono">REAL data</span>
+        ) : (
+          <span className="text-[10px] text-zinc-400 font-mono">{loading ? 'loading…' : 'no papers'}</span>
+        )}
         <button
           type="button"
           onClick={() => void fetchData(query.trim() || undefined)}
@@ -102,6 +116,7 @@ export function ArxivPanel({ domain, title, limit = 15, className }: ArxivPanelP
         <Search className="absolute left-5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />
         <input
           type="search"
+          aria-label="Filter within category"
           value={query}
           onChange={(e) => onQueryChange(e.target.value)}
           placeholder="Filter within category (free text)…"

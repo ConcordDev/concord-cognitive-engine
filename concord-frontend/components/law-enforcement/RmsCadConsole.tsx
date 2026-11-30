@@ -131,6 +131,7 @@ function CadTab() {
   const [byPriority, setByPriority] = useState<Record<string, number>>({});
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [armingCad, setArmingCad] = useState<'call' | 'unit' | null>(null);
 
   const [callType, setCallType] = useState('');
   const [callLoc, setCallLoc] = useState('');
@@ -233,7 +234,16 @@ function CadTab() {
             <Field label="Latitude" value={callLat} onChange={(e) => setCallLat(e.target.value)} placeholder="37.77" type="number" />
             <Field label="Longitude" value={callLon} onChange={(e) => setCallLon(e.target.value)} placeholder="-122.41" type="number" />
           </div>
-          <Btn busy={busy === 'call'} onClick={createCall}><Siren className="w-3.5 h-3.5" /> Log Call</Btn>
+          {/* FIX-law-enforcement-007: logging a call writes a shared
+              record — two-step confirm, first click arms. */}
+          {armingCad === 'call' ? (
+            <span className="inline-flex items-center gap-2">
+              <Btn busy={busy === 'call'} onClick={() => { setArmingCad(null); void createCall(); }}><Siren className="w-3.5 h-3.5" /> Confirm Log Call</Btn>
+              <button type="button" onClick={() => setArmingCad(null)} className="text-xs text-zinc-400 hover:text-zinc-200">Cancel</button>
+            </span>
+          ) : (
+            <Btn busy={busy === 'call'} onClick={() => setArmingCad('call')}><Siren className="w-3.5 h-3.5" /> Log Call</Btn>
+          )}
         </div>
 
         <div className="rounded-lg border border-zinc-800 bg-zinc-950/40 p-3 space-y-2">
@@ -246,7 +256,16 @@ function CadTab() {
             <Field label="Latitude" value={unitLat} onChange={(e) => setUnitLat(e.target.value)} placeholder="37.78" type="number" />
             <Field label="Longitude" value={unitLon} onChange={(e) => setUnitLon(e.target.value)} placeholder="-122.42" type="number" />
           </div>
-          <Btn busy={busy === 'unit'} onClick={registerUnit}><Car className="w-3.5 h-3.5" /> Add Unit</Btn>
+          {/* FIX-law-enforcement-007: registering a unit writes a shared
+              record — two-step confirm, first click arms. */}
+          {armingCad === 'unit' ? (
+            <span className="inline-flex items-center gap-2">
+              <Btn busy={busy === 'unit'} onClick={() => { setArmingCad(null); void registerUnit(); }}><Car className="w-3.5 h-3.5" /> Confirm Add Unit</Btn>
+              <button type="button" onClick={() => setArmingCad(null)} className="text-xs text-zinc-400 hover:text-zinc-200">Cancel</button>
+            </span>
+          ) : (
+            <Btn busy={busy === 'unit'} onClick={() => setArmingCad('unit')}><Car className="w-3.5 h-3.5" /> Add Unit</Btn>
+          )}
         </div>
       </div>
 
@@ -314,10 +333,20 @@ function CadTab() {
 // Evidence chain-of-custody
 // ===========================================================================
 
-interface CustodyEntry { event: string; from: string; to: string; locker: string; signature: string; at: string; note: string; }
+interface CustodyEntry { event: string; from: string; to: string; locker: string; signature: string; at: string; note: string; fromName?: string | null; toName?: string | null; }
 interface EvidenceRec {
   id: string; barcode: string; caseNumber: string; description: string; category: string;
-  locker: string; status: string; currentHolder: string; intakeAt: string; custody: CustodyEntry[];
+  locker: string; status: string; currentHolder: string; currentHolderName?: string | null; intakeAt: string; custody: CustodyEntry[];
+}
+
+// Close-out A7 (identity-display): a custody holder renders as their
+// resolved name; a holder entered as free text (a transfer target's
+// name) renders as entered; an unresolved account id renders as a
+// neutral label — the raw UUID is never the display.
+const ACCOUNT_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function holderText(name: string | null | undefined, raw: string): string {
+  if (name) return name;
+  return ACCOUNT_ID_RE.test(raw || '') ? 'an officer' : (raw || 'an officer');
 }
 
 function EvidenceTab() {
@@ -372,7 +401,7 @@ function EvidenceTab() {
   }
 
   const chainEvents: TimelineEvent[] = (selected?.chain || []).map((c, i) => ({
-    id: `${selected!.id}-${i}`, label: `${c.event}: ${c.from} → ${c.to}`, time: c.at,
+    id: `${selected!.id}-${i}`, label: `${c.event}: ${holderText(c.fromName, c.from)} → ${holderText(c.toName, c.to)}`, time: c.at,
     tone: c.event === 'destroyed' ? 'bad' : c.event === 'intake' ? 'info' : 'good',
     detail: `Locker ${c.locker} · signed ${c.signature}`,
   }));
@@ -394,7 +423,7 @@ function EvidenceTab() {
 
         <div className="rounded-lg border border-zinc-800 bg-zinc-950/40 p-3 space-y-2">
           <h4 className="text-xs font-semibold text-white flex items-center gap-1.5"><Radio className="w-3.5 h-3.5 text-blue-400" /> Custody Transfer</h4>
-          <Field label="Evidence ID" value={xferId} onChange={(e) => setXferId(e.target.value)} placeholder="ev_..." />
+          <Field label="Evidence ID — display ID (EVD-…) or internal id (ev_…)" value={xferId} onChange={(e) => setXferId(e.target.value)} placeholder="EVD-…" />
           <div className="grid grid-cols-2 gap-2">
             <Field label="Recipient" value={xferTo} onChange={(e) => setXferTo(e.target.value)} placeholder="Forensics Lab" />
             <Field label="Signature" value={xferSig} onChange={(e) => setXferSig(e.target.value)} placeholder="Det. Wells" />
@@ -425,7 +454,7 @@ function EvidenceTab() {
                   <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300">{e.barcode}</span>
                   <span className="text-xs font-semibold text-white truncate">{e.description}</span>
                 </div>
-                <p className="text-[10px] text-zinc-400 truncate">{e.caseNumber || 'no case'} · {e.locker} · holder {e.currentHolder} · {e.status}</p>
+                <p className="text-[10px] text-zinc-400 truncate">{e.caseNumber || 'no case'} · {e.locker} · holder {holderText(e.currentHolderName, e.currentHolder)} · {e.status}</p>
                 <p className="text-[9px] text-zinc-400 font-mono">{e.id}</p>
               </div>
               <Btn busy={busy === e.id} onClick={() => viewChain(e.id)}><Scale className="w-3 h-3" /> Chain</Btn>

@@ -28,6 +28,7 @@ import { LiveIndicator } from '@/components/lens/LiveIndicator';
 import { DTUExportButton } from '@/components/lens/DTUExportButton';
 import { RealtimeDataPanel } from '@/components/lens/RealtimeDataPanel';
 import { cn } from '@/lib/utils';
+import { onRovingTabsKeyDown, rovingTabIndex } from '@/lib/a11y/roving-tabs';
 import { AwarenessPanel } from '@/components/metacognition/AwarenessPanel';
 import { IntrospectionPanel } from '@/components/metacognition/IntrospectionPanel';
 import { PredictionsPanel } from '@/components/metacognition/PredictionsPanel';
@@ -72,6 +73,15 @@ export default function MetacognitionLensPage() {
   const { latestData: realtimeData, alerts: realtimeAlerts, insights: realtimeInsights, isLive, lastUpdated } =
     useRealtimeLens('metacognition');
   const [active, setActive] = useState<MetacogView>('awareness');
+  // F17: visited views stay MOUNTED (hidden), so in-progress panel
+  // state — a half-written prediction, a journal form, a toolkit
+  // result — survives a view switch instead of being discarded by
+  // an unmount. Unvisited views mount on first open.
+  const [visited, setVisited] = useState<MetacogView[]>(['awareness']);
+  const goTo = (v: MetacogView) => {
+    setActive(v);
+    setVisited((prev) => (prev.includes(v) ? prev : [...prev, v]));
+  };
 
   useLensCommand(
     VIEWS.map((v) => ({
@@ -79,12 +89,10 @@ export default function MetacognitionLensPage() {
       keys: v.keys,
       description: `${v.label} — ${v.hint}`,
       category: 'navigation' as const,
-      action: () => setActive(v.id),
+      action: () => goTo(v.id),
     })),
     { lensId: 'metacognition' },
   );
-
-  const Panel = PANELS[active];
 
   return (
     <LensShell lensId="metacognition" asMain={false}>
@@ -106,19 +114,20 @@ export default function MetacognitionLensPage() {
           </div>
         </div>
 
-        <nav className="mb-6 inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-white/10 bg-white/[0.03] p-1" aria-label="Metacognition views">
-          {VIEWS.map((v) => {
+        <nav className="mb-6 inline-flex max-w-full items-center gap-1 overflow-x-auto no-scrollbar rounded-full border border-white/10 bg-white/[0.03] p-1" aria-label="Metacognition views" onKeyDown={onRovingTabsKeyDown}>
+          {VIEWS.map((v, i) => {
             const Icon = v.icon;
             const on = active === v.id;
             return (
               <button
                 key={v.id}
                 type="button"
-                onClick={() => setActive(v.id)}
+                tabIndex={rovingTabIndex(on, i, true)}
+                onClick={() => goTo(v.id)}
                 aria-current={on ? 'page' : undefined}
                 className={cn(
-                  'inline-flex items-center gap-2 whitespace-nowrap rounded-full px-4 py-1.5 text-[14px] transition-colors',
-                  on ? 'bg-white/10 text-zinc-50' : 'text-zinc-500 hover:text-zinc-200',
+                  'inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-4 py-1.5 text-[14px] transition-colors',
+                  on ? 'bg-white/10 text-zinc-50' : 'text-zinc-400 hover:text-zinc-200',
                 )}
               >
                 <Icon className="h-3.5 w-3.5" />
@@ -129,9 +138,15 @@ export default function MetacognitionLensPage() {
           })}
         </nav>
 
-        <section key={active} className="min-w-0">
-          <Panel />
-        </section>
+        {VIEWS.filter((v) => visited.includes(v.id)).map((v) => {
+          const Panel = PANELS[v.id];
+          const on = active === v.id;
+          return (
+            <section key={v.id} className="min-w-0" hidden={!on} aria-hidden={!on}>
+              <Panel />
+            </section>
+          );
+        })}
 
         {realtimeData && (
           <RealtimeDataPanel
@@ -148,9 +163,9 @@ export default function MetacognitionLensPage() {
 
         <button
           type="button"
-          onClick={() => setActive('predictions')}
+          onClick={() => goTo('predictions')}
           title="Log a prediction"
-          className="fixed bottom-8 right-8 z-30 inline-flex items-center gap-2 rounded-full bg-teal-400 px-6 py-3.5 text-[15px] font-medium text-black shadow-[0_8px_32px_rgba(45,212,191,0.25)] transition-colors hover:bg-teal-300"
+          className="fixed bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] right-[4.75rem] z-30 inline-flex items-center gap-2 rounded-full bg-teal-400 min-h-[44px] max-w-[calc(100vw-6.5rem)] px-4 py-2.5 sm:px-6 sm:py-3.5 text-[15px] font-medium text-black shadow-[0_8px_32px_rgba(45,212,191,0.25)] transition-colors hover:bg-teal-300 md:bottom-8 lg:right-8"
         >
           <Crosshair className="h-4 w-4" />
           Log a prediction

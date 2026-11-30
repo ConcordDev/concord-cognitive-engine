@@ -6,6 +6,7 @@
  * mint/DM/publish/agent.
  */
 
+import { readAgentReply } from '@/lib/agent-reply';
 import { useState } from 'react';
 import { Shield, AlertTriangle, TrendingDown, Calendar, Activity, Sparkles, Send, Globe, Wand2, Loader2, Check, Receipt, ClipboardCheck, LineChart, Plus, X, Wrench } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -40,17 +41,30 @@ interface PremiumHistoryResult { history?: PremiumHistoryEntry[]; averageChangeP
 
 interface Policy { type: string; premium: number; expiryDate: string; policyNumber: string; holder?: string; commissionRate?: number; tier?: string }
 
+// The one parser contract for every book tool (F3, priced once): a book is
+// an array of policies, or an object with a policies array and an optional
+// claims array. Anything else is refused as invalid — the tools no longer
+// run over an unvalidated shape and silently compute on garbage.
 function makePolicies(jsonText: string): { policies: Policy[]; claims: { status: string; amount: number }[] } | null {
   try {
     const parsed = JSON.parse(jsonText);
     if (Array.isArray(parsed)) return { policies: parsed as Policy[], claims: [] };
-    return parsed;
+    if (parsed && typeof parsed === 'object' && Array.isArray((parsed as { policies?: unknown }).policies)) {
+      const book = parsed as { policies: Policy[]; claims?: unknown };
+      return { policies: book.policies, claims: Array.isArray(book.claims) ? (book.claims as { status: string; amount: number }[]) : [] };
+    }
+    return null;
   } catch { return null; }
 }
 
-// No seeded book — paste real policies/claims JSON.
+// The sample book ships as the field's VALUE, not only its placeholder —
+// the panel's own example must run unedited (loss ratio 266.67% and
+// commission $144 on this book), where a placeholder-only sample left the
+// state empty and every tool answered "Invalid book JSON." (F3).
+const SAMPLE_BOOK = '{"policies":[{"type":"auto","premium":1200,"expiryDate":"2026-08-01","policyNumber":"POL-1","commissionRate":12,"tier":"standard"}],"claims":[{"status":"paid","amount":3200,"dateOfLoss":"2026-05-01"}]}';
+
 export function InsuranceActionPanel() {
-  const [bookText, setBookText] = useState('');
+  const [bookText, setBookText] = useState(SAMPLE_BOOK);
   const [riskTitle, setRiskTitle] = useState('');
   const [probability, setProbability] = useState('');
   const [impact, setImpact] = useState('');
@@ -187,8 +201,8 @@ export function InsuranceActionPanel() {
     try {
       const task = `Insurance book review. ${gapResult ? `${gapResult.gapCount} coverage gaps (${(gapResult.gaps || []).join(', ')}).` : ''} ${lossResult ? `Loss ratio ${lossResult.lossRatio}% — ${lossResult.assessment}.` : ''} ${renewalResult ? `${renewalResult.urgentCount} renewals due in 30 days.` : ''} ${riskResult ? `Top risk: ${riskResult.risk} at ${riskResult.level}.` : ''} Identify the single highest-leverage cross-sell or risk-mitigation play this quarter. Plain text, 3 sentences max.`;
       const r = await lensRun({ domain: 'chat_agent', name: 'do', input: { task, maxTurns: 3 } });
-      const reply = r.data?.result?.answer ?? r.data?.result?.reply ?? r.data?.result?.summary ?? r.data?.result?.output;
-      if (reply) { setAgentReply(typeof reply === 'string' ? reply : JSON.stringify(reply, null, 2)); ok('Play ready.'); } else err('Agent returned empty.');
+      const reply = readAgentReply(r.data);
+      if (reply.ok) { setAgentReply(reply.text); ok('Play ready.'); } else err(reply.reason);
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
 
@@ -196,12 +210,12 @@ export function InsuranceActionPanel() {
     { id: 'gap' as ActionId, label: 'Gap', desc: 'coverageGap by type', icon: AlertTriangle, accent: '#f59e0b', handler: actGap },
     { id: 'loss' as ActionId, label: 'Loss ratio', desc: 'lossRatioReport', icon: TrendingDown, accent: '#ef4444', handler: actLoss },
     { id: 'renewal' as ActionId, label: 'Renewals', desc: 'renewalAlert 30/60/90', icon: Calendar, accent: '#3b82f6', handler: actRenewal },
-    { id: 'risk' as ActionId, label: 'Risk', desc: 'riskScore P×I', icon: Activity, accent: '#a855f7', handler: actRisk },
+    { id: 'risk' as ActionId, label: 'Risk', desc: 'riskScore P×I', icon: Activity, accent: '#c084fc', handler: actRisk },
     { id: 'commission' as ActionId, label: 'Commission', desc: 'commissionSummary by tier', icon: Receipt, accent: '#22c55e', handler: actCommission },
     { id: 'claimStatus' as ActionId, label: 'Claim status', desc: 'claimStatus + aging', icon: ClipboardCheck, accent: '#f97316', handler: actClaimStatus },
     { id: 'premiumHistory' as ActionId, label: 'Premium trend', desc: 'premiumHistory below', icon: LineChart, accent: '#0ea5e9', handler: actPremiumHistory },
     { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Mint', desc: mintedDtuId ? `${mintedDtuId.slice(0, 8)}…` : 'Private book DTU', icon: Sparkles, accent: '#06b6d4', handler: actMint },
-    { id: 'dm' as ActionId, label: 'DM', desc: 'Send brief to underwriter', icon: Send, accent: '#ec4899', handler: actDm },
+    { id: 'dm' as ActionId, label: 'DM', desc: 'Send brief to underwriter', icon: Send, accent: '#f472b6', handler: actDm },
     { id: 'publish' as ActionId, label: publishedDtuId ? 'Published' : 'Publish', desc: publishedDtuId ? `${publishedDtuId.slice(0, 8)}…` : 'Anon benchmark', icon: Globe, accent: '#15803d', handler: actPublish },
     { id: 'agent' as ActionId, label: 'Play', desc: 'Agent: top cross-sell', icon: Wand2, accent: '#eab308', handler: actAgent },
   ];
@@ -218,7 +232,7 @@ export function InsuranceActionPanel() {
         <div className="md:col-span-2">
           <label className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold">Book (JSON · policies + claims)</label>
           <textarea value={bookText} onChange={(e) => setBookText(e.target.value)} rows={6} className="w-full bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[11px] text-white font-mono mt-1"
-            placeholder={'{"policies":[{"type":"auto","premium":1200,"expiryDate":"2026-08-01","policyNumber":"POL-1","commissionRate":12,"tier":"standard"}],"claims":[{"status":"paid","amount":3200,"dateOfLoss":"2026-05-01"}]}'} />
+            placeholder="Book JSON — an array of policies, or { policies: [...], claims: [...] } (a sample book is prefilled; replace it with your own)" />
         </div>
         <div className="space-y-2">
           <input type="text" value={riskTitle} onChange={(e) => setRiskTitle(e.target.value)} className="w-full bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white" placeholder="Risk title" />

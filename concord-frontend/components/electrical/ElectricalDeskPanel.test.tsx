@@ -120,6 +120,22 @@ describe('ElectricalDeskPanel', () => {
     );
   });
 
+  it('FIX-electrical-008: the job row is keyboard-openable, and nested action buttons keep their keys', () => {
+    lensDataState.items = [JOB];
+    render(<ElectricalDeskPanel mode="jobs" />);
+    const row = screen.getByRole('button', { name: 'Open Panel upgrade' });
+    expect(row.getAttribute('tabindex')).toBe('0');
+    // Enter on the nested Activate button belongs to that button — the
+    // row must not also open.
+    const activate = screen.getByRole('button', { name: 'Activate' });
+    fireEvent.keyDown(activate, { key: 'Enter' });
+    expect(screen.queryByText('Edit Job')).not.toBeInTheDocument();
+    // Enter on the focused row opens the job, like the click does.
+    row.focus();
+    fireEvent.keyDown(row, { key: 'Enter' });
+    expect(screen.getByText('Edit Job')).toBeInTheDocument();
+  });
+
   it('Cancel closes the editor without saving', () => {
     render(<ElectricalDeskPanel mode="jobs" />);
     fireEvent.click(screen.getByRole('button', { name: /^New$/i }));
@@ -131,7 +147,13 @@ describe('ElectricalDeskPanel', () => {
   it('delete calls remove() for the target row', () => {
     lensDataState.items = [JOB];
     render(<ElectricalDeskPanel mode="jobs" />);
-    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    // Declared test-only repair (FIX-electrical-008 pass): the delete arm
+    // is the shared StickyDeleteConfirm, whose accessible name now names
+    // the record ('Delete Panel upgrade') under the sweep's confirm-
+    // naming work — the old bare 'Delete' query went stale on that
+    // change. The two-step flow is unchanged: arm, then confirm.
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Panel upgrade' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm delete Panel upgrade' }));
     expect(remove).toHaveBeenCalledWith('art_1');
   });
 
@@ -195,5 +217,32 @@ describe('ElectricalDeskPanel', () => {
     render(<ElectricalDeskPanel mode="jobs" />);
     fireEvent.click(screen.getByText(/Try again/i));
     await waitFor(() => expect(refetch).toHaveBeenCalled());
+  });
+
+  // F5 (full build): the header stats must count the panel's own items —
+  // a job at the lens's own 'active' status counts as an Active Job, and
+  // the completion ratio carries its true name with no vacuous value.
+  it('F5: an Active-status job counts in Active Jobs; Completion Rate is honest at empty and populated', () => {
+    const activeJob = {
+      ...JOB,
+      id: 'art_active',
+      data: { ...JOB.data, status: 'active' },
+      meta: { ...JOB.meta, status: 'active' },
+    };
+    lensDataState.items = [activeJob];
+    const { unmount } = render(<ElectricalDeskPanel mode="dashboard" />);
+    // Both stat blocks (dashboard tiles + header cards) read 1, not 0.
+    const ones = screen.getAllByText('1');
+    expect(ones.length).toBeGreaterThanOrEqual(2);
+    expect(screen.queryByText('Safety Score')).not.toBeInTheDocument();
+    expect(screen.getByText('Completion Rate')).toBeInTheDocument();
+    expect(screen.getByText('0%')).toBeInTheDocument();
+    unmount();
+
+    lensDataState.items = [];
+    render(<ElectricalDeskPanel mode="dashboard" />);
+    expect(screen.getByText('Completion Rate')).toBeInTheDocument();
+    expect(screen.getByText('—')).toBeInTheDocument();
+    expect(screen.queryByText('100%')).not.toBeInTheDocument();
   });
 });

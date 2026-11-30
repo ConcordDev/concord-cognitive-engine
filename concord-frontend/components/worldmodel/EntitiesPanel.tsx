@@ -6,9 +6,11 @@ import { Boxes, FileSearch, Loader2, Pencil, Plus, Save, Trash2 } from 'lucide-r
 import { DTUPickerModal } from '@/components/dtu/DTUPickerModal';
 import type { DTU } from '@/lib/api/generated-types';
 import {
-  type WmEntity, type WmType, type WmTypeField,
+  type WmEntity, type WmRelation, type WmType, type WmTypeField,
   btn, btnGhost, card, input, invalidateWorldModel, wmRun, WM_QUERY_KEYS,
 } from '@/components/worldmodel/wm-shared';
+import { ConfirmDeleteButton, useDeleteSafety } from '@/components/worldmodel/DeleteSafety';
+import { requestDelete } from '@/components/worldmodel/delete-safety-store';
 
 // ─── Entities tab ───────────────────────────────────────────────────────
 export function EntitiesPanel() {
@@ -21,17 +23,34 @@ export function EntitiesPanel() {
     queryKey: WM_QUERY_KEYS.types,
     queryFn: () => wmRun<{ types: WmType[] }>('list_entity_types'),
   });
-  const entities = entitiesQ.data?.entities ?? [];
-  const types = typesQ.data?.types ?? [];
+  const relationsQ = useQuery({
+    queryKey: WM_QUERY_KEYS.relations,
+    queryFn: () => wmRun<{ relations: WmRelation[] }>('wm_list_relations'),
+  });
+  const { pendingKeys } = useDeleteSafety();
+  const entities = (entitiesQ.data?.entities ?? []).filter((e) => !pendingKeys.includes(`entity:${e.id}`));
+  const allRelations = relationsQ.data?.relations ?? [];
+  const types = (typesQ.data?.types ?? []).filter((t) => !pendingKeys.includes(`type:${t.name}`));
   const loading = entitiesQ.isLoading;
   const onChanged = () => invalidateWorldModel(qc);
   const [name, setName] = useState('');
   const [type, setType] = useState('concept');
   const [value, setValue] = useState('100');
+  const [entityQuery, setEntityQuery] = useState('');
+  const [entitySort, setEntitySort] = useState<'name-asc' | 'name-desc' | 'value-desc' | 'value-asc'>('name-asc');
   const [editId, setEditId] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [extractNote, setExtractNote] = useState<string | null>(null);
+
+  const entityNeedle = entityQuery.trim().toLowerCase();
+  const visibleEntities = entities
+    .filter((e) => !entityNeedle || `${e.name} ${e.type}`.toLowerCase().includes(entityNeedle))
+    .sort((a, b) =>
+      entitySort === 'name-desc' ? b.name.localeCompare(a.name)
+      : entitySort === 'value-desc' ? Number(b.attributes?.value ?? 0) - Number(a.attributes?.value ?? 0)
+      : entitySort === 'value-asc' ? Number(a.attributes?.value ?? 0) - Number(b.attributes?.value ?? 0)
+      : a.name.localeCompare(b.name));
 
   // typed schema builder
   const [typeName, setTypeName] = useState('');
@@ -54,18 +73,24 @@ export function EntitiesPanel() {
     },
     onError: (e) => setErr((e as Error).message),
   });
-  const del = useMutation({
-    mutationFn: (id: string) => wmRun('wm_delete_entity', { id }),
-    onSuccess: onChanged,
-  });
   const defineType = useMutation({
     mutationFn: () => wmRun('define_entity_type', { name: typeName, fields: typeFields }),
     onSuccess: () => { setTypeName(''); onChanged(); },
   });
-  const delType = useMutation({
-    mutationFn: (n: string) => wmRun('delete_entity_type', { name: n }),
-    onSuccess: onChanged,
+  // Deletes run through the undo-window registry (S1): the confirm step
+  // states the consequence, the item leaves the view at once, and the
+  // macro fires only when the window lapses without an Undo.
+  const deleteEntity = (e: WmEntity) => requestDelete({
+    key: `entity:${e.id}`,
+    label: e.name,
+    commit: async () => { await wmRun('wm_delete_entity', { id: e.id }); onChanged(); },
   });
+  const deleteType = (t: WmType) => requestDelete({
+    key: `type:${t.name}`,
+    label: t.name,
+    commit: async () => { await wmRun('delete_entity_type', { name: t.name }); onChanged(); },
+  });
+  const relationCountFor = (id: string) => allRelations.filter((r) => r.from === id || r.to === id).length;
 
   const editEntity = entities.find((e) => e.id === editId) ?? null;
 
@@ -82,13 +107,16 @@ export function EntitiesPanel() {
           </select>
           <input className={`${input} w-28`} type="number" placeholder="value" aria-label="Initial value"
             value={value} onChange={(e) => setValue(e.target.value)} />
-          <button className={btn} disabled={!name || create.isPending} onClick={() => create.mutate()}>
+          <button className={btn} disabled={!name.trim() || create.isPending} onClick={() => create.mutate()}>
             {create.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : <Plus className="h-3 w-3" />} Create
           </button>
           <button className={btnGhost} disabled={extractFromDtu.isPending} onClick={() => { setExtractNote(null); setPickerOpen(true); }}>
             {extractFromDtu.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : <FileSearch className="h-3 w-3" />} Extract from DTU
           </button>
         </div>
+        {!name.trim() && (
+          <p role="note" className="mt-1.5 text-[11px] text-amber-300/90">Give the entity a name to create it.</p>
+        )}
         <p className="mt-1.5 text-[11px] text-emerald-700">Entities carry a numeric <code>value</code> attribute that simulations propagate. &quot;Extract from DTU&quot; grounds a node in a real DTU from your archive instead of typing one by hand.</p>
         {err && <p className="mt-2 text-xs text-rose-400">{err}</p>}
         {extractNote && <p className="mt-2 text-xs text-emerald-400">{extractNote}</p>}
@@ -137,7 +165,15 @@ export function EntitiesPanel() {
               <li key={t.name} className="flex items-center gap-2 rounded border border-emerald-900/30 bg-black/30 px-2 py-1.5 text-xs">
                 <span className="font-mono text-emerald-300">{t.name}</span>
                 <span className="text-emerald-700">{t.fields.map((f) => `${f.key}:${f.kind}`).join(', ') || 'no fields'}</span>
-                <button aria-label="Delete" className={`${btnGhost} ml-auto`} onClick={() => delType.mutate(t.name)}><Trash2 className="h-3 w-3" /></button>
+                <span className="ml-auto">
+                  <ConfirmDeleteButton
+                    itemLabel={t.name}
+                    deleteTitle="Delete entity type"
+                    consequence="Entities of this type keep their values; the schema's field coercion stops applying."
+                    onConfirm={() => deleteType(t)}
+                    className={btnGhost}
+                  />
+                </span>
               </li>
             ))}
           </ul>
@@ -146,8 +182,34 @@ export function EntitiesPanel() {
 
       {loading && <Loader2 className="h-4 w-4 animate-spin text-emerald-500" />}
       {!loading && entities.length === 0 && <p className="text-xs text-emerald-700">No entities yet — create one above.</p>}
+      {!loading && entities.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="text"
+            value={entityQuery}
+            onChange={(e) => setEntityQuery(e.target.value)}
+            placeholder="Search entities by name or type…"
+            aria-label="Search entities"
+            className="min-h-[40px] flex-1 min-w-[180px] rounded border border-emerald-900/40 bg-black/30 px-2 py-1.5 text-xs text-emerald-100"
+          />
+          <select
+            value={entitySort}
+            onChange={(e) => setEntitySort(e.target.value as typeof entitySort)}
+            aria-label="Sort entities"
+            className="min-h-[40px] rounded border border-emerald-900/40 bg-black/30 px-2 py-1.5 text-xs text-emerald-100"
+          >
+            <option value="name-asc">Name A–Z</option>
+            <option value="name-desc">Name Z–A</option>
+            <option value="value-desc">Value high–low</option>
+            <option value="value-asc">Value low–high</option>
+          </select>
+        </div>
+      )}
+      {!loading && entities.length > 0 && visibleEntities.length === 0 && (
+        <p className="text-xs text-emerald-700">No entities match your search.</p>
+      )}
       <ul className="space-y-1">
-        {entities.map((e) => (
+        {visibleEntities.map((e) => (
           <li key={e.id} className="rounded border border-emerald-900/30 bg-emerald-950/10">
             <div className="flex items-center gap-3 px-3 py-2 text-xs">
               <Boxes className="h-3.5 w-3.5 text-emerald-500" aria-hidden />
@@ -162,7 +224,15 @@ export function EntitiesPanel() {
               <button className={`${btnGhost} ml-auto`} onClick={() => setEditId(editId === e.id ? null : e.id)}>
                 <Pencil className="h-3 w-3" /> attrs
               </button>
-              <button aria-label="Delete" className={btnGhost} onClick={() => del.mutate(e.id)}><Trash2 className="h-3 w-3" /></button>
+              <ConfirmDeleteButton
+                itemLabel={e.name}
+                deleteTitle="Delete entity"
+                consequence={relationCountFor(e.id) > 0
+                  ? `This also deletes its ${relationCountFor(e.id)} relation${relationCountFor(e.id) === 1 ? '' : 's'}. Snapshots and saved runs keep their own copies.`
+                  : 'It has no relations. Snapshots and saved runs keep their own copies.'}
+                onConfirm={() => deleteEntity(e)}
+                className={btnGhost}
+              />
             </div>
             {editId === e.id && editEntity && (
               <AttrEditor entity={editEntity} types={types} onSaved={() => { setEditId(null); onChanged(); }} />

@@ -65,19 +65,31 @@ export function mountChatAgentStream({ app, auth, runMacro, lensActions, retriev
     // caller that doesn't send it (every other caller, unchanged) behaves
     // byte-identically to before. Length-capped defensively since this rides
     // straight into a system-role LLM message.
-    const { message = "", history = [], maxTurns, slot, persona } = req.body || {};
+    const { message = "", history = [], maxTurns, slot, persona, buildId } = req.body || {};
     // ConKay (the persona names her): tools are the default. The route hint
     // says which tool this ask needs and the fallback call runs it if the
     // model answers from memory (lib/conkay/agent-turn.js).
     const isConKay = typeof persona === "string" && /\bConKay\b/.test(persona);
     let plan = null;
     if (isConKay) { try { plan = conkayTurnPlan(message, Array.isArray(history) ? history : []); } catch { plan = null; } }
+    // A build open in the Workshop: Kay organizes edits and sizing of THAT build (its values are
+    // loaded here for this user, never taken from the client); the design route does not start a new one.
+    if (isConKay && typeof buildId === "string" && buildId) {
+      try {
+        const { openBuildHint } = await import("../lib/conkay/build/chat.js");
+        const ob = openBuildHint(req.db || req.app.locals.db, buildId.slice(0, 64), req.user?.id || req.auth?.userId);
+        if (ob) {
+          const keepOwnRoute = plan && ["long", "jobs", "remember", "status", "recall", "lookup", "web", "own-data", "think"].includes(plan.route);
+          plan = keepOwnRoute ? { ...plan, hint: `${plan.hint || ""}\n\n${ob.hint}`.trim() } : { route: "build-open", hint: ob.hint, fallbackCall: null };
+        }
+      } catch { /* the plain plan stands */ }
+    }
     // The system prompt is server text only. The client persona goes in as
     // a user-role style note (tone only), so its lines cannot act as system
     // instructions; ConKay's identity line is the server's own.
     const personaNote = personaStyleNote(persona);
     const extraSystemBlock = [
-      isConKay ? "You are ConKay, Concord's assistant." : "",
+      isConKay ? "You are ConKay (Kay), the user's assistant inside Concord: a capable, candid partner who takes every request seriously and does the work. You think for yourself, give real opinions with reasons, and use Concord's tools to look things up, build, design and save." : "",
       isConKay ? conkayToolPolicy() : "",
       plan?.hint || "",
     ].filter(Boolean).map((b) => `\n\n${b}`).join("");
@@ -161,6 +173,27 @@ export function mountChatAgentStream({ app, auth, runMacro, lensActions, retriev
       } catch { /* retrieval is additive */ }
     }
 
+    // GB-1500 CKPT-20: with CONCORD_COCKPIT_ROUTE on, the cockpit decides first. `handled` sends the reply as
+    // one token + done (carrying cockpitRunId); null falls through to the old loop unchanged.
+    try {
+      const { cockpitFlag } = await import("../lib/cockpit/flags.js");
+      if (cockpitFlag("ROUTE")) {
+        const { handleChatTurn } = await import("../lib/cockpit/chat-entry.js");
+        const turn = await handleChatTurn({
+          db, userId, chatSessionId: null, message, lensContext: null, surface,
+          runMacro, lensActions,
+          chatProgress: (e) => send(e.type, e),
+          deadlineMs: Date.now() + 25000,
+        });
+        if (turn?.handled) {
+          send("token", { chunk: withNotices(turn.reply) });
+          send("done", { ok: true, provider: null, model: null, turns: 0, route: "cockpit", cockpitRunId: turn.meta?.cockpit?.runId || null });
+          try { res.end(); } catch { /* noop */ }
+          return;
+        }
+      }
+    } catch (ckErr) { console.warn("[chat-agent-stream] cockpit turn failed, using the old loop:", ckErr?.message || ckErr); }
+
     try {
       const result = await runAgentLoop({
         db: req.db || req.app.locals.db,
@@ -171,7 +204,7 @@ export function mountChatAgentStream({ app, auth, runMacro, lensActions, retriev
         lensActions,
         // Style note last (newest), so the history caps never drop it.
         history: [...(Array.isArray(history) ? history : []), ...(personaNote ? [personaNote] : []), ...(dtuNote ? [dtuNote] : [])],
-        opts: { maxTurns: resolveAgentMaxTurns({ requested: maxTurns }), slot, extraSystemBlock, surface, ...(plan?.fallbackCall ? { fallbackCall: plan.fallbackCall } : {}) },
+        opts: { maxTurns: resolveAgentMaxTurns({ requested: maxTurns }), slot: isConKay ? "conkay" : slot, extraSystemBlock, surface, ...(plan?.fallbackCall ? { fallbackCall: plan.fallbackCall } : {}) },
         // Real-time bridge — fires as each turn/tool call actually
         // completes inside the loop, not after the whole thing finishes.
         onEvent: (type, payload) => {

@@ -24,6 +24,7 @@ import { TrendView } from '@/components/suffering/TrendView';
 import { RootCausePanel } from '@/components/suffering/RootCausePanel';
 import { ReportExport } from '@/components/suffering/ReportExport';
 import { FeedbackAnalysis } from '@/components/suffering/FeedbackAnalysis';
+import { CrisisResources } from '@/components/suffering/CrisisResources';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Skeleton } from '@/components/ui/Skeleton';
@@ -134,6 +135,8 @@ export default function SufferingLensPage() {
             For personal health concerns, consult a qualified healthcare provider.
           </p>
         </div>
+
+        <CrisisResources />
 
         {loadErr && (
           <ErrorState
@@ -304,7 +307,7 @@ function EngineWellbeing() {
         <div className={`px-4 py-2 rounded-lg ${
           healthScore > 70 ? 'bg-neon-green/20 text-neon-green'
             : healthScore > 40 ? 'bg-neon-blue/20 text-neon-blue'
-              : 'bg-neon-pink/20 text-neon-pink'
+              : 'bg-neon-pink/20 text-neon-pink-bright'
         }`}>
           <span className="text-lg font-bold">{healthScore.toFixed(0)}%</span>
           <span className="text-sm ml-2">Health</span>

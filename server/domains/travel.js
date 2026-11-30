@@ -203,6 +203,16 @@ export default function registerTravelActions(registerLensAction) {
       const arr = await r.json();
       const c = Array.isArray(arr) ? arr[0] : arr;
       if (!c) return { ok: false, error: "country lookup returned no data" };
+      // v3.1 answers HTTP 200 with { success:false, errors:[...] } after
+      // deprecation. That object is not a country. A demo v5 key is not
+      // used here: it returns one fixed country for every query.
+      if (c.success === false) {
+        const msg = Array.isArray(c.errors) && c.errors[0] && c.errors[0].message
+          ? String(c.errors[0].message)
+          : "country lookup unavailable";
+        return { ok: false, error: msg };
+      }
+      if (!c.cca2) return { ok: false, error: "country lookup returned no country code" };
       return {
         ok: true,
         result: {
@@ -391,11 +401,20 @@ export default function registerTravelActions(registerLensAction) {
     // 1-day trip (the Math.max(1, …) below used to store end-before-
     // start silently, and trip-list then mislabelled its status).
     if (startDate && endDate && endDate < startDate) {
-      return { ok: false, error: "endDate must be on or after startDate" };
+      return { ok: false, error: "The end date must be on or after the start date" };
+    }
+    // FIX-travel-003: travelers was silently clamped (Math.max(1, …)),
+    // so -1 became 1 with no word. A provided value must be a whole
+    // number of at least 1; absent still defaults to 1.
+    if (params.travelers != null && params.travelers !== "") {
+      const nTrav = Number(params.travelers);
+      if (!Number.isFinite(nTrav) || Math.floor(nTrav) !== nTrav || nTrav < 1) {
+        return { ok: false, error: "Travelers must be a whole number of at least 1" };
+      }
     }
     const trip = {
       id: tvid("trip"), name, destination, startDate: startDate || null, endDate: endDate || null,
-      travelers: Math.max(1, Math.round(tvnum(params.travelers, 1))),
+      travelers: params.travelers != null && params.travelers !== "" ? Math.round(Number(params.travelers)) : 1,
       durationDays: (startDate && endDate)
         ? Math.max(1, Math.round((new Date(endDate) - new Date(startDate)) / TV_DAY) + 1) : null,
       notes: tvclean(params.notes, 500) || null,
@@ -427,13 +446,19 @@ export default function registerTravelActions(registerLensAction) {
     const nextStart = params.startDate != null ? (tvday(params.startDate) || null) : trip.startDate;
     const nextEnd = params.endDate != null ? (tvday(params.endDate) || null) : trip.endDate;
     if (nextStart && nextEnd && nextEnd < nextStart) {
-      return { ok: false, error: "endDate must be on or after startDate" };
+      return { ok: false, error: "The end date must be on or after the start date" };
+    }
+    if (params.travelers != null && params.travelers !== "") {
+      const nTrav = Number(params.travelers);
+      if (!Number.isFinite(nTrav) || Math.floor(nTrav) !== nTrav || nTrav < 1) {
+        return { ok: false, error: "Travelers must be a whole number of at least 1" };
+      }
     }
     if (params.name != null) { const n = tvclean(params.name, 120); if (n) trip.name = n; }
     if (params.destination != null) { const d = tvclean(params.destination, 120); if (d) trip.destination = d; }
     if (params.startDate != null) trip.startDate = tvday(params.startDate) || null;
     if (params.endDate != null) trip.endDate = tvday(params.endDate) || null;
-    if (params.travelers != null) trip.travelers = Math.max(1, Math.round(tvnum(params.travelers, 1)));
+    if (params.travelers != null && params.travelers !== "") trip.travelers = Math.round(Number(params.travelers));
     if (params.notes != null) trip.notes = tvclean(params.notes, 500) || null;
     if (trip.startDate && trip.endDate) {
       trip.durationDays = Math.max(1, Math.round((new Date(trip.endDate) - new Date(trip.startDate)) / TV_DAY) + 1);
@@ -1741,8 +1766,18 @@ export default function registerTravelActions(registerLensAction) {
       const r = await fetch(`https://restcountries.com/v3.1/region/${region}?fields=name,capital,region,subregion,population,currencies,languages,timezones`, { signal: ctrl.signal });
       if (!r.ok) return { ok: false, error: `restcountries ${r.status}` };
       const data = await r.json();
-      const countries = (Array.isArray(data) ? data : [])
-        .sort(() => 0.5 - Math.random()).slice(0, limit);
+      // v3.1 answers HTTP 200 with { success:false } after deprecation.
+      // That is not an empty catalogue. v5 needs an operator bearer token;
+      // the published demo key returns one fixed country for every query
+      // and is not used here.
+      if (data && data.success === false) {
+        const msg = Array.isArray(data.errors) && data.errors[0] && data.errors[0].message
+          ? String(data.errors[0].message)
+          : "country feed unavailable";
+        return { ok: false, error: msg };
+      }
+      if (!Array.isArray(data)) return { ok: false, error: "country feed returned no country list" };
+      const countries = data.slice(0, limit);
       let ingested = 0, skipped = 0; const dtuIds = [];
       for (const c of countries) {
         const cname = c.name?.common || "?";

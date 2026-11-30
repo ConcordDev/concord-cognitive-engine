@@ -1,34 +1,26 @@
 'use client';
 
 /**
- * ConKay — the full engineering workspace (concept: docs/lens-northstar).
- * Chat's ConKay mode, the ⌘J overlay's "Open workspace" and every cross-lens
- * "Open in ConKay" land here, on the same per-workspace study state.
+ * /lenses/conkay — ConKay, the Workshop (components/conkay/workshop).
+ * Chat's ConKay mode, the ⌘J overlay's "Open workspace" and every
+ * cross-lens "Open in ConKay" land here. Signed-out visits get the same
+ * workshop in guest mode (nothing stored).
  */
 
-import { Suspense } from 'react';
-import { Bot } from 'lucide-react';
 import { LensShell } from '@/components/lens/LensShell';
 import { useLensNav } from '@/hooks/useLensNav';
 import { useLensIdentity } from '@/hooks/useLensIdentity';
-import { ConKayWorkspace } from '@/components/conkay/workspace/ConKayWorkspace';
+import { useGuest } from '@/lib/guest';
+import { Workshop } from '@/components/conkay/workshop/Workshop';
 
 export default function ConKayLensPage() {
   useLensNav('conkay');
   useLensIdentity('conkay');
+  const guest = useGuest();
   return (
     <LensShell lensId="conkay" asMain={false} disableAgentFab={true}>
-      <div data-lens-theme="conkay" className="h-full min-h-0 flex flex-col">
-        <header className="sr-only">
-          <h1>
-            <Bot className="inline w-5 h-5 mr-2" aria-hidden />
-            ConKay
-          </h1>
-        </header>
-        <Suspense fallback={null}>
-          <ConKayWorkspace />
-        </Suspense>
-      </div>
+      <h1 className="sr-only">ConKay</h1>
+      <Workshop guest={guest} />
     </LensShell>
   );
 }

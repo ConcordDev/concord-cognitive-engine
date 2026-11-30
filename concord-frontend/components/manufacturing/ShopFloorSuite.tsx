@@ -12,9 +12,12 @@
 import { useState, useCallback, useEffect } from 'react';
 import { lensRun } from '@/lib/api/client';
 import { ChartKit } from '@/components/viz';
+import { ConfirmDeleteButton, useDeleteSafety } from './DeleteSafety';
+import { requestDelete } from './delete-safety-store';
+import { notifyManufacturingMutated } from './mfg-events';
 import {
   ClipboardCheck, Cpu, CalendarRange, GitBranch, Siren, AlertOctagon,
-  Wrench, Boxes, Plus, RefreshCw, CheckCircle2, X, ChevronRight,
+  Wrench, Boxes, Plus, RefreshCw, CheckCircle2, X, ChevronRight, Pencil,
 } from 'lucide-react';
 
 type SuiteTab =
@@ -34,7 +37,7 @@ const SUITE_TABS: { id: SuiteTab; label: string; icon: typeof Cpu }[] = [
 
 const card = 'rounded-xl border border-zinc-800 bg-zinc-950/50 p-4';
 const btn = 'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors';
-const btnPrimary = `${btn} bg-amber-600 hover:bg-amber-500 text-white`;
+const btnPrimary = `${btn} bg-amber-700 hover:bg-amber-500 text-white`;
 const btnGhost = `${btn} border border-zinc-700 text-zinc-300 hover:bg-zinc-800`;
 const input = 'w-full rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-sm text-zinc-100 focus:border-amber-500 focus:outline-none';
 const label = 'mb-1 block text-xs font-medium text-zinc-400';
@@ -45,7 +48,7 @@ function Field({ name, value, onChange, type = 'text', placeholder }: {
   return (
     <div>
       <label className={label}>{name}</label>
-      <input
+      <input id="manufacturing-value-2" name="value-2"
         className={input}
         type={type}
         value={value}
@@ -56,8 +59,16 @@ function Field({ name, value, onChange, type = 'text', placeholder }: {
   );
 }
 
+const READ_ACTIONS = new Set([
+  'work-instructions-list', 'iot-machine-state', 'schedule-gantt',
+  'lots-list', 'lot-genealogy', 'andon-board', 'ncr-list',
+  'maintenance-schedule', 'inventory-status',
+]);
+
 async function run<T = any>(action: string, params: Record<string, unknown> = {}) {
   const r = await lensRun<T>('manufacturing', action, params);
+  // F8: a successful write invalidates the page's header KPIs.
+  if (r.data?.ok && !READ_ACTIONS.has(action)) notifyManufacturingMutated();
   return r.data;
 }
 
@@ -96,6 +107,20 @@ function WorkInstructionsTab() {
     if (d.ok) load();
   };
 
+  const { pendingKeys } = useDeleteSafety();
+  const visibleSets = sets.filter((s) => !pendingKeys.includes(`instruction-set:${s.id}`));
+  const deleteSet = (set: any) => {
+    requestDelete({
+      key: `instruction-set:${set.id}`,
+      label: set.title,
+      commit: async () => {
+        const d = await run('work-instruction-delete', { instructionSetId: set.id });
+        if (!d.ok) throw new Error(d.error || 'Could not delete instruction set.');
+        load();
+      },
+    });
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
@@ -117,7 +142,7 @@ function WorkInstructionsTab() {
           <div className="mt-3">
             <label className={label}>Add step</label>
             <div className="flex gap-2">
-              <input
+              <input id="manufacturing-torque-bolts-to-40-nm" name="torque-bolts-to-40-nm" aria-label="Torque bolts to 40 Nm"
                 className={input}
                 value={stepText}
                 placeholder="Torque bolts to 40 Nm"
@@ -154,10 +179,10 @@ function WorkInstructionsTab() {
         </div>
       )}
 
-      {sets.length === 0 ? (
+      {visibleSets.length === 0 ? (
         <p className="text-sm text-zinc-400">No work instruction sets yet. Create one to guide operators step-by-step.</p>
       ) : (
-        sets.map((set) => {
+        visibleSets.map((set) => {
           const done = set.steps.filter((s: any) => s.completed).length;
           const pct = Math.round((done / set.steps.length) * 100);
           return (
@@ -167,7 +192,15 @@ function WorkInstructionsTab() {
                   <p className="font-semibold text-zinc-100">{set.title}</p>
                   <p className="text-xs text-zinc-400">Rev {set.revision} · {set.product || 'no product'}</p>
                 </div>
-                <span className="text-sm font-mono text-amber-400">{pct}%</span>
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-mono text-amber-400">{pct}%</span>
+                  <ConfirmDeleteButton
+                    itemLabel={set.title}
+                    deleteTitle={`Delete instruction set ${set.title}`}
+                    onConfirm={() => deleteSet(set)}
+                    className="text-zinc-500 hover:text-rose-300"
+                  />
+                </div>
               </div>
               <div className="my-2 h-1.5 overflow-hidden rounded-full bg-zinc-800">
                 <div className="h-full rounded-full bg-amber-500" style={{ width: `${pct}%` }} />
@@ -202,7 +235,8 @@ function IoTTab() {
   const [machineId, setMachineId] = useState('CNC-01');
   const [state, setState] = useState<any>(null);
   const [err, setErr] = useState('');
-  const [ingest, setIngest] = useState({ machineState: 'running', cycleCount: '', spindleLoad: '', temperature: '', downtimeReason: '' });
+  const [confirmDelReading, setConfirmDelReading] = useState<number | null>(null);
+  const [ingest, setIngest] = useState({ machineState: 'running', cycleCount: '', spindleLoad: '', temperature: '', downtimeReason: '', runTimeMinutes: '', goodCount: '', defectCount: '' });
 
   const fetchState = useCallback(async (id: string) => {
     setErr('');
@@ -215,6 +249,12 @@ function IoTTab() {
 
   const doIngest = async () => {
     setErr('');
+    // Run time and the good/defect counts are what the OEE board derives
+    // Performance and Quality from — both counts go together or neither.
+    if ((ingest.goodCount === '') !== (ingest.defectCount === '')) {
+      setErr('Good parts and Defects go together — enter both, or leave both blank.');
+      return;
+    }
     const d = await run('iot-reading-ingest', {
       machineId,
       machineState: ingest.machineState,
@@ -222,9 +262,12 @@ function IoTTab() {
       spindleLoad: ingest.spindleLoad ? Number(ingest.spindleLoad) : null,
       temperature: ingest.temperature ? Number(ingest.temperature) : null,
       downtimeReason: ingest.downtimeReason || null,
+      runTimeMinutes: ingest.runTimeMinutes ? Number(ingest.runTimeMinutes) : null,
+      goodCount: ingest.goodCount ? Number(ingest.goodCount) : null,
+      defectCount: ingest.defectCount ? Number(ingest.defectCount) : null,
     });
     if (!d.ok) { setErr(d.error || 'failed'); return; }
-    setIngest({ ...ingest, cycleCount: '', downtimeReason: '' });
+    setIngest({ ...ingest, cycleCount: '', downtimeReason: '', runTimeMinutes: '', goodCount: '', defectCount: '' });
     fetchState(machineId);
   };
 
@@ -243,11 +286,11 @@ function IoTTab() {
       </div>
 
       <div className={card}>
-        <p className="mb-2 text-xs font-medium text-zinc-400">Ingest live machine reading (OPC-UA / MQTT Sparkplug B bridge)</p>
+        <p className="mb-2 text-xs font-medium text-zinc-400">Log a machine reading (manual entry — the readings you type in here are what the OEE board derives from)</p>
         <div className="grid gap-3 sm:grid-cols-3">
           <div>
             <label className={label}>Machine state</label>
-            <select className={input} value={ingest.machineState} onChange={(e) => setIngest({ ...ingest, machineState: e.target.value })}>
+            <select id="manufacturing-machinestate" name="machinestate" className={input} value={ingest.machineState} onChange={(e) => setIngest({ ...ingest, machineState: e.target.value })}>
               <option value="running">running</option>
               <option value="idle">idle</option>
               <option value="down">down</option>
@@ -258,10 +301,14 @@ function IoTTab() {
           <Field name="Spindle load %" type="number" value={ingest.spindleLoad} onChange={(v) => setIngest({ ...ingest, spindleLoad: v })} />
           <Field name="Temperature °C" type="number" value={ingest.temperature} onChange={(v) => setIngest({ ...ingest, temperature: v })} />
           <Field name="Downtime reason" value={ingest.downtimeReason} onChange={(v) => setIngest({ ...ingest, downtimeReason: v })} placeholder="tool change" />
+          <Field name="Run time (min)" type="number" value={ingest.runTimeMinutes} onChange={(v) => setIngest({ ...ingest, runTimeMinutes: v })} placeholder="feeds Performance" />
+          <Field name="Good parts" type="number" value={ingest.goodCount} onChange={(v) => setIngest({ ...ingest, goodCount: v })} placeholder="feeds Quality" />
+          <Field name="Defects" type="number" value={ingest.defectCount} onChange={(v) => setIngest({ ...ingest, defectCount: v })} placeholder="with Good parts" />
           <div className="flex items-end">
             <button className={btnPrimary} onClick={doIngest}><Plus className="h-4 w-4" /> Ingest reading</button>
           </div>
         </div>
+        <p className="mt-2 text-[11px] text-zinc-500">Run time and part counts are optional — without them the board shows Performance / Quality as — rather than inventing a number.</p>
       </div>
 
       {err && <p className="text-xs text-rose-400">{err}</p>}
@@ -275,7 +322,7 @@ function IoTTab() {
               { k: 'State', v: state.currentState },
               { k: 'Uptime', v: `${state.uptimePct}%` },
               { k: 'Latest cycles', v: state.latestCycleCount },
-              { k: 'Cycles in window', v: state.cyclesInWindow },
+              { k: 'Cycles in window', v: state.cyclesInWindow ?? '—' },
             ].map((m) => (
               <div key={m.k} className={card}>
                 <p className="text-xs text-zinc-400">{m.k}</p>
@@ -303,6 +350,27 @@ function IoTTab() {
               />
             </div>
           )}
+          {/* FIX-manufacturing-009: readings gain a list with a delete. */}
+          {(state.readings || []).length > 0 && (
+            <div className={card}>
+              <p className="mb-2 text-xs font-medium text-zinc-400">Readings (latest last)</p>
+              <ul className="space-y-1">
+                {(state.readings as any[]).map((r, i) => (
+                  <li key={`${r.at}-${i}`} className="flex items-center justify-between gap-2 text-xs text-zinc-300">
+                    <span className="font-mono">#{i + 1} · {r.machineState} · {r.cycleCount} cycles · {new Date(r.at).toLocaleString()}</span>
+                    {confirmDelReading === i ? (
+                      <span className="flex items-center gap-1.5">
+                        <button className="rounded bg-rose-600 px-2 py-0.5 font-semibold text-white" onClick={async () => { setConfirmDelReading(null); const d = await run('iot-reading-delete', { machineId, index: i }); if (!d.ok) { setErr(d.error || 'failed'); return; } fetchState(machineId); }}>Delete reading?</button>
+                        <button className="text-zinc-400 underline" onClick={() => setConfirmDelReading(null)}>Keep</button>
+                      </span>
+                    ) : (
+                      <button className="text-zinc-500 underline hover:text-rose-300" aria-label={`Delete reading ${i + 1}`} onClick={() => setConfirmDelReading(i)}>Delete</button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </>
       )}
     </div>
@@ -314,11 +382,17 @@ function SchedulingTab() {
   const [gantt, setGantt] = useState<any>(null);
   const [err, setErr] = useState('');
   const [form, setForm] = useState({ name: '', resource: 'Line A', durationHours: '', priority: '3', dueDate: '' });
+  // FIX-manufacturing-011: schedule-gantt anchors unpinned jobs at the
+  // horizon start, which defaults to the wall clock — so every reload
+  // re-placed the same jobs at a new start time and the Gantt drifted.
+  // The horizon is pinned once for this tab's lifetime and sent with
+  // every load, so a job keeps the start time it was first shown with.
+  const [horizonStart] = useState(() => new Date().toISOString());
 
   const load = useCallback(async () => {
-    const d = await run('schedule-gantt');
+    const d = await run('schedule-gantt', { horizonStart });
     if (d.ok) setGantt(d.result);
-  }, []);
+  }, [horizonStart]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { load(); }, []);
 
@@ -339,7 +413,20 @@ function SchedulingTab() {
     if (d.ok) load();
   };
 
-  const jobs: any[] = gantt?.jobs || [];
+  const { pendingKeys } = useDeleteSafety();
+  const deleteJob = (job: any) => {
+    requestDelete({
+      key: `schedule-job:${job.id}`,
+      label: job.name,
+      commit: async () => {
+        const d = await run('schedule-job-delete', { jobId: job.id });
+        if (!d.ok) throw new Error(d.error || 'Could not delete schedule job.');
+        load();
+      },
+    });
+  };
+
+  const jobs: any[] = (gantt?.jobs || []).filter((j: any) => !pendingKeys.includes(`schedule-job:${j.id}`));
   const resources: string[] = gantt?.resources || [];
   const minStart = jobs.length ? Math.min(...jobs.map((j) => Date.parse(j.startAt))) : 0;
   const maxEnd = jobs.length ? Math.max(...jobs.map((j) => Date.parse(j.endAt))) : 1;
@@ -353,14 +440,14 @@ function SchedulingTab() {
           <Field name="Job / product" value={form.name} onChange={(v) => setForm({ ...form, name: v })} placeholder="WO-0301 Pump body" />
           <div>
             <label className={label}>Resource</label>
-            <select className={input} value={form.resource} onChange={(e) => setForm({ ...form, resource: e.target.value })}>
+            <select id="manufacturing-resource" name="resource" className={input} value={form.resource} onChange={(e) => setForm({ ...form, resource: e.target.value })}>
               {['Line A', 'Line B', 'Line C', 'CNC Cell', 'Weld Bay'].map((r) => <option key={r}>{r}</option>)}
             </select>
           </div>
           <Field name="Duration (hours)" type="number" value={form.durationHours} onChange={(v) => setForm({ ...form, durationHours: v })} />
           <div>
             <label className={label}>Priority (1=high)</label>
-            <select className={input} value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })}>
+            <select id="manufacturing-priority" name="priority" className={input} value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })}>
               {[1, 2, 3, 4, 5].map((p) => <option key={p}>{p}</option>)}
             </select>
           </div>
@@ -396,7 +483,7 @@ function SchedulingTab() {
                       return (
                         <div
                           key={j.id}
-                          className={`absolute top-0.5 flex h-7 items-center overflow-hidden rounded px-1.5 text-[10px] text-white ${j.late ? 'bg-rose-600' : 'bg-amber-600'}`}
+                          className={`absolute top-0.5 flex h-7 items-center overflow-hidden rounded px-1.5 text-[10px] text-white ${j.late ? 'bg-rose-600' : 'bg-amber-700'}`}
                           style={{ left: `${left}%`, width: `${Math.max(width, 4)}%` }}
                           title={`${j.name} · ${j.durationHours}h${j.late ? ` · ${j.lateHours}h late` : ''}`}
                         >
@@ -414,7 +501,7 @@ function SchedulingTab() {
               <thead>
                 <tr className="border-b border-zinc-800 text-left text-xs text-zinc-400">
                   <th className="pb-2">Job</th><th className="pb-2">Resource</th><th className="pb-2">Start</th>
-                  <th className="pb-2">End</th><th className="pb-2">Status</th><th className="pb-2">Move</th>
+                  <th className="pb-2">End</th><th className="pb-2">Status</th><th className="pb-2">Move</th><th className="pb-2">Delete</th>
                 </tr>
               </thead>
               <tbody>
@@ -430,13 +517,21 @@ function SchedulingTab() {
                         : <span className="text-emerald-400">on time</span>}
                     </td>
                     <td className="py-1.5">
-                      <select
+                      <select id="manufacturing-resource-2" name="resource-2"
                         className="rounded border border-zinc-700 bg-zinc-900 px-1.5 py-0.5 text-xs text-zinc-200"
                         value={j.resource}
                         onChange={(e) => reschedule(j.id, e.target.value)}
                       >
                         {['Line A', 'Line B', 'Line C', 'CNC Cell', 'Weld Bay'].map((r) => <option key={r}>{r}</option>)}
                       </select>
+                    </td>
+                    <td className="py-1.5">
+                      <ConfirmDeleteButton
+                        itemLabel={j.name}
+                        deleteTitle={`Delete schedule job ${j.name}`}
+                        onConfirm={() => deleteJob(j)}
+                        className="text-zinc-500 hover:text-rose-300"
+                      />
                     </td>
                   </tr>
                 ))}
@@ -483,17 +578,32 @@ function TraceabilityTab() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { load(); }, []);
 
+  // FIX-manufacturing-006: lots gain an edit — the form doubles as the
+  // editor (lot number is the identity and stays fixed while editing).
+  const [editingLot, setEditingLot] = useState<any>(null);
   const register = async () => {
     setErr('');
-    const d = await run('lot-register', {
-      lotNumber: form.lotNumber, material: form.material, kind: form.kind,
+    const payload = {
+      material: form.material, kind: form.kind,
       quantity: form.quantity ? Number(form.quantity) : 0,
       supplier: form.supplier || null,
       parentLots: form.parentLots ? form.parentLots.split(',').map((x) => x.trim()).filter(Boolean) : [],
-    });
+    };
+    const d = editingLot
+      ? await run('lot-update', { id: editingLot.id, ...payload })
+      : await run('lot-register', { lotNumber: form.lotNumber, ...payload });
     if (!d.ok) { setErr(d.error || 'failed'); return; }
+    setEditingLot(null);
     setForm({ lotNumber: '', material: '', kind: 'raw_material', quantity: '', supplier: '', parentLots: '' });
     load();
+  };
+  const beginEditLot = (l: any) => {
+    setEditingLot(l);
+    setForm({
+      lotNumber: l.lotNumber, material: l.material || '', kind: l.kind || 'raw_material',
+      quantity: String(l.quantity ?? ''), supplier: l.supplier || '',
+      parentLots: (l.parentLots || []).join(', '),
+    });
   };
 
   const trace = async (lotNumber: string) => {
@@ -501,16 +611,30 @@ function TraceabilityTab() {
     if (d.ok) setGenealogy(d.result);
   };
 
+  const { pendingKeys } = useDeleteSafety();
+  const visibleLots = lots.filter((l) => !pendingKeys.includes(`lot:${l.lotNumber}`));
+  const deleteLot = (lot: any) => {
+    requestDelete({
+      key: `lot:${lot.lotNumber}`,
+      label: lot.lotNumber,
+      commit: async () => {
+        const d = await run('lot-delete', { lotNumber: lot.lotNumber });
+        if (!d.ok) throw new Error(d.error || 'Could not delete lot.');
+        load();
+      },
+    });
+  };
+
   return (
     <div className="space-y-4">
       <div className={card}>
-        <p className="mb-2 text-xs font-medium text-zinc-400">Register lot (raw material → WIP → finished good)</p>
+        <p className="mb-2 text-xs font-medium text-zinc-400">{editingLot ? `Editing lot ${editingLot.lotNumber} (number is fixed)` : 'Register lot (raw material → WIP → finished good)'}</p>
         <div className="grid gap-3 sm:grid-cols-3">
           <Field name="Lot number" value={form.lotNumber} onChange={(v) => setForm({ ...form, lotNumber: v })} placeholder="LOT-A1024" />
           <Field name="Material" value={form.material} onChange={(v) => setForm({ ...form, material: v })} placeholder="6061-T6 Aluminium" />
           <div>
             <label className={label}>Kind</label>
-            <select className={input} value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })}>
+            <select id="manufacturing-kind" name="kind" className={input} value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })}>
               <option value="raw_material">raw_material</option>
               <option value="wip">wip</option>
               <option value="finished_good">finished_good</option>
@@ -521,25 +645,32 @@ function TraceabilityTab() {
           <Field name="Parent lots (comma-sep)" value={form.parentLots} onChange={(v) => setForm({ ...form, parentLots: v })} placeholder="LOT-R001, LOT-R002" />
         </div>
         {err && <p className="mt-2 text-xs text-rose-400">{err}</p>}
-        <button className={`${btnPrimary} mt-3`} disabled={!form.lotNumber.trim() || !form.material.trim()} onClick={register}>
-          <Plus className="h-4 w-4" /> Register lot
-        </button>
+        <span className="mt-3 flex items-center gap-2">
+          <button className={btnPrimary} disabled={!form.lotNumber.trim() || !form.material.trim()} onClick={register}>
+            <Plus className="h-4 w-4" /> {editingLot ? 'Save lot changes' : 'Register lot'}
+          </button>
+          {editingLot && (
+            <button className={btnGhost} onClick={() => { setEditingLot(null); setForm({ lotNumber: '', material: '', kind: 'raw_material', quantity: '', supplier: '', parentLots: '' }); }}>
+              Cancel edit
+            </button>
+          )}
+        </span>
       </div>
 
       <div className={card}>
-        <p className="mb-2 text-xs font-medium text-zinc-400">Lots ({lots.length})</p>
-        {lots.length === 0 ? (
+        <p className="mb-2 text-xs font-medium text-zinc-400">Lots ({visibleLots.length})</p>
+        {visibleLots.length === 0 ? (
           <p className="text-sm text-zinc-400">No lots registered.</p>
         ) : (
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-zinc-800 text-left text-xs text-zinc-400">
                 <th className="pb-2">Lot</th><th className="pb-2">Material</th><th className="pb-2">Kind</th>
-                <th className="pb-2">Qty</th><th className="pb-2">Trace</th>
+                <th className="pb-2">Qty</th><th className="pb-2">Trace</th><th className="pb-2">Edit</th><th className="pb-2">Delete</th>
               </tr>
             </thead>
             <tbody>
-              {lots.map((l) => (
+              {visibleLots.map((l) => (
                 <tr key={l.id} className="border-b border-zinc-800/50">
                   <td className="py-1.5 font-mono text-amber-400">{l.lotNumber}</td>
                   <td className="py-1.5 text-zinc-300">{l.material}</td>
@@ -549,6 +680,20 @@ function TraceabilityTab() {
                     <button className={btnGhost} onClick={() => trace(l.lotNumber)}>
                       <GitBranch className="h-3.5 w-3.5" /> Genealogy
                     </button>
+                  </td>
+                  <td className="py-1.5">
+                    <button className={btnGhost} onClick={() => beginEditLot(l)} aria-label={`Edit lot ${l.lotNumber}`}>
+                      <Pencil className="h-3.5 w-3.5" /> Edit
+                    </button>
+                  </td>
+                  <td className="py-1.5">
+                    <ConfirmDeleteButton
+                      itemLabel={l.lotNumber}
+                      deleteTitle={`Delete lot ${l.lotNumber}`}
+                      consequence="Other lots keep their parent references to it."
+                      onConfirm={() => deleteLot(l)}
+                      className="text-zinc-500 hover:text-rose-300"
+                    />
                   </td>
                 </tr>
               ))}
@@ -566,7 +711,7 @@ function TraceabilityTab() {
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <p className="mb-1 text-xs font-medium text-zinc-400">Upstream (what it came from)</p>
-              {genealogy.upstream ? <GenealogyTree nodes={[genealogy.upstream]} /> : <p className="text-xs text-zinc-400">No upstream lots.</p>}
+              {genealogy.upstream?.length > 0 ? <GenealogyTree nodes={genealogy.upstream} /> : <p className="text-xs text-zinc-400">No upstream lots.</p>}
             </div>
             <div>
               <p className="mb-1 text-xs font-medium text-zinc-400">Downstream (what consumed it)</p>
@@ -605,10 +750,23 @@ function AndonTab() {
     if (d.ok) load();
   };
 
+  const { pendingKeys } = useDeleteSafety();
+  const deleteAlert = (a: any) => {
+    requestDelete({
+      key: `andon:${a.id}`,
+      label: a.reason,
+      commit: async () => {
+        const d = await run('andon-delete', { alertId: a.id });
+        if (!d.ok) throw new Error(d.error || 'Could not delete andon alert.');
+        load();
+      },
+    });
+  };
+
   const sevColor: Record<string, string> = {
     low: 'text-zinc-400', medium: 'text-amber-400', high: 'text-orange-400', critical: 'text-rose-400',
   };
-  const alerts: any[] = board?.alerts || [];
+  const alerts: any[] = (board?.alerts || []).filter((a: any) => !pendingKeys.includes(`andon:${a.id}`));
 
   return (
     <div className="space-y-4">
@@ -619,13 +777,13 @@ function AndonTab() {
           <Field name="Reason" value={form.reason} onChange={(v) => setForm({ ...form, reason: v })} placeholder="Coolant low" />
           <div>
             <label className={label}>Category</label>
-            <select className={input} value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
+            <select id="manufacturing-category" name="category" className={input} value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
               {['downtime', 'quality', 'material', 'safety'].map((c) => <option key={c}>{c}</option>)}
             </select>
           </div>
           <div>
             <label className={label}>Severity</label>
-            <select className={input} value={form.severity} onChange={(e) => setForm({ ...form, severity: e.target.value })}>
+            <select id="manufacturing-severity" name="severity" className={input} value={form.severity} onChange={(e) => setForm({ ...form, severity: e.target.value })}>
               {['low', 'medium', 'high', 'critical'].map((c) => <option key={c}>{c}</option>)}
             </select>
           </div>
@@ -662,6 +820,12 @@ function AndonTab() {
                 </span>
                 {a.status === 'open' && <button className={btnGhost} onClick={() => update(a.id, 'acknowledge')}>Acknowledge</button>}
                 {a.status !== 'resolved' && <button className={btnPrimary} onClick={() => update(a.id, 'resolve')}>Resolve</button>}
+                <ConfirmDeleteButton
+                  itemLabel={a.reason}
+                  deleteTitle={`Delete andon alert ${a.reason}`}
+                  onConfirm={() => deleteAlert(a)}
+                  className="text-zinc-500 hover:text-rose-300"
+                />
               </div>
             </div>
             {a.responseSeconds != null && <p className="mt-1 text-xs text-emerald-400">Resolved in {a.responseSeconds}s</p>}
@@ -702,6 +866,20 @@ function NCRTab() {
     if (d.ok) load();
   };
 
+  const { pendingKeys } = useDeleteSafety();
+  const visibleNcrs = ncrs.filter((n) => !pendingKeys.includes(`ncr:${n.id}`));
+  const deleteNcr = (n: any) => {
+    requestDelete({
+      key: `ncr:${n.id}`,
+      label: `${n.number} ${n.title}`,
+      commit: async () => {
+        const d = await run('ncr-delete', { ncrId: n.id });
+        if (!d.ok) throw new Error(d.error || 'Could not delete NCR.');
+        load();
+      },
+    });
+  };
+
   const STAGES = ['open', 'investigation', 'capa', 'verification', 'closed'];
 
   return (
@@ -714,7 +892,7 @@ function NCRTab() {
           <Field name="Defect type" value={form.defectType} onChange={(v) => setForm({ ...form, defectType: v })} placeholder="cosmetic" />
           <div>
             <label className={label}>Severity</label>
-            <select className={input} value={form.severity} onChange={(e) => setForm({ ...form, severity: e.target.value })}>
+            <select id="manufacturing-severity-2" name="severity-2" className={input} value={form.severity} onChange={(e) => setForm({ ...form, severity: e.target.value })}>
               {['minor', 'major', 'critical'].map((c) => <option key={c}>{c}</option>)}
             </select>
           </div>
@@ -726,10 +904,10 @@ function NCRTab() {
         </button>
       </div>
 
-      {ncrs.length === 0 ? (
+      {visibleNcrs.length === 0 ? (
         <p className="text-sm text-zinc-400">No non-conformance reports.</p>
       ) : (
-        ncrs.map((n) => {
+        visibleNcrs.map((n) => {
           const c = capa[n.id] || { rootCause: n.rootCause || '', correctiveAction: n.correctiveAction || '', preventiveAction: n.preventiveAction || '' };
           const stageIdx = STAGES.indexOf(n.stage);
           return (
@@ -739,7 +917,15 @@ function NCRTab() {
                   <p className="font-semibold text-zinc-100">{n.number} · {n.title}</p>
                   <p className="text-xs text-zinc-400">{n.product || 'no product'} · {n.defectType} · {n.severity} · {n.quantityAffected} affected</p>
                 </div>
-                <span className={`rounded px-2 py-0.5 text-[10px] uppercase ${n.stage === 'closed' ? 'bg-emerald-950 text-emerald-300' : 'bg-amber-950 text-amber-300'}`}>{n.stage}</span>
+                <div className="flex items-center gap-2">
+                  <span className={`rounded px-2 py-0.5 text-[10px] uppercase ${n.stage === 'closed' ? 'bg-emerald-950 text-emerald-300' : 'bg-amber-950 text-amber-300'}`}>{n.stage}</span>
+                  <ConfirmDeleteButton
+                    itemLabel={`${n.number} ${n.title}`}
+                    deleteTitle={`Delete NCR ${n.number}`}
+                    onConfirm={() => deleteNcr(n)}
+                    className="text-zinc-500 hover:text-rose-300"
+                  />
+                </div>
               </div>
               <div className="my-2 flex gap-1">
                 {STAGES.map((st, i) => (
@@ -748,11 +934,11 @@ function NCRTab() {
               </div>
               {n.stage !== 'closed' && (
                 <div className="mt-2 space-y-2">
-                  <textarea className={input} rows={2} placeholder="Root cause"
+                  <textarea id="manufacturing-root-cause" name="root-cause" aria-label="Root cause" className={input} rows={2} placeholder="Root cause"
                     value={c.rootCause} onChange={(e) => setCapa({ ...capa, [n.id]: { ...c, rootCause: e.target.value } })} />
-                  <textarea className={input} rows={2} placeholder="Corrective action"
+                  <textarea id="manufacturing-corrective-action" name="corrective-action" aria-label="Corrective action" className={input} rows={2} placeholder="Corrective action"
                     value={c.correctiveAction} onChange={(e) => setCapa({ ...capa, [n.id]: { ...c, correctiveAction: e.target.value } })} />
-                  <textarea className={input} rows={2} placeholder="Preventive action"
+                  <textarea id="manufacturing-preventive-action" name="preventive-action" aria-label="Preventive action" className={input} rows={2} placeholder="Preventive action"
                     value={c.preventiveAction} onChange={(e) => setCapa({ ...capa, [n.id]: { ...c, preventiveAction: e.target.value } })} />
                   <button className={btnPrimary} onClick={() => advance(n.id, c)}>
                     <ChevronRight className="h-4 w-4" /> Save &amp; advance to next stage
@@ -771,6 +957,7 @@ function NCRTab() {
 function MaintenanceTab() {
   const [sched, setSched] = useState<any>(null);
   const [err, setErr] = useState('');
+  const [doneNote, setDoneNote] = useState('');
   const [form, setForm] = useState({ machineId: '', task: '', intervalDays: '', assignedTo: '' });
 
   const load = useCallback(async () => {
@@ -792,11 +979,37 @@ function MaintenanceTab() {
   };
 
   const complete = async (planId: string) => {
-    const d = await run('maintenance-complete', { planId });
-    if (d.ok) load();
+    // S5: this leg used to swallow every failure — no error, no reload —
+    // so any refusal read as a dead button. Surface it like create does.
+    // FIX-manufacturing-011: success was silent too — the only sign was
+    // the row's dates quietly changing on reload. Name it.
+    setErr('');
+    setDoneNote('');
+    try {
+      const d = await run('maintenance-complete', { planId });
+      if (!d.ok) { setErr(d.error || 'Could not mark done.'); return; }
+      const plan = (sched?.plans || []).find((p: any) => p.id === planId);
+      setDoneNote(`Marked “${plan?.task || 'maintenance plan'}” done — its next due date has been rescheduled below.`);
+      load();
+    } catch (e) {
+      setErr(String((e as Error)?.message || e));
+    }
   };
 
-  const plans: any[] = sched?.plans || [];
+  const { pendingKeys } = useDeleteSafety();
+  const deletePlan = (p: any) => {
+    requestDelete({
+      key: `maintenance-plan:${p.id}`,
+      label: p.task,
+      commit: async () => {
+        const d = await run('maintenance-plan-delete', { planId: p.id });
+        if (!d.ok) throw new Error(d.error || 'Could not delete maintenance plan.');
+        load();
+      },
+    });
+  };
+
+  const plans: any[] = (sched?.plans || []).filter((p: any) => !pendingKeys.includes(`maintenance-plan:${p.id}`));
   const stateColor: Record<string, string> = {
     overdue: 'text-rose-400', due_soon: 'text-amber-400', scheduled: 'text-emerald-400',
   };
@@ -825,6 +1038,8 @@ function MaintenanceTab() {
         </div>
       )}
 
+      {doneNote && <p role="status" className="rounded border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200">{doneNote}</p>}
+
       {plans.length === 0 ? (
         <p className="text-sm text-zinc-400">No maintenance plans.</p>
       ) : (
@@ -833,7 +1048,7 @@ function MaintenanceTab() {
             <thead>
               <tr className="border-b border-zinc-800 text-left text-xs text-zinc-400">
                 <th className="pb-2">Machine</th><th className="pb-2">Task</th><th className="pb-2">Interval</th>
-                <th className="pb-2">Next due</th><th className="pb-2">Status</th><th className="pb-2">Action</th>
+                <th className="pb-2">Next due</th><th className="pb-2">Status</th><th className="pb-2">Action</th><th className="pb-2">Delete</th>
               </tr>
             </thead>
             <tbody>
@@ -848,6 +1063,14 @@ function MaintenanceTab() {
                     <button className={btnGhost} onClick={() => complete(p.id)}>
                       <CheckCircle2 className="h-3.5 w-3.5" /> Mark done
                     </button>
+                  </td>
+                  <td className="py-1.5">
+                    <ConfirmDeleteButton
+                      itemLabel={p.task}
+                      deleteTitle={`Delete maintenance plan ${p.task}`}
+                      onConfirm={() => deletePlan(p)}
+                      className="text-zinc-500 hover:text-rose-300"
+                    />
                   </td>
                 </tr>
               ))}
@@ -896,7 +1119,20 @@ function InventoryTab() {
     load();
   };
 
-  const items: any[] = status?.items || [];
+  const { pendingKeys } = useDeleteSafety();
+  const deleteItem = (it: any) => {
+    requestDelete({
+      key: `inventory:${it.sku}`,
+      label: it.sku,
+      commit: async () => {
+        const d = await run('inventory-delete', { sku: it.sku });
+        if (!d.ok) throw new Error(d.error || 'Could not delete inventory item.');
+        load();
+      },
+    });
+  };
+
+  const items: any[] = (status?.items || []).filter((it: any) => !pendingKeys.includes(`inventory:${it.sku}`));
 
   return (
     <div className="space-y-4">
@@ -907,7 +1143,7 @@ function InventoryTab() {
           <Field name="Name" value={form.name} onChange={(v) => setForm({ ...form, name: v })} />
           <div>
             <label className={label}>Kind</label>
-            <select className={input} value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })}>
+            <select id="manufacturing-kind-2" name="kind-2" className={input} value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })}>
               <option value="raw_material">raw_material</option>
               <option value="wip">wip</option>
               <option value="finished_good">finished_good</option>
@@ -939,7 +1175,7 @@ function InventoryTab() {
 
       {status && (
         <div className="grid gap-3 sm:grid-cols-3">
-          <div className={card}><p className="text-xs text-zinc-400">Total value</p><p className="text-lg font-bold text-zinc-100">${status.totalValue?.toLocaleString()}</p></div>
+          <div className={card}><p className="text-xs text-zinc-400">Total value (on-hand basis)</p><p className="text-lg font-bold text-zinc-100">${status.totalValue?.toLocaleString()}</p></div>
           <div className={card}><p className="text-xs text-zinc-400">Below reorder</p><p className={`text-lg font-bold ${status.belowReorderCount > 0 ? 'text-rose-400' : 'text-emerald-400'}`}>{status.belowReorderCount}</p></div>
           <div className={card}><p className="text-xs text-zinc-400">WIP items</p><p className="text-lg font-bold text-zinc-100">{status.wipCount}</p></div>
         </div>
@@ -954,7 +1190,7 @@ function InventoryTab() {
               <tr className="border-b border-zinc-800 text-left text-xs text-zinc-400">
                 <th className="pb-2">SKU</th><th className="pb-2">Name</th><th className="pb-2">Kind</th>
                 <th className="pb-2">On hand</th><th className="pb-2">Allocated</th><th className="pb-2">Available</th>
-                <th className="pb-2">Value</th><th className="pb-2">WO</th>
+                <th className="pb-2">Value (on hand)</th><th className="pb-2">WO</th><th className="pb-2">Delete</th>
               </tr>
             </thead>
             <tbody>
@@ -968,6 +1204,14 @@ function InventoryTab() {
                   <td className={`py-1.5 ${it.belowReorder ? 'text-rose-400' : 'text-emerald-400'}`}>{it.available}</td>
                   <td className="py-1.5 text-zinc-400">${it.value?.toLocaleString()}</td>
                   <td className="py-1.5 text-zinc-400">{it.workOrderId || '—'}</td>
+                  <td className="py-1.5">
+                    <ConfirmDeleteButton
+                      itemLabel={it.sku}
+                      deleteTitle={`Delete inventory item ${it.sku}`}
+                      onConfirm={() => deleteItem(it)}
+                      className="text-zinc-500 hover:text-rose-300"
+                    />
+                  </td>
                 </tr>
               ))}
             </tbody>

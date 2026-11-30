@@ -11,7 +11,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Home, Plus, Trash2, Check, Trophy, Pause, Play, Loader2, AlertTriangle } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
-import { cn } from '@/lib/utils';
+import { cn, formatFigure } from '@/lib/utils';
 
 interface Room { id: string; name: string; taskCount: number }
 interface Condition { ratio: number; state: string; daysOverdue: number }
@@ -110,14 +110,14 @@ export function ChoreBoard() {
         <h3 className="text-sm font-bold text-zinc-100">Chore Board</h3>
         <button onClick={toggleVacation}
           className={cn('ml-auto px-2.5 py-1 text-xs rounded-lg inline-flex items-center gap-1',
-            dash?.paused ? 'bg-amber-600 text-white' : 'border border-zinc-700 text-zinc-300 hover:bg-zinc-800')}>
+            dash?.paused ? 'bg-amber-700 text-white' : 'border border-zinc-700 text-zinc-300 hover:bg-zinc-800')}>
           {dash?.paused ? <><Play className="w-3 h-3" />Resume</> : <><Pause className="w-3 h-3" />Vacation</>}
         </button>
       </div>
 
       {dash && (
         <div className="grid grid-cols-1 md:grid-cols-4 gap-2 mb-3">
-          {([['Clean', `${dash.cleanlinessPct}%`], ['Rooms', dash.rooms], ['Chores', dash.tasks], ['Urgent', dash.needsAttention]] as const).map(([l, v]) => (
+          {([['Clean', formatFigure(dash.cleanlinessPct, { suffix: '%' })], ['Rooms', dash.rooms], ['Chores', dash.tasks], ['Urgent', dash.needsAttention]] as const).map(([l, v]) => (
             <div key={l} className="bg-zinc-900/60 border border-zinc-800 rounded-lg px-2 py-1.5 text-center">
               <p className="text-sm font-bold text-zinc-100">{v}</p>
               <p className="text-[9px] text-zinc-400 uppercase tracking-wide">{l}</p>
@@ -153,7 +153,7 @@ export function ChoreBoard() {
             <input value={taskForm.assignee} onChange={e => setTaskForm({ ...taskForm, assignee: e.target.value })} placeholder="Who"
               className="w-20 bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-200" />
             <button onClick={addTask} disabled={!taskForm.roomId || !taskForm.name.trim()}
-              className="px-2.5 py-1 text-xs rounded bg-teal-600 hover:bg-teal-500 text-white font-semibold disabled:opacity-40">Add chore</button>
+              className="px-2.5 py-1 text-xs rounded bg-teal-700 hover:bg-teal-500 text-white font-semibold disabled:opacity-40">Add chore</button>
           </div>
         )}
       </div>

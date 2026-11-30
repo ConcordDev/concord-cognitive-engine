@@ -87,7 +87,15 @@ export function GalleryPanel({ mode }: { mode: GalleryMode }) {
   }, [refresh]);
 
   const visit = async (w: SubWorld) => {
-    const r = await lensRun('sub_worlds', 'visit', { worldId: w.world_id });
+    const bridged = w as SubWorld & { enterId?: string | null; enterable?: boolean; enterNote?: string | null };
+    if (bridged.enterable === false) {
+      flash(bridged.enterNote || 'This world cannot be entered yet.');
+      return;
+    }
+    // A playtested draft's card key is the draft id. The world page loads
+    // the minted id. Visit that id, which is the one the direct URL uses.
+    const destId = bridged.enterId || w.world_id;
+    const r = await lensRun('sub_worlds', 'visit', { worldId: destId });
     if (!r.data?.ok) {
       flash(`Cannot enter: ${r.data?.error || 'unknown'}`);
       return;
@@ -95,8 +103,8 @@ export function GalleryPanel({ mode }: { mode: GalleryMode }) {
     await refresh();
     setTravelingWorldId(w.world_id);
     try {
-      await travelHook.travel(w.world_id);
-      router.push('/lenses/world');
+      await travelHook.travel(destId);
+      router.push(`/lenses/world?worldId=${encodeURIComponent(destId)}`);
     } catch (e: any) {
       flash(`Could not enter "${w.name}": ${e?.message || 'travel failed'}.`);
     } finally {
@@ -277,7 +285,12 @@ export function GalleryPanel({ mode }: { mode: GalleryMode }) {
 
       {settingsWorld && (
         <WorldSettingsPanel
-          world={settingsWorld}
+          // FIX-sub-worlds-007: settingsWorld is a snapshot taken when
+          // Settings was opened; a status toggle from the card (or the
+          // panel itself) refreshed `worlds` but never this snapshot,
+          // so the panel's Pause/Resume label went stale. Resolve the
+          // panel's world from the live list on every render.
+          world={worlds.find((w) => w.world_id === settingsWorld.world_id) ?? settingsWorld}
           onClose={() => setSettingsWorld(null)}
           onChanged={() => {
             void refresh();

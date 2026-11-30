@@ -17,7 +17,7 @@ import { AutoMLPanel } from '@/components/ml/AutoMLPanel';
 import { DeploymentsPanel } from '@/components/ml/DeploymentsPanel';
 import { SpacesPanel } from '@/components/ml/SpacesPanel';
 import { PipingProvider } from '@/components/panel-polish';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import {
   Brain, TestTube, Beaker, Database, Trophy, Wand2, Rocket, Sparkles,
   BookOpen, SlidersHorizontal, GitBranch,
@@ -51,7 +51,24 @@ export default function MLLensPage() {
   useLensNav('ml');
   const { latestData: realtimeData, insights: realtimeInsights, isLive, lastUpdated } = useRealtimeLens('ml');
 
-  const [tab, setTab] = useState<Tab>('hub');
+  // Tab state lives in the URL (?tab=datasets) so a reload lands back
+  // on the same tab instead of resetting to Model Hub (FIX-ml-010).
+  // Read once at first render; written back with history.replaceState —
+  // the AssemblyViewer's pattern — so other params survive and no
+  // navigation or remount is triggered.
+  const [tab, setTab] = useState<Tab>(() => {
+    if (typeof window === 'undefined') return 'hub';
+    const t = new URLSearchParams(window.location.search).get('tab');
+    return TABS.some((x) => x.id === t) ? (t as Tab) : 'hub';
+  });
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (tab === 'hub') url.searchParams.delete('tab');
+    else url.searchParams.set('tab', tab);
+    window.history.replaceState(window.history.state, '', url.toString());
+  }, [tab]);
+
   const [playgroundModel, setPlaygroundModel] = useState('');
 
   useLensCommand(
@@ -82,7 +99,17 @@ export default function MLLensPage() {
             <h1 className="mb-5 mt-1 font-vault text-[2.25rem] leading-tight text-zinc-100 sm:text-5xl">ML</h1>
           </div>
           <div className="flex shrink-0 items-center gap-3 pt-2">
-            <LiveIndicator isLive={isLive} lastUpdated={lastUpdated} compact />
+            {/* F19: the indicator paints only from the SETTLED state —
+                before the first realtime event it shows a neutral
+                connecting state, never a transient "OFF" that flips to
+                LIVE on every load. */}
+            {isLive || lastUpdated ? (
+              <LiveIndicator isLive={isLive} lastUpdated={lastUpdated} compact />
+            ) : (
+              <span className="inline-flex items-center gap-1 text-xs text-zinc-500">
+                <span className="w-2 h-2 rounded-full bg-zinc-600" /> connecting…
+              </span>
+            )}
             <DTUExportButton domain="ml" data={realtimeData || {}} compact />
           </div>
         </div>
@@ -112,7 +139,12 @@ export default function MLLensPage() {
 
         {/* Tab content — every panel wired to real backend macros */}
         {tab === 'hub' && <ModelHubPanel onUseInPlayground={useInPlayground} />}
-        {tab === 'playground' && <InferencePlayground initialModel={playgroundModel} />}
+        {/* F5: the Playground stays MOUNTED across tab switches (hidden,
+            not unmounted) — its model/input/result are working state,
+            and unmounting wiped them on every sub-tab switch. */}
+        <div className={tab === 'playground' ? undefined : 'hidden'}>
+          <InferencePlayground initialModel={playgroundModel} />
+        </div>
         {tab === 'experiments' && <ExperimentTracker />}
         {tab === 'datasets' && <DatasetHubPanel />}
         {tab === 'compare' && <ModelComparePanel />}

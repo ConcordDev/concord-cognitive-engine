@@ -80,6 +80,28 @@ const SQL_INTERP = /db\.(prepare|exec)\(`[^`]*\$\{/g;
 // Every entry below was individually read and found to interpolate only
 // identifiers from literals, constants, allowlists or regex-guarded input.
 const REVIEWED = {
+  // ── Reviewed 2026-11-19 (Auction House pass): sites that had landed unreviewed and
+  // turned this ratchet red. Each traced to its source; none carries request data.
+  // domains/fitness.js (1) — `table` iterates the literal pair ["dtu_store", "dtu_store_archive"].
+  "domains/fitness.js": 1,
+  // domains/move-builder.js (1) — duplicate-move INSERT: column names are the keys of a
+  // row read back from `dtus` plus literal keys (id/title/bodyCol); values bound '?'.
+  "domains/move-builder.js": 1,
+  // lib/chronicle/chronicle.js (2) — `kind` is sagaKindColumn(): the literal "type" or
+  // "content_type" chosen from PRAGMA table_info; the INSERT's names are filtered by
+  // cols.has(), i.e. real schema columns; values bound '?'.
+  "lib/chronicle/chronicle.js": 2,
+  // lib/idle-budget.js (2) — bump()'s `column` is OUTCOME_COLUMNS[cls], a frozen map of
+  // three literal column names; idleSplit's `placeholders` is "?" repeated.
+  "lib/idle-budget.js": 2,
+  // Grown, same review: vault.js +1 (status IN over the `allowed` literal list, "?"
+  // placeholders); cross-lens-discovery.js +1 (plan.kindCol, schema-derived literal);
+  // mcp-tools.js +2 (shape.col()/kindCol: a column name only if PRAGMA lists it, else
+  // "NULL AS x"; id placeholders "?"); player-mail.js +2 (starred/archived pick the
+  // literal "unixepoch()" or "NULL"); world-vehicles.js +1 (sets of literal "col = ?").
+  // lib/cockpit/run-store.js (2) — updateRun/updateStep interpolate `sets.join(", ")`, fragments built only from the
+  // fixed RUN_COLS/STEP_COLS column maps and literals; every value is bound '?'.
+  "lib/cockpit/run-store.js": 2,
   // embeddings.js (4) — the only identifier is the embedding table name:
   // PRIMARY_TABLE, or PRIMARY_TABLE + "__" + a model slug reduced to
   // [a-z0-9_] by tableForModel(), or a name read from sqlite_master filtered to
@@ -115,7 +137,7 @@ const REVIEWED = {
   "domains/profile.js": 2,
   "domains/repair.js": 1,
   "domains/sessions.js": 3,
-  "domains/vault.js": 2,
+  "domains/vault.js": 3,
   "domains/world-overview.js": 2,
   "domains/world.js": 1,
   "durable.js": 7,
@@ -172,7 +194,7 @@ const REVIEWED = {
   "lib/combat/loadout.js": 4,
   "lib/companions-mount-evo.js": 1,
   "lib/creator-dashboard.js": 1,
-  "lib/cross-lens-discovery.js": 2,
+  "lib/cross-lens-discovery.js": 3,
   "lib/detectors/dtu-lineage-detector.js": 4,
   "lib/detectors/predictive-growth-detector.js": 1,
   // lib/dila-recall.js (1) — `kinds` = config.skipMemoryKinds.map(() =>
@@ -222,7 +244,7 @@ const REVIEWED = {
   // lib/mcp-tools.js (1) — dhtpCompress's `placeholders` is the same
   // fixed-count IN-clause idiom, over boundRefs (dtuRefs capped at 33);
   // values bound via .all(...boundRefs).
-  "lib/mcp-tools.js": 1,
+  "lib/mcp-tools.js": 3,
   "lib/mentorship.js": 2,
   "lib/mount-gear.js": 2,
   "lib/news-story-composer.js": 1,
@@ -234,7 +256,7 @@ const REVIEWED = {
   "lib/npc-persona.js": 1,
   "lib/npc-stress.js": 1,
   "lib/personal-stake.js": 2,
-  "lib/player-mail.js": 1,
+  "lib/player-mail.js": 3,
   "lib/player-titles.js": 1,
   "lib/project-thread.js": 1,
   "lib/pvp-loot.js": 2,
@@ -313,7 +335,7 @@ const REVIEWED = {
   "lib/quests/quest-engine.js": 1,
   "lib/world-snapshot.js": 3,
   "lib/world-tenancy.js": 2,
-  "lib/world-vehicles.js": 2,
+  "lib/world-vehicles.js": 3,
   "routes/evo-asset.js": 3,
   // routes/frontier-part2.js (2) — `where` is `title IN (${placeholders})`
   // over SEEDED_SYSTEM_LISTING_TITLES (a frozen constant; placeholders are
@@ -358,7 +380,25 @@ const REVIEWED = {
   // `SELECT 1 FROM ${getEmbeddingStatus(0).table || "embedding_cache"} WHERE dtu_id = ?` — the table name comes
   // from embeddings.js's embeddingState.table (PRIMARY_TABLE, or PRIMARY_TABLE + "__" + a model slug reduced to
   // [a-z0-9_] by tableForModel(), the same source as the 4 reviewed embeddings.js sites); dtu_id is bound.
-  "server.js": 6,
+  // server.js 6 -> 7 (2026-11-29): GET /api/admin/sql-profile?plans=1 runs `EXPLAIN QUERY PLAN ${r.sql}`. r.sql is
+  // the source text of a statement the server itself prepared (captured by lib/slow-sync-io.js's SQL profile from
+  // Statement.source / exec's first argument), never request input; the route is owner/admin-only, EXPLAIN does
+  // not execute the statement, and its parameters are bound as NULLs.
+  "server.js": 7,
+  // domains/photos-darkroom.js (1) — release-update: `${sets.join(", ")}` joins only the literal fragments
+  // "title = ?", "description = ?", "price_cc = ?"; every value is pushed to args and bound, id bound.
+  "domains/photos-darkroom.js": 1,
+  // domains/podcast-studio.js (2) — `IN (${ph})` where ph = ids.map(() => "?").join(","): placeholders only;
+  // the ids and creator_id are bound.
+  "domains/podcast-studio.js": 2,
+  // lib/photo-gallery.js (1) — `SELECT ${cols}` where cols is one of two literal column lists in a fallback
+  // loop for older schemas; user_id and LIMIT are bound.
+  "lib/photo-gallery.js": 1,
+  // lib/darkroom/store.js (2) — library query: `${where.join(" AND ")}` joins literal fragments (every value
+  // pushed to args and bound; the text filter's LIKE pattern is bound too) and `${order}` is SORTS[...] with a
+  // fallback, an allowlist map of literal ORDER BY clauses; batch update: `${sets.join(", ")}` joins literal
+  // "col = ?" fragments, id and user_id bound.
+  "lib/darkroom/store.js": 2,
 };
 
 function walk(dir, out = []) {

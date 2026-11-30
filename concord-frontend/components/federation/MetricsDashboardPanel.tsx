@@ -89,7 +89,9 @@ export function MetricsDashboardPanel() {
         <BarChart3 className="w-4 h-4" /> Activity metrics
       </h2>
       <p className="text-xs text-gray-400 mb-3">
-        Federation in/out volume over time. Record samples after each sync pass.
+        Your own recorded federation in/out samples over time — a personal
+        log you keep after each sync pass, not the instance&apos;s measured
+        traffic.
       </p>
 
       {/* Record sample */}
@@ -118,7 +120,7 @@ export function MetricsDashboardPanel() {
           type="button"
           onClick={record}
           disabled={busy}
-          className="px-3 py-2 bg-amber-600 hover:bg-amber-500 disabled:opacity-40 rounded text-white text-sm inline-flex items-center gap-1"
+          className="px-3 py-2 bg-amber-700 hover:bg-amber-500 disabled:opacity-40 rounded text-white text-sm inline-flex items-center gap-1"
         >
           {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
           Record

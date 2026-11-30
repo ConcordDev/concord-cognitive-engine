@@ -696,6 +696,30 @@ export default function registerCalendarActions(registerLensAction) {
     } catch (e) { return handlerFailure(e); }
 });
 
+  // Calendar-wide event search (FIX-calendar-009): every one of the caller's
+  // own live events, not just the visible range. Matches title, description
+  // and location, case-insensitively; trashed events never match. Soonest
+  // upcoming first, then the most recent past ones.
+  registerLensAction("calendar", "events-search", (ctx, _a, params = {}) => {
+  try {
+    const s = getCalState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = aidCal(ctx);
+    const q = String(params.query ?? params.q ?? "").trim().toLowerCase();
+    if (!q) return { ok: false, error: "query required" };
+    if (q.length > 200) return { ok: false, error: "query must be 200 characters or fewer" };
+    const limit = Math.max(1, Math.min(100, Number(params.limit) || 30));
+    const now = Date.now();
+    const hits = listCal(s.events, userId)
+      .filter((e) => !e.deletedAt && [e.title, e.description, e.location].some((f) => typeof f === "string" && f.toLowerCase().includes(q)))
+      .map((e) => ({ id: e.id, title: e.title, start: e.start, end: e.end, allDay: !!e.allDay, location: e.location || null, calendarId: e.calendarId, recurring: !!e.recurrence }));
+    const t = (e) => new Date(e.start).getTime();
+    const upcoming = hits.filter((e) => t(e) >= now).sort((a, b) => t(a) - t(b));
+    const past = hits.filter((e) => t(e) < now).sort((a, b) => t(b) - t(a));
+    const events = [...upcoming, ...past].slice(0, limit);
+    return { ok: true, result: { query: q, events, total: hits.length } };
+    } catch (e) { return handlerFailure(e); }
+});
+
   // INC-84: an event whose end is not after its start corrupts every
   // downstream consumer — conflict checks, availability search and
   // occurrence expansion all assume a positive duration, and an

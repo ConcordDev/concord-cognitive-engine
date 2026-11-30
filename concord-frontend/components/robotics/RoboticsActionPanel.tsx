@@ -6,6 +6,7 @@
  * mint/DM/publish/agent.
  */
 
+import { readAgentReply } from '@/lib/agent-reply';
 import { useState } from 'react';
 import { Bot, GitBranch, Cpu, BatteryFull, Sparkles, Send, Globe, Wand2, Loader2, Check, AlertTriangle } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -148,18 +149,18 @@ export function RoboticsActionPanel() {
     try {
       const task = `Robot spec review. ${kinResult ? `${kinResult.degreesOfFreedom}-DOF ${kinResult.type}, reach ${kinResult.maxReach}.` : ''} ${pathResult ? `Planned path: ${pathResult.totalDistance} mm over ${pathResult.waypoints} waypoints, est ${pathResult.estimatedTime}.` : ''} ${fuseResult ? `Sensor fusion across ${fuseResult.sensorCount} sources at ${fuseResult.fusedConfidence}% confidence.` : ''} ${batResult ? `Power: ${batResult.totalPowerDraw} → ${batResult.estimatedRuntime}. ${batResult.recommendation}.` : ''} Identify the most likely deployment context + one structural risk. Plain text, 3 sentences max.`;
       const r = await api.post('/api/lens/run', { domain: 'chat_agent', name: 'do', input: { task, maxTurns: 3 } });
-      const reply = r.data?.result?.answer ?? r.data?.result?.reply ?? r.data?.result?.summary ?? r.data?.result?.output ?? r.data?.reply;
-      if (reply) { setAgentReply(typeof reply === 'string' ? reply : JSON.stringify(reply, null, 2)); ok('Review ready.'); } else err('Agent returned empty.');
+      const reply = readAgentReply(r.data);
+      if (reply.ok) { setAgentReply(reply.text); ok('Review ready.'); } else err(reply.reason);
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
 
   const actions = [
     { id: 'kin' as ActionId, label: 'Kinematics', desc: 'DOF + workspace', icon: Bot, accent: '#3b82f6', handler: actKin },
-    { id: 'path' as ActionId, label: 'Path plan', desc: 'multi-waypoint length', icon: GitBranch, accent: '#a855f7', handler: actPath },
+    { id: 'path' as ActionId, label: 'Path plan', desc: 'multi-waypoint length', icon: GitBranch, accent: '#c084fc', handler: actPath },
     { id: 'fuse' as ActionId, label: 'Sensor fusion', desc: 'weighted-avg estimator', icon: Cpu, accent: '#06b6d4', handler: actFuse },
     { id: 'bat' as ActionId, label: 'Battery', desc: 'runtime + safe budget', icon: BatteryFull, accent: '#22c55e', handler: actBat },
     { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Mint', desc: mintedDtuId ? `${mintedDtuId.slice(0, 8)}…` : 'Private robot DTU', icon: Sparkles, accent: '#f97316', handler: actMint },
-    { id: 'dm' as ActionId, label: 'DM', desc: 'Send spec brief', icon: Send, accent: '#ec4899', handler: actDm },
+    { id: 'dm' as ActionId, label: 'DM', desc: 'Send spec brief', icon: Send, accent: '#f472b6', handler: actDm },
     { id: 'publish' as ActionId, label: publishedDtuId ? 'Published' : 'Publish', desc: publishedDtuId ? `${publishedDtuId.slice(0, 8)}…` : 'Public robot spec', icon: Globe, accent: '#15803d', handler: actPublish },
     { id: 'agent' as ActionId, label: 'Review', desc: 'Agent: deployment + risk', icon: Wand2, accent: '#eab308', handler: actAgent },
   ];

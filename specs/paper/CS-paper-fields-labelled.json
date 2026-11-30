@@ -1,0 +1,26 @@
+{
+  "id": "CS-paper-fields-labelled",
+  "lens": "paper",
+  "ticket": "FIX-paper-007",
+  "why": "Add a paper's fields have real labels, not placeholder text only",
+  "path": "/lenses/paper",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [],
+  "expect": [
+    {
+      "visible": {
+        "target": {
+          "label": "Paper title"
+        }
+      }
+    },
+    {
+      "visible": {
+        "target": {
+          "label": "Year"
+        }
+      }
+    }
+  ]
+}

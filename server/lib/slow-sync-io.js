@@ -110,15 +110,44 @@ function cmdHead(arg) {
   return typeof arg === "string" ? arg.trim().split(/\s+/)[0].slice(0, 80) : null;
 }
 
+// ── SQL profile (CONCORD_SQL_PROFILE=1) ───────────────────────────────────
+// Every SQLite call, not just slow ones, totalled per statement: count, total
+// and max ms, and the first caller seen. This is how the slowest queries are
+// found from real traffic instead of read off the code. Off by default; on,
+// it is one Map update per call.
+let sqlProfile = null;
+export function enableSqlProfile(on = true) { sqlProfile = on ? (sqlProfile || new Map()) : null; return !!sqlProfile; }
+/** Top statements by total time: [{ sql, n, totalMs, maxMs, meanMs, at }]. */
+export function sqlProfileTop(limit = 25, { by = "totalMs" } = {}) {
+  if (!sqlProfile) return [];
+  return [...sqlProfile.entries()]
+    .map(([sql, v]) => ({ sql, n: v.n, totalMs: Math.round(v.tot), maxMs: Math.round(v.max), meanMs: +(v.tot / v.n).toFixed(2), at: v.at }))
+    .sort((a, b) => b[by] - a[by]).slice(0, limit);
+}
+export function resetSqlProfile() { if (sqlProfile) sqlProfile.clear(); }
+// Full statement text (whitespace collapsed, capped), so it can be EXPLAINed; never bound values.
+function profileKey(self, args) {
+  const sql = (self && typeof self.source === "string") ? self.source : args[0];
+  return typeof sql === "string" ? sql.replace(/\s+/g, " ").trim().slice(0, 2000) : null;
+}
+function profileSql(sql, ms) {
+  if (!sql) return;
+  let v = sqlProfile.get(sql);
+  if (!v) { v = { n: 0, tot: 0, max: 0, at: callerFrames()[0] || null }; sqlProfile.set(sql, v); }
+  v.n++; v.tot += ms; if (ms > v.max) v.max = ms;
+}
+
 function wrapMethod(obj, name, thresholdMs, hr, now, label, targetFn, originals) {
   const orig = obj[name];
   if (typeof orig !== "function" || orig[WRAPPED]) return;
+  const profiled = label === "sqlite" && name !== "prepare";
   const wrapped = function slowSyncIoWrapper(...args) {
     const t0 = hr();
     try {
       return orig.apply(this, args);
     } finally {
       const ms = hr() - t0;
+      if (sqlProfile && profiled) { try { profileSql(profileKey(this, args), ms); } catch { /* informational */ } }
       if (ms >= thresholdMs) {
         try { record(`${label}.${name}`, targetFn(this, args), ms, now()); } catch { /* informational */ }
       }
@@ -175,6 +204,7 @@ export function installSlowNativeOnce(Database, env = process.env) {
   const thresholdMs = Number(env.CONCORD_SLOW_SYNC_IO_MS) > 0 ? Number(env.CONCORD_SLOW_SYNC_IO_MS) : 150;
   const cp = installSlowChildProcess(nodeChildProcess, { thresholdMs });
   const sq = installSlowSqlite(Database, { thresholdMs });
+  if (env.CONCORD_SQL_PROFILE === "1") enableSqlProfile(true);
   installedExtra = { uninstall() { cp.uninstall(); sq.uninstall(); installedExtra = null; } };
   return installedExtra;
 }

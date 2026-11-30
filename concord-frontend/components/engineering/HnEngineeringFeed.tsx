@@ -35,6 +35,10 @@ const SORTS = [
 export function HnEngineeringFeed() {
   const [query, setQuery] = useState(QUERIES[0].id);
   const [sort, setSort] = useState<typeof SORTS[number]['id']>('search');
+  // The feed's DTU save surfaces the full id of the record it made,
+  // scoped to the topic/sort it was saved under — a save for one topic
+  // never presents itself as another topic's record.
+  const [savedFeed, setSavedFeed] = useState<{ id: string; query: string; sort: string } | null>(null);
 
   const hits = useQuery({
     queryKey: ['hn-eng', query, sort],
@@ -62,10 +66,10 @@ export function HnEngineeringFeed() {
           <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-zinc-400">Hacker News · via Concord server · {sort === 'search' ? 'top' : 'newest'}</span>
         </div>
         <div className="flex items-center gap-2">
-          <select value={query} onChange={(e) => setQuery(e.target.value)} className="rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-white">
+          <select aria-label="Feed category" value={query} onChange={(e) => setQuery(e.target.value)} className="rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-white">
             {QUERIES.map((q) => <option key={q.id} value={q.id}>{q.label}</option>)}
           </select>
-          <select value={sort} onChange={(e) => setSort(e.target.value as typeof SORTS[number]['id'])} className="rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-white">
+          <select aria-label="Sort order" value={sort} onChange={(e) => setSort(e.target.value as typeof SORTS[number]['id'])} className="rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-white">
             {SORTS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
           </select>
           {list.length > 0 && (
@@ -77,7 +81,13 @@ export function HnEngineeringFeed() {
               content={list.slice(0, 20).map((h, i) => `${i + 1}. [${h.points || 0}↑ · ${h.num_comments || 0}💬] ${h.title || h.story_title}\n   ${h.url || h.story_url || `https://news.ycombinator.com/item?id=${h.objectID}`}`).join('\n\n')}
               extraTags={['engineering', 'hn', 'hackernews', query]}
               rawData={{ query, sort, hits: list }}
+              onSaved={(id) => setSavedFeed({ id, query, sort })}
             />
+          )}
+          {savedFeed && savedFeed.query === query && savedFeed.sort === sort && (
+            <span className="font-mono text-[10px] text-cyan-300" title="The DTU this save created">
+              {savedFeed.id}
+            </span>
           )}
         </div>
       </header>

@@ -146,7 +146,21 @@ export function QualityLoopPanel() {
     },
   });
   const dtus = useMemo(() => corpus.data || [], [corpus.data]);
-  const scored = useMemo(() => dtus.filter((d) => d.creti), [dtus]);
+  // FIX-cri-002: "scored" must mean what the server means. cri's
+  // normDtu keeps creti only when it is an OBJECT of numeric dimension
+  // scores, but /api/dtus serializes creti as summary text — so the old
+  // truthiness filter counted every DTU as scored (the header read
+  // "N/N DTUs scored", the Compare dropdowns populated) while every
+  // macro downstream scored none of them and Compare could only fail.
+  const scored = useMemo(
+    () => dtus.filter((d) => {
+      const c = d.creti as unknown;
+      if (!c || typeof c !== 'object') return false;
+      const rec = c as Record<string, unknown>;
+      return CRETI_DIMS.some((dim) => typeof rec[dim] === 'number');
+    }),
+    [dtus],
+  );
 
   return (
     <div className="rounded-xl border border-cyan-500/20 bg-zinc-950/60 p-4 space-y-4">
@@ -752,7 +766,7 @@ function AlertsTab() {
                   : 'border-red-500/30 bg-red-500/5',
               )}
             >
-              <AlertTriangle className={cn('h-4 w-4 shrink-0', a.acknowledged ? 'text-zinc-600' : 'text-red-400')} />
+              <AlertTriangle className={cn('h-4 w-4 shrink-0', a.acknowledged ? 'text-zinc-400' : 'text-red-400')} />
               <div className="flex-1 min-w-0">
                 <div className="truncate font-medium text-zinc-200">{a.title}</div>
                 <div className="font-mono text-[10px] text-zinc-400">
@@ -916,6 +930,24 @@ function CompareTab({ scored }: { scored: DtuCreti[] }) {
     [result],
   );
 
+  // FIX-cri-002: with fewer than two scored DTUs there is nothing a
+  // comparison could ever return — say so plainly instead of rendering
+  // populated-looking dropdowns whose only outcome was a silent pane.
+  if (scored.length < 2) {
+    return (
+      <div className="rounded-md border border-zinc-800 bg-zinc-950/40 px-4 py-6 text-center">
+        <GitCompare className="mx-auto mb-2 h-5 w-5 text-zinc-400" />
+        <p className="text-xs font-medium text-zinc-300">No scored DTUs to compare yet</p>
+        <p className="mx-auto mt-1 max-w-sm text-[11px] leading-relaxed text-zinc-400">
+          A comparison needs two DTUs with numeric CRETI quality scores.
+          {scored.length === 1
+            ? ' Only one DTU in this corpus carries them so far.'
+            : ' None of the DTUs in this corpus carry them yet — the corpus lists CRETI as summary text, not scores.'}
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-2 gap-2">
@@ -994,7 +1026,7 @@ function CompareTab({ scored }: { scored: DtuCreti[] }) {
                 <div key={d.dimension} className="flex items-center gap-2 text-[11px]">
                   <span className="w-24 font-mono capitalize text-zinc-400">{d.dimension}</span>
                   <span className="w-12 text-right font-mono text-cyan-300">{(d.a * 100).toFixed(0)}%</span>
-                  <span className="text-zinc-600">vs</span>
+                  <span className="text-zinc-400">vs</span>
                   <span className="w-12 font-mono text-purple-300">{(d.b * 100).toFixed(0)}%</span>
                   <span
                     className={cn(

@@ -45,7 +45,7 @@ export default function registerDefenseActions(registerLensAction) {
     const personnelReady = Math.min(100, Math.round((personnel / personnelTotal) * 100));
     const equipmentReady = Math.min(100, Math.round((equipment / equipmentTotal) * 100));
     const overall = Math.round(personnelReady * 0.3 + equipmentReady * 0.3 + training * 0.2 + supplies * 0.2);
-    return { ok: true, result: { personnelReadiness: personnelReady, equipmentReadiness: equipmentReady, trainingCompletion: training, supplyLevel: supplies, overallReadiness: overall, status: overall >= 80 ? "combat-ready" : overall >= 60 ? "operationally-ready" : overall >= 40 ? "limited-readiness" : "not-ready", gaps: [personnelReady < 80 ? "Personnel" : null, equipmentReady < 80 ? "Equipment" : null, training < 80 ? "Training" : null, supplies < 80 ? "Supplies" : null].filter(Boolean) } };
+    return { ok: true, result: { personnelReadiness: personnelReady, equipmentReadiness: equipmentReady, trainingCompletion: training, supplyLevel: supplies, overallReadiness: overall, weights: { personnel: 0.3, equipment: 0.3, training: 0.2, supplies: 0.2 }, status: overall >= 80 ? "combat-ready" : overall >= 60 ? "operationally-ready" : overall >= 40 ? "limited-readiness" : "not-ready", gaps: [personnelReady < 80 ? "Personnel" : null, equipmentReady < 80 ? "Equipment" : null, training < 80 ? "Training" : null, supplies < 80 ? "Supplies" : null].filter(Boolean) } };
   });
   registerLensAction("defense", "incidentResponse", (ctx, artifact, _params) => {
     const incident = artifact.data || {};
@@ -232,20 +232,38 @@ export default function registerDefenseActions(registerLensAction) {
         if (m.isCopMarker) markers.push(m);
       }
       // Geolocated assets.
-      for (const a of (s.assets.get(userId)?.values() || [])) {
+      const assetRows = Array.from(s.assets.get(userId)?.values() || []);
+      for (const a of assetRows) {
         if (validLat(a.lat) && validLon(a.lon)) {
           markers.push({ id: a.id, kind: "asset", label: a.designation, lat: a.lat, lon: a.lon, affiliation: "friendly", status: a.status });
         }
       }
       // Geolocated threats.
-      for (const t of (s.threats.get(userId)?.values() || [])) {
+      const threatRows = Array.from(s.threats.get(userId)?.values() || []);
+      for (const t of threatRows) {
         if (validLat(t.lat) && validLon(t.lon)) {
           markers.push({ id: t.id, kind: "threat", label: t.name, lat: t.lat, lon: t.lon, affiliation: "hostile", severity: t.severity });
         }
       }
       const byKind = { asset: 0, threat: 0, operation: 0 };
       for (const m of markers) byKind[m.kind] = (byKind[m.kind] || 0) + 1;
-      return { ok: true, result: { markers, count: markers.length, byKind } };
+      // Registry truth beside the mapped truth (C2): totals count every
+      // record in the registry, and records without coordinates are NAMED
+      // as unmapped — never silently absent from the picture.
+      const totals = {
+        asset: assetRows.length,
+        threat: threatRows.length,
+        operation: markers.filter((m) => m.isCopMarker).length,
+      };
+      const unmapped = {
+        assets: assetRows
+          .filter((a) => !(validLat(a.lat) && validLon(a.lon)))
+          .map((a) => ({ id: a.id, label: a.designation })),
+        threats: threatRows
+          .filter((t) => !(validLat(t.lat) && validLon(t.lon)))
+          .map((t) => ({ id: t.id, label: t.name })),
+      };
+      return { ok: true, result: { markers, count: markers.length, byKind, totals, unmapped } };
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
   });
 
@@ -261,6 +279,39 @@ export default function registerDefenseActions(registerLensAction) {
       map.delete(id);
       saveDefState();
       return { ok: true, result: { removed: id } };
+    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+  });
+
+  // FIX-defense-003: COP markers gain an in-place edit.
+  registerLensAction("defense", "cop-update", (ctx, _artifact, params = {}) => {
+    try {
+      const s = getDefState();
+      if (!s) return { ok: false, error: "STATE unavailable" };
+      const userId = defActor(ctx);
+      const id = String(params.id || "");
+      if (!id) return { ok: false, error: "id required" };
+      const map = s.ops.get(userId);
+      if (!map || !map.has(id) || !map.get(id).isCopMarker) return { ok: false, error: "marker not found" };
+      const m = map.get(id);
+      if (params.label !== undefined) {
+        const label = String(params.label || "").trim();
+        if (!label) return { ok: false, error: "label required" };
+        if (label.length > 80) return { ok: false, error: "label too long (max 80)" };
+        m.label = label;
+      }
+      if (params.lat !== undefined) {
+        if (!validLat(params.lat)) return { ok: false, error: "lat must be -90..90" };
+        m.lat = Number(params.lat);
+      }
+      if (params.lon !== undefined) {
+        if (!validLon(params.lon)) return { ok: false, error: "lon must be -180..180" };
+        m.lon = Number(params.lon);
+      }
+      if (["friendly", "hostile", "neutral", "unknown"].includes(params.affiliation)) m.affiliation = params.affiliation;
+      if (typeof params.note === "string") m.note = params.note.slice(0, 240);
+      m.updatedAt = nowIso();
+      saveDefState();
+      return { ok: true, result: { marker: m } };
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
   });
 
@@ -287,6 +338,7 @@ export default function registerDefenseActions(registerLensAction) {
         owner: String(params.owner || "").slice(0, 60),
         startOffset: clampNum(params.startOffset, 0, 100000, 0),
         durationHours: clampNum(params.durationHours, 1, 100000, 24),
+        history: [{ at: nowIso(), status: "pending" }],
         createdAt: nowIso(), updatedAt: nowIso(),
       };
       map.set(task.id, task);
@@ -308,7 +360,13 @@ export default function registerDefenseActions(registerLensAction) {
         if (!["pending", "in_progress", "complete", "blocked"].includes(params.status)) {
           return { ok: false, error: "invalid status" };
         }
-        t.status = params.status;
+        if (t.status !== params.status) {
+          t.status = params.status;
+          // Status transitions are the planner's event trail (the feed
+          // reads them; timestamps alone collide at millisecond speed).
+          if (!Array.isArray(t.history)) t.history = [{ at: t.createdAt, status: "pending" }];
+          t.history.push({ at: nowIso(), status: params.status });
+        }
       }
       if (typeof params.name === "string" && params.name.trim()) t.name = params.name.trim().slice(0, 100);
       if (["shaping", "decisive", "sustainment", "transition"].includes(params.phase)) t.phase = params.phase;
@@ -551,6 +609,23 @@ export default function registerDefenseActions(registerLensAction) {
           changed = true;
         }
       }
+      // FIX-defense-003: name + severity join the edit surface.
+      if (params.name !== undefined) {
+        const name = String(params.name || "").trim();
+        if (!name) return { ok: false, error: "name required" };
+        if (name.length > 100) return { ok: false, error: "name too long (max 100)" };
+        if (t.name !== name) { t.name = name; changed = true; }
+      }
+      if (params.severity !== undefined) {
+        if (!["low", "medium", "high", "critical"].includes(params.severity)) {
+          return { ok: false, error: "invalid severity" };
+        }
+        if (t.severity !== params.severity) {
+          t.severity = params.severity;
+          t.history.push({ at: nowIso(), event: `severity:${params.severity}`, severity: t.severity });
+          changed = true;
+        }
+      }
       if (typeof params.note === "string") {
         t.note = params.note.slice(0, 240);
         changed = true;
@@ -732,6 +807,36 @@ export default function registerDefenseActions(registerLensAction) {
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
   });
 
+  // FIX-defense-003: supply requests gain an in-place edit.
+  registerLensAction("defense", "supply-update", (ctx, _artifact, params = {}) => {
+    try {
+      const s = getDefState();
+      if (!s) return { ok: false, error: "STATE unavailable" };
+      const userId = defActor(ctx);
+      const map = s.supply.get(userId);
+      const id = String(params.id || "");
+      if (!map || !map.has(id)) return { ok: false, error: "request not found" };
+      const req = map.get(id);
+      if (params.item !== undefined) {
+        const item = String(params.item || "").trim();
+        if (!item) return { ok: false, error: "item required" };
+        if (item.length > 80) return { ok: false, error: "item too long (max 80)" };
+        req.item = item;
+      }
+      if (params.quantity !== undefined) {
+        const quantity = Number(params.quantity);
+        if (!Number.isFinite(quantity) || quantity <= 0) return { ok: false, error: "quantity must be > 0" };
+        req.quantity = Math.round(quantity);
+      }
+      if (["ammunition", "fuel", "rations", "medical", "parts", "equipment"].includes(params.category)) req.category = params.category;
+      if (["routine", "priority", "urgent", "flash"].includes(params.priority)) req.priority = params.priority;
+      if (typeof params.destination === "string") req.destination = params.destination.slice(0, 80);
+      req.updatedAt = nowIso();
+      saveDefState();
+      return { ok: true, result: { request: req } };
+    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+  });
+
   registerLensAction("defense", "supply-delete", (ctx, _artifact, params = {}) => {
     try {
       const s = getDefState();
@@ -804,6 +909,30 @@ export default function registerDefenseActions(registerLensAction) {
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
   });
 
+  // FIX-defense-003: comms log entries gain an in-place edit.
+  registerLensAction("defense", "comms-update", (ctx, _artifact, params = {}) => {
+    try {
+      const s = getDefState();
+      if (!s) return { ok: false, error: "STATE unavailable" };
+      const userId = defActor(ctx);
+      const map = s.comms.get(userId);
+      const id = String(params.id || "");
+      if (!map || !map.has(id)) return { ok: false, error: "message not found" };
+      const msg = map.get(id);
+      if (params.body !== undefined) {
+        const body = String(params.body || "").trim();
+        if (!body) return { ok: false, error: "body required" };
+        if (body.length > 1000) return { ok: false, error: "body too long (max 1000)" };
+        msg.body = body;
+      }
+      if (["unclassified", "confidential", "secret", "top_secret"].includes(params.classification)) msg.classification = params.classification;
+      if (["routine", "priority", "immediate", "flash"].includes(params.precedence)) msg.precedence = params.precedence;
+      msg.editedAt = nowIso();
+      saveDefState();
+      return { ok: true, result: { message: msg } };
+    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+  });
+
   registerLensAction("defense", "comms-ack", (ctx, _artifact, params = {}) => {
     try {
       const s = getDefState();
@@ -849,6 +978,96 @@ export default function registerDefenseActions(registerLensAction) {
         ok: true,
         result: { messages, channels, total: messages.length, unacknowledged },
       };
+    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+  });
+
+  /* ── Domain event feed — the lens's own events, derived ─────────
+   * S3: the Live feed reads the events this lens itself produces.
+   * There is no separate feed store and no feed writer: every event
+   * below is derived from the records the boards above already keep
+   * (creation/update timestamps, threat + supply history trails,
+   * comms acknowledgements), so the feed can never drift from the
+   * workspace it describes. */
+
+  registerLensAction("defense", "activity-feed", (ctx, _artifact, params = {}) => {
+    try {
+      const s = getDefState();
+      if (!s) return { ok: false, error: "STATE unavailable" };
+      const userId = defActor(ctx);
+      const limit = clampNum(params.limit, 1, 100, 50);
+      const events = [];
+      const push = (at, kind, text) => { if (at) events.push({ at, kind, text }); };
+
+      for (const a of (s.assets.get(userId)?.values() || [])) {
+        push(a.createdAt, "asset", `Asset added — ${a.designation}`);
+        if (a.updatedAt && a.updatedAt !== a.createdAt) {
+          push(a.updatedAt, "asset", `Asset updated — ${a.designation} (${a.status}, ${a.readiness}%)`);
+        }
+      }
+      for (const t of (s.threats.get(userId)?.values() || [])) {
+        const history = Array.isArray(t.history) ? t.history : [];
+        if (history.length) {
+          for (const h of history) {
+            const verb = h.event === "added" ? "Threat added"
+              : h.event === "escalated" ? "Threat escalated"
+              : h.event === "deescalated" ? "Threat de-escalated"
+              : typeof h.event === "string" && h.event.startsWith("status:")
+                ? `Threat status ${h.event.slice("status:".length)}`
+                : "Threat updated";
+            push(h.at, "threat", `${verb} — ${t.name} (${h.severity || t.severity})`);
+          }
+        } else {
+          push(t.createdAt, "threat", `Threat added — ${t.name} (${t.severity})`);
+        }
+        const lastTrailAt = history.length ? history[history.length - 1].at : null;
+        if (t.updatedAt && t.updatedAt !== t.createdAt && t.updatedAt !== lastTrailAt) {
+          push(t.updatedAt, "threat", `Threat updated — ${t.name} (${t.status})`);
+        }
+      }
+      for (const t of (s.tasks.get(userId)?.values() || [])) {
+        const history = Array.isArray(t.history) ? t.history : [];
+        if (history.length) {
+          history.forEach((h, i) => {
+            if (i === 0) push(h.at, "mission", `Mission task added — ${t.name}`);
+            else push(h.at, "mission", `Mission task ${String(h.status || "").replace("_", " ")} — ${t.name}`);
+          });
+          const lastTrailAt = history[history.length - 1].at;
+          if (t.updatedAt && t.updatedAt > lastTrailAt) {
+            push(t.updatedAt, "mission", `Mission task updated — ${t.name} (now ${t.status})`);
+          }
+        } else {
+          push(t.createdAt, "mission", `Mission task added — ${t.name}`);
+          if (t.updatedAt && t.updatedAt !== t.createdAt) {
+            push(t.updatedAt, "mission", `Mission task updated — ${t.name} (now ${t.status})`);
+          }
+        }
+      }
+      for (const p of (s.personnel.get(userId)?.values() || [])) {
+        push(p.createdAt, "personnel", `Personnel added — ${p.name}`);
+        if (p.updatedAt && p.updatedAt !== p.createdAt) {
+          push(p.updatedAt, "personnel", `Personnel updated — ${p.name} (${p.availability})`);
+        }
+      }
+      for (const r of (s.supply.get(userId)?.values() || [])) {
+        const history = Array.isArray(r.history) ? r.history : [];
+        if (history.length) {
+          for (const h of history) {
+            push(h.at, "supply", `Supply ${h.status} — ${r.item} ×${r.quantity}`);
+          }
+        } else {
+          push(r.createdAt, "supply", `Supply requested — ${r.item} ×${r.quantity}`);
+        }
+      }
+      for (const m of (s.comms.get(userId)?.values() || [])) {
+        push(m.postedAt, "comms", `Comms post on ${m.channel} — ${m.sender}`);
+        if (m.acknowledgedAt) push(m.acknowledgedAt, "comms", `Comms acknowledged on ${m.channel} — ${m.sender}`);
+      }
+      for (const m of (s.ops.get(userId)?.values() || [])) {
+        if (m.isCopMarker) push(m.createdAt, "map", `Map marker plotted — ${m.label}`);
+      }
+
+      events.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+      return { ok: true, result: { events: events.slice(0, limit), total: events.length } };
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
   });
 }

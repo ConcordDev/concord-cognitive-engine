@@ -1,0 +1,50 @@
+{
+  "id": "CS-law-case-file-delete",
+  "lens": "law",
+  "ticket": "FIX-law-004",
+  "why": "A case file you add can be deleted",
+  "path": "/lenses/law",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Case Files"
+      }
+    },
+    {
+      "do": "fill",
+      "target": {
+        "role": "textbox",
+        "name": "Case title… n focuses"
+      },
+      "value": "walkcheck-law-case"
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Add case"
+      }
+    },
+    {
+      "do": "wait",
+      "for": {
+        "text": "walkcheck-law-case"
+      }
+    }
+  ],
+  "expect": [
+    {
+      "visible": {
+        "target": {
+          "role": "button",
+          "name": "Delete",
+          "match": "contains"
+        }
+      }
+    }
+  ]
+}

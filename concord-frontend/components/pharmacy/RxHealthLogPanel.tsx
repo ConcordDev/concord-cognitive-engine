@@ -9,6 +9,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
 import { Loader2, Plus, HeartPulse, NotebookPen } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
+import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import { cn } from '@/lib/utils';
 import { ErrorState } from '@/components/ui';
 
@@ -138,7 +139,7 @@ export function RxHealthLogPanel() {
                 className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
             )}
             <button type="button" onClick={logMeasurement}
-              className="flex items-center justify-center gap-1 bg-amber-600 hover:bg-amber-500 text-white text-xs font-medium rounded-lg">
+              className="flex items-center justify-center gap-1 bg-amber-700 hover:bg-amber-500 text-white text-xs font-medium rounded-lg">
               <Plus className="w-3.5 h-3.5" /> Log
             </button>
           </div>
@@ -158,7 +159,7 @@ export function RxHealthLogPanel() {
           <input placeholder="Symptoms (comma-separated)" value={jForm.symptoms} onChange={(e) => setJForm({ ...jForm, symptoms: e.target.value })}
             className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
           <button type="button" onClick={addJournal}
-            className="flex items-center justify-center gap-1 bg-amber-600 hover:bg-amber-500 text-white text-xs font-medium rounded-lg">
+            className="flex items-center justify-center gap-1 bg-amber-700 hover:bg-amber-500 text-white text-xs font-medium rounded-lg">
             <Plus className="w-3.5 h-3.5" /> Add
           </button>
         </div>
@@ -170,7 +171,14 @@ export function RxHealthLogPanel() {
               <li key={j.id} className="bg-zinc-900/70 border border-zinc-800 rounded-lg px-3 py-2">
                 <div className="flex items-center justify-between">
                   <span className="text-xs text-zinc-200">{j.note}</span>
-                  <span className="text-[10px] text-zinc-400">{j.date}</span>
+                  <span className="flex items-center gap-2">
+                    <span className="text-[10px] text-zinc-400">{j.date}</span>
+                    <StickyDeleteConfirm
+                      onConfirm={async () => { await lensRun('pharmacy', 'journal-delete', { id: j.id }); await refresh(); }}
+                      armLabel="Delete"
+                      className="text-[10px] text-rose-300"
+                    />
+                  </span>
                 </div>
                 {(j.mood || j.symptoms.length > 0) && (
                   <p className="text-[10px] text-zinc-400 mt-0.5">

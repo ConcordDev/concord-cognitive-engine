@@ -1,11 +1,43 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { TAB_LABEL_REDIRECTS } from './lib/lens-tab-redirects';
+import { lookupOwnerDtu } from './lib/dtu/public-fetch';
 
 // Signed-out browsing of Music + Market (GB-0664). Kept literal here (not imported from lib/anon-browse.tsx,
 // a client module) because middleware runs on the edge runtime; tests pin the two copies equal.
 const ANON_BROWSE_HEADER = 'x-concord-anon-browse';
 const PUBLIC_BROWSE_LENSES = new Set(['/lenses/music', '/lenses/market']);
+
+// GB-1536 "Enter means Enter": guests (signed-out visitors) browse /hub
+// and every non-admin lens read-only in the normal shell. Only this
+// middleware may set the guest header — any inbound copy is stripped.
+// Keep the literal in sync with lib/guest-constants.ts (GUEST_HEADER).
+const GUEST_HEADER = 'x-concord-guest';
+
+// Desk-only / operator lenses never open to guests — they keep the
+// sign-in redirect even though /lenses/* generally guest-passes.
+const DESK_ONLY_LENS_PREFIXES = [
+  '/lenses/admin',
+  '/lenses/security',
+  '/lenses/vault',
+  '/lenses/privacy',
+  '/lenses/sentinel',
+  '/lenses/debug',
+  '/lenses/ops',
+  '/lenses/system',
+  '/lenses/lock',
+  '/lenses/byo-keys',
+];
+
+// GB-1536: the post-Enter screens are removed altogether. Their URLs
+// 308 to /hub (confirm-age is NOT here — the 18+ gate stays; brain-mode
+// is NOT here either — founder ruling on the GB-1536 flag, 2026-11-14:
+// it STAYS as a post-signup step, public beside confirm-age below).
+const REMOVED_FLOW_REDIRECTS: Record<string, string> = {
+  '/explore': '/hub',
+  '/onboarding': '/hub',
+  '/onboarding/location': '/hub',
+};
 
 // A label slug that is not the lens path (Threads → /lenses/threads,
 // Visuals → /lenses/visuals) 308s to the canonical route. Checked before
@@ -178,7 +210,6 @@ function buildCsp(nonce: string, opts?: { frameAncestors?: "'none'" | "'self'"; 
 const PUBLIC_PATHS = new Set([
   '/',
   '/about',          // previous marketing homepage, kept public after `/` became the splash
-  '/explore',        // public "look around first" showcase — no account needed
   // No-login ConKay demo: runs the real beam FEA through the GET-only
   // /api/conkay/demo/* routes and saves nothing. Logged-out visits to
   // /lenses/conkay are sent here instead of to /login (see below).
@@ -196,7 +227,13 @@ const PUBLIC_PATHS = new Set([
   '/signup',         // alias → /register
   '/forgot-password',
   '/reset-password',  // token arrives via ?token= — the page itself must be public
-  '/onboarding',
+  // GB-1536: the onboarding screens are deleted; the 18+ confirm-age
+  // gate STAYS public (OAuth sign-ups land here before they can act).
+  '/onboarding/confirm-age',
+  // Founder ruling on the GB-1536 flag (2026-11-14): brain-mode STAYS
+  // as the one kept post-signup step — public like confirm-age (a new
+  // account lands here right after signup, before its return-to).
+  '/onboarding/brain-mode',
   // ConKay <-> Unity WebGL postMessage smoke (public/conkay-bridge-smoke.html).
   // Must stay public so headless proof can load without a session cookie.
   '/conkay-bridge-smoke.html',
@@ -224,6 +261,7 @@ const PUBLIC_PREFIXES = [
   '/icons/',
   '/legal/',
   '/dtu/',
+  '/ar/view/',
   '/lens/',
   '/newsletter/',
   '/profile/',
@@ -335,7 +373,12 @@ const PUBLIC_PREFIXES = [
 const STATIC_ASSET_RE =
   /\.(svg|png|jpe?g|gif|webp|avif|ico|woff2?|ttf|otf|mp3|ogg|wav|mp4|webm|glb|gltf|json|txt|xml|md|map)$/i;
 
-export function middleware(request: NextRequest) {
+// A single-segment /dtu/<id> page URL (not /dtu/<id>/anything).
+const DTU_PAGE_RE = /^\/dtu\/[^/]+\/?$/;
+// Not a route: rewriting here renders the app's not-found page.
+const DTU_NOT_FOUND_PATH = '/dtu-not-found';
+
+export function middleware(request: NextRequest): NextResponse | Promise<NextResponse> {
   const { pathname } = request.nextUrl;
 
   const ALIASES: Record<string, string> = {
@@ -362,6 +405,14 @@ export function middleware(request: NextRequest) {
     return NextResponse.redirect(dest, status);
   }
 
+  // GB-1536: the removed post-Enter screens 308 to /hub for EVERY
+  // request (bookmarks, old emails, stale links) — Enter means /hub now.
+  const removedDest =
+    REMOVED_FLOW_REDIRECTS[pathname] || (pathname.startsWith('/explore/') ? '/hub' : undefined);
+  if (removedDest) {
+    return NextResponse.redirect(new URL(removedDest, request.url), 308);
+  }
+
   // Nonce is generated for every request (not just authenticated ones) —
   // the CSP must cover the public /login, /explore, etc. pages too. Base64
   // of a random UUID, the standard pattern (128 bits of entropy, never
@@ -386,6 +437,9 @@ export function middleware(request: NextRequest) {
   forwardedHeaders.set('x-nonce', nonce);
   // Only this middleware may say "signed-out visitor browse": drop any copy the client sent.
   forwardedHeaders.delete(ANON_BROWSE_HEADER);
+  // GB-1536: same for the guest header — a client must never mint its
+  // own guest flag (role gates key off it downstream).
+  forwardedHeaders.delete(GUEST_HEADER);
 
   function withCspHeaders(response: NextResponse): NextResponse {
     let effectiveCsp = csp;
@@ -430,6 +484,38 @@ export function middleware(request: NextRequest) {
     return withCspHeaders(NextResponse.next(passThroughOptions));
   }
 
+  // Public DTU page: answer a missing/hidden DTU with a REAL 404 status.
+  // app/loading.tsx puts every page behind a Suspense boundary, so the
+  // response commits 200 before page.tsx's notFound() can run (Next streaming
+  // guide, "Status codes": a status cannot change once streaming starts, and
+  // the documented remedy is to decide before the boundary — here, in the
+  // proxy layer). Same lookup, same viewer cookies and same "no dtu => 404"
+  // rule as page.tsx, so nothing new is revealed: an owner still reaches the
+  // page; anyone else gets the same not-found page, now with status 404.
+  if (DTU_PAGE_RE.test(pathname)) {
+    const rawId = pathname.split('/')[2] || '';
+    let dtuId = rawId;
+    try { dtuId = decodeURIComponent(rawId); } catch { /* malformed escape: look up the raw segment */ }
+    return lookupOwnerDtu(dtuId, request.headers.get('cookie')).then(({ dtu, reachable }) => {
+      // Only a miss the backend confirmed is a 404; if it could not be asked
+      // (timeout, wrong host at the edge) leave the decision to the page.
+      if (!dtu && reachable) {
+        const missing = request.nextUrl.clone();
+        missing.pathname = DTU_NOT_FOUND_PATH;
+        missing.search = '';
+        return withCspHeaders(NextResponse.rewrite(missing, { status: 404, ...passThroughOptions }));
+      }
+      return withCspHeaders(NextResponse.next(passThroughOptions));
+    });
+  }
+
+  // GB-1536: the lens-view app routes (/lens/*) guest-pass too — a
+  // signed-out visit there carries the guest flag like /lenses/* does.
+  if (!hasSessionCookie && pathname.startsWith('/lens/')) {
+    forwardedHeaders.set(GUEST_HEADER, '1');
+    return withCspHeaders(NextResponse.next(passThroughOptions));
+  }
+
   // Allow public prefixes through
   if (PUBLIC_PREFIXES.some((prefix) => pathname.startsWith(prefix))) {
     return withCspHeaders(NextResponse.next(passThroughOptions));
@@ -445,18 +531,24 @@ export function middleware(request: NextRequest) {
     request.cookies.has('concord_auth') ||
     request.cookies.has('concord_refresh');
 
-  // Visitors may browse Music and Market read-only (public items, 30 s previews; every write still
-  // needs sign-in). The lens renders its visitor surface; every other lens keeps the redirect below.
-  if (!hasSession && PUBLIC_BROWSE_LENSES.has(pathname)) {
-    forwardedHeaders.set(ANON_BROWSE_HEADER, '1');
-    return withCspHeaders(NextResponse.next(passThroughOptions));
-  }
-
-  if (!hasSession && pathname === '/lenses/conkay') {
-    return withCspHeaders(NextResponse.redirect(new URL('/conkay/demo', request.url)));
-  }
-
+  // GB-1536 "Enter means Enter": a signed-out visitor guest-passes to
+  // /hub and every non-admin lens, read-only, in the normal shell —
+  // signup happens when they try to ACT, not at the door. Music and
+  // Market keep their anon-browse flag as well (the 30 s preview
+  // machinery reads it); /lenses/conkay now renders the lens itself in
+  // guest mode instead of bouncing to the demo. Desk-only lenses and
+  // every other app route keep the sign-in redirect.
   if (!hasSession) {
+    const isDeskOnlyLens = DESK_ONLY_LENS_PREFIXES.some(
+      (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+    );
+    if (!isDeskOnlyLens && (pathname === '/hub' || pathname.startsWith('/lenses/'))) {
+      forwardedHeaders.set(GUEST_HEADER, '1');
+      if (PUBLIC_BROWSE_LENSES.has(pathname)) {
+        forwardedHeaders.set(ANON_BROWSE_HEADER, '1');
+      }
+      return withCspHeaders(NextResponse.next(passThroughOptions));
+    }
     const loginUrl = new URL('/login', request.url);
     loginUrl.searchParams.set('from', pathname);
     return withCspHeaders(NextResponse.redirect(loginUrl));

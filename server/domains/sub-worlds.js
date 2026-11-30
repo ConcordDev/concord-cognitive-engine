@@ -16,6 +16,7 @@
 // Handlers never throw — they return { ok, result?, error? }.
 
 import { guardAnonWrites } from "../lib/lens-authz.js";
+import { badNumber, readingOrNull } from "../lib/finite-input.js";
 import { seedSubWorldStarterContent } from "../lib/sub-world-starter-content.js";
 
 export default function registerSubWorldsActions(registerLensActionRaw) {
@@ -166,6 +167,172 @@ export default function registerSubWorldsActions(registerLensActionRaw) {
       can_edit: canEdit(w, viewerId),
     };
   }
+  // ── B15 seam bridge — the discovery union ─────────────────────────
+  // Register B15 (Lead pricing, world-creator.md addendum 2026-11-06):
+  // three populations hold worlds and, before this bridge, no reader
+  // saw beyond its own — (1) this lens's STATE store (canonical here),
+  // (2) world-creator's drafts in STATE.worldCreatorLens (publish sets
+  // visibility inside the home store only), (3) the `worlds` table
+  // (migration 042), written by the playtest mint (POST /api/worlds)
+  // and by this lens's spawn mirror. The bridge's shape is DISCOVERY
+  // UNIONING: no write path changes; discover/list union the three
+  // populations AT THE READ, visibility enforced at the read, deduped
+  // by world identity. A store world's mirrored table row renders
+  // once, as the store object; a minted draft renders once, keyed by
+  // its publishedWorldId; a draft and its unlinked mint are two
+  // objects and render as two, honestly.
+  function bridgeVisits(s) {
+    if (!(s.bridgeVisits instanceof Map)) s.bridgeVisits = new Map(); // worldKey -> { count, visitors: [] }
+    return s.bridgeVisits;
+  }
+  function bridgeCount(s, key) {
+    const e = bridgeVisits(s).get(key);
+    return { visits: e?.count || 0, unique_visitors: Array.isArray(e?.visitors) ? e.visitors.length : 0 };
+  }
+  function bridgeRecordVisit(s, key, userId) {
+    const m = bridgeVisits(s);
+    if (!m.has(key)) m.set(key, { count: 0, visitors: [] });
+    const e = m.get(key);
+    e.count += 1;
+    if (!e.visitors.includes(userId)) e.visitors.push(userId);
+    return e;
+  }
+  // Worlds-table rows (active only — loadWorld's own predicate), read
+  // best-effort: a missing/minimal table (unit tests, early boot)
+  // degrades to "the table population is empty", never a failed read.
+  function tableWorldRows(ctx) {
+    const db = ctx?.db;
+    if (!db) return [];
+    try {
+      return db.prepare(
+        `SELECT id, name, universe_type, description, created_by, created_at, rule_modulators
+           FROM worlds WHERE status = 'active'`
+      ).all();
+    } catch (_e) { return []; }
+  }
+  function tableWorldRow(ctx, id) {
+    const db = ctx?.db;
+    if (!db || !id) return null;
+    try {
+      return db.prepare(
+        `SELECT id, name, universe_type, description, created_by, created_at, rule_modulators
+           FROM worlds WHERE id = ? AND status = 'active'`
+      ).get(id) || null;
+    } catch (_e) { return null; }
+  }
+  // FIX-world-creator-013 (founder ruling A, 2026-11-13): a playtest
+  // mint carries rule_modulators.playtest — a private, owner-only
+  // copy of a world-creator draft, never a public world.
+  function isPlaytestRow(row) {
+    if (!row?.rule_modulators) return false;
+    try {
+      const mods = typeof row.rule_modulators === "string" ? JSON.parse(row.rule_modulators) : row.rule_modulators;
+      return !!mods?.playtest?.draftId;
+    } catch (_e) { return false; }
+  }
+  function creatorDrafts() {
+    const wc = globalThis._concordSTATE?.worldCreatorLens;
+    if (!wc || !(wc.drafts instanceof Map)) return [];
+    const out = [];
+    for (const [creatorId, drafts] of wc.drafts.entries()) {
+      for (const d of drafts || []) out.push({ creatorId, draft: d });
+    }
+    return out;
+  }
+  function findDraftAnywhere(draftId) {
+    return creatorDrafts().find(({ draft }) => draft.id === draftId) || null;
+  }
+  // Bridged rows ride publicView's shape (GalleryPanel renders them
+  // unmodified) plus the bridge fields: source · enterId · enterable ·
+  // enterNote. can_edit/is_owner stay false — the store-scoped verbs
+  // (settings/editor/analytics/favorite) never act on a bridged row.
+  function favCount(s, id) {
+    let n = 0;
+    if (s.favorites instanceof Map) for (const set of s.favorites.values()) if (set.has(id)) n += 1;
+    return n;
+  }
+  // created_at arrives as unix seconds, unix ms, or an ISO string.
+  // Number("2026-11-01") is NaN, which used to stamp every table row at 0
+  // and make "recent" a no-op.
+  function epochMs(v) {
+    if (v == null || v === "") return 0;
+    if (typeof v === "number" && Number.isFinite(v)) {
+      if (v <= 0) return 0;
+      return v < 1e12 ? Math.round(v * 1000) : Math.round(v);
+    }
+    const text = String(v).trim();
+    if (/^\d+(\.\d+)?$/.test(text)) {
+      const n = Number(text);
+      if (!Number.isFinite(n) || n <= 0) return 0;
+      return n < 1e12 ? Math.round(n * 1000) : Math.round(n);
+    }
+    const parsed = Date.parse(text);
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+  function byName(a, b) {
+    return String(a.name || "").localeCompare(String(b.name || ""));
+  }
+  function draftView(s, creatorId, d, viewerId) {
+    const enterId = d.publishedWorldId || null;
+    const counts = bridgeCount(s, `draft:${d.id}`);
+    return {
+      world_id: d.id,
+      forge_app_dtu_id: null,
+      name: d.name,
+      description: d.description || "",
+      thumbnail: "",
+      kind: d.universeType || "concordia-hub",
+      privacy: d.visibility || "private",
+      status: "active",
+      capacity: 16,
+      spawned_by_user_id: creatorId,
+      spawned_at: Date.parse(d.createdAt) || 0,
+      updated_at: Date.parse(d.updatedAt) || 0,
+      visits: counts.visits,
+      unique_visitors: counts.unique_visitors,
+      favorites: favCount(s, d.id),
+      editors: [],
+      popularity: Math.round(10 * Math.max(0, 30 - (now() - (Date.parse(d.createdAt) || now())) / 86_400_000) / 30),
+      is_owner: false,
+      can_edit: false,
+      source: "world_creator",
+      enterId,
+      enterable: !!enterId,
+      enterNote: enterId ? null : "Not yet playtested into a world — playtest this draft in World Creator to enter it.",
+    };
+  }
+  function tableView(s, row, viewerId) {
+    const counts = bridgeCount(s, `world:${row.id}`);
+    return {
+      world_id: row.id,
+      forge_app_dtu_id: null,
+      name: row.name,
+      description: row.description || "",
+      thumbnail: "",
+      kind: row.universe_type || "concordia-hub",
+      // FIX-world-creator-013: a playtest copy reads private in its
+      // owner's own lists too — the hardcoded "public" was the lie
+      // that made a private copy look published.
+      privacy: isPlaytestRow(row) ? "private" : "public",
+      status: "active",
+      capacity: 16,
+      spawned_by_user_id: row.created_by || "",
+      spawned_at: epochMs(row.created_at),
+      updated_at: epochMs(row.created_at),
+      visits: counts.visits,
+      unique_visitors: counts.unique_visitors,
+      favorites: favCount(s, row.id),
+      editors: [],
+      popularity: Math.round(10 * Math.max(0, 30 - (epochMs(row.created_at) ? (now() - epochMs(row.created_at)) / 86_400_000 : 0)) / 30),
+      is_owner: false,
+      can_edit: false,
+      source: "worlds_table",
+      enterId: row.id,
+      enterable: true,
+      enterNote: null,
+    };
+  }
+
   // Popularity = visits + 3×favorites + recency bonus (decays over 30 days).
   function popularityScore(w) {
     const ageDays = (now() - (w.spawned_at || now())) / 86_400_000;
@@ -187,6 +354,10 @@ export default function registerSubWorldsActions(registerLensActionRaw) {
     if (name.length < 3) return { ok: false, error: "name must be at least 3 characters" };
     const kind = KINDS.has(params.kind) ? params.kind : "physics_simulator";
     const privacy = PRIVACY.has(params.privacy) ? params.privacy : "public";
+    const capacity = params.capacity === undefined || params.capacity === null || params.capacity === ""
+      ? 16
+      : readingOrNull(params.capacity, { min: 1, max: 200, fallback: null });
+    if (capacity === null || capacity !== Math.trunc(capacity)) return badNumber("capacity", "must be a whole number from 1 to 200");
     const w = {
       world_id: newId("subw"),
       forge_app_dtu_id: clean(params.forgeAppDtuId, 80) || null,
@@ -196,7 +367,7 @@ export default function registerSubWorldsActions(registerLensActionRaw) {
       kind,
       privacy,
       status: "active",
-      capacity: Math.max(1, Math.min(200, num(params.capacity, 16))),
+      capacity,
       spawned_by_user_id: actor(ctx),
       spawned_at: now(),
       updated_at: now(),
@@ -222,6 +393,11 @@ export default function registerSubWorldsActions(registerLensActionRaw) {
 });
 
   // ── List own worlds ─────────────────────────────────────────────────
+  // B15: My Worlds is the caller's union across populations — their
+  // store worlds, their world-creator drafts at ANY visibility (their
+  // own records), and their worlds-table rows not backed by a store
+  // world or claimed as a draft's mint. Store rows come first in the
+  // shipped order; bridged rows follow, newest first.
   registerLensAction("sub_worlds", "list", (ctx, _a, params = {}) => {
   try {
     const s = getState(); if (!s) return { ok: false, error: "STATE unavailable" };
@@ -229,7 +405,26 @@ export default function registerSubWorldsActions(registerLensActionRaw) {
     let list = [...userWorlds(s, me)];
     if (params.status && STATUS.has(params.status)) list = list.filter((w) => w.status === params.status);
     list.sort((a, b) => (b.updated_at || 0) - (a.updated_at || 0));
-    return { ok: true, result: { worlds: list.map((w) => publicView(w, me)) } };
+    const out = list.map((w) => ({ ...publicView(w, me), source: "sub_worlds", enterId: w.world_id, enterable: true, enterNote: null }));
+    if (!params.status || params.status === "active") {
+      const storeIds = new Set();
+      for (const l of s.worlds.values()) for (const w of l) storeIds.add(w.world_id);
+      const claimedMints = new Set();
+      const bridged = [];
+      for (const { creatorId, draft } of creatorDrafts()) {
+        if (draft.publishedWorldId) claimedMints.add(draft.publishedWorldId);
+        if (creatorId !== me) continue;
+        bridged.push(draftView(s, creatorId, draft, me));
+      }
+      for (const row of tableWorldRows(ctx)) {
+        if (storeIds.has(row.id) || claimedMints.has(row.id)) continue;
+        if (row.created_by !== me) continue;
+        bridged.push(tableView(s, row, me));
+      }
+      bridged.sort((a, b) => (b.updated_at || 0) - (a.updated_at || 0));
+      out.push(...bridged);
+    }
+    return { ok: true, result: { worlds: out } };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
 
@@ -242,26 +437,59 @@ export default function registerSubWorldsActions(registerLensActionRaw) {
     const me = actor(ctx);
     const query = clean(params.query, 120).toLowerCase();
     const kindFilter = KINDS.has(params.kind) ? params.kind : null;
-    const sort = ["popular", "recent", "favorites"].includes(params.sort) ? params.sort : "popular";
+    const sortKey = String(params.sort || "popular").toLowerCase().replace(/[\s-]+/g, "_");
+    const sort = sortKey === "recent" || sortKey === "newest" ? "recent"
+      : (sortKey === "favorites" || sortKey === "most_favorited") ? "favorites"
+      : "popular";
     let all = [];
     for (const list of s.worlds.values()) {
       for (const w of list) {
         if (w.status === "archived") continue;
         // Discovery surfaces public always, unlisted/private only to owner/editors.
         if (w.privacy !== "public" && !canEdit(w, me)) continue;
-        all.push(w);
+        const view = { ...publicView(w, me), source: "sub_worlds", enterId: w.world_id, enterable: true, enterNote: null };
+        // The per-user sets are the count "most favorited" sorts. favoriteCount
+        // can drift from that set, so the card shows the larger honest count.
+        view.favorites = Math.max(favCount(s, w.world_id), Number(w.favoriteCount) || 0);
+        all.push(view);
       }
+    }
+    // B15 union — the other two populations, visibility at the read:
+    // world-creator drafts surface ONLY when public (private AND
+    // unlisted drafts stay invisible to every other account here;
+    // unlisted drafts surface to their owner through My Worlds), and
+    // worlds-table rows surface unless a store world or a surfaced
+    // draft already claims the identity.
+    const storeIds = new Set();
+    for (const l of s.worlds.values()) for (const w of l) storeIds.add(w.world_id);
+    const claimedMints = new Set();
+    for (const { creatorId, draft } of creatorDrafts()) {
+      if (draft.publishedWorldId) claimedMints.add(draft.publishedWorldId);
+      if (draft.visibility !== "public") continue;
+      all.push(draftView(s, creatorId, draft, me));
+    }
+    for (const row of tableWorldRows(ctx)) {
+      if (storeIds.has(row.id) || claimedMints.has(row.id)) continue;
+      // FIX-world-creator-013: playtest copies are private — they
+      // never surface in the public gallery, claimed or not (a public
+      // draft's copy surfaces as the draft view above; sharing is
+      // what publishing is for).
+      if (isPlaytestRow(row)) continue;
+      all.push(tableView(s, row, me));
     }
     if (query) {all = all.filter((w) =>
       w.name.toLowerCase().includes(query) || (w.description || "").toLowerCase().includes(query));}
     if (kindFilter) all = all.filter((w) => w.kind === kindFilter);
-    if (sort === "recent") all.sort((a, b) => (b.spawned_at || 0) - (a.spawned_at || 0));
-    else if (sort === "favorites") all.sort((a, b) => (b.favoriteCount || 0) - (a.favoriteCount || 0));
-    else all.sort((a, b) => popularityScore(b) - popularityScore(a));
+    const favN = (w) => Number(w.favorites) || 0;
+    const when = (w) => Number(w.spawned_at) || Number(w.updated_at) || 0;
+    const popN = (w) => Number(w.popularity) || 0;
+    if (sort === "recent") all.sort((a, b) => when(b) - when(a) || popN(b) - popN(a) || byName(a, b));
+    else if (sort === "favorites") all.sort((a, b) => favN(b) - favN(a) || popN(b) - popN(a) || byName(a, b));
+    else all.sort((a, b) => popN(b) - popN(a) || favN(b) - favN(a) || byName(a, b));
     return {
       ok: true,
       result: {
-        worlds: all.slice(0, num(params.limit, 60)).map((w) => publicView(w, me)),
+        worlds: all.slice(0, num(params.limit, 60)),
         total: all.length,
       },
     };
@@ -289,7 +517,11 @@ export default function registerSubWorldsActions(registerLensActionRaw) {
       if (!PRIVACY.has(params.privacy)) return { ok: false, error: "invalid privacy" };
       w.privacy = params.privacy;
     }
-    if (params.capacity != null) w.capacity = Math.max(1, Math.min(200, num(params.capacity, w.capacity)));
+    if (params.capacity != null && params.capacity !== "") {
+      const capacity = readingOrNull(params.capacity, { min: 1, max: 200, fallback: null });
+      if (capacity === null || capacity !== Math.trunc(capacity)) return badNumber("capacity", "must be a whole number from 1 to 200");
+      w.capacity = capacity;
+    }
     if (params.kind != null) {
       if (!KINDS.has(params.kind)) return { ok: false, error: "invalid kind" };
       w.kind = params.kind;
@@ -320,7 +552,23 @@ export default function registerSubWorldsActions(registerLensActionRaw) {
     const s = getState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const me = actor(ctx);
     const hit = findWorld(s, clean(params.worldId, 80));
-    if (!hit) return { ok: false, error: "world not found" };
+    if (!hit) {
+      // FIX-world-creator-013: a playtest copy lives only in the
+      // worlds table — the owner's Settings/Delete verb reaches it
+      // here, so a playtest copy is disposable by its owner even
+      // while its draft lives. Owner-only, like the store path.
+      const row = tableWorldRow(ctx, clean(params.worldId, 80));
+      if (row && isPlaytestRow(row)) {
+        if (row.created_by !== me) return { ok: false, error: "only the owner can archive" };
+        if (params.hardDelete === true) {
+          deleteWorldRow(ctx, row.id);
+          return { ok: true, result: { deleted: true, world_id: row.id } };
+        }
+        setWorldRowStatus(ctx, row.id, "archived");
+        return { ok: true, result: { archived: true, world_id: row.id } };
+      }
+      return { ok: false, error: "world not found" };
+    }
     // Only the owner may archive/delete; editors cannot.
     if (hit.world.spawned_by_user_id !== me) return { ok: false, error: "only the owner can archive" };
     if (params.hardDelete === true) {
@@ -347,8 +595,60 @@ export default function registerSubWorldsActions(registerLensActionRaw) {
   try {
     const s = getState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const me = actor(ctx);
-    const hit = findWorld(s, clean(params.worldId, 80));
-    if (!hit) return { ok: false, error: "world not found" };
+    const wantedId = clean(params.worldId, 80);
+    const hit = findWorld(s, wantedId);
+    if (!hit) {
+      // B15 bridged resolution — Enter learns the other populations.
+      // A worlds-table id resolves through loadWorld's own predicate
+      // (an active row); a draft id resolves through its minted world.
+      // Private/unlisted drafts are enterable only by their creator,
+      // the A3 privacy shape. Enter never fabricates a destination:
+      // an unminted draft refuses in words.
+      const row = tableWorldRow(ctx, wantedId);
+      if (row) {
+        const minted = creatorDrafts().find(({ draft }) => draft.publishedWorldId === row.id);
+        if (minted && minted.draft.visibility === "private" && minted.creatorId !== me) {
+          return { ok: false, error: "world is private" };
+        }
+        // FIX-world-creator-013: a playtest copy is owner-only —
+        // nobody else enters it, claimed or not, unless its draft
+        // has been published public (sharing is publishing's job).
+        if (isPlaytestRow(row) && row.created_by !== me && !(minted && minted.draft.visibility === "public")) {
+          return { ok: false, error: "world is private" };
+        }
+        const e = bridgeRecordVisit(s, `world:${row.id}`, me);
+        save();
+        return {
+          ok: true,
+          result: {
+            travel: { destination_world_id: row.id, name: row.name, kind: row.universe_type },
+            visits: e.count,
+            unique_visitors: e.visitors.length,
+          },
+        };
+      }
+      const found = findDraftAnywhere(wantedId);
+      if (found) {
+        const { creatorId, draft } = found;
+        if (draft.visibility === "private" && creatorId !== me) return { ok: false, error: "world is private" };
+        if (!draft.publishedWorldId) {
+          return { ok: false, error: "This draft has not been playtested into a world yet — playtest it in World Creator to enter it." };
+        }
+        const mintRow = tableWorldRow(ctx, draft.publishedWorldId);
+        if (!mintRow) return { ok: false, error: "world not found" };
+        const e = bridgeRecordVisit(s, `draft:${draft.id}`, me);
+        save();
+        return {
+          ok: true,
+          result: {
+            travel: { destination_world_id: mintRow.id, name: mintRow.name, kind: mintRow.universe_type },
+            visits: e.count,
+            unique_visitors: e.visitors.length,
+          },
+        };
+      }
+      return { ok: false, error: "world not found" };
+    }
     const w = hit.world;
     if (w.status === "archived") return { ok: false, error: "world is archived" };
     if (w.privacy === "private" && !canEdit(w, me)) return { ok: false, error: "world is private" };
@@ -375,8 +675,27 @@ export default function registerSubWorldsActions(registerLensActionRaw) {
   registerLensAction("sub_worlds", "favorite", (ctx, _a, params = {}) => {
     const s = getState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const me = actor(ctx);
-    const hit = findWorld(s, clean(params.worldId, 80));
-    if (!hit) return { ok: false, error: "world not found" };
+    const favId = clean(params.worldId, 80);
+    const hit = findWorld(s, favId);
+    if (!hit) {
+      // B15: favorites learn the bridged populations, keyed by the
+      // discovery row's identity (draft id · table id). The count is
+      // derived from the favorite sets themselves — no counter is
+      // stored on a row this lens does not own.
+      const isDraft = !!findDraftAnywhere(favId);
+      const isTable = !isDraft && !!tableWorldRow(ctx, favId);
+      if (!isDraft && !isTable) return { ok: false, error: "world not found" };
+      if (!s.favorites.has(me)) s.favorites.set(me, new Set());
+      const favs = s.favorites.get(me);
+      const wantFav = params.favorite !== false;
+      const had = favs.has(favId);
+      if (wantFav && !had) favs.add(favId);
+      else if (!wantFav && had) favs.delete(favId);
+      let count = 0;
+      for (const set of s.favorites.values()) if (set.has(favId)) count += 1;
+      save();
+      return { ok: true, result: { favorited: favs.has(favId), favorites: count } };
+    }
     const w = hit.world;
     if (!s.favorites.has(me)) s.favorites.set(me, new Set());
     const favs = s.favorites.get(me);
@@ -397,7 +716,16 @@ export default function registerSubWorldsActions(registerLensActionRaw) {
     const out = [];
     for (const wid of favs) {
       const hit = findWorld(s, wid);
-      if (hit && hit.world.status !== "archived") out.push(publicView(hit.world, me));
+      if (hit && hit.world.status !== "archived") {
+        out.push({ ...publicView(hit.world, me), source: "sub_worlds", enterId: hit.world.world_id, enterable: true, enterNote: null });
+        continue;
+      }
+      // B15: bridged favorites render from their own populations —
+      // a favorited draft renders as itself, a table world as itself.
+      const found = findDraftAnywhere(wid);
+      if (found) { out.push(draftView(s, found.creatorId, found.draft, me)); continue; }
+      const row = tableWorldRow(ctx, wid);
+      if (row) out.push(tableView(s, row, me));
     }
     out.sort((a, b) => b.popularity - a.popularity);
     return { ok: true, result: { worlds: out } };

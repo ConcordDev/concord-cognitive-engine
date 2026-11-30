@@ -118,10 +118,10 @@ export function FieldMonitoringPanel() {
             {trails.map((t, i) => (
               <div key={i} className="grid grid-cols-[1fr_90px_90px_1fr_30px] gap-1.5">
                 <input className="rounded border border-zinc-800 bg-zinc-950 px-1.5 py-1 text-xs text-white" placeholder="Ridge Loop" value={t.name} onChange={(e) => updateTrail(i, 'name', e.target.value)} />
-                <select className="rounded border border-zinc-800 bg-zinc-950 px-1.5 py-1 text-xs text-white" value={t.condition} onChange={(e) => updateTrail(i, 'condition', e.target.value as TrailRow['condition'])}>
+                <select className="min-h-11 rounded border border-zinc-800 bg-zinc-950 px-1.5 py-1 text-xs text-white" aria-label="Trail condition" value={t.condition} onChange={(e) => updateTrail(i, 'condition', e.target.value as TrailRow['condition'])}>
                   <option value="5">Good</option><option value="3">Fair</option><option value="1">Poor</option><option value="0">Closed</option>
                 </select>
-                <select className="rounded border border-zinc-800 bg-zinc-950 px-1.5 py-1 text-xs text-white" value={t.usage} onChange={(e) => updateTrail(i, 'usage', e.target.value as TrailRow['usage'])}>
+                <select className="min-h-11 rounded border border-zinc-800 bg-zinc-950 px-1.5 py-1 text-xs text-white" aria-label="Trail usage" value={t.usage} onChange={(e) => updateTrail(i, 'usage', e.target.value as TrailRow['usage'])}>
                   <option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option>
                 </select>
                 <input className="rounded border border-zinc-800 bg-zinc-950 px-1.5 py-1 text-xs text-white" placeholder="Re-blaze, repair bridge…" value={t.maintenanceNeeded} onChange={(e) => updateTrail(i, 'maintenanceNeeded', e.target.value)} />
@@ -157,7 +157,10 @@ export function FieldMonitoringPanel() {
           <div className="rounded-lg border border-zinc-800 bg-zinc-950/40 p-3">
             <div className="mb-2 flex items-center gap-1 text-[10px] uppercase tracking-wider text-zinc-400"><Footprints className="h-3 w-3" />Trail maintenance priority</div>
             {!trail && <div className="text-[11px] text-zinc-400">Run to prioritize.</div>}
-            {trail && trail.prioritized && (
+            {trail && (!trail.prioritized || trail.prioritized.length === 0) && (
+              <div className="text-[11px] text-zinc-400">No trails to prioritize — add a named trail row above (the shipped row starts unnamed, and unnamed rows are not scored) and run again.</div>
+            )}
+            {trail && trail.prioritized && trail.prioritized.length > 0 && (
               <ul className="space-y-1">
                 {trail.prioritized.map((t, i) => (
                   <li key={i} className="flex items-center justify-between rounded border border-zinc-800 bg-zinc-950/60 px-2 py-1 text-[11px]">

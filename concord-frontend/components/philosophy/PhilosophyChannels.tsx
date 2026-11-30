@@ -10,6 +10,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Library, Plus, Trash2, Quote, Link2, FileText, Loader2 } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
+import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 
 interface ChannelMeta { id: string; title: string; description: string; blockCount: number; role?: 'owner' | 'collaborator' }
 interface Block { id: string; kind: string; content: string; source: string | null; channelIds: string[]; canDelete?: boolean }
@@ -23,6 +24,9 @@ export function PhilosophyChannels() {
   const [loading, setLoading] = useState(true);
   const [newTitle, setNewTitle] = useState('');
   const [draft, setDraft] = useState({ kind: 'text', content: '', source: '' });
+  const [notice, setNotice] = useState<string | null>(null);
+  const [confirmChannelId, setConfirmChannelId] = useState<string | null>(null);
+  const [confirmBlockId, setConfirmBlockId] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     const r = await lensRun('philosophy', 'channel-list', {});
@@ -40,26 +44,50 @@ export function PhilosophyChannels() {
   async function createChannel() {
     if (!newTitle.trim()) return;
     const r = await lensRun('philosophy', 'channel-create', { title: newTitle.trim() });
+    if (!r.data?.ok) {
+      // A refusal (e.g. a duplicate title) speaks — it used to vanish.
+      setNotice(r.data?.error || 'Channel could not be created.');
+      return;
+    }
+    setNotice(null);
     setNewTitle('');
     await refresh();
-    if (r.data?.ok) await open(r.data.result?.channel.id);
+    await open(r.data.result?.channel.id);
   }
   async function deleteChannel(id: string) {
-    if (!confirm('Delete this channel?')) return;
-    await lensRun('philosophy', 'channel-delete', { id });
+    // In-page two-step (the fleet standard): the native confirm() this
+    // used to gate on is a dead control in the platform's dialog
+    // handling — suppressed, the delete verb never fired (F3).
+    const title = channels.find(c => c.id === id)?.title || 'channel';
+    const r = await lensRun('philosophy', 'channel-delete', { id });
+    setConfirmChannelId(null);
+    if (!r.data?.ok) { setNotice(r.data?.error || 'Channel could not be deleted.'); return; }
     if (active?.channel.id === id) setActive(null);
+    setNotice(`Channel "${title}" deleted.`);
     await refresh();
   }
   async function addBlock() {
     if (!active || !draft.content.trim()) return;
-    await lensRun('philosophy', 'block-add', {
+    const r = await lensRun('philosophy', 'block-add', {
       channelId: active.channel.id, kind: draft.kind, content: draft.content.trim(), source: draft.source.trim(),
     });
+    // FIX-philosophy-005: the result used to go unread — the draft
+    // cleared and the list reloaded whether or not the block was added,
+    // so a refused add read exactly as a dead Add button. A refusal
+    // speaks and the draft stays put (the createChannel contract above).
+    if (!r.data?.ok) {
+      setNotice(r.data?.error || 'Block could not be added.');
+      return;
+    }
+    setNotice('Block added.');
     setDraft({ kind: 'text', content: '', source: '' });
     await reload(); await refresh();
   }
   async function deleteBlock(id: string) {
-    await lensRun('philosophy', 'block-delete', { id });
+    const r = await lensRun('philosophy', 'block-delete', { id });
+    setConfirmBlockId(null);
+    if (!r.data?.ok) { setNotice(r.data?.error || 'Block could not be deleted.'); return; }
+    setNotice('Block deleted.');
     await reload(); await refresh();
   }
 
@@ -69,7 +97,7 @@ export function PhilosophyChannels() {
     <div>
       <div className="flex items-center gap-2 mb-3">
         <Library className="w-4 h-4 text-indigo-400" />
-        <h3 className="text-sm font-bold text-zinc-100">Idea Channels</h3>
+        <h2 className="text-sm font-bold text-zinc-100">Idea Channels</h2>
       </div>
 
       <div className="flex gap-1.5 mb-3">
@@ -79,6 +107,9 @@ export function PhilosophyChannels() {
         <button onClick={createChannel} disabled={!newTitle.trim()}
           className="px-3 py-1.5 text-xs rounded bg-indigo-600 hover:bg-indigo-500 text-white font-semibold disabled:opacity-40">New channel</button>
       </div>
+
+      {!newTitle.trim() && <p className="text-[11px] text-zinc-500 mb-3" role="note">Give the channel a title to create it.</p>}
+      {notice && <p className="text-[11px] text-amber-300 mb-3" role="status">{notice}</p>}
 
       <div className="grid sm:grid-cols-[200px_1fr] gap-3">
         <ul className="space-y-1">
@@ -91,7 +122,15 @@ export function PhilosophyChannels() {
                 <p className="text-[10px] text-zinc-400">{c.blockCount} blocks</p>
               </button>
               {c.role !== 'collaborator' && (
-                <button aria-label="Delete" onClick={() => deleteChannel(c.id)} className="opacity-0 group-hover:opacity-100 p-1 text-rose-400"><Trash2 className="w-3 h-3" /></button>
+                <StickyDeleteConfirm
+                  armed={confirmChannelId === c.id}
+                  onArm={() => setConfirmChannelId(c.id)}
+                  onConfirm={() => { void deleteChannel(c.id); }}
+                  onCancel={() => setConfirmChannelId(null)}
+                  armLabel={<Trash2 className="w-3 h-3" />}
+                  confirmLabel={`Delete "${c.title}"?`}
+                  className="opacity-0 group-hover:opacity-100 p-1 text-rose-400 shrink-0"
+                />
               )}
             </li>
           ))}
@@ -99,12 +138,12 @@ export function PhilosophyChannels() {
 
         {active ? (
           <div className="bg-zinc-900/60 border border-zinc-800 rounded-lg p-3">
-            <h4 className="text-sm font-bold text-zinc-100 mb-2">{active.channel.title}</h4>
+            <h3 className="text-sm font-bold text-zinc-100 mb-2">{active.channel.title}</h3>
 
             <div className="bg-zinc-950 border border-zinc-800 rounded-lg p-2 mb-3 space-y-1.5">
               <div className="flex gap-1.5">
-                <select value={draft.kind} onChange={e => setDraft({ ...draft, kind: e.target.value })}
-                  className="bg-zinc-900 border border-zinc-800 rounded px-1.5 py-1 text-xs text-zinc-200">
+                <select aria-label="Block kind" value={draft.kind} onChange={e => setDraft({ ...draft, kind: e.target.value })}
+                  className="min-h-11 bg-zinc-900 border border-zinc-800 rounded px-1.5 py-1 text-xs text-zinc-200">
                   <option value="text">Text</option>
                   <option value="quote">Quote</option>
                   <option value="link">Link</option>
@@ -136,11 +175,20 @@ export function PhilosophyChannels() {
                         <Icon className="w-3 h-3 text-indigo-400" />
                         <span className="text-[9px] uppercase text-zinc-400">{b.kind}</span>
                         {b.channelIds.length > 1 && <span className="text-[9px] text-indigo-400">· in {b.channelIds.length} channels</span>}
-                        {b.canDelete !== false && (
-                          <button aria-label="Delete" onClick={() => deleteBlock(b.id)} className="ml-auto opacity-0 group-hover:opacity-100 text-rose-400"><Trash2 className="w-3 h-3" /></button>
-                        )}
+                        {b.canDelete !== false && (confirmBlockId === b.id ? (
+                          <span className="ml-auto flex items-center gap-1 shrink-0">
+                            <button aria-label="Confirm delete" onClick={() => deleteBlock(b.id)} className="px-1.5 py-0.5 text-[10px] rounded bg-rose-600 text-white font-semibold">Delete?</button>
+                            <button aria-label="Cancel delete" onClick={() => setConfirmBlockId(null)} className="px-1.5 py-0.5 text-[10px] rounded bg-zinc-800 text-zinc-300">Keep</button>
+                          </span>
+                        ) : (
+                          <button aria-label="Delete" onClick={() => setConfirmBlockId(b.id)} className="ml-auto opacity-0 group-hover:opacity-100 text-rose-400"><Trash2 className="w-3 h-3" /></button>
+                        ))}
                       </div>
-                      <p className={cn('text-xs text-zinc-200', b.kind === 'quote' && 'italic')}>{b.content}</p>
+                      {b.kind === 'link' && /^https?:\/\//i.test(b.content.trim()) ? (
+                        <a href={b.content.trim()} target="_blank" rel="noopener noreferrer" className="text-xs text-indigo-300 underline break-all">{b.content}</a>
+                      ) : (
+                        <p className={cn('text-xs text-zinc-200', b.kind === 'quote' && 'italic')}>{b.content}</p>
+                      )}
                       {b.source && <p className="text-[10px] text-zinc-400 mt-1">— {b.source}</p>}
                     </div>
                   );

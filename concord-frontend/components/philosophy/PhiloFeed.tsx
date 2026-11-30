@@ -40,15 +40,15 @@ export function PhiloFeed() {
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-cyan-500/15 pb-3">
         <div className="flex items-center gap-2"><Brain className="h-5 w-5 text-violet-400" /><h2 className="text-sm font-semibold text-white">Real-world philosophy Q&amp;A</h2><span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-zinc-400">philosophy.stackexchange.com · {tag}</span></div>
         <div className="flex items-center gap-2">
-          <select value={tag} onChange={(e) => setTag(e.target.value)} className="rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-white">{TAGS.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}</select>
+          <select aria-label="Filter by tag" value={tag} onChange={(e) => setTag(e.target.value)} className="min-h-11 rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-white">{TAGS.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}</select>
           {list.length > 0 && <SaveAsDtuButton compact apiSource="philosophy-stackexchange" apiUrl={`https://philosophy.stackexchange.com/questions/tagged/${tag}`} title={`philosophy.SE — ${tag} (${list.length})`} content={list.slice(0, 20).map((q, i) => `${i + 1}. [${q.score}↑ · ${q.answer_count}A${q.is_answered ? ' ✓' : ''}] ${q.title}\n   ${q.link}`).join('\n\n')} extraTags={['philosophy', 'stackexchange', tag]} rawData={{ tag, questions: list }} />}
         </div>
       </header>
       {questions.isError && <div className="rounded border border-red-500/20 bg-red-500/5 px-3 py-2 text-xs text-red-300">Stack Exchange unavailable right now — nothing is being shown in its place.</div>}
       <LookupNotice provider="stackexchange" data={questions.data} />
       <div className="grid grid-cols-2 gap-2">
-        <div className="rounded border border-zinc-800 bg-zinc-950 px-2.5 py-1.5"><div className="text-[10px] uppercase tracking-wider text-zinc-400">Questions</div><div className="mt-0.5 font-mono text-lg text-violet-300">{list.length}</div></div>
-        <div className="rounded border border-zinc-800 bg-zinc-950 px-2.5 py-1.5"><div className="text-[10px] uppercase tracking-wider text-zinc-400">Answered</div><div className="mt-0.5 font-mono text-lg text-emerald-300">{answered}</div></div>
+        <div className="rounded border border-zinc-800 bg-zinc-950 px-2.5 py-1.5"><div className="text-[10px] uppercase tracking-wider text-zinc-400">Questions shown</div><div className="mt-0.5 font-mono text-lg text-violet-300">{list.length}</div></div>
+        <div className="rounded border border-zinc-800 bg-zinc-950 px-2.5 py-1.5"><div className="text-[10px] uppercase tracking-wider text-zinc-400">Answered (of shown)</div><div className="mt-0.5 font-mono text-lg text-emerald-300">{answered}</div></div>
       </div>
       <div className="space-y-1.5 max-h-[500px] overflow-y-auto">
         {list.map((q) => (

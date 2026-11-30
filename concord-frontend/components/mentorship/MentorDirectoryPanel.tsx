@@ -9,7 +9,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import {
-  Loader2, Plus, Search, Star, Users, Send, ChevronLeft, BadgeCheck, X,
+  Loader2, Plus, Search, Star, Users, Send, ChevronLeft, X,
 } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { notifyMentorshipProgramChanged } from '@/lib/mentorship/program-stats';
@@ -31,6 +31,8 @@ interface Mentor {
   reviewCount: number;
   menteeCount: number;
   listed: boolean;
+  hasAccount?: boolean;
+  sample?: boolean;
 }
 interface Review {
   id: string; authorName: string; rating: number; comment: string;
@@ -70,6 +72,8 @@ export function MentorDirectoryPanel() {
   });
   const [busy, setBusy] = useState(false);
   const [editingExisting, setEditingExisting] = useState(false);
+  const [confirmWithdraw, setConfirmWithdraw] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const [selected, setSelected] = useState<Mentor | null>(null);
   const [reviews, setReviews] = useState<Review[]>([]);
@@ -186,6 +190,19 @@ export function MentorDirectoryPanel() {
     void refresh();
   };
 
+  const withdrawProfile = async () => {
+    setBusy(true);
+    const r = await lensRun('mentorship', 'mentor-withdraw', {});
+    setBusy(false);
+    setConfirmWithdraw(false);
+    if (r.data?.ok === false) { setError(r.data.error || 'Withdrawal failed.'); return; }
+    setShowRegister(false);
+    setEditingExisting(false);
+    setNotice('Mentor profile withdrawn — you no longer appear in the directory. Reviews and session history remain as records.');
+    notifyMentorshipProgramChanged();
+    void refresh();
+  };
+
   const sendRequest = async () => {
     if (!selected) return;
     const menteeName = reqForm.menteeName.trim();
@@ -238,9 +255,15 @@ export function MentorDirectoryPanel() {
         <div className="panel p-4 space-y-2">
           <div className="flex items-start justify-between">
             <div>
-              <h3 className="text-lg font-semibold flex items-center gap-2">
-                <BadgeCheck className="w-5 h-5 text-neon-cyan" /> {selected.name}
-              </h3>
+              <h2 className="text-lg font-semibold flex items-center gap-2">
+                {selected.name}
+              </h2>
+              {selected.hasAccount === false && (
+                <p className="text-xs text-zinc-400">Dataset profile. Not a member account.</p>
+              )}
+              {selected.sample && (
+                <p className="text-xs text-zinc-400">Sample profile. Registered by a test harness — not an active mentor.</p>
+              )}
               <p className="text-sm text-zinc-400">{selected.headline || 'Mentor'}</p>
             </div>
             <div className="text-right">
@@ -263,7 +286,7 @@ export function MentorDirectoryPanel() {
 
         {/* Send a request */}
         <div className="panel p-4 space-y-2">
-          <h4 className="font-semibold text-sm flex items-center gap-2"><Send className="w-4 h-4 text-neon-blue" /> Request mentorship</h4>
+          <h3 className="font-semibold text-sm flex items-center gap-2"><Send className="w-4 h-4 text-neon-blue" /> Request mentorship</h3>
           <div className="grid grid-cols-2 gap-2">
             <input value={reqForm.menteeName} onChange={(e) => setReqForm((p) => ({ ...p, menteeName: e.target.value }))} placeholder="Your name" className="input-lattice" />
             <input value={reqForm.topic} onChange={(e) => setReqForm((p) => ({ ...p, topic: e.target.value }))} placeholder="Topic" className="input-lattice" />
@@ -277,11 +300,23 @@ export function MentorDirectoryPanel() {
           >
             {busy ? <Loader2 className="w-4 h-4 animate-spin inline" /> : 'Send request'}
           </button>
+          {/* FIX-mentorship-006: the disabled button never said which
+              fields were missing — name them beside it. */}
+          {!busy && (() => {
+            const missing = [
+              !reqForm.menteeName.trim() ? 'your name' : null,
+              !reqForm.topic.trim() ? 'a topic' : null,
+              !reqForm.message.trim() ? 'a message' : null,
+            ].filter(Boolean) as string[];
+            return missing.length ? (
+              <p role="note" className="text-xs text-zinc-400">Add {missing.join(', ')} to send the request.</p>
+            ) : null;
+          })()}
         </div>
 
         {/* Reviews */}
         <div className="panel p-4 space-y-3">
-          <h4 className="font-semibold text-sm flex items-center gap-2"><Star className="w-4 h-4 text-amber-400" /> Reviews ({reviews.length})</h4>
+          <h3 className="font-semibold text-sm flex items-center gap-2"><Star className="w-4 h-4 text-amber-400" /> Reviews ({reviews.length})</h3>
           <ReviewHistogram histogram={reviewStats.histogram} avgRating={reviewStats.avgRating} count={reviewStats.count} />
           {reviews.length === 0 ? (
             <p className="text-xs text-zinc-400">No reviews yet. Be the first.</p>
@@ -303,7 +338,7 @@ export function MentorDirectoryPanel() {
             <p className="text-xs text-zinc-400">Leave a review</p>
             <div className="flex items-center gap-2">
               <input value={revForm.authorName} onChange={(e) => setRevForm((p) => ({ ...p, authorName: e.target.value }))} placeholder="Your name" className="input-lattice flex-1" />
-              <select value={revForm.rating} onChange={(e) => setRevForm((p) => ({ ...p, rating: Number(e.target.value) }))} className="input-lattice">
+              <select aria-label="Rating" value={revForm.rating} onChange={(e) => setRevForm((p) => ({ ...p, rating: Number(e.target.value) }))} className="min-h-11 input-lattice">
                 {[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{n} ★</option>)}
               </select>
             </div>
@@ -321,7 +356,7 @@ export function MentorDirectoryPanel() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h3 className="font-semibold flex items-center gap-2"><Users className="w-4 h-4 text-neon-cyan" /> Mentor Directory</h3>
+        <h2 className="font-semibold flex items-center gap-2"><Users className="w-4 h-4 text-neon-cyan" /> Mentor Directory</h2>
         <button onClick={() => { void openRegisterForm(); }} className="btn-neon text-sm">
           {showRegister ? <X className="w-4 h-4 inline" /> : <Plus className="w-4 h-4 inline" />}{' '}
           {showRegister ? 'Cancel' : (mentors.some((m) => m.id === user?.id) ? 'Edit mentor profile' : 'List as mentor')}
@@ -329,10 +364,11 @@ export function MentorDirectoryPanel() {
       </div>
 
       {error && <p className="text-xs text-red-400">{error}</p>}
+      {notice && <p className="text-xs text-emerald-400">{notice}</p>}
 
       {showRegister && (
         <div className="panel p-4 space-y-2">
-          <h4 className="font-semibold text-sm">Become a mentor</h4>
+          <h3 className="font-semibold text-sm">Become a mentor</h3>
           <div className="grid grid-cols-2 gap-2">
             <input value={regForm.name} onChange={(e) => setRegForm((p) => ({ ...p, name: e.target.value }))} placeholder="Display name *" className="input-lattice" />
             <input value={regForm.headline} onChange={(e) => setRegForm((p) => ({ ...p, headline: e.target.value }))} placeholder="Headline" className="input-lattice" />
@@ -341,7 +377,7 @@ export function MentorDirectoryPanel() {
           <input value={regForm.skills} onChange={(e) => setRegForm((p) => ({ ...p, skills: e.target.value }))} placeholder="Skills (comma-separated)" className="input-lattice w-full" />
           <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
             <input type="number" value={regForm.experienceYears} onChange={(e) => setRegForm((p) => ({ ...p, experienceYears: e.target.value }))} placeholder="Years" className="input-lattice" />
-            <select value={regForm.availability} onChange={(e) => setRegForm((p) => ({ ...p, availability: e.target.value }))} className="input-lattice">
+            <select aria-label="Availability" value={regForm.availability} onChange={(e) => setRegForm((p) => ({ ...p, availability: e.target.value }))} className="min-h-11 input-lattice">
               <option value="weekly">Weekly</option><option value="biweekly">Biweekly</option>
               <option value="monthly">Monthly</option><option value="flexible">Flexible</option>
             </select>
@@ -350,6 +386,30 @@ export function MentorDirectoryPanel() {
           <button onClick={register} disabled={busy} className="btn-neon green w-full">
             {busy ? <Loader2 className="w-4 h-4 animate-spin inline" /> : 'Publish profile'}
           </button>
+          {editingExisting && !confirmWithdraw && (
+            <div className="border-t border-zinc-800 pt-2">
+              <button onClick={() => setConfirmWithdraw(true)} disabled={busy}
+                className="text-xs text-zinc-400 hover:text-red-300">
+                Withdraw mentor profile
+              </button>
+            </div>
+          )}
+          {editingExisting && confirmWithdraw && (
+            <div className="border-t border-zinc-800 pt-2 space-y-2">
+              <p className="text-xs text-zinc-400">
+                Withdraw your mentor profile? You leave the directory and your profile page closes.
+                Reviews and session history stay as records. You can list again any time.
+              </p>
+              <div className="flex gap-2">
+                <button onClick={withdrawProfile} disabled={busy} className="btn-neon text-xs flex-1">
+                  {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin inline" /> : 'Confirm withdraw'}
+                </button>
+                <button onClick={() => setConfirmWithdraw(false)} disabled={busy} className="btn-neon text-xs flex-1">
+                  Keep profile
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -358,11 +418,11 @@ export function MentorDirectoryPanel() {
           <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search mentors..." className="input-lattice w-full pl-9" />
         </div>
-        <select value={skillFilter} onChange={(e) => setSkillFilter(e.target.value)} className="input-lattice">
+        <select aria-label="Filter by skill" value={skillFilter} onChange={(e) => setSkillFilter(e.target.value)} className="min-h-11 input-lattice">
           <option value="">All skills</option>
           {allSkills.map((s) => <option key={s} value={s}>{s}</option>)}
         </select>
-        <select value={sort} onChange={(e) => setSort(e.target.value)} className="input-lattice">
+        <select aria-label="Sort mentors" value={sort} onChange={(e) => setSort(e.target.value)} className="min-h-11 input-lattice">
           {SORTS.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
         </select>
       </div>
@@ -370,14 +430,18 @@ export function MentorDirectoryPanel() {
       {loading ? (
         <div className="flex justify-center py-8"><Loader2 className="w-5 h-5 animate-spin text-zinc-400" /></div>
       ) : mentors.length === 0 ? (
-        <p className="text-sm text-zinc-400 text-center py-8">No mentors found. List yourself as a mentor to seed the directory.</p>
+        <p className="text-sm text-zinc-400 text-center py-8">No mentors found. List yourself as a mentor to appear here.</p>
       ) : (
+      <>
+        <p className="text-xs text-zinc-400">A star is the mean of that profile&apos;s reviews. A dataset profile is not a member account.</p>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {mentors.map((m) => (
             <button key={m.id} onClick={() => openProfile(m)} className="lens-card text-left hover:border-neon-cyan transition-colors">
               <div className="flex items-center justify-between">
                 <span className="font-semibold flex items-center gap-1.5">
-                  <BadgeCheck className="w-4 h-4 text-neon-cyan" /> {m.name}
+                  {m.name}
+                  {m.hasAccount === false && <span className="text-[10px] font-normal text-zinc-400">Dataset profile</span>}
+                  {m.sample && <span className="text-[10px] font-normal text-zinc-400">Sample profile</span>}
                 </span>
                 <Stars rating={m.rating} />
               </div>
@@ -396,6 +460,7 @@ export function MentorDirectoryPanel() {
             </button>
           ))}
         </div>
+      </>
       )}
     </div>
   );

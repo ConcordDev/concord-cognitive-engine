@@ -9,6 +9,7 @@ import { listCodeReferences, listCodeReferenceCategories, PLUMBING_CODE_DISCLAIM
 
 import { needNums, optNum, notComputed } from "../lib/lens-inputs.js";
 import { assertPayable } from "../lib/money-guards.js";
+import { badNumber, readingOrNull } from "../lib/finite-input.js";
 
 export default function registerPlumbingActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
@@ -20,8 +21,8 @@ export default function registerPlumbingActions(registerLensAction) {
   const fInt = (v, def) => { const n = parseInt(v, 10); return Number.isFinite(n) ? n : def; };
   registerLensAction("plumbing", "pipeSize", (ctx, artifact, _params) => { const data = artifact.data || {}; const _req = needNums(data, ["flowGPM>0", "velocityFPS>0"]); if (_req.missing.length) return notComputed(_req.missing, "Pipe sizing needs the design flow (GPM) and design velocity (ft/s). Common max design velocity guidance is 5–8 ft/s (Copper Development Association, Copper Tube Handbook).", { formula: "d = √(GPM / (2.448·v))" }); const flowGPM = _req.values.flowGPM; const velocity = _req.values.velocityFPS; /* Standard plumbing flow relation: GPM = 2.448 · d² · v (d in inches, v in ft/s). So d = √(GPM/(2.448·v)). The prior code named this quantity "area" and then applied the circle-area inverse (2·√(d²/π)), which inflated the diameter by 2/√π ≈ 1.13× and oversized the recommended pipe. */ const dSquaredIn = flowGPM / (velocity * 2.448); const diameter = Math.sqrt(dSquaredIn); const nominalSizes = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4]; const recommended = nominalSizes.find(s => s >= diameter) || 4; return { ok: true, result: { flowRate: `${flowGPM} GPM`, velocity: `${velocity} ft/s`, calculatedDiameter: `${Math.round(diameter*100)/100}"`, recommendedSize: `${recommended}" nominal`, material: data.material || "copper", note: velocity > 8 ? "High velocity — may cause noise and erosion" : "Within acceptable range" } }; });
   registerLensAction("plumbing", "waterHeaterSize", (ctx, artifact, _params) => { const data = artifact.data || {}; const _req = needNums(data, ["household>0", "simultaneousFixtures>0"]); if (_req.missing.length) return notComputed(_req.missing, "Water-heater sizing needs household size and number of fixtures used at once."); const people = Math.trunc(_req.values.household); const simultaneous = Math.trunc(_req.values.simultaneousFixtures); const peakGPM = simultaneous * 2.5; const tankGallons = people * 15; /* Electric tankless sizing: kW = GPM · 8.33 lb/gal · 60 min/hr · ΔT(°F) / 3412 BTU/kWh. The prior code omitted the temperature rise entirely, yielding an absurd ~1 kW whole-house unit (real units are 18–54 kW). ΔT defaults to the industry-standard 70°F rise (≈50°F incoming → 120°F setpoint), overridable via data.tempRiseF. */ const tempRiseF = fNum(data.tempRiseF, 70) || 70; const tanklessKW = Math.round(peakGPM * 8.33 * 60 * tempRiseF / 3412); return { ok: true, result: { household: people, peakDemandGPM: peakGPM, tankRecommendation: `${Math.ceil(tankGallons/10)*10} gallon tank`, tanklessRecommendation: `${tanklessKW} kW tankless`, firstHourRating: Math.round(tankGallons * 1.5), assumptions: [...(optNum(data.tempRiseF) ? [] : ["tempRiseF = 70°F (≈50°F inlet → 120°F setpoint; declared, override with tempRiseF)"]), "peak flow 2.5 GPM per simultaneous fixture", "tank 15 gal/person"], recommendation: people > 4 ? "Consider tankless for unlimited hot water" : "Standard tank should suffice" } }; });
-  registerLensAction("plumbing", "drainSlope", (ctx, artifact, _params) => { const data = artifact.data || {}; const _req = needNums(data, ["pipeSizeInches>0", "lengthFeet>0"]); if (_req.missing.length) return notComputed(_req.missing, "Drain slope needs pipe size (in) and run length (ft) — IPC Table 704.1."); const pipeSize = _req.values.pipeSizeInches; const length = _req.values.lengthFeet; const slopePerFoot = pipeSize <= 2 ? 0.25 : pipeSize <= 3 ? 0.1875 : 0.125; const totalDrop = Math.round(length * slopePerFoot * 100) / 100; return { ok: true, result: { pipeSize: `${pipeSize}"`, length: `${length} ft`, slopePerFoot: `${slopePerFoot}" per foot (${slopePerFoot/12*100}%)`, totalDrop: `${totalDrop}"`, ipcCode: `IPC Table 704.1 — ${pipeSize}" pipe requires ${slopePerFoot}"/ft minimum`, tip: "Use a level and measure drop at each joint" } }; });
-  registerLensAction("plumbing", "fixtureCount", (ctx, artifact, _params) => { const fixtures = Array.isArray(artifact.data?.fixtures) ? artifact.data.fixtures : []; if (fixtures.length === 0) return { ok: true, result: { message: "Add fixtures to calculate water supply needs." } }; const wsfuValues = { toilet: 2.5, lavatory: 1, bathtub: 2, shower: 2, "kitchen-sink": 1.5, dishwasher: 1.5, "washing-machine": 2, "hose-bib": 2.5 }; const totalWSFU = fixtures.reduce((s, f) => { if (!f || typeof f !== "object") return s; const type = (f.type || f.name || "").toLowerCase(); return s + (wsfuValues[type] || 1.5) * (fInt(f.count, 1) || 1); }, 0); const meterSize = totalWSFU <= 15 ? '3/4"' : totalWSFU <= 30 ? '1"' : totalWSFU <= 60 ? '1.5"' : '2"'; return { ok: true, result: { fixtures: fixtures.length, totalWSFU, meterSize, supplyLine: totalWSFU <= 20 ? '3/4" main' : '1" main', note: "WSFU = Water Supply Fixture Units per IPC/UPC" } }; });
+  registerLensAction("plumbing", "drainSlope", (ctx, artifact, _params) => { const data = artifact.data || {}; const _req = needNums(data, ["pipeSizeInches>0", "lengthFeet>0"]); if (_req.missing.length) return notComputed(_req.missing, "Drain slope needs pipe size (in) and run length (ft) — IPC Table 704.1."); const pipeSize = _req.values.pipeSizeInches; const length = _req.values.lengthFeet; const slopePerFoot = pipeSize <= 2 ? 0.25 : pipeSize <= 3 ? 0.1875 : 0.125; const totalDrop = Math.round(length * slopePerFoot * 100) / 100; return { ok: true, result: { pipeSize: `${pipeSize}"`, length: `${length} ft`, slopePerFoot: `${slopePerFoot}" per foot (${Math.round(slopePerFoot / 12 * 10000) / 100}%)`, totalDrop: `${totalDrop}"`, ipcCode: `IPC Table 704.1 — ${pipeSize}" pipe requires ${slopePerFoot}"/ft minimum`, tip: "Use a level and measure drop at each joint" } }; });
+  registerLensAction("plumbing", "fixtureCount", (ctx, artifact, _params) => { const fixtures = Array.isArray(artifact.data?.fixtures) ? artifact.data.fixtures : []; if (fixtures.length === 0) return { ok: true, result: { message: "Add fixtures to calculate water supply needs." } }; /* WSFU values are IPC Table 709.1, private use — the table this panel cites. The prior table priced a flush-tank water closet at 2.5, so the cited case (toilet x2 + lavatory x1) totalled 6 against the table's 7, and no per-fixture basis was returned for the surface to show. Hose bib is not a 709.1 fixture; it keeps the conventional 2.5. */ const wsfuValues = { toilet: 3, lavatory: 1, bathtub: 2, shower: 2, "kitchen-sink": 2, dishwasher: 2, "washing-machine": 4, "hose-bib": 2.5 }; const breakdown = []; let totalWSFU = 0; let fixtureTotal = 0; for (const f of fixtures) { if (!f || typeof f !== "object") continue; const type = (f.type || f.name || "").toLowerCase(); const count = fInt(f.count, 1) || 1; const wsfuEach = wsfuValues[type] ?? 1.5; const subtotal = wsfuEach * count; breakdown.push({ type: type || "fixture", count, wsfuEach, subtotal }); totalWSFU += subtotal; fixtureTotal += count; } totalWSFU = Math.round(totalWSFU * 10) / 10; const meterSize = totalWSFU <= 15 ? '3/4"' : totalWSFU <= 30 ? '1"' : totalWSFU <= 60 ? '1.5"' : '2"'; return { ok: true, result: { fixtures: fixtureTotal, totalWSFU, breakdown, meterSize, supplyLine: totalWSFU <= 20 ? '3/4" main' : '1" main', note: "WSFU = Water Supply Fixture Units per IPC Table 709.1 (private use)" } }; });
 
   // ─── Code quick-reference library (Track D, copyright-aware) ────────
   // Closes the "Codes" deferred-permit gap (docs/lens-specs/plumbing-
@@ -277,6 +278,17 @@ export default function registerPlumbingActions(registerLensAction) {
       return { ok: true, result: { clients: enriched, count: enriched.length } };
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
   });
+  registerLensAction("plumbing", "clientDelete", (ctx, _artifact, params = {}) => {
+    try {
+      const g = guard(); if (g.error) return g.error;
+      const clients = list(g.s.clients, actor(ctx));
+      const id = clean(params.clientId || params.id, 64);
+      const idx = clients.findIndex((c) => c.id === id);
+      if (idx < 0) return { ok: false, error: "client_not_found" };
+      clients.splice(idx, 1); savePlumb();
+      return { ok: true, result: { deleted: id } };
+    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+  });
 
   // ── Job scheduling + dispatch board ──────────────────────────────
   registerLensAction("plumbing", "dispatchAssign", (ctx, _artifact, params = {}) => {
@@ -295,7 +307,10 @@ export default function registerPlumbingActions(registerLensAction) {
       const address = clean(params.address, 200) || (ref.client ? (ref.client.address || "") : "");
       const date = clean(params.date, 16) || new Date().toISOString().slice(0, 10);
       const startHour = Math.min(23, Math.max(0, num(params.startHour) || 8));
-      const durationHours = Math.min(12, Math.max(0.5, num(params.durationHours) || 2));
+      const durationHours = params.durationHours === undefined || params.durationHours === null || params.durationHours === ""
+        ? 2
+        : readingOrNull(params.durationHours, { min: 0.5, max: 12, fallback: null });
+      if (durationHours === null) return badNumber("durationHours", "must be a number from 0.5 to 12");
       const assignment = {
         id: pid("disp"), jobTitle, jobId: clean(params.jobId, 64) || null,
         client: clientName, clientId: ref.clientId, address,
@@ -308,6 +323,17 @@ export default function registerPlumbingActions(registerLensAction) {
       return { ok: true, result: { assignment } };
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
   });
+  registerLensAction("plumbing", "dispatchDelete", (ctx, _artifact, params = {}) => {
+    try {
+      const g = guard(); if (g.error) return g.error;
+      const dispatch = list(g.s.dispatch, actor(ctx));
+      const id = clean(params.assignmentId || params.id, 64);
+      const idx = dispatch.findIndex((d) => d.id === id);
+      if (idx < 0) return { ok: false, error: "assignment_not_found" };
+      dispatch.splice(idx, 1); savePlumb();
+      return { ok: true, result: { deleted: id } };
+    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+  });
   registerLensAction("plumbing", "dispatchBoard", (ctx, _artifact, params = {}) => {
     try {
       const g = guard(); if (g.error) return g.error;
@@ -318,13 +344,25 @@ export default function registerPlumbingActions(registerLensAction) {
       let rows = dispatch.slice();
       if (dateFilter) rows = rows.filter(d => d.date === dateFilter);
       rows.sort((a, b) => a.date.localeCompare(b.date) || a.startHour - b.startHour);
+      const withWorkflow = (d) => {
+        const wf = g.s.workflows.get(d.id);
+        if (!wf || (wf.ownerId && wf.ownerId !== userId)) return { ...d, workflow: null };
+        const done = wf.checklist.filter(c => c.done).length;
+        return {
+          ...d,
+          workflow: {
+            progress: wf.checklist.length ? Math.round(done / wf.checklist.length * 100) : 0,
+            completedAt: wf.completedAt || null,
+          },
+        };
+      };
       const lanes = techs.map(t => ({
         techId: t.id, techName: t.name, baseColor: t.baseColor,
-        assignments: rows.filter(d => d.techId === t.id),
+        assignments: rows.filter(d => d.techId === t.id).map(withWorkflow),
         loadHours: rows.filter(d => d.techId === t.id && d.status !== "cancelled")
           .reduce((s, d) => s + d.durationHours, 0),
       }));
-      const unassigned = rows.filter(d => !d.techId);
+      const unassigned = rows.filter(d => !d.techId).map(withWorkflow);
       return {
         ok: true,
         result: {
@@ -348,7 +386,11 @@ export default function registerPlumbingActions(registerLensAction) {
       }
       if (params.date !== undefined) a.date = clean(params.date, 16);
       if (params.startHour !== undefined) a.startHour = Math.min(23, Math.max(0, num(params.startHour)));
-      if (params.durationHours !== undefined) a.durationHours = Math.min(12, Math.max(0.5, num(params.durationHours)));
+      if (params.durationHours !== undefined && params.durationHours !== null && params.durationHours !== "") {
+        const durationHours = readingOrNull(params.durationHours, { min: 0.5, max: 12, fallback: null });
+        if (durationHours === null) return badNumber("durationHours", "must be a number from 0.5 to 12");
+        a.durationHours = durationHours;
+      }
       if (params.status && ["scheduled", "en_route", "on_site", "completed", "cancelled"].includes(params.status)) a.status = params.status;
       if (params.priority && ["low", "normal", "high", "emergency"].includes(params.priority)) a.priority = params.priority;
       a.updatedAt = new Date().toISOString();
@@ -364,7 +406,10 @@ export default function registerPlumbingActions(registerLensAction) {
       const book = list(g.s.priceBook, actor(ctx));
       const name = clean(params.name, 120);
       if (!name) return { ok: false, error: "name_required" };
-      const cost = Math.max(0, num(params.cost));
+      if (params.cost !== undefined && params.cost !== "" && (!(Number(params.cost) >= 0) || Number(params.cost) > 1_000_000)) {
+        return { ok: false, error: "invalid_input", field: "cost", message: "Cost must be a number from 0 to 1,000,000." };
+      }
+      const cost = num(params.cost);
       const markupPct = Math.max(0, Math.min(500, num(params.markupPct) || 0));
       const price = Math.round(cost * (1 + markupPct / 100) * 100) / 100;
       const item = {
@@ -388,8 +433,15 @@ export default function registerPlumbingActions(registerLensAction) {
         result: {
           items: book,
           count: book.length,
-          avgMarginPct: book.length
+          // F3: the field named avgMarginPct used to average the markupPct
+          // column — a 50% markup (cost 100 -> price 150) is a 33.3% margin,
+          // and the two words price differently in every trade bid. Both are
+          // now returned under their true names.
+          avgMarkupPct: book.length
             ? Math.round(book.reduce((s, i) => s + i.markupPct, 0) / book.length)
+            : 0,
+          avgMarginPct: book.length
+            ? Math.round(book.reduce((s, i) => s + (i.price > 0 ? (i.price - i.cost) / i.price * 100 : 0), 0) / book.length)
             : 0,
         },
       };
@@ -402,7 +454,12 @@ export default function registerPlumbingActions(registerLensAction) {
       const item = book.find(i => i.id === params.itemId);
       if (!item) return { ok: false, error: "item_not_found" };
       if (params.name !== undefined) item.name = clean(params.name, 120);
-      if (params.cost !== undefined) item.cost = Math.max(0, num(params.cost));
+      if (params.cost !== undefined) {
+        if (params.cost !== "" && (!(Number(params.cost) >= 0) || Number(params.cost) > 1_000_000)) {
+          return { ok: false, error: "invalid_input", field: "cost", message: "Cost must be a number from 0 to 1,000,000." };
+        }
+        item.cost = num(params.cost);
+      }
       if (params.markupPct !== undefined) item.markupPct = Math.max(0, Math.min(500, num(params.markupPct)));
       if (params.unit !== undefined) item.unit = clean(params.unit, 24);
       item.price = Math.round(item.cost * (1 + item.markupPct / 100) * 100) / 100;
@@ -446,6 +503,7 @@ export default function registerPlumbingActions(registerLensAction) {
       const ref = resolveClientRef(g, userId, params);
       if (ref.error) return { ok: false, error: ref.error };
       const clientName = ref.client ? ref.client.name : clean(params.client, 80);
+      if (!clientName) return { ok: false, error: "client required" };
       const invoice = {
         id: pid("inv"),
         number: clean(params.number, 32) || `INV-${String(seq).padStart(4, "0")}`,
@@ -477,6 +535,17 @@ export default function registerPlumbingActions(registerLensAction) {
           collected: Math.round(collected * 100) / 100,
         },
       };
+    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+  });
+  registerLensAction("plumbing", "invoiceDelete", (ctx, _artifact, params = {}) => {
+    try {
+      const g = guard(); if (g.error) return g.error;
+      const invoices = list(g.s.invoices, actor(ctx));
+      const id = clean(params.invoiceId || params.id, 64);
+      const idx = invoices.findIndex((i) => i.id === id);
+      if (idx < 0) return { ok: false, error: "invoice_not_found" };
+      invoices.splice(idx, 1); savePlumb();
+      return { ok: true, result: { deleted: id } };
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
   });
   registerLensAction("plumbing", "invoiceRecordPayment", (ctx, _artifact, params = {}) => {
@@ -600,6 +669,17 @@ export default function registerPlumbingActions(registerLensAction) {
       };
       plans.push(plan); savePlumb();
       return { ok: true, result: { plan } };
+    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+  });
+  registerLensAction("plumbing", "planDelete", (ctx, _artifact, params = {}) => {
+    try {
+      const g = guard(); if (g.error) return g.error;
+      const plans = list(g.s.plans, actor(ctx));
+      const id = clean(params.planId || params.id, 64);
+      const idx = plans.findIndex((p) => p.id === id);
+      if (idx < 0) return { ok: false, error: "plan_not_found" };
+      plans.splice(idx, 1); savePlumb();
+      return { ok: true, result: { deleted: id } };
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
   });
   registerLensAction("plumbing", "planList", (ctx) => {
@@ -865,6 +945,17 @@ export default function registerPlumbingActions(registerLensAction) {
       };
       inspections.push(insp); savePlumb();
       return { ok: true, result: { inspection: deriveInspectionJobFields(insp, dispatchById) } };
+    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+  });
+  registerLensAction("plumbing", "inspectionDelete", (ctx, _artifact, params = {}) => {
+    try {
+      const g = guard(); if (g.error) return g.error;
+      const inspections = list(g.s.inspections, actor(ctx));
+      const id = clean(params.inspectionId || params.id, 64);
+      const idx = inspections.findIndex((i) => i.id === id);
+      if (idx < 0) return { ok: false, error: "inspection_not_found" };
+      inspections.splice(idx, 1); savePlumb();
+      return { ok: true, result: { deleted: id } };
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
   });
   registerLensAction("plumbing", "inspectionList", (ctx, _artifact, params = {}) => {

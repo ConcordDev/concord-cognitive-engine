@@ -80,7 +80,7 @@ function ShowcaseView({ id, label }: { id: ShowcaseId; label: string }) {
         </Link>
       </div>
       <p className="text-xs leading-relaxed text-slate-400">{design.brief}</p>
-      <p className="text-[11px] text-slate-500">A precomputed showcase result (nothing was re-solved for this message).</p>
+      <p className="text-[11px] text-slate-400">A precomputed showcase result (nothing was re-solved for this message).</p>
       <DrawingsPanel designId={design.id} drawings={design.drawings} model3d={design.model3d} assembly={design.assembly} />
     </div>
   );
@@ -110,7 +110,7 @@ export function TrussView({ answer }: { answer: TrussAnswer }) {
           const a = view.by.get(f.i), b = view.by.get(f.j);
           if (!a || !b) return null;
           const k = Math.abs(f.N) / view.maxN;
-          return <line key={f.id} x1={a.x} y1={sy(a.y)} x2={b.x} y2={sy(b.y)} stroke={f.N > 1e-6 ? '#38bdf8' : f.N < -1e-6 ? '#fb7185' : '#64748b'} strokeWidth={view.w * (0.002 + 0.006 * k)} strokeLinecap="round"><title>{`${f.id}: ${(f.N / 1000).toFixed(2)} kN ${f.sense}`}</title></line>;
+          return <line key={f.id} x1={a.x} y1={sy(a.y)} x2={b.x} y2={sy(b.y)} stroke={f.N > 1e-6 ? '#38bdf8' : f.N < -1e-6 ? '#fb7185' : '#94a3b8'} strokeWidth={view.w * (0.002 + 0.006 * k)} strokeLinecap="round"><title>{`${f.id}: ${(f.N / 1000).toFixed(2)} kN ${f.sense}`}</title></line>;
         })}
         {answer.geometry.joints.map((j) => <circle key={j.id} cx={j.x} cy={sy(j.y)} r={view.w * 0.006} fill="#e2e8f0" />)}
       </svg>
@@ -120,14 +120,27 @@ export function TrussView({ answer }: { answer: TrussAnswer }) {
         <li className={PANEL}>Reactions<br /><span className="font-mono">{answer.reactions.map((r) => `${r.joint} ${(r.Ry / 1000).toFixed(2)} kN`).join(' · ')}</span></li>
         <li className={PANEL}>Max displacement<br /><span className="font-mono">{answer.maxDisplacementM != null ? `${(answer.maxDisplacementM * 1000).toFixed(2)} mm` : '—'}</span></li>
       </ul>
-      {answer.note && <p className="text-[11px] text-slate-500">{answer.note}{answer.validity ? `. Valid for: ${answer.validity}.` : ''}</p>}
+      {answer.note && <p className="text-[11px] text-slate-400">{answer.note}{answer.validity ? `. Valid for: ${answer.validity}.` : ''}</p>}
     </div>
   );
 }
 
+/** "depthSource" → "Depth source": the solver's field names, said in words. */
+function fieldLabel(k: string): string {
+  const w = k.replace(/_/g, ' ').replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().trim();
+  return w.charAt(0).toUpperCase() + w.slice(1);
+}
+function fieldValue(v: unknown): string {
+  if (typeof v === 'boolean') return v ? 'yes' : 'no';
+  if (typeof v === 'number') return Number.isInteger(v) ? String(v) : String(Number(v.toPrecision(4)));
+  return String(v);
+}
+
 function SolvedView({ d }: { d: Extract<WorkspaceDesign, { kind: 'solved' }> }) {
   const truss = d.domain === 'truss' && Array.isArray((d.answer as { forces?: unknown }).forces);
-  const scalars = Object.entries(d.answer).filter(([, v]) => typeof v === 'number' || typeof v === 'string' || typeof v === 'boolean').slice(0, 16);
+  const scalars = Object.entries(d.answer)
+    .filter(([k, v]) => k !== 'ok' && (typeof v === 'number' || typeof v === 'string' || typeof v === 'boolean'))
+    .slice(0, 16);
   return (
     <div className="flex flex-col gap-3">
       <h2 className="text-base font-semibold capitalize text-slate-100">{d.domain.replace('-', ' ')}</h2>
@@ -141,7 +154,7 @@ function SolvedView({ d }: { d: Extract<WorkspaceDesign, { kind: 'solved' }> }) 
       {truss ? <TrussView answer={d.answer as unknown as TrussAnswer} /> : (
         <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
           {scalars.map(([k, v]) => (
-            <Fragment key={k}><dt className="text-slate-500">{k}</dt><dd className="font-mono text-slate-200">{String(v)}</dd></Fragment>
+            <Fragment key={k}><dt className="text-slate-400">{fieldLabel(k)}</dt><dd className="font-mono text-slate-200">{fieldValue(v)}</dd></Fragment>
           ))}
         </dl>
       )}
@@ -151,7 +164,7 @@ function SolvedView({ d }: { d: Extract<WorkspaceDesign, { kind: 'solved' }> }) 
 
 export function DesignPane({ design, onClose }: { design: WorkspaceDesign; onClose: () => void }) {
   return (
-    <div className="absolute inset-0 z-30 overflow-y-auto bg-[#040a13] p-3" data-testid="design-pane">
+    <div className="ws-overlay absolute inset-0 z-30 overflow-y-auto bg-[#040a13] p-3" data-testid="design-pane">
       <button type="button" onClick={onClose} aria-label="Back to the beam study" title="Back to the beam study" className="absolute right-3 top-3 z-10 rounded-md p-1.5 text-slate-300 hover:bg-white/10">
         <X className="h-4 w-4" aria-hidden />
       </button>

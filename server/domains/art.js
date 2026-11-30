@@ -14,6 +14,7 @@ import * as fsp from "node:fs/promises";
 import path from "path";
 import { callVision, callVisionUrl, visionPromptForDomain } from "../lib/vision-inference.js";
 import { registerAsset } from "../lib/evo-asset/registry.js";
+import { isHarnessFixtureName } from "../lib/harness-fixture.js";
 import { generatePollinationsImage } from "../lib/pollinations-image.js";
 
 const PROCEDURAL_KINDS = new Set([
@@ -757,6 +758,7 @@ export default function registerArtActions(registerLensAction) {
         w: Math.round(atClamp(raw.w, 0, art.width * 2, 0)),
         h: Math.round(atClamp(raw.h, 0, art.height * 2, 0)),
         filled: !!raw.filled,
+        ...(atHex(raw.lineColor) ? { lineColor: atHex(raw.lineColor) } : {}),
       };
     }
     const tool = ART_TOOLS.includes(String(raw.tool)) ? String(raw.tool) : "ink";
@@ -767,7 +769,14 @@ export default function registerArtActions(registerLensAction) {
       if (Array.isArray(p) && p.length >= 2) points.push([cx(p[0]), cy(p[1])]);
     }
     if (!points.length) return null;
-    return { ...base, tool, size, points };
+    // Vector shapes (chat drawings, closed polygons): optional and only
+    // stored when set, so freehand strokes keep their existing shape.
+    const vector = {};
+    if (raw.closed === true) vector.closed = true;
+    if (raw.filled === true) vector.filled = true;
+    if (raw.smooth === false) vector.smooth = false;
+    if (atHex(raw.lineColor)) vector.lineColor = atHex(raw.lineColor);
+    return { ...base, tool, size, points, ...vector };
   }
   // Apply a geometry function to every coordinate of an element.
   function transformElement(el, fn) {
@@ -1469,7 +1478,12 @@ export default function registerArtActions(registerLensAction) {
   // ── Brush presets ───────────────────────────────────────────────────
   registerLensAction("art", "brush-presets", (ctx, _a, _params = {}) => {
     const s = getArtState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const userBrushes = s.brushPresets.get(atAid(ctx)) || [];
+    // Harness fixtures saved by test runs (e.g. "tz… name harness
+    // value") are the caller's rows in STATE but are not presets the
+    // user created — keep them out of the list. Stored rows are not
+    // rewritten; the filter is read-side only.
+    const userBrushes = (s.brushPresets.get(atAid(ctx)) || [])
+      .filter((b) => !isHarnessFixtureName(b?.name));
     return {
       ok: true,
       result: { brushes: [...ART_BRUSH_PRESETS, ...userBrushes], blendModes: ART_BLEND_MODES },
@@ -1480,6 +1494,7 @@ export default function registerArtActions(registerLensAction) {
     const s = getArtState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const name = atClean(params.name, 60);
     if (!name) return { ok: false, error: "brush name required" };
+    if (isHarnessFixtureName(name)) return { ok: false, error: "that name looks like a test-harness value — give the brush a real name" };
     const brush = {
       id: atId("brush"), name,
       tool: ART_TOOLS.includes(String(params.tool)) ? String(params.tool) : "ink",

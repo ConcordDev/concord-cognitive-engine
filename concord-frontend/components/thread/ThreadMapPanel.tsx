@@ -155,6 +155,7 @@ function InlineComposer({
         value={text}
         onChange={(e) => setText(e.target.value)}
         placeholder={placeholder}
+        aria-label={label}
         rows={2}
         className="w-full bg-lattice-deep border border-lattice-border rounded px-2 py-1.5 text-sm resize-none focus:outline-none focus:border-neon-purple/50"
         onKeyDown={(e) => {
@@ -167,7 +168,7 @@ function InlineComposer({
         }}
       />
       <div className="flex items-center justify-between mt-1.5">
-        <span className="text-[10px] text-gray-500">⌘/Ctrl + Enter to post</span>
+        <span className="text-[10px] text-gray-400">⌘/Ctrl + Enter to post</span>
         <div className="flex gap-1.5">
           {onCancel && (
             <button onClick={onCancel} className="px-2 py-1 text-xs rounded bg-lattice-elevated text-gray-400 hover:text-white">
@@ -219,6 +220,7 @@ export function ThreadMapPanel({ onOpenComposer }: { onOpenComposer?: () => void
   const [mergeBusy, setMergeBusy] = useState(false);
 
   const [summary, setSummary] = useState<ThreadSummary | null>(null);
+  const [nodeDeleteArmed, setNodeDeleteArmed] = useState(false);
   const [summaryLoading, setSummaryLoading] = useState(false);
 
   const [threadActionResult, setThreadActionResult] = useState<{ action: string; result: Record<string, unknown> } | null>(null);
@@ -434,6 +436,8 @@ export function ThreadMapPanel({ onOpenComposer }: { onOpenComposer?: () => void
     }
   }, [selectedThreadId, runThreadAction]);
 
+  useEffect(() => { setNodeDeleteArmed(false); }, [selectedNodeId]);
+
   const toggleNode = (nodeId: string) => {
     setExpandedNodes((prev) => {
       const next = new Set(prev);
@@ -596,21 +600,30 @@ export function ThreadMapPanel({ onOpenComposer }: { onOpenComposer?: () => void
       </header>
 
       {newThreadOpen && (
-        <div className="p-3 border-b border-lattice-border bg-lattice-surface/40 flex items-center gap-2">
-          <input
-            ref={newThreadInputRef}
-            value={newThreadTitle}
-            onChange={(e) => setNewThreadTitle(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter' && !creatingThread) void handleCreateThread(); if (e.key === 'Escape') setNewThreadOpen(false); }}
-            placeholder="Thread title…"
-            className="flex-1 bg-lattice-deep border border-lattice-border rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:border-neon-purple/50"
-          />
-          <button disabled={creatingThread} onClick={handleCreateThread} className="btn-neon px-3 py-1.5 text-sm disabled:opacity-40">
-            {creatingThread ? 'Creating…' : 'Create'}
-          </button>
-          <button onClick={() => setNewThreadOpen(false)} className="p-1.5 rounded hover:bg-lattice-elevated text-gray-400" aria-label="Cancel">
-            <X className="w-4 h-4" />
-          </button>
+        <div className="p-3 border-b border-lattice-border bg-lattice-surface/40">
+          <div className="flex items-center gap-2">
+            <input
+              ref={newThreadInputRef}
+              value={newThreadTitle}
+              onChange={(e) => setNewThreadTitle(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter' && !creatingThread) void handleCreateThread(); if (e.key === 'Escape') setNewThreadOpen(false); }}
+              placeholder="Thread title…"
+              aria-label="New thread title"
+              className="flex-1 bg-lattice-deep border border-lattice-border rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:border-neon-purple/50"
+            />
+            <button disabled={creatingThread} onClick={handleCreateThread} className="btn-neon px-3 py-1.5 text-sm disabled:opacity-40">
+              {creatingThread ? 'Creating…' : 'Create'}
+            </button>
+            <button onClick={() => setNewThreadOpen(false)} className="p-1.5 rounded hover:bg-lattice-elevated text-gray-400" aria-label="Cancel">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          {/* FIX-thread-003: the form never said who can see a thread.
+              Threads here are the owner's own records — no share or
+              publish control exists on this surface — so say so. */}
+          <p role="note" className="mt-2 text-xs text-gray-400">
+            Threads are private — only you can see the threads you create here.
+          </p>
         </div>
       )}
 
@@ -623,6 +636,7 @@ export function ThreadMapPanel({ onOpenComposer }: { onOpenComposer?: () => void
                 ref={searchInputRef}
                 type="text"
                 placeholder="Search threads…"
+                aria-label="Search threads"
                 value={threadSearch}
                 onChange={(e) => setThreadSearch(e.target.value)}
                 className="w-full bg-lattice-deep border border-lattice-border rounded-lg pl-9 pr-4 py-2 text-sm focus:outline-none focus:border-neon-purple/50"
@@ -663,7 +677,7 @@ export function ThreadMapPanel({ onOpenComposer }: { onOpenComposer?: () => void
                       </button>
                       <button
                         onClick={(e) => { e.stopPropagation(); void handleDeleteThread(thread.id); }}
-                        className="absolute right-2 top-2 p-1 rounded opacity-0 group-hover:opacity-100 text-gray-500 hover:text-red-400"
+                        className="absolute right-2 top-2 p-1 rounded opacity-0 group-hover:opacity-100 text-gray-400 hover:text-red-400"
                         aria-label="Delete thread"
                         title="Delete thread"
                       >
@@ -675,10 +689,42 @@ export function ThreadMapPanel({ onOpenComposer }: { onOpenComposer?: () => void
               </div>
             </div>
           </div>
+          {threadItems.length > 0 && composerDrafts.length > 0 && (
+            <div className="border-t border-lattice-border p-3">
+              <p className="text-xs font-medium text-gray-400 uppercase tracking-wide mb-2">
+                Composer Drafts
+              </p>
+              <ul className="space-y-1 mb-2">
+                {composerDrafts.slice(0, 5).map((draft) => (
+                  <li key={draft.id} className="text-sm text-gray-300 truncate">{draft.title || 'Untitled draft'}</li>
+                ))}
+              </ul>
+              <button
+                type="button"
+                onClick={() => onOpenComposer?.()}
+                className="text-sm text-neon-purple hover:underline"
+              >
+                {`Drafts (${composerDrafts.length}) -> Composer`}
+              </button>
+            </div>
+          )}
         </aside>
 
         <main className="flex-1 flex flex-col overflow-hidden">
-          {selectedThread ? (
+          {/* FIX-thread-003: a search that excludes the selected thread
+              must not leave its details standing beside "No threads
+              match" — say the thread is filtered out instead (the
+              FIX-mail-019 rule: the detail pane never shows what the
+              visible list no longer contains). The selection itself is
+              kept, so clearing the search restores the thread. */}
+          {selectedThread && threadSearch.trim() && !filteredThreads.some((t) => t.id === selectedThread.id) ? (
+            <div className="flex-1 flex items-center justify-center p-8">
+              <p role="note" className="max-w-sm text-center text-sm text-gray-400">
+                &ldquo;{selectedThread.title}&rdquo; doesn&rsquo;t match your search, so its details are
+                hidden. Clear the search to see it again.
+              </p>
+            </div>
+          ) : selectedThread ? (
             <>
               <div className="p-4 border-b border-lattice-border bg-lattice-surface/30 space-y-3">
                 <div className="flex items-center justify-between">
@@ -744,6 +790,7 @@ export function ThreadMapPanel({ onOpenComposer }: { onOpenComposer?: () => void
                       value={nodeSearch}
                       onChange={(e) => setNodeSearch(e.target.value)}
                       placeholder="Filter messages in this view…"
+                      aria-label="Filter messages in this view"
                       className="w-full bg-lattice-deep border border-lattice-border rounded-lg pl-8 pr-3 py-1.5 text-xs focus:outline-none focus:border-neon-purple/50"
                     />
                   </div>
@@ -914,12 +961,26 @@ export function ThreadMapPanel({ onOpenComposer }: { onOpenComposer?: () => void
                     </button>
                   </div>
                   <button
-                    onClick={() => void deleteNode(selectedNode.id)}
+                    onClick={() => {
+                      if (!nodeDeleteArmed) { setNodeDeleteArmed(true); return; }
+                      setNodeDeleteArmed(false);
+                      void deleteNode(selectedNode.id);
+                    }}
                     className="w-full p-2 rounded-lg border border-red-500/20 hover:bg-red-500/10 text-red-400 flex items-center justify-center gap-1.5 text-xs"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
-                    Delete message{selectedNode.children.length > 0 ? ` (and ${selectedNode.children.length} repl${selectedNode.children.length === 1 ? 'y' : 'ies'})` : ''}
+                    {nodeDeleteArmed
+                      ? `Confirm delete — removes this message${selectedNode.children.length > 0 ? ` and ${selectedNode.children.length} repl${selectedNode.children.length === 1 ? 'y' : 'ies'}` : ''}`
+                      : `Delete message${selectedNode.children.length > 0 ? ` (and ${selectedNode.children.length} repl${selectedNode.children.length === 1 ? 'y' : 'ies'})` : ''}`}
                   </button>
+                  {nodeDeleteArmed && (
+                    <button
+                      onClick={() => setNodeDeleteArmed(false)}
+                      className="w-full mt-1.5 p-1.5 rounded-lg text-gray-400 hover:text-white text-xs"
+                    >
+                      Keep message
+                    </button>
+                  )}
 
                   {selectedThread && (
                     <ThreadNodeActions
@@ -959,7 +1020,7 @@ export function ThreadMapPanel({ onOpenComposer }: { onOpenComposer?: () => void
               key={action}
               onClick={() => handleThreadAction(action)}
               disabled={!selectedThreadId || nodes.length === 0 || threadActiveAction !== null}
-              className="px-3 py-1.5 text-sm rounded-lg bg-neon-purple/10 text-neon-purple border border-neon-purple/30 hover:bg-neon-purple/20 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-2"
+              className="px-3 py-1.5 text-sm rounded-lg bg-neon-purple/10 text-neon-purple-bright border border-neon-purple/30 hover:bg-neon-purple/20 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-2"
             >
               {threadActiveAction === action ? (
                 <div className="w-3 h-3 border border-neon-purple border-t-transparent rounded-full animate-spin" />
@@ -1038,7 +1099,7 @@ export function ThreadMapPanel({ onOpenComposer }: { onOpenComposer?: () => void
                   <div className="text-xs text-gray-400">Dominant Topic: <span className="text-neon-purple font-medium">{String(r.dominantTopic ?? '-')}</span> · Diversity: <span className="text-white">{String(r.topicDiversity ?? 0)}</span></div>
                   <div className="flex flex-wrap gap-1">
                     {topics.slice(0, 6).map((t, i) => (
-                      <span key={i} className="text-xs bg-neon-purple/20 text-neon-purple px-2 py-0.5 rounded-full">
+                      <span key={i} className="text-xs bg-neon-purple/20 text-neon-purple-bright px-2 py-0.5 rounded-full">
                         {String(t.topic ?? '')} ({String(t.mentions ?? 0)})
                       </span>
                     ))}

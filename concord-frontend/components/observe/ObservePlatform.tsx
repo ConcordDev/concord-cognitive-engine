@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { ChartKit, TimelineView } from '@/components/viz';
+import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 
 const DOMAIN = 'observe';
 
@@ -73,6 +74,7 @@ function MetricsTab() {
   const [stats, setStats] = useState<any>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const [confirmDeleteMetric, setConfirmDeleteMetric] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     const d = await run('metricList');
@@ -87,6 +89,21 @@ function MetricsTab() {
     setBusy(false);
     if (d.ok) { setSeries(d.result?.series || []); setStats(d.result?.stats || null); }
   }, [agg, win]);
+
+  // Two-step delete (FIX-observe-003): the first click arms the confirm
+  // on that row; the second removes the whole series server-side.
+  const delMetric = async (metricName: string) => {
+    if (confirmDeleteMetric !== metricName) { setConfirmDeleteMetric(metricName); return; }
+    setConfirmDeleteMetric(null);
+    setBusy(true);
+    const d = await run('metricDelete', { metric: metricName });
+    setBusy(false);
+    if (d.ok) {
+      setNotice({ kind: 'ok', text: `Deleted ${metricName} (${d.result?.points ?? 0} points).` });
+      if (sel === metricName) { setSel(''); setSeries([]); setStats(null); }
+      refresh();
+    } else setNotice({ kind: 'err', text: d.error || 'delete failed' });
+  };
 
   const ingest = async () => {
     const v = parseFloat(value);
@@ -118,11 +135,20 @@ function MetricsTab() {
           <div className="space-y-1 max-h-72 overflow-y-auto">
             {metrics.length === 0 && <div className="text-[11px] text-zinc-400">No metrics yet.</div>}
             {metrics.map((m) => (
-              <button key={m.name} onClick={() => query(m.name)}
-                className={`w-full text-left px-2 py-1 rounded text-[11px] flex justify-between ${sel === m.name ? 'bg-cyan-500/15 text-cyan-200' : 'bg-zinc-900 text-zinc-300 hover:bg-zinc-800'}`}>
-                <span className="font-mono truncate">{m.name}</span>
-                <span className="text-zinc-400">{m.points}pt</span>
-              </button>
+              <div key={m.name} className={`w-full rounded flex items-stretch ${sel === m.name ? 'bg-cyan-500/15' : 'bg-zinc-900 hover:bg-zinc-800'}`}>
+                <button onClick={() => query(m.name)}
+                  className={`flex-1 min-w-0 text-left px-2 py-1 text-[11px] flex justify-between ${sel === m.name ? 'text-cyan-200' : 'text-zinc-300'}`}>
+                  <span className="font-mono truncate">{m.name}</span>
+                  <span className="text-zinc-400">{m.points}pt</span>
+                </button>
+                {confirmDeleteMetric === m.name ? (
+                  <button aria-label={`Confirm delete ${m.name}`} onClick={() => void delMetric(m.name)} disabled={busy}
+                    className="px-1.5 text-[10px] font-medium text-rose-300 hover:text-rose-200 disabled:opacity-40">Confirm</button>
+                ) : (
+                  <button aria-label={`Delete ${m.name}`} onClick={() => void delMetric(m.name)}
+                    className="px-1.5 text-zinc-500 hover:text-rose-300"><Trash2 className="w-3 h-3" /></button>
+                )}
+              </div>
             ))}
           </div>
         </div>
@@ -171,7 +197,8 @@ function DashboardsTab() {
   useEffect(() => { refresh(); }, [refresh]);
 
   const create = async () => {
-    if (!title.trim()) { setNotice({ kind: 'err', text: 'Title required.' }); return; }
+    if (!title.trim()) { setNotice({ kind: 'err', text: 'Dashboard title is required.' }); return; }
+    if (title.trim().length > 120) { setNotice({ kind: 'err', text: 'Title must be 120 characters or fewer.' }); return; }
     setBusy(true);
     const d = await run('dashboardSave', { title: title.trim(), widgets: [] });
     setBusy(false);
@@ -222,7 +249,7 @@ function DashboardsTab() {
               <div key={d.id} className={`flex items-center gap-1 px-2 py-1 rounded ${active?.id === d.id ? 'bg-cyan-500/15' : 'bg-zinc-900'}`}>
                 <button onClick={() => setActive(d)} className="flex-1 text-left text-[11px] text-zinc-200 truncate">{d.title}</button>
                 <span className="text-[10px] text-zinc-400">{d.widgets?.length || 0}w</span>
-                <button aria-label="Delete" onClick={() => del(d.id)} className="text-zinc-600 hover:text-rose-400"><Trash2 className="w-3 h-3" /></button>
+                <StickyDeleteConfirm onConfirm={() => del(d.id)} armAriaLabel={`Delete ${d.title}`} confirmAriaLabel={`Confirm delete ${d.title}`} className="text-zinc-600 hover:text-rose-400" armLabel={<Trash2 className="w-3 h-3" />} />
               </div>
             ))}
           </div>
@@ -243,7 +270,7 @@ function DashboardsTab() {
                   <div key={w.id} className="rounded border border-zinc-800 bg-zinc-900/60 p-2">
                     <div className="flex items-center justify-between">
                       <span className="text-[11px] font-semibold text-zinc-200">{w.title}</span>
-                      <button aria-label="Delete" onClick={() => removeWidget(w.id)} className="text-zinc-600 hover:text-rose-400"><Trash2 className="w-3 h-3" /></button>
+                      <StickyDeleteConfirm onConfirm={() => removeWidget(w.id)} armAriaLabel={`Delete ${w.title}`} confirmAriaLabel={`Confirm delete ${w.title}`} className="text-zinc-600 hover:text-rose-400" armLabel={<Trash2 className="w-3 h-3" />} />
                     </div>
                     <div className="text-[10px] text-zinc-400 mt-0.5">{w.kind}{w.metric ? ` · ${w.metric} (${w.agg})` : ''}</div>
                   </div>
@@ -293,8 +320,9 @@ function LogsTab() {
       <div className={cardCls}>
         <div className="text-[10px] uppercase tracking-wider text-cyan-300 font-semibold mb-1">Ingest logs (LEVEL service message)</div>
         <textarea value={draft} onChange={(e) => setDraft(e.target.value)} rows={3}
-          className="w-full bg-zinc-900 border border-zinc-700 rounded px-2 py-1 text-[11px] font-mono text-zinc-100 resize-none"
+          className="w-full bg-zinc-900 border border-zinc-700 rounded px-2 py-1 text-[11px] font-mono text-zinc-100 placeholder:text-zinc-600 placeholder:italic resize-none"
           placeholder="ERROR api request timeout after 30s" />
+        <div className="text-[10px] text-zinc-500 mt-0.5">The greyed italic text is a format sample — this box starts empty; Ingest reads only what you type.</div>
         <div className="mt-1.5"><button className={btnCls} disabled={busy} onClick={ingest}><Plus className="w-3 h-3" /> Ingest</button></div>
         <Notice n={notice} />
       </div>
@@ -463,8 +491,9 @@ function MonitorsTab() {
 
   const save = async () => {
     if (!metric.trim()) { setNotice({ kind: 'err', text: 'Metric required.' }); return; }
+    if (threshold.trim() && !Number.isFinite(Number(threshold))) { setNotice({ kind: 'err', text: 'Threshold must be a number.' }); return; }
     setBusy(true);
-    const d = await run('monitorSave', { metric: metric.trim(), type, op, agg, severity, threshold: parseFloat(threshold) || 0, windowMinutes: 15 });
+    const d = await run('monitorSave', { metric: metric.trim(), type, op, agg, severity, threshold: threshold.trim() ? Number(threshold) : 0, windowMinutes: 15 });
     setBusy(false);
     if (d.ok) { setNotice({ kind: 'ok', text: 'Monitor saved.' }); refresh(); }
     else setNotice({ kind: 'err', text: d.error || 'save failed' });
@@ -523,7 +552,7 @@ function MonitorsTab() {
                 <span className="text-[11px] text-zinc-200 flex-1 truncate">{m.name}</span>
                 <span className="text-[10px] text-zinc-400">{m.type} · {m.severity}</span>
                 {ev && <span className={`text-[10px] ${ev.breached ? 'text-rose-400' : 'text-emerald-400'}`}>{ev.reason}</span>}
-                <button aria-label="Delete" onClick={() => del(m.id)} className="text-zinc-600 hover:text-rose-400"><Trash2 className="w-3 h-3" /></button>
+                <StickyDeleteConfirm onConfirm={() => del(m.id)} armAriaLabel={`Delete ${m.name}`} confirmAriaLabel={`Confirm delete ${m.name}`} className="text-zinc-600 hover:text-rose-400" armLabel={<Trash2 className="w-3 h-3" />} />
               </div>
             );
           })}
@@ -583,18 +612,29 @@ function SyntheticsTab() {
         <div className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold mb-2">Checks ({checks.length})</div>
         <div className="space-y-1">
           {checks.length === 0 && <div className="text-[11px] text-zinc-400">No synthetic checks yet.</div>}
-          {checks.map((c) => (
+          {checks.map((c) => {
+            const last = Array.isArray(c.history) && c.history.length > 0 ? c.history[c.history.length - 1] : null;
+            return (
             <div key={c.id} className="flex items-center gap-2 px-2 py-1.5 rounded bg-zinc-900/60">
-              <span className={`w-2 h-2 rounded-full ${c.status === 'up' ? 'bg-emerald-500' : c.status === 'down' ? 'bg-rose-500' : 'bg-zinc-600'}`} />
-              <span className="text-[11px] text-zinc-200 truncate flex-1">{c.name}</span>
+              <span className={`w-2 h-2 rounded-full shrink-0 ${c.status === 'up' ? 'bg-emerald-500' : c.status === 'down' ? 'bg-rose-500' : 'bg-zinc-600'}`} />
+              <span className="flex-1 min-w-0">
+                <span className="block text-[11px] text-zinc-200 truncate">{c.name}</span>
+                <span className="block text-[10px] text-zinc-500 truncate font-mono">{c.url}</span>
+                <span className="block text-[10px] text-zinc-400">
+                  {c.lastRun
+                    ? <>last: <span className={last?.ok ? 'text-emerald-400' : 'text-rose-400'}>{c.status}</span>{last ? <> · HTTP {last.statusCode || '—'}{last.error ? ` · ${last.error}` : ''} · {last.latencyMs}ms</> : ''} · {new Date(c.lastRun).toLocaleString()}</>
+                    : 'not run yet'}
+                </span>
+              </span>
               <span className="text-[10px] text-zinc-400">{c.method} · every {c.intervalMinutes}m</span>
               {c.uptimePct != null && <span className="text-[10px] text-cyan-400">{c.uptimePct}% up</span>}
               <button onClick={() => runCheck(c.id)} disabled={busy === c.id} className="text-cyan-400 hover:text-cyan-300">
                 {busy === c.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <Play className="w-3 h-3" />}
               </button>
-              <button aria-label="Delete" onClick={() => del(c.id)} className="text-zinc-600 hover:text-rose-400"><Trash2 className="w-3 h-3" /></button>
+              <StickyDeleteConfirm onConfirm={() => del(c.id)} armAriaLabel={`Delete ${c.name}`} confirmAriaLabel={`Confirm delete ${c.name}`} className="text-zinc-600 hover:text-rose-400" armLabel={<Trash2 className="w-3 h-3" />} />
             </div>
-          ))}
+            );
+          })}
         </div>
       </div>
     </div>
@@ -606,7 +646,7 @@ function OnCallTab() {
   const [status, setStatus] = useState<any>(null);
   const [person, setPerson] = useState('');
   const [routeName, setRouteName] = useState('');
-  const [channel, setChannel] = useState('dm');
+  const [channel, setChannel] = useState('webhook');
   const [target, setTarget] = useState('');
   const [minSeverity, setMinSeverity] = useState('sev3');
   const [pageSeverity, setPageSeverity] = useState('sev2');
@@ -672,7 +712,7 @@ function OnCallTab() {
           <div className="flex flex-wrap gap-2">
             <input className={`${inputCls} w-24`} value={routeName} onChange={(e) => setRouteName(e.target.value)} placeholder="name" />
             <select className={inputCls} value={channel} onChange={(e) => setChannel(e.target.value)}>
-              {['dm', 'email', 'webhook', 'sms'].map((c) => <option key={c} value={c}>{c}</option>)}
+              {['webhook'].map((c) => <option key={c} value={c}>{c}</option>)}
             </select>
             <input className={`${inputCls} flex-1 min-w-[120px]`} value={target} onChange={(e) => setTarget(e.target.value)} placeholder="target" />
             <select className={inputCls} value={minSeverity} onChange={(e) => setMinSeverity(e.target.value)}>
@@ -680,9 +720,10 @@ function OnCallTab() {
             </select>
             <button aria-label="Add" className={btnCls} disabled={busy} onClick={addRoute}><Plus className="w-3 h-3" /></button>
           </div>
+          <div className="text-[10px] text-zinc-500 mt-1">Webhook is the channel the pager delivers today. DM, email and SMS are not connected yet, so they are not offered here until they are.</div>
           <div className="mt-2 space-y-0.5">
             {(status?.routes || []).map((r: any) => (
-              <div key={r.id} className="text-[11px] text-zinc-400">{r.name} · {r.channel} → {r.target} (≥{r.minSeverity})</div>
+              <div key={r.id} className="text-[11px] text-zinc-400">{r.name} · {r.channel} → {r.target} (≥{r.minSeverity}){r.channel !== 'webhook' && <span className="text-amber-500/80"> · not connected — pages are recorded, not delivered</span>}</div>
             ))}
           </div>
         </div>
@@ -731,7 +772,7 @@ export function ObservePlatform() {
             return (
               <button key={t.id} onClick={() => setTab(t.id)}
                 className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-[11px] whitespace-nowrap ${
-                  tab === t.id ? 'bg-cyan-600 text-white' : 'bg-zinc-900 text-zinc-400 hover:text-zinc-200'}`}>
+                  tab === t.id ? 'bg-cyan-700 text-white' : 'bg-zinc-900 text-zinc-400 hover:text-zinc-200'}`}>
                 <Icon className="w-3 h-3" /> {t.label}
               </button>
             );

@@ -1,9 +1,10 @@
 // server/domains/forestry.js
 //
 // Pure-compute forestry helpers (timber volume, growth rate, carbon
-// sequestration) plus real iTree Species + USFS Wildfire Risk to
-// Communities + InciWeb wildfire incident reports. All free public
-// sources; no API key required.
+// sequestration) plus live external wildfire data — InciWeb incident
+// reports and NIFC WFIGS fire perimeters — and a per-user stand
+// registry (stands, cruises, pests, replanting, carbon credits,
+// polygons) persisted on STATE. All free public sources; no API key.
 
 const INCIWEB_BASE = "https://inciweb.wildfire.gov/api/v1";
 const NIFC_FIRE_API = "https://services3.arcgis.com/T4QMspbfLg3qTGWY/arcgis/rest/services";
@@ -30,7 +31,30 @@ const VOLUME_SPECIES_FACTOR = {
   oak: 0.85, maple: 0.8, aspen: 0.7, mixed: 1.0, other: 0.9,
 };
 
+// One board-foot curve for the volume calculator and the growth projection.
+// Site index 80 is the base (scale 1), so timberVolume's published numbers
+// stay exactly the same. Growth multiplies by trees per acre.
+function volumeSpeciesFactor(species) {
+  const raw = String(species || "mixed").trim().toLowerCase();
+  const underscored = raw.replace(/-/g, "_");
+  const hyphenated = raw.replace(/_/g, "-");
+  return VOLUME_SPECIES_FACTOR[raw] ?? VOLUME_SPECIES_FACTOR[underscored] ?? VOLUME_SPECIES_FACTOR[hyphenated] ?? 1.0;
+}
+function volumeSiteScale(siteIndex) {
+  const si = frFinite(siteIndex, 80);
+  const base = si > 0 ? si : 80;
+  return Math.max(0.4, Math.min(1.8, base / 80));
+}
+function boardFeetPerTree(species, ageYears, siteIndex = 80) {
+  const factor = volumeSpeciesFactor(species);
+  const age = Math.max(0, frFinite(ageYears, 0));
+  const ageMaturity = 1 - Math.exp(-age / 35);
+  return Math.round(220 * factor * (0.15 + 0.85 * ageMaturity) * volumeSiteScale(siteIndex));
+}
+const BOARD_FOOT_FORMULA = "Board feet per tree = round(220 × species factor × (0.15 + 0.85 × (1 − e^(−age/35))) × site index ÷ 80). Site index 80 is the base. Per acre = that figure × trees per acre.";
+
 import { guardAnonWrites } from "../lib/lens-authz.js";
+import { badNumber, readingOrNull } from "../lib/finite-input.js";
 export default function registerForestryActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
   // timberVolume — the ForestryActionPanel sends { species, acres, avgAgeYears,
@@ -47,11 +71,8 @@ export default function registerForestryActions(registerLensAction) {
       if (treeCount <= 0 || acres <= 0) {
         return { ok: true, result: { message: "Enter species + acres + average age + tree count to estimate timber volume." } };
       }
-      const factor = VOLUME_SPECIES_FACTOR[species] ?? 1.0;
-      // Mean board feet per tree rises with stand age toward a ~mature plateau.
-      // (deterministic, monotone, finite for any finite age)
-      const ageMaturity = 1 - Math.exp(-ageYears / 35); // 0..~1
-      const bfPerTree = Math.round(220 * factor * (0.15 + 0.85 * ageMaturity));
+      // Site index 80 keeps this identical to the historical curve.
+      const bfPerTree = boardFeetPerTree(species, ageYears, 80);
       const boardFeet = Math.round(bfPerTree * treeCount);
       const cubicFeet = Math.round(boardFeet / 6); // ≈6 bf per cubic foot (Int'l ¼")
       const pricePerMBF = Math.max(0, frFinite(src.pricePerMBF, 400));
@@ -61,8 +82,11 @@ export default function registerForestryActions(registerLensAction) {
         result: {
           species, acres, avgAgeYears: ageYears, treeCount,
           boardFeetPerTree: bfPerTree,
+          boardFeetPerAcre: Math.round(boardFeet / acres),
           boardFeet, cubicFeet, valuation, pricePerMBF,
+          siteIndex: 80,
           mbf: Math.round((boardFeet / 1000) * 10) / 10,
+          formula: BOARD_FOOT_FORMULA,
         },
       };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
@@ -193,6 +217,47 @@ export default function registerForestryActions(registerLensAction) {
    *
    * params: { state?: 2-letter US code, limit?: 1-100 }
    */
+
+  // FIX-forestry-005: InciWeb's public API is retired — every probed
+  // path on inciweb.wildfire.gov (/api/v1, /api/v2, unversioned)
+  // answers 404 HTML (re-verified live at fix time), which is the
+  // walker's 'inciweb 404' toast verbatim. NIFC's own WFIGS Incident
+  // Locations service — the sibling of the WFIGS perimeters service
+  // this domain already queries, on the same ArcGIS host — carries
+  // the same incidents (name, discovery time, containment, point
+  // location). This helper maps its GeoJSON into the incident shape
+  // inciweb-active-fires has always returned, so the panel and the
+  // feed ingest consume one normalized shape. Fields WFIGS does not
+  // carry stay null — never invented.
+  async function fetchWfigsIncidentLocations({ state = null, limit = 50 } = {}) {
+    const where = state ? `POOState = 'US-${state}'` : "1=1";
+    const url = `${NIFC_FIRE_API}/WFIGS_Incident_Locations_Current/FeatureServer/0/query?where=${encodeURIComponent(where)}&outFields=*&f=geojson&resultRecordCount=${limit}`;
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(`nifc-wfigs ${r.status}`);
+    const data = await r.json();
+    if (data?.error) throw new Error(`nifc-wfigs ${data.error.code || "error"}`);
+    return (data?.features || []).map((f) => {
+      const p = f.properties || {};
+      const coords = f.geometry?.type === "Point" ? f.geometry.coordinates : null;
+      return {
+        id: p.UniqueFireIdentifier || null,
+        name: p.IncidentName || null,
+        type: p.IncidentTypeCategory || null,
+        location: null,
+        state: typeof p.POOState === "string" ? p.POOState.replace(/^US-/, "") : null,
+        county: p.POOCounty || null,
+        sizeAcres: p.IncidentSize ?? p.DiscoveryAcres ?? null,
+        containmentPct: p.PercentContained ?? null,
+        status: null,
+        startDate: p.FireDiscoveryDateTime ? new Date(p.FireDiscoveryDateTime).toISOString() : null,
+        lastUpdated: null,
+        latitude: coords ? Number(coords[1]) : null,
+        longitude: coords ? Number(coords[0]) : null,
+        incidentUrl: null,
+      };
+    });
+  }
+
   registerLensAction("forestry", "inciweb-active-fires", async (_ctx, _artifact, params = {}) => {
     const state = params.state ? String(params.state).toUpperCase().trim() : null;
     if (state && !/^[A-Z]{2}$/.test(state)) return { ok: false, error: "state must be 2-letter code (e.g. CA)" };
@@ -223,6 +288,17 @@ export default function registerForestryActions(registerLensAction) {
         result: { fires, count: fires.length, state, source: "inciweb" },
       };
     } catch (e) {
+      // FIX-forestry-005: the InciWeb API is retired (404) — fall back
+      // to NIFC's WFIGS incident locations before reporting failure.
+      // Only a WFIGS hit replaces the outcome; if the fallback also
+      // fails, the original InciWeb error stands verbatim below.
+      try {
+        const fires = await fetchWfigsIncidentLocations({ state, limit });
+        return {
+          ok: true,
+          result: { fires, count: fires.length, state, source: "nifc-wfigs-incident-locations (inciweb fallback)" },
+        };
+      } catch { /* the primary error stands */ }
       return { ok: false, error: `inciweb unreachable: ${e instanceof Error ? e.message : String(e)}` };
     }
   });
@@ -242,6 +318,10 @@ export default function registerForestryActions(registerLensAction) {
       const r = await fetch(url);
       if (!r.ok) throw new Error(`nifc ${r.status}`);
       const data = await r.json();
+      // FIX-forestry-005: ArcGIS answers many bad queries with HTTP
+      // 200 and an { error } body — reading that as zero features made
+      // a service failure indistinguishable from 'no perimeters now'.
+      if (data?.error) throw new Error(`nifc ${data.error.code || "error"}`);
       const features = (data?.features || []).map((f) => ({
         objectId: f.properties?.OBJECTID,
         incidentName: f.properties?.poly_IncidentName,
@@ -289,17 +369,56 @@ export default function registerForestryActions(registerLensAction) {
   const frClean = (v, max = 300) => String(v == null ? "" : v).trim().slice(0, max);
   const frNum = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
   const frStands = (s, userId) => { if (!s.stands.has(userId)) s.stands.set(userId, []); return s.stands.get(userId); };
+
+  // ─── Stand identity — the definition of record ──────────────────────
+  // A stand is identified by its stand ID: the `id` assigned by stand-add
+  // (format `std_<base36 timestamp>_<random suffix>`), unique per user.
+  // The stand NAME is a display label, not an identifier — two stands may
+  // share a name. Every action that takes a stand reference (`standId`)
+  // accepts EITHER the stand ID or the stand's exact name, and resolves
+  // the reference to the canonical stand ID before the reference is
+  // stored or matched, so stored records carry the ID. Actions that
+  // require an existing stand (activity-log, replant-project-create,
+  // carbon-credit-issue) refuse an unresolvable reference with a single
+  // product-worded error. Actions that merely record a reference
+  // (pest-report, cruise-plot-add, stand-polygon-save) canonicalize it
+  // when it matches one of the user's stands and otherwise keep it as
+  // given, so records about unregistered stands stay possible. Read
+  // filters (cruise-plot-list, cruise-summary) match records stored
+  // under either the canonical ID or the literal reference supplied.
+  // Surfaces display both the name and the ID (the Stand Manager's stand
+  // rows), so the identifier a form asks for is visible where stands are
+  // listed.
+  function frResolveStand(s, userId, ref) {
+    const clean = frClean(ref, 80);
+    if (!clean) return null;
+    const stands = frStands(s, userId);
+    return stands.find((st) => st.id === clean) || stands.find((st) => st.name === clean) || null;
+  }
+  function frResolveStandId(s, userId, ref) {
+    const stand = frResolveStand(s, userId, ref);
+    return stand ? stand.id : null;
+  }
+  function frStandRefError(ref) {
+    return `no stand matches "${frClean(ref, 80)}" — use the stand's name or the ID shown in the stand list`;
+  }
   const SPECIES = ["douglas_fir", "ponderosa_pine", "loblolly_pine", "oak", "maple", "spruce", "mixed", "other"];
 
   registerLensAction("forestry", "stand-add", (ctx, _a, params = {}) => {
   try {
     const s = getForestryState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const name = frClean(params.name, 160);
-    if (!name) return { ok: false, error: "stand name required" };
+    const rawName = String(params.name ?? "").trim();
+    if (!rawName) return { ok: false, error: "stand name required", message: "Stand name is required." };
+    if (rawName.length > 160) return badNumber("name", "must be 160 characters or fewer");
+    const name = rawName;
+    const acres = params.acres === undefined || params.acres === null || params.acres === ""
+      ? 0
+      : readingOrNull(params.acres, { min: 0, max: 1_000_000, fallback: null });
+    if (acres === null) return badNumber("acres", "must be a number from 0 to 1000000");
     const stand = {
       id: frId("std"), name,
       species: SPECIES.includes(params.species) ? params.species : "mixed",
-      acres: Math.max(0, frNum(params.acres)),
+      acres,
       ageYears: Math.max(0, Math.round(frNum(params.ageYears))),
       treesPerAcre: Math.max(0, Math.round(frNum(params.treesPerAcre))),
       lat: Number.isFinite(Number(params.lat)) ? Number(params.lat) : null,
@@ -322,6 +441,28 @@ export default function registerForestryActions(registerLensAction) {
     return { ok: true, result: { stands, count: stands.length, totalAcres: stands.reduce((n, st) => n + st.acres, 0) } };
   });
 
+  registerLensAction("forestry", "stand-update", (ctx, _a, params = {}) => {
+    const s = getForestryState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const stand = frResolveStand(s, frActor(ctx), params.id || params.standId);
+    if (!stand) return { ok: false, error: "stand not found" };
+    if (params.name != null) {
+      const rawName = String(params.name).trim();
+      if (!rawName) return { ok: false, error: "stand name required", message: "Stand name is required." };
+      if (rawName.length > 160) return badNumber("name", "must be 160 characters or fewer");
+      stand.name = rawName;
+    }
+    if (params.species != null && SPECIES.includes(params.species)) stand.species = params.species;
+    if (params.acres != null && params.acres !== "") {
+      const acres = readingOrNull(params.acres, { min: 0, max: 1_000_000, fallback: null });
+      if (acres === null) return badNumber("acres", "must be a number from 0 to 1000000");
+      stand.acres = acres;
+    }
+    if (params.treesPerAcre != null && params.treesPerAcre !== "") stand.treesPerAcre = Math.max(0, Math.round(frNum(params.treesPerAcre)));
+    if (params.ageYears != null && params.ageYears !== "") stand.ageYears = Math.max(0, Math.round(frNum(params.ageYears)));
+    saveForestry();
+    return { ok: true, result: { stand } };
+  });
+
   registerLensAction("forestry", "stand-delete", (ctx, _a, params = {}) => {
     const s = getForestryState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const arr = frStands(s, frActor(ctx));
@@ -334,8 +475,8 @@ export default function registerForestryActions(registerLensAction) {
 
   registerLensAction("forestry", "activity-log", (ctx, _a, params = {}) => {
     const s = getForestryState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const stand = frStands(s, frActor(ctx)).find((st) => st.id === params.standId);
-    if (!stand) return { ok: false, error: "stand not found" };
+    const stand = frResolveStand(s, frActor(ctx), params.standId);
+    if (!stand) return { ok: false, error: frStandRefError(params.standId) };
     const kind = ["planting", "thinning", "harvest", "prescribed_burn", "survey", "treatment"].includes(params.kind) ? params.kind : "survey";
     const activity = {
       id: frId("act"), kind,
@@ -387,18 +528,14 @@ export default function registerForestryActions(registerLensAction) {
     const currentAge = Math.max(0, Math.round(frNum(params.currentAge)));
     const currentVolumePerAcre = Math.max(0, frNum(params.currentVolumePerAcre));
     const siteIndex = frNum(params.siteIndex) > 0 ? frNum(params.siteIndex) : 80;
+    const treesPerAcre = Math.max(1, Math.round(frNum(params.treesPerAcre) || 100));
     if (acres <= 0) return { ok: false, error: "acres must be > 0" };
     const g = SPECIES_GROWTH[species];
-    // Site-index scaling: SI 80 is the base; scale MAI linearly.
-    const siteFactor = Math.max(0.4, Math.min(1.8, siteIndex / 80));
     const rotation = Math.max(5, Math.round(frNum(params.rotationYears) || g.rotation));
-    // Volume at a given age — Chapman-Richards style sigmoid anchored to MAI.
+    // Same per-tree curve as timberVolume, scaled by site index and stocking.
     const volAtAge = (age) => {
       if (age <= 0) return 0;
-      const peak = g.maiPeak * siteFactor;
-      // cumulative = MAI * age * growth-shape factor (rises then plateaus)
-      const shape = 1 - Math.exp(-2.0 * age / g.peakAge);
-      return Math.round(peak * age * shape / g.peakAge * 1.0 + peak * Math.min(age, g.peakAge) * 0.2);
+      return boardFeetPerTree(species, age, siteIndex) * treesPerAcre;
     };
     const baseVol = currentVolumePerAcre > 0 ? currentVolumePerAcre : volAtAge(currentAge);
     const offset = currentVolumePerAcre > 0 ? currentVolumePerAcre - volAtAge(currentAge) : 0;
@@ -420,7 +557,9 @@ export default function registerForestryActions(registerLensAction) {
     return {
       ok: true,
       result: {
-        species, acres, currentAge, siteIndex, rotationYears: rotation,
+        species, acres, currentAge, siteIndex, treesPerAcre, rotationYears: rotation,
+        boardFeetPerTree: boardFeetPerTree(species, currentAge, siteIndex),
+        formula: BOARD_FOOT_FORMULA,
         currentVolumePerAcre: Math.round(baseVol),
         currentTotalVolume: Math.round(baseVol * acres),
         projection,
@@ -470,7 +609,7 @@ export default function registerForestryActions(registerLensAction) {
     const acres = Math.round(polygonAcres(verts) * 100) / 100;
     const poly = {
       id: frId("poly"), name,
-      standId: frClean(params.standId, 80) || null,
+      standId: params.standId ? (frResolveStandId(s, frActor(ctx), params.standId) || frClean(params.standId, 80)) : null,
       vertices: verts,
       acres,
       perimeterM: Math.round((() => {
@@ -517,8 +656,9 @@ export default function registerForestryActions(registerLensAction) {
   try {
     const s = getForestryState(); if (!s) return { ok: false, error: "STATE unavailable" };
     if (!(s.cruises instanceof Map)) s.cruises = new Map();
-    const standId = frClean(params.standId, 80);
-    if (!standId) return { ok: false, error: "standId required" };
+    const standRef = frClean(params.standId, 80);
+    if (!standRef) return { ok: false, error: "standId required" };
+    const standId = frResolveStandId(s, frActor(ctx), standRef) || standRef;
     const bafOrRadius = frNum(params.expansionFactor);
     const plotMethod = params.method === "fixed_radius" ? "fixed_radius" : "prism_baf";
     const trees = Array.isArray(params.trees) ? params.trees : [];
@@ -557,7 +697,10 @@ export default function registerForestryActions(registerLensAction) {
     if (!(s.cruises instanceof Map)) s.cruises = new Map();
     let plots = frCruises(s, frActor(ctx));
     const standId = frClean(params.standId, 80);
-    if (standId) plots = plots.filter((p) => p.standId === standId);
+    if (standId) {
+      const resolvedStandId = frResolveStandId(s, frActor(ctx), standId);
+      plots = plots.filter((p) => p.standId === standId || (resolvedStandId !== null && p.standId === resolvedStandId));
+    }
     return { ok: true, result: { plots, count: plots.length } };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
@@ -579,7 +722,10 @@ export default function registerForestryActions(registerLensAction) {
     if (!(s.cruises instanceof Map)) s.cruises = new Map();
     let plots = frCruises(s, frActor(ctx));
     const standId = frClean(params.standId, 80);
-    if (standId) plots = plots.filter((p) => p.standId === standId);
+    if (standId) {
+      const resolvedStandId = frResolveStandId(s, frActor(ctx), standId);
+      plots = plots.filter((p) => p.standId === standId || (resolvedStandId !== null && p.standId === resolvedStandId));
+    }
     if (plots.length === 0) return { ok: true, result: { plots: 0, message: "No cruise plots yet. Add sample plots to compute a statistical summary." } };
     // Per-plot per-acre estimates via expansion factor.
     const perPlot = plots.map((p) => {
@@ -630,7 +776,7 @@ export default function registerForestryActions(registerLensAction) {
     const report = {
       id: frId("pst"), agent,
       kind: params.kind === "disease" ? "disease" : "pest",
-      standId: frClean(params.standId, 80) || null,
+      standId: params.standId ? (frResolveStandId(s, frActor(ctx), params.standId) || frClean(params.standId, 80)) : null,
       severity: PEST_SEVERITY.includes(params.severity) ? params.severity : "low",
       affectedAcres: Math.max(0, frNum(params.affectedAcres)),
       detectedDate: frClean(params.detectedDate, 30) || new Date().toISOString().slice(0, 10),
@@ -658,6 +804,17 @@ export default function registerForestryActions(registerLensAction) {
     }
     upcoming.sort((a, b) => a.scheduledDate.localeCompare(b.scheduledDate));
     return { ok: true, result: { reports, count: reports.length, openCount: reports.filter((r) => r.status === "open").length, upcomingTreatments: upcoming } };
+  });
+
+  registerLensAction("forestry", "pest-delete", (ctx, _a, params = {}) => {
+    const s = getForestryState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    if (!(s.pests instanceof Map)) s.pests = new Map();
+    const arr = frPests(s, frActor(ctx));
+    const i = arr.findIndex((r) => r.id === params.id);
+    if (i < 0) return { ok: false, error: "pest report not found" };
+    arr.splice(i, 1);
+    saveForestry();
+    return { ok: true, result: { deleted: params.id } };
   });
 
   registerLensAction("forestry", "pest-schedule-treatment", (ctx, _a, params = {}) => {
@@ -704,9 +861,11 @@ export default function registerForestryActions(registerLensAction) {
     if (!name) return { ok: false, error: "project name required" };
     const acres = Math.max(0, frNum(params.acres));
     if (acres <= 0) return { ok: false, error: "acres must be > 0" };
-    const standId = frClean(params.standId, 80) || null;
-    if (standId && !frStands(s, frActor(ctx)).some((st) => st.id === standId)) {
-      return { ok: false, error: "stand not found" };
+    let standId = frClean(params.standId, 80) || null;
+    if (standId) {
+      const resolvedStandId = frResolveStandId(s, frActor(ctx), standId);
+      if (!resolvedStandId) return { ok: false, error: frStandRefError(standId) };
+      standId = resolvedStandId;
     }
     const seedlingsPerAcre = Math.max(1, Math.round(frNum(params.seedlingsPerAcre) || 435));
     const project = {
@@ -743,6 +902,17 @@ export default function registerForestryActions(registerLensAction) {
         totalSeedlings: projects.reduce((n, p) => n + p.seedlingsOrdered, 0),
       },
     };
+  });
+
+  registerLensAction("forestry", "replant-delete", (ctx, _a, params = {}) => {
+    const s = getForestryState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    if (!(s.replanting instanceof Map)) s.replanting = new Map();
+    const arr = frReplant(s, frActor(ctx));
+    const i = arr.findIndex((p) => p.id === params.id);
+    if (i < 0) return { ok: false, error: "replant project not found" };
+    arr.splice(i, 1);
+    saveForestry();
+    return { ok: true, result: { deleted: params.id } };
   });
 
   registerLensAction("forestry", "replant-update-status", (ctx, _a, params = {}) => {
@@ -798,9 +968,11 @@ export default function registerForestryActions(registerLensAction) {
     if (tons <= 0) return { ok: false, error: "tonsCO2 must be > 0" };
     const vintage = Math.round(frNum(params.vintageYear)) || new Date().getFullYear();
     if (vintage < 1990 || vintage > new Date().getFullYear() + 1) return { ok: false, error: "vintageYear out of range" };
-    const standId = frClean(params.standId, 80) || null;
-    if (standId && !frStands(s, frActor(ctx)).some((st) => st.id === standId)) {
-      return { ok: false, error: "stand not found" };
+    let standId = frClean(params.standId, 80) || null;
+    if (standId) {
+      const resolvedStandId = frResolveStandId(s, frActor(ctx), standId);
+      if (!resolvedStandId) return { ok: false, error: frStandRefError(standId) };
+      standId = resolvedStandId;
     }
     const credit = {
       id: frId("crd"), projectName,
@@ -878,7 +1050,7 @@ export default function registerForestryActions(registerLensAction) {
     const limit = Math.max(1, Math.min(20, Math.round(Number(params.limit) || 10)));
     try {
       const r = await fetch(`${INCIWEB_BASE}/incidents`);
-      if (!r.ok) return { ok: false, error: `inciweb ${r.status}` };
+      if (!r.ok) return { ok: false, error: `inciweb unreachable: inciweb ${r.status}` };
       const data = await r.json();
       const incidents = (Array.isArray(data) ? data : data.data || data.incidents || []).slice(0, limit);
       let ingested = 0, skipped = 0;

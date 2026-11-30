@@ -17,6 +17,23 @@ import { Users2, Filter, RefreshCcw, Send, Plus, Check, AlertCircle, Loader2, X 
 import { LensShell } from '@/components/lens/LensShell';
 import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
 import { useSmartPolling } from '@/hooks/useSmartPolling';
+import { useAuth } from '@/hooks/useAuth';
+import { lfgPostDisabled } from '@/lib/lfg-post';
+import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
+
+/** Server refusal codes → the words the surface answers with. */
+const ERROR_COPY: Record<string, string> = {
+  cannot_invite_self: "That's your own request — you can't invite yourself.",
+  not_open: 'That request is no longer open.',
+  no_lfg: 'That request no longer exists.',
+  not_open_or_unauthorized: "That request is no longer open, or it isn't yours to cancel.",
+  missing_inputs: 'Something was missing from that request.',
+};
+
+function refusalText(j: { error?: string; reason?: string } | null | undefined, fallback: string): string {
+  const code = j?.error || j?.reason || '';
+  return ERROR_COPY[code] || code || fallback;
+}
 
 type Role = 'tank' | 'healer' | 'dps' | 'support' | 'any';
 type LoadState = 'loading' | 'error' | 'ready';
@@ -24,6 +41,7 @@ type LoadState = 'loading' | 'error' | 'ready';
 interface LfgRow {
   id: string;
   userId: string;
+  posterName?: string | null;
   worldId: string;
   role: Role;
   partyType: 'normal' | 'raid';
@@ -38,6 +56,8 @@ const ROLES: Role[] = ['tank', 'healer', 'dps', 'support', 'any'];
 const WORLDS = ['concordia-hub', 'tunya', 'sovereign-ruins', 'crime', 'cyber', 'superhero', 'fantasy', 'lattice-crucible'];
 
 export default function LfgLensPage() {
+  const { user } = useAuth();
+  const myId = user?.id || null;
   const [reloadKey, setReloadKey] = useState(0);
   const noteRef = useRef<HTMLTextAreaElement>(null);
   const hasRows = useRef(false);
@@ -49,9 +69,11 @@ export default function LfgLensPage() {
   const [postForm, setPostForm] = useState({ worldId: 'concordia-hub', role: 'any' as Role, partyType: 'normal' as 'normal' | 'raid', note: '' });
   const [busy, setBusy] = useState<string | null>(null);
   const [flash, setFlash] = useState<{ kind: 'ok' | 'err'; msg: string } | null>(null);
-  // Track which posts belong to this session so the owner can cancel them
-  // (the open list is anonymous — userIds are opaque, so we remember ids
-  // we just created rather than guessing identity).
+  // Ownership is read off the row itself: every listing carries its
+  // poster's account id, and the signed-in account's id is the durable
+  // key — a returning poster's own rows read as theirs after any reload.
+  // The session set of just-posted ids stays as a belt-and-braces union
+  // for the instant before the account record resolves.
   const [ownPosts, setOwnPosts] = useState<ReadonlySet<string>>(() => new Set());
 
   const showFlash = useCallback((kind: 'ok' | 'err', msg: string) => {
@@ -112,7 +134,7 @@ export default function LfgLensPage() {
         showFlash('ok', 'Request posted.');
         refresh();
         setPostForm({ ...postForm, note: '' });
-      } else showFlash('err', j.error || j.reason || 'post failed');
+      } else showFlash('err', refusalText(j, 'post failed'));
     } catch {
       showFlash('err', 'network error');
     } finally { setBusy(null); }
@@ -124,7 +146,7 @@ export default function LfgLensPage() {
       const r = await fetch(`/api/lfg/${lfgId}/invite`, { method: 'POST', credentials: 'include' });
       const j = await r.json();
       if (j.ok) showFlash('ok', 'Invite sent.');
-      else showFlash('err', j.error || j.reason || 'invite failed');
+      else showFlash('err', refusalText(j, 'invite failed'));
       refresh();
     } catch {
       showFlash('err', 'network error');
@@ -137,7 +159,7 @@ export default function LfgLensPage() {
       const r = await fetch(`/api/lfg/${lfgId}/cancel`, { method: 'POST', credentials: 'include' });
       const j = await r.json();
       if (j.ok) { setOwnPosts((prev) => { const n = new Set(prev); n.delete(lfgId); return n; }); showFlash('ok', 'Request cancelled.'); }
-      else showFlash('err', j.error || j.reason || 'cancel failed');
+      else showFlash('err', refusalText(j, 'cancel failed'));
       refresh();
     } catch {
       showFlash('err', 'network error');
@@ -171,12 +193,12 @@ export default function LfgLensPage() {
             </h2>
             <div className="mb-3 flex flex-wrap gap-1">
               <label className="sr-only" htmlFor="lfg-filter-world">Filter by world</label>
-              <select id="lfg-filter-world" aria-label="Filter by world" value={filterWorld} onChange={(e) => setFilterWorld(e.target.value)} className="rounded-md border border-slate-700 bg-slate-900/60 px-2 py-0.5 text-[11px] text-slate-100">
+              <select id="lfg-filter-world" name="filterWorld" aria-label="Filter by world" value={filterWorld} onChange={(e) => setFilterWorld(e.target.value)} className="rounded-md border border-slate-700 bg-slate-900/60 px-2 py-0.5 text-[11px] text-slate-100">
                 <option value="all">All worlds</option>
                 {WORLDS.map((w) => <option key={w} value={w}>{w}</option>)}
               </select>
               <label className="sr-only" htmlFor="lfg-filter-role">Filter by role</label>
-              <select id="lfg-filter-role" aria-label="Filter by role" value={filterRole} onChange={(e) => setFilterRole(e.target.value as Role | 'all')} className="rounded-md border border-slate-700 bg-slate-900/60 px-2 py-0.5 text-[11px] text-slate-100">
+              <select id="lfg-filter-role" name="filterRole" aria-label="Filter by role" value={filterRole} onChange={(e) => setFilterRole(e.target.value as Role | 'all')} className="rounded-md border border-slate-700 bg-slate-900/60 px-2 py-0.5 text-[11px] text-slate-100">
                 <option value="all">All roles</option>
                 {ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
               </select>
@@ -203,7 +225,7 @@ export default function LfgLensPage() {
 
             {/* STATE: empty */}
             {loadState === 'ready' && requests.length === 0 && (
-              <div role="status" className="rounded-md border border-slate-700 bg-slate-900/30 p-6 text-center text-[11px] text-slate-500">
+              <div role="status" className="rounded-md border border-slate-700 bg-slate-900/30 p-6 text-center text-[11px] text-slate-400">
                 No open requests in this filter. Post one yourself →
               </div>
             )}
@@ -212,7 +234,7 @@ export default function LfgLensPage() {
             {loadState === 'ready' && requests.length > 0 && (
               <ul className="space-y-2" aria-label="Open group requests">
                 {requests.map((r) => {
-                  const mine = ownPosts.has(r.id);
+                  const mine = ownPosts.has(r.id) || (myId !== null && r.userId === myId);
                   return (
                     <li key={r.id} className="flex items-center justify-between gap-2 rounded-md border border-cyan-500/20 bg-cyan-500/5 p-2">
                       <div className="min-w-0">
@@ -223,13 +245,20 @@ export default function LfgLensPage() {
                           <span className="rounded bg-slate-700/50 px-1 text-slate-300">{r.currentSize}/{r.partyMaxSize}</span>
                           {mine && <span className="rounded bg-fuchsia-500/20 px-1 text-fuchsia-200">you</span>}
                         </div>
-                        <div className="mt-0.5 truncate font-mono text-[11px] text-cyan-100">{r.userId.slice(0, 14)}</div>
+                        <div className="mt-0.5 truncate text-[11px] text-cyan-100">{r.posterName || 'Member'}</div>
                         {r.note && <p className="mt-0.5 text-[11px] text-cyan-200/80">{r.note}</p>}
                       </div>
                       {mine ? (
-                        <button onClick={() => handleCancel(r.id)} disabled={busy === `cancel-${r.id}`} aria-label="Cancel your request" className="shrink-0 rounded-md bg-rose-500/20 px-3 py-1 text-[11px] text-rose-100 hover:bg-rose-500/30 disabled:opacity-40">
-                          <X className="mr-1 inline h-3 w-3" aria-hidden="true" /> Cancel
-                        </button>
+                        <StickyDeleteConfirm
+                          onConfirm={() => handleCancel(r.id)}
+                          armLabel={<><X className="mr-1 inline h-3 w-3" aria-hidden="true" /> Cancel</>}
+                          confirmLabel="Cancel this request?"
+                          armAriaLabel="Cancel your request"
+                          confirmAriaLabel="Confirm cancel your request"
+                          cancelAriaLabel="Keep your request"
+                          disabled={busy === `cancel-${r.id}`}
+                          className="shrink-0 rounded-md bg-rose-500/20 px-3 py-1 text-[11px] text-rose-100 hover:bg-rose-500/30 disabled:opacity-40"
+                        />
                       ) : (
                         <button onClick={() => handleInvite(r.id)} disabled={busy === `invite-${r.id}`} aria-label={`Invite ${r.role} from ${r.worldId}`} className="shrink-0 rounded-md bg-emerald-500/20 px-3 py-1 text-[11px] text-emerald-100 hover:bg-emerald-500/30 disabled:opacity-40">
                           <Send className="mr-1 inline h-3 w-3" aria-hidden="true" /> Invite
@@ -249,32 +278,34 @@ export default function LfgLensPage() {
             </h2>
             <label className="mb-2 block">
               <span className="text-[10px] uppercase tracking-wider text-slate-400">World</span>
-              <select aria-label="Post world" value={postForm.worldId} onChange={(e) => setPostForm({ ...postForm, worldId: e.target.value })} className="mt-0.5 block w-full rounded-md border border-slate-700 bg-slate-900/60 px-2 py-1 text-[11px] text-slate-100">
+              <select id="lfg-post-world" name="worldId" aria-label="Post world" value={postForm.worldId} onChange={(e) => setPostForm({ ...postForm, worldId: e.target.value })} className="mt-0.5 block w-full rounded-md border border-slate-700 bg-slate-900/60 px-2 py-1 text-[11px] text-slate-100">
                 {WORLDS.map((w) => <option key={w} value={w}>{w}</option>)}
               </select>
             </label>
             <label className="mb-2 block">
               <span className="text-[10px] uppercase tracking-wider text-slate-400">Your role</span>
-              <select aria-label="Post role" value={postForm.role} onChange={(e) => setPostForm({ ...postForm, role: e.target.value as Role })} className="mt-0.5 block w-full rounded-md border border-slate-700 bg-slate-900/60 px-2 py-1 text-[11px] text-slate-100">
+              <select id="lfg-post-role" name="role" aria-label="Post role" value={postForm.role} onChange={(e) => setPostForm({ ...postForm, role: e.target.value as Role })} className="mt-0.5 block w-full rounded-md border border-slate-700 bg-slate-900/60 px-2 py-1 text-[11px] text-slate-100">
                 {ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
               </select>
             </label>
             <label className="mb-2 block">
               <span className="text-[10px] uppercase tracking-wider text-slate-400">Party type</span>
-              <select aria-label="Party type" value={postForm.partyType} onChange={(e) => setPostForm({ ...postForm, partyType: e.target.value as 'normal' | 'raid' })} className="mt-0.5 block w-full rounded-md border border-slate-700 bg-slate-900/60 px-2 py-1 text-[11px] text-slate-100">
+              <select id="lfg-post-party-type" name="partyType" aria-label="Party type" value={postForm.partyType} onChange={(e) => setPostForm({ ...postForm, partyType: e.target.value as 'normal' | 'raid' })} className="mt-0.5 block w-full rounded-md border border-slate-700 bg-slate-900/60 px-2 py-1 text-[11px] text-slate-100">
                 <option value="normal">Normal (8 max)</option>
                 <option value="raid">Raid (40 max)</option>
               </select>
             </label>
             <label className="mb-2 block">
               <span className="text-[10px] uppercase tracking-wider text-slate-400">Note (optional)</span>
-              <textarea ref={noteRef} aria-label="Request note" value={postForm.note} onChange={(e) => setPostForm({ ...postForm, note: e.target.value })} rows={3} maxLength={240} className="mt-0.5 block w-full rounded-md border border-slate-700 bg-slate-900/60 px-2 py-1 text-[11px] text-slate-100" />
+              <textarea ref={noteRef} id="lfg-post-note" name="note" aria-label="Request note" aria-describedby="lfg-note-count" value={postForm.note} onChange={(e) => setPostForm({ ...postForm, note: e.target.value })} rows={3} maxLength={240} className="mt-0.5 block w-full rounded-md border border-slate-700 bg-slate-900/60 px-2 py-1 text-[11px] text-slate-100" />
+              {/* FIX-lfg-004: the 240-char cap was silent. The bound is named. */}
+              <span id="lfg-note-count" className="mt-0.5 block text-right text-[10px] text-slate-400">{postForm.note.length}/240</span>
             </label>
-            <button onClick={handlePost} disabled={busy === 'post'} className="flex w-full items-center justify-center gap-1 rounded-md border border-fuchsia-500/40 bg-fuchsia-500/20 px-2 py-1 text-[11px] text-fuchsia-100 hover:bg-fuchsia-500/30 disabled:opacity-40">
+            <button onClick={handlePost} disabled={lfgPostDisabled(busy)} className="flex w-full items-center justify-center gap-1 rounded-md border border-fuchsia-500/40 bg-fuchsia-500/20 px-2 py-1 text-[11px] text-fuchsia-100 hover:bg-fuchsia-500/30 disabled:opacity-40">
               {busy === 'post' && <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />}
               Post request
             </button>
-            <p className="mt-2 text-[10px] text-slate-500">Posting again in the same world replaces your previous open request.</p>
+            <p className="mt-2 text-[10px] text-slate-400">Posting again in the same world replaces your previous open request.</p>
           </div>
         </section>
       </NorthStarFrame>

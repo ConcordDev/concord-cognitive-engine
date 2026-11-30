@@ -6,6 +6,7 @@
  * deadlineCheck + mint/DM/publish/agent.
  */
 
+import { readAgentReply } from '@/lib/agent-reply';
 import { useState } from 'react';
 import {
   Scale, FileText, ShieldAlert, ClipboardCheck, Calendar,
@@ -41,13 +42,15 @@ function pickMessage(e: unknown): string {
 // deadlineCheck reads artifact.data.items[] (each with a `deadline`) and returns
 // { upcoming: [...item, daysUntil], count }. conflictCheck reads
 // artifact.data.{parties,client,opposingParty} + params.checkAgainst and returns
-// { conflicts, hasConflict, checkedAt }. complianceAudit reads
+// { conflicts, hasConflict, scope, checkedAt } — it also searches the
+// caller's workspace contacts + matters for each checked name (LG-S6).
+// complianceAudit reads
 // artifact.data.requirements[] and returns { score, rating, findings, ... }.
 // contractRenewal reads artifact.data.{expiryDate,renewalType} (single contract).
 interface DeadlineResult { upcoming?: Array<{ name?: string; deadline: string; daysUntil: number; severity?: string }>; count?: number }
 interface RenewalRow { name: string; daysUntilExpiry: number; urgency: string; autoRenewal: boolean; actionRequired: boolean }
 interface RenewalResult { renewals: RenewalRow[]; criticalCount: number }
-interface ConflictResult { hasConflict?: boolean; conflicts?: Array<{ name: string; conflictType: string }>; checkedAt?: string }
+interface ConflictResult { hasConflict?: boolean; conflicts?: Array<{ name: string; conflictType: string; detail?: string }>; scope?: string; checkedAt?: string }
 interface AuditResult { findings?: Array<{ requirement: string; reason?: string; severity?: string }>; score?: number; rating?: string; passed?: number; failed?: number }
 
 export function LegalActionPanel() {
@@ -172,8 +175,8 @@ export function LegalActionPanel() {
     try {
       const task = `Legal matter: "${caseName || 'matter'}". ${deadlineResult ? `${deadlineResult.count ?? 0} upcoming deadlines.` : ''} ${conflictResult?.hasConflict ? `Conflict: ${(conflictResult.conflicts ?? []).map(c => c.name).join(', ')}` : ''} ${auditResult ? `Compliance score: ${auditResult.score}.` : ''} Identify the single highest-risk action item to address this week. Plain text.`;
       const r = await lensRun({ domain: 'chat_agent', name: 'do', input: { task, maxTurns: 3 } });
-      const reply = r.data?.result?.answer ?? r.data?.result?.reply ?? r.data?.result?.summary ?? r.data?.result?.output;
-      if (reply) { setAgentReply(typeof reply === 'string' ? reply : JSON.stringify(reply, null, 2)); ok('Risk brief ready.'); } else err('Agent returned empty.');
+      const reply = readAgentReply(r.data);
+      if (reply.ok) { setAgentReply(reply.text); ok('Risk brief ready.'); } else err(reply.reason);
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
 
@@ -183,7 +186,7 @@ export function LegalActionPanel() {
     { id: 'conflict' as ActionId, label: 'Conflict', desc: 'conflictCheck party A vs B', icon: ShieldAlert, accent: '#ef4444', handler: actConflict },
     { id: 'audit' as ActionId, label: 'Audit', desc: 'complianceAudit + score', icon: ClipboardCheck, accent: '#eab308', handler: actAudit },
     { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Mint', desc: mintedDtuId ? `${mintedDtuId.slice(0, 8)}…` : 'Private matter DTU', icon: Sparkles, accent: '#3b82f6', handler: actMint },
-    { id: 'dm' as ActionId, label: 'DM', desc: 'Send brief to counsel', icon: Send, accent: '#ec4899', handler: actDm },
+    { id: 'dm' as ActionId, label: 'DM', desc: 'Send brief to counsel', icon: Send, accent: '#f472b6', handler: actDm },
     { id: 'publish' as ActionId, label: publishedDtuId ? 'Published' : 'Publish', desc: publishedDtuId ? `${publishedDtuId.slice(0, 8)}…` : 'Anonymized legal note + federation', icon: Globe, accent: '#15803d', handler: actPublish },
     { id: 'agent' as ActionId, label: 'Risk', desc: 'Agent: highest-risk action this week', icon: Wand2, accent: '#f97316', handler: actAgent },
   ];
@@ -244,7 +247,8 @@ export function LegalActionPanel() {
         {conflictResult && (
           <div className={cn('rounded-md border p-2.5', conflictResult.hasConflict ? 'border-rose-500/40 bg-rose-500/5' : 'border-emerald-500/40 bg-emerald-500/5')}>
             <div className={cn('text-[10px] uppercase tracking-wider font-semibold', conflictResult.hasConflict ? 'text-rose-300' : 'text-emerald-300')}>Conflict {conflictResult.hasConflict ? 'DETECTED' : 'clear'}</div>
-            {conflictResult.conflicts?.length ? <p className="text-[11px] text-gray-300 mt-1">{conflictResult.conflicts.map(c => `${c.name} (${c.conflictType.replace(/_/g, ' ')})`).join('; ')}</p> : null}
+            {conflictResult.conflicts?.length ? <p className="text-[11px] text-gray-300 mt-1">{conflictResult.conflicts.map(c => `${c.name} (${c.conflictType.replace(/_/g, ' ')}${c.detail ? ` — ${c.detail}` : ''})`).join('; ')}</p> : null}
+            {conflictResult.scope && <p className="text-[10px] text-gray-500 mt-1">Scope: {conflictResult.scope}.</p>}
           </div>
         )}
         {auditResult && (
@@ -252,6 +256,16 @@ export function LegalActionPanel() {
             <div className="text-[10px] uppercase tracking-wider text-yellow-300 font-semibold">Compliance{auditResult.rating ? ` · ${auditResult.rating}` : ''}</div>
             <div className="text-2xl font-bold text-gray-100 font-mono tabular-nums">{auditResult.score}<span className="text-xs text-gray-400">/100</span></div>
             {auditResult.findings?.length ? <div className="text-[10px] text-gray-400 font-mono tabular-nums">{auditResult.findings.length} findings</div> : null}
+            {auditResult.findings?.length ? (
+              <ul className="mt-1.5 space-y-1">
+                {auditResult.findings.map((f, i) => (
+                  <li key={i} className="text-[11px] text-gray-300 flex items-baseline gap-1.5">
+                    <span className={cn('text-[9px] uppercase px-1 py-0.5 rounded font-bold shrink-0', f.severity === 'high' ? 'bg-rose-500/20 text-rose-300' : 'bg-amber-500/20 text-amber-300')}>{f.severity || 'medium'}</span>
+                    <span><span className="text-gray-100">{f.requirement}</span>{f.reason ? <span className="text-gray-400"> — {f.reason}</span> : null}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
           </div>
         )}
       </div>

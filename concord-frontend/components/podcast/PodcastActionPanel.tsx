@@ -6,6 +6,7 @@
  * monetizationCalc + mint/DM/publish/agent.
  */
 
+import { readAgentReply } from '@/lib/agent-reply';
 import { useState } from 'react';
 import {
   Mic, BarChart3, UserSearch, ListChecks, DollarSign,
@@ -141,8 +142,8 @@ export function PodcastActionPanel() {
     try {
       const task = `Podcast: "${showTitle || 'show'}". ${analyticsResult ? `${analyticsResult.totalListens} listens, ${analyticsResult.growth}.` : ''} ${monetizeResult ? `$${monetizeResult.totalMonthlyRevenue}/mo, ${monetizeResult.tier}.` : ''} Suggest the next single growth move (audience, sponsorship, or production) that gets us to the next tier. Plain text.`;
       const r = await lensRun({ domain: 'chat_agent', name: 'do', input: { task, maxTurns: 3 } });
-      const reply = r.data?.result?.answer ?? r.data?.result?.reply ?? r.data?.result?.summary ?? r.data?.result?.output;
-      if (reply) { setAgentReply(typeof reply === 'string' ? reply : JSON.stringify(reply, null, 2)); ok('Growth move ready.'); } else err('Agent returned empty.');
+      const reply = readAgentReply(r.data);
+      if (reply.ok) { setAgentReply(reply.text); ok('Growth move ready.'); } else err(reply.reason);
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
 
@@ -152,7 +153,7 @@ export function PodcastActionPanel() {
     { id: 'checklist' as ActionId, label: 'Production', desc: 'productionChecklist progress', icon: ListChecks, accent: '#22c55e', handler: actChecklist },
     { id: 'monetize' as ActionId, label: 'Money', desc: 'monetizationCalc ad + premium', icon: DollarSign, accent: '#eab308', handler: actMonetize },
     { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Mint', desc: mintedDtuId ? `${mintedDtuId.slice(0, 8)}…` : 'Private show DTU', icon: Sparkles, accent: '#3b82f6', handler: actMint },
-    { id: 'dm' as ActionId, label: 'DM', desc: 'Send show brief', icon: Send, accent: '#ec4899', handler: actDm },
+    { id: 'dm' as ActionId, label: 'DM', desc: 'Send show brief', icon: Send, accent: '#f472b6', handler: actDm },
     { id: 'publish' as ActionId, label: publishedDtuId ? 'Published' : 'Publish', desc: publishedDtuId ? `${publishedDtuId.slice(0, 8)}…` : 'Public show notes + federation', icon: Globe, accent: '#15803d', handler: actPublish },
     { id: 'agent' as ActionId, label: 'Growth', desc: 'Agent: next growth move', icon: Wand2, accent: '#f97316', handler: actAgent },
   ];

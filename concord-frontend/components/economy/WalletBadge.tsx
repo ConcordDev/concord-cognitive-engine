@@ -18,8 +18,8 @@ function WalletBadge() {
         .get('/api/economy/balance')
         .then((r) => r.data)
         .catch(() => null),
-    refetchInterval: 30000,
-    retry: false,
+    refetchInterval: shellPoll(30_000),
+    retry: shellRetry,
   });
 
   const tokenAmount = balance?.tokens ?? balance?.balance ?? 0;
@@ -38,6 +38,7 @@ function WalletBadge() {
 }
 
 import { withErrorBoundary } from '@/components/common/ErrorBoundary';
+import { shellPoll, shellRetry } from '@/lib/shell-poll';
 const _WrappedWalletBadge = withErrorBoundary(WalletBadge);
 export { _WrappedWalletBadge as WalletBadge };
 export default _WrappedWalletBadge;
