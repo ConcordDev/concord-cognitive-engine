@@ -159,6 +159,15 @@ export const RECORD_BACKED_LENS_KEYS = new Set([
   "marketingLens",
   "diyLens",
   "eventsLens",
+  // Batch 14 (CB-1507 item 6): feed, timeline (mixed-field: Maps
+  // plus a reports array), news, podcast, voice. Survival:
+  // server/tests/lens-record-batch14.test.js. (socialLens deferred:
+  // its posts map aliases a canonical layer outside the store.)
+  "feedLens",
+  "timelineLens",
+  "newsLens",
+  "podcastLens",
+  "voiceLens",
 ]);
 
 const META_RECORD = "$meta";
