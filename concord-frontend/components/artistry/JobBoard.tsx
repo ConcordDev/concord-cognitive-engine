@@ -5,6 +5,7 @@ import { lensRun } from '@/lib/api/client';
 import {
   Briefcase, Plus, X, Loader2, MapPin, DollarSign, Send, Users, CheckCircle2, Globe,
 } from 'lucide-react';
+import { activateOnEnterOrSpace } from '@/lib/a11y/editable-target';
 
 interface JobApplication {
   userId?: string; displayName?: string; message: string; portfolioProjectId: string;
@@ -103,7 +104,7 @@ export function JobBoard() {
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex bg-white/5 rounded-lg p-0.5">
           {(['all', 'mine'] as const).map((v) => (
-            <button key={v} onClick={() => setView(v)} className={`px-3 py-1 rounded text-xs capitalize ${view === v ? 'bg-neon-pink/20 text-neon-pink' : 'text-gray-400'}`}>
+            <button key={v} onClick={() => setView(v)} className={`px-3 py-1 rounded text-xs capitalize ${view === v ? 'bg-neon-pink/20 text-neon-pink-bright' : 'text-gray-400'}`}>
               {v === 'all' ? 'Open Jobs' : 'My Posts'}
             </button>
           ))}
@@ -202,8 +203,8 @@ export function JobBoard() {
 
       {/* Post job modal */}
       {showPost && (
-        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4" onClick={() => setShowPost(false)} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }}>
-          <div className="bg-gray-900 border border-white/10 rounded-lg p-6 w-full max-w-lg max-h-[85vh] overflow-y-auto" onClick={(e) => e.stopPropagation()} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }}>
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4" onClick={() => setShowPost(false)} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
+          <div className="bg-gray-900 border border-white/10 rounded-lg p-6 w-full max-w-lg max-h-[85vh] overflow-y-auto" onClick={(e) => e.stopPropagation()} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
             <div className="flex justify-between items-center mb-4">
               <h3 className="font-semibold">Post a Job / Commission</h3>
               <button onClick={() => setShowPost(false)} aria-label="Close"><X className="w-4 h-4" /></button>

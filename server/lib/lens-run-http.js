@@ -14,7 +14,13 @@
  * and the panels render `{ ok:false, reason:'missing_api_key', envVar, signupUrl }`
  * as the honest "needs a key" state. HTTP 422 makes the browser log
  * "Failed to load resource" for that answer. Other `missing_*` reasons stay
- * 422. `unknown_macro` and the brain catch-all stay on their existing
+ * 422. The connector not-linked family (`no_token`, `connector_not_configured`,
+ * `gmail_disabled`, `no_user` — lib/connector-client.js / connector-tokens.js)
+ * gets the same HTTP 200 treatment for the same reason: "this account is not
+ * connected" is a state the client renders as its connect wall, not a bad
+ * request — answering it 400 made every page load with an unconnected
+ * Gmail/Slack log a storm of console resource errors (FIX-mail-003).
+ * `unknown_macro` and the brain catch-all stay on their existing
  * explicit HTTP 200 path in server.js — those are non-retryable "not a macro"
  * answers, not a handler refusing the action. 502/503/504 are the axios retry
  * set; nothing this module returns is in that set, with ONE opt-in exception:
@@ -67,6 +73,36 @@ export function httpStatusForLensFailure(error, raw = {}) {
   // the missing_* validation family stay 422 below.
   if (e === "missing_api_key") return 200;
 
+  // Connector not-linked family (FIX-mail-003): the connector layer's
+  // "no grant stored / connector not configured" answers, plus the gmail
+  // domain's own disabled / signed-out guards. A state, not a client
+  // fault — HTTP 200 with the { ok:false, reason } body, exactly like
+  // missing_api_key above, so an unconnected account costs zero console
+  // resource errors. Read on the reason channel too: connector handlers
+  // put the stable token there (gmail's fail() mirrors it into both).
+  {
+    const r0 = String(raw?.reason || "").trim().toLowerCase();
+    if (
+      e === "no_token" || e === "connector_not_configured" || e === "gmail_disabled" || e === "no_user" ||
+      r0 === "no_token" || r0 === "connector_not_configured" || r0 === "gmail_disabled" || r0 === "no_user"
+    ) {
+      return 200;
+    }
+    // A feed in backoff (lib/feed-cache.js unavailable(): status "unavailable" with
+    // reason key_backoff / upstream_backoff / budget_exhausted) is the same kind of
+    // state: the upstream is resting, the panel renders "unavailable, last ok at …"
+    // from the body. Answering it 400 logged a console resource error on every load
+    // of a lens with a resting feed (law, FIX-law-007 / walk 3 check
+    // CS-law-loads-clean). Only that exact shape: a plain 'unavailable' error, or a
+    // backoff reason without the cache's status, still maps below.
+    if (
+      String(raw?.status || "").toLowerCase() === "unavailable" &&
+      (r0 === "key_backoff" || r0 === "upstream_backoff" || r0 === "budget_exhausted")
+    ) {
+      return 200;
+    }
+  }
+
   // The ONE opt-in 503: atlas (and automotive's shop locator) mark a real
   // Nominatim outage with code / error "geocoder_unavailable". The body
   // carries retryAfterS for the user, and the client never auto-retries
@@ -94,6 +130,13 @@ export function httpStatusForLensFailure(error, raw = {}) {
   // that explicitly marks a third-party 429 as `upstream_rate_limited`
   // gets the 200 treatment.
   const reason = String(raw?.reason || "").trim().toLowerCase();
+  // The feed-cache sources (public-lookup, public-data, market, food) answer an
+  // outage as `error: "upstream unavailable: <reason>"`, where reason is the cache's
+  // own backoff state (key_backoff, upstream_backoff, budget_exhausted,
+  // quota_exhausted). That is the upstream being down or rationed, never bad input:
+  // the suffering lens logged a 400 on every page load while Wikipedia was
+  // unreachable (FIX-suffering-001).
+  if (e.startsWith("upstream unavailable")) return 200;
   if (
     e === "upstream_unavailable" || e.endsWith("_unreachable") || e === "upstream_rate_limited" ||
     reason === "upstream_unavailable" || reason.endsWith("_unreachable") || reason === "upstream_rate_limited"

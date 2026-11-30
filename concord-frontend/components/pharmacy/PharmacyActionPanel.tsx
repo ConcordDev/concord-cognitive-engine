@@ -6,6 +6,7 @@
  * adverse-events (FAERS) / dosageCalculator + mint/DM/publish/agent.
  */
 
+import { readAgentReply } from '@/lib/agent-reply';
 import { useState } from 'react';
 import { Pill, BookOpen, AlertOctagon, Calculator, Sparkles, Send, Globe, Wand2, Loader2, Check, AlertTriangle } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -139,8 +140,8 @@ export function PharmacyActionPanel() {
     try {
       const task = `Pharmacy review of ${drugName}. ${labelResult ? `${labelResult.brandName ?? labelResult.genericName} (${labelResult.rxOtc}, ${labelResult.route}).` : ''} ${interResult ? `Interaction screen vs ${drug2Name}: ${interResult.interactionsFound} co-mentions.` : ''} ${doseResult ? `Dose: ${doseResult.singleDose} ${doseResult.frequency}.` : ''} Identify the single most important counseling point for the patient + one monitoring parameter. Plain text, 3 sentences max. End with: "This is not medical advice."`;
       const r = await lensRun({ domain: 'chat_agent', name: 'do', input: { task, maxTurns: 3 } });
-      const reply = r.data?.result?.answer ?? r.data?.result?.reply ?? r.data?.result?.summary ?? r.data?.result?.output;
-      if (reply) { setAgentReply(typeof reply === 'string' ? reply : JSON.stringify(reply, null, 2)); ok('Counsel ready.'); } else err('Agent returned empty.');
+      const reply = readAgentReply(r.data);
+      if (reply.ok) { setAgentReply(reply.text); ok('Counsel ready.'); } else err(reply.reason);
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
 
@@ -150,7 +151,7 @@ export function PharmacyActionPanel() {
     { id: 'adverse' as ActionId, label: 'FAERS', desc: 'adverse events', icon: AlertTriangle, accent: '#f97316', handler: actAdverse },
     { id: 'dose' as ActionId, label: 'Dose', desc: 'mg/kg calculator', icon: Calculator, accent: '#22c55e', handler: actDose },
     { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Mint', desc: mintedDtuId ? `${mintedDtuId.slice(0, 8)}…` : 'Private Rx DTU', icon: Sparkles, accent: '#8b5cf6', handler: actMint },
-    { id: 'dm' as ActionId, label: 'DM', desc: 'Send Rx note', icon: Send, accent: '#ec4899', handler: actDm },
+    { id: 'dm' as ActionId, label: 'DM', desc: 'Send Rx note', icon: Send, accent: '#f472b6', handler: actDm },
     { id: 'publish' as ActionId, label: publishedDtuId ? 'Published' : 'Publish', desc: publishedDtuId ? `${publishedDtuId.slice(0, 8)}…` : 'Public drug brief', icon: Globe, accent: '#15803d', handler: actPublish },
     { id: 'agent' as ActionId, label: 'Counsel', desc: 'Agent: pt counseling', icon: Wand2, accent: '#eab308', handler: actAgent },
   ];

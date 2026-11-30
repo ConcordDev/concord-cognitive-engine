@@ -138,7 +138,7 @@ export function VocabularyBuilder({ refreshKey = 0, onChange }: { refreshKey?: n
         {revealed ? (
           <div className="flex gap-2 justify-center">
             <button onClick={() => grade(false)} className="px-4 py-1.5 text-xs font-semibold rounded bg-rose-600 hover:bg-rose-500 text-white inline-flex items-center gap-1"><X className="w-3 h-3" />Didn&apos;t know</button>
-            <button onClick={() => grade(true)} className="px-4 py-1.5 text-xs font-semibold rounded bg-emerald-600 hover:bg-emerald-500 text-white inline-flex items-center gap-1"><Check className="w-3 h-3" />Knew it</button>
+            <button onClick={() => grade(true)} className="px-4 py-1.5 text-xs font-semibold rounded bg-emerald-700 hover:bg-emerald-600 text-white inline-flex items-center gap-1"><Check className="w-3 h-3" />Knew it</button>
           </div>
         ) : (
           <button onClick={() => setRevealed(true)} className="px-4 py-1.5 text-xs font-semibold rounded bg-indigo-600 hover:bg-indigo-500 text-white">Reveal definition</button>
@@ -152,7 +152,7 @@ export function VocabularyBuilder({ refreshKey = 0, onChange }: { refreshKey?: n
     <div className="rounded-2xl border border-zinc-800 bg-zinc-950/60 p-4">
       <div className="flex items-center gap-2 mb-3">
         <BookA className="w-4 h-4 text-indigo-400" />
-        <h3 className="text-sm font-bold text-zinc-100">Vocabulary Builder</h3>
+        <h2 className="text-sm font-bold text-zinc-100">Vocabulary Builder</h2>
         <button onClick={startReview} disabled={!dash?.dueNow}
           className="ml-auto px-2.5 py-1 text-xs rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white disabled:opacity-40 inline-flex items-center gap-1">
           <GraduationCap className="w-3 h-3" />Review ({dash?.dueNow || 0})

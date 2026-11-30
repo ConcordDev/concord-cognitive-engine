@@ -9,6 +9,7 @@
  * for cross-panel hand-off, recall window on DM + publish.
  */
 
+import { readAgentReply } from '@/lib/agent-reply';
 import { useState } from 'react';
 import { Calculator, TrendingUp, FileText, Scale, Sparkles, Send, Globe, Wand2, Loader2, Check, AlertTriangle, ShieldCheck } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -176,12 +177,12 @@ export function AccountingActionPanel() {
     try {
       const task = `CFO brief. ${plResult ? `Net income $${plResult.netIncome.toLocaleString()} on $${plResult.revenue.total.toLocaleString()} revenue (${plResult.netMarginPct}% margin).` : ''} ${agingResult ? `AR outstanding $${agingResult.totalOutstanding.toLocaleString()}, overdue $${agingResult.totalOverdue.toLocaleString()}, ${agingResult.avgDaysOutstanding}d avg.` : ''} ${varResult ? `Budget variance ${varResult.totalVariance >= 0 ? '+' : ''}$${varResult.totalVariance.toLocaleString()} (${varOverallStatus(varResult)}).` : ''} Identify single biggest cash-flow lever this month + one cost to address. Plain text, 3 sentences max.`;
       const r = await lensRun({ domain: 'chat_agent', name: 'do', input: { task, maxTurns: 3 } });
-      const reply = r.data?.result?.answer ?? r.data?.result?.reply ?? r.data?.result?.summary ?? r.data?.result?.output;
-      if (reply) {
-        const text = typeof reply === 'string' ? reply : JSON.stringify(reply, null, 2);
+      const reply = readAgentReply(r.data);
+      if (reply.ok) {
+        const text = reply.text;
         setAgentReply(text); pipe.publish('accounting.agentReply', text, { label: 'CFO brief' });
         ok('Brief ready.');
-      } else err('Agent returned empty.');
+      } else err(reply.reason);
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
 
@@ -189,10 +190,10 @@ export function AccountingActionPanel() {
     { id: 'tb' as ActionId, label: 'Trial bal', desc: 'trialBalance', icon: Scale, accent: '#3b82f6', handler: actTb },
     { id: 'pl' as ActionId, label: 'P&L', desc: 'profitLoss', icon: TrendingUp, accent: '#22c55e', handler: actPl },
     { id: 'aging' as ActionId, label: 'AR aging', desc: 'invoiceAging', icon: FileText, accent: '#f59e0b', handler: actAging },
-    { id: 'var' as ActionId, label: 'Variance', desc: 'budgetVariance', icon: Calculator, accent: '#a855f7', handler: actVar },
+    { id: 'var' as ActionId, label: 'Variance', desc: 'budgetVariance', icon: Calculator, accent: '#c084fc', handler: actVar },
     { id: 'validate' as ActionId, label: 'Validate', desc: 'validate-ledger', icon: ShieldCheck, accent: '#14b8a6', handler: actValidate },
     { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Mint', desc: mintedDtuId ? `${mintedDtuId.slice(0, 8)}…` : 'Private books DTU', icon: Sparkles, accent: '#06b6d4', handler: actMint },
-    { id: 'dm' as ActionId, label: 'DM', desc: 'Send to CFO', icon: Send, accent: '#ec4899', handler: actDm },
+    { id: 'dm' as ActionId, label: 'DM', desc: 'Send to CFO', icon: Send, accent: '#f472b6', handler: actDm },
     { id: 'publish' as ActionId, label: publishedDtuId ? 'Published' : 'Publish', desc: publishedDtuId ? `${publishedDtuId.slice(0, 8)}…` : 'Anon P&L card', icon: Globe, accent: '#15803d', handler: actPublish },
     { id: 'agent' as ActionId, label: 'Brief', desc: 'Agent: cash lever', icon: Wand2, accent: '#eab308', handler: actAgent },
   ];
@@ -201,7 +202,7 @@ export function AccountingActionPanel() {
     <div className="rounded-lg border border-emerald-500/20 bg-lattice-surface/60 p-3 space-y-3">
       <header className="flex items-center gap-2 border-b border-emerald-500/10 pb-2">
         <Calculator className="h-4 w-4 text-emerald-400" />
-        <h3 className="text-sm font-semibold text-white">Accounting bench</h3>
+        <h2 className="text-sm font-semibold text-white">Accounting bench</h2>
         <span className="rounded bg-lattice-elevated px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-gray-400">TB · P&L · AR aging · variance · validate</span>
       </header>
 

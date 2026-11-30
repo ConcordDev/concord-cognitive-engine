@@ -6,6 +6,7 @@
  * cma-departments + mint/DM/publish/agent.
  */
 
+import { readAgentReply } from '@/lib/agent-reply';
 import { useState, useEffect } from 'react';
 import {
   Image as ImageIcon, Search, Building, Frame, Layers,
@@ -135,8 +136,8 @@ export function GalleryActionPanel() {
     try {
       const task = `Gallery context: ${selectedArt ? `"${selectedArt.title}" by ${selectedArt.artist} (${selectedArt.date})` : `topic "${query}"`}. Write a 2-paragraph wall-text-style interpretation. First paragraph: technique + context. Second paragraph: what to look at and why it matters. Plain text.`;
       const r = await api.post('/api/lens/run', { domain: 'chat_agent', name: 'do', input: { task, maxTurns: 3 } });
-      const reply = r.data?.result?.answer ?? r.data?.result?.reply ?? r.data?.result?.summary ?? r.data?.result?.output ?? r.data?.reply;
-      if (reply) { setAgentReply(typeof reply === 'string' ? reply : JSON.stringify(reply, null, 2)); ok('Wall text ready.'); } else err('Agent returned empty.');
+      const reply = readAgentReply(r.data);
+      if (reply.ok) { setAgentReply(reply.text); ok('Wall text ready.'); } else err(reply.reason);
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
 
@@ -146,7 +147,7 @@ export function GalleryActionPanel() {
     { id: 'siSearch' as ActionId, label: 'Smithsonian', desc: 'si-search Smithsonian Open Access', icon: Building, accent: '#22c55e', handler: actSiSearch },
     { id: 'depts' as ActionId, label: 'Depts', desc: 'cma-departments browse', icon: Layers, accent: '#f97316', handler: actDepts },
     { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Mint', desc: mintedDtuId ? `${mintedDtuId.slice(0, 8)}…` : 'Private gallery DTU', icon: Sparkles, accent: '#3b82f6', handler: actMint },
-    { id: 'dm' as ActionId, label: 'DM', desc: 'Send artwork to friend', icon: Send, accent: '#ec4899', handler: actDm },
+    { id: 'dm' as ActionId, label: 'DM', desc: 'Send artwork to friend', icon: Send, accent: '#f472b6', handler: actDm },
     { id: 'publish' as ActionId, label: publishedDtuId ? 'Published' : 'Publish', desc: publishedDtuId ? `${publishedDtuId.slice(0, 8)}…` : 'Curated gallery DTU + federation', icon: Globe, accent: '#15803d', handler: actPublish },
     { id: 'agent' as ActionId, label: 'Wall text', desc: 'Agent: 2-paragraph interpretation', icon: Wand2, accent: '#eab308', handler: actAgent },
   ];

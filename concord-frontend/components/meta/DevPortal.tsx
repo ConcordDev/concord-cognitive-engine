@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { lensRun } from '@/lib/api/client';
 import { useSmartPolling } from '@/hooks/useSmartPolling';
 import { ChartKit, TimelineView, TreeDiagram } from '@/components/viz';
+import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import type { TimelineEvent, TreeNode } from '@/components/viz';
 import {
   Server,
@@ -393,7 +394,7 @@ function ServiceCatalogPanel() {
         <button
           onClick={register}
           disabled={busy || !form.name.trim()}
-          className="mt-2 inline-flex items-center gap-1.5 rounded-md bg-neon-purple/20 px-3 py-1.5 text-xs font-medium text-neon-purple disabled:opacity-40"
+          className="mt-2 inline-flex items-center gap-1.5 rounded-md bg-neon-purple/20 px-3 py-1.5 text-xs font-medium text-neon-purple-bright disabled:opacity-40"
         >
           {busy ? <Loader2 className="h-3 w-3 animate-spin" /> : <Plus className="h-3 w-3" />}
           Register service
@@ -484,12 +485,13 @@ function ServiceCatalogPanel() {
                       </p>
                     </div>
                   </div>
-                  <button aria-label="Delete"
-                    onClick={() => remove(svc.id)}
+                  <StickyDeleteConfirm
+                    onConfirm={() => remove(svc.id)}
+                    armAriaLabel={`Delete ${svc.name}`}
+                    confirmAriaLabel={`Confirm delete ${svc.name}`}
                     className="shrink-0 rounded p-1.5 text-zinc-600 hover:bg-rose-500/10 hover:text-rose-400"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+                    armLabel={<Trash2 className="h-3.5 w-3.5" />}
+                  />
                 </div>
               ))}
             </div>
@@ -605,7 +607,7 @@ function DependencyGraphPanel() {
                 {data.mostDependedOn.map((m) => (
                   <span
                     key={m.id}
-                    className="rounded bg-neon-purple/15 px-2 py-1 text-xs text-neon-purple"
+                    className="rounded bg-neon-purple/15 px-2 py-1 text-xs text-neon-purple-bright"
                   >
                     {m.name} · {m.dependents} dependent{m.dependents !== 1 ? 's' : ''}
                   </span>
@@ -1392,7 +1394,7 @@ function MacroExplorerPanel() {
                   <button
                     onClick={runTry}
                     disabled={trying}
-                    className="inline-flex items-center gap-1.5 rounded-md bg-neon-purple/20 px-3 py-1.5 text-xs font-medium text-neon-purple disabled:opacity-40"
+                    className="inline-flex items-center gap-1.5 rounded-md bg-neon-purple/20 px-3 py-1.5 text-xs font-medium text-neon-purple-bright disabled:opacity-40"
                   >
                     {trying ? <Loader2 className="h-3 w-3 animate-spin" /> : <Play className="h-3 w-3" />}
                     Invoke {tryMacro.name}
@@ -1539,7 +1541,7 @@ function QualityMetricsPanel() {
         <button
           onClick={analyze}
           disabled={busy}
-          className="inline-flex items-center gap-1.5 rounded-md bg-neon-purple/20 px-3 py-1.5 text-xs font-medium text-neon-purple disabled:opacity-40"
+          className="inline-flex items-center gap-1.5 rounded-md bg-neon-purple/20 px-3 py-1.5 text-xs font-medium text-neon-purple-bright disabled:opacity-40"
         >
           {busy ? <Loader2 className="h-3 w-3 animate-spin" /> : <Play className="h-3 w-3" />}
           Analyze
@@ -1666,7 +1668,7 @@ function ActionAnalyticsPanel() {
         <button
           onClick={analyze}
           disabled={busy}
-          className="inline-flex items-center gap-1.5 rounded-md bg-neon-purple/20 px-3 py-1.5 text-xs font-medium text-neon-purple disabled:opacity-40"
+          className="inline-flex items-center gap-1.5 rounded-md bg-neon-purple/20 px-3 py-1.5 text-xs font-medium text-neon-purple-bright disabled:opacity-40"
         >
           {busy ? <Loader2 className="h-3 w-3 animate-spin" /> : <Play className="h-3 w-3" />}
           Analyze
@@ -1822,7 +1824,7 @@ function SystemReflectionPanel() {
         <button
           onClick={analyze}
           disabled={busy}
-          className="inline-flex items-center gap-1.5 rounded-md bg-neon-purple/20 px-3 py-1.5 text-xs font-medium text-neon-purple disabled:opacity-40"
+          className="inline-flex items-center gap-1.5 rounded-md bg-neon-purple/20 px-3 py-1.5 text-xs font-medium text-neon-purple-bright disabled:opacity-40"
         >
           {busy ? <Loader2 className="h-3 w-3 animate-spin" /> : <Play className="h-3 w-3" />}
           Analyze
@@ -1943,7 +1945,7 @@ export function DevPortal() {
             onClick={() => setTab(t.key)}
             className={`flex items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium transition-all ${
               tab === t.key
-                ? 'bg-neon-purple/20 text-neon-purple'
+                ? 'bg-neon-purple/20 text-neon-purple-bright'
                 : 'text-zinc-400 hover:bg-zinc-800 hover:text-white'
             }`}
           >

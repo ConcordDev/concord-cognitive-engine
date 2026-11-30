@@ -1,0 +1,39 @@
+{
+  "id": "CS-mentorship-share-escape",
+  "lens": "mentorship",
+  "ticket": "FIX-mentorship-009",
+  "why": "Escape closes Share and publish on the first press",
+  "path": "/lenses/mentorship",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Publish or share this content"
+      }
+    },
+    {
+      "do": "wait",
+      "for": {
+        "role": "dialog",
+        "name": "Share and publish"
+      }
+    },
+    {
+      "do": "press",
+      "key": "Escape"
+    }
+  ],
+  "expect": [
+    {
+      "hidden": {
+        "target": {
+          "role": "dialog",
+          "name": "Share and publish"
+        }
+      }
+    }
+  ]
+}

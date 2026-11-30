@@ -232,7 +232,7 @@ export function ActivityActionPanel() {
       const r = await lensRun({ domain: 'chat_agent', name: 'do', input: { task, maxTurns: 4 } });
       const reply = r.data?.result?.answer ?? r.data?.result?.reply ?? r.data?.result?.summary ?? r.data?.result?.output;
       if (reply) { setAgentReply(typeof reply === 'string' ? reply : JSON.stringify(reply, null, 2)); ok('Race plan ready.'); }
-      else err('Agent returned empty.');
+      else err('The assistant sent back no reply. Try again.');
     } catch (e) { err(pickMessage(e)); }
     finally { setBusy(null); }
   }
@@ -243,7 +243,7 @@ export function ActivityActionPanel() {
     { id: 'risk',    label: 'Injury risk',   desc: 'Load + recovery factors',                     icon: AlertTriangle, accent: '#ef4444', handler: actRisk },
     { id: 'team',    label: 'Team',          desc: 'Roster analysis (paste players)',             icon: Users,         accent: '#8b5cf6', handler: actTeam },
     { id: 'mint',    label: mintedDtuId      ? 'Saved'     : 'Mint',         desc: mintedDtuId      ? `DTU ${mintedDtuId.slice(0, 8)}…`     : 'Private snapshot DTU',                       icon: Sparkles, accent: '#3b82f6', handler: actMint,    disabled: !!mintedDtuId },
-    { id: 'dm',      label: 'DM coach',      desc: 'Snapshot + risk + trend to coach user',       icon: Send,          accent: '#ec4899', handler: actDm },
+    { id: 'dm',      label: 'DM coach',      desc: 'Snapshot + risk + trend to coach user',       icon: Send,          accent: '#f472b6', handler: actDm },
     { id: 'publish', label: publishedDtuId ? 'Published' : 'Publish report', desc: publishedDtuId ? `DTU ${publishedDtuId.slice(0, 8)}…` : 'Public race report + federation',           icon: Globe,    accent: '#15803d', handler: actPublish, disabled: !!publishedDtuId },
     { id: 'agent',   label: 'Race plan',     desc: 'Agent drafts race-day plan',                  icon: Wand2,         accent: '#eab308', handler: actAgent },
   ];
@@ -252,7 +252,7 @@ export function ActivityActionPanel() {
     <div className="rounded-lg border border-emerald-500/20 bg-zinc-950/60 p-3 space-y-3">
       <header className="flex items-center gap-2 border-b border-emerald-500/10 pb-2">
         <Trophy className="h-4 w-4 text-emerald-400" />
-        <h3 className="text-sm font-semibold text-white">Activity workbench</h3>
+        <h2 className="text-sm font-semibold text-white">Activity workbench</h2>
         <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-zinc-400">
           espn fantasy · strava
         </span>
@@ -261,13 +261,13 @@ export function ActivityActionPanel() {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
         <div>
           <label className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold mb-1 block">Sport</label>
-          <select value={sport} onChange={(e) => setSport(e.target.value)} className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white capitalize">
+          <select aria-label="Sport" value={sport} onChange={(e) => setSport(e.target.value)} className="min-h-11 w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white capitalize">
             {SPORTS.map(s => <option key={s} value={s}>{s}</option>)}
           </select>
         </div>
         <div>
           <label className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold mb-1 block">Level</label>
-          <select value={level} onChange={(e) => setLevel(e.target.value)} className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white capitalize">
+          <select aria-label="Level" value={level} onChange={(e) => setLevel(e.target.value)} className="min-h-11 w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white capitalize">
             {LEVELS.map(l => <option key={l} value={l}>{l}</option>)}
           </select>
         </div>

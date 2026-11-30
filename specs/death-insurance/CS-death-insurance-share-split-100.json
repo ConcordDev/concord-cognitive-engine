@@ -1,0 +1,37 @@
+{
+  "id": "CS-death-insurance-share-split-100",
+  "lens": "death-insurance",
+  "ticket": "FIX-death-insurance-002",
+  "why": "Shares that don't total 100% are refused, not silently rebalanced",
+  "path": "/lenses/death-insurance",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "fill",
+      "target": {
+        "role": "textbox",
+        "name": "Beneficiary 1"
+      },
+      "value": "walkcheck-no-such-user-0000"
+    },
+    {
+      "do": "fill",
+      "target": {
+        "role": "spinbutton",
+        "name": "Beneficiary 1 share percent"
+      },
+      "value": "60"
+    }
+  ],
+  "expect": [
+    {
+      "count": {
+        "target": {
+          "text": "rebalanced"
+        },
+        "eq": 0
+      }
+    }
+  ]
+}

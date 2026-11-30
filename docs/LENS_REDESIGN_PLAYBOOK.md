@@ -1,0 +1,188 @@
+# Lens Redesign Playbook
+
+How a lens gets rebuilt into its own product: the method used on the Retail
+lens ("The Stall", 2026-11-18, branch `claude/modest-allen-u4breb`,
+commits `f2b756286` → `992460ac2`, follow-ups in issue #2392). Follow it in
+order. Each step has a gate, and a step isn't done until its gate passes.
+
+Companion docs: `docs/LENS_CONSOLIDATION_PLAYBOOK.md` (un-stacking a welded
+page; do it first if the lens scores heavy in `audit/lens-stacking-report.md`),
+`docs/UI_QUALITY_RUBRIC.md` (the premium bar), CLAUDE.md "How we work here"
+(honesty, compute-don't-guess, the anti-cheat guard).
+
+---
+
+## The two hard rules
+
+1. **Shared: the left bar and the top bar. Nothing else.** The platform's
+   left sidebar and the top bar (topbar plus the lens header row with
+   destination tabs and share/export) stay exactly as they are on every lens.
+   Everything below them, where the user actually works, belongs to the lens.
+   No `NorthStarFrame`, `ShellPreview`, `RealtimeDataPanel`, generic action
+   walls or shared hero banners inside the lens body.
+2. **No two lenses share a theme or a look.** Each lens gets its own
+   identity: its own concept, palette, type, textures, layout shape and
+   signature interactions. Re-skinning another lens's identity with new
+   colours doesn't count. Before designing, check the **Identity registry**
+   at the bottom of this doc. When you ship, add your lens to it. If a
+   proposed identity is close to a claimed one (same concept, same reference
+   product, same palette family, same signature interaction), change it.
+
+---
+
+## 0. Start from the lens kit
+
+Every redesign starts from `node scripts/new-lens.mjs <lens> --identity "<Name>"` (docs/LENS_KIT.md):
+the receipt card, sourced numbers (no number on screen without a source and an uncertainty,
+enforced by `tests/lens-kit-number-rule.test.ts`), honest loading/empty/error states, the
+390px layout and tab strip, the dialog, the contrast contract and a starter check spec. The
+kit shares behaviour and guarantees, never a look: the identity is still the lens's own.
+
+## 1. Audit the lens
+
+- List every backend action the lens has
+  (`grep -c 'registerLensAction("<domain>"' server/domains/<domain>.js`,
+  plus any inline `register(...)`) and read the current page and its
+  components.
+- Find the stacking: duplicate surfaces (Retail had **two** registers),
+  shared chrome, tab strips piled on tab strips, panels nobody reaches.
+- Read `docs/lens-specs/<lens>-capability-map.md` if it exists. Trust the
+  code over it.
+
+**Gate:** you can name the user's core job, every surface that serves it,
+and every duplicate or dead surface.
+
+## 2. Agree the identity before writing code
+
+- Name the **job** (Retail: ringing up sales and running a small shop) and
+  **one reference product** (Retail: Shopify POS + admin). One, precise.
+- Pitch **2–3 directions with distinct personalities** to the owner, each
+  with its feel, palette, type and "what makes it fun to stay". The owner
+  picks or mixes (Retail: the Market Stall's energy plus the Corner Shop's
+  warmth became "The Stall").
+- Define the **fun**, and tie every bit of it to a real event: the bell
+  rings on the server's `goal_hit` stamp, a till-roll line inks in when the
+  server confirms it, the cha-ching plays on a completed sale. Motion with no
+  event behind it is fake and not allowed.
+- Check the Identity registry (rule 2).
+
+**Gate:** the owner approved a named direction, and it's unique in the
+registry.
+
+## 3. Backend first: close the gaps the design needs
+
+- Every feature in the design gets a **real macro**. If the design needs it
+  and the backend can't do it, build it; never fake it in the client.
+  Retail added: line edit / parked sales / void / customer attach / gift-card
+  split tender, then custom price tags, product photos, hourly day board +
+  goal, customer insights, till sessions, milestone stamps.
+- **Reuse platform paths**, never parallel ones: photos go through the real
+  `POST /api/artifact/upload` (type sniffing, quota, owned DTU) and are only
+  *linked* by the lens; ledgers mint via `ctx.macro.run("dtu", "create", …)`.
+- **Validate hard:** `finiteOrNull` / bounds on every number, whole-number
+  quantities, ownership on every cross-object reference, file type and size,
+  control characters stripped from text, per-user state isolation.
+- Atomic money: validate every tender before writing anything, then write
+  the order and spend balances in the same handler.
+
+**Gate:** `node --check` clean; no client-only feature anywhere in the
+design.
+
+## 4. Test every new macro two ways
+
+- **Behavioural:** exact expected values, computed and hand-checked, not
+  pasted from output (`server/tests/depth/<lens>-*-behavior.test.js` via
+  `lensRun`).
+- **Adversarial:** garbage numbers (`NaN`, `Infinity`, `"1e999"`,
+  negatives, zero, booleans, out-of-range), someone else's data / another
+  shop's ids, double actions (close twice, open twice), injection-shaped
+  text, wrong or oversized files, and "refused calls write nothing".
+- Make time-dependent tests deterministic (Retail's day-board test was
+  flaky in the last minutes before UTC midnight until fixed).
+- Run the **whole domain's suite**, not only the new file (Retail: 328).
+
+**Gate:** all green. A pre-existing red test you touch gets fixed or named
+with its blocker (CLAUDE.md §8).
+
+## 5. Frontend: the lens owns its body
+
+- `app/lenses/<lens>/page.tsx` is a **thin mount** (Retail: 25 lines):
+  `LensShell` + the lens app. One navigation state for the whole lens.
+- Put the identity in **one token file** (`components/<lens>/app/<name>.css`):
+  colours as CSS variables, textures, motion keyframes, a
+  `prefers-reduced-motion` / `data-reduced-motion` off-switch. **No inline
+  hex** in TSX. The lens's own fonts go through `next/font/google` in one
+  module.
+- Every on-screen number is a macro result. **Optimistic UI** reconciles
+  with the server or rolls back visibly with the server's reason.
+- **Cover every section.** Rebuild the core surfaces bespoke; give the
+  remaining views the identity through a scoped theme layer (e.g.
+  `.stall-page`) plus a header per view. No view may read as generic.
+  Never define components inside render (it remounts panels and drops their
+  state); use helpers.
+- Sounds, if any: synthesized, opt-in, played only on confirmed results.
+- Accessible names on every control. Check that labels don't collide
+  (Retail's "Price" field collided with "Hand-written price tag").
+
+**Gate:** `tsc --noEmit` clean (give it heap:
+`NODE_OPTIONS=--max-old-space-size=12288`, and confirm the exit code, since an
+OOM looks like an empty error list); eslint 0 errors; vitest for the lens
+green.
+
+## 6. Verify in a real browser against a real backend
+
+- Boot `server.js` and `next dev`, register a user from the browser (the
+  backend blocks non-browser clients), seed real data through the macros.
+- **Drive the whole user day** in Playwright (Retail: open the till → set a
+  goal → upload photos → sell with a regular and a price tag → cross the
+  goal → close the till), then **cross-check every number through the API**
+  (e.g. $145.75 + 8.875% tax = $158.69; drawer 100 + 200 − 41.31 = 258.69).
+- Screenshot **desktop and phone**, and look at them. Load **every section
+  view** and check none crashed (a contact sheet makes this fast).
+- This step finds what tests miss. On Retail: a double-cart race on fast
+  taps, the till ledger silently refused as a duplicate DTU title, phone
+  overlap, unreadable numerals in a display font, a stamp colliding with
+  content.
+
+**Gate:** the full day works, the numbers reconcile, and screenshots
+reviewed with no defects left open.
+
+## 7. Gate, commit, push
+
+- Final run: tsc, lens vitest, eslint, the domain's backend suite,
+  `node scripts/grade-ux-polish.mjs --honest` → the lens is `polished`, 0
+  anti-patterns, 0 inline hex.
+- Revert generated artifacts (`git checkout -- audit/`,
+  `concord-frontend/next-env.d.ts`) and delete `concord-frontend/AGENTS.md`
+  (written by `next dev`). Stage named files only.
+- Commit by unit: backend + tests, then frontend. Messages state what was
+  verified and with which numbers.
+- Update `docs/lens-specs/<lens>-capability-map.md` with a dated note, add
+  the lens to the **Identity registry** below, and log remaining limits as
+  a follow-up issue.
+
+---
+
+## Identity registry
+
+One row per redesigned lens. A new identity must differ from every row on
+concept, reference product, palette family and signature interaction.
+
+| Lens | Identity | Reference | Palette family | Type | Signature interactions | Tokens |
+|---|---|---|---|---|---|---|
+| `retail` | **The Stall**: a market stall at dusk | Shopify POS + admin | chalkboard green-black, wood, brass, receipt paper, tomato, leaf | Permanent Marker (sign), Caveat (chalk/hand, numerals), Courier Prime (till roll) | crates with stock fill + hanging price tags; till roll that inks lines in on server confirm; rubber-stamp milestones; goal bell; open/close the till | `components/retail/app/stall.css` (`--stall-*`) |
+| `conkay` | **Kay first, then the Workshop** (2026-11-26): ConKay opens on a conversation with Kay; the Workshop (late night in a private lab, one open wireframe over a dark glass table) slides in beside it when she builds something you asked for | Iron Man workshop FUI (Jayse Hansen) for feel, Fusion 360 for function | near-black void, arc-reactor cyan, amber warnings, red failures only, glass panes with HUD corner brackets | Chakra Petch (HUD labels), JetBrains Mono (numbers) | wireframe → materialise on a real solve; scan plane only while a solve is in flight; callouts anchored to the governing member; Kay as a ring of light driven by real mic level / speech / in-flight state; table · wall · under the hood; Kay first: a full-screen conversation with everyday starters (think it through / look it up / make something / your stuff), nothing typed there is read as an I-beam edit, the Workshop opens on a build and is one click back; Kay thinks then looks up — opinions, advice and explanations get her own reasoned view, facts that change or must be exact get a search, your own data goes to your lenses; **build anything** — Kay plans any physical thing as parts with every applicable solver check (frames, pressure, pipe flow, heat, DC power, mixtures, mass/cost), the report beside the 3D parts says what passed, failed and was not checked and why, in the person's own units; the fixed beam/robot/car/truss tools are fast paths | `components/conkay/workshop/workshop.css` (`--ws-*`, `.ws-tokens` for the ⌘J overlay) |
+| `studio` | **The Booth**: a recording booth and control room; one song, three rooms (Write · Produce · Mix) | Ableton Live session/arrangement for workflow, an SSL/Neve console for feel | warm black walls, brushed-metal console, cream VU faces with amber backlight, tape-red record light, scribble-strip tape | Bebas Neue (engraved labels, room keys), Gochi Hand (scribble strips), Share Tech Mono (LED counters/readouts) | VU needles with real ballistics from analyser RMS; tuner needle from the live Pitch Correct worklet; record light lit only while recording; one-tap Tune vocal with measured before/after cents; MIDI learn from a real controller; song sections you jump and loop | `components/studio/booth/booth.css` (`--bo-*`) |
+| `music` | **Liner Notes**: a bright, quiet gallery where independent artists release and sell their music | Apple Music (Listen Now, library, player) for clarity; Bandcamp for the artist storefront | paper white with ink, each page washed in its cover's measured colour, one red accent; warm ink in dark mode | Fraunces (serif headlines, the artist's note), Inter Tight (interface), IBM Plex Mono (durations, prices, BPM/key) | cover-tinted release and artist pages; the artist's liner note set like a printed sleeve with a drop cap; credits and a remix family tree that pays its sources; Buy that only turns to "In your library" on the server's word; equaliser bars only while audio plays | `components/music/liner/linernotes.css` (`--ln-*`) |
+| `code` | **Proof**: a calm, keyboard-first editor where every change carries its evidence and GitHub opens only when that evidence is green | Zed and Linear for calm speed and keyboard-first flow; GitHub's pull-request review for reading a change | deep ink-graphite, hairline rules, no shadows; exactly one meaningful colour, lime "proved", used only where a check passed and on the push control when the whole proof is green | Geist (interface), Geist Mono (code, the ledger, every number) | the seal: a ring of five check segments, each in its check's state, that closes into a lime PROVED stamp only when the ledger is green (a mini seal rides the top bar); checks read as numbered ledger entries with dotted leaders to their verdict; the editor gutter marks exactly the lines the proved diff adds (lime) and where it removed lines (coral notch). The Proof Strip: types (TypeScript service), lint, tests and a run (in your browser, bound to a fingerprint of the code), and a per-file read diff, each proved or open with its reason; a check that turns proved lands visibly; push goes to a governed proposal on a new branch and only on approval; AI edits arrive as diffs to accept or discard, never silent writes; ⌘P / ⌘⇧P / ⌘↵ / ⌘⇧↵ / ⌥R | `components/code/proof/proof.css` (`--pf-*`) |
+| `news` | **The Situation Room**: a night-shift operations room where the world map is the front page — where the world is reporting from, read from the stories' own words | A newsroom wall / ops-centre world board for the map-first layout; Ground News for comparing coverage across outlets | deep navy with a faint plotting grid; a violet → rose → coral heat ramp for reporting volume; coral only for live (last 3h, live lamp); periwinkle dashed rings for outlet-country-only placements | Barlow Condensed (labels, place names, big counts), Barlow (reading), Azeret Mono (UTC clock, timestamps, numbers) | countries heat by how many stories name them; pulses for the last 3h; great-circle arcs between places named in the same story; a 72/24/6h timeline you drag or replay; a dossier that says in words why every story sits where it does; the Desk drawer (briefing, alerts, library, analyst, delivery) | `components/news/room/room.css` (`--sr-*`) |
+| `market` | **The Auction House**: an evening saleroom where people sell the DTUs they made for Concord Coin | Christie's / Sotheby's online catalogue and saleroom; Etsy-style filtering for browsing | oxblood band over warm cream catalogue paper, brass rules; oxblood is the house (navigation, buy), brass is the drawing, a red wax stamp marks sold | Cormorant Garamond (lot titles, italic; catalogue numbers in small caps), Jost (everything else) | lots as printed plates with an engraved catalogue number and cover; facet rail with real counts; two-step buy that shows the maker's net and your balance after; the front window drawn by lot every hour from a published seed the browser can redo; the commission pay board with escrowed rewards and server-run checks; consign with a live plate preview; keys 1–6 rooms, / search, esc close | `components/market/house/house.css` (`--ah-*`) |
+| `art` | **The Atelier**: a north-lit painter's studio that opens straight onto the canvas | Procreate / Krita for the painting surface; a real studio's brush tray, mixing slab and pinned reference wall | raw linen and gesso white, charcoal ink, one cadmium-orange accent for what's in hand; ultramarine only for outside reference material | Young Serif (the piece's name, room titles), Work Sans (every control) | the canvas on an easel with north light; a brush tray with the tool in hand lifted and stained cadmium; a mixing slab (loaded colour, dabs, palette swatches that load the brush); the studio wall (layers, references + Met/AIC museums, colour, tools, notes); pieces as small stretched canvases; Put on sale renders the canvas and consigns it to the Auction House with the piece it came from; keys B/E/V/L/G/I/T/R/O/N, [ ], ⌘Z / ⇧⌘Z | `components/art/atelier/atelier.css` (`--at-*`) |
+| `chat` | **The Notebook**: a working notebook on graph paper where every reply is a numbered entry and what backs it is pinned in the margin | Claude.ai / ChatGPT for the conversation; a lab notebook for the page (numbered entries, a ruled margin, evidence beside the claim) | warm paper with a faint blue plotting grid, pencil-grey ink, a red margin rule and red-ink entry numbers; highlighter yellow only for the current choice; blue ink for links | Newsreader (replies and headings, serif), Instrument Sans (interface), Kalam (the handwritten date, entry numbers and "you") | entries numbered in the margin; citations, tool runs and computed numbers pinned in the margin beside the entry that used them; one "Answer as" picker (your assistants, ways of answering, voices); starters as index cards that fill the composer, never send; signed in the server is the record (the list, thread, rename and Branch from here all live on the server; branching copies the saved rows into a new conversation); an honest note in place of a reply when no model is available | `components/chat/notebook/notebook.css` (`--nb-*`) |
+| `podcast` | **The Transcript Page**: episodes read like magazine features; the transcript is the page and it follows the audio | Apple Podcasts / Pocket Casts for listening; Descript + Apple Podcasts transcripts for the read-along; Buzzsprout for the creator side | cool newsprint grey with a faint halftone grain, black ink, a double rule under the masthead; one signal orange for what is being said now (and the one action that matters) | DM Serif Display (masthead, headlines, chapters), Source Serif 4 (the transcript), Archivo (controls), DM Mono (timecodes, numbers) | the passage being spoken is underlined in signal orange as the audio moves through it, from real WebVTT/SRT/feed timings only (untimed text says it can’t follow along); tap a passage to hear it from there; timecodes in the margin, chapters as section heads, speakers as small caps; the press bar along the foot (resume, sync, speed, sleep, skip-intro, skip silences, chapter ticks, where a preview ends); supporters-only episodes stop at a dashed preview line with the pass beside it; tips that say what the creator gets after the transfer fee; Your show with a public RSS feed and Apple’s readiness list; keys 1–4, Space, Alt+←/→ | `components/podcast/press/press.css` (`--tp-*`) |
+| `dtus` | **The Binder**: a collector's binder where every DTU is a card you design, filed on its shelf | NFT/trading-card collections (OpenSea-style card display, Pokémon/TCG binders) for the collecting and designing; Are.na for connecting blocks into new work | deep binder vinyl with clear pockets, white card stock, one ink per shelf (works magenta, specs cyan, documents amber, knowledge violet; data, records, parts, system muted), gold for the one action; holographic foil only on verified knowledge | Bricolage Grotesque (card names, masthead), Outfit (controls), Fragment Mono (serials, counts) | shelves that hide personal context and machine rows unless filtered in (and say how many); cards designed by their owners (frame, stock, accent, layout, title type, art); a 3D flip to the card's back (claims, sources, the check receipt claim by claim, lineage); connections with their reasons, cross-shelf pairs as fusion candidates; the fusion table makes a new card crediting both; Check its claims runs the real verification gate and publishing knowledge needs a current, non-refuted receipt (empirical needs a source); foil follows the pointer; keys m / l / [ / ] | `components/dtus/binder/binder.css` (`--bd-*`) |
+| `film-studios` | **The Production Office**: a working film office, with a public cinema next door | StudioBinder for the office (stripboard, breakdown, call sheets); DaVinci Resolve for the cutting room and review | call-sheet paper on a dark slate wall, clapperboard stripes, gaffer-tape red for the one action; the stripboard's industry colours carry meaning (white INT. day, yellow EXT. day, blue INT. night, green EXT. night, pink dawn/dusk); screening rooms go dark | Oswald (slates, rooms, titles), Manrope (controls), Cutive Mono (sluglines, timecodes, codes) | productions as slates and scenes as coloured strips; rooms along a corridor (Script, Breakdown, Shots, The board with call sheets, Budget & crew, Cutting room, Screening room, Release); real footage uploads that keep their real length; a program monitor that plays the cut as cut, clip after clip from each clip's own footage, skipping clips without footage and saying so; versions with notes pinned to the exact timecode, click to jump; screenings joined by an unguessable code where only the host drives play/pause/seek and guests follow, chat signed by the signed-in person, guests may stream the host's private cut only while the screening runs; Release free or priced in CC (95% to the filmmaker), with a stream-enforced preview of 15–90 s that stops cleanly where it ends; the Cinema of one-sheets, film pages with credits, buy, a library, and screenings of a film only its owners can join | `components/film-studios/office/office.css` (`--fo-*`) |
+| `animation` | **The Light Table**: a hand animator's desk | TVPaint / Toon Boom Harmony for the drawing desk; the paper exposure sheet (X-sheet) every studio times on | warm grey desk, a backlit drawing disc with a peg bar, white paper; onion skins in the animator's blue pencil (drawings before) and red pencil (drawings after); the X-sheet's printed blue rules with notes in pencil; the red pencil is also the one action | Josefin Sans (titles), Figtree (controls), Shadows Into Light (pencil notes on the X-sheet), Red Hat Mono (frame numbers) | draw on the disc with 0–3 onion skins either side, tinted and fading by distance; the X-sheet as the timeline, one row per film frame with each drawing held for its exposure (−/+ right on the sheet), action/dialogue/camera written in pencil, and the soundtrack's real waveform in the sound column; playback on the clock with the soundtrack (the animator's own uploaded audio) from each track's start; export that is what it says (WebM VP9+Opus, MP4 H.264, animated GIF, ZIP of PNGs) checked against the browser's real encoders; publish the render free or in CC with a preview shorter than the piece, or none; a screening wall for published work; share links that play signed out with their soundtrack and stop when revoked | `components/animation/table/table.css` (`--lt-*`) |
+| `graph` | **The Star Chart**: the knowledge lattice as an engraved star atlas, your maps as your own constellations | Stellarium / old star atlases for the look; Obsidian's graph view and Neo4j Bloom for the exploring | deep indigo night, stars coloured by spectral class (the DTU's shelf: B specs, A knowledge, F data, G works, K documents, M parts, D your notes) and lit by magnitude, constellation figures in pale gold, a faint RA/Dec grid; parchment text; atlas gold is the one action, teal is "yours" | IM Fell English (constellation and star names, italic), Sora (controls), Space Mono (catalogue numbers, magnitudes, coordinates) | magnitude on the astronomical scale from real links + citations; constellations by deterministic Louvain, named for their brightest star, on a stable seeded chart; a telescope (scroll/pinch zoom about the pointer, drag, keys) that eases to a star you search for; a catalogue card with the magnitude's cause, lineage (builds on / built on by), links and your charts; routes plotted between two stars, never through what you can't see; your maps drawn over the sky for you alone; a survey running the graph's own analysis over exactly the charted stars; the Chart room for maps and mind maps | `components/graph/sky/sky.css` (`--sk-*`) |
+| `photos` | **The Darkroom**: a photo editor — import, cull, develop and release; the photo large on a neutral surround | Adobe Lightroom Classic (Library / Develop, the panel stack, the filmstrip, cull keys) | neutral greys only (#0f0f10 → #2a2a2c), a true mid-grey surround so tones read by eye, one safelight red (#e0472f) for the active tool and the selection, stars in amber, colour labels red/yellow/green/blue/purple | IBM Plex Sans Condensed (tracked panel headings), Hanken Grotesk (controls), Chivo Mono (every number: slider values, exposure, ISO, sizes), Spectral (a photograph's title, italic) | one develop pipeline shared byte-for-byte by the live preview (a Web Worker on a proxy: small while dragging, sharp on release) and the full-resolution export (a render worker on the original), pinned by a parity test; a live RGB histogram with clipping triangles and a clipping overlay; sliders you drag, nudge, double-click to reset or type into; a monotone tone curve per channel; an 8-band colour mixer; crop with aspect presets, rotate, flip and straighten by drawing the horizon; radial, linear and brush masks with their own adjustments and an overlay; spot heal (auto-picked clean source, tone-matched) and clone; history, snapshots, presets, copy/paste of chosen setting groups; culling with 0–5 / P / X / U / 6–9 and smart albums; export keeps camera EXIF, location only when asked; releases free or sold in CC with a watermarked proof and the edit frozen at release | `components/photos/darkroom/darkroom.css` (`--dr-*`) |
+| `board` | **The Cork Wall**: index cards pinned in columns on a cork wall, shared for real | Trello for the board and card back; a real office cork board for the feel | cork brown with a speckled grain, masking-tape column headers, cream ruled index cards with a red top rule, washi-tape labels (red/orange/yellow/green/blue/purple/pink/gray), pushpin red for the one action that matters | Reenie Beanie (marker on tape: column and board names), Nunito Sans (cards and controls), Overpass Mono (dates and counts) | real shared boards by username (viewer comments, editor changes, admin manages people and automations, owner deletes) with an honest refusal per role; live updates to everyone on the board with who did what; who's here now; drag with a pushpin drop line or [ ] keys, optimistic and rolled back visibly on refusal; card back with checklist, comments, links, history; automations that run on every move / add / finished checklist; templates; My tasks across every board; one-time import of the old task list; Timeline, Table and Flow (cycle/lead time from recorded column moves) | `components/board/wall/wall.css` (`--cw-*`) |

@@ -54,8 +54,10 @@ test("the boot-time startHeartbeat + governor kick still run for a non-replica n
 
 test("IS_HEARTBEAT_NODE is derived from NODE_APP_INSTANCE (unset/0 = primary)", () => {
   assert.match(SRC, /const NODE_APP_INSTANCE_RAW\s*=\s*process\.env\.NODE_APP_INSTANCE/);
-  assert.match(SRC, /const IS_HEARTBEAT_NODE\s*=/);
-  assert.match(SRC, /String\(NODE_APP_INSTANCE_RAW\)\s*===\s*"0"/);
+  // One definition, shared with the background-job guard (lib/instance-role.js).
+  assert.match(SRC, /const IS_HEARTBEAT_NODE\s*=\s*isPrimaryInstance\(\)/);
+  const ROLE = readFileSync(join(import.meta.dirname, "..", "lib", "instance-role.js"), "utf8");
+  assert.match(ROLE, /String\(v\)\s*===\s*"0"/);
 });
 
 test("startHeartbeat() early-returns on non-primary NODE_APP_INSTANCE", () => {

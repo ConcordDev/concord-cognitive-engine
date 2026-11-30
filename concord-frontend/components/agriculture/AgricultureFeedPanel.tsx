@@ -75,14 +75,14 @@ export function AgricultureFeedPanel() {
     <div data-testid="agriculture-feed-panel" className="rounded-xl border border-gray-700/50 bg-gray-900/60 overflow-hidden">
       <div className="flex items-center justify-between px-3 py-2 border-b border-gray-700/40">
         <span className="text-xs font-semibold text-gray-300 uppercase tracking-wide">Live Feed</span>
-        <span className="text-[10px] text-gray-500">Crop-yield feed — World Bank data</span>
+        <span className="text-[10px] text-gray-400">Crop-yield feed — World Bank data</span>
       </div>
 
       <div className="flex items-center gap-2 px-3 py-2 border-b border-gray-700/30">
         <button
           onClick={pull}
           disabled={pulling}
-          className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white disabled:opacity-50 inline-flex items-center gap-1"
+          className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white disabled:opacity-50 inline-flex items-center gap-1"
         >
           {pulling ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Rss className="w-3.5 h-3.5" />}
           Pull feed

@@ -104,11 +104,29 @@ export async function existsSafe(p) {
   try { await stat(p); return true; } catch { return false; }
 }
 
+// lineOf used to count newlines from the start of the file on every call. A
+// detector that reports thousands of matches in the 90k-line server.js made
+// that quadratic: authz-coverage held the main thread 3.2-4.7 s per run
+// (measured 2026-11-29). The newline offsets of the last few files are cached
+// and binary-searched; the line number is the same.
+const _lineStarts = new Map(); // content -> sorted newline offsets (small FIFO)
+function newlineOffsets(content) {
+  let nl = _lineStarts.get(content);
+  if (nl) return nl;
+  nl = [];
+  for (let i = content.indexOf("\n"); i !== -1; i = content.indexOf("\n", i + 1)) nl.push(i);
+  _lineStarts.set(content, nl);
+  if (_lineStarts.size > 8) _lineStarts.delete(_lineStarts.keys().next().value);
+  return nl;
+}
+
 export function lineOf(content, idx) {
   if (idx < 0 || idx >= content.length) return 1;
-  let n = 1;
-  for (let i = 0; i < idx; i++) if (content.charCodeAt(i) === 10) n++;
-  return n;
+  const nl = newlineOffsets(content);
+  // 1 + the number of newlines strictly before idx.
+  let lo = 0, hi = nl.length;
+  while (lo < hi) { const mid = (lo + hi) >>> 1; if (nl[mid] < idx) lo = mid + 1; else hi = mid; }
+  return lo + 1;
 }
 
 export function relPath(root, p) {

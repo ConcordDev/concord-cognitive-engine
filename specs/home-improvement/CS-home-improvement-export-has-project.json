@@ -1,0 +1,61 @@
+{
+  "id": "CS-home-improvement-export-has-project",
+  "lens": "home-improvement",
+  "ticket": "FIX-home-improvement-013",
+  "why": "Export as JSON contains your own project, not only recall records",
+  "path": "/lenses/home-improvement",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "New Project"
+      }
+    },
+    {
+      "do": "fill",
+      "target": {
+        "role": "textbox",
+        "name": "Project name..."
+      },
+      "value": "walkcheck-home-improvement-exp"
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Create Project"
+      }
+    },
+    {
+      "do": "wait",
+      "for": {
+        "text": "walkcheck-home-improvement-exp"
+      }
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Export"
+      }
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Export as JSON Full DTU bundle"
+      }
+    }
+  ],
+  "expect": [
+    {
+      "download": {
+        "ext": ".json",
+        "contains": "walkcheck-home-improvement-exp"
+      }
+    }
+  ]
+}

@@ -137,7 +137,7 @@ export function MentorshipActionPanel() {
       const task = `Mentor coaching brief. ${matchResult ? `Pair: ${matchResult.mentor} → ${matchResult.mentee} (${matchResult.compatibility} match).` : ''} ${progResult ? `Progress: ${progResult.completionRate}% goals, ${progResult.momentum} momentum.` : ''} ${fbResult ? `Feedback ${fbResult.avgRating}/5.` : ''} ${planResult ? `Targeting ${planResult.targetRole} in ${planResult.timelineWeeks}wk.` : ''} Suggest one concrete topic for next session + one stretch challenge. Plain text, 3 sentences max.`;
       const r = await api.post('/api/lens/run', { domain: 'chat_agent', name: 'do', input: { task, maxTurns: 3 } });
       const reply = r.data?.result?.answer ?? r.data?.result?.reply ?? r.data?.result?.summary ?? r.data?.result?.output ?? r.data?.reply;
-      if (reply) { setAgentReply(typeof reply === 'string' ? reply : JSON.stringify(reply, null, 2)); ok('Brief ready.'); } else err('Agent returned empty.');
+      if (reply) { setAgentReply(typeof reply === 'string' ? reply : JSON.stringify(reply, null, 2)); ok('Brief ready.'); } else err('The assistant sent back no reply. Try again.');
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
 
@@ -145,9 +145,9 @@ export function MentorshipActionPanel() {
     { id: 'match' as ActionId, label: 'Match', desc: 'matchScore', icon: Users, accent: '#3b82f6', handler: actMatch },
     { id: 'prog' as ActionId, label: 'Progress', desc: 'progressTrack', icon: Target, accent: '#22c55e', handler: actProg },
     { id: 'fb' as ActionId, label: 'Feedback', desc: 'feedbackSummary', icon: MessageSquare, accent: '#f59e0b', handler: actFb },
-    { id: 'plan' as ActionId, label: 'Dev plan', desc: 'developmentPlan', icon: TrendingUp, accent: '#a855f7', handler: actPlan },
+    { id: 'plan' as ActionId, label: 'Dev plan', desc: 'developmentPlan', icon: TrendingUp, accent: '#c084fc', handler: actPlan },
     { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Mint', desc: mintedDtuId ? `${mintedDtuId.slice(0, 8)}…` : 'Private session DTU', icon: Sparkles, accent: '#06b6d4', handler: actMint },
-    { id: 'dm' as ActionId, label: 'DM', desc: 'Send recap', icon: Send, accent: '#ec4899', handler: actDm },
+    { id: 'dm' as ActionId, label: 'DM', desc: 'Send recap', icon: Send, accent: '#f472b6', handler: actDm },
     { id: 'publish' as ActionId, label: publishedDtuId ? 'Published' : 'Publish', desc: publishedDtuId ? `${publishedDtuId.slice(0, 8)}…` : 'Public dev plan', icon: Globe, accent: '#15803d', handler: actPublish },
     { id: 'agent' as ActionId, label: 'Coach', desc: 'Agent: next topic', icon: Wand2, accent: '#eab308', handler: actAgent },
   ];
@@ -159,7 +159,7 @@ export function MentorshipActionPanel() {
     <div className="rounded-lg border border-violet-500/20 bg-zinc-950/60 p-3 space-y-3">
       <header className="flex items-center gap-2 border-b border-violet-500/10 pb-2">
         <Users className="h-4 w-4 text-violet-400" />
-        <h3 className="text-sm font-semibold text-white">Mentor bench</h3>
+        <h2 className="text-sm font-semibold text-white">Mentor bench</h2>
         <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-zinc-400">match · progress · feedback · plan</span>
       </header>
 

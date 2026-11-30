@@ -132,7 +132,7 @@ export function HeatUvAlerts() {
       <div className="rounded-lg border border-zinc-800 bg-zinc-900 p-4 space-y-3">
         <div className="flex items-center gap-2">
           <AlertTriangle className="h-4 w-4 text-amber-400" />
-          <h3 className="text-sm font-semibold text-white">Live heat-index / UV alerts</h3>
+          <h2 className="text-sm font-semibold text-white">Live heat-index / UV alerts</h2>
         </div>
         <div className="flex flex-wrap gap-2">
           <input
@@ -156,7 +156,7 @@ export function HeatUvAlerts() {
           <button
             onClick={add}
             disabled={busy}
-            className="flex items-center gap-1 rounded bg-amber-600 hover:bg-amber-500 disabled:opacity-50 px-2.5 py-1.5 text-xs text-white"
+            className="flex items-center gap-1 rounded bg-amber-700 hover:bg-amber-500 disabled:opacity-50 px-2.5 py-1.5 text-xs text-white"
           >
             <Plus className="h-3.5 w-3.5" /> Track
           </button>

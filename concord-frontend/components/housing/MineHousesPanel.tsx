@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Eye, Users, RefreshCcw, Plus, MapPin, Building2 } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
+import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import { RoomEditor } from './RoomEditor';
 import type {
   FurnitureItem, HouseDetail, HouseRow, LandClaim, LoadState, WorldBuilding,
@@ -195,6 +196,39 @@ export function MineHousesPanel({
     } finally { setBusy(null); }
   }, [refreshMine, selectedHouse, loadHouseDetail, onFlash]);
 
+  // Lifecycle exits (FIX-housing-001): rename + release (unclaim).
+  const [renameDraft, setRenameDraft] = useState('');
+  useEffect(() => { setRenameDraft(selectedHouse?.name || ''); }, [selectedHouse?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const renameHouse = useCallback(async (houseId: string) => {
+    if (!renameDraft.trim()) return;
+    setBusy(`rename-${houseId}`);
+    try {
+      const r = await lensRun('housing', 'rename', { houseId, name: renameDraft.trim() });
+      if (r.data?.ok) {
+        onFlash('ok', `Renamed to “${renameDraft.trim()}”.`);
+        refreshMine();
+        loadHouseDetail(houseId);
+      } else {
+        onFlash('err', r.data?.error || 'Rename failed.');
+      }
+    } finally { setBusy(null); }
+  }, [renameDraft, refreshMine, loadHouseDetail, onFlash]);
+
+  const unclaimHouse = useCallback(async (houseId: string, name: string | null) => {
+    setBusy(`unclaim-${houseId}`);
+    try {
+      const r = await lensRun('housing', 'unclaim', { houseId });
+      if (r.data?.ok) {
+        onFlash('ok', `Released “${name}” — it is no longer your house.`);
+        setSelectedHouse(null);
+        refreshMine();
+      } else {
+        onFlash('err', r.data?.error || 'Release failed.');
+      }
+    } finally { setBusy(null); }
+  }, [refreshMine, onFlash]);
+
   const toggleLiveVisits = useCallback(async (houseId: string, current: number) => {
     setBusy(`live-${houseId}`);
     try {
@@ -281,7 +315,7 @@ export function MineHousesPanel({
             </button>
           </div>
         ) : myHouses.length === 0 ? (
-          <div className="py-4 text-center text-[12px] text-slate-500" data-testid="housing-mine-empty">
+          <div className="py-4 text-center text-[12px] text-slate-400" data-testid="housing-mine-empty">
             <p>No houses yet.</p>
             <button onClick={() => setShowClaimPanel(true)} className="mt-1 text-emerald-300 underline decoration-dotted hover:text-emerald-200">
               Claim a building on your land as a house →
@@ -294,7 +328,7 @@ export function MineHousesPanel({
                 <button onClick={() => loadHouseDetail(h.id)}
                   className={`w-full rounded px-2 py-1 text-left text-[12px] ${selectedHouse?.id === h.id ? 'bg-emerald-500/20 text-emerald-100' : 'text-slate-300 hover:bg-slate-800/50'}`}>
                   {h.name || 'Unnamed'}
-                  <span className="ml-2 text-[10px] text-slate-500">{h.visibility}</span>
+                  <span className="ml-2 text-[10px] text-slate-400">{h.visibility}</span>
                 </button>
               </li>
             ))}
@@ -311,7 +345,7 @@ export function MineHousesPanel({
             ) : claimsState === 'error' ? (
               <p className="text-[11px] text-rose-300">Couldn&apos;t load your land claims.</p>
             ) : myClaims.length === 0 ? (
-              <p className="text-[11px] text-slate-500">No active land claims yet — claim your first plot below.</p>
+              <p className="text-[11px] text-slate-400">No active land claims yet — claim your first plot below.</p>
             ) : (
               <>
                 <select
@@ -334,7 +368,7 @@ export function MineHousesPanel({
                 ) : (
                   <ul className="max-h-40 space-y-1 overflow-y-auto" data-testid="housing-claim-buildings">
                     {claimBuildings.filter(b => !housedBuildingIds.has(b.id)).length === 0 ? (
-                      <p className="py-2 text-[11px] text-slate-500">No unclaimed buildings on this plot yet. Buildings rise in the world itself — or claim a plot around an existing building below.</p>
+                      <p className="py-2 text-[11px] text-slate-400">No unclaimed buildings on this plot yet. Buildings rise in the world itself — or claim a plot around an existing building below.</p>
                     ) : claimBuildings.filter(b => !housedBuildingIds.has(b.id)).map(b => (
                       <li key={b.id}>
                         <button
@@ -374,7 +408,7 @@ export function MineHousesPanel({
                         onClick={() => submitClaim(b.x, b.z)}
                         disabled={claimingLand}
                         className="flex w-full items-center justify-between rounded border border-slate-700 bg-slate-900/50 px-2 py-1 text-left text-[11px] text-slate-200 hover:border-emerald-500/40 hover:bg-emerald-500/10 disabled:opacity-50">
-                        <span className="flex items-center gap-1.5"><Building2 className="h-3 w-3 text-emerald-400" />{b.name || b.building_type || b.id} <span className="text-[10px] text-slate-500">@({Math.round(b.x)}, {Math.round(b.z)})</span></span>
+                        <span className="flex items-center gap-1.5"><Building2 className="h-3 w-3 text-emerald-400" />{b.name || b.building_type || b.id} <span className="text-[10px] text-slate-400">@({Math.round(b.x)}, {Math.round(b.z)})</span></span>
                         <span className="text-[10px] text-emerald-300">claim land here</span>
                       </button>
                     </li>
@@ -386,7 +420,15 @@ export function MineHousesPanel({
                 <input value={claimZ} onChange={(e) => setClaimZ(e.target.value)} placeholder="z" inputMode="numeric" aria-label="Anchor z" className="w-full rounded border border-slate-700 bg-slate-900/60 px-2 py-1 text-[11px] text-slate-100" />
                 <input value={claimRadius} onChange={(e) => setClaimRadius(e.target.value)} placeholder="radius m" inputMode="numeric" aria-label="Radius (metres)" className="w-full rounded border border-slate-700 bg-slate-900/60 px-2 py-1 text-[11px] text-slate-100" />
                 <button
-                  onClick={() => submitClaim(Number(claimX) || 0, Number(claimZ) || 0)}
+                  onClick={() => {
+                    const x = claimX.trim();
+                    const z = claimZ.trim();
+                    if (x === '' || z === '' || !Number.isFinite(Number(x)) || !Number.isFinite(Number(z))) {
+                      setLandError('Enter the plot x and z before claiming.');
+                      return;
+                    }
+                    void submitClaim(Number(x), Number(z));
+                  }}
                   disabled={claimingLand}
                   className="shrink-0 rounded bg-emerald-500/80 px-2 py-1 text-[11px] font-semibold text-emerald-950 hover:bg-emerald-400 disabled:opacity-50">
                   {claimingLand ? 'claiming…' : 'Claim plot'}
@@ -400,7 +442,7 @@ export function MineHousesPanel({
 
       <div className="lg:col-span-2 rounded-xl border border-emerald-500/20 bg-zinc-950/60 p-4">
         {!selectedHouse ? (
-          <div className="py-12 text-center text-[12px] text-slate-500">Select a house to manage it, or use &quot;Claim&quot; on the left to turn a building on your land into a house.</div>
+          <div className="py-12 text-center text-[12px] text-slate-400">Select a house to manage it, or use &quot;Claim&quot; on the left to turn a building on your land into a house.</div>
         ) : (
           <>
             <header className="mb-3 flex items-baseline justify-between gap-2">
@@ -419,6 +461,22 @@ export function MineHousesPanel({
                 </button>
               </div>
             </header>
+
+            <div className="mb-3 flex flex-wrap items-center gap-2 text-[11px]">
+              <input aria-label={`Name for ${selectedHouse.name}`} value={renameDraft} onChange={e => setRenameDraft(e.target.value)}
+                className="min-h-[40px] flex-1 min-w-[160px] rounded bg-zinc-900 border border-zinc-800 px-2 py-1 text-[12px] text-slate-200" />
+              <button onClick={() => void renameHouse(selectedHouse.id)}
+                disabled={busy === `rename-${selectedHouse.id}` || !renameDraft.trim() || renameDraft.trim() === selectedHouse.name}
+                className="rounded bg-emerald-500/20 px-2.5 py-1 text-emerald-100 disabled:opacity-40">Rename</button>
+              <StickyDeleteConfirm
+                armLabel="Release house"
+                confirmLabel={`Release “${selectedHouse.name}”?`}
+                armAriaLabel={`Release house ${selectedHouse.name}`}
+                confirmAriaLabel={`Confirm release house ${selectedHouse.name}`}
+                onConfirm={() => void unclaimHouse(selectedHouse.id, selectedHouse.name)}
+                disabled={busy === `unclaim-${selectedHouse.id}`}
+              />
+            </div>
 
             <div className="space-y-3">
               {selectedHouse.rooms.map(room => (

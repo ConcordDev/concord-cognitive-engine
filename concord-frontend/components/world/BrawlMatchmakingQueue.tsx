@@ -89,7 +89,7 @@ export function BrawlMatchmakingQueue() {
           <h2 className="flex items-center gap-2 text-sm font-semibold text-rose-200">
             <Swords size={14} /> Brawl matchmaker
           </h2>
-          <button aria-label="Open" onClick={() => setOpen(false)} className="rounded p-1 text-zinc-400 hover:bg-zinc-800">
+          <button type="button" data-overlay-close="" aria-label="Close" onClick={() => setOpen(false)} className="rounded p-1 text-zinc-400 hover:bg-zinc-800">
             <X size={14} />
           </button>
         </header>
@@ -120,7 +120,7 @@ export function BrawlMatchmakingQueue() {
               <button
                 onClick={join}
                 disabled={pending}
-                className="w-full rounded bg-rose-500/40 px-3 py-1.5 text-xs text-rose-50 hover:bg-rose-500/60 disabled:opacity-50"
+                className="w-full rounded bg-rose-600/40 px-3 py-1.5 text-xs text-rose-50 hover:bg-rose-600/60 disabled:opacity-50"
               >
                 {pending ? <Loader2 className="inline animate-spin" size={12} /> : 'Join queue'}
               </button>

@@ -96,7 +96,9 @@ describe('FoundryWorldsPanel — UX states', () => {
     expect(screen.getByRole('link', { name: /open/i }).getAttribute('href')).toContain('world-xyz');
 
     // delete the draft → it disappears, foundry.delete called with its id
-    fireEvent.click(screen.getByRole('button', { name: /delete alpha world/i }));
+    // two-step delete: arm, then confirm
+    fireEvent.click(screen.getByRole('button', { name: /^delete alpha world/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^confirm delete alpha world/i }));
     await waitFor(() => expect(screen.queryByText('Alpha World')).not.toBeInTheDocument());
     const delCall = lensRun.mock.calls.find((c) => c[1] === 'delete');
     expect(delCall?.[2]).toEqual({ id: 'fw_1' });
@@ -128,5 +130,57 @@ describe('FoundryWorldsPanel — UX states', () => {
     await screen.findByText('Fresh World');
     const createCall = lensRun.mock.calls.find((c) => c[1] === 'create');
     expect(createCall?.[2]).toEqual({ name: 'Fresh World' });
+  });
+});
+
+describe('FoundryWorldsPanel — publish lifecycle (FIX-foundry-007, ruling A)', () => {
+  it('a published world offers Unpublish, refuses Delete; after unpublishing, Delete completes', async () => {
+    let beta: { id: string; name: string; description: string; status: string; publishedWorldId: string | null; updatedAt: number } = { id: 'fw_2', name: 'Beta World', description: '', status: 'published', publishedWorldId: 'world-xyz', updatedAt: 1 };
+    lensRun.mockImplementation((_domain: string, name: string, input?: Record<string, unknown>) => {
+      if (name === 'list') return Promise.resolve(env({ ok: true, worlds: [beta] }));
+      if (name === 'unpublish') {
+        beta = { ...beta, status: 'draft', publishedWorldId: null };
+        return Promise.resolve(env({ ok: true, disposition: 'deleted', world: beta }));
+      }
+      if (name === 'delete') return Promise.resolve(env({ ok: true, deleted: input?.id }));
+      return Promise.resolve(env({}));
+    });
+    render(<FoundryWorldsPanel />);
+    await screen.findByText('Beta World');
+
+    // published: Unpublish is offered, Delete is disabled, and the row says why
+    expect(screen.getByRole('button', { name: /unpublish beta world/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /delete beta world/i })).toBeDisabled();
+    expect(screen.getByText(/unpublish to delete/i)).toBeInTheDocument();
+
+    // unpublish → the macro is called with the world id, the row returns to draft
+    fireEvent.click(screen.getByRole('button', { name: /unpublish beta world/i }));
+    await waitFor(() => expect(screen.getByRole('button', { name: /delete beta world/i })).not.toBeDisabled());
+    const unpubCall = lensRun.mock.calls.find((c) => c[1] === 'unpublish');
+    expect(unpubCall?.[2]).toEqual({ id: 'fw_2' });
+    expect(screen.queryByRole('button', { name: /unpublish beta world/i })).not.toBeInTheDocument();
+
+    // delete now completes behind the two-step confirm
+    fireEvent.click(screen.getByRole('button', { name: /delete beta world/i }));
+    const confirmBtn = screen.queryByRole('button', { name: /confirm delete beta world/i });
+    if (confirmBtn) fireEvent.click(confirmBtn);
+    await waitFor(() => expect(screen.queryByText('Beta World')).not.toBeInTheDocument());
+    const delCall = lensRun.mock.calls.find((c) => c[1] === 'delete');
+    expect(delCall?.[2]).toEqual({ id: 'fw_2' });
+  });
+
+  it('an unpublish failure surfaces as an alert and the world stays published', async () => {
+    const beta = { id: 'fw_2', name: 'Beta World', description: '', status: 'published', publishedWorldId: 'world-xyz', updatedAt: 1 };
+    lensRun.mockImplementation((_domain: string, name: string) => {
+      if (name === 'list') return Promise.resolve(env({ ok: true, worlds: [beta] }));
+      if (name === 'unpublish') return Promise.resolve(env(null, false, 'not_owner'));
+      return Promise.resolve(env({}));
+    });
+    render(<FoundryWorldsPanel />);
+    await screen.findByText('Beta World');
+    fireEvent.click(screen.getByRole('button', { name: /unpublish beta world/i }));
+    await screen.findByRole('alert');
+    expect(screen.getByText(/not_owner/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /delete beta world/i })).toBeDisabled();
   });
 });

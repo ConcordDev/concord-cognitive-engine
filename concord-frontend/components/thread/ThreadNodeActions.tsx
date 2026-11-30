@@ -18,6 +18,7 @@
  *                          and surface the key turns" — renders inline
  */
 
+import { readAgentReply } from '@/lib/agent-reply';
 import { useState } from 'react';
 import {
   Pin, GitBranch, Send, Globe, Wand2,
@@ -203,11 +204,11 @@ export function ThreadNodeActions({ node, threadName, threadId, threadFullConten
         domain: 'chat_agent', name: 'do',
         input: { task, maxTurns: 4 },
       });
-      const reply = r.data?.result?.reply ?? r.data?.result?.summary ?? r.data?.result?.output ?? r.data?.reply;
-      if (reply) {
-        setSynthReply(typeof reply === 'string' ? reply : JSON.stringify(reply, null, 2));
+      const reply = readAgentReply(r.data);
+      if (reply.ok) {
+        setSynthReply(reply.text);
         ok('Synthesis ready.');
-      } else err('Agent returned empty.');
+      } else err(reply.reason);
     } catch (e) { err(pickMessage(e)); }
     finally { setBusy(null); }
   }
@@ -215,7 +216,7 @@ export function ThreadNodeActions({ node, threadName, threadId, threadFullConten
   const actions: Array<{ id: ActionId; label: string; icon: React.ComponentType<{ className?: string }>; accent: string; handler: () => void; disabled?: boolean; sub?: string }> = [
     { id: 'pin',        label: pinDtuId ? 'Pinned' : 'Pin',                 icon: Pin,       accent: '#06b6d4', handler: actPin,       disabled: !!pinDtuId, sub: pinDtuId ?? undefined },
     { id: 'branch',     label: branchDtuId ? 'Branched' : 'Branch DTU',     icon: GitBranch, accent: '#8b5cf6', handler: actBranch,    disabled: !!branchDtuId, sub: branchDtuId ?? undefined },
-    { id: 'dm',         label: 'DM node',                                    icon: Send,      accent: '#ec4899', handler: () => setShowDm(s => !s) },
+    { id: 'dm',         label: 'DM node',                                    icon: Send,      accent: '#f472b6', handler: () => setShowDm(s => !s) },
     { id: 'publish',    label: publishedDtuId ? 'Published' : 'Publish',    icon: Globe,     accent: '#22c55e', handler: actPublish,   disabled: !!publishedDtuId, sub: publishedDtuId ?? undefined },
     { id: 'synthesize', label: 'Synthesize',                                 icon: Wand2,     accent: '#eab308', handler: actSynthesize },
   ];
@@ -264,6 +265,7 @@ export function ThreadNodeActions({ node, threadName, threadId, threadFullConten
             onChange={(e) => setDmRecipient(e.target.value)}
             className="w-full bg-lattice-elevated border border-pink-400/30 rounded px-2 py-1 text-[11px] text-white focus:outline-none focus:ring-2 focus:ring-pink-400/40"
             placeholder="recipient user id"
+            aria-label="Recipient user id"
             autoFocus
           />
           <div className="flex items-center gap-1.5">

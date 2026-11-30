@@ -6,6 +6,7 @@
  * mint/DM/publish/agent.
  */
 
+import { readAgentReply } from '@/lib/agent-reply';
 import { useState } from 'react';
 import {
   ChefHat, Scale, DollarSign, UtensilsCrossed, Trash2,
@@ -131,7 +132,13 @@ export function FoodActionPanel() {
     setBusy('waste'); setFeedback(null);
     try {
       const r = await callMacro<WasteResult>('wasteReport', { window: 'week' });
-      if (r.ok && r.result) { setWasteResult(r.result); pipe.publish('food.waste', r.result, { label: `Waste ${r.result.weeklyWasteKg}kg` }); ok(`Waste: ${r.result.weeklyWasteKg}kg.`); } else err(r.error ?? 'waste failed');
+      if (r.ok && r.result) {
+        setWasteResult(r.result);
+        const kg = r.result.weeklyWasteKg;
+        const label = kg == null ? 'Waste recorded' : `Waste ${kg}kg`;
+        pipe.publish('food.waste', r.result, { label });
+        ok(kg == null ? 'Waste recorded. Quantity is not all in kilograms.' : `Waste: ${kg}kg.`);
+      } else err(r.error ?? 'waste failed');
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
   async function actMint() {
@@ -174,8 +181,8 @@ export function FoodActionPanel() {
     try {
       const task = `Recipe: "${recipeName || 'untitled'}", ${recipeServings} servings. Ingredients: ${parseIngredients().map(i => `${i.name} ${i.quantity}${i.unit}`).join(', ')}. ${costResult?.items?.[0] ? `Food cost ${costResult.items[0].foodCostPct}%.` : ''} Suggest 3 substitutions that lower cost without sacrificing flavour. Plain text, one per line.`;
       const r = await lensRun({ domain: 'chat_agent', name: 'do', input: { task, maxTurns: 3 } });
-      const reply = r.data?.result?.answer ?? r.data?.result?.reply ?? r.data?.result?.summary ?? r.data?.result?.output;
-      if (reply) { setAgentReply(typeof reply === 'string' ? reply : JSON.stringify(reply, null, 2)); ok('Substitutions ready.'); } else err('Agent returned empty.');
+      const reply = readAgentReply(r.data);
+      if (reply.ok) { setAgentReply(reply.text); ok('Substitutions ready.'); } else err(reply.reason);
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
 
@@ -185,7 +192,7 @@ export function FoodActionPanel() {
     { id: 'suggest' as ActionId, label: 'Suggest', desc: 'suggestMeals from pantry', icon: UtensilsCrossed, accent: '#8b5cf6', handler: actSuggest },
     { id: 'waste' as ActionId, label: 'Waste', desc: 'wasteReport weekly', icon: Trash2, accent: '#ef4444', handler: actWaste },
     { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Mint', desc: mintedDtuId ? `${mintedDtuId.slice(0, 8)}…` : 'Private recipe DTU', icon: Sparkles, accent: '#3b82f6', handler: actMint },
-    { id: 'dm' as ActionId, label: 'DM', desc: 'Send recipe to user', icon: Send, accent: '#ec4899', handler: actDm },
+    { id: 'dm' as ActionId, label: 'DM', desc: 'Send recipe to user', icon: Send, accent: '#f472b6', handler: actDm },
     { id: 'publish' as ActionId, label: publishedDtuId ? 'Published' : 'Publish', desc: publishedDtuId ? `${publishedDtuId.slice(0, 8)}…` : 'Public recipe DTU + federation', icon: Globe, accent: '#15803d', handler: actPublish },
     { id: 'agent' as ActionId, label: 'Subs', desc: 'Agent: 3 cost-cutting subs', icon: Wand2, accent: '#eab308', handler: actAgent },
   ];
@@ -254,7 +261,7 @@ export function FoodActionPanel() {
         {wasteResult && (
           <div className="rounded-md border border-rose-500/30 bg-rose-500/5 p-2.5">
             <div className="text-[10px] uppercase tracking-wider text-rose-300 font-semibold">Waste</div>
-            <div className="text-2xl font-bold text-rose-300 tabular-nums">{wasteResult.weeklyWasteKg}kg<span className="text-xs text-gray-400 ml-1">/wk</span></div>
+            <div className="text-2xl font-bold text-rose-300 tabular-nums">{wasteResult.weeklyWasteKg == null ? '—' : `${wasteResult.weeklyWasteKg}kg`}<span className="text-xs text-gray-400 ml-1">/wk</span></div>
             {wasteResult.suggestion && <div className="text-[11px] text-gray-400 italic">{wasteResult.suggestion}</div>}
           </div>
         )}

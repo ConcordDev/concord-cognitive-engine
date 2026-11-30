@@ -167,7 +167,7 @@ export function ListingInspectorPanel({
             <div className="aspect-video bg-gradient-to-br from-emerald-900/40 to-cyan-900/30 relative flex items-center justify-center">
               <MapPin className="w-16 h-16 text-cyan-500/30" />
               {hot && hot.score >= 65 && (
-                <span className="absolute top-3 left-3 inline-flex items-center gap-1 px-2 py-1 rounded bg-rose-500 text-white text-xs font-bold uppercase">
+                <span className="absolute top-3 left-3 inline-flex items-center gap-1 px-2 py-1 rounded bg-rose-600 text-white text-xs font-bold uppercase">
                   <Flame className="w-3 h-3" /> {hot.tag} · {hot.score}
                 </span>
               )}
@@ -245,7 +245,7 @@ export function ListingInspectorPanel({
                   </div>
                   <div className="mt-1 text-[10px] text-gray-400">{hot.daysOnMarket}d on market · {hot.tourCount} tour{hot.tourCount === 1 ? '' : 's'} requested</div>
                   {hot.basis && (
-                    <div className="mt-0.5 text-[10px] text-gray-500">
+                    <div className="mt-0.5 text-[10px] text-gray-400">
                       Basis: base {hot.basis.base}
                       {hot.basis.marketAge !== 0 && <> · market age {hot.basis.marketAge > 0 ? '+' : ''}{hot.basis.marketAge}</>}
                       {hot.basis.tours !== 0 && <> · tours +{hot.basis.tours}</>}

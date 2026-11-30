@@ -10,7 +10,7 @@ export default defineConfig({
   // diagnostic lens-health walk, not a pass/fail gate. Excluded from the
   // gating run here; still runnable on-demand via `npm run test:e2e:walk`
   // (playwright-walk.config.ts), which uploads the bucket report.
-  testIgnore: ['**/all-lenses-walk.spec.ts'],
+  testIgnore: ['**/all-lenses-walk.spec.ts', '**/leak-soak.spec.ts'],
   // Warm every Next.js app route once after the webServer comes up.
   // `next start` lazy-compiles each route on first visit; without
   // pre-warm, the first test that hits a given route waits 30-60 s

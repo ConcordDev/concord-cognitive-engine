@@ -1,0 +1,51 @@
+{
+  "id": "CS-realestate-create-persists",
+  "lens": "realestate",
+  "why": "What Property's Add listing form saves is listed after a reload",
+  "path": "/lenses/realestate/redesign",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Add listing"
+      }
+    },
+    {
+      "do": "fill",
+      "target": {
+        "label": "Address"
+      },
+      "value": "1 Walkcheck Lane"
+    },
+    {
+      "do": "fill",
+      "target": {
+        "label": "Asking price (USD)"
+      },
+      "value": "400000"
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Save"
+      }
+    },
+    {
+      "do": "goto",
+      "path": "/lenses/realestate/redesign"
+    }
+  ],
+  "expect": [
+    {
+      "visible": {
+        "target": {
+          "text": "1 Walkcheck Lane"
+        }
+      }
+    }
+  ]
+}

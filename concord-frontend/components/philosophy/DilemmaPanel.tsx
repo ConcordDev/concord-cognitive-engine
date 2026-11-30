@@ -249,7 +249,7 @@ export function DilemmaPanel() {
       if (reply) {
         setAgentReply(typeof reply === 'string' ? reply : JSON.stringify(reply, null, 2));
         ok('Synthesis ready.');
-      } else err('Agent returned empty.');
+      } else err('The assistant sent back no reply. Try again.');
     } catch (e) { err(pickMessage(e)); }
     finally { setBusy(null); }
   }
@@ -257,7 +257,7 @@ export function DilemmaPanel() {
   const actions: Array<{ id: ActionId; label: string; desc: string; icon: React.ComponentType<{ className?: string }>; accent: string; handler: () => void }> = [
     { id: 'argument',   label: 'Argument map',     desc: 'Premises → conclusion (form is checked)',      icon: GitFork,    accent: '#06b6d4', handler: actArg },
     { id: 'experiment', label: 'Thought exp.',     desc: 'Variables + permutations + framework prompts', icon: Brain,      accent: '#8b5cf6', handler: actExperiment },
-    { id: 'dialectic',  label: 'Dialectic',        desc: 'Hegelian thesis/antithesis/synthesis steps',   icon: GitFork,    accent: '#ec4899', handler: actDialectic },
+    { id: 'dialectic',  label: 'Dialectic',        desc: 'Hegelian thesis/antithesis/synthesis steps',   icon: GitFork,    accent: '#f472b6', handler: actDialectic },
     { id: 'ethics',     label: 'Ethics 6-pack',    desc: '6 schools’ principles, as reference',          icon: Scale,      accent: '#f97316', handler: actEthics },
     { id: 'mint',       label: mintDtuId      ? 'Saved'     : 'Mint',      desc: mintDtuId      ? `DTU ${mintDtuId.slice(0, 8)}…`      : 'Private DTU of dilemma + analysis',            icon: Sparkles,   accent: '#3b82f6', handler: actMint },
     { id: 'dm',         label: 'DM for debate',    desc: 'Structured dilemma to another user',           icon: Send,       accent: '#22c55e', handler: actDm },
@@ -269,7 +269,7 @@ export function DilemmaPanel() {
     <div className="rounded-lg border border-purple-500/20 bg-zinc-950/60 p-3 space-y-3">
       <header className="flex items-center gap-2 border-b border-purple-500/10 pb-2">
         <ScrollText className="h-4 w-4 text-purple-400" />
-        <h3 className="text-sm font-semibold text-white">Dilemma workbench</h3>
+        <h2 className="text-sm font-semibold text-white">Dilemma workbench</h2>
         <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-zinc-400">
           are.na · IEP
         </span>

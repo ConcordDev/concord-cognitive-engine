@@ -466,6 +466,14 @@ export default function registerLawActions(registerLensAction) {
     const discountPercent = _params.discountPercent || 0;
 
     // Process each entry
+    for (const e of entries) {
+      if (e.hours != null && e.hours !== "" && !(Number(e.hours) > 0)) {
+        return { ok: false, error: "invalid_input", message: "Hours must be a number greater than 0." };
+      }
+      if (e.rate != null && e.rate !== "" && !(Number(e.rate) >= 0)) {
+        return { ok: false, error: "invalid_input", message: "Rate must be a number that is 0 or greater." };
+      }
+    }
     const processed = entries.map(e => {
       const hours = parseFloat(e.hours) || 0;
       const rate = parseFloat(e.rate) || 0;
@@ -1723,15 +1731,44 @@ export default function registerLawActions(registerLensAction) {
     let current = null;
     const headingRe = /^\s*((?:\d+(?:\.\d+)*\.?)|(?:[A-Z]\.)|(?:ARTICLE\s+[IVX0-9]+)|(?:SECTION\s+\d+))\s*[.:)-]?\s*(.{0,90}?)\s*$/;
     const capsHeadingRe = /^\s*([A-Z][A-Z \-&]{4,60})\s*$/;
+    // FIX-law-003: contracts whose section headings are plain Title Case
+    // ("Confidentiality", "Term and Termination", "Governing Law:") matched
+    // no heading rule, so the whole document landed in one 'Preamble'
+    // clause. A short line that follows a blank line, carries no sentence
+    // punctuation, and is mostly capitalised words is a heading too.
+    const titleCaseHeading = (line, prevBlank) => {
+      if (!prevBlank || line.length > 80) return null;
+      const words = line.replace(/:$/, "").split(/\s+/).filter(Boolean);
+      if (words.length === 0 || words.length > 9) return null;
+      if (/[.!?;]$/.test(line)) return null;
+      const capped = words.filter((w) => /^[A-Z0-9]/.test(w)).length;
+      return capped / words.length >= 0.6 ? words.join(" ") : null;
+    };
+    let prevBlank = true; // the start of the document counts as a break
     for (const raw of lines) {
       const line = raw.trim();
-      if (!line) continue;
+      if (!line) { prevBlank = true; continue; }
       const h = line.match(headingRe);
       const ch = !h && line.length < 70 ? line.match(capsHeadingRe) : null;
-      if (h || ch) {
+      const tc = !h && !ch ? titleCaseHeading(line, prevBlank) : null;
+      prevBlank = false;
+      if (h || ch || tc) {
         if (current) clauses.push(current);
-        const heading = h ? (h[2] || h[1]).trim() : ch[1].trim();
-        current = { title: heading.slice(0, 120) || "Untitled clause", text: "" };
+        let heading = h ? (h[2] || h[1]).trim() : ch ? ch[1].trim() : tc;
+        let seedText = "";
+        if (h && heading) {
+          // Inline body (FIX-law-003 residue): the commonest paste shape
+          // puts the heading and its first sentence on ONE line —
+          // "1. Term. This agreement lasts one year." The heading rule
+          // swallows the whole line as the title, leaving the clause's
+          // text empty, and the drop-empties filter below then returns
+          // ZERO clauses for the whole document. Split the heading
+          // proper (up to the first sentence stop) from the remainder
+          // and seed the clause text with the remainder.
+          const inline = heading.match(/^([^.!?]{1,60}?)[.:]\s+(.+)$/);
+          if (inline) { heading = inline[1].trim(); seedText = inline[2].trim(); }
+        }
+        current = { title: heading.slice(0, 120) || "Untitled clause", text: seedText };
       } else if (current) {
         current.text += (current.text ? " " : "") + line;
       } else {

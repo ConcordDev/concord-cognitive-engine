@@ -6,6 +6,7 @@
  * deadlineCheck + mint/DM/publish/agent.
  */
 
+import { readAgentReply } from '@/lib/agent-reply';
 import { useState } from 'react';
 import {
   Scale, FileText, ShieldAlert, ClipboardCheck, Calendar,
@@ -174,8 +175,8 @@ export function LegalActionPanel() {
     try {
       const task = `Legal matter: "${caseName || 'matter'}". ${deadlineResult ? `${deadlineResult.count ?? 0} upcoming deadlines.` : ''} ${conflictResult?.hasConflict ? `Conflict: ${(conflictResult.conflicts ?? []).map(c => c.name).join(', ')}` : ''} ${auditResult ? `Compliance score: ${auditResult.score}.` : ''} Identify the single highest-risk action item to address this week. Plain text.`;
       const r = await lensRun({ domain: 'chat_agent', name: 'do', input: { task, maxTurns: 3 } });
-      const reply = r.data?.result?.answer ?? r.data?.result?.reply ?? r.data?.result?.summary ?? r.data?.result?.output;
-      if (reply) { setAgentReply(typeof reply === 'string' ? reply : JSON.stringify(reply, null, 2)); ok('Risk brief ready.'); } else err('Agent returned empty.');
+      const reply = readAgentReply(r.data);
+      if (reply.ok) { setAgentReply(reply.text); ok('Risk brief ready.'); } else err(reply.reason);
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
 
@@ -185,7 +186,7 @@ export function LegalActionPanel() {
     { id: 'conflict' as ActionId, label: 'Conflict', desc: 'conflictCheck party A vs B', icon: ShieldAlert, accent: '#ef4444', handler: actConflict },
     { id: 'audit' as ActionId, label: 'Audit', desc: 'complianceAudit + score', icon: ClipboardCheck, accent: '#eab308', handler: actAudit },
     { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Mint', desc: mintedDtuId ? `${mintedDtuId.slice(0, 8)}…` : 'Private matter DTU', icon: Sparkles, accent: '#3b82f6', handler: actMint },
-    { id: 'dm' as ActionId, label: 'DM', desc: 'Send brief to counsel', icon: Send, accent: '#ec4899', handler: actDm },
+    { id: 'dm' as ActionId, label: 'DM', desc: 'Send brief to counsel', icon: Send, accent: '#f472b6', handler: actDm },
     { id: 'publish' as ActionId, label: publishedDtuId ? 'Published' : 'Publish', desc: publishedDtuId ? `${publishedDtuId.slice(0, 8)}…` : 'Anonymized legal note + federation', icon: Globe, accent: '#15803d', handler: actPublish },
     { id: 'agent' as ActionId, label: 'Risk', desc: 'Agent: highest-risk action this week', icon: Wand2, accent: '#f97316', handler: actAgent },
   ];

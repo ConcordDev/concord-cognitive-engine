@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils';
 
 interface Employee { id: string; name: string }
 interface ClockEntry {
-  id: string; employeeId: string; employeeName: string;
+  id: string; employeeId: string; employeeName: string; employeeStatus?: string;
   clockIn: string; clockOut: string | null; hours: number; note: string | null;
 }
 
@@ -77,7 +77,7 @@ export function HrClockPanel() {
         <input placeholder="Shift note (optional)" value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })}
           className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
         <button type="button" onClick={clockIn}
-          className="flex items-center justify-center gap-1 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium rounded-lg px-2 py-1.5">
+          className="flex items-center justify-center gap-1 bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-medium rounded-lg px-2 py-1.5">
           <LogIn className="w-3.5 h-3.5" /> Clock in
         </button>
       </div>
@@ -104,7 +104,7 @@ export function HrClockPanel() {
                 <div className="flex items-center gap-2">
                   <Clock className={cn('w-3.5 h-3.5', en.clockOut ? 'text-zinc-400' : 'text-emerald-400')} />
                   <div>
-                    <p className="text-xs text-zinc-200">{en.employeeName}</p>
+                    <p className="text-xs text-zinc-200">{en.employeeName}{en.employeeStatus === "terminated" ? " (Former)" : ""}</p>
                     <p className="text-[10px] text-zinc-400">
                       {fmtTime(en.clockIn)}{en.clockOut ? ` → ${fmtTime(en.clockOut)} · ${en.hours}h` : ''}
                       {en.note ? ` · ${en.note}` : ''}

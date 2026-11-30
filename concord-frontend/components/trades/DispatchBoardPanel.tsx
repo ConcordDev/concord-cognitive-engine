@@ -13,7 +13,7 @@ interface Row { tech: Tech; jobs: Job[] }
 const HOURS = Array.from({ length: 12 }, (_, i) => i + 7);
 
 const PRIORITY: Record<string, string> = {
-  emergency: 'bg-rose-500 text-white',
+  emergency: 'bg-rose-600 text-white',
   high: 'bg-amber-500 text-black',
   normal: 'bg-cyan-500 text-black',
   low: 'bg-gray-500 text-gray-100',
@@ -74,7 +74,7 @@ export function DispatchBoardPanel() {
       <header className="px-4 py-2 border-b border-white/10 flex items-center gap-2">
         <Calendar className="w-4 h-4 text-cyan-400" />
         <span className="text-xs uppercase font-semibold text-gray-300 tracking-wider">Dispatch board</span>
-        <input type="date" value={date} onChange={e => setDate(e.target.value)} className="ml-auto text-xs bg-lattice-deep border border-lattice-border rounded px-2 py-0.5 text-white" />
+        <input type="date" aria-label="Dispatch date" value={date} onChange={e => setDate(e.target.value)} className="ml-auto text-xs bg-lattice-deep border border-lattice-border rounded px-2 py-0.5 text-white" />
         <button aria-label="Refresh" onClick={refresh} className="p-1 text-gray-400 hover:text-white"><RefreshCw className="w-3.5 h-3.5" /></button>
       </header>
 

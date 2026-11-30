@@ -24,6 +24,7 @@
  */
 
 import crypto from "node:crypto";
+import { yieldToTraffic } from "../lib/background-yield.js";
 import { runEmpiricalGates } from "./empirical-gates.js";
 import { assessGrounding, stampGrounding, classifyGrounding, collectWebSources } from "../lib/dtu-grounding.js";
 import { DEFAULT_RUNNERS } from "../lib/grounding-runners.js";
@@ -712,66 +713,78 @@ export function applyOllamaShaping(candidate, ollamaResponse, allowedIds) {
  *
  * Uses tag + claim hash + title similarity.
  */
-export function noveltyCheck(STATE, candidate, opts = {}) {
+// The scan compares the candidate with every DTU (canonical + shadow): ~110k at
+// a time on a real box. Measured 2026-11-29 (60k DTUs): one call held the main
+// thread 4.8-10.2 s, re-splitting the candidate's own words on every
+// iteration. Now the candidate's word sets are built once, a DTU's claims are
+// only compared when that DTU could still beat the best score so far (exact:
+// only a strict improvement replaces the best), and runPipeline uses
+// noveltyCheckAsync, which yields to user traffic every NOVELTY_CHUNK DTUs.
+// Both variants run the same step, so they return the same result.
+const NOVELTY_CHUNK = 500;
+const _wordSet = (s) => new Set(s.split(/\s+/).filter((w) => w.length > 2));
+function _setOverlap(A, B) {
+  if (A.size === 0 || B.size === 0) return 0;
+  let overlap = 0;
+  for (const w of A) if (B.has(w)) overlap++;
+  return overlap / Math.max(A.size, B.size);
+}
+
+function _noveltyStart(STATE, candidate, opts) {
   const ps = ensurePipelineState(STATE);
   const threshold = opts.similarityThreshold || 0.65;
-
-  // Hash the candidate's claims + title + tags
   const candidateHash = hashCandidate(candidate);
-
-  // Check against recent generated hashes
   const recentMatch = ps.recentGeneratedHashes.find(h => h.hash === candidateHash);
   if (recentMatch) {
-    return {
-      ok: false,
-      novel: false,
-      action: "reject_duplicate",
-      matchedHash: recentMatch.hash,
-      matchedDtuId: recentMatch.dtuId,
-    };
+    return { done: { ok: false, novel: false, action: "reject_duplicate", matchedHash: recentMatch.hash, matchedDtuId: recentMatch.dtuId } };
   }
-
   // Check tag + title similarity against FULL DTU corpus (canonical + shadow)
   const canonical = Array.from(STATE.dtus.values());
   const shadows = STATE.shadowDtus ? Array.from(STATE.shadowDtus.values()) : [];
-  const dtus = canonical.concat(shadows);
-  const candidateTags = new Set(candidate.tags || []);
-  const candidateTitle = (candidate.title || "").toLowerCase();
-  const candidateClaimTexts = (candidate.core?.claims || []).map(c => String(c ?? "").toLowerCase());
+  const claims = (candidate.core?.claims || []).map(c => _wordSet(String(c ?? "").toLowerCase()));
+  return {
+    ps, threshold, candidateHash, dtus: canonical.concat(shadows),
+    tags: new Set(candidate.tags || []),
+    title: _wordSet((candidate.title || "").toLowerCase()),
+    claims, bestScore: 0, bestMatch: null,
+  };
+}
 
-  let bestMatch = null;
-  let bestScore = 0;
-
-  for (const d of dtus) {
-    // Tag Jaccard similarity
-    const dTags = new Set(d.tags || []);
-    const intersection = [...candidateTags].filter(t => dTags.has(t)).length;
-    const union = new Set([...candidateTags, ...dTags]).size;
-    const tagSim = union > 0 ? intersection / union : 0;
-
-    // Title similarity (simple word overlap)
-    const dTitle = (d.title || "").toLowerCase();
-    const titleSim = wordOverlap(candidateTitle, dTitle);
-
-    // Claim overlap
-    const dClaims = (d.core?.claims || []).map(c => String(c ?? "").toLowerCase());
+function _noveltyStep(st, d) {
+  // Tag Jaccard similarity: |A∩B| / |A∪B|, with |A∪B| = |A| + |B| - |A∩B|.
+  const dTags = new Set(d.tags || []);
+  let intersection = 0;
+  for (const t of st.tags) if (dTags.has(t)) intersection++;
+  const union = st.tags.size + dTags.size - intersection;
+  const tagSim = union > 0 ? intersection / union : 0;
+  // Title similarity (simple word overlap)
+  const titleSim = _setOverlap(st.title, _wordSet((d.title || "").toLowerCase()));
+  const dClaimsRaw = d.core?.claims || [];
+  const claimRoom = st.claims.length > 0 && dClaimsRaw.length > 0 ? 0.4 : 0;
+  // combined <= this bound, and only combined > bestScore changes anything.
+  if (tagSim * 0.3 + titleSim * 0.3 + claimRoom <= st.bestScore) return;
+  let claimSim = 0;
+  if (claimRoom) {
+    const dClaims = dClaimsRaw.map(c => _wordSet(String(c ?? "").toLowerCase()));
     let claimOverlap = 0;
-    for (const cc of candidateClaimTexts) {
+    for (const cc of st.claims) {
       for (const dc of dClaims) {
-        if (wordOverlap(cc, dc) > 0.7) { claimOverlap++; break; }
+        if (_setOverlap(cc, dc) > 0.7) { claimOverlap++; break; }
       }
     }
-    const claimSim = candidateClaimTexts.length > 0 ? claimOverlap / candidateClaimTexts.length : 0;
-
-    const combined = tagSim * 0.3 + titleSim * 0.3 + claimSim * 0.4;
-    if (combined > bestScore) {
-      bestScore = combined;
-      bestMatch = d;
-    }
+    claimSim = claimOverlap / st.claims.length;
   }
+  const combined = tagSim * 0.3 + titleSim * 0.3 + claimSim * 0.4;
+  if (combined > st.bestScore) {
+    st.bestScore = combined;
+    st.bestMatch = d;
+  }
+}
 
-  if (bestScore >= threshold && bestMatch) {
-    ps.metrics.noveltyRejects++;
+function _noveltyFinish(st) {
+  const { bestScore, bestMatch } = st;
+  if (bestScore >= st.threshold && bestMatch) {
+    st.ps.metrics.noveltyRejects++;
     return {
       ok: false,
       novel: false,
@@ -781,8 +794,27 @@ export function noveltyCheck(STATE, candidate, opts = {}) {
       existingTitle: bestMatch.title,
     };
   }
+  return { ok: true, novel: true, similarity: bestScore, candidateHash: st.candidateHash };
+}
 
-  return { ok: true, novel: true, similarity: bestScore, candidateHash };
+export function noveltyCheck(STATE, candidate, opts = {}) {
+  const st = _noveltyStart(STATE, candidate, opts);
+  if (st.done) return st.done;
+  for (const d of st.dtus) _noveltyStep(st, d);
+  return _noveltyFinish(st);
+}
+
+/** Same result as noveltyCheck, scanned in chunks that step aside for user traffic. */
+export async function noveltyCheckAsync(STATE, candidate, opts = {}) {
+  const st = _noveltyStart(STATE, candidate, opts);
+  if (st.done) return st.done;
+  const yieldFn = opts.yieldFn || yieldToTraffic;
+  const chunk = Math.max(1, opts.chunk || NOVELTY_CHUNK);
+  for (let i = 0; i < st.dtus.length; i++) {
+    if (i > 0 && i % chunk === 0) await yieldFn({ maxWaitMs: 1000 });
+    _noveltyStep(st, st.dtus[i]);
+  }
+  return _noveltyFinish(st);
 }
 
 // ── Stage 5: Promotion / Write Policy (shadow-first) ─────────────────────────
@@ -1087,7 +1119,7 @@ export async function runPipeline(STATE, opts = {}) {
   }
 
   // Stage 4: Novelty + Redundancy Control
-  const noveltyResult = noveltyCheck(STATE, candidate, {
+  const noveltyResult = await noveltyCheckAsync(STATE, candidate, {
     similarityThreshold: opts.similarityThreshold,
   });
   trace.stages.novelty = noveltyResult;
@@ -1414,11 +1446,3 @@ function hashCandidate(candidate) {
   return crypto.createHash("sha256").update(payload).digest("hex").slice(0, 16);
 }
 
-function wordOverlap(a, b) {
-  const wordsA = new Set(a.split(/\s+/).filter(w => w.length > 2));
-  const wordsB = new Set(b.split(/\s+/).filter(w => w.length > 2));
-  if (wordsA.size === 0 || wordsB.size === 0) return 0;
-  let overlap = 0;
-  for (const w of wordsA) if (wordsB.has(w)) overlap++;
-  return overlap / Math.max(wordsA.size, wordsB.size);
-}

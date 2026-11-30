@@ -52,7 +52,7 @@ const STATUS_COLOR: Record<string, string> = {
   testing: 'bg-yellow-400/20 text-yellow-300',
   confirmed: 'bg-neon-green/20 text-neon-green',
   rejected: 'bg-red-400/20 text-red-300',
-  refined: 'bg-neon-purple/20 text-neon-purple',
+  refined: 'bg-neon-purple/20 text-neon-purple-bright',
   archived: 'bg-gray-500/20 text-gray-400',
 };
 
@@ -240,8 +240,11 @@ export function HypothesisLab() {
               onChange={(e) => setNewStatement(e.target.value)}
               placeholder="A falsifiable claim, e.g. &quot;Users who complete onboarding day-1 retain 2x longer&quot;  (n focuses)"
               rows={2}
+              maxLength={280}
+              aria-describedby="hyp-statement-count"
               className="input-lattice w-full text-xs resize-none"
             />
+            <p id="hyp-statement-count" className="text-right font-mono text-[10px] text-zinc-500">{newStatement.length} / 280</p>
             <div className="flex gap-2">
               <input value={newDomain} onChange={(e) => setNewDomain(e.target.value)} placeholder="Domain (optional)" className="input-lattice flex-1 text-xs" />
               <select value={newPriority} onChange={(e) => setNewPriority(e.target.value)} className="input-lattice text-xs">
@@ -281,7 +284,7 @@ export function HypothesisLab() {
                 <button
                   key={s}
                   onClick={() => setStatusFilter(s)}
-                  className={`px-2 py-0.5 rounded transition-colors ${statusFilter === s ? 'bg-neon-purple/20 text-neon-purple border border-neon-purple/40' : 'bg-white/5 text-gray-400 border border-white/10 hover:text-white'}`}
+                  className={`px-2 py-0.5 rounded transition-colors ${statusFilter === s ? 'bg-neon-purple/20 text-neon-purple-bright border border-neon-purple/40' : 'bg-white/5 text-gray-400 border border-white/10 hover:text-white'}`}
                 >
                   {s}
                 </button>

@@ -16,6 +16,7 @@
 
 import { useState, useCallback, useEffect, useMemo } from 'react';
 import { lensRun } from '@/lib/api/client';
+import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import { TimelineView, type TimelineEvent } from '@/components/viz';
 import {
   Activity, Play, Plus, Pause, Trash2, Loader2, CheckCircle2, XCircle,
@@ -263,7 +264,7 @@ function MonitorPanel({ templateSeed, onConsumeTemplate }: {
         )}
       </div>
 
-      {err && <div className="text-xs text-neon-pink bg-neon-pink/10 rounded px-2 py-1">{err}</div>}
+      {err && <div className="text-xs text-neon-pink-bright bg-neon-pink/10 rounded px-2 py-1">{err}</div>}
       {notice && <div className="text-xs text-gray-300 bg-white/5 rounded px-2 py-1">{notice}</div>}
 
       <div className="space-y-2">
@@ -355,7 +356,7 @@ function CounterexamplePanel() {
         </button>
       </div>
 
-      {err && <div className="text-xs text-neon-pink bg-neon-pink/10 rounded px-2 py-1">{err}</div>}
+      {err && <div className="text-xs text-neon-pink-bright bg-neon-pink/10 rounded px-2 py-1">{err}</div>}
 
       {result && (
         <div className="bg-lattice-deep rounded-lg p-3 space-y-3 border border-white/5">
@@ -466,7 +467,7 @@ function TemplatesPanel({ onUse }: { onUse: (t: { name: string; expression: stri
         {busy && <Loader2 className="w-3.5 h-3.5 animate-spin text-gray-400" />}
       </div>
 
-      {err && <div className="text-xs text-neon-pink bg-neon-pink/10 rounded px-2 py-1">{err}</div>}
+      {err && <div className="text-xs text-neon-pink-bright bg-neon-pink/10 rounded px-2 py-1">{err}</div>}
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
         {templates.map((t) => (
@@ -574,10 +575,15 @@ function TemporalPanel() {
             {busy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Camera className="w-3 h-3" />}
             Record
           </button>
-          <button onClick={clear} disabled={busy}
-            className="btn-secondary text-xs flex items-center gap-1 disabled:opacity-50">
-            <Eraser className="w-3 h-3" /> Clear
-          </button>
+          <StickyDeleteConfirm
+            onConfirm={() => { void clear(); }}
+            armLabel={<><Eraser className="w-3 h-3" /> Clear</>}
+            confirmLabel="Clear history?"
+            armAriaLabel="Clear history"
+            confirmAriaLabel="Confirm clear history"
+            className="btn-secondary text-xs flex items-center gap-1 disabled:opacity-50"
+            disabled={busy}
+          />
         </div>
         {historyLen !== null && (
           <div className="text-[10px] text-gray-400">History length: {historyLen} snapshot(s)</div>
@@ -606,7 +612,7 @@ function TemporalPanel() {
         </button>
       </div>
 
-      {err && <div className="text-xs text-neon-pink bg-neon-pink/10 rounded px-2 py-1">{err}</div>}
+      {err && <div className="text-xs text-neon-pink-bright bg-neon-pink/10 rounded px-2 py-1">{err}</div>}
 
       {result && (
         <div className="bg-lattice-deep rounded-lg p-3 space-y-3 border border-white/5">
@@ -643,10 +649,10 @@ function TemporalPanel() {
                       {r.untilHolds !== undefined ? ` · until ${r.untilHolds ? 'holds' : 'fails'}` : ''}
                     </span>
                     {r.state && (
-                      <span className="block font-mono text-gray-500 truncate">{JSON.stringify(r.state)}</span>
+                      <span className="block font-mono text-lattice-muted truncate">{JSON.stringify(r.state)}</span>
                     )}
                   </span>
-                  {r.at && <span className="text-gray-500">{new Date(r.at).toLocaleString()}</span>}
+                  {r.at && <span className="text-lattice-muted">{new Date(r.at).toLocaleString()}</span>}
                 </li>
               ))}
             </ol>
@@ -765,7 +771,7 @@ function ViolationHistoryPanel() {
         {busy && <Loader2 className="w-3.5 h-3.5 animate-spin text-gray-400" />}
       </div>
 
-      {err && <div className="text-xs text-neon-pink bg-neon-pink/10 rounded px-2 py-1">{err}</div>}
+      {err && <div className="text-xs text-neon-pink-bright bg-neon-pink/10 rounded px-2 py-1">{err}</div>}
 
       {timelineEvents.length > 0 && (
         <div className="bg-lattice-deep rounded-lg p-3 border border-white/5">
@@ -823,7 +829,7 @@ function ViolationHistoryPanel() {
                 </button>
               )}
               <button onClick={() => deleteViolation(v)}
-                className={confirmDeleteId === v.id ? 'text-[10px] text-rose-300 underline' : 'text-[10px] text-gray-500 underline hover:text-gray-300'}>
+                className={confirmDeleteId === v.id ? 'text-[10px] text-rose-300 underline' : 'text-[10px] text-lattice-muted underline hover:text-gray-300'}>
                 {confirmDeleteId === v.id ? `Delete this record? Click again` : 'Delete'}
               </button>
             </div>
@@ -883,7 +889,7 @@ function QuantifiedPanel() {
         </button>
       </div>
 
-      {err && <div className="text-xs text-neon-pink bg-neon-pink/10 rounded px-2 py-1">{err}</div>}
+      {err && <div className="text-xs text-neon-pink-bright bg-neon-pink/10 rounded px-2 py-1">{err}</div>}
 
       {result && (
         <div className="bg-lattice-deep rounded-lg p-3 space-y-3 border border-white/5">

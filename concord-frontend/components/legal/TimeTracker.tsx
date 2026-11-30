@@ -1,6 +1,7 @@
 'use client';
 
 import { showToast } from '@/components/common/Toasts';
+import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import { useEffect, useState, useRef } from 'react';
 import { Timer, Loader2, Plus, Play, Square, Trash2 } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
@@ -131,7 +132,7 @@ export function TimeTracker() {
                   <div className="text-[10px] text-gray-400 truncate">{t.description || 'No description'}</div>
                 </div>
                 <div className="text-base font-mono tabular-nums text-emerald-300">{fmtElapsed(t.elapsedSec)}</div>
-                <button onClick={() => stopTimer(t.id)} className="px-2 py-1 text-[10px] rounded bg-rose-500 text-white font-bold hover:bg-rose-400 inline-flex items-center gap-1">
+                <button onClick={() => stopTimer(t.id)} className="px-2 py-1 text-[10px] rounded bg-rose-600 text-white font-bold hover:bg-rose-400 inline-flex items-center gap-1">
                   <Square className="w-3 h-3" />Stop
                 </button>
               </li>
@@ -187,9 +188,7 @@ export function TimeTracker() {
                   <span className="text-xs font-mono text-gray-400">{e.hours.toFixed(2)}h × ${e.rate}</span>
                   <span className="text-sm font-mono tabular-nums text-white w-20 text-right">${e.amount.toFixed(2)}</span>
                   {e.status !== 'billed' && (
-                    <button aria-label="Delete" onClick={() => deleteEntry(e.id)} className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-rose-500/20 text-rose-300">
-                      <Trash2 className="w-3 h-3" />
-                    </button>
+                    <StickyDeleteConfirm onConfirm={() => deleteEntry(e.id)} className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-rose-500/20 text-rose-300" armLabel={<Trash2 className="w-3 h-3" />} armAriaLabel={`Delete time entry ${e.description || e.id}`} confirmLabel="Delete this entry?" confirmAriaLabel="Confirm delete time entry" />
                   )}
                 </li>
               ))}

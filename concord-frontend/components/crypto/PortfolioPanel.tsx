@@ -15,8 +15,11 @@ interface Holding {
   lotCount: number;
 }
 interface Summary {
-  totalValueUsd: number; totalCostUsd: number;
-  unrealizedPnlUsd: number; unrealizedPnlPct: number;
+  // FIX-crypto-007: totals are null when prices are unavailable —
+  // an unpriced portfolio is unknown, not $0 / -100%.
+  totalValueUsd: number | null; totalCostUsd: number;
+  unrealizedPnlUsd: number | null; unrealizedPnlPct: number | null;
+  unpricedSymbols?: string[];
   realizedPnlYtdUsd: number; stakingRewardsYtdUsd: number;
   lotCount: number; symbolCount: number;
   byChain: Array<{ chain: string; valueUsd: number; qtyLots: number }>;
@@ -94,9 +97,9 @@ export function PortfolioPanel() {
       {/* Top KPI tiles */}
       {summary && (
         <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-          <Tile label="Total value" value={`$${summary.totalValueUsd.toLocaleString()}`} bold />
+          <Tile label="Total value" value={summary.totalValueUsd != null ? `$${summary.totalValueUsd.toLocaleString()}` : '—'} bold />
           <Tile label="Cost basis" value={`$${summary.totalCostUsd.toLocaleString()}`} tone="neutral" />
-          <Tile label="Unrealized" value={`${summary.unrealizedPnlUsd >= 0 ? '+' : ''}$${summary.unrealizedPnlUsd.toLocaleString()}`} sub={`${summary.unrealizedPnlPct >= 0 ? '+' : ''}${summary.unrealizedPnlPct.toFixed(2)}%`} tone={summary.unrealizedPnlUsd >= 0 ? 'positive' : 'negative'} />
+          <Tile label="Unrealized" value={summary.unrealizedPnlUsd != null ? `${summary.unrealizedPnlUsd >= 0 ? '+' : ''}$${summary.unrealizedPnlUsd.toLocaleString()}` : '—'} sub={summary.unrealizedPnlPct != null ? `${summary.unrealizedPnlPct >= 0 ? '+' : ''}${summary.unrealizedPnlPct.toFixed(2)}%` : 'prices unavailable'} tone={summary.unrealizedPnlUsd == null ? 'neutral' : summary.unrealizedPnlUsd >= 0 ? 'positive' : 'negative'} />
           <Tile label="Realized YTD" value={`${summary.realizedPnlYtdUsd >= 0 ? '+' : ''}$${summary.realizedPnlYtdUsd.toLocaleString()}`} tone={summary.realizedPnlYtdUsd >= 0 ? 'positive' : 'negative'} />
           <Tile label="Staking YTD" value={`$${summary.stakingRewardsYtdUsd.toLocaleString()}`} tone="amber" />
         </div>
@@ -104,7 +107,12 @@ export function PortfolioPanel() {
 
       {summary && summary.priceSource === 'unavailable' && (
         <div className="text-[11px] text-amber-300 px-3 py-1.5 rounded border border-amber-500/30 bg-amber-500/[0.04]">
-          ⚠ Live prices unavailable (CoinGecko didn't respond). Market values shown as null. Holdings list still reflects your real cost basis.
+          ⚠ Live prices unavailable (CoinGecko didn't respond), so total value and unrealized PnL can't be computed right now — they show as —, never as $0 or -100%. Your cost basis is real and unaffected.
+        </div>
+      )}
+      {summary && summary.priceSource !== 'unavailable' && (summary.unpricedSymbols?.length ?? 0) > 0 && (
+        <div className="text-[11px] text-amber-300 px-3 py-1.5 rounded border border-amber-500/30 bg-amber-500/[0.04]">
+          ⚠ No live price for {summary.unpricedSymbols!.join(', ')} — totals cover the priced holdings only, against those holdings' own cost.
         </div>
       )}
 
@@ -115,7 +123,7 @@ export function PortfolioPanel() {
             <Wallet className="w-4 h-4 text-blue-400" />
             <span className="text-sm font-semibold text-gray-200">Holdings</span>
             <span className="text-[10px] text-gray-400">{holdings.length} asset(s)</span>
-            <button onClick={() => setShowAddBuy(v => !v)} className="ml-auto px-2.5 py-1 text-xs rounded bg-blue-500 text-white font-semibold hover:bg-blue-400 inline-flex items-center gap-1">
+            <button onClick={() => setShowAddBuy(v => !v)} className="ml-auto px-2.5 py-1 text-xs rounded bg-blue-600 text-white font-semibold hover:bg-blue-400 inline-flex items-center gap-1">
               <Plus className="w-3 h-3" />Record buy
             </button>
           </header>
@@ -130,7 +138,7 @@ export function PortfolioPanel() {
                 {['ethereum','solana','bitcoin','polygon','base','arbitrum','optimism','sui','avalanche'].map(c => <option key={c} value={c}>{c}</option>)}
               </select>
               <input type="date" value={buyDraft.acquiredAt} onChange={e => setBuyDraft({ ...buyDraft, acquiredAt: e.target.value })} className="col-span-3 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white font-mono" />
-              <button onClick={recordBuy} className="col-span-6 px-3 py-1.5 text-xs rounded bg-blue-500 text-white font-bold hover:bg-blue-400">Save lot</button>
+              <button onClick={recordBuy} className="col-span-6 px-3 py-1.5 text-xs rounded bg-blue-600 text-white font-bold hover:bg-blue-400">Save lot</button>
             </div>
           )}
 
@@ -139,7 +147,7 @@ export function PortfolioPanel() {
               <div className="col-span-12 text-[11px] text-rose-200">Sell {showSell.ticker} (FIFO cost basis applied)</div>
               <input type="number" step="0.00000001" value={sellDraft.qty} onChange={e => setSellDraft({ ...sellDraft, qty: e.target.value })} placeholder="Qty to sell *" className="col-span-4 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white font-mono" />
               <input type="number" step="0.01" value={sellDraft.proceedsUsd} onChange={e => setSellDraft({ ...sellDraft, proceedsUsd: e.target.value })} placeholder="Proceeds USD *" className="col-span-4 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white font-mono" />
-              <button onClick={recordSell} className="col-span-2 px-3 py-1.5 text-xs rounded bg-rose-500 text-white font-bold hover:bg-rose-400">Sell</button>
+              <button onClick={recordSell} className="col-span-2 px-3 py-1.5 text-xs rounded bg-rose-600 text-white font-bold hover:bg-rose-400">Sell</button>
               <button onClick={() => setShowSell(null)} className="col-span-2 px-3 py-1.5 text-xs rounded text-gray-300 hover:bg-white/[0.05]">Cancel</button>
             </div>
           )}

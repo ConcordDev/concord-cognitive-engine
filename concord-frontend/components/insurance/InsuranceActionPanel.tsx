@@ -6,6 +6,7 @@
  * mint/DM/publish/agent.
  */
 
+import { readAgentReply } from '@/lib/agent-reply';
 import { useState } from 'react';
 import { Shield, AlertTriangle, TrendingDown, Calendar, Activity, Sparkles, Send, Globe, Wand2, Loader2, Check, Receipt, ClipboardCheck, LineChart, Plus, X, Wrench } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -200,8 +201,8 @@ export function InsuranceActionPanel() {
     try {
       const task = `Insurance book review. ${gapResult ? `${gapResult.gapCount} coverage gaps (${(gapResult.gaps || []).join(', ')}).` : ''} ${lossResult ? `Loss ratio ${lossResult.lossRatio}% — ${lossResult.assessment}.` : ''} ${renewalResult ? `${renewalResult.urgentCount} renewals due in 30 days.` : ''} ${riskResult ? `Top risk: ${riskResult.risk} at ${riskResult.level}.` : ''} Identify the single highest-leverage cross-sell or risk-mitigation play this quarter. Plain text, 3 sentences max.`;
       const r = await lensRun({ domain: 'chat_agent', name: 'do', input: { task, maxTurns: 3 } });
-      const reply = r.data?.result?.answer ?? r.data?.result?.reply ?? r.data?.result?.summary ?? r.data?.result?.output;
-      if (reply) { setAgentReply(typeof reply === 'string' ? reply : JSON.stringify(reply, null, 2)); ok('Play ready.'); } else err('Agent returned empty.');
+      const reply = readAgentReply(r.data);
+      if (reply.ok) { setAgentReply(reply.text); ok('Play ready.'); } else err(reply.reason);
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
 
@@ -209,12 +210,12 @@ export function InsuranceActionPanel() {
     { id: 'gap' as ActionId, label: 'Gap', desc: 'coverageGap by type', icon: AlertTriangle, accent: '#f59e0b', handler: actGap },
     { id: 'loss' as ActionId, label: 'Loss ratio', desc: 'lossRatioReport', icon: TrendingDown, accent: '#ef4444', handler: actLoss },
     { id: 'renewal' as ActionId, label: 'Renewals', desc: 'renewalAlert 30/60/90', icon: Calendar, accent: '#3b82f6', handler: actRenewal },
-    { id: 'risk' as ActionId, label: 'Risk', desc: 'riskScore P×I', icon: Activity, accent: '#a855f7', handler: actRisk },
+    { id: 'risk' as ActionId, label: 'Risk', desc: 'riskScore P×I', icon: Activity, accent: '#c084fc', handler: actRisk },
     { id: 'commission' as ActionId, label: 'Commission', desc: 'commissionSummary by tier', icon: Receipt, accent: '#22c55e', handler: actCommission },
     { id: 'claimStatus' as ActionId, label: 'Claim status', desc: 'claimStatus + aging', icon: ClipboardCheck, accent: '#f97316', handler: actClaimStatus },
     { id: 'premiumHistory' as ActionId, label: 'Premium trend', desc: 'premiumHistory below', icon: LineChart, accent: '#0ea5e9', handler: actPremiumHistory },
     { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Mint', desc: mintedDtuId ? `${mintedDtuId.slice(0, 8)}…` : 'Private book DTU', icon: Sparkles, accent: '#06b6d4', handler: actMint },
-    { id: 'dm' as ActionId, label: 'DM', desc: 'Send brief to underwriter', icon: Send, accent: '#ec4899', handler: actDm },
+    { id: 'dm' as ActionId, label: 'DM', desc: 'Send brief to underwriter', icon: Send, accent: '#f472b6', handler: actDm },
     { id: 'publish' as ActionId, label: publishedDtuId ? 'Published' : 'Publish', desc: publishedDtuId ? `${publishedDtuId.slice(0, 8)}…` : 'Anon benchmark', icon: Globe, accent: '#15803d', handler: actPublish },
     { id: 'agent' as ActionId, label: 'Play', desc: 'Agent: top cross-sell', icon: Wand2, accent: '#eab308', handler: actAgent },
   ];

@@ -6,6 +6,7 @@
  * the 4 new observe.* macros plus mint/DM/publish/agent.
  */
 
+import { readAgentReply } from '@/lib/agent-reply';
 import { useState } from 'react';
 import {
   Activity, AlertTriangle, Bell, Target, Sparkles, Send, Globe, Wand2,
@@ -225,9 +226,9 @@ export function ObserveActionPanel() {
         'Return plain text, one per line, with the recommended owner role next to each.',
       ].filter(Boolean).join(' ');
       const r = await api.post('/api/lens/run', { domain: 'chat_agent', name: 'do', input: { task, maxTurns: 4 } });
-      const reply = r.data?.result?.answer ?? r.data?.result?.reply ?? r.data?.result?.summary ?? r.data?.result?.output ?? r.data?.reply;
-      if (reply) { setAgentReply(typeof reply === 'string' ? reply : JSON.stringify(reply, null, 2)); ok('Triage suggestions ready.'); }
-      else err('Agent returned empty.');
+      const reply = readAgentReply(r.data);
+      if (reply.ok) { setAgentReply(reply.text); ok('Triage suggestions ready.'); }
+      else err(reply.reason);
     } catch (e) { err(pickMessage(e)); }
     finally { setBusy(null); }
   }
@@ -238,7 +239,7 @@ export function ObserveActionPanel() {
     { id: 'incident', label: 'Open incident', desc: 'incidentTrack + open ticket',           icon: AlertOctagon, accent: '#ef4444', handler: actIncident },
     { id: 'slo',      label: 'SLO check',    desc: 'sloCheck target vs actual + burn rate', icon: Target,      accent: '#22c55e', handler: actSlo },
     { id: 'mint',     label: mintedDtuId    ? 'Saved'     : 'Mint snapshot',  desc: mintedDtuId    ? `DTU ${mintedDtuId}`     : 'Private DTU of full state',     icon: Sparkles, accent: '#3b82f6', handler: actMint },
-    { id: 'dm',       label: 'DM on-call',   desc: 'Send snapshot to on-call user',          icon: Send,        accent: '#ec4899', handler: actDm },
+    { id: 'dm',       label: 'DM on-call',   desc: 'Send snapshot to on-call user',          icon: Send,        accent: '#f472b6', handler: actDm },
     { id: 'publish',  label: publishedDtuId ? 'Published' : 'Publish SLO',    desc: publishedDtuId ? `DTU ${publishedDtuId}` : 'Public SLO report + federation', icon: Globe,    accent: '#15803d', handler: actPublish },
     { id: 'agent',    label: 'Triage agent',  desc: 'Top-3 actions for next 30 min',         icon: Wand2,        accent: '#eab308', handler: actAgent },
   ];

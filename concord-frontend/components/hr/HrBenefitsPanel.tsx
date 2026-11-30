@@ -17,7 +17,7 @@ interface Plan {
   monthlyCost: number; employerContribution: number;
 }
 interface Enrollment {
-  id: string; employeeId: string; employeeName: string; planName: string;
+  id: string; employeeId: string; employeeName: string; employeeStatus?: string; planName: string;
   category: string; coverageTier: string; employeeMonthlyCost: number;
   employerMonthlyCost: number; status: string;
 }
@@ -113,7 +113,7 @@ export function HrBenefitsPanel() {
             onChange={(e) => setPlanForm({ ...planForm, employerContribution: e.target.value })}
             className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
           <button type="button" onClick={addPlan}
-            className="flex items-center justify-center gap-1 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium rounded-lg px-2 py-1.5">
+            className="flex items-center justify-center gap-1 bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-medium rounded-lg px-2 py-1.5">
             <Plus className="w-3.5 h-3.5" /> Add plan
           </button>
         </div>
@@ -147,7 +147,7 @@ export function HrBenefitsPanel() {
             {TIERS.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
           </select>
           <button type="button" onClick={enroll}
-            className="flex items-center justify-center gap-1 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium rounded-lg px-2 py-1.5">
+            className="flex items-center justify-center gap-1 bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-medium rounded-lg px-2 py-1.5">
             <ShieldCheck className="w-3.5 h-3.5" /> Enroll
           </button>
         </div>
@@ -168,7 +168,7 @@ export function HrBenefitsPanel() {
             {enrollments.map((en) => (
               <li key={en.id} className="flex items-center justify-between bg-zinc-900/70 border border-zinc-800 rounded-lg px-3 py-2">
                 <div>
-                  <p className="text-xs text-zinc-200">{en.employeeName} · {en.planName}</p>
+                  <p className="text-xs text-zinc-200">{en.employeeName}{en.employeeStatus === "terminated" ? " (Former)" : ""} · {en.planName}</p>
                   <p className="text-[10px] text-zinc-400">
                     {en.coverageTier.replace(/_/g, ' ')} · EE {usd(en.employeeMonthlyCost)} · ER {usd(en.employerMonthlyCost)}
                   </p>

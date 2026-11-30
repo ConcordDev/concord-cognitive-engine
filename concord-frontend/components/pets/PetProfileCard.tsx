@@ -58,13 +58,18 @@ export function PetProfileCard({ petId, recordTick = 0, onChange }: { petId: str
   };
 
   const save = async () => {
+    if (form.weightKg.trim()) {
+      const kg = Number(form.weightKg);
+      if (!Number.isFinite(kg) || kg <= 0) { setError('Weight must be a number greater than 0.'); return; }
+    }
     setBusy(true);
     try {
       const r = await lensRun('pets', 'pet-update', {
-        id: petId, name: form.name, breed: form.breed, weightKg: Number(form.weightKg) || 0,
+        id: petId, name: form.name, breed: form.breed,
+        weightKg: form.weightKg.trim() ? Number(form.weightKg) : undefined,
         birthdate: form.birthdate, microchipId: form.microchipId, neutered: form.neutered,
       });
-      if (!r.data.ok) { setError(r.data.error || 'Could not save.'); return; }
+      if (!r.data.ok) { setError(r.data.message || r.data.error || 'Could not save.'); return; }
       setEditing(false);
       await load();
       await onChange();
@@ -144,7 +149,7 @@ export function PetProfileCard({ petId, recordTick = 0, onChange }: { petId: str
             <input type="checkbox" checked={form.neutered} onChange={(e) => setForm({ ...form, neutered: e.target.checked })} /> Spayed / neutered
           </label>
           <div className="col-span-2 flex gap-2 sm:col-span-3">
-            <button type="button" onClick={() => void save()} disabled={busy} className="rounded-lg bg-teal-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-teal-500 disabled:opacity-40">Save</button>
+            <button type="button" onClick={() => void save()} disabled={busy} className="rounded-lg bg-teal-700 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-teal-500 disabled:opacity-40">Save</button>
             <button type="button" onClick={() => setEditing(false)} className="text-xs text-zinc-400 hover:text-zinc-200">Cancel</button>
           </div>
         </div>

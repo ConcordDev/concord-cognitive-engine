@@ -5,6 +5,7 @@ import { X, MapPin, BedDouble, Bath, Maximize2, Heart, Calendar, Flame } from 'l
 import { lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import type { Listing } from './ListingsBrowser';
+import { activateOnEnterOrSpace } from '@/lib/a11y/editable-target';
 
 interface FullListing extends Listing {
   lat: number | null; lng: number | null; description: string;
@@ -47,7 +48,7 @@ export function ListingDetailDrawer({ listing, onClose, onRequestTour }: { listi
   const ppsf = data.sqft > 0 ? Math.round(data.price / data.sqft) : null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-stretch justify-end bg-black/60 backdrop-blur-sm" onClick={onClose} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }}>
+    <div className="fixed inset-0 z-50 flex items-stretch justify-end bg-black/60 backdrop-blur-sm" onClick={onClose} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
       <aside className="w-full max-w-2xl h-full overflow-y-auto bg-[#0d1117] border-l border-cyan-500/30" onClick={e => e.stopPropagation()}>
         <header className="sticky top-0 z-10 px-4 py-2 border-b border-white/10 bg-[#0d1117]/95 backdrop-blur flex items-center gap-2">
           <MapPin className="w-4 h-4 text-cyan-400" />
@@ -58,7 +59,7 @@ export function ListingDetailDrawer({ listing, onClose, onRequestTour }: { listi
         <div className="aspect-video bg-gradient-to-br from-emerald-900/40 to-cyan-900/30 relative flex items-center justify-center">
           <MapPin className="w-20 h-20 text-cyan-500/30" />
           {hot && hot.score >= 65 && (
-            <span className="absolute top-3 left-3 inline-flex items-center gap-1 px-2 py-1 rounded bg-rose-500 text-white text-xs font-bold uppercase">
+            <span className="absolute top-3 left-3 inline-flex items-center gap-1 px-2 py-1 rounded bg-rose-600 text-white text-xs font-bold uppercase">
               <Flame className="w-3 h-3" /> {hot.tag} · {hot.score}
             </span>
           )}
@@ -123,7 +124,7 @@ export function ListingDetailDrawer({ listing, onClose, onRequestTour }: { listi
               </div>
               <div className="mt-1 text-[10px] text-gray-400">{hot.daysOnMarket}d on market · {hot.tourCount} tour{hot.tourCount === 1 ? '' : 's'} requested</div>
               {hot.basis && (
-                <div className="mt-0.5 text-[10px] text-gray-500">
+                <div className="mt-0.5 text-[10px] text-gray-400">
                   Basis: base {hot.basis.base}
                   {hot.basis.marketAge !== 0 && <> · market age {hot.basis.marketAge > 0 ? '+' : ''}{hot.basis.marketAge}</>}
                   {hot.basis.tours !== 0 && <> · tours +{hot.basis.tours}</>}

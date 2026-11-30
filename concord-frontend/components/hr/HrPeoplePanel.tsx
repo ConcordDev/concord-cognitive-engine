@@ -10,6 +10,7 @@ import { Loader2, Plus, UserRound, ChevronLeft, Network, Check } from 'lucide-re
 import { lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import { ErrorState } from '@/components/ui';
+import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 
 interface Employee {
   id: string; name: string; title: string | null; department: string;
@@ -22,6 +23,7 @@ interface HrDoc { id: string; title: string; kind: string }
 
 export function HrPeoplePanel({ onChange }: { onChange: () => void }) {
   const [employees, setEmployees] = useState<Employee[]>([]);
+  const [dirQuery, setDirQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -81,11 +83,15 @@ export function HrPeoplePanel({ onChange }: { onChange: () => void }) {
 
   const addEmp = async () => {
     if (!form.name.trim()) { setError('Employee name is required.'); return; }
+    if (form.salary.trim()) {
+      const salary = Number(form.salary);
+      if (!Number.isFinite(salary) || salary < 0) { setError('Salary must be a number from 0 up.'); return; }
+    }
     const r = await lensRun('hr', 'employee-add', {
       name: form.name.trim(), title: form.title.trim(), department: form.department.trim() || 'General',
-      managerId: form.managerId || undefined, salary: Number(form.salary) || 0,
+      managerId: form.managerId || undefined, salary: form.salary.trim() ? Number(form.salary) : 0,
     });
-    if (r.data?.ok === false) { setError(r.data?.error || 'Failed'); return; }
+    if (r.data?.ok === false) { setError(r.data?.message || r.data?.error || 'Failed'); return; }
     setForm({ name: '', title: '', department: '', managerId: '', salary: '' });
     setShowAdd(false); setError(null);
     await refresh(); onChange();
@@ -104,6 +110,16 @@ export function HrPeoplePanel({ onChange }: { onChange: () => void }) {
     setSavedNote(`${emp.name} is active again.`);
     await refresh(); onChange();
   };
+  // Permanent delete (FIX-hr-003) — former employees only; the server
+  // refuses an active employee in words, and the record's onboarding
+  // tasks / reviews / goals go with it.
+  const removeForever = async (emp: Employee) => {
+    const r = await lensRun('hr', 'employee-delete', { id: emp.id });
+    if (r.data?.ok === false) { setError(r.data?.error || 'Delete failed'); return; }
+    if (selected?.id === emp.id) setSelected(null);
+    setSavedNote(`${emp.name}'s record was permanently deleted.`);
+    await refresh(); onChange();
+  };
   const startEdit = (emp: Employee) => {
     setEditForm({
       title: emp.title || '', department: emp.department || '',
@@ -114,15 +130,23 @@ export function HrPeoplePanel({ onChange }: { onChange: () => void }) {
     setEditing(true);
   };
   const saveEdit = async (emp: Employee) => {
+    if (editForm.salary.trim()) {
+      const salary = Number(editForm.salary);
+      if (!Number.isFinite(salary) || salary < 0) { setError('Salary must be a number from 0 up.'); return; }
+    }
+    if (editForm.email.trim() && !/^[^\s@]+@[^\s@]+$/.test(editForm.email.trim())) {
+      setError('Email needs a name and a domain, like ada@example.com.');
+      return;
+    }
     const r = await lensRun('hr', 'employee-update', {
       id: emp.id,
       title: editForm.title.trim(),
       department: editForm.department.trim() || emp.department,
       email: editForm.email.trim(),
-      salary: Number(editForm.salary) || 0,
+      salary: editForm.salary.trim() ? Number(editForm.salary) : 0,
       managerId: editForm.managerId || null,
     });
-    if (r.data?.ok === false) { setError(r.data?.error || 'Save failed'); return; }
+    if (r.data?.ok === false) { setError(r.data?.message || r.data?.error || 'Save failed'); return; }
     setError(null);
     setEditing(false);
     if (r.data?.result?.employee) setSelected(r.data.result.employee as Employee);
@@ -191,7 +215,7 @@ export function HrPeoplePanel({ onChange }: { onChange: () => void }) {
               </select>
               <div className="flex gap-1.5">
                 <button type="button" onClick={() => saveEdit(selected)}
-                  className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium rounded-lg px-2 py-1.5">Save changes</button>
+                  className="flex-1 bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-medium rounded-lg px-2 py-1.5">Save changes</button>
                 <button type="button" onClick={() => setEditing(false)}
                   className="px-2 py-1.5 text-xs text-zinc-400 hover:text-zinc-200">Cancel</button>
               </div>
@@ -226,7 +250,7 @@ export function HrPeoplePanel({ onChange }: { onChange: () => void }) {
             <input value={taskInput} onChange={(e) => setTaskInput(e.target.value)} placeholder="Add onboarding task…"
               className="flex-1 bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
             <button type="button" onClick={addTask}
-              className="px-2.5 py-1.5 text-xs bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg">Add</button>
+              className="px-2.5 py-1.5 text-xs bg-emerald-700 hover:bg-emerald-600 text-white rounded-lg">Add</button>
           </div>
           {onboarding.length > 0 && (
             <ul className="space-y-1">
@@ -250,7 +274,7 @@ export function HrPeoplePanel({ onChange }: { onChange: () => void }) {
             <input value={docInput} onChange={(e) => setDocInput(e.target.value)} placeholder="Add document…"
               className="flex-1 bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
             <button type="button" onClick={addDoc}
-              className="px-2.5 py-1.5 text-xs bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg">Add</button>
+              className="px-2.5 py-1.5 text-xs bg-emerald-700 hover:bg-emerald-600 text-white rounded-lg">Add</button>
           </div>
           {docs.length > 0 && (
             <ul className="flex flex-wrap gap-1.5">
@@ -263,6 +287,11 @@ export function HrPeoplePanel({ onChange }: { onChange: () => void }) {
       </div>
     );
   }
+
+  const dq = dirQuery.trim().toLowerCase();
+  const visibleEmployees = dq
+    ? employees.filter((e) => e.name.toLowerCase().includes(dq) || e.department.toLowerCase().includes(dq) || (e.title || '').toLowerCase().includes(dq))
+    : employees;
 
   // ── Directory / org view ──
   if (loadError) {
@@ -283,7 +312,7 @@ export function HrPeoplePanel({ onChange }: { onChange: () => void }) {
           </button>
         </div>
         <button type="button" onClick={() => setShowAdd((v) => !v)}
-          className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg">
+          className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium bg-emerald-700 hover:bg-emerald-600 text-white rounded-lg">
           <Plus className="w-3.5 h-3.5" /> Add
         </button>
       </div>
@@ -306,8 +335,14 @@ export function HrPeoplePanel({ onChange }: { onChange: () => void }) {
             {employees.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
           </select>
           <button type="button" onClick={addEmp}
-            className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium rounded-lg px-2 py-1.5">Add employee</button>
+            className="bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-medium rounded-lg px-2 py-1.5">Add employee</button>
         </div>
+      )}
+
+      {view === 'list' && employees.length > 0 && (
+        <input value={dirQuery} onChange={(e) => setDirQuery(e.target.value)}
+          placeholder="Search directory by name, title, or department" aria-label="Search directory"
+          className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-2.5 py-2 text-xs text-zinc-100" />
       )}
 
       {view === 'org' ? (
@@ -322,7 +357,12 @@ export function HrPeoplePanel({ onChange }: { onChange: () => void }) {
         </div>
       ) : (
         <ul className="space-y-2">
-          {employees.map((e) => (
+          {visibleEmployees.length === 0 && (
+            <li className="text-center text-zinc-400 text-sm italic py-6 border border-zinc-800 rounded-xl">
+              No employees match &ldquo;{dirQuery}&rdquo;.
+            </li>
+          )}
+          {visibleEmployees.map((e) => (
             <li key={e.id}>
               <button type="button" onClick={() => openEmp(e)}
                 className="w-full text-left flex items-center gap-2 bg-zinc-900/70 border border-zinc-800 rounded-xl p-3 hover:border-zinc-700">
@@ -344,17 +384,27 @@ export function HrPeoplePanel({ onChange }: { onChange: () => void }) {
             {terminated.map((e) => (
               <li key={e.id} className="flex items-center justify-between bg-zinc-900/40 border border-zinc-800/70 rounded-xl p-3">
                 <button type="button" onClick={() => openEmp(e)} className="flex items-center gap-2 text-left">
-                  <UserRound className="w-4 h-4 text-zinc-500 shrink-0" />
+                  <UserRound className="w-4 h-4 text-lattice-muted shrink-0" />
                   <span>
                     <span className="block text-sm font-semibold text-zinc-300">{e.name}</span>
-                    <span className="block text-[11px] text-zinc-500">
+                    <span className="block text-[11px] text-lattice-muted">
                       {e.title || 'No title'} · {e.department}
                       {e.terminationDate ? ` · terminated ${e.terminationDate}` : ''}
                     </span>
                   </span>
                 </button>
-                <button type="button" onClick={() => rehire(e)}
-                  className="text-[11px] px-2 py-1 rounded bg-emerald-700/30 text-emerald-300 hover:bg-emerald-700/50">Rehire</button>
+                <span className="flex items-center gap-2 shrink-0">
+                  <button type="button" onClick={() => rehire(e)}
+                    className="text-[11px] px-2 py-1 rounded bg-emerald-700/30 text-emerald-300 hover:bg-emerald-700/50">Rehire</button>
+                  <StickyDeleteConfirm
+                    onConfirm={() => removeForever(e)}
+                    armLabel="Delete"
+                    confirmLabel="Delete forever?"
+                    armAriaLabel={`Permanently delete ${e.name}'s record`}
+                    confirmAriaLabel="Confirm permanent delete"
+                    className="text-[11px] px-2 py-1 rounded bg-red-700/25 text-red-300 hover:bg-red-700/45"
+                  />
+                </span>
               </li>
             ))}
           </ul>

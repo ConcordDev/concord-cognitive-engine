@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Shirt, Grid3x3, Layers, CalendarDays, Luggage, Loader2, Wand2, Sparkles, Users, Recycle, Package, TrendingUp, Heart, Pin, LayoutGrid } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
+import { onRovingTabsKeyDown, rovingTabIndex } from '@/lib/a11y/roving-tabs';
 import { cn } from '@/lib/utils';
 import { FashionClosetPanel } from './FashionClosetPanel';
 import { FashionOutfitsPanel } from './FashionOutfitsPanel';
@@ -88,12 +89,18 @@ export function FashionClosetSection({ activeTab, onTabChange }: FashionClosetSe
         </div>
       )}
 
-      <nav className="flex gap-1 px-2 pt-2 border-b border-zinc-800 overflow-x-auto">
-        {TABS.map((t) => {
+      {/* FIX-fashion-011: this tab strip was click-only — ArrowRight did
+          nothing, unlike the shared frame's strips. It now carries the
+          fleet's roving-tabs contract (lib/a11y/roving-tabs, the same
+          helper NorthStarFrame uses): one Tab stop, Left/Right/Home/End
+          move focus and open the view. */}
+      <nav className="flex gap-1 px-2 pt-2 border-b border-zinc-800 overflow-x-auto" aria-label="Fashion views" onKeyDown={onRovingTabsKeyDown}>
+        {TABS.map((t, i) => {
           const Icon = t.icon;
           const active = tab === t.id;
           return (
             <button key={t.id} type="button" onClick={() => setTab(t.id)}
+              tabIndex={rovingTabIndex(active, i, TABS.some((x) => x.id === tab))}
               className={cn('flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-t-lg whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-fuchsia-500',
                 active ? 'bg-zinc-900 text-fuchsia-300 border-x border-t border-zinc-800' : 'text-zinc-400 hover:text-zinc-200')}>
               <Icon className="w-3.5 h-3.5" /> {t.label}
