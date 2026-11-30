@@ -115,7 +115,7 @@ async function api(method, path, body = null, { token, noAuth } = {}) {
 
 async function registerAndLogin() {
   const suffix = Math.random().toString(36).slice(2, 10);
-  const creds = { username: `r1equiv_${suffix}`, password: `R1Equiv!${suffix}` };
+  const creds = { username: `r1equiv_${suffix}`, email: `r1equiv_${suffix}@example.com`, password: `R1Equiv!${suffix}`, dateOfBirth: "1990-01-01" };
   const reg = await api("POST", "/api/auth/register", creds, { noAuth: true });
   assert.ok(reg.ok || reg.user || reg.token, `register failed: ${JSON.stringify(reg).slice(0, 200)}`);
   const login = await api("POST", "/api/auth/login", { username: creds.username, password: creds.password }, { noAuth: true });
