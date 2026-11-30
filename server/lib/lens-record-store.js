@@ -80,6 +80,16 @@ export const RECORD_BACKED_LENS_KEYS = new Set([
   "philosophyLens",
   "geologyLens",
   "historyLens",
+  // Batch 6 (CB-1507 item 6): six more stores — photography, poetry,
+  // sports, forum (the first mixed-field store: Maps plus one array
+  // field), gallery, linguistics. Survival:
+  // server/tests/lens-record-batch6.test.js.
+  "photographyLens",
+  "poetryLens",
+  "sportsLens",
+  "forumLens",
+  "galleryLens",
+  "linguisticsLens",
 ]);
 
 const META_RECORD = "$meta";
