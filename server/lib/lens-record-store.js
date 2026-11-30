@@ -245,6 +245,14 @@ export const RECORD_BACKED_LENS_KEYS = new Set([
   "understandingLens",
   "urbanPlanningLens",
   "voteLens",
+  // Batch 24 (CB-1507 item 6): world, system (mixed-field: Maps
+  // plus array fields), tick, queue, observe. Survival:
+  // server/tests/lens-record-batch24.test.js.
+  "worldLens",
+  "systemLens",
+  "tickLens",
+  "queueLens",
+  "observeLens",
 ]);
 
 const META_RECORD = "$meta";
