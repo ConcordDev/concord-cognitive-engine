@@ -90,6 +90,17 @@ export const RECORD_BACKED_LENS_KEYS = new Set([
   "forumLens",
   "galleryLens",
   "linguisticsLens",
+  // Batch 7 (CB-1507 item 6): six more Map-field object stores —
+  // animation, goals, household, debate, mining, sync. Survival:
+  // server/tests/lens-record-batch7.test.js. (logisticsLens is
+  // deferred: its fields are created lazily under scattered string
+  // keys, so its field census comes from call sites first.)
+  "animationLens",
+  "goalsLens",
+  "householdLens",
+  "debateLens",
+  "miningLens",
+  "syncLens",
 ]);
 
 const META_RECORD = "$meta";
