@@ -228,6 +228,14 @@ export const RECORD_BACKED_LENS_KEYS = new Set([
   "productivityLens",
   "reasoningLens",
   "reflectionLens",
+  // Batch 22 (CB-1507 item 6): root, saved, schema, sensor, sim,
+  // space. Survival: server/tests/lens-record-batch22.test.js.
+  "rootLens",
+  "savedLens",
+  "schemaLens",
+  "sensorLens",
+  "simLens",
+  "spaceLens",
 ]);
 
 const META_RECORD = "$meta";
