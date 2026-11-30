@@ -336,6 +336,23 @@ export const RECORD_BACKED_LENS_KEYS = new Set([
   "homeImprovementLens",
   "environmentLens",
   "governmentLens",
+  // Batch 34 (CB-1507 item 6): the stores whose initializers
+  // never surfaced in the sweeps, each verified first-hand —
+  // dxPlatform, eventTimeline, expeditionJournal, expertMode,
+  // export, film, filmX, import, inference, subWorlds, uxSuite,
+  // worldCreator. Survival: server/tests/lens-record-batch34.test.js.
+  "dxPlatformLens",
+  "eventTimelineLens",
+  "expeditionJournalLens",
+  "expertModeLens",
+  "exportLens",
+  "filmLens",
+  "filmLensX",
+  "importLens",
+  "inferenceLens",
+  "subWorldsLens",
+  "uxSuite",
+  "worldCreatorLens",
 ]);
 
 const META_RECORD = "$meta";
