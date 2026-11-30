@@ -10,7 +10,7 @@ import Database from "better-sqlite3";
 import registerEducationActions from "../domains/education.js";
 import registerReadingRoom from "../domains/reading-room.js";
 import { up as upEduCatalog } from "../migrations/363_edu_catalog.js";
-import { up as upReadingRoom } from "../migrations/517_reading_room.js";
+import { up as upReadingRoom } from "../migrations/519_reading_room.js";
 
 const ACTIONS = new Map();
 function register(domain, name, fn) { ACTIONS.set(`${domain}.${name}`, fn); }
