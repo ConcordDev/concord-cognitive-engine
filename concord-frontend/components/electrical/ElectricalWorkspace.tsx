@@ -125,7 +125,7 @@ export function ElectricalWorkspace() {
                 >
                   <Icon className="h-4 w-4" />
                   <span>{item.label}</span>
-                  <kbd aria-hidden="true" className="ml-auto hidden font-mono text-[10px] text-white/25 lg:inline">{item.key}</kbd>
+                  <kbd aria-hidden="true" className="ml-auto hidden font-mono text-[10px] text-white/50 lg:inline">{item.key}</kbd>
                 </button>
               );
             })}
