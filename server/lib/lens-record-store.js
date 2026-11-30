@@ -316,6 +316,14 @@ export const RECORD_BACKED_LENS_KEYS = new Set([
   "sufferingLens",
   "ingestLens",
   "integrationsLens",
+  // Batch 32 (CB-1507 item 6): all, affectMood, con (construction),
+  // writing (creative writing), wellnessTherapy. Survival:
+  // server/tests/lens-record-batch32.test.js.
+  "allLens",
+  "affectMood",
+  "conLens",
+  "writingLens",
+  "wellnessTherapy",
 ]);
 
 const META_RECORD = "$meta";
