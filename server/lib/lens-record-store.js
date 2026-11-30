@@ -353,6 +353,11 @@ export const RECORD_BACKED_LENS_KEYS = new Set([
   "subWorldsLens",
   "uxSuite",
   "worldCreatorLens",
+  // Batch 35 (CB-1507 item 6): whiteboardLens — Sets nested in
+  // plain record objects proven through the envelope; the pin is
+  // coercion-aware (record path deep-equal to the envelope path).
+  // Survival: server/tests/lens-record-batch35.test.js.
+  "whiteboardLens",
 ]);
 
 const META_RECORD = "$meta";
