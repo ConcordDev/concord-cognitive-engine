@@ -110,6 +110,17 @@ export const RECORD_BACKED_LENS_KEYS = new Set([
   "forestryLens",
   "landscapingLens",
   "carpentryLens",
+  // Batch 9 (CB-1507 item 6): the trades group — masonry, plumbing,
+  // electrical (mixed-field: Maps plus a scalar seq), welding, hvac,
+  // automotive. Their invoices/payments fields are users' own
+  // business records, not Concord money. Survival:
+  // server/tests/lens-record-batch9.test.js.
+  "masonryLens",
+  "plumbingLens",
+  "electricalLens",
+  "weldingLens",
+  "hvacLens",
+  "automotiveLens",
 ]);
 
 const META_RECORD = "$meta";
