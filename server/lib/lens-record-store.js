@@ -204,6 +204,13 @@ export const RECORD_BACKED_LENS_KEYS = new Set([
   "attentionLens",
   "groundingLens",
   "invariantLens",
+  // Batch 19 (CB-1507 item 6): collab, repos, docs, database,
+  // ops. Survival: server/tests/lens-record-batch19.test.js.
+  "collabLens",
+  "reposLens",
+  "docsLens",
+  "databaseLens",
+  "opsLens",
 ]);
 
 const META_RECORD = "$meta";
