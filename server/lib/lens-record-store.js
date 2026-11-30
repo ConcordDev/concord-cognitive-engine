@@ -280,6 +280,15 @@ export const RECORD_BACKED_LENS_KEYS = new Set([
   "tournamentsLens",
   "transferLens",
   "worldmodelLens",
+  // Batch 28 (CB-1507 item 6): agents, alliance (mixed-field:
+  // Maps plus a scalar), anon, appMaker, ar, artistry. Survival:
+  // server/tests/lens-record-batch28.test.js.
+  "agentsLens",
+  "allianceLens",
+  "anonLens",
+  "appMakerLens",
+  "arLens",
+  "artistryLens",
 ]);
 
 const META_RECORD = "$meta";
