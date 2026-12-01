@@ -1153,6 +1153,13 @@ export function ArtifactsPanel({ artifactType }: { artifactType: ArtifactType })
   const { items, isLoading, isError, error, refetch, create, update, remove } =
     useLensData<ArtifactDataUnion>('science', currentType, { seed: [] });
 
+  // FIX-science-007: an experiment whose End Date precedes its Start Date
+  // used to save silently. Both fields are ISO date strings, so they
+  // compare lexicographically; only the Experiment form carries both.
+  const startDateStr = typeof formData.startDate === 'string' ? formData.startDate : '';
+  const endDateStr = typeof formData.endDate === 'string' ? formData.endDate : '';
+  const dateOrderInvalid = Boolean(startDateStr && endDateStr && endDateStr < startDateStr);
+
   // FIX-science-009 (undo leg) state — declared before `filtered`, which
   // reads pendingDelete. The handlers live further down, next to handleSave.
   const [pendingDelete, setPendingDelete] = useState<{ id: string; title: string } | null>(null);
@@ -1190,6 +1197,7 @@ export function ArtifactsPanel({ artifactType }: { artifactType: ArtifactType })
   };
 
   const handleSave = async () => {
+    if (dateOrderInvalid) return;
     const payload = { title: formTitle, data: formData, meta: { status: formStatus } };
     if (editingId) {
       await update(editingId, payload);
@@ -1376,11 +1384,14 @@ export function ArtifactsPanel({ artifactType }: { artifactType: ArtifactType })
                 </div>
                 {renderFormFields(currentType, formData, setFormData)}
               </div>
+              {dateOrderInvalid && (
+                <p role="alert" className="px-6 pt-3 text-xs text-red-400">End Date is before Start Date — fix the dates to save.</p>
+              )}
               <div className="p-6 border-t border-lattice-border flex items-center justify-end gap-3">
                 <button type="button" className={ds.btnSecondary} onClick={() => setShowEditor(false)}>
                   Cancel
                 </button>
-                <button type="button" className={ds.btnPrimary} onClick={handleSave} disabled={!formTitle.trim()}>
+                <button type="button" className={ds.btnPrimary} onClick={handleSave} disabled={!formTitle.trim() || dateOrderInvalid}>
                   <CheckCircle2 className="w-4 h-4" /> {editingId ? 'Update' : 'Create'}
                 </button>
               </div>
