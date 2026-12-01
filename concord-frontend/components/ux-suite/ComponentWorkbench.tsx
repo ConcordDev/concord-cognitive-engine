@@ -20,7 +20,7 @@
  * and every panel reflects real backend responses.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { lensRun } from '@/lib/api/client';
 import {
   Search, Loader2, Star, Code2, Eye, SlidersHorizontal, ShieldCheck,
@@ -34,6 +34,26 @@ const DOMAIN = 'ux-suite';
 function fmtVal(v: unknown): string {
   if (typeof v === 'number') return String(Math.round(v * 100) / 100);
   return String(v);
+}
+
+/**
+ * FIX-ux-suite-011: roving focus for the catalog-group pills and the
+ * workbench tab row. Arrow keys move FOCUS among the container's buttons
+ * (wrapping); Home/End jump to the ends. Activation stays on Enter/Space
+ * (native button behaviour) — arrows never activate.
+ */
+function rovingFocus(e: ReactKeyboardEvent<HTMLElement>) {
+  if (!['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+  const items = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('button:not([disabled])'));
+  const idx = items.indexOf(document.activeElement as HTMLButtonElement);
+  if (idx < 0 || items.length < 2) return;
+  e.preventDefault();
+  let next = idx;
+  if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = (idx + 1) % items.length;
+  else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = (idx - 1 + items.length) % items.length;
+  else if (e.key === 'Home') next = 0;
+  else if (e.key === 'End') next = items.length - 1;
+  items[next]?.focus();
 }
 
 interface CatalogComponent {
@@ -291,7 +311,7 @@ export function ComponentWorkbench() {
                 className="w-full rounded-md border border-zinc-800 bg-zinc-950 py-1.5 pl-8 pr-2 text-xs text-white placeholder:text-zinc-400 focus:border-fuchsia-500/50 focus:outline-none"
               />
             </div>
-            <div className="mt-2 flex flex-wrap gap-1">
+            <div className="mt-2 flex flex-wrap gap-1" onKeyDown={rovingFocus}>
               <button
                 onClick={() => setActiveGroup('all')}
                 className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${activeGroup === 'all' ? 'border-fuchsia-500/50 bg-fuchsia-500/15 text-fuchsia-200' : 'border-zinc-800 text-zinc-400 hover:border-zinc-700'}`}
@@ -380,7 +400,7 @@ export function ComponentWorkbench() {
               {/* tabs — FIX-ux-suite-013: the row wrapped to two rows at
                   390px; tab rows scroll with the platform shape instead
                   (single row, no wrap, hidden scrollbar). */}
-              <div className="no-scrollbar mb-3 flex gap-1 overflow-x-auto border-b border-zinc-800">
+              <div className="no-scrollbar mb-3 flex gap-1 overflow-x-auto border-b border-zinc-800" onKeyDown={rovingFocus}>
                 {([
                   ['preview', 'Preview', Eye],
                   ['props', 'Controls', SlidersHorizontal],
