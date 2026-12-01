@@ -98,7 +98,7 @@ export function RetailApp() {
               onClick={() => go(s.id)}
               aria-current={active ? 'page' : undefined}
               className={cn(
-                'group flex flex-shrink-0 items-center gap-2.5 rounded-md px-2.5 py-1 font-[family-name:var(--stall-font-hand)] text-[19px] transition-colors',
+                'group flex min-h-11 flex-shrink-0 items-center gap-2.5 rounded-md px-2.5 py-1 font-[family-name:var(--stall-font-hand)] text-[19px] transition-colors',
                 active ? 'bg-white/[0.07] text-[color:var(--stall-chalk)]' : 'text-[color:var(--stall-chalk-dim)] hover:bg-white/[0.04] hover:text-[color:var(--stall-chalk)]',
               )}
             >
@@ -116,7 +116,7 @@ export function RetailApp() {
             <h1 className="mr-3 py-2 font-[family-name:var(--stall-font-marker)] text-[20px] text-[color:var(--stall-chalk)]">{def.label}</h1>
             {def.subs.map((x) => (
               <button key={x.id} type="button" role="tab" aria-selected={x.id === activeSub} onClick={() => go(section, x.id)}
-                className={cn('-mb-px whitespace-nowrap border-b-2 px-2.5 py-2 font-[family-name:var(--stall-font-hand)] text-[18px] transition-colors', x.id === activeSub ? 'border-[color:var(--stall-brass)] text-[color:var(--stall-chalk)]' : 'border-transparent text-[color:var(--stall-chalk-faint)] hover:text-[color:var(--stall-chalk)]')}>
+                className={cn('-mb-px min-h-11 whitespace-nowrap border-b-2 px-2.5 py-2 font-[family-name:var(--stall-font-hand)] text-[18px] transition-colors', x.id === activeSub ? 'border-[color:var(--stall-brass)] text-[color:var(--stall-chalk)]' : 'border-transparent text-[color:var(--stall-chalk-faint)] hover:text-[color:var(--stall-chalk)]')}>
                 {x.label}
               </button>
             ))}
