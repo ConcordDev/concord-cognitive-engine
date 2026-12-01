@@ -4,6 +4,7 @@
 
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { checkDuration, checkTitle, firstBoundsFailure } from "../lib/bounds.js";
+import { registerLensExportProvider } from "../lib/lens-export.js";
 export default function registerLockActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
   /**
@@ -471,6 +472,38 @@ export default function registerLockActions(registerLensAction) {
     return ls.traces.get(id);
   }
 
+  // FIX-lock-008: the bulk lens export (lib/lens-export.js) reads
+  // caller-owned artifacts, a registered per-domain provider, the
+  // caller's DTUs and STATE.<domain>Lens panel rows. The caller's lock
+  // history lives in STATE.lockLens.traces — a structural Map the
+  // generic state reader skips — so without this provider a member's
+  // export reported "Nothing to export" over their own lock history.
+  // The provider returns exactly the caller's trace events (the
+  // owner-scoped takeout contract, lens-export ruling 2026-11-14). The
+  // Active Invariants are platform 70%-lock status, not caller records,
+  // and are not carried.
+  registerLensExportProvider("lock", (ctx) => {
+    const userId = uidOf(ctx);
+    if (!userId || userId === "anon") return [];
+    const ls = getLockState();
+    if (!ls || !(ls.traces instanceof Map)) return [];
+    const events = ls.traces.get(userId) || [];
+    return events.slice(-1000).map((ev) => ({
+      id: ev.id,
+      type: "lock-event",
+      title: `${ev.lock || ""} ${ev.action || ""}`.trim(),
+      createdAt: Number.isFinite(+ev.ts) ? new Date(+ev.ts).toISOString() : null,
+      data: {
+        thread: ev.thread || "",
+        lock: ev.lock || "",
+        action: ev.action || "",
+        waitMs: Number.isFinite(+ev.waitMs) ? +ev.waitMs : 0,
+        holdMs: Number.isFinite(+ev.holdMs) ? +ev.holdMs : 0,
+        stack: Array.isArray(ev.stack) ? ev.stack : [],
+      },
+    }));
+  });
+
   /**
    * recordLockEvent
    * Append a real lock-trace event to the per-user store. This is the
@@ -552,50 +585,6 @@ export default function registerLockActions(registerLensAction) {
       return { ok: true, result: { deleted: removed.id, totalEvents: store.length } };
     } catch (e) {
       return { ok: false, error: e?.message || "deleteLockEvent failed" };
-    }
-  });
-
-  /**
-   * updateLockEvent — edit ONE recorded event in the caller's own
-   * trace (FIX-lock-004: events could be deleted individually but
-   * never edited, so a mistyped hold meant delete + re-record and a
-   * lost timestamp). Validation mirrors recordLockEvent exactly; the
-   * store is per-user, so another user's event id is simply not found
-   * here. The event's id and ts are preserved.
-   * params: { id, thread, lock, action, waitMs?, holdMs?, stack? }
-   */
-  registerLensAction("lock", "updateLockEvent", (ctx, artifact, params) => {
-    try {
-      const p = params || {};
-      const id = String(p.id || artifact?.data?.id || "");
-      if (!id) return { ok: false, error: "event id required" };
-      const action = String(p.action || "").toLowerCase();
-      if (!p.thread || !p.lock) {
-        return { ok: false, error: "thread and lock are required" };
-      }
-      if (!["acquire", "release", "wait"].includes(action)) {
-        return { ok: false, error: "action must be acquire, release or wait" };
-      }
-      const badLock = firstBoundsFailure(
-        checkDuration("waitMs", p.waitMs, "milliseconds"),
-        checkDuration("holdMs", p.holdMs, "milliseconds"),
-        checkTitle("thread", p.thread),
-        checkTitle("lock", p.lock),
-      );
-      if (badLock) return badLock;
-      const store = tracesFor(ctx);
-      const ev = store.find((e) => e.id === id);
-      if (!ev) return { ok: false, error: `lock event ${id} not found in your trace` };
-      ev.thread = String(p.thread);
-      ev.lock = String(p.lock);
-      ev.action = action;
-      ev.waitMs = Number.isFinite(+p.waitMs) ? +p.waitMs : 0;
-      ev.holdMs = Number.isFinite(+p.holdMs) ? +p.holdMs : 0;
-      if (Array.isArray(p.stack)) ev.stack = p.stack.map(String).slice(0, 32);
-      saveLockState();
-      return { ok: true, result: { updated: ev, totalEvents: store.length } };
-    } catch (e) {
-      return { ok: false, error: e?.message || "updateLockEvent failed" };
     }
   });
 
