@@ -43,8 +43,8 @@ export function InsuranceOverviewPanel() {
   const [due, setDue] = useState<RenewalDue[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const refresh = useCallback(async () => {
-    setLoading(true);
+  const refresh = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const [s, d] = await Promise.all([
         lensRun('insurance', 'coverage-summary', {}),
@@ -53,10 +53,20 @@ export function InsuranceOverviewPanel() {
       setSummary((s.data?.result as CoverageSummary | null) || null);
       setDue(((d.data?.result as { due?: RenewalDue[] } | null)?.due) || []);
     } catch (e) { console.error('[Overview] failed', e); }
-    finally { setLoading(false); }
+    finally { if (!silent) setLoading(false); }
   }, []);
 
   useEffect(() => { void refresh(); }, [refresh]);
+
+  // The wallet section mounted above this panel is where policies are
+  // created/deleted; it broadcasts 'insurance:data-changed' on every
+  // mutation. Without this the summary showed the mount-time snapshot
+  // until a reload (FIX-insurance-002).
+  useEffect(() => {
+    const onChanged = () => { void refresh(true); };
+    window.addEventListener('insurance:data-changed', onChanged);
+    return () => window.removeEventListener('insurance:data-changed', onChanged);
+  }, [refresh]);
 
   if (loading) {
     return <div className="p-6 flex items-center gap-2 text-xs text-gray-400"><Loader2 className="w-4 h-4 animate-spin" /> Loading book overview…</div>;
