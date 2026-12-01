@@ -1480,7 +1480,16 @@ export function EventsWorkbench({
             </div>
             <div>
               <p className={ds.textMuted}>Capacity</p>
-              <p className="font-medium">{Number(d.capacity || 0).toLocaleString()}</p>
+              {/* FIX-events-007: this cell read guestCount (the planner's
+                  headcount) even when the event had real tiers, so an
+                  event with tiers totalling 50 showed Capacity 0. When
+                  tiers exist, capacity is the tiers' total. */}
+              <p className="font-medium">
+                {(Number(d.tierCount || 0) > 0
+                  ? Number(d.ticketCapacity || 0)
+                  : Number(d.capacity || 0)
+                ).toLocaleString()}
+              </p>
             </div>
             <div>
               <p className={ds.textMuted}>Registered</p>
@@ -1574,6 +1583,25 @@ export function EventsWorkbench({
               <div className="flex items-center gap-2 p-3 mb-3 rounded-lg bg-green-500/10 border border-green-500/20 text-green-400 text-sm">
                 <CheckCircle2 className="w-4 h-4" /> Ticket confirmed! A calendar event has been
                 created and your RSVP was posted.
+              </div>
+            )}
+            {/* FIX-events-007: the detail used tiers only to gate the
+                RSVP button and never listed them — a host could not see
+                their own tiers here. List them by name. */}
+            {realTiers.length > 0 && (
+              <div className="mb-3">
+                <p className={cn(ds.textMuted, 'mb-2')}>Ticket tiers</p>
+                <div className="space-y-1">
+                  {realTiers.map((t) => (
+                    <div key={t.id} className="flex items-center justify-between text-sm">
+                      <span>{t.name}</span>
+                      <span className="text-gray-400">
+                        {fmtCurrency(t.price)} · {t.sold} sold ·{' '}
+                        {t.quantity > 0 ? `${Math.max(0, t.quantity - t.sold)} left` : 'no cap set'}
+                      </span>
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
             {/* Attendee count & list */}
@@ -2135,9 +2163,22 @@ export function EventsWorkbench({
       return acc;
     }, {});
 
+    // FIX-events-001: this view listed ONLY TicketTier artifacts, so
+    // tiers created in the Host console (EventOps — stored on the
+    // domain event itself) never appeared here at all, renamed or not,
+    // and the tab read "No ticket tiers found" over events with real
+    // tiers. Union the domain events' tiers (already loaded for the
+    // Events/Dashboard tabs) into the display below the artifact
+    // groups — read-only here; they are managed in Event Operations.
+    const domainByEvent: Record<string, BackendTier[]> = {};
+    events.forEach((e) => {
+      const tiers = ((e.data as Record<string, unknown>).tiers as BackendTier[] | undefined) || [];
+      if (tiers.length > 0) domainByEvent[e.title] = tiers;
+    });
+
     return (
       <div className="space-y-4">
-        {Object.keys(byEvent).length === 0 ? (
+        {Object.keys(byEvent).length === 0 && Object.keys(domainByEvent).length === 0 ? (
           <div className="text-center py-12">
             <Ticket className="w-10 h-10 text-gray-600 mx-auto mb-3" />
             <p className={ds.textMuted}>No ticket tiers found</p>
@@ -2319,6 +2360,38 @@ export function EventsWorkbench({
             );
           })
         )}
+        {Object.entries(domainByEvent).map(([eventName, tiers]) => (
+          <div key={`domain-${eventName}`} className={ds.panel}>
+            <div className="flex items-center justify-between mb-4">
+              <h3 className={cn(ds.heading3, 'flex items-center gap-2')}>
+                <Ticket className="w-5 h-5 text-neon-pink" /> {eventName}
+              </h3>
+              <span className={ds.textMuted}>Managed in Event Operations</span>
+            </div>
+            <div className={ds.grid3}>
+              {tiers.map((t) => {
+                const soldOut = t.quantity > 0 && t.sold >= t.quantity;
+                return (
+                  <div key={t.id} className={cn(ds.panelHover, 'relative')}>
+                    {soldOut && (
+                      <div className="absolute top-2 right-2">
+                        <span className={ds.badge('red-400')}>SOLD OUT</span>
+                      </div>
+                    )}
+                    <h4 className="font-semibold text-sm mb-1">{t.name}</h4>
+                    <p className="text-xl font-bold text-neon-cyan mb-2">{fmtCurrency(t.price)}</p>
+                    <p className="text-xs text-gray-400">
+                      {t.sold.toLocaleString()} sold ·{' '}
+                      {t.quantity > 0
+                        ? `${Math.max(0, t.quantity - t.sold).toLocaleString()} left`
+                        : 'no cap set'}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ))}
       </div>
     );
   };
