@@ -21,6 +21,7 @@ import { createHash } from "node:crypto";
 import {
   createListing, getListing, purchaseListing, delistListing, updateListingPrice,
 } from "../economy/marketplace-service.js";
+import { registerLensExportProvider } from "../lib/lens-export.js";
 import { getAncestorChain } from "../economy/royalty-cascade.js";
 import { getBalance } from "../economy/balances.js";
 import { calculateFee, FEES, UNIVERSAL_FEE_RATE } from "../economy/fees.js";
@@ -226,7 +227,47 @@ export function mountMarketHousePublicRoutes(app, db) {
 
 // ── macros ───────────────────────────────────────────────────────────────
 
+// NT-market-export_nothing-022 (CB-1451 live walk, 2026-11-29): the market
+// lens export came back empty for a seller with a live consigned lot —
+// GET /api/lens/market/export returned total 0 with all sources 0. House
+// lots live in marketplace_economy_listings, which none of the export's
+// sources read (lens artifacts, STATE.marketLens, canonical DTUs, or a
+// registered provider — market had none; forecast's provider is the
+// pattern of record). marketExportRows returns the caller's own lots in
+// the export row shape; registerMarketHouse wires it as the provider.
+export function marketExportRows(db, userId, limit = 1000) {
+  if (!db || !userId) return [];
+  const cap = Math.min(1000, Math.max(1, parseInt(limit, 10) || 1000));
+  let rows = [];
+  try {
+    rows = db.prepare(
+      "SELECT id, content_id, content_type, title, description, price, status, license_type, created_at, updated_at FROM marketplace_economy_listings WHERE seller_id = ? ORDER BY created_at DESC LIMIT ?",
+    ).all(userId, cap);
+  } catch { return []; }
+  return rows.map((r) => ({
+    id: r.id,
+    type: "lot",
+    title: r.title || "",
+    createdAt: r.created_at ?? null,
+    updatedAt: r.updated_at ?? r.created_at ?? null,
+    data: {
+      title: r.title || "",
+      contentId: r.content_id ?? null,
+      contentType: r.content_type ?? null,
+      description: r.description ?? null,
+      price: r.price ?? null,
+      status: r.status ?? null,
+      licenseType: r.license_type ?? null,
+    },
+  }));
+}
+
 export function registerMarketHouse(registerLensAction) {
+  registerLensExportProvider("market", async (ctx) => {
+    const userId = actorOf(ctx);
+    if (!userId || !ctx?.db) return [];
+    return marketExportRows(ctx.db, userId);
+  });
   const need = (ctx) => (ctx?.db ? null : { ok: false, error: "no_db", message: "The market database is not available." });
 
   /** House rules and the caller's balance. */

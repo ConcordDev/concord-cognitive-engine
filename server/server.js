@@ -16041,7 +16041,7 @@ async function runMacro(domain, name, input, ctx) {
     walker: new Set(["trade_routes", "arbitrage"]),
     // Phase 9.1 — tradeable artifact economy
     npc_autobiography: new Set(["list_for_npc"]),
-    npc_persona: new Set(["list_for_user"]),
+    npc_persona: new Set(["list_for_user", "catalog"]),
     compression_art: new Set(["shape_for", "list_for_user"]),
     // Phase 9.2 — live spectator + emergent broadcast
     spectator: new Set(["list_for_world"]),
@@ -95161,6 +95161,21 @@ register("npc_persona", "list_for_user", (ctx, _input = {}) => {
     return { ok: true, packages: rows };
   } catch (err) { return { ok: false, error: String(err?.message || err) }; }
 }, { note: "List a user's authored NPC personas." });
+
+register("npc_persona", "catalog", (ctx, _input = {}) => {
+  if (!db) return { ok: false, reason: "no_db" };
+  const userId = ctx?.actor?.userId;
+  if (!userId) return { ok: false, reason: "no_actor" };
+  try {
+    // FIX-personas-014: the package form demanded a raw NPC id that no
+    // surface listed. The catalog reads the same world_npcs table
+    // mintPersonaDtu resolves against, so every listed id packages.
+    const rows = db.prepare(`
+      SELECT id, world_id FROM world_npcs ORDER BY id ASC LIMIT 200
+    `).all();
+    return { ok: true, npcs: rows };
+  } catch (err) { return { ok: false, error: String(err) }; }
+}, { note: "Catalog of packageable NPCs (id + world) for the packaging picker." });
 
 // #13 NPC inheritance market.
 register("inheritance", "open_listing", (ctx, input = {}) => {

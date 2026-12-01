@@ -50,6 +50,7 @@ export default function PersonasPage() {
   const [packages, setPackages] = useState<PersonaPackage[]>([]);
   const [packForm, setPackForm] = useState({ npcId: '', summary: '' });
   const [installForm, setInstallForm] = useState({ dtuId: '', worldId: 'concordia-hub' });
+  const [npcCatalog, setNpcCatalog] = useState<{ id: string; world_id: string }[]>([]);
   const [status, setStatus] = useState<string | null>(null);
 
   const refreshMine = useCallback(async () => {
@@ -90,6 +91,12 @@ export default function PersonasPage() {
       .then((raw) => {
         const r = readEnvelope(raw);
         if (!cancelled && r.ok) setPackages(((r.data as any)?.packages || []) as PersonaPackage[]);
+      })
+      .catch(() => {});
+    lensRun('npc_persona', 'catalog', {})
+      .then((raw) => {
+        const r = readEnvelope(raw);
+        if (!cancelled && r.ok) setNpcCatalog(((r.data as any)?.npcs || []) as { id: string; world_id: string }[]);
       })
       .catch(() => {});
     return () => { cancelled = true; };
@@ -176,7 +183,7 @@ export default function PersonasPage() {
                 aria-current={on ? 'page' : undefined}
                 title={`Shortcut: ${t.hint}`}
                 className={cn(
-                  'inline-flex items-center gap-2 whitespace-nowrap rounded-full px-4 py-1.5 text-[14px] transition-colors',
+                  'inline-flex min-h-11 items-center gap-2 whitespace-nowrap rounded-full px-4 py-1.5 text-[14px] transition-colors',
                   on ? 'bg-white/10 text-zinc-50' : 'text-zinc-500 hover:text-zinc-200',
                 )}
               >
@@ -306,6 +313,18 @@ export default function PersonasPage() {
                 </p>
                 <div className="bg-[#111] border border-white/10 rounded-2xl p-5 space-y-3">
                   <h2 className="text-sm font-bold text-purple-300">Package an NPC</h2>
+                  <select
+                    id="npc-pack-catalog" name="npcCatalog"
+                    aria-label="Choose an existing NPC"
+                    value={packForm.npcId}
+                    onChange={(e) => setPackForm({ ...packForm, npcId: e.target.value })}
+                    className="w-full min-h-11 bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-zinc-100"
+                  >
+                    <option value="">Choose an existing NPC…</option>
+                    {npcCatalog.map((n) => (
+                      <option key={n.id} value={n.id}>{n.id} · {n.world_id}</option>
+                    ))}
+                  </select>
                   <input
                     id="npc-pack-id" name="npcId"
                     type="text" placeholder="NPC id (e.g. tully_vex)"
@@ -324,7 +343,7 @@ export default function PersonasPage() {
                   />
                   <button
                     type="button" onClick={packNpc} disabled={!packForm.npcId}
-                    className="w-full bg-purple-700 hover:bg-purple-600 disabled:opacity-50 text-white text-sm py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    className="w-full min-h-11 bg-purple-700 hover:bg-purple-600 disabled:opacity-50 text-white text-sm py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500"
                   >Package</button>
                 </div>
                 <div className="bg-[#111] border border-white/10 rounded-2xl p-5 space-y-3">
@@ -347,7 +366,7 @@ export default function PersonasPage() {
                   />
                   <button
                     type="button" onClick={installNpc} disabled={!installForm.dtuId}
-                    className="w-full bg-cyan-700 hover:bg-cyan-600 disabled:opacity-50 text-white text-sm py-2 rounded-lg"
+                    className="w-full min-h-11 bg-cyan-700 hover:bg-cyan-600 disabled:opacity-50 text-white text-sm py-2 rounded-lg"
                   >Install</button>
                 </div>
                 <div>
