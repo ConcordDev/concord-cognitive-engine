@@ -3328,6 +3328,11 @@ function sanitizeObject(obj, options = {}) {
 // than raising the global default.
 const SANITIZE_MAXLEN_OVERRIDES = [
   { prefix: "/api/conkay/", maxLength: 5_000_000 },
+  // FIX-neuro-007 (CB-1451): lens macro bodies carry data blobs, not prose —
+  // a neuro CSV import posts the full recording text as a string field, and
+  // the default cut silently truncated it at exactly 10,000 chars (a 512-row
+  // import stored 408 samples). Same failure shape as the STEP case above.
+  { prefix: "/api/lens/run", maxLength: 5_000_000 },
 ];
 
 function sanitizationMiddleware(req, res, next) {
