@@ -19131,6 +19131,31 @@ register("metalearning", "delete_curriculum", (ctx, input = {}) => {
   } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 }, { public: false });
 
+// Retitle a saved curriculum (FIX-metalearning-003: curricula could be
+// deleted but never edited). Same ownership rule as delete_curriculum:
+// only the person who generated it. The steps are assembled platform
+// material and the provenance describes the original assembly, so the
+// topic is the editable field — retitling does not rewrite either.
+register("metalearning", "update_curriculum", (ctx, input = {}) => {
+  try {
+  enforceEthosInvariant("metalearning_curriculum_update");
+  ensureMetaLearningSystem();
+  const curriculumId = String(input.curriculumId || "");
+  const target = ctx.state.metaLearning.curriculum.find(c => c.id === curriculumId);
+  if (!target) return { ok: false, error: "Curriculum not found" };
+  if (!target.ownerId) return { ok: false, error: "This curriculum is part of the shared platform corpus — it has no recorded owner, so it can't be edited from the desk." };
+  if (target.ownerId !== metaCallerId(ctx)) return { ok: false, error: "You can only edit curricula you generated." };
+  if (input.topic === undefined) return { ok: false, error: "nothing to change: send topic" };
+  const topic = String(input.topic ?? "").trim();
+  if (!topic) return { ok: false, error: "topic can't be empty" };
+  if (topic.length > 200) return { ok: false, error: "topic must be 200 characters or fewer" };
+  target.topic = topic;
+  target.updatedAt = nowISO();
+  saveStateDebounced();
+  return { ok: true, curriculum: { id: target.id, topic: target.topic, updatedAt: target.updatedAt }, changed: ["topic"] };
+  } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+}, { public: false });
+
 register("metalearning", "adaptations", (ctx, _input = {}) => {
   try {
   enforceEthosInvariant("metalearning_adaptations");
