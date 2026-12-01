@@ -136,6 +136,7 @@ export function MarketplaceActionPanel() {
       const dtu = r.data?.result?.dtu ?? r.data?.result;
       const id = dtu?.id ?? dtu?.dtuId;
       if (id) { setMintedDtuId(id); pipe.publish('marketplace.mintedDtuId', id, { label: `listing ${id.slice(0, 8)}` }); ok(`Listing DTU ${id.slice(0, 8)}…`); }
+      else if (r.data?.ok === false) err(r.data.message || r.data.error || 'Save refused.');
       else err('No DTU id returned.');
     } catch (e) { err(pickMessage(e)); }
     finally { setBusy(null); }
@@ -178,7 +179,10 @@ export function MarketplaceActionPanel() {
         });
         const dtu = r.data?.result?.dtu ?? r.data?.result;
         const newId = dtu?.id ?? dtu?.dtuId;
-        if (!newId) throw new Error('No DTU id returned.');
+        if (!newId) {
+          if (r.data?.ok === false) throw new Error(r.data.message || r.data.error || 'Publish refused.');
+          throw new Error('No DTU id returned.');
+        }
         const pub = await api.post(`/api/dtus/${encodeURIComponent(newId)}/publish`);
         if (pub.data?.ok === false) throw new Error(pub.data?.error ?? 'publish flag failed');
         return newId as string;
