@@ -422,6 +422,21 @@ export function ArtifactDeskPanel() {
   const [expandedTxn, setExpandedTxn] = useState<string | null>(null);
   const [showInvestCalc, setShowInvestCalc] = useState(false);
 
+  // FIX-realestate-005: Escape closes the Desk's open surfaces (the New
+  // Listing editor modal, the Investment Calculator and the Domain Actions
+  // panel had no Escape handling at all). Innermost surface first.
+  useEffect(() => {
+    if (!showEditor && !showInvestCalc && !showActionPanel) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (showEditor) setShowEditor(false);
+      else if (showInvestCalc) setShowInvestCalc(false);
+      else if (showActionPanel) setShowActionPanel(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showEditor, showInvestCalc, showActionPanel]);
+
   // Investment calculator local state
   const [calcPurchase, setCalcPurchase] = useState('300000');
   const [calcDown, setCalcDown] = useState('60000');
