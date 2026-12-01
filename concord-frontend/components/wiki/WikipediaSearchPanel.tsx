@@ -68,6 +68,8 @@ export function WikipediaSearchPanel({ domain, title, initialQuery = '', classNa
     setLoading(false);
   }, [domain]);
 
+  const searchId = `wiki-search-${domain}`;
+
   const onQueryChange = (next: string) => {
     setQuery(next);
     if (debounceRef.current) clearTimeout(debounceRef.current);
@@ -93,15 +95,22 @@ export function WikipediaSearchPanel({ domain, title, initialQuery = '', classNa
         </button>
       </header>
 
-      <div className="px-3 py-2 border-b border-zinc-800/40 relative">
-        <Search className="absolute left-5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => onQueryChange(e.target.value)}
-          placeholder="Search Wikipedia…"
-          className="w-full pl-8 pr-3 py-1.5 text-xs bg-zinc-900 border border-zinc-700 rounded text-zinc-100 placeholder-zinc-500 focus:outline-none focus:ring-1 focus:ring-blue-500/40"
-        />
+      <div className="px-3 py-2 border-b border-zinc-800/40">
+        <label htmlFor={searchId} className="block text-[11px] text-zinc-400 mb-1">
+          Search Wikipedia
+        </label>
+        <div className="relative">
+          <Search className="absolute left-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />
+          <input
+            id={searchId}
+            type="search"
+            value={query}
+            onChange={(e) => onQueryChange(e.target.value)}
+            placeholder="Search Wikipedia…"
+            aria-label="Search Wikipedia"
+            className="w-full pl-8 pr-3 py-1.5 text-xs bg-zinc-900 border border-zinc-700 rounded text-zinc-100 placeholder-zinc-500 focus:outline-none focus:ring-1 focus:ring-blue-500/40"
+          />
+        </div>
       </div>
 
       {error && (

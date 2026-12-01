@@ -357,7 +357,14 @@ export default function GarageLensPage() {
               Go
             </button>
           </div>
-          <StatTileGrid columns={6} className="flex-1 max-w-2xl">
+          {/* FIX-garage-005 (counter leg): flex-1 is basis-0, so beside
+              the World selector the grid never wrapped — it compressed
+              into the leftover ~100px and every tile label truncated
+              to a two-letter stub ("TO…", "FA…"). basis-full puts the
+              grid on its own full-width line at phone width (2 tile
+              columns, labels whole); from sm up it shares the row as
+              before. */}
+          <StatTileGrid columns={6} className="flex-1 basis-full sm:basis-auto max-w-2xl">
             <StatTile label="Total" value={(worldFleet ?? []).length} size="sm" />
             <StatTile label="Carts" value={kindCounts.cart ?? 0} size="sm" />
             <StatTile label="Boats" value={kindCounts.boat ?? 0} size="sm" />
@@ -370,7 +377,11 @@ export default function GarageLensPage() {
         {/* Spawn depot */}
         <div className="rounded-2xl border border-white/10 bg-[#111] p-4">
           <div className="flex flex-wrap items-end justify-between gap-3">
-            <div className="flex items-end gap-2">
+            {/* FIX-garage-005 (depot leg, from the walk's own 390px
+                screenshot): this row was flex without wrap — kind +
+                name + spec + button total ~690px of fixed widths, so
+                the Name field ran off the phone's right edge. */}
+            <div className="flex flex-wrap items-end gap-2">
               <div>
                 <label htmlFor="garage-spawn-kind" className={ds.label}>Spawn a vehicle</label>
                 <select
