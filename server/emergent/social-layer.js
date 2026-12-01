@@ -620,9 +620,18 @@ export function computeTrending(STATE, limit = 20) {
  * @param {string} prefix    typed prefix (without @)
  * @param {string} viewerId  the caller's userId (for follow-ranking)
  * @param {number} limit
- * @returns {{ ok: true, results: Array<{ userId, username, displayName, avatar, isFollowing, isFollower }> }}
+ * @param {Object} [opts]
+ * @param {boolean} [opts.includeSelf]  FIX-forestry-009: also return the
+ *   viewer's OWN row (marked isSelf) when it matches the prefix. Default
+ *   off — @mention autocomplete never offers yourself. DM recipient
+ *   pickers opt in so "user not found" can render the self row as self
+ *   (marked/disabled) instead of pretending the user doesn't exist. The
+ *   self row only ever goes to its owner, and it bypasses the isPublic
+ *   gate for the same reason.
+ * @returns {{ ok: true, results: Array<{ userId, username, displayName, avatar, isFollowing, isFollower, isSelf }> }}
  */
-export function searchUsersByPrefix(STATE, prefix, viewerId, limit = 10) {
+export function searchUsersByPrefix(STATE, prefix, viewerId, limit = 10, opts = {}) {
+  const includeSelf = opts?.includeSelf === true;
   const social = getSocialState(STATE);
   const q = String(prefix || "").trim().toLowerCase();
   if (!q) return { ok: true, results: [] };
@@ -635,8 +644,9 @@ export function searchUsersByPrefix(STATE, prefix, viewerId, limit = 10) {
 
   const matches = [];
   for (const [id, profile] of social.profiles) {
-    if (id === viewerId) continue;
-    if (!profile.isPublic) continue;
+    const isSelf = id === viewerId;
+    if (isSelf && !includeSelf) continue;
+    if (!profile.isPublic && !isSelf) continue;
     const dn = String(profile.displayName || "").toLowerCase();
     // Username is the userId tail for now (auth-system users carry it
     // separately; we fall back to displayName + id prefix-match).
@@ -659,6 +669,7 @@ export function searchUsersByPrefix(STATE, prefix, viewerId, limit = 10) {
       avatar: profile.avatar || null,
       isFollowing,
       isFollower,
+      isSelf,
       _rank: rankScore,
     });
   }

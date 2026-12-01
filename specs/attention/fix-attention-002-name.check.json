@@ -1,0 +1,31 @@
+{
+  "id": "CS-attention-fix-attention-002-name",
+  "lens": "attention",
+  "ticket": "FIX-attention-002",
+  "why": "Completion of the name leg: the planner Task name field capped a long name silently at 200 (maxLength) so the server's spoken TITLE refusal never fired. The field now holds the typed value, notes the bound at the field, and blocks Add while over. (The duration leg already worked and is covered by the ticket's original evidence.)",
+  "path": "/lenses/attention",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "goto",
+      "path": "/lenses/attention"
+    },
+    {
+      "do": "fill",
+      "target": {
+        "label": "Task name"
+      },
+      "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    }
+  ],
+  "expect": [
+    {
+      "visible": {
+        "target": {
+          "text": "Task name must be at most 200 characters."
+        }
+      }
+    }
+  ]
+}

@@ -61,6 +61,23 @@ export default function registerDeitiesActions(registerLensAction) {
       refuse: Math.max(-1, Math.min(1, dNum(raw.refuse, -0.3))),
     };
   }
+  // Per-intent default lines — FIX-deities-003 (CB-1451, shape (a)): the
+  // commune composer prefers a template whose trigger IS the intent, but
+  // the default scaffold shipped none, so for every stock deity the lookup
+  // fell through to the single reception template and the reply body never
+  // varied by intent — only a trailing intent clause differed. These
+  // defaults complete the set in the same name-voice as the original
+  // three; an author-written intent template always wins (the stored list
+  // is searched first, both in normTemplates' scaffold and in the
+  // composer's fallback below).
+  function defaultIntentTemplates(name) {
+    const n = name || "The deity";
+    return [
+      { trigger: "petition", text: `${n} receives your petition.` },
+      { trigger: "offering", text: `${n} regards your offering.` },
+      { trigger: "question", text: `${n} considers your question.` },
+    ];
+  }
   // Sanitise a dialogue-templates list — each entry { trigger, text }.
   function normTemplates(raw, name) {
     const list = dArr(raw)
@@ -71,12 +88,14 @@ export default function registerDeitiesActions(registerLensAction) {
       .filter((t) => t.trigger && t.text)
       .slice(0, 24);
     if (list.length) return list;
-    // Default three-template scaffold so a deity always has a voice.
+    // Default scaffold so a deity always has a voice — the three reception
+    // templates plus the per-intent defaults.
     const n = name || "The deity";
     return [
       { trigger: "greet", text: `${n} regards you in silence.` },
       { trigger: "commune_low_alignment", text: `${n} turns away.` },
       { trigger: "commune_high_alignment", text: `${n} extends a hand.` },
+      ...defaultIntentTemplates(n),
     ];
   }
 
@@ -502,10 +521,14 @@ export default function registerDeitiesActions(registerLensAction) {
       // Intent shifts the trigger lookup for a petition/offering when received.
       if (reception === "received" && intent === "offering") trigger = "commune_high_alignment";
       // An author-written intent template (trigger = the intent) speaks
-      // for that intent directly; otherwise the reception template
-      // answers and intentLine adds the intent's own colour.
+      // for that intent directly; a deity whose stored list carries none
+      // (e.g. created under the old three-template scaffold) falls back
+      // to the per-intent default, so the body still answers the intent;
+      // otherwise the reception template answers and intentLine adds the
+      // intent's own colour.
       const intentTmpl = intent !== "greet"
         ? d.dialogueTemplates.find((t) => t.trigger === intent)
+          || defaultIntentTemplates(d.name).find((t) => t.trigger === intent)
         : null;
       const tmpl = intentTmpl || pickTemplate(d.dialogueTemplates, trigger);
       const flourish = toneFlourish(d.toneVector);

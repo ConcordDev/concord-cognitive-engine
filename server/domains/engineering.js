@@ -2124,6 +2124,13 @@ export default function registerEngineeringActions(registerLensAction) {
       const data = { ...(artifact?.data || {}), ...(params || {}) };
       const K = Number.isFinite(Number(data.K ?? data.kFactor)) ? Number(data.K ?? data.kFactor) : 1;
 
+      // FIX-engineering-003 (CB-1451): the negative-load refusal runs
+      // BEFORE the compute call — columnBuckling now also refuses a
+      // negative load with its own per-calc error, and this action's
+      // bounds-shape refusal (GB-1539) must stay the one that answers.
+      const badLoadEarly = negativeLoadFailure("loadKips", data.loadKips) || negativeLoadFailure("loadN", data.loadN);
+      if (badLoadEarly) return badLoadEarly;
+
       // Prefer SI inputs when present; else imperial (existing columnBuckling).
       const hasSi = [data.lengthM, data.E_Pa ?? data.E, data.I_m4 ?? data.I].every((v) => Number.isFinite(Number(v)));
       let pcrN = null;
@@ -2157,8 +2164,6 @@ export default function registerEngineeringActions(registerLensAction) {
         units = { Pcr: 'kips', length: 'ft', E: 'psi', I: 'in^4' };
       }
 
-      const badLoad = negativeLoadFailure("loadKips", data.loadKips) || negativeLoadFailure("loadN", data.loadN);
-      if (badLoad) return badLoad;
       const loadN = Number.isFinite(Number(data.loadN)) ? Number(data.loadN) : null;
       const loadKips = Number.isFinite(Number(data.loadKips))
         ? Number(data.loadKips)

@@ -28,6 +28,7 @@ import {
   Send, Hash, Sparkles, Loader2, AlertTriangle, Check,
 } from 'lucide-react';
 import { api } from '@/lib/api/client';
+import { TEXT_LIMITS } from '@/lib/bounds';
 import { cn } from '@/lib/utils';
 import { useUIStore } from '@/store/ui';
 import { MentionAutocomplete } from './MentionAutocomplete';
@@ -47,7 +48,12 @@ function failureMessage(err: unknown, data?: { ok?: boolean; error?: string; mes
   return 'Network error';
 }
 
-const MAX_LEN = 500;
+// FIX-feed-008 completion (CB-1451): the post body class is the shared
+// POST class (5000 — the server stores a post whole up to it and refuses
+// beyond). This composer kept a lens-local 500 cap, so a ~3000-char post
+// could not be posted at all even though the server class behind it was
+// already cured. The counter and the over-limit message follow the class.
+const MAX_LEN = TEXT_LIMITS.post;
 
 interface PostMutationInput {
   content: string;

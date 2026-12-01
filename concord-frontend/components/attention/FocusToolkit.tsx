@@ -212,6 +212,16 @@ export function FocusToolkit() {
   // ── planner actions ──
   const addPlannerTask = async () => {
     if (!taskName.trim()) return;
+    // FIX-attention-002 completion (CB-1451): the name takes the TITLE
+    // class as a SPOKEN refusal, like the duration below — the field's
+    // old maxLength cap truncated a long name silently at 200 and the
+    // server's refusal (checkTitle) never fired. The note renders at
+    // the field per render (taskNameTooLong) and Add is blocked; this
+    // handler check is the backstop.
+    if (taskName.trim().length > BOUNDS.TITLE) {
+      setPlanError(`Task name must be at most ${BOUNDS.TITLE} characters.`);
+      return;
+    }
     // GB-1539 (FIX-attention-002 / FIX-strategic-adds-008): the typed
     // duration is validated against the policy before submit — the
     // input's min/max attributes alone let -1 and 999999 through to a
@@ -333,6 +343,10 @@ export function FocusToolkit() {
     () => (peak?.hourly ?? []).filter((h) => h.sessions > 0).map((h) => ({ label: h.label, performance: Math.round(h.performanceIndex * 100) })),
     [peak],
   );
+
+  // FIX-attention-002 completion (CB-1451): derived per render so the
+  // name field speaks its TITLE bound instead of truncating silently.
+  const taskNameTooLong = taskName.trim().length > BOUNDS.TITLE;
 
   return (
     <div className="space-y-6">
@@ -461,7 +475,7 @@ export function FocusToolkit() {
           )}
         </div>
         <div className="mb-3 flex flex-wrap items-end gap-2">
-          <input value={taskName} onChange={(e) => setTaskName(e.target.value)} placeholder="Task name" maxLength={BOUNDS.TITLE} className="input-lattice flex-1" style={{ minWidth: 140 }} />
+          <input value={taskName} onChange={(e) => setTaskName(e.target.value)} placeholder="Task name" className="input-lattice flex-1" style={{ minWidth: 140 }} />
           <label className="flex flex-col gap-1 text-[10px] text-gray-400">
             Start
             <input type="time" value={minToHHMM(Number(taskStart))} onChange={(e) => { const [h, m] = e.target.value.split(':'); setTaskStart(String(Number(h) * 60 + Number(m))); }} className="input-lattice" />
@@ -470,10 +484,11 @@ export function FocusToolkit() {
             Minutes
             <input type="number" min={5} max={720} value={taskDuration} onChange={(e) => setTaskDuration(e.target.value)} className="input-lattice w-20" />
           </label>
-          <button onClick={addPlannerTask} disabled={busy === 'plan-add' || !taskName.trim()} className="flex items-center gap-1 rounded bg-neon-purple/15 px-3 py-2 text-xs text-neon-purple-bright ring-1 ring-neon-purple/30 hover:bg-neon-purple/25 disabled:opacity-50">
+          <button onClick={addPlannerTask} disabled={busy === 'plan-add' || !taskName.trim() || taskNameTooLong} className="flex items-center gap-1 rounded bg-neon-purple/15 px-3 py-2 text-xs text-neon-purple-bright ring-1 ring-neon-purple/30 hover:bg-neon-purple/25 disabled:opacity-50">
             <Plus className="h-3.5 w-3.5" /> Add
           </button>
         </div>
+        {taskNameTooLong && <p role="note" className="mb-2 text-xs text-red-400">{`Task name must be at most ${BOUNDS.TITLE} characters.`}</p>}
         {!taskName.trim() && <p className="mb-2 text-xs text-gray-500">Name the task to add it.</p>}
         {planError && <p role="alert" className="mb-2 text-xs text-red-400">{planError}</p>}
         <div className="space-y-1.5">
