@@ -95717,6 +95717,16 @@ register("forecast", "unsubscribeAlert", async (ctx, input = {}) => {
   } catch (err) { return { ok: false, error: String(err?.message || err) }; }
 }, { note: "Remove a forecast alert subscription by id." });
 
+register("forecast", "updateAlert", async (ctx, input = {}) => {
+  if (!db) return { ok: false, reason: "no_db" };
+  const userId = ctx?.actor?.userId;
+  if (!userId) return { ok: false, reason: "no_user" };
+  try {
+    const lib = await import("./lib/world-forecast.js");
+    return lib.updateAlertSub(db, userId, input?.subscriptionId, input || {});
+  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+}, { note: "Edit a forecast alert subscription in place (kind / min confidence / weather kinds); id and fire history are preserved." });
+
 register("forecast", "checkAlerts", async (ctx, input = {}) => {
   if (!db) return { ok: false, reason: "no_db" };
   const userId = ctx?.actor?.userId;

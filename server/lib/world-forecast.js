@@ -641,6 +641,46 @@ export function deleteAlertSub(db, userId, subId) {
   } catch (err) { return { ok: false, error: String(err?.message || err) }; }
 }
 
+// Edit a subscription in place (FIX-forecast-004's "no edit" leg). The id,
+// world and fire history are the subscription's identity and never change;
+// only kind / minConfidence / weatherKinds are editable. Validation mirrors
+// createAlertSub exactly: an explicitly invalid kind refuses (bad_kind), an
+// out-of-range confidence floor refuses in the bounds policy shape, and
+// absent fields keep their current values. Ownership is enforced by the
+// (id, user_id) scope on every read and write, as in deleteAlertSub.
+export function updateAlertSub(db, userId, subId, params = {}) {
+  if (!db || !userId || !subId) return { ok: false, reason: "missing_inputs" };
+  try {
+    ensureAlertTable(db);
+    const row = db.prepare(`SELECT * FROM forecast_alert_subs WHERE id = ? AND user_id = ?`).get(subId, userId);
+    if (!row) return { ok: false, reason: "not_found" };
+    let kind = row.kind;
+    if (params.kind != null) {
+      kind = String(params.kind).toLowerCase();
+      if (!["severe_event", "drift", "weather", "any"].includes(kind)) {
+        return { ok: false, reason: "bad_kind" };
+      }
+    }
+    let minConfidence = row.min_confidence;
+    if (typeof params.minConfidence === "number") {
+      const badConf = checkPercent("minConfidence", params.minConfidence * 100);
+      if (badConf) return badConf;
+      minConfidence = Math.max(0, Math.min(1, params.minConfidence));
+    }
+    let existingKinds = [];
+    try { existingKinds = row.weather_kinds_json ? JSON.parse(row.weather_kinds_json) : []; } catch { /* keep [] */ }
+    const weatherKinds = Array.isArray(params.weatherKinds)
+      ? params.weatherKinds.map(String).slice(0, 12) : existingKinds;
+    db.prepare(`
+      UPDATE forecast_alert_subs SET kind = ?, min_confidence = ?, weather_kinds_json = ?
+      WHERE id = ? AND user_id = ?
+    `).run(kind, minConfidence,
+      weatherKinds.length ? JSON.stringify(weatherKinds) : null, subId, userId);
+    const updated = db.prepare(`SELECT * FROM forecast_alert_subs WHERE id = ? AND user_id = ?`).get(subId, userId);
+    return { ok: true, subscription: rowToSub(updated) };
+  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+}
+
 function markSubsFired(db, ids) {
   if (!db || !Array.isArray(ids) || !ids.length) return;
   try {
