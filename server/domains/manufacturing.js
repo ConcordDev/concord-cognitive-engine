@@ -678,7 +678,17 @@ export default function registerManufacturingActions(registerLensAction) {
         if (cursor[res] == null) cursor[res] = horizonStart.getTime();
         const start = j.startAt ? new Date(j.startAt).getTime() : cursor[res];
         const end = start + j.durationHours * 3600 * 1000;
-        cursor[res] = end;
+        // FIX-manufacturing-011 (server leg): an unpinned job's start
+        // was recomputed from the horizon on every read, so the Gantt
+        // drifted with the wall clock across reloads (the panel pins
+        // its horizon only for its own tab's lifetime). Persist the
+        // first computed placement onto the stored job — the same
+        // by-reference write schedule-job-reschedule uses — so every
+        // later read places it at the same start; and never let a
+        // pinned start move the resource cursor backwards into an
+        // overlap with the job placed after it.
+        if (!j.startAt) j.startAt = new Date(start).toISOString();
+        cursor[res] = Math.max(cursor[res], end);
         const lateMs = j.dueDate ? end - new Date(j.dueDate).getTime() : 0;
         const slot = {
           ...j,

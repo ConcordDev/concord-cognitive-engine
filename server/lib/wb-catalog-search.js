@@ -10,21 +10,38 @@
  * exact hits under whatever the first page matched, and stopping the
  * scan at the result limit meant deep-catalog codes were never seen.
  * Matches are therefore collected across the whole scan, scored
- * (exact code → code prefix → name prefix → code fragment → name
- * fragment), de-duplicated, and only then truncated to the limit.
+ * (exact code → exact name → code prefix → name prefix → code
+ * fragment → name fragment; ties on score go to the shorter name,
+ * which puts the headline indicator — "Population, total" — ahead of
+ * its longer prefixed siblings), de-duplicated, and only then
+ * truncated to the limit.
  * A code-shaped query ("SP.POP.TOTL") additionally gets a direct
  * registry lookup, since the paged scan may never reach its page.
+ *
+ * FIX-society-009 (scan window): the scan previously stopped after
+ * 6 pages × 500 = 3,000 entries, but the registry holds ~29.5k
+ * indicators ordered by code — the SP.* family (and any exact-name
+ * hit past entry 3,000) was never scanned at all, so a 'population'
+ * search surfaced only contains-matches from early codes and an
+ * exact-name search returned nothing. The scan now pages at the
+ * registry's widest page size (20,000) and follows the response's
+ * own page count, covering the whole catalog in two requests; the
+ * society domain's transport caches each page for 30 minutes.
  */
+
+const CATALOG_PER_PAGE = 20000;
+const CATALOG_MAX_PAGES = 10; // 200k-entry ceiling — far above the real ~29.5k
 
 export function scoreIndicatorMatch(id, name, query) {
   const idL = String(id || "").toLowerCase();
   const nameL = String(name || "").toLowerCase();
   if (!nameL.includes(query) && !idL.includes(query)) return -1;
   if (idL === query) return 0;
-  if (idL.startsWith(query)) return 1;
-  if (nameL.startsWith(query)) return 2;
-  if (idL.includes(query)) return 3;
-  return 4;
+  if (nameL === query) return 1;
+  if (idL.startsWith(query)) return 2;
+  if (nameL.startsWith(query)) return 3;
+  if (idL.includes(query)) return 4;
+  return 5;
 }
 
 export async function searchIndicatorCatalog(wbJson, wbBase, query, limit) {
@@ -52,16 +69,25 @@ export async function searchIndicatorCatalog(wbJson, wbBase, query, limit) {
     } catch { /* direct lookup is best-effort; the scan still runs */ }
   }
 
-  for (let page = 1; page <= 6; page++) {
-    const json = await wbJson(`${wbBase}/indicator?format=json&per_page=500&page=${page}`);
+  // Scan the WHOLE catalog: page at the widest size and follow the
+  // registry's own page count (metadata on the first response). With
+  // no page count reported, a short page marks the end.
+  let page = 1;
+  let totalPages = CATALOG_MAX_PAGES;
+  while (page <= totalPages) {
+    const json = await wbJson(`${wbBase}/indicator?format=json&per_page=${CATALOG_PER_PAGE}&page=${page}`);
     const list = json[1] || [];
     for (const ind of list) pushMatch(ind);
     if (!list.length) break;
+    const reported = Number(json[0]?.pages);
+    if (Number.isFinite(reported) && reported > 0) totalPages = Math.min(reported, CATALOG_MAX_PAGES);
+    else if (list.length < CATALOG_PER_PAGE) break;
+    page++;
   }
 
   const seen = new Set();
   return scored
-    .sort((a, b) => a.score - b.score)
+    .sort((a, b) => a.score - b.score || a.match.name.length - b.match.name.length)
     .map((s) => s.match)
     .filter((m) => (seen.has(m.code) ? false : (seen.add(m.code), true)))
     .slice(0, limit);

@@ -129,7 +129,9 @@ export function StorefrontManager() {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <input id="retail-store-name" name="store-name" aria-label="Store name" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="Store name" className="px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
             <input id="retail-tagline" name="tagline" aria-label="Tagline" value={form.tagline} onChange={e => setForm({ ...form, tagline: e.target.value })} placeholder="Tagline" className="px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
-            <select id="retail-theme" name="theme" value={form.theme} onChange={e => setForm({ ...form, theme: e.target.value })} className="px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white">
+            {/* FIX-retail-012: the theme select was the Store view's
+                unnamed field — its sibling inputs carry aria-labels. */}
+            <select id="retail-theme" name="theme" aria-label="Theme" value={form.theme} onChange={e => setForm({ ...form, theme: e.target.value })} className="px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white">
               {THEMES.map(t => <option key={t} value={t}>{t}</option>)}
             </select>
           </div>

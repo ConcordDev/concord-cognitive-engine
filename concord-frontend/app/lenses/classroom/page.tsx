@@ -132,6 +132,10 @@ export default function ClassroomPage() {
   // refusals do not, and the form fields stay so the attempt is visible.
   const [cardRefusal, setCardRefusal] = useState<{ card: CohortCard; text: string } | null>(null);
   const [activeCohort, setActiveCohort] = useState<number | null>(null);
+  // FIX-classroom-006: the named roster for the selected cohort, from
+  // classroom.list_roster (public labels only — the macro never returns
+  // internal student ids). Loaded whenever the selection changes.
+  const [roster, setRoster] = useState<{ cohortId: number; students: { display_name: string; enroled_at: number }[] } | null>(null);
   // Honest load lifecycle: distinguish "still loading" and "load failed" from
   // a genuinely-empty cohort list. Without this, a swallowed fetch (macro()
   // returns null on any network/parse error) renders identically to "no
@@ -163,6 +167,17 @@ export default function ClassroomPage() {
   };
 
   useEffect(() => { void refresh(); }, []);
+
+  useEffect(() => {
+    if (activeCohort === null) { setRoster(null); return; }
+    let live = true;
+    void (async () => {
+      const r = await macro('classroom', 'list_roster', { cohortId: activeCohort });
+      if (!live) return;
+      setRoster(r?.ok && Array.isArray(r.students) ? { cohortId: activeCohort, students: r.students } : null);
+    })();
+    return () => { live = false; };
+  }, [activeCohort]);
 
   const noteOk = (text: string) => {
     setCardRefusal(null);
@@ -344,8 +359,25 @@ export default function ClassroomPage() {
                     The workspace below is scoped to this cohort.{' '}
                     <button type="button" onClick={() => { setActiveCohort(null); writeStoredCohort(null); }}
                       className="text-teal-300 underline hover:text-teal-200">Clear scope</button>
-                    {' '}to return to all your work. A named student roster is not available in this view yet.
+                    {' '}to return to all your work.
                   </p>
+                  {/* FIX-classroom-006: the named roster (list_roster —
+                      public labels only). Renders for the selected
+                      cohort once loaded; an empty cohort says so. */}
+                  {roster && roster.cohortId === c.id && (
+                    <div className="space-y-1 pt-1">
+                      <h3 className="text-[12px] font-medium text-zinc-300">Students</h3>
+                      {roster.students.length === 0
+                        ? <p className="text-[12px] italic text-lattice-muted">No students enrolled yet.</p>
+                        : (
+                          <ul className="space-y-0.5">
+                            {roster.students.map((s, i) => (
+                              <li key={`${s.display_name}-${i}`} className="text-[12px] text-zinc-300">{s.display_name}</li>
+                            ))}
+                          </ul>
+                        )}
+                    </div>
+                  )}
                 </section>
               );
             })()}

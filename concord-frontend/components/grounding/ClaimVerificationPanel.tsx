@@ -107,6 +107,22 @@ export function ClaimVerificationPanel() {
       });
       if (!r.data.ok) { err(r.data.error ?? 'fact check failed'); return; }
       const res = r.data.result;
+      // FIX-grounding-008: with no evidence rows the handler answers
+      // from its no-evidence branch — a verdict-shaped "unverifiable"
+      // with the message "No evidence provided." (that contract is
+      // pinned in server/tests/grounding-verification-input.test.js).
+      // But no check ran: nothing was scored. Announcing "Verdict:
+      // unverifiable" and recording the non-check in the audit trail
+      // (the walk's symptom: a bare Unverifiable with 0 sources,
+      // filed in the trail as a finding) presents a decline as a
+      // result. Surface the handler's own message with the remedy
+      // instead, and keep the phantom check out of the trail and
+      // off the verdict card. A scored "unverifiable" (evidence was
+      // supplied and weighed) keeps the verdict path below.
+      if (res?.verdict && evidenceRows.length === 0) {
+        err(`${res.message || 'No evidence provided.'} Add at least one evidence item to score this claim.`);
+        return;
+      }
       setFactResult(res);
       if (res?.verdict) {
         ok(`Verdict: ${res.verdict}${res.confidence != null ? ` · evidence score ${Math.round(res.confidence * 100)}%` : ''}.`);

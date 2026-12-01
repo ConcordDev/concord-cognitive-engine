@@ -109,6 +109,22 @@ function blockedResult() {
   return { ok: false, status: 403, error: "blocked" };
 }
 
+// FIX-social-021: strict account existence for follow — true only on an
+// actual active users row. No database attached means no account
+// evidence, so this returns false; recipientResolvable's fail-open
+// does not apply here, because follow must never succeed for an
+// unresolvable id.
+function hasAccountRow(STATE, userId) {
+  const database = STATE?.db;
+  if (!database || typeof database.prepare !== "function") return false;
+  try {
+    const row = database.prepare("SELECT id FROM users WHERE id = ? AND is_active = 1").get(userId);
+    return !!row;
+  } catch {
+    return false;
+  }
+}
+
 // A recipient is real when they have a public social profile or an active
 // users row. With no database to check, callers that predate this guard
 // (in-memory unit tests) are left alone.
@@ -323,8 +339,15 @@ export function followUser(STATE, followerId, followedId) {
   const followLimit = assertSocialRate(social.profiles.get(followerId), followerId, "follow");
   if (!followLimit.ok) return followLimit;
 
-  // Check followed user exists
-  if (!social.profiles.has(followedId)) {
+  // Check followed user exists.
+  // FIX-social-021: existence meant "has a social profile", but profiles
+  // materialise lazily — a real account that has never edited a profile
+  // could never be followed, even though Who to follow suggests exactly
+  // such accounts (the fallback ranks them from their posts). A followed
+  // user therefore also resolves through the accounts table when one is
+  // attached to STATE (server.js sets STATE.db); with neither a profile
+  // nor an account row, the user does not resolve.
+  if (!social.profiles.has(followedId) && !hasAccountRow(STATE, followedId)) {
     return { ok: false, error: "User not found" };
   }
 

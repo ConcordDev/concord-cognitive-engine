@@ -214,6 +214,21 @@ export function InboxPanel() {
     return () => window.removeEventListener(MESSAGE_COMPOSE_EVENT, open);
   }, []);
 
+  // FIX-message-007: Escape did nothing in the composer — it stayed
+  // open with focus in the body, and Cancel was the only way out.
+  // Escape now does exactly what Cancel does: close the composer,
+  // clear any send error, and KEEP the draft (composeTo/composeBody
+  // are untouched, so reopening the composer shows the text again) —
+  // the ticket's "Esc closes, with draft kept" branch.
+  useEffect(() => {
+    if (!composing) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { setComposing(false); setSendError(null); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [composing]);
+
   useLensCommand(
     [
       { id: 'goto-inbox',   keys: 'g i', description: 'Inbox',   category: 'navigation', action: () => setActiveLabelId('inbox') },

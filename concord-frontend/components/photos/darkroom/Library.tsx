@@ -31,7 +31,7 @@ function Stars({ n, onSet, size = 12 }: { n: number; onSet?: (n: number) => void
 export { Stars };
 
 /** Owns its own text so typing never re-renders the grid. */
-function CreateAlbumForm({ onCreate }: { onCreate: (name: string) => Promise<void> }) {
+export function CreateAlbumForm({ onCreate }: { onCreate: (name: string) => Promise<void> }) {
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const empty = !name.trim();
@@ -41,7 +41,11 @@ function CreateAlbumForm({ onCreate }: { onCreate: (name: string) => Promise<voi
         <input className="dr-input" value={name} onChange={(e) => setName(e.target.value)} placeholder="New album" aria-label="New album name" maxLength={80} />
         <button type="submit" className="dr-btn" disabled={empty || busy} aria-describedby={empty ? 'dr-album-hint' : undefined}>Create</button>
       </div>
-      {empty && name.length > 0 && <p id="dr-album-hint" className="text-[11px] text-[var(--dr-muted)]">Name the album to create it.</p>}
+      {/* FIX-photos-007: the hint only rendered for a whitespace-only
+          name, so the form's initial state — the state the walk met —
+          still showed a disabled Create with no reason anywhere. The
+          hint now stands whenever the name is empty. */}
+      {empty && <p role="note" id="dr-album-hint" className="text-[11px] text-[var(--dr-muted)]">Name the album to create it.</p>}
     </form>
   );
 }
