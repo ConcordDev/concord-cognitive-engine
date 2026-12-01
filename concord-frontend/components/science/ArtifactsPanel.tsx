@@ -1160,6 +1160,11 @@ export function ArtifactsPanel({ artifactType }: { artifactType: ArtifactType })
   const endDateStr = typeof formData.endDate === 'string' ? formData.endDate : '';
   const dateOrderInvalid = Boolean(startDateStr && endDateStr && endDateStr < startDateStr);
 
+  // FIX-science-009 (undo leg) state — declared before `filtered`, which
+  // reads pendingDelete. The handlers live further down, next to handleSave.
+  const [pendingDelete, setPendingDelete] = useState<{ id: string; title: string } | null>(null);
+  const [deleteTimer, setDeleteTimer] = useState<ReturnType<typeof setTimeout> | null>(null);
+
   const filtered = useMemo(() => {
     let list = items;
     if (searchQuery) {
@@ -1169,8 +1174,11 @@ export function ArtifactsPanel({ artifactType }: { artifactType: ArtifactType })
     if (statusFilter !== 'all') {
       list = list.filter((i) => i.meta.status === statusFilter);
     }
+    if (pendingDelete) {
+      list = list.filter((i) => i.id !== pendingDelete.id);
+    }
     return list;
-  }, [items, searchQuery, statusFilter]);
+  }, [items, searchQuery, statusFilter, pendingDelete]);
 
   const openNew = () => {
     setEditingId(null);
@@ -1199,13 +1207,41 @@ export function ArtifactsPanel({ artifactType }: { artifactType: ArtifactType })
     setShowEditor(false);
   };
 
-  const handleDelete = async (id: string) => {
-    await remove(id);
-  };
-
   // FIX-science-009 (delete leg): artifact deletes were one-click with no
   // confirm and no undo — the card delete is now two-step.
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  // FIX-science-009 (undo leg): a confirmed delete used to commit at once —
+  // final, with no way back. It now sits in a short undo window first: the
+  // card hides, a toast offers Undo, and the server delete fires only when
+  // the window lapses (confirming a second delete commits the pending one
+  // first). Leaving the lens inside the window leaves the record intact —
+  // the manufacturing board's undo-window semantics.
+  const DELETE_UNDO_WINDOW_MS = 6000;
+
+  const handleDelete = (id: string) => {
+    // Confirming a second delete commits the one still in its undo window.
+    if (pendingDelete) {
+      if (deleteTimer) clearTimeout(deleteTimer);
+      setDeleteTimer(null);
+      setPendingDelete(null);
+      void remove(pendingDelete.id);
+    }
+    const item = items.find((i) => i.id === id);
+    const p = { id, title: item?.title || 'item' };
+    setPendingDelete(p);
+    setDeleteTimer(setTimeout(() => {
+      setPendingDelete(null);
+      setDeleteTimer(null);
+      void remove(p.id);
+    }, DELETE_UNDO_WINDOW_MS));
+  };
+
+  const undoPendingDelete = () => {
+    if (deleteTimer) clearTimeout(deleteTimer);
+    setDeleteTimer(null);
+    setPendingDelete(null);
+  };
 
   const exportCSV = () => {
     const headers = ['Title', 'Status', 'Created'];
@@ -1286,6 +1322,15 @@ export function ArtifactsPanel({ artifactType }: { artifactType: ArtifactType })
       ) : (
         <div className={ds.grid3}>
           {filtered.map((item) => renderCard(item, { currentType, openEdit, handleDelete, confirmDeleteId, setConfirmDeleteId }))}
+        </div>
+      )}
+
+      {pendingDelete && (
+        <div role="status" className="flex items-center gap-3 rounded border border-white/10 bg-zinc-900 px-3 py-2 text-xs text-zinc-200">
+          <span>Deleted “{pendingDelete.title}”.</span>
+          <button type="button" className={cn(ds.btnGhost, ds.btnSmall)} onClick={undoPendingDelete}>
+            Undo
+          </button>
         </div>
       )}
 
