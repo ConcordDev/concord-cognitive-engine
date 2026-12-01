@@ -98,6 +98,43 @@ function NodePropsEditor({ mapId, node, onSaved }: {
   );
 }
 /**
+ * NodeLabelEditor — rename one node (GRAPH-008-RENAME). A node's label
+ * was set only when its branch was created; this editor rides the label
+ * leg of graph.node-update, which also propagates the new label to the
+ * node's linked DTU in the same write. Nothing is saved until Save, and
+ * a server refusal is shown.
+ */
+function NodeLabelEditor({ mapId, node, onSaved, onCancel }: {
+  mapId: string;
+  node: GNode;
+  onSaved: () => Promise<void>;
+  onCancel: () => void;
+}) {
+  const [label, setLabel] = useState(node.label);
+  const [error, setError] = useState<string | null>(null);
+
+  async function save() {
+    setError(null);
+    if (!label.trim()) { setError('A name is required.'); return; }
+    const res = await lensRun('graph', 'node-update', { mapId, nodeId: node.id, label: label.trim() });
+    if (!res.data?.ok) { setError(res.data?.error || 'Could not rename the node.'); return; }
+    await onSaved();
+  }
+
+  return (
+    <div className="ml-3 my-1 space-y-1 rounded border border-zinc-800 bg-zinc-950/60 p-2">
+      <div className="flex items-center gap-1.5">
+        <input value={label} onChange={(e) => setLabel(e.target.value)}
+          aria-label="Node name" autoFocus className="w-44 bg-zinc-950 border border-zinc-800 rounded px-1.5 py-0.5 text-[11px] text-zinc-200" />
+        <button type="button" onClick={() => void save()} className="px-2 py-0.5 rounded bg-[var(--sk-gold,#7c3aed)] text-[11px] text-[#1a1405] hover:bg-[var(--sk-gold-2,#06b6d4)]">Save name</button>
+        <button type="button" onClick={onCancel} className="px-2 py-0.5 rounded text-[11px] text-zinc-400 border border-zinc-800">Cancel</button>
+        {error && <span role="alert" className="text-[11px] text-rose-400">{error}</span>}
+      </div>
+    </div>
+  );
+}
+
+/**
  * NodeBranch — one tree row (node + its "+ branch" input + children).
  *
  * This component MUST stay at module level (F2): it was previously
@@ -123,6 +160,7 @@ function NodeBranch({ node, depth, mapId, kidsOf, branchText, onBranchText, onAd
   onPropsSaved: () => Promise<void>;
 }) {
   const kids = kidsOf(node.id);
+  const [renaming, setRenaming] = useState(false);
   return (
     <div className={cn(depth > 0 && 'ml-4 pl-3 border-l border-zinc-800')}>
       <div className="group flex items-center gap-1.5 py-0.5">
@@ -137,11 +175,21 @@ function NodeBranch({ node, depth, mapId, kidsOf, branchText, onBranchText, onAd
           Properties
         </button>
         {!node.central && (
+          <button type="button" aria-label={`Rename ${node.label}`} aria-expanded={renaming}
+            onClick={() => setRenaming((r) => !r)}
+            className="opacity-0 group-hover:opacity-100 text-zinc-400 hover:text-zinc-200 text-[10px]">
+            Rename
+          </button>
+        )}
+        {!node.central && (
           <button aria-label="Delete" onClick={() => onDeleteNode(node.id)} className="text-rose-400"><Trash2 className="w-3 h-3" /></button>
         )}
       </div>
       {propsOpen[node.id] && (
         <NodePropsEditor mapId={mapId} node={node} onSaved={onPropsSaved} />
+      )}
+      {renaming && (
+        <NodeLabelEditor mapId={mapId} node={node} onSaved={async () => { setRenaming(false); await onPropsSaved(); }} onCancel={() => setRenaming(false)} />
       )}
       {kids.map(k => (
         <NodeBranch key={k.id} node={k} depth={depth + 1} mapId={mapId} kidsOf={kidsOf}

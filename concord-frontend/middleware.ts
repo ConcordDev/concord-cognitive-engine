@@ -223,6 +223,7 @@ const PUBLIC_PATHS = new Set([
   '/verify',
   '/.well-known/concord-receipt-keys.json',
   '/login',
+  '/login/2fa',     // FIX-settings-005: the 2FA challenge id arrives via ?challenge= and the session cookie is only set BY this page — it must be public like /reset-password
   '/register',
   '/signup',         // alias → /register
   '/forgot-password',

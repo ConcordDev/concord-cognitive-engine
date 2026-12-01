@@ -148,6 +148,7 @@ export default function CreativeWritingPage() {
   useLensNav('creative-writing');
   const [phase, setPhase] = useState<Phase>('loading');
   const [pages, setPages] = useState<PageRow[]>([]);
+  const [pageQuery, setPageQuery] = useState('');
   const [loadError, setLoadError] = useState('');
   const [actionError, setActionError] = useState('');
   const [composing, setComposing] = useState(false);
@@ -322,6 +323,10 @@ export default function CreativeWritingPage() {
     }
   }, [exportingId]);
 
+  const visiblePages = pageQuery.trim()
+    ? pages.filter((item) => item.title.toLowerCase().includes(pageQuery.trim().toLowerCase()))
+    : pages;
+
   return (
     <LensShell lensId="creative-writing" asMain={false}>
       <div data-lens-theme="creative-writing" className="relative min-h-full bg-black px-8 pb-28 pt-6">
@@ -351,8 +356,19 @@ export default function CreativeWritingPage() {
                 </div>
               )}
               {phase === 'ready' && !composing && pages.length > 0 && (
+                <>
+                <input
+                  value={pageQuery}
+                  onChange={(e) => setPageQuery(e.target.value)}
+                  placeholder="Filter pages by title…"
+                  aria-label="Filter pages by title"
+                  className="mb-4 w-full rounded border border-white/10 bg-zinc-900 px-3 py-2 font-mono text-[13px] text-zinc-200"
+                />
+                {visiblePages.length === 0 ? (
+                  <p className="font-mono text-[13px] text-lattice-muted">No pages match &ldquo;{pageQuery.trim()}&rdquo;.</p>
+                ) : (
                 <ul data-testid="creative-writing-pages" className="space-y-6">
-                  {pages.map((item) => (
+                  {visiblePages.map((item) => (
                     <li key={item.id} className="flex items-baseline justify-between gap-4">
                       <h2 className="font-vault text-[1.5rem] leading-8 text-zinc-100">{item.title}</h2>
                       {item.body ? (
@@ -423,6 +439,8 @@ export default function CreativeWritingPage() {
                     </li>
                   ))}
                 </ul>
+                )}
+                </>
               )}
               {phase === 'ready' && composing && (
                 <div className="flex flex-col gap-3">

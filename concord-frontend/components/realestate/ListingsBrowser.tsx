@@ -220,7 +220,7 @@ export function ListingsBrowser({
                   )}
                   <StickyDeleteConfirm
                     onConfirm={() => void remove(l.id)}
-                    className="opacity-0 group-hover:opacity-100 p-1 text-gray-400 hover:text-rose-400"
+                    className="p-1 text-gray-400 hover:text-rose-400"
                     armLabel={<Trash2 className="w-3.5 h-3.5" />}
                     armAriaLabel="Delete"
                     confirmLabel={`Delete "${l.address}"?`}

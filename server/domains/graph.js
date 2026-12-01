@@ -984,6 +984,14 @@ export default function registerGraphActions(registerLensAction) {
       if (clean.error) return { ok: false, error: clean.error };
       node.props = clean.props;
     }
+    // The Properties panel is the node's only edit surface and it saves
+    // through the props merge above — a string 'notes' property IS the
+    // node's notes for the propagation below (FIX-graph-008 completion):
+    // mirror it into node.notes, so the text the user actually edited
+    // reaches the linked DTU in this same write. A null delete clears it.
+    if (params.props != null && Object.prototype.hasOwnProperty.call(params.props, "notes")) {
+      node.notes = typeof node.props?.notes === "string" ? node.props.notes : "";
+    }
     // A DTU-linked node's edits are the substrate's edits (FIX-graph-008):
     // propagate label/notes to the linked DTU in this same write, so the
     // DTU's Summary / Full Content never keep a stale title behind the

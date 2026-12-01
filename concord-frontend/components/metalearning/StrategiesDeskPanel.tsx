@@ -69,6 +69,8 @@ export function StrategiesDeskPanel() {
   // Inline edit of one strategy's name/domain (FIX-metalearning-003).
   const [editing, setEditing] = useState<{ id: string; name: string; domain: string } | null>(null);
   const [editError, setEditError] = useState<string | null>(null);
+  const [editingCurriculum, setEditingCurriculum] = useState<{ id: string; topic: string } | null>(null);
+  const [currEditError, setCurrEditError] = useState<string | null>(null);
   const newNameInputRef = useRef<HTMLInputElement>(null);
   const curriculumInputRef = useRef<HTMLInputElement>(null);
   const strategySearchInputRef = useRef<HTMLInputElement>(null);
@@ -134,6 +136,19 @@ export function StrategiesDeskPanel() {
       queryClient.invalidateQueries({ queryKey: ['metalearning-status'] });
     },
     onError: (err) => setResults({ error: err instanceof Error ? err.message : 'That curriculum could not be deleted.' }),
+  });
+
+  const updateCurriculumMut = useMutation({
+    mutationFn: (e: { id: string; topic: string }) => apiHelpers.metalearning.updateCurriculum(e.id, { topic: e.topic }),
+    onSuccess: (res: { data: unknown }) => {
+      // A refusal (not yours, empty topic) arrives as a 200 with ok:false: keep the form open with the server's words.
+      const data = res.data as { ok?: boolean; error?: string } | undefined;
+      if (data?.ok === false) { setCurrEditError(data.error || 'That curriculum could not be saved.'); return; }
+      setEditingCurriculum(null);
+      setCurrEditError(null);
+      queryClient.invalidateQueries({ queryKey: ['metalearning-curricula'] });
+    },
+    onError: (err) => setCurrEditError(err instanceof Error ? err.message : 'That curriculum could not be saved.'),
   });
 
   const recordOutcome = useMutation({
@@ -579,12 +594,43 @@ export function StrategiesDeskPanel() {
               <div className="space-y-1">
                 {savedCurricula.map((c) => (
                   <div key={c.id} className="flex items-center gap-1">
-                    <button
-                      onClick={() => setResults(c)}
-                      className="flex-1 text-left text-xs text-gray-300 hover:text-white px-2 py-1 rounded hover:bg-white/5 transition-colors"
-                    >
-                      {c.topic} <span className="text-gray-400">· {c.steps.length} steps{c.createdAt ? ` · ${new Date(c.createdAt).toLocaleDateString()}` : ''}</span>
-                    </button>
+                    {editingCurriculum?.id === c.id ? (
+                      <form
+                        className="flex-1 grid gap-1.5 px-1 py-1"
+                        onSubmit={(e) => { e.preventDefault(); updateCurriculumMut.mutate(editingCurriculum); }}
+                        aria-label={`Edit curriculum ${c.topic}`}
+                      >
+                        <label className="text-[11px] text-gray-400">
+                          Curriculum topic
+                          <input value={editingCurriculum.topic} onChange={(e) => setEditingCurriculum({ ...editingCurriculum, topic: e.target.value })}
+                            className="mt-0.5 w-full rounded bg-lattice-deep border border-white/10 px-2 py-1 text-xs text-white" autoFocus />
+                        </label>
+                        {currEditError && <p role="alert" className="text-[11px] text-red-400">{currEditError}</p>}
+                        <div className="flex gap-2">
+                          <button type="submit" disabled={updateCurriculumMut.isPending} className="px-2 py-1 rounded text-[11px] bg-neon-purple/20 text-neon-purple-bright border border-neon-purple/40 disabled:opacity-40">
+                            {updateCurriculumMut.isPending ? 'Saving…' : 'Save curriculum'}
+                          </button>
+                          <button type="button" onClick={() => { setEditingCurriculum(null); setCurrEditError(null); }} className="px-2 py-1 rounded text-[11px] text-gray-400 border border-white/10">Cancel</button>
+                        </div>
+                      </form>
+                    ) : (
+                      <>
+                        <button
+                          onClick={() => setResults(c)}
+                          className="flex-1 text-left text-xs text-gray-300 hover:text-white px-2 py-1 rounded hover:bg-white/5 transition-colors"
+                        >
+                          {c.topic} <span className="text-gray-400">· {c.steps.length} steps{c.createdAt ? ` · ${new Date(c.createdAt).toLocaleDateString()}` : ''}</span>
+                        </button>
+                        <button
+                          onClick={() => { setCurrEditError(null); setEditingCurriculum({ id: c.id, topic: c.topic }); }}
+                          className="p-1 rounded text-gray-400 hover:text-white transition-colors"
+                          title="Edit curriculum"
+                          aria-label={`Edit curriculum ${c.topic}`}
+                        >
+                          <Pencil className="w-3 h-3" />
+                        </button>
+                      </>
+                    )}
                     <StickyDeleteConfirm
                       onConfirm={() => deleteCurriculumMut.mutate(c.id)}
                       disabled={deleteCurriculumMut.isPending}
