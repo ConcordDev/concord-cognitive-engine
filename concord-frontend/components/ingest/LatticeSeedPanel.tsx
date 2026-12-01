@@ -257,7 +257,21 @@ export function LatticeSeedPanel() {
                     p.status === 'processed' ? 'text-neon-green' :
                     p.status === 'error' ? 'text-red-400' : 'text-amber-400'
                   }>{p.status}</span>
-                  <span className="text-gray-300 break-all">{p.url}</span>
+                  <span className="min-w-0">
+                    <span className="text-gray-300 break-all">{p.url}</span>
+                    {/* FIX-ingest-002 (host leg): a well-formed address
+                        queues, and its failure only exists at fetch
+                        time — the server records the reason on the
+                        row (error_message: the HTTP status or the
+                        fetch error's own words) and listPages returns
+                        it, but the row never rendered it, so an
+                        unresolvable host read as a bare 'error' with
+                        no why. Render the recorded reason under the
+                        address. */}
+                    {p.status === 'error' && p.errorMessage && (
+                      <span className="block text-red-400/80 break-all">{p.errorMessage}</span>
+                    )}
+                  </span>
                 </li>
               ))}
             </ul>

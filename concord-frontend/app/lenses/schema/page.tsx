@@ -19,6 +19,7 @@ import { useLensNav } from '@/hooks/useLensNav';
 import { useLensCommand } from '@/hooks/useLensCommand';
 import { useLensIdentity } from '@/hooks/useLensIdentity';
 import { cn } from '@/lib/utils';
+import { useEdgeFade } from '@/hooks/useEdgeFade';
 import { SchemaRepos } from '@/components/schema/SchemaRepos';
 import { SchemaWorkbench, SCHEMA_TOOL_TABS, type SchemaTab } from '@/components/schema/SchemaWorkbench';
 
@@ -55,6 +56,14 @@ export default function SchemaLensPage() {
 
   const onCanvas = view === 'canvas';
 
+  // FIX-schema-009: this strip is the page's own (hand-rolled, not
+  // NorthStarFrame's), and at 390px it scrolls sideways with no cue —
+  // Visual Editor and beyond sit off-screen invisibly. The fleet's
+  // edge fade (useEdgeFade, the inference-007 form) is the cue: the
+  // right edge fades while more strip remains, and the fade lifts
+  // at the end of the scroll.
+  const { ref: toolsNavRef, style: toolsNavStyle } = useEdgeFade<HTMLElement>();
+
   return (
     <LensShell lensId="schema" asMain={false}>
 
@@ -84,7 +93,7 @@ export default function SchemaLensPage() {
           </div>
         </div>
 
-        <nav id="schema-tools" tabIndex={-1} className="mb-6 flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-white/10 bg-white/[0.03] p-1 sm:inline-flex focus:outline-none" aria-label="Schema tools">
+        <nav id="schema-tools" ref={toolsNavRef} style={toolsNavStyle} tabIndex={-1} className="mb-6 flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-white/10 bg-white/[0.03] p-1 sm:inline-flex focus:outline-none" aria-label="Schema tools">
           {NAV.map((n, i) => {
             const Icon = n.icon;
             const on = view === n.id;

@@ -25,13 +25,14 @@ export function CardStage({ id, onFuse }: { id: string; onFuse: (card: Card) => 
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [armDelete, setArmDelete] = useState(false);
 
   const load = useCallback(async () => {
     const r = await bd<{ card: Card; back: Back }>('card-get', { id });
     if (!r.ok || !r.result) { setErr(says(r)); return; }
     setCard(r.result.card); setBack(r.result.back);
   }, [id]);
-  useEffect(() => { setCard(null); setBack(null); setErr(null); setFlipped(false); setDesigning(false); setMsg(null); void load(); }, [load]);
+  useEffect(() => { setCard(null); setBack(null); setErr(null); setFlipped(false); setDesigning(false); setMsg(null); setArmDelete(false); void load(); }, [load]);
   useEffect(() => {
     let live = true;
     setConns(null);
@@ -61,10 +62,16 @@ export function CardStage({ id, onFuse }: { id: string; onFuse: (card: Card) => 
     setBusy(null);
     if (r.ok && r.result) { changed(); writeAddress({ card: r.result.card.id }); } else setMsg({ ok: false, text: says(r) });
   };
+  // NT-dtus-binder_delete-257: the delete used to gate on window.confirm —
+  // a native dialog. Where dialogs are dismissed or suppressed (walk
+  // automation, embedded webviews) the click silently did nothing and the
+  // card stood: the control read as inert across two live passes. The
+  // confirmation is inline now: the first click arms the button in words,
+  // the second performs the delete through the existing DELETE route
+  // (routes/dtus.js → the owner-gated dtu.delete macro).
   const del = async () => {
-    if (!window.confirm(`Delete “${card.title}”? It leaves your binder for good.`)) return;
     try { await api.delete(`/api/dtus/${encodeURIComponent(id)}`); changed(); writeAddress({ card: null }); }
-    catch { setMsg({ ok: false, text: 'It could not be deleted.' }); }
+    catch { setArmDelete(false); setMsg({ ok: false, text: 'It could not be deleted.' }); }
   };
 
   return (
@@ -104,7 +111,8 @@ export function CardStage({ id, onFuse }: { id: string; onFuse: (card: Card) => 
             {card.isMine && card.published && <button type="button" className="bd-btn" disabled={busy !== null} onClick={() => void act('card-unpublish', {}, () => 'Taken down: private again.')}>Unpublish</button>}
             <button type="button" className="bd-btn" disabled={busy !== null || card.shelf === 'records' || card.shelf === 'system'} onClick={() => void remix()}><Layers className="h-4 w-4" /> Build on it</button>
             <button type="button" className="bd-btn" disabled={card.shelf === 'records' || card.shelf === 'system'} onClick={() => onFuse(card)} data-testid="bd-to-fuse"><Sparkles className="h-4 w-4" /> To the fusion table</button>
-            {card.isMine && <button type="button" className="bd-btn" onClick={() => void del()} aria-label={`Delete ${card.title}`}><Trash2 className="h-4 w-4" /></button>}
+            {card.isMine && !armDelete && <button type="button" className="bd-btn" onClick={() => setArmDelete(true)} aria-label={`Delete ${card.title}`}><Trash2 className="h-4 w-4" /></button>}
+            {card.isMine && armDelete && <button type="button" className="bd-btn" onClick={() => void del()} aria-label={`Confirm delete of ${card.title}`}>Delete “{card.title}”? It leaves your binder for good — click again to confirm</button>}
           </div>
           {card.isMine && !card.published && back.publishBlock && <p className="text-[13px] text-[color:var(--bd-ink-2)]"><span className="bd-label mr-2">Before publishing</span>{says(back.publishBlock)}</p>}
           {msg && <p className={msg.ok ? 'bd-ok' : 'bd-error'} role={msg.ok ? 'status' : 'alert'}>{msg.text}</p>}

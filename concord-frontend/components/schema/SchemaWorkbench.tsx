@@ -355,7 +355,19 @@ function RegistryPanel({
         </div>
       )}
 
-      {!loading && !err && registry.length > 1 && (
+      {/* FIX-schema-004: the search/sort row existed but was gated on
+          registry.length > 1, so on a registry holding exactly one
+          schema the controls vanished — B6's live walk (one seeded
+          schema) found no search at all, while B11's walk (a fuller
+          registry) found search and sort present; both readings were
+          true for their own account state. The ticket's expected is
+          that the control is there, so the row now renders whenever
+          the registry is non-empty and the surface's capabilities
+          stop depending on how much data the account happens to
+          hold. (A separate filter control was never part of this
+          surface: search covers name + description, sort covers
+          name/recency.) */}
+      {!loading && !err && registry.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
           <input value={registryQuery} onChange={(e) => setRegistryQuery(e.target.value)} placeholder="Search schemas…"
             aria-label="Search schemas"
