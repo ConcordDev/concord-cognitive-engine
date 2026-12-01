@@ -134,7 +134,7 @@ export function StorefrontManager() {
             </select>
           </div>
           <div className="flex items-center gap-2">
-            <button onClick={saveConfig} disabled={busy || !form.name.trim()} className="px-3 py-1.5 text-xs rounded bg-emerald-500 text-black font-bold hover:bg-emerald-400 disabled:opacity-40">Save storefront</button>
+            <button onClick={saveConfig} disabled={busy || !form.name.trim()} className="inline-flex min-h-11 items-center justify-center px-3 py-1.5 text-xs rounded bg-emerald-500 text-black font-bold hover:bg-emerald-400 disabled:opacity-40">Save storefront</button>
             {storefront?.slug && (
               <button onClick={() => togglePublish(!storefront.published)} disabled={busy} className={cn('px-3 py-1.5 text-xs rounded font-bold disabled:opacity-40', storefront.published ? 'bg-amber-500/20 text-amber-300 hover:bg-amber-500/30' : 'bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30')}>
                 {storefront.published ? 'Unpublish' : 'Publish'}

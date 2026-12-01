@@ -42,6 +42,15 @@ export function CustomersPanel() {
   }
 
   useEffect(() => { refresh(); }, []);
+  // FIX-retail-010: Escape closes the New customer form (the panel had
+  // no keydown handling at all, so Escape was a dead key with the form
+  // open — the household-003 / manufacturing-007 family).
+  useEffect(() => {
+    if (!creating) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setCreating(false); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [creating]);
 
   async function refresh() {
     setLoading(true);
