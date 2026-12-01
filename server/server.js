@@ -29941,7 +29941,7 @@ if (_isWeatherQuery(prompt) && !_routeComputeQuestion(prompt)) {
           : (_agentRouteKind === "design"
               ? { deadlineMs: _agentBudget.deadlineMs, chatTransport: _agentBudget.transport }
               : {});
-        const _agentOut = await _ar.answerViaAgent({ runMacro, ctx: _agentCtx, history: _agentHistory, prompt, route: _agentRouteKind, lensActions: LENS_ACTIONS, memoryBlock: _userMemoryMsg ? [_chatMemory.text, _userMemoryMsg.content].filter(Boolean).join("\n\n") : _chatMemory.text, formulaDtus: _formulaDtus, recallDtus: _recallDtus, knowledgeDtus: _knowledgeDtus, knowledgeStrong: _knowledgeStrong, sessionId, ...(typeof input?.selfContinue === "boolean" ? { selfContinue: input.selfContinue } : {}), ..._agentDeadline });
+        const _agentOut = await _ar.answerViaAgent({ runMacro, ctx: _agentCtx, history: _agentHistory, prompt, route: _agentRouteKind, lensActions: LENS_ACTIONS, memoryBlock: _userMemoryMsg ? [_chatMemory.text, _userMemoryMsg.content].filter(Boolean).join("\n\n") : _chatMemory.text, formulaDtus: _formulaDtus, recallDtus: _recallDtus, knowledgeDtus: _knowledgeDtus, knowledgeStrong: _knowledgeStrong, sessionId, ...(typeof input?.selfContinue === "boolean" ? { selfContinue: input.selfContinue } : {}), ...(typeof input?.lens === "string" && input.lens.trim() ? { lens: input.lens.trim().slice(0, 64) } : {}), ..._agentDeadline });
         if (_agentOut) {
           let _agentReply = visibleChatReply(_agentOut.reply, prompt);
           if (process.env.CONCORD_CHAT_HUMANIZE !== "0") {
@@ -31134,6 +31134,10 @@ ${_operatorV6Block}` : "";
     const _toolCtx = {
       ...ctx,
       userPrompt: typeof prompt === "string" ? prompt : String(input?.message || input?.query || ""),
+      // Lens-ask scope (FIX-feed-009 / FIX-hypothesis-006): the turn's
+      // declared lens pins lens tool calls on this conversational path too
+      // (the shared executeToolCall reads ctx.scopedDomain). Null = unscoped.
+      scopedDomain: typeof input?.lens === "string" && input.lens.trim() ? input.lens.trim().slice(0, 64) : null,
       chatTransport: _genBudget.transport,
       chatGenDeadlineMs: _genBudget.deadlineMs,
       // Streaming and socket turns keep the 120s concept cap (SSE keep-alives
@@ -71589,7 +71593,12 @@ app.get("/api/social/mention-search", (req, res) => {
     const viewerId = req.user?.id || "anon";
     const q = String(req.query.q || "");
     const limit = Math.min(20, Math.max(1, Number(req.query.limit) || 10));
-    res.json(socialSearchUsersByPrefix(STATE, q, viewerId, limit));
+    // FIX-forestry-009: DM recipient pickers may opt in to receiving the
+    // caller's OWN row (marked isSelf, rendered marked/disabled there).
+    // Default off — mention autocomplete is unchanged. The viewerId is
+    // session-derived, so this can only ever add the caller's own row.
+    const includeSelf = req.query.includeSelf === "1" || req.query.includeSelf === "true";
+    res.json(socialSearchUsersByPrefix(STATE, q, viewerId, limit, { includeSelf }));
   } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 });
 
