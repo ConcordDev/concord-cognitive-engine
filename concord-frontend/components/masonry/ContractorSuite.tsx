@@ -10,7 +10,8 @@
  *  2. Proposals           — proposal-create / proposal-list / proposal-update-status / proposal-render
  *  3. Job scheduling      — schedule-add / schedule-list / schedule-delete
  *  4. Photo documentation — photo-add / photo-list / photo-delete
- *  5. Change orders       — change-order-create / change-order-list / change-order-sign
+ *  5. Change orders       — change-order-create / change-order-list / change-order-sign /
+ *                            change-order-update (pending change orders edited in place)
  *  6. Material price book — pricebook-list / pricebook-save / pricebook-delete
  *  7. Invoicing           — invoice-create / invoice-list / invoice-record-payment / invoice-delete
  *  8. Code library        — code-search / code-for-check
@@ -629,6 +630,7 @@ function ChangeOrdersTab() {
   const [list, setList] = useState<ChangeOrder[]>([]);
   const [totals, setTotals] = useState({ approvedTotal: 0, pendingTotal: 0 });
   const [busy, setBusy] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const r = await run<{ changeOrders: ChangeOrder[]; approvedTotal: number; pendingTotal: number }>('change-order-list');
@@ -639,11 +641,27 @@ function ChangeOrdersTab() {
 
   const create = async () => {
     setBusy(true);
-    const r = await run('change-order-create', {
-      jobId, description: desc, laborHours: hours, laborRate: rate, materialCost: matCost, scheduleImpactDays: impact,
-    });
+    const r = editingId
+      ? await run('change-order-update', {
+        id: editingId, jobId, description: desc, laborHours: hours, laborRate: rate, materialCost: matCost, scheduleImpactDays: impact,
+      })
+      : await run('change-order-create', {
+        jobId, description: desc, laborHours: hours, laborRate: rate, materialCost: matCost, scheduleImpactDays: impact,
+      });
     setBusy(false);
-    if (r) { setDesc(''); setHours(0); setMatCost(0); setImpact(0); await load(); }
+    if (r) {
+      if (editingId) { setEditingId(null); setJobId(''); setRate(55); }
+      setDesc(''); setHours(0); setMatCost(0); setImpact(0); await load();
+    }
+  };
+  const beginEdit = (co: ChangeOrder) => {
+    setEditingId(co.id);
+    setJobId(co.jobId === 'general' ? '' : co.jobId);
+    setDesc(co.description);
+    setHours(co.laborHours);
+    setRate(co.laborRate);
+    setMatCost(co.materialCost);
+    setImpact(co.scheduleImpactDays);
   };
   const sign = async (id: string, status: string) => { await run('change-order-sign', { id, status, signedBy: 'Client' }); await load(); };
   const del = async (id: string) => { await run('change-order-delete', { id }); await load(); };
@@ -651,7 +669,7 @@ function ChangeOrdersTab() {
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_1.1fr]">
       <div className={card}>
-        <h4 className="mb-3 text-sm font-semibold text-white">New change order</h4>
+        <h4 className="mb-3 text-sm font-semibold text-white">{editingId ? 'Edit change order' : 'New change order'}</h4>
         <label className={lbl}>Job ID / name</label>
         <input className={inp} value={jobId} onChange={(e) => setJobId(e.target.value)} />
         <label className={`${lbl} mt-3`}>Scope addition</label>
@@ -663,7 +681,7 @@ function ChangeOrdersTab() {
           <div><label className={lbl}>Schedule impact (days)</label><input type="number" className={inp} value={impact} onChange={(e) => setImpact(Number(e.target.value) || 0)} /></div>
         </div>
         <button className={`${btnP} mt-4`} onClick={create} disabled={busy || !desc.trim()}>
-          {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ClipboardEdit className="h-3.5 w-3.5" />}Create change order
+          {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ClipboardEdit className="h-3.5 w-3.5" />}{editingId ? 'Save change order' : 'Create change order'}
         </button>
       </div>
 
@@ -685,6 +703,7 @@ function ChangeOrdersTab() {
             <div className="mt-1.5 flex flex-wrap gap-1.5">
               {co.status === 'pending' && (
                 <>
+                  <button className={btnS} onClick={() => beginEdit(co)}><ClipboardEdit className="h-3 w-3" />Edit</button>
                   <button className={btnS} onClick={() => sign(co.id, 'approved')}><CheckCircle2 className="h-3 w-3" />Approve & sign</button>
                   <button className={btnS} onClick={() => sign(co.id, 'rejected')}>Reject</button>
                 </>
@@ -1069,6 +1088,7 @@ function InspectionsTab() {
   const [counts, setCounts] = useState({ passCount: 0, failCount: 0, pendingCount: 0 });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [resultFor, setResultFor] = useState<Inspection | null>(null);
   const [resultChoice, setResultChoice] = useState<'pass' | 'fail'>('pass');
   const [deficiencyNotes, setDeficiencyNotes] = useState('');
@@ -1088,10 +1108,20 @@ function InspectionsTab() {
   const add = async () => {
     setErr(null);
     setBusy(true);
-    const r = await run<Inspection>('inspection-add', { jobId, inspectionType, inspector, scheduledDate, notes });
+    const r = editingId
+      ? await run<Inspection>('inspection-update', { id: editingId, jobId, inspectionType, inspector, scheduledDate, notes })
+      : await run<Inspection>('inspection-add', { jobId, inspectionType, inspector, scheduledDate, notes });
     setBusy(false);
-    if (r) { setInspector(''); setScheduledDate(''); setNotes(''); await load(); }
-    else setErr('Could not schedule the inspection — check the job, inspector, and date.');
+    if (r) { setEditingId(null); setInspector(''); setScheduledDate(''); setNotes(''); await load(); }
+    else setErr(editingId ? 'Could not save the inspection — check the job, inspector, and date.' : 'Could not schedule the inspection — check the job, inspector, and date.');
+  };
+  const beginEdit = (i: Inspection) => {
+    setEditingId(i.id);
+    setJobId(i.jobId);
+    setInspectionType(i.inspectionType);
+    setInspector(i.inspector);
+    setScheduledDate(i.scheduledDate);
+    setNotes(i.notes || '');
   };
 
   const openResult = (i: Inspection) => {
@@ -1122,7 +1152,7 @@ function InspectionsTab() {
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_1.2fr]">
       <div className={card}>
-        <h4 className="mb-3 text-sm font-semibold text-white">Schedule an inspection</h4>
+        <h4 className="mb-3 text-sm font-semibold text-white">{editingId ? 'Edit inspection' : 'Schedule an inspection'}</h4>
         <label className={lbl}>Job</label>
         <select className={inp} value={jobId} onChange={(e) => setJobId(e.target.value)} aria-label="Job">
           <option value="">Select a scheduled job…</option>
@@ -1140,7 +1170,7 @@ function InspectionsTab() {
         <label className={`${lbl} mt-3`}>Notes</label>
         <textarea className={inp} rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
         <button className={`${btnP} mt-4`} onClick={add} disabled={busy || !jobId || !inspector.trim() || !scheduledDate}>
-          {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ClipboardCheck className="h-3.5 w-3.5" />}Schedule inspection
+          {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ClipboardCheck className="h-3.5 w-3.5" />}{editingId ? 'Save inspection' : 'Schedule inspection'}
         </button>
         {err && <p className="mt-2 text-[11px] text-rose-400">{err}</p>}
       </div>
@@ -1168,6 +1198,7 @@ function InspectionsTab() {
               </div>
             )}
             <div className="mt-1.5 flex flex-wrap gap-1.5">
+              <button className={btnS} onClick={() => beginEdit(i)}><ClipboardEdit className="h-3 w-3" />Edit</button>
               <button className={btnS} onClick={() => openResult(i)}><CheckCircle2 className="h-3 w-3" />Record result</button>
               <ConfirmDelete name={`inspection ${i.number}`} ariaLabel={`Delete inspection ${i.number}`} className={btnS} onConfirm={() => del(i.id)}><Trash2 className="h-3 w-3" />Delete</ConfirmDelete>
             </div>
