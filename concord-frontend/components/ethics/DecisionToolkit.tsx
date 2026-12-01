@@ -20,7 +20,7 @@
  * see the real computed result," not a fabricated history list.
  */
 
-import { useState, useEffect, useCallback, type ReactNode } from 'react';
+import { useState, useEffect, useCallback, useRef, type ReactNode } from 'react';
 import { lensRun } from '@/lib/api/client';
 import { ChartKit } from '@/components/viz';
 import { ds } from '@/lib/design-system';
@@ -321,6 +321,7 @@ export function DecisionToolkit({
 /* ───────────────────────── Multi-Framework ───────────────────────── */
 
 function MultiFrameworkPanel() {
+  const dilemmaRef = useRef<HTMLTextAreaElement>(null);
   const [dilemma, setDilemma] = useState('');
   const [options, setOptions] = useState([
     { name: '', description: '', harmScore: '', benefitScore: '' },
@@ -374,6 +375,12 @@ function MultiFrameworkPanel() {
       { name: '', description: '', harmScore: '', benefitScore: '' },
     ]);
     load();
+    // FIX-ethics-005: focus was stranded on the Analyze button after a
+    // run, where the lens's bare-letter tool hotkeys (m/s/d/…) ate the
+    // user's next keystrokes and switched tools mid-entry. Return focus
+    // to the dilemma field so typing lands in the form — the hotkey
+    // guard (shouldIgnoreLensHotkey) covers field keystrokes already.
+    dilemmaRef.current?.focus();
   };
 
   return (
@@ -381,6 +388,7 @@ function MultiFrameworkPanel() {
       <div className={SECTION}>
         <h4 className={ds.heading3}>Run a dilemma through three lenses</h4>
         <textarea
+          ref={dilemmaRef}
           className={ds.textarea}
           rows={2}
           placeholder="Describe the ethical dilemma..."
@@ -1237,6 +1245,21 @@ function CaseLibraryPanel() {
   const [cFramework, setCFramework] = useState('');
   const [cTags, setCTags] = useState('');
 
+  // FIX-ethics-006: Escape closes the archive form — it otherwise
+  // dismisses only via its Close button — and focus returns to the
+  // Archive Case button that opened it (the field being edited
+  // unmounts, so without this focus drops to the page body). The draft
+  // is preserved, as it already is across a Close/reopen.
+  const archiveBtnRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!creating) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { setCreating(false); archiveBtnRef.current?.focus(); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [creating]);
+
   const load = useCallback(async () => {
     setLoading(true); setLoadErr('');
     const r = await lensRun('ethics', 'searchCases', {
@@ -1286,7 +1309,7 @@ function CaseLibraryPanel() {
             <option value="">All tags</option>
             {allTags.map((t) => <option key={t} value={t}>{t}</option>)}
           </select>
-          <button className={ds.btnPrimary} onClick={() => setCreating(true)}>
+          <button ref={archiveBtnRef} className={ds.btnPrimary} onClick={() => setCreating(true)}>
             <Plus className="w-4 h-4" /> Archive Case
           </button>
         </div>
