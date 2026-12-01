@@ -5,7 +5,7 @@
 import express from "express";
 import { getBalance, getBalancePreferSidecar, CREDIT_ROW_PREDICATE } from "./balances.js";
 import { getTransactions, getAllTransactions } from "./ledger.js";
-import { FEES, PLATFORM_ACCOUNT_ID } from "./fees.js";
+import { FEES, FEE_SPLIT, PLATFORM_ACCOUNT_ID } from "./fees.js";
 import { executeTransfer, executePurchase, executeMarketplacePurchase, executeReversal } from "./transfer.js";
 import { attachWalletClarityRoutes, coerceTransferRecipient } from "./wallet-clarity.js";
 import {
@@ -534,7 +534,7 @@ export function registerEconomyRoutes(app, db, opts = {}) {
   // ═══════════════════════════════════════════════════════════════════════════
 
   app.get("/api/economy/fees", (_req, res) => {
-    res.json({ ok: true, fees: FEES, platformAccount: PLATFORM_ACCOUNT_ID });
+    res.json({ ok: true, fees: FEES, feeSplit: FEE_SPLIT, platformAccount: PLATFORM_ACCOUNT_ID });
   });
 
   app.get("/api/economy/platform-balance", adminOnly, (_req, res) => {
