@@ -631,9 +631,18 @@ export default function registerWeldingActions(registerLensAction) {
       if (/^\d{4}-\d{2}-\d{2}$/.test(issuedD) && /^\d{4}-\d{2}-\d{2}$/.test(expiryD) && expiryD < issuedD) {
         return { ok: false, error: "expiry date must be on or after the issued date" };
       }
+      // FIX-welding-002 (name half): the welder name was cleaned for
+      // length only, so "{bad" stored and counted as a valid cert. A
+      // person's name carries letters, spaces, hyphens, apostrophes
+      // and periods; anything else is refused by name, mirroring the
+      // form's own check.
+      const welderName = wClean(params.welder, 160);
+      if (welderName && /[^\p{L}\p{M} .'-]/u.test(welderName)) {
+        return { ok: false, error: "welder name contains characters that can't appear in a name" };
+      }
       const cert = {
         id: wId("cert"),
-        welder: wClean(params.welder, 160) || "Unnamed welder",
+        welder: welderName || "Unnamed welder",
         certType: wClean(params.certType, 120) || "AWS D1.1 Structural",
         certNumber: wClean(params.certNumber, 80),
         process: wClean(params.process, 40),
