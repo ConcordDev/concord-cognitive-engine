@@ -724,6 +724,43 @@ export default function registerAstronomyActions(registerLensAction) {
     return { ok: true, result: { deleted: params.id } };
   });
 
+  // FIX-astronomy-008: sessions could be created and deleted but never
+  // edited — a mistyped date or location meant delete-and-recreate.
+  // session-update applies only the provided fields, each validated
+  // exactly as session-create validates it. One bound differs from
+  // create on purpose: a provided seeing/transparency outside the
+  // enum REFUSES instead of defaulting to "average" — on create there
+  // is no stored value to lose; on edit, defaulting would silently
+  // rewrite a stored "excellent" on a typo.
+  registerLensAction("astronomy", "session-update", (ctx, _a, params = {}) => {
+    const s = getAstroState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const arr = s.sessions.get(asAid(ctx)) || [];
+    const ses = arr.find((x) => x.id === params.id);
+    if (!ses) return { ok: false, error: "session not found" };
+    if (params.date !== undefined) {
+      const d = asDay(params.date);
+      if (!d) return { ok: false, error: "invalid date" };
+      ses.date = d;
+    }
+    if (params.location !== undefined) ses.location = asClean(params.location, 120) || null;
+    if (params.bortle !== undefined && params.bortle !== null && params.bortle !== "") {
+      ses.bortle = Math.max(1, Math.min(9, Math.round(asNum(params.bortle, ses.bortle))));
+    }
+    for (const k of ["seeing", "transparency"]) {
+      if (params[k] !== undefined) {
+        const v = String(params[k]).toLowerCase();
+        if (!["excellent", "good", "average", "poor"].includes(v)) {
+          return { ok: false, error: `invalid ${k}` };
+        }
+        ses[k] = v;
+      }
+    }
+    if (params.notes !== undefined) ses.notes = asClean(params.notes, 500) || null;
+    ses.updatedAt = asNow();
+    saveAstroState();
+    return { ok: true, result: { session: ses } };
+  });
+
   registerLensAction("astronomy", "session-detail", (ctx, _a, params = {}) => {
     const s = getAstroState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = asAid(ctx);
