@@ -19,6 +19,7 @@ import {
   ChevronRight, ChevronDown, Gauge, Layers, Eye, Share2, X, ExternalLink, Pencil, Check,
 } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
+import { useLensData } from '@/lib/hooks/use-lens-data';
 import { cn } from '@/lib/utils';
 
 /* ── shapes ─────────────────────────────────────────────────────── */
@@ -103,6 +104,11 @@ const VERDICT_COLOR: Record<string, string> = {
 /* ── component ──────────────────────────────────────────────────── */
 
 export function KialoArgumentMap() {
+  // FIX-debate-002: the map reads the domain store (debate-list) while
+  // the Floor reads the lens-data collection — a Floor debate without a
+  // mapped twin is invisible here. The empty state below must not claim
+  // the lens has no debates when the Floor has some.
+  const { items: floorItems } = useLensData<Record<string, unknown>>('debate', 'debate', { seed: [] });
   const [debates, setDebates] = useState<DebateMeta[]>([]);
   const [active, setActive] = useState<Debate | null>(null);
   const [score, setScore] = useState<Score | null>(null);
@@ -361,7 +367,9 @@ export function KialoArgumentMap() {
         {/* ── debate list ─────────────────────────────────────────── */}
         <ul className="space-y-1">
           {debates.length === 0 && (
-            <li className="text-[11px] text-gray-400 italic">No debates yet. Create one above.</li>
+            <li className="text-[11px] text-gray-400 italic">{floorItems.length > 0
+              ? `No argument maps yet — the Floor has ${floorItems.length} debate${floorItems.length === 1 ? '' : 's'} with no mapped claims. Create one above to start its map.`
+              : 'No debates yet. Create one above.'}</li>
           )}
           {debates.map((d) => (
             <li key={d.id} className="group flex items-center gap-1">

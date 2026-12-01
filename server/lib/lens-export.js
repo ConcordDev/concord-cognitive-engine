@@ -177,6 +177,9 @@ function rowFromRecord(rec, type) {
       || (typeof rec.label === "string" && rec.label)
       || (typeof rec.latex === "string" && rec.latex)
       || (typeof rec.expression === "string" && rec.expression)
+      || (typeof rec.thesis === "string" && rec.thesis)
+      || (typeof rec.task === "string" && rec.task)
+      || (typeof rec.word === "string" && rec.word)
       || (rec.id != null ? String(rec.id) : type),
     createdAt: rec.createdAt ?? rec.created_at ?? null,
     updatedAt: rec.updatedAt ?? rec.updated_at ?? rec.createdAt ?? rec.created_at ?? null,

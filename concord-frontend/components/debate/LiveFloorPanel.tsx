@@ -570,26 +570,52 @@ export function LiveFloorPanel() {
     if (selectedDebate) sessionStorage.setItem('concord:debate:selected', selectedDebate);
   }, [debatePhase, selectedDebate]);
 
+  // FIX-debate-004: Escape dismisses the inline Start a Debate form —
+  // the form has no Cancel/Close control, so the keyboard is the only
+  // way out of it.
+  useEffect(() => {
+    if (!showCreate) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setShowCreate(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showCreate]);
+
   const handleCreate = useCallback(async () => {
     const topic = newDebate.topic.trim();
     if (!topic) { setCreateError('A debate topic is required.'); return; }
+    // FIX-debate-001: the lens-data create refuses titles over 200 chars.
+    // Validate BEFORE the mapped domain write below — a refusal after
+    // debate-create has run leaves an orphaned domain record that the
+    // Floor never lists but the lens export keeps carrying.
+    if (topic.length > 200) { setCreateError('Input too long: a debate topic can be at most 200 characters.'); return; }
     setCreateError(null);
     let mapDebateId: string | undefined;
     if (topic.length >= 8) {
       const mapped = await lensRun<{ debate?: { id: string } }>('debate', 'debate-create', { thesis: topic });
       mapDebateId = mapped.data?.result?.debate?.id;
     }
-    await create({
-      title: topic,
-      data: {
-        topic, description: newDebate.description,
-        status: 'open', format: newDebate.format,
-        proArguments: [], conArguments: [],
-        proVotes: 0, conVotes: 0, moderator: '',
-        timeLimit: newDebate.timeLimit, createdAt: new Date().toISOString(),
-        mapDebateId,
-      },
-    });
+    try {
+      await create({
+        title: topic,
+        data: {
+          topic, description: newDebate.description,
+          status: 'open', format: newDebate.format,
+          proArguments: [], conArguments: [],
+          proVotes: 0, conVotes: 0, moderator: '',
+          timeLimit: newDebate.timeLimit, createdAt: new Date().toISOString(),
+          mapDebateId,
+        },
+      });
+    } catch (e) {
+      // The lens-data create refused after the domain twin was written —
+      // roll the twin back so a refused create leaves no record anywhere,
+      // and surface the refusal inline instead of losing it.
+      if (mapDebateId) {
+        try { await lensRun('debate', 'debate-delete', { id: mapDebateId }); } catch { /* best effort */ }
+      }
+      setCreateError(e instanceof Error ? e.message : 'Could not start the debate. Nothing was saved.');
+      return;
+    }
     setNewDebate({ topic: '', description: '', format: 'open', timeLimit: 30 });
     setShowCreate(false);
   }, [newDebate, create]);
@@ -983,7 +1009,7 @@ export function LiveFloorPanel() {
                     <span>{d.format}</span>
                   </div>
                 </button>
-                <StickyDeleteConfirm onConfirm={() => remove(d.id)} disabled={deleteMut.isPending} armLabel={<><Trash2 className="w-3 h-3" /> Remove</>} armAriaLabel={`Remove ${d.topic}`} confirmAriaLabel={`Confirm remove ${d.topic}`} className="mt-2 text-gray-400 hover:text-red-400 text-xs flex items-center gap-1" />
+                <StickyDeleteConfirm onConfirm={async () => { if (d.mapDebateId) { try { await lensRun('debate', 'debate-delete', { id: d.mapDebateId }); } catch { /* best effort — the lens-data remove below still runs */ } } await remove(d.id); }} disabled={deleteMut.isPending} armLabel={<><Trash2 className="w-3 h-3" /> Remove</>} armAriaLabel={`Remove ${d.topic}`} confirmAriaLabel={`Confirm remove ${d.topic}`} className="mt-2 text-gray-400 hover:text-red-400 text-xs flex items-center gap-1" />
               </div>
             ))}
           </div>
