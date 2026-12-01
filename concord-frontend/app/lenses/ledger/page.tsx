@@ -72,22 +72,38 @@ export default function LedgerLensPage() {
       if (r?.data?.ok === false || r?.data?.result == null) {
         setError(r?.data?.error || 'unavailable');
         setData(null);
-        return;
+        return null;
       }
       const out = r.data.result as Anomalies;
       if (out.ok === false) {
         setError(out.reason || 'unavailable');
         setData(null);
-        return;
+        return null;
       }
       setData(out);
+      return out;
     } catch {
       setError('request_failed');
       setData(null);
+      return null;
     } finally {
       setLoading(false);
     }
   }, [worldId]);
+
+  // FIX-ledger-002: a manual re-read ('Re-read the books' / Refresh) must
+  // leave visible evidence it ran — the hand-walk clicked it repeatedly
+  // and saw no change at all when the books came back identical. The note
+  // names the world, the flow count, and the time of the re-read.
+  const [readNote, setReadNote] = useState<string | null>(null);
+  useEffect(() => { setReadNote(null); }, [worldId]);
+  const reread = useCallback(async () => {
+    const out = await load();
+    if (out) {
+      const n = (out.managedParity?.length ?? 0) + (out.extractionLiens?.length ?? 0);
+      setReadNote(`Re-read the books for ${worldId} — ${n} anomalous flow${n === 1 ? '' : 's'} on record · ${new Date().toLocaleTimeString()}`);
+    }
+  }, [load, worldId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -129,7 +145,7 @@ export default function LedgerLensPage() {
         lensId="ledger"
         crumb="Concordia world ledger (game world)"
         subtitle="Concordia game-world economy. Faction funding and extraction liens, read from the world books."
-        cta={{ label: 'Re-read the books', icon: BookOpen, onClick: () => void load(), title: `Re-run the anomaly audit for ${worldId}`, disabled: loading }}
+        cta={{ label: 'Re-read the books', icon: BookOpen, onClick: () => void reread(), title: `Re-run the anomaly audit for ${worldId}`, disabled: loading }}
       >
         <div className="space-y-5">
         {/* ── Workspace controls ─────────────────────────────────────── */}
@@ -150,7 +166,7 @@ export default function LedgerLensPage() {
 
           <button
             type="button"
-            onClick={() => void load()}
+            onClick={() => void reread()}
             className="rounded border border-zinc-700 bg-zinc-900 px-3 py-1 text-sm text-zinc-100 transition-colors hover:bg-zinc-800"
           >
             Refresh
@@ -193,6 +209,10 @@ export default function LedgerLensPage() {
             {showPulse ? 'Hide' : 'Show'} global pulse
           </button>
         </div>
+
+        {readNote && (
+          <div role="status" aria-live="polite" data-testid="reread-note" className="text-xs text-zinc-500">{readNote}</div>
+        )}
 
         {showPulse && <GlobalFlowPulse worldId={worldId} />}
 
