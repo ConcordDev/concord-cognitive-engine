@@ -37,6 +37,8 @@ export interface FactionEconomy {
   funds?: string[];
   /** FIX-ledger-001: liens the entity holds as creditor. */
   liensHeld?: { debtor_id: string; amount?: number; collateral_id?: string | null }[];
+  /** FIX-ledger-001 (CB-1451 leg): treasuries of the factions this entity funds. */
+  fundedTreasuries?: { factionId: string; treasury?: number | null }[];
 }
 
 export interface FlowSummaryRow { type: string; n: number; total: number }

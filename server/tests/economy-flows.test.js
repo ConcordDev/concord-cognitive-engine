@@ -84,6 +84,17 @@ describe("factionEconomyState — funder-side dossier (FIX-ledger-001)", () => {
     db.close();
   });
 
+  it("the funder's dossier carries the funded factions' treasuries (CB-1451 leg)", () => {
+    const db = seedFunderDb();
+    const out = factionEconomyState(db, "sere", "the_tessera");
+    assert.equal(out.treasury, null);
+    assert.deepEqual(out.fundedTreasuries, [
+      { factionId: "faction_a", treasury: 4200 },
+      { factionId: "faction_b", treasury: null },
+    ]);
+    db.close();
+  });
+
   it("the faction's dossier still reads its treasury and its funder", () => {
     const db = seedFunderDb();
     const out = factionEconomyState(db, "sere", "faction_a");
