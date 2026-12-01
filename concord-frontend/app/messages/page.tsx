@@ -392,6 +392,9 @@ function NewConversationModal({
 export default function MessagesPage() {
   const queryClient = useQueryClient();
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
+  // FIX-social-016: the picked recipient of a not-yet-created thread
+  // (active id `new:<userId>`), kept so the header can name them.
+  const [newRecipient, setNewRecipient] = useState<UserSearchResult | null>(null);
   const [messageInput, setMessageInput] = useState('');
   const [showNewConversation, setShowNewConversation] = useState(false);
   const [mobileShowThread, setMobileShowThread] = useState(false);
@@ -428,6 +431,17 @@ export default function MessagesPage() {
     () => conversations.find((c) => c.id === activeConversationId),
     [conversations, activeConversationId]
   );
+  // FIX-social-016: for a `new:` thread there is no conversation row
+  // yet — the header renders the picked recipient instead of the
+  // 'New Conversation' / '?' fallback.
+  const headerParticipant = activeConversation
+    ?? (activeConversationId?.startsWith('new:') && newRecipient
+      ? {
+          participantName: newRecipient.displayName || newRecipient.username,
+          participantAvatar: newRecipient.avatar,
+          isOnline: false,
+        }
+      : undefined);
 
   // Fetch messages for active conversation
   const { data: messagesData, isLoading: messagesLoading } = useQuery({
@@ -438,7 +452,9 @@ export default function MessagesPage() {
       });
       return (res.data.messages || res.data || []) as Message[];
     },
-    enabled: !!activeConversationId,
+    // FIX-social-016: a `new:` id is not a server conversation —
+    // fetching it 404s; the thread is created by the first send.
+    enabled: !!activeConversationId && !activeConversationId.startsWith('new:'),
     refetchInterval: 10000,
   });
 
@@ -475,9 +491,18 @@ export default function MessagesPage() {
       });
       return res.data;
     },
-    onSuccess: () => {
+    onSuccess: (data) => {
+      // FIX-social-016: the POST returns the created thread's real
+      // conversationId — adopt it so the synthetic `new:` thread
+      // becomes the real conversation (header, history, list agree).
+      const realId = (data as { message?: { conversationId?: string }; conversationId?: string })?.message?.conversationId
+        || (data as { conversationId?: string })?.conversationId;
+      if (realId && activeConversationId?.startsWith('new:')) {
+        setActiveConversationId(realId);
+        setNewRecipient(null);
+      }
       queryClient.invalidateQueries({
-        queryKey: ['dm-messages', activeConversationId],
+        queryKey: ['dm-messages', realId || activeConversationId],
       });
       queryClient.invalidateQueries({
         queryKey: ['dm-conversations', currentUserId],
@@ -493,6 +518,7 @@ export default function MessagesPage() {
   // Open a conversation
   const openConversation = useCallback(
     (conversationId: string) => {
+      setNewRecipient(null);
       setActiveConversationId(conversationId);
       setMobileShowThread(true);
       // Mark as read
@@ -509,6 +535,7 @@ export default function MessagesPage() {
       // Check if a conversation already exists with this user
       const existing = conversations.find((c) => c.participantId === user.id);
       if (existing) {
+        setNewRecipient(null);
         openConversation(existing.id);
         return;
       }
@@ -516,6 +543,7 @@ export default function MessagesPage() {
       // Send an initial empty handshake or just open a new thread
       // The conversation will be created server-side on first message
       // For now, set up a temporary conversation state
+      setNewRecipient(user);
       setActiveConversationId(`new:${user.id}`);
       setMobileShowThread(true);
       inputRef.current?.focus();
@@ -663,27 +691,27 @@ export default function MessagesPage() {
               {/* Participant info */}
               <div className="relative flex-shrink-0">
                 <div className="w-9 h-9 rounded-full bg-gradient-to-br from-neon-purple to-neon-blue flex items-center justify-center text-sm font-bold text-white">
-                  {activeConversation?.participantAvatar ? (
+                  {headerParticipant?.participantAvatar ? (
                     <Image
-                      src={activeConversation.participantAvatar}
-                      alt={activeConversation.participantName}
+                      src={headerParticipant.participantAvatar}
+                      alt={headerParticipant.participantName}
                       width={36}
                       height={36}
                       className="w-9 h-9 rounded-full object-cover"
                     />
                   ) : (
-                    (activeConversation?.participantName || '?').charAt(0).toUpperCase()
+                    (headerParticipant?.participantName || '?').charAt(0).toUpperCase()
                   )}
                 </div>
-                {activeConversation?.isOnline && (
+                {headerParticipant?.isOnline && (
                   <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-green-400 border-2 border-lattice-surface" />
                 )}
               </div>
               <div>
                 <p className="text-sm text-white font-medium">
-                  {activeConversation?.participantName || 'New Conversation'}
+                  {headerParticipant?.participantName || 'New Conversation'}
                 </p>
-                {activeConversation?.isOnline && (
+                {headerParticipant?.isOnline && (
                   <p className="text-xs text-green-400">Online</p>
                 )}
               </div>
