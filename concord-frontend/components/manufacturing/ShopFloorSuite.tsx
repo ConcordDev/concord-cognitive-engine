@@ -76,6 +76,13 @@ async function run<T = any>(action: string, params: Record<string, unknown> = {}
 function WorkInstructionsTab() {
   const [sets, setSets] = useState<any[]>([]);
   const [showNew, setShowNew] = useState(false);
+  // FIX-manufacturing-007: Escape closes the inline New Set create form.
+  useEffect(() => {
+    if (!showNew) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setShowNew(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showNew]);
   const [title, setTitle] = useState('');
   const [product, setProduct] = useState('');
   const [stepText, setStepText] = useState('');
