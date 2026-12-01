@@ -55392,8 +55392,29 @@ registerUniversalLensActions();
     const a = Number(p.acceleration ?? p.a ?? 0);
     const t = Number(p.time ?? p.t);
     if (!Number.isFinite(t)) return { ok: false, error: 'kinematicsSim needs numeric time (optional initialVelocity, acceleration)' };
+    // FIX-physics-003 (the panel-facing surface): the sibling solvers
+    // (kinematics-1d, kinematicsSimAdvanced in domains/physics.js)
+    // already refuse out-of-range input BY NAME under this same
+    // envelope, but this flat handler — the one PhysicsAdvancedLab's
+    // Kinematics tab actually calls — still returned v = 1e+300 m/s
+    // unflagged for a 300-digit initial velocity (B6's live walk,
+    // 2026-11-29), and a non-numeric u/a sailed through as NaN
+    // results with ok:true. Same 1e12 cap, same wording as
+    // kinematics-1d: inputs refused by name; solved values refused
+    // when in-range inputs combine out of range.
+    const KIN_LIMIT = 1e12;
+    for (const [k, val] of Object.entries({ initialVelocity: u, acceleration: a, time: t })) {
+      if (!Number.isFinite(val) || Math.abs(val) > KIN_LIMIT) {
+        return { ok: false, error: `${k} is out of range — this solver accepts magnitudes up to 1e12 (got ${val})` };
+      }
+    }
     const finalVelocity = u + a * t;
     const displacement = u * t + 0.5 * a * t * t;
+    for (const [k, val] of Object.entries({ finalVelocity, displacement })) {
+      if (!Number.isFinite(val) || Math.abs(val) > KIN_LIMIT) {
+        return { ok: false, error: `solved ${k} is out of range (over 1e12) — the inputs combine to a non-physical result` };
+      }
+    }
     return { ok: true, result: {
       finalVelocity, displacement, averageVelocity: (u + finalVelocity) / 2,
       inputs: { initialVelocity: u, acceleration: a, time: t }, formula: 'v = u + at, s = ut + ½at²',
