@@ -565,6 +565,33 @@ export default function registerMasonryActions(registerLensAction) {
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
   });
 
+  // FIX-masonry-015: a pending change order can be edited in place. Only
+  // pending — an approved CO is a client-signed record (change-order-sign
+  // stamps signedOffAt/signedBy) and a rejected one is closed; editing either
+  // would rewrite the signing contract. Amounts recompute exactly as create.
+  registerLensAction("masonry", "change-order-update", (ctx, _a, params = {}) => {
+    try {
+      const s = getMasonState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const list = mlist(s.changeOrders, maid(ctx));
+      const co = list.find((c) => c.id === params.id);
+      if (!co) return { ok: false, error: "Change order not found" };
+      if (co.status !== "pending") return { ok: false, error: "Only a pending change order can be edited" };
+      const desc = params.description !== undefined ? mclean(params.description, 1000) : co.description;
+      if (!desc) return { ok: false, error: "Description required" };
+      co.description = desc;
+      if (params.jobId !== undefined) co.jobId = mclean(params.jobId, 60) || "general";
+      if (params.laborHours !== undefined) co.laborHours = mnum(params.laborHours);
+      if (params.laborRate !== undefined) co.laborRate = mnum(params.laborRate, 55);
+      if (params.materialCost !== undefined) co.materialCost = Math.round(mnum(params.materialCost) * 100) / 100;
+      if (params.scheduleImpactDays !== undefined) co.scheduleImpactDays = mnum(params.scheduleImpactDays, 0);
+      co.laborCost = Math.round(co.laborHours * co.laborRate * 100) / 100;
+      co.amount = Math.round((co.laborCost + co.materialCost) * 100) / 100;
+      co.updatedAt = mnow();
+      saveMasonState();
+      return { ok: true, result: co };
+    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+  });
+
   registerLensAction("masonry", "change-order-sign", (ctx, _a, params = {}) => {
     try {
       const s = getMasonState(); if (!s) return { ok: false, error: "STATE unavailable" };
@@ -858,6 +885,42 @@ export default function registerMasonryActions(registerLensAction) {
       const list = mlist(s.inspections, maid(ctx));
       const insp = list.find((i) => i.id === params.id);
       if (!insp) return { ok: false, error: "Inspection not found" };
+      // FIX-masonry-017: the inspection's own fields can be corrected in
+      // place, validated exactly as inspection-add. A call carrying fields
+      // but no result edits the fields alone; the result flow below is
+      // unchanged for the Record-result caller.
+      let fieldsEdited = false;
+      if (params.inspectionType !== undefined) {
+        const t = mclean(params.inspectionType, 40).toLowerCase();
+        if (!INSPECTION_TYPES.includes(t)) {
+          return { ok: false, error: `invalid inspectionType; must be one of ${INSPECTION_TYPES.join(", ")}` };
+        }
+        insp.inspectionType = t; fieldsEdited = true;
+      }
+      if (params.inspector !== undefined) {
+        const v = mclean(params.inspector, 120);
+        if (!v) return { ok: false, error: "inspector required" };
+        insp.inspector = v; fieldsEdited = true;
+      }
+      if (params.scheduledDate !== undefined) {
+        const v = mclean(params.scheduledDate, 10);
+        if (!v) return { ok: false, error: "scheduledDate required" };
+        insp.scheduledDate = v; fieldsEdited = true;
+      }
+      if (params.notes !== undefined) { insp.notes = mclean(params.notes, 500); fieldsEdited = true; }
+      if (params.jobId !== undefined) {
+        const jid = mclean(params.jobId, 60);
+        if (!mlist(s.schedule, maid(ctx)).some((j) => j.id === jid)) {
+          return { ok: false, error: "job not found on schedule" };
+        }
+        insp.jobId = jid; fieldsEdited = true;
+      }
+      if (params.result === undefined) {
+        if (!fieldsEdited) return { ok: false, error: `result required; must be one of ${INSPECTION_RESULTS.join(", ")}` };
+        insp.updatedAt = mnow();
+        saveMasonState();
+        return { ok: true, result: insp };
+      }
       const result = INSPECTION_RESULTS.includes(params.result) ? params.result : null;
       if (!result) return { ok: false, error: `result required; must be one of ${INSPECTION_RESULTS.join(", ")}` };
       if (result === "fail") {
