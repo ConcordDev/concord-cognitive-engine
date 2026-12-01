@@ -16,7 +16,7 @@ import { MemberNotifications } from '@/components/household/MemberNotifications'
 import { SharedShoppingLists } from '@/components/household/SharedShoppingLists';
 import { RecurringTemplates } from '@/components/household/RecurringTemplates';
 import { ExpenseSplitter } from '@/components/household/ExpenseSplitter';
-import { useState, useMemo, useCallback, useRef } from 'react';
+import { useState, useMemo, useCallback, useRef, useEffect } from 'react';
 import { useLensNav } from '@/hooks/useLensNav';
 import { useLensIdentity } from '@/hooks/useLensIdentity';
 import { useLensCommand } from '@/hooks/useLensCommand';
@@ -225,6 +225,14 @@ export function HouseholdHome() {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<Status | 'all'>('all');
   const [showEditor, setShowEditor] = useState(false);
+  // FIX-household-003: Escape closes the editor modal (create/edit) from
+  // any focus context — field, modal chrome, or backdrop.
+  useEffect(() => {
+    if (!showEditor) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setShowEditor(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showEditor]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [calendarView, setCalendarView] = useState<'week' | 'month'>('week');
   const [calendarOffset, setCalendarOffset] = useState(0);
@@ -1461,7 +1469,7 @@ export function HouseholdHome() {
           <Heart className="w-12 h-12 text-gray-600 mx-auto mb-3" />
           <p className={ds.heading3}>No {currentType}s found</p>
           <p className={ds.textMuted}>Create one to get started.</p>
-          <button className={cn(ds.btnPrimary, 'mt-4')} onClick={() => openNew()}><Plus className="w-4 h-4" /> Add {currentType}</button>
+          {/* FIX-household-006: no third create button in the empty state — the header New button and the shell CTA already offer create here. */}
         </div>
       ) : (
         <div className={ds.grid3}>
