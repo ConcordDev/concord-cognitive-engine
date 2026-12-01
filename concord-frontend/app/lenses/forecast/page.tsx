@@ -76,7 +76,15 @@ export default function ForecastPage() {
     setError(null);
     const r = await lensRun<{ ok: boolean; forecast: Forecast | null }>('forecast', 'recent', { worldId });
     if (r.data?.ok && r.data.result?.ok) {
-      setForecast(r.data.result.forecast || null);
+      const fc = r.data.result.forecast || null;
+      setForecast(fc);
+      // FIX-forecast-006: a forecast with no weather means the world
+      // served no sensor data — an unknown id composes "successfully"
+      // with weather: null and the Weather card silently vanished.
+      // Name it instead of letting the card disappear.
+      if (fc && !fc.weather) {
+        setError(`No weather data for world "${worldId}" — the world id may not exist, or the world has no sensors yet.`);
+      }
     } else {
       setForecast(null);
       // An unknown world id must read as an error, not a silent empty
@@ -95,8 +103,13 @@ export default function ForecastPage() {
     setError(null);
     const r = await lensRun<{ ok: boolean; forecast: Forecast | null }>('forecast', 'compose', { worldId, persist: true });
     if (r.data?.ok && r.data.result?.ok) {
-      setForecast(r.data.result.forecast || null);
+      const fc = r.data.result.forecast || null;
+      setForecast(fc);
       setForecastVersion((v) => v + 1);
+      // FIX-forecast-006: same no-weather notice as refresh().
+      if (fc && !fc.weather) {
+        setError(`No weather data for world "${worldId}" — the world id may not exist, or the world has no sensors yet.`);
+      }
     } else {
       setError(r.data?.error || `Couldn't compose a forecast for world "${worldId}" — the world id may not exist.`);
     }
