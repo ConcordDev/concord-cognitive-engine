@@ -153,7 +153,13 @@ export function StripeInvoicePanel() {
   const submitComposer = (e: React.FormEvent) => {
     e.preventDefault();
     const total = Number(composerData.total);
-    if (!composerData.customerName.trim() || !Number.isFinite(total) || total <= 0) return;
+    // FIX-accounting-015: this guard used to return silently, so a blank
+    // customer or a blank/negative total made Save a no-op with no
+    // message anywhere. Name the refusal in the panel's own error
+    // surface, with the server's wording (invoice-create).
+    if (!composerData.customerName.trim()) { setErrorMsg('Customer name is required.'); return; }
+    if (!Number.isFinite(total) || total <= 0) { setErrorMsg('Total must be a number greater than 0.'); return; }
+    setErrorMsg(null);
     createMutation.mutate({ customerName: composerData.customerName.trim(), total });
   };
 

@@ -69,10 +69,24 @@ export function MarketingCampaignsPanel({ onChange }: { onChange: () => void }) 
     setPacing((p.data?.result as Pacing | null) || null);
   }, []);
 
+  // FIX-marketing-006: parse the budget text honestly. `Number(x) || 0`
+  // silently turned non-numeric input ("abc") into a 0 budget and saved,
+  // because NaN is falsy; the server never saw the bad input. An empty
+  // field still means 0; anything else non-numeric is refused here with
+  // the server's own wording ("budget must be a number", marketing.js).
+  const parseBudget = (raw: string): number | null => {
+    const t = raw.trim();
+    if (t === '') return 0;
+    const n = Number(t);
+    return Number.isFinite(n) ? n : null;
+  };
+
   const add = async () => {
     if (!form.name.trim()) { setError('Campaign name is required.'); return; }
+    const budget = parseBudget(form.budget);
+    if (budget === null) { setError('budget must be a number'); return; }
     const r = await lensRun('marketing', 'campaign-create', {
-      name: form.name.trim(), channel: form.channel, budget: Number(form.budget) || 0,
+      name: form.name.trim(), channel: form.channel, budget,
       startDate: form.startDate, endDate: form.endDate,
     });
     if (r.data?.ok === false) { setError(r.data?.error || 'Failed'); return; }
@@ -106,9 +120,11 @@ export function MarketingCampaignsPanel({ onChange }: { onChange: () => void }) 
   const saveEdit = async () => {
     if (!selected) return;
     if (!editForm.name.trim()) { setError('Campaign name is required.'); return; }
+    const budget = parseBudget(editForm.budget);
+    if (budget === null) { setError('budget must be a number'); return; }
     const r = await lensRun('marketing', 'campaign-update', {
       id: selected.id, name: editForm.name.trim(),
-      budget: Number(editForm.budget) || 0,
+      budget,
       endDate: editForm.endDate || null, status: editForm.status,
     });
     if (r.data?.ok === false) { setError(r.data?.error || 'Failed'); return; }
