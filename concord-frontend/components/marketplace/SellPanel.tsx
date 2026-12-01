@@ -117,7 +117,7 @@ export function SellPanel() {
           },
           {
             label: 'Revenue',
-            value: `$${m.shopStats.revenue.toLocaleString()}`,
+            value: `${m.shopStats.revenue.toLocaleString()} CC`,
             icon: DollarSign,
             color: 'text-neon-cyan',
           },
