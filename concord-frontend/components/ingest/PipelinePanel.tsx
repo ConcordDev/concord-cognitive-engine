@@ -10,6 +10,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { lensRun } from '@/lib/api/client';
+import { onRovingTabsKeyDown, rovingTabIndex } from '@/lib/a11y/roving-tabs';
 import { ChartKit } from '@/components/viz';
 import {
   Plug, CalendarClock, Wand2, ScrollText, Filter, ScanLine, Webhook,
@@ -149,12 +150,21 @@ export function PipelinePanel() {
         </span>
       </div>
 
-      {/* Tab bar */}
-      <div className="flex items-center gap-1 flex-wrap border-b border-white/10 pb-2">
-        {TABS.map((t) => (
+      {/* Tab bar — FIX-ingest-005: the strip was Tab-stop-per-button
+          with no arrow navigation (B6's live walk: focus stayed on
+          'Schedules' through ArrowRight). It now follows the fleet
+          tablist contract (lib/a11y/roving-tabs, the answers-005 /
+          inference form): one Tab stop, Left/Right/Home/End move
+          focus and open the tab they land on. */}
+      <div
+        className="flex items-center gap-1 flex-wrap border-b border-white/10 pb-2"
+        onKeyDown={onRovingTabsKeyDown}
+      >
+        {TABS.map((t, i) => (
           <button
             key={t.id}
             onClick={() => setTab(t.id)}
+            tabIndex={rovingTabIndex(tab === t.id, i, true)}
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
               tab === t.id
                 ? 'bg-neon-cyan/20 text-neon-cyan border border-neon-cyan/40'
@@ -452,12 +462,23 @@ function SchedulesTab({
   const [mode, setMode] = useState<'incremental' | 'full'>('incremental');
 
   // FIX-ingest-004: the inline New Sync Schedule form had no way to
-  // dismiss it — no Cancel, and Escape did nothing. Cancel (and Escape
-  // while the form has focus) now reset it to its defaults.
+  // dismiss it — no Cancel, and Escape did nothing. A first pass added
+  // Cancel and Escape as field resets, but the ticket's expected is
+  // that they CLOSE the form (B6's live walk: after Esc x2 and after
+  // Cancel the form still stood, fields and all). The form now has a
+  // real lifecycle: Cancel and Escape reset it AND close it, and a
+  // 'New Sync Schedule' button — the form's own heading as the
+  // affordance — reopens it. It starts open, so the tab's first
+  // paint is unchanged.
+  const [formOpen, setFormOpen] = useState(true);
   const resetScheduleForm = () => {
     setConnId('');
     setCadence('daily');
     setMode('incremental');
+  };
+  const closeScheduleForm = () => {
+    resetScheduleForm();
+    setFormOpen(false);
   };
 
   const create = async () => {
@@ -498,9 +519,20 @@ function SchedulesTab({
 
   return (
     <div className="space-y-4">
+      {!formOpen && (
+        <button
+          type="button"
+          onClick={() => setFormOpen(true)}
+          className="px-4 py-2 bg-neon-cyan/20 border border-neon-cyan/40 rounded-lg text-xs font-medium text-neon-cyan hover:bg-neon-cyan/30 flex items-center gap-1.5"
+        >
+          <Plus className="w-3.5 h-3.5" />
+          New Sync Schedule
+        </button>
+      )}
+      {formOpen && (
       <div
         className="p-4 rounded-lg bg-black/40 border border-white/10 space-y-3"
-        onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); resetScheduleForm(); } }}
+        onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); closeScheduleForm(); } }}
       >
         <h3 className="text-sm font-semibold text-white">New Sync Schedule</h3>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -544,7 +576,7 @@ function SchedulesTab({
           </button>
           <button
             type="button"
-            onClick={resetScheduleForm}
+            onClick={closeScheduleForm}
             disabled={busy}
             className="px-3 py-2 rounded-lg border border-white/10 text-xs text-gray-300 hover:bg-white/5 disabled:opacity-40"
           >
@@ -552,6 +584,7 @@ function SchedulesTab({
           </button>
         </div>
       </div>
+      )}
 
       <div className="space-y-2">
         {schedules.map((s) => (

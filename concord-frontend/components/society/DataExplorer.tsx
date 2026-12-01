@@ -186,6 +186,11 @@ function IndicatorPicker({
   const [search, setSearch] = useState('');
   const [results, setResults] = useState<SearchMatch[]>([]);
   const [searching, setSearching] = useState(false);
+  // FIX-society-009: a completed search with zero matches rendered
+  // nothing at all — indistinguishable from a search that never ran.
+  // The completed query is remembered so an honest empty state can
+  // name it; editing the box clears it.
+  const [searchedQuery, setSearchedQuery] = useState('');
 
   const runSearch = useCallback(async () => {
     if (search.trim().length < 2) return;
@@ -193,6 +198,7 @@ function IndicatorPicker({
     const env = await macro<SearchResult>('wb-indicator-search', { query: search.trim(), limit: 30 });
     setSearching(false);
     setResults(env.ok && env.result ? env.result.matches : []);
+    setSearchedQuery(search.trim());
   }, [search]);
 
   return (
@@ -215,7 +221,7 @@ function IndicatorPicker({
         <input
           type="text"
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={(e) => { setSearch(e.target.value); setSearchedQuery(''); }}
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); runSearch(); } }}
           placeholder="search 1,400-indicator catalog…"
           className="flex-1 rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-[11px] text-white"
@@ -229,12 +235,17 @@ function IndicatorPicker({
           {searching ? <Loader2 className="h-3 w-3 animate-spin" /> : <Search className="h-3 w-3" />} Search
         </button>
       </div>
+      {!searching && searchedQuery && results.length === 0 && (
+        <p role="note" className="text-[11px] text-zinc-500">
+          No indicators match &ldquo;{searchedQuery}&rdquo; — try a shorter term or a World Bank code.
+        </p>
+      )}
       {results.length > 0 && (
         <div className="max-h-40 space-y-0.5 overflow-y-auto rounded border border-zinc-800 bg-zinc-950/60 p-1">
           {results.map((m) => (
             <button
               key={m.code}
-              onClick={() => { onChange(m.code); setResults([]); }}
+              onClick={() => { onChange(m.code); setResults([]); setSearchedQuery(''); }}
               className="block w-full rounded px-2 py-1 text-left text-[11px] text-zinc-300 hover:bg-cyan-500/10 hover:text-cyan-200"
             >
               <span className="font-mono text-cyan-400">{m.code}</span> — {m.name}

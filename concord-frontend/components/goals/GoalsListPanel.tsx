@@ -6,7 +6,7 @@
  * Extracted from lenses/goals/page.tsx.
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { useLensData } from '@/lib/hooks/use-lens-data';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -95,7 +95,7 @@ export function GoalsListPanel() {
     return () => window.removeEventListener(GOALS_NEW_EVENT, open);
   }, []);
 
-  const resetCreateForm = () => {
+  const resetCreateForm = useCallback(() => {
     setShowCreate(false);
     setNewTitle('');
     setNewDescription('');
@@ -105,7 +105,26 @@ export function GoalsListPanel() {
     setNewTargetDate('');
     setFormError('');
     setDraftEpoch((n) => n + 1);
-  };
+  }, []);
+
+  // FIX-goals-007: Escape closed nothing in this panel — the export
+  // menu (shell-side) already handled it, but the inline forms did
+  // not, so a keyboard user who opened the New goal form by mistake
+  // had to hunt for Cancel. Escape now does what each surface's own
+  // Cancel does, one surface per press, topmost first (the delete
+  // confirmation outranks the form it was launched from).
+  useEffect(() => {
+    if (!showCreate && !editingId && !showFocusPicker && !confirmDeleteId) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (confirmDeleteId) { setConfirmDeleteId(null); return; }
+      if (editingId) { setEditingId(null); return; }
+      if (showCreate) { resetCreateForm(); return; }
+      if (showFocusPicker) { setShowFocusPicker(false); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showCreate, editingId, showFocusPicker, confirmDeleteId, resetCreateForm]);
 
   const goalPercent = (goal: Goal) => {
     const steps = goal.subtasks || [];
@@ -237,14 +256,24 @@ export function GoalsListPanel() {
           DOM position is free — it mounts FIRST in the panel so a
           keyboard user reaches it in a couple of Tabs instead of
           tabbing through every goal card's controls (~40 stops). */}
+      {/* FIX-goals-004: this button kept the desktop fixed placement
+          (bottom-8 right-8) at phone width, where the MobileNav
+          (fixed bottom-0, z-50) covers its lower strip and the Help
+          launcher crowds its right edge — the nav intercepted the
+          pointer events. It now takes the NorthStarFrame CTA's
+          mobile geometry: on the nav's own line (bottom 4rem +
+          safe-area), left of the Help launcher (right 4.75rem),
+          icon-collapsed below sm with the label kept as the
+          accessible name; from md (nav hidden) the desktop
+          placement returns. */}
       <button
         type="button"
         onClick={() => setShowCreate(true)}
-        className="fixed bottom-8 right-8 z-30 inline-flex items-center gap-2 rounded-full bg-teal-400 px-6 py-3.5 text-[15px] font-medium text-black shadow-[0_8px_32px_rgba(45,212,191,0.25)] transition-colors hover:bg-teal-300"
+        className="fixed bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] right-[4.75rem] z-30 inline-flex min-h-[44px] items-center gap-2 rounded-full bg-teal-400 px-4 py-2.5 text-[15px] font-medium text-black shadow-[0_8px_32px_rgba(45,212,191,0.25)] transition-colors hover:bg-teal-300 sm:px-6 sm:py-3.5 md:bottom-8 lg:right-8"
         aria-label="New goal"
       >
         <Plus className="h-4 w-4" />
-        New goal
+        <span className="hidden sm:inline">New goal</span>
       </button>
       {showFocusPicker && (
         <div className="rounded-2xl border border-violet-400/20 bg-violet-400/[0.04] px-5 py-4">

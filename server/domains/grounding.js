@@ -5,6 +5,7 @@
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { ingestProtocol } from "../lib/provenance-ingest.js";
 import { getGdelt, queryKey } from "../lib/gdelt-source.js";
+import { registerLensExportProvider } from "../lib/lens-export.js";
 
 // ── Misinformation provenance shield (docs/NEXT_ARC_PLAN.md §D.2) ──────────
 // `sourceCredibility` (below) previously trusted a caller-supplied `type`
@@ -45,7 +46,77 @@ function checkSourceProvenance(provenance) {
   }
 }
 
+// ── lens export provider (NT-grounding-export_nothing-041) ───────────
+// The Reality Anchor substrate — the caller's registered sensors and
+// their readings — lives in STATE.grounding (the server.js grounding
+// engine: sensors is a Map keyed by sensor id, readings a flat array),
+// NOT in STATE.groundingLens, so the export's state leg cannot reach
+// it: the bundle carried the workbench's checks and silently excluded
+// the Anchor records (B6's live walk, 2026-11-29: a seeded sensor
+// exported nothing). This provider emits the caller's sensors and the
+// readings recorded on them. Ownership rides the sensor's ownerId —
+// readings carry no owner field of their own, the same derivation
+// record_reading applies — and ownerless/system sensors stay out of a
+// personal export, per the lens-export contract.
+function groundingExportRows(ctx) {
+  const state = globalThis._concordSTATE;
+  const uid = ctx?.actor?.userId || ctx?.userId || null;
+  if (!state || !uid || uid === "anon") return [];
+  const g = state.grounding;
+  if (!g || typeof g !== "object") return [];
+  const rows = [];
+  const sensorList = g.sensors instanceof Map
+    ? [...g.sensors.values()]
+    : (g.sensors && typeof g.sensors === "object" ? Object.values(g.sensors) : []);
+  const ownSensorIds = new Set();
+  for (const s of sensorList) {
+    if (!s || typeof s !== "object") continue;
+    if (s.ownerId == null || String(s.ownerId) !== String(uid)) continue;
+    ownSensorIds.add(s.id);
+    rows.push({
+      id: s.id,
+      type: "sensors",
+      title: s.name || s.id,
+      createdAt: s.createdAt ?? null,
+      updatedAt: s.lastReading?.timestamp ?? s.createdAt ?? null,
+      data: {
+        name: s.name || "",
+        type: s.type ?? null,
+        unit: s.unit || "",
+        status: s.status || null,
+        endpoint: s.endpoint ?? null,
+        pollInterval: s.pollInterval ?? null,
+        lastReading: s.lastReading
+          ? { value: s.lastReading.value ?? null, unit: s.lastReading.unit ?? s.unit ?? "", timestamp: s.lastReading.timestamp ?? null }
+          : null,
+      },
+    });
+  }
+  if (Array.isArray(g.readings)) {
+    for (const r of g.readings) {
+      if (!r || typeof r !== "object" || !ownSensorIds.has(r.sensorId)) continue;
+      rows.push({
+        id: r.id ?? null,
+        type: "readings",
+        title: `${r.sensorName || r.sensorId} · ${r.value}${r.unit ? ` ${r.unit}` : ""}`,
+        createdAt: r.timestamp ?? null,
+        updatedAt: r.timestamp ?? null,
+        data: {
+          sensorId: r.sensorId,
+          sensorName: r.sensorName || "",
+          type: r.type ?? null,
+          value: r.value ?? null,
+          unit: r.unit || "",
+          timestamp: r.timestamp ?? null,
+        },
+      });
+    }
+  }
+  return rows;
+}
+
 export default function registerGroundingActions(registerLensAction) {
+  registerLensExportProvider("grounding", groundingExportRows);
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
   /**
    * factCheck
@@ -455,9 +526,38 @@ export default function registerGroundingActions(registerLensAction) {
       : text.split(/[,;]/).map(s => s.trim()).filter(s => s.length > 10 && s.split(/\s+/).length >= 3);
 
     // If still only one part, return the original as a single atomic claim
-    const components = atomicClaims.length > 0
+    const rawComponents = atomicClaims.length > 0
       ? atomicClaims
       : [text];
+
+    // FIX-grounding-009: a trailing condition phrase is its own atomic
+    // claim. The ticket's claim — "Water boils at 100 °C at sea level" —
+    // asserts a temperature AND a pressure condition, but no connective
+    // or comma separates them, so the splits above left the claim whole
+    // and the decomposition echoed the input as "1 atomic claim,
+    // simple". Split a trailing " at <phrase>" when the head stays a
+    // complete assertion (>= 5 words) and the tail is a short verbless
+    // condition phrase (2–4 words, no digits: a measurement tail like
+    // "at 100 °C" belongs to the assertion, and single-word tails are
+    // idioms — "at night", "at length"). The condition component is
+    // typed "conditional" in the classification below.
+    function splitCondition(part) {
+      const m = part.match(/^(.*)\s+at\s+([a-z][a-z\s]*)$/i);
+      if (!m) return [{ text: part, condition: false }];
+      const head = m[1].trim();
+      const tail = m[2].trim();
+      const headWords = head.split(/\s+/).length;
+      const tailWords = tail.split(/\s+/).length;
+      if (headWords < 5 || tailWords < 2 || tailWords > 4 || /\d/.test(tail)) {
+        return [{ text: part, condition: false }];
+      }
+      return [
+        { text: head, condition: false },
+        { text: `at ${tail}`, condition: true },
+      ];
+    }
+    const components = rawComponents.flatMap(splitCondition);
+    const hasCondition = components.some(c => c.condition);
 
     // Score each component against evidence if available
     function scoreComponent(componentText) {
@@ -498,24 +598,25 @@ export default function registerGroundingActions(registerLensAction) {
     }
 
     const decomposed = components.map((comp, idx) => {
-      const evaluation = scoreComponent(comp);
+      const evaluation = scoreComponent(comp.text);
       // Classify the claim type
-      const isQuantitative = /\d+/.test(comp);
-      const isCausal = /\b(caused?|leads?\s+to|results?\s+in|because|due\s+to)\b/i.test(comp);
-      const isComparative = /\b(more|less|greater|fewer|better|worse|higher|lower|larger|smaller)\b/i.test(comp);
-      const isTemporal = /\b(before|after|during|when|while|since|until|first|last|then)\b/i.test(comp);
+      const isQuantitative = /\d+/.test(comp.text);
+      const isCausal = /\b(caused?|leads?\s+to|results?\s+in|because|due\s+to)\b/i.test(comp.text);
+      const isComparative = /\b(more|less|greater|fewer|better|worse|higher|lower|larger|smaller)\b/i.test(comp.text);
+      const isTemporal = /\b(before|after|during|when|while|since|until|first|last|then)\b/i.test(comp.text);
 
       let claimType = "declarative";
-      if (isQuantitative) claimType = "quantitative";
+      if (comp.condition) claimType = "conditional";
+      else if (isQuantitative) claimType = "quantitative";
       else if (isCausal) claimType = "causal";
       else if (isComparative) claimType = "comparative";
       else if (isTemporal) claimType = "temporal";
 
       return {
         index: idx,
-        text: comp,
+        text: comp.text,
         claimType,
-        wordCount: comp.split(/\s+/).length,
+        wordCount: comp.text.split(/\s+/).length,
         evaluation,
       };
     });
@@ -523,7 +624,7 @@ export default function registerGroundingActions(registerLensAction) {
     // Determine compound claim structure
     let logicalStructure;
     if (foundConnectives.length === 0) {
-      logicalStructure = "simple";
+      logicalStructure = hasCondition ? "conditional" : "simple";
     } else {
       const types = new Set(foundConnectives.map(c => c.type));
       if (types.has("conditional")) logicalStructure = "conditional";

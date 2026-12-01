@@ -27,6 +27,7 @@ import {
   validateWorldspec,
 } from "../lib/foundry/worldspec.js";
 import { compileWorldspec, buildConcordLinkAnchor } from "../lib/foundry/compiler.js";
+import { lookupUserIdentity } from "../lib/user-identity.js";
 import { registerLensExportProvider } from "../lib/lens-export.js";
 import {
   buildPromotedContent, validatePromotedContent, writePromotedContent,
@@ -1273,6 +1274,22 @@ export default function registerFoundryMacros(register) {
       const granteeId = String((input && input.userId) || "").trim();
       if (!granteeId) return { ok: false, reason: "missing_user_id" };
       if (granteeId === r.userId) return { ok: false, reason: "cannot_add_self" };
+      // FIX-foundry-010: the grantee was never checked against the
+      // users table — any string (the walk used 'not-a-real-user-zzz')
+      // was granted editor and listed as a collaborator. The
+      // philosophy channel-collaborator-add check is the fleet form:
+      // the id must resolve to an account on file (ctx.db is already
+      // guaranteed here — loadWorldForBuilder refuses without it).
+      // The refusal applies when the users table is there to check
+      // against; where the account store itself is absent (a
+      // degraded boot, a hermetic harness) the grant keeps its
+      // prior behaviour rather than refusing every collaborator.
+      const db = ctx?.db;
+      const usersTable = db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'users'`).get();
+      if (usersTable) {
+        const ident = lookupUserIdentity(db, granteeId);
+        if (!ident.username && !ident.displayName) return { ok: false, reason: "user_not_found" };
+      }
       const role = COLLAB_ROLES.includes(input && input.role) ? input.role : "editor";
       const collabs = foundryState().collaborators;
       let cmap = collabs.get(r.row.id);

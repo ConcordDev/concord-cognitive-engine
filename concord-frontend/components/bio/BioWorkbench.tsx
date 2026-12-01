@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { api } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
+import { useEdgeFade } from '@/hooks/useEdgeFade';
 
 export interface SavedSequence {
   id: string;
@@ -37,6 +38,10 @@ type Tab = 'analyzer' | 'primer' | 'align' | 'restriction' | 'library';
 
 export function BioWorkbench({ open, onClose }: Props) {
   const [tab, setTab] = useState<Tab>('analyzer');
+  // FIX-bio-009: same strip genus as the Molecular Workbench's — at phone
+  // width the panel is full-viewport and its five tabs overflow it with no
+  // scroll cue. The fleet's edge fade (useEdgeFade) is the cue.
+  const { ref: tabNavRef, style: tabNavStyle } = useEdgeFade<HTMLElement>();
 
   if (!open) return null;
 
@@ -53,7 +58,7 @@ export function BioWorkbench({ open, onClose }: Props) {
         </button>
       </header>
 
-      <nav className="px-3 py-2 border-b border-white/10 flex items-center gap-1 overflow-x-auto">
+      <nav ref={tabNavRef} style={tabNavStyle} className="no-scrollbar px-3 py-2 border-b border-white/10 flex items-center gap-1 overflow-x-auto">
         {([
           { id: 'analyzer',     label: 'Analyzer',     icon: Dna },
           { id: 'primer',       label: 'Primer design', icon: GitMerge },

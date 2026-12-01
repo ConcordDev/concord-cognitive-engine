@@ -168,16 +168,31 @@ export function FoundryWorldsPanel() {
         onChange={(e) => setNewName(e.target.value)}
         placeholder="New world name"
         maxLength={200}
+        aria-describedby="foundry-name-count"
         className="min-w-0 flex-1 rounded-md border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
       />
+      {/* FIX-foundry-003: the 200 cap was silent (maxLength truncated
+          with no sign of the limit) and a blank name left Create
+          disabled with no reason anywhere. The counter makes the cap
+          visible as it is approached (the alliance form), and the
+          note names the unmet condition while the button is blocked. */}
+      <span id="foundry-name-count" className="text-[11px] tabular-nums text-slate-500">
+        {newName.length}/200
+      </span>
       <button
         type="submit"
         disabled={creating || !newName.trim()}
+        aria-describedby={!newName.trim() ? 'foundry-create-hint' : undefined}
         className="flex items-center gap-1.5 rounded-md border border-sky-600/50 bg-sky-600/20 px-3 py-1.5 text-xs font-medium text-sky-200 hover:bg-sky-600/40 focus:outline-none focus:ring-2 focus:ring-sky-500 disabled:opacity-40"
       >
         {creating ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <Plus className="h-3.5 w-3.5" aria-hidden="true" />}
         Create world
       </button>
+      {!newName.trim() && (
+        <span role="note" id="foundry-create-hint" className="basis-full text-[11px] text-slate-500">
+          Give the world a name — Create world unlocks once it has one.
+        </span>
+      )}
       <button
         type="button"
         onClick={load}

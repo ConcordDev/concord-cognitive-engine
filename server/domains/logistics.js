@@ -809,6 +809,19 @@ export default function registerLogisticsActions(registerLensAction) {
     const carrierId = String(params.carrierId || "");
     const mode = ["parcel", "ltl", "ftl", "ocean", "air", "intermodal", "drayage"].includes(params.mode) ? params.mode : "parcel";
     const weightLbs = Math.max(0, Number(params.weightLbs) || 0);
+    // FIX-logistics-008: a shipment had no line items anywhere — the
+    // create form offered no items field and the record stored none,
+    // so what was IN the shipment could not be recorded. Items are
+    // {description, quantity} rows, sanitized the way the rest of the
+    // record is: descriptions trimmed and capped, quantity a positive
+    // number, blank rows dropped, at most 50 rows.
+    const items = (Array.isArray(params.items) ? params.items : [])
+      .map((it) => ({
+        description: String(it?.description || "").trim().slice(0, 120),
+        quantity: Math.max(0, Number(it?.quantity) || 0),
+      }))
+      .filter((it) => it.description && it.quantity > 0)
+      .slice(0, 50);
     // Concord does not buy labels from carriers, so it never invents a carrier
     // tracking number: the user records the one their carrier issued.
     const id = uidLog("shp");
@@ -816,7 +829,7 @@ export default function registerLogisticsActions(registerLensAction) {
       id,
       trackingNumber: String(params.trackingNumber || "").trim().slice(0, 40) || null,
       reference: `SHP-${id.slice(-6).toUpperCase()}`,
-      origin, destination, carrierId, mode, weightLbs,
+      origin, destination, carrierId, mode, weightLbs, items,
       dimensions: params.dimensions || null,
       serviceLevel: String(params.serviceLevel || "standard"),
       status: "label_created",

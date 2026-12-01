@@ -992,7 +992,54 @@ export default function registerHealthcareActions(registerLensAction) {
       const codes = Array.isArray(data?.[1]) ? data[1] : [];
       const display = Array.isArray(data?.[3]) ? data[3] : [];
       const matches = codes.map((code, i) => ({ code, description: (display[i] && display[i][1]) || (display[i] && display[i][0]) || code }));
-      return { ok: true, result: { matches, source: 'ClinicalTables NLM ICD-10-CM' } };
+      // FIX-healthcare-012: ClinicalTables' own order buries the
+      // canonical code for a plain term — 'hypertension' returned I10
+      // "Essential (primary) hypertension" 8th, behind renovascular /
+      // resistant / portal forms. Re-rank: an exact code match first,
+      // then the canonical form of the term (the description that IS
+      // the term once parenthetical qualifiers and a leading
+      // "Essential" are stripped), then starts-with, ends-with and
+      // whole-word containment; the API order holds inside each tier.
+      const qNorm = q.toLowerCase();
+      const qCode = qNorm.replace(/[^a-z0-9]/g, '');
+      const qWord = new RegExp(`\\b${qNorm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`);
+      const tierOf = (m) => {
+        if (m.code.toLowerCase().replace(/[^a-z0-9]/g, '') === qCode) return 0;
+        const desc = String(m.description || '').toLowerCase();
+        const bare = desc.replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim().replace(/^essential /, '');
+        if (bare === qNorm) return 1;
+        if (desc.startsWith(qNorm)) return 2;
+        if (desc.endsWith(qNorm)) return 3;
+        if (qWord.test(desc)) return 4;
+        return 5;
+      };
+      const ranked = matches
+        .map((m, i) => [tierOf(m), i, m])
+        .sort((a, b) => a[0] - b[0] || a[1] - b[1])
+        .map((x) => x[2]);
+      return { ok: true, result: { matches: ranked, source: 'ClinicalTables NLM ICD-10-CM' } };
+    } catch (e) {
+      return { ok: false, error: `lookup failed: ${e?.message || e}` };
+    }
+  });
+
+  // FIX-healthcare-012 (CPT leg): the lookup above is ICD-10 only —
+  // no procedure-code search existed. The same NLM ClinicalTables
+  // service publishes the HCPCS table (the CPT/HCPCS code set claims
+  // are written in); Level I CPT descriptions are AMA-licensed and
+  // not in the free table, which the source line states plainly.
+  registerLensAction("healthcare", "cpt-search", async (_ctx, _a, params = {}) => {
+    const q = String(params.q || "").trim();
+    if (q.length < 2) return { ok: false, error: "query too short" };
+    try {
+      const url = `https://clinicaltables.nlm.nih.gov/api/hcpcs/v3/search?terms=${encodeURIComponent(q)}&maxList=20`;
+      const r = await fetch(url, { headers: { Accept: 'application/json' } });
+      if (!r.ok) return { ok: false, error: `ClinicalTables ${r.status}` };
+      const data = await r.json();
+      const codes = Array.isArray(data?.[1]) ? data[1] : [];
+      const display = Array.isArray(data?.[3]) ? data[3] : [];
+      const matches = codes.map((code, i) => ({ code, description: (display[i] && display[i][1]) || (display[i] && display[i][0]) || code }));
+      return { ok: true, result: { matches, source: 'ClinicalTables NLM HCPCS (CPT/HCPCS)' } };
     } catch (e) {
       return { ok: false, error: `lookup failed: ${e?.message || e}` };
     }

@@ -95,11 +95,17 @@ function BalanceCalculators() {
   // FIX-game-005: stat fields used to store Number(text) raw — '-' became
   // NaN and 999999 passed — with no word. Name the first unusable stat and
   // hold the balance check until every stat is a number of 0 or more.
+  // The ceiling leg: 999999 HP is finite and positive, so it passed the
+  // first check and produced an Avg Power of 887,511.6 — a number with
+  // no design meaning. Stats are unit-scale; above STAT_MAX the row is
+  // named and the check held, in the same words-not-silence form.
+  const STAT_MAX = 100000;
   const unitIssue = (() => {
     for (let i = 0; i < units.length; i++) {
       for (const f of ['hp', 'attack', 'defense', 'speed', 'cost'] as const) {
         const v = units[i][f];
         if (!Number.isFinite(v) || v < 0) return `Row ${i + 1} (${units[i].name || 'unnamed'}): ${f} must be a number of 0 or more.`;
+        if (v > STAT_MAX) return `Row ${i + 1} (${units[i].name || 'unnamed'}): ${f} must be 100,000 or less — the checker is built for unit-scale stats.`;
       }
     }
     return '';
@@ -146,7 +152,7 @@ function BalanceCalculators() {
 
       {tab === 'balance' && (
         <div className="lens-card space-y-3">
-          <p className="text-xs text-gray-400">Enter each unit&apos;s stats — power is derived as (hp/10 + attack + defense + speed)/4, efficiency as power/cost, matching the real `game.balanceCheck` formula.</p>
+          <p className="text-xs text-gray-400">Enter each unit&apos;s stats — power is derived as (hp/10 + attack + defense + speed)/4, efficiency as power/cost, matching the real `game.balanceCheck` formula. Stats run 0–100,000; unit names are capped at 200 characters.</p>
           <div className="space-y-2">
             {units.map((u, i) => (
               <div key={i} className="grid grid-cols-7 gap-1.5 items-center">

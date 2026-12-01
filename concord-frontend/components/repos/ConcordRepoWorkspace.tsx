@@ -781,6 +781,12 @@ function BranchesTab({ repoId, onCheckout }: { repoId: string; onCheckout: (name
 function IssuesTab({ repoId }: { repoId: string }) {
   const [issues, setIssues] = useState<IssueRow[]>([]);
   const [stateFilter, setStateFilter] = useState<'open' | 'closed' | 'all'>('all');
+  // FIX-repos-007: the state filter showed no counts, though the
+  // issue-list response has carried them all along (open/closed
+  // totals computed server-side on every call, whatever the
+  // filter). They ride the same response — no extra fetch, and
+  // the numbers can never disagree with the list they label.
+  const [counts, setCounts] = useState<{ open: number; closed: number } | null>(null);
   const [detail, setDetail] = useState<IssueDetail | null>(null);
   const [newTitle, setNewTitle] = useState('');
   const [newBody, setNewBody] = useState('');
@@ -789,8 +795,13 @@ function IssuesTab({ repoId }: { repoId: string }) {
   const [err, setErr] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    const r = await runX<{ issues: IssueRow[] }>('issue-list', { repoId, state: stateFilter });
-    if (r.ok) setIssues(r.data?.issues || []);
+    const r = await runX<{ issues: IssueRow[]; open?: number; closed?: number }>('issue-list', { repoId, state: stateFilter });
+    if (r.ok) {
+      setIssues(r.data?.issues || []);
+      if (typeof r.data?.open === 'number' && typeof r.data?.closed === 'number') {
+        setCounts({ open: r.data.open, closed: r.data.closed });
+      }
+    }
   }, [repoId, stateFilter]);
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -880,7 +891,14 @@ function IssuesTab({ repoId }: { repoId: string }) {
       </div>
       <div className="flex gap-1">
         {(['all', 'open', 'closed'] as const).map((s) => (
-          <button key={s} onClick={() => setStateFilter(s)} className={`rounded px-2 py-0.5 text-[10px] ${stateFilter === s ? 'bg-cyan-700 text-white' : 'bg-zinc-800 text-zinc-400'}`}>{s}</button>
+          <button key={s} onClick={() => setStateFilter(s)} className={`rounded px-2 py-0.5 text-[10px] ${stateFilter === s ? 'bg-cyan-700 text-white' : 'bg-zinc-800 text-zinc-400'}`}>
+            {s}
+            {counts && (
+              <span className="ml-1 opacity-75">
+                {s === 'all' ? counts.open + counts.closed : counts[s]}
+              </span>
+            )}
+          </button>
         ))}
       </div>
       <div className="rounded-lg border border-zinc-800 bg-zinc-950">

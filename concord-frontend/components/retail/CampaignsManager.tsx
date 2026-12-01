@@ -107,10 +107,13 @@ export function CampaignsManager() {
       <div className="p-3 border-b border-white/10 space-y-2">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
           <input id="retail-campaign-name" name="campaign-name" aria-label="Campaign name" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="Campaign name" className="px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
-          <select id="retail-channel" name="channel" value={form.channel} onChange={e => setForm({ ...form, channel: e.target.value })} className="px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white">
+          {/* FIX-retail-012: the selects were the only fields in this
+              form without an accessible name (every input carries
+              aria-label; the selects carried none). */}
+          <select id="retail-channel" name="channel" aria-label="Channel" value={form.channel} onChange={e => setForm({ ...form, channel: e.target.value })} className="px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white">
             {CHANNELS.map(c => <option key={c} value={c}>{c}</option>)}
           </select>
-          <select id="retail-segment" name="segment" value={form.segment} onChange={e => setForm({ ...form, segment: e.target.value })} className="px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white">
+          <select id="retail-segment" name="segment" aria-label="Segment" value={form.segment} onChange={e => setForm({ ...form, segment: e.target.value })} className="px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white">
             {SEGMENTS.map(s => <option key={s} value={s}>{s}</option>)}
           </select>
         </div>
@@ -163,7 +166,7 @@ export function CampaignsManager() {
                     <span className="text-emerald-300">${c.revenue.toFixed(2)} revenue</span>
                     <div className="ml-auto flex items-center gap-1">
                       <Target className="w-3 h-3 text-gray-400" />
-                      <select id="retail-field" name="field" value={convForm[c.id] || ''} onChange={e => setConvForm({ ...convForm, [c.id]: e.target.value })} className="px-1 py-0.5 text-[10px] bg-lattice-deep border border-lattice-border rounded text-white">
+                      <select id="retail-field" name="field" aria-label="Order to attribute" value={convForm[c.id] || ''} onChange={e => setConvForm({ ...convForm, [c.id]: e.target.value })} className="px-1 py-0.5 text-[10px] bg-lattice-deep border border-lattice-border rounded text-white">
                         <option value="">Attribute order…</option>
                         {orders.map(o => <option key={o.id} value={o.id}>{o.number} (${o.total})</option>)}
                       </select>

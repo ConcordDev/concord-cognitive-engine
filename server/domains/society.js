@@ -522,9 +522,9 @@ export default function registerSocietyActions(register) {
     const limit = Math.min(Math.max(Number(params.limit) || 40, 1), 200);
     try {
       // The WB catalog has no server-side text filter; pull pages of the
-      // indicator registry and filter client-side. ~25k entries total —
-      // we scan the first ~6 pages (3000 indicators) which covers the
-      // ~1,400 actively-populated codes.
+      // indicator registry and filter client-side. ~29.5k entries total —
+      // the scan covers the whole catalog (FIX-society-009: a 3,000-entry
+      // window never reached the SP.* codes at all).
       // Ranking + scan live in lib/wb-catalog-search.js (pure, shared
       // with the tests): matches are collected across the whole scan
       // and ranked by relevance — raw catalog order buried exact hits,
