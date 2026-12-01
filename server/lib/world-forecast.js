@@ -588,7 +588,15 @@ export function createAlertSub(db, userId, params = {}) {
     const minConfidence = Math.max(0, Math.min(1,
       typeof params.minConfidence === "number" ? params.minConfidence : 0.6));
     const weatherKinds = Array.isArray(params.weatherKinds)
-      ? params.weatherKinds.map(String).slice(0, 12) : [];
+      ? params.weatherKinds.map(String).map((s) => s.trim()).filter(Boolean).slice(0, 12) : [];
+    // FIX-forecast-004 (live-walk clause): a weather-kind subscription
+    // with no weather kinds is a blank subscription — it can never
+    // match a kind, yet it was accepted and stored with a null kinds
+    // list (walked live 2026-11-29: 'Weather kind' + empty kinds field
+    // added a bare subscription). Refuse it in the bad_kind shape.
+    if (kind === "weather" && weatherKinds.length === 0) {
+      return { ok: false, reason: "weather_kinds_required" };
+    }
     const id = `fas_${Date.now().toString(36)}_${String(strHash(`${userId}:${Date.now()}:${kind}`)).slice(2, 8)}`;
     db.prepare(`
       INSERT INTO forecast_alert_subs (id, user_id, world_id, kind, min_confidence, weather_kinds_json)
