@@ -6,7 +6,7 @@
 // budget builder, the run-of-show agenda, attendee check-in, and email blasts.
 // Every macro listed in docs/lens-specs/events.md is invoked here via lensRun.
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { lensRun } from '@/lib/api/client';
 import { ds } from '@/lib/design-system';
 import { cn } from '@/lib/utils';
@@ -16,7 +16,7 @@ import { ChartKit, TimelineView } from '@/components/viz';
 import {
   Ticket, Users, Armchair, DollarSign, ListChecks, ScanLine, Mail,
   Plus, Trash2, X, Globe, CheckCircle2, RefreshCw, Share2, Send,
-  FileText, Music2, Scale, Calculator, Pencil, Save,
+  FileText, Music2, Scale, Calculator, Pencil, Save, AlertTriangle,
 } from 'lucide-react';
 
 // ---------------------------------------------------------------------------
@@ -31,7 +31,7 @@ interface EvtSummary {
 interface Tier {
   id: string; name: string; price: number; quantity: number; sold: number;
   description: string; perks: string; saleStart: string | null; saleEnd: string | null;
-  remaining: number; soldOut: boolean; revenue: number;
+  remaining: number | null; soldOut: boolean; revenue: number;
 }
 interface Registration {
   id: string; name: string; email: string; tierId: string; tierName: string;
@@ -110,7 +110,21 @@ export function EventOps() {
   const [tab, setTab] = useState<OpsTab>('tickets');
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [warn, setWarn] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const newEventBtnRef = useRef<HTMLButtonElement>(null);
+
+  // FIX-events-005: Escape closes the New Event form — it otherwise
+  // dismisses only via its Cancel button — and focus returns to the
+  // New Event button that opened it.
+  useEffect(() => {
+    if (!creating) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { setCreating(false); newEventBtnRef.current?.focus(); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [creating]);
   const [newEvtName, setNewEvtName] = useState('');
   const [newEvtType, setNewEvtType] = useState('conference');
   const [newEvtDate, setNewEvtDate] = useState('');
@@ -298,6 +312,9 @@ export function EventOps() {
     if (!newEvtName.trim()) return;
     try {
       const r = await run('event-create', { name: newEvtName.trim(), type: newEvtType, date: newEvtDate || undefined, visibility: newEvtVisibility });
+      // FIX-events-009: the server flags a past date as a named warning
+      // on the result — surface it instead of accepting in silence.
+      setWarn(typeof (r as { warning?: unknown })?.warning === 'string' ? (r as { warning: string }).warning : null);
       setNewEvtName(''); setNewEvtDate(''); setNewEvtVisibility('private'); setCreating(false);
       await loadEvents();
       const id = (r?.event as { id?: string })?.id;
@@ -328,7 +345,9 @@ export function EventOps() {
   });
   const startEditTier = (t: Tier) => {
     setEditingTierId(t.id);
-    setEditTierForm({ price: String(t.price), quantity: String(t.quantity), perks: t.perks });
+    // FIX-events-006: an uncapped tier (quantity 0 = no cap set) edits
+    // as a blank field, so saving it untouched keeps it uncapped.
+    setEditTierForm({ price: String(t.price), quantity: t.quantity > 0 ? String(t.quantity) : '', perks: t.perks });
   };
   const cancelEditTier = () => setEditingTierId(null);
   const saveEditTier = () => guard(async () => {
@@ -336,7 +355,11 @@ export function EventOps() {
     await run('tier-update', {
       eventId: activeEvent, tierId: editingTierId,
       price: Number(editTierForm.price) || 0,
-      quantity: Number(editTierForm.quantity) || 0,
+      // FIX-events-006: send the raw field so a blank reaches the
+      // server as blank (clear the cap); Number('') || 0 would also
+      // land on 0, but only the raw field lets tier-update tell a
+      // cleared field from an explicit value on other paths.
+      quantity: editTierForm.quantity,
       perks: editTierForm.perks,
     });
     setEditingTierId(null);
@@ -609,7 +632,7 @@ export function EventOps() {
           <button onClick={() => void loadEvents()} className={cn(ds.btnGhost, 'text-xs')} aria-label="Refresh">
             <RefreshCw className={cn('w-3.5 h-3.5', loading && 'animate-spin')} />
           </button>
-          <button onClick={() => setCreating((v) => !v)} className={cn(ds.btnSecondary, 'text-xs')}>
+          <button ref={newEventBtnRef} onClick={() => setCreating((v) => !v)} className={cn(ds.btnSecondary, 'text-xs')}>
             <Plus className="w-3.5 h-3.5" /> New Event
           </button>
         </div>
@@ -618,6 +641,12 @@ export function EventOps() {
       {err && (
         <div className="flex items-center gap-2 p-2 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-xs">
           <X className="w-4 h-4" /> {err}
+        </div>
+      )}
+
+      {warn && (
+        <div className="flex items-center gap-2 p-2 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-400 text-xs">
+          <AlertTriangle className="w-4 h-4" /> {warn}
         </div>
       )}
 
@@ -747,7 +776,7 @@ export function EventOps() {
                                   <div className="h-full bg-neon-cyan rounded-full"
                                     style={{ width: `${t.quantity > 0 ? Math.min(100, (t.sold / t.quantity) * 100) : 0}%` }} />
                                 </div>
-                                <p className="text-xs text-gray-400">{t.sold} sold · {t.remaining} left</p>
+                                <p className="text-xs text-gray-400">{t.sold} sold · {t.remaining == null ? 'no cap set' : `${t.remaining} left`}</p>
                                 <p className="text-xs text-gray-400">{fmt(t.revenue)} listed, not collected</p>
                                 {t.perks && <p className="text-xs text-gray-400 mt-1 line-clamp-2">{t.perks}</p>}
                                 <div className="flex gap-1 mt-2">
