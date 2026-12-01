@@ -88,7 +88,7 @@ export function PersonaMarketplace({ onOpen }: { onOpen: (personaId: string) => 
         />
         <button
           type="button" onClick={load}
-          className="px-4 bg-purple-700 hover:bg-purple-600 text-white text-sm rounded-lg"
+          className="min-h-11 px-4 bg-purple-700 hover:bg-purple-600 text-white text-sm rounded-lg"
         >Search</button>
       </div>
 
@@ -96,7 +96,7 @@ export function PersonaMarketplace({ onOpen }: { onOpen: (personaId: string) => 
         <select
           id="persona-sort" name="sort" aria-label="Sort personas"
           value={sort} onChange={(e) => setSort(e.target.value as any)}
-          className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1 text-xs text-zinc-200"
+          className="min-h-11 bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1 text-xs text-zinc-200"
         >
           <option value="popular">Most popular</option>
           <option value="recent">Recently updated</option>
@@ -105,7 +105,7 @@ export function PersonaMarketplace({ onOpen }: { onOpen: (personaId: string) => 
         {category && (
           <button
             type="button" onClick={() => setCategory('')}
-            className="text-[11px] text-cyan-300 bg-cyan-950/40 rounded px-2 py-1"
+            className="inline-flex min-h-11 items-center text-[11px] text-cyan-300 bg-cyan-950/40 rounded px-2 py-1"
           >category: {category} ✕</button>
         )}
         {tag && (

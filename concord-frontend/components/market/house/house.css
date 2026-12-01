@@ -17,7 +17,12 @@
   --ah-ink: #22140f;
   --ah-ink-2: #4b382d;
   --ah-muted: #7b6757;
-  --ah-faint: #a8957f;
+  /* FIX-market-008 (CB-1451 live walk, 2026-11-29): --ah-faint #a8957f
+     measured 2.68:1 on the house card/paper — below WCAG AA for the small
+     text it carries (lot captions, facet counts, input placeholders).
+     Darkened within the same warm taupe family to #72634f, which measures
+     ~5.2:1 on --ah-card and ~4.8:1 on --ah-paper. */
+  --ah-faint: #72634f;
   --ah-rule: #d8c8ad;
   --ah-rule-2: #c4ae8a;
   --ah-brass: #a67c3d;
