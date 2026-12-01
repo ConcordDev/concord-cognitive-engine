@@ -368,7 +368,16 @@ function RealityExplorerSection({ handleAction, isRunning, experimentItems, acti
   };
 
   const explore = async () => {
-    if (!domain.trim()) return;
+    // FIX-lab-003 (residual leg): the constraint validation below has
+    // refused in words since 2026-11-14, but this early return was
+    // silent — with constraints filled and no domain, Explore did
+    // nothing at all, which is exactly the silence B6's walk recorded
+    // (its -1/0 pair is a valid range; the click never reached the
+    // validation). Say what is missing, in the panel's own idiom.
+    if (!domain.trim()) {
+      useUIStore.getState().addToast({ type: 'error', message: 'Give the exploration a domain first — e.g. physics.' });
+      return;
+    }
     setLoading(true);
     const constraintObj: Record<string, { min: number; max: number }> = {};
     for (const c of constraints) {

@@ -5,6 +5,7 @@
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { ingestProtocol } from "../lib/provenance-ingest.js";
 import { getGdelt, queryKey } from "../lib/gdelt-source.js";
+import { registerLensExportProvider } from "../lib/lens-export.js";
 
 // ── Misinformation provenance shield (docs/NEXT_ARC_PLAN.md §D.2) ──────────
 // `sourceCredibility` (below) previously trusted a caller-supplied `type`
@@ -45,7 +46,77 @@ function checkSourceProvenance(provenance) {
   }
 }
 
+// ── lens export provider (NT-grounding-export_nothing-041) ───────────
+// The Reality Anchor substrate — the caller's registered sensors and
+// their readings — lives in STATE.grounding (the server.js grounding
+// engine: sensors is a Map keyed by sensor id, readings a flat array),
+// NOT in STATE.groundingLens, so the export's state leg cannot reach
+// it: the bundle carried the workbench's checks and silently excluded
+// the Anchor records (B6's live walk, 2026-11-29: a seeded sensor
+// exported nothing). This provider emits the caller's sensors and the
+// readings recorded on them. Ownership rides the sensor's ownerId —
+// readings carry no owner field of their own, the same derivation
+// record_reading applies — and ownerless/system sensors stay out of a
+// personal export, per the lens-export contract.
+function groundingExportRows(ctx) {
+  const state = globalThis._concordSTATE;
+  const uid = ctx?.actor?.userId || ctx?.userId || null;
+  if (!state || !uid || uid === "anon") return [];
+  const g = state.grounding;
+  if (!g || typeof g !== "object") return [];
+  const rows = [];
+  const sensorList = g.sensors instanceof Map
+    ? [...g.sensors.values()]
+    : (g.sensors && typeof g.sensors === "object" ? Object.values(g.sensors) : []);
+  const ownSensorIds = new Set();
+  for (const s of sensorList) {
+    if (!s || typeof s !== "object") continue;
+    if (s.ownerId == null || String(s.ownerId) !== String(uid)) continue;
+    ownSensorIds.add(s.id);
+    rows.push({
+      id: s.id,
+      type: "sensors",
+      title: s.name || s.id,
+      createdAt: s.createdAt ?? null,
+      updatedAt: s.lastReading?.timestamp ?? s.createdAt ?? null,
+      data: {
+        name: s.name || "",
+        type: s.type ?? null,
+        unit: s.unit || "",
+        status: s.status || null,
+        endpoint: s.endpoint ?? null,
+        pollInterval: s.pollInterval ?? null,
+        lastReading: s.lastReading
+          ? { value: s.lastReading.value ?? null, unit: s.lastReading.unit ?? s.unit ?? "", timestamp: s.lastReading.timestamp ?? null }
+          : null,
+      },
+    });
+  }
+  if (Array.isArray(g.readings)) {
+    for (const r of g.readings) {
+      if (!r || typeof r !== "object" || !ownSensorIds.has(r.sensorId)) continue;
+      rows.push({
+        id: r.id ?? null,
+        type: "readings",
+        title: `${r.sensorName || r.sensorId} · ${r.value}${r.unit ? ` ${r.unit}` : ""}`,
+        createdAt: r.timestamp ?? null,
+        updatedAt: r.timestamp ?? null,
+        data: {
+          sensorId: r.sensorId,
+          sensorName: r.sensorName || "",
+          type: r.type ?? null,
+          value: r.value ?? null,
+          unit: r.unit || "",
+          timestamp: r.timestamp ?? null,
+        },
+      });
+    }
+  }
+  return rows;
+}
+
 export default function registerGroundingActions(registerLensAction) {
+  registerLensExportProvider("grounding", groundingExportRows);
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
   /**
    * factCheck
