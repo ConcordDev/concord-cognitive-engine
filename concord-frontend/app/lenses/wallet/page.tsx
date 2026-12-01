@@ -58,9 +58,15 @@ function WalletPageInner() {
       { id: 'wallet-pay', keys: '3', description: 'Pay', category: 'navigation', action: () => setActive('pay') },
       { id: 'wallet-cashout', keys: '4', description: 'Cash Out', category: 'navigation', action: () => setActive('cashout') },
       { id: 'wallet-tools', keys: '5', description: 'Tools', category: 'navigation', action: () => setActive('tools') },
-      { id: 'wallet-buy', keys: 'b', description: 'Add cash', category: 'actions', action: () => setActive('home'), global: true },
-      { id: 'wallet-send', keys: 's', description: 'Pay', category: 'actions', action: () => setActive('pay'), global: true },
-      { id: 'wallet-withdraw', keys: 'w', description: 'Cash Out', category: 'actions', action: () => setActive('cashout'), global: true },
+      // FIX-wallet-009: the b/s/w actions are NOT global. A global lens
+      // command bypasses the editable-target guard in useLensCommand, so
+      // these letters fired Add/Pay/Cash Out from inside form fields and
+      // never reached the text (typing "wallet" saved "allet"). As plain
+      // lens commands they still switch views from page chrome, and field
+      // keystrokes belong to the field.
+      { id: 'wallet-buy', keys: 'b', description: 'Add cash', category: 'actions', action: () => setActive('home') },
+      { id: 'wallet-send', keys: 's', description: 'Pay', category: 'actions', action: () => setActive('pay') },
+      { id: 'wallet-withdraw', keys: 'w', description: 'Cash Out', category: 'actions', action: () => setActive('cashout') },
       { id: 'wallet-search-tx', keys: '/', description: 'Search activity', category: 'navigation', action: () => setActive('activity') },
     ],
     { lensId: 'wallet' },
