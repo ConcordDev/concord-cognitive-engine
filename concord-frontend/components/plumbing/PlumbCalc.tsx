@@ -120,7 +120,7 @@ function PipeSizer() {
           {/* Pipe-size wheel — horizontal strip with each nominal size as a swatch; recommended is highlighted */}
           <div className="rounded-lg border border-blue-500/15 bg-zinc-950/40 p-3">
             <div className="mb-2 text-[10px] uppercase tracking-wider text-zinc-400">Nominal sizes</div>
-            <div className="flex items-end gap-1">
+            <div className="flex flex-wrap items-end gap-1">
               {NOMINAL_SIZES.map((size) => {
                 const isRec = recommendedNominal === size;
                 const heightPx = 14 + size * 16;
