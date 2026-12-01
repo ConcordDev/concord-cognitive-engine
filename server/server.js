@@ -3335,7 +3335,21 @@ function sanitizationMiddleware(req, res, next) {
   if (req.body && typeof req.body === "object") {
     const reqPath = req.path || req.originalUrl || "";
     const override = SANITIZE_MAXLEN_OVERRIDES.find((o) => reqPath.startsWith(o.prefix));
-    req.body = sanitizeObject(req.body, override ? { maxLength: override.maxLength } : {});
+    let maxLength = override ? override.maxLength : undefined;
+    // FIX-neuro-007: one lens action legitimately carries a large text
+    // blob as DATA, not prose — the neuro recording import posts the
+    // whole CSV as params.text through /api/lens/run, and the default
+    // 10,000-char cut silently truncated it (a 512-row recording
+    // imported as 437 rows, 1.707 s of 2.0 s, with no error — the same
+    // failure the ConKay override above was created for). Scoped to
+    // that single domain+action, per the override map's standing rule:
+    // extend the exception, never raise the global default.
+    if (!override && reqPath === "/api/lens/run"
+      && req.body.domain === "neuro"
+      && (req.body.action || req.body.name) === "importSignal") {
+      maxLength = 5_000_000;
+    }
+    req.body = sanitizeObject(req.body, maxLength ? { maxLength } : {});
   }
 
   // Sanitize query params

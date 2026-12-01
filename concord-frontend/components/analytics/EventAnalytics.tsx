@@ -9,7 +9,7 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
-import { BarChart3, Plus, Filter, Loader2, TrendingDown } from 'lucide-react';
+import { BarChart3, Plus, Filter, Loader2, TrendingDown, X } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { AnalyticsKeepMenu } from './AnalyticsKeepMenu';
 
@@ -34,6 +34,16 @@ export function EventAnalytics() {
   const [segResult, setSegResult] = useState<Segment[] | null>(null);
   // retention
   const [ret, setRet] = useState<RetentionDay[] | null>(null);
+  // FIX-analytics-009: the top-events list gets the same sort affordance
+  // the saved dashboards already have (AdvancedAnalytics' combobox).
+  const [eventSort, setEventSort] = useState<'frequent' | 'name-asc' | 'name-desc'>('frequent');
+  // FIX-analytics-004: deleting an event type — the server's event-delete
+  // action existed but no control ever called it. Deleting a type removes
+  // every stored row of that name from the actor's own log (event-list
+  // filtered by name, then event-delete per row), behind an inline
+  // confirm in the same idiom as the lens's other deletes.
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const refresh = useCallback(async () => {
     const [d, st] = await Promise.all([
@@ -51,6 +61,23 @@ export function EventAnalytics() {
     const properties = evt.propKey.trim() ? { [evt.propKey.trim()]: evt.propVal.trim() } : {};
     await lensRun('analytics', 'event-track', { name: evt.name.trim(), distinctId: evt.distinctId.trim() || 'anon', properties });
     setEvt({ ...evt, name: '' });
+    await refresh();
+  }
+  async function deleteEventType(name: string) {
+    setDeleting(true);
+    // event-list returns at most 100 rows per call, so page through it
+    // until no rows of this name remain (bounded, in case of a bad loop).
+    for (let round = 0; round < 20; round++) {
+      const r = await lensRun('analytics', 'event-list', { name });
+      const rows = (r.data?.result?.events as { id: string }[]) || [];
+      if (rows.length === 0) break;
+      for (const row of rows) {
+        await lensRun('analytics', 'event-delete', { id: row.id });
+      }
+      if (rows.length < 100) break;
+    }
+    setDeleting(false);
+    setConfirmDelete(null);
     await refresh();
   }
   async function buildFunnel() {
@@ -109,10 +136,45 @@ export function EventAnalytics() {
           </button>
         </div>
         {topEvents.length > 0 && (
+          <div className="flex items-center gap-2 mt-2">
+            <p className="text-[10px] uppercase tracking-wide text-zinc-400">Top events</p>
+            <select
+              value={eventSort}
+              onChange={(e) => setEventSort(e.target.value as typeof eventSort)}
+              aria-label="Sort events"
+              className="ml-auto w-auto bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-200"
+            >
+              <option value="frequent">Most frequent</option>
+              <option value="name-asc">Name A–Z</option>
+              <option value="name-desc">Name Z–A</option>
+            </select>
+          </div>
+        )}
+        {topEvents.length > 0 && (
           <div className="flex flex-wrap gap-1 mt-2">
-            {topEvents.slice(0, 8).map(e => (
-              <button key={e.name} onClick={() => setEvt({ ...evt, name: e.name })}
-                className="text-[10px] px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-400 hover:text-amber-300">{e.name} · {e.count}</button>
+            {[...topEvents]
+              .sort((a, b) =>
+                eventSort === 'name-asc' ? a.name.localeCompare(b.name)
+                : eventSort === 'name-desc' ? b.name.localeCompare(a.name)
+                : b.count - a.count)
+              .slice(0, 8).map(e => (
+              <span key={e.name} className="inline-flex items-center gap-0.5">
+                <button onClick={() => setEvt({ ...evt, name: e.name })}
+                  className="text-[10px] px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-400 hover:text-amber-300">{e.name} · {e.count}</button>
+                {confirmDelete === e.name ? (
+                  <>
+                    <button onClick={() => void deleteEventType(e.name)} disabled={deleting}
+                      className="text-[10px] px-1.5 py-0.5 rounded bg-rose-900 text-rose-200 hover:bg-rose-800 disabled:opacity-40">Delete all {e.count}?</button>
+                    <button onClick={() => setConfirmDelete(null)} disabled={deleting}
+                      className="text-[10px] px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300 hover:text-zinc-100 disabled:opacity-40">Cancel</button>
+                  </>
+                ) : (
+                  <button onClick={() => setConfirmDelete(e.name)} aria-label={`Delete event ${e.name}`}
+                    className="p-0.5 rounded bg-zinc-800 text-zinc-500 hover:text-rose-300">
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </span>
             ))}
           </div>
         )}
