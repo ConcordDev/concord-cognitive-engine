@@ -146,10 +146,16 @@ export function WorkOrderBoard() {
   const { pendingKeys } = useDeleteSafety();
   // FIX-manufacturing-006: the board gains a text search and a per-order
   // detail expansion (it had neither — only the status columns).
+  // The status/priority filter selects in the header complete the third leg.
   const [query, setQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | WorkOrder['status']>('all');
+  const [priorityFilter, setPriorityFilter] = useState<'all' | WorkOrder['priority']>('all');
   const [detailId, setDetailId] = useState<string | null>(null);
   const q = query.trim().toLowerCase();
+  const filtersActive = statusFilter !== 'all' || priorityFilter !== 'all';
   const visibleOrders = orders.filter((o) => !pendingKeys.includes(`work-order:${o.id}`))
+    .filter((o) => statusFilter === 'all' || o.status === statusFilter)
+    .filter((o) => priorityFilter === 'all' || o.priority === priorityFilter)
     .filter((o) => !q || [o.number, o.product, o.machine || '', o.assignedTo || '', o.status, o.priority].some((f) => f.toLowerCase().includes(q)));
 
   function deleteOrder(o: WorkOrder) {
@@ -187,7 +193,25 @@ export function WorkOrderBoard() {
           aria-label="Search work orders"
           className="ml-2 min-w-0 flex-1 px-2 py-1 text-[11px] bg-[#0a0e17] border border-white/10 rounded text-white placeholder:text-gray-600"
         />
-        <span className="ml-auto text-[10px] text-gray-400">{activeCount} active{q && ` · ${visibleOrders.length} match${visibleOrders.length === 1 ? '' : 'es'}`}</span>
+        <select
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value as 'all' | WorkOrder['status'])}
+          aria-label="Filter work orders by status"
+          className="px-2 py-1 text-[11px] bg-[#0a0e17] border border-white/10 rounded text-white"
+        >
+          <option value="all">All statuses</option>
+          {STATUSES.map((st) => <option key={st} value={st}>{st.replace(/_/g, ' ')}</option>)}
+        </select>
+        <select
+          value={priorityFilter}
+          onChange={(e) => setPriorityFilter(e.target.value as 'all' | WorkOrder['priority'])}
+          aria-label="Filter work orders by priority"
+          className="px-2 py-1 text-[11px] bg-[#0a0e17] border border-white/10 rounded text-white"
+        >
+          <option value="all">All priorities</option>
+          {PRIORITIES.map((p) => <option key={p} value={p}>{p}</option>)}
+        </select>
+        <span className="ml-auto text-[10px] text-gray-400">{activeCount} active{(q || filtersActive) && ` · ${visibleOrders.length} match${visibleOrders.length === 1 ? '' : 'es'}`}</span>
       </header>
       <form noValidate onSubmit={createOrder} className="px-3 py-2 border-b border-white/5 flex flex-wrap items-end gap-2">
         <label className="text-[10px] uppercase tracking-wider text-gray-500">
@@ -224,6 +248,9 @@ export function WorkOrderBoard() {
         <>
         {q && visibleOrders.length === 0 && (
           <p className="px-4 py-3 text-xs text-gray-400">No work orders match “{query.trim()}”.</p>
+        )}
+        {!q && filtersActive && visibleOrders.length === 0 && (
+          <p className="px-4 py-3 text-xs text-gray-400">No work orders match the selected filters.</p>
         )}
         <div className="grid grid-cols-1 md:grid-cols-4 gap-2 p-3">
           {STATUSES.map(s => (
