@@ -140,7 +140,7 @@ export function StrategiesDeskPanel() {
 
   const updateCurriculumMut = useMutation({
     mutationFn: (e: { id: string; topic: string }) => apiHelpers.metalearning.updateCurriculum(e.id, { topic: e.topic }),
-    onSuccess: (res) => {
+    onSuccess: (res: { data: unknown }) => {
       // A refusal (not yours, empty topic) arrives as a 200 with ok:false: keep the form open with the server's words.
       const data = res.data as { ok?: boolean; error?: string } | undefined;
       if (data?.ok === false) { setCurrEditError(data.error || 'That curriculum could not be saved.'); return; }

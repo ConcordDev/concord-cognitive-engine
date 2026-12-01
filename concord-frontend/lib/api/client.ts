@@ -1738,6 +1738,8 @@ export const apiHelpers = {
       api.patch(`/api/metalearning/strategies/${strategyId}`, data),
     deleteCurriculum: (curriculumId: string) =>
       api.delete(`/api/metalearning/curricula/${curriculumId}`),
+    updateCurriculum: (curriculumId: string, data: { topic: string }) =>
+      api.patch(`/api/metalearning/curricula/${curriculumId}`, data),
   },
 
   // Reasoning chains — field names match the real backend contract
