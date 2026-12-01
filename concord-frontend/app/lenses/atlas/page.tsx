@@ -198,7 +198,7 @@ function SignalTomography({ tab, setTab }: { tab: TomoTab; setTab: (t: TomoTab) 
 
       {/* ── Four UX states ── */}
       {(coverageLoading || anomalyLoading) && !coverageError && !anomalyError && (
-        <div role="status" aria-live="polite" className="bg-[#111] border border-white/10 rounded-lg p-3 flex items-center gap-2">
+        <div role="status" aria-live="polite" className="bg-lattice-surface border border-lattice-border rounded-lg p-3 flex items-center gap-2">
           <Loader2 className="w-4 h-4 text-purple-400 animate-spin" />
           <p className="text-sm text-gray-400">Scanning signal tomography…</p>
         </div>
@@ -234,7 +234,7 @@ function SignalTomography({ tab, setTab }: { tab: TomoTab; setTab: (t: TomoTab) 
         ].map((stat) => (
           <div
             key={stat.label}
-            className="rounded-2xl border border-white/10 bg-[#111] p-3"
+            className="rounded-2xl border border-lattice-border bg-lattice-surface p-3"
           >
             <div className={`w-8 h-8 rounded-lg ${stat.color} flex items-center justify-center mb-2`}>
               <stat.icon className="w-4 h-4" />
@@ -270,7 +270,7 @@ function SignalTomography({ tab, setTab }: { tab: TomoTab; setTab: (t: TomoTab) 
           placeholder="Latitude"
           value={queryLat}
           onChange={(e) => setQueryLat(e.target.value)}
-          className="bg-[#111] border border-white/10 rounded px-3 py-1.5 text-sm text-gray-200 w-32"
+          className="bg-lattice-surface border border-lattice-border rounded px-3 py-1.5 text-sm text-gray-200 w-32"
         />
         <input
           type="number"
@@ -278,7 +278,7 @@ function SignalTomography({ tab, setTab }: { tab: TomoTab; setTab: (t: TomoTab) 
           placeholder="Longitude"
           value={queryLng}
           onChange={(e) => setQueryLng(e.target.value)}
-          className="bg-[#111] border border-white/10 rounded px-3 py-1.5 text-sm text-gray-200 w-32"
+          className="bg-lattice-surface border border-lattice-border rounded px-3 py-1.5 text-sm text-gray-200 w-32"
         />
         <button
           onClick={() => refetchTile()}
