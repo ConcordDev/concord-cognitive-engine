@@ -36329,6 +36329,30 @@ register("dtu", "lineage", (ctx, input = {}) => {
     const normIds = (arr) => (Array.isArray(arr) ? arr.map((p) => (typeof p === "string" ? p : p?.id)).filter(Boolean) : []);
     parentIds = [...new Set([...parentIds, ...normIds(dtu.parents)])];
     childIds = [...new Set([...childIds, ...normIds(dtu.children)])];
+    // FIX-graph-009 (inversion leg): the unions above read only the
+    // subject's OWN stored child lists, but a child is stamped on the
+    // CHILD's record — its lineage names this DTU as a parent — and
+    // nothing back-stamps the parent's lineage.children (feed-ingested
+    // DTUs never get one). So a parent read Children 0 here while the
+    // graph star counted the same DTU as a built-on-by link. Derive
+    // children by inversion, the way the graph star macro does: every
+    // DTU whose own parent set (object form, array form, or legacy
+    // top-level — the same normalization as the parents derivation
+    // above) names this DTU. Readability-gated like the star macro's
+    // canSee: an unreadable child is not listed at all, so a private
+    // child's citation of a public parent stays private.
+    const parentsOf = (d) => {
+      const raw = Array.isArray(d?.lineage) ? d.lineage : (Array.isArray(d?.lineage?.parents) ? d.lineage.parents : []);
+      return [...normIds(raw), ...normIds(d?.parents)];
+    };
+    const derivedChildIds = [];
+    for (const other of STATE.dtus.values()) {
+      if (!other || other.id === id) continue;
+      if (!parentsOf(other).includes(id)) continue;
+      if (!ctxMayReadDtu(ctx, other)) continue;
+      derivedChildIds.push(other.id);
+    }
+    childIds = [...new Set([...childIds, ...derivedChildIds])];
     const parents = parentIds.map((pid) => _dtuLineageRef(pid, ctx));
     const children = childIds.map((cid) => _dtuLineageRef(cid, ctx));
 
