@@ -23,6 +23,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Radio, BellRing } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { BOUNDS } from '@/lib/bounds';
+import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import { useSocket } from '@/hooks/useSocket';
 import { useUIStore } from '@/store/ui';
 
@@ -347,13 +348,19 @@ export function AlertSubscriptions({ worldId }: { worldId: string }) {
                       >
                         edit
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => remove(s.id)}
+                      {/* FIX-forecast-004: removal is a two-step arm/confirm
+                          (the fleet StickyDeleteConfirm), never a bare
+                          one-click delete — a misclick used to unsubscribe
+                          instantly with no way back. */}
+                      <StickyDeleteConfirm
+                        onConfirm={() => void remove(s.id)}
+                        armLabel="remove"
+                        armAriaLabel={`Remove ${KINDS.find((k) => k.value === s.kind)?.label ?? s.kind} subscription`}
+                        confirmLabel="Confirm remove?"
+                        confirmAriaLabel="Confirm remove subscription"
+                        cancelAriaLabel="Cancel remove"
                         className="rounded px-1.5 py-0.5 text-[10px] text-rose-300 hover:bg-rose-500/15 focus:outline-none focus:ring-1 focus:ring-rose-500"
-                      >
-                        remove
-                      </button>
+                      />
                     </div>
                   </div>
                   {s.lastFiredAt && (
