@@ -55392,8 +55392,29 @@ registerUniversalLensActions();
     const a = Number(p.acceleration ?? p.a ?? 0);
     const t = Number(p.time ?? p.t);
     if (!Number.isFinite(t)) return { ok: false, error: 'kinematicsSim needs numeric time (optional initialVelocity, acceleration)' };
+    // FIX-physics-003 (the panel-facing surface): the sibling solvers
+    // (kinematics-1d, kinematicsSimAdvanced in domains/physics.js)
+    // already refuse out-of-range input BY NAME under this same
+    // envelope, but this flat handler — the one PhysicsAdvancedLab's
+    // Kinematics tab actually calls — still returned v = 1e+300 m/s
+    // unflagged for a 300-digit initial velocity (B6's live walk,
+    // 2026-11-29), and a non-numeric u/a sailed through as NaN
+    // results with ok:true. Same 1e12 cap, same wording as
+    // kinematics-1d: inputs refused by name; solved values refused
+    // when in-range inputs combine out of range.
+    const KIN_LIMIT = 1e12;
+    for (const [k, val] of Object.entries({ initialVelocity: u, acceleration: a, time: t })) {
+      if (!Number.isFinite(val) || Math.abs(val) > KIN_LIMIT) {
+        return { ok: false, error: `${k} is out of range — this solver accepts magnitudes up to 1e12 (got ${val})` };
+      }
+    }
     const finalVelocity = u + a * t;
     const displacement = u * t + 0.5 * a * t * t;
+    for (const [k, val] of Object.entries({ finalVelocity, displacement })) {
+      if (!Number.isFinite(val) || Math.abs(val) > KIN_LIMIT) {
+        return { ok: false, error: `solved ${k} is out of range (over 1e12) — the inputs combine to a non-physical result` };
+      }
+    }
     return { ok: true, result: {
       finalVelocity, displacement, averageVelocity: (u + finalVelocity) / 2,
       inputs: { initialVelocity: u, acceleration: a, time: t }, formula: 'v = u + at, s = ut + ½at²',
@@ -96394,6 +96415,40 @@ register("classroom", "list_cohorts", (ctx, _input = {}) => {
     return { ok: true, teaching, studying };
   } catch (err) { return { ok: false, error: String(err?.message || err) }; }
 }, { note: "Active cohorts where the user teaches or studies. Studying rows name the teacher (display name or handle) and omit the internal user id." });
+
+register("classroom", "list_roster", (ctx, input = {}) => {
+  if (!db) return { ok: false, reason: "no_db" };
+  const userId = ctx?.actor?.userId;
+  if (!userId) return { ok: false, reason: "no_actor" };
+  const { cohortId } = input || {};
+  if (!cohortId) return { ok: false, reason: "missing_cohort" };
+  try {
+    const cohort = classroomCohortById(db, cohortId);
+    if (!cohort) return { ok: false, reason: "cohort_not_found" };
+    // FIX-classroom-006: the roster is a member surface — the teacher or
+    // an enrolled student. Anyone else learns nothing, not even whether
+    // the cohort has students.
+    const teaches = cohort.teacher_user_id === userId;
+    const enrolled = teaches ? true : !!db.prepare(`
+      SELECT 1 FROM classroom_enrolments WHERE cohort_id = ? AND student_user_id = ?
+    `).get(cohort.id, userId);
+    if (!enrolled) return { ok: false, reason: "not_in_cohort" };
+    const rows = db.prepare(`
+      SELECT student_user_id, enroled_at FROM classroom_enrolments
+      WHERE cohort_id = ? ORDER BY enroled_at ASC, student_user_id ASC
+    `).all(cohort.id);
+    // Public labels only — the list_cohorts harvesting discipline:
+    // cohort ids are sequential, so internal student ids are never
+    // returned. A student with no public label (no display name or
+    // handle distinct from the id) is listed as "Unnamed student"
+    // rather than by raw id.
+    const students = rows.map((row) => ({
+      display_name: classroomPublicTeacherName(lookupUserIdentity(db, row.student_user_id), row.student_user_id) || "Unnamed student",
+      enroled_at: row.enroled_at,
+    }));
+    return { ok: true, cohortId: cohort.id, students, count: students.length };
+  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+}, { note: "Named student roster for a cohort. Teacher or enrolled students only; rows carry public display labels and enrolment times, never internal user ids." });
 
 register("classroom", "archive_cohort", (ctx, input = {}) => {
   if (!db) return { ok: false, reason: "no_db" };
