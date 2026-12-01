@@ -12,7 +12,7 @@
  */
 
 import { useEffect, useRef, useCallback } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { api } from '@/lib/api/client';
 import { useGuest } from '@/lib/guest';
 
@@ -79,6 +79,14 @@ export function useLensData<T = Record<string, unknown>>(
       return data as { ok: boolean; artifacts: LensItem<T>[]; total: number };
     },
     enabled,
+    // FIX-aviation-012: keep the previous page of results in place while
+    // a changed query key (search / tags / status) refetches. Without
+    // this, every keystroke in a panel's search field makes the query
+    // pending, consumers render their isLoading branch, and panels that
+    // gate the whole bench on isLoading (aviation's ArtifactBench)
+    // unmount the search input mid-typing — focus falls to the page and
+    // the lens's tab hotkeys start eating the rest of the string.
+    placeholderData: keepPreviousData,
     staleTime: 30000,
     // Don't retry on connection refused (server bouncing) or 5xx —
     // a flapping backend used to spam console.error 20-30× per lens
