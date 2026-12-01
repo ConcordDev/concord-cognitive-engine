@@ -14,7 +14,7 @@ import { BOUNDS } from '@/lib/bounds';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import {
   Hammer, Plus, Search, Trash2, DollarSign,
-  CheckCircle2, Wrench, ChevronDown,
+  CheckCircle2, Wrench, ChevronDown, Pencil,
   Home, ToggleLeft, ToggleRight, Loader2,
   ListChecks, Receipt,
 } from 'lucide-react';
@@ -89,6 +89,8 @@ export function ProjectsPanel() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editDraft, setEditDraft] = useState({ name: '', room: 'kitchen', budget: 0, notes: '' });
   const [taskDraft, setTaskDraft] = useState('');
   const [expenseDraft, setExpenseDraft] = useState({ label: '', amount: '', kind: 'materials' as HiExpense['kind'] });
 
@@ -148,6 +150,24 @@ export function ProjectsPanel() {
     await refreshAll();
   }, [refreshAll]);
 
+  // FIX-home-improvement-011: projects gain the edit path every other record
+  // type in this lens already has — an inline form over project-update.
+  const startEdit = useCallback((p: HiProject) => {
+    setEditingId(p.id);
+    setEditDraft({ name: p.name, room: p.room, budget: p.budget || 0, notes: p.notes || '' });
+  }, []);
+
+  const saveEdit = useCallback(async (id: string) => {
+    if (!editDraft.name.trim()) return;
+    setBusy(true);
+    const { data } = await lensRun(DOMAIN, 'project-update', { id, ...editDraft });
+    setBusy(false);
+    if (data.ok) {
+      setEditingId(null);
+      await refreshAll();
+    }
+  }, [editDraft, refreshAll]);
+
   const deleteProject = useCallback(async (id: string) => {
     setBusy(true);
     await lensRun(DOMAIN, 'project-delete', { id });
@@ -199,15 +219,17 @@ export function ProjectsPanel() {
           >
             <h3 className="font-semibold">New Home Project</h3>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <input value={newProject.name} maxLength={BOUNDS.TITLE} onChange={e => setNewProject(p => ({ ...p, name: e.target.value }))} placeholder="Project name..." className="input-lattice" />
+              <input value={newProject.name} onChange={e => setNewProject(p => ({ ...p, name: e.target.value }))} placeholder="Project name..." className="input-lattice" />
+              {newProject.name.length > BOUNDS.TITLE && <span role="note" className="col-span-full text-xs text-rose-300">Project name is limited to {BOUNDS.TITLE} characters (got {newProject.name.length}).</span>}
               <select value={newProject.room} onChange={e => setNewProject(p => ({ ...p, room: e.target.value }))} className="input-lattice">
                 {ROOM_OPTIONS.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
               </select>
               <input type="number" min={0} max={BOUNDS.MONEY_MAX} value={newProject.budget || ''} onChange={e => setNewProject(p => ({ ...p, budget: Number(e.target.value) }))} placeholder="Budget..." className="input-lattice" />
               {Number(newProject.budget) < 0 ? <span role="note" className="col-span-full text-xs text-rose-300">Budget can&apos;t be negative.</span> : Number(newProject.budget) > MAX_MONEY && <span role="note" className="col-span-full text-xs text-rose-300">Budget must be ${MAX_MONEY.toLocaleString()} or less.</span>}
-              <input value={newProject.notes} maxLength={BOUNDS.NOTE} onChange={e => setNewProject(p => ({ ...p, notes: e.target.value }))} placeholder="Notes (optional)..." className="input-lattice" />
+              <input value={newProject.notes} onChange={e => setNewProject(p => ({ ...p, notes: e.target.value }))} placeholder="Notes (optional)..." className="input-lattice" />
+              {newProject.notes.length > BOUNDS.NOTE && <span role="note" className="col-span-full text-xs text-rose-300">Notes are limited to {BOUNDS.NOTE} characters (got {newProject.notes.length}).</span>}
             </div>
-            <button onClick={createProject} disabled={busy || !newProject.name.trim() || moneyOutOfRange(newProject.budget)} className="btn-neon green w-full focus:outline-none focus:ring-2 focus:ring-amber-500">
+            <button onClick={createProject} disabled={busy || !newProject.name.trim() || newProject.name.length > BOUNDS.TITLE || newProject.notes.length > BOUNDS.NOTE || moneyOutOfRange(newProject.budget)} className="btn-neon green w-full focus:outline-none focus:ring-2 focus:ring-amber-500">
               {busy ? 'Creating...' : 'Create Project'}
             </button>
             {!newProject.name.trim() && <span role="note" className="text-xs text-gray-400">Project name is required.</span>}
@@ -279,9 +301,36 @@ export function ProjectsPanel() {
                     </button>
                     <div className="flex items-center gap-1 ml-3">
                       <ChevronDown className={cn('w-4 h-4 text-gray-400 transition-transform', expanded && 'rotate-180')} onClick={() => setExpandedId(expanded ? null : p.id)} />
+                      <button type="button" onClick={() => startEdit(p)} aria-label={`Edit ${p.name}`} className="text-gray-400 hover:text-amber-300 p-1 focus:outline-none focus:ring-1 focus:ring-amber-500 rounded">
+                        <Pencil className="w-4 h-4" />
+                      </button>
                       <StickyDeleteConfirm onConfirm={() => deleteProject(p.id)} armAriaLabel={`Delete ${p.name}`} confirmAriaLabel={`Confirm delete ${p.name}`} className="text-gray-400 hover:text-red-400 p-1" armLabel={busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />} disabled={busy} />
                     </div>
                   </div>
+
+                  {editingId === p.id && (
+                    <div className="border-t border-lattice-border pt-3 space-y-3">
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <input value={editDraft.name} onChange={e => setEditDraft(d => ({ ...d, name: e.target.value }))} placeholder="Project name..." className="input-lattice" aria-label="Project name" />
+                        {editDraft.name.length > BOUNDS.TITLE && <span role="note" className="col-span-full text-xs text-rose-300">Project name is limited to {BOUNDS.TITLE} characters (got {editDraft.name.length}).</span>}
+                        <select value={editDraft.room} onChange={e => setEditDraft(d => ({ ...d, room: e.target.value }))} className="input-lattice" aria-label="Room">
+                          {ROOM_OPTIONS.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
+                        </select>
+                        <input type="number" min={0} max={BOUNDS.MONEY_MAX} value={editDraft.budget || ''} onChange={e => setEditDraft(d => ({ ...d, budget: Number(e.target.value) }))} placeholder="Budget..." className="input-lattice" aria-label="Budget" />
+                        {Number(editDraft.budget) < 0 ? <span role="note" className="col-span-full text-xs text-rose-300">Budget can&apos;t be negative.</span> : Number(editDraft.budget) > MAX_MONEY && <span role="note" className="col-span-full text-xs text-rose-300">Budget must be ${MAX_MONEY.toLocaleString()} or less.</span>}
+                        <input value={editDraft.notes} onChange={e => setEditDraft(d => ({ ...d, notes: e.target.value }))} placeholder="Notes (optional)..." className="input-lattice" aria-label="Notes" />
+                        {editDraft.notes.length > BOUNDS.NOTE && <span role="note" className="col-span-full text-xs text-rose-300">Notes are limited to {BOUNDS.NOTE} characters (got {editDraft.notes.length}).</span>}
+                      </div>
+                      <div className="flex gap-2">
+                        <button onClick={() => saveEdit(p.id)} disabled={busy || !editDraft.name.trim() || editDraft.name.length > BOUNDS.TITLE || editDraft.notes.length > BOUNDS.NOTE || moneyOutOfRange(editDraft.budget)} className="btn-neon green focus:outline-none focus:ring-2 focus:ring-amber-500">
+                          {busy ? 'Saving...' : 'Save changes'}
+                        </button>
+                        <button onClick={() => setEditingId(null)} disabled={busy} className="btn-neon focus:outline-none focus:ring-2 focus:ring-amber-500">
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  )}
 
                   <AnimatePresence>
                     {expanded && (
