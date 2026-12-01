@@ -9,6 +9,7 @@ import { guardAnonWrites } from "../lib/lens-authz.js";
 import { areFriends, blockUser, unblockUser, isBlocked, listBlockPairs } from "../lib/friendships.js";
 import { presentOwnedId } from "../lib/public-actor.js";
 import { lookupUserIdentity } from "../lib/user-identity.js";
+import { registerLensExportProvider } from "../lib/lens-export.js";
 
 export default function registerTimelineActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
@@ -473,6 +474,37 @@ export default function registerTimelineActions(registerLensAction) {
     if (!Array.isArray(s.reports)) s.reports = [];
     return s;
   }
+  // FIX-timeline-007: the bulk lens export (lib/lens-export.js) reads
+  // caller-owned artifacts, a registered per-domain provider, the
+  // caller's DTUs and STATE.<domain>Lens panel rows. Feed posts live in
+  // STATE.timelineLens.posts — a structural Map the generic state
+  // reader skips — so without this provider a member's export reported
+  // "Nothing to export yet" over their own posts. The provider returns
+  // exactly the caller's own posts (the owner-scoped takeout contract,
+  // lens-export ruling 2026-11-14); other authors' posts never ride.
+  registerLensExportProvider("timeline", (ctx) => {
+    const userId = tlAid(ctx);
+    if (!userId || userId === "anon") return [];
+    const s = getTlState();
+    if (!s || !(s.posts instanceof Map)) return [];
+    const posts = s.posts.get(userId) || [];
+    return posts.slice(0, 1000).map((post) => ({
+      id: post.id,
+      type: "timeline-post",
+      title: String(post.content || "").slice(0, 80),
+      createdAt: post.createdAt ?? null,
+      updatedAt: post.editedAt ?? post.createdAt ?? null,
+      data: {
+        content: post.content || "",
+        privacy: post.privacy || "",
+        replyGate: post.replyGate || "",
+        citedDtuId: post.citedDtuId ?? null,
+        mediaCount: Array.isArray(post.media) ? post.media.length : 0,
+        taggedUserIds: Array.isArray(post.taggedUserIds) ? post.taggedUserIds : [],
+      },
+    }));
+  });
+
   function saveTlState() {
     if (typeof globalThis._concordSaveStateDebounced === "function") {
       try { globalThis._concordSaveStateDebounced(); } catch (_e) { /* best effort */ }
