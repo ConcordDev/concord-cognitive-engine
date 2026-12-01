@@ -2631,6 +2631,9 @@ Output the single best account code:`;
     if (!Number.isFinite(amount) || amount <= 0) return { ok: false, error: "amount must be > 0" };
     const date = params.date ? calendarDateOrNull(params.date) : nowIso().slice(0, 10);
     if (!date) return { ok: false, error: "date must be a real date as YYYY-MM-DD" };
+    // FIX-accounting-011: a real-but-future date (e.g. 2099) posted
+    // silently; an expense records money already spent, so refuse it.
+    if (date > nowIso().slice(0, 10)) return { ok: false, error: "date cannot be in the future", message: "Date cannot be in the future." };
     const coa = s.coa.get(userId);
     if (!coa.has(accountId)) return { ok: false, error: "accountId invalid" };
     const cashAcct = Array.from(coa.values()).find(a => a.code === "1000" && a.category === "asset");

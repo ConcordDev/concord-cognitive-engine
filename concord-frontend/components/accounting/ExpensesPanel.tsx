@@ -48,6 +48,10 @@ export function ExpensesPanel() {
     const amount = Number(draft.amount);
     if (!draft.amount.trim() || !Number.isFinite(amount) || amount <= 0) { setFormError('Amount must be a number greater than 0.'); return; }
     if (draft.date.trim() && !/^\d{4}-\d{2}-\d{2}$/.test(draft.date.trim())) { setFormError('Date must be a real day as YYYY-MM-DD.'); return; }
+    // FIX-accounting-011: the format check alone let a 2099 date post
+    // silently - an expense records money already spent, so a future
+    // date is refused by name here and again server-side.
+    if (draft.date.trim() && draft.date.trim() > new Date().toISOString().slice(0, 10)) { setFormError('Date cannot be in the future.'); return; }
     setFormError(null);
     try {
       const r = await lensRun({
