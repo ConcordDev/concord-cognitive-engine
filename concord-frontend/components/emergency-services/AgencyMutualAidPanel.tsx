@@ -456,6 +456,22 @@ function AgencyWorkspace({
     } catch (e) { notify({ kind: 'err', text: (e as Error).message }); } finally { setBusy(false); setConfirmingLeave(false); }
   };
 
+  // FIX-emergency-services-002: the chief could not delete (or leave) their
+  // own agency — Leave renders only for non-leaders and the server refuses a
+  // leader leave. The chief gets a two-step Delete agency control wired to
+  // the leader-only agency-delete macro.
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+
+  const deleteAgency = async () => {
+    setBusy(true);
+    try {
+      const r = await lensRun<{ ok: boolean }>('emergency-services', 'agency-delete', { orgId: org.id });
+      if (!r.data?.ok) throw new Error(r.data?.error || 'agency-delete failed');
+      notify({ kind: 'ok', text: `Deleted ${org.name}.` });
+      onLeft();
+    } catch (e) { notify({ kind: 'err', text: (e as Error).message }); } finally { setBusy(false); setConfirmingDelete(false); }
+  };
+
   const setListing = async (visibility: 'open' | 'private') => {
     setBusy(true);
     try {
@@ -541,6 +557,23 @@ function AgencyWorkspace({
                   <Eye className="w-3.5 h-3.5" /> List in Browse
                 </button>
               </>
+            )
+          )}
+          {detail.myOrgRole === 'leader' && (
+            confirmingDelete ? (
+              <>
+                <span className="text-[10px] text-rose-200">Delete {org.name}? This removes the agency for every member.</span>
+                <button onClick={deleteAgency} disabled={busy} className={cn(BTN, 'bg-rose-600 text-white hover:bg-rose-500')}>
+                  Confirm delete
+                </button>
+                <button onClick={() => setConfirmingDelete(false)} disabled={busy} className={cn(BTN, 'text-zinc-400 hover:text-zinc-200')}>
+                  Cancel
+                </button>
+              </>
+            ) : (
+              <button onClick={() => setConfirmingDelete(true)} disabled={busy} className={cn(BTN, 'text-zinc-400 hover:text-rose-400')}>
+                Delete agency
+              </button>
             )
           )}
           {detail.myOrgRole !== 'leader' && (

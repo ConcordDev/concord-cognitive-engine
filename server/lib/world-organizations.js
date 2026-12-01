@@ -236,6 +236,30 @@ export function leaveOrganization(db, orgId, userId) {
   return { ok: true };
 }
 
+// FIX-emergency-services-002: the leader had NO way to dissolve their own
+// organization — leaveOrganization refuses the leader ("leader_cannot_leave")
+// and no delete path existed, so a creator could never delete their own
+// agency. deleteOrganization is leader-only: it removes the org row and
+// every membership. Callers surface it behind an explicit confirm.
+export function deleteOrganization(db, orgId, userId) {
+  if (!db) return { ok: false, error: "db_required" };
+  const org = _readOrgRow(db, orgId);
+  if (!org) return { ok: false, error: "org_not_found" };
+  if (org.leaderId !== userId) return { ok: false, error: "leader_only" };
+  try {
+    const doDelete = () => {
+      db.prepare(`DELETE FROM org_members WHERE org_id = ?`).run(orgId);
+      db.prepare(`DELETE FROM world_organizations WHERE id = ?`).run(orgId);
+    };
+    if (typeof db.transaction === "function") db.transaction(doDelete)();
+    else doDelete();
+  } catch (err) {
+    return { ok: false, error: err?.message || "delete_failed" };
+  }
+  _orgRowCache.delete(orgId);
+  return { ok: true };
+}
+
 export function setMemberRole(db, orgId, targetUserId, newRole, actorId) {
   if (!db) return { ok: false, error: "db_required" };
   const org = _readOrgRow(db, orgId);
