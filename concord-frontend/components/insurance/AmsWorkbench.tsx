@@ -1209,6 +1209,14 @@ function ESignBinder({ policies }: { policies: PolicyLite[] }) {
   ]);
   const [binderTerm, setBinderTerm] = useState('30');
   const [binderCarrier, setBinderCarrier] = useState('');
+  // Inline type-to-sign state (FIX-insurance-011): the Sign control used
+  // to gate on window.prompt(), which automated and some embedded
+  // browsers suppress outright — the click then did nothing at all, no
+  // dialog, no error. The confirm now renders inline, in the lens's own
+  // UI, and server refusals surface as a visible error line.
+  const [signArm, setSignArm] = useState<string | null>(null); // `${envId}:${signerIdx}`
+  const [signTyped, setSignTyped] = useState('');
+  const [signErr, setSignErr] = useState<{ envId: string; msg: string } | null>(null);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -1264,10 +1272,18 @@ function ESignBinder({ policies }: { policies: PolicyLite[] }) {
 
   async function sign(envelopeId: string, signerName: string) {
     setBusy(true);
+    setSignErr(null);
     try {
       const r = await lensRun('insurance', 'esign-sign', { id: envelopeId, signerName });
-      if (r.data?.ok) await refresh();
-    } catch (e) { console.error('[AMS] esign-sign', e); }
+      if (r.data?.ok) {
+        setSignArm(null); setSignTyped('');
+        await refresh();
+      } else {
+        // A refused sign used to vanish into the console — the envelope
+        // just sat there. Show the server's reason inline instead.
+        setSignErr({ envId: envelopeId, msg: r.data?.error || 'Signing failed.' });
+      }
+    } catch (e) { console.error('[AMS] esign-sign', e); setSignErr({ envId: envelopeId, msg: 'Signing failed.' }); }
     finally { setBusy(false); }
   }
 
@@ -1360,13 +1376,34 @@ function ESignBinder({ policies }: { policies: PolicyLite[] }) {
                       <span className="text-[9px] text-gray-400">{s.role}</span>
                       {s.signed
                         ? <span className="ml-auto text-[9px] text-green-300">signed</span>
-                        : (
+                        : signArm === `${env.id}:${i}` ? (
+                          <span className="ml-auto flex items-center gap-1.5">
+                            <input
+                              className={cn(inputCls, 'max-w-[170px]')}
+                              placeholder={`Type "${s.name}" to sign`}
+                              value={signTyped}
+                              onChange={e => setSignTyped(e.target.value)}
+                              aria-label={`Type ${s.name} to sign this envelope`}
+                              autoFocus
+                            />
+                            <button
+                              onClick={() => void sign(env.id, s.name)}
+                              disabled={busy || signTyped.trim() !== s.name}
+                              className={btnPrimary}
+                            >
+                              Confirm sign
+                            </button>
+                            <button
+                              onClick={() => { setSignArm(null); setSignTyped(''); setSignErr(null); }}
+                              disabled={busy}
+                              className={btnGhost}
+                            >
+                              Cancel
+                            </button>
+                          </span>
+                        ) : (
                           <button
-                            onClick={() => {
-                              const typed = window.prompt(`Type “${s.name}” to sign this envelope`);
-                              if (!typed || typed.trim() !== s.name) return;
-                              void sign(env.id, s.name);
-                            }}
+                            onClick={() => { setSignArm(`${env.id}:${i}`); setSignTyped(''); setSignErr(null); }}
                             disabled={busy}
                             className={cn(btnGhost, 'ml-auto')}
                           >
@@ -1376,6 +1413,9 @@ function ESignBinder({ policies }: { policies: PolicyLite[] }) {
                     </li>
                   ))}
                 </ul>
+                {signErr?.envId === env.id && (
+                  <p className="mt-1.5 text-[11px] text-rose-300" role="alert">{signErr.msg}</p>
+                )}
                 {env.status === 'completed' && !env.binderIssued && (
                   <div className="mt-2 flex items-center gap-1.5 pt-2 border-t border-white/5">
                     <input className={cn(inputCls, 'max-w-[120px]')} type="number" placeholder="Term days" value={binderTerm} onChange={e => setBinderTerm(e.target.value)} />

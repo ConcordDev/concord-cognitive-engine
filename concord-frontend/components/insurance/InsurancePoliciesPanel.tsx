@@ -365,9 +365,14 @@ export function InsurancePoliciesPanel({ onChange, clients = [], onClientCreated
 
       {showAdd && (
         <div className="grid grid-cols-2 gap-2 bg-zinc-900/70 border border-zinc-800 rounded-xl p-3">
-          <input placeholder="Carrier" maxLength={120} value={form.carrier} onChange={(e) => setForm({ ...form, carrier: e.target.value })}
+          {/* No maxLength here (FIX-insurance-006): an HTML cap silently
+              truncated long values on save — data loss with no notice. The
+              server refuses over-limit values BY NAME ("carrier must be 120
+              characters or fewer") and this form surfaces that refusal via
+              setError, exactly as insuredName already behaves. */}
+          <input placeholder="Carrier" value={form.carrier} onChange={(e) => setForm({ ...form, carrier: e.target.value })}
             className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
-          <input placeholder="Policy number" maxLength={64} value={form.policyNumber} onChange={(e) => setForm({ ...form, policyNumber: e.target.value })}
+          <input placeholder="Policy number" value={form.policyNumber} onChange={(e) => setForm({ ...form, policyNumber: e.target.value })}
             className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
           <select value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })}
             className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100">

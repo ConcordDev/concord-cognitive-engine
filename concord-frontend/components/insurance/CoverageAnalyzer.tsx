@@ -20,15 +20,34 @@ export function CoverageAnalyzer() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    setLoading(true);
+    let live = true;
     (async () => {
       try {
         const res = await lensRun({ domain: 'insurance', action: 'coverage-analyze', input: {} });
+        if (!live) return;
         setGaps((res.data?.result?.gaps || []) as CoverageGap[]);
         setScore(Number(res.data?.result?.score) || 0);
       } catch (e) { console.error('[Coverage] failed', e); }
-      finally { setLoading(false); }
+      finally { if (live) setLoading(false); }
     })();
+    return () => { live = false; };
+  }, []);
+
+  // Same staleness seam as FIX-insurance-002: this analyzer reads the
+  // policy book the always-mounted wallet section mutates, so re-run
+  // (silently) when the wallet broadcasts a data change.
+  useEffect(() => {
+    const onChanged = () => {
+      void (async () => {
+        try {
+          const res = await lensRun({ domain: 'insurance', action: 'coverage-analyze', input: {} });
+          setGaps((res.data?.result?.gaps || []) as CoverageGap[]);
+          setScore(Number(res.data?.result?.score) || 0);
+        } catch (e) { console.error('[Coverage] failed', e); }
+      })();
+    };
+    window.addEventListener('insurance:data-changed', onChanged);
+    return () => window.removeEventListener('insurance:data-changed', onChanged);
   }, []);
 
   const totalCostToFix = gaps.reduce((s, g) => s + g.monthlyCostToFix, 0);
