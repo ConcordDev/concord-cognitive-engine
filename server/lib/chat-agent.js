@@ -901,6 +901,42 @@ export async function validComputeKeys(modName = "") {
 export { GEN_3D_FALLBACK_RESERVE_MS } from "./chat/gen-budget.js";
 
 export async function executeToolCall(ctx, runMacro, lensActions, call) {
+  // Lens-ask domain pin (FIX-feed-009 / FIX-hypothesis-006): a thread opened
+  // from a lens's "Ask about this lens" entry declares its scope on the turn
+  // (chat.respond body.lens → ctx.scopedDomain). When a scope is set, a
+  // list_lens_actions / run_lens_action call naming a DIFFERENT domain is
+  // pinned to the scoped domain before dispatch: a list returns the scoped
+  // lens's own actions, and a run of an action the scoped lens does not own
+  // fails by name inside that domain — a scoped thread can never describe
+  // or execute another lens's actions as its own. The result is annotated
+  // (domainPinnedFrom / domainNote) so the model can see the pin happened.
+  // Unscoped turns pass through untouched.
+  const _scopedDomain = typeof ctx?.scopedDomain === "string" && ctx.scopedDomain ? ctx.scopedDomain : null;
+  let _pinnedFrom = null;
+  if (_scopedDomain) {
+    // Normalize first (idempotent — the impl normalizes again, as recursive
+    // calls already do) so aliased shapes ({lens: …}, "lens.action") are
+    // pinned on their canonical domain too, not just the {domain: …} form.
+    const _norm = normalizeToolCall(call, AGENT_TOOL_NAMES) || call;
+    const _params = _norm?.params && typeof _norm.params === "object" ? _norm.params : {};
+    if (
+      (_norm?.tool === "list_lens_actions" || _norm?.tool === "run_lens_action") &&
+      typeof _params.domain === "string" && _params.domain &&
+      _params.domain !== _scopedDomain
+    ) {
+      _pinnedFrom = _params.domain;
+      call = { ..._norm, params: { ..._params, domain: _scopedDomain } };
+    }
+  }
+  const _result = await _executeToolCallImpl(ctx, runMacro, lensActions, call);
+  if (_pinnedFrom && _result && typeof _result === "object") {
+    _result.domainPinnedFrom = _pinnedFrom;
+    _result.domainNote = `This thread is scoped to the ${_scopedDomain} lens; the requested domain "${_pinnedFrom}" was pinned to "${_scopedDomain}".`;
+  }
+  return _result;
+}
+
+async function _executeToolCallImpl(ctx, runMacro, lensActions, call) {
   // Every path (agent loop, chat.respond, ConKay, native tool calls) lands
   // here: map aliased shapes ({lens, actionName}, "fitness.plan-create",
   // JSON-string arguments, tool "lens.action") onto the schema first.
@@ -2578,9 +2614,16 @@ export async function runAgentLoop({ db, userId, message, runMacro, lensActions,
   // this is "" — byte-identical to the pre-existing prompt composition, so
   // nothing here changes behavior for any caller that doesn't opt in.
   const extraSystemBlock = typeof opts.extraSystemBlock === "string" ? opts.extraSystemBlock : "";
+  // Lens-ask scope (FIX-feed-009 / FIX-hypothesis-006): when the turn is
+  // scoped to a lens, say so in the prompt as well as pinning the tool
+  // calls — questions about "this lens" mean the scoped lens, and its
+  // actions live under its own domain. Absent = "" (byte-identical prompt).
+  const _scopeBlock = typeof opts.scopedDomain === "string" && opts.scopedDomain
+    ? `\n\nThis conversation is scoped to the ${opts.scopedDomain} lens — the user opened it from that lens's "Ask about this lens" entry. Questions about "this lens", what it does, or its features refer to the ${opts.scopedDomain} lens, and its actions live under the domain "${opts.scopedDomain}". Do not describe another lens's actions or purpose as this lens's. This thread stays scoped to ${opts.scopedDomain}; if the user wants a different lens, tell them to open that lens's Ask entry or clear the domain context (the chip above the composer).`
+    : "";
 
   const messages = [
-    { role: "system", content: TASK_PROMPTS.agentMode({ toolSchemaBlock: TOOL_SCHEMA_BLOCK, shadowContextBlock: shadowContextBlock + memoryBlock + actionRecallBlock + _agentTodayBlock(opts) + `\n\n${DONT_INVENT_LINE}` + extraSystemBlock }) },
+    { role: "system", content: TASK_PROMPTS.agentMode({ toolSchemaBlock: TOOL_SCHEMA_BLOCK, shadowContextBlock: shadowContextBlock + memoryBlock + actionRecallBlock + _agentTodayBlock(opts) + `\n\n${DONT_INVENT_LINE}` + extraSystemBlock + _scopeBlock }) },
     // Client history: user/assistant only, capped; server notes keep "system".
     ...sanitizeAgentHistory(history),
     { role: "user", content: message },
@@ -2666,6 +2709,10 @@ export async function runAgentLoop({ db, userId, message, runMacro, lensActions,
     // inside a marathon tick, the session id (start_long_task is refused there).
     surface: opts.surface || null,
     marathonSessionId: opts.marathonSessionId || null,
+    // Lens-ask scope (FIX-feed-009 / FIX-hypothesis-006): the domain this
+    // thread is scoped to, when the turn declared one. executeToolCall pins
+    // lens tool calls to it; null = unscoped (every other surface).
+    scopedDomain: typeof opts.scopedDomain === "string" && opts.scopedDomain ? opts.scopedDomain : null,
     actor: {
       userId,
       sessionId: opts.sessionId || null,

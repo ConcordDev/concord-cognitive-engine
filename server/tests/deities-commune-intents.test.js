@@ -5,6 +5,14 @@
 // author-written intent template speaks when present, otherwise a
 // deterministic intent line (intent + reception + tone) is added, and
 // an offering is acknowledged whenever the deity does not refuse it.
+// CB-1451 (shape (a), office-ruled): per-intent DEFAULT templates now
+// complete the set the composer looks up, so for a stock deity the
+// reply BODY is the intent's own template line and the intent line is
+// skipped (it only colours a reply whose body came from the reception
+// template). The wording assertions below follow that ruled change —
+// the legs' intent (four distinct replies; a refused petition answered
+// as refused) is unchanged and is pinned at body level by
+// deities-commune-default-templates.test.js.
 import { describe, it, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import registerDeitiesActions from "../domains/deities.js";
@@ -41,9 +49,9 @@ describe("deity.commune — the reply reflects the intent", () => {
       (intent) => call("commune", ctxB, { deityId: id, intent }).result.utterance,
     );
     assert.equal(new Set(texts).size, 4, `intents collapsed: ${JSON.stringify(texts)}`);
-    assert.match(texts[1], /petition is heard/i);
-    assert.match(texts[2], /answer|silence itself/i);
-    assert.match(texts[3], /empty-handed/i);
+    assert.match(texts[1], /receives your petition/i);
+    assert.match(texts[2], /considers your question/i);
+    assert.match(texts[3], /regards your offering/i);
   });
 
   it("an offering is acknowledged in the neutral band too, not only when received", () => {
@@ -70,6 +78,6 @@ describe("deity.commune — the reply reflects the intent", () => {
     const id = compose({ alignmentThresholds: { commune: 0.5, refuse: 0.9 } });
     const r = call("commune", ctxB, { deityId: id, intent: "petition" });
     assert.equal(r.result.reception, "refused");
-    assert.match(r.result.utterance, /petition goes unheard/i);
+    assert.match(r.result.utterance, /Return when your standing has mended/i);
   });
 });

@@ -30,7 +30,15 @@ export function ComposeMailPanel({ onSent, seed }: { onSent: () => void; seed?: 
   const [composeBody, setComposeBody] = useState('');
   const [composeCcText, setComposeCcText] = useState('');
   const [composeCodText, setComposeCodText] = useState('');
-  const [amountError, setAmountError] = useState<string | null>(null);
+  // FIX-mail-017 field leg (CB-1451): the send-time guard below is not
+  // enough — Send stays disabled until recipient/subject exist, so
+  // '-1', 'abc' and 999999999 sat in the fields with no message at all,
+  // and the draft autosave mapped the invalid text to a silent 0.
+  // Validity is derived from the typed text on every render: the fields
+  // flag it immediately, and an invalid amount is never autosaved as a
+  // coerced value (the autosave tick is skipped until the text parses).
+  const ccInvalid = parseAmount(composeCcText) === null;
+  const codInvalid = parseAmount(composeCodText) === null;
   // FIX-mail-010: the server refuses self-mail ('cannot mail self'),
   // but the composer only found out from a red banner AFTER Send.
   // Learn the signed-in id up front so the refusal is explained at
@@ -111,6 +119,8 @@ export function ComposeMailPanel({ onSent, seed }: { onSent: () => void; seed?: 
 
   useEffect(() => {
     if (!draftHydrated.current) return;
+    // Never persist a coerced 0 for typed-but-invalid amount text.
+    if (ccInvalid || codInvalid) return;
     const t = setTimeout(async () => {
       const j = await playerMail('draft-save', {
         toUserId: composeTo,
@@ -125,7 +135,7 @@ export function ComposeMailPanel({ onSent, seed }: { onSent: () => void; seed?: 
       if (j.ok) setDraftSavedAt(Date.now());
     }, 800);
     return () => clearTimeout(t);
-  }, [composeTo, composeSubject, composeBody, composeCcText, composeCodText, composeAttachments, parentId]);
+  }, [composeTo, composeSubject, composeBody, composeCcText, composeCodText, composeAttachments, parentId, ccInvalid, codInvalid]);
 
   const handleAttachDtu = useCallback((dtu: DTU) => {
     setComposeAttachments((prev) => {
@@ -148,19 +158,19 @@ export function ComposeMailPanel({ onSent, seed }: { onSent: () => void; seed?: 
         setBusy(null);
         return;
       }
+      // The per-field alerts (ccInvalid / codInvalid) already name the
+      // problem live; these guards are the send-time backstop — refuse
+      // without sending, no second error surface.
       const gift = parseAmount(composeCcText);
       if (gift === null) {
-        setAmountError('Gift amount must be a number from 0 to 1,000,000 CC.');
         setBusy(null);
         return;
       }
       const cod = parseAmount(composeCodText);
       if (cod === null) {
-        setAmountError('COD amount must be a number from 0 to 1,000,000 CC.');
         setBusy(null);
         return;
       }
-      setAmountError(null);
       setRecipientError(null);
       const j = await playerMail('send', {
         toUserId: composeTo.trim(),
@@ -243,8 +253,10 @@ export function ComposeMailPanel({ onSent, seed }: { onSent: () => void; seed?: 
               type="text" inputMode="decimal" placeholder="0"
               value={composeCcText}
               onChange={(e) => setComposeCcText(e.target.value)}
+              aria-invalid={ccInvalid}
               className="mt-1 block w-full rounded-md border border-lattice-border bg-lattice-void/60 px-2 py-1 text-[12px] tabular-nums text-gray-100 outline-none transition-colors focus:border-neon-blue"
             />
+            {ccInvalid && <p className="mt-0.5 text-[11px] text-rose-300" role="alert">Gift amount must be a number from 0 to 1,000,000 CC.</p>}
           </label>
           <label className="block">
             <span className={ds.overline}>COD (recipient pays)</span>
@@ -252,11 +264,12 @@ export function ComposeMailPanel({ onSent, seed }: { onSent: () => void; seed?: 
               type="text" inputMode="decimal" placeholder="0"
               value={composeCodText}
               onChange={(e) => setComposeCodText(e.target.value)}
+              aria-invalid={codInvalid}
               className="mt-1 block w-full rounded-md border border-lattice-border bg-lattice-void/60 px-2 py-1 text-[12px] tabular-nums text-gray-100 outline-none transition-colors focus:border-neon-blue"
             />
+            {codInvalid && <p className="mt-0.5 text-[11px] text-rose-300" role="alert">COD amount must be a number from 0 to 1,000,000 CC.</p>}
           </label>
           <p className="col-span-2 text-[10px] text-lattice-muted">Amounts are CC from 0 to 1,000,000 — the server refuses more.</p>
-          {amountError && <p className="col-span-2 text-[11px] text-rose-300" role="alert">{amountError}</p>}
         </div>
         <div className="mb-3">
           <div className="flex items-center justify-between">

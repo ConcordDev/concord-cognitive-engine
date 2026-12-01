@@ -13,7 +13,7 @@ import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { api } from '@/lib/api/client';
 
-export interface PickedUser { userId: string; username: string; displayName?: string }
+export interface PickedUser { userId: string; username: string; displayName?: string; isSelf?: boolean }
 
 interface MentionResult { results?: PickedUser[]; users?: PickedUser[] }
 
@@ -22,11 +22,17 @@ export function UserPicker({
   onPick,
   placeholder,
   ariaLabel,
+  includeSelf = false,
 }: {
   value: PickedUser | null;
   onPick: (user: PickedUser | null) => void;
   placeholder: string;
   ariaLabel: string;
+  // FIX-forestry-009: DM recipient pickers pass includeSelf so searching
+  // your own name renders your row marked "(you)" and disabled — visible
+  // as yourself, never pickable — instead of "No users match". Mention
+  // autocomplete and other consumers leave it off and are unchanged.
+  includeSelf?: boolean;
 }) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<PickedUser[]>([]);
@@ -40,7 +46,7 @@ export function UserPicker({
     if (value || q.length < 2) { setResults([]); setSearched(false); return; }
     timer.current = setTimeout(async () => {
       try {
-        const r = await api.get(`/api/social/mention-search?q=${encodeURIComponent(q)}&limit=8`);
+        const r = await api.get(`/api/social/mention-search?q=${encodeURIComponent(q)}&limit=8${includeSelf ? '&includeSelf=1' : ''}`);
         const users = (r.data as MentionResult)?.results || (r.data as MentionResult)?.users || (Array.isArray(r.data) ? (r.data as PickedUser[]) : []);
         setResults(users);
         setSearched(true);
@@ -48,7 +54,7 @@ export function UserPicker({
       } catch { setResults([]); setSearched(true); setOpen(true); }
     }, 250);
     return () => { if (timer.current) clearTimeout(timer.current); };
-  }, [query, value]);
+  }, [query, value, includeSelf]);
 
   if (value) {
     return (
@@ -76,7 +82,15 @@ export function UserPicker({
       />
       {open && query.trim().length >= 2 && (
         <span className="absolute left-0 top-full z-20 mt-1 block w-56 rounded border border-zinc-700 bg-zinc-950 shadow-lg">
-          {results.map((u) => (
+          {results.map((u) => u.isSelf ? (
+            <span
+              key={u.userId}
+              aria-disabled="true"
+              className="block w-full px-2.5 py-1.5 text-left text-[12px] text-zinc-500"
+            >
+              {u.displayName || u.username} <span className="text-zinc-500">@{u.username}</span> <span className="text-zinc-400">(you)</span>
+            </span>
+          ) : (
             <button
               key={u.userId}
               type="button"

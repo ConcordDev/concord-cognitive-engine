@@ -76,6 +76,10 @@ export function FashionClosetPanel({ onChange }: { onChange: () => void }) {
 
   const add = async () => {
     if (!form.name.trim()) { setError('Item name is required.'); return; }
+    // FIX-fashion-006 completion (CB-1451): the name's TITLE bound is a
+    // spoken refusal here, like the cost below — the field's old
+    // maxLength cap truncated silently and the item saved cut at 200.
+    if (form.name.trim().length > BOUNDS.TITLE) { setError('Name must be 200 characters or less.'); return; }
     const costText = form.cost.trim();
     if (costText !== '') {
       const c = Number(costText);
@@ -188,8 +192,9 @@ export function FashionClosetPanel({ onChange }: { onChange: () => void }) {
 
       {showAdd && (
         <div className="grid grid-cols-3 gap-2 bg-zinc-900/70 border border-zinc-800 rounded-xl p-3">
-          <input placeholder="Item name" maxLength={BOUNDS.TITLE} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })}
+          <input placeholder="Item name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })}
             className="col-span-2 bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
+          {form.name.trim().length > BOUNDS.TITLE && <span role="note" className="col-span-full text-xs text-rose-300">Name must be 200 characters or less.</span>}
           <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}
             className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100">
             {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
@@ -263,8 +268,9 @@ export function FashionClosetPanel({ onChange }: { onChange: () => void }) {
               </div>
               {editingId === i.id && (
                 <div className="mt-2 grid grid-cols-2 gap-1.5">
-                  <input aria-label={`Name for ${i.name}`} maxLength={BOUNDS.TITLE} value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                  <input aria-label={`Name for ${i.name}`} value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
                     className="col-span-2 bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1 text-xs text-zinc-100" />
+                  {editForm.name.trim().length > BOUNDS.TITLE && <span role="note" className="col-span-2 text-xs text-rose-300">Name must be 200 characters or less.</span>}
                   <select aria-label={`Category for ${i.name}`} value={editForm.category} onChange={(e) => setEditForm({ ...editForm, category: e.target.value })}
                     className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1 text-xs text-zinc-100">
                     {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}

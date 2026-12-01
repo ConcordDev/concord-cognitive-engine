@@ -1153,7 +1153,7 @@ export function FleetPanel() {
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div>
                           <label className="text-xs text-gray-400 mb-1 block" htmlFor="cfg-name">Name</label>
-                          <input id="cfg-name" aria-label="Agent name" value={cfgName} onChange={(e) => setCfgName(e.target.value)} className="input-lattice w-full" />
+                          <input id="cfg-name" aria-label="Agent name" value={cfgName} onChange={(e) => setCfgName(e.target.value.slice(0, 120))} className="input-lattice w-full" maxLength={120} />
                         </div>
                         <div>
                           <label className="text-xs text-gray-400 mb-1 block" htmlFor="cfg-model">Model</label>
@@ -1275,10 +1275,17 @@ export function FleetPanel() {
                   <input
                     type="text"
                     value={newName}
-                    onChange={(e) => setNewName(e.target.value)}
+                    onChange={(e) => setNewName(e.target.value.slice(0, 120))}
                     placeholder="e.g., Research Sentinel"
                     className="input-lattice w-full"
+                    maxLength={120}
+                    aria-describedby="agent-name-count"
                   />
+                  {/* FIX-agents-004: the 120-char name limit lives in the field,
+                      not only in the submit handler — the field caps input and
+                      shows the count, so an over-limit name can never sit in
+                      the form with Save enabled and no message. */}
+                  <p id="agent-name-count" className="mt-1 text-[11px] text-gray-500">{newName.length}/120</p>
                 </div>
                 <div>
                   <label className="text-xs text-gray-400 mb-1 block">Type</label>

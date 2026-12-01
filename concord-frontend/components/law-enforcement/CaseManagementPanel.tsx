@@ -180,6 +180,12 @@ export function CaseManagementPanel() {
 
   async function create() {
     if (!title.trim()) { setFeedback({ kind: 'err', text: 'Case title is required.' }); return; }
+    // FIX-law-enforcement-008 completion (CB-1451): the title's TITLE
+    // bound is a spoken refusal — the field's old maxLength cap
+    // truncated a long title silently, so the server's checkTitle
+    // refusal never fired. The note renders at the field per render;
+    // this handler check is the backstop.
+    if (title.trim().length > BOUNDS.TITLE) { setFeedback({ kind: 'err', text: `Case title must be at most ${BOUNDS.TITLE} characters.` }); return; }
     setBusy('create'); setFeedback(null);
     const r = await run<{ case: CaseRec }>('caseCreate', {
       title: title.trim(),
@@ -221,6 +227,9 @@ export function CaseManagementPanel() {
 
   async function saveEdit(id: string) {
     if (!editTitle.trim()) { setFeedback({ kind: 'err', text: 'Case title cannot be blank.' }); return; }
+    // FIX-law-enforcement-008 completion (CB-1451): same spoken bound
+    // as create — see the note in create().
+    if (editTitle.trim().length > BOUNDS.TITLE) { setFeedback({ kind: 'err', text: `Case title must be at most ${BOUNDS.TITLE} characters.` }); return; }
     setBusy('edit'); setFeedback(null);
     const r = await run<{ case: CaseRec }>('caseUpdate', { id, title: editTitle.trim(), synopsis: editSynopsis.trim() });
     if (r.ok && r.result) {
@@ -255,10 +264,11 @@ export function CaseManagementPanel() {
       <div className="rounded-lg border border-zinc-800 bg-zinc-950/40 p-3 space-y-2">
         <h4 className="text-xs font-semibold text-white flex items-center gap-1.5"><Plus className="w-3.5 h-3.5 text-blue-400" /> Open Case</h4>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-          <Field label="Title" value={title} maxLength={BOUNDS.TITLE} onChange={(e) => setTitle(e.target.value)} placeholder="Oak St burglary series" className="md:col-span-2" />
+          <Field label="Title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Oak St burglary series" className="md:col-span-2" />
           <Field label="Case number (optional)" value={caseNumber} onChange={(e) => setCaseNumber(e.target.value)} placeholder="auto-generated if blank" />
           <Field label="Assigned detective" value={assignedDetective} onChange={(e) => setAssignedDetective(e.target.value)} placeholder="Det. Ramos" />
         </div>
+        {title.trim().length > BOUNDS.TITLE && <p role="note" className="text-[11px] text-rose-300">{`Case title must be at most ${BOUNDS.TITLE} characters.`}</p>}
         <Field label="Synopsis" value={synopsis} onChange={(e) => setSynopsis(e.target.value)} placeholder="3 linked break-ins on the same block, same MO" />
         <Btn busy={busy === 'create'} onClick={create}><Plus className="w-3.5 h-3.5" /> Open Case</Btn>
       </div>
@@ -329,7 +339,8 @@ export function CaseManagementPanel() {
                   </>
                 ) : (
                   <div className="space-y-2 mt-1">
-                    <Field label="Title" value={editTitle} maxLength={BOUNDS.TITLE} onChange={(e) => setEditTitle(e.target.value)} placeholder="Case title" />
+                    <Field label="Title" value={editTitle} onChange={(e) => setEditTitle(e.target.value)} placeholder="Case title" />
+                    {editTitle.trim().length > BOUNDS.TITLE && <p role="note" className="text-[11px] text-rose-300">{`Case title must be at most ${BOUNDS.TITLE} characters.`}</p>}
                     <Field label="Synopsis" value={editSynopsis} onChange={(e) => setEditSynopsis(e.target.value)} placeholder="What this case is about" />
                     <div className="flex items-center gap-1.5">
                       <Btn busy={busy === 'edit'} onClick={() => saveEdit(selected.id)}><Check className="w-3.5 h-3.5" /> Save</Btn>

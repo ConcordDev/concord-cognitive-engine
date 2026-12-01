@@ -138,6 +138,18 @@ export function SituationRoom() {
           <h1 className="sr-display text-[26px] font-bold uppercase leading-none tracking-[0.06em]">Situation Room</h1>
           <span className="sr-mono text-[13px] sr-text-2" aria-label="Coordinated universal time">{clock}</span>
         </div>
+        {/* FIX-news-001: the shell header badges this lens "Live" from
+            its static manifest tier even while the feed is degraded.
+            This lens-local chip supersedes that badge visually whenever
+            the feed is not fresh, in the same tier language: delayed
+            (stale pull) or degraded (unreachable — the library is
+            showing). Fresh renders no chip; the feed line below carries
+            the detail and the reasons either way. */}
+        {feed && feed.status !== 'fresh' && (
+          <span className="sr-tier-chip" data-testid="sr-tier-chip" data-s={feed.status} role="note">
+            {feed.status === 'stale' ? `Data delayed · last pull ${since(feed.fetchedAt)} ago` : 'Data degraded · showing the library'}
+          </span>
+        )}
         <p className="flex items-center gap-2 text-[12.5px]" data-testid="sr-feed" role="status">
           <span className="sr-lamp" data-s={feed?.status || 'unavailable'} aria-hidden />
           <span className={feed?.status === 'fresh' ? 'sr-text-2' : feed?.status === 'stale' ? 'sr-warn-text' : 'sr-muted'} title={feed?.reasons.join('; ') || undefined}>{feedLine}</span>

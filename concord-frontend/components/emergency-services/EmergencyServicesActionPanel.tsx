@@ -241,6 +241,7 @@ export function EmergencyServicesActionPanel() {
             {dispatchPriority !== '' && (Number(dispatchPriority) < 1 || Number(dispatchPriority) > 5) && <span role="note" className="col-span-full text-xs text-rose-300">Priority must be 1–5.</span>}
             <input type="number" min="0" step="0.1" value={dispatchDistance} onChange={(e) => setDispatchDistance(e.target.value)} className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white" placeholder="Distance km" />
             {dispatchDistance !== '' && Number(dispatchDistance) < 0 && <span role="note" className="col-span-full text-xs text-rose-300">Distance can&apos;t be negative.</span>}
+            {dispatchDistance !== '' && Number(dispatchDistance) > BOUNDS.QUANTITY_MAX && <span role="note" className="col-span-full text-xs text-rose-300">Distance must be between 0 and {BOUNDS.QUANTITY_MAX} km.</span>}
           </div>
           <input type="text" value={dispatchUnit} onChange={(e) => setDispatchUnit(e.target.value)} className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white" placeholder="Available unit" />
         </div>

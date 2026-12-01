@@ -170,6 +170,18 @@ export function columnBuckling({ loadKips, lengthFt, modulusE, momentI, kFactor 
   if (lengthFt <= 0 || modulusE <= 0 || momentI <= 0 || kFactor <= 0) {
     return err("positive values required", inputs);
   }
+  // FIX-engineering-003 (CB-1451): a PRESENT load must be a positive
+  // number. A negative or zero load used to fall through to a silently
+  // null factorOfSafety — the panel rendered "Factor Of Safety: null"
+  // with no message (the domain action columnBucklingCheck refuses
+  // negative loads in the bounds shape, but the structuralCheck
+  // combinator path through this function never got the guard). An
+  // ABSENT load stays legitimate: Pcr is load-independent, FoS null.
+  if (loadKips !== undefined && loadKips !== null) {
+    if (!isNum(loadKips)) return err("loadKips must be a number", inputs);
+    if (loadKips < 0) return err(`loadKips must not be negative (got ${loadKips})`, inputs);
+    if (loadKips === 0) return err("loadKips must be greater than 0 — a factor of safety needs an axial load", inputs);
+  }
   const Lin = lengthFt * 12;
   const effective = kFactor * Lin;
   const pcrLb = (PI * PI * modulusE * momentI) / (effective * effective);

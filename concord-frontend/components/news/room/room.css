@@ -149,6 +149,13 @@ textarea.sr-input { height: auto; padding: 8px 10px; }
 
 /* Category chips: quiet, a coral dot when watched */
 .sr-chip { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 7px; border-radius: 2px; font-family: var(--sr-font-display), sans-serif; font-weight: 600; font-size: 11.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--sr-faint); }
+
+/* FIX-news-001: the degraded-feed tier chip. Rendered only while the
+   feed is stale or unreachable, so the lens's own header states the
+   data's real tier in badge form instead of leaving the shell's
+   static "Live" badge as the only tier claim on the page. */
+.sr-tier-chip { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border: 1px solid var(--sr-warn); border-radius: 2px; font-family: var(--sr-font-display), sans-serif; font-weight: 700; font-size: 11.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--sr-warn); }
+.sr-tier-chip[data-s='unavailable'] { border-color: var(--sr-live); color: var(--sr-live); }
 .sr-chip::before { content: ''; height: 5px; width: 5px; border-radius: 999px; background: var(--sr-line-2); }
 .sr-chip:hover { color: var(--sr-text-2); }
 .sr-chip[aria-pressed='true'] { color: var(--sr-text); }

@@ -586,7 +586,7 @@ export function answerLongTaskRoute({ runMacro, ctx, prompt, route, lensActions 
   return { ...base, reply: longTaskStartedReply(r, prompt), toolCalls: [{ tool: "start_long_task", ok: !!r.ok, jobId: r.jobId || null, mode: r.mode || null, ...(r.ok ? {} : { error: r.reason }) }] };
 }
 
-export async function answerViaAgent({ runMacro, ctx, history = [], prompt, route, lensActions = null, memoryBlock = "", formulaDtus = [], recallDtus = [], knowledgeDtus = [], knowledgeStrong = false, sessionId = null, selfContinue = undefined, deadlineMs = 0, chatTransport = null }) {
+export async function answerViaAgent({ runMacro, ctx, history = [], prompt, route, lensActions = null, memoryBlock = "", formulaDtus = [], recallDtus = [], knowledgeDtus = [], knowledgeStrong = false, sessionId = null, selfContinue = undefined, deadlineMs = 0, chatTransport = null, lens = null }) {
   if (typeof runMacro !== "function" || !ctx?.db || !ctx?.actor?.userId || !route) return null;
   // Non-streaming chat: one deadline for every agent call below (gen-budget.js).
   // Design turns on the stream path pass a deadline too, plus the real transport,
@@ -597,6 +597,10 @@ export async function answerViaAgent({ runMacro, ctx, history = [], prompt, rout
     ...(_deadline ? { deadlineMs: _deadline } : {}),
     ...(_transport ? { chatTransport: _transport } : {}),
   };
+  // Lens-ask scope (FIX-feed-009 / FIX-hypothesis-006): the turn's declared
+  // lens (the Ask thread's domain) rides into every chat_agent.do call so
+  // the loop can pin lens tool calls to it. Absent/invalid = unscoped.
+  const _lensFwd = typeof lens === "string" && lens.trim() ? { lens: lens.trim().slice(0, 64) } : {};
   const _roomFor = (ms) => !_deadline || budgetLeftMs(_deadline) >= ms;
   const longOut = answerLongTaskRoute({ runMacro, ctx, prompt, route, lensActions, sessionId, surface: "chat" });
   if (longOut) return longOut;
@@ -619,6 +623,7 @@ export async function answerViaAgent({ runMacro, ctx, history = [], prompt, rout
       surface: "chat",
       ...(sessionId ? { sessionId } : {}),
       ...(typeof selfContinue === "boolean" ? { selfContinue } : {}),
+      ..._lensFwd,
       ..._budget,
     }, ctx);
   } catch (e) {
@@ -661,6 +666,7 @@ export async function answerViaAgent({ runMacro, ctx, history = [], prompt, rout
           maxTurns: 2,
           routeHint: routeHint("web"),
           voiceBlock: compactVoiceBlock(),
+          ..._lensFwd,
           ..._budget,
         }, ctx);
         r = retry?.ok && String(retry.answer || "").trim() ? { ...retry, toolCalls: [tc, ...(retry.toolCalls || [])] } : { ...failed, toolCalls: [tc] };
@@ -671,7 +677,7 @@ export async function answerViaAgent({ runMacro, ctx, history = [], prompt, rout
   if (route === "action" && r?.ok !== undefined && !(r?.toolCalls || []).some((t) => t?.tool === "run_lens_action") && _roomFor(30_000)) {
     try {
       const retry = await runMacro("chat_agent", "do", {
-        message: prompt, history: agentHistory, maxTurns: resolveAgentMaxTurns(), routeHint: routeHint("action"), voiceBlock: compactVoiceBlock(), ..._budget,
+        message: prompt, history: agentHistory, maxTurns: resolveAgentMaxTurns(), routeHint: routeHint("action"), voiceBlock: compactVoiceBlock(), ..._lensFwd, ..._budget,
       }, ctx);
       if (retry?.ok && (retry.toolCalls || []).some((t) => t?.tool === "run_lens_action")) r = retry;
     } catch { /* keep the honest failure below */ }
@@ -698,7 +704,7 @@ export async function answerViaAgent({ runMacro, ctx, history = [], prompt, rout
       try {
         const retry = await runMacro("chat_agent", "do", {
           message: `${prompt}\n\n(Write the formula as one arithmetic expression with the numbers filled in and call run_compute with key "symbolic.evaluate" and input {"expression": "..."}; ^ for powers.)`,
-          history: agentHistory, maxTurns: 4, routeHint: routeHint("compute"), voiceBlock: compactVoiceBlock(), ..._budget,
+          history: agentHistory, maxTurns: 4, routeHint: routeHint("compute"), voiceBlock: compactVoiceBlock(), ..._lensFwd, ..._budget,
         }, ctx);
         if (retry?.ok && (retry.toolCalls || []).some((t) => t && t.ok !== false && /^(?:run_compute|compute_router|run_python)$/.test(t.tool))) r = retry;
       } catch { /* keep the honest failure below */ }

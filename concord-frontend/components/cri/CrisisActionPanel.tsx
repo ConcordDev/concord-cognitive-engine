@@ -68,6 +68,16 @@ export function CrisisActionPanel() {
   const ok  = (text: string) => setFeedback({ kind: 'ok',  text });
   const err = (text: string) => setFeedback({ kind: 'err', text });
   const ready = crisisName.trim().length > 0;
+  // FIX-cri-008: the Affected count field used to strip non-digits on
+  // entry, which silently ate a minus sign ("-1" became "1") and made
+  // the server's GB-1539 refusal unreachable from the UI. The field now
+  // holds what the user typed (digits plus a leading minus); invalidity
+  // is derived per render and named at the field in the bounds guard's
+  // words, and the actions that consume the count refuse while it is
+  // invalid — the server refusal stands as backstop.
+  const affectedTrimmed = affectedCount.trim();
+  const affectedInvalid = affectedTrimmed !== '' && (!/^-?\d+$/.test(affectedTrimmed) || Number(affectedTrimmed) < 0 || Number(affectedTrimmed) > BOUNDS.QUANTITY_MAX);
+  const affectedError = `Affected count must be between 0 and ${BOUNDS.QUANTITY_MAX}.`;
 
   const pipe = usePipe();
   const dmRecall = useRecallableAction({ label: 'DM', windowMs: 60_000, onUndo: async (id) => { await api.delete(`/api/social/dm/${encodeURIComponent(id)}`); } });
@@ -76,6 +86,7 @@ export function CrisisActionPanel() {
   async function actSeverity() {
     if (!ready) { err('Crisis name required.'); return; }
     if (!eventType.trim()) { err('Event type required.'); return; }
+    if (affectedInvalid) { err(affectedError); return; }
     const a = parseInt(affectedCount, 10), d = parseFloat(duration);
     // FIX-cri-003: name the field that is actually missing — the combined
     // message blamed both when only one was empty.
@@ -114,6 +125,7 @@ export function CrisisActionPanel() {
 
   async function actMint() {
     if (!ready) { err('Crisis name required.'); return; }
+    if (affectedInvalid) { err(affectedError); return; }
     setBusy('mint'); setFeedback(null);
     try {
       const r = await api.post('/api/lens/run', {
@@ -241,7 +253,8 @@ export function CrisisActionPanel() {
         </select>
         <label className="block">
           <span className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold mb-1 block">Affected count</span>
-          <input type="text" value={affectedCount} maxLength={5} onChange={(e) => setAffectedCount(e.target.value.replace(/\D/g, ''))} className="w-full bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[11px] text-white font-mono" placeholder="affected count" />
+          <input type="text" value={affectedCount} maxLength={6} onChange={(e) => setAffectedCount(e.target.value.replace(/[^\d-]/g, '').replace(/(?!^)-/g, ''))} className="w-full bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[11px] text-white font-mono" placeholder="affected count" />
+          {affectedInvalid && <span role="note" className="block text-[10px] text-rose-300 mt-1">{affectedError}</span>}
         </label>
         <label className="block">
           <span className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold mb-1 block">Duration hours</span>
