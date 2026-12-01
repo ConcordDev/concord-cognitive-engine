@@ -95428,6 +95428,16 @@ register("betting", "resolve_market", async (_ctx, input = {}) => {
 }, { note: "Resolve a market. Substrate-driven outcome attestation." });
 
 register("betting", "list_open", async (_ctx, input = {}) => {
+register("forecast", "updateAlert", async (ctx, input = {}) => {
+  if (!db) return { ok: false, reason: "no_db" };
+  const userId = ctx?.actor?.userId;
+  if (!userId) return { ok: false, reason: "no_user" };
+  try {
+    const lib = await import("./lib/world-forecast.js");
+    return lib.updateAlertSub(db, userId, input?.subscriptionId, input || {});
+  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+}, { note: "Edit a forecast alert subscription in place (kind / min confidence / weather kinds); id and fire history are preserved." });
+
   if (!db) return { ok: false, reason: "no_db" };
   const { worldId = null, limit = 50 } = input || {};
   try {
