@@ -686,6 +686,7 @@ api.interceptors.response.use(
           path.startsWith('/legal/') ||
           path === '/' ||
           path === '/login' ||
+          path === '/login/2fa' ||
           path === '/register' ||
           path === '/forgot-password';
         if (!isPublicPage) {

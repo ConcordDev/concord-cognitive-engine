@@ -23,6 +23,7 @@ import {
   GitBranch,
   Layers,
   Loader2,
+  Pencil,
   Plus,
   RefreshCw,
   Scale,
@@ -320,6 +321,77 @@ export function LockProfiler() {
     }
   }, [refreshAll]);
 
+  // Edit one recorded event in place (FIX-lock-004 edit leg): the
+  // chip's Edit loads the event into an inline form and Save sends
+  // updateLockEvent; id and ts are preserved server-side.
+  const [editingEventId, setEditingEventId] = useState<string | null>(null);
+  const [editForm, setEditForm] = useState({
+    thread: '',
+    lock: '',
+    action: 'acquire' as LockEvent['action'],
+    waitMs: '0',
+    holdMs: '0',
+    stack: '',
+  });
+  const startEditEvent = useCallback((ev: LockEvent) => {
+    setArmedEventId(null);
+    setEditingEventId(ev.id);
+    setEditForm({
+      thread: ev.thread,
+      lock: ev.lock,
+      action: ev.action,
+      waitMs: String(ev.waitMs ?? 0),
+      holdMs: String(ev.holdMs ?? 0),
+      stack: (ev.stack || []).join('\n'),
+    });
+  }, []);
+  const handleUpdateEvent = useCallback(async () => {
+    if (!editingEventId) return;
+    if (!editForm.thread.trim() || !editForm.lock.trim()) {
+      setErr('Thread and lock are required');
+      return;
+    }
+    setErr(null);
+    try {
+      const stack = editForm.stack
+        .split('\n')
+        .map((x) => x.trim())
+        .filter(Boolean);
+      const res = await lensRun('lock', 'updateLockEvent', {
+        id: editingEventId,
+        thread: editForm.thread.trim(),
+        lock: editForm.lock.trim(),
+        action: editForm.action,
+        waitMs: Number(editForm.waitMs) || 0,
+        holdMs: Number(editForm.holdMs) || 0,
+        stack,
+      });
+      if (res.data?.ok === false) {
+        throw new Error(res.data?.error || 'updateLockEvent failed');
+      }
+      const updated = res.data?.result?.updated;
+      setEvents((prev) =>
+        prev.map((ev) =>
+          ev.id === editingEventId
+            ? {
+                ...ev,
+                thread: updated?.thread ?? editForm.thread.trim(),
+                lock: updated?.lock ?? editForm.lock.trim(),
+                action: (updated?.action as LockEvent['action']) ?? editForm.action,
+                waitMs: updated?.waitMs ?? (Number(editForm.waitMs) || 0),
+                holdMs: updated?.holdMs ?? (Number(editForm.holdMs) || 0),
+                stack: updated?.stack ?? stack,
+              }
+            : ev,
+        ),
+      );
+      setEditingEventId(null);
+      await refreshAll();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'updateLockEvent failed');
+    }
+  }, [editingEventId, editForm, refreshAll]);
+
   const handleClear = useCallback(async () => {
     setBusy(true);
     setErr(null);
@@ -515,6 +587,14 @@ export function LockProfiler() {
                 title={ev.stack.join(' / ')}
               >
                 {ev.thread}·{ev.lock}·{ev.action}
+                <button
+                  type="button"
+                  onClick={() => startEditEvent(ev)}
+                  aria-label={`Edit event ${ev.thread} ${ev.lock} ${ev.action}`}
+                  className="text-lattice-muted hover:text-white"
+                >
+                  <Pencil className="w-2.5 h-2.5" />
+                </button>
                 <StickyDeleteConfirm
                   armed={armedEventId === ev.id}
                   onArm={() => setArmedEventId(ev.id)}
@@ -528,6 +608,80 @@ export function LockProfiler() {
                 />
               </span>
             ))}
+          </div>
+        )}
+        {editingEventId && (
+          <div className="grid grid-cols-2 md:grid-cols-6 gap-2 text-xs">
+            <input
+              value={editForm.thread}
+              maxLength={BOUNDS.TITLE}
+              onChange={(e) => setEditForm({ ...editForm, thread: e.target.value })}
+              placeholder="thread"
+              className="bg-lattice-deep border border-white/10 rounded px-2 py-1"
+              aria-label="edit thread name"
+            />
+            <input
+              value={editForm.lock}
+              maxLength={BOUNDS.TITLE}
+              onChange={(e) => setEditForm({ ...editForm, lock: e.target.value })}
+              placeholder="lock"
+              className="bg-lattice-deep border border-white/10 rounded px-2 py-1"
+              aria-label="edit lock name"
+            />
+            <select
+              value={editForm.action}
+              onChange={(e) =>
+                setEditForm({ ...editForm, action: e.target.value as LockEvent['action'] })
+              }
+              className="bg-lattice-deep border border-white/10 rounded px-2 py-1"
+              aria-label="edit lock action"
+            >
+              <option value="acquire">acquire</option>
+              <option value="wait">wait</option>
+              <option value="release">release</option>
+            </select>
+            <input
+              value={editForm.waitMs}
+              onChange={(e) => setEditForm({ ...editForm, waitMs: e.target.value })}
+              placeholder="waitMs"
+              type="number"
+              min={0}
+              className="bg-lattice-deep border border-white/10 rounded px-2 py-1"
+              aria-label="edit wait milliseconds"
+            />
+            <input
+              value={editForm.holdMs}
+              onChange={(e) => setEditForm({ ...editForm, holdMs: e.target.value })}
+              placeholder="holdMs"
+              type="number"
+              min={0}
+              className="bg-lattice-deep border border-white/10 rounded px-2 py-1"
+              aria-label="edit hold milliseconds"
+            />
+            <span className="flex gap-1">
+              <button
+                type="button"
+                onClick={() => { void handleUpdateEvent(); }}
+                className="btn-neon text-xs"
+              >
+                Save event
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditingEventId(null)}
+                className="text-xs px-2 py-1 rounded border border-white/10 text-lattice-muted"
+              >
+                Cancel edit
+              </button>
+            </span>
+            <textarea
+              value={editForm.stack}
+              onChange={(e) => setEditForm({ ...editForm, stack: e.target.value })}
+              placeholder="call stack — one frame per line"
+              rows={2}
+              className="w-full bg-lattice-deep border border-white/10 rounded px-2 py-1 text-xs font-mono md:col-span-6"
+              aria-label="edit call stack frames"
+            />
           </div>
         )}
         {err && <p className="text-xs text-rose-400">{err}</p>}

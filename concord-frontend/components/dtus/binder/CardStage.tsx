@@ -12,6 +12,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft, Check, Layers, Link2, Palette, PenLine, RotateCw, ShieldCheck, Sparkles, Trash2, Upload, X } from 'lucide-react';
 import { api } from '@/lib/api/client';
 import { CardFace } from './CardFace';
+import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import { Designer } from './Designer';
 import { BINDER_CHANGED, SHELF, bd, changed, says, writeAddress, type Back, type Card, type Connection } from './bd';
 
@@ -61,8 +62,10 @@ export function CardStage({ id, onFuse }: { id: string; onFuse: (card: Card) => 
     setBusy(null);
     if (r.ok && r.result) { changed(); writeAddress({ card: r.result.card.id }); } else setMsg({ ok: false, text: says(r) });
   };
+  // Two-step inline confirm (the platform pattern): the old window.confirm
+  // gate silently no-opped wherever native dialogs are suppressed, leaving
+  // the button inert (FIX-ml-011).
   const del = async () => {
-    if (!window.confirm(`Delete “${card.title}”? It leaves your binder for good.`)) return;
     try { await api.delete(`/api/dtus/${encodeURIComponent(id)}`); changed(); writeAddress({ card: null }); }
     catch { setMsg({ ok: false, text: 'It could not be deleted.' }); }
   };
@@ -104,7 +107,7 @@ export function CardStage({ id, onFuse }: { id: string; onFuse: (card: Card) => 
             {card.isMine && card.published && <button type="button" className="bd-btn" disabled={busy !== null} onClick={() => void act('card-unpublish', {}, () => 'Taken down: private again.')}>Unpublish</button>}
             <button type="button" className="bd-btn" disabled={busy !== null || card.shelf === 'records' || card.shelf === 'system'} onClick={() => void remix()}><Layers className="h-4 w-4" /> Build on it</button>
             <button type="button" className="bd-btn" disabled={card.shelf === 'records' || card.shelf === 'system'} onClick={() => onFuse(card)} data-testid="bd-to-fuse"><Sparkles className="h-4 w-4" /> To the fusion table</button>
-            {card.isMine && <button type="button" className="bd-btn" onClick={() => void del()} aria-label={`Delete ${card.title}`}><Trash2 className="h-4 w-4" /></button>}
+            {card.isMine && <StickyDeleteConfirm onConfirm={() => void del()} className="bd-btn" armLabel={<Trash2 className="h-4 w-4" />} armAriaLabel={`Delete ${card.title}`} confirmLabel={`Delete “${card.title}”?`} confirmAriaLabel={`Confirm delete ${card.title}`} />}
           </div>
           {card.isMine && !card.published && back.publishBlock && <p className="text-[13px] text-[color:var(--bd-ink-2)]"><span className="bd-label mr-2">Before publishing</span>{says(back.publishBlock)}</p>}
           {msg && <p className={msg.ok ? 'bd-ok' : 'bd-error'} role={msg.ok ? 'status' : 'alert'}>{msg.text}</p>}

@@ -1106,6 +1106,11 @@ export default function registerDomainRoutes(app, {
     const out = await runMacro("metalearning", "delete_strategy", { strategyId: req.params.strategyId }, makeCtx(req));
     return res.json(out);
   }));
+  app.patch("/api/metalearning/curricula/:curriculumId", asyncHandler(async (req, res) => {
+    const { topic } = req.body || {};
+    const out = await runMacro("metalearning", "update_curriculum", { topic, curriculumId: req.params.curriculumId }, makeCtx(req));
+    return res.json(out);
+  }));
   app.delete("/api/metalearning/curricula/:curriculumId", asyncHandler(async (req, res) => {
     const out = await runMacro("metalearning", "delete_curriculum", { curriculumId: req.params.curriculumId }, makeCtx(req));
     return res.json(out);

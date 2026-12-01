@@ -113,8 +113,9 @@ async function runPoetry<T>(name: string, input: Record<string, unknown>, fallba
 // poem-list is a small read. A 503 here is the admission gate refusing
 // PROTECTED calls while boot lag is over 900ms, not a failed poem query.
 // Retry on that gate only. Any other error surfaces immediately.
-async function readPoems(): Promise<Poem[]> {
-  const listed = await runPoetry<{ poems?: unknown }>('poem-list', {}, 'Could not read the poem.');
+async function readPoems(query?: string): Promise<Poem[]> {
+  const q = (query || '').trim();
+  const listed = await runPoetry<{ poems?: unknown }>('poem-list', q ? { query: q } : {}, 'Could not read the poem.');
   const slim = poemsFrom(listed.poems);
   const out: Poem[] = [];
   for (const poem of slim) {
@@ -158,6 +159,8 @@ export default function PoetryPage() {
   const [editBusy, setEditBusy] = useState(false);
   const [editError, setEditError] = useState('');
 
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState<{ q: string; rows: Poem[] } | null>(null);
   const [deleteArmedId, setDeleteArmedId] = useState<string | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState('');
@@ -195,6 +198,24 @@ export default function PoetryPage() {
     if (!composing) return;
     writeDraft(title, body);
   }, [composing, title, body]);
+
+  // FIX-poetry-001: the page's own search — re-queries poem-list
+  // server-side with the typed query (the CollectionPanel contract),
+  // debounced. Re-runs when the underlying list changes so a mutation
+  // made from a filtered view never leaves stale results on screen.
+  const activeQuery = searchQuery.trim();
+  useEffect(() => {
+    if (!activeQuery) return;
+    let cancelled = false;
+    const t = setTimeout(() => {
+      readPoems(activeQuery).then((rows) => {
+        if (!cancelled) setSearchResults({ q: activeQuery, rows });
+      }).catch(() => {
+        if (!cancelled) setSearchResults({ q: activeQuery, rows: [] });
+      });
+    }, 250);
+    return () => { cancelled = true; clearTimeout(t); };
+  }, [activeQuery, poems]);
 
   const load = useCallback(() => {
     setPhase('loading');
@@ -356,7 +377,9 @@ export default function PoetryPage() {
     }
   }, [deleteBusy]);
 
-  const empty = phase === 'ready' && poems.length === 0 && !composing;
+  const displayPoems = activeQuery !== '' && searchResults?.q === activeQuery ? searchResults.rows : poems;
+  const noMatch = phase === 'ready' && !composing && activeQuery !== '' && displayPoems.length === 0;
+  const empty = phase === 'ready' && poems.length === 0 && !composing && !noMatch;
 
   return (
     <LensShell lensId="poetry" asMain={false}>
@@ -395,9 +418,23 @@ export default function PoetryPage() {
               </div>
             </div>
           )}
-          {phase === 'ready' && poems.length > 0 && (
+          {phase === 'ready' && !composing && (poems.length > 0 || activeQuery !== '') && (
+            <div className="px-6 pt-5">
+              <input
+                value={searchQuery}
+                onChange={(event) => setSearchQuery(event.target.value)}
+                placeholder="Search poems by title or text…"
+                aria-label="Search poems"
+                className="w-full rounded border border-white/10 bg-zinc-900 px-3 py-2 text-[14px] text-zinc-200"
+              />
+            </div>
+          )}
+          {noMatch && (
+            <p className="px-6 py-5 text-[14px] text-zinc-500">No poems match &ldquo;{activeQuery}&rdquo;.</p>
+          )}
+          {phase === 'ready' && displayPoems.length > 0 && (
             <ul data-testid="po-poems">
-              {poems.map((poem) => {
+              {displayPoems.map((poem) => {
                 const lines = poem.body.split('\n');
                 const stats = counts(poem.body);
                 const editingThis = editingId === poem.id;
@@ -409,6 +446,7 @@ export default function PoetryPage() {
                           Title
                           <input
                             data-testid="po-edit-title"
+                            maxLength={200}
                             value={editTitle}
                             onChange={(event) => setEditTitle(event.target.value)}
                             className="mt-1 w-full border-b border-white/15 bg-transparent pb-2 font-vault text-[1.25rem] text-zinc-100 outline-none"
@@ -498,6 +536,7 @@ export default function PoetryPage() {
                 Title
                 <input
                   data-testid="po-title"
+                  maxLength={200}
                   value={title}
                   onChange={(event) => setTitle(event.target.value)}
                   className="mt-1 w-full border-b border-white/15 bg-transparent pb-2 font-vault text-[1.25rem] text-zinc-100 outline-none"

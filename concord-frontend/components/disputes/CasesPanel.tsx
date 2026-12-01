@@ -719,13 +719,20 @@ export function CasesPanel({ fileRequest = 0 }: { fileRequest?: number }) {
     ? disputes
     : disputes.filter(d => d.status === statusFilter);
 
-  const cq = caseQuery.trim().toLowerCase();
+  // Search matches the words a member sees: the type's display label
+  // ('Not As Described') as well as the stored value ('not_as_described').
+  // Separators are normalised on both sides so a phrase typed with spaces
+  // matches the stored underscored type.
+  const normSearch = (s: string) => s.toLowerCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const cq = normSearch(caseQuery);
+  const rawQuery = caseQuery.trim().toLowerCase();
   const searched = cq
     ? filtered.filter(d =>
-        d.description.toLowerCase().includes(cq)
-        || d.dispute_type.toLowerCase().includes(cq)
-        || d.id.toLowerCase().includes(cq)
-        || (d.reported_content_id || '').toLowerCase().includes(cq))
+        normSearch(d.description).includes(cq)
+        || normSearch(d.dispute_type).includes(cq)
+        || normSearch(TYPE_LABELS[d.dispute_type] || '').includes(cq)
+        || d.id.toLowerCase().includes(rawQuery)
+        || (d.reported_content_id || '').toLowerCase().includes(rawQuery))
     : filtered;
   const visibleCases = caseSort === 'default'
     ? searched
