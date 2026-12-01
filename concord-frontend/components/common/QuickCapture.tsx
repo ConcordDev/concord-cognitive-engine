@@ -182,12 +182,16 @@ function QuickCapture({ domain }: QuickCaptureProps) {
                   // FIX-wallet-008: cap the title at the platform's title
                   // limit (INPUT_LIMITS.title = 200) — it accepted 600
                   // chars that the record layer then had to swallow.
-                  maxLength={200}
+                  // The cap is now advertised with the same live counter
+                  // the body field carries — it was silent, so a pasted
+                  // title truncated at 200 with no sign anything was cut.
+                  maxLength={BOUNDS.TITLE}
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   className="w-full bg-lattice-surface border border-lattice-border rounded-lg px-3 py-2 text-sm text-white placeholder-gray-500 focus:outline-none focus:ring-1 focus:ring-neon-cyan"
                   disabled={createMutation.isPending}
                 />
+                <p className="text-right text-xs text-gray-500">{title.length} / {BOUNDS.TITLE}</p>
                 <textarea
                   ref={inputRef}
                   placeholder="Capture your thought..."
