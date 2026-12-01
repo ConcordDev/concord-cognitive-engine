@@ -49,7 +49,7 @@ function checkPriority(field, value) {
   return null;
 }
 import {
-  createOrganization, getOrganization, joinOrganization, leaveOrganization,
+  createOrganization, getOrganization, joinOrganization, leaveOrganization, deleteOrganization,
   setMemberRole, setOrganizationRecruitCriteria, getOrgMembers, getOrgsForUser, listOrganizations,
 } from "../lib/world-organizations.js";
 
@@ -788,6 +788,19 @@ export default function registerEmergencyServicesActions(registerLensAction) {
       const orgId = emClean(params.orgId, 100);
       if (!orgId) return { ok: false, error: "orgId_required" };
       return leaveOrganization(ctx?.db, orgId, userId);
+    } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
+  });
+
+  // FIX-emergency-services-002: the agency chief (org leader) could neither
+  // leave (leader_cannot_leave) nor delete their own agency — no control and
+  // no macro existed. agency-delete is leader-only (deleteOrganization
+  // enforces it) and dissolves the org + its memberships.
+  registerLensAction("emergency-services", "agency-delete", (ctx, _a, params = {}) => {
+    try {
+      const userId = emActor(ctx);
+      const orgId = emClean(params.orgId, 100);
+      if (!orgId) return { ok: false, error: "orgId_required" };
+      return deleteOrganization(ctx?.db, orgId, userId);
     } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
   });
 
