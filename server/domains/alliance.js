@@ -5,6 +5,7 @@ import { guardAnonWrites } from "../lib/lens-authz.js";
 import { lookupUserIdentity } from "../lib/user-identity.js";
 import { handlerFailure } from "../lib/lens-action-dispatch.js";
 import { requireList } from "../lib/lens-inputs.js";
+import { registerLensExportProvider } from "../lib/lens-export.js";
 
 export default function registerAllianceActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
@@ -498,6 +499,46 @@ export default function registerAllianceActions(registerLensAction) {
     }
   }
   function aid(ctx) { return ctx?.actor?.userId || ctx?.userId || "anon"; }
+  // FIX-alliance-005: the bulk lens export (lib/lens-export.js) reads
+  // caller-owned artifacts, a registered per-domain provider,
+  // STATE.<domain>Lens panel rows and the caller's DTUs. Alliances live
+  // in STATE.allianceLens.alliances — a structural Map the generic
+  // state reader skips — so without this provider a member's export
+  // reported "Nothing to export" over their own alliances. The provider
+  // returns exactly the alliances the caller belongs to (the
+  // owner-scoped takeout contract, lens-export ruling 2026-11-14);
+  // channels/messages/proposals are not carried — the ticket's claim
+  // is the alliances themselves.
+  registerLensExportProvider("alliance", (ctx) => {
+    const userId = aid(ctx);
+    if (!userId || userId === "anon") return [];
+    const s = getAllianceState();
+    if (!s || !s.alliances) return [];
+    const rows = [];
+    for (const a of s.alliances.values()) {
+      const me = (a.members || []).find((m) => m.userId === userId);
+      if (!me) continue;
+      rows.push({
+        id: a.id,
+        type: "alliance",
+        title: a.name || "",
+        createdAt: a.createdAt ?? null,
+        updatedAt: a.updatedAt ?? a.createdAt ?? null,
+        data: {
+          name: a.name || "",
+          description: a.description || "",
+          allianceType: a.type || "",
+          status: a.status || "",
+          createdBy: a.createdBy || "",
+          memberCount: (a.members || []).length,
+          myRole: me.role || "",
+        },
+      });
+      if (rows.length >= 1000) break;
+    }
+    return rows;
+  });
+
   function uid(prefix) {
     return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
   }
