@@ -297,7 +297,7 @@ export default function PersonasPage() {
                 ) : (
                   <button
                     type="button" onClick={() => setCreating(true)}
-                    className="w-full bg-purple-700 hover:bg-purple-600 text-white text-sm py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    className="w-full min-h-11 bg-purple-700 hover:bg-purple-600 text-white text-sm py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500"
                   >+ New persona from scratch</button>
                 )}
                 <div className="mt-4 rounded-xl border border-zinc-800 bg-zinc-950/40 p-4">
