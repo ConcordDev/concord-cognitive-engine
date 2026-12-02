@@ -34,7 +34,7 @@ import { ds } from '@/lib/design-system';
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
-const MIN_WITHDRAWAL = 20;
+const MIN_WITHDRAWAL = 10; // GB-1630: minimum is 10 CC (founder ruling, 2026-12-02)
 const MAX_DAILY_WITHDRAWAL = 5_000;
 // Must match calculateFee("WITHDRAWAL", amount) in server/economy/fees.js
 // (FEES.WITHDRAWAL = 0.0146 — the same constitutional 1.46% universal rate

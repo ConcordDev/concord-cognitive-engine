@@ -450,7 +450,7 @@ Archived verbatim to [`docs/CLAUDE_MD_ARCHIVE_SHIPPED_WORK.md`](docs/CLAUDE_MD_A
 
 - **Marketplace fees are hardcoded.**
   - DTU royalty-aware path (`/api/marketplace/purchaseWithRoyalties`): `creatorPool = price * 0.95`, `platformFee = price * 0.05` — 95% to creator pool.
-  - Economic marketplace path (`/api/economic/marketplace/buy`): `MARKETPLACE_FEE: 0.04`, `CREATOR_SHARE: 0.70`, `ROYALTY_SHARE: 0.20`, `TREASURY_SHARE: 0.10`.
+  - Economic marketplace path (`/api/economic/marketplace/buy`): the one public model (GB-1630, 2026-12-02) — `calculateFee("MARKETPLACE_PURCHASE")` from `server/economy/fees.js` (4% + 1.46% = 5.46% at transaction); the seller receives the net and cited creators are paid by `royalty-cascade.js`. The former 70/20/10 split (`CREATOR_SHARE`/`ROYALTY_SHARE`/`TREASURY_SHARE`) and the Pro/Teams subscription tiers are retired.
   - Token purchase fee (Stripe → Concord Coin): `TOKEN_PURCHASE_FEE: 0.0146`.
   - Creative marketplace constants (`server/lib/creative-marketplace-constants.js:422-440`): `PLATFORM_FEE_RATE 0.0146`, `MARKETPLACE_FEE_RATE 0.04`, `INITIAL_ROYALTY_RATE 0.21`, `ROYALTY_HALVING 2`, `ROYALTY_FLOOR 0.0005`, `MAX_CASCADE_DEPTH 50`.
   - Royalty cascade cap (`server/economy/royalty-cascade.js:180`): `MAX_ROYALTY_RATE = 0.30` of the sale price to ancestors. Seller always keeps ≥64.54% (100% − 5.46% fees − 30% royalty cap). Tested in `tests/royalty-cascade.test.js`.

@@ -5,7 +5,7 @@
 // is gaming's richest exploit surface; the constitutional constants (CLAUDE.md:
 // "Do not change any of the above without governance approval") are load-bearing.
 // This gate greps them from the live code and fails if any has drifted, plus
-// checks the derived identities (shares sum to 1; the seller-keeps floor holds).
+// checks the derived identity (the seller-keeps floor holds).
 // The adversarial/dynamic half (dupe loops, cascade gaming) is the agent-playtest
 // exploit run (Instrument 2); the cascade MATH is pinned by tests/royalty-cascade.test.js.
 //
@@ -44,9 +44,10 @@ const inv = [
   ["WITHDRAWAL_HOLD_HOURS", num(withdrawals, "WITHDRAWAL_HOLD_HOURS"), 48],
   ["TOKEN_PURCHASE_FEE", num(serverJs, "TOKEN_PURCHASE_FEE"), 0.0146],
   ["MARKETPLACE_FEE", num(serverJs, "MARKETPLACE_FEE"), 0.04],
-  ["CREATOR_SHARE", num(serverJs, "CREATOR_SHARE"), 0.70],
-  ["ROYALTY_SHARE", num(serverJs, "ROYALTY_SHARE"), 0.20],
-  ["TREASURY_SHARE", num(serverJs, "TREASURY_SHARE"), 0.10],
+  // GB-1630 (2026-12-02): the server.js 70/20/10 seller split
+  // (CREATOR_SHARE / ROYALTY_SHARE / TREASURY_SHARE) is retired — the
+  // marketplace charges fees.js's 1.46% + 4% and royalties run through
+  // the cascade above, so there are no share constants left to pin.
 ];
 
 const results = inv.map(([name, actual, expected]) => ({
@@ -56,10 +57,8 @@ const results = inv.map(([name, actual, expected]) => ({
 
 // Derived identities (defense-in-depth on the parsed values).
 const get = (n) => results.find((r) => r.name === n)?.actual;
-const shareSum = (get("CREATOR_SHARE") ?? 0) + (get("ROYALTY_SHARE") ?? 0) + (get("TREASURY_SHARE") ?? 0);
 const sellerFloor = 1 - ((get("PLATFORM_FEE_RATE") ?? 0) + (get("MARKETPLACE_FEE_RATE") ?? 0)) - (get("MAX_ROYALTY_RATE") ?? 0);
 const derived = [
-  { name: "shares sum to 1.0 (CREATOR+ROYALTY+TREASURY)", ok: Math.abs(shareSum - 1) < 1e-9, detail: `= ${shareSum}` },
   { name: "seller keeps ≥ 64.54% (1 − fees − royalty cap)", ok: sellerFloor >= 0.6454 - 1e-9, detail: `= ${(sellerFloor * 100).toFixed(2)}%` },
 ];
 

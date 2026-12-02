@@ -161,60 +161,7 @@ export function BillingWorkbench({ tab }: { tab: BillingView }) {
     },
   });
 
-  // Subscribe
-  const subscribeMutation = useMutation({
-    mutationFn: async (tier: string) => {
-      const amount = tier === 'pro' ? 1000 : tier === 'teams' ? 5000 : 100;
-      const res = await apiHelpers.economy.buy({ amount, source: `subscription-${tier}` });
-      return res.data;
-    },
-    onSuccess: (data) => {
-      if (data?.url) {
-        window.location.href = data.url;
-      } else {
-        queryClient.invalidateQueries({ queryKey: ['wallet'] });
-        queryClient.invalidateQueries({ queryKey: ['economy-config'] });
-        queryClient.invalidateQueries({ queryKey: ['economy-history'] });
-      }
-    },
-    onError: (err) => {
-      console.error('Subscription failed:', err instanceof Error ? err.message : err);
-    },
-  });
 
-  const tokenPackages: TokenPackage[] = config?.tokenPackages || [];
-  const transactions: Transaction[] = useMemo(() => historyData?.transactions || [], [historyData]);
-
-  // Usage data for the last 7 days (derived from transactions)
-  const usageByDay = useMemo(() => {
-    const days: { label: string; value: number }[] = [];
-    for (let i = 6; i >= 0; i--) {
-      const d = new Date();
-      d.setDate(d.getDate() - i);
-      const key = calendarDateKey(d);
-      const label = d.toLocaleDateString(undefined, { weekday: 'short' });
-      const spent = transactions
-        .filter((t) => {
-          const tDate = t.created_at ? calendarDateKey(new Date(t.created_at)) : '';
-          return tDate === key && (t.type === 'usage' || t.type === 'spend' || t.type === 'debit');
-        })
-        .reduce((s, t) => s + Math.abs(t.amount || 0), 0);
-      days.push({ label, value: spent });
-    }
-    return days;
-  }, [transactions]);
-
-  const maxUsage = Math.max(...usageByDay.map((d) => d.value), 1);
-
-  // Top consumers (group usage by source/description)
-  const topConsumers = useMemo(() => {
-    const map = new Map<string, number>();
-    transactions
-      .filter((t) => t.type === 'usage' || t.type === 'spend' || t.type === 'debit')
-      .forEach((t) => {
-        const key = t.source || t.description || 'Other';
-        map.set(key, (map.get(key) || 0) + Math.abs(t.amount || 0));
-      });
     return Array.from(map.entries())
       .sort((a, b) => b[1] - a[1])
       .slice(0, 5);
@@ -521,61 +468,18 @@ export function BillingWorkbench({ tab }: { tab: BillingView }) {
       {/* ============ SUBSCRIPTIONS & TOKENS TAB ============ */}
       {tab === 'subscriptions' && (
         <div className="space-y-8">
-          {/* Subscription Tiers */}
+          {/* Plan — GB-1630 (2026-12-02): the platform has ONE plan, Free.
+              The Pro $12 and Teams $29 subscription tiers are retired;
+              nothing is paywalled and there is nothing to subscribe to. */}
           <div>
-            <h2 className="text-xl font-semibold text-white mb-4">Subscription Plans</h2>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {/* Free Tier */}
-              <TierCard
-                name="Free"
-                price={0}
-                features={[
-                  'All 62 lenses',
-                  'Unlimited DTUs',
-                  'Marketplace access',
-                  '10 pages/day ingest',
-                  '100 tokens/month',
-                ]}
-                current={wallet?.tier === 'free'}
-                onSelect={() => subscribeMutation.mutate('free')}
-                disabled={wallet?.tier === 'free'}
-              />
-
-              {/* Pro Tier */}
-              <TierCard
-                name="Pro"
-                price={12}
-                features={[
-                  'Everything in Free',
-                  'Unlimited ingest',
-                  'Cloud sync',
-                  'Priority support',
-                  '2,000 tokens/month',
-                ]}
-                current={wallet?.tier === 'pro'}
-                popular={true}
-                onSelect={() => subscribeMutation.mutate('pro')}
-                loading={subscribeMutation.isPending}
-                disabled={!config?.stripeEnabled}
-              />
-
-              {/* Teams Tier */}
-              <TierCard
-                name="Teams"
-                price={29}
-                priceNote="/seat"
-                features={[
-                  'Everything in Pro',
-                  'Team collaboration',
-                  'Shared vaults',
-                  'Analytics dashboard',
-                  '5,000 tokens/month',
-                ]}
-                current={wallet?.tier === 'teams'}
-                onSelect={() => subscribeMutation.mutate('teams')}
-                loading={subscribeMutation.isPending}
-                disabled={!config?.stripeEnabled}
-              />
+            <h2 className="text-xl font-semibold text-white mb-4">Your Plan</h2>
+            <div className="bg-lattice-surface border border-lattice-border rounded-xl p-6">
+              <p className="text-white font-medium">Free — the whole platform</p>
+              <p className="text-gray-400 text-sm mt-1">
+                Every lens, marketplace access and unlimited DTUs are free, forever.
+                Concord earns only when you transact: a 1.46% coin fee and a 4%
+                marketplace fee, charged at transaction — never a subscription.
+              </p>
             </div>
           </div>
 
@@ -976,91 +880,3 @@ export function BillingWorkbench({ tab }: { tab: BillingView }) {
   );
 }
 
-// ---------------------------------------------------------------------------
-// Tier Card Component
-// ---------------------------------------------------------------------------
-
-function TierCard({
-  name,
-  price,
-  priceNote,
-  features,
-  current,
-  popular,
-  onSelect,
-  loading,
-  disabled,
-}: {
-  name: string;
-  price: number;
-  priceNote?: string;
-  features: string[];
-  current?: boolean;
-  popular?: boolean;
-  onSelect: () => void;
-  loading?: boolean;
-  disabled?: boolean;
-}) {
-  return (
-    <div
-      className={`relative bg-lattice-surface border rounded-xl p-6 ${
-        popular ? 'border-neon-purple shadow-lg shadow-neon-purple/20' : 'border-lattice-border'
-      } ${current ? 'ring-2 ring-neon-green' : ''}`}
-    >
-      {popular && (
-        <div className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-1 bg-neon-purple text-white text-xs font-bold rounded-full flex items-center gap-1">
-          <Sparkles className="w-3 h-3" />
-          Popular
-        </div>
-      )}
-
-      {current && (
-        <div className="absolute -top-3 right-4 px-3 py-1 bg-neon-green text-white text-xs font-bold rounded-full">
-          Current
-        </div>
-      )}
-
-      <h3 className="text-xl font-bold text-white mb-2">{name}</h3>
-
-      <div className="mb-4">
-        <span className="text-4xl font-bold text-white">${price}</span>
-        <span className="text-gray-400">/mo{priceNote}</span>
-      </div>
-
-      <ul className="space-y-2 mb-6">
-        {features.map((feature, i) => (
-          <li key={i} className="flex items-center gap-2 text-sm text-gray-300">
-            <Check className="w-4 h-4 text-neon-green flex-shrink-0" />
-            {feature}
-          </li>
-        ))}
-      </ul>
-
-      <button
-        onClick={onSelect}
-        disabled={current || loading || disabled}
-        className={`w-full py-3 rounded-lg font-medium transition-all flex items-center justify-center gap-2 ${
-          current
-            ? 'bg-neon-green/20 text-neon-green cursor-default'
-            : popular
-            ? 'bg-neon-purple text-white hover:bg-neon-purple/80'
-            : 'bg-lattice-elevated text-white hover:bg-lattice-border'
-        } disabled:opacity-50 disabled:cursor-not-allowed`}
-      >
-        {current ? (
-          <>
-            <Check className="w-4 h-4" />
-            Current Plan
-          </>
-        ) : loading ? (
-          'Processing...'
-        ) : (
-          <>
-            {price === 0 ? 'Get Started' : 'Upgrade'}
-            <ArrowRight className="w-4 h-4" />
-          </>
-        )}
-      </button>
-    </div>
-  );
-}

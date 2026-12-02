@@ -322,7 +322,7 @@ export function computeWithdrawalEligibility(db, userId) {
       ).all(userId);
     } catch { /* table may not exist on minimal builds */ }
 
-    const minWithdraw = Number(process.env.MIN_WITHDRAW_TOKENS) || 20;
+    const minWithdraw = Number(process.env.MIN_WITHDRAW_TOKENS) || 10; // GB-1630: minimum is 10 CC (founder ruling, 2026-12-02)
 
     return {
       ok: true,

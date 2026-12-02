@@ -1,0 +1,77 @@
+// gb1630-economy-alignment.test.js — GB-1630 (founder ruling, 2026-12-02):
+// the Pro/Teams subscription tiers are retired, the live fee path serves
+// the one public model (server/economy/fees.js: 1.46% + 4%), royalties run
+// through the royalty cascade, and the withdrawal minimum is 10 CC.
+// Source-level pin, in the style of the other B2 pins: GB1630_ROOT points
+// at a tree holding the files at repo-relative paths (default: repo root).
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = process.env.GB1630_ROOT
+  || path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+const read = (rel) => fs.readFileSync(path.join(ROOT, rel), "utf8");
+
+const serverJs = read("server/server.js");
+
+describe("GB-1630 — fee path serves the one public model", () => {
+  it("/api/economy/fees serves fees.js's FEES + FEE_SPLIT", () => {
+    assert.match(serverJs, /fees: FEES, feeSplit: FEE_SPLIT/);
+  });
+  it("the marketplace buy charges calculateFee(MARKETPLACE_PURCHASE) — 5.46% combined", () => {
+    assert.match(serverJs, /calculateFee\("MARKETPLACE_PURCHASE", listing\.price\)/);
+  });
+  it("royalties run through the royalty cascade, not a local wheel", () => {
+    assert.match(serverJs, /economyDistributeRoyalties\(db, \{/);
+    assert.doesNotMatch(serverJs, /processRoyaltyWheel/);
+    assert.doesNotMatch(serverJs, /ROYALTY_DECAY: \[/);
+  });
+});
+
+describe("GB-1630 — subscription tiers retired", () => {
+  it("no Pro/Teams tier definitions or Stripe price IDs remain in server.js", () => {
+    assert.doesNotMatch(serverJs, /price: 1200/);
+    assert.doesNotMatch(serverJs, /price: 2900/);
+    assert.doesNotMatch(serverJs, /STRIPE_PRICES/);
+  });
+  it("the subscribe route is gone", () => {
+    assert.doesNotMatch(serverJs, /app\.post\('\/api\/economic\/subscribe'/);
+  });
+  it("the retired 70/20/10 split constants are gone", () => {
+    assert.doesNotMatch(serverJs, /CREATOR_SHARE: 0\.70/);
+    assert.doesNotMatch(serverJs, /ROYALTY_SHARE: 0\.20/);
+    assert.doesNotMatch(serverJs, /TREASURY_SHARE: 0\.10/);
+  });
+  it("the billing workbench offers no subscription tiers", () => {
+    const bw = read("concord-frontend/components/billing/BillingWorkbench.tsx");
+    assert.doesNotMatch(bw, /subscribeMutation/);
+    assert.doesNotMatch(bw, /name="Pro"/);
+    assert.doesNotMatch(bw, /name="Teams"/);
+  });
+});
+
+describe("GB-1630 — withdrawal minimum is 10 CC everywhere", () => {
+  it("server.js withdraw handler defaults to 10", () => {
+    assert.match(serverJs, /MIN_WITHDRAW = Number\(process\.env\.MIN_WITHDRAW_TOKENS\) \|\| 10/);
+  });
+  it("stripe.js MIN_WITHDRAW_TOKENS defaults to 10", () => {
+    assert.match(read("server/economy/stripe.js"), /MIN_WITHDRAW_TOKENS = Number\(process\.env\.MIN_WITHDRAW_TOKENS\) \|\| 10/);
+  });
+  it("creator-dashboard defaults to 10", () => {
+    assert.match(read("server/lib/creator-dashboard.js"), /minWithdraw = Number\(process\.env\.MIN_WITHDRAW_TOKENS\) \|\| 10/);
+  });
+  it("the wallet withdraw flow defaults to 10", () => {
+    assert.match(read("concord-frontend/components/wallet/WithdrawFlow.tsx"), /const MIN_WITHDRAWAL = 10/);
+  });
+});
+
+describe("GB-1630 — the invariants gate no longer pins the retired split", () => {
+  it("verify-economic-invariants.mjs has no share rows", () => {
+    const inv = read("scripts/verify-economic-invariants.mjs");
+    assert.doesNotMatch(inv, /\["CREATOR_SHARE"/);
+    assert.doesNotMatch(inv, /\["TREASURY_SHARE"/);
+    assert.match(inv, /\["MARKETPLACE_FEE"/);
+  });
+});
