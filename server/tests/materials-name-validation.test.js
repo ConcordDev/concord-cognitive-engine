@@ -3,10 +3,12 @@
 // and a name over the store's 200-character limit shows an inline
 // alert and disables Save, instead of saving nothing behind a
 // transient toast.
-const { test } = require('node:test');
-const assert = require('node:assert');
-const fs = require('node:fs');
-const path = require('node:path');
+import { test } from 'node:test';
+import assert from 'node:assert';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const src = fs.readFileSync(
   path.join(__dirname, '..', '..', 'concord-frontend', 'components', 'materials', 'MaterialsLibraryPanel.tsx'),
