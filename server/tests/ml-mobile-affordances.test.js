@@ -6,10 +6,12 @@
 // py-1.5 only (~33px), and the FAB sits at bottom-8 right-8 in the
 // Help button's band. (The Help-over-DMCA and theme-toggle legs are
 // shared-shell items, not asserted here.)
-const { test } = require('node:test');
-const assert = require('node:assert');
-const fs = require('node:fs');
-const path = require('node:path');
+import { test } from 'node:test';
+import assert from 'node:assert';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const src = fs.readFileSync(
   path.join(__dirname, '..', '..', 'concord-frontend', 'app', 'lenses', 'ml', 'page.tsx'),
