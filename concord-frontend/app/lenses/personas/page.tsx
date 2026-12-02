@@ -399,11 +399,15 @@ export default function PersonasPage() {
 
         <CrossLensRecentsPanel lensId="personas" sinceDays={7} limit={6} hideWhenEmpty className="mt-8" />
 
+        {/* FIX-personas-007: on phones the shared Help bubble anchors
+            the bottom-right corner and tucked this FAB's label under
+            itself; the FAB rides one row higher on small screens
+            (desktop position unchanged). Same cure as FIX-ml-009. */}
         <button
           type="button"
           onClick={startPersona}
           title="New persona (N)"
-          className="fixed bottom-8 right-8 z-30 inline-flex items-center gap-2 rounded-full bg-teal-400 px-6 py-3.5 text-[15px] font-medium text-black shadow-[0_8px_32px_rgba(45,212,191,0.25)] transition-colors hover:bg-teal-300"
+          className="fixed bottom-28 right-4 z-30 inline-flex items-center gap-2 rounded-full bg-teal-400 px-6 py-3.5 text-[15px] font-medium text-black shadow-[0_8px_32px_rgba(45,212,191,0.25)] transition-colors hover:bg-teal-300 sm:bottom-8 sm:right-8"
         >
           <Plus className="h-4 w-4" />
           New persona
