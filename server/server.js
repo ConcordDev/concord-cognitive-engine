@@ -28525,7 +28525,15 @@ register("dtu", "list", async (ctx, input) => {
   // (off the event loop) when CONCORD_DTU_SIDECAR=1 and it's up. Fail soft to
   // the in-memory filter below. Behaviour pinned by the differential proof at
   // engines/concord-dtu-sidecar/proof/run-proof.mjs.
-  if (_dtuSidecarListActive() && !_dtuSidecarLagBypass()) {
+  // FIX-platform-001-remainder: the sidecar compares ownership against ONE
+  // viewer string, but a multi-form viewer's rows are stamped under BOTH of
+  // their id forms in the corpus (create stamps actor.userId; other paths
+  // stamp the account id), so no single string matches all of their own
+  // rows — the sidecar dropped a username-stamped private local DTU from
+  // its owner's Local/Mine lists while dtu.stats counted it (live repro,
+  // builder10, 2026-12-02). Multi-form viewers take the in-process path
+  // below, whose owner checks compare the full form set (FIX-platform-001).
+  if (_dtuSidecarListActive() && !_dtuSidecarLagBypass() && viewerForms.length <= 1) {
     try {
       const testHook = process.env.NODE_ENV === "test" && typeof globalThis.__dtuSidecarList === "function";
       if (testHook || await dtuSidecar.isAvailable()) {
