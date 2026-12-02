@@ -17,6 +17,7 @@ import {
   Bookmark
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { BOUNDS } from '@/lib/bounds';
 import { apiHelpers } from '@/lib/api/client';
 
 interface QuickCaptureProps {
@@ -206,6 +207,13 @@ export function QuickCapture({ isOpen, onClose, onCapture }: QuickCaptureProps) 
                 <textarea
                   ref={textareaRef}
                   value={content}
+                  // GB-1539 (FIX-ux-suite-008, shared-layer completion):
+                  // a capture is NOTE class (5,000) — this AppShell twin
+                  // of the lens-mounted QuickCapture now bounds at the
+                  // same policy limit with the same counter and
+                  // empty-state note, instead of saving 5,001 chars
+                  // silently into a server refusal.
+                  maxLength={BOUNDS.NOTE}
                   onChange={(e) => setContent(e.target.value)}
                   placeholder="Capture your thought..."
                   className="w-full h-32 bg-transparent text-white placeholder-gray-500 resize-none focus:outline-none text-lg"
@@ -293,8 +301,10 @@ export function QuickCapture({ isOpen, onClose, onCapture }: QuickCaptureProps) 
                     <kbd className="px-1.5 py-0.5 bg-lattice-surface border border-lattice-border rounded">Esc</kbd>
                     <span className="ml-1">to close</span>
                   </span>
+                  <span className="text-xs text-gray-500">{content.length} / {BOUNDS.NOTE}</span>
                 </div>
 
+                <div className="flex items-center gap-2">
                 <button
                   onClick={handleSubmit}
                   disabled={!content.trim() || isSubmitting}
@@ -318,6 +328,8 @@ export function QuickCapture({ isOpen, onClose, onCapture }: QuickCaptureProps) 
                     </>
                   )}
                 </button>
+                {!content.trim() && <span role="note" className="text-xs text-gray-400 self-center">Write something to capture.</span>}
+                </div>
               </div>
             </div>
           </motion.div>

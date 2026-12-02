@@ -1,0 +1,37 @@
+{
+  "id": "CS-ux-suite-fix-ux-suite-008-appshell",
+  "lens": "ux-suite",
+  "ticket": "FIX-ux-suite-008",
+  "why": "Shared-layer completion: two QuickCapture modals exist \u2014 the lens-mounted components/common/QuickCapture.tsx carries the FIX-ux-suite-008 cure (NOTE cap + live counter + empty-state note), while the AppShell-mounted components/capture/QuickCapture.tsx (the global capture surface) had none of the three, so a capture typed there could pass the 5,000 NOTE bound into a server refusal with no warning. The AppShell component now mirrors the cured twin exactly (maxLength={BOUNDS.NOTE}, the 'n / 5000' counter, role=note 'Write something to capture.' beside the disabled submit). This spec opens the shell capture from a lens and expects the counter and the empty-state note. A second-lens sample is owed on deploy (the surface is shared).",
+  "path": "/lenses/ux-suite",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "goto",
+      "path": "/lenses/ux-suite"
+    },
+    {
+      "do": "click",
+      "target": {
+        "text": "Quick capture"
+      }
+    }
+  ],
+  "expect": [
+    {
+      "visible": {
+        "target": {
+          "text": "Write something to capture."
+        }
+      }
+    },
+    {
+      "visible": {
+        "target": {
+          "text": "0 / 5000"
+        }
+      }
+    }
+  ]
+}

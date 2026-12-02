@@ -7,9 +7,15 @@ import { cn } from '@/lib/utils';
 
 export interface SectorPerf {
   sector: string;
-  pct: number;
-  marketCap: number;
-  topMovers: Array<{ symbol: string; pct: number }>;
+  etf?: string;
+  // The sector-performance macro's real shape (server/domains/market.js):
+  // pct is null for windows the quote endpoint cannot serve (1W/1M) and
+  // marketCap may be null; the symbol list is `topSymbols` — there is no
+  // `topMovers` field, and reading one crashed this tile (FIX-marketing-008).
+  pct: number | null;
+  price?: number | null;
+  marketCap?: number | null;
+  topSymbols?: string[];
 }
 
 export function MarketHeatmap() {
@@ -47,18 +53,22 @@ export function MarketHeatmap() {
         <div className="grid grid-cols-3 md:grid-cols-4 gap-1 p-3">
           {sectors.map(s => {
             const pct = s.pct;
-            const intensity = Math.min(1, Math.abs(pct) / 5);
-            const bg = pct >= 0
-              ? `rgba(34, 197, 94, ${0.15 + intensity * 0.5})`
-              : `rgba(239, 68, 68, ${0.15 + intensity * 0.5})`;
+            const intensity = pct == null ? 0 : Math.min(1, Math.abs(pct) / 5);
+            const bg = pct == null
+              ? 'rgba(113, 113, 122, 0.25)'
+              : pct >= 0
+                ? `rgba(34, 197, 94, ${0.15 + intensity * 0.5})`
+                : `rgba(239, 68, 68, ${0.15 + intensity * 0.5})`;
             return (
               <div key={s.sector} className="rounded p-3 hover:scale-[1.02] transition-transform cursor-pointer" style={{ backgroundColor: bg }}>
                 <div className="text-xs font-bold text-white truncate">{s.sector}</div>
-                <div className={cn('text-2xl font-bold tabular-nums', pct >= 0 ? 'text-green-200' : 'text-red-200')}>{pct >= 0 ? '+' : ''}{pct.toFixed(2)}%</div>
-                <div className="text-[10px] text-gray-300 mt-1">${(s.marketCap / 1e9).toFixed(0)}B mkt cap</div>
-                {s.topMovers.length > 0 && (
+                <div className={cn('text-2xl font-bold tabular-nums', pct == null ? 'text-gray-300' : pct >= 0 ? 'text-green-200' : 'text-red-200')}>{pct == null ? '—' : `${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%`}</div>
+                {s.marketCap != null && (
+                  <div className="text-[10px] text-gray-300 mt-1">${(s.marketCap / 1e9).toFixed(0)}B mkt cap</div>
+                )}
+                {s.topSymbols && s.topSymbols.length > 0 && (
                   <div className="text-[10px] text-gray-300 mt-1 truncate">
-                    {s.topMovers.slice(0, 2).map(m => <span key={m.symbol} className="mr-2">{m.symbol} {m.pct >= 0 ? '+' : ''}{m.pct.toFixed(1)}%</span>)}
+                    {s.topSymbols.slice(0, 4).join(' · ')}
                   </div>
                 )}
               </div>
