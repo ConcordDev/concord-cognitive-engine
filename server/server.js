@@ -73,6 +73,7 @@ import { personaCreateDenial, personaModifyDenial, personaListVisible, personaPr
 import { lensUpdateDenial, lensOwnerlessDenial, isOwnerlessArtifact } from "./lib/lens-update-gate.js";
 import { applyBallot, findCommentInTree, countCommentTree, appendCommentTree, applyAward, toggleSavedBy } from "./lib/forum-interactions.js";
 import { marketplaceOwnerDenial, marketplaceBuyDenial } from "./lib/marketplace-action-gate.js";
+import { marketplaceLicenseDenial } from "./lib/asset-license-gate.js";
 import { threadModerationDenial, threadDeleteNodeDenial } from "./lib/thread-node-gate.js";
 import { collabCouncilDenial } from "./lib/collab-council-gate.js";
 
@@ -54238,6 +54239,9 @@ registerLensAction("marketplace", "sell", (ctx, artifact, _params) => {
   // it — see lib/marketplace-action-gate.js.
   const _sellDenied = marketplaceOwnerDenial({ isOwner: _lensIsOwnerActor(ctx, artifact), isAdmin: _lensIsAdminActor(ctx), internal: ctx?.internal === true || ctx?.actor?.internal === true, userId: ctx?.actor?.userId });
   if (_sellDenied) return _sellDenied;
+  // CI-17: licence-class enforcement (§5.4) — behind FF_ASSET_LICENSE_GATE.
+  const _licenseDenied = marketplaceLicenseDenial(artifact);
+  if (_licenseDenied) return _licenseDenied;
   artifact.data = { ...artifact.data, status: "listed", listedAt: nowISO() };
   artifact.updatedAt = nowISO();
   saveStateDebounced();
