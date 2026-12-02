@@ -95,7 +95,7 @@ export function FleetPanel() {
   const [cfgDescription, setCfgDescription] = useState('');
   const [cfgModel, setCfgModel] = useState('');
   const [cfgTemp, setCfgTemp] = useState(0.3);
-  const [cfgMaxTokens, setCfgMaxTokens] = useState(4096);
+  const [cfgMaxTokens, setCfgMaxTokens] = useState('4096'); // raw text: what the member typed is what save judges (the budget leg's lesson — a coerced number state rewrites entries silently)
   const [cfgError, setCfgError] = useState<string | null>(null);
   const [cfgSaving, setCfgSaving] = useState(false);
 
@@ -361,7 +361,7 @@ export function FleetPanel() {
     setCfgDescription(selectedAgent.description || '');
     setCfgModel(selectedAgent.model || 'default');
     setCfgTemp(selectedAgent.temperature ?? 0.3);
-    setCfgMaxTokens(selectedAgent.maxTokens || 4096);
+    setCfgMaxTokens(String(selectedAgent.maxTokens || 4096));
     setCfgError(null);
   };
 
@@ -369,14 +369,24 @@ export function FleetPanel() {
     if (!selectedAgent || editingConfigFor !== selectedAgent.id) return;
     if (!cfgName.trim()) { setCfgError('Name cannot be empty.'); return; }
     if (cfgName.trim().length > 120) { setCfgError('Name must be at most 120 characters.'); return; }
+    // Spoken limits, never silent clamps (Review 3's sibling finding to
+    // FIX-agents-011): a typed -1 used to save as 1, an empty field as
+    // 4096, and 999999 as 200000, with no word to the member. Each is now
+    // refused in words, in the form's standing error line.
+    const maxTokensText = cfgMaxTokens.trim();
+    const maxTokensValue = Number(maxTokensText);
+    if (maxTokensText === '' || !Number.isFinite(maxTokensValue) || !Number.isInteger(maxTokensValue)) { setCfgError('Max tokens must be a whole number.'); return; }
+    if (maxTokensValue < 1) { setCfgError('Max tokens must be 1 or more.'); return; }
+    if (maxTokensValue > 200000) { setCfgError('Max tokens must be 200,000 or less.'); return; }
+    if (!Number.isFinite(cfgTemp) || cfgTemp < 0 || cfgTemp > 2) { setCfgError('Temperature must be between 0 and 2.'); return; }
     setCfgSaving(true);
     try {
       const patch = {
         name: cfgName.trim(),
         description: cfgDescription,
         model: cfgModel.trim() || 'default',
-        temperature: Math.max(0, Math.min(cfgTemp || 0, 2)),
-        maxTokens: Math.max(1, Math.min(cfgMaxTokens || 4096, 200000)),
+        temperature: cfgTemp,
+        maxTokens: maxTokensValue,
       };
       await updateLensAgent(selectedAgent.id, { data: patch as unknown as Record<string, unknown> });
       setSelectedAgent({ ...selectedAgent, ...patch });
@@ -1167,7 +1177,8 @@ export function FleetPanel() {
                       <div className="grid grid-cols-2 gap-4">
                         <div>
                           <label className="text-xs text-gray-400 mb-1 block" htmlFor="cfg-max">Max Tokens</label>
-                          <input id="cfg-max" aria-label="Max tokens" type="number" min={1} max={200000} value={cfgMaxTokens} onChange={(e) => setCfgMaxTokens(Number(e.target.value) || 0)} className="input-lattice w-full" />
+                          <input id="cfg-max" aria-label="Max tokens" type="text" inputMode="numeric" value={cfgMaxTokens} onChange={(e) => setCfgMaxTokens(e.target.value)} className="input-lattice w-full" />
+                          <p className="text-[11px] text-gray-500 mt-1">Whole number, 1 to 200,000.</p>
                         </div>
                         <div>
                           <label className="text-xs text-gray-400 mb-1 block" htmlFor="cfg-temp">Temperature</label>
