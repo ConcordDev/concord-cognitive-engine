@@ -413,6 +413,19 @@ function SaveModal(props: ModalProps) {
   // SSR-safe portal target — only render on client.
   const [mounted, setMounted] = useState(false);
   useEffect(() => { setMounted(true); }, []);
+  // FIX-anon-006: Escape dismisses the dialog (the shared Save-as-DTU
+  // modal had no Escape path at all — only Cancel/backdrop). Ignored
+  // while a save is in flight.
+  const cancelRef = useRef(props.onCancel);
+  const pendingRef = useRef(props.pending);
+  useEffect(() => { cancelRef.current = props.onCancel; pendingRef.current = props.pending; });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !pendingRef.current) cancelRef.current();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, []);
   if (!mounted) return null;
 
   return createPortal(
