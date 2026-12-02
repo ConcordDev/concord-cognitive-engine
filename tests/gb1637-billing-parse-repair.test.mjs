@@ -20,8 +20,18 @@ const bw = fs.readFileSync(path.join(ROOT, "concord-frontend/components/billing/
 const gate = fs.readFileSync(path.join(ROOT, "server/tests/verify-economic-invariants-gate.test.js"), "utf8");
 
 describe("GB-1637 — the billing build parses and the invariants count agrees", () => {
-  it("the orphaned memo tail is gone from BillingWorkbench", () => {
-    assert.ok(!bw.includes("return Array.from(map.entries())"), "orphan tail still present");
+  it("no orphaned memo tail: the return never appears without its declaration", () => {
+    // GB-1644: the original assertion banned the memo's return string
+    // outright, which was right only while the memo was gone. GB-1641
+    // restored topConsumers legitimately, so the return is back — the
+    // defect shape was never the string itself, it was the return
+    // appearing with NO declaration above it. Assert exactly that.
+    const ret = bw.indexOf("return Array.from(map.entries())");
+    if (ret !== -1) {
+      const decl = "const topConsumers = useMemo(() => {";
+      assert.equal(bw.split(decl).length - 1, 1, "topConsumers must be declared exactly once");
+      assert.ok(bw.indexOf(decl) < ret, "the declaration must precede the return");
+    }
     assert.ok(bw.includes("// CSV Export"), "the neighbouring section must survive");
     assert.ok(bw.includes("const purchaseMutation = useMutation({"), "the purchase mutation must survive");
   });
