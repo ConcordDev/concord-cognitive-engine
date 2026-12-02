@@ -32,8 +32,15 @@ export function privateDtuHiddenFrom(d, viewerId) {
     d.visibility === "private";
   if (!isPrivate) return false;
   const owner = d.author || d.ownerId || d.userId || d.createdBy;
-  if (!viewerId) return true;
-  return owner !== viewerId;
+  // FIX-platform-001: viewerId may carry every id form the session
+  // stamps (see viewerIdFormsFromCtx). A row is the viewer's own when
+  // its owner matches ANY form — create stamps ownerId from
+  // actor.userId while list reads resolve actor.id first, and for
+  // accounts whose two forms differ (e.g. username-id accounts) the
+  // single-form compare hid the owner's own rows from every list.
+  const forms = (Array.isArray(viewerId) ? viewerId : [viewerId]).filter((v) => v && v !== "anon");
+  if (!forms.length) return true;
+  return !forms.includes(owner);
 }
 
 /**
@@ -50,6 +57,25 @@ export function viewerIdFromCtx(ctx) {
   const uid = actor?.userId || ctx.user?.userId;
   if (uid && uid !== "anon") return uid;
   return null;
+}
+
+/**
+ * FIX-platform-001: every distinct id form the session stamps for the
+ * viewer (actor.id / odId / userId and the ctx.user mirrors), in
+ * viewerIdFromCtx's preference order. Owner checks in the list paths
+ * compare against the whole set: dtu.create stamps ownerId from
+ * `actor.userId || actor.id` — the opposite preference — so a viewer
+ * whose forms differ would otherwise never match their own rows.
+ */
+export function viewerIdFormsFromCtx(ctx) {
+  if (!ctx) return [];
+  const actor = ctx.actor || null;
+  const raw = [actor?.id, actor?.odId, ctx.user?.id, actor?.userId, ctx.user?.userId];
+  const out = [];
+  for (const v of raw) {
+    if (v && v !== "anon" && !out.includes(v)) out.push(v);
+  }
+  return out;
 }
 
 function authMode() {
