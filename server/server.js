@@ -56647,7 +56647,8 @@ const DOMAIN_ACTION_MANIFEST = {
     { action: "validate-progress", brain: "R", desc: "Validate skill mastery against assessment criteria" },
   ],
   ethics: [
-    { action: "analyze-frameworks", brain: "U", desc: "Evaluate dilemma through utilitarian, deontological, virtue, care ethics" },
+    { action: "analyze-frameworks", brain: "U", desc: "Framework Analysis tool: evaluate ONE action through FOUR frameworks — utilitarian, deontological (Kantian), virtue, and care ethics" },
+    { action: "multi-framework", brain: "U", desc: "Multi-Framework dilemma tool: score a dilemma's options through exactly THREE fixed lenses — deontological, utilitarian, virtue ethics (no care ethics; that is analyze-frameworks)" },
     { action: "map-stakeholders", brain: "U", desc: "Identify all affected stakeholders and their interests" },
     { action: "find-precedent", brain: "U", desc: "Search substrate for similar ethical dilemmas and resolutions" },
     { action: "clarify-values", brain: "C", desc: "Interactive trade-off exercise to articulate values" },
