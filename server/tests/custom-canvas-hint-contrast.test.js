@@ -2,10 +2,12 @@
 // sit at text-gray-600 (measured live at 2.47:1 on the lens's dark
 // canvas background). Both hints ride text-gray-400, the level the
 // re-walk measured at 7.33:1+ for this lens's other meta text.
-const { test } = require('node:test');
-const assert = require('node:assert');
-const fs = require('node:fs');
-const path = require('node:path');
+import { test } from 'node:test';
+import assert from 'node:assert';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const src = fs.readFileSync(
   path.join(__dirname, '..', '..', 'concord-frontend', 'components', 'custom', 'CanvasBuilder.tsx'),
