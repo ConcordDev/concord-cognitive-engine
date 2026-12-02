@@ -4,10 +4,12 @@
 // 338-440px in a 390px viewport with no scrollable ancestor, while
 // the lens's view-tab strip (which scrolls) passed. Tabs keep their
 // natural width (shrink-0, no wrapping) inside the scrolling row.
-const { test } = require('node:test');
-const assert = require('node:assert');
-const fs = require('node:fs');
-const path = require('node:path');
+import { test } from 'node:test';
+import assert from 'node:assert';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const src = fs.readFileSync(
   path.join(__dirname, '..', '..', 'concord-frontend', 'components', 'custom', 'DataUtilities.tsx'),
