@@ -16588,7 +16588,14 @@ try {
 register("entity", "terminal", async (ctx, input={}) => {
   // P0.1: Hard-gate — disabled unless ENABLE_TERMINAL_EXEC=true
   if (!TERMINAL_EXEC_ENABLED) {
-    return { ok: false, error: "Terminal execution is disabled. Set ENABLE_TERMINAL_EXEC=true to enable.", disabled: true };
+    // FIX-entity-011: the gate answer is a successful result carrying the
+    // state, not an error. As an error (HTTP 400) it was unreadable by the
+    // client: the HTTP layer throws, EntityInspector's mount probe swallows
+    // the throw, the tab presented as usable, and the shell toasted the raw
+    // operator wording. With ok:true the probe and the exec success path
+    // both read `disabled` and render the member wording. The gate itself
+    // is unchanged — no command runs while it is closed.
+    return { ok: true, disabled: true };
   }
 
   enforceEthosInvariant("entity_terminal");
