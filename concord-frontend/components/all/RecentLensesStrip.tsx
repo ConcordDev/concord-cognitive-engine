@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Clock, Loader2, TrendingUp } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { getLensById } from '@/lib/lens-registry';
@@ -42,23 +42,44 @@ export function RecentLensesStrip({ refreshKey }: { refreshKey: number }) {
 
   const rows = mode === 'recent' ? data?.recent ?? [] : data?.frequent ?? [];
 
+  // FIX-all-004: the Recent / Most used toggle is a tablist — arrow keys
+  // move focus AND switch the view (automatic activation), like the
+  // platform's other view tablists. With two tabs both arrows wrap.
+  const recentTabRef = useRef<HTMLButtonElement>(null);
+  const frequentTabRef = useRef<HTMLButtonElement>(null);
+  const onTabKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    e.preventDefault();
+    const next = mode === 'recent' ? 'frequent' : 'recent';
+    setMode(next);
+    (next === 'recent' ? recentTabRef : frequentTabRef).current?.focus();
+  };
+
   return (
     <section className="panel p-4">
       <div className="flex items-center justify-between mb-3">
         <h2 className="text-sm uppercase tracking-wider text-neon-cyan flex items-center gap-2">
           <Clock className="w-4 h-4" /> {mode === 'recent' ? 'Recently used' : 'Most used'}
         </h2>
-        <div className="flex items-center gap-1 text-[11px]">
+        <div className="flex items-center gap-1 text-[11px]" role="tablist" aria-label="Lens history view">
           <button
             type="button"
+            role="tab"
+            aria-selected={mode === 'recent'}
+            ref={recentTabRef}
             onClick={() => setMode('recent')}
+            onKeyDown={onTabKeyDown}
             className={`px-2 py-1 rounded ${mode === 'recent' ? 'bg-neon-cyan/15 text-neon-cyan' : 'text-gray-400 hover:text-white'}`}
           >
             <Clock className="w-3 h-3 inline mr-1" />Recent
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={mode === 'frequent'}
+            ref={frequentTabRef}
             onClick={() => setMode('frequent')}
+            onKeyDown={onTabKeyDown}
             className={`px-2 py-1 rounded ${mode === 'frequent' ? 'bg-neon-cyan/15 text-neon-cyan' : 'text-gray-400 hover:text-white'}`}
           >
             <TrendingUp className="w-3 h-3 inline mr-1" />Most used
