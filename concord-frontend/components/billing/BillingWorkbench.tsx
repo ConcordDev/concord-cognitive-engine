@@ -161,12 +161,6 @@ export function BillingWorkbench({ tab }: { tab: BillingView }) {
     },
   });
 
-
-    return Array.from(map.entries())
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 5);
-  }, [transactions]);
-
   // CSV Export
   const handleExportCSV = useCallback(() => {
     const headers = ['Date', 'Type', 'Amount', 'Balance After', 'Description'];
