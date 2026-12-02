@@ -6,6 +6,17 @@
 // at https://www.eia.gov/opendata/register.php); set EIA_API_KEY env.
 
 const EIA_BASE = "https://api.eia.gov/v2";
+// KEY-SWEEP (b): EIA refusals carry a JSON error description. Surface it
+// with the status instead of collapsing every refusal into "eia unreachable".
+async function eiaRefusal(r) {
+  let detail = "";
+  try {
+    const body = await r.json();
+    detail = String(body?.error || body?.message || "").trim();
+  } catch { /* non-JSON refusal body — the status alone is the truth */ }
+  return { ok: false, error: detail ? `eia ${r.status}: ${detail}` : `eia ${r.status}` };
+}
+
 
 // Fail-CLOSED numeric parse: returns a FINITE number or the fallback. Unlike
 // `parseFloat(x) || d`, this never lets Infinity / -Infinity / NaN through
@@ -190,7 +201,7 @@ export default function registerEnergyActions(registerLensAction) {
       const r = await fetch(url);
       if (!r.ok) {
         if (r.status === 403) return { ok: false, error: "EIA API key invalid or quota exceeded" };
-        throw new Error(`eia ${r.status}`);
+        return eiaRefusal(r);
       }
       const data = await r.json();
       const rows = data?.response?.data || [];
@@ -239,7 +250,7 @@ export default function registerEnergyActions(registerLensAction) {
       const r = await fetch(url);
       if (!r.ok) {
         if (r.status === 403) return { ok: false, error: "EIA API key invalid or quota exceeded" };
-        throw new Error(`eia ${r.status}`);
+        return eiaRefusal(r);
       }
       const data = await r.json();
       const rows = data?.response?.data || [];

@@ -10,6 +10,18 @@ import { getMediaDTU } from "../lib/media-dtu.js";
 import { registerLensExportProvider } from "../lib/lens-export.js";
 
 const PEXELS_BASE = "https://api.pexels.com/v1";
+// KEY-SWEEP (b): Pexels refusals carry a JSON message (missing key, rate
+// limit, bad parameter). Surface it with the status instead of collapsing
+// every refusal into "pexels unreachable".
+async function pexelsRefusal(r) {
+  let detail = "";
+  try {
+    const body = await r.json();
+    detail = String(body?.message || body?.error || "").trim();
+  } catch { /* non-JSON refusal body — the status alone is the truth */ }
+  return { ok: false, error: detail ? `pexels ${r.status}: ${detail}` : `pexels ${r.status}` };
+}
+
 
 import { needNums, optNum, notComputed, advisory } from "../lib/lens-inputs.js";
 
@@ -43,7 +55,7 @@ export default function registerPhotographyActions(registerLensAction) {
         headers: { Authorization: apiKey },
       });
       if (r.status === 401) return { ok: false, error: "PEXELS_API_KEY invalid" };
-      if (!r.ok) throw new Error(`pexels ${r.status}`);
+      if (!r.ok) return pexelsRefusal(r);
       const data = await r.json();
       const photos = (data.photos || []).map((p) => ({
         id: p.id,

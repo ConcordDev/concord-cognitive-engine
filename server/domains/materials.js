@@ -21,6 +21,19 @@ import { needNums, notComputed, requireList } from "../lib/lens-inputs.js";
 import { badNumber, readingOrNull } from "../lib/finite-input.js";
 
 const MP_BASE = "https://api.materialsproject.org";
+// KEY-SWEEP (b): Materials Project refusals carry a JSON detail message.
+// Surface it with the status instead of collapsing every refusal into
+// "materials project unreachable".
+async function mpRefusal(r) {
+  let detail = "";
+  try {
+    const body = await r.json();
+    const d = body?.detail;
+    detail = String(typeof d === "string" ? d : body?.message || body?.error || "").trim();
+  } catch { /* non-JSON refusal body — the status alone is the truth */ }
+  return { ok: false, error: detail ? `materials project ${r.status}: ${detail}` : `materials project ${r.status}` };
+}
+
 
 export default function registerMaterialsActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
@@ -713,7 +726,7 @@ export default function registerMaterialsActions(registerLensAction) {
         headers: { "X-API-KEY": apiKey, Accept: "application/json" },
       });
       if (r.status === 401) return { ok: false, error: "MATERIALS_PROJECT_API_KEY invalid" };
-      if (!r.ok) throw new Error(`materials project ${r.status}`);
+      if (!r.ok) return mpRefusal(r);
       const data = await r.json();
       const materials = (data.data || []).map((m) => ({
         materialId: m.material_id,
@@ -770,7 +783,7 @@ export default function registerMaterialsActions(registerLensAction) {
         headers: { "X-API-KEY": apiKey, Accept: "application/json" },
       });
       if (r.status === 401) return { ok: false, error: "MATERIALS_PROJECT_API_KEY invalid" };
-      if (!r.ok) throw new Error(`materials project ${r.status}`);
+      if (!r.ok) return mpRefusal(r);
       const data = await r.json();
       const m = data?.data?.[0];
       if (!m) return { ok: false, error: `material not found: ${materialId}` };

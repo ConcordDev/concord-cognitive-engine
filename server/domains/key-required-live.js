@@ -41,7 +41,17 @@ async function fetchJsonWithTimeout(url, timeoutMs = FETCH_TIMEOUT_MS) {
   const t = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
     const r = await fetch(url, { signal: ctrl.signal });
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    if (!r.ok) {
+      // KEY-SWEEP (b): surface the provider's own error, not a bare status —
+      // FRED answers refusals with a JSON error_message, NPS with a message;
+      // a bare "HTTP 403" reads as a key problem whatever the real cause.
+      let detail = "";
+      try {
+        const body = await r.json();
+        detail = String(body?.error_message || body?.message || body?.error || body?.detail || "").trim();
+      } catch { /* non-JSON refusal body — the status alone is the truth */ }
+      throw new Error(detail ? `HTTP ${r.status}: ${detail}` : `HTTP ${r.status}`);
+    }
     return await r.json();
   } finally {
     clearTimeout(t);

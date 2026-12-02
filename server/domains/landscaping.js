@@ -14,6 +14,18 @@ import {
 } from "../lib/landscaping-code-reference.js";
 
 const TREFLE_BASE = "https://trefle.io/api/v1";
+// KEY-SWEEP (b): Trefle refusals carry a JSON message ("Invalid access
+// token", quota, bad parameter). Surface it with the status instead of
+// collapsing every refusal into "trefle unreachable".
+async function trefleRefusal(r) {
+  let detail = "";
+  try {
+    const body = await r.json();
+    detail = String(body?.message || body?.error || "").trim();
+  } catch { /* non-JSON refusal body — the status alone is the truth */ }
+  return { ok: false, error: detail ? `trefle ${r.status}: ${detail}` : `trefle ${r.status}` };
+}
+
 
 import { needNums, notComputed, advisory } from "../lib/lens-inputs.js";
 import { getForecast } from "../lib/weather-feed-sources.js";
@@ -131,7 +143,7 @@ export default function registerLandscapingActions(registerLensAction) {
     try {
       const r = await fetch(`${TREFLE_BASE}/plants/search?token=${encodeURIComponent(apiKey)}&q=${encodeURIComponent(query)}&page=${page}`);
       if (r.status === 401) return { ok: false, error: "TREFLE_API_KEY invalid" };
-      if (!r.ok) throw new Error(`trefle ${r.status}`);
+      if (!r.ok) return trefleRefusal(r);
       const data = await r.json();
       const plants = (data.data || []).map((p) => ({
         id: p.id,
@@ -172,7 +184,7 @@ export default function registerLandscapingActions(registerLensAction) {
     try {
       const r = await fetch(`${TREFLE_BASE}/plants/${id}?token=${encodeURIComponent(apiKey)}`);
       if (r.status === 404) return { ok: false, error: `Trefle plant not found: ${id}` };
-      if (!r.ok) throw new Error(`trefle ${r.status}`);
+      if (!r.ok) return trefleRefusal(r);
       const data = await r.json();
       const p = data?.data || {};
       const m = p.main_species || {};
