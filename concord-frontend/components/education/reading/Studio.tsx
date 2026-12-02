@@ -175,6 +175,7 @@ function LessonEditor({ courseId, lesson, published, onSaved, onDeleted, onToast
   const setQ = (i: number, patch: Partial<Q>) => setQuestions(questions.map((q, j) => (j === i ? { ...q, ...patch } : q)));
 
   async function save() {
+    if (!title.trim()) { setError('A lesson title is required.'); return; }
     setSaving(true); setError(null);
     const check = questions.length ? { passMark: passMark / 100, questions: questions.map((q, i) => ({ id: q.id || `q${i + 1}`, type: q.type, prompt: q.prompt, options: q.options?.filter((o) => o.trim()), answer: q.answer, tolerance: q.tolerance, explain: q.explain })) } : null;
     const r = await rx<{ lesson: AuthorLesson }>('rr-lesson-save', {
@@ -189,10 +190,11 @@ function LessonEditor({ courseId, lesson, published, onSaved, onDeleted, onToast
   return (
     <div className="rr-page p-5 md:p-6" data-testid="rr-lesson-editor">
       <div className="flex flex-wrap items-center gap-2">
-        <input className="rr-input rr-book flex-1 text-[18px]" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Lesson title" aria-label="Lesson title" maxLength={160} data-testid="rr-lesson-title-input" />
+        <input className="rr-input rr-book flex-1 text-[18px]" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Lesson title" aria-label="Lesson title" maxLength={160} data-testid="rr-lesson-title-input" required aria-required="true" aria-describedby={!title.trim() ? "rr-lesson-title-hint" : undefined} />
         <input className="rr-input w-24" inputMode="numeric" value={duration} onChange={(e) => setDuration(e.target.value.replace(/\D/g, ''))} placeholder="min" aria-label="Minutes" />
         <label className="flex items-center gap-1.5 text-[13px]"><input type="checkbox" checked={preview} onChange={(e) => setPreview(e.target.checked)} className="accent-[var(--rr-lamp)]" /> Open preview</label>
       </div>
+      {!title.trim() && <p id="rr-lesson-title-hint" className="mt-1.5 text-[12.5px] text-[var(--rr-muted)]">A lesson title is required before the lesson can be saved.</p>}
 
       <section className="mt-5">
         <div className="flex items-center justify-between"><h3 className="rr-type text-[14px]">Reading</h3><button type="button" className="text-[12.5px] underline" onClick={() => setShowPreview(!showPreview)}>{showPreview ? 'Write' : 'Preview'}</button></div>
