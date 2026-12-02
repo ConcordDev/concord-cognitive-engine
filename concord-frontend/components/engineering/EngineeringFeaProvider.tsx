@@ -156,7 +156,38 @@ export function EngineeringFeaProvider({ children }: { children: ReactNode }) {
   // restart doesn't lose it. `modelLoaded` gates saving until the stored model
   // has been read back, so the empty initial state never overwrites it.
   const modelLoaded = useRef(false);
-  const skipNextSave = useRef(false);
+  // The signature of the model as last read from (or written to) the
+  // server. The save effect skips only while the working model still
+  // matches it. This replaces a boolean skip flag whose consumer
+  // depended on effect-flush timing: the flag was set at load time and
+  // meant for the load echo's own effect pass, but that pass returns
+  // early (before `modelLoaded` flips) — so whenever the echo's pass
+  // was flushed before the flag could be consumed by it, the user's
+  // first real edit consumed it instead and was silently never saved.
+  // A content signature cannot be mis-consumed (FIX-engineering-002).
+  const syncedSignature = useRef<string | null>(null);
+  const latestModel = useRef(model);
+  const saveDirty = useRef(false);
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flushModelSave = useCallback(() => {
+    if (!modelLoaded.current || !saveDirty.current) return;
+    saveDirty.current = false;
+    if (saveTimer.current) {
+      clearTimeout(saveTimer.current);
+      saveTimer.current = null;
+    }
+    const snapshot = latestModel.current;
+    lensRun('engineering', 'model-save', { model: snapshot })
+      .then((r) => {
+        if (r.data?.ok) {
+          syncedSignature.current = modelSignature(snapshot);
+          setModelSaveState('saved');
+        } else {
+          setModelSaveState('error');
+        }
+      })
+      .catch(() => setModelSaveState('error'));
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -170,7 +201,6 @@ export function EngineeringFeaProvider({ children }: { children: ReactNode }) {
         if (cancelled) return;
         const stored = r.data?.ok ? r.data.result?.model : null;
         if (stored && Array.isArray(stored.nodes)) {
-          skipNextSave.current = true;
           const loadedModel: FEAModel = {
             nodes: stored.nodes || [],
             members: stored.members || [],
@@ -178,6 +208,7 @@ export function EngineeringFeaProvider({ children }: { children: ReactNode }) {
             supports: stored.supports || [],
           };
           setModel(loadedModel);
+          syncedSignature.current = modelSignature(loadedModel);
           setModelSaveState('saved');
           // Restore the latest FEA result — but only the one computed
           // from THIS model. A result saved against an earlier model
@@ -202,6 +233,7 @@ export function EngineeringFeaProvider({ children }: { children: ReactNode }) {
             /* the sim history still carries the run; restore is a courtesy */
           }
         } else {
+          syncedSignature.current = modelSignature(EMPTY_FEA_MODEL);
           setModelSaveState(r.data?.ok ? 'idle' : 'error');
         }
       } catch {
@@ -216,19 +248,28 @@ export function EngineeringFeaProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    latestModel.current = model;
     if (!modelLoaded.current) return;
-    if (skipNextSave.current) {
-      skipNextSave.current = false;
-      return;
-    }
+    if (syncedSignature.current !== null && modelSignature(model) === syncedSignature.current) return;
+    saveDirty.current = true;
     setModelSaveState('saving');
-    const t = setTimeout(() => {
-      lensRun('engineering', 'model-save', { model })
-        .then((r) => setModelSaveState(r.data?.ok ? 'saved' : 'error'))
-        .catch(() => setModelSaveState('error'));
-    }, 600);
-    return () => clearTimeout(t);
-  }, [model]);
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(flushModelSave, 600);
+  }, [model, flushModelSave]);
+
+  // A pending save must survive leaving the page: a reload inside the
+  // debounce window used to discard the edit entirely — the timer was
+  // cleared on unmount and nothing ever sent it, so the deleted node
+  // came back on reload (FIX-engineering-002). Flush on pagehide and
+  // on unmount instead of dropping it.
+  useEffect(() => {
+    const onPageHide = () => flushModelSave();
+    window.addEventListener('pagehide', onPageHide);
+    return () => {
+      window.removeEventListener('pagehide', onPageHide);
+      flushModelSave();
+    };
+  }, [flushModelSave]);
 
   const loadMaterials = useCallback(async () => {
     setMatLoading(true);
