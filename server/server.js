@@ -56,7 +56,7 @@ import {
   isLogAdmin,
   actorFromReq,
 } from "./lib/log-access.js";
-import { isQuietLensAction, lensActivityLabel, lensActivityObject } from "./lib/lens-activity-labels.js";
+import { isQuietLensAction, lensActivityLabel, lensActivityMessage, lensActivityObject } from "./lib/lens-activity-labels.js";
 import { dtuSkipsAutoTag } from "./lib/dtu-auto-tag.js";
 import { relationEdges as dtuRelationEdges } from "./lib/dtu-relations.js";
 import { shelfOf as _skyShelfOf } from "./lib/dtu-shelf.js";
@@ -175,6 +175,7 @@ import zlib from "zlib";
 import { pruneJsonStateBackups, summarizeDatedDbBackups } from "./lib/backup-retention.js";
 import { backupDatabaseOffLoop } from "./lib/sqlite-online-backup.js";
 import {
+  isWriteActionName,
   requireActor as lensRequireActor,
   requireOwner as lensRequireOwner,
 } from "./lib/lens-authz.js";
@@ -15058,16 +15059,18 @@ function log(type, message, meta={}, actorUserId=null) {
 // rows cannot rotate out of the panel under read traffic. The object
 // is never fabricated: a call carrying no object names the action
 // alone.
-function _recordLensActivity(domain, action, ctx, input, result) {
+function _recordLensActivity(domain, action, ctx, input, result, failureError) {
   try {
     const userId = ctx?.userId || ctx?.actor?.userId || null;
     if (!userId || userId === "anon" || userId === "system") return;
     if (ctx?.internal === true || ctx?.actor?.internal === true) return;
     if (typeof domain !== "string" || !domain || typeof action !== "string" || !action) return;
     if (isQuietLensAction(domain, action, input)) return;
-    const verb = lensActivityLabel(domain, action);
-    const label = lensActivityObject(domain, action, input, result);
-    log(domain, label ? `${verb}: ${label}` : verb, { domain, action }, userId);
+    // Pair 2 Batch 1 (expedition-journal F6): a FAILED run of a
+    // write-shaped action is recorded too, its message naming the
+    // refusal — the recorder used to fire only on success, so a
+    // refused write appeared nowhere in the user's Activity.
+    log(domain, lensActivityMessage(domain, action, input, result, failureError), { domain, action }, userId);
   } catch { /* activity recording must never break a lens run */ }
 }
 
@@ -52909,6 +52912,7 @@ app.post("/api/lens/run", async (req, res) => {
       const _verdictEmit = _deriveConkayVerdictEmit(domain, action, result);
       if (_verdictEmit) emitMacroLife("conkay:verdict", _verdictEmit);
       if (shaped.body.ok !== false) _recordLensActivity(domain, action, ctx, rest, result);
+      else if (isWriteActionName(action)) _recordLensActivity(domain, action, ctx, rest, result, shaped.body.error || "run failed");
       return res.status(shaped.status).json(shaped.body);
     }
     // Fall back to MACROS (canonical macro registry: register(domain, name, ...)).
@@ -52931,6 +52935,7 @@ app.post("/api/lens/run", async (req, res) => {
       const _verdictEmit = _deriveConkayVerdictEmit(domain, action, result);
       if (_verdictEmit) emitMacroLife("conkay:verdict", _verdictEmit);
       if (shaped.body.ok !== false) _recordLensActivity(domain, action, ctx, rest, result);
+      else if (isWriteActionName(action)) _recordLensActivity(domain, action, ctx, rest, result, shaped.body.error || "run failed");
       return res.status(shaped.status).json(shaped.body);
     }
     // No registered macro for this (domain, action).
