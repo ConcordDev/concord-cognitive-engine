@@ -272,8 +272,8 @@ export function SearchPanel() {
               </div>
               {hits.length === 0 && !loading && corpusEmpty && (
                 <p className="text-sm text-amber-200/80" role="status">
-                  No passages can match yet — the corpus isn&apos;t ingested on this deployment, so there is
-                  nothing to search. Once the ingest named in the banner above runs, this search returns
+                  No passages can match yet — the library has no works in it yet, so there is
+                  nothing to search. When works are added to the library, this search returns
                   grounded passages with provenance.
                 </p>
               )}
