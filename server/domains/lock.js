@@ -589,6 +589,51 @@ export default function registerLockActions(registerLensAction) {
   });
 
   /**
+   * updateLockEvent — edit ONE recorded event in the caller's own
+   * trace (FIX-lock-004: events could be deleted individually but
+   * never edited, so a mistyped hold meant delete + re-record and a
+   * lost timestamp). Validation mirrors recordLockEvent exactly; the
+   * store is per-user, so another user's event id is simply not found
+   * here. The event's id and ts are preserved.
+   * params: { id, thread, lock, action, waitMs?, holdMs?, stack? }
+   */
+  registerLensAction("lock", "updateLockEvent", (ctx, artifact, params) => {
+    try {
+      const p = params || {};
+      const id = String(p.id || artifact?.data?.id || "");
+      if (!id) return { ok: false, error: "event id required" };
+      const action = String(p.action || "").toLowerCase();
+      if (!p.thread || !p.lock) {
+        return { ok: false, error: "thread and lock are required" };
+      }
+      if (!["acquire", "release", "wait"].includes(action)) {
+        return { ok: false, error: "action must be acquire, release or wait" };
+      }
+      const badLock = firstBoundsFailure(
+        checkDuration("waitMs", p.waitMs, "milliseconds"),
+        checkDuration("holdMs", p.holdMs, "milliseconds"),
+        checkTitle("thread", p.thread),
+        checkTitle("lock", p.lock),
+      );
+      if (badLock) return badLock;
+      const store = tracesFor(ctx);
+      const ev = store.find((e) => e.id === id);
+      if (!ev) return { ok: false, error: `lock event ${id} not found in your trace` };
+      ev.thread = String(p.thread);
+      ev.lock = String(p.lock);
+      ev.action = action;
+      ev.waitMs = Number.isFinite(+p.waitMs) ? +p.waitMs : 0;
+      ev.holdMs = Number.isFinite(+p.holdMs) ? +p.holdMs : 0;
+      if (Array.isArray(p.stack)) ev.stack = p.stack.map(String).slice(0, 32);
+      saveLockState();
+      return { ok: true, result: { updated: ev, totalEvents: store.length } };
+    } catch (e) {
+      return { ok: false, error: e?.message || "updateLockEvent failed" };
+    }
+  });
+
+
+  /**
    * holdTimeline  [M]
    * Live lock-hold timeline — reconstruct hold spans from the recorded
    * acquire→release trace so the UI can draw which thread held which
