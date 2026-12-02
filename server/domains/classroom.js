@@ -550,12 +550,25 @@ export default function registerClassroomActions(registerLensAction) {
       const cohortId = Number(params.cohortId);
       if (!title) return { ok: false, error: "title required" };
       if (!Number.isFinite(cohortId)) return { ok: false, error: "cohortId required" };
+      const kind = ["link", "book", "dtu", "file", "note"].includes(params.kind) ? params.kind : "link";
+      const urlRaw = String(params.url || "").trim();
+      // FIX-classroom-003: a Link material's URL was stored unvalidated
+      // ("not a url" was accepted and announced as added). When a link
+      // carries a URL it must parse as http(s); other kinds keep
+      // free-form references.
+      if (kind === "link" && urlRaw) {
+        let parsed = null;
+        try { parsed = new URL(urlRaw); } catch { parsed = null; }
+        if (!parsed || (parsed.protocol !== "http:" && parsed.protocol !== "https:")) {
+          return { ok: false, error: "url must be a valid http(s) URL" };
+        }
+      }
       const material = {
         id: rid("mat"),
         cohortId,
         title,
-        kind: ["link", "book", "dtu", "file", "note"].includes(params.kind) ? params.kind : "link",
-        url: String(params.url || "").slice(0, 500) || null,
+        kind,
+        url: urlRaw.slice(0, 500) || null,
         dtuId: params.dtuId ? String(params.dtuId) : null,
         topic: String(params.topic || "").slice(0, 80) || null,
         notes: String(params.notes || "").slice(0, 2000),

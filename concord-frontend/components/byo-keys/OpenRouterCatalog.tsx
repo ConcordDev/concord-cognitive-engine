@@ -119,7 +119,7 @@ export function OpenRouterCatalog() {
         {filtered.map((m) => (
           <button type="button" key={m.id} onClick={() => setSelectedId(m.id === selectedId ? null : m.id)} aria-pressed={m.id === selectedId} aria-label={`Details for ${m.id}`} className={`block w-full rounded border p-2 text-left ${m.id === selectedId ? 'border-cyan-500/50 bg-cyan-500/5' : 'border-zinc-800 bg-zinc-950 hover:border-zinc-600'}`}>
             <div className="flex items-baseline justify-between gap-2">
-              <span className="font-mono text-sm text-cyan-300 line-clamp-1">{m.id}</span>
+              <span className="font-mono text-sm text-cyan-300 break-all">{m.id}</span>
               <div className="flex items-center gap-2 font-mono text-[10px] text-zinc-400">
                 <span>ctx {m.context_length?.toLocaleString() || '?'}</span>
                 <span className="text-emerald-300">in {fmtPrice(m.pricing?.prompt)}</span>

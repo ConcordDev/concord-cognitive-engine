@@ -74,23 +74,23 @@ export default function GeologyLensPage() {
         cta={{ label: 'Log a field note', icon: Plus, onClick: () => setActiveTab('field') }}
       >
         {activeTab === 'field' && (
-          <div className="rounded-2xl border border-white/10 bg-[#111] p-4">
+          <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-4">
             <FieldLog />
           </div>
         )}
 
         {activeTab === 'identify' && (
-          <div className="rounded-2xl border border-white/10 bg-[#111] p-4">
+          <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-4">
             <RockMineralIdPanel />
           </div>
         )}
 
         {activeTab === 'structure' && (
           <div className="space-y-4">
-            <div className="rounded-2xl border border-white/10 bg-[#111] p-4">
+            <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-4">
               <StructuralCompass />
             </div>
-            <div className="rounded-2xl border border-white/10 bg-[#111] p-4">
+            <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-4">
               <StratigraphicColumnPanel />
             </div>
           </div>
@@ -98,13 +98,13 @@ export default function GeologyLensPage() {
 
         {activeTab === 'seismic' && (
           <div className="space-y-4">
-            <div className="rounded-2xl border border-white/10 bg-[#111] p-4">
+            <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-4">
               <SeismicHazardPanel />
             </div>
-            <div className="rounded-2xl border border-white/10 bg-[#111] p-4">
+            <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-4">
               <UsgsQuakePanel />
             </div>
-            <div className="rounded-2xl border border-white/10 bg-[#111] p-4">
+            <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-4">
               <EarthquakeList />
             </div>
           </div>
@@ -112,7 +112,7 @@ export default function GeologyLensPage() {
 
         {activeTab === 'map' && (
           <div className="space-y-4">
-            <div className="rounded-2xl border border-white/10 bg-[#111] p-4">
+            <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-4">
               <h3 className="font-semibold mb-3 flex items-center gap-2">
                 <Map className="w-4 h-4 text-orange-400" /> Field Sites Map
               </h3>
@@ -122,7 +122,7 @@ export default function GeologyLensPage() {
               </p>
             </div>
             {/* Macrostrat geologic-map overlay + "rocks near me" bedrock lookup */}
-            <div className="rounded-2xl border border-white/10 bg-[#111] p-4">
+            <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-4">
               <GeologicMapPanel />
             </div>
           </div>
@@ -131,15 +131,15 @@ export default function GeologyLensPage() {
         {activeTab === 'collection' && (
           <div className="space-y-4">
             {/* Geotagged sample photos with EXIF GPS */}
-            <div className="rounded-2xl border border-white/10 bg-[#111] p-4">
+            <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-4">
               <SamplePhotoCapture />
             </div>
             {/* Minerals & rocks identified checklist */}
-            <div className="rounded-2xl border border-white/10 bg-[#111] p-4">
+            <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-4">
               <SpecimenCollection />
             </div>
             {/* Field-trip / outcrop sequencing */}
-            <div className="rounded-2xl border border-white/10 bg-[#111] p-4">
+            <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-4">
               <FieldTripPlanner />
             </div>
           </div>
@@ -154,7 +154,7 @@ export default function GeologyLensPage() {
           <WikipediaSearchPanel domain="geology" title="Wikipedia · geology" />
         </section>
 
-        <section className="mt-6 rounded-2xl border border-white/10 bg-[#111] p-4 mx-4">
+        <section className="mt-6 rounded-2xl border border-zinc-800 bg-zinc-950 p-4 mx-4">
           <LensFeedButton domain="geology" />
         </section>
       </NorthStarFrame>

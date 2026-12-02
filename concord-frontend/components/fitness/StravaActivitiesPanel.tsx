@@ -96,7 +96,7 @@ export function StravaActivitiesPanel() {
       calories: Number(form.calories) || 0,
     });
     setBusy(false);
-    if (r.data?.ok === false) { setError(r.data?.error || 'Could not log activity'); return; }
+    if (r.data?.ok === false) { setError(r.data?.message || r.data?.error || 'Could not log activity'); return; }
     setForm({ type: 'run', name: '', distanceKm: '', durationMin: '', elevationGainM: '', avgHr: '', calories: '' });
     setShowForm(false);
     await refresh();

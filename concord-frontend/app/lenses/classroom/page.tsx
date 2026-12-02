@@ -190,7 +190,10 @@ export default function ClassroomPage() {
   };
 
   const create = async () => {
-    if (!createForm.name) return;
+    // FIX-classroom-003: an empty or whitespace-only name used to
+    // return in silence (or mint a blank-named cohort server-side).
+    // Route it through the refusal surface so it speaks.
+    if (!createForm.name.trim()) { noteRefusal('create', { reason: 'missing_name' }); return; }
     const r = await macro('classroom', 'create_cohort', createForm);
     if (r?.ok) {
       noteOk(`✓ Cohort #${r.cohortId} created`);

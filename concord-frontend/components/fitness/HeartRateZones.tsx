@@ -63,6 +63,14 @@ export function HeartRateZones() {
           </select>
         </label>
       </div>
+      {/* FIX-fitness-005: the server clamps age into 5-100 before
+          computing (fitness.js hr-zones). The clamp used to be silent:
+          age 3035 quietly produced the age-100 zones. Name it. */}
+      {Number.isFinite(age) && (age < 5 || age > 100) && (
+        <p role="note" className="px-4 text-[11px] text-amber-300">
+          Age {age} is outside the 5–100 range — zones below are computed for age {Math.max(5, Math.min(100, age))}.
+        </p>
+      )}
       <div className="px-4 pb-4 space-y-2">
         {loading ? (
           <div className="flex items-center gap-2 text-xs text-gray-400"><Loader2 className="w-4 h-4 animate-spin" /> Computing…</div>
