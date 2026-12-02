@@ -4,7 +4,7 @@
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { callVision, callVisionUrl, visionPromptForDomain } from "../lib/vision-inference.js";
 import { fetchPublicUrl } from "../lib/public-fetch.js";
-import { getOffCategory, getSpoonacularMealPlan, OFF_CATEGORIES } from "../lib/food-feed-sources.js";
+import { getOffCategory, getSpoonacularMealPlan, getSpoonacularRecipeNutrition, OFF_CATEGORIES } from "../lib/food-feed-sources.js";
 import { presentOwnedId } from "../lib/public-actor.js";
 import { boundedNum, moneyOrNull, badNumber } from "../lib/finite-input.js";
 import { handlerFailure } from "../lib/lens-action-dispatch.js";
@@ -1008,6 +1008,26 @@ export default function registerFoodActions(registerLensAction) {
             });
           }
         }
+        // FIX-food-003: the generate response carries no per-meal
+        // nutrition (meal.nutrition / meal.calories above are absent in
+        // practice, so every meal stored nulls). Enrich from the
+        // recipe-information bulk endpoint via the feed cache. A meal
+        // the bulk response omits keeps its nulls — honest absence,
+        // never an estimate or a split of the day totals. Enrichment
+        // failure must not fail the plan.
+        try {
+          const nutrition = await getSpoonacularRecipeNutrition(meals.map((m) => m.recipeId));
+          if (nutrition.ok && nutrition.data) {
+            for (const m of meals) {
+              const n = nutrition.data[String(m.recipeId)];
+              if (!n) continue;
+              m.calories = n.calories;
+              m.protein = n.protein;
+              m.carbs = n.carbs;
+              m.fat = n.fat;
+            }
+          }
+        } catch { /* nutrition enrichment is best-effort */ }
       } catch (e) {
         return { ok: false, error: `spoonacular unreachable: ${e instanceof Error ? e.message : String(e)}` };
       }

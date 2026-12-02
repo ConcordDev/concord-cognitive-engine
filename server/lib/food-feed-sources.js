@@ -131,6 +131,47 @@ async function fetchSpoonacularPlan(key, { signal }) {
   return await r.json();
 }
 
+// key: sorted comma-joined recipe ids. FIX-food-003: the mealplanner/generate
+// response carries per-meal stubs with NO nutrition (only per-day totals),
+// so generated plans stored calories/protein/carbs/fat = null on every meal.
+// Per-meal nutrition lives on the recipe-information endpoint; one bulk
+// call covers a whole plan. Returns { "<id>": { calories, protein, carbs,
+// fat } } with amounts per serving exactly as the API reports them — a
+// recipe the response omits stays absent from the map (honest absence,
+// never an estimate or a split of the day totals).
+async function fetchSpoonacularRecipeNutrition(key, { signal }) {
+  const apiKey = process.env.SPOONACULAR_API_KEY;
+  if (!apiKey) throw new UpstreamError("no_api_key", 0);
+  const url = `https://api.spoonacular.com/recipes/informationBulk?ids=${encodeURIComponent(key)}&includeNutrition=true`;
+  // Key goes in a header, never the URL (URLs end up in logs and error strings).
+  const r = await fetchPublicUrl(url, { headers: { "x-api-key": apiKey, Accept: "application/json" }, signal });
+  const h = r.headers && typeof r.headers.get === "function" ? r.headers : null;
+  if (h) {
+    const num = (v) => (v == null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
+    _spoonQuota = { request: num(h.get("x-api-quota-request")), used: num(h.get("x-api-quota-used")), at: Date.now() };
+  }
+  if (r.status === 402) throw new UpstreamError("quota_exhausted", 402);
+  if (!r.ok) throw new UpstreamError(`spoonacular ${r.status}`, r.status);
+  const rows = await r.json();
+  const out = {};
+  for (const row of Array.isArray(rows) ? rows : []) {
+    const nutrients = row?.nutrition?.nutrients;
+    if (row?.id == null || !Array.isArray(nutrients)) continue;
+    const pick = (name) => {
+      const n = nutrients.find((x) => String(x?.name || "").toLowerCase() === name);
+      const v = Number(n?.amount);
+      return Number.isFinite(v) ? Math.round(v) : null;
+    };
+    out[String(row.id)] = {
+      calories: pick("calories"),
+      protein: pick("protein"),
+      carbs: pick("carbohydrates"),
+      fat: pick("fat"),
+    };
+  }
+  return out;
+}
+
 async function fetchMealDb(letter, { signal }) {
   const url = `https://www.themealdb.com/api/json/v1/1/search.php?f=${encodeURIComponent(letter)}`;
   const { data } = await getJson(url, { headers: { Accept: "application/json" }, signal }, signal, "themealdb");
@@ -181,6 +222,7 @@ const SOURCES = [
   ["openfoodfacts-search", { ttlMs: 6 * HOUR, staleMaxMs: 3 * DAY, budget: { perMin: 8, perDay: 400, minSpacingMs: 1000 }, timeoutMs: 15000, license: "public", maxKeys: 500, fetcher: fetchOffSearch }],
   ["openfoodfacts-product", { ttlMs: DAY, staleMaxMs: 14 * DAY, budget: { perMin: 10, perDay: 800, minSpacingMs: 1000 }, timeoutMs: 15000, license: "public", maxKeys: 2000, fetcher: fetchOffProduct }],
   ["spoonacular-mealplan", { ttlMs: DAY, staleMaxMs: 7 * DAY, budget: { perMin: 1, perDay: 20, minSpacingMs: 1100 }, timeoutMs: 20000, license: "keyed-display-ok", maxKeys: 100, fetcher: fetchSpoonacularPlan }],
+  ["spoonacular-recipe-nutrition", { ttlMs: 7 * DAY, staleMaxMs: 30 * DAY, budget: { perMin: 1, perDay: 50, minSpacingMs: 1100 }, timeoutMs: 20000, license: "keyed-display-ok", maxKeys: 200, fetcher: fetchSpoonacularRecipeNutrition }],
   ["themealdb-search", { ttlMs: DAY, staleMaxMs: 30 * DAY, budget: { perMin: 4, perDay: 100, minSpacingMs: 1000 }, timeoutMs: 15000, license: "public", maxKeys: 26, fetcher: fetchMealDb }],
   ["usda-fdc", { ttlMs: DAY, staleMaxMs: 7 * DAY, budget: { perMin: 10, perDay: 900, minSpacingMs: 0 }, timeoutMs: 15000, license: "keyed-display-ok", maxKeys: 1000, fetcher: fetchUsda }],
 ];
@@ -248,6 +290,27 @@ export async function getSpoonacularMealPlan({ targetCalories = 2000, diet = "" 
     return { ok: false, status: "unavailable", reason: "quota_exhausted", lastOkAt: null, error: "upstream unavailable: quota_exhausted" };
   }
   const s = await via("spoonacular-mealplan", key);
+  if (!s.ok && s.reason === "quota_exhausted") _spoonBlockedUntil = nextUtcMidnight();
+  return s;
+}
+
+/**
+ * FIX-food-003: per-meal nutrition for Spoonacular plan meals, as
+ * { "<recipeId>": { calories, protein, carbs, fat } }. Cached per
+ * sorted id-set for a week (recipe nutrition is stable). Best-effort:
+ * when the quota block is up, serve only what the cache already holds.
+ */
+export async function getSpoonacularRecipeNutrition(ids) {
+  ensureFoodFeedSources();
+  const clean = [...new Set((ids || []).map((x) => String(x)).filter((x) => /^\d+$/.test(x)))].sort();
+  if (!clean.length) return { ok: true, data: {}, fetchedAt: null, stale: false };
+  const key = clean.join(",");
+  if (_spoonBlockedUntil > Date.now()) {
+    const hit = peek("spoonacular-recipe-nutrition", key);
+    if (hit) return { ok: true, data: hit.data, fetchedAt: hit.fetchedAt, stale: true };
+    return { ok: false, status: "unavailable", reason: "quota_exhausted", lastOkAt: null, error: "upstream unavailable: quota_exhausted" };
+  }
+  const s = await via("spoonacular-recipe-nutrition", key);
   if (!s.ok && s.reason === "quota_exhausted") _spoonBlockedUntil = nextUtcMidnight();
   return s;
 }
