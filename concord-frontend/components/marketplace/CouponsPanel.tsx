@@ -11,6 +11,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Ticket, Plus, Trash2, Power, Calculator } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
+import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import { cn } from '@/lib/utils';
 import { SkeletonTableRows } from '@/components/ui/Skeleton';
 
@@ -158,7 +159,6 @@ export function CouponsPanel() {
   }
 
   async function remove(id: string) {
-    if (!confirm('Delete this coupon?')) return;
     try {
       await lensRun('marketplace', 'coupons-delete', { id });
       await refresh();
@@ -398,13 +398,14 @@ export function CouponsPanel() {
                   >
                     <Power className="w-3.5 h-3.5" />
                   </button>
-                  <button
-                    onClick={() => remove(c.id)}
+                  <StickyDeleteConfirm
+                    onConfirm={() => void remove(c.id)}
                     className="p-1.5 rounded hover:bg-rose-500/20 text-rose-300"
-                    aria-label="Delete coupon"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                    armLabel={<Trash2 className="w-3.5 h-3.5" />}
+                    armAriaLabel="Delete coupon"
+                    confirmLabel={`Delete "${c.code}"?`}
+                    confirmAriaLabel="Confirm delete"
+                  />
                 </li>
               ))}
             </ul>
