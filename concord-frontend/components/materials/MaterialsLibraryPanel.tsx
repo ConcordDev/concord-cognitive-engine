@@ -150,6 +150,7 @@ export function MaterialsLibraryPanel({ mode, onModeChange }: { mode: MaterialsC
   };
 
   const handleSave = async () => {
+    if (formName.trim().length > 160) return; // the field's alert line already says why; the server refuses in words behind this
     const data: Record<string, unknown> = {
       name: formName, type: activeArtifactType, status: formStatus,
       description: formDescription, notes: formNotes, category: formCategory, grade: formGrade,
@@ -197,7 +198,11 @@ export function MaterialsLibraryPanel({ mode, onModeChange }: { mode: MaterialsC
         <div className={cn(ds.panel, 'w-full max-w-lg max-h-[85vh] overflow-y-auto')} onClick={e => e.stopPropagation()} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
           <div className="flex items-center justify-between mb-4"><h3 className={ds.heading3}>{editingItem ? 'Edit' : 'New'} {activeArtifactType}</h3><button onClick={() => setEditorOpen(false)} className={ds.btnGhost} aria-label="Close"><X className="w-4 h-4" /></button></div>
           <div className="space-y-3">
-            <div><label className={ds.label}>Name</label><input className={ds.input} value={formName} onChange={e => setFormName(e.target.value)} /></div>
+            <div><label className={ds.label}>Name</label><input className={ds.input} value={formName} onChange={e => setFormName(e.target.value)} aria-describedby="material-name-hint" />
+              {formName.trim().length > 160
+                ? <p id="material-name-hint" role="alert" className="text-xs text-red-400 mt-1">Name must be 160 characters or fewer — currently {formName.trim().length}/160.</p>
+                : <p id="material-name-hint" className={cn(ds.textMuted, 'text-xs mt-1')}>Up to 160 characters.{formName.trim().length > 0 ? ` ${formName.trim().length}/160` : ''}</p>}
+            </div>
             <div><label className={ds.label}>Description</label><DraftedTextarea lensId="materials" draftKey="material_description" initial={formDescription} onValueChange={setFormDescription} className={ds.textarea} rows={2} /></div>
             <div className="grid grid-cols-2 gap-3">
               <div><label className={ds.label}>Status</label><select className={ds.select} value={formStatus} onChange={e => setFormStatus(e.target.value as Status)}>{Object.entries(STATUS_CONFIG).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select></div>
@@ -262,7 +267,7 @@ export function MaterialsLibraryPanel({ mode, onModeChange }: { mode: MaterialsC
 
             <div><label className={ds.label}>Notes</label><DraftedTextarea lensId="materials" draftKey="proj_notes" initial={formNotes} onValueChange={setFormNotes} className={ds.textarea} rows={2} /></div>
           </div>
-          <div className="flex justify-end gap-2 mt-4"><button onClick={() => setEditorOpen(false)} className={ds.btnSecondary}>Cancel</button><button onClick={handleSave} className={ds.btnPrimary} disabled={!formName.trim()}>Save</button></div>
+          <div className="flex items-center justify-end gap-2 mt-4">{!formName.trim() && <span className="text-xs text-zinc-500 mr-auto">Give it a name to save.</span>}<button onClick={() => setEditorOpen(false)} className={ds.btnSecondary}>Cancel</button><button onClick={handleSave} className={ds.btnPrimary} disabled={!formName.trim() || formName.trim().length > 160}>Save</button></div>
         </div>
       </div>
     );
