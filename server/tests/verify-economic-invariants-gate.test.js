@@ -14,7 +14,7 @@
 // from, and drive it with execFileSync. This proves both directions:
 //   - clean fixtures with every constant exactly matching the constitutional
 //     values pass with exit 0 and `ok: true`.
-//   - a single drifted constant (a representative sample of the 13, one at a
+//   - a single drifted constant (a representative sample of the 10, one at a
 //     time) is detected, reported by name with actual vs expected, and
 //     fails --ci with exit 1.
 //   - the two derived identities (shares-sum-to-1, seller-floor >= 64.54%)
@@ -246,6 +246,6 @@ describe("verify-economic-invariants.mjs — live repo regression proof", () => 
     });
     const out = JSON.parse(stdout);
     assert.equal(out.ok, true, `live repo economic invariants should hold: ${JSON.stringify(out.invariants.filter((r) => !r.ok))}`);
-    assert.equal(out.invariants.length, 13);
+    assert.equal(out.invariants.length, 10); // GB-1630: three retired share rows (see the fixture case above)
   });
 });
