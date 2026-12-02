@@ -112,9 +112,16 @@ export function VoiceTranscripts() {
             className="w-full bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-sm text-zinc-100" />
           <button onClick={create}
             className="px-3 py-1.5 text-xs font-semibold rounded bg-sky-600 hover:bg-sky-500 text-white">Add recording</button>
-          {formNote && <p className="text-xs text-sky-200" role="status">{formNote}</p>}
         </div>
       )}
+
+      {/* FIX-voice-007: the form note renders OUTSIDE the New-form block.
+          create() closes the form (setShowNew(false)) in the same state
+          batch that sets the success note, so a note rendered only inside
+          the form could never be seen — "Recording added." was set but
+          unrenderable. Mounted here, both the validation note and the
+          success note are visible. */}
+      {formNote && <p className="text-xs text-sky-200 mb-3" role="status">{formNote}</p>}
 
       <div className="flex gap-1 mb-2">
         <div className="relative flex-1">
