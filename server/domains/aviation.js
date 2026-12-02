@@ -400,6 +400,18 @@ export default function registerAviationActions(registerLensAction) {
     return { ok: true, result: { marina: artifact.title, utilization, occupied, vacant, total: slips.length, monthlyRevenue: revenue } };
   });
 
+  // Names of W&B inputs carrying a negative weight (the aircraft's empty
+  // weight plus any loading station), for the spoken refusal both W&B
+  // macros share.
+  function wbNegativeNames(ac, loading) {
+    const names = [];
+    if ((Number(ac?.emptyWeight) || 0) < 0) names.push("empty weight");
+    for (const l of Array.isArray(loading) ? loading : []) {
+      if ((Number(l.weight) || 0) < 0) names.push(l.station || "a station");
+    }
+    return names;
+  }
+
   /**
    * calculate-wb (Weight & Balance)
    * Reads aircraft empty W/Arm + loading stations (pilot, copilot, fuel,
@@ -414,6 +426,11 @@ export default function registerAviationActions(registerLensAction) {
   registerLensAction("aviation", "calculate-wb", (ctx, artifact, params) => {
   try {
     const { aircraft: ac, loading } = normalizeWBInput(artifact, params);
+    // FIX-aviation-011 (server half): a negative weight is an impossible
+    // input, not a loading choice — refuse it in words rather than
+    // computing a plausible-looking answer over it.
+    const negWB = wbNegativeNames(ac, loading);
+    if (negWB.length > 0) return { ok: false, error: "negative_weight", message: `Weights can't be negative: ${negWB.join(", ")}.` };
 
     // CLAMP-AND-COMPUTE: inputs are already _fin'd by normalizeWBInput, but a
     // large-but-finite input (e.g. 1e308) can overflow a product/sum to Infinity.
@@ -468,6 +485,10 @@ export default function registerAviationActions(registerLensAction) {
   registerLensAction("aviation", "validate-wb", (ctx, artifact, params) => {
   try {
     const { aircraft: ac, loading } = normalizeWBInput(artifact, params);
+    // FIX-aviation-011 (server half): never return a "within limits"
+    // verdict over negative weights — refuse them in words instead.
+    const negWB = wbNegativeNames(ac, loading);
+    if (negWB.length > 0) return { ok: false, error: "negative_weight", message: `Weights can't be negative: ${negWB.join(", ")}.` };
     const emptyWeight = Number(ac.emptyWeight) || 0;
     const emptyArm = Number(ac.emptyArm) || 0;
     const totalLoadWeight = loading.reduce((s, l) => s + (Number(l.weight) || 0), 0);
