@@ -20,6 +20,7 @@ import { ContractRedline } from './ContractRedline';
 import { ApprovalWorkflow } from './ApprovalWorkflow';
 import { ContractEsign } from './ContractEsign';
 import { ClauseExtractor } from './ClauseExtractor';
+import { StickyDeleteConfirm } from '../common/StickyDeleteConfirm';
 
 interface ContractSummary {
   id: string; title: string; type: string; counterparty: string; value: number;
@@ -75,6 +76,7 @@ export const LawContracts = forwardRef<LawContractsHandle, { onContractsChange?:
   const [showNew, setShowNew] = useState(false);
   const [nt, setNt] = useState({ title: '', type: 'services', counterparty: '', value: '', effectiveDate: '', expiryDate: '' });
   const [createError, setCreateError] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [tab, setTab] = useState<DetailTab>('clauses');
 
   const refresh = useCallback(async () => {
@@ -98,7 +100,7 @@ export const LawContracts = forwardRef<LawContractsHandle, { onContractsChange?:
 
   const openContract = useCallback(async (id: string) => {
     const r = await lensRun('law', 'contract-detail', { id });
-    if (r.data?.ok) { setActive(r.data.result?.contract as Contract); setReview(null); setTab('clauses'); }
+    if (r.data?.ok) { setActive(r.data.result?.contract as Contract); setReview(null); setDeleteError(null); setTab('clauses'); }
   }, []);
 
   useImperativeHandle(ref, () => ({ refresh, open: openContract }), [refresh, openContract]);
@@ -137,8 +139,9 @@ export const LawContracts = forwardRef<LawContractsHandle, { onContractsChange?:
     }
   }
   async function remove(id: string) {
-    if (!confirm('Delete this contract?')) return;
-    await lensRun('law', 'contract-delete', { id });
+    setDeleteError(null);
+    const r = await lensRun('law', 'contract-delete', { id });
+    if (!r.data?.ok) { setDeleteError(r.data?.error || 'Could not delete the contract.'); return; }
     if (active?.id === id) setActive(null);
     await refresh();
   }
@@ -314,8 +317,10 @@ export const LawContracts = forwardRef<LawContractsHandle, { onContractsChange?:
                 className="bg-black/50 border border-white/15 rounded px-1.5 py-1 text-[11px] text-white">
                 {STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
               </select>
-              <button aria-label="Delete" onClick={() => remove(active.id)} className="p-1 text-rose-400 hover:bg-rose-500/10 rounded"><Trash2 className="w-3.5 h-3.5" /></button>
+              <StickyDeleteConfirm armLabel={<Trash2 className="w-3.5 h-3.5" />} onConfirm={() => remove(active.id)} className="p-1 text-rose-400 hover:bg-rose-500/10 rounded" />
             </div>
+
+            {deleteError && <p role="alert" className="text-xs text-rose-300">{deleteError}</p>}
 
             <div className="flex gap-2">
               <button onClick={runReview} className="px-2.5 py-1 text-xs rounded bg-amber-500/20 text-amber-300 hover:bg-amber-500/30 inline-flex items-center gap-1">
