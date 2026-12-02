@@ -885,6 +885,15 @@ export default function registerMasonryActions(registerLensAction) {
       const list = mlist(s.inspections, maid(ctx));
       const insp = list.find((i) => i.id === params.id);
       if (!insp) return { ok: false, error: "Inspection not found" };
+      // FIX-masonry-017 (remainder): field edits are for pending
+      // inspections only — once a result is recorded the record is
+      // final, exactly as change-order-update refuses non-pending
+      // orders. A call carrying a result (and no field edits) is the
+      // record-result flow and is not gated here.
+      const wantsFieldEdit = ["inspectionType", "inspector", "scheduledDate", "notes", "jobId"].some((k) => params[k] !== undefined);
+      if (wantsFieldEdit && insp.result !== "pending") {
+        return { ok: false, error: "Only a pending inspection can be edited" };
+      }
       // FIX-masonry-017: the inspection's own fields can be corrected in
       // place, validated exactly as inspection-add. A call carrying fields
       // but no result edits the fields alone; the result flow below is

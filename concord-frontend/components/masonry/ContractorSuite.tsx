@@ -1198,7 +1198,9 @@ function InspectionsTab() {
               </div>
             )}
             <div className="mt-1.5 flex flex-wrap gap-1.5">
-              <button className={btnS} onClick={() => beginEdit(i)}><ClipboardEdit className="h-3 w-3" />Edit</button>
+              {i.result === 'pending' && (
+                <button className={btnS} onClick={() => beginEdit(i)}><ClipboardEdit className="h-3 w-3" />Edit</button>
+              )}
               <button className={btnS} onClick={() => openResult(i)}><CheckCircle2 className="h-3 w-3" />Record result</button>
               <ConfirmDelete name={`inspection ${i.number}`} ariaLabel={`Delete inspection ${i.number}`} className={btnS} onConfirm={() => del(i.id)}><Trash2 className="h-3 w-3" />Delete</ConfirmDelete>
             </div>
