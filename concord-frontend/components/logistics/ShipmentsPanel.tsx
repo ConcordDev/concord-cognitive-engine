@@ -37,6 +37,7 @@ export function ShipmentsPanel({ onSelect, createSignal }: { onSelect?: (s: Ship
   const [editing, setEditing] = useState<string | null>(null);
   const [edit, setEdit] = useState({ origin: '', destination: '', poNumber: '', consignee: '' });
   const [form, setForm] = useState({ origin: '', destination: '', mode: 'parcel', weightLbs: '', poNumber: '', consignee: '', trackingNumber: '', estimatedDelivery: '' });
+  const [formError, setFormError] = useState<string | null>(null);
   // FIX-logistics-008: the create form had no items field and the
   // record stored none — what was IN the shipment could not be
   // recorded. Line items are description + quantity rows.
@@ -73,9 +74,15 @@ export function ShipmentsPanel({ onSelect, createSignal }: { onSelect?: (s: Ship
   }
 
   async function create() {
-    if (!form.origin.trim() || !form.destination.trim()) return;
+    // FIX-logistics-006: the create used to fail SILENTLY — a blank
+    // origin/destination returned without a word, and a server refusal
+    // (e.g. an out-of-range estimated-delivery date) was swallowed
+    // while the form reset and closed as if the shipment had saved.
+    // Refusals now render in the form and the form stays open.
+    if (!form.origin.trim() || !form.destination.trim()) { setFormError('Origin and destination are required.'); return; }
+    setFormError(null);
     try {
-      await lensRun({
+      const res = await lensRun({
         domain: 'logistics', action: 'shipments-create',
         input: {
           origin: form.origin, destination: form.destination, mode: form.mode, weightLbs: Number(form.weightLbs) || 0, poNumber: form.poNumber, consignee: form.consignee, trackingNumber: form.trackingNumber, estimatedDelivery: form.estimatedDelivery || null,
@@ -84,11 +91,12 @@ export function ShipmentsPanel({ onSelect, createSignal }: { onSelect?: (s: Ship
             .filter(it => it.description && it.quantity > 0),
         },
       });
+      if (res.data?.ok === false) { setFormError(res.data?.message || res.data?.error || 'Could not create that shipment.'); return; }
       setForm({ origin: '', destination: '', mode: 'parcel', weightLbs: '', poNumber: '', consignee: '', trackingNumber: '', estimatedDelivery: '' });
       setItems([]);
       setCreating(false);
       await refresh();
-    } catch (e) { console.error('[Shipments] create', e); }
+    } catch (e) { console.error('[Shipments] create', e); setFormError(e instanceof Error ? e.message : 'Could not create that shipment.'); }
   }
 
   async function setStatus(id: string, status: string) {
@@ -153,6 +161,7 @@ export function ShipmentsPanel({ onSelect, createSignal }: { onSelect?: (s: Ship
           <input value={form.consignee} onChange={e => setForm({ ...form, consignee: e.target.value })} placeholder="Consignee" className="col-span-2 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
           <input value={form.trackingNumber} onChange={e => setForm({ ...form, trackingNumber: e.target.value })} placeholder="Carrier tracking # (optional)" title="Concord does not buy labels; enter the tracking number your carrier issued" className="col-span-2 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
           <input type="date" aria-label="Estimated delivery date" value={form.estimatedDelivery} onChange={e => setForm({ ...form, estimatedDelivery: e.target.value })} className="px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
+          {formError && <p role="alert" className="col-span-2 sm:col-span-3 lg:col-span-5 text-xs text-rose-300">{formError}</p>}
           <button onClick={create} className="px-3 py-1.5 text-xs rounded bg-cyan-500 text-black font-bold hover:bg-cyan-400">Create</button>
           <div className="col-span-2 sm:col-span-3 lg:col-span-5 space-y-1">
             <div className="flex items-center gap-2">
