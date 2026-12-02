@@ -24,6 +24,21 @@ import {
 // per-leg), so the caller's full set — up to the workbench's own caps —
 // is exported. Edges are typed relations on the node DTUs, not
 // standalone records, so they are not separate rows.
+//
+// FIX-entity-013 completion (Pair 7, B10): the workbench leg above was
+// not the store the lens's own list reads. The Entity lens lists the
+// WORLDMODEL REGISTRY (worldmodel.list_entities over
+// state.worldModel.entities; its Spawn form calls worldmodel.create_
+// entity), while the provider read only the entity workbench — which is
+// empty for an account whose entities all live in the registry — so the
+// header export answered "Nothing to export yet" over a populated list
+// (reproduced live 2026-12-02: a just-spawned registry entity, export
+// empty, entity.graph-get nodes []). The registry leg below emits the
+// caller's own registry entities: create_entity stamps provenance at
+// source.createdBy from the actor (userId form first, then id), so the
+// match accepts either of the caller's id forms and excludes other
+// creators' and system entities — the export stays a personal takeout
+// even though the registry list itself is shared.
 function entityExportRows(ctx) {
   const state = globalThis._concordSTATE;
   const uid = ctx?.actor?.userId || ctx?.userId || null;
@@ -52,6 +67,32 @@ function entityExportRows(ctx) {
       updatedAt: sc.updatedAt ?? sc.createdAt ?? null,
       data: { className: sc.className || "", attributes: sc.attributes || [] },
     });
+  }
+  // Registry leg (see the header comment): the caller's own worldmodel
+  // registry entities, matched on the create-time provenance stamp.
+  const callerForms = new Set(
+    [uid, ctx?.actor?.id, ctx?.userId].filter((v) => v && v !== "anon").map(String),
+  );
+  const registry = state.worldModel?.entities;
+  if (registry && typeof registry.values === "function") {
+    for (const e of registry.values()) {
+      const createdBy = e?.source?.createdBy;
+      if (!createdBy || !callerForms.has(String(createdBy))) continue;
+      rows.push({
+        id: e.id,
+        type: "entity-registry",
+        title: e.name || e.id,
+        createdAt: e.createdAt ?? null,
+        updatedAt: e.updatedAt ?? e.createdAt ?? null,
+        data: {
+          entityType: e.type || "concept",
+          description: e.description || "",
+          salience: e.state?.salience ?? null,
+          confidence: e.state?.confidence ?? null,
+          relationCount: e.relationCount ?? 0,
+        },
+      });
+    }
   }
   return rows;
 }
