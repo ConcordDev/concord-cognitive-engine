@@ -73,6 +73,7 @@ import { personaCreateDenial, personaModifyDenial, personaListVisible, personaPr
 import { lensUpdateDenial, lensOwnerlessDenial, isOwnerlessArtifact } from "./lib/lens-update-gate.js";
 import { applyBallot, findCommentInTree, countCommentTree, appendCommentTree, applyAward, toggleSavedBy } from "./lib/forum-interactions.js";
 import { marketplaceOwnerDenial, marketplaceBuyDenial } from "./lib/marketplace-action-gate.js";
+import { marketplaceLicenseDenial } from "./lib/asset-license-gate.js";
 import { threadModerationDenial, threadDeleteNodeDenial } from "./lib/thread-node-gate.js";
 import { collabCouncilDenial } from "./lib/collab-council-gate.js";
 
@@ -2146,7 +2147,7 @@ import "./lib/vocabularies.js";
 import { BoundedMap } from "./lib/bounded-map.js";
 import { generateEntityName, migrateEntityNames as runEntityNameMigration, isFunctionLabel as isEntityFunctionLabel } from "./lib/entity-naming.js";
 import { validateSafeFetchUrl as _ssrfValidate, isUrlSafeAsync as _ssrfIsSafeAsync, fetchWithPinnedIp as _ssrfFetchPinned } from "./lib/ssrf-guard.js";
-import { registerCitation as economyRegisterCitation, getAncestorChain as _dtuLineageAncestorChain, getDescendants as _dtuLineageDescendants } from "./economy/royalty-cascade.js";
+import { distributeRoyalties as economyDistributeRoyalties, registerCitation as economyRegisterCitation, getAncestorChain as _dtuLineageAncestorChain, getDescendants as _dtuLineageDescendants } from "./economy/royalty-cascade.js";
 import { checkAccess as economyCheckAccess, TIER_HIERARCHY as ECONOMY_TIER_HIERARCHY } from "./economy/rights-enforcement.js";
 import { inferClass as dtuInferContentClass, scoreAdmission as dtuScoreAdmission } from "./lib/dtu-content-classes.js";
 import {
@@ -2444,6 +2445,9 @@ import { registerGuidanceEndpoints } from "./guidance.js";
 import {
   registerEconomyEndpoints,
   calculateFee,
+  FEES,
+  FEE_SPLIT,
+  UNIVERSAL_FEE_RATE,
   PLATFORM_ACCOUNT_ID,
   recordTransactionBatch,
   generateTxId,
@@ -16600,7 +16604,14 @@ try {
 register("entity", "terminal", async (ctx, input={}) => {
   // P0.1: Hard-gate — disabled unless ENABLE_TERMINAL_EXEC=true
   if (!TERMINAL_EXEC_ENABLED) {
-    return { ok: false, error: "Terminal execution is disabled. Set ENABLE_TERMINAL_EXEC=true to enable.", disabled: true };
+    // FIX-entity-011: the gate answer is a successful result carrying the
+    // state, not an error. As an error (HTTP 400) it was unreadable by the
+    // client: the HTTP layer throws, EntityInspector's mount probe swallows
+    // the throw, the tab presented as usable, and the shell toasted the raw
+    // operator wording. With ok:true the probe and the exec success path
+    // both read `disabled` and render the member wording. The gate itself
+    // is unchanged — no command runs while it is closed.
+    return { ok: true, disabled: true };
   }
 
   enforceEthosInvariant("entity_terminal");
@@ -18723,8 +18734,8 @@ register("hypothesis", "status", (ctx, _input = {}) => {
   } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 }, { public: true });
 
-register("hypothesis", "propose", (_ctx, input = {}) => _hypothesisEngineCall("proposeHypothesis", [
-  input.statement, input.domain, input.priority, { force: input.force === true },
+register("hypothesis", "propose", (ctx, input = {}) => _hypothesisEngineCall("proposeHypothesis", [
+  input.statement, input.domain, input.priority, { force: input.force === true, ownerId: ctx?.actor?.userId || ctx?.userId || null },
 ]), { public: false });
 
 register("hypothesis", "design_experiment", (ctx, input = {}) => {
@@ -22722,7 +22733,7 @@ async function initGhostFleet() {
     // registrations at ~9709/9735/9745 with the full implementation
     // from ./emergent/hypothesis-engine.js. Marked with note so the
     // duplicate-registration warning in register() stays quiet.
-    register("hypothesis", "propose", (_ctx, input = {}) => hypo.proposeHypothesis(input.statement, input.domain, input.priority, { force: input.force === true }), { note: "ghost_fleet_shadow_ok" });
+    register("hypothesis", "propose", (ctx, input = {}) => hypo.proposeHypothesis(input.statement, input.domain, input.priority, { force: input.force === true, ownerId: ctx?.actor?.userId || ctx?.userId || null }), { note: "ghost_fleet_shadow_ok" });
     register("hypothesis", "get", (_ctx, input = {}) => {
       // Always return an envelope, never raw null — getHypothesis(undefined) and
       // unknown ids return null, which violates the macro contract (a macro must
@@ -54251,6 +54262,9 @@ registerLensAction("marketplace", "sell", (ctx, artifact, _params) => {
   // it — see lib/marketplace-action-gate.js.
   const _sellDenied = marketplaceOwnerDenial({ isOwner: _lensIsOwnerActor(ctx, artifact), isAdmin: _lensIsAdminActor(ctx), internal: ctx?.internal === true || ctx?.actor?.internal === true, userId: ctx?.actor?.userId });
   if (_sellDenied) return _sellDenied;
+  // CI-17: licence-class enforcement (§5.4) — behind FF_ASSET_LICENSE_GATE.
+  const _licenseDenied = marketplaceLicenseDenial(artifact);
+  if (_licenseDenied) return _licenseDenied;
   artifact.data = { ...artifact.data, status: "listed", listedAt: nowISO() };
   artifact.updatedAt = nowISO();
   saveStateDebounced();
@@ -70164,18 +70178,15 @@ app.get("/api/economy/balance", requireAuth(), (req, res) => {
   res.json({ ok: true, balance: wallet?.balance || 0, tier: wallet?.tier || "free" });
 });
 
-// GET /api/economy/fees — return marketplace fee schedule
+// GET /api/economy/fees — return the public fee schedule.
+// GB-1630 (founder ruling, 2026-12-02): this endpoint serves the ONE public
+// model from server/economy/fees.js — a 1.46% Concord Coin fee plus a 4%
+// marketplace fee (5.46% combined on a marketplace purchase), charged only
+// at transaction, with fee revenue split 80/10/10. It previously served the
+// retired ECONOMIC_CONFIG schedule (4% plus a 70/20/10 seller split).
+// server/economy/routes.js serves the identical payload for the same path.
 app.get("/api/economy/fees", (req, res) => {
-  res.json({
-    ok: true,
-    fees: {
-      MARKETPLACE_PURCHASE: ECONOMIC_CONFIG.MARKETPLACE_FEE,
-      TOKEN_PURCHASE: ECONOMIC_CONFIG.TOKEN_PURCHASE_FEE,
-      CREATOR_SHARE: ECONOMIC_CONFIG.CREATOR_SHARE,
-      ROYALTY_SHARE: ECONOMIC_CONFIG.ROYALTY_SHARE,
-      TREASURY_SHARE: ECONOMIC_CONFIG.TREASURY_SHARE,
-    },
-  });
+  res.json({ ok: true, fees: FEES, feeSplit: FEE_SPLIT, platformAccount: PLATFORM_ACCOUNT_ID });
 });
 
 // GET /api/economy/transactions — list the current user's transactions.
@@ -70396,7 +70407,8 @@ app.post("/api/economy/withdraw", requireAuth(), asyncHandler(async (req, res) =
   if (!Number.isFinite(amount) || amount <= 0) {
     return res.status(400).json({ ok: false, error: "amount must be positive" });
   }
-  const MIN_WITHDRAW = Number(process.env.MIN_WITHDRAW_TOKENS) || 20;
+  // GB-1630: the withdrawal minimum is 10 CC (founder ruling, 2026-12-02).
+  const MIN_WITHDRAW = Number(process.env.MIN_WITHDRAW_TOKENS) || 10;
   if (amount < MIN_WITHDRAW) {
     return res.status(400).json({ ok: false, error: `minimum withdrawal is ${MIN_WITHDRAW} tokens` });
   }
@@ -88926,13 +88938,15 @@ async function getStripe() {
 // ---- Economic Constants ----
 const ECONOMIC_CONFIG = Object.freeze({
   TOKEN_PURCHASE_FEE: 0.0146,        // 1.46% fee on token purchases
-  MARKETPLACE_FEE: 0.04,              // 4% marketplace fee (adjustable 3-5%)
-  CREATOR_SHARE: 0.70,                // 70% to creator
-  ROYALTY_SHARE: 0.20,                // 20% to royalty wheel
-  TREASURY_SHARE: 0.10,               // 10% to Concord treasury
+  MARKETPLACE_FEE: 0.04,              // 4% marketplace fee (second leg of the 5.46% marketplace total)
 
-  // Royalty wheel decay by generation
-  ROYALTY_DECAY: [0.30, 0.20, 0.10, 0.05, 0.03, 0.02, 0.01],
+  // GB-1630 (founder ruling, 2026-12-02): the Pro $12/mo and Teams
+  // $29/seat subscription tiers are RETIRED — the platform has no
+  // subscriptions and no ads; the only tier is free. The old 70/20/10
+  // seller split and the royalty decay wheel are retired with them:
+  // marketplace sales charge the one public model (server/economy/fees.js,
+  // 1.46% + 4% at transaction) and royalties run through
+  // server/economy/royalty-cascade.js, the schedule of record.
 
   // Token packages (CT = Concord Tokens)
   TOKEN_PACKAGES: [
@@ -88941,17 +88955,10 @@ const ECONOMIC_CONFIG = Object.freeze({
     { id: 'pack_10000', tokens: 12000, price: 8000, bonus: 0.20 }, // $80.00, 20% bonus
   ],
 
-  // Subscription tiers
+  // The only tier. Kept as a table because wallet records carry a tier
+  // field and checkIngestLimit reads it (with a free fallback).
   TIERS: {
     free: { name: 'Free', price: 0, ingestLimit: 10, tokensPerMonth: 100 },
-    pro: { name: 'Pro', price: 1200, ingestLimit: -1, tokensPerMonth: 2000 },    // $12/mo
-    teams: { name: 'Teams', price: 2900, ingestLimit: -1, tokensPerMonth: 5000 }, // $29/seat/mo
-  },
-
-  // Stripe price IDs (set in env)
-  STRIPE_PRICES: {
-    pro: process.env.STRIPE_PRICE_PRO || '',
-    teams: process.env.STRIPE_PRICE_TEAMS || '',
   },
 });
 
@@ -89138,28 +89145,22 @@ function logTransaction(tx) {
 
 // ---- Token Purchase System (1.46% fee) ----
 
-// GET /api/economic/config — return tiers and token packages for billing page
+// GET /api/economic/config — return the plan and fee model for the billing page.
+// GB-1630 (2026-12-02): no subscription tiers exist to return. The payload
+// carries the token packages and the public fee model from
+// server/economy/fees.js; the only plan is free.
 app.get('/api/economic/config', (req, res) => {
-  // Merged with a duplicate registration of this same route (verification-
-  // audit campaign, duplicate-handler-race finding) that was dead code
-  // (Express only ever dispatched to this first-registered handler) but
-  // carried fields this one lacked — kept both shapes so no consumer of
-  // either loses anything.
   res.json({
     ok: true,
-    tiers: ECONOMIC_CONFIG.TIERS,
+    plan: 'free',
     tokenPackages: ECONOMIC_CONFIG.TOKEN_PACKAGES,
-    marketplaceFee: ECONOMIC_CONFIG.MARKETPLACE_FEE,
-    creatorShare: ECONOMIC_CONFIG.CREATOR_SHARE,
     fees: {
-      tokenPurchase: ECONOMIC_CONFIG.TOKEN_PURCHASE_FEE,
-      marketplace: ECONOMIC_CONFIG.MARKETPLACE_FEE,
+      tokenPurchase: FEES.TOKEN_PURCHASE,
+      marketplace: FEES.MARKETPLACE_PURCHASE,
+      marketplaceTotal: FEES.MARKETPLACE_PURCHASE + UNIVERSAL_FEE_RATE,
+      withdrawal: FEES.WITHDRAWAL,
     },
-    splits: {
-      creator: ECONOMIC_CONFIG.CREATOR_SHARE,
-      royalty: ECONOMIC_CONFIG.ROYALTY_SHARE,
-      treasury: ECONOMIC_CONFIG.TREASURY_SHARE,
-    },
+    feeSplit: FEE_SPLIT,
     stripeEnabled: STRIPE_ENABLED,
   });
 });
@@ -89247,55 +89248,8 @@ app.post('/api/economic/tokens/purchase', async (req, res) => {
 });
 
 // ---- Subscription Management ----
-app.post('/api/economic/subscribe', asyncHandler(async (req, res) => {
-  try {
-    const { odId, tier } = req.body;
-    if (!odId || !tier) return res.status(400).json({ error: 'Missing odId or tier' });
-
-    const tierConfig = ECONOMIC_CONFIG.TIERS[tier];
-    if (!tierConfig || tier === 'free') {
-      return res.status(400).json({ error: 'Invalid tier' });
-    }
-
-    const priceId = ECONOMIC_CONFIG.STRIPE_PRICES[tier];
-    if (!priceId) {
-      return res.status(503).json({ error: 'Subscription not configured for this tier' });
-    }
-
-    const stripeClient = await getStripe();
-    if (!stripeClient) {
-      return res.status(503).json({ error: 'Payment system not configured' });
-    }
-
-    const wallet = getWallet(odId);
-
-    // Create or get Stripe customer
-    let customerId = wallet.stripeCustomerId;
-    if (!customerId) {
-      const customer = await stripeClient.customers.create({
-        metadata: { odId },
-      });
-      customerId = customer.id;
-      wallet.stripeCustomerId = customerId;
-    }
-
-    // Create checkout session for subscription
-    const session = await stripeClient.checkout.sessions.create({
-      customer: customerId,
-      payment_method_types: ['card'],
-      line_items: [{ price: priceId, quantity: 1 }],
-      mode: 'subscription',
-      success_url: `${resolveFrontendUrl({ mode: "public" })}/billing?success=true`,
-      cancel_url: `${resolveFrontendUrl({ mode: "public" })}/billing?canceled=true`,
-      metadata: { odId, tier, type: 'subscription' },
-    });
-
-    res.json({ sessionId: session.id, url: session.url });
-  } catch (e) {
-    console.error('[Economic] Subscribe error:', e);
-    serverError(res, e);
-  }
-}));
+// GB-1630 (2026-12-02): REMOVED. The platform has no subscription tiers
+// (Pro/Teams retired), so POST /api/economic/subscribe no longer exists.
 
 // ---- Stripe Webhook Handler ----
 app.post('/api/economic/webhook', async (req, res) => {
@@ -89331,56 +89285,9 @@ app.post('/api/economic/webhook', async (req, res) => {
           structuredLog("info", "economic_token_purchase", { odId, netTokens, fee });
         }
 
-        if (type === 'subscription' && odId && tier) {
-          const wallet = getWallet(odId);
-          wallet.tier = tier;
-          wallet.stripeSubscriptionId = session.subscription;
-          wallet.updatedAt = Date.now();
-
-          // Credit monthly tokens
-          const tierConfig = ECONOMIC_CONFIG.TIERS[tier];
-          if (tierConfig?.tokensPerMonth) {
-            creditWallet(odId, tierConfig.tokensPerMonth, `${tier} subscription monthly tokens`);
-          }
-
-          structuredLog("info", "economic_subscription_upgraded", { odId, tier });
-        }
         break;
       }
 
-      case 'customer.subscription.deleted': {
-        const subscription = event.data.object;
-        // Find wallet by subscription ID and downgrade
-        ensureEconomicState();
-        for (const [, wallet] of STATE.economic.wallets) {
-          if (wallet.stripeSubscriptionId === subscription.id) {
-            wallet.tier = 'free';
-            wallet.stripeSubscriptionId = null;
-            wallet.updatedAt = Date.now();
-            structuredLog("info", "economic_subscription_canceled", { odId: wallet.odId, tier: "free" });
-            break;
-          }
-        }
-        break;
-      }
-
-      case 'invoice.payment_succeeded': {
-        const invoice = event.data.object;
-        // Monthly token grant for subscriptions
-        if (invoice.subscription) {
-          ensureEconomicState();
-          for (const [, wallet] of STATE.economic.wallets) {
-            if (wallet.stripeSubscriptionId === invoice.subscription) {
-              const tierConfig = ECONOMIC_CONFIG.TIERS[wallet.tier];
-              if (tierConfig?.tokensPerMonth) {
-                creditWallet(wallet.odId, tierConfig.tokensPerMonth, `${wallet.tier} monthly tokens`);
-              }
-              break;
-            }
-          }
-        }
-        break;
-      }
     }
 
     res.json({ received: true });
@@ -89546,23 +89453,22 @@ app.post('/api/economic/marketplace/buy', (req, res) => {
       return res.status(400).json({ error: 'Insufficient balance' });
     }
 
-    // Calculate splits
-    const marketplaceFee = Math.ceil(listing.price * ECONOMIC_CONFIG.MARKETPLACE_FEE);
-    const netAmount = listing.price - marketplaceFee;
+    // Fee + proceeds — the one public model (GB-1630, 2026-12-02).
+    // calculateFee("MARKETPLACE_PURCHASE") from server/economy/fees.js is
+    // the 4% marketplace fee PLUS the 1.46% universal fee (5.46% total),
+    // charged only at transaction. The seller is credited the full net;
+    // cited creators are then paid out of the sale by the royalty cascade
+    // (server/economy/royalty-cascade.js — 21% initial, halving per
+    // generation, 30% cap, seller keeps at least 64.54%), which debits the
+    // seller in the ledger, so the seller's ledger-synced balance lands at
+    // net minus royalties. The retired 70/20/10 split and the royalty
+    // decay wheel no longer exist.
+    const { fee: marketplaceFee, net: netAmount } = calculateFee("MARKETPLACE_PURCHASE", listing.price);
 
     const assetConfig = MARKETPLACE_ASSET_TYPES[listing.assetType];
-    let creatorAmount, royaltyAmount, treasuryAmount;
-
-    if (assetConfig.hasRoyalties) {
-      creatorAmount = Math.floor(netAmount * ECONOMIC_CONFIG.CREATOR_SHARE);
-      royaltyAmount = Math.floor(netAmount * ECONOMIC_CONFIG.ROYALTY_SHARE);
-      treasuryAmount = netAmount - creatorAmount - royaltyAmount;
-    } else {
-      // No royalties for this asset type - creator gets full net
-      creatorAmount = netAmount;
-      royaltyAmount = 0;
-      treasuryAmount = 0;
-    }
+    let creatorAmount = netAmount;
+    let royaltyAmount = 0;
+    const treasuryAmount = 0;
 
     // Money-hygiene fix (verification-audit campaign): both wallets are
     // in-memory (STATE.economic.wallets), so there's no DB transaction to
@@ -89578,16 +89484,29 @@ app.post('/api/economic/marketplace/buy', (req, res) => {
       throw creditErr;
     }
 
-    // Process royalty wheel (only for DTUs and other reference-able assets)
-    if (royaltyAmount > 0 && listing.assetType === 'dtu') {
-      processRoyaltyWheel(listing.assetId, royaltyAmount);
-    } else if (royaltyAmount > 0) {
-      // For non-DTU assets, royalty pool goes to treasury for now
-      STATE.economic.treasury += royaltyAmount;
+    // Royalties: the cascade pays cited creators out of the sale and
+    // debits the seller in the ledger (fee-free ROYALTY_PAYOUT rows).
+    // Assets without a citation chain return no_ancestors and the seller
+    // keeps the full net. A cascade failure never blocks a completed sale.
+    if (assetConfig.hasRoyalties && db) {
+      try {
+        const cascadeResult = economyDistributeRoyalties(db, {
+          contentId: listing.assetId,
+          transactionAmount: listing.price,
+          sourceTxId: refId,
+          buyerId: odId,
+          sellerId: listing.seller,
+        });
+        royaltyAmount = cascadeResult?.totalRoyalties || 0;
+        creatorAmount = Math.round((netAmount - royaltyAmount) * 100) / 100;
+      } catch (cascadeErr) {
+        console.error('[Economic] Royalty cascade failed:', cascadeErr.message);
+      }
     }
 
-    // Treasury
-    STATE.economic.treasury += treasuryAmount + marketplaceFee;
+    // Treasury: the platform's take is the fee (split 80/10/10 downstream
+    // by server/economy/fee-split.js), bridged to the ledger below.
+    STATE.economic.treasury += marketplaceFee;
 
     // Update listing
     listing.sales += 1;
@@ -89797,59 +89716,8 @@ app.get('/api/economic/marketplace/types', (req, res) => {
 });
 
 // ---- Royalty Wheel ----
-function processRoyaltyWheel(dtuId, totalRoyalty) {
-  if (totalRoyalty <= 0) return;
-
-  // Get DTU and its references
-  const dtu = STATE.dtus?.get(dtuId);
-  if (!dtu || !dtu.references || dtu.references.length === 0) {
-    // No references, royalty goes to treasury
-    ensureEconomicState();
-    STATE.economic.treasury += totalRoyalty;
-    return;
-  }
-
-  let remaining = totalRoyalty;
-  const decay = ECONOMIC_CONFIG.ROYALTY_DECAY;
-
-  // Process each generation of references
-  let currentRefs = [...dtu.references];
-  let generation = 0;
-  const processed = new Set();
-
-  while (currentRefs.length > 0 && generation < decay.length && remaining > 0) {
-    const genShare = decay[generation];
-    const genAmount = Math.floor(totalRoyalty * genShare);
-    const perRef = Math.floor(genAmount / currentRefs.length);
-
-    const nextRefs = [];
-
-    for (const refId of currentRefs) {
-      if (processed.has(refId)) continue;
-      processed.add(refId);
-
-      const refDtu = STATE.dtus?.get(refId);
-      if (refDtu && refDtu.authorId && perRef > 0) {
-        creditWallet(refDtu.authorId, perRef, `Royalty gen${generation + 1}: ${dtuId}`);
-        remaining -= perRef;
-      }
-
-      // Queue next generation
-      if (refDtu?.references) {
-        nextRefs.push(...refDtu.references.filter(r => !processed.has(r)));
-      }
-    }
-
-    currentRefs = nextRefs;
-    generation++;
-  }
-
-  // Remaining goes to treasury
-  if (remaining > 0) {
-    ensureEconomicState();
-    STATE.economic.treasury += remaining;
-  }
-}
+// GB-1630 (2026-12-02): REMOVED. Royalties run through
+// server/economy/royalty-cascade.js (see the marketplace buy handler).
 
 // ---- Ingest Rate Limiter ----
 function checkIngestLimit(odId) {
@@ -95730,6 +95598,16 @@ register("forecast", "unsubscribeAlert", async (ctx, input = {}) => {
   } catch (err) { return { ok: false, error: String(err?.message || err) }; }
 }, { note: "Remove a forecast alert subscription by id." });
 
+register("forecast", "updateAlert", async (ctx, input = {}) => {
+  if (!db) return { ok: false, reason: "no_db" };
+  const userId = ctx?.actor?.userId;
+  if (!userId) return { ok: false, reason: "no_user" };
+  try {
+    const lib = await import("./lib/world-forecast.js");
+    return lib.updateAlertSub(db, userId, input?.subscriptionId, input || {});
+  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+}, { note: "Edit a forecast alert subscription in place (kind / min confidence / weather kinds); id and fire history are preserved." });
+
 register("forecast", "checkAlerts", async (ctx, input = {}) => {
   if (!db) return { ok: false, reason: "no_db" };
   const userId = ctx?.actor?.userId;
@@ -96409,12 +96287,16 @@ register("classroom", "create_cohort", (ctx, input = {}) => {
   const userId = ctx?.actor?.userId;
   if (!userId) return { ok: false, reason: "no_actor" };
   const { name, rubricDtuId } = input || {};
-  if (!name) return { ok: false, reason: "missing_name" };
+  // FIX-classroom-003: a whitespace-only name used to pass this check
+  // and mint a cohort with a blank name (live probe: cohort #76).
+  // Trim, refuse blank-after-trim, and store the trimmed name.
+  const trimmedName = typeof name === "string" ? name.trim() : "";
+  if (!trimmedName) return { ok: false, reason: "missing_name" };
   try {
     const r = db.prepare(`
       INSERT INTO classroom_cohorts (name, teacher_user_id, rubric_dtu_id)
       VALUES (?, ?, ?)
-    `).run(name, userId, rubricDtuId || null);
+    `).run(trimmedName, userId, rubricDtuId || null);
     return { ok: true, cohortId: r.lastInsertRowid };
   } catch (err) { return { ok: false, error: String(err?.message || err) }; }
 }, { note: "Create a classroom cohort. Caller becomes the teacher." });
