@@ -6,10 +6,12 @@
 // form's existing canSubmit gate (amount > 0) disables Write, and a
 // named message says why — the same pattern the split validation
 // already uses on this form.
-const { test } = require('node:test');
-const assert = require('node:assert');
-const fs = require('node:fs');
-const path = require('node:path');
+import { test } from 'node:test';
+import assert from 'node:assert';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const src = fs.readFileSync(
   path.join(__dirname, '..', '..', 'concord-frontend', 'components', 'death-insurance', 'PactWriter.tsx'),
