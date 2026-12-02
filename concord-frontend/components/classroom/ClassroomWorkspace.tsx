@@ -241,7 +241,7 @@ function AssignmentsTab({ cohortId, flash }: TabProps) {
   const [assignments, setAssignments] = useState<Assignment[]>([]);
   const [other, setOther] = useState<Assignment[]>([]);
   const [armedId, setArmedId] = useState<string | null>(null);
-  const [form, setForm] = useState({ title: '', instructions: '', dueAt: '', points: '100', topic: '' });
+  const [form, setForm] = useState({ title: '', instructions: '', dueAt: '', dueTime: '', points: '100', topic: '' });
   const [busy, setBusy] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [submissions, setSubmissions] = useState<Submission[]>([]);
@@ -267,7 +267,13 @@ function AssignmentsTab({ cohortId, flash }: TabProps) {
     const dueRaw = form.dueAt.trim();
     let dueAt: string | undefined;
     if (dueRaw) {
-      if (/^\d{4}-\d{2}-\d{2}$/.test(dueRaw)) dueAt = `${dueRaw}T23:59`;
+      // FIX-classroom-009: the due control is a date input plus an optional
+      // time input, so a picked day always reaches this compose step (the old
+      // single datetime-local input read '' whenever its time part was left
+      // blank, silently dropping the day). A picked time wins; a day with no
+      // time is due at 11:59pm, as the helper text promises.
+      if (/^\d{4}-\d{2}-\d{2}$/.test(dueRaw) && /^\d{2}:\d{2}$/.test(form.dueTime)) dueAt = `${dueRaw}T${form.dueTime}`;
+      else if (/^\d{4}-\d{2}-\d{2}$/.test(dueRaw)) dueAt = `${dueRaw}T23:59`;
       else if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(dueRaw) && !Number.isNaN(Date.parse(dueRaw))) dueAt = dueRaw;
       else {
         flash('err', 'Due date needs a day and a time, like 2026-11-10T15:00.');
@@ -283,7 +289,7 @@ function AssignmentsTab({ cohortId, flash }: TabProps) {
     setBusy(false);
     if (r) {
       flash('ok', 'Assignment created');
-      setForm({ title: '', instructions: '', dueAt: '', points: '100', topic: '' });
+      setForm({ title: '', instructions: '', dueAt: '', dueTime: '', points: '100', topic: '' });
       void refresh();
     } else flash('err', 'Create failed');
   };
@@ -353,8 +359,13 @@ function AssignmentsTab({ cohortId, flash }: TabProps) {
             onChange={(e) => setForm({ ...form, topic: e.target.value })} />
           <label className="block text-[10px] text-zinc-400">
             Due
-            <input id="classroom-assignment-due" name="dueAt" className={inputCls} type="datetime-local" value={form.dueAt}
-              onChange={(e) => setForm({ ...form, dueAt: e.target.value })} />
+            <span className="flex gap-1">
+              <input id="classroom-assignment-due" name="dueAt" className={inputCls} type="date" value={form.dueAt}
+                onChange={(e) => setForm({ ...form, dueAt: e.target.value })} />
+              <input id="classroom-assignment-due-time" name="dueTime" className={inputCls} type="time" value={form.dueTime}
+                aria-label="Due time (optional)"
+                onChange={(e) => setForm({ ...form, dueTime: e.target.value })} />
+            </span>
             <span className="mt-0.5 block">Leave blank for no due date. A day with no time is due at 11:59pm.</span>
           </label>
           <input id="classroom-assignment-points" name="points" className={inputCls} type="number" min={0} max={1000} placeholder="Points" value={form.points}
