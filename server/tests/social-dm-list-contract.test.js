@@ -5,10 +5,12 @@
 // /api/auth/me response (the user object is nested), so the list
 // query never enabled; and the endpoint's row shape never matched
 // the page's row shape. These pins hold the repaired contract.
-const { test } = require('node:test');
-const assert = require('node:assert');
-const fs = require('node:fs');
-const path = require('node:path');
+import { test } from 'node:test';
+import assert from 'node:assert';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const page = fs.readFileSync(
   path.join(__dirname, '..', '..', 'concord-frontend', 'app', 'messages', 'page.tsx'),
