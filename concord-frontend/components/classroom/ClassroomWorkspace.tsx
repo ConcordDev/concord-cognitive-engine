@@ -602,6 +602,14 @@ function MaterialsTab({ cohortId, flash }: TabProps) {
 
   const add = async () => {
     if (!form.title.trim() || cohortId == null) { flash('err', 'Title + cohort required'); return; }
+    // FIX-classroom-003: a Link material's URL must be a real http(s)
+    // URL — the server refuses it too, but run() drops the server's
+    // sentence, so name it here in the panel's own flash idiom.
+    if (form.kind === 'link' && form.url.trim()) {
+      let okUrl = false;
+      try { const u = new URL(form.url.trim()); okUrl = u.protocol === 'http:' || u.protocol === 'https:'; } catch { okUrl = false; }
+      if (!okUrl) { flash('err', 'Link URL must be a valid http(s) URL.'); return; }
+    }
     setBusy(true);
     const r = await run('material-add', {
       cohortId, title: form.title.trim(), kind: form.kind,
