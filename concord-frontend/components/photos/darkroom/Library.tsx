@@ -91,6 +91,7 @@ export function Library({ onDevelop, onChanged, onToast, selectedId, setSelected
   const [sort, setSort] = useState('captured');
   const [albums, setAlbums] = useState<Album[]>([]);
   const [album, setAlbum] = useState<Album | null>(null);
+  const [confirmAlbumDelete, setConfirmAlbumDelete] = useState<string | null>(null);
   const [albumPhotos, setAlbumPhotos] = useState<Photo[] | null>(null);
   const [presets, setPresets] = useState<Preset[]>([]);
   const [sel, setSel] = useState<Set<string>>(new Set());
@@ -214,9 +215,30 @@ export function Library({ onDevelop, onChanged, onToast, selectedId, setSelected
         <p className="dr-head mb-1">Albums</p>
         <ul className="space-y-0.5 text-[12.5px]" data-testid="dr-albums">
           {albums.map((a) => (
-            <li key={a.id}><button type="button" className={`flex w-full justify-between rounded px-2 py-1 transition-colors ${album?.id === a.id ? 'bg-[var(--dr-panel-2)] text-white' : 'text-[var(--dr-ink-2)] hover:bg-[var(--dr-panel)]'}`} onClick={() => setAlbum(album?.id === a.id ? null : a)}>
-              <span className="truncate">{a.smart && <Wand2 className="mr-1 inline h-3 w-3 text-[var(--dr-muted)]" aria-label="smart album" />}{a.name}</span><span className="dr-mono text-[11px] text-[var(--dr-muted)]">{a.count}</span>
-            </button></li>
+            <li key={a.id} className="flex items-center gap-1">
+              <button type="button" className={`flex min-w-0 flex-1 justify-between rounded px-2 py-1 transition-colors ${album?.id === a.id ? 'bg-[var(--dr-panel-2)] text-white' : 'text-[var(--dr-ink-2)] hover:bg-[var(--dr-panel)]'}`} onClick={() => setAlbum(album?.id === a.id ? null : a)}>
+                <span className="truncate">{a.smart && <Wand2 className="mr-1 inline h-3 w-3 text-[var(--dr-muted)]" aria-label="smart album" />}{a.name}</span><span className="dr-mono text-[11px] text-[var(--dr-muted)]">{a.count}</span>
+              </button>
+              {/* FIX-photos-004: the album-delete verb existed with no UI
+                  anywhere, so albums could be created but never removed
+                  (and orphaned once the library emptied). Arm/confirm
+                  mirrors the photo delete below; photos are kept. */}
+              {confirmAlbumDelete === a.id ? (
+                <span className="flex shrink-0 items-center gap-1 text-[11.5px]">
+                  <button type="button" className="dr-btn h-7 border-[var(--dr-bad)] text-[var(--dr-bad)]" data-testid="dr-album-delete-confirm" onClick={async () => {
+                    const r = await dr('album-delete', { albumId: a.id });
+                    setConfirmAlbumDelete(null);
+                    if (!r.ok) { onToast(r.error || 'The album was not deleted.'); return; }
+                    if (album?.id === a.id) setAlbum(null);
+                    await loadAlbums();
+                    onToast('Album deleted. Its photos are kept.');
+                  }}>Delete</button>
+                  <button type="button" className="dr-btn h-7" onClick={() => setConfirmAlbumDelete(null)}>Keep</button>
+                </span>
+              ) : (
+                <button type="button" className="dr-icon shrink-0" aria-label={`Delete album ${a.name}`} onClick={() => setConfirmAlbumDelete(a.id)}><Trash2 className="h-3.5 w-3.5" /></button>
+              )}
+            </li>
           ))}
           {!albums.length && <li className="px-2 text-[11.5px] text-[var(--dr-muted)]">No albums yet.</li>}
         </ul>
