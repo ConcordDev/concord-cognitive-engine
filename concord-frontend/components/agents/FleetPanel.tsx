@@ -1280,12 +1280,14 @@ export function FleetPanel() {
                     className="input-lattice w-full"
                     maxLength={120}
                     aria-describedby="agent-name-count"
+                    required aria-required="true"
                   />
                   {/* FIX-agents-004: the 120-char name limit lives in the field,
                       not only in the submit handler — the field caps input and
                       shows the count, so an over-limit name can never sit in
                       the form with Save enabled and no message. */}
                   <p id="agent-name-count" className="mt-1 text-[11px] text-gray-500">{newName.length}/120</p>
+                  {!newName.trim() && <p className="mt-1 text-[11px] text-gray-500">An agent name is required before the draft can be saved.</p>}
                 </div>
                 <div>
                   <label className="text-xs text-gray-400 mb-1 block">Type</label>
