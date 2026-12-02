@@ -30,6 +30,19 @@ export function PatientsPanel({ onSelect }: { onSelect: (patientId: string) => v
 
   useEffect(() => { refresh(); }, []);
 
+  // FIX-healthcare-007: the New patient form is an inline panel, not a
+  // dialog, so the shared dialog Escape handling never reached it — it
+  // had no Cancel/Close control and Escape did nothing. While the form
+  // is open, Escape closes it; the form also carries its own Cancel.
+  useEffect(() => {
+    if (!creating) return;
+    function onKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') setCreating(false);
+    }
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [creating]);
+
   async function refresh(query = '') {
     setLoading(true);
     try {
@@ -130,7 +143,8 @@ export function PatientsPanel({ onSelect }: { onSelect: (patientId: string) => v
           <input value={draft.insurancePlan} onChange={e => setDraft({ ...draft, insurancePlan: e.target.value })} aria-label="Insurance plan" placeholder="Insurance plan" className="col-span-3 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
           <input value={draft.insuranceMemberId} onChange={e => setDraft({ ...draft, insuranceMemberId: e.target.value })} aria-label="Member ID" placeholder="Member ID" className="col-span-2 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white font-mono" />
           <input value={draft.address} onChange={e => setDraft({ ...draft, address: e.target.value })} aria-label="Address" placeholder="Address" className="col-span-12 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
-          <button onClick={create} className="col-span-12 px-3 py-1.5 text-xs rounded bg-cyan-500 text-black font-bold hover:bg-cyan-400">Register patient</button>
+          <button onClick={create} className="col-span-9 px-3 py-1.5 text-xs rounded bg-cyan-500 text-black font-bold hover:bg-cyan-400">Register patient</button>
+          <button type="button" onClick={() => setCreating(false)} className="col-span-3 px-3 py-1.5 text-xs rounded border border-white/15 text-gray-300 hover:bg-white/5">Cancel</button>
         </div>
       )}
 
