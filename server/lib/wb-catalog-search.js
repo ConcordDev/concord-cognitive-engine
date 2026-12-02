@@ -23,14 +23,22 @@
  * indicators ordered by code — the SP.* family (and any exact-name
  * hit past entry 3,000) was never scanned at all, so a 'population'
  * search surfaced only contains-matches from early codes and an
- * exact-name search returned nothing. The scan now pages at the
- * registry's widest page size (20,000) and follows the response's
- * own page count, covering the whole catalog in two requests; the
+ * exact-name search returned nothing. The scan now pages through
+ * the whole catalog, following the response's own page count; the
  * society domain's transport caches each page for 30 minutes.
+ *
+ * Page size is bounded by the transport, not the registry: the
+ * SSRF-guarded fetch refuses response bodies over 5,242,880 bytes,
+ * and a 20,000-indicator page measures 9,335,569 bytes — the first
+ * form of this fix paged at 20,000 and every search died on page 1
+ * (caught by the CB-1546 live re-walk, 2026-12-01). At 5,000 the
+ * measured pages run 2.4–3.7 MB (29,544 indicators = 6 pages, and
+ * SP.POP.TOTL sits on the last one), safely under the cap with the
+ * whole catalog reachable inside CATALOG_MAX_PAGES.
  */
 
-const CATALOG_PER_PAGE = 20000;
-const CATALOG_MAX_PAGES = 10; // 200k-entry ceiling — far above the real ~29.5k
+const CATALOG_PER_PAGE = 5000;
+const CATALOG_MAX_PAGES = 10; // 50k-entry ceiling — above the real ~29.5k
 
 export function scoreIndicatorMatch(id, name, query) {
   const idL = String(id || "").toLowerCase();
