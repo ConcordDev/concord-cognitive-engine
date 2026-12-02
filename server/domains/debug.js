@@ -961,8 +961,14 @@ export default function registerDebugActions(registerLensAction) {
       if (!rule) return { ok: false, error: "rule not found" };
       if (params.name != null) rule.name = dbgClean(params.name, 120) || rule.name;
       if (params.threshold != null) {
+        // FIX-debug-003 (Review 3 P3): create refuses a negative
+        // threshold (the wave-2 input schema's num>=0 on alert-create);
+        // the update path stored it verbatim, so an edit could save a
+        // rule create would refuse. Mirror create here as well as in
+        // the schema: a present threshold must be a finite number >= 0.
         const t = dbgNum(params.threshold);
-        if (t != null) rule.threshold = t;
+        if (t == null || t < 0) return { ok: false, error: "invalid_input", field: "threshold", reason: "bounds_number", message: `threshold must be at least 0 (got ${params.threshold}).` };
+        rule.threshold = t;
       }
       if (params.op != null && ALERT_OPS.includes(params.op)) rule.op = params.op;
       if (params.severity != null && ["critical", "warning", "info"].includes(params.severity)) rule.severity = params.severity;
