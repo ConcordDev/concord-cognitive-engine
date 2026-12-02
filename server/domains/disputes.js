@@ -459,7 +459,7 @@ export default function registerDisputesActions(registerLensAction) {
       const c = s.casesById.get(String(params.id || params.caseId || ""));
       if (!c) return { ok: false, error: "case not found" };
       if (c.claimantId !== userId) return { ok: false, error: "only the filer can withdraw" };
-      if (["resolved", "dismissed", "withdrawn"].includes(c.status)) return { ok: false, error: "case already closed" };
+      if (!["open", "under_review", "mediation", "escalated"].includes(c.status)) return { ok: false, error: "case already closed" }; // GB-1649: active-only allowlist, as in the REST withdraw
       c.status = "withdrawn";
       c.updatedAt = nowIso();
       c.history.push({ at: nowIso(), event: "withdrawn", actor: userId });

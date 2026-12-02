@@ -341,7 +341,10 @@ export default function createDisputeRouter({ db, requireAuth, adminOnly }) {
       if (dispute.reporter_id !== userId) {
         return res.status(403).json({ ok: false, error: "only the filer can withdraw this dispute" });
       }
-      if (["resolved", "dismissed", "withdrawn"].includes(dispute.status)) {
+      // Allowlist, not a blocklist (GB-1649): only an ACTIVE case can be
+      // withdrawn. A blocklist of terminal spellings missed states the
+      // guard did not enumerate — every non-active status refuses alike.
+      if (!["open", "under_review", "mediation", "escalated"].includes(dispute.status)) {
         return res.status(400).json({ ok: false, error: "case already closed" });
       }
 
