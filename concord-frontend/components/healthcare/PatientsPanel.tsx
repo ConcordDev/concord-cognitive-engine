@@ -115,7 +115,10 @@ export function PatientsPanel({ onSelect }: { onSelect: (patientId: string) => v
       </header>
 
       {creating && (
-        <div className="px-4 py-3 border-b border-white/10 grid grid-cols-12 gap-2">
+        <div
+          className="px-4 py-3 border-b border-white/10 grid grid-cols-12 gap-2"
+          onKeyDown={e => { if (e.key === 'Escape') setCreating(false); }}
+        >
           <input value={draft.firstName} onChange={e => setDraft({ ...draft, firstName: e.target.value })} aria-label="First name" placeholder="First name *" className="col-span-3 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
           <input value={draft.lastName} onChange={e => setDraft({ ...draft, lastName: e.target.value })} aria-label="Last name" placeholder="Last name *" className="col-span-3 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
           {/* FIX-healthcare-013: DOB and Sex carried aria-labels (the
