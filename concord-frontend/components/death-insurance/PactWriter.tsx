@@ -275,7 +275,7 @@ export function PactWriter({ onWritten }: PactWriterProps) {
             type="number"
             min={1}
             value={payoutSparks}
-            onChange={(e) => setPayoutSparks(Math.max(1, Number(e.target.value) || 1))}
+            onChange={(e) => setPayoutSparks(e.target.value === '' ? 0 : Number(e.target.value))}
             className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-1.5 text-sm text-zinc-100"
           />
         </div>
@@ -286,7 +286,7 @@ export function PactWriter({ onWritten }: PactWriterProps) {
             type="number"
             min={1}
             value={premiumSparks}
-            onChange={(e) => setPremiumSparks(Math.max(1, Number(e.target.value) || 1))}
+            onChange={(e) => setPremiumSparks(e.target.value === '' ? 0 : Number(e.target.value))}
             className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-1.5 text-sm text-zinc-100"
           />
         </div>
@@ -302,6 +302,13 @@ export function PactWriter({ onWritten }: PactWriterProps) {
           />
         </div>
       </div>
+
+      {(payoutSparks <= 0 || premiumSparks <= 0) && (
+        <p role="alert" className="text-[11px] text-amber-400">
+          {payoutSparks <= 0 && 'Payout must be at least 1 ⚡ to write. '}
+          {premiumSparks <= 0 && 'Premium must be at least 1 ⚡ to write.'}
+        </p>
+      )}
 
       <div className="grid grid-cols-2 gap-3">
         <div>
