@@ -297,51 +297,6 @@ export function SeverityWeightsPanel() {
             </ul>
           )}
 
-          {/* dx.get_weight — single (detector, rule) quick lookup, useful
-              for checking an untuned rule (defaults to 1.00× below the
-              20-decision threshold) without loading the whole table. */}
-          <div className="rounded border border-zinc-800 bg-zinc-900/60 p-3 space-y-2">
-            <h3 className="flex items-center gap-1.5 text-xs font-semibold text-zinc-200">
-              <Search className="h-3.5 w-3.5 text-amber-400" aria-hidden /> Quick weight lookup
-            </h3>
-            <p className="text-[11px] text-zinc-400">
-              Look up the current weight for a single (detector, rule) pair. Untouched
-              pairs return the 1.00× default.
-            </p>
-            <div className="flex flex-wrap items-center gap-2">
-              <input
-                value={lookupDetectorId}
-                onChange={(e) => setLookupDetectorId(e.target.value)}
-                placeholder="detector id"
-                aria-label="Detector id"
-                className="w-32 rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-[11px] text-white"
-              />
-              <input
-                value={lookupRuleId}
-                onChange={(e) => setLookupRuleId(e.target.value)}
-                placeholder="rule id"
-                aria-label="Rule id"
-                className="w-40 rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-[11px] text-white"
-              />
-              <button
-                onClick={() => void lookupWeight()}
-                disabled={lookupBusy}
-                className="flex items-center gap-1 rounded border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-[11px] text-amber-300 disabled:opacity-40"
-              >
-                {lookupBusy ? <Spinner /> : <Search className="h-3 w-3" aria-hidden />} Look up
-              </button>
-            </div>
-            {lookupErr && <p className="text-[11px] text-red-300">{lookupErr}</p>}
-            {lookupResult && (
-              <p className="flex items-center gap-2 text-[11px] text-zinc-300" data-testid="dx-weight-lookup-result">
-                <span className={`rounded border px-1.5 py-0.5 font-mono text-[10px] ${weightTone(lookupResult.weight)}`}>
-                  {lookupResult.weight.toFixed(2)}×
-                </span>
-                {lookupResult.detectorId} · {lookupResult.ruleId}
-              </p>
-            )}
-          </div>
-
           {/* dx.weighted_findings — apply this codebase's weights to a
               user-built list drawn from its own rule ids, then show the
               severity-adjusted, reprioritized order the engine computes. */}
@@ -434,6 +389,50 @@ export function SeverityWeightsPanel() {
           )}
         </>
       )}
+        {/* dx.get_weight — single (detector, rule) quick lookup, useful
+            for checking an untuned rule (defaults to 1.00× below the
+            20-decision threshold) without loading the whole table. */}
+        <div className="rounded border border-zinc-800 bg-zinc-900/60 p-3 space-y-2">
+          <h3 className="flex items-center gap-1.5 text-xs font-semibold text-zinc-200">
+            <Search className="h-3.5 w-3.5 text-amber-400" aria-hidden /> Quick weight lookup
+          </h3>
+          <p className="text-[11px] text-zinc-400">
+            Look up the current weight for a single (detector, rule) pair. Untouched
+            pairs return the 1.00× default.
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              value={lookupDetectorId}
+              onChange={(e) => setLookupDetectorId(e.target.value)}
+              placeholder="detector id"
+              aria-label="Detector id"
+              className="w-32 rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-[11px] text-white"
+            />
+            <input
+              value={lookupRuleId}
+              onChange={(e) => setLookupRuleId(e.target.value)}
+              placeholder="rule id"
+              aria-label="Rule id"
+              className="w-40 rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-[11px] text-white"
+            />
+            <button
+              onClick={() => void lookupWeight()}
+              disabled={lookupBusy}
+              className="flex items-center gap-1 rounded border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-[11px] text-amber-300 disabled:opacity-40"
+            >
+              {lookupBusy ? <Spinner /> : <Search className="h-3 w-3" aria-hidden />} Look up
+            </button>
+          </div>
+          {lookupErr && <p className="text-[11px] text-red-300">{lookupErr}</p>}
+          {lookupResult && (
+            <p className="flex items-center gap-2 text-[11px] text-zinc-300" data-testid="dx-weight-lookup-result">
+              <span className={`rounded border px-1.5 py-0.5 font-mono text-[10px] ${weightTone(lookupResult.weight)}`}>
+                {lookupResult.weight.toFixed(2)}×
+              </span>
+              {lookupResult.detectorId} · {lookupResult.ruleId}
+            </p>
+          )}
+        </div>
     </section>
   );
 }
