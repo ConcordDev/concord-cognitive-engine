@@ -2126,6 +2126,13 @@ export default function registerEngineeringActions(registerLensAction) {
       const data = { ...(artifact?.data || {}), ...(params || {}) };
       const K = Number.isFinite(Number(data.K ?? data.kFactor)) ? Number(data.K ?? data.kFactor) : 1;
 
+      // Negative-load refusal runs BEFORE the compute call: the compute
+      // layer refuses negatives too (FIX-engineering-003 remainder), but
+      // this action's refusal carries the GB-1539 bounds shape its pins
+      // assert — first refusal wins, and it must be this one.
+      const badLoadEarly = negativeLoadFailure("loadKips", data.loadKips) || negativeLoadFailure("loadN", data.loadN);
+      if (badLoadEarly) return badLoadEarly;
+
       // Prefer SI inputs when present; else imperial (existing columnBuckling).
       const hasSi = [data.lengthM, data.E_Pa ?? data.E, data.I_m4 ?? data.I].every((v) => Number.isFinite(Number(v)));
       let pcrN = null;
@@ -2235,6 +2242,11 @@ export default function registerEngineeringActions(registerLensAction) {
           loadKips: loadKips,
           axialUtilizationEuler,
           factorOfSafety,
+          // FIX-engineering-003 (remainder): a null FoS here means no
+          // positive axial load was given — say so, never leave it silent.
+          factorOfSafetyNote: factorOfSafety == null
+            ? 'factor of safety not computed — no positive axial load was given (Pcr only)'
+            : null,
           passBuckling,
           feaAxialUtilization,
           feaContrast,

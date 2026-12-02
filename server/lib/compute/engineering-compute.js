@@ -170,6 +170,15 @@ export function columnBuckling({ loadKips, lengthFt, modulusE, momentI, kFactor 
   if (lengthFt <= 0 || modulusE <= 0 || momentI <= 0 || kFactor <= 0) {
     return err("positive values required", inputs);
   }
+  // FIX-engineering-003 (remainder): a negative axial load used to fall
+  // through the `loadKips > 0` factor-of-safety guard below and surface
+  // as a silently-null FoS on an otherwise successful result — the
+  // structural calc panel (structuralCheck → this function) had no
+  // refusal even after the domain action gained one (GB-1539). Refuse
+  // here, at the compute layer, so every caller inherits it.
+  if (isNum(loadKips) && loadKips < 0) {
+    return err(`loadKips must not be negative (got ${loadKips}).`, inputs);
+  }
   const Lin = lengthFt * 12;
   const effective = kFactor * Lin;
   const pcrLb = (PI * PI * modulusE * momentI) / (effective * effective);
@@ -185,6 +194,12 @@ export function columnBuckling({ loadKips, lengthFt, modulusE, momentI, kFactor 
   });
   if (factorOfSafety !== null && factorOfSafety < 1.67) {
     pushWarn(result, "below AISC recommended FS of 1.67");
+  }
+  if (factorOfSafety === null) {
+    // No positive load was given (blank, zero or absent — the panel
+    // coerces a blank field to 0). Pcr alone is a legitimate answer,
+    // but the null FoS must never be silent (FIX-engineering-003).
+    pushWarn(result, "factor of safety not computed — no positive axial load was given (Pcr only)");
   }
   return result;
 }
