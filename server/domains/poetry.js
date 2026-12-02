@@ -1016,12 +1016,20 @@ export default function registerPoetryActions(registerLensAction) {
   registerLensAction("poetry", "workshop-unshare", (ctx, _a, params = {}) => {
     const s = getPoetryState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const shared = poShareList(s);
-    const share = shared.get(params.id);
+    let share = params.id ? shared.get(params.id) : null;
+    // FIX-poetry-002 — clients hold poem ids, not share ids: accept a
+    // poemId and resolve the caller's own share for that poem, so the
+    // poem card's Unshare control works without a share-id lookup.
+    if (!share && params.poemId) {
+      for (const v of shared.values()) {
+        if (v.poemId === params.poemId && v.ownerId === poActor(ctx)) { share = v; break; }
+      }
+    }
     if (!share) return { ok: false, error: "shared poem not found" };
     if (share.ownerId !== poActor(ctx)) return { ok: false, error: "only the owner can unshare" };
-    shared.delete(params.id);
+    shared.delete(share.id);
     savePoetry();
-    return { ok: true, result: { unshared: params.id } };
+    return { ok: true, result: { unshared: share.id } };
   });
 
   // ─── Publish / collection export — chapbook ─────────────────────────
