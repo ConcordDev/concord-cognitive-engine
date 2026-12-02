@@ -19,7 +19,11 @@ const src = fs.readFileSync(P, "utf8");
 
 describe("global.searchIndicators — the catalog is paged, never slabbed", () => {
   it("the oversized single-slab pull is gone", () => {
-    assert.ok(!src.includes("per_page=20000"), "the 20000 slab is still present");
+    // The code form ends the template literal (per_page=20000`); the fix's
+    // own comment quotes the old value with a comma after it, which is
+    // history, not a pull.
+    assert.ok(!src.includes("per_page=20000`"), "the 20000 slab pull is still present in code");
+    assert.ok(!/per_page=\$\{?20000/.test(src), "a 20000 page size is still constructed");
   });
   it("pages are fetched at a size under the guarded fetch's body cap", () => {
     assert.match(src, /const PAGE_SIZE = 1000;/);
