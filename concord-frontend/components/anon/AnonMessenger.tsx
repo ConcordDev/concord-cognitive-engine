@@ -7,7 +7,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   Shield, Send, RefreshCw, Lock, Users, Plus, Timer, ShieldCheck,
   Fingerprint, KeyRound, EyeOff, Check, X, Loader2, MessageSquare,
-  CircleDot, Radio,
+  CircleDot, Radio, Trash2,
 } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { useSocket } from '@/hooks/useSocket';
@@ -116,6 +116,7 @@ export function AnonMessenger() {
   const [sending, setSending] = useState(false);
   const [rotating, setRotating] = useState(false);
   const [rotateArmed, setRotateArmed] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   // True only when this browser holds the private key the server has the
@@ -297,6 +298,29 @@ export function AnonMessenger() {
       setErr(r.data?.error || 'Rotation failed');
     }
     setRotating(false);
+  };
+
+  // FIX-anon-003 (a): an armed rotate must be cancellable — Escape disarms
+  // it. (Before this, the armed "Confirm rotate" state could only be
+  // cleared by reloading the page.)
+  useEffect(() => {
+    if (!rotateArmed) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setRotateArmed(false); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [rotateArmed]);
+
+  // FIX-anon-003 (b): per-conversation delete (caller-scoped on the
+  // server; other members keep their view).
+  const deleteConversation = async (cid: string) => {
+    const r = await lensRun('anon', 'deleteConversation', { conversationId: cid });
+    if (r.data?.ok) {
+      setConfirmDeleteId(null);
+      if (activeId === cid) { setActiveId(null); setActiveView(null); }
+      await loadConversations();
+    } else {
+      setErr(r.data?.error || 'Delete failed');
+    }
   };
 
   const sendMessage = async () => {
@@ -487,6 +511,14 @@ export function AnonMessenger() {
             <RefreshCw className={`h-3.5 w-3.5 ${rotating ? 'animate-spin' : ''}`} />
             {rotateArmed ? 'Confirm rotate' : 'Rotate'}
           </button>
+          {rotateArmed && (
+            <button
+              onClick={() => setRotateArmed(false)}
+              className="flex items-center gap-1 rounded-lg border border-lattice-border bg-lattice-deep px-3 py-1.5 text-xs text-gray-300 hover:border-zinc-500"
+            >
+              <X className="h-3.5 w-3.5" /> Cancel
+            </button>
+          )}
         </div>
       </div>
 
@@ -511,14 +543,17 @@ export function AnonMessenger() {
               </p>
             )}
             {conversations.map((c) => (
-              <button
+              <div
                 key={c.conversationId}
-                onClick={() => openConversation(c.conversationId)}
-                className={`flex w-full items-center gap-2 rounded-lg border px-3 py-2 text-left transition-colors ${
+                className={`flex w-full items-stretch gap-1 rounded-lg border transition-colors ${
                   activeId === c.conversationId
                     ? 'border-neon-blue/60 bg-neon-blue/10'
                     : 'border-zinc-800 bg-zinc-950/40 hover:border-zinc-700'
                 }`}
+              >
+              <button
+                onClick={() => openConversation(c.conversationId)}
+                className="flex min-w-0 flex-1 items-center gap-2 px-3 py-2 text-left"
               >
                 {c.kind === 'group' ? (
                   <Users className="h-4 w-4 flex-shrink-0 text-neon-purple" />
@@ -541,6 +576,37 @@ export function AnonMessenger() {
                 </div>
                 <span className="text-[10px] text-gray-400">{relTime(c.lastActivityAt)}</span>
               </button>
+              {confirmDeleteId === c.conversationId ? (
+                <span className="flex items-center gap-1 pr-2">
+                  <button
+                    type="button"
+                    aria-label="Confirm delete conversation"
+                    onClick={() => void deleteConversation(c.conversationId)}
+                    className="rounded bg-rose-500/20 px-1.5 py-0.5 text-[10px] whitespace-nowrap text-rose-200 hover:bg-rose-500/30"
+                  >
+                    Confirm delete?
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Cancel delete conversation"
+                    onClick={() => setConfirmDeleteId(null)}
+                    className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] whitespace-nowrap text-zinc-300 hover:bg-zinc-700"
+                  >
+                    Cancel
+                  </button>
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  aria-label="Delete conversation"
+                  title="Delete conversation"
+                  onClick={() => setConfirmDeleteId(c.conversationId)}
+                  className="flex items-center pr-2 text-gray-500 hover:text-rose-300"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              )}
+              </div>
             ))}
           </div>
 
