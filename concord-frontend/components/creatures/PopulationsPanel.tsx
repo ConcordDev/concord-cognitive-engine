@@ -20,6 +20,10 @@ export function PopulationsPanel({ worldId }: { worldId: string }) {
   const [publishing, setPublishing] = useState(false);
   const [breedResult, setBreedResult] = useState<BreedResult | null>(null);
   const [affect, setAffect] = useState<{ histogram: Record<string, number>; recent: Array<{ species_id?: string; dominant_drive?: string; reason?: string; v?: number }>; total: number } | null>(null);
+  // FIX-creatures-002: the caller's own published blueprints (the
+  // creature-list-mine macro) — until now they rendered nowhere in this
+  // lens, so a published creature vanished from its author's view.
+  const [mine, setMine] = useState<Array<{ dtuId: string; name: string; species_id: string | null; kind: string | null; topology: string | null; visibility: string; spawnCount: number }>>([]);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -37,6 +41,11 @@ export function PopulationsPanel({ worldId }: { worldId: string }) {
       try {
         const em = await fetch(`/api/creatures/world/${encodeURIComponent(worldId)}/affect`, { credentials: 'include' }).then(res => res.json());
         if (em?.ok) setAffect({ histogram: em.histogram || {}, recent: em.recent || [], total: em.total || 0 });
+      } catch { /* optional */ }
+      try {
+        const mm = await lensRun('creatures', 'creature-list-mine', {});
+        const mres = mm?.data?.result as { ok?: boolean; creatures?: typeof mine } | null;
+        if (mm?.data?.ok && mres?.ok) setMine(mres.creatures || []);
       } catch { /* optional */ }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to load populations');
@@ -108,7 +117,7 @@ export function PopulationsPanel({ worldId }: { worldId: string }) {
       <div className="flex justify-end">
         <div className="flex items-center gap-1.5">
           <button onClick={refresh} disabled={loading} aria-label="Refresh populations" title="Refresh populations (R)"
-            className="rounded border border-zinc-700 bg-zinc-900 p-2 text-zinc-300 hover:border-violet-500/50 disabled:opacity-50">
+            className="flex min-h-11 min-w-11 items-center justify-center rounded border border-zinc-700 bg-zinc-900 p-2 text-zinc-300 hover:border-violet-500/50 disabled:opacity-50">
             <RefreshCw size={14} className={loading ? 'animate-spin' : ''} aria-hidden />
           </button>
           <kbd className="hidden rounded border border-zinc-700 bg-zinc-900 px-1 text-[10px] text-zinc-500 sm:inline">R</kbd>
@@ -179,6 +188,27 @@ export function PopulationsPanel({ worldId }: { worldId: string }) {
               );
             })}
           </div>
+        )}
+      </section>
+
+      <section aria-label="Your creatures" className="rounded-lg border border-violet-500/20 bg-zinc-900/40 p-3">
+        <h2 className="mb-2 text-sm font-semibold text-violet-300">Your creatures</h2>
+        {mine.length === 0 ? (
+          <p className="text-xs text-zinc-500">No creatures published yet. Publish one in the crossbreeding pen below and it will be listed here.</p>
+        ) : (
+          <ul className="space-y-1.5">
+            {mine.map((c) => (
+              <li key={c.dtuId} className="flex min-h-11 items-center gap-2 rounded border border-violet-500/20 bg-violet-950/20 p-2 text-xs text-violet-200">
+                {c.species_id && <CreaturePortraitThumb speciesId={c.species_id} size={36} />}
+                <div className="min-w-0">
+                  <div className="truncate font-semibold">{c.name}</div>
+                  <div className="text-[10px] opacity-80">
+                    {c.species_id || 'unknown species'}{c.topology ? ` · ${c.topology}` : ''} · {c.spawnCount} live spawn{c.spawnCount === 1 ? '' : 's'} · {c.visibility}
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
         )}
       </section>
 

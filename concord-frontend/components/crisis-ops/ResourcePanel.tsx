@@ -43,6 +43,13 @@ export function ResourcePanel({ crisisId }: { crisisId?: string }) {
 
   useEffect(() => { load(); }, [load]);
 
+  // FIX-crisis-ops-003 (remainder): the Save control must disable on an
+  // invalid quantity too — the upsert refusal alone left an enabled Save
+  // that only produced the alert on click. Same rule as the server verb
+  // and the upsert check below: a whole number from 1 to 1,000,000.
+  const qtyValue = Number(form.quantity);
+  const qtyValid = Number.isInteger(qtyValue) && qtyValue >= 1 && qtyValue <= 1_000_000;
+
   const upsert = useCallback(async () => {
     if (!form.name.trim()) { setFormError('Asset name is required.'); return; }
     const qty = Number(form.quantity);
@@ -149,7 +156,7 @@ export function ResourcePanel({ crisisId }: { crisisId?: string }) {
             />
             <button
               type="button"
-              disabled={busy || !form.name.trim()}
+              disabled={busy || !form.name.trim() || !qtyValid}
               onClick={upsert}
               className="rounded bg-rose-600/40 px-2 py-1 text-xs text-rose-100 hover:bg-rose-600/60 disabled:opacity-40"
             >
