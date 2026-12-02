@@ -12,6 +12,7 @@ import { Loader2, Plus, Trash2, Repeat, Scissors, Eye, Shirt, Pencil } from 'luc
 import { lensRun } from '@/lib/api/client';
 import { BOUNDS } from '@/lib/bounds';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
+import { onRovingTabsKeyDown, rovingTabIndex } from '@/lib/a11y/roving-tabs';
 import { cn } from '@/lib/utils';
 import { ErrorState } from '@/components/ui';
 import { closetItemEditInput, CLOSET_COST_MAX } from './closet-item-edit';
@@ -151,13 +152,19 @@ export function FashionClosetPanel({ onChange }: { onChange: () => void }) {
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <div className="flex flex-wrap gap-1">
-          <button type="button" onClick={() => setFilter('')}
+        {/* FIX-fashion-011 (remainder): the category strip the ticket names
+            is THIS one — PR #2502 wired the section nav above it instead, so
+            live these nine controls were plain buttons: nine Tab stops, no
+            arrows, no tab semantics. The strip now carries the shared
+            roving-tabs contract (lib/a11y/roving-tabs): a tablist with one
+            Tab stop, Left/Right/Home/End move focus and open the category. */}
+        <div className="flex flex-wrap gap-1" role="tablist" aria-label="Closet categories" onKeyDown={onRovingTabsKeyDown}>
+          <button type="button" role="tab" aria-selected={filter === ''} tabIndex={rovingTabIndex(filter === '', 0, true)} onClick={() => setFilter('')}
             className={cn('text-[11px] px-2 py-0.5 rounded-full border', filter === '' ? 'border-fuchsia-700/50 bg-fuchsia-950/40 text-fuchsia-300' : 'border-zinc-700 text-zinc-400')}>
             All
           </button>
-          {CATEGORIES.map((c) => (
-            <button key={c} type="button" onClick={() => setFilter(c)}
+          {CATEGORIES.map((c, i) => (
+            <button key={c} type="button" role="tab" aria-selected={filter === c} tabIndex={rovingTabIndex(filter === c, i + 1, true)} onClick={() => setFilter(c)}
               className={cn('text-[11px] px-2 py-0.5 rounded-full border capitalize', filter === c ? 'border-fuchsia-700/50 bg-fuchsia-950/40 text-fuchsia-300' : 'border-zinc-700 text-zinc-400')}>
               {c}
             </button>
