@@ -96410,12 +96410,16 @@ register("classroom", "create_cohort", (ctx, input = {}) => {
   const userId = ctx?.actor?.userId;
   if (!userId) return { ok: false, reason: "no_actor" };
   const { name, rubricDtuId } = input || {};
-  if (!name) return { ok: false, reason: "missing_name" };
+  // FIX-classroom-003: a whitespace-only name used to pass this check
+  // and mint a cohort with a blank name (live probe: cohort #76).
+  // Trim, refuse blank-after-trim, and store the trimmed name.
+  const trimmedName = typeof name === "string" ? name.trim() : "";
+  if (!trimmedName) return { ok: false, reason: "missing_name" };
   try {
     const r = db.prepare(`
       INSERT INTO classroom_cohorts (name, teacher_user_id, rubric_dtu_id)
       VALUES (?, ?, ?)
-    `).run(name, userId, rubricDtuId || null);
+    `).run(trimmedName, userId, rubricDtuId || null);
     return { ok: true, cohortId: r.lastInsertRowid };
   } catch (err) { return { ok: false, error: String(err?.message || err) }; }
 }, { note: "Create a classroom cohort. Caller becomes the teacher." });
