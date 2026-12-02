@@ -66,6 +66,7 @@ export function ProjectRegistryPanel({ mode }: { mode: RegistryMode }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const [editorOpen, setEditorOpen] = useState(false);
+  const [formError, setFormError] = useState('');
   const [editingItem, setEditingItem] = useState<LensItem<ConstructionArtifact> | null>(null);
 
   const [formName, setFormName] = useState('');
@@ -172,6 +173,7 @@ export function ProjectRegistryPanel({ mode }: { mode: RegistryMode }) {
 
   const openCreate = () => {
     setEditingItem(null);
+    setFormError('');
     setFormName('');
     setFormDescription('');
     setFormStatus('planned');
@@ -257,6 +259,27 @@ export function ProjectRegistryPanel({ mode }: { mode: RegistryMode }) {
         ? Math.round(qty * (1 + waste / 100) * unitCost * 100) / 100
         : undefined;
     }
+    // FIX-construction-002: refuse negative money/quantities and reversed
+    // dates with a named message, in this one save path (create and update
+    // alike) — the registry previously stored them silently and totals
+    // computed from the negatives.
+    const negativeField = ([
+      ['Contract value', data.contractValue],
+      ['Labor cost', data.laborCost],
+      ['Material cost', data.materialCost],
+      ['Quantity', data.quantity],
+      ['Unit cost', data.unitCost],
+      ['Crew size', data.crewSize],
+    ] as const).find(([, v]) => typeof v === 'number' && Number.isFinite(v) && v < 0);
+    if (negativeField) {
+      setFormError(`${negativeField[0]} can't be negative.`);
+      return;
+    }
+    if (formStartDate && formEndDate && formEndDate < formStartDate) {
+      setFormError("End date can't be before the start date.");
+      return;
+    }
+    setFormError('');
     if (editingItem)
       await update(editingItem.id, {
         title: formName,
@@ -537,6 +560,9 @@ export function ProjectRegistryPanel({ mode }: { mode: RegistryMode }) {
               />
             </div>
           </div>
+          {formError && (
+            <p role="alert" className="mt-3 text-xs text-red-400">{formError}</p>
+          )}
           <div className="flex justify-end gap-2 mt-4">
             <button onClick={() => setEditorOpen(false)} className={ds.btnSecondary}>
               Cancel
