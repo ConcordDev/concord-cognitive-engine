@@ -70119,6 +70119,10 @@ app.get("/api/economy/status", (req, res) => {
     ok: true,
     status: "active",
     circulation: totalBalance,
+    // FIX-billing-015: the billing dashboard reads this figure as
+    // circulatingSupply; same computed value, the page's vocabulary —
+    // one model, no second computation.
+    circulatingSupply: totalBalance,
     velocity: txCount > 0 ? (txCount / Math.max(1, wallets.size)).toFixed(2) : 0,
     treasury: STATE.economic?.treasury || 0,
     listings: { total: listingCount, active: activeListings },
@@ -72797,7 +72801,28 @@ app.get("/api/affect/system", asyncHandler(async (_req, res) => {
 // Economics — current period
 app.get("/api/economics/current", asyncHandler(async (req, res) => {
   const hours = Number(req.query.hours) || 24;
-  res.json({ ok: true, ...calculateEconomics(hours) });
+  const out = { ok: true, ...calculateEconomics(hours) };
+  // FIX-billing-015: the billing dashboard's 24h GMV and royalties-paid
+  // cells read gmv / royaltiesPaid from this endpoint, but the compute
+  // economics above carry no marketplace figures at all — so both cells
+  // rendered as dashes forever. The marketplace figures of record live
+  // in economy_ledger; aggregate them for the same window. When the
+  // ledger table does not exist on an older deploy the fields stay
+  // absent and the panel names their absence instead of a number.
+  try {
+    if (db) {
+      const cutoff = new Date(Date.now() - hours * 3600_000).toISOString().replace("T", " ").replace("Z", "");
+      const gmvRow = db.prepare(
+        "SELECT COALESCE(SUM(amount), 0) AS total FROM economy_ledger WHERE type = 'MARKETPLACE_PURCHASE' AND status = 'complete' AND created_at >= ?"
+      ).get(cutoff);
+      const royRow = db.prepare(
+        "SELECT COALESCE(SUM(COALESCE(net, amount)), 0) AS total FROM economy_ledger WHERE type = 'ROYALTY_PAYOUT' AND status = 'complete' AND created_at >= ?"
+      ).get(cutoff);
+      out.gmv = gmvRow?.total ?? 0;
+      out.royaltiesPaid = royRow?.total ?? 0;
+    }
+  } catch (_e) { /* ledger table may not exist on older deploys */ }
+  res.json(out);
 }));
 
 // Economics — trend

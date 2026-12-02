@@ -69,9 +69,13 @@ export function EconomyDashboard() {
       {(balance.isError || status.isError) && <div className="rounded border border-red-500/20 bg-red-500/5 px-3 py-2 text-xs text-red-300">Economy backend unreachable.</div>}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Cell label="Balance" value={b.balance != null ? `${b.balance.toLocaleString()} ${b.currency || 'CC'}` : '—'} icon={Wallet} />
-        <Cell label="Pending hold" value={b.pendingHold != null ? `${b.pendingHold.toLocaleString()}` : '—'} />
-        <Cell label="24h GMV" value={c.gmv?.toLocaleString() || '—'} icon={TrendingUp} />
-        <Cell label="Royalties paid" value={c.royaltiesPaid?.toLocaleString() || '—'} />
+        {/* FIX-billing-015: the economy model tracks no per-wallet hold
+            figure, so the cell names that absence instead of a bare dash;
+            GMV / royalties now arrive from the ledger-backed endpoint and
+            a real zero renders as 0, not a dash. */}
+        <Cell label="Pending hold" value={b.pendingHold != null ? `${b.pendingHold.toLocaleString()}` : 'not tracked'} />
+        <Cell label="24h GMV" value={c.gmv != null ? c.gmv.toLocaleString() : 'not tracked'} icon={TrendingUp} />
+        <Cell label="Royalties paid" value={c.royaltiesPaid != null ? c.royaltiesPaid.toLocaleString() : 'not tracked'} />
       </div>
       <div className="rounded-md border border-zinc-800 bg-zinc-950/40 p-3">
         <div className="mb-2 flex items-center gap-1 text-xs font-semibold text-zinc-200"><Percent className="h-3.5 w-3.5 text-cyan-400" /> Fee schedule (constitutional invariant)</div>
@@ -99,8 +103,12 @@ export function EconomyDashboard() {
         <div className="mb-2 text-xs font-semibold text-zinc-200">Supply</div>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           <Cell label="Status" value={s.status || '—'} />
-          <Cell label="Total supply" value={s.totalSupply?.toLocaleString() || '—'} />
-          <Cell label="Circulating" value={s.circulatingSupply?.toLocaleString() || '—'} />
+          {/* FIX-billing-015: the coin has no capped total supply in the
+              economy model (issued 1:1 against deposits), so the cell
+              names that instead of dashing; circulating is served by the
+              status endpoint in this vocabulary. */}
+          <Cell label="Total supply" value={s.totalSupply != null ? s.totalSupply.toLocaleString() : 'uncapped · 1:1 backed'} />
+          <Cell label="Circulating" value={s.circulatingSupply != null ? s.circulatingSupply.toLocaleString() : '—'} />
         </div>
       </div>
       {(balance.isPending || status.isPending) && <div className="flex items-center gap-2 text-xs text-zinc-400"><Loader2 className="h-4 w-4 animate-spin" /> Polling…</div>}
