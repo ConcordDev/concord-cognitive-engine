@@ -43,6 +43,23 @@ export function SnapshotModal({ onClose, onRecorded }: { onClose: () => void; on
     { k: 'liabilities', label: 'Liabilities' },
   ];
 
+  // FIX-finance-005: say it in the dialog — a negative used to be silently
+  // clamped to 0 by the server and an all-empty submit recorded a $0
+  // snapshot. The server now refuses both; the dialog refuses first.
+  const negativeField = fields.find((f) => {
+    const v = parseFloat(form[f.k]);
+    return Number.isFinite(v) && v < 0;
+  });
+  const hasValue = fields.some((f) => {
+    const v = parseFloat(form[f.k]);
+    return Number.isFinite(v) && v !== 0;
+  });
+  const validationError = negativeField
+    ? `${negativeField.label} can't be negative.`
+    : !hasValue
+      ? 'Enter at least one value to record a snapshot.'
+      : null;
+
   return (
     <motion.div
       initial={{ opacity: 0 }}
@@ -85,6 +102,11 @@ export function SnapshotModal({ onClose, onRecorded }: { onClose: () => void; on
             </label>
           ))}
         </div>
+        {validationError && status !== 'error' && (
+          <p className="mt-3 text-xs text-rose-300" role="alert">
+            {validationError}
+          </p>
+        )}
         {status === 'error' && (
           <p className="mt-3 text-xs text-rose-300" role="alert">
             {error || 'Failed to record snapshot.'}
@@ -93,7 +115,7 @@ export function SnapshotModal({ onClose, onRecorded }: { onClose: () => void; on
         <button
           type="button"
           onClick={submit}
-          disabled={busy}
+          disabled={busy || validationError !== null}
           className="mt-4 w-full py-2.5 rounded bg-emerald-700 hover:bg-emerald-600 text-white text-sm font-semibold disabled:opacity-50 flex items-center justify-center gap-2 transition-colors"
         >
           {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}

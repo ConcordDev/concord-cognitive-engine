@@ -85,11 +85,15 @@ export function StravaActivitiesPanel() {
   const submit = async () => {
     const durationSec = Math.round((Number(form.durationMin) || 0) * 60);
     if (durationSec <= 0) { setError('Duration must be greater than zero.'); return; }
+    // FIX-fitness-005: a negative distance used to reach the server and come
+    // back as the bare code "invalid_input" — refuse it here, in words.
+    const distanceKm = Number(form.distanceKm) || 0;
+    if (distanceKm < 0) { setError('Distance must be 0 or more.'); return; }
     setBusy(true);
     const r = await lensRun('fitness', 'activity-create', {
       type: form.type,
       name: form.name.trim(),
-      distanceKm: Number(form.distanceKm) || 0,
+      distanceKm,
       durationSec,
       elevationGainM: Number(form.elevationGainM) || 0,
       avgHr: Number(form.avgHr) || 0,
