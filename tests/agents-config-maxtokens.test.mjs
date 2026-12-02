@@ -8,9 +8,11 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 const PATH = process.env.FLEET_PANEL_PATH
-  || new URL("../../concord-frontend/components/agents/FleetPanel.tsx", import.meta.url).pathname;
+  || path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "concord-frontend", "components", "agents", "FleetPanel.tsx");
 const src = fs.readFileSync(PATH, "utf8");
 
 describe("agents Edit configuration — Max Tokens speaks its limits", () => {
