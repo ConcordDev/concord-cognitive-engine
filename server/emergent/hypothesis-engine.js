@@ -260,6 +260,10 @@ function _createRejectionDTU(hyp, reason) {
  * @param {string} statement - Clear falsifiable claim
  * @param {string} [domain="general"] - Domain of the hypothesis
  * @param {string} [priority="normal"] - Priority level
+ * @param {object} [opts] - { force?: boolean, ownerId?: string } — ownerId
+ *   stamps the proposing user on the record (FIX-hypothesis-005) so the
+ *   lens export can return the record to its owner; system callers
+ *   (rnd, capability-bridge) omit it and their records stay ownerless.
  * @returns {{ ok: boolean, hypothesis?: object }}
  */
 export function proposeHypothesis(statement, domain, priority, opts = {}) {
@@ -310,6 +314,10 @@ export function proposeHypothesis(statement, domain, priority, opts = {}) {
       },
     };
 
+    if (opts.ownerId != null && String(opts.ownerId).trim()) {
+      hyp.ownerId = String(opts.ownerId);
+    }
+
     _hypotheses.set(id, hyp);
     return { ok: true, hypothesis: hyp };
   } catch {
@@ -343,6 +351,28 @@ export function listHypotheses(status) {
     for (const hyp of _hypotheses.values()) {
       if (status && hyp.machine.hypothesis.status !== status) continue;
       results.push(hyp);
+    }
+    return results;
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * List only the hypotheses owned by one user (FIX-hypothesis-005).
+ * Ownerless records (system proposals) are never returned — the lens
+ * export's owner-scoped takeout contract rides on this lister.
+ *
+ * @param {string} ownerId
+ * @returns {object[]}
+ */
+export function listHypothesesForOwner(ownerId) {
+  try {
+    if (ownerId == null || !String(ownerId).trim()) return [];
+    const wanted = String(ownerId);
+    const results = [];
+    for (const hyp of _hypotheses.values()) {
+      if (hyp.ownerId != null && String(hyp.ownerId) === wanted) results.push(hyp);
     }
     return results;
   } catch {

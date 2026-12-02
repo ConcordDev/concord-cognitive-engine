@@ -10,7 +10,8 @@
 // hypotheses) lives in globalThis._concordSTATE.hypothesisLens, keyed by userId.
 
 import { guardAnonWrites } from "../lib/lens-authz.js";
-import { addTest as engineAddTest, updateTestResult as engineUpdateTestResult } from "../emergent/hypothesis-engine.js";
+import { registerLensExportProvider } from "../lib/lens-export.js";
+import { addTest as engineAddTest, updateTestResult as engineUpdateTestResult, listHypothesesForOwner } from "../emergent/hypothesis-engine.js";
 import { saveAfterWrites } from "../lib/lens-save-on-write.js";
 export default function registerHypothesisActions(rawRegister) {
   rawRegister = saveAfterWrites(guardAnonWrites(rawRegister)); // anonymous callers can read, not write (lib/lens-authz.js)
@@ -22,6 +23,73 @@ export default function registerHypothesisActions(rawRegister) {
     LENS.set(action, handler);
     return rawRegister(domain, action, handler);
   }
+
+  // FIX-hypothesis-005: Lab proposals live in the emergent engine's own
+  // store (emergent/hypothesis-engine.js), outside STATE.hypothesisLens,
+  // so every leg of the shared export (lib/lens-export.js) missed them
+  // and a Lab-only user was told "Nothing to export yet." Proposals now
+  // carry their proposer's id (opts.ownerId, threaded by the propose
+  // registrations in server.js); this provider returns exactly the
+  // caller's Lab records under the owner-scoped takeout contract
+  // (lens-export ruling 2026-11-14). System proposals (rnd,
+  // capability-bridge) stay ownerless and are never exported as a
+  // user's records. The same provider also returns the caller's
+  // pre-registration registry records (office ruling 36,589: one
+  // provider, both record kinds, caller-scoped).
+  registerLensExportProvider("hypothesis", (ctx) => {
+    const userId = ctx?.actor?.userId || ctx?.userId || null;
+    if (!userId) return [];
+    const labRows = listHypothesesForOwner(userId).map((h) => {
+      const inner = h?.machine?.hypothesis || {};
+      return {
+        id: h.id,
+        type: "hypotheses",
+        title: inner.statement || "",
+        createdAt: h.createdAt ?? null,
+        updatedAt: h.updatedAt ?? h.createdAt ?? null,
+        data: {
+          id: h.id,
+          statement: inner.statement || "",
+          status: inner.status || "",
+          domain: inner.domain || "",
+          priority: inner.priority || "",
+          confidence: inner.confidence ?? null,
+          evidenceFor: (inner.evidence_for || []).length,
+          evidenceAgainst: (inner.evidence_against || []).length,
+          tests: (inner.tests || []).length,
+          predictions: (inner.predictions || []).length,
+        },
+      };
+    });
+    // Registry scope (office ruling 36,589): pre-registrations live in
+    // the domain's own registry bucket (hstate().registry, keyed by
+    // userId) and no leg of the shared exporter reads that bucket, so a
+    // caller whose only records were pre-registrations was likewise
+    // told "Nothing to export yet." One provider covers both record
+    // kinds, caller-scoped: the caller's registry rows ride the same
+    // export under their statements.
+    const registryRows = [...(hstate().registry.get(userId)?.values() || [])].map((rec) => ({
+      id: rec.id,
+      type: "registry",
+      title: rec.statement || "",
+      createdAt: rec.registeredAt ?? null,
+      updatedAt: rec.registeredAt ?? null,
+      data: {
+        id: rec.id,
+        statement: rec.statement || "",
+        nullHypothesis: rec.nullHypothesis || "",
+        predictedDirection: rec.predictedDirection || "",
+        plannedTest: rec.plannedTest ?? null,
+        alpha: rec.alpha ?? null,
+        plannedSampleSize: rec.plannedSampleSize ?? null,
+        notes: rec.notes || "",
+        status: rec.status || "",
+        outcome: rec.outcome ?? null,
+        registeredAt: rec.registeredAt ?? null,
+      },
+    }));
+    return [...labRows, ...registryRows];
+  });
 
   // ===========================================================================
   // Numerical primitives
