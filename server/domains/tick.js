@@ -3,6 +3,7 @@
 // load prediction, and rhythm/periodicity analysis.
 
 import { guardAnonWrites } from "../lib/lens-authz.js";
+import { registerLensExportProvider } from "../lib/lens-export.js";
 export default function registerTickActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
   // The latency histogram's fallback reads the heartbeat registry's
@@ -452,6 +453,68 @@ export default function registerTickActions(registerLensAction) {
   const tkNum = (v, d = 0) => { const n = Number(v); return Number.isFinite(n) ? n : d; };
   const tkClean = (v, max = 120) => String(v == null ? "" : v).trim().slice(0, max);
   const tkList = (map, k) => { if (!map.has(k)) map.set(k, []); return map.get(k); };
+
+  // FIX-tick-004: the Export menu answered "Nothing to export yet"
+  // while the lens showed a live stream. The caller's samples DO sit
+  // in STATE.tickLens where the generic state-bag export looks, but
+  // a sample carries no id/title/name, so the bag leg's record test
+  // refuses every one of them (and the caller's alerts ride only
+  // when a heartbeat happened to error). Register the provider the
+  // export module documents: the caller's own tick stream (most
+  // recent samples), their alerts, and one statistics row computed
+  // over their full recorded history, each row export-shaped here.
+  const TK_EXPORT_MAX_SAMPLES = 500;
+  registerLensExportProvider("tick", (ctx) => {
+    const s = getTickState();
+    if (!s) return [];
+    const uid = tkAid(ctx);
+    if (!uid || uid === "anon") return [];
+    const samples = s.samples.get(uid) || [];
+    const alerts = s.alerts.get(uid) || [];
+    if (samples.length === 0 && alerts.length === 0) return [];
+    const rows = [];
+    const first = samples[0] || null;
+    const last = samples[samples.length - 1] || null;
+    rows.push({
+      id: `tick-statistics-${uid}`,
+      type: "tick_statistics",
+      title: "Tick stream statistics",
+      createdAt: first ? new Date(first.at).toISOString() : null,
+      updatedAt: last ? new Date(last.at).toISOString() : null,
+      data: {
+        samplesRecorded: samples.length,
+        sampleRowsIncluded: Math.min(samples.length, TK_EXPORT_MAX_SAMPLES),
+        alertsRecorded: alerts.length,
+        firstSampleAt: first ? first.at : null,
+        lastSampleAt: last ? last.at : null,
+        lastTicks: last ? last.ticks : null,
+        lastSkipped: last ? last.skipped : null,
+        lastUptimeSec: last ? last.uptimeSec : null,
+        lastErrorCount: last ? last.errorCount : null,
+      },
+    });
+    for (const a of alerts) {
+      rows.push({
+        id: a.id,
+        type: "tick_alert",
+        title: a.message || `Tick alert: ${a.kind || "alert"}`,
+        createdAt: a.at ? new Date(a.at).toISOString() : null,
+        updatedAt: a.at ? new Date(a.at).toISOString() : null,
+        data: a,
+      });
+    }
+    for (const smp of samples.slice(-TK_EXPORT_MAX_SAMPLES)) {
+      rows.push({
+        id: `tick-sample-${smp.at}`,
+        type: "tick_sample",
+        title: `Tick sample ${new Date(smp.at).toISOString()}`,
+        createdAt: new Date(smp.at).toISOString(),
+        updatedAt: new Date(smp.at).toISOString(),
+        data: smp,
+      });
+    }
+    return rows;
+  });
 
   /**
    * recordSample

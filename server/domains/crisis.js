@@ -59,7 +59,14 @@ function badEpochMsField(input, keys) {
 
 const USGS_QUAKES =
   "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_day.geojson";
-const NWS_ALERTS = "https://api.weather.gov/alerts/active?status=actual&limit=200";
+// No `limit` parameter: api.weather.gov's alerts/active does not
+// recognize one and answers 400 problem+json ("Query parameter
+// \"limit\" is not recognized" — verified live 2026-12-01,
+// key-sweep). With it, this source 400'd on every call and the
+// map's per-source catch filed it as a bare "HTTP 400", so the
+// crisis map's weather-alerts layer was silently dead. The
+// consumer slices the default page itself (120 features).
+const NWS_ALERTS = "https://api.weather.gov/alerts/active?status=actual";
 
 // ---- per-user persistent stores (globalThis._concordSTATE) ----------
 function stores() {

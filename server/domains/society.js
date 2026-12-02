@@ -31,7 +31,11 @@ const COMMON_INDICATORS = {
   unemployment: "SL.UEM.TOTL.ZS",
   internetUsers: "IT.NET.USER.ZS",
   urbanPopulationPct: "SP.URB.TOTL.IN.ZS",
-  co2EmissionsPerCapita: "EN.ATM.CO2E.PC",
+  // EN.ATM.CO2E.PC was archived by the World Bank (its data endpoint
+  // answers "The indicator was not found. It may have been deleted or
+  // archived." — verified live 2026-12-01, key-sweep); the live
+  // successor in the GHG series is EN.GHG.CO2.PC.CE.AR5.
+  co2EmissionsPerCapita: "EN.GHG.CO2.PC.CE.AR5",
   povertyHeadcount: "SI.POV.DDAY",
   fertilityRate: "SP.DYN.TFRT.IN",
   schoolEnrollment: "SE.PRM.ENRR",
@@ -83,6 +87,18 @@ async function wbJson(url) {
   const json = await cachedFetchJson(url, { ttlMs: WB_TTL });
   if (!Array.isArray(json)) throw new Error("unexpected world-bank shape");
   return json;
+}
+
+// World Bank refusals arrive as HTTP 200 with a one-element array
+// whose head carries { message: [{ value }] } — the service's own
+// error text (verified live 2026-12-01, key-sweep). An action that
+// reads json[1] blind sees an empty result and reports success; this
+// guard names the refusal in the service's words instead.
+function wbRefusal(json) {
+  if (Array.isArray(json) && json.length < 2 && json[0]?.message?.[0]?.value) {
+    return `world-bank: ${json[0].message[0].value}`;
+  }
+  return null;
 }
 
 // Persistent per-user pinned-chart store (shareable permalink registry).
@@ -279,6 +295,8 @@ export default function registerSocietyActions(register) {
     try {
       const url = `${WB_BASE}/country/${countries.join(";")}/indicator/${encodeURIComponent(indicator)}?format=json&per_page=2000&mrnev=1`;
       const json = await wbJson(url);
+      const refusal = wbRefusal(json);
+      if (refusal) return { ok: false, error: refusal };
       const rows = json[1] || [];
       const points = rows
         .filter((row) => row.value !== null)
@@ -328,7 +346,7 @@ export default function registerSocietyActions(register) {
     const inflationAdjust = params.inflationAdjust === true;
     try {
       const json = await wbJson(`${WB_BASE}/country/${country}/indicator/${encodeURIComponent(indicator)}?format=json&per_page=70`);
-      if (json.length < 2 || !json[1]) return { ok: false, error: "no data for that country/indicator" };
+      if (json.length < 2 || !json[1]) return { ok: false, error: wbRefusal(json) || "no data for that country/indicator" };
       let series = json[1]
         .filter((r) => r.value !== null && r.value !== undefined)
         .map((r) => ({ year: Number(r.date), value: Number(r.value) }))
@@ -398,6 +416,8 @@ export default function registerSocietyActions(register) {
         `${WB_BASE}/country/${join}/indicator/${encodeURIComponent(ind)}?format=json&per_page=8000&date=${startYear}:${endYear}`,
       );
       const [xJson, yJson, sJson] = await Promise.all([fetchAll(xInd), fetchAll(yInd), fetchAll(sizeInd)]);
+      const refusal = wbRefusal(xJson) || wbRefusal(yJson) || wbRefusal(sJson);
+      if (refusal) return { ok: false, error: refusal };
       const idx = (json) => {
         const m = {};
         for (const r of json[1] || []) {
@@ -453,6 +473,8 @@ export default function registerSocietyActions(register) {
     try {
       // Country metadata (lat/lon + region) for ~300 economies.
       const metaJson = await wbJson(`${WB_BASE}/country?format=json&per_page=400`);
+      const metaRefusal = wbRefusal(metaJson);
+      if (metaRefusal) return { ok: false, error: metaRefusal };
       const meta = {};
       for (const c of metaJson[1] || []) {
         const lat = parseFloat(c.latitude), lon = parseFloat(c.longitude);
@@ -464,6 +486,8 @@ export default function registerSocietyActions(register) {
       const dataJson = await wbJson(
         `${WB_BASE}/country/all/indicator/${encodeURIComponent(indicator)}?format=json&per_page=20000&mrnev=1`,
       );
+      const dataRefusal = wbRefusal(dataJson);
+      if (dataRefusal) return { ok: false, error: dataRefusal };
       const wanted = Array.isArray(params.countries)
         ? new Set(params.countries.map((c) => String(c).toUpperCase()))
         : null;
@@ -709,6 +733,8 @@ export default function registerSocietyActions(register) {
       const json = await wbJson(
         `${WB_BASE}/country/${codes.join(";")}/indicator/${encodeURIComponent(indicator)}?format=json&per_page=4000&mrnev=1`,
       );
+      const refusal = wbRefusal(json);
+      if (refusal) return { ok: false, error: refusal };
       // FIX-society-010: same mrnev caveat as wb-choropleth — one row per
       // aggregate code, latest year wins, before ranking.
       const rows = latestPerKey(

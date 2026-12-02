@@ -2,8 +2,10 @@
 //
 // Pure-compute urban planning (zoning, walkability, density, traffic
 // impact) plus real US Census ACS demographics + HUD Income Limits.
-// Census API works anonymously (low rate); CENSUS_API_KEY env raises
-// the limit. HUD API needs HUD_API_TOKEN (free at huduser.gov/hudapi).
+// Census API requires CENSUS_API_KEY — keyless requests are refused
+// (api.census.gov redirects them to its Missing Key page; verified
+// 2026-12-01, FIX-urban-planning-001). HUD API needs HUD_API_TOKEN
+// (free at huduser.gov/hudapi).
 
 const CENSUS_API = "https://api.census.gov/data";
 const HUD_API = "https://www.huduser.gov/hudapi/public";
@@ -52,7 +54,25 @@ async function readHudIncome(url, token) {
   if (r.status === 401) return { kind: "auth" };
   if (!r.ok) {
     const empty = r.status === 400 || r.status === 404;
-    return { kind: empty ? "empty" : "status", status: r.status };
+    if (empty) return { kind: "empty", status: r.status };
+    // A real refusal (5xx, 403, …) carries HUD's own error text into
+    // the failure message — the status alone cannot say why (the
+    // 400/404 no-data path above keeps its year-fallback semantics;
+    // key-sweep, 2026-12-01).
+    let detail = "";
+    if (typeof r.text === "function") {
+      try {
+        const t = (await r.text()).trim().replace(/\s+/g, " ");
+        if (t) {
+          try {
+            const j = JSON.parse(t);
+            detail = j?.error || j?.message || j?.detail || "";
+          } catch { /* not JSON — fall through to the raw slice */ }
+          if (!detail) detail = t.slice(0, 160);
+        }
+      } catch { /* body unreadable — the status alone is reported */ }
+    }
+    return { kind: "status", status: r.status, detail };
   }
   let body;
   try {
@@ -110,7 +130,7 @@ function shapeHudIncome(d, fields) {
 function hudIncomeFailure(read) {
   if (read.kind === "auth") return { ok: false, error: "HUD_API_TOKEN invalid" };
   if (read.kind === "network") return { ok: false, error: `hud unreachable: ${read.error}` };
-  if (read.kind === "status") return { ok: false, error: `HUD ${read.status}` };
+  if (read.kind === "status") return { ok: false, error: read.detail ? `HUD ${read.status}: ${read.detail}` : `HUD ${read.status}` };
   return null;
 }
 
@@ -295,6 +315,11 @@ export default function registerUrbanplanningActions(registerLensAction) {
     }
     const year = Number(params.year) || 2023;
     const apiKey = process.env.CENSUS_API_KEY;
+    // FIX-urban-planning-001: Census refuses keyless requests outright,
+    // so an unset key can never return data — say so plainly instead of
+    // surfacing the upstream refusal as "census unreachable: census 400",
+    // which misdescribes a configuration gap as a network failure.
+    if (!apiKey) return { ok: false, error: "Census API key not configured" };
     const VARS = [
       "B01003_001E",  // total population
       "B19013_001E",  // median household income
@@ -307,21 +332,30 @@ export default function registerUrbanplanningActions(registerLensAction) {
       "B25003_002E",  // owner-occupied units
       "B25003_003E",  // renter-occupied units
       "B08303_001E",  // total commuters
-      "B08303_014E",  // 60–89 min commute
-      "B08303_015E",  // 90+ min commute
+      "B08303_012E",  // 60–89 min commute
+      "B08303_013E",  // 90+ min commute
       "NAME",
     ];
     // Field-mapping note (Review 5 F2 — the County Data truth test):
     // "bachelor's or higher" is B15003 _022+_023+_024+_025; the pre-fix
     // code read _022 alone (bachelor's only) under a BACHELORS+ label,
     // printing about half the source value. "60+ min commute" is
-    // B08303 _014 (60–89) + _015 (90+); the pre-fix code read _013,
-    // which is the 45–59 minute bucket, printing ~2.7% against a ~27.5%
-    // source value in the pass's Manhattan pull.
+    // B08303 _012 (60–89) + _013 (90+). Correction of the F2 mapping
+    // (desk diagnosis GB-1618, verified against Census's published
+    // B08303 metadata 2026-12-01): the F2 pass moved the read to _014 +
+    // _015, but the B08303 table ENDS at _013 — those variables do not
+    // exist, Census answered 400, and the failure masqueraded as a
+    // missing API key for a full day because the error text was dropped.
     const url = `${CENSUS_API}/${year}/acs/acs5?get=${VARS.join(",")}&for=county:${countyFips}&in=state:${stateFips}${apiKey ? `&key=${encodeURIComponent(apiKey)}` : ""}`;
     try {
       const r = await fetch(url);
-      if (!r.ok) throw new Error(`census ${r.status}`);
+      if (!r.ok) {
+        // Carry Census's own error text (e.g. "error: unknown variable
+        // 'B08303_014E'") — a bare status hid the invalid-variable 400
+        // behind "census unreachable" for a full day (GB-1618).
+        const body = (typeof r.text === "function" ? await r.text().catch(() => "") : "").trim().replace(/\s+/g, " ");
+        throw new Error(body ? `census ${r.status}: ${body.slice(0, 200)}` : `census ${r.status}`);
+      }
       const data = await r.json();
       if (!Array.isArray(data) || data.length < 2) {
         return { ok: false, error: "census returned no data for that county" };
@@ -335,7 +369,7 @@ export default function registerUrbanplanningActions(registerLensAction) {
       const owners = n("B25003_002E");
       const renters = n("B25003_003E");
       const totalCommute = n("B08303_001E");
-      const longCommute = n("B08303_014E") + n("B08303_015E");
+      const longCommute = n("B08303_012E") + n("B08303_013E");
       return {
         ok: true,
         result: {
