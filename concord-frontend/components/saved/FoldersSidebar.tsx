@@ -31,14 +31,21 @@ export function FoldersSidebar({
 }: FoldersSidebarProps) {
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState('');
+  const [createError, setCreateError] = useState('');
   const [editId, setEditId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
 
   function submitCreate() {
     const name = newName.trim();
-    if (!name) return;
+    // FIX-saved-003 (B10 completion): a blank submit used to return into
+    // silence — the earlier hint named the precondition passively, but the
+    // submit itself still did nothing. A blank attempt now produces a
+    // named refusal at the attempt (role="alert"); the server already
+    // refuses blank names with need_name, so nothing is created either way.
+    if (!name) { setCreateError('Name the collection to create it.'); return; }
     onCreate(name);
     setNewName('');
+    setCreateError('');
     setCreating(false);
   }
 
@@ -56,7 +63,7 @@ export function FoldersSidebar({
         </h2>
         <button
           type="button"
-          onClick={() => setCreating((v) => !v)}
+          onClick={() => { setCreating((v) => !v); setCreateError(''); }}
           aria-label="New folder"
           className="text-zinc-400 hover:text-amber-300"
         >
@@ -153,7 +160,7 @@ export function FoldersSidebar({
         <div className="flex items-center gap-1 px-1 py-1">
           <input
             value={newName}
-            onChange={(e) => setNewName(e.target.value)}
+            onChange={(e) => { setNewName(e.target.value); if (createError) setCreateError(''); }}
             maxLength={120}
             onKeyDown={(e) => { if (e.key === 'Enter') submitCreate(); }}
             placeholder="Folder name"
@@ -165,11 +172,11 @@ export function FoldersSidebar({
           </button>
         </div>
       )}
-      {/* FIX-saved-003: a blank name used to submit into silence (the
-          submit returned early and the form just stayed). The missing
-          precondition is named while it is missing. */}
-      {creating && !newName.trim() && (
-        <p className="px-1 text-[10px] text-lattice-muted" role="note">Name the collection to create it.</p>
+      {/* FIX-saved-003: the refusal renders at the submit attempt, not as a
+          passive hint — clicking Create (or Enter) with a blank name shows
+          this alert and creates nothing. */}
+      {creating && createError && (
+        <p className="px-1 text-[10px] text-red-400" role="alert">{createError}</p>
       )}
     </aside>
   );
