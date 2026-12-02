@@ -6,10 +6,12 @@
  * sibling buttons carry min-h-11. This pin covers that one button.
  * Fails on the pristine source, passes on the fixed source.
  */
-const { test } = require('node:test');
-const assert = require('node:assert');
-const fs = require('node:fs');
-const path = require('node:path');
+import { test } from 'node:test';
+import assert from 'node:assert';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const PAGE = fs.readFileSync(path.join(__dirname, '..', '..', 'concord-frontend/app/lenses/personas/page.tsx'), 'utf8');
 
