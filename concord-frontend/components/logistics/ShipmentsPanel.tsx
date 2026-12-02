@@ -34,10 +34,10 @@ export function ShipmentsPanel({ onSelect, createSignal }: { onSelect?: (s: Ship
   const [shipments, setShipments] = useState<Shipment[]>([]);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
+  const [formError, setFormError] = useState('');
   const [editing, setEditing] = useState<string | null>(null);
   const [edit, setEdit] = useState({ origin: '', destination: '', poNumber: '', consignee: '' });
   const [form, setForm] = useState({ origin: '', destination: '', mode: 'parcel', weightLbs: '', poNumber: '', consignee: '', trackingNumber: '', estimatedDelivery: '' });
-  const [formError, setFormError] = useState<string | null>(null);
   // FIX-logistics-008: the create form had no items field and the
   // record stored none — what was IN the shipment could not be
   // recorded. Line items are description + quantity rows.
@@ -74,15 +74,24 @@ export function ShipmentsPanel({ onSelect, createSignal }: { onSelect?: (s: Ship
   }
 
   async function create() {
-    // FIX-logistics-006: the create used to fail SILENTLY — a blank
-    // origin/destination returned without a word, and a server refusal
-    // (e.g. an out-of-range estimated-delivery date) was swallowed
-    // while the form reset and closed as if the shipment had saved.
-    // Refusals now render in the form and the form stays open.
-    if (!form.origin.trim() || !form.destination.trim()) { setFormError('Origin and destination are required.'); return; }
-    setFormError(null);
+    if (!form.origin.trim() || !form.destination.trim()) return;
+    // FIX-logistics-006 (load legs): the form silently substituted 0 for a
+    // blank weight and passed any delivery date through, so blank-weight
+    // shipments saved with no message, a negative weight drew only a
+    // generic toast from the run layer, and a year-275760 date saved.
+    // Validate here, by name, the way the fleet-vehicles form does. (The
+    // shipments-create API keeps weight optional — records created
+    // programmatically may be weighed later; the form is where the
+    // user's entry is judged.)
+    const weight = Number(form.weightLbs);
+    if (!Number.isFinite(weight) || weight <= 0) { setFormError('Weight must be a number greater than 0.'); return; }
+    if (form.estimatedDelivery) {
+      const d = new Date(form.estimatedDelivery);
+      if (Number.isNaN(d.getTime()) || d.getFullYear() < 2000 || d.getFullYear() > 2100) { setFormError('Estimated delivery must be a valid date with a year from 2000 to 2100.'); return; }
+    }
+    setFormError('');
     try {
-      const res = await lensRun({
+      await lensRun({
         domain: 'logistics', action: 'shipments-create',
         input: {
           origin: form.origin, destination: form.destination, mode: form.mode, weightLbs: Number(form.weightLbs) || 0, poNumber: form.poNumber, consignee: form.consignee, trackingNumber: form.trackingNumber, estimatedDelivery: form.estimatedDelivery || null,
@@ -91,12 +100,11 @@ export function ShipmentsPanel({ onSelect, createSignal }: { onSelect?: (s: Ship
             .filter(it => it.description && it.quantity > 0),
         },
       });
-      if (res.data?.ok === false) { setFormError(res.data?.message || res.data?.error || 'Could not create that shipment.'); return; }
       setForm({ origin: '', destination: '', mode: 'parcel', weightLbs: '', poNumber: '', consignee: '', trackingNumber: '', estimatedDelivery: '' });
       setItems([]);
       setCreating(false);
       await refresh();
-    } catch (e) { console.error('[Shipments] create', e); setFormError(e instanceof Error ? e.message : 'Could not create that shipment.'); }
+    } catch (e) { console.error('[Shipments] create', e); }
   }
 
   async function setStatus(id: string, status: string) {
@@ -151,6 +159,7 @@ export function ShipmentsPanel({ onSelect, createSignal }: { onSelect?: (s: Ship
 
       {creating && (
         <div className="p-3 border-b border-white/10 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+          {formError && <p className="text-xs text-rose-400 col-span-full" role="alert">{formError}</p>}
           <input value={form.origin} onChange={e => setForm({ ...form, origin: e.target.value })} placeholder="Origin" className="col-span-2 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
           <input value={form.destination} onChange={e => setForm({ ...form, destination: e.target.value })} placeholder="Destination" className="col-span-2 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
           <select value={form.mode} onChange={e => setForm({ ...form, mode: e.target.value })} className="px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white">
@@ -161,7 +170,6 @@ export function ShipmentsPanel({ onSelect, createSignal }: { onSelect?: (s: Ship
           <input value={form.consignee} onChange={e => setForm({ ...form, consignee: e.target.value })} placeholder="Consignee" className="col-span-2 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
           <input value={form.trackingNumber} onChange={e => setForm({ ...form, trackingNumber: e.target.value })} placeholder="Carrier tracking # (optional)" title="Concord does not buy labels; enter the tracking number your carrier issued" className="col-span-2 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
           <input type="date" aria-label="Estimated delivery date" value={form.estimatedDelivery} onChange={e => setForm({ ...form, estimatedDelivery: e.target.value })} className="px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
-          {formError && <p role="alert" className="col-span-2 sm:col-span-3 lg:col-span-5 text-xs text-rose-300">{formError}</p>}
           <button onClick={create} className="px-3 py-1.5 text-xs rounded bg-cyan-500 text-black font-bold hover:bg-cyan-400">Create</button>
           <div className="col-span-2 sm:col-span-3 lg:col-span-5 space-y-1">
             <div className="flex items-center gap-2">
