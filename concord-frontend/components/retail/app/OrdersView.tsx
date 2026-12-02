@@ -60,7 +60,7 @@ export function OrdersView({ onOpenReturns }: { onOpenReturns: () => void }) {
           <label className="relative flex-1">
             <span className="sr-only">Search orders</span>
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[color:var(--stall-chalk-faint)]" />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Order #, customer, SKU" className="h-9 w-full rounded-lg border border-[color:var(--stall-line)] bg-white/[0.03] pl-9 pr-3 text-[13px] text-[color:var(--stall-chalk)] placeholder:text-[color:var(--stall-chalk-faint)] focus:border-[color:var(--stall-brass)] focus:outline-none" />
+            <input id="retail-order-search" name="order-search" aria-label="Search orders" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Order #, customer, SKU" className="h-9 w-full rounded-lg border border-[color:var(--stall-line)] bg-white/[0.03] pl-9 pr-3 text-[13px] text-[color:var(--stall-chalk)] placeholder:text-[color:var(--stall-chalk-faint)] focus:border-[color:var(--stall-brass)] focus:outline-none" />
           </label>
         </div>
         <div className="flex gap-1 overflow-x-auto px-4 py-2" role="tablist" aria-label="Order status">
