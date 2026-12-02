@@ -36,8 +36,14 @@ export function OrgKeysPanel() {
   const [createForm, setCreateForm] = useState({ label: '', provider: 'anthropic' });
   const [memberForm, setMemberForm] = useState<{ orgId: string; memberId: string; role: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  // FIX-byo-keys-004 (confirm leg): delete and leave are destructive, and
+  // were the only exits in this lens with no confirmation — key remove has
+  // a native confirm and the fallback-chain panel a two-step confirm.
+  // First click arms (per group + kind), second click executes.
+  const [confirmExit, setConfirmExit] = useState<{ orgId: string; kind: 'delete' | 'leave' } | null>(null);
 
   const refresh = useCallback(async () => {
+    setConfirmExit(null);
     const r = await lensRun<{ orgs: OrgGroup[] }>('byo_keys', 'org_keys_list', {});
     if (r.data?.ok && r.data.result) setOrgs(r.data.result.orgs);
     setLoaded(true);
@@ -149,18 +155,36 @@ export function OrgKeysPanel() {
               </div>
               {org.myRole === 'owner' && (
                 <button
-                  onClick={() => void deleteGroup(org.orgId)}
-                  className="px-2 py-1 rounded-md text-[11px] bg-zinc-800 hover:bg-red-900/50 text-red-300 shrink-0"
+                  onClick={() => {
+                    if (confirmExit?.orgId === org.orgId && confirmExit.kind === 'delete') {
+                      setConfirmExit(null);
+                      void deleteGroup(org.orgId);
+                    } else {
+                      setConfirmExit({ orgId: org.orgId, kind: 'delete' });
+                    }
+                  }}
+                  className={confirmExit?.orgId === org.orgId && confirmExit.kind === 'delete'
+                    ? "px-2 py-1 rounded-md text-[11px] bg-red-900/70 text-red-100 shrink-0"
+                    : "px-2 py-1 rounded-md text-[11px] bg-zinc-800 hover:bg-red-900/50 text-red-300 shrink-0"}
                 >
-                  delete group
+                  {confirmExit?.orgId === org.orgId && confirmExit.kind === 'delete' ? 'confirm delete' : 'delete group'}
                 </button>
               )}
               {org.myRole !== 'owner' && (
                 <button
-                  onClick={() => void leaveGroup(org.orgId)}
-                  className="px-2 py-1 rounded-md text-[11px] bg-zinc-800 hover:bg-zinc-700 text-zinc-200 shrink-0"
+                  onClick={() => {
+                    if (confirmExit?.orgId === org.orgId && confirmExit.kind === 'leave') {
+                      setConfirmExit(null);
+                      void leaveGroup(org.orgId);
+                    } else {
+                      setConfirmExit({ orgId: org.orgId, kind: 'leave' });
+                    }
+                  }}
+                  className={confirmExit?.orgId === org.orgId && confirmExit.kind === 'leave'
+                    ? "px-2 py-1 rounded-md text-[11px] bg-red-900/70 text-red-100 shrink-0"
+                    : "px-2 py-1 rounded-md text-[11px] bg-zinc-800 hover:bg-zinc-700 text-zinc-200 shrink-0"}
                 >
-                  leave
+                  {confirmExit?.orgId === org.orgId && confirmExit.kind === 'leave' ? 'confirm leave' : 'leave'}
                 </button>
               )}
               {canManage(org) && (
@@ -176,6 +200,14 @@ export function OrgKeysPanel() {
                 </button>
               )}
             </div>
+
+            {confirmExit?.orgId === org.orgId && (
+              <p className="mt-2 text-[11px] text-red-300">
+                {confirmExit.kind === 'delete'
+                  ? 'Deleting removes this group for every member — click confirm delete to proceed.'
+                  : 'Leaving removes your access to this shared key — click confirm leave to proceed.'}
+              </p>
+            )}
 
             <ul className="mt-2 space-y-1">
               {org.members.map((m) => (
