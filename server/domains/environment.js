@@ -7,7 +7,7 @@
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { loadAirQuality, nwsHeaders } from "../lib/keyless-atmosphere.js";
 
-const EPA_ENVIROFACTS = "https://data.epa.gov/efservice";
+const EPA_ENVIROFACTS = "https://data.epa.gov/dmapservice";
 const USGS_WATER = "https://waterservices.usgs.gov/nwis";
 
 export default function registerEnvironmentActions(registerLensAction) {
@@ -66,26 +66,45 @@ export default function registerEnvironmentActions(registerLensAction) {
     if (!/^[A-Z]{2}$/.test(state)) return { ok: false, error: "state must be 2-letter code" };
     const city = params.city ? String(params.city).trim() : null;
     const limit = Math.max(1, Math.min(100, Number(params.limit) || 25));
-    // Envirofacts SEMS path: SEMS_NPL_VW (Superfund National Priorities List)
-    const cityFilter = city ? `/CITY_NAME/=/${encodeURIComponent(city.toUpperCase())}` : "";
-    const url = `${EPA_ENVIROFACTS}/SEMS.SEMS_NPL_VW/STATE_CODE/${state}${cityFilter}/ROWS/0:${limit - 1}/JSON`;
+    // Envirofacts SEMS via the DMAP service (key-sweep phase 2 cure,
+    // 2026-12-01): the efservice path grammar is refused by data.epa.gov's
+    // parser (HTTP 500) and the SEMS.SEMS_NPL_VW table is gone. The live
+    // successor is sems.envirofacts_site on /dmapservice — one
+    // column=value path segment per condition, rows as 1:N, /json —
+    // verified live against the real service (state and city filters,
+    // full column set) before this change was written.
+    const cityFilter = city ? `/city_name=${encodeURIComponent(city.toUpperCase())}` : "";
+    const url = `${EPA_ENVIROFACTS}/sems.envirofacts_site/fk_ref_state_code=${state}${cityFilter}/1:${limit}/json`;
     try {
       const r = await fetch(url);
-      if (!r.ok) throw new Error(`epa envirofacts ${r.status}`);
+      if (!r.ok) {
+        // A refusal is not unreachability (key-sweep phase 2, 2026-12-01:
+        // data.epa.gov's parser refuses this URL grammar with HTTP 500 and
+        // its own explanation) — carry the service's error text, the same
+        // discipline as the sweep's other (b) fixes. Only a transport throw
+        // reaches the catch below and keeps the "unreachable" wording.
+        let detail = "";
+        try {
+          const t = await r.text();
+          try { detail = String(JSON.parse(t)?.error || ""); } catch (_e) { detail = t; }
+        } catch (_e) { /* body unreadable — the status alone is reported */ }
+        detail = detail.replace(/\s+/g, " ").trim().slice(0, 200);
+        return { ok: false, error: `epa envirofacts refused (HTTP ${r.status})${detail ? `: ${detail}` : ""}` };
+      }
       const data = await r.json();
       const arr = Array.isArray(data) ? data : [];
       const sites = arr.map((s) => ({
-        siteId: s.SITE_ID,
-        siteName: s.SITE_NAME,
-        city: s.CITY_NAME,
-        state: s.STATE_CODE,
-        zipCode: s.ZIP_CODE,
-        county: s.COUNTY_NAME,
-        npListStatus: s.NPL_STATUS_NAME,
-        latitude: s.PRIMARY_LATITUDE ? Number(s.PRIMARY_LATITUDE) : null,
-        longitude: s.PRIMARY_LONGITUDE ? Number(s.PRIMARY_LONGITUDE) : null,
-        federalFacility: s.FEDERAL_FACILITY_IND === "Y",
-        epaRegion: s.EPA_REGION_CODE,
+        siteId: s.site_id,
+        siteName: s.name,
+        city: s.city_name,
+        state: s.fk_ref_state_code,
+        zipCode: s.zip_code,
+        county: s.county_name,
+        npListStatus: s.npl_status_name,
+        latitude: s.primary_latitude_decimal_val ? Number(s.primary_latitude_decimal_val) : null,
+        longitude: s.primary_longitude_decimal_val ? Number(s.primary_longitude_decimal_val) : null,
+        federalFacility: s.federal_facility_ind === "Y",
+        epaRegion: s.fk_ref_region_code,
       }));
       return {
         ok: true,
@@ -612,7 +631,24 @@ export default function registerEnvironmentActions(registerLensAction) {
       const extent = `${lat - radius},${lng - radius},${lat + radius},${lng + radius}`;
       const url = `https://www.ncdc.noaa.gov/cdo-web/api/v2/stations?extent=${extent}&limit=25`;
       const r = await globalThis.fetch(url, { headers: { token: apiToken } });
-      if (!r.ok) return { ok: false, error: `NOAA CDO ${r.status}` };
+      if (!r.ok) {
+        // Carry CDO's own error text — a bare status cannot tell an
+        // invalid token from a bad extent (key-sweep, 2026-12-01).
+        let detail = "";
+        if (typeof r.text === "function") {
+          try {
+            const t = (await r.text()).trim().replace(/\s+/g, " ");
+            if (t) {
+              try {
+                const j = JSON.parse(t);
+                detail = j?.message || j?.detail || j?.error || "";
+              } catch { /* not JSON — fall through to the raw slice */ }
+              if (!detail) detail = t.slice(0, 160);
+            }
+          } catch { /* body unreadable — the status alone is reported */ }
+        }
+        return { ok: false, error: detail ? `NOAA CDO ${r.status}: ${detail}` : `NOAA CDO ${r.status}` };
+      }
       const data = await r.json();
       return {
         ok: true,
@@ -1077,7 +1113,24 @@ export default function registerEnvironmentActions(registerLensAction) {
     const limit = Math.max(1, Math.min(20, Math.round(Number(params.limit) || 10)));
     try {
       const r = await fetch("https://api.weather.gov/alerts/active?severity=Severe,Extreme&status=actual&message_type=alert", { headers: nwsHeaders() });
-      if (!r.ok) return { ok: false, error: `nws ${r.status}` };
+      if (!r.ok) {
+        // NWS answers problem+json ({ title, detail }) — surface its
+        // detail, not just the status (key-sweep, 2026-12-01).
+        let detail = "";
+        if (typeof r.text === "function") {
+          try {
+            const t = (await r.text()).trim().replace(/\s+/g, " ");
+            if (t) {
+              try {
+                const j = JSON.parse(t);
+                detail = j?.detail || j?.title || j?.message || "";
+              } catch { /* not JSON — fall through to the raw slice */ }
+              if (!detail) detail = t.slice(0, 160);
+            }
+          } catch { /* body unreadable — the status alone is reported */ }
+        }
+        return { ok: false, error: detail ? `nws ${r.status}: ${detail}` : `nws ${r.status}` };
+      }
       const data = await r.json();
       const feats = (data.features || []).slice(0, limit);
       let ingested = 0, skipped = 0; const dtuIds = [];

@@ -64,6 +64,11 @@ export function LogMetricForm({ onLogged }: { onLogged: () => void }) {
 
   const submit = async () => {
     setErr(null);
+    // An untouched field is not a zero reading: Number('') is 0, so
+    // without this check an empty value silently logged a 0 reading
+    // and the server's own "value required" refusal never fired
+    // (FIX-self-002 empty leg, re-walked 2026-12-01).
+    if (value.trim() === '') { setErr('Enter a value'); return; }
     const num = Number(value);
     if (!Number.isFinite(num)) { setErr('Enter a number'); return; }
     setBusy(true);
@@ -140,6 +145,10 @@ export function LogMetricForm({ onLogged }: { onLogged: () => void }) {
             <li key={row.id} className="flex items-center justify-between gap-2 text-xs text-rose-200">
               {editId === row.id ? (
                 <input value={editValue} onChange={(e) => setEditValue(e.target.value)} aria-label={`Edit ${row.metric}`} className="w-24 rounded border border-rose-900/40 bg-black px-1 py-0.5 text-rose-100" onBlur={async () => {
+                  // Same empty-is-not-zero rule as the log path: an
+                  // emptied edit field must not rewrite the reading
+                  // to 0 on blur (FIX-self-002 empty leg).
+                  if (editValue.trim() === '') { setErr('Enter a value'); setEditId(null); return; }
                   const n = Number(editValue);
                   const d = await lensRun('self', 'reading-update', { id: row.id, value: n });
                   if (d.data?.ok) { setEditId(null); await loadRecent(); onLogged(); }

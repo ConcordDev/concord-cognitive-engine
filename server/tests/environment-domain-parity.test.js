@@ -53,25 +53,27 @@ describe("environment.epa-superfund-search", () => {
         ok: true,
         json: async () => ([
           {
-            SITE_ID: "CAD980498077",
-            SITE_NAME: "STRINGFELLOW",
-            CITY_NAME: "GLEN AVON",
-            STATE_CODE: "CA",
-            ZIP_CODE: "92509",
-            COUNTY_NAME: "RIVERSIDE",
-            NPL_STATUS_NAME: "Final NPL",
-            PRIMARY_LATITUDE: "33.9963",
-            PRIMARY_LONGITUDE: "-117.4750",
-            FEDERAL_FACILITY_IND: "N",
-            EPA_REGION_CODE: "09",
+            // Successor table shape (sems.envirofacts_site via DMAP),
+            // live-verified 2026-12-01 in the key-sweep phase 2 cure.
+            site_id: "CAD980498077",
+            name: "STRINGFELLOW",
+            city_name: "GLEN AVON",
+            fk_ref_state_code: "CA",
+            zip_code: "92509",
+            county_name: "RIVERSIDE",
+            npl_status_name: "Final NPL",
+            primary_latitude_decimal_val: "33.9963",
+            primary_longitude_decimal_val: "-117.4750",
+            federal_facility_ind: "N",
+            fk_ref_region_code: "09",
           },
         ]),
       };
     };
     const r = await call("epa-superfund-search", ctxA, { state: "CA", city: "Glen Avon" });
     assert.equal(r.ok, true);
-    assert.match(capturedUrl, /data\.epa\.gov\/efservice\/SEMS\.SEMS_NPL_VW\/STATE_CODE\/CA/);
-    assert.match(capturedUrl, /CITY_NAME\/=\/GLEN%20AVON/);
+    assert.match(capturedUrl, /data\.epa\.gov\/dmapservice\/sems\.envirofacts_site\/fk_ref_state_code=CA/);
+    assert.match(capturedUrl, /city_name=GLEN%20AVON/);
     assert.equal(r.result.sites[0].siteName, "STRINGFELLOW");
     assert.equal(r.result.sites[0].latitude, 33.9963);
     assert.equal(r.result.source, "epa-envirofacts-sems");

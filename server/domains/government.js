@@ -289,7 +289,16 @@ export default function registerGovernmentActions(registerLensAction) {
         break;
       }
       if (!r.ok) {
-        if (raw.length === 0) return { ok: false, error: `congress.gov ${r.status}` };
+        if (raw.length === 0) {
+          // Congress's error body is JSON { error: { code, message } } —
+          // surface its message, not just the status (key-sweep).
+          let detail = "";
+          try {
+            const j = await r.json();
+            detail = j?.error?.message || "";
+          } catch { /* body unreadable — the status alone is reported */ }
+          return { ok: false, error: detail ? `congress.gov ${r.status}: ${detail}` : `congress.gov ${r.status}` };
+        }
         truncated = true;
         break;
       }
@@ -365,7 +374,14 @@ export default function registerGovernmentActions(registerLensAction) {
     try {
       const url = `https://api.congress.gov/v3/bill/${congress}?limit=${limit}&sort=updateDate+desc&format=json&api_key=${encodeURIComponent(apiKey)}`;
       const r = await globalThis.fetch(url);
-      if (!r.ok) return { ok: false, error: `congress.gov ${r.status}` };
+      if (!r.ok) {
+        let detail = "";
+        try {
+          const j = await r.json();
+          detail = j?.error?.message || "";
+        } catch { /* body unreadable — the status alone is reported */ }
+        return { ok: false, error: detail ? `congress.gov ${r.status}: ${detail}` : `congress.gov ${r.status}` };
+      }
       const data = await r.json();
       let bills = (data?.bills || []).map((b) => ({
         billId: `${b.type}${b.number}-${b.congress}`,
@@ -1142,6 +1158,16 @@ export default function registerGovernmentActions(registerLensAction) {
         },
       };
     } catch (e) {
+      // A refusal is not unreachability: when the gateway answered
+      // with a status and its own message, say so in its words —
+      // the blanket "could not reach" misdescribed an invalid-key
+      // 403 as a network failure (key-sweep, 2026-12-01; the same
+      // genus as urban-planning's "census unreachable").
+      const msg = e instanceof Error ? e.message : "";
+      const http = /^HTTP (\d+):\s*(.+)$/.exec(msg);
+      if (http) {
+        return { ok: false, error: `Open data search was refused by data.gov (HTTP ${http[1]}): ${http[2]}` };
+      }
       return { ok: false, error: "Open data search could not reach data.gov just now. Try again shortly." };
     }
   });
@@ -2093,7 +2119,26 @@ async function fetchJsonGov(url, headers = {}, opts = {}) {
   const t = setTimeout(() => ac.abort(), 6000);
   try {
     const r = await fetchPublicUrl(url, { signal: ac.signal, headers }, opts);
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    if (!r.ok) {
+      // Carry the service's own error text where it sends one — GSA and
+      // Google error bodies are JSON carrying a message, NWS answers
+      // problem+json with a detail — because a bare "HTTP 403" cannot
+      // tell an invalid key from a rate limit (key-sweep, 2026-12-01).
+      let detail = "";
+      if (typeof r.text === "function") {
+        try {
+          const t = (await r.text()).trim().replace(/\s+/g, " ");
+          if (t) {
+            try {
+              const j = JSON.parse(t);
+              detail = j?.error?.message || j?.detail || j?.message || "";
+            } catch { /* not JSON — fall through to the raw slice */ }
+            if (!detail) detail = t.slice(0, 160);
+          }
+        } catch { /* body unreadable — the status alone is reported */ }
+      }
+      throw new Error(detail ? `HTTP ${r.status}: ${detail}` : `HTTP ${r.status}`);
+    }
     return await r.json();
   } finally {
     clearTimeout(t);
