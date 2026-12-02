@@ -18711,8 +18711,8 @@ register("hypothesis", "status", (ctx, _input = {}) => {
   } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 }, { public: true });
 
-register("hypothesis", "propose", (_ctx, input = {}) => _hypothesisEngineCall("proposeHypothesis", [
-  input.statement, input.domain, input.priority, { force: input.force === true },
+register("hypothesis", "propose", (ctx, input = {}) => _hypothesisEngineCall("proposeHypothesis", [
+  input.statement, input.domain, input.priority, { force: input.force === true, ownerId: ctx?.actor?.userId || ctx?.userId || null },
 ]), { public: false });
 
 register("hypothesis", "design_experiment", (ctx, input = {}) => {
@@ -22710,7 +22710,7 @@ async function initGhostFleet() {
     // registrations at ~9709/9735/9745 with the full implementation
     // from ./emergent/hypothesis-engine.js. Marked with note so the
     // duplicate-registration warning in register() stays quiet.
-    register("hypothesis", "propose", (_ctx, input = {}) => hypo.proposeHypothesis(input.statement, input.domain, input.priority, { force: input.force === true }), { note: "ghost_fleet_shadow_ok" });
+    register("hypothesis", "propose", (ctx, input = {}) => hypo.proposeHypothesis(input.statement, input.domain, input.priority, { force: input.force === true, ownerId: ctx?.actor?.userId || ctx?.userId || null }), { note: "ghost_fleet_shadow_ok" });
     register("hypothesis", "get", (_ctx, input = {}) => {
       // Always return an envelope, never raw null — getHypothesis(undefined) and
       // unknown ids return null, which violates the macro contract (a macro must
