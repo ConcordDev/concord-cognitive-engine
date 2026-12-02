@@ -17,9 +17,10 @@
 
 import { validateAgainst } from "./json-schema-lite.js";
 
-export const SCHEMA_VERSION = "1.1.0";
+export const SCHEMA_VERSION = "1.2.0";
 /** 1.1.0 is additive (hypothesis/contradicted statuses, bin, "law" evidence): 1.0.0 records stay valid. */
-export const SUPPORTED_SCHEMA_VERSIONS = ["1.0.0", "1.1.0"];
+/** 1.2.0 is additive (the provenance statuses "default-cited" / "assumed-bounded", CK-RS-01): 1.0.0 and 1.1.0 records stay valid. */
+export const SUPPORTED_SCHEMA_VERSIONS = ["1.0.0", "1.1.0", "1.2.0"];
 
 export const ENTITY_KINDS = [
   "material", "formulation", "substance", "mixture", "fluid", "recipe", "component", "assembly",
@@ -32,8 +33,26 @@ export const ENTITY_KINDS = [
  *   hypothesis   proposed, not established; may carry the asserted value.
  *   contradicted conflicts with a conservation law, geometry or a sourced
  *                value; needs that law/source AND the calculation showing it.
+ * 1.2.0 (CK-RS-01) adds the two provenance statuses the Sentinel plan's
+ * §2.1 table names that 1.1.0 lacked — "default-cited" and
+ * "assumed-bounded" ("sourced" and "computed" were already here):
+ *   default-cited  the value comes from CITED_DEFAULTS or a cited
+ *                standard table; the citation is the claim's evidence.
+ *   assumed-bounded research found no single agreed value; the value is
+ *                carried as an interval whose ends are sourced or
+ *                derived from a cited physical bound, and checks use
+ *                the worst-credible end (claims.js enforces the shape).
  */
-export const STATUS_FLAGS = ["sourced", "measured", "computed", "estimated", "simulated", "validated", "unknown", "hypothesis", "contradicted"];
+export const STATUS_FLAGS = ["sourced", "measured", "computed", "estimated", "simulated", "validated", "unknown", "hypothesis", "contradicted", "default-cited", "assumed-bounded"];
+
+/**
+ * The provenance statuses (Sentinel plan §2.1): how a value entered a
+ * claim, and the only statuses a check may consume a constant under —
+ * the infeasibility verifier (CK-SR-02) requires every constant to be
+ * one of "sourced", "computed" or "default-cited", and an
+ * "assumed-bounded" constant is consumed at its worst end, marked.
+ */
+export const PROVENANCE_STATUSES = ["sourced", "computed", "default-cited", "assumed-bounded"];
 
 /** Statuses that stand alone. */
 export const EXCLUSIVE_STATUSES = ["unknown", "hypothesis", "contradicted"];
