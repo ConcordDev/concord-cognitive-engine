@@ -64,7 +64,7 @@ export function DiscountsManager() {
 
       <div className="p-3 border-b border-white/10 grid grid-cols-7 gap-2">
         <input id="retail-code" name="code" aria-label="CODE" value={form.code} onChange={e => setForm({ ...form, code: e.target.value.toUpperCase() })} placeholder="CODE" className="col-span-2 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white font-mono" />
-        <select id="retail-kind" name="kind" value={form.kind} onChange={e => setForm({ ...form, kind: e.target.value as Discount['kind'] })} className="px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white">
+        <select id="retail-kind" name="kind" aria-label="Discount kind" value={form.kind} onChange={e => setForm({ ...form, kind: e.target.value as Discount['kind'] })} className="px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white">
           <option value="percentage">% off</option>
           <option value="fixed_amount">$ off</option>
           <option value="free_shipping">Free ship</option>

@@ -293,6 +293,9 @@ export function Register({ onNavigate }: { onNavigate: (s: RetailSection, sub?: 
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[color:var(--stall-chalk-faint)]" />
               <input
                 ref={searchRef}
+                id="retail-register-search"
+                name="register-search"
+                aria-label="Search products"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={onSearchKey}
