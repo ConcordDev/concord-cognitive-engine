@@ -708,8 +708,8 @@ function ThreadsPanel({ agents }: { agents: AgentLite[] }) {
 function BudgetsPanel({ agents, onChange }: { agents: AgentLite[]; onChange: () => void }) {
   const [agentId, setAgentId] = useState(agents[0]?.id || '');
   const [view, setView] = useState<BudgetView | null>(null);
-  const [tokenLimit, setTokenLimit] = useState(50000);
-  const [costPer1k, setCostPer1k] = useState(3);
+  const [tokenLimitText, setTokenLimitText] = useState('50000');
+  const [costText, setCostText] = useState('3');
   const [enforce, setEnforce] = useState(true);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -726,8 +726,10 @@ function BudgetsPanel({ agents, onChange }: { agents: AgentLite[]; onChange: () 
   const save = async () => {
     setErr(null);
     if (!agentId) { setErr('Select an agent'); return; }
-    if (!(Number(tokenLimit) > 0)) { setErr('Token limit must be a number greater than 0.'); return; }
-    if (!(Number(costPer1k) >= 0)) { setErr('Cost per 1k tokens must be a number that is 0 or greater.'); return; }
+    const tokenLimit = Number(tokenLimitText);
+    if (!Number.isFinite(tokenLimit) || !(tokenLimit > 0)) { setErr('Token limit must be a number greater than 0.'); return; }
+    const costPer1k = Number(costText);
+    if (!Number.isFinite(costPer1k) || !(costPer1k >= 0)) { setErr('Cost per 1k tokens must be a number that is 0 or greater.'); return; }
     setBusy(true);
     const r = await lensRun(DOMAIN, 'setBudget', { agentId, tokenLimit, costPer1k, enforce });
     setBusy(false);
@@ -767,16 +769,17 @@ function BudgetsPanel({ agents, onChange }: { agents: AgentLite[]; onChange: () 
         <label className="block text-[11px] text-zinc-400">
           Token limit
           <input
-            type="number" min={1000} step={1000} value={tokenLimit}
-            onChange={(e) => setTokenLimit(parseInt(e.target.value) || 0)}
+            type="number" min={1000} step={1000} value={tokenLimitText}
+            onChange={(e) => setTokenLimitText(e.target.value)}
             className="mt-0.5 w-full rounded border border-zinc-800 bg-zinc-900 px-2 py-1.5 text-xs text-white"
           />
+          <span className="mt-1 block text-[11px] text-zinc-500">A number greater than 0. An entry that is not — including a negative — is refused with a message, never rewritten.</span>
         </label>
         <label className="block text-[11px] text-zinc-400">
           Cost per 1k tokens ($)
           <input
-            type="number" min={0} step={0.5} value={costPer1k}
-            onChange={(e) => setCostPer1k(parseFloat(e.target.value) || 0)}
+            type="number" min={0} step={0.5} value={costText}
+            onChange={(e) => setCostText(e.target.value)}
             className="mt-0.5 w-full rounded border border-zinc-800 bg-zinc-900 px-2 py-1.5 text-xs text-white"
           />
         </label>
