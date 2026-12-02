@@ -584,9 +584,9 @@ export function BillingWorkbench({ tab }: { tab: BillingView }) {
                 <h3 className="font-semibold text-white mb-2">Marketplace Fees</h3>
                 <ul className="space-y-1 text-gray-400">
                   <li>* 4% marketplace fee on sales</li>
-                  <li>* 70% goes to the creator</li>
-                  <li>* 20% goes to referenced DTUs (royalties)</li>
-                  <li>* 10% goes to Concord treasury</li>
+                  <li>* Of the fees collected, 80% goes to treasury reserves</li>
+                  <li>* 10% goes to operating costs</li>
+                  <li>* 10% goes to payroll</li>
                 </ul>
               </div>
 

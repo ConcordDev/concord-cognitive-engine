@@ -47,7 +47,7 @@ export function WalletCashOutPanel(_props: WalletPanelProps) {
             </p>
             <p className="text-xs text-gray-400 flex items-center gap-1">
               <Clock className="w-3 h-3" />
-              Platform fee 1.46% (display of the server fee, not a second rate). Min 20 CC on the
+              Platform fee 1.46% (display of the server fee, not a second rate). Min 10 CC on the
               cash-out flow.
             </p>
           </div>
