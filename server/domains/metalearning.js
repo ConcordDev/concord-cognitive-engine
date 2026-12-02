@@ -1235,15 +1235,38 @@ export default function registerMetalearningActions(registerLensAction) {
   // S-META-7/F16: the ↓.dtu export reads this lens's actual stores —
   // the caller's own plans, goals, journal entries, experiments and
   // cards. (Before this, no provider was registered for the lens and
-  // the export answered "no saved data" over a full lens.) The
-  // substrate-A strategies are deliberately NOT rows here: they live
-  // in the global server.js meta-learning system with no per-user
-  // ownership, so exporting them to any caller would hand one user's
-  // record to another. Read-only.
+  // the export answered "no saved data" over a full lens.)
+  // FIX-metalearning-004: strategies and saved curricula live in the
+  // global server.js meta-learning system, and the original exclusion
+  // below was written when its records carried no ownership. They do
+  // now — defineLearningStrategy / generateCurriculum stamp ownerId
+  // (the same ownership delete_strategy / delete_curriculum enforce
+  // via metaCallerId: ctx.actor.userId, null for anon). So the rule
+  // is refined, not removed: records WITH an ownerId export to that
+  // owner only; ownerless baseline records (the shared platform
+  // corpus) stay excluded, exactly as before. Read-only.
   registerLensExportProvider("metalearning", (ctx) => {
     const s = getMLState(); if (!s) return [];
     const userId = mlActor(ctx);
     const rows = [];
+    const callerId = ctx?.actor?.userId && ctx.actor.userId !== "anon" ? String(ctx.actor.userId) : null;
+    if (callerId) {
+      const mlSys = (ctx && ctx.state && ctx.state.metaLearning) || globalThis._concordSTATE?.metaLearning || null;
+      if (mlSys) {
+        const strategies = mlSys.strategies instanceof Map ? Array.from(mlSys.strategies.values()) : (Array.isArray(mlSys.strategies) ? mlSys.strategies : []);
+        for (const st of strategies) {
+          if (st && st.ownerId && String(st.ownerId) === callerId) {
+            rows.push({ id: st.id, type: "strategy", title: st.name, domain: st.domain, uses: st.uses, successes: st.successes, failures: st.failures, createdAt: st.createdAt });
+          }
+        }
+        const curricula = Array.isArray(mlSys.curriculum) ? mlSys.curriculum : [];
+        for (const cu of curricula) {
+          if (cu && cu.ownerId && String(cu.ownerId) === callerId) {
+            rows.push({ id: cu.id, type: "curriculum", title: cu.topic || cu.title, steps: Array.isArray(cu.steps) ? cu.steps.length : undefined, createdAt: cu.createdAt });
+          }
+        }
+      }
+    }
     for (const p of mlList(s.plans, userId)) {
       rows.push({ type: "plan", title: p.title, goal: p.goal, topics: Array.isArray(p.topics) ? p.topics.length : 0, createdAt: p.createdAt });
     }
