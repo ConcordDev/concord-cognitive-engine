@@ -52,7 +52,7 @@ export function DataUtilities() {
           real forms driving the real compute macros, no JSON paste.
         </p>
       </div>
-      <div className="flex gap-1 border-b border-zinc-800">
+      <div className="flex gap-1 overflow-x-auto border-b border-zinc-800">
         {([
           ['schema', 'Schema Designer', ListTree],
           ['template', 'Template Renderer', FileCode2],
@@ -60,7 +60,7 @@ export function DataUtilities() {
           ['transform', 'Data Transform', Shuffle],
         ] as [Tab, string, typeof ListTree][]).map(([id, label, Icon]) => (
           <button key={id} onClick={() => setTab(id)}
-            className={`flex items-center gap-1.5 px-3 py-2 text-xs transition-colors ${tab === id ? 'text-neon-purple border-b-2 border-neon-purple' : 'text-zinc-400 hover:text-zinc-200'}`}>
+            className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-2 text-xs transition-colors ${tab === id ? 'text-neon-purple border-b-2 border-neon-purple' : 'text-zinc-400 hover:text-zinc-200'}`}>
             <Icon className="w-3.5 h-3.5" /> {label}
           </button>
         ))}
