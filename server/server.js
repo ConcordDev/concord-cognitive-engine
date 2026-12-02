@@ -66646,6 +66646,22 @@ app.post("/api/courtship/interact", requireAuth(), asyncHandler(async (req, res)
   res.json(result);
 }));
 
+// FIX-courtship-003: this route MUST stay registered before the
+// /api/courtship/:partnerKind/:partnerId route below — Express matches in
+// registration order, and the parameter route otherwise captures
+// "marriages/mine" (partnerKind="marriages", partnerId="mine") and answers
+// { courtship: null }, which left every marriage surface reading empty
+// while the marriage record itself was fine.
+app.get("/api/courtship/marriages/mine", requireAuth(), asyncHandler(async (req, res) => {
+  const { listMyMarriages, listChildren } = await import("./lib/romance-engine.js");
+  const userId = req.user?.id || req.user?.userId;
+  res.json({
+    ok: true,
+    marriages: listMyMarriages(db, userId, true),
+    children: listChildren(db, userId),
+  });
+}));
+
 app.get("/api/courtship/:partnerKind/:partnerId", requireAuth(), asyncHandler(async (req, res) => {
   const { getCourtship } = await import("./lib/romance-engine.js");
   const userId = req.user?.id || req.user?.userId;
@@ -66665,15 +66681,6 @@ app.post("/api/courtship/wed", requireAuth(), asyncHandler(async (req, res) => {
   res.json(wed(db, userId, req.body?.partnerKind, req.body?.partnerId));
 }));
 
-app.get("/api/courtship/marriages/mine", requireAuth(), asyncHandler(async (req, res) => {
-  const { listMyMarriages, listChildren } = await import("./lib/romance-engine.js");
-  const userId = req.user?.id || req.user?.userId;
-  res.json({
-    ok: true,
-    marriages: listMyMarriages(db, userId, true),
-    children: listChildren(db, userId),
-  });
-}));
 
 // H3 — spouse behavior: the NPC ids wed to the player + each one's seen
 // heart-events. The world client's spouse-follow overlay reads this to make a
