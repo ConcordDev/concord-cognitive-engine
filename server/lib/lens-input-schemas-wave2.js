@@ -172,6 +172,7 @@ export const WAVE2 = {
   },
   "debug": {
     "alert-create": { "threshold": "num>=0", "severity": ["critical", "warning", "info"] },
+    "alert-update": { "threshold": "num>=0", "severity": ["critical", "warning", "info"] },
     "issue-ingest": { "level": ["error", "warning", "fatal", "info"] },
   },
   "defense": {
