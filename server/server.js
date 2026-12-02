@@ -128,7 +128,7 @@ import { getVocabulary } from "./lib/quality-gate.js";
 import { censusAccess } from "./lib/macro-access.js";
 import { buildAnalyticsGroundingBlock, groundingUserId } from "./lib/lens-grounding.js";
 import { createSqliteBridgeService } from "./lib/dtu-bridge/service.js";
-import { privateDtuHiddenFrom, ctxMayReadDtu, viewerIdFromCtx } from "./lib/dtu-read-access.js";
+import { privateDtuHiddenFrom, ctxMayReadDtu, viewerIdFromCtx, viewerIdFormsFromCtx } from "./lib/dtu-read-access.js";
 import { selectGlobalFeed } from "./lib/global-feed.js";
 import { chatContextPool, makeChatMayUse } from "./lib/chat/context-pool.js";
 import { chatProgress as _chatProgress, withToolProgress as _chatWithToolProgress, readOllamaChatStream as _readOllamaChatStream } from "./lib/chat/progress.js";
@@ -20089,7 +20089,12 @@ function _dtuStoreVersion() {
 }
 
 function userVisibleDTUs(viewerId = null) {
-  const cacheKey = viewerId || " anon";
+  // FIX-platform-001: viewerId may be the full id-form set from
+  // viewerIdFormsFromCtx. Owner checks below match ANY form — create
+  // stamps ownerId from actor.userId while list reads resolve actor.id
+  // first, and single-form compares hid owners' own rows from lists.
+  const viewerForms = (Array.isArray(viewerId) ? viewerId : [viewerId]).filter((v) => v && v !== "anon");
+  const cacheKey = viewerForms.length ? viewerForms.join("|") : " anon";
   const ver = _dtuStoreVersion();
   if (ver >= 0) {
     const hit = _uvCache.get(cacheKey);
@@ -20099,7 +20104,7 @@ function userVisibleDTUs(viewerId = null) {
   // DB cache lookup. Anon viewers get no regional/national view
   // which means any regional/national-tier DTU is hidden from them
   // (correct — they haven't declared a location).
-  const viewerLoc = _resolveViewerLocation(viewerId);
+  const viewerLoc = _resolveViewerLocation(viewerForms[0] || null);
 
   const result = dtusArray().filter(d => {
     // System internal filters (always applied; megas/hypers exempt)
@@ -20111,7 +20116,7 @@ function userVisibleDTUs(viewerId = null) {
     // Same predicate as by-id reads (lib/dtu-read-access.js). Kept as a
     // call, not a copy, so list and get cannot drift.
     const owner = d.author || d.ownerId || d.userId || d.createdBy;
-    if (privateDtuHiddenFrom(d, viewerId)) return false;
+    if (privateDtuHiddenFrom(d, viewerForms)) return false;
 
     // ── Federation tier filter ───────────────────────────────────
     // Regional / national tier DTUs are only visible to viewers in
@@ -20119,7 +20124,7 @@ function userVisibleDTUs(viewerId = null) {
     // regardless of tier. Legacy DTUs (no federation_tier) fall
     // through to the pre-federation behavior.
     const tier = d.federation_tier || d.federationTier || null;
-    if (tier && viewerId !== owner) {
+    if (tier && !viewerForms.includes(owner)) {
       if (tier === "local") {
         // Local tier = owner-only; anyone else is blocked.
         return false;
@@ -20166,6 +20171,10 @@ function invalidateViewerLocation(userId) {
   // A region/nation change alters this viewer's federation-tier visibility;
   // the version-keyed _uvCache can't see that, so bust their entry directly.
   _uvCache.delete(userId);
+  // FIX-platform-001: entries are also keyed by the joined id-form set.
+  for (const k of [..._uvCache.keys()]) {
+    if (k.split("|").includes(userId)) _uvCache.delete(k);
+  }
 }
 function dtusByIds(ids=[]) {
   const out = [];
@@ -28447,7 +28456,7 @@ register("dtu", "assignCustody", async (ctx, input) => {
 register("dtu", "stats", (ctx, _input = {}) => {
   try {
   const userId = ctx?.actor?.id || ctx?.actor?.userId || null;
-  const all = userVisibleDTUs(userId);
+  const all = userVisibleDTUs(viewerIdFormsFromCtx(ctx).length ? viewerIdFormsFromCtx(ctx) : userId);
   const tierCounts = {};
   const kindCounts = {};
   let totalRichness = 0;
@@ -28481,6 +28490,11 @@ register("dtu", "list", async (ctx, input) => {
   // already fall back through viewerIdFromCtx; the list must use the same
   // viewer or a signed-in owner's private DTUs disappear.
   const userId = viewerIdFromCtx(ctx);
+  // FIX-platform-001: the in-process visibility + owner compares run
+  // against every id form the session stamps (create used the opposite
+  // preference order when stamping ownerId).
+  const viewerForms = viewerIdFormsFromCtx(ctx);
+  const ownsRow = (owner) => !!owner && viewerForms.includes(owner);
   // "mine" — the caller's OWN creations only (any scope, public + private),
   // never other users' published DTUs. Used by the dashboard "My Activity"
   // chart so the creation rhythm is the signed-in user's, not the global feed.
@@ -28559,7 +28573,7 @@ register("dtu", "list", async (ctx, input) => {
 
   // Filter out shadow/repair/system DTUs - internal, not real user content.
   // Pass viewer ID so private/user-scoped uploads by other users are hidden.
-    let items = userVisibleDTUs(userId).filter(d => !dtuExcludedFromUserList(d));
+    let items = userVisibleDTUs(viewerForms.length ? viewerForms : userId).filter(d => !dtuExcludedFromUserList(d));
 
   // ── Scope Hierarchy Enforcement ──────────────────────────────────
   // Scopes: local → regional → national → global (strict containment)
@@ -28571,7 +28585,7 @@ register("dtu", "list", async (ctx, input) => {
 
   if (mineOnly) {
     // Owner-scoped: only DTUs this signed-in user created. Not signed in → none.
-    items = userId ? items.filter(d => dtuListedOwner(d) === userId) : [];
+    items = viewerForms.length ? items.filter(d => ownsRow(dtuListedOwner(d))) : [];
   } else if (scopeFilter && SCOPE_LEVELS[scopeFilter] !== undefined) {
     const requestedLevel = SCOPE_LEVELS[scopeFilter];
     items = items.filter(d => {
@@ -28585,7 +28599,7 @@ register("dtu", "list", async (ctx, input) => {
       if (scopeFilter === "local") {
         if (dtuLevel > 0) return false; // local means local only
         const owner = dtuListedOwner(d);
-        return !userId || !owner || owner === userId;
+        return !viewerForms.length || !owner || ownsRow(owner);
       }
       return true;
     });
@@ -28593,16 +28607,16 @@ register("dtu", "list", async (ctx, input) => {
     if (scopeFilter !== "local") {
       items = items.filter(d => {
         const owner = dtuListedOwner(d);
-        if (!owner || owner === userId) return true; // own content always visible
+        if (!owner || ownsRow(owner)) return true; // own content always visible
         const vis = d.meta?.visibility || d.visibility;
         return vis === "published" || vis === "public";
       });
     }
-  } else if (userId) {
+  } else if (viewerForms.length) {
     // Default view: user's own DTUs (any scope) + published/public DTUs at any scope
     items = items.filter(d => {
       const owner = dtuListedOwner(d);
-      if (!owner || owner === userId) return true;
+      if (!owner || ownsRow(owner)) return true;
       if (d.scope === "global") return true;
       const vis = d.meta?.visibility || d.visibility;
       if (vis === "published" || vis === "public") return true;
@@ -28650,12 +28664,13 @@ register("dtu", "search", (ctx, input = {}) => {
     // someone else's private rows must not hide the caller's own matches,
     // so an empty visible set falls through to the token scan.
     const userId = viewerIdFromCtx(ctx);
-    const visibleIds = new Set(userVisibleDTUs(userId).map((d) => d?.id).filter(Boolean));
+    const searchForms = viewerIdFormsFromCtx(ctx);
+    const visibleIds = new Set(userVisibleDTUs(searchForms.length ? searchForms : userId).map((d) => d?.id).filter(Boolean));
     let hits = filterVisibleSearchHits(indexed, { visibleIds, limit });
     if (!hits.length) {
       const qq = tokenish(q);
       hits = filterVisibleSearchHits(
-        userVisibleDTUs(userId).filter((d) => tokenish(d.title).includes(qq) || tokenish((d.tags || []).join(" ")).includes(qq) || tokenish((d.cretiHuman || (typeof d.creti === "string" ? d.creti : "") || "")).includes(qq) || tokenish(d.content || "").includes(qq) || tokenish(d.human?.summary || "").includes(qq)),
+        userVisibleDTUs(searchForms.length ? searchForms : userId).filter((d) => tokenish(d.title).includes(qq) || tokenish((d.tags || []).join(" ")).includes(qq) || tokenish((d.cretiHuman || (typeof d.creti === "string" ? d.creti : "") || "")).includes(qq) || tokenish(d.content || "").includes(qq) || tokenish(d.human?.summary || "").includes(qq)),
         { visibleIds, limit },
       );
     }
