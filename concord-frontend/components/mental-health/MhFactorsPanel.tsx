@@ -112,6 +112,8 @@ export function MhFactorsPanel({ onChange }: { onChange: () => void }) {
               ))}
             </div>
           )}
+          {/* FIX-mental-health-004 — factors and their tagged check-ins are owner-only by construction; the panel says so on its face. */}
+          <p className="text-[11px] text-zinc-400">Your factors, and the mood check-ins tagged with them, are private — visible only to you.</p>
         </div>
       </section>
 
