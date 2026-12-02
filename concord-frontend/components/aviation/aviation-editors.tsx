@@ -389,7 +389,9 @@ export function WeightBalanceEditor({ form, setField }: EditorProps) {
     paxRow1Weight: r1w, paxRow1Arm: r1a, paxRow2Weight: r2w, paxRow2Arm: r2a,
     cargoWeight: cw, cargoArm: ca, baggageWeight: bw, baggageArm: ba,
     totalWeight: totalW, totalMoment: totalM, cg: cgCalc, maxGross: mg,
-    fwdCGLimit: fwdL, aftCGLimit: aftL, withinLimits: inLimits } = t;
+    fwdCGLimit: fwdL, aftCGLimit: aftL, withinLimits: inLimits,
+    negativeWeightStations: negStations } = t;
+  const hasNeg = negStations.length > 0;
   return (
     <div className="space-y-4">
     <div className={ds.grid2}>
@@ -469,11 +471,14 @@ export function WeightBalanceEditor({ form, setField }: EditorProps) {
     </div>
 
     {/* Live Results */}
-    <div className={cn(ds.panel, 'border-2', inLimits ? 'border-green-500/50 bg-green-500/5' : 'border-red-500/50 bg-red-500/5')}>
+    <div className={cn(ds.panel, 'border-2', hasNeg ? 'border-amber-500/50 bg-amber-500/5' : inLimits ? 'border-green-500/50 bg-green-500/5' : 'border-red-500/50 bg-red-500/5')}>
       <div className="flex items-center gap-2 mb-3">
-        {inLimits ? <CheckCircle className="w-5 h-5 text-green-400" /> : <XCircle className="w-5 h-5 text-red-400" />}
-        <h4 className={cn(ds.heading3, 'text-sm')}>{inLimits ? 'WITHIN LIMITS' : 'OUT OF LIMITS - DO NOT FLY'}</h4>
+        {hasNeg ? <XCircle className="w-5 h-5 text-amber-400" /> : inLimits ? <CheckCircle className="w-5 h-5 text-green-400" /> : <XCircle className="w-5 h-5 text-red-400" />}
+        <h4 className={cn(ds.heading3, 'text-sm')}>{hasNeg ? 'INVALID WEIGHTS - NO LIMITS RESULT' : inLimits ? 'WITHIN LIMITS' : 'OUT OF LIMITS - DO NOT FLY'}</h4>
       </div>
+      {hasNeg && (
+        <p role="alert" className="text-xs text-amber-300 mb-3">Weights can&apos;t be negative: {negStations.join(', ')}. Fix the station weights — the figures below are arithmetic over impossible inputs, not a limits result.</p>
+      )}
       <div className={ds.grid4}>
         <div>
           <div className="text-xs text-gray-400">Total Weight</div>

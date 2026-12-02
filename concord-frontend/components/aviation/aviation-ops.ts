@@ -250,6 +250,24 @@ export function num(form: FormFields, key: string): number {
   return (form[key] as number) || 0;
 }
 
+/** The W&B station weights, in panel order — the non-negativity gate's map. */
+const WB_WEIGHT_STATIONS: Array<[string, string]> = [
+  ['emptyWeight', 'Empty Weight'], ['fuelWeight', 'Fuel'], ['pilotWeight', 'Pilot'],
+  ['copilotWeight', 'Copilot / Front PAX'], ['paxRow1Weight', 'PAX Row 1'], ['paxRow2Weight', 'PAX Row 2'],
+  ['cargoWeight', 'Cargo'], ['baggageWeight', 'Baggage'],
+];
+
+/**
+ * Stations whose weight is negative. A weight below zero is not a
+ * loading choice, it is an impossible input: the panel must not print
+ * a limits verdict over it and the record must not save with it
+ * (FIX-aviation-011 capture: Empty Weight -100 computed WITHIN LIMITS
+ * and persisted). Arms are not gated here — the filing names weights.
+ */
+export function wbNegativeWeightStations(form: FormFields): string[] {
+  return WB_WEIGHT_STATIONS.filter(([key]) => num(form, key) < 0).map(([, label]) => label);
+}
+
 /** Live W&B totals from the flat editor shape the calculate-wb / validate-wb macros read. */
 export function computeWbTotals(form: FormFields) {
   const ew = num(form, 'emptyWeight');
@@ -281,6 +299,7 @@ export function computeWbTotals(form: FormFields) {
     paxRow1Weight: r1w, paxRow1Arm: r1a, paxRow2Weight: r2w, paxRow2Arm: r2a,
     cargoWeight: cw, cargoArm: ca, baggageWeight: bw, baggageArm: ba,
     totalWeight, totalMoment, cg, maxGross, fwdCGLimit, aftCGLimit, withinLimits,
+    negativeWeightStations: wbNegativeWeightStations(form),
     emptyMoment: ew * ea,
   };
 }
