@@ -110,7 +110,7 @@ describe("verify-economic-invariants.mjs — clean fixture (positive case)", () 
       assert.equal(res.code, 0, `expected exit 0; stderr:\n${res.stderr}`);
       const out = JSON.parse(res.stdout);
       assert.equal(out.ok, true);
-      assert.equal(out.invariants.length, 13);
+      assert.equal(out.invariants.length, 10); // GB-1630: the three retired share rows no longer exist
       for (const inv of out.invariants) assert.equal(inv.ok, true, `${inv.name} should hold`);
       for (const d of out.derived) assert.equal(d.ok, true, `${d.name} should hold`);
     } finally {
@@ -158,14 +158,14 @@ describe("verify-economic-invariants.mjs — drift detection (negative cases)", 
       expectDrifted: "WITHDRAWAL_HOLD_HOURS",
     },
     {
-      name: "CREATOR_SHARE drifted",
-      overrides: { serverJs: GOOD.serverJs.replace("CREATOR_SHARE = 0.70", "CREATOR_SHARE = 0.60") },
-      expectDrifted: "CREATOR_SHARE",
+      name: "MARKETPLACE_FEE drifted (server.js economic block)",
+      overrides: { serverJs: GOOD.serverJs.replace("const MARKETPLACE_FEE = 0.04;", "const MARKETPLACE_FEE = 0.10;") },
+      expectDrifted: "MARKETPLACE_FEE",
     },
     {
       name: "missing constant entirely (deleted from source)",
-      overrides: { serverJs: GOOD.serverJs.replace(/const TREASURY_SHARE = 0\.10;\n/, "") },
-      expectDrifted: "TREASURY_SHARE",
+      overrides: { serverJs: GOOD.serverJs.replace(/const TOKEN_PURCHASE_FEE = 0\.0146;\n/, "") },
+      expectDrifted: "TOKEN_PURCHASE_FEE",
     },
   ];
 
@@ -202,20 +202,19 @@ describe("verify-economic-invariants.mjs — drift detection (negative cases)", 
 });
 
 describe("verify-economic-invariants.mjs — derived identities", () => {
-  it("flags shares-sum-to-1 breaking even when only one of the three shares drifted", () => {
-    // CREATOR+ROYALTY+TREASURY should sum to 1.0 (0.70+0.20+0.10). Push
-    // TREASURY_SHARE up so the *sum* breaks — this proves the derived-
-    // identity check is independent, real math, not just a restatement of
-    // the three named-constant checks (TREASURY_SHARE's own row will also
-    // fail, but we assert the derived row specifically here).
+  it("no longer gates the retired 70/20/10 shares (GB-1630)", () => {
+    // The shares-sum derived identity retired with the split itself: the
+    // marketplace now charges fees.js's 1.46% + 4% and royalties run
+    // through the cascade, so a drifted TREASURY_SHARE in server.js is no
+    // longer a gated constant — the same input that used to break the
+    // shares-sum identity now passes the gate untouched.
     const root = makeTempRoot({ serverJs: GOOD.serverJs.replace("TREASURY_SHARE = 0.10", "TREASURY_SHARE = 0.15") });
     try {
       const res = runGate(root, ["--json", "--ci"]);
-      assert.equal(res.code, 1);
+      assert.equal(res.code, 0);
       const out = JSON.parse(res.stdout);
-      const sumCheck = out.derived.find((d) => d.name.includes("shares sum to 1.0"));
-      assert.ok(sumCheck);
-      assert.equal(sumCheck.ok, false);
+      assert.equal(out.ok, true);
+      assert.equal(out.derived.length, 1); // only the seller-floor identity remains
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

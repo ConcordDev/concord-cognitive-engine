@@ -23,7 +23,7 @@ const STRIPE_ENABLED = Boolean(STRIPE_SECRET_KEY);
 const TOKENS_PER_USD = Number(process.env.TOKENS_PER_USD) || 1;
 const MIN_PURCHASE_TOKENS = 1;
 const MAX_PURCHASE_TOKENS = 100_000;
-const MIN_WITHDRAW_TOKENS = Number(process.env.MIN_WITHDRAW_TOKENS) || 20;
+const MIN_WITHDRAW_TOKENS = Number(process.env.MIN_WITHDRAW_TOKENS) || 10; // GB-1630: minimum is 10 CC (founder ruling, 2026-12-02)
 const MAX_WITHDRAW_TOKENS_PER_DAY = Number(process.env.MAX_WITHDRAW_TOKENS_PER_DAY) || 5000;
 
 function frontendUrl() {
