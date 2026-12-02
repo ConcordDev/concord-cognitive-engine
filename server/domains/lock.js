@@ -681,17 +681,40 @@ export default function registerLockActions(registerLensAction) {
         }
       }
       for (const [, acq] of open) {
-        spans.push({
-          thread: acq.thread, lock: acq.lock,
-          start: acq.ts, end: lastTs,
-          durationMs: Math.max(0, lastTs - (acq.ts || 0)),
-          closed: false,
-        });
+        // An unpaired acquire that CARRIES an explicit holdMs is a
+        // completed, measured hold — the recorder's manual-entry form
+        // records exactly one such event and no release ever follows.
+        // Price it by its own recorded hold, the same rule
+        // blameAttribution applies (it sums holdMs), so the Timeline
+        // and Blame read one event identically (FIX-lock F6: a manual
+        // 250 ms hold rendered "0ms" here while Blame priced 250 ms).
+        // An unpaired acquire with no recorded hold is genuinely
+        // still-held: it stays open to end-of-window, as before.
+        const measured = Number.isFinite(+acq.holdMs) && +acq.holdMs > 0 ? +acq.holdMs : 0;
+        if (measured > 0) {
+          spans.push({
+            thread: acq.thread, lock: acq.lock,
+            start: acq.ts, end: (acq.ts || 0) + measured,
+            durationMs: measured,
+            closed: true,
+            measured: "holdMs",
+          });
+        } else {
+          spans.push({
+            thread: acq.thread, lock: acq.lock,
+            start: acq.ts, end: lastTs,
+            durationMs: Math.max(0, lastTs - (acq.ts || 0)),
+            closed: false,
+          });
+        }
       }
 
       const lanes = [...new Set(events.map((e) => e.thread))].sort();
       const locks = [...new Set(events.map((e) => e.lock))].sort();
       const windowStart = events[0].ts || 0;
+      // The window ends at the last SPAN end, not just the last event
+      // timestamp: a measured hold extends past its acquire event.
+      const windowEnd = spans.reduce((m, x) => Math.max(m, x.end || 0), lastTs);
       const totalHeld = spans.reduce((s, x) => s + x.durationMs, 0);
 
       return {
@@ -700,8 +723,8 @@ export default function registerLockActions(registerLensAction) {
           spans: spans.sort((a, b) => (a.start || 0) - (b.start || 0)),
           waitSpans,
           lanes, locks,
-          windowStart, windowEnd: lastTs,
-          windowMs: Math.max(0, lastTs - windowStart),
+          windowStart, windowEnd,
+          windowMs: Math.max(0, windowEnd - windowStart),
           totalHeldMs: totalHeld,
           openSpans: spans.filter((s) => !s.closed).length,
           eventCount: events.length,
