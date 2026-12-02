@@ -16,7 +16,12 @@ import { cn } from '@/lib/utils';
 
 interface RecMeta { id: string; title: string; folder: string; durationSec: number; segmentCount: number; speakerCount: number; highlightCount: number; hasSummary: boolean }
 interface Segment { id: string; speaker: string; text: string; startSec: number; highlighted: boolean }
-interface Summary { keyPoints: string[]; actionItems: { text: string; speaker: string }[]; speakers: string[] }
+interface Summary {
+  composer?: string; tldr?: string; keyPoints: string[];
+  decisions?: string[]; openQuestions?: string[];
+  actionItems: (string | { text?: string; task?: string; speaker?: string; owner?: string })[];
+  speakers: string[];
+}
 interface Recording { id: string; title: string; durationSec: number; segments: Segment[]; summary: Summary | null }
 
 function ts(sec: number): string {
@@ -32,6 +37,7 @@ export function VoiceTranscripts() {
   const [draft, setDraft] = useState({ title: '', transcript: '' });
   const [formNote, setFormNote] = useState<string | null>(null);
   const [search, setSearch] = useState('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [hits, setHits] = useState<{ recordingId: string; recordingTitle: string; text: string }[] | null>(null);
 
   const refresh = useCallback(async () => {
@@ -64,7 +70,14 @@ export function VoiceTranscripts() {
     await open(r.data.result?.recording.id);
   }
   async function del(id: string) {
-    if (!confirm('Delete this recording?')) return;
+    // NT-voice-export_nothing-150: the delete was gated on the
+    // browser's native confirm() dialog — wherever that dialog never
+    // renders, the control is inert (no dialog, no deletion, no
+    // feedback; hand-walked twice, nine clicks). Use the platform's
+    // inline two-step confirm instead: first click arms, second
+    // confirms, Cancel disarms.
+    if (confirmDeleteId !== id) { setConfirmDeleteId(id); return; }
+    setConfirmDeleteId(null);
     await lensRun('voice', 'recording-delete', { id });
     if (active?.id === id) setActive(null);
     await refresh();
@@ -81,7 +94,14 @@ export function VoiceTranscripts() {
   }
   async function summarize() {
     if (!active) return;
-    await lensRun('voice', 'recording-summary', { id: active.id });
+    // FIX-voice-010: prefer the abstractive (LLM) summary. The
+    // deterministic recording-summary only re-selects transcript
+    // sentences verbatim as "key points" — a quote list, not a
+    // summary. Fall back to it when the LLM path is unavailable.
+    const llm = await lensRun('voice', 'recording-summary-llm', { id: active.id });
+    if (!llm.data?.ok) {
+      await lensRun('voice', 'recording-summary', { id: active.id });
+    }
     await reload();
     await refresh();
   }
@@ -156,7 +176,14 @@ export function VoiceTranscripts() {
                     {r.highlightCount > 0 && <span className="text-amber-400"> · ★{r.highlightCount}</span>}
                   </p>
                 </button>
-                <button aria-label="Delete" onClick={() => del(r.id)} className="inline-flex min-h-11 min-w-11 items-center justify-center text-rose-400"><Trash2 className="h-4 w-4" /></button>
+                {confirmDeleteId === r.id ? (
+                  <>
+                    <button aria-label="Confirm delete" onClick={() => del(r.id)} className="inline-flex min-h-11 items-center justify-center px-1 text-[10px] font-semibold text-rose-400">Confirm delete?</button>
+                    <button aria-label="Cancel delete" onClick={() => setConfirmDeleteId(null)} className="inline-flex min-h-11 items-center justify-center px-1 text-[10px] text-zinc-400">Cancel</button>
+                  </>
+                ) : (
+                  <button aria-label="Delete" onClick={() => del(r.id)} className="inline-flex min-h-11 min-w-11 items-center justify-center text-rose-400"><Trash2 className="h-4 w-4" /></button>
+                )}
               </li>
             ))}
           </ul>
@@ -172,14 +199,32 @@ export function VoiceTranscripts() {
 
               {active.summary && (
                 <div className="bg-violet-950/20 border border-violet-900/40 rounded-lg p-2 mb-2">
+                  {active.summary.composer === 'llm' && (
+                    <p className="text-[9px] uppercase tracking-wide text-violet-400 mb-1">AI-written</p>
+                  )}
+                  {active.summary.tldr && <p className="text-[11px] text-violet-100 mb-1">{active.summary.tldr}</p>}
                   <p className="text-[10px] uppercase tracking-wide text-violet-300 mb-1">Key points</p>
                   {active.summary.keyPoints.map((k, i) => <p key={i} className="text-[11px] text-violet-100">• {k}</p>)}
+                  {active.summary.decisions && active.summary.decisions.length > 0 && (
+                    <>
+                      <p className="text-[10px] uppercase tracking-wide text-amber-300 mt-2 mb-1">Decisions</p>
+                      {active.summary.decisions.map((d, i) => <p key={i} className="text-[11px] text-amber-100">• {d}</p>)}
+                    </>
+                  )}
                   {active.summary.actionItems.length > 0 && (
                     <>
                       <p className="text-[10px] uppercase tracking-wide text-emerald-300 mt-2 mb-1">Action items</p>
-                      {active.summary.actionItems.map((a, i) => (
-                        <p key={i} className="text-[11px] text-emerald-100">☐ {a.text} <span className="text-emerald-500/70">— {a.speaker}</span></p>
-                      ))}
+                      {active.summary.actionItems.map((a, i) => {
+                        const text = typeof a === 'string' ? a : (a.task || a.text || '');
+                        const who = typeof a === 'string' ? '' : (a.owner || a.speaker || '');
+                        return <p key={i} className="text-[11px] text-emerald-100">☐ {text}{who && <span className="text-emerald-500/70"> — {who}</span>}</p>;
+                      })}
+                    </>
+                  )}
+                  {active.summary.openQuestions && active.summary.openQuestions.length > 0 && (
+                    <>
+                      <p className="text-[10px] uppercase tracking-wide text-sky-300 mt-2 mb-1">Open questions</p>
+                      {active.summary.openQuestions.map((q, i) => <p key={i} className="text-[11px] text-sky-100">? {q}</p>)}
                     </>
                   )}
                 </div>
