@@ -22,7 +22,7 @@
  * shrink (min-w-0) so the cluster gets the room it needs.
  */
 
-import { useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Trash2 } from 'lucide-react';
 import {
   getDeleteSafetySnapshot, subscribeDeleteSafety, undoDelete,
@@ -47,10 +47,26 @@ export function ConfirmDeleteButton({ itemLabel, deleteTitle, onConfirm, classNa
 }) {
   const [confirming, setConfirming] = useState(false);
   const setStep = (next: boolean) => { setConfirming(next); onConfirmingChange?.(next); };
+  const restingRef = useRef<HTMLButtonElement>(null);
+  // FIX-all-003: Escape dismisses the confirm step without deleting, and
+  // focus returns to the delete control that opened it.
+  useEffect(() => {
+    if (!confirming) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      setStep(false);
+      requestAnimationFrame(() => restingRef.current?.focus());
+    };
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [confirming]);
   if (!confirming) {
     return (
       <button
         type="button"
+        ref={restingRef}
         title={deleteTitle}
         aria-label={deleteTitle}
         onClick={(e) => { e.stopPropagation(); setStep(true); }}
