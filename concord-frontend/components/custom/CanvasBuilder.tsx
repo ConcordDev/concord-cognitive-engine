@@ -81,7 +81,6 @@ export function CanvasBuilder({ onStatsChange }: { onStatsChange?: (s: CanvasBui
   // (window.prompt / window.confirm are invisible to whole classes of
   // clients — the create/binding/wiring controls read as dead there).
   const [showCreate, setShowCreate] = useState(false);
-  const newLensBtnRef = useRef<HTMLButtonElement>(null);
   const [newName, setNewName] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [showBindingForm, setShowBindingForm] = useState(false);
@@ -173,22 +172,6 @@ export function CanvasBuilder({ onStatsChange }: { onStatsChange?: (s: CanvasBui
     window.addEventListener('concord:custom-new-canvas', open);
     return () => window.removeEventListener('concord:custom-new-canvas', open);
   }, []);
-
-  // FIX-custom-006: Escape dismisses the New Lens form (it had no key
-  // dismissal at all — only its Cancel button closed it). Closing this
-  // way mirrors Cancel: the draft name is discarded and focus returns to
-  // the New Lens button.
-  useEffect(() => {
-    if (!showCreate) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      setShowCreate(false);
-      setNewName('');
-      requestAnimationFrame(() => newLensBtnRef.current?.focus());
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [showCreate]);
 
   // ── canvas CRUD ───────────────────────────────────────────────────────────
   const createCanvas = useCallback(async () => {
@@ -420,7 +403,7 @@ export function CanvasBuilder({ onStatsChange }: { onStatsChange?: (s: CanvasBui
           <MousePointer2 className="w-4 h-4" /> Visual Lens Builder
         </h3>
         <div className="flex items-center gap-2">
-          <button ref={newLensBtnRef} onClick={() => setShowCreate(true)} disabled={busy}
+          <button onClick={() => setShowCreate(true)} disabled={busy}
             className="btn-neon purple text-sm flex items-center gap-1">
             <Plus className="w-3.5 h-3.5" /> New Lens
           </button>
@@ -549,11 +532,11 @@ export function CanvasBuilder({ onStatsChange }: { onStatsChange?: (s: CanvasBui
             )}
 
             {!active ? (
-              <div className="h-48 flex items-center justify-center text-gray-600 text-sm">
+              <div className="h-48 flex items-center justify-center text-gray-400 text-sm">
                 Select or create a canvas to start building.
               </div>
             ) : widgets.length === 0 ? (
-              <div className="h-48 flex items-center justify-center text-gray-600 text-sm border border-dashed border-lattice-edge rounded-lg">
+              <div className="h-48 flex items-center justify-center text-gray-400 text-sm border border-dashed border-lattice-edge rounded-lg">
                 Click a palette component to place your first widget.
               </div>
             ) : (
