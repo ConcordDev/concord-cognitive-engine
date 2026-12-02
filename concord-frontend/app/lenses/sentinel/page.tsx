@@ -80,8 +80,13 @@ export default function SentinelLensPage() {
         tabsLabel="Sentinel sections"
         cta={{ label: 'Open triage', icon: GitBranch, onClick: () => setActiveTab('triage'), title: 'Go to the triage queue' }}
       >
+          {/* FIX-sentinel-012: bottom padding on the tab panel section so
+              the last content row of every tab clears the fixed Open triage
+              CTA at scroll bottom on phones (the forecast-003 / offline-008
+              cure shape). */}
           <AnimatePresence mode="wait">
             <motion.section
+              className="pb-28"
               key={activeTab}
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
