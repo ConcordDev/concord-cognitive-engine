@@ -13,6 +13,7 @@
 import { useEffect, useState } from 'react';
 import { CalendarDays, Clock, Bell, MapPin, Target, Archive, Sun, RefreshCw, Loader2 } from 'lucide-react';
 import { useLensNav } from '@/hooks/useLensNav';
+import { useEdgeFade } from '@/hooks/useEdgeFade';
 import { useLensIdentity } from '@/hooks/useLensIdentity';
 import { useLensCommand } from '@/hooks/useLensCommand';
 import { DTUExportButton } from '@/components/lens/DTUExportButton';
@@ -55,6 +56,9 @@ const TABS: Array<{ id: Tab; label: string; keys: string; icon: typeof Sun }> = 
 export default function ForecastPage() {
   useLensNav('forecast');
   useLensIdentity('forecast');
+  // FIX-forecast-003: the views strip is hand-rolled; bind the shared
+  // edge-fade cue so its off-screen views are signalled at rest.
+  const { ref: viewsNavRef, style: viewsNavStyle } = useEdgeFade<HTMLElement>();
   const [worldId, setWorldId] = useState('concordia-hub');
   const [forecast, setForecast] = useState<Forecast | null>(null);
   const [loading, setLoading] = useState(true);
@@ -138,7 +142,11 @@ export default function ForecastPage() {
 
       <DepthBadge lensId="forecast" size="sm" className="ml-2" />
       <div data-lens-theme="forecast" className="relative min-h-full px-8 pb-28 pt-6">
-        <div className="flex items-start justify-between gap-4">
+        {/* FIX-forecast-003: flex-wrap — at phone width the world-id
+            group wraps below the heading instead of striking through
+            it (the unwrapped shrink-0 group also widened the whole
+            content column, which defeated the views strip's scroll). */}
+        <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
             <h1 className="mb-5 mt-1 font-vault text-[2.25rem] leading-tight text-zinc-100 sm:text-5xl">Forecast</h1>
           </div>
@@ -152,7 +160,7 @@ export default function ForecastPage() {
           </div>
         </div>
 
-        <nav className="mb-6 inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-white/10 bg-white/[0.03] p-1" aria-label="Forecast views">
+        <nav ref={viewsNavRef} style={viewsNavStyle} className="no-scrollbar mb-6 inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-white/10 bg-white/[0.03] p-1" aria-label="Forecast views">
           {TABS.map((t) => {
             const Icon = t.icon;
             const on = tab === t.id;
@@ -163,7 +171,7 @@ export default function ForecastPage() {
                 onClick={() => setTab(t.id)}
                 aria-current={on ? 'page' : undefined}
                 className={cn(
-                  'inline-flex items-center gap-2 whitespace-nowrap rounded-full px-4 py-1.5 text-[14px] transition-colors',
+                  'inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-4 py-1.5 text-[14px] transition-colors',
                   on ? 'bg-white/10 text-zinc-50' : 'text-zinc-400 hover:text-zinc-200',
                 )}
               >

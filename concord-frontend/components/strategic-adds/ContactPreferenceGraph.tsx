@@ -70,7 +70,11 @@ export function ContactPreferenceGraph() {
   const load = useCallback(async () => {
     try {
       const profile = await fetch('/api/social/profile', { credentials: 'include' }).then((r) => r.json());
-      const me: string | undefined = profile?.userId || profile?.id;
+      // The profile route answers { ok, profile: { userId, ... } } — the id
+      // lives on the nested profile object (FIX-strategic-adds-002: reading
+      // it at the top level left `me` undefined for every caller, so the
+      // panel always fell through to the empty state).
+      const me: string | undefined = profile?.profile?.userId || profile?.userId || profile?.id;
       if (!me || me === 'anon') {
         setNodes([]);
         return;

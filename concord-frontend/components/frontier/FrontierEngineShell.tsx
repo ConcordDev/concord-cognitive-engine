@@ -45,6 +45,7 @@ import { Play, Loader2, AlertCircle } from 'lucide-react';
 import { ds } from '@/lib/design-system';
 import { cn } from '@/lib/utils';
 import { api } from '@/lib/api/client';
+import { useEdgeFade } from '@/hooks/useEdgeFade';
 import type { FrontierEngineDef } from '@/lib/frontier-engines';
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -130,8 +131,17 @@ export function FrontierEngineTabs({
   activeId: string;
   onSelect: (id: string) => void;
 }) {
+  // FIX-frontier-006: this strip is hand-rolled (not NorthStarFrame's),
+  // and at 390px seven of its ten engines sit off-screen with no cue
+  // that the strip scrolls. The fleet's edge fade (useEdgeFade, the
+  // schema-009 / inference-007 form) is the cue: the right edge fades
+  // while more strip remains, and the fade lifts at the end.
+  const { ref: tabsNavRef, style: tabsNavStyle } = useEdgeFade<HTMLElement>();
+
   return (
     <nav
+      ref={tabsNavRef}
+      style={tabsNavStyle}
       className="mx-8 mb-2 inline-flex max-w-[calc(100%-4rem)] items-center gap-1 self-start overflow-x-auto rounded-full border border-white/10 bg-white/[0.03] p-1 no-scrollbar"
       aria-label="Frontier engine workspace navigation"
     >

@@ -60,6 +60,12 @@ export function WorldCard({
   // harness/fixture image) left a broken-image card and a console 404;
   // fall back to the designed no-thumbnail state on load error.
   const [thumbFailed, setThumbFailed] = useState(false);
+  // A stored thumbnail that is not a URL at all (free text a harness or a
+  // paste left in the field) can never load: the browser resolves it
+  // against the page URL and 404s on every render, before onError gets
+  // the chance to fall back. Emit the request only for values that can
+  // be image URLs; anything else takes the no-thumbnail state directly.
+  const thumbUsable = !!world.thumbnail && /^(https?:\/\/|\/|data:image\/)/.test(world.thumbnail);
   const PrivIcon = PRIVACY_ICON[world.privacy] || Globe;
   const archived = world.status === 'archived';
   const paused = world.status === 'paused';
@@ -67,7 +73,7 @@ export function WorldCard({
   return (
     <div className="flex flex-col rounded-xl border border-zinc-700/60 bg-zinc-900/80 overflow-hidden">
       <div className="relative h-28 bg-gradient-to-br from-cyan-900/50 to-fuchsia-900/40 flex items-center justify-center">
-        {world.thumbnail && !thumbFailed ? (
+        {thumbUsable && !thumbFailed ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={world.thumbnail} alt={world.name} className="h-full w-full object-cover" onError={() => setThumbFailed(true)} />
         ) : (
