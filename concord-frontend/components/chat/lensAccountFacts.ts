@@ -629,6 +629,57 @@ async function fetchHypothesisFacts(): Promise<LensFactsResult> {
   };
 }
 
+/**
+ * Physics facts (FIX-physics-006, answer leg) — the Ask from Physics
+ * answered about the Materials lens for the same reason as hypothesis:
+ * no facts for the launch's domain. The reads mirror PhysicsLab's own
+ * calls verbatim (scene-list + curriculum-list, read off data.result
+ * the way the lab reads them). A successful empty list is a real 0
+ * fact — the lab itself renders "No saved scenes yet." for it.
+ */
+async function fetchPhysicsFacts(): Promise<LensFactsResult> {
+  const facts: AccountFact[] = [];
+  const unreadable: string[] = [];
+
+  const scenesR = await lensRun('physics', 'scene-list', {}).catch(() => null);
+  const scenesData = scenesR?.data?.ok ? scenesR.data.result : undefined;
+  const scenes = (scenesData as { scenes?: unknown[] } | undefined)?.scenes;
+  if (Array.isArray(scenes)) {
+    const names = scenes
+      .map((s) => (s as { name?: unknown })?.name)
+      .filter((n): n is string => typeof n === 'string' && n.length > 0);
+    facts.push({
+      label: 'Saved scenes',
+      value: `${formatNumber(scenes.length)} saved${names.length ? ` — ${names.slice(0, 5).join(', ')}${names.length > 5 ? ', …' : ''}` : ''}`,
+      source: 'Physics lab — physics.scene-list',
+    });
+  } else unreadable.push('the saved scenes');
+
+  const modulesR = await lensRun('physics', 'curriculum-list', {}).catch(() => null);
+  const modulesData = modulesR?.data?.ok ? modulesR.data.result : undefined;
+  const modules = (modulesData as { modules?: unknown[] } | undefined)?.modules;
+  if (Array.isArray(modules)) {
+    const titles = modules
+      .map((m) => (m as { title?: unknown })?.title)
+      .filter((t): t is string => typeof t === 'string' && t.length > 0);
+    facts.push({
+      label: 'Curriculum modules',
+      value: `${formatNumber(modules.length)} guided labs${titles.length ? ` — ${titles.slice(0, 5).join(', ')}${titles.length > 5 ? ', …' : ''}` : ''}`,
+      source: 'Physics lab — physics.curriculum-list',
+    });
+  } else unreadable.push('the curriculum modules');
+
+  return {
+    facts,
+    unreadable,
+    lensLabel: 'Physics',
+    rule:
+      'Rule: answer questions about the Physics lens ONLY from the facts above, and name the source you used. ' +
+      'You are answering about the Physics lens — never describe another lens\'s contents in its place. ' +
+      'If a value is not listed above, say the Physics surface doesn\'t give you that right now.',
+  };
+}
+
 async function fetchDtusFacts(): Promise<LensFactsResult> {
   const facts: AccountFact[] = [];
   const unreadable: string[] = [];
@@ -689,6 +740,7 @@ const PROVIDERS: Record<string, () => Promise<LensFactsResult>> = {
   feed: fetchFeedFacts,
   hypothesis: fetchHypothesisFacts,
   dtus: fetchDtusFacts,
+  physics: fetchPhysicsFacts,
 };
 
 const DECLINE_RULE =
