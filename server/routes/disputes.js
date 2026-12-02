@@ -323,6 +323,41 @@ export default function createDisputeRouter({ db, requireAuth, adminOnly }) {
 
   // ── PUT /:id/resolve — Admin resolves dispute ─────────────────────────
 
+  // ── PUT /:id/withdraw — Reporter withdraws their own dispute ───────
+  // FIX-disputes-003: a filer had no way to retract a test or mistaken
+  // case from My Disputes, so dead cases persisted in the totals. The
+  // reporter — and only the reporter — may withdraw while the case is
+  // not already closed; the lens domain's case-withdraw applies the
+  // same rule to ODR cases.
+  router.put("/:id/withdraw", (req, res) => {
+    try {
+      const userId = req.user?.id;
+      if (!userId) return res.status(401).json({ ok: false, error: "unauthorized" });
+
+      const dispute = getDispute(db, req.params.id);
+      if (!dispute) {
+        return res.status(404).json({ ok: false, error: "dispute_not_found" });
+      }
+      if (dispute.reporter_id !== userId) {
+        return res.status(403).json({ ok: false, error: "only the filer can withdraw this dispute" });
+      }
+      if (["resolved", "dismissed", "withdrawn"].includes(dispute.status)) {
+        return res.status(400).json({ ok: false, error: "case already closed" });
+      }
+
+      const result = updateDisputeStatus(db, dispute.id, {
+        status: "withdrawn",
+        resolution: "Withdrawn by the reporter",
+      });
+      if (!result.ok) {
+        return res.status(500).json({ ok: false, error: result.error || "withdraw_failed" });
+      }
+      return res.json({ ok: true, dispute: presentDispute(db, getDispute(db, dispute.id), userId) });
+    } catch (err) {
+      return res.status(500).json({ ok: false, error: "withdraw_failed" });
+    }
+  });
+
   router.put("/:id/resolve", requireAdminGate, (req, res) => {
     try {
       const dispute = getDispute(db, req.params.id);
