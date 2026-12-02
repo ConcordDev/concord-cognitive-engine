@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Tag, Loader2, Plus, Eye, EyeOff, Trash2, Sparkles, ChevronDown, ChevronUp, Pencil } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
+import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import { BOUNDS } from '@/lib/bounds';
 import { cn } from '@/lib/utils';
 import { SkeletonTableRows } from '@/components/ui/Skeleton';
@@ -99,7 +100,6 @@ export function ListingsPanel() {
     catch (e) { console.error('[Listings] unpublish', e); }
   }
   async function remove(id: string) {
-    if (!confirm('Delete this listing?')) return;
     try { await lensRun({ domain: 'marketplace', action: 'listings-delete', input: { id } }); await refresh(); }
     catch (e) { console.error('[Listings] delete', e); }
   }
@@ -231,7 +231,14 @@ export function ListingsPanel() {
                       <button onClick={() => { setExpanded(isExp ? null : l.id); setAIResult(null); setPriceResult(null); setEditingId(null); }} className="p-1.5 rounded hover:bg-white/[0.05] text-gray-400" title={isExp ? 'Hide details' : 'Edit / AI tools'}>
                         {isExp ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
                       </button>
-                      <button onClick={() => remove(l.id)} className="p-1.5 rounded hover:bg-rose-500/20 text-rose-300" title="Delete"><Trash2 className="w-3.5 h-3.5" /></button>
+                      <StickyDeleteConfirm
+                        onConfirm={() => void remove(l.id)}
+                        className="p-1.5 rounded hover:bg-rose-500/20 text-rose-300"
+                        armLabel={<Trash2 className="w-3.5 h-3.5" />}
+                        armAriaLabel="Delete"
+                        confirmLabel={`Delete "${l.title}"?`}
+                        confirmAriaLabel="Confirm delete"
+                      />
                     </div>
                     {isExp && (
                       <div className="px-4 pb-3 bg-black/30 space-y-2">
