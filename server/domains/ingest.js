@@ -1008,31 +1008,59 @@ export default function registerIngestActions(registerLensAction) {
     }
     return ids.length ? ids : ["anon"];
   }
-  function callerIngestedDtus(ctx) {
+  // Store topology this read path is built against (stated on its face —
+  // the two earlier leg-2 cures each modelled only part of it):
+  //  - dtu.create commits through pipelineCommitDTU into the SERVING
+  //    PROCESS's in-memory STATE.dtus and the platform's canonical DTU
+  //    store, the one the dtu macros (and behind them the DTU sidecar)
+  //    serve — that is the store /api/dtus reads, proven live 2026-12-02
+  //    (a just-created DTU resolves through dtu.get while this lens's
+  //    own list read nothing).
+  //  - The SQLite `dtus` table holds only the raw-SQL writers' rows (the
+  //    shadow-hydrate module's whole reason for existing); dtu.create
+  //    records never land in it, so a SQLite merge alone reads empty for
+  //    this lens's own ingests — the deployed leg-2 rebuild's failure.
+  //  - The in-memory map is process-local: under multi-process serving
+  //    the process answering listIngested may never have seen the create.
+  // So the candidates are unioned from all three: the local map (same-
+  // process fast path), the SQLite shadow rows (raw-SQL ingests), and
+  // the platform's own dtu.list — the canonical read surface, scoped to
+  // the ingest domain. The owner form-set + ingested-marker filters are
+  // applied in-process over the union, so records the macro legitimately
+  // surfaces for other users (public ones) never leave this lens as the
+  // caller's own.
+  async function macroListedIngested(ctx) {
+    if (typeof ctx?.macro?.run !== "function") return [];
+    try {
+      const out = await ctx.macro.run("dtu", "list", { domain: "ingest", limit: 200 });
+      const rows = out?.dtus || out?.result?.dtus || [];
+      return Array.isArray(rows) ? rows : [];
+    } catch { return []; }
+  }
+  async function macroGetDtu(ctx, id) {
+    if (typeof ctx?.macro?.run !== "function") return null;
+    try {
+      const out = await ctx.macro.run("dtu", "get", { id });
+      return out?.dtu || out?.result?.dtu || null;
+    } catch { return null; }
+  }
+  async function callerIngestedDtus(ctx) {
     const ids = callerIds(ctx);
+    const byId = new Map();
+    const consider = (d) => {
+      if (d && d.id && !byId.has(d.id) && ids.includes(String(dtuOwnerOf(d) ?? "")) && isIngestedDtu(d)) byId.set(d.id, d);
+    };
     const store = globalThis._concordSTATE?.dtus;
     const all = store instanceof Map ? [...store.values()] : (store && typeof store === "object" ? Object.values(store) : []);
-    const byId = new Map();
-    for (const d of all) {
-      if (d && ids.includes(String(dtuOwnerOf(d) ?? "")) && isIngestedDtu(d)) byId.set(d.id, d);
-    }
-    // FIX-ingest-001 leg 2: dtu.create commits land in the SQL `dtus` table
-    // (the store /api/dtus serves), but under multi-process serving the
-    // in-memory map above is process-local and may never see them — the
-    // exact split that hid this lens's own ingests from it. Merge the
-    // caller's SQL rows (hydrated to the canonical shape) so the read-back
-    // works regardless of which process committed the create. The map
-    // stays the fast path and wins on id collisions.
+    for (const d of all) consider(d);
     const db = ctx && ctx.db;
     if (db && typeof db.prepare === "function") {
       let rows = null;
       const ph = ids.map(() => "?").join(", ");
       try { rows = db.prepare(`SELECT * FROM dtus WHERE owner_user_id IN (${ph}) OR creator_id IN (${ph})`).all(...ids, ...ids); } catch { rows = null; }
-      for (const row of rows || []) {
-        const d = hydrateRowWithText(row);
-        if (d && !byId.has(d.id) && ids.includes(String(dtuOwnerOf(d) ?? "")) && isIngestedDtu(d)) byId.set(d.id, d);
-      }
+      for (const row of rows || []) consider(hydrateRowWithText(row));
     }
+    for (const d of await macroListedIngested(ctx)) consider(d);
     return [...byId.values()];
   }
   const contentHash = (text) => crypto.createHash("sha256").update(text).digest("hex");
@@ -1054,7 +1082,7 @@ export default function registerIngestActions(registerLensAction) {
       // ingest reports its chunks as already present instead of silently
       // stacking duplicates.
       const seen = new Map();
-      for (const d of callerIngestedDtus(ctx)) {
+      for (const d of await callerIngestedDtus(ctx)) {
         const t = dtuTextOf(d);
         if (t != null && !seen.has(contentHash(t))) seen.set(contentHash(t), d.id);
       }
@@ -1104,12 +1132,12 @@ export default function registerIngestActions(registerLensAction) {
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
   });
 
-  registerLensAction("ingest", "listIngested", (ctx, artifact, params) => {
+  registerLensAction("ingest", "listIngested", async (ctx, artifact, params) => {
     try {
       const p = { ...artifact.data, ...params };
       const q = String(p.q || p.search || "").trim().toLowerCase();
       const limit = clamp(Number(p.limit) || 50, 1, 200);
-      let rows = callerIngestedDtus(ctx);
+      let rows = await callerIngestedDtus(ctx);
       if (q) {
         rows = rows.filter((d) => {
           const t = dtuTextOf(d) || "";
@@ -1139,7 +1167,7 @@ export default function registerIngestActions(registerLensAction) {
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
   });
 
-  registerLensAction("ingest", "getIngested", (ctx, artifact, params) => {
+  registerLensAction("ingest", "getIngested", async (ctx, artifact, params) => {
     try {
       const p = { ...artifact.data, ...params };
       const id = String(p.dtuId || p.id || "").trim();
@@ -1147,8 +1175,10 @@ export default function registerIngestActions(registerLensAction) {
       const store = globalThis._concordSTATE?.dtus;
       let d = store instanceof Map ? store.get(id) : store?.[id];
       // FIX-ingest-001 leg 2: same split as the list path — a DTU committed
-      // by another process lives only in the SQL store; resolve it there
-      // before answering not-found.
+      // by another process lives in the canonical DTU store, not in this
+      // process's map; resolve it through the platform's own dtu.get (the
+      // surface /api/dtus serves) before answering not-found. The SQLite
+      // shadow read stays for raw-SQL-written rows.
       if (!d) {
         const db = ctx && ctx.db;
         if (db && typeof db.prepare === "function") {
@@ -1157,6 +1187,7 @@ export default function registerIngestActions(registerLensAction) {
           if (row) d = hydrateRowWithText(row);
         }
       }
+      if (!d) d = await macroGetDtu(ctx, id);
       // Owner-scoped and attribution-scoped; anything else is the same
       // not-found (no existence leak for other users' DTUs).
       if (!d || !callerIds(ctx).includes(String(dtuOwnerOf(d) ?? "")) || !isIngestedDtu(d)) {
