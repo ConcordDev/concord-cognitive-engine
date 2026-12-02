@@ -10,6 +10,7 @@
 
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { fetchPublicUrl } from "../lib/public-fetch.js";
+import { hydrateDtuRow } from "../lib/dtu-shadow-hydrate.js";
 import crypto from "node:crypto";
 
 // ── Persistent per-user pipeline state ────────────────────────────────
@@ -974,10 +975,48 @@ export default function registerIngestActions(registerLensAction) {
   function isIngestedDtu(d) {
     return (Array.isArray(d?.tags) && d.tags.includes("ingested")) || d?.domain === "ingest";
   }
-  function callerIngestedDtus(userId) {
+  // Hydrate a SQL `dtus` row and recover the chunk text the hydrator does
+  // not surface (it lives in body_json for the canonical write shape), so
+  // list previews, getIngested content and the content-hash dedupe all see
+  // the same text the in-memory shape carries as `content`.
+  function hydrateRowWithText(row) {
+    const d = hydrateDtuRow(row);
+    if (!d) return null;
+    if (typeof d.content !== "string") {
+      let text = null;
+      try {
+        const bj = typeof row.body_json === "string" ? JSON.parse(row.body_json) : row.body_json;
+        if (bj && typeof bj === "object") text = typeof bj.content === "string" ? bj.content : (typeof bj.text === "string" ? bj.text : (typeof bj.body === "string" ? bj.body : null));
+      } catch { text = null; }
+      if (text == null && typeof row.content === "string") text = row.content;
+      if (text != null) d.content = text;
+    }
+    return d;
+  }
+  function callerIngestedDtus(userId, ctx) {
     const store = globalThis._concordSTATE?.dtus;
     const all = store instanceof Map ? [...store.values()] : (store && typeof store === "object" ? Object.values(store) : []);
-    return all.filter((d) => d && String(dtuOwnerOf(d) ?? "") === String(userId) && isIngestedDtu(d));
+    const byId = new Map();
+    for (const d of all) {
+      if (d && String(dtuOwnerOf(d) ?? "") === String(userId) && isIngestedDtu(d)) byId.set(d.id, d);
+    }
+    // FIX-ingest-001 leg 2: dtu.create commits land in the SQL `dtus` table
+    // (the store /api/dtus serves), but under multi-process serving the
+    // in-memory map above is process-local and may never see them — the
+    // exact split that hid this lens's own ingests from it. Merge the
+    // caller's SQL rows (hydrated to the canonical shape) so the read-back
+    // works regardless of which process committed the create. The map
+    // stays the fast path and wins on id collisions.
+    const db = ctx && ctx.db;
+    if (db && typeof db.prepare === "function") {
+      let rows = null;
+      try { rows = db.prepare("SELECT * FROM dtus WHERE owner_user_id = ?").all(userId); } catch { rows = null; }
+      for (const row of rows || []) {
+        const d = hydrateRowWithText(row);
+        if (d && !byId.has(d.id) && String(dtuOwnerOf(d) ?? "") === String(userId) && isIngestedDtu(d)) byId.set(d.id, d);
+      }
+    }
+    return [...byId.values()];
   }
   const contentHash = (text) => crypto.createHash("sha256").update(text).digest("hex");
 
@@ -998,11 +1037,19 @@ export default function registerIngestActions(registerLensAction) {
       // ingest reports its chunks as already present instead of silently
       // stacking duplicates.
       const seen = new Map();
-      for (const d of callerIngestedDtus(uid(ctx))) {
+      for (const d of callerIngestedDtus(uid(ctx), ctx)) {
         const t = dtuTextOf(d);
         if (t != null && !seen.has(contentHash(t))) seen.set(contentHash(t), d.id);
       }
       const baseTitle = String(p.title || "").trim();
+      // FIX-ingest-001 leg 1: the pipeline's dedup gate refuses any create
+      // whose exact title already exists in the corpus (for non-user/import
+      // sources), and the generated title used to be the constant
+      // "Ingested chunk N" — a title the corpus already holds — so every
+      // title-less ingest failed on its first chunk by construction. A
+      // per-ingest unique stamp keeps generated titles collision-free; the
+      // content-hash dedupe above still prevents true duplicate ingests.
+      const ingestStamp = newId("ing");
       const created = [], deduped = [];
       let failures = 0;
       for (let ci = 0; ci < chunks.length; ci++) {
@@ -1010,7 +1057,7 @@ export default function registerIngestActions(registerLensAction) {
         if (seen.has(hash)) { deduped.push({ chunkIndex: ci, dtuId: seen.get(hash) }); continue; }
         const title = baseTitle
           ? (chunks.length > 1 ? `${baseTitle} (chunk ${ci + 1} of ${chunks.length})` : baseTitle)
-          : `Ingested chunk ${ci + 1}`;
+          : `Ingested chunk ${ci + 1} · ${ingestStamp}`;
         try {
           const out = await ctx.macro.run("dtu", "create", {
             title,
@@ -1045,7 +1092,7 @@ export default function registerIngestActions(registerLensAction) {
       const p = { ...artifact.data, ...params };
       const q = String(p.q || p.search || "").trim().toLowerCase();
       const limit = clamp(Number(p.limit) || 50, 1, 200);
-      let rows = callerIngestedDtus(uid(ctx));
+      let rows = callerIngestedDtus(uid(ctx), ctx);
       if (q) {
         rows = rows.filter((d) => {
           const t = dtuTextOf(d) || "";
@@ -1081,7 +1128,18 @@ export default function registerIngestActions(registerLensAction) {
       const id = String(p.dtuId || p.id || "").trim();
       if (!id) return { ok: false, error: "Provide dtuId" };
       const store = globalThis._concordSTATE?.dtus;
-      const d = store instanceof Map ? store.get(id) : store?.[id];
+      let d = store instanceof Map ? store.get(id) : store?.[id];
+      // FIX-ingest-001 leg 2: same split as the list path — a DTU committed
+      // by another process lives only in the SQL store; resolve it there
+      // before answering not-found.
+      if (!d) {
+        const db = ctx && ctx.db;
+        if (db && typeof db.prepare === "function") {
+          let row = null;
+          try { row = db.prepare("SELECT * FROM dtus WHERE id = ?").get(id); } catch { row = null; }
+          if (row) d = hydrateRowWithText(row);
+        }
+      }
       // Owner-scoped and attribution-scoped; anything else is the same
       // not-found (no existence leak for other users' DTUs).
       if (!d || String(dtuOwnerOf(d) ?? "") !== String(uid(ctx)) || !isIngestedDtu(d)) {
