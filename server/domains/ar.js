@@ -632,22 +632,48 @@ export default function registerArActions(registerLensAction) {
   const captureStore = (ctx) => dbStore(ctx, "ar_captures", arState().captures);
 
   /**
-   * Every record in a store, across all owners — for public cross-owner
-   * reads (publishBySlug). Mirrors dbStore's split: when a DB is attached
-   * and the table exists, the records live in the table (the in-memory
-   * buckets stay empty), so a scan of the memory buckets alone misses
-   * every DB-written record; without a DB it flattens the memory buckets.
+   * Targeted cross-owner lookups for public reads (publishBySlug).
+   * The FIX-ar-004 cure read through the same store split the writes
+   * use but scanned EVERY row of ar_publishes/ar_scenes and parsed
+   * every record's JSON on each share-link hit (GB-1631 follow-up).
+   * These helpers ask the DB for only the wanted record instead:
+   * by primary key where the key is a column (the scene leg), and by
+   * a LIKE candidate filter on the slug token where the key lives
+   * inside data_json (the publish leg) — the exact field match is
+   * always verified after parsing, so a token appearing in an
+   * unrelated field never resolves, and unrelated rows are never
+   * parsed (a corrupt neighbour row can no longer break every link).
+   * Without a DB they search the in-memory buckets, as before.
    */
-  function scanAllRecords(ctx, table, memMap) {
+  function findRecordById(ctx, table, memMap, id) {
     const db = ctx && ctx.db;
     if (db) {
       try {
-        return db.prepare(`SELECT data_json FROM ${table}`).all().map((r) => JSON.parse(r.data_json));
+        const r = db.prepare(`SELECT data_json FROM ${table} WHERE id = ?`).get(id);
+        return r ? JSON.parse(r.data_json) : null;
       } catch { /* table absent — fall through to the in-memory buckets */ }
     }
-    const out = [];
-    for (const b of memMap.values()) for (const v of b.values()) out.push(v);
-    return out;
+    for (const b of memMap.values()) for (const v of b.values()) if (v && v.id === id) return v;
+    return null;
+  }
+
+  function findRecordBySlug(ctx, table, memMap, slug) {
+    const db = ctx && ctx.db;
+    if (db) {
+      try {
+        const like = `%${String(slug).replace(/[\\%_]/g, "\\$&")}%`;
+        const rows = db.prepare(`SELECT data_json FROM ${table} WHERE data_json LIKE ? ESCAPE '\\'`).all(like);
+        for (const r of rows) {
+          try {
+            const rec = JSON.parse(r.data_json);
+            if (rec && rec.slug === slug) return rec;
+          } catch { /* unparseable candidate — not the record we want */ }
+        }
+        return null;
+      } catch { /* table absent — fall through to the in-memory buckets */ }
+    }
+    for (const b of memMap.values()) for (const v of b.values()) if (v && v.slug === slug) return v;
+    return null;
   }
 
   function rid(prefix) {
@@ -1189,15 +1215,14 @@ export default function registerArActions(registerLensAction) {
       // Read through the same store split the writes use (FIX-ar-004):
       // publishScene/sceneSave land in the ar_* tables when a DB is
       // attached, so scanning only arState()'s in-memory buckets made
-      // every live share link answer "publish not found".
-      const record = scanAllRecords(ctx, "ar_publishes", state.publishes)
-        .find((item) => item && item.slug === slug) || null;
+      // every live share link answer "publish not found". The lookups
+      // are targeted (GB-1631): only the wanted rows leave the DB.
+      const record = findRecordBySlug(ctx, "ar_publishes", state.publishes, slug);
       if (!record) return { ok: false, error: "publish not found" };
       if (record.expiresAt && Date.parse(record.expiresAt) < Date.now()) {
         return { ok: false, error: "this link has expired" };
       }
-      const scene = scanAllRecords(ctx, "ar_scenes", state.scenes)
-        .find((s) => s && s.id === record.sceneId) || null;
+      const scene = findRecordById(ctx, "ar_scenes", state.scenes, record.sceneId);
       const objects = Array.isArray(scene?.objects) ? scene.objects.map((obj) => ({
         id: obj.id, name: obj.name || "Object", kind: obj.kind || "model",
       })) : [];
