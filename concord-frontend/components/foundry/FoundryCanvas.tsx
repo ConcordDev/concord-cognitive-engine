@@ -408,8 +408,10 @@ export function FoundryCanvas() {
         </div>
       )}
 
-      {/* 3-pane body */}
-      <div className="grid flex-1 grid-cols-[16rem_1fr_18rem] overflow-hidden">
+      {/* 3-pane body — FIX-foundry-001: collapse to one column under md so
+          the panes stack and stay reachable at phone widths instead of the
+          fixed 16rem/1fr/18rem tracks clipping the right pane off-screen. */}
+      <div className="grid flex-1 grid-cols-1 overflow-y-auto md:grid-cols-[16rem_1fr_18rem] md:overflow-hidden">
         {/* Palette */}
         <aside className="overflow-hidden border-r border-slate-800 bg-slate-950/40">
           <ComponentPalette categories={categories} selectedIds={selectedIds} onAdd={addSystem} />
