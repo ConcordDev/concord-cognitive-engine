@@ -103,6 +103,45 @@ describe("ar.publishBySlug against the DB-backed store (FIX-ar-004)", () => {
     assert.equal(r.error, "this link has expired");
   });
 
+  // GB-1631: the lookups are targeted — unrelated rows are never
+  // parsed, so a corrupt neighbour row cannot break every share
+  // link (the full-scan form parsed every row and fell through to
+  // the empty in-memory buckets on the first bad record).
+  it("a corrupt unrelated publish row does not break resolution", () => {
+    const slug = publishAsAuthor();
+    db.prepare("INSERT INTO ar_publishes (id, user_id, data_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?)")
+      .run("pub_corrupt", "someoneelse", "{not json", new Date().toISOString(), new Date().toISOString());
+    delete globalThis._concordSTATE.arLens;
+    const ctxB = { db, userId: "reader", actor: { userId: "reader" } };
+    const r = call("publishBySlug", ctxB, { slug });
+    assert.equal(r.ok, true, "the wanted publish still resolves");
+    assert.equal(r.result.scene.name, "Storefront AR");
+  });
+
+  it("a corrupt unrelated scene row does not break resolution", () => {
+    const slug = publishAsAuthor();
+    db.prepare("INSERT INTO ar_scenes (id, user_id, data_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?)")
+      .run("arscene_corrupt", "someoneelse", "{not json", new Date().toISOString(), new Date().toISOString());
+    delete globalThis._concordSTATE.arLens;
+    const ctxB = { db, userId: "reader", actor: { userId: "reader" } };
+    const r = call("publishBySlug", ctxB, { slug });
+    assert.equal(r.ok, true, "the wanted scene still resolves by id");
+    assert.equal(r.result.scene.objects.length, 2);
+  });
+
+  it("a decoy record carrying the slug token in another field never resolves", () => {
+    const slug = publishAsAuthor();
+    const decoy = { id: "pub_decoy", slug: "decoyslug", sceneId: "nope", note: `see ${slug} for details` };
+    db.prepare("INSERT INTO ar_publishes (id, user_id, data_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?)")
+      .run(decoy.id, "someoneelse", JSON.stringify(decoy), new Date().toISOString(), new Date().toISOString());
+    delete globalThis._concordSTATE.arLens;
+    const ctxB = { db, userId: "reader", actor: { userId: "reader" } };
+    const r = call("publishBySlug", ctxB, { slug });
+    assert.equal(r.ok, true);
+    assert.equal(r.result.publish.id !== "pub_decoy", true, "the exact slug match wins, not the token carrier");
+    assert.equal(r.result.scene.name, "Storefront AR");
+  });
+
   it("keeps working with no DB attached (in-memory fallback)", () => {
     const ctxA = { userId: "author", actor: { userId: "author" } };
     const ctxB = { userId: "reader", actor: { userId: "reader" } };
