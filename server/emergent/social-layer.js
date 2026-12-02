@@ -1487,6 +1487,10 @@ export function getConversations(STATE, userId) {
     convos.push({
       conversationId: convId,
       otherUserId: otherUser,
+      // FIX-social-016 (remainder): the other participant's display
+      // name from the profile store, so list consumers can render a
+      // name instead of a bare id. Additive — old consumers ignore it.
+      otherDisplayName: social.profiles.get(otherUser)?.displayName || otherUser,
       lastMessage: { content: lastMsg.content, fromUserId: lastMsg.fromUserId, createdAt: lastMsg.createdAt },
       unreadCount,
       messageCount: visible.length,

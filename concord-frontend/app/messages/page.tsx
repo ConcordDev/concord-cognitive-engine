@@ -409,7 +409,12 @@ export default function MessagesPage() {
     retry: false,
   });
 
-  const currentUserId = userData?.id || userData?._id || '';
+  // FIX-social-016 (remainder): /api/auth/me nests the user object —
+  // reading the id at the top level left currentUserId empty, which
+  // silently disabled the conversation-list query below (the send
+  // path was unaffected: the server takes the sender from the
+  // session). Read the nested id first.
+  const currentUserId = userData?.user?.id || userData?.id || userData?._id || '';
 
   // Fetch conversation list
   const { data: conversationsData, isLoading: conversationsLoading } = useQuery({
@@ -418,7 +423,26 @@ export default function MessagesPage() {
       const res = await api.get('/api/social/dm/conversations', {
         params: { userId: currentUserId },
       });
-      return (res.data.conversations || res.data || []) as Conversation[];
+      // FIX-social-016 (remainder): the endpoint rows carry
+      // conversationId / otherUserId / a lastMessage object; this
+      // page's rows carry id / participantId / a lastMessage string.
+      // Normalize at the fetch boundary so the sidebar, the header
+      // lookup and the existing-thread check all agree.
+      const rawRows = (res.data.conversations || (Array.isArray(res.data) ? res.data : [])) as Array<{
+        conversationId: string;
+        otherUserId: string;
+        otherDisplayName?: string;
+        lastMessage?: { content?: string; createdAt?: string } | null;
+        unreadCount?: number;
+      }>;
+      return rawRows.map((c) => ({
+        id: c.conversationId,
+        participantId: c.otherUserId,
+        participantName: c.otherDisplayName || c.otherUserId,
+        lastMessage: c.lastMessage?.content || '',
+        lastMessageAt: c.lastMessage?.createdAt,
+        unreadCount: c.unreadCount || 0,
+      })) as Conversation[];
     },
     enabled: !!currentUserId,
     refetchInterval: 30000,
