@@ -26,6 +26,13 @@
 //   - bin (1.1.0): buildable / research-stage / unsupported-as-stated.
 //     promotionGate() keeps unsupported-as-stated claims out of fabrication
 //     and acceptance however self-consistent their own arithmetic is.
+//   - default-cited (1.2.0, CK-RS-01) → the citation itself: a document,
+//     URL, dataset or standard evidence ref with a locator (CITED_DEFAULTS
+//     entries and standard tables enter claims through their citation).
+//   - assumed-bounded (1.2.0, CK-RS-01) → the value is carried as an
+//     interval (range, no point value) and each end is sourced or derived
+//     from a cited physical bound: a document/url/dataset/standard ref
+//     with a locator, or a "law" ref with a sourceId.
 
 import { validateClaimShape, STATUS_FLAGS, EXCLUSIVE_STATUSES, CLAIM_BINS } from "./schema.js";
 import { missingConditionsFor, PROPERTIES } from "./properties.js";
@@ -63,6 +70,13 @@ export function validateClaim(c, path = "$") {
     if (!c.uncertainty || c.uncertainty.type === "unknown") at("estimated needs an uncertainty (e.g. a range)");
   }
   if (s.has("validated") && !has(ev, (e) => e.kind === "test_record")) at("validated needs a test_record evidence ref");
+  if (s.has("default-cited") && !has(ev, (e) => SOURCE_KINDS.has(e.kind) && e.locator)) at("default-cited needs the citation: a document/url/dataset/standard evidence ref with a locator");
+  if (s.has("assumed-bounded")) {
+    if (!c.range) at("assumed-bounded needs an interval: carry the value as a range, not a point value");
+    if (c.value != null) at("assumed-bounded carries an interval, not a point value: value must be null when range carries the bound");
+    const endsSourced = has(ev, (e) => (SOURCE_KINDS.has(e.kind) && e.locator) || (e.kind === "law" && e.sourceId));
+    if (!endsSourced) at("assumed-bounded needs its interval ends sourced: a document/url/dataset/standard evidence ref with a locator, or a cited physical bound (kind \"law\" with a sourceId)");
+  }
   if (s.has("contradicted")) {
     const basis = has(ev, (e) => (e.kind === "law" && e.sourceId) || (SOURCE_KINDS.has(e.kind) && e.locator));
     if (!basis) at("contradicted needs a cited conservation law / geometry (kind \"law\" with a sourceId) or a sourced value with a locator");
