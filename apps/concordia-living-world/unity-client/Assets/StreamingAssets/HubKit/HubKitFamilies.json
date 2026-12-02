@@ -1,0 +1,6009 @@
+{
+  "version": 1,
+  "generated": {
+    "by": "CP-08 classification (classify-hubkit.mjs, B4)",
+    "date": "2026-12-01",
+    "from": "HubKit MANIFEST.json (966 entries) + ORGANIC_MANIFEST.json + MESHY_MANIFEST.json categories",
+    "note": "Families are district/use classes for the WF-W02 placer. Every entry carries its classification rule; entries no rule matched are listed under unknowns, never force-classified."
+  },
+  "counts": {
+    "entries": 966,
+    "classified": 836,
+    "unknowns": 130
+  },
+  "families": {
+    "wall": {
+      "family": "architecture",
+      "rule": "token:wall",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "wall.glb"
+    },
+    "column": {
+      "family": "architecture",
+      "rule": "token:column",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "column.glb"
+    },
+    "weapon-sword": {
+      "family": "armory",
+      "rule": "token:weapon",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "weapon-sword.glb"
+    },
+    "banner": {
+      "family": "streetscape",
+      "rule": "token:banner",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "banner.glb"
+    },
+    "tower-square-base": {
+      "family": "architecture",
+      "rule": "token:tower",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tower-square-base.glb"
+    },
+    "crypt-small": {
+      "family": "architecture",
+      "rule": "token:crypt",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "crypt-small.glb"
+    },
+    "tent_detailedOpen": {
+      "family": "architecture",
+      "rule": "token:tent",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tent_detailedOpen.glb"
+    },
+    "tent_smallOpen": {
+      "family": "architecture",
+      "rule": "token:tent",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tent_smallOpen.glb"
+    },
+    "tree_oak": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_oak.glb"
+    },
+    "tree_default": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_default.glb"
+    },
+    "tree_simple": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_simple.glb"
+    },
+    "tree_pineTallA": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_pineTallA.glb"
+    },
+    "plant_bush": {
+      "family": "flora",
+      "rule": "token:plant",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "plant_bush.glb"
+    },
+    "table": {
+      "family": "props",
+      "rule": "token:table",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "table.glb"
+    },
+    "chair": {
+      "family": "props",
+      "rule": "token:chair",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "chair.glb"
+    },
+    "barrel": {
+      "family": "props",
+      "rule": "token:barrel",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "barrel.glb"
+    },
+    "crate": {
+      "family": "props",
+      "rule": "token:crate",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "crate.glb"
+    },
+    "cart": {
+      "family": "vehicles",
+      "rule": "token:cart",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cart.glb"
+    },
+    "desk": {
+      "family": "props",
+      "rule": "token:desk",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "desk.glb"
+    },
+    "books": {
+      "family": "props",
+      "rule": "token:books",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "books.glb"
+    },
+    "bookcaseOpen": {
+      "family": "props",
+      "rule": "token:bookcase",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "bookcaseOpen.glb"
+    },
+    "bookcaseClosed": {
+      "family": "props",
+      "rule": "token:bookcase",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "bookcaseClosed.glb"
+    },
+    "campfire_stones": {
+      "family": "props",
+      "rule": "token:campfire",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "campfire_stones.glb"
+    },
+    "campfire_logs": {
+      "family": "props",
+      "rule": "token:campfire",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "campfire_logs.glb"
+    },
+    "crops_wheatStageB": {
+      "family": "flora",
+      "rule": "token:crops",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "crops_wheatStageB.glb"
+    },
+    "lantern": {
+      "family": "streetscape",
+      "rule": "token:lantern",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "lantern.glb"
+    },
+    "lampRoundFloor": {
+      "family": "architecture",
+      "rule": "token:floor",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "lampRoundFloor.glb"
+    },
+    "character-skeleton": {
+      "family": "characters",
+      "rule": "token:character",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "character-skeleton.glb"
+    },
+    "road-straight": {
+      "family": "streetscape",
+      "rule": "token:road",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "road-straight.glb"
+    },
+    "burger-cheese": {
+      "family": "props",
+      "rule": "token:burger",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "burger-cheese.glb"
+    },
+    "apple": {
+      "family": "flora",
+      "rule": "token:apple",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "apple.glb"
+    },
+    "bread": {
+      "family": "props",
+      "rule": "token:bread",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "bread.glb"
+    },
+    "cheese-cut": {
+      "family": "props",
+      "rule": "token:cheese",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cheese-cut.glb"
+    },
+    "chairDesk": {
+      "family": "props",
+      "rule": "token:chair",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "chairDesk.glb"
+    },
+    "log_large": {
+      "family": "nature/terrain",
+      "rule": "token:log",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "log_large.glb"
+    },
+    "flower_redA": {
+      "family": "flora",
+      "rule": "token:flower",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "flower_redA.glb"
+    },
+    "building-type-a": {
+      "family": "architecture",
+      "rule": "token:building",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "building-type-a.glb"
+    },
+    "building-type-b": {
+      "family": "architecture",
+      "rule": "token:building",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "building-type-b.glb"
+    },
+    "building-type-c": {
+      "family": "architecture",
+      "rule": "token:building",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "building-type-c.glb"
+    },
+    "building-type-d": {
+      "family": "architecture",
+      "rule": "token:building",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "building-type-d.glb"
+    },
+    "coatRackStanding": {
+      "family": "props",
+      "rule": "token:rack",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "coatRackStanding.glb"
+    },
+    "rock_smallA": {
+      "family": "nature/terrain",
+      "rule": "token:rock",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "rock_smallA.glb"
+    },
+    "rock_smallB": {
+      "family": "nature/terrain",
+      "rule": "token:rock",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "rock_smallB.glb"
+    },
+    "grass": {
+      "family": "nature/terrain",
+      "rule": "token:grass",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "grass.glb"
+    },
+    "forge": {
+      "family": "architecture",
+      "rule": "token:forge",
+      "license": "CC0",
+      "author": "Kay Lousberg",
+      "file": "forge.glb"
+    },
+    "tower": {
+      "family": "architecture",
+      "rule": "token:tower",
+      "license": "CC0",
+      "author": "Kay Lousberg",
+      "file": "tower.glb"
+    },
+    "soldier": {
+      "family": "characters",
+      "rule": "token:soldier",
+      "license": "Mixamo",
+      "author": "Mixamo",
+      "file": "soldier.glb"
+    },
+    "adjustable_wrench_1k": {
+      "family": "props",
+      "rule": "token:wrench",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "adjustable_wrench_1k.glb"
+    },
+    "all_purpose_cleaner_1k": {
+      "family": "props",
+      "rule": "token:cleaner",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "all_purpose_cleaner_1k.glb"
+    },
+    "american_football_1k": {
+      "family": "props",
+      "rule": "token:football",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "american_football_1k.glb"
+    },
+    "ammo_box_1k": {
+      "family": "armory",
+      "rule": "token:ammo",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "ammo_box_1k.glb"
+    },
+    "anthurium_botany_01_1k": {
+      "family": "flora",
+      "rule": "token:botany",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "anthurium_botany_01_1k.glb"
+    },
+    "antique_ceramic_vase_01_1k": {
+      "family": "props",
+      "rule": "token:vase",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "antique_ceramic_vase_01_1k.glb"
+    },
+    "antique_estoc_1k": {
+      "family": "armory",
+      "rule": "token:estoc",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "antique_estoc_1k.glb"
+    },
+    "antique_katana_01_1k": {
+      "family": "armory",
+      "rule": "token:katana",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "antique_katana_01_1k.glb"
+    },
+    "bananas_1k": {
+      "family": "props",
+      "rule": "token:bananas",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "bananas_1k.glb"
+    },
+    "bark_debris_01_1k": {
+      "family": "nature/terrain",
+      "rule": "token:bark",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "bark_debris_01_1k.glb"
+    },
+    "barrel_01_1k": {
+      "family": "props",
+      "rule": "token:barrel",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "barrel_01_1k.glb"
+    },
+    "barrel_02_1k": {
+      "family": "props",
+      "rule": "token:barrel",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "barrel_02_1k.glb"
+    },
+    "barrel_03_1k": {
+      "family": "props",
+      "rule": "token:barrel",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "barrel_03_1k.glb"
+    },
+    "barrel_stove_1k": {
+      "family": "props",
+      "rule": "token:barrel",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "barrel_stove_1k.glb"
+    },
+    "baseball_01_1k": {
+      "family": "props",
+      "rule": "token:baseball",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "baseball_01_1k.glb"
+    },
+    "baseball_bat_1k": {
+      "family": "creatures",
+      "rule": "token:bat",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "baseball_bat_1k.glb"
+    },
+    "basecharacter": {
+      "family": "characters",
+      "rule": "token:basecharacter",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "basecharacter.glb"
+    },
+    "bed": {
+      "family": "props",
+      "rule": "token:bed",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "bed.glb"
+    },
+    "bed_floor": {
+      "family": "architecture",
+      "rule": "token:floor",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "bed_floor.glb"
+    },
+    "bench_vice_01_1k": {
+      "family": "streetscape",
+      "rule": "token:bench",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "bench_vice_01_1k.glb"
+    },
+    "binoculars_1k": {
+      "family": "props",
+      "rule": "token:binoculars",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "binoculars_1k.glb"
+    },
+    "bird": {
+      "family": "creatures",
+      "rule": "token:bird",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "bird.glb"
+    },
+    "bleach_bottle_1k": {
+      "family": "props",
+      "rule": "token:bottle",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "bleach_bottle_1k.glb"
+    },
+    "bluesoldier_female": {
+      "family": "characters",
+      "rule": "token:female",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "bluesoldier_female.glb"
+    },
+    "bluesoldier_male": {
+      "family": "characters",
+      "rule": "token:male",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "bluesoldier_male.glb"
+    },
+    "bolt_cutters_01_1k": {
+      "family": "props",
+      "rule": "token:cutters",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "bolt_cutters_01_1k.glb"
+    },
+    "boulder_01_1k": {
+      "family": "nature/terrain",
+      "rule": "token:boulder",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "boulder_01_1k.glb"
+    },
+    "brass_blowtorch_1k": {
+      "family": "props",
+      "rule": "token:blowtorch",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "brass_blowtorch_1k.glb"
+    },
+    "brass_goblets_1k": {
+      "family": "props",
+      "rule": "token:goblets",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "brass_goblets_1k.glb"
+    },
+    "brass_pan_01_1k": {
+      "family": "props",
+      "rule": "token:pan",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "brass_pan_01_1k.glb"
+    },
+    "brass_pot_01_1k": {
+      "family": "props",
+      "rule": "token:pot",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "brass_pot_01_1k.glb"
+    },
+    "brass_pot_02_1k": {
+      "family": "props",
+      "rule": "token:pot",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "brass_pot_02_1k.glb"
+    },
+    "brass_vase_03_1k": {
+      "family": "props",
+      "rule": "token:vase",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "brass_vase_03_1k.glb"
+    },
+    "brass_vase_04_1k": {
+      "family": "props",
+      "rule": "token:vase",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "brass_vase_04_1k.glb"
+    },
+    "bridge_center_stone": {
+      "family": "architecture",
+      "rule": "token:bridge",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "bridge_center_stone.glb"
+    },
+    "bridge_center_stoneround": {
+      "family": "architecture",
+      "rule": "token:bridge",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "bridge_center_stoneround.glb"
+    },
+    "bridge_center_wood": {
+      "family": "architecture",
+      "rule": "token:bridge",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "bridge_center_wood.glb"
+    },
+    "bridge_center_woodround": {
+      "family": "architecture",
+      "rule": "token:bridge",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "bridge_center_woodround.glb"
+    },
+    "bridge_side_stone": {
+      "family": "architecture",
+      "rule": "token:bridge",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "bridge_side_stone.glb"
+    },
+    "bridge_side_stoneround": {
+      "family": "architecture",
+      "rule": "token:bridge",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "bridge_side_stoneround.glb"
+    },
+    "bridge_side_wood": {
+      "family": "architecture",
+      "rule": "token:bridge",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "bridge_side_wood.glb"
+    },
+    "bridge_side_woodround": {
+      "family": "architecture",
+      "rule": "token:bridge",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "bridge_side_woodround.glb"
+    },
+    "bridge_stone": {
+      "family": "architecture",
+      "rule": "token:bridge",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "bridge_stone.glb"
+    },
+    "bridge_stonenarrow": {
+      "family": "architecture",
+      "rule": "token:bridge",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "bridge_stonenarrow.glb"
+    },
+    "bridge_stoneround": {
+      "family": "architecture",
+      "rule": "token:bridge",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "bridge_stoneround.glb"
+    },
+    "bridge_stoneroundnarrow": {
+      "family": "architecture",
+      "rule": "token:bridge",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "bridge_stoneroundnarrow.glb"
+    },
+    "bridge_wood": {
+      "family": "architecture",
+      "rule": "token:bridge",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "bridge_wood.glb"
+    },
+    "bridge_woodnarrow": {
+      "family": "architecture",
+      "rule": "token:bridge",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "bridge_woodnarrow.glb"
+    },
+    "bridge_woodround": {
+      "family": "architecture",
+      "rule": "token:bridge",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "bridge_woodround.glb"
+    },
+    "bridge_woodroundnarrow": {
+      "family": "architecture",
+      "rule": "token:bridge",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "bridge_woodroundnarrow.glb"
+    },
+    "bunsen_burner_1k": {
+      "family": "props",
+      "rule": "token:burner",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "bunsen_burner_1k.glb"
+    },
+    "cactus_short": {
+      "family": "flora",
+      "rule": "token:cactus",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cactus_short.glb"
+    },
+    "cactus_tall": {
+      "family": "flora",
+      "rule": "token:cactus",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cactus_tall.glb"
+    },
+    "caged_hanging_light_1k": {
+      "family": "streetscape",
+      "rule": "token:light",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "caged_hanging_light_1k.glb"
+    },
+    "campfire_bricks": {
+      "family": "props",
+      "rule": "token:campfire",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "campfire_bricks.glb"
+    },
+    "campfire_planks": {
+      "family": "props",
+      "rule": "token:campfire",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "campfire_planks.glb"
+    },
+    "can_rusted_1k": {
+      "family": "props",
+      "rule": "token:can",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "can_rusted_1k.glb"
+    },
+    "cannon_01_1k": {
+      "family": "armory",
+      "rule": "token:cannon",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "cannon_01_1k.glb"
+    },
+    "canoe": {
+      "family": "vehicles",
+      "rule": "token:canoe",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "canoe.glb"
+    },
+    "canoe_paddle": {
+      "family": "vehicles",
+      "rule": "token:canoe",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "canoe_paddle.glb"
+    },
+    "cardboard_box_01_1k": {
+      "family": "props",
+      "rule": "token:box",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "cardboard_box_01_1k.glb"
+    },
+    "casual2_female": {
+      "family": "characters",
+      "rule": "token:casual",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "casual2_female.glb"
+    },
+    "casual2_male": {
+      "family": "characters",
+      "rule": "token:casual",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "casual2_male.glb"
+    },
+    "casual3_female": {
+      "family": "characters",
+      "rule": "token:casual",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "casual3_female.glb"
+    },
+    "casual3_male": {
+      "family": "characters",
+      "rule": "token:casual",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "casual3_male.glb"
+    },
+    "casual_bald": {
+      "family": "characters",
+      "rule": "token:casual",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "casual_bald.glb"
+    },
+    "casual_female": {
+      "family": "characters",
+      "rule": "token:casual",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "casual_female.glb"
+    },
+    "casual_male": {
+      "family": "characters",
+      "rule": "token:casual",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "casual_male.glb"
+    },
+    "cat": {
+      "family": "creatures",
+      "rule": "token:cat",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "cat.glb"
+    },
+    "cement_bag_1k": {
+      "family": "props",
+      "rule": "token:bag",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "cement_bag_1k.glb"
+    },
+    "ceramic_pot_1k": {
+      "family": "props",
+      "rule": "token:pot",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "ceramic_pot_1k.glb"
+    },
+    "ceramic_vase_01_1k": {
+      "family": "props",
+      "rule": "token:vase",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "ceramic_vase_01_1k.glb"
+    },
+    "ceramic_vase_02_1k": {
+      "family": "props",
+      "rule": "token:vase",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "ceramic_vase_02_1k.glb"
+    },
+    "ceramic_vase_03_1k": {
+      "family": "props",
+      "rule": "token:vase",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "ceramic_vase_03_1k.glb"
+    },
+    "ceramic_vase_04_1k": {
+      "family": "props",
+      "rule": "token:vase",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "ceramic_vase_04_1k.glb"
+    },
+    "chandelier_02_1k": {
+      "family": "props",
+      "rule": "token:chandelier",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "chandelier_02_1k.glb"
+    },
+    "chef_female": {
+      "family": "characters",
+      "rule": "token:chef",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "chef_female.glb"
+    },
+    "chef_hat": {
+      "family": "characters",
+      "rule": "token:chef",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "chef_hat.glb"
+    },
+    "chef_male": {
+      "family": "characters",
+      "rule": "token:chef",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "chef_male.glb"
+    },
+    "cheiridopsis_succulent_1k": {
+      "family": "flora",
+      "rule": "token:succulent",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "cheiridopsis_succulent_1k.glb"
+    },
+    "chemistry_set_1k": {
+      "family": "props",
+      "rule": "token:chemistry",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "chemistry_set_1k.glb"
+    },
+    "chick": {
+      "family": "creatures",
+      "rule": "token:chick",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "chick.glb"
+    },
+    "cigarette_case_1k": {
+      "family": "props",
+      "rule": "token:cigarette",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "cigarette_case_1k.glb"
+    },
+    "cigarette_pack_1k": {
+      "family": "props",
+      "rule": "token:cigarette",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "cigarette_pack_1k.glb"
+    },
+    "cleaner_tin_01_1k": {
+      "family": "props",
+      "rule": "token:cleaner",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "cleaner_tin_01_1k.glb"
+    },
+    "cleric": {
+      "family": "characters",
+      "rule": "token:cleric",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "cleric.glb"
+    },
+    "cleric_staff": {
+      "family": "characters",
+      "rule": "token:cleric",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "cleric_staff.glb"
+    },
+    "cliff_block_rock": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cliff_block_rock.glb"
+    },
+    "cliff_block_stone": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cliff_block_stone.glb"
+    },
+    "cliff_blockcave_rock": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cliff_blockcave_rock.glb"
+    },
+    "cliff_blockcave_stone": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cliff_blockcave_stone.glb"
+    },
+    "cliff_blockdiagonal_rock": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cliff_blockdiagonal_rock.glb"
+    },
+    "cliff_blockdiagonal_stone": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cliff_blockdiagonal_stone.glb"
+    },
+    "cliff_blockhalf_rock": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cliff_blockhalf_rock.glb"
+    },
+    "cliff_blockhalf_stone": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cliff_blockhalf_stone.glb"
+    },
+    "cliff_blockquarter_rock": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cliff_blockquarter_rock.glb"
+    },
+    "cliff_blockquarter_stone": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cliff_blockquarter_stone.glb"
+    },
+    "cliff_blockslope_rock": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cliff_blockslope_rock.glb"
+    },
+    "cliff_blockslope_stone": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cliff_blockslope_stone.glb"
+    },
+    "cliff_blockslopehalfwalls_rock": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cliff_blockslopehalfwalls_rock.glb"
+    },
+    "cliff_blockslopehalfwalls_stone": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cliff_blockslopehalfwalls_stone.glb"
+    },
+    "cliff_blockslopewalls_rock": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cliff_blockslopewalls_rock.glb"
+    },
+    "cliff_blockslopewalls_stone": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cliff_blockslopewalls_stone.glb"
+    },
+    "cliff_cave_rock": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cliff_cave_rock.glb"
+    },
+    "cliff_cave_stone": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cliff_cave_stone.glb"
+    },
+    "cliff_corner_rock": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cliff_corner_rock.glb"
+    },
+    "cliff_corner_stone": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cliff_corner_stone.glb"
+    },
+    "cliff_cornerinner_rock": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cliff_cornerinner_rock.glb"
+    },
+    "cliff_cornerinner_stone": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cliff_cornerinner_stone.glb"
+    },
+    "cliff_cornerinnerlarge_rock": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cliff_cornerinnerlarge_rock.glb"
+    },
+    "cliff_cornerinnerlarge_stone": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cliff_cornerinnerlarge_stone.glb"
+    },
+    "cliff_cornerinnertop_rock": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cliff_cornerinnertop_rock.glb"
+    },
+    "cliff_cornerinnertop_stone": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cliff_cornerinnertop_stone.glb"
+    },
+    "cliff_cornerlarge_rock": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cliff_cornerlarge_rock.glb"
+    },
+    "cliff_cornerlarge_stone": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cliff_cornerlarge_stone.glb"
+    },
+    "cliff_cornertop_rock": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cliff_cornertop_rock.glb"
+    },
+    "cliff_cornertop_stone": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cliff_cornertop_stone.glb"
+    },
+    "cliff_diagonal_rock": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cliff_diagonal_rock.glb"
+    },
+    "cliff_diagonal_stone": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cliff_diagonal_stone.glb"
+    },
+    "cliff_half_rock": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cliff_half_rock.glb"
+    },
+    "cliff_half_stone": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cliff_half_stone.glb"
+    },
+    "cliff_halfcorner_rock": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cliff_halfcorner_rock.glb"
+    },
+    "cliff_halfcorner_stone": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cliff_halfcorner_stone.glb"
+    },
+    "cliff_halfcornerinner_rock": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cliff_halfcornerinner_rock.glb"
+    },
+    "cliff_halfcornerinner_stone": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cliff_halfcornerinner_stone.glb"
+    },
+    "cliff_large_rock": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cliff_large_rock.glb"
+    },
+    "cliff_large_stone": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cliff_large_stone.glb"
+    },
+    "cliff_rock": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cliff_rock.glb"
+    },
+    "cliff_steps_rock": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cliff_steps_rock.glb"
+    },
+    "cliff_steps_stone": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cliff_steps_stone.glb"
+    },
+    "cliff_stepscorner_rock": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cliff_stepscorner_rock.glb"
+    },
+    "cliff_stepscorner_stone": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cliff_stepscorner_stone.glb"
+    },
+    "cliff_stepscornerinner_rock": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cliff_stepscornerinner_rock.glb"
+    },
+    "cliff_stepscornerinner_stone": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cliff_stepscornerinner_stone.glb"
+    },
+    "cliff_stone": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cliff_stone.glb"
+    },
+    "cliff_top_rock": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cliff_top_rock.glb"
+    },
+    "cliff_top_stone": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cliff_top_stone.glb"
+    },
+    "cliff_topdiagonal_rock": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cliff_topdiagonal_rock.glb"
+    },
+    "cliff_topdiagonal_stone": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cliff_topdiagonal_stone.glb"
+    },
+    "cliff_waterfall_rock": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cliff_waterfall_rock.glb"
+    },
+    "cliff_waterfall_stone": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cliff_waterfall_stone.glb"
+    },
+    "cliff_waterfalltop_rock": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cliff_waterfalltop_rock.glb"
+    },
+    "cliff_waterfalltop_stone": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "cliff_waterfalltop_stone.glb"
+    },
+    "coast_land_rocks_02_1k": {
+      "family": "nature/terrain",
+      "rule": "token:coast",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "coast_land_rocks_02_1k.glb"
+    },
+    "coast_land_rocks_03_1k": {
+      "family": "nature/terrain",
+      "rule": "token:coast",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "coast_land_rocks_03_1k.glb"
+    },
+    "coast_land_rocks_04_1k": {
+      "family": "nature/terrain",
+      "rule": "token:coast",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "coast_land_rocks_04_1k.glb"
+    },
+    "coast_line_01_1k": {
+      "family": "nature/terrain",
+      "rule": "token:coast",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "coast_line_01_1k.glb"
+    },
+    "coast_line_02_1k": {
+      "family": "nature/terrain",
+      "rule": "token:coast",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "coast_line_02_1k.glb"
+    },
+    "coast_rocks_01_1k": {
+      "family": "nature/terrain",
+      "rule": "token:coast",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "coast_rocks_01_1k.glb"
+    },
+    "coast_rocks_02_1k": {
+      "family": "nature/terrain",
+      "rule": "token:coast",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "coast_rocks_02_1k.glb"
+    },
+    "coast_rocks_03_1k": {
+      "family": "nature/terrain",
+      "rule": "token:coast",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "coast_rocks_03_1k.glb"
+    },
+    "coast_rocks_05_1k": {
+      "family": "nature/terrain",
+      "rule": "token:coast",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "coast_rocks_05_1k.glb"
+    },
+    "coastal_cliff_01_1k": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "coastal_cliff_01_1k.glb"
+    },
+    "coastal_cliff_02_1k": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "coastal_cliff_02_1k.glb"
+    },
+    "coastal_cliff_04_1k": {
+      "family": "nature/terrain",
+      "rule": "token:cliff",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "coastal_cliff_04_1k.glb"
+    },
+    "combination_wrench_1k": {
+      "family": "props",
+      "rule": "token:wrench",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "combination_wrench_1k.glb"
+    },
+    "compost_bag_02_1k": {
+      "family": "props",
+      "rule": "token:compost",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "compost_bag_02_1k.glb"
+    },
+    "compost_bags_1k": {
+      "family": "props",
+      "rule": "token:compost",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "compost_bags_1k.glb"
+    },
+    "concrete_road_barrier_02_1k": {
+      "family": "streetscape",
+      "rule": "token:road",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "concrete_road_barrier_02_1k.glb"
+    },
+    "concrete_road_barrier_1k": {
+      "family": "streetscape",
+      "rule": "token:road",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "concrete_road_barrier_1k.glb"
+    },
+    "covered_car_1k": {
+      "family": "vehicles",
+      "rule": "token:car",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "covered_car_1k.glb"
+    },
+    "cow": {
+      "family": "creatures",
+      "rule": "token:cow",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "cow.glb"
+    },
+    "cowboy_female": {
+      "family": "characters",
+      "rule": "token:cowboy",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "cowboy_female.glb"
+    },
+    "cowboy_hair": {
+      "family": "characters",
+      "rule": "token:cowboy",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "cowboy_hair.glb"
+    },
+    "cowboy_male": {
+      "family": "characters",
+      "rule": "token:cowboy",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "cowboy_male.glb"
+    },
+    "crop_carrot": {
+      "family": "flora",
+      "rule": "token:crop",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "crop_carrot.glb"
+    },
+    "crop_melon": {
+      "family": "flora",
+      "rule": "token:crop",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "crop_melon.glb"
+    },
+    "crop_pumpkin": {
+      "family": "flora",
+      "rule": "token:crop",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "crop_pumpkin.glb"
+    },
+    "crop_turnip": {
+      "family": "flora",
+      "rule": "token:crop",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "crop_turnip.glb"
+    },
+    "crops_bamboostagea": {
+      "family": "flora",
+      "rule": "token:crops",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "crops_bamboostagea.glb"
+    },
+    "crops_bamboostageb": {
+      "family": "flora",
+      "rule": "token:crops",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "crops_bamboostageb.glb"
+    },
+    "crops_cornstagea": {
+      "family": "flora",
+      "rule": "token:crops",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "crops_cornstagea.glb"
+    },
+    "crops_cornstageb": {
+      "family": "flora",
+      "rule": "token:crops",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "crops_cornstageb.glb"
+    },
+    "crops_cornstagec": {
+      "family": "flora",
+      "rule": "token:crops",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "crops_cornstagec.glb"
+    },
+    "crops_cornstaged": {
+      "family": "flora",
+      "rule": "token:crops",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "crops_cornstaged.glb"
+    },
+    "crops_dirtdoublerow": {
+      "family": "flora",
+      "rule": "token:crops",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "crops_dirtdoublerow.glb"
+    },
+    "crops_dirtdoublerowcorner": {
+      "family": "flora",
+      "rule": "token:crops",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "crops_dirtdoublerowcorner.glb"
+    },
+    "crops_dirtdoublerowend": {
+      "family": "flora",
+      "rule": "token:crops",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "crops_dirtdoublerowend.glb"
+    },
+    "crops_dirtrow": {
+      "family": "flora",
+      "rule": "token:crops",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "crops_dirtrow.glb"
+    },
+    "crops_dirtrowcorner": {
+      "family": "flora",
+      "rule": "token:crops",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "crops_dirtrowcorner.glb"
+    },
+    "crops_dirtrowend": {
+      "family": "flora",
+      "rule": "token:crops",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "crops_dirtrowend.glb"
+    },
+    "crops_dirtsingle": {
+      "family": "flora",
+      "rule": "token:crops",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "crops_dirtsingle.glb"
+    },
+    "crops_leafsstagea": {
+      "family": "flora",
+      "rule": "token:crops",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "crops_leafsstagea.glb"
+    },
+    "crops_leafsstageb": {
+      "family": "flora",
+      "rule": "token:crops",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "crops_leafsstageb.glb"
+    },
+    "crops_wheatstagea": {
+      "family": "flora",
+      "rule": "token:crops",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "crops_wheatstagea.glb"
+    },
+    "crops_wheatstageb": {
+      "family": "flora",
+      "rule": "token:crops",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "crops_wheatstageb.glb"
+    },
+    "cross_pein_hammer_1k": {
+      "family": "armory",
+      "rule": "token:hammer",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "cross_pein_hammer_1k.glb"
+    },
+    "dead_quiver_branch_01_1k": {
+      "family": "nature/terrain",
+      "rule": "token:branch",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "dead_quiver_branch_01_1k.glb"
+    },
+    "dead_quiver_branch_02_1k": {
+      "family": "nature/terrain",
+      "rule": "token:branch",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "dead_quiver_branch_02_1k.glb"
+    },
+    "dead_tree_trunk_02_1k": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "dead_tree_trunk_02_1k.glb"
+    },
+    "dead_tree_trunk_1k": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "dead_tree_trunk_1k.glb"
+    },
+    "desk_lamp_arm_01_1k": {
+      "family": "streetscape",
+      "rule": "token:lamp",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "desk_lamp_arm_01_1k.glb"
+    },
+    "dirty_football_1k": {
+      "family": "props",
+      "rule": "token:football",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "dirty_football_1k.glb"
+    },
+    "doctor_female_old": {
+      "family": "characters",
+      "rule": "token:doctor",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "doctor_female_old.glb"
+    },
+    "doctor_female_young": {
+      "family": "characters",
+      "rule": "token:doctor",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "doctor_female_young.glb"
+    },
+    "doctor_male_old": {
+      "family": "characters",
+      "rule": "token:doctor",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "doctor_male_old.glb"
+    },
+    "doctor_male_young": {
+      "family": "characters",
+      "rule": "token:doctor",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "doctor_male_young.glb"
+    },
+    "dog": {
+      "family": "creatures",
+      "rule": "token:dog",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "dog.glb"
+    },
+    "drain_cleaner_1k": {
+      "family": "props",
+      "rule": "token:cleaner",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "drain_cleaner_1k.glb"
+    },
+    "drill_01_1k": {
+      "family": "props",
+      "rule": "token:drill",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "drill_01_1k.glb"
+    },
+    "drill_press_01_1k": {
+      "family": "props",
+      "rule": "token:drill",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "drill_press_01_1k.glb"
+    },
+    "dry_branches_medium_01_1k": {
+      "family": "nature/terrain",
+      "rule": "token:branches",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "dry_branches_medium_01_1k.glb"
+    },
+    "dry_quiver_leaf_1k": {
+      "family": "flora",
+      "rule": "token:leaf",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "dry_quiver_leaf_1k.glb"
+    },
+    "eagle": {
+      "family": "creatures",
+      "rule": "token:eagle",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "eagle.glb"
+    },
+    "fence_bend": {
+      "family": "streetscape",
+      "rule": "token:fence",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "fence_bend.glb"
+    },
+    "fence_bendcenter": {
+      "family": "streetscape",
+      "rule": "token:fence",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "fence_bendcenter.glb"
+    },
+    "fence_corner": {
+      "family": "streetscape",
+      "rule": "token:fence",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "fence_corner.glb"
+    },
+    "fence_gate": {
+      "family": "architecture",
+      "rule": "token:gate",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "fence_gate.glb"
+    },
+    "fence_planks": {
+      "family": "streetscape",
+      "rule": "token:fence",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "fence_planks.glb"
+    },
+    "fence_planksdouble": {
+      "family": "streetscape",
+      "rule": "token:fence",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "fence_planksdouble.glb"
+    },
+    "fence_simple": {
+      "family": "streetscape",
+      "rule": "token:fence",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "fence_simple.glb"
+    },
+    "fence_simplecenter": {
+      "family": "streetscape",
+      "rule": "token:fence",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "fence_simplecenter.glb"
+    },
+    "fence_simplediagonal": {
+      "family": "streetscape",
+      "rule": "token:fence",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "fence_simplediagonal.glb"
+    },
+    "fence_simplediagonalcenter": {
+      "family": "streetscape",
+      "rule": "token:fence",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "fence_simplediagonalcenter.glb"
+    },
+    "fence_simplehigh": {
+      "family": "streetscape",
+      "rule": "token:fence",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "fence_simplehigh.glb"
+    },
+    "fence_simplelow": {
+      "family": "streetscape",
+      "rule": "token:fence",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "fence_simplelow.glb"
+    },
+    "fern_02_1k": {
+      "family": "flora",
+      "rule": "token:fern",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "fern_02_1k.glb"
+    },
+    "fire_hydrant_1k": {
+      "family": "streetscape",
+      "rule": "token:hydrant",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "fire_hydrant_1k.glb"
+    },
+    "fish": {
+      "family": "creatures",
+      "rule": "token:fish",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "fish.glb"
+    },
+    "fish_knife_1k": {
+      "family": "creatures",
+      "rule": "token:fish",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "fish_knife_1k.glb"
+    },
+    "fishermans_hat_1k": {
+      "family": "props",
+      "rule": "token:hat",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "fishermans_hat_1k.glb"
+    },
+    "flower_empodium_1k": {
+      "family": "flora",
+      "rule": "token:flower",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "flower_empodium_1k.glb"
+    },
+    "flower_gazania_1k": {
+      "family": "flora",
+      "rule": "token:flower",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "flower_gazania_1k.glb"
+    },
+    "flower_heliophila_1k": {
+      "family": "flora",
+      "rule": "token:flower",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "flower_heliophila_1k.glb"
+    },
+    "flower_purplea": {
+      "family": "flora",
+      "rule": "token:flower",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "flower_purplea.glb"
+    },
+    "flower_purpleb": {
+      "family": "flora",
+      "rule": "token:flower",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "flower_purpleb.glb"
+    },
+    "flower_purplec": {
+      "family": "flora",
+      "rule": "token:flower",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "flower_purplec.glb"
+    },
+    "flower_reda": {
+      "family": "flora",
+      "rule": "token:flower",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "flower_reda.glb"
+    },
+    "flower_redb": {
+      "family": "flora",
+      "rule": "token:flower",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "flower_redb.glb"
+    },
+    "flower_redc": {
+      "family": "flora",
+      "rule": "token:flower",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "flower_redc.glb"
+    },
+    "flower_stinkkruid_1k": {
+      "family": "flora",
+      "rule": "token:flower",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "flower_stinkkruid_1k.glb"
+    },
+    "flower_ursinia_1k": {
+      "family": "flora",
+      "rule": "token:flower",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "flower_ursinia_1k.glb"
+    },
+    "flower_yellowa": {
+      "family": "flora",
+      "rule": "token:flower",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "flower_yellowa.glb"
+    },
+    "flower_yellowb": {
+      "family": "flora",
+      "rule": "token:flower",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "flower_yellowb.glb"
+    },
+    "flower_yellowc": {
+      "family": "flora",
+      "rule": "token:flower",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "flower_yellowc.glb"
+    },
+    "food_apple_01_1k": {
+      "family": "flora",
+      "rule": "token:apple",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "food_apple_01_1k.glb"
+    },
+    "food_avocado_01_1k": {
+      "family": "props",
+      "rule": "token:food",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "food_avocado_01_1k.glb"
+    },
+    "food_ginger_01_1k": {
+      "family": "props",
+      "rule": "token:food",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "food_ginger_01_1k.glb"
+    },
+    "food_kiwi_01_1k": {
+      "family": "props",
+      "rule": "token:food",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "food_kiwi_01_1k.glb"
+    },
+    "food_lime_01_1k": {
+      "family": "props",
+      "rule": "token:food",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "food_lime_01_1k.glb"
+    },
+    "food_lychee_01_1k": {
+      "family": "props",
+      "rule": "token:food",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "food_lychee_01_1k.glb"
+    },
+    "food_pears_asian_01_1k": {
+      "family": "props",
+      "rule": "token:food",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "food_pears_asian_01_1k.glb"
+    },
+    "food_pomegranate_01_1k": {
+      "family": "props",
+      "rule": "token:food",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "food_pomegranate_01_1k.glb"
+    },
+    "football_1k": {
+      "family": "props",
+      "rule": "token:football",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "football_1k.glb"
+    },
+    "garden_gloves_01_1k": {
+      "family": "props",
+      "rule": "token:gloves",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "garden_gloves_01_1k.glb"
+    },
+    "garden_hose_wall_mounted_01_1k": {
+      "family": "architecture",
+      "rule": "token:wall",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "garden_hose_wall_mounted_01_1k.glb"
+    },
+    "gate_latch_01_1k": {
+      "family": "architecture",
+      "rule": "token:gate",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "gate_latch_01_1k.glb"
+    },
+    "goblin_female": {
+      "family": "characters",
+      "rule": "token:female",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "goblin_female.glb"
+    },
+    "goblin_male": {
+      "family": "characters",
+      "rule": "token:male",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "goblin_male.glb"
+    },
+    "grass_bermuda_01_1k": {
+      "family": "nature/terrain",
+      "rule": "token:grass",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "grass_bermuda_01_1k.glb"
+    },
+    "grass_large": {
+      "family": "nature/terrain",
+      "rule": "token:grass",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "grass_large.glb"
+    },
+    "grass_leafs": {
+      "family": "nature/terrain",
+      "rule": "token:grass",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "grass_leafs.glb"
+    },
+    "grass_leafslarge": {
+      "family": "nature/terrain",
+      "rule": "token:grass",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "grass_leafslarge.glb"
+    },
+    "grass_medium_01_1k": {
+      "family": "nature/terrain",
+      "rule": "token:grass",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "grass_medium_01_1k.glb"
+    },
+    "grass_medium_02_1k": {
+      "family": "nature/terrain",
+      "rule": "token:grass",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "grass_medium_02_1k.glb"
+    },
+    "ground_grass": {
+      "family": "nature/terrain",
+      "rule": "token:ground",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "ground_grass.glb"
+    },
+    "ground_pathbend": {
+      "family": "nature/terrain",
+      "rule": "token:ground",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "ground_pathbend.glb"
+    },
+    "ground_pathbendbank": {
+      "family": "nature/terrain",
+      "rule": "token:ground",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "ground_pathbendbank.glb"
+    },
+    "ground_pathcorner": {
+      "family": "nature/terrain",
+      "rule": "token:ground",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "ground_pathcorner.glb"
+    },
+    "ground_pathcornersmall": {
+      "family": "nature/terrain",
+      "rule": "token:ground",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "ground_pathcornersmall.glb"
+    },
+    "ground_pathcross": {
+      "family": "nature/terrain",
+      "rule": "token:ground",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "ground_pathcross.glb"
+    },
+    "ground_pathend": {
+      "family": "nature/terrain",
+      "rule": "token:ground",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "ground_pathend.glb"
+    },
+    "ground_pathendclosed": {
+      "family": "nature/terrain",
+      "rule": "token:ground",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "ground_pathendclosed.glb"
+    },
+    "ground_pathopen": {
+      "family": "nature/terrain",
+      "rule": "token:ground",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "ground_pathopen.glb"
+    },
+    "ground_pathrocks": {
+      "family": "nature/terrain",
+      "rule": "token:ground",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "ground_pathrocks.glb"
+    },
+    "ground_pathside": {
+      "family": "nature/terrain",
+      "rule": "token:ground",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "ground_pathside.glb"
+    },
+    "ground_pathsideopen": {
+      "family": "nature/terrain",
+      "rule": "token:ground",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "ground_pathsideopen.glb"
+    },
+    "ground_pathsplit": {
+      "family": "nature/terrain",
+      "rule": "token:ground",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "ground_pathsplit.glb"
+    },
+    "ground_pathstraight": {
+      "family": "nature/terrain",
+      "rule": "token:ground",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "ground_pathstraight.glb"
+    },
+    "ground_pathtile": {
+      "family": "nature/terrain",
+      "rule": "token:ground",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "ground_pathtile.glb"
+    },
+    "ground_riverbend": {
+      "family": "nature/terrain",
+      "rule": "token:ground",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "ground_riverbend.glb"
+    },
+    "ground_riverbendbank": {
+      "family": "nature/terrain",
+      "rule": "token:ground",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "ground_riverbendbank.glb"
+    },
+    "ground_rivercorner": {
+      "family": "nature/terrain",
+      "rule": "token:ground",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "ground_rivercorner.glb"
+    },
+    "ground_rivercornersmall": {
+      "family": "nature/terrain",
+      "rule": "token:ground",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "ground_rivercornersmall.glb"
+    },
+    "ground_rivercross": {
+      "family": "nature/terrain",
+      "rule": "token:ground",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "ground_rivercross.glb"
+    },
+    "ground_riverend": {
+      "family": "nature/terrain",
+      "rule": "token:ground",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "ground_riverend.glb"
+    },
+    "ground_riverendclosed": {
+      "family": "nature/terrain",
+      "rule": "token:ground",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "ground_riverendclosed.glb"
+    },
+    "ground_riveropen": {
+      "family": "nature/terrain",
+      "rule": "token:ground",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "ground_riveropen.glb"
+    },
+    "ground_riverrocks": {
+      "family": "nature/terrain",
+      "rule": "token:ground",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "ground_riverrocks.glb"
+    },
+    "ground_riverside": {
+      "family": "nature/terrain",
+      "rule": "token:ground",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "ground_riverside.glb"
+    },
+    "ground_riversideopen": {
+      "family": "nature/terrain",
+      "rule": "token:ground",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "ground_riversideopen.glb"
+    },
+    "ground_riversplit": {
+      "family": "nature/terrain",
+      "rule": "token:ground",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "ground_riversplit.glb"
+    },
+    "ground_riverstraight": {
+      "family": "nature/terrain",
+      "rule": "token:ground",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "ground_riverstraight.glb"
+    },
+    "ground_rivertile": {
+      "family": "nature/terrain",
+      "rule": "token:ground",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "ground_rivertile.glb"
+    },
+    "hand_plane_no4_1k": {
+      "family": "props",
+      "rule": "override:hand-plane-tool",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "hand_plane_no4_1k.glb"
+    },
+    "hand_truck_1k": {
+      "family": "vehicles",
+      "rule": "token:truck",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "hand_truck_1k.glb"
+    },
+    "hanging_industrial_lamp_1k": {
+      "family": "streetscape",
+      "rule": "token:lamp",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "hanging_industrial_lamp_1k.glb"
+    },
+    "hanging_moss": {
+      "family": "flora",
+      "rule": "token:moss",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "hanging_moss.glb"
+    },
+    "horse": {
+      "family": "creatures",
+      "rule": "token:horse",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "horse.glb"
+    },
+    "industrial_microscope_1k": {
+      "family": "props",
+      "rule": "token:microscope",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "industrial_microscope_1k.glb"
+    },
+    "industrial_pipe_lamp_1k": {
+      "family": "streetscape",
+      "rule": "token:lamp",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "industrial_pipe_lamp_1k.glb"
+    },
+    "industrial_storage_cart_1k": {
+      "family": "vehicles",
+      "rule": "token:cart",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "industrial_storage_cart_1k.glb"
+    },
+    "industrial_wall_lamp_1k": {
+      "family": "architecture",
+      "rule": "token:wall",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "industrial_wall_lamp_1k.glb"
+    },
+    "island_tree_01_1k": {
+      "family": "nature/terrain",
+      "rule": "token:island",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "island_tree_01_1k.glb"
+    },
+    "island_tree_02_1k": {
+      "family": "nature/terrain",
+      "rule": "token:island",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "island_tree_02_1k.glb"
+    },
+    "island_tree_03_1k": {
+      "family": "nature/terrain",
+      "rule": "token:island",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "island_tree_03_1k.glb"
+    },
+    "jacaranda_tree_1k": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "jacaranda_tree_1k.glb"
+    },
+    "kimono_female": {
+      "family": "characters",
+      "rule": "token:female",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "kimono_female.glb"
+    },
+    "kimono_male": {
+      "family": "characters",
+      "rule": "token:male",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "kimono_male.glb"
+    },
+    "kite_shield_1k": {
+      "family": "armory",
+      "rule": "token:shield",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "kite_shield_1k.glb"
+    },
+    "knight_golden_female": {
+      "family": "characters",
+      "rule": "token:knight",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "knight_golden_female.glb"
+    },
+    "knight_golden_male": {
+      "family": "characters",
+      "rule": "token:knight",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "knight_golden_male.glb"
+    },
+    "knight_male": {
+      "family": "characters",
+      "rule": "token:knight",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "knight_male.glb"
+    },
+    "ladder_sectioned_01_1k": {
+      "family": "props",
+      "rule": "token:ladder",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "ladder_sectioned_01_1k.glb"
+    },
+    "lantern_01_1k": {
+      "family": "streetscape",
+      "rule": "token:lantern",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "lantern_01_1k.glb"
+    },
+    "lantern_chandelier_01_1k": {
+      "family": "streetscape",
+      "rule": "token:lantern",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "lantern_chandelier_01_1k.glb"
+    },
+    "large_castle_door_1k": {
+      "family": "architecture",
+      "rule": "token:castle",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "large_castle_door_1k.glb"
+    },
+    "large_iron_gate_1k": {
+      "family": "architecture",
+      "rule": "token:gate",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "large_iron_gate_1k.glb"
+    },
+    "leather_cleaner_can_1k": {
+      "family": "props",
+      "rule": "token:cleaner",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "leather_cleaner_can_1k.glb"
+    },
+    "life_jacket_1k": {
+      "family": "props",
+      "rule": "token:jacket",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "life_jacket_1k.glb"
+    },
+    "lily_large": {
+      "family": "flora",
+      "rule": "token:lily",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "lily_large.glb"
+    },
+    "lily_small": {
+      "family": "flora",
+      "rule": "token:lily",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "lily_small.glb"
+    },
+    "log": {
+      "family": "nature/terrain",
+      "rule": "token:log",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "log.glb"
+    },
+    "log_stack": {
+      "family": "nature/terrain",
+      "rule": "token:log",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "log_stack.glb"
+    },
+    "log_stacklarge": {
+      "family": "nature/terrain",
+      "rule": "token:log",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "log_stacklarge.glb"
+    },
+    "long_life_food_1k": {
+      "family": "props",
+      "rule": "token:food",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "long_life_food_1k.glb"
+    },
+    "medical_box_1k": {
+      "family": "props",
+      "rule": "token:box",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "medical_box_1k.glb"
+    },
+    "metal_tool_chest_1k": {
+      "family": "props",
+      "rule": "token:tool",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "metal_tool_chest_1k.glb"
+    },
+    "metal_trash_can_1k": {
+      "family": "props",
+      "rule": "token:can",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "metal_trash_can_1k.glb"
+    },
+    "modern_ceiling_lamp_01_1k": {
+      "family": "streetscape",
+      "rule": "token:lamp",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "modern_ceiling_lamp_01_1k.glb"
+    },
+    "modular_airduct_circular_01_1k": {
+      "family": "architecture",
+      "rule": "token:modular",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "modular_airduct_circular_01_1k.glb"
+    },
+    "modular_airduct_rectangular_01_1k": {
+      "family": "architecture",
+      "rule": "token:modular",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "modular_airduct_rectangular_01_1k.glb"
+    },
+    "modular_chainlink_fence_1k": {
+      "family": "architecture",
+      "rule": "token:modular",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "modular_chainlink_fence_1k.glb"
+    },
+    "modular_electric_cables_1k": {
+      "family": "architecture",
+      "rule": "token:modular",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "modular_electric_cables_1k.glb"
+    },
+    "modular_electricity_poles_1k": {
+      "family": "architecture",
+      "rule": "token:modular",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "modular_electricity_poles_1k.glb"
+    },
+    "modular_factory_facade_1k": {
+      "family": "architecture",
+      "rule": "token:modular",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "modular_factory_facade_1k.glb"
+    },
+    "modular_fire_escape_1k": {
+      "family": "architecture",
+      "rule": "token:modular",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "modular_fire_escape_1k.glb"
+    },
+    "modular_fort_01_1k": {
+      "family": "architecture",
+      "rule": "token:modular",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "modular_fort_01_1k.glb"
+    },
+    "modular_industrial_pipes_01_1k": {
+      "family": "architecture",
+      "rule": "token:modular",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "modular_industrial_pipes_01_1k.glb"
+    },
+    "modular_metal_gutter_1k": {
+      "family": "architecture",
+      "rule": "token:modular",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "modular_metal_gutter_1k.glb"
+    },
+    "modular_pipes_1k": {
+      "family": "architecture",
+      "rule": "token:modular",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "modular_pipes_1k.glb"
+    },
+    "modular_pipes_plastic_01_1k": {
+      "family": "architecture",
+      "rule": "token:modular",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "modular_pipes_plastic_01_1k.glb"
+    },
+    "modular_urban_apartments_facade_1k": {
+      "family": "architecture",
+      "rule": "token:modular",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "modular_urban_apartments_facade_1k.glb"
+    },
+    "modular_wooden_pier_1k": {
+      "family": "architecture",
+      "rule": "token:modular",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "modular_wooden_pier_1k.glb"
+    },
+    "moon_rock_01_1k": {
+      "family": "nature/terrain",
+      "rule": "token:rock",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "moon_rock_01_1k.glb"
+    },
+    "moon_rock_02_1k": {
+      "family": "nature/terrain",
+      "rule": "token:rock",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "moon_rock_02_1k.glb"
+    },
+    "moon_rock_03_1k": {
+      "family": "nature/terrain",
+      "rule": "token:rock",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "moon_rock_03_1k.glb"
+    },
+    "moon_rock_04_1k": {
+      "family": "nature/terrain",
+      "rule": "token:rock",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "moon_rock_04_1k.glb"
+    },
+    "moon_rock_05_1k": {
+      "family": "nature/terrain",
+      "rule": "token:rock",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "moon_rock_05_1k.glb"
+    },
+    "moon_rock_06_1k": {
+      "family": "nature/terrain",
+      "rule": "token:rock",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "moon_rock_06_1k.glb"
+    },
+    "moon_rock_07_1k": {
+      "family": "nature/terrain",
+      "rule": "token:rock",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "moon_rock_07_1k.glb"
+    },
+    "moss_01_1k": {
+      "family": "flora",
+      "rule": "token:moss",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "moss_01_1k.glb"
+    },
+    "multi_cleaner_5_litre_1k": {
+      "family": "props",
+      "rule": "token:cleaner",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "multi_cleaner_5_litre_1k.glb"
+    },
+    "multi_cleaner_bottle_1k": {
+      "family": "props",
+      "rule": "token:cleaner",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "multi_cleaner_bottle_1k.glb"
+    },
+    "mushroom_red": {
+      "family": "flora",
+      "rule": "token:mushroom",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "mushroom_red.glb"
+    },
+    "mushroom_redgroup": {
+      "family": "flora",
+      "rule": "token:mushroom",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "mushroom_redgroup.glb"
+    },
+    "mushroom_redtall": {
+      "family": "flora",
+      "rule": "token:mushroom",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "mushroom_redtall.glb"
+    },
+    "mushroom_tan": {
+      "family": "flora",
+      "rule": "token:mushroom",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "mushroom_tan.glb"
+    },
+    "mushroom_tangroup": {
+      "family": "flora",
+      "rule": "token:mushroom",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "mushroom_tangroup.glb"
+    },
+    "mushroom_tantall": {
+      "family": "flora",
+      "rule": "token:mushroom",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "mushroom_tantall.glb"
+    },
+    "namaqualand_boulder_02_1k": {
+      "family": "nature/terrain",
+      "rule": "token:namaqualand",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "namaqualand_boulder_02_1k.glb"
+    },
+    "namaqualand_boulder_03_1k": {
+      "family": "nature/terrain",
+      "rule": "token:namaqualand",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "namaqualand_boulder_03_1k.glb"
+    },
+    "namaqualand_boulder_04_1k": {
+      "family": "nature/terrain",
+      "rule": "token:namaqualand",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "namaqualand_boulder_04_1k.glb"
+    },
+    "namaqualand_boulder_05_1k": {
+      "family": "nature/terrain",
+      "rule": "token:namaqualand",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "namaqualand_boulder_05_1k.glb"
+    },
+    "namaqualand_boulder_06_1k": {
+      "family": "nature/terrain",
+      "rule": "token:namaqualand",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "namaqualand_boulder_06_1k.glb"
+    },
+    "namaqualand_boulders_01_1k": {
+      "family": "nature/terrain",
+      "rule": "token:namaqualand",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "namaqualand_boulders_01_1k.glb"
+    },
+    "namaqualand_cliff_01_1k": {
+      "family": "nature/terrain",
+      "rule": "token:namaqualand",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "namaqualand_cliff_01_1k.glb"
+    },
+    "namaqualand_cliff_02_1k": {
+      "family": "nature/terrain",
+      "rule": "token:namaqualand",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "namaqualand_cliff_02_1k.glb"
+    },
+    "namaqualand_rocks_01_1k": {
+      "family": "nature/terrain",
+      "rule": "token:namaqualand",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "namaqualand_rocks_01_1k.glb"
+    },
+    "namaqualand_stones_01_1k": {
+      "family": "nature/terrain",
+      "rule": "token:namaqualand",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "namaqualand_stones_01_1k.glb"
+    },
+    "nettle_plant_1k": {
+      "family": "flora",
+      "rule": "token:plant",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "nettle_plant_1k.glb"
+    },
+    "ninja_female": {
+      "family": "characters",
+      "rule": "token:female",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "ninja_female.glb"
+    },
+    "ninja_male": {
+      "family": "characters",
+      "rule": "token:male",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "ninja_male.glb"
+    },
+    "ninja_male_hair": {
+      "family": "characters",
+      "rule": "token:male",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "ninja_male_hair.glb"
+    },
+    "ninja_sand": {
+      "family": "nature/terrain",
+      "rule": "token:sand",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "ninja_sand.glb"
+    },
+    "ninja_sand_female": {
+      "family": "characters",
+      "rule": "token:female",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "ninja_sand_female.glb"
+    },
+    "old_drill_press_1k": {
+      "family": "props",
+      "rule": "token:drill",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "old_drill_press_1k.glb"
+    },
+    "old_military_crate_1k": {
+      "family": "props",
+      "rule": "token:crate",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "old_military_crate_1k.glb"
+    },
+    "oldclassy_female": {
+      "family": "characters",
+      "rule": "token:female",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "oldclassy_female.glb"
+    },
+    "oldclassy_male": {
+      "family": "characters",
+      "rule": "token:male",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "oldclassy_male.glb"
+    },
+    "ornate_medieval_dagger_1k": {
+      "family": "armory",
+      "rule": "token:dagger",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "ornate_medieval_dagger_1k.glb"
+    },
+    "ornate_medieval_mace_1k": {
+      "family": "armory",
+      "rule": "token:mace",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "ornate_medieval_mace_1k.glb"
+    },
+    "ornate_war_hammer_1k": {
+      "family": "armory",
+      "rule": "token:hammer",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "ornate_war_hammer_1k.glb"
+    },
+    "path_stone": {
+      "family": "nature/terrain",
+      "rule": "token:stone",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "path_stone.glb"
+    },
+    "periwinkle_plant_1k": {
+      "family": "flora",
+      "rule": "token:plant",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "periwinkle_plant_1k.glb"
+    },
+    "pig": {
+      "family": "creatures",
+      "rule": "token:pig",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "pig.glb"
+    },
+    "pine_roots_1k": {
+      "family": "nature/terrain",
+      "rule": "token:roots",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "pine_roots_1k.glb"
+    },
+    "pipe_wrench_1k": {
+      "family": "props",
+      "rule": "token:pipe",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "pipe_wrench_1k.glb"
+    },
+    "pirate_female": {
+      "family": "characters",
+      "rule": "token:pirate",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "pirate_female.glb"
+    },
+    "pirate_male": {
+      "family": "characters",
+      "rule": "token:pirate",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "pirate_male.glb"
+    },
+    "plant_bushdetailed": {
+      "family": "flora",
+      "rule": "token:plant",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "plant_bushdetailed.glb"
+    },
+    "plant_bushlarge": {
+      "family": "flora",
+      "rule": "token:plant",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "plant_bushlarge.glb"
+    },
+    "plant_bushlargetriangle": {
+      "family": "flora",
+      "rule": "token:plant",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "plant_bushlargetriangle.glb"
+    },
+    "plant_bushsmall": {
+      "family": "flora",
+      "rule": "token:plant",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "plant_bushsmall.glb"
+    },
+    "plant_bushtriangle": {
+      "family": "flora",
+      "rule": "token:plant",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "plant_bushtriangle.glb"
+    },
+    "plant_flatshort": {
+      "family": "flora",
+      "rule": "token:plant",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "plant_flatshort.glb"
+    },
+    "plant_flattall": {
+      "family": "flora",
+      "rule": "token:plant",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "plant_flattall.glb"
+    },
+    "planter_box_01_1k": {
+      "family": "streetscape",
+      "rule": "token:planter",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "planter_box_01_1k.glb"
+    },
+    "planter_box_02_1k": {
+      "family": "streetscape",
+      "rule": "token:planter",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "planter_box_02_1k.glb"
+    },
+    "planter_box_03_1k": {
+      "family": "streetscape",
+      "rule": "token:planter",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "planter_box_03_1k.glb"
+    },
+    "planter_pot_clay_1k": {
+      "family": "streetscape",
+      "rule": "token:planter",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "planter_pot_clay_1k.glb"
+    },
+    "plastic_bottle_gallon_1k": {
+      "family": "props",
+      "rule": "token:bottle",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "plastic_bottle_gallon_1k.glb"
+    },
+    "plastic_broom_1k": {
+      "family": "props",
+      "rule": "token:broom",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "plastic_broom_1k.glb"
+    },
+    "plastic_crate_01_1k": {
+      "family": "props",
+      "rule": "token:crate",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "plastic_crate_01_1k.glb"
+    },
+    "plastic_crate_02_1k": {
+      "family": "props",
+      "rule": "token:crate",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "plastic_crate_02_1k.glb"
+    },
+    "plastic_crate_03_1k": {
+      "family": "props",
+      "rule": "token:crate",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "plastic_crate_03_1k.glb"
+    },
+    "platform_grass": {
+      "family": "nature/terrain",
+      "rule": "token:grass",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "platform_grass.glb"
+    },
+    "platform_stone": {
+      "family": "nature/terrain",
+      "rule": "token:stone",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "platform_stone.glb"
+    },
+    "portable_welding_cart_1k": {
+      "family": "vehicles",
+      "rule": "token:cart",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "portable_welding_cart_1k.glb"
+    },
+    "pot_large": {
+      "family": "props",
+      "rule": "token:pot",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "pot_large.glb"
+    },
+    "pot_small": {
+      "family": "props",
+      "rule": "token:pot",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "pot_small.glb"
+    },
+    "potted_plant_01_1k": {
+      "family": "flora",
+      "rule": "token:plant",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "potted_plant_01_1k.glb"
+    },
+    "potted_plant_02_1k": {
+      "family": "flora",
+      "rule": "token:plant",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "potted_plant_02_1k.glb"
+    },
+    "potted_plant_04_1k": {
+      "family": "flora",
+      "rule": "token:plant",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "potted_plant_04_1k.glb"
+    },
+    "power_box_01_1k": {
+      "family": "props",
+      "rule": "token:box",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "power_box_01_1k.glb"
+    },
+    "propane_tank_1k": {
+      "family": "props",
+      "rule": "token:tank",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "propane_tank_1k.glb"
+    },
+    "pull_chain_light_socket_1k": {
+      "family": "streetscape",
+      "rule": "token:light",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "pull_chain_light_socket_1k.glb"
+    },
+    "quiver_tree_01_1k": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "quiver_tree_01_1k.glb"
+    },
+    "quiver_tree_02_1k": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "quiver_tree_02_1k.glb"
+    },
+    "ranger_arrow": {
+      "family": "armory",
+      "rule": "token:arrow",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "ranger_arrow.glb"
+    },
+    "ranger_bow": {
+      "family": "armory",
+      "rule": "token:bow",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "ranger_bow.glb"
+    },
+    "ratchet_wrench_1k": {
+      "family": "props",
+      "rule": "token:wrench",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "ratchet_wrench_1k.glb"
+    },
+    "red fox": {
+      "family": "creatures",
+      "rule": "token:fox",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "red fox.glb"
+    },
+    "rock_07_1k": {
+      "family": "nature/terrain",
+      "rule": "token:rock",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "rock_07_1k.glb"
+    },
+    "rock_09_1k": {
+      "family": "nature/terrain",
+      "rule": "token:rock",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "rock_09_1k.glb"
+    },
+    "rock_face_01_1k": {
+      "family": "nature/terrain",
+      "rule": "token:rock",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "rock_face_01_1k.glb"
+    },
+    "rock_face_02_1k": {
+      "family": "nature/terrain",
+      "rule": "token:rock",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "rock_face_02_1k.glb"
+    },
+    "rock_largea": {
+      "family": "nature/terrain",
+      "rule": "token:rock",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "rock_largea.glb"
+    },
+    "rock_largeb": {
+      "family": "nature/terrain",
+      "rule": "token:rock",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "rock_largeb.glb"
+    },
+    "rock_largec": {
+      "family": "nature/terrain",
+      "rule": "token:rock",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "rock_largec.glb"
+    },
+    "rock_larged": {
+      "family": "nature/terrain",
+      "rule": "token:rock",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "rock_larged.glb"
+    },
+    "rock_largee": {
+      "family": "nature/terrain",
+      "rule": "token:rock",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "rock_largee.glb"
+    },
+    "rock_largef": {
+      "family": "nature/terrain",
+      "rule": "token:rock",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "rock_largef.glb"
+    },
+    "rock_moss_set_01_1k": {
+      "family": "nature/terrain",
+      "rule": "token:rock",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "rock_moss_set_01_1k.glb"
+    },
+    "rock_moss_set_02_1k": {
+      "family": "nature/terrain",
+      "rule": "token:rock",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "rock_moss_set_02_1k.glb"
+    },
+    "rock_smalla": {
+      "family": "nature/terrain",
+      "rule": "token:rock",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "rock_smalla.glb"
+    },
+    "rock_smallb": {
+      "family": "nature/terrain",
+      "rule": "token:rock",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "rock_smallb.glb"
+    },
+    "rock_smallc": {
+      "family": "nature/terrain",
+      "rule": "token:rock",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "rock_smallc.glb"
+    },
+    "rock_smalld": {
+      "family": "nature/terrain",
+      "rule": "token:rock",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "rock_smalld.glb"
+    },
+    "rock_smalle": {
+      "family": "nature/terrain",
+      "rule": "token:rock",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "rock_smalle.glb"
+    },
+    "rock_smallf": {
+      "family": "nature/terrain",
+      "rule": "token:rock",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "rock_smallf.glb"
+    },
+    "rock_smallflata": {
+      "family": "nature/terrain",
+      "rule": "token:rock",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "rock_smallflata.glb"
+    },
+    "rock_smallflatb": {
+      "family": "nature/terrain",
+      "rule": "token:rock",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "rock_smallflatb.glb"
+    },
+    "rock_smallflatc": {
+      "family": "nature/terrain",
+      "rule": "token:rock",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "rock_smallflatc.glb"
+    },
+    "rock_smallg": {
+      "family": "nature/terrain",
+      "rule": "token:rock",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "rock_smallg.glb"
+    },
+    "rock_smallh": {
+      "family": "nature/terrain",
+      "rule": "token:rock",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "rock_smallh.glb"
+    },
+    "rock_smalli": {
+      "family": "nature/terrain",
+      "rule": "token:rock",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "rock_smalli.glb"
+    },
+    "rock_smalltopa": {
+      "family": "nature/terrain",
+      "rule": "token:rock",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "rock_smalltopa.glb"
+    },
+    "rock_smalltopb": {
+      "family": "nature/terrain",
+      "rule": "token:rock",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "rock_smalltopb.glb"
+    },
+    "rock_talla": {
+      "family": "nature/terrain",
+      "rule": "token:rock",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "rock_talla.glb"
+    },
+    "rock_tallb": {
+      "family": "nature/terrain",
+      "rule": "token:rock",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "rock_tallb.glb"
+    },
+    "rock_tallc": {
+      "family": "nature/terrain",
+      "rule": "token:rock",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "rock_tallc.glb"
+    },
+    "rock_talld": {
+      "family": "nature/terrain",
+      "rule": "token:rock",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "rock_talld.glb"
+    },
+    "rock_talle": {
+      "family": "nature/terrain",
+      "rule": "token:rock",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "rock_talle.glb"
+    },
+    "rock_tallf": {
+      "family": "nature/terrain",
+      "rule": "token:rock",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "rock_tallf.glb"
+    },
+    "rock_tallg": {
+      "family": "nature/terrain",
+      "rule": "token:rock",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "rock_tallg.glb"
+    },
+    "rock_tallh": {
+      "family": "nature/terrain",
+      "rule": "token:rock",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "rock_tallh.glb"
+    },
+    "rock_talli": {
+      "family": "nature/terrain",
+      "rule": "token:rock",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "rock_talli.glb"
+    },
+    "rock_tallj": {
+      "family": "nature/terrain",
+      "rule": "token:rock",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "rock_tallj.glb"
+    },
+    "rogue_dagger": {
+      "family": "armory",
+      "rule": "token:dagger",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "rogue_dagger.glb"
+    },
+    "rollershutter_door_1k": {
+      "family": "architecture",
+      "rule": "token:door",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "rollershutter_door_1k.glb"
+    },
+    "rollershutter_window_01_1k": {
+      "family": "architecture",
+      "rule": "token:window",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "rollershutter_window_01_1k.glb"
+    },
+    "rollershutter_window_02_1k": {
+      "family": "architecture",
+      "rule": "token:window",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "rollershutter_window_02_1k.glb"
+    },
+    "rollershutter_window_03_1k": {
+      "family": "architecture",
+      "rule": "token:window",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "rollershutter_window_03_1k.glb"
+    },
+    "root_cluster_01_1k": {
+      "family": "nature/terrain",
+      "rule": "token:root",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "root_cluster_01_1k.glb"
+    },
+    "root_cluster_02_1k": {
+      "family": "nature/terrain",
+      "rule": "token:root",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "root_cluster_02_1k.glb"
+    },
+    "russian_food_cans_01_1k": {
+      "family": "props",
+      "rule": "token:food",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "russian_food_cans_01_1k.glb"
+    },
+    "rusted_wheel_rim_01_1k": {
+      "family": "props",
+      "rule": "token:wheel",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "rusted_wheel_rim_01_1k.glb"
+    },
+    "rusted_wheel_rim_02_1k": {
+      "family": "props",
+      "rule": "token:wheel",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "rusted_wheel_rim_02_1k.glb"
+    },
+    "sand_rocks_small_01_1k": {
+      "family": "nature/terrain",
+      "rule": "token:sand",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "sand_rocks_small_01_1k.glb"
+    },
+    "security_camera_01_1k": {
+      "family": "props",
+      "rule": "token:camera",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "security_camera_01_1k.glb"
+    },
+    "security_camera_02_1k": {
+      "family": "props",
+      "rule": "token:camera",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "security_camera_02_1k.glb"
+    },
+    "security_light_1k": {
+      "family": "streetscape",
+      "rule": "token:light",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "security_light_1k.glb"
+    },
+    "service_pistol_1k": {
+      "family": "armory",
+      "rule": "token:pistol",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "service_pistol_1k.glb"
+    },
+    "sheep": {
+      "family": "creatures",
+      "rule": "token:sheep",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "sheep.glb"
+    },
+    "sign": {
+      "family": "streetscape",
+      "rule": "token:sign",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "sign.glb"
+    },
+    "single_root_1k": {
+      "family": "nature/terrain",
+      "rule": "token:root",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "single_root_1k.glb"
+    },
+    "small_lpg_tank_1k": {
+      "family": "props",
+      "rule": "token:tank",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "small_lpg_tank_1k.glb"
+    },
+    "small_oil_can_01_1k": {
+      "family": "props",
+      "rule": "token:can",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "small_oil_can_01_1k.glb"
+    },
+    "soldier_female": {
+      "family": "characters",
+      "rule": "token:soldier",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "soldier_female.glb"
+    },
+    "soldier_male": {
+      "family": "characters",
+      "rule": "token:soldier",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "soldier_male.glb"
+    },
+    "spinning_wheel_01_1k": {
+      "family": "props",
+      "rule": "token:wheel",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "spinning_wheel_01_1k.glb"
+    },
+    "statue_column": {
+      "family": "architecture",
+      "rule": "token:column",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "statue_column.glb"
+    },
+    "stone_01_1k": {
+      "family": "nature/terrain",
+      "rule": "token:stone",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "stone_01_1k.glb"
+    },
+    "stone_fire_pit_1k": {
+      "family": "nature/terrain",
+      "rule": "token:stone",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "stone_fire_pit_1k.glb"
+    },
+    "stone_largea": {
+      "family": "nature/terrain",
+      "rule": "token:stone",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "stone_largea.glb"
+    },
+    "stone_largeb": {
+      "family": "nature/terrain",
+      "rule": "token:stone",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "stone_largeb.glb"
+    },
+    "stone_largec": {
+      "family": "nature/terrain",
+      "rule": "token:stone",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "stone_largec.glb"
+    },
+    "stone_larged": {
+      "family": "nature/terrain",
+      "rule": "token:stone",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "stone_larged.glb"
+    },
+    "stone_largee": {
+      "family": "nature/terrain",
+      "rule": "token:stone",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "stone_largee.glb"
+    },
+    "stone_largef": {
+      "family": "nature/terrain",
+      "rule": "token:stone",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "stone_largef.glb"
+    },
+    "stone_smalla": {
+      "family": "nature/terrain",
+      "rule": "token:stone",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "stone_smalla.glb"
+    },
+    "stone_smallb": {
+      "family": "nature/terrain",
+      "rule": "token:stone",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "stone_smallb.glb"
+    },
+    "stone_smallc": {
+      "family": "nature/terrain",
+      "rule": "token:stone",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "stone_smallc.glb"
+    },
+    "stone_smalld": {
+      "family": "nature/terrain",
+      "rule": "token:stone",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "stone_smalld.glb"
+    },
+    "stone_smalle": {
+      "family": "nature/terrain",
+      "rule": "token:stone",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "stone_smalle.glb"
+    },
+    "stone_smallf": {
+      "family": "nature/terrain",
+      "rule": "token:stone",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "stone_smallf.glb"
+    },
+    "stone_smallflata": {
+      "family": "nature/terrain",
+      "rule": "token:stone",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "stone_smallflata.glb"
+    },
+    "stone_smallflatb": {
+      "family": "nature/terrain",
+      "rule": "token:stone",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "stone_smallflatb.glb"
+    },
+    "stone_smallflatc": {
+      "family": "nature/terrain",
+      "rule": "token:stone",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "stone_smallflatc.glb"
+    },
+    "stone_smallg": {
+      "family": "nature/terrain",
+      "rule": "token:stone",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "stone_smallg.glb"
+    },
+    "stone_smallh": {
+      "family": "nature/terrain",
+      "rule": "token:stone",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "stone_smallh.glb"
+    },
+    "stone_smalli": {
+      "family": "nature/terrain",
+      "rule": "token:stone",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "stone_smalli.glb"
+    },
+    "stone_smalltopa": {
+      "family": "nature/terrain",
+      "rule": "token:stone",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "stone_smalltopa.glb"
+    },
+    "stone_smalltopb": {
+      "family": "nature/terrain",
+      "rule": "token:stone",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "stone_smalltopb.glb"
+    },
+    "stone_talla": {
+      "family": "nature/terrain",
+      "rule": "token:stone",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "stone_talla.glb"
+    },
+    "stone_tallb": {
+      "family": "nature/terrain",
+      "rule": "token:stone",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "stone_tallb.glb"
+    },
+    "stone_tallc": {
+      "family": "nature/terrain",
+      "rule": "token:stone",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "stone_tallc.glb"
+    },
+    "stone_talld": {
+      "family": "nature/terrain",
+      "rule": "token:stone",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "stone_talld.glb"
+    },
+    "stone_talle": {
+      "family": "nature/terrain",
+      "rule": "token:stone",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "stone_talle.glb"
+    },
+    "stone_tallf": {
+      "family": "nature/terrain",
+      "rule": "token:stone",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "stone_tallf.glb"
+    },
+    "stone_tallg": {
+      "family": "nature/terrain",
+      "rule": "token:stone",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "stone_tallg.glb"
+    },
+    "stone_tallh": {
+      "family": "nature/terrain",
+      "rule": "token:stone",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "stone_tallh.glb"
+    },
+    "stone_talli": {
+      "family": "nature/terrain",
+      "rule": "token:stone",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "stone_talli.glb"
+    },
+    "stone_tallj": {
+      "family": "nature/terrain",
+      "rule": "token:stone",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "stone_tallj.glb"
+    },
+    "street_lamp_01_1k": {
+      "family": "streetscape",
+      "rule": "token:street",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "street_lamp_01_1k.glb"
+    },
+    "street_lamp_02_1k": {
+      "family": "streetscape",
+      "rule": "token:street",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "street_lamp_02_1k.glb"
+    },
+    "street_rat_1k": {
+      "family": "creatures",
+      "rule": "token:rat",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "street_rat_1k.glb"
+    },
+    "stump_old": {
+      "family": "nature/terrain",
+      "rule": "token:stump",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "stump_old.glb"
+    },
+    "stump_oldtall": {
+      "family": "nature/terrain",
+      "rule": "token:stump",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "stump_oldtall.glb"
+    },
+    "stump_round": {
+      "family": "nature/terrain",
+      "rule": "token:stump",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "stump_round.glb"
+    },
+    "stump_rounddetailed": {
+      "family": "nature/terrain",
+      "rule": "token:stump",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "stump_rounddetailed.glb"
+    },
+    "stump_square": {
+      "family": "nature/terrain",
+      "rule": "token:stump",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "stump_square.glb"
+    },
+    "stump_squaredetailed": {
+      "family": "nature/terrain",
+      "rule": "token:stump",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "stump_squaredetailed.glb"
+    },
+    "stump_squaredetailedwide": {
+      "family": "nature/terrain",
+      "rule": "token:stump",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "stump_squaredetailedwide.glb"
+    },
+    "suit_female": {
+      "family": "characters",
+      "rule": "token:female",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "suit_female.glb"
+    },
+    "suit_male": {
+      "family": "characters",
+      "rule": "token:male",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "suit_male.glb"
+    },
+    "tent_detailedclosed": {
+      "family": "architecture",
+      "rule": "token:tent",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tent_detailedclosed.glb"
+    },
+    "tent_detailedopen": {
+      "family": "architecture",
+      "rule": "token:tent",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tent_detailedopen.glb"
+    },
+    "tent_smallclosed": {
+      "family": "architecture",
+      "rule": "token:tent",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tent_smallclosed.glb"
+    },
+    "tent_smallopen": {
+      "family": "architecture",
+      "rule": "token:tent",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tent_smallopen.glb"
+    },
+    "tire_pump_1k": {
+      "family": "props",
+      "rule": "token:tire",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "tire_pump_1k.glb"
+    },
+    "tool_cart_1k": {
+      "family": "vehicles",
+      "rule": "token:cart",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "tool_cart_1k.glb"
+    },
+    "treasure_chest_1k": {
+      "family": "props",
+      "rule": "token:chest",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "treasure_chest_1k.glb"
+    },
+    "tree_blocks": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_blocks.glb"
+    },
+    "tree_blocks_dark": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_blocks_dark.glb"
+    },
+    "tree_blocks_fall": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_blocks_fall.glb"
+    },
+    "tree_cone": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_cone.glb"
+    },
+    "tree_cone_dark": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_cone_dark.glb"
+    },
+    "tree_cone_fall": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_cone_fall.glb"
+    },
+    "tree_default_dark": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_default_dark.glb"
+    },
+    "tree_default_fall": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_default_fall.glb"
+    },
+    "tree_detailed": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_detailed.glb"
+    },
+    "tree_detailed_dark": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_detailed_dark.glb"
+    },
+    "tree_detailed_fall": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_detailed_fall.glb"
+    },
+    "tree_fat": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_fat.glb"
+    },
+    "tree_fat_darkh": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_fat_darkh.glb"
+    },
+    "tree_fat_fall": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_fat_fall.glb"
+    },
+    "tree_oak_dark": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_oak_dark.glb"
+    },
+    "tree_oak_fall": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_oak_fall.glb"
+    },
+    "tree_palm": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_palm.glb"
+    },
+    "tree_palmbend": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_palmbend.glb"
+    },
+    "tree_palmdetailedshort": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_palmdetailedshort.glb"
+    },
+    "tree_palmdetailedtall": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_palmdetailedtall.glb"
+    },
+    "tree_palmshort": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_palmshort.glb"
+    },
+    "tree_palmtall": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_palmtall.glb"
+    },
+    "tree_pinedefaulta": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_pinedefaulta.glb"
+    },
+    "tree_pinedefaultb": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_pinedefaultb.glb"
+    },
+    "tree_pinegrounda": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_pinegrounda.glb"
+    },
+    "tree_pinegroundb": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_pinegroundb.glb"
+    },
+    "tree_pinerounda": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_pinerounda.glb"
+    },
+    "tree_pineroundb": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_pineroundb.glb"
+    },
+    "tree_pineroundc": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_pineroundc.glb"
+    },
+    "tree_pineroundd": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_pineroundd.glb"
+    },
+    "tree_pinerounde": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_pinerounde.glb"
+    },
+    "tree_pineroundf": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_pineroundf.glb"
+    },
+    "tree_pinesmalla": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_pinesmalla.glb"
+    },
+    "tree_pinesmallb": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_pinesmallb.glb"
+    },
+    "tree_pinesmallc": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_pinesmallc.glb"
+    },
+    "tree_pinesmalld": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_pinesmalld.glb"
+    },
+    "tree_pinetalla": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_pinetalla.glb"
+    },
+    "tree_pinetalla_detailed": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_pinetalla_detailed.glb"
+    },
+    "tree_pinetallb": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_pinetallb.glb"
+    },
+    "tree_pinetallb_detailed": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_pinetallb_detailed.glb"
+    },
+    "tree_pinetallc": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_pinetallc.glb"
+    },
+    "tree_pinetallc_detailed": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_pinetallc_detailed.glb"
+    },
+    "tree_pinetalld": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_pinetalld.glb"
+    },
+    "tree_pinetalld_detailed": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_pinetalld_detailed.glb"
+    },
+    "tree_plateau": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_plateau.glb"
+    },
+    "tree_plateau_dark": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_plateau_dark.glb"
+    },
+    "tree_plateau_fall": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_plateau_fall.glb"
+    },
+    "tree_simple_dark": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_simple_dark.glb"
+    },
+    "tree_simple_fall": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_simple_fall.glb"
+    },
+    "tree_small": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_small.glb"
+    },
+    "tree_small_02_1k": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "tree_small_02_1k.glb"
+    },
+    "tree_small_dark": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_small_dark.glb"
+    },
+    "tree_small_fall": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_small_fall.glb"
+    },
+    "tree_stump_01_1k": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "tree_stump_01_1k.glb"
+    },
+    "tree_stump_02_1k": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "tree_stump_02_1k.glb"
+    },
+    "tree_tall": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_tall.glb"
+    },
+    "tree_tall_dark": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_tall_dark.glb"
+    },
+    "tree_tall_fall": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_tall_fall.glb"
+    },
+    "tree_thin": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_thin.glb"
+    },
+    "tree_thin_dark": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_thin_dark.glb"
+    },
+    "tree_thin_fall": {
+      "family": "nature/terrain",
+      "rule": "token:tree",
+      "license": "CC0",
+      "author": "Kenney",
+      "file": "tree_thin_fall.glb"
+    },
+    "utility_box_01_1k": {
+      "family": "props",
+      "rule": "token:box",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "utility_box_01_1k.glb"
+    },
+    "utility_box_02_1k": {
+      "family": "props",
+      "rule": "token:box",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "utility_box_02_1k.glb"
+    },
+    "viking_female": {
+      "family": "characters",
+      "rule": "token:female",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "viking_female.glb"
+    },
+    "viking_male": {
+      "family": "characters",
+      "rule": "token:male",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "viking_male.glb"
+    },
+    "vintage_hand_drill_1k": {
+      "family": "props",
+      "rule": "token:drill",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "vintage_hand_drill_1k.glb"
+    },
+    "vintage_microscope_1k": {
+      "family": "props",
+      "rule": "token:microscope",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "vintage_microscope_1k.glb"
+    },
+    "warrior": {
+      "family": "characters",
+      "rule": "token:warrior",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "warrior.glb"
+    },
+    "warrior_sword": {
+      "family": "characters",
+      "rule": "token:warrior",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "warrior_sword.glb"
+    },
+    "watering_can_metal_01_1k": {
+      "family": "props",
+      "rule": "token:can",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "watering_can_metal_01_1k.glb"
+    },
+    "weed_plant_02_1k": {
+      "family": "flora",
+      "rule": "token:plant",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "weed_plant_02_1k.glb"
+    },
+    "whale": {
+      "family": "creatures",
+      "rule": "token:whale",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "whale.glb"
+    },
+    "wicker_basket_01_1k": {
+      "family": "props",
+      "rule": "token:basket",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "wicker_basket_01_1k.glb"
+    },
+    "wicker_basket_02_1k": {
+      "family": "props",
+      "rule": "token:basket",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "wicker_basket_02_1k.glb"
+    },
+    "wild_rooibos_bush_1k": {
+      "family": "flora",
+      "rule": "token:bush",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "wild_rooibos_bush_1k.glb"
+    },
+    "wine_barrel_01_1k": {
+      "family": "props",
+      "rule": "token:barrel",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "wine_barrel_01_1k.glb"
+    },
+    "wizard": {
+      "family": "characters",
+      "rule": "token:wizard",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "wizard.glb"
+    },
+    "wizard_staff": {
+      "family": "characters",
+      "rule": "token:wizard",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "wizard_staff.glb"
+    },
+    "wolf": {
+      "family": "creatures",
+      "rule": "token:wolf",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "wolf.glb"
+    },
+    "wooden_axe_02_1k": {
+      "family": "armory",
+      "rule": "token:axe",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "wooden_axe_02_1k.glb"
+    },
+    "wooden_axe_03_1k": {
+      "family": "armory",
+      "rule": "token:axe",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "wooden_axe_03_1k.glb"
+    },
+    "wooden_axe_1k": {
+      "family": "armory",
+      "rule": "token:axe",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "wooden_axe_1k.glb"
+    },
+    "wooden_broom_1k": {
+      "family": "props",
+      "rule": "token:broom",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "wooden_broom_1k.glb"
+    },
+    "wooden_bucket_01_1k": {
+      "family": "props",
+      "rule": "token:bucket",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "wooden_bucket_01_1k.glb"
+    },
+    "wooden_bucket_02_1k": {
+      "family": "props",
+      "rule": "token:bucket",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "wooden_bucket_02_1k.glb"
+    },
+    "wooden_crate_01_1k": {
+      "family": "props",
+      "rule": "token:crate",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "wooden_crate_01_1k.glb"
+    },
+    "wooden_crate_02_1k": {
+      "family": "props",
+      "rule": "token:crate",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "wooden_crate_02_1k.glb"
+    },
+    "wooden_hammer_01_1k": {
+      "family": "armory",
+      "rule": "token:hammer",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "wooden_hammer_01_1k.glb"
+    },
+    "wooden_handle_saber_1k": {
+      "family": "armory",
+      "rule": "token:saber",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "wooden_handle_saber_1k.glb"
+    },
+    "wooden_ladder_02_1k": {
+      "family": "props",
+      "rule": "token:ladder",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "wooden_ladder_02_1k.glb"
+    },
+    "wooden_ladder_1k": {
+      "family": "props",
+      "rule": "token:ladder",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "wooden_ladder_1k.glb"
+    },
+    "wooden_lantern_01_1k": {
+      "family": "streetscape",
+      "rule": "token:lantern",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "wooden_lantern_01_1k.glb"
+    },
+    "wooden_military_crate_1k": {
+      "family": "props",
+      "rule": "token:crate",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "wooden_military_crate_1k.glb"
+    },
+    "worker_female": {
+      "family": "characters",
+      "rule": "token:female",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "worker_female.glb"
+    },
+    "worker_male": {
+      "family": "characters",
+      "rule": "token:male",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "worker_male.glb"
+    },
+    "worn_metal_rack_1k": {
+      "family": "props",
+      "rule": "token:rack",
+      "license": "CC0",
+      "author": "Poly Haven",
+      "file": "worn_metal_rack_1k.glb"
+    },
+    "zombie_female": {
+      "family": "characters",
+      "rule": "token:zombie",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "zombie_female.glb"
+    },
+    "zombie_male": {
+      "family": "characters",
+      "rule": "token:zombie",
+      "license": "CC0",
+      "author": "Quaternius",
+      "file": "zombie_male.glb"
+    },
+    "meshy_mon_boss_census": {
+      "family": "creatures",
+      "rule": "source:meshy:bosses",
+      "license": "Concord-generated (owner)",
+      "author": "Meshy",
+      "file": "meshy/bosses/mon_boss_census_lods.glb"
+    },
+    "meshy_mon_boss_compound_mark": {
+      "family": "creatures",
+      "rule": "source:meshy:bosses",
+      "license": "Concord-generated (owner)",
+      "author": "Meshy",
+      "file": "meshy/bosses/mon_boss_compound_mark_lods.glb"
+    },
+    "meshy_mon_boss_held_curse": {
+      "family": "creatures",
+      "rule": "source:meshy:bosses",
+      "license": "Concord-generated (owner)",
+      "author": "Meshy",
+      "file": "meshy/bosses/mon_boss_held_curse_lods.glb"
+    },
+    "meshy_mon_boss_unender": {
+      "family": "creatures",
+      "rule": "source:meshy:bosses",
+      "license": "Concord-generated (owner)",
+      "author": "Meshy",
+      "file": "meshy/bosses/mon_boss_unender_lods.glb"
+    },
+    "meshy_mon_boss_unfinished": {
+      "family": "creatures",
+      "rule": "source:meshy:bosses",
+      "license": "Concord-generated (owner)",
+      "author": "Meshy",
+      "file": "meshy/bosses/mon_boss_unfinished_lods.glb"
+    },
+    "meshy_faun_aegis_kestrel": {
+      "family": "creatures",
+      "rule": "source:meshy:fauna",
+      "license": "Concord-generated (owner)",
+      "author": "Meshy",
+      "file": "meshy/fauna/faun_aegis_kestrel_lods.glb"
+    },
+    "meshy_faun_ark_heron": {
+      "family": "creatures",
+      "rule": "source:meshy:fauna",
+      "license": "Concord-generated (owner)",
+      "author": "Meshy",
+      "file": "meshy/fauna/faun_ark_heron_lods.glb"
+    },
+    "meshy_faun_ash_wolf": {
+      "family": "creatures",
+      "rule": "source:meshy:fauna",
+      "license": "Concord-generated (owner)",
+      "author": "Meshy",
+      "file": "meshy/fauna/faun_ash_wolf_lods.glb"
+    },
+    "meshy_faun_blackroot_elk": {
+      "family": "creatures",
+      "rule": "source:meshy:fauna",
+      "license": "Concord-generated (owner)",
+      "author": "Meshy",
+      "file": "meshy/fauna/faun_blackroot_elk_lods.glb"
+    },
+    "meshy_faun_cable_sparrow": {
+      "family": "creatures",
+      "rule": "source:meshy:fauna",
+      "license": "Concord-generated (owner)",
+      "author": "Meshy",
+      "file": "meshy/fauna/faun_cable_sparrow_lods.glb"
+    },
+    "meshy_faun_catalogue_crow": {
+      "family": "creatures",
+      "rule": "source:meshy:fauna",
+      "license": "Concord-generated (owner)",
+      "author": "Meshy",
+      "file": "meshy/fauna/faun_catalogue_crow_lods.glb"
+    },
+    "meshy_faun_court_cat": {
+      "family": "creatures",
+      "rule": "source:meshy:fauna",
+      "license": "Concord-generated (owner)",
+      "author": "Meshy",
+      "file": "meshy/fauna/faun_court_cat_lods.glb"
+    },
+    "meshy_faun_court_pigeon": {
+      "family": "creatures",
+      "rule": "source:meshy:fauna",
+      "license": "Concord-generated (owner)",
+      "author": "Meshy",
+      "file": "meshy/fauna/faun_court_pigeon_lods.glb"
+    },
+    "meshy_faun_cursefold_owl": {
+      "family": "creatures",
+      "rule": "source:meshy:fauna",
+      "license": "Concord-generated (owner)",
+      "author": "Meshy",
+      "file": "meshy/fauna/faun_cursefold_owl_lods.glb"
+    },
+    "meshy_faun_dock_hound": {
+      "family": "creatures",
+      "rule": "source:meshy:fauna",
+      "license": "Concord-generated (owner)",
+      "author": "Meshy",
+      "file": "meshy/fauna/faun_dock_hound_lods.glb"
+    },
+    "meshy_faun_dust_wolf": {
+      "family": "creatures",
+      "rule": "source:meshy:fauna",
+      "license": "Concord-generated (owner)",
+      "author": "Meshy",
+      "file": "meshy/fauna/faun_dust_wolf_lods.glb"
+    },
+    "meshy_faun_grid_stray": {
+      "family": "creatures",
+      "rule": "source:meshy:fauna",
+      "license": "Concord-generated (owner)",
+      "author": "Meshy",
+      "file": "meshy/fauna/faun_grid_stray_lods.glb"
+    },
+    "meshy_faun_lantern_moth": {
+      "family": "creatures",
+      "rule": "source:meshy:fauna",
+      "license": "Concord-generated (owner)",
+      "author": "Meshy",
+      "file": "meshy/fauna/faun_lantern_moth_lods.glb"
+    },
+    "meshy_faun_lattice_moth": {
+      "family": "creatures",
+      "rule": "source:meshy:fauna",
+      "license": "Concord-generated (owner)",
+      "author": "Meshy",
+      "file": "meshy/fauna/faun_lattice_moth_lods.glb"
+    },
+    "meshy_faun_mark_hound": {
+      "family": "creatures",
+      "rule": "source:meshy:fauna",
+      "license": "Concord-generated (owner)",
+      "author": "Meshy",
+      "file": "meshy/fauna/faun_mark_hound_lods.glb"
+    },
+    "meshy_faun_nil_sealie": {
+      "family": "creatures",
+      "rule": "source:meshy:fauna",
+      "license": "Concord-generated (owner)",
+      "author": "Meshy",
+      "file": "meshy/fauna/faun_nil_sealie_lods.glb"
+    },
+    "meshy_faun_pinewood_stag": {
+      "family": "creatures",
+      "rule": "source:meshy:fauna",
+      "license": "Concord-generated (owner)",
+      "author": "Meshy",
+      "file": "meshy/fauna/faun_pinewood_stag_lods.glb"
+    },
+    "meshy_faun_pollen_hare": {
+      "family": "creatures",
+      "rule": "source:meshy:fauna",
+      "license": "Concord-generated (owner)",
+      "author": "Meshy",
+      "file": "meshy/fauna/faun_pollen_hare_lods.glb"
+    },
+    "meshy_faun_rain_gull": {
+      "family": "creatures",
+      "rule": "source:meshy:fauna",
+      "license": "Concord-generated (owner)",
+      "author": "Meshy",
+      "file": "meshy/fauna/faun_rain_gull_lods.glb"
+    },
+    "meshy_faun_rib_lizard": {
+      "family": "creatures",
+      "rule": "source:meshy:fauna",
+      "license": "Concord-generated (owner)",
+      "author": "Meshy",
+      "file": "meshy/fauna/faun_rib_lizard_lods.glb"
+    },
+    "meshy_faun_saltroad_hare": {
+      "family": "creatures",
+      "rule": "source:meshy:fauna",
+      "license": "Concord-generated (owner)",
+      "author": "Meshy",
+      "file": "meshy/fauna/faun_saltroad_hare_lods.glb"
+    },
+    "meshy_faun_sodium_rat": {
+      "family": "creatures",
+      "rule": "source:meshy:fauna",
+      "license": "Concord-generated (owner)",
+      "author": "Meshy",
+      "file": "meshy/fauna/faun_sodium_rat_lods.glb"
+    },
+    "meshy_faun_sunder_wolf": {
+      "family": "creatures",
+      "rule": "source:meshy:fauna",
+      "license": "Concord-generated (owner)",
+      "author": "Meshy",
+      "file": "meshy/fauna/faun_sunder_wolf_lods.glb"
+    },
+    "meshy_faun_terrace_goat": {
+      "family": "creatures",
+      "rule": "source:meshy:fauna",
+      "license": "Concord-generated (owner)",
+      "author": "Meshy",
+      "file": "meshy/fauna/faun_terrace_goat_lods.glb"
+    },
+    "meshy_faun_veil_hound": {
+      "family": "creatures",
+      "rule": "source:meshy:fauna",
+      "license": "Concord-generated (owner)",
+      "author": "Meshy",
+      "file": "meshy/fauna/faun_veil_hound_lods.glb"
+    },
+    "meshy_faun_wagon_horse": {
+      "family": "creatures",
+      "rule": "source:meshy:fauna",
+      "license": "Concord-generated (owner)",
+      "author": "Meshy",
+      "file": "meshy/fauna/faun_wagon_horse_lods.glb"
+    },
+    "meshy_faun_wardwood_boar": {
+      "family": "creatures",
+      "rule": "source:meshy:fauna",
+      "license": "Concord-generated (owner)",
+      "author": "Meshy",
+      "file": "meshy/fauna/faun_wardwood_boar_lods.glb"
+    },
+    "meshy_faun_wind_pronghorn": {
+      "family": "creatures",
+      "rule": "source:meshy:fauna",
+      "license": "Concord-generated (owner)",
+      "author": "Meshy",
+      "file": "meshy/fauna/faun_wind_pronghorn_lods.glb"
+    },
+    "arch_hero_crime_escape_stair": {
+      "family": "architecture",
+      "rule": "source:organic:architecture",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/architecture/arch_hero_crime_escape_stair_lods.glb"
+    },
+    "arch_hero_crime_tenement_bay": {
+      "family": "architecture",
+      "rule": "source:organic:architecture",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/architecture/arch_hero_crime_tenement_bay_lods.glb"
+    },
+    "arch_hero_crime_warehouse_door": {
+      "family": "architecture",
+      "rule": "source:organic:architecture",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/architecture/arch_hero_crime_warehouse_door_lods.glb"
+    },
+    "arch_hero_crucible_lattice_hall": {
+      "family": "architecture",
+      "rule": "source:organic:architecture",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/architecture/arch_hero_crucible_lattice_hall_lods.glb"
+    },
+    "arch_hero_crucible_lean_stair": {
+      "family": "architecture",
+      "rule": "source:organic:architecture",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/architecture/arch_hero_crucible_lean_stair_lods.glb"
+    },
+    "arch_hero_crucible_quartz_facade": {
+      "family": "architecture",
+      "rule": "source:organic:architecture",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/architecture/arch_hero_crucible_quartz_facade_lods.glb"
+    },
+    "arch_hero_cyber_acrylic_facade": {
+      "family": "architecture",
+      "rule": "source:organic:architecture",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/architecture/arch_hero_cyber_acrylic_facade_lods.glb"
+    },
+    "arch_hero_cyber_bridge_hall": {
+      "family": "architecture",
+      "rule": "source:organic:architecture",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/architecture/arch_hero_cyber_bridge_hall_lods.glb"
+    },
+    "arch_hero_cyber_hatch_door": {
+      "family": "architecture",
+      "rule": "source:organic:architecture",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/architecture/arch_hero_cyber_hatch_door_lods.glb"
+    },
+    "arch_hero_dawn_launch_lip": {
+      "family": "architecture",
+      "rule": "source:organic:architecture",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/architecture/arch_hero_dawn_launch_lip_lods.glb"
+    },
+    "arch_hero_dawn_pad_facade": {
+      "family": "architecture",
+      "rule": "source:organic:architecture",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/architecture/arch_hero_dawn_pad_facade_lods.glb"
+    },
+    "arch_hero_dawn_spire_hall": {
+      "family": "architecture",
+      "rule": "source:organic:architecture",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/architecture/arch_hero_dawn_spire_hall_lods.glb"
+    },
+    "arch_hero_frontier_cabin_hall": {
+      "family": "architecture",
+      "rule": "source:organic:architecture",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/architecture/arch_hero_frontier_cabin_hall_lods.glb"
+    },
+    "arch_hero_frontier_canvas_facade": {
+      "family": "architecture",
+      "rule": "source:organic:architecture",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/architecture/arch_hero_frontier_canvas_facade_lods.glb"
+    },
+    "arch_hero_frontier_wagon_stair": {
+      "family": "architecture",
+      "rule": "source:organic:architecture",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/architecture/arch_hero_frontier_wagon_stair_lods.glb"
+    },
+    "arch_hero_hub_arena_gate": {
+      "family": "architecture",
+      "rule": "source:organic:architecture",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/architecture/arch_hero_hub_arena_gate_lods.glb"
+    },
+    "arch_hero_hub_council_hall": {
+      "family": "architecture",
+      "rule": "source:organic:architecture",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/architecture/arch_hero_hub_council_hall_lods.glb"
+    },
+    "arch_hero_hub_market_facade": {
+      "family": "architecture",
+      "rule": "source:organic:architecture",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/architecture/arch_hero_hub_market_facade_lods.glb"
+    },
+    "arch_hero_hub_pinewood_stable": {
+      "family": "architecture",
+      "rule": "source:organic:architecture",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/architecture/arch_hero_hub_pinewood_stable_lods.glb"
+    },
+    "arch_hero_ix_crown_stair": {
+      "family": "architecture",
+      "rule": "source:organic:architecture",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/architecture/arch_hero_ix_crown_stair_lods.glb"
+    },
+    "arch_hero_ix_foundry": {
+      "family": "architecture",
+      "rule": "source:organic:architecture",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/architecture/arch_hero_ix_foundry_lods.glb"
+    },
+    "arch_hero_ix_wharf": {
+      "family": "architecture",
+      "rule": "source:organic:architecture",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/architecture/arch_hero_ix_wharf_lods.glb"
+    },
+    "arch_hero_ruins_catalogue_hall": {
+      "family": "architecture",
+      "rule": "source:organic:architecture",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/architecture/arch_hero_ruins_catalogue_hall_lods.glb"
+    },
+    "arch_hero_ruins_rib_facade": {
+      "family": "architecture",
+      "rule": "source:organic:architecture",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/architecture/arch_hero_ruins_rib_facade_lods.glb"
+    },
+    "arch_hero_sere_furnace_facade": {
+      "family": "architecture",
+      "rule": "source:organic:architecture",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/architecture/arch_hero_sere_furnace_facade_lods.glb"
+    },
+    "arch_hero_sere_mark_door": {
+      "family": "architecture",
+      "rule": "source:organic:architecture",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/architecture/arch_hero_sere_mark_door_lods.glb"
+    },
+    "arch_hero_sere_spire_footing": {
+      "family": "architecture",
+      "rule": "source:organic:architecture",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/architecture/arch_hero_sere_spire_footing_lods.glb"
+    },
+    "arch_hero_sere_tally_hall": {
+      "family": "architecture",
+      "rule": "source:organic:architecture",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/architecture/arch_hero_sere_tally_hall_lods.glb"
+    },
+    "arch_hero_sunder_pillar_door": {
+      "family": "architecture",
+      "rule": "source:organic:architecture",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/architecture/arch_hero_sunder_pillar_door_lods.glb"
+    },
+    "arch_hero_sunder_shrine_hall": {
+      "family": "architecture",
+      "rule": "source:organic:architecture",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/architecture/arch_hero_sunder_shrine_hall_lods.glb"
+    },
+    "arch_hero_sunder_timber_facade": {
+      "family": "architecture",
+      "rule": "source:organic:architecture",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/architecture/arch_hero_sunder_timber_facade_lods.glb"
+    },
+    "arch_hero_tunya_canopy_stair": {
+      "family": "architecture",
+      "rule": "source:organic:architecture",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/architecture/arch_hero_tunya_canopy_stair_lods.glb"
+    },
+    "arch_hero_tunya_fluxom_lockhouse": {
+      "family": "architecture",
+      "rule": "source:organic:architecture",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/architecture/arch_hero_tunya_fluxom_lockhouse_lods.glb"
+    },
+    "arch_hero_tunya_graft_facade": {
+      "family": "architecture",
+      "rule": "source:organic:architecture",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/architecture/arch_hero_tunya_graft_facade_lods.glb"
+    },
+    "arch_hero_tunya_terrace_hall": {
+      "family": "architecture",
+      "rule": "source:organic:architecture",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/architecture/arch_hero_tunya_terrace_hall_lods.glb"
+    },
+    "env_crime_bill_board": {
+      "family": "nature/terrain",
+      "rule": "source:organic:environment",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/environment/env_crime_bill_board_lods.glb"
+    },
+    "env_crime_fire_escape": {
+      "family": "nature/terrain",
+      "rule": "source:organic:environment",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/environment/env_crime_fire_escape_lods.glb"
+    },
+    "env_crime_gutter_mouth": {
+      "family": "nature/terrain",
+      "rule": "source:organic:environment",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/environment/env_crime_gutter_mouth_lods.glb"
+    },
+    "env_crime_overpass_pier": {
+      "family": "nature/terrain",
+      "rule": "source:organic:environment",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/environment/env_crime_overpass_pier_lods.glb"
+    },
+    "env_crime_sodium_lamp": {
+      "family": "nature/terrain",
+      "rule": "source:organic:environment",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/environment/env_crime_sodium_lamp_lods.glb"
+    },
+    "env_crime_warehouse_door": {
+      "family": "nature/terrain",
+      "rule": "source:organic:environment",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/environment/env_crime_warehouse_door_lods.glb"
+    },
+    "env_crime_wharf_bollard": {
+      "family": "nature/terrain",
+      "rule": "source:organic:environment",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/environment/env_crime_wharf_bollard_lods.glb"
+    },
+    "env_crucible_seam_rock": {
+      "family": "nature/terrain",
+      "rule": "source:organic:environment",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/environment/env_crucible_seam_rock_lods.glb"
+    },
+    "env_cyber_census_plinth": {
+      "family": "nature/terrain",
+      "rule": "source:organic:environment",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/environment/env_cyber_census_plinth_lods.glb"
+    },
+    "env_dawn_roof_pad": {
+      "family": "nature/terrain",
+      "rule": "source:organic:environment",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/environment/env_dawn_roof_pad_lods.glb"
+    },
+    "env_frontier_walker_cairn": {
+      "family": "nature/terrain",
+      "rule": "source:organic:environment",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/environment/env_frontier_walker_cairn_lods.glb"
+    },
+    "env_hub_arena_arch": {
+      "family": "nature/terrain",
+      "rule": "source:organic:environment",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/environment/env_hub_arena_arch_lods.glb"
+    },
+    "env_hub_court_cobble": {
+      "family": "nature/terrain",
+      "rule": "source:organic:environment",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/environment/env_hub_court_cobble_lods.glb"
+    },
+    "env_hub_flower_law_urn": {
+      "family": "nature/terrain",
+      "rule": "source:organic:environment",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/environment/env_hub_flower_law_urn_lods.glb"
+    },
+    "env_hub_lantern_bracket": {
+      "family": "nature/terrain",
+      "rule": "source:organic:environment",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/environment/env_hub_lantern_bracket_lods.glb"
+    },
+    "env_hub_pinewood_milepost": {
+      "family": "nature/terrain",
+      "rule": "source:organic:environment",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/environment/env_hub_pinewood_milepost_lods.glb"
+    },
+    "env_hub_ring_door": {
+      "family": "nature/terrain",
+      "rule": "source:organic:environment",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/environment/env_hub_ring_door_lods.glb"
+    },
+    "env_hub_salt_verge": {
+      "family": "nature/terrain",
+      "rule": "source:organic:environment",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/environment/env_hub_salt_verge_lods.glb"
+    },
+    "env_ruins_aqueduct_spout": {
+      "family": "nature/terrain",
+      "rule": "source:organic:environment",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/environment/env_ruins_aqueduct_spout_lods.glb"
+    },
+    "env_ruins_ash_cairn": {
+      "family": "nature/terrain",
+      "rule": "source:organic:environment",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/environment/env_ruins_ash_cairn_lods.glb"
+    },
+    "env_ruins_forum_column": {
+      "family": "nature/terrain",
+      "rule": "source:organic:environment",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/environment/env_ruins_forum_column_lods.glb"
+    },
+    "env_ruins_rib_bridge": {
+      "family": "nature/terrain",
+      "rule": "source:organic:environment",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/environment/env_ruins_rib_bridge_lods.glb"
+    },
+    "env_ruins_unfinished_arch": {
+      "family": "nature/terrain",
+      "rule": "source:organic:environment",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/environment/env_ruins_unfinished_arch_lods.glb"
+    },
+    "env_sere_furnace_stack": {
+      "family": "nature/terrain",
+      "rule": "source:organic:environment",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/environment/env_sere_furnace_stack_lods.glb"
+    },
+    "env_sere_waystone": {
+      "family": "nature/terrain",
+      "rule": "source:organic:environment",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/environment/env_sere_waystone_lods.glb"
+    },
+    "env_sunder_fold_lip": {
+      "family": "nature/terrain",
+      "rule": "source:organic:environment",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/environment/env_sunder_fold_lip_lods.glb"
+    },
+    "env_sunder_salt_toll": {
+      "family": "nature/terrain",
+      "rule": "source:organic:environment",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/environment/env_sunder_salt_toll_lods.glb"
+    },
+    "env_sunder_titan_pillar": {
+      "family": "nature/terrain",
+      "rule": "source:organic:environment",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/environment/env_sunder_titan_pillar_lods.glb"
+    },
+    "env_sunder_voss_stair_fragment": {
+      "family": "nature/terrain",
+      "rule": "source:organic:environment",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/environment/env_sunder_voss_stair_fragment_lods.glb"
+    },
+    "env_sunder_ward_stone": {
+      "family": "nature/terrain",
+      "rule": "source:organic:environment",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/environment/env_sunder_ward_stone_lods.glb"
+    },
+    "env_sunder_waterfall_shelf": {
+      "family": "nature/terrain",
+      "rule": "source:organic:environment",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/environment/env_sunder_waterfall_shelf_lods.glb"
+    },
+    "env_sunder_wildwood_root_arch": {
+      "family": "nature/terrain",
+      "rule": "source:organic:environment",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/environment/env_sunder_wildwood_root_arch_lods.glb"
+    },
+    "env_tunya_aekon_ark_rib": {
+      "family": "nature/terrain",
+      "rule": "source:organic:environment",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/environment/env_tunya_aekon_ark_rib_lods.glb"
+    },
+    "env_tunya_asbir_vault_mouth": {
+      "family": "nature/terrain",
+      "rule": "source:organic:environment",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/environment/env_tunya_asbir_vault_mouth_lods.glb"
+    },
+    "env_tunya_fluxom_lock": {
+      "family": "nature/terrain",
+      "rule": "source:organic:environment",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/environment/env_tunya_fluxom_lock_lods.glb"
+    },
+    "env_tunya_masond_cliff_stair": {
+      "family": "nature/terrain",
+      "rule": "source:organic:environment",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/environment/env_tunya_masond_cliff_stair_lods.glb"
+    },
+    "env_tunya_nil_root": {
+      "family": "nature/terrain",
+      "rule": "source:organic:environment",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/environment/env_tunya_nil_root_lods.glb"
+    },
+    "env_tunya_sangree_stack": {
+      "family": "nature/terrain",
+      "rule": "source:organic:environment",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/environment/env_tunya_sangree_stack_lods.glb"
+    },
+    "env_tunya_solar_eave": {
+      "family": "nature/terrain",
+      "rule": "source:organic:environment",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/environment/env_tunya_solar_eave_lods.glb"
+    },
+    "env_tunya_terrace_lip": {
+      "family": "nature/terrain",
+      "rule": "source:organic:environment",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/environment/env_tunya_terrace_lip_lods.glb"
+    },
+    "faun_court_cat": {
+      "family": "creatures",
+      "rule": "source:organic:fauna",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/fauna/faun_court_cat_lods.glb"
+    },
+    "faun_court_pigeon": {
+      "family": "creatures",
+      "rule": "source:organic:fauna",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/fauna/faun_court_pigeon_lods.glb"
+    },
+    "faun_grove_finch": {
+      "family": "creatures",
+      "rule": "source:organic:fauna",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/fauna/faun_grove_finch_lods.glb"
+    },
+    "faun_lantern_moth": {
+      "family": "creatures",
+      "rule": "source:organic:fauna",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/fauna/faun_lantern_moth_lods.glb"
+    },
+    "faun_pinewood_stag": {
+      "family": "creatures",
+      "rule": "source:organic:fauna",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/fauna/faun_pinewood_stag_lods.glb"
+    },
+    "faun_saltroad_hare": {
+      "family": "creatures",
+      "rule": "source:organic:fauna",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/fauna/faun_saltroad_hare_lods.glb"
+    },
+    "faun_smog_roach": {
+      "family": "creatures",
+      "rule": "source:organic:fauna",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/fauna/faun_smog_roach_lods.glb"
+    },
+    "faun_sunder_wolf": {
+      "family": "creatures",
+      "rule": "source:organic:fauna",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/fauna/faun_sunder_wolf_lods.glb"
+    },
+    "faun_wagon_horse": {
+      "family": "creatures",
+      "rule": "source:organic:fauna",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/fauna/faun_wagon_horse_lods.glb"
+    },
+    "flora_crime_dock_reed": {
+      "family": "flora",
+      "rule": "source:organic:flora",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/flora/flora_crime_dock_reed_lods.glb"
+    },
+    "flora_crime_gutter_fern": {
+      "family": "flora",
+      "rule": "source:organic:flora",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/flora/flora_crime_gutter_fern_lods.glb"
+    },
+    "flora_crime_plane": {
+      "family": "flora",
+      "rule": "source:organic:flora",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/flora/flora_crime_plane_lods.glb"
+    },
+    "flora_crucible_fault_moss": {
+      "family": "flora",
+      "rule": "source:organic:flora",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/flora/flora_crucible_fault_moss_lods.glb"
+    },
+    "flora_crucible_seam_lichen": {
+      "family": "flora",
+      "rule": "source:organic:flora",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/flora/flora_crucible_seam_lichen_lods.glb"
+    },
+    "flora_cyber_roof_moss": {
+      "family": "flora",
+      "rule": "source:organic:flora",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/flora/flora_cyber_roof_moss_lods.glb"
+    },
+    "flora_cyber_well_weed": {
+      "family": "flora",
+      "rule": "source:organic:flora",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/flora/flora_cyber_well_weed_lods.glb"
+    },
+    "flora_dawn_park_plane": {
+      "family": "flora",
+      "rule": "source:organic:flora",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/flora/flora_dawn_park_plane_lods.glb"
+    },
+    "flora_frontier_cottonwood": {
+      "family": "flora",
+      "rule": "source:organic:flora",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/flora/flora_frontier_cottonwood_lods.glb"
+    },
+    "flora_frontier_sage": {
+      "family": "flora",
+      "rule": "source:organic:flora",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/flora/flora_frontier_sage_lods.glb"
+    },
+    "flora_frontier_wind_grass": {
+      "family": "flora",
+      "rule": "source:organic:flora",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/flora/flora_frontier_wind_grass_lods.glb"
+    },
+    "flora_hub_court_linden": {
+      "family": "flora",
+      "rule": "source:organic:flora",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/flora/flora_hub_court_linden_lods.glb"
+    },
+    "flora_hub_salt_grass": {
+      "family": "flora",
+      "rule": "source:organic:flora",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/flora/flora_hub_salt_grass_lods.glb"
+    },
+    "flora_ruins_ash_cypress": {
+      "family": "flora",
+      "rule": "source:organic:flora",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/flora/flora_ruins_ash_cypress_lods.glb"
+    },
+    "flora_ruins_bone_moss": {
+      "family": "flora",
+      "rule": "source:organic:flora",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/flora/flora_ruins_bone_moss_lods.glb"
+    },
+    "flora_ruins_catalogue_vine": {
+      "family": "flora",
+      "rule": "source:organic:flora",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/flora/flora_ruins_catalogue_vine_lods.glb"
+    },
+    "flora_sere_flood_reed": {
+      "family": "flora",
+      "rule": "source:organic:flora",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/flora/flora_sere_flood_reed_lods.glb"
+    },
+    "flora_sere_furnace_scrub": {
+      "family": "flora",
+      "rule": "source:organic:flora",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/flora/flora_sere_furnace_scrub_lods.glb"
+    },
+    "flora_sere_highland_thorn": {
+      "family": "flora",
+      "rule": "source:organic:flora",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/flora/flora_sere_highland_thorn_lods.glb"
+    },
+    "flora_sere_stubble": {
+      "family": "flora",
+      "rule": "source:organic:flora",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/flora/flora_sere_stubble_lods.glb"
+    },
+    "flora_sunder_fold_willow": {
+      "family": "flora",
+      "rule": "source:organic:flora",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/flora/flora_sunder_fold_willow_lods.glb"
+    },
+    "flora_sunder_pillar_fern": {
+      "family": "flora",
+      "rule": "source:organic:flora",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/flora/flora_sunder_pillar_fern_lods.glb"
+    },
+    "flora_sunder_rune_pine": {
+      "family": "flora",
+      "rule": "source:organic:flora",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/flora/flora_sunder_rune_pine_lods.glb"
+    },
+    "flora_sunder_thorn_oak": {
+      "family": "flora",
+      "rule": "source:organic:flora",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/flora/flora_sunder_thorn_oak_lods.glb"
+    },
+    "flora_tunya_ash_scrub": {
+      "family": "flora",
+      "rule": "source:organic:flora",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/flora/flora_tunya_ash_scrub_lods.glb"
+    },
+    "flora_tunya_dye_reed": {
+      "family": "flora",
+      "rule": "source:organic:flora",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/flora/flora_tunya_dye_reed_lods.glb"
+    },
+    "flora_tunya_ice_rim_grass": {
+      "family": "flora",
+      "rule": "source:organic:flora",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/flora/flora_tunya_ice_rim_grass_lods.glb"
+    },
+    "flora_tunya_nil_fig": {
+      "family": "flora",
+      "rule": "source:organic:flora",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/flora/flora_tunya_nil_fig_lods.glb"
+    },
+    "flora_tunya_terrace_tree": {
+      "family": "flora",
+      "rule": "source:organic:flora",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/flora/flora_tunya_terrace_tree_lods.glb"
+    },
+    "mon_coast_billhound": {
+      "family": "creatures",
+      "rule": "source:organic:monsters",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/monsters/mon_coast_billhound_lods.glb"
+    },
+    "mon_crucible_drift": {
+      "family": "creatures",
+      "rule": "source:organic:monsters",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/monsters/mon_crucible_drift_lods.glb"
+    },
+    "mon_dawn_mercy_sentinel": {
+      "family": "creatures",
+      "rule": "source:organic:monsters",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/monsters/mon_dawn_mercy_sentinel_lods.glb"
+    },
+    "mon_frontier_domebreaker": {
+      "family": "creatures",
+      "rule": "source:organic:monsters",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/monsters/mon_frontier_domebreaker_lods.glb"
+    },
+    "mon_grid_construct": {
+      "family": "creatures",
+      "rule": "source:organic:monsters",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/monsters/mon_grid_construct_lods.glb"
+    },
+    "mon_grid_drone": {
+      "family": "creatures",
+      "rule": "source:organic:monsters",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/monsters/mon_grid_drone_lods.glb"
+    },
+    "mon_grid_sentinel": {
+      "family": "creatures",
+      "rule": "source:organic:monsters",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/monsters/mon_grid_sentinel_lods.glb"
+    },
+    "mon_ruins_crawler": {
+      "family": "creatures",
+      "rule": "source:organic:monsters",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/monsters/mon_ruins_crawler_lods.glb"
+    },
+    "mon_ruins_wraith": {
+      "family": "creatures",
+      "rule": "source:organic:monsters",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/monsters/mon_ruins_wraith_lods.glb"
+    },
+    "mon_sunder_basilisk": {
+      "family": "creatures",
+      "rule": "source:organic:monsters",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/monsters/mon_sunder_basilisk_lods.glb"
+    },
+    "mon_sunder_griffin": {
+      "family": "creatures",
+      "rule": "source:organic:monsters",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/monsters/mon_sunder_griffin_lods.glb"
+    },
+    "mon_tunya_reapjackal": {
+      "family": "creatures",
+      "rule": "source:organic:monsters",
+      "license": "Concord-generated (owner)",
+      "author": "Concord organic generator (FLUX + TRELLIS)",
+      "file": "organic/monsters/mon_tunya_reapjackal_lods.glb"
+    },
+    "Concordia_GunsmithWorkbench": {
+      "family": "props",
+      "rule": "token:workbench",
+      "license": "Concord-generated (owner)",
+      "author": "Tripo",
+      "file": "tripo/Concordia_GunsmithWorkbench.glb"
+    },
+    "Concordia_IronOreVein": {
+      "family": "nature/terrain",
+      "rule": "token:ore",
+      "license": "Concord-generated (owner)",
+      "author": "Tripo",
+      "file": "tripo/Concordia_IronOreVein.glb"
+    },
+    "Concordia_PackHorse": {
+      "family": "creatures",
+      "rule": "token:horse",
+      "license": "Concord-generated (owner)",
+      "author": "Tripo",
+      "file": "tripo/Concordia_PackHorse.glb"
+    },
+    "Concordia_Sangree_Fire_Forge": {
+      "family": "architecture",
+      "rule": "token:forge",
+      "license": "Concord-generated (owner)",
+      "author": "Tripo",
+      "file": "tripo/Concordia_Sangree_Fire_Forge.glb"
+    },
+    "FirstLaunchCradle": {
+      "family": "architecture",
+      "rule": "token:cradle",
+      "license": "Concord-generated (owner)",
+      "author": "Tripo",
+      "file": "tripo/FirstLaunchCradle.glb"
+    },
+    "FrontierMeshGate": {
+      "family": "architecture",
+      "rule": "token:gate",
+      "license": "Concord-generated (owner)",
+      "author": "Tripo",
+      "file": "tripo/FrontierMeshGate.glb"
+    },
+    "RefusalCascadeArchive": {
+      "family": "architecture",
+      "rule": "token:archive",
+      "license": "Concord-generated (owner)",
+      "author": "Tripo",
+      "file": "tripo/RefusalCascadeArchive.glb"
+    },
+    "RootCurseForestShrine": {
+      "family": "architecture",
+      "rule": "token:shrine",
+      "license": "Concord-generated (owner)",
+      "author": "Tripo",
+      "file": "tripo/RootCurseForestShrine.glb"
+    },
+    "SevenDoors": {
+      "family": "architecture",
+      "rule": "token:doors",
+      "license": "Concord-generated (owner)",
+      "author": "Tripo",
+      "file": "tripo/SevenDoors.glb"
+    }
+  },
+  "unknowns": [
+    "CrimeHero",
+    "GridHero",
+    "PermanentDawnHero",
+    "calathea_orbifolia_01_1k",
+    "celandine_01_1k",
+    "cheesebox_01_1k",
+    "crowbar_01_1k",
+    "crystalline_iceplant_1k",
+    "dandelion_01_1k",
+    "dead_quiver_trunk_1k",
+    "detail-parasol-a",
+    "didelta_spinosa_1k",
+    "dustpan_1k",
+    "elf",
+    "exterior_aircon_unit_1k",
+    "fir_sapling_1k",
+    "fire_alarm_1k",
+    "flathead_screwdriver_1k",
+    "gamepad_1k",
+    "garden_sprinkler_01_1k",
+    "handsaw_wood_1k",
+    "hatchet_1k",
+    "industrial_caged_sconce_1k",
+    "industrial_pastic_container_1k",
+    "jug_01_1k",
+    "kitchenStove",
+    "korean_fire_extinguisher_01_1k",
+    "korean_public_payphone_01_1k",
+    "lambis_shell_1k",
+    "lateral_sea_marker_1k",
+    "leipoldtia_schultzei_1k",
+    "lifebuoy_1k",
+    "lightbulb_01_1k",
+    "llama",
+    "loungeSofa",
+    "lubricant_spray_1k",
+    "machete_1k",
+    "magnifying_glass_01_1k",
+    "measuring_tape_01_1k",
+    "medical_tape_1k",
+    "megaphone_01_1k",
+    "metal_jerrycan_1k",
+    "metal_jerrycan_green_1k",
+    "metal_jug_1k",
+    "metal_toolbox_1k",
+    "modified_thermos_1k",
+    "monk",
+    "mountainside_1k",
+    "mounted_fluorescent_lights_1k",
+    "mousetrap_1k",
+    "ocean_buoy_1k",
+    "oil_tin_1k",
+    "old_gas_mask_1k",
+    "old_military_compressor_1k",
+    "old_tyre_1k",
+    "othonna_cerarioides_1k",
+    "overhead_crane_1k",
+    "pachira_aquatica_01_1k",
+    "pastic_torch_6v_1k",
+    "path_stonecircle",
+    "path_stonecorner",
+    "path_stoneend",
+    "path_wood",
+    "path_woodcorner",
+    "path_woodend",
+    "picke_dirty_01_1k",
+    "pine_sapling_small_1k",
+    "piranha",
+    "plastic_container_1k",
+    "plastic_jerrycan_1k",
+    "plastic_thermos_1k",
+    "platform_beach",
+    "pliers_1k",
+    "plunger_1k",
+    "pocket_watch_1k",
+    "portable_generator_1k",
+    "portable_searchlight_1k",
+    "postcard_set_01_1k",
+    "propane_torch_02_1k",
+    "propane_torch_1k",
+    "pug",
+    "ranger",
+    "retro_multimeter_1k",
+    "rogue",
+    "round_spectacles_1k",
+    "rubber_boots_1k",
+    "rusted_hacksaw_1k",
+    "rusted_spade_01_1k",
+    "screwdriver_1k",
+    "screwdrivers_02_1k",
+    "seadogs_compass_1k",
+    "searsia_burchellii_1k",
+    "searsia_lucida_1k",
+    "seeding_tray_01_1k",
+    "shrub_01_1k",
+    "shrub_02_1k",
+    "shrub_03_1k",
+    "shrub_04_1k",
+    "shrub_sorrel_01_1k",
+    "sledgehammer_01_1k",
+    "small_plastic_torch_1k",
+    "spray_paint_bottles_02_1k",
+    "spray_paint_bottles_1k",
+    "statue_block",
+    "statue_columndamaged",
+    "statue_head",
+    "statue_obelisk",
+    "statue_ring",
+    "steel_frame_shelves_01_1k",
+    "steel_frame_shelves_02_1k",
+    "sweet_potato_1k",
+    "tongue_groove_pliers_1k",
+    "trashbag_1k",
+    "trowel_01_1k",
+    "ual1_standard",
+    "ual1_standard_rm",
+    "vikinghelmet",
+    "vintage_crutches_01_1k",
+    "vintage_flashlight_1k",
+    "vintage_lighter_1k",
+    "vintage_pocket_watch_1k",
+    "vintage_spacecraft_instrument_1k",
+    "vintage_stapler_1k",
+    "water_manhole_cover_1k",
+    "wetfloorsign_01_1k",
+    "wheelchair_01_1k",
+    "wine_bottles_01_1k",
+    "witch",
+    "wooden_barrels_01_1k",
+    "zebra"
+  ],
+  "generated_stems": [
+    {
+      "stem": "crosswind_courier",
+      "class": "C",
+      "family": "vehicles",
+      "rule": "generated:plan-line-974",
+      "note": "Courier mount stem generated by CP-08 (CONCORDIA_PLAN.md lines 267 + 974). No mesh exists yet; this entry reserves the stem and its family so world:aerial-traffic and the placer can reference it."
+    }
+  ]
+}
