@@ -809,6 +809,19 @@ export default function registerLogisticsActions(registerLensAction) {
     const carrierId = String(params.carrierId || "");
     const mode = ["parcel", "ltl", "ftl", "ocean", "air", "intermodal", "drayage"].includes(params.mode) ? params.mode : "parcel";
     const weightLbs = Math.max(0, Number(params.weightLbs) || 0);
+    // FIX-logistics-006: the estimated delivery date was stored
+    // verbatim — '275760-01-01' saved without a murmur. A supplied
+    // date must be a real calendar date in a sane year range.
+    let estimatedDelivery = null;
+    if (params.estimatedDelivery != null && String(params.estimatedDelivery).trim() !== "") {
+      const raw = String(params.estimatedDelivery).trim();
+      const parsed = new Date(raw);
+      const year = parsed.getUTCFullYear();
+      if (Number.isNaN(parsed.getTime()) || year < 2000 || year > new Date().getFullYear() + 10) {
+        return { ok: false, error: "invalid_input", message: "Estimated delivery must be a valid date." };
+      }
+      estimatedDelivery = raw;
+    }
     // FIX-logistics-008: a shipment had no line items anywhere — the
     // create form offered no items field and the record stored none,
     // so what was IN the shipment could not be recorded. Items are
@@ -834,7 +847,7 @@ export default function registerLogisticsActions(registerLensAction) {
       serviceLevel: String(params.serviceLevel || "standard"),
       status: "label_created",
       createdAt: new Date().toISOString(),
-      estimatedDelivery: params.estimatedDelivery || null,
+      estimatedDelivery,
       actualDelivery: null,
       poNumber: String(params.poNumber || ""),
       consignee: String(params.consignee || ""),
