@@ -13,7 +13,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
-export { ENTITY_SCHEMA, CLAIM_SCHEMA, SCHEMA_VERSION, STATUS_FLAGS, SUPPORT_STATES, ENTITY_KINDS, CLAIM_BINS, EXCLUSIVE_STATUSES, validateEntityShape, validateClaimShape } from "./schema.js";
+export { ENTITY_SCHEMA, CLAIM_SCHEMA, SCHEMA_VERSION, SUPPORTED_SCHEMA_VERSIONS, STATUS_FLAGS, PROVENANCE_STATUSES, SUPPORT_STATES, ENTITY_KINDS, CLAIM_BINS, EXCLUSIVE_STATUSES, validateEntityShape, validateClaimShape } from "./schema.js";
 export { validateClaim, makeClaim, promotionGate } from "./claims.js";
 export { parseSpecMarkdown, summarizeSpec } from "./spec-parser.js";
 export { validateEntity } from "./validate.js";
