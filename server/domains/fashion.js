@@ -720,7 +720,18 @@ export default function registerFashionActions(registerLensAction) {
         headers: { "X-Api-Key": apiKey, "Content-Type": "application/json" },
         body: JSON.stringify({ image_url: sourceUrl, size: "auto", format: "png" }),
       });
-      if (!r.ok) return { ok: false, error: `remove.bg ${r.status}` };
+      if (!r.ok) {
+        // KEY-SWEEP (b): Remove.bg refusals carry an errors[] array with a
+        // title and detail (insufficient credits, unsupported image, ...).
+        // Surface them instead of a bare status that reads as a key problem.
+        let detail = "";
+        try {
+          const body = await r.json();
+          const first = Array.isArray(body?.errors) ? body.errors[0] : null;
+          detail = String([first?.title, first?.detail].filter(Boolean).join(" — ") || body?.error || "").trim();
+        } catch { /* non-JSON refusal body — the status alone is the truth */ }
+        return { ok: false, error: detail ? `remove.bg ${r.status}: ${detail}` : `remove.bg ${r.status}` };
+      }
       const buf = Buffer.from(await r.arrayBuffer());
       const dataUrl = `data:image/png;base64,${buf.toString("base64")}`;
       item.photo = dataUrl;

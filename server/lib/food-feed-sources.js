@@ -127,7 +127,16 @@ async function fetchSpoonacularPlan(key, { signal }) {
     _spoonQuota = { request: num(h.get("x-api-quota-request")), used: num(h.get("x-api-quota-used")), at: Date.now() };
   }
   if (r.status === 402) throw new UpstreamError("quota_exhausted", 402);
-  if (!r.ok) throw new UpstreamError(`spoonacular ${r.status}`, r.status);
+  if (!r.ok) {
+    // KEY-SWEEP (b): Spoonacular refusals carry a JSON message — surface it
+    // with the status instead of a bare "spoonacular <status>".
+    let detail = "";
+    try {
+      const body = await r.json();
+      detail = String(body?.message || body?.error || "").trim();
+    } catch { /* non-JSON refusal body — the status alone is the truth */ }
+    throw new UpstreamError(detail ? `spoonacular ${r.status}: ${detail}` : `spoonacular ${r.status}`, r.status);
+  }
   return await r.json();
 }
 
