@@ -26,6 +26,7 @@
 
 import { getIntestacyForState, listIntestacyStateSummaries } from "../lib/intestacy-reference.js";
 import { registerLensExportProvider } from "../lib/lens-export.js";
+import { lookupUserIdentity } from "../lib/user-identity.js";
 
 function inheritanceExportRows(ctx) {
   const userId = actorId(ctx);
@@ -183,6 +184,21 @@ export default function registerInheritanceActions(registerLensAction) {
       const sharePct = share.sharePct;
       const heir = normalizeHeirUserId(params.heirUserId, { required: false });
       if (heir.error) return { ok: false, error: heir.error, message: heir.message };
+      // FIX-inheritance-002: the format check alone accepted any
+      // well-formed string as an heir — a designation for a user who
+      // does not exist was stored and shown. When a user store is
+      // reachable, the id must resolve to an account (the same
+      // lookupUserIdentity standard philosophy uses); without a store
+      // the existence leg cannot be judged and does not block.
+      if (heir.heirUserId) {
+        const db = ctx?.db || globalThis._concordSTATE?.db || null;
+        if (db) {
+          const ident = lookupUserIdentity(db, heir.heirUserId);
+          if (!ident.username && !ident.displayName) {
+            return { ok: false, error: "user_not_found", message: "No account found for that heir user ID — check the ID and try again." };
+          }
+        }
+      }
       const e = getEstate(userId);
       const ben = {
         id: uid("ben"),
