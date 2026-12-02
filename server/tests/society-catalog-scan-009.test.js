@@ -64,4 +64,22 @@ describe("FIX-society-009 — the scan reaches the whole catalog", () => {
     assert.equal(matches[0].code, "SP.POP.TOTL");
     assert.equal(matches.filter((m) => m.code === "SP.POP.TOTL").length, 1);
   });
+
+  it("no requested page exceeds the transport's byte-safe size", async () => {
+    // Regression pin (CB-1546 live re-walk, 2026-12-01): the first
+    // form of this fix paged at 20,000; a real 20,000-indicator page
+    // is 9,335,569 bytes and the SSRF-guarded transport refuses
+    // bodies over 5,242,880, so every live search died on page 1.
+    // At 5,000 the measured real pages run 2.4–3.7 MB.
+    const requested = [];
+    const spyWb = async (url) => {
+      const u = new URL(url);
+      const pp = u.searchParams.get("per_page");
+      if (pp) requested.push(Number(pp));
+      return fakeWb(url);
+    };
+    await searchIndicatorCatalog(spyWb, "https://api.worldbank.org/v2", "population", 40);
+    assert.ok(requested.length >= 1);
+    assert.ok(requested.every((pp) => pp <= 5000), `page sizes requested: ${requested.join(",")}`);
+  });
 });
