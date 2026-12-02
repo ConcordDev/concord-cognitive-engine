@@ -6,7 +6,7 @@
 //   resonanceAlerts · resonanceToInsight · listInsights · pairTrend
 // Every value rendered is computed by a real macro call.
 
-import { useState, useCallback, useEffect, useMemo } from 'react';
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { lensRun } from '@/lib/api/client';
 import { ChartKit } from '@/components/viz';
 import {
@@ -175,6 +175,29 @@ function ProposePairForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
+  const openBtnRef = useRef<HTMLButtonElement>(null);
+
+  // FIX-resonance-005: Escape dismisses the proposer, exactly like the
+  // Close (X) control — before this, Escape did nothing and only the X
+  // could close the form. Focus returns to the Propose button that
+  // opened it (the propose path; in edit mode the opener lives in the
+  // parent list, so focus is left to settle there).
+  const closeForm = useCallback(() => {
+    setOpen(false);
+    if (editing && onDoneEditing) onDoneEditing();
+  }, [editing, onDoneEditing]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        closeForm();
+        if (!editing) requestAnimationFrame(() => openBtnRef.current?.focus());
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open, closeForm, editing]);
 
   // Edit mode: prefill from the pair being edited whenever it changes.
   useEffect(() => {
@@ -272,6 +295,7 @@ function ProposePairForm({
   if (!open && !editing) {
     return (
       <button
+        ref={openBtnRef}
         onClick={() => setOpen(true)}
         className="flex items-center gap-2 rounded-lg border border-purple-500/30 bg-purple-500/10 px-3 py-2 text-xs font-medium text-purple-300 transition-colors hover:bg-purple-500/20"
       >
@@ -288,10 +312,7 @@ function ProposePairForm({
           <GitBranch className="h-4 w-4" /> {editing ? 'Edit Cross-Domain Pair' : 'Propose a Cross-Domain Pair'}
         </h3>
         <button
-          onClick={() => {
-            setOpen(false);
-            if (editing && onDoneEditing) onDoneEditing();
-          }}
+          onClick={closeForm}
           aria-label="Close pair proposer"
           className="text-gray-600 hover:text-gray-400"
         >
