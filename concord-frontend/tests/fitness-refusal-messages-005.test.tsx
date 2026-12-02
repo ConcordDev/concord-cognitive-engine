@@ -3,22 +3,24 @@
  * read-only to the fixer; this file is offered as the ticket's gate
  * evidence, not as a suite edit).
  *
- * FIX-fitness-005 — two silent-validation legs in the fitness lens:
+ * FIX-fitness-005 — two silent-validation legs in the fitness lens.
+ * The cure of record is B7's (PR #2616, on main): when PR #2602 was
+ * rebased onto that main under desk hold GB-1633, B6's parallel cure
+ * yielded to B7's in both components, and this gate was re-aligned to
+ * assert B7's behaviour:
  *
- * (1) Distance: the server refuses activity-create with a sentence
- *     ("distanceKm must be a number of kilometres from 0 to 1000")
- *     carried on lensRun's `message` field, but StravaActivitiesPanel's
- *     submit rendered only `r.data?.error` — the raw code
- *     'invalid_input'. The submit now prefers the carried message.
+ * (1) Distance: a negative distance used to reach the server and come
+ *     back as the bare code "invalid_input". The panel now refuses it
+ *     in the form, in words ("Distance must be 0 or more."), before
+ *     any activity-create call is made.
  *
- * (2) HR zones age: the server clamps age into 5-100 before computing
- *     (fitness.js hr-zones) and the panel never said so — age 3035
- *     quietly produced the age-100 zones. HeartRateZones now names the
- *     clamp in a role="note" line whenever the typed age is outside
- *     the input's own declared 5-100 range.
+ * (2) HR zones: the server clamps age into 5-100 (and resting HR into
+ *     30-120) before computing, and the panel never said so — age 3035
+ *     quietly produced the age-100 zones. The panel now names the
+ *     value actually used in a role="alert" line.
  *
- * On the pristine panels: case 1 shows 'invalid_input' instead of the
- * sentence; case 2 renders no note. Both fail there.
+ * On the pristine panels: case 1 submits the bad distance (no refusal
+ * text); case 2 renders no alert. Both fail there.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
@@ -37,38 +39,34 @@ const ZONES = [1, 2, 3, 4, 5].map((z) => ({
 
 beforeEach(() => { lensRunMock.mockReset(); });
 
-describe('FIX-fitness-005 — the activity submit surfaces the server sentence', () => {
-  it('shows the carried message, not the raw invalid_input code', async () => {
-    lensRunMock.mockImplementation(async (_d: string, action: string) => {
-      if (action === 'activity-create') {
-        return { data: { ok: false, error: 'invalid_input', field: 'distanceKm', reason: 'out_of_range', message: 'distanceKm must be a number of kilometres from 0 to 1000' } };
-      }
-      return { data: { ok: true, result: { activities: [], totalDistanceKm: 0 } } };
-    });
+describe('FIX-fitness-005 — a negative distance is refused in words, client-side', () => {
+  it('shows the refusal and never calls activity-create', async () => {
+    lensRunMock.mockImplementation(async () => ({ data: { ok: true, result: { activities: [], totalDistanceKm: 0 } } }));
     render(<StravaActivitiesPanel />);
     fireEvent.click(await screen.findByRole('button', { name: /Log activity/ }));
     fireEvent.change(document.querySelector('#fitness-duration-min')!, { target: { value: '30' } });
     fireEvent.change(document.querySelector('#fitness-distance-km')!, { target: { value: '-1' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save activity' }));
     await waitFor(() => {
-      expect(screen.getByText('distanceKm must be a number of kilometres from 0 to 1000')).toBeTruthy();
+      expect(screen.getByText('Distance must be 0 or more.')).toBeTruthy();
     });
-    expect(screen.queryByText('invalid_input')).toBeNull();
+    const createCalls = lensRunMock.mock.calls.filter((c) => c[1] === 'activity-create');
+    expect(createCalls.length).toBe(0);
   });
 });
 
-describe('FIX-fitness-005 — the HR-zones age clamp is named', () => {
-  it('an out-of-range age renders the clamp note; an in-range age does not', async () => {
+describe('FIX-fitness-005 — the HR-zones clamp is disclosed', () => {
+  it('an out-of-range age renders the disclosure alert; an in-range age does not', async () => {
     lensRunMock.mockResolvedValue({ data: { result: { zones: ZONES } } });
     render(<HeartRateZones />);
     const ageInput = document.querySelector('#fitness-age')!;
     fireEvent.change(ageInput, { target: { value: '3035' } });
     await waitFor(() => {
-      expect(screen.getByRole('note').textContent).toContain('computed for age 100');
+      expect(screen.getByRole('alert').textContent).toContain('zones are calculated for age 100');
     });
     fireEvent.change(ageInput, { target: { value: '30' } });
     await waitFor(() => {
-      expect(screen.queryByRole('note')).toBeNull();
+      expect(screen.queryByRole('alert')).toBeNull();
     });
   });
 });

@@ -74,6 +74,9 @@ export default function GeologyLensPage() {
         cta={{ label: 'Log a field note', icon: Plus, onClick: () => setActiveTab('field') }}
       >
         {activeTab === 'field' && (
+          // FIX-geology-006: panels use theme-token surfaces (border-zinc-800 / bg-zinc-950) instead of a
+          // hard-coded arbitrary dark hex that stayed dark in light theme while the token system remapped
+          // the text inside to dark, leaving dark-on-dark panels.
           <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-4">
             <FieldLog />
           </div>
