@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils';
 import { Send, X, Bot, User, AlertCircle, Loader2 } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useLensTool } from '@/lib/lens-dock';
+import { getLensById } from '@/lib/lens-registry';
 import { shouldIgnoreLensHotkey } from '@/lib/a11y/editable-target';
 
 // ---------------------------------------------------------------------------
@@ -90,7 +91,18 @@ export default function DomainAssistant({ domain, domainLabel }: DomainAssistant
     // cannot serve, and the empty reply came back as the canned greeting
     // (close-out A3, Genus 1). The domain rides the specialist prefix,
     // which is what actually scopes the answer; the mode is a real one.
-    const systemPrefix = `You are a ${domainLabel} specialist. `;
+    // Ground the specialist in THIS lens's registry description. The bare
+    // label alone left the answering layer to free-associate the name —
+    // for Frontier it described Concord Link Frontier (a different lens
+    // whose keywords include 'frontier') and mentioned none of Frontier's
+    // ten engines (FIX-frontier-005). The registry entry is the lens's
+    // description of record; where no entry matches the domain key, the
+    // prefix falls back to exactly what it was before.
+    const lensEntry = getLensById(domain);
+    const grounding = lensEntry?.description
+      ? ` ${domainLabel} on Concord is: ${lensEntry.description}. Answer about this lens itself — not a similarly named lens, world, or feature.`
+      : '';
+    const systemPrefix = `You are a ${domainLabel} specialist.${grounding} `;
     const fullMessage = systemPrefix + trimmed;
 
     try {
