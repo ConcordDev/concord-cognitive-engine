@@ -3,10 +3,12 @@
 // label is fully visible, while keeping its desktop position.
 // Pristine behaviour: the FAB sits at bottom-8 right-8, inside the
 // Help bubble's band, and the label's tail is covered.
-const { test } = require('node:test');
-const assert = require('node:assert');
-const fs = require('node:fs');
-const path = require('node:path');
+import { test } from 'node:test';
+import assert from 'node:assert';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const src = fs.readFileSync(
   path.join(__dirname, '..', '..', 'concord-frontend', 'app', 'lenses', 'personas', 'page.tsx'),
