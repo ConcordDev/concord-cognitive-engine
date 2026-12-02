@@ -26,6 +26,7 @@ function makeDb(rows) {
   return {
     rows,
     prepare(sql) {
+      if (/WHERE owner_user_id IN \(/.test(sql)) return { all: (...args) => rows.filter((r) => args.includes(r.owner_user_id) || args.includes(r.creator_id)) };
       if (/WHERE owner_user_id = \?/.test(sql)) return { all: (uid) => rows.filter((r) => r.owner_user_id === uid) };
       if (/WHERE id = \?/.test(sql)) return { get: (id) => rows.find((r) => r.id === id) || null };
       throw new Error("unexpected SQL: " + sql);
@@ -153,5 +154,71 @@ describe("FIX-ingest-001 leg 2: read-back from the SQL store", () => {
     const out = await call("listIngested", ctx, {});
     assert.equal(out.result.total, 1);
     assert.equal(out.result.dtus[0].title, "Mem ingest");
+  });
+});
+
+// ── Leg 2 under the PROD identity mismatch (circle-back 2026-12-02) ────────
+// Live proof: the session's caller id is the account UUID (/api/auth/me),
+// while the DTU an ingest creates carries the USERNAME form as its owner
+// (dtu.get). The first leg-2 cure matched only the UUID, so in prod the
+// list read zero rows, getIngested 404'd its own creates, and a repeat
+// ingest duplicated instead of deduping. This ctx reproduces that shape:
+// creates stamp the username; the reader carries the UUID + the username
+// on its actor, exactly as makeCtx builds it.
+function prodCtx(world, { uuid = "uuid-63751ea3", name = "builder05" } = {}) {
+  const macro = { run: (d, a, i) => world.macro.run(d, a, i) };
+  world.macro._uid = name; // the create path stamps the username form
+  return { actor: { userId: uuid, username: name, role: "member" }, userId: uuid, db: makeDb(world.rows), macro };
+}
+
+describe("FIX-ingest-001 leg 2 under the prod identity mismatch", () => {
+  it("listIngested returns a DTU stamped with the username form, read by the UUID caller", async () => {
+    const world = makeWorld();
+    const ctx = prodCtx(world);
+    await call("ingestText", ctx, { text: TEXT_A, title: "Harbour notes" });
+    const out = await call("listIngested", ctx, {});
+    assert.equal(out.ok, true);
+    assert.equal(out.result.total, 1);
+    assert.equal(out.result.dtus[0].title, "Harbour notes");
+  });
+
+  it("getIngested resolves its own create under the mismatch", async () => {
+    const world = makeWorld();
+    const ctx = prodCtx(world);
+    const made = await call("ingestText", ctx, { text: TEXT_A, title: "Harbour notes" });
+    const out = await call("getIngested", ctx, { dtuId: made.result.created[0].dtuId });
+    assert.equal(out.ok, true, JSON.stringify(out));
+    assert.match(out.result.content, /harbour ledger/);
+  });
+
+  it("repeat ingest dedupes under the mismatch (no duplicate stacking)", async () => {
+    const world = makeWorld();
+    const ctx = prodCtx(world);
+    await call("ingestText", ctx, { text: TEXT_A });
+    const again = await call("ingestText", ctx, { text: TEXT_A });
+    assert.equal(again.ok, true);
+    assert.equal(again.result.dedupedCount, 1);
+    assert.equal(world.rows.length, 1);
+  });
+
+  it("a creator_id-shaped row (owner_user_id null) is read back too", async () => {
+    const world = makeWorld();
+    world.rows.push({ id: "dtu_pipe", owner_user_id: null, creator_id: "builder05", title: "Pipeline ingest", tags_json: JSON.stringify(["ingested"]), lens_id: "ingest", body_json: JSON.stringify({ content: "pipeline text" }), visibility: "private", tier: "regular", created_at: new Date().toISOString() });
+    const ctx = prodCtx(world);
+    const out = await call("listIngested", ctx, {});
+    assert.equal(out.result.total, 1);
+    assert.equal(out.result.dtus[0].title, "Pipeline ingest");
+  });
+
+  it("cross-user scoping still holds under the mismatch", async () => {
+    const world = makeWorld();
+    const ctx = prodCtx(world);
+    const made = await call("ingestText", ctx, { text: TEXT_A, title: "Harbour notes" });
+    const other = prodCtx(world, { uuid: "uuid-99999", name: "someoneelse" });
+    const list = await call("listIngested", other, {});
+    assert.equal(list.result.total, 0);
+    const got = await call("getIngested", other, { dtuId: made.result.created[0].dtuId });
+    assert.equal(got.ok, false);
+    assert.equal(got.error, "Ingested DTU not found");
   });
 });

@@ -993,12 +993,28 @@ export default function registerIngestActions(registerLensAction) {
     }
     return d;
   }
-  function callerIngestedDtus(userId, ctx) {
+  // The caller's identity exists in two forms in this codebase: the session
+  // carries the account UUID (ctx.actor.userId, from makeCtx), while DTU
+  // records stamp their owner with the username form (proven live
+  // 2026-12-02: dtu.get on an ingest-created DTU shows its username-form
+  // ownerId while /api/auth/me shows the UUID). A reader matching only the
+  // UUID therefore sees none of the caller's own records — the first
+  // leg-2 cure's blind spot, found on its circle-back. Match on every
+  // identity form the ctx itself carries, never on request-supplied data.
+  function callerIds(ctx) {
+    const ids = [];
+    for (const v of [ctx?.actor?.userId, ctx?.actor?.username, ctx?.actor?.id, ctx?.userId, ctx?.username]) {
+      if (typeof v === "string" && v && !ids.includes(v)) ids.push(v);
+    }
+    return ids.length ? ids : ["anon"];
+  }
+  function callerIngestedDtus(ctx) {
+    const ids = callerIds(ctx);
     const store = globalThis._concordSTATE?.dtus;
     const all = store instanceof Map ? [...store.values()] : (store && typeof store === "object" ? Object.values(store) : []);
     const byId = new Map();
     for (const d of all) {
-      if (d && String(dtuOwnerOf(d) ?? "") === String(userId) && isIngestedDtu(d)) byId.set(d.id, d);
+      if (d && ids.includes(String(dtuOwnerOf(d) ?? "")) && isIngestedDtu(d)) byId.set(d.id, d);
     }
     // FIX-ingest-001 leg 2: dtu.create commits land in the SQL `dtus` table
     // (the store /api/dtus serves), but under multi-process serving the
@@ -1010,10 +1026,11 @@ export default function registerIngestActions(registerLensAction) {
     const db = ctx && ctx.db;
     if (db && typeof db.prepare === "function") {
       let rows = null;
-      try { rows = db.prepare("SELECT * FROM dtus WHERE owner_user_id = ?").all(userId); } catch { rows = null; }
+      const ph = ids.map(() => "?").join(", ");
+      try { rows = db.prepare(`SELECT * FROM dtus WHERE owner_user_id IN (${ph}) OR creator_id IN (${ph})`).all(...ids, ...ids); } catch { rows = null; }
       for (const row of rows || []) {
         const d = hydrateRowWithText(row);
-        if (d && !byId.has(d.id) && String(dtuOwnerOf(d) ?? "") === String(userId) && isIngestedDtu(d)) byId.set(d.id, d);
+        if (d && !byId.has(d.id) && ids.includes(String(dtuOwnerOf(d) ?? "")) && isIngestedDtu(d)) byId.set(d.id, d);
       }
     }
     return [...byId.values()];
@@ -1037,7 +1054,7 @@ export default function registerIngestActions(registerLensAction) {
       // ingest reports its chunks as already present instead of silently
       // stacking duplicates.
       const seen = new Map();
-      for (const d of callerIngestedDtus(uid(ctx), ctx)) {
+      for (const d of callerIngestedDtus(ctx)) {
         const t = dtuTextOf(d);
         if (t != null && !seen.has(contentHash(t))) seen.set(contentHash(t), d.id);
       }
@@ -1092,7 +1109,7 @@ export default function registerIngestActions(registerLensAction) {
       const p = { ...artifact.data, ...params };
       const q = String(p.q || p.search || "").trim().toLowerCase();
       const limit = clamp(Number(p.limit) || 50, 1, 200);
-      let rows = callerIngestedDtus(uid(ctx), ctx);
+      let rows = callerIngestedDtus(ctx);
       if (q) {
         rows = rows.filter((d) => {
           const t = dtuTextOf(d) || "";
@@ -1142,7 +1159,7 @@ export default function registerIngestActions(registerLensAction) {
       }
       // Owner-scoped and attribution-scoped; anything else is the same
       // not-found (no existence leak for other users' DTUs).
-      if (!d || String(dtuOwnerOf(d) ?? "") !== String(uid(ctx)) || !isIngestedDtu(d)) {
+      if (!d || !callerIds(ctx).includes(String(dtuOwnerOf(d) ?? "")) || !isIngestedDtu(d)) {
         return { ok: false, error: "Ingested DTU not found" };
       }
       return {
