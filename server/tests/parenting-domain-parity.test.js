@@ -265,9 +265,15 @@ describe("parenting.growth-*", () => {
     assert.equal(call("growth-log", ctxA, { childId: id }).ok, false);
   });
 
-  it("percentile errors when no measurement exists", () => {
+  // FIX-parenting-006: this expectation asserted the defect — an
+  // unmeasured child is an expected empty state, and the error
+  // surfaced as an HTTP 400 on every Growth-tab visit. The contract
+  // is now: ok with an explicit empty marker.
+  it("percentile answers an empty state when no measurement exists", () => {
     const id = newChild(ctxA);
-    assert.equal(call("growth-percentile", ctxA, { childId: id }).ok, false);
+    const r = call("growth-percentile", ctxA, { childId: id });
+    assert.equal(r.ok, true);
+    assert.equal(r.result.empty, true);
   });
 });
 
