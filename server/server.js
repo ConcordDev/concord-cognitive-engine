@@ -82837,6 +82837,29 @@ function createWorldEntity(input = {}) {
 
   const providedName = String(input.name || "").slice(0, 200);
   const needsGenerated = !providedName || isEntityFunctionLabel(providedName);
+
+  // FIX-entity-001: refuse a duplicate spawn by the same creator. The
+  // entity workbench's node-create has always held this guard
+  // (duplicate_name, case-insensitive, the caller's own list); the
+  // registry path the lens's Spawn form uses had none, so identical
+  // concepts spawned silently (134->135->136 on the Pair 7 walk, no
+  // warning of any kind). Scoped to the creator, mirroring the
+  // workbench: the registry is shared, and the guard is on the
+  // creator's own namespace. Generated names skip the check (they are
+  // minted unique); the auto-extraction caller pre-checks by name
+  // itself and never reaches this guard with a duplicate.
+  if (providedName && !needsGenerated) {
+    const creator = input.createdBy || "system";
+    if (creator !== "system") {
+      const dupe = Array.from(STATE.worldModel.entities.values()).some(
+        (e) => e?.source?.createdBy === creator
+          && String(e?.name || "").trim().toLowerCase() === providedName.trim().toLowerCase(),
+      );
+      if (dupe) {
+        return { ok: false, error: "duplicate_name", message: "An entity with that name already exists." };
+      }
+    }
+  }
   const generated = needsGenerated
     ? generateEntityName(
         input.domain || input.primaryDomain || entityType || "general",
