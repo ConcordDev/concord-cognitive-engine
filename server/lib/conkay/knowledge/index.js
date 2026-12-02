@@ -26,6 +26,7 @@ export { renderLabPlan, LAB_PLAN_VERSION, SPECIMEN_MINIMUM } from "./lab-plan.js
 export { PREDICTION_TESTS, MEASUREMENT_ONLY, CRITERION_NOT_SET, predictionTestMatrix } from "./prediction-tests.js";
 export { buildFormulationReport, renderFormulationMarkdown } from "./formulation-report.js";
 export { SOURCES, DOCUMENTS, CONNECTOR_DUTIES } from "./sources.js";
+export { CONNECTOR_KEYS, connectorInventory, connectorAvailability } from "./connector-inventory.js";
 export { STANDARDS } from "./standards.js";
 export { PROPERTIES } from "./properties.js";
 export * as units from "./units.js";
