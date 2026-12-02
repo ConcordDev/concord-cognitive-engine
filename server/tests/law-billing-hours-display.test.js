@@ -5,10 +5,12 @@
 // carries an exact-hours formatValue override. (The validation legs
 // — negative rate / negative or blank hours refused by name — were
 // already cured on the live build and are not asserted here.)
-const { test } = require('node:test');
-const assert = require('node:assert');
-const fs = require('node:fs');
-const path = require('node:path');
+import { test } from 'node:test';
+import assert from 'node:assert';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const src = fs.readFileSync(
   path.join(__dirname, '..', '..', 'concord-frontend', 'components', 'law', 'BillingCalculator.tsx'),
