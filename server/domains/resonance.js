@@ -1082,6 +1082,9 @@ export default function registerResonanceActions(registerLensAction) {
     const rows = [];
     for (const pair of rsList(s.pairs, userId)) {
       rows.push({
+        // FIX-resonance-006: the row carried no id, so the generic export
+        // wrote an empty id for the pair (the CSV id column read blank).
+        id: pair.id,
         type: "resonance_pair",
         title: `${pair.a.title} ⇔ ${pair.b.title}`,
         content: [
@@ -1095,6 +1098,7 @@ export default function registerResonanceActions(registerLensAction) {
     }
     for (const ins of rsList(s.insights, userId)) {
       rows.push({
+        id: ins.id,
         type: "resonance_insight",
         title: ins.title || "Cross-domain resonance insight",
         content: ins.layers?.human || "",
