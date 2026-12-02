@@ -14,12 +14,17 @@
  * hex value no override rule can catch, so the wrapper stayed
  * rgb(17,17,17) while the flipped dark text landed on it.
  *
- * The cure puts the page's thirteen panel wrappers on the flipping
- * utilities (bg-zinc-950 / border-zinc-800). jsdom does not run the
- * globals.css cascade, so the gate pins the wiring at the source:
- * no arbitrary bg-[#111] remains on the page, and the FieldLog
- * wrapper carries the flipping classes. On the pristine page both
- * assertions fail.
+ * The cure of record is B7's (PR #2607, on main): the page's panel
+ * wrappers sit on the flipping utilities (bg-zinc-950 /
+ * border-zinc-800). jsdom does not run the globals.css cascade, so
+ * the gate pins the wiring at the source: no arbitrary bg-[#111]
+ * remains on the page, and the FieldLog wrapper carries the flipping
+ * classes. On the pristine page the assertions fail.
+ *
+ * Re-alignment note (GB-1634): the field-block window spans 600 chars
+ * because the cure of record annotates the block with a three-line
+ * comment between the tab condition and the wrapper; the substance
+ * asserted is unchanged.
  */
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
@@ -36,7 +41,7 @@ describe('FIX-geology-006 — geology panel wrappers use theme-flipping surfaces
   });
 
   it('the Field Observation Log wrapper carries the flipping zinc surface and border', () => {
-    const fieldBlock = pageSource.match(/activeTab === 'field'[\s\S]{0,220}/)?.[0] ?? '';
+    const fieldBlock = pageSource.match(/activeTab === 'field'[\s\S]{0,600}/)?.[0] ?? '';
     expect(fieldBlock).toContain('bg-zinc-950');
     expect(fieldBlock).toContain('border-zinc-800');
     expect(fieldBlock).toContain('<FieldLog />');
