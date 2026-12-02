@@ -878,6 +878,22 @@ export default function registerProjectsActions(registerLensAction) {
     return { ok: true, result: { deleted: id } };
   });
 
+  // FIX-projects-001: sprints could be created, completed and deleted
+  // but never renamed — the row offered no edit control and no verb
+  // existed. Rename is owner-scoped by construction (the search runs
+  // over the caller's own sprint list) and validates like create.
+  registerLensAction("projects", "sprint-rename", (ctx, _a, params = {}) => {
+    const s = getPjState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = pjAid(ctx);
+    const sprint = (s.sprints.get(userId) || []).find((sp) => sp.id === params.id);
+    if (!sprint) return { ok: false, error: "sprint not found" };
+    const name = pjClean(params.name, 120);
+    if (!name) return { ok: false, error: "sprint name required" };
+    sprint.name = name;
+    savePjState();
+    return { ok: true, result: { sprint } };
+  });
+
   registerLensAction("projects", "sprint-complete", (ctx, _a, params = {}) => {
     const s = getPjState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = pjAid(ctx);

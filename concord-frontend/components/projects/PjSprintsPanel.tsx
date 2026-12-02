@@ -6,7 +6,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip, CartesianGrid, Legend } from 'recharts';
-import { Plus, Repeat, CheckCircle2 } from 'lucide-react';
+import { Plus, Repeat, CheckCircle2, Pencil } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import { SkeletonTableRows, ErrorState } from '@/components/ui';
@@ -78,6 +78,18 @@ export function PjSprintsPanel({ projectId, onChange }: { projectId: string; onC
     });
     if (r.data?.ok === false) { setError(r.data?.error || 'Failed'); return; }
     setForm({ name: '', ...defaultRange() });
+    setError(null);
+    await refresh();
+  };
+
+  const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
+
+  const renameSprint = async () => {
+    if (!renaming) return;
+    if (!renaming.name.trim()) { setError('Sprint name is required.'); return; }
+    const r = await lensRun('projects', 'sprint-rename', { id: renaming.id, name: renaming.name.trim() });
+    if (r.data?.ok === false) { setError(r.data?.error || 'Could not rename that sprint.'); return; }
+    setRenaming(null);
     setError(null);
     await refresh();
   };
@@ -187,6 +199,23 @@ export function PjSprintsPanel({ projectId, onChange }: { projectId: string; onC
                   <span className="text-[10px] text-gray-400 ml-2 tabular-nums">{sp.startDate} → {sp.endDate}</span>
                 </button>
                 <span className="text-[11px] text-gray-400 tabular-nums">{sp.donePoints}/{sp.totalPoints} pts</span>
+                {/* FIX-projects-001: rename control — the row offered
+                    Complete and Delete but no way to rename a sprint. */}
+                {renaming?.id === sp.id ? (
+                  <span className="flex items-center gap-1">
+                    <input aria-label={`New name for sprint ${sp.name}`} value={renaming.name} autoFocus maxLength={120}
+                      onChange={(e) => setRenaming({ id: sp.id, name: e.target.value })}
+                      onKeyDown={(e) => { if (e.key === 'Enter') void renameSprint(); if (e.key === 'Escape') setRenaming(null); }}
+                      className="w-36 rounded bg-lattice-elevated px-2 py-1 text-[12px] text-white" />
+                    <button type="button" onClick={() => void renameSprint()} className="text-[10px] px-2 py-0.5 bg-lattice-elevated hover:bg-lattice-border text-gray-200 rounded">Save</button>
+                    <button type="button" onClick={() => setRenaming(null)} className="text-[10px] px-2 py-0.5 text-gray-400 rounded">Cancel</button>
+                  </span>
+                ) : (
+                  <button type="button" onClick={() => setRenaming({ id: sp.id, name: sp.name })} aria-label={`Rename sprint ${sp.name}`}
+                    className="flex items-center gap-1 text-[10px] px-2 py-0.5 bg-lattice-elevated hover:bg-lattice-border text-gray-200 rounded">
+                    <Pencil className="w-3 h-3" /> Rename
+                  </button>
+                )}
                 <StickyDeleteConfirm onConfirm={() => void removeSprint(sp.id)} armAriaLabel={`Delete sprint ${sp.name}`} confirmAriaLabel={`Confirm delete sprint ${sp.name}`} className="text-rose-300" />
                 {sp.status === 'active' ? (
                   <button type="button" onClick={() => complete(sp.id)}
