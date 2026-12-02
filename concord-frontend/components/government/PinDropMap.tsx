@@ -99,7 +99,12 @@ export function PinDropMap({ existing, pin, onPick }: PinDropMapProps) {
   return (
     <div className="gov-pin-map rounded-lg overflow-hidden border border-white/10" style={{ height: 320, minHeight: 240 }}>
       <style>{`
-        @media (max-width: 767px) and (pointer: coarse) {
+        /* FIX-government-012: the zoom buttons must reach the 44px tap
+           target at phone widths. The earlier rule also required a
+           coarse pointer, which left the buttons at MapLibre's 29px
+           default whenever the pointer type did not report coarse —
+           the width alone is the condition that matters. */
+        @media (max-width: 767px) {
           .gov-pin-map .maplibregl-ctrl-group button {
             width: 44px;
             height: 44px;
