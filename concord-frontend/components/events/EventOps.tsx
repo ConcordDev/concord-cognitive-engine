@@ -25,6 +25,7 @@ import {
 interface EvtSummary {
   id: string; name: string; type: string; date: string | null;
   venue: string | null; budget: number; guestCount: number; status: string;
+  visibility?: string;
   taskCount: number; doneTaskCount: number; vendorCost: number;
 }
 interface Tier {
@@ -127,6 +128,7 @@ export function EventOps() {
   const [newEvtName, setNewEvtName] = useState('');
   const [newEvtType, setNewEvtType] = useState('conference');
   const [newEvtDate, setNewEvtDate] = useState('');
+  const [newEvtVisibility, setNewEvtVisibility] = useState('private');
 
   // Per-tab collections
   const [tiers, setTiers] = useState<Tier[]>([]);
@@ -309,11 +311,11 @@ export function EventOps() {
   const createEvent = async () => {
     if (!newEvtName.trim()) return;
     try {
-      const r = await run('event-create', { name: newEvtName.trim(), type: newEvtType, date: newEvtDate || undefined });
+      const r = await run('event-create', { name: newEvtName.trim(), type: newEvtType, date: newEvtDate || undefined, visibility: newEvtVisibility });
       // FIX-events-009: the server flags a past date as a named warning
       // on the result — surface it instead of accepting in silence.
       setWarn(typeof (r as { warning?: unknown })?.warning === 'string' ? (r as { warning: string }).warning : null);
-      setNewEvtName(''); setNewEvtDate(''); setCreating(false);
+      setNewEvtName(''); setNewEvtDate(''); setNewEvtVisibility('private'); setCreating(false);
       await loadEvents();
       const id = (r?.event as { id?: string })?.id;
       if (id) setActiveEvent(id);
@@ -661,6 +663,14 @@ export function EventOps() {
             <input className={ds.input} type="date" value={newEvtDate}
               onChange={(e) => setNewEvtDate(e.target.value)} />
           </div>
+          <div className="flex items-center gap-2">
+            <label className="text-xs text-gray-400" htmlFor="evt-visibility">Visibility</label>
+            <select id="evt-visibility" aria-label="Visibility" className={cn(ds.select, 'text-xs')} value={newEvtVisibility}
+              onChange={(e) => setNewEvtVisibility(e.target.value)}>
+              <option value="private">Private — only you can see it</option>
+              <option value="public">Public — listed for everyone; its page can be published</option>
+            </select>
+          </div>
           <div className="flex gap-2">
             <button onClick={createEvent} className={ds.btnPrimary} disabled={!newEvtName.trim()}>Create</button>
             <button onClick={() => setCreating(false)} className={ds.btnSecondary}>Cancel</button>
@@ -684,7 +694,7 @@ export function EventOps() {
                     ? 'bg-neon-cyan/20 text-neon-cyan border border-neon-cyan/40'
                     : 'bg-lattice-elevated text-gray-400 hover:text-white'
                 )}>
-                {e.name} <span className="opacity-60">· {e.type}{countsAsPast(e.date, utcToday()) ? ' · Past' : ''}</span>
+                {e.name} <span className="opacity-60">· {e.type}{countsAsPast(e.date, utcToday()) ? ' · Past' : ''} · {e.visibility === 'public' ? 'Public' : 'Private'}</span>
               </button>
             ))}
           </div>
