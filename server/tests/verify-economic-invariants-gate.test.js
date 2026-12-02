@@ -246,6 +246,6 @@ describe("verify-economic-invariants.mjs — live repo regression proof", () => 
     });
     const out = JSON.parse(stdout);
     assert.equal(out.ok, true, `live repo economic invariants should hold: ${JSON.stringify(out.invariants.filter((r) => !r.ok))}`);
-    assert.equal(out.invariants.length, 10); // GB-1630: three retired share rows (see the fixture case above)
+    assert.equal(out.invariants.length, 10); // GB-1630: the three retired share rows no longer exist
   });
 });
