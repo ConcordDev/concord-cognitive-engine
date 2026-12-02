@@ -161,6 +161,44 @@ export function BillingWorkbench({ tab }: { tab: BillingView }) {
     },
   });
 
+  const tokenPackages: TokenPackage[] = config?.tokenPackages || [];
+  const transactions: Transaction[] = useMemo(() => historyData?.transactions || [], [historyData]);
+
+  // Usage data for the last 7 days (derived from transactions)
+  const usageByDay = useMemo(() => {
+    const days: { label: string; value: number }[] = [];
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date();
+      d.setDate(d.getDate() - i);
+      const key = calendarDateKey(d);
+      const label = d.toLocaleDateString(undefined, { weekday: 'short' });
+      const spent = transactions
+        .filter((t) => {
+          const tDate = t.created_at ? calendarDateKey(new Date(t.created_at)) : '';
+          return tDate === key && (t.type === 'usage' || t.type === 'spend' || t.type === 'debit');
+        })
+        .reduce((s, t) => s + Math.abs(t.amount || 0), 0);
+      days.push({ label, value: spent });
+    }
+    return days;
+  }, [transactions]);
+
+  const maxUsage = Math.max(...usageByDay.map((d) => d.value), 1);
+
+  // Top consumers (group usage by source/description)
+  const topConsumers = useMemo(() => {
+    const map = new Map<string, number>();
+    transactions
+      .filter((t) => t.type === 'usage' || t.type === 'spend' || t.type === 'debit')
+      .forEach((t) => {
+        const key = t.source || t.description || 'Other';
+        map.set(key, (map.get(key) || 0) + Math.abs(t.amount || 0));
+      });
+    return Array.from(map.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5);
+  }, [transactions]);
+
   // CSV Export
   const handleExportCSV = useCallback(() => {
     const headers = ['Date', 'Type', 'Amount', 'Balance After', 'Description'];
