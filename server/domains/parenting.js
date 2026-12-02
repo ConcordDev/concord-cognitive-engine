@@ -1172,7 +1172,12 @@ export default function registerParentingActions(registerLensAction) {
     const latest = (s.growth.get(userId) || [])
       .filter((e) => e.childId === child.id)
       .sort((a, b) => b.date.localeCompare(a.date))[0];
-    if (!latest) return { ok: false, error: "no growth measurements logged yet" };
+    // FIX-parenting-006: a child with no measurements yet is an
+    // expected empty state, not a request failure — returning
+    // ok:false here made every Growth-tab visit fire an HTTP 400.
+    // Answer ok with an explicit empty marker; the panel renders
+    // its no-data state from it exactly as it did from the error.
+    if (!latest) return { ok: true, result: { empty: true, ageMonths: Math.round(pgAgeMonths(child.birthDate) * 10) / 10, sex: child.sex, measuredOn: null, note: "No growth measurements logged yet." } };
     const ageMonths = pgAgeMonths(child.birthDate);
     const who = PG_WHO[child.sex] || PG_WHO.boy;
     const result = { ageMonths: Math.round(ageMonths * 10) / 10, sex: child.sex, measuredOn: latest.date };
