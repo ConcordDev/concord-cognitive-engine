@@ -3353,6 +3353,19 @@ function sanitizationMiddleware(req, res, next) {
       && (req.body.action || req.body.name) === "importSignal") {
       maxLength = 5_000_000;
     }
+    // FIX-export-008: the export lens's record-run action legitimately
+    // carries the exported file itself as params.payload — DATA, not
+    // prose — and the default 10,000-char cut silently truncated
+    // retained payloads, so history re-downloads came back as cut
+    // ciphertext and invalid JSON with no disclosure. The domain caps
+    // retention itself at 2,000,000 chars. Scoped to that single
+    // domain+action, per the override rule: extend the exception,
+    // never raise the global default.
+    if (!override && reqPath === "/api/lens/run"
+      && req.body.domain === "export"
+      && (req.body.action || req.body.name) === "record-run") {
+      maxLength = 5_000_000;
+    }
     req.body = sanitizeObject(req.body, maxLength ? { maxLength } : {});
   }
 
