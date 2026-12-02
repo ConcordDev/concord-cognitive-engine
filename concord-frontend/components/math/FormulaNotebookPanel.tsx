@@ -54,6 +54,66 @@ const CONSTANTS = [
   { name: '\u221A3', value: '\u221A3 \u2248 1.73205080756888' },
 ];
 
+// FIX-math-007: parse a formula export back into rows. Accepts the
+// header export's JSON (an array of row objects, fields at the top
+// level or under `data`) and its CSV (header row naming the columns;
+// quoted fields may contain commas, as LaTeX often does). Column
+// aliases: name|title, latex|body, category, description.
+function parseFormulaImport(text: string, fileName: string): Array<{ name: string; latex: string; category?: string; description?: string }> {
+  const pick = (r: Record<string, unknown>, keys: string[]): string => {
+    for (const k of keys) {
+      const v = r[k];
+      if (typeof v === 'string' && v.trim()) return v.trim();
+    }
+    const d = r.data as Record<string, unknown> | undefined;
+    if (d) for (const k of keys) {
+      const v = d[k];
+      if (typeof v === 'string' && v.trim()) return v.trim();
+    }
+    return '';
+  };
+  if (/\.json$/i.test(fileName) || text.trimStart().startsWith('[') || text.trimStart().startsWith('{')) {
+    const parsed = JSON.parse(text) as unknown;
+    const arr = (Array.isArray(parsed) ? parsed : [parsed]) as Array<Record<string, unknown>>;
+    return arr.map((r) => ({
+      name: pick(r, ['name', 'title']),
+      latex: pick(r, ['latex', 'body']),
+      category: pick(r, ['category']) || undefined,
+      description: pick(r, ['description']) || undefined,
+    }));
+  }
+  const lines = text.split(/\r?\n/).filter((l) => l.trim());
+  if (!lines.length) return [];
+  const splitCsv = (line: string): string[] => {
+    const out: string[] = [];
+    let cur = '';
+    let quoted = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (quoted) {
+        if (ch === '"') { if (line[i + 1] === '"') { cur += '"'; i++; } else quoted = false; }
+        else cur += ch;
+      } else if (ch === '"') quoted = true;
+      else if (ch === ',') { out.push(cur); cur = ''; }
+      else cur += ch;
+    }
+    out.push(cur);
+    return out.map((s) => s.trim());
+  };
+  const header = splitCsv(lines[0]).map((h) => h.toLowerCase());
+  const col = (names: string[]) => header.findIndex((h) => names.includes(h));
+  const ci = { name: col(['name', 'title']), latex: col(['latex', 'body']), category: col(['category']), description: col(['description']) };
+  return lines.slice(1).map((line) => {
+    const cells = splitCsv(line);
+    return {
+      name: ci.name >= 0 ? (cells[ci.name] || '') : '',
+      latex: ci.latex >= 0 ? (cells[ci.latex] || '') : '',
+      category: ci.category >= 0 ? (cells[ci.category] || undefined) : undefined,
+      description: ci.description >= 0 ? (cells[ci.description] || undefined) : undefined,
+    };
+  });
+}
+
 export function FormulaNotebookPanel() {
   const {
     items: expressionItems,
@@ -110,6 +170,7 @@ export function FormulaNotebookPanel() {
   const [newFormulaDesc, setNewFormulaDesc] = useState('');
   const [newFormulaCat, setNewFormulaCat] = useState('general');
   const [showAddFormula, setShowAddFormula] = useState(false);
+  const [importNote, setImportNote] = useState<string | null>(null);
 
   const handleEvaluate = async () => {
     if (!expression.trim()) return;
@@ -304,11 +365,60 @@ export function FormulaNotebookPanel() {
             <Sigma className="h-4 w-4" style={{ color: 'var(--lens-secondary)' }} />
             Formula reference
           </h2>
-          <button type="button" onClick={() => setShowAddFormula((v) => !v)} className={ds.btnSecondary}>
-            <Plus className="h-4 w-4" />
-            Add
-          </button>
+          <div className="flex items-center gap-2">
+            {/* FIX-math-007 (import leg): the header export's CSV/JSON
+                carries each formula's LaTeX body and category, but no
+                surface could take the file back — the round-trip the
+                export implies did not exist. This control reads the
+                export's own formats (CSV with title/name, latex/body,
+                category, description columns; or the JSON row array)
+                and re-creates each row through the same create path
+                the Add form uses, reporting imported/skipped counts. */}
+            <label className={cn(ds.btnSecondary, 'cursor-pointer')}>
+              Import
+              <input
+                type="file"
+                accept=".csv,.json,text/csv,application/json"
+                className="hidden"
+                aria-label="Import formulas from a CSV or JSON export"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (!file) return;
+                  setImportNote(null);
+                  try {
+                    const text = await file.text();
+                    const rowsIn = parseFormulaImport(text, file.name);
+                    let imported = 0;
+                    let skipped = 0;
+                    for (const r of rowsIn) {
+                      if (!r.name || !r.latex) { skipped++; continue; }
+                      try {
+                        await createFormula({
+                          title: r.name,
+                          data: { name: r.name, latex: r.latex, description: r.description || '', category: r.category || 'general' } as unknown as Partial<FormulaRecord>,
+                          meta: { tags: ['math', 'formula', r.category || 'general'], status: 'draft' },
+                        });
+                        imported++;
+                      } catch { skipped++; }
+                    }
+                    setImportNote(`Imported ${imported} formula${imported === 1 ? '' : 's'}${skipped ? `, skipped ${skipped}` : ''}.`);
+                    if (imported) await refetchFormula();
+                  } catch {
+                    setImportNote('That file could not be read as a formula export.');
+                  }
+                }}
+              />
+            </label>
+            <button type="button" onClick={() => setShowAddFormula((v) => !v)} className={ds.btnSecondary}>
+              <Plus className="h-4 w-4" />
+              Add
+            </button>
+          </div>
         </div>
+        {importNote && (
+          <p className="text-xs text-gray-300 mb-3" role="status">{importNote}</p>
+        )}
 
         {showAddFormula && (
           <div className="space-y-2 mb-4 p-3 rounded-lg bg-lattice-deep border border-lattice-border">
