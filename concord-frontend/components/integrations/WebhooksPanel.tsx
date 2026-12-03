@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiHelpers, lensRun } from '@/lib/api/client';
 import type { CreateWebhookRequest } from '@/lib/api/generated-types';
@@ -81,6 +81,13 @@ function WebhookIngestInfo() {
 }
 
 function CreateWebhookModal({ onClose, onCreate, creating }: { onClose: () => void; onCreate: (data: CreateWebhookRequest) => void; creating: boolean }) {
+  // Escape closes the dialog (FIX-integrations-005): focus stays trapped in
+  // the modal while it is open, so Cancel cannot be the only way out.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
   const [form, setForm] = useState({ name: '', url: '', events: 'dtu.created' });
   const [urlError, setUrlError] = useState<string | null>(null);
   const submit = () => {
