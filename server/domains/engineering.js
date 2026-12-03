@@ -446,6 +446,14 @@ export function solveBeamStudy(data = {}, { onStage } = {}) {
       elapsedMs,
       dims: study.dims, support: study.support, loadN: study.loadN, loadNode: study.loadNode,
       material: { id: matId, label: mat.label, E: mat.E, yield: mat.yield },
+      // Five-gap 5: provenance in the RS-01 vocabulary — the material
+      // properties carry the library entry's own status (the gap-1 entries
+      // carry theirs; the older entries are handbook values, default-cited),
+      // and everything the solver produced is computed.
+      provenance: {
+        material: { status: mat.status || "default-cited", ...(mat.source ? { source: mat.source } : {}) },
+        results: "computed",
+      },
       section: study.section,
       ...summary,
       utilizationByMember,
