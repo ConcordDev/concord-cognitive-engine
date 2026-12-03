@@ -112,7 +112,11 @@ const REVIEWED = {
   // purge statements interpolate `ph`, a string of "?,?,…" built from ids.length (no value ever reaches the SQL text).
   "lib/user-memory.js": 4,
   "domains/_dtu-recent-mine.js": 4,
-  "domains/ar.js": 5,
+  // domains/ar.js (7) — dbStore's five sites plus findRecordById /
+  // findRecordBySlug (2026-11): `table` is a parameter, but every caller
+  // passes an "ar_*" string literal (pinned by the test at the bottom of this
+  // file); ids, slugs and the LIKE pattern are bound '?'.
+  "domains/ar.js": 7,
   "domains/companion.js": 1,
   "domains/creatures.js": 1,
   "domains/crisis.js": 1,
@@ -134,7 +138,21 @@ const REVIEWED = {
   // every value goes into `args` and is bound via `.all(...args[, limit])`.
   // `LIMIT ?` is bound. No user string reaches SQL text.
   "domains/predict.js": 7,
-  "domains/profile.js": 2,
+  // domains/profile.js (3) — ownerCol is "creator_id" or "owner_user_id"
+  // (literals), visibilityClause / citeSelect / citeJoin / cites / join are
+  // ternaries over fixed literals; userId and LIMIT are bound '?'.
+  "domains/profile.js": 3,
+  // domains/ingest.js (1) — `ph` is "?, ?, …" built from ids.length; the ids
+  // themselves are bound.
+  "domains/ingest.js": 1,
+  // lib/concord-code/ledger.js (1) — two optional fragments, each the literal
+  // "AND request_id = ?" / "AND status = ?" or "", chosen by a presence check;
+  // every value bound '?'.
+  "lib/concord-code/ledger.js": 1,
+  // lib/concord-code/project-apply.js (1) — an optional literal column list
+  // (", released_edits_hash, released_diff_hash") chosen by a schema probe;
+  // id and user_id bound '?'.
+  "lib/concord-code/project-apply.js": 1,
   "domains/repair.js": 1,
   "domains/sessions.js": 3,
   "domains/vault.js": 3,
@@ -480,13 +498,14 @@ describe("the guards that make the risky sites safe must stay", () => {
     assert.match(read("lib/world-snapshot.js"), /for \(const t of PER_WORLD_WRITE_TABLES\)/);
   });
 
-  it("ar.js#dbStore is only ever called with literal table names", () => {
+  it("ar.js#dbStore and findRecordBy* are only ever called with literal table names", () => {
     const s = read("domains/ar.js");
-    // Exclude the declaration `function dbStore(ctx, table, memMap)` — the first
-    // version of this assertion matched it and reported the parameter name
-    // `table` as a non-literal caller.
-    const calls = [...s.matchAll(/(?<!function )dbStore\(ctx,\s*([^,]+),/g)].map((m) => m[1].trim());
-    assert.ok(calls.length >= 4, "expected the four ar_* stores");
+    // Exclude the declarations `function dbStore(ctx, table, memMap)` /
+    // `function findRecordById(ctx, table, …)` — the first version of this
+    // assertion matched one and reported the parameter name `table` as a
+    // non-literal caller.
+    const calls = [...s.matchAll(/(?<!function )(?:dbStore|findRecordById|findRecordBySlug)\(ctx,\s*([^,]+),/g)].map((m) => m[1].trim());
+    assert.ok(calls.length >= 6, "expected the four ar_* stores and the two record lookups");
     for (const c of calls) {
       assert.match(c, /^"ar_[a-z_]+"$/, `dbStore called with non-literal table: ${c}`);
     }
