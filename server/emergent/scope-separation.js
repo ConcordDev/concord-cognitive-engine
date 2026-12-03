@@ -678,11 +678,28 @@ export function listDtusByScope(STATE, scope, opts = {}) {
   const limit = Math.min(Math.max(Number(opts.limit) || 50, 1), 500);
   const offset = Math.max(0, Math.trunc(Number(opts.offset) || 0));
   const userId = opts.userId || opts.actorId || null;
+  // FIX-platform-001-leg2: this lister served the Marketplace filter with
+  // NO visibility gate at all — a stranger's private marketplace row was
+  // listed to every viewer while the All list (correctly) hid it, so the
+  // filter and the list disagreed about membership. With a viewer form
+  // set, apply the same rules as the other lists: local = owned under
+  // any form or ownerless; wider scopes = owned, ownerless, or
+  // published/public. No viewer resolved (system callers) keeps the
+  // historical ungated behaviour.
+  const viewerForms = (Array.isArray(opts.viewerForms) ? opts.viewerForms : (userId ? [userId] : [])).filter(Boolean);
+  const ownerOf = (dtu) => dtu?.author || dtu?.ownerId || dtu?.userId || dtu?.createdBy || null;
   const dtus = [];
   for (const dtu of STATE.dtus.values()) {
     if (getDtuScope(dtu) !== scope) continue;
-    // For local scope, only show DTUs owned by this user (or unowned legacy DTUs)
-    if (scope === SCOPES.LOCAL && userId && dtu.ownerId && dtu.ownerId !== userId) continue;
+    if (viewerForms.length) {
+      const owner = ownerOf(dtu);
+      if (scope === SCOPES.LOCAL) {
+        if (owner && !viewerForms.includes(owner)) continue;
+      } else {
+        const vis = dtu.meta?.visibility || dtu.visibility;
+        if (owner && !viewerForms.includes(owner) && vis !== "published" && vis !== "public") continue;
+      }
+    }
     dtus.push(dtu);
   }
   const sorted = dtus.sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || ""));

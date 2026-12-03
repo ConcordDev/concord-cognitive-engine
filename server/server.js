@@ -28638,7 +28638,24 @@ register("dtu", "list", async (ctx, input) => {
         if (!fallback && r && r.ok && Array.isArray(r.dtus) && (!postFilter || pageComplete)) {
           // quarantine:* rows are never listed to anyone but their owner
           // (lib/dtu-read-access.js); the sidecar filter predates that rule.
-          const narrowed = narrowListedDtus(r.dtus.filter((d) => !(isQuarantined(d) && privateDtuHiddenFrom(d, userId))));
+          // FIX-platform-001-leg2: payload-scope parity. The sidecar's
+          // scope semantics diverge from the payload scope the badges
+          // and filters use in two ways the in-process gate already
+          // handles: its unscoped list admits a stranger's local row
+          // when the row is flagged public (a consolidated system-owned
+          // local DTU rendered in All but in no filter — B4's re-walk),
+          // and its local filter admits marketplace-scoped rows (their
+          // level maps to 0). Drop both here so All, the filters, and
+          // the badges describe the same membership.
+          const parityForms = viewerForms.length ? viewerForms : (userId ? [userId] : []);
+          const narrowed = narrowListedDtus(r.dtus.filter((d) => {
+            if (isQuarantined(d) && privateDtuHiddenFrom(d, userId)) return false;
+            const effScope = ["local", "global", "creative_global", "marketplace", "shadow"].includes(d?.scope) ? d.scope : "local";
+            const owner = dtuListedOwner(d);
+            if (effScope === "local" && owner && !parityForms.includes(owner)) return false;
+            if (scopeFilter === "local" && effScope === "marketplace") return false;
+            return true;
+          }));
           const visible = narrowed.filter((d) => !dtuExcludedFromUserList(d));
           // A partial sidecar page that still holds automatic chat rows
           // cannot be recounted here. Fall through to the in-process list.
@@ -40422,6 +40439,10 @@ try {
       upsertDTU,
       realtimeEmit,
       saveStateDebounced,
+      // FIX-platform-001-leg2: emergent's scope.metrics derives the
+      // dashboard counts from the list macros' own totals; it needs the
+      // dispatcher the other chained macros receive via input._runMacro.
+      runMacro,
     },
   };
   const emergentResult = initEmergent(emergentCtx);
