@@ -16,6 +16,14 @@ import assert from "node:assert/strict";
 import Database from "better-sqlite3";
 
 import registerByoKeysMacros from "../domains/byo-keys.js";
+import { __setPublicFetchTestTransport } from "../lib/public-fetch.js";
+import { clearExternalFetchCache } from "../lib/external-fetch.js";
+
+// provider_models reads OpenRouter through the SSRF-guarded fetchPublicUrl,
+// which resolves DNS before it would ever call globalThis.fetch. Route that
+// module's transport to globalThis.fetch so each test's stub is what answers
+// (otherwise the "live catalog" case can only ever see a DNS failure).
+__setPublicFetchTestTransport((url, init) => globalThis.fetch(url, init));
 
 const ACTIONS = new Map();
 function register(domain, name, fn) { ACTIONS.set(`${domain}.${name}`, fn); }
@@ -59,7 +67,7 @@ function addOverride(userId, slot, provider, modelId, active = 1) {
   `).run(userId, slot, provider, modelId, "sk-...abcd", active);
 }
 
-beforeEach(() => { seed(); });
+beforeEach(() => { seed(); clearExternalFetchCache(); });
 
 const ctxA = { actor: { userId: "user_a" }, userId: "user_a", get db() { return db; } };
 const ctxB = { actor: { userId: "user_b" }, userId: "user_b", get db() { return db; } };
