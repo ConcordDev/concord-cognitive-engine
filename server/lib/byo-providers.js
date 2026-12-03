@@ -16,16 +16,11 @@
 //   - mistral     → /v1/chat/completions (OpenAI-compatible) — PLATFORM-ONLY today
 //   - openrouter  → /api/v1/chat/completions (OpenAI-compatible) — PLATFORM-ONLY today
 //
-// groq/mistral/openrouter exist here so server/lib/platform-providers.js (the
-// operator-funded High Power Mode path) can dispatch to them through the
-// same providerChat() used by BYO. They are deliberately NOT added to
-// BYO_PROVIDERS.list below — a user's own BYO key setup (byo-keys.js#setKey)
-// validates against that list, and the underlying user_brain_overrides
-// table's `provider` CHECK constraint (migration 170) does not yet include
-// 'groq'/'mistral' — adding them to the user-facing list without a matching
-// CHECK-widening migration would let validation pass and the DB insert fail.
-// Letting users BYO their own Groq/Mistral key is a reasonable future
-// addition; it needs its own migration, not a side effect of this one.
+// groq/mistral/openrouter also serve server/lib/platform-providers.js (the
+// operator-funded High Power Mode path) through the same providerChat().
+// Since migration 527 widened user_brain_overrides.provider, they are also
+// on the user-facing BYO_PROVIDERS.list, together with together, deepseek,
+// cohere, azure_openai, custom_openai and local_openai (byo-compat-adapters.js).
 //
 // Privacy: the key is passed in per-request; never stored in module
 // scope, never logged, never returned. The HTTPS endpoint is the
@@ -61,6 +56,13 @@ const DEFAULT_MODELS = Object.freeze({
   // actually calls it.
   // INC-138: the old meta-llama/qwen ":free" slugs 404 now; live slugs checked 2026-10-18.
   openrouter: { conscious: "google/gemma-4-31b-it:free", subconscious: "google/gemma-4-31b-it:free", utility: "google/gemma-4-26b-a4b-it:free", repair: "google/gemma-4-31b-it:free", vision: "google/gemma-4-31b-it:free" },
+  // BYO-only OpenAI-compatible providers (byo-compat-adapters.js). Text
+  // models; an unlisted slot (vision) falls back to .conscious. azure_openai,
+  // custom_openai and local_openai have no defaults: the user names the
+  // deployment or model when saving the key.
+  together:  { conscious: "meta-llama/Llama-3.3-70B-Instruct-Turbo", subconscious: "meta-llama/Llama-3.3-70B-Instruct-Turbo", utility: "meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo", repair: "meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo" },
+  deepseek:  { conscious: "deepseek-chat", subconscious: "deepseek-chat", utility: "deepseek-chat", repair: "deepseek-chat" },
+  cohere:    { conscious: "command-a-03-2025", subconscious: "command-a-03-2025", utility: "command-r7b-12-2024", repair: "command-r7b-12-2024" },
   // Cloudflare Workers AI — platform / free-cloud path (also BRAIN_VISION_PROVIDER=cloudflare).
   cloudflare: {
     conscious: "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
@@ -359,6 +361,10 @@ function tryParse(s) {
 
 // ── Public dispatcher ────────────────────────────────────────────
 
+import { compatChat, KEY_OPTIONAL_PROVIDERS } from "./byo-compat-adapters.js";
+
+const compat = (provider) => (args) => compatChat({ ...args, provider });
+
 const ADAPTERS = {
   openai:    openaiChat,
   anthropic: anthropicChat,
@@ -368,6 +374,12 @@ const ADAPTERS = {
   mistral:   mistralChat,
   openrouter: openrouterChat,
   cloudflare: cloudflareChat,
+  together:  compat("together"),
+  deepseek:  compat("deepseek"),
+  cohere:    compat("cohere"),
+  azure_openai:  compat("azure_openai"),
+  custom_openai: compat("custom_openai"),
+  local_openai:  compat("local_openai"),
 };
 
 /**
@@ -384,12 +396,12 @@ const ADAPTERS = {
  * @param {object} [args.opts]
  * @returns {Promise<{ok, text, toolCalls, tokensIn, tokensOut, error?}>}
  */
-export async function providerChat({ provider, apiKey, slot, modelId, messages, opts = {} }) {
+export async function providerChat({ provider, apiKey, slot, modelId, baseUrl = null, messages, opts = {} }) {
   const adapter = ADAPTERS[provider];
   if (!adapter) {
     return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: `unknown_provider_${provider}` };
   }
-  if (!apiKey) {
+  if (!apiKey && !KEY_OPTIONAL_PROVIDERS.has(provider)) {
     return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: "missing_api_key" };
   }
   const resolvedModel = pickModel(provider, slot, modelId);
@@ -409,10 +421,13 @@ export async function providerChat({ provider, apiKey, slot, modelId, messages, 
       error: `blocked_secret_detected:${leak.patternId}`,
     };
   }
-  return adapter({ apiKey, modelId: resolvedModel, messages, opts });
+  return adapter({ apiKey, modelId: resolvedModel, baseUrl, messages, opts });
 }
 
 export const BYO_PROVIDERS = Object.freeze({
-  list: ["openai", "anthropic", "xai", "google"],
+  list: [
+    "openai", "anthropic", "xai", "google", "mistral", "groq", "openrouter",
+    "together", "deepseek", "cohere", "azure_openai", "custom_openai", "local_openai",
+  ],
   defaultModels: DEFAULT_MODELS,
 });

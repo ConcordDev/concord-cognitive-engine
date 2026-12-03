@@ -16,6 +16,8 @@
 import { ollamaChat } from "./inference/ollama-client.js";
 import { providerChat, BYO_PROVIDERS } from "./byo-providers.js";
 import { decryptKey } from "./byo-crypto.js";
+import { KEY_OPTIONAL_PROVIDERS } from "./byo-compat-adapters.js";
+import { safeProviderError } from "./byo-keys.js";
 import { consumeRateLimitToken } from "./byo-rate-limit.js";
 import { platformProviderChat, platformProviderConfigured, platformSlotPinnedLocal } from "./platform-providers.js";
 import { freeCloudProviderChat } from "./free-cloud-router-extended.js";
@@ -29,14 +31,24 @@ export function getOverride(db, userId, slot) {
   if (!db || !userId || !slot) return null;
   try {
     return db.prepare(`
-      SELECT provider, model_id, encrypted_key, active
+      SELECT provider, model_id, encrypted_key, base_url, active
       FROM user_brain_overrides
       WHERE user_id = ? AND brain_slot = ? AND active = 1
       LIMIT 1
     `).get(userId, slot) || null;
   } catch {
-    // Migration 170 not applied — caller falls through to default.
-    return null;
+    try {
+      // Migration 527 (base_url) not applied yet.
+      return db.prepare(`
+        SELECT provider, model_id, encrypted_key, NULL AS base_url, active
+        FROM user_brain_overrides
+        WHERE user_id = ? AND brain_slot = ? AND active = 1
+        LIMIT 1
+      `).get(userId, slot) || null;
+    } catch {
+      // Migration 170 not applied — caller falls through to default.
+      return null;
+    }
   }
 }
 
@@ -184,25 +196,46 @@ async function _brainChatDispatch({ db, userId, slot, messages, opts = {}, brain
         retryAfterMs: rl.retryAfterMs,
       };
     }
-    const apiKey = await decryptKey(userId, override.encrypted_key);
-    if (apiKey) {
+    let apiKey = null;
+    let keyUsable;
+    if (override.encrypted_key) {
+      apiKey = await decryptKey(userId, override.encrypted_key);
+      keyUsable = !!apiKey;
+    } else {
+      keyUsable = KEY_OPTIONAL_PROVIDERS.has(override.provider);
+    }
+    let byoError = "key_undecryptable";
+    if (keyUsable) {
       const r = await providerChat({
         provider: override.provider,
         apiKey,
         slot,
         modelId: override.model_id || null,
+        baseUrl: override.base_url || null,
         messages,
         opts,
       });
       touchOverride(db, userId, slot);
-      return {
-        ...r,
-        provider: override.provider,
-        model: override.model_id || BYO_PROVIDERS.defaultModels[override.provider]?.[slot] || override.provider,
-      };
+      if (r.ok) {
+        return {
+          ...r,
+          provider: override.provider,
+          model: override.model_id || BYO_PROVIDERS.defaultModels[override.provider]?.[slot] || override.provider,
+        };
+      }
+      byoError = safeProviderError(r.error);
     }
-    // Key undecryptable (rotated JWT_SECRET, tampered row, etc.).
-    // Fall through to default — never block the user from chatting.
+    // The user's own key failed (bad or revoked key, provider down, key
+    // undecryptable after a master-key change). Fall back ONLY to Concord's
+    // free conscious brain, which carries the daily cap: never to the
+    // operator-paid platform providers or the shared free-cloud quota below.
+    const fb = await concordBrainChat({ db, userId, slot: "conscious", messages, opts });
+    return {
+      ...fb,
+      provider: "concord_default",
+      model: fb.model || "ollama",
+      byoFallback: { provider: override.provider, error: byoError },
+    };
   }
 
   // 2) Platform-provider path — High Power Mode, no BYO override for this
