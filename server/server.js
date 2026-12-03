@@ -52798,6 +52798,15 @@ try {
   }
 } catch (e) { console.warn("[concord-code] routes not mounted:", e?.message || e); }
 
+// Concord Code seed memory (CC-MEM-04): the signed-off seed, loaded into an in-process
+// pattern memory. Off unless CONCORD_CODE_MEMORY_SEED is on; an unknown seed is refused.
+// Never creates a DTU (seed rows live only in cc_patterns).
+try {
+  const _ccSeed = (await import("./lib/concord-code/seed-boot.js")).bootSeedMemory({ db });
+  if (_ccSeed.ok) { globalThis.__concordCodePatternMemory = _ccSeed.memory; console.log(`[concord-code] seed memory loaded: ${_ccSeed.loaded} patterns`); }
+  else if (_ccSeed.reason !== "memory_seed_off") console.warn("[concord-code] seed memory not loaded:", _ccSeed.reason);
+} catch (e) { console.warn("[concord-code] seed memory not loaded:", e?.message || e); }
+
 // MCP tools address (domain, macro) pairs that may live in EITHER registry:
 // most exposed tools are canonical macros (MACROS, reachable by runMacro), but
 // some — e.g. the math CAS (`math.symbolicCompute`) — are registerLensAction
