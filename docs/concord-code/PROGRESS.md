@@ -8,7 +8,7 @@ Status key: **done** = the work is complete and needs no PR (or is already on ma
 **State (2026-12-03, afternoon).**
 - **On main:** migration 523, the server libraries, and the isolated runner (#2722, switched on).
 - **Still open from the library batch:** #2704 (pin protocol, frontend), #2723 (CC-SBX-05) and #2727 (device cache).
-- **Order of new PRs marked ready:** #2745 (CC-PL-09), #2746 (CC-PL-15), #2747 (CC-PL-14).
+- **Order of new PRs marked ready:** #2745 (CC-PL-09), #2746 (CC-PL-15), #2747 (CC-PL-14), #2748 (wiring, **ships alone: server.js**).
 
 Skipped by ruling: M7 packs and royalties (money is off per the Dec 2 ruling), and the cancelled gVisor / Firecracker / runsc / Linux-VM tickets (Dutch Q1).
 
@@ -47,6 +47,7 @@ Skipped by ruling: M7 packs and royalties (money is off per the Dec 2 ruling), a
 | CC-PL-13 | **ready for review** | #2720 | Optional `cc_batches` store behind code-push-governance; atomic approve claim. Boot wiring goes in the server.js PR. |
 | CC-PL-14 | **ready for review** | #2747 | Ready batch → member's own code-lens project, all-or-nothing; partial = ok:false with applied/skipped/failed. Patch must hash to the one that passed. Never sets VERIFIED. Flag PIPELINE, off. Gap: released patch hash not yet persisted (needs a migration). |
 | CC-PL-15 | **ready for review** | #2746 | Planner sources: code-quality, OSV, repos code scan, PR review comments, dx-review → tickets; every drop listed with a reason. App Maker excluded (its findings name screens, not files). |
+| Wiring | **ready for review, ships alone (server.js)** | #2748 | Routes: status, runner-policy, device job + redeem, receipt, receipt verify. Proposal store attached at boot with PIPELINE on. Real-server smoke + Playwright happy path (hand-built device report: proves wiring, not execution). Lane pump hook follows after #2745 merges. Receipts need a signing key configured. |
 | CC-UI-01 | PR open | #2735 | Rebase after #2723 lands (one-line import conflict in Workbench.tsx). Proof pane ⌥6 behind `NEXT_PUBLIC_CONCORD_CODE_PIPELINE`; says "Not connected" until routes exist. |
 | CC-UI-02 | PR open | #2738 | Composer: dropped tickets show their reason; Start disabled until ≥ 1. Not mounted. |
 | CC-UI-03 | PR open | #2736 | Ticket board from a fixture event stream. Not mounted. |
