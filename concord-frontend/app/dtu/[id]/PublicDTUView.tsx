@@ -454,7 +454,6 @@ export function PublicDTUView({ dtu: seeded, dtuId }: PublicDTUViewProps) {
             <Link href="/" className="text-neon-cyan hover:underline">
               Concord OS
             </Link>{' '}
-            &mdash; AI that shows its receipts
           </p>
         </footer>
       </main>

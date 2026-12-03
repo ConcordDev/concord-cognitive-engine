@@ -115,9 +115,9 @@ function RegisterForm() {
             <div className="w-12 h-12 rounded-lg bg-gradient-to-br from-neon-cyan to-neon-blue flex items-center justify-center">
               <Brain className="w-7 h-7 text-white" />
             </div>
-            <span className="text-3xl font-bold text-white">Concordos</span>
+            <span className="text-3xl font-bold text-white">Concord</span>
           </Link>
-          <p className="text-gray-300 mt-3">Create your sovereign account</p>
+          <p className="text-gray-300 mt-3">Create your free account</p>
           <div className="flex items-center justify-center gap-3 mt-4 text-xs font-semibold">
             <span className="px-2.5 py-1 rounded bg-neon-cyan/10 border border-neon-cyan/20 text-neon-cyan">No ads</span>
             <span className="px-2.5 py-1 rounded bg-neon-blue/10 border border-neon-blue/20 text-neon-blue">No subscriptions</span>
@@ -285,9 +285,6 @@ function RegisterForm() {
           </div>
         </div>
 
-        <p className="text-center text-gray-400 text-xs mt-6">
-          First user becomes the owner with full administrative access.
-        </p>
       </div>
     </div>
   );

@@ -576,7 +576,7 @@ function DashboardPage() {
     <div className="px-3 py-3 sm:p-3 lg:p-4 space-y-3 sm:space-y-3 max-w-[1600px] mx-auto">
       {/* Header */}
       <PageHeader
-        title="Concordos Dashboard"
+        title="Your dashboard"
         subtitle={
           statusLoading ? (
             <span className="animate-pulse">Connecting to lattice...</span>

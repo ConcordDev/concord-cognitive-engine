@@ -75,7 +75,7 @@ function LoginForm() {
             <div className="w-12 h-12 rounded-lg bg-gradient-to-br from-neon-cyan to-neon-blue flex items-center justify-center">
               <Brain className="w-7 h-7 text-white" />
             </div>
-            <span className="text-3xl font-bold text-white">Concordos</span>
+            <span className="text-3xl font-bold text-white">Concord</span>
           </Link>
           <p className="text-gray-300 mt-3">Sign in to Concord</p>
         </div>
@@ -193,7 +193,7 @@ function LoginForm() {
         </div>
 
         <p className="text-center text-gray-400 text-xs mt-6">
-          Sovereign by design. Your data never leaves your control.
+          Free to use. No ads, no subscriptions.
         </p>
       </div>
     </div>

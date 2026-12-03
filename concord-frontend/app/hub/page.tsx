@@ -115,9 +115,7 @@ export default function LensHubPage() {
   }, [grouped]);
 
   // Stats
-  const totalCount = allLenses.length;
   const filteredCount = filteredLenses.length;
-  const categoryCount = grouped.size;
 
   return (
     <div className="min-h-[calc(100vh-4rem)] bg-lattice-void">
@@ -130,13 +128,8 @@ export default function LensHubPage() {
                 Lens Explorer
               </h1>
               <p className="text-gray-300 max-w-2xl text-sm lg:text-base">
-                {totalCount} lenses across {categoryCount} domains.
-                Every lens is a specialized workspace — from AI reasoning to healthcare management.
+                Pick a place to start. Make something, listen, read, or build.
               </p>
-            </div>
-            <div className="hidden md:flex items-center gap-2 text-xs text-gray-400">
-              <span className="px-2 py-1 rounded bg-neon-cyan/10 text-neon-cyan font-mono">{totalCount}</span>
-              <span>lenses</span>
             </div>
           </div>
 
@@ -183,7 +176,7 @@ export default function LensHubPage() {
           {/* Search result count */}
           {search && (
             <p className="mt-3 text-xs text-gray-400">
-              {filteredCount} of {totalCount} lenses match &ldquo;{search}&rdquo;
+              {filteredCount} {filteredCount === 1 ? 'match' : 'matches'} for &ldquo;{search}&rdquo;
             </p>
           )}
         </div>
@@ -283,7 +276,7 @@ export default function LensHubPage() {
         {/* Footer stats */}
         <div className="border-t border-lattice-border pt-6 pb-8 text-center">
           <p className="text-xs text-gray-400">
-            {totalCount} lenses &middot; {Object.keys(LENS_CATEGORIES).length} categories &middot; Sovereign by design
+            Free to use. No ads, no subscriptions.
           </p>
         </div>
       </div>

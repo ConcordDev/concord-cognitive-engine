@@ -36,6 +36,8 @@ export function AuthPage({ redirectTo: rawRedirectTo = '/', onAuthSuccess, embed
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  // CB-1594: no "or continue with email" divider when no provider buttons render.
+  const [providerCount, setProviderCount] = useState(0);
 
   // Redirect if already authenticated
   useEffect(() => {
@@ -182,9 +184,11 @@ export function AuthPage({ redirectTo: rawRedirectTo = '/', onAuthSuccess, embed
             onError={handleOAuthError}
             className="mb-6"
             returnTo={redirectTo}
+            onProvidersLoaded={setProviderCount}
           />
 
           {/* Divider */}
+          {providerCount > 0 && (
           <div className="relative mb-6">
             <div className="absolute inset-0 flex items-center">
               <div className="w-full border-t border-lattice-surface" />
@@ -195,6 +199,7 @@ export function AuthPage({ redirectTo: rawRedirectTo = '/', onAuthSuccess, embed
               </span>
             </div>
           </div>
+          )}
 
           {/* Email/Password Form */}
           <form onSubmit={handleSubmit} className="space-y-4">

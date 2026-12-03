@@ -35,7 +35,7 @@ export function LandingPage(_props: LandingPageProps) {
           <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-neon-cyan to-neon-blue flex items-center justify-center">
             <Brain className="w-6 h-6 text-white" />
           </div>
-          <span className="text-2xl font-bold text-white">Concordos</span>
+          <span className="text-2xl font-bold text-white">Concord</span>
         </div>
         <nav className="hidden md:flex items-center gap-6">
           <a href="#features" className="text-gray-400 hover:text-white transition-colors">Features</a>
@@ -125,7 +125,7 @@ export function LandingPage(_props: LandingPageProps) {
             One engine, many workspaces
           </h2>
           <p className="text-gray-400 text-center max-w-2xl mx-auto mb-16">
-            Concordos puts knowledge, AI and real computation in one system, and shows
+            Concord puts knowledge, AI and real computation in one system, and shows
             the working behind what it computes.
           </p>
 
@@ -277,10 +277,10 @@ export function LandingPage(_props: LandingPageProps) {
             <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-neon-cyan to-neon-blue flex items-center justify-center">
               <Brain className="w-4 h-4 text-white" />
             </div>
-            <span className="text-gray-400">Concordos</span>
+            <span className="text-gray-400">Concord</span>
           </div>
           <p className="text-gray-400 text-sm">
-            AI that shows its receipts.
+            A system for the people.
           </p>
         </div>
       </footer>

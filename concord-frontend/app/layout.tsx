@@ -70,13 +70,14 @@ const sourceSerif = Source_Serif_4({
 
 export const metadata: Metadata = {
   title: {
-    default: 'Concord — AI that shows its receipts',
+    default: 'Concord — A place to create, sell, and trade',
     template: '%s | Concord OS',
   },
   description:
-    'Concord gives engineers AI answers they can check: a real solver, the textbook hand check beside it, and a reproducible record of the inputs and assumptions.',
+    'Concord is a place to create, sell, and trade — built for everyone. Free, no ads, no subscriptions.',
   keywords: [
-    'AI that shows its receipts',
+    'create sell and trade',
+    'creators',
     'verifiable AI',
     'engineering calculations',
     'beam deflection',
@@ -101,23 +102,23 @@ export const metadata: Metadata = {
     type: 'website',
     locale: 'en_US',
     siteName: 'Concord OS',
-    title: 'Concord — AI that shows its receipts',
+    title: 'Concord — A place to create, sell, and trade',
     description:
-      'Concord gives engineers AI answers they can check: a real solver, the textbook hand check beside it, and a reproducible record of the inputs and assumptions.',
+      'Concord is a place to create, sell, and trade — built for everyone. Free, no ads, no subscriptions.',
     images: [
       {
         url: '/og-image.png',
         width: 1200,
         height: 630,
-        alt: 'Concord — AI that shows its receipts',
+        alt: 'Concord — A place to create, sell, and trade',
       },
     ],
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Concord — AI that shows its receipts',
+    title: 'Concord — A place to create, sell, and trade',
     description:
-      'Concord gives engineers AI answers they can check: a real solver, the textbook hand check beside it, and a reproducible record of the inputs and assumptions.',
+      'Concord is a place to create, sell, and trade — built for everyone. Free, no ads, no subscriptions.',
     images: ['/og-image.png'],
   },
   robots: {
