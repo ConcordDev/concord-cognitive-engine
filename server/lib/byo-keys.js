@@ -289,7 +289,7 @@ export function byoFallbackNotice(fb) {
   return {
     provider,
     error,
-    message: `Your ${name} key didn't work: ${why} (${error}). Concord's free brain answered instead. Fix it in Settings → Brains.`,
+    message: `Your ${name} key didn't work: ${why} (${error}). Concord's free brain answered instead.`,
   };
 }
 
