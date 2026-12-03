@@ -109,13 +109,35 @@ export default function registerExpeditionJournalActions(register) {
   // Legacy-convention shim: adapt the canonical register(ctx, input) signature
   // → the verified (ctx, artifact, params) handler bodies below, unchanged.
   // `params` (and `artifact.data`) carry the input the dispatcher built.
+  // Params extraction — envelope-agnostic. The canonical dispatcher delivers
+  // the caller's fields flat, but this domain's handlers spent three walker
+  // sittings (2026-10-30 · 2026-11-10 · 2026-12-02) receiving NO world key
+  // live — "unknown world:" on both write paths, and the Hub's stage list
+  // silently served for every world (the progress read defaults to the Hub,
+  // which the page's worldId guard then rejected for the other five) —
+  // because the extraction honoured exactly one envelope shape
+  // ({ artifact: { data } } as the sole key) and fields arriving under any
+  // other shape a dispatcher can produce (an artifact wrapper WITH sibling
+  // keys, fields nested under `input` or `data`) went unread. Resolve the
+  // fields from whichever layer carries them: the flat object first, then
+  // artifact.data, then input, then data; a layer only fills fields the
+  // layers above it did not set, so the canonical flat call resolves
+  // byte-identically to before.
   const registerLensAction = (domain, action, handler) =>
     register(domain, action, (ctx, input = {}) => {
       const inp = input && typeof input === "object" ? input : {};
-      const params = inp.artifact && typeof inp.artifact === "object" && inp.artifact.data
-        && typeof inp.artifact.data === "object" && Object.keys(inp).length === 1
-        ? inp.artifact.data
-        : inp;
+      const layers = [inp];
+      if (inp.artifact && typeof inp.artifact === "object" && inp.artifact.data
+        && typeof inp.artifact.data === "object" && !Array.isArray(inp.artifact.data)) layers.push(inp.artifact.data);
+      if (inp.input && typeof inp.input === "object" && !Array.isArray(inp.input)) layers.push(inp.input);
+      if (inp.data && typeof inp.data === "object" && !Array.isArray(inp.data)) layers.push(inp.data);
+      const params = {};
+      for (const layer of layers) {
+        for (const [k, v] of Object.entries(layer)) {
+          if (k === "artifact" || k === "input" || k === "data") continue;
+          if (params[k] === undefined) params[k] = v;
+        }
+      }
       const artifact = inp.artifact && typeof inp.artifact === "object"
         ? inp.artifact
         : { id: null, domain, type: "domain_action", data: params, meta: {} };

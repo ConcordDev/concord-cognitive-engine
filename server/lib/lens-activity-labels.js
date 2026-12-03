@@ -346,6 +346,23 @@ export function lensActivityLabel(domain, action) {
   return humanizeLensAction(action);
 }
 
+/**
+ * The full Activity row message for one lens run. Success reads
+ * "Verb: object" (or the bare verb when the action names no object).
+ * A FAILED run names its failure — "Verb: object — failed (error)" — so a
+ * refused write is recorded in the user's activity by name instead of
+ * vanishing (Pair 2 Batch 1, F6's Activity half: the route recorded only
+ * successful runs, so the expedition-journal writes the server refused
+ * with "unknown world:" appeared nowhere in the lens's Activity).
+ */
+export function lensActivityMessage(domain, action, input, result, failureError) {
+  const verb = lensActivityLabel(domain, action);
+  const label = lensActivityObject(domain, action, input, result);
+  const base = label ? `${verb}: ${label}` : verb;
+  if (!failureError) return base;
+  return `${base} — failed (${String(failureError).slice(0, 120)})`;
+}
+
 export function lensActivityObject(domain, action, input, result) {
   const spec = specFor(domain, action);
   if (spec && spec.object) {

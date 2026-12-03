@@ -209,7 +209,14 @@ export default function registerDtusBinder(registerLensAction) {
       const s = shelfCached(d);
       if (!shelves.includes(s.shelf)) continue;
       if (domain && s.domain !== domain) continue;
-      if (q && !textOf(d).toLowerCase().includes(q) && !(d.tags || []).some((t) => String(t).toLowerCase().includes(q))) continue;
+      // The query matches the card's own id exactly as well as its text and
+      // tags: the surface hands the user this id at save time ("Saved as DTU
+      // dtu_…"), so an exact-ID search must find the card — before this leg
+      // it returned "No cards match" for the owner's own card (F4, Pair 2
+      // Batch 1 re-walk 2026-12-02). Scope and shelf filters above still
+      // apply, so an id search can never surface a card the browse itself
+      // would not show.
+      if (q && String(d.id || "").toLowerCase() !== q && !textOf(d).toLowerCase().includes(q) && !(d.tags || []).some((t) => String(t).toLowerCase().includes(q))) continue;
       rows.push(d);
     }
     const cards = rows.map((d) => cardOf(d, viewer, kids));
