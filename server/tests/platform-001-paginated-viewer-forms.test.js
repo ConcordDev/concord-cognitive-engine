@@ -49,8 +49,8 @@ test("dtu.paginated passes the viewer form set to userVisibleDTUs", () => {
     "paginated must pass the form set to userVisibleDTUs",
   );
   assert.ok(
-    block.includes("viewerIdFormsFromCtx(ctx)"),
-    "paginated must resolve the form set from the ctx",
+    block.includes("viewerIdFormsFromCtx(ctx)") || block.includes("_viewerFormsComplete(ctx)"),
+    "paginated must resolve the form set from the ctx (ctx-only or store-completed)",
   );
   assert.ok(
     !block.includes("ctx?.actor?.id || ctx?.actor?.userId || ctx?.actor?.odId"),
