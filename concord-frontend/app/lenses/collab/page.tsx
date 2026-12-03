@@ -19,7 +19,7 @@
  * room-list marked as shared.
  */
 
-import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LensShell } from '@/components/lens/LensShell';
 import { CollabDocWorkspace } from '@/components/collab/CollabDocWorkspace';
 import { CollabHub } from '@/components/collab/CollabHub';
@@ -34,13 +34,14 @@ interface RoomRow {
   note: string;
   shared?: boolean;
   myTier?: string;
+  archived?: boolean;
 }
 
 type Phase = 'loading' | 'ready' | 'error';
 
-function rowsFrom(rows: unknown): { id: string; title: string; shared?: boolean; myTier?: string }[] {
+function rowsFrom(rows: unknown): { id: string; title: string; shared?: boolean; myTier?: string; archived?: boolean }[] {
   if (!Array.isArray(rows)) return [];
-  const out: { id: string; title: string; shared?: boolean; myTier?: string }[] = [];
+  const out: { id: string; title: string; shared?: boolean; myTier?: string; archived?: boolean }[] = [];
   for (const row of rows) {
     if (!row || typeof row !== 'object') continue;
     const id = (row as { id?: string }).id;
@@ -49,10 +50,12 @@ function rowsFrom(rows: unknown): { id: string; title: string; shared?: boolean;
     if (typeof title !== 'string' || !title.trim()) continue;
     const shared = (row as { shared?: unknown }).shared === true;
     const myTier = (row as { myTier?: unknown }).myTier;
+    const archived = (row as { archived?: unknown }).archived === true;
     out.push({
       id, title: title.trim(),
       ...(shared ? { shared: true } : {}),
       ...(typeof myTier === 'string' ? { myTier } : {}),
+      ...(archived ? { archived: true } : {}),
     });
   }
   return out;
@@ -112,6 +115,7 @@ async function readRooms(): Promise<RoomRow[]> {
       id: row.id, title: row.title, note: noteFrom(detail.room),
       ...(row.shared ? { shared: true } : {}),
       ...(row.myTier ? { myTier: row.myTier } : {}),
+      ...(row.archived ? { archived: true } : {}),
     });
   }
   return out;
@@ -298,7 +302,7 @@ export default function CollabLensPage() {
   const [editNote, setEditNote] = useState('');
   const [confirmClose, setConfirmClose] = useState(false);
   const [receipt, setReceipt] = useState('');
-  const [view, setView] = useState<'rooms' | 'documents' | 'sessions'>('rooms');
+  const [view, setView] = useState<'rooms' | 'documents' | 'sessions' | 'archived'>('rooms');
 
   const pull = useCallback(async () => readRooms(), []);
 
@@ -372,10 +376,18 @@ export default function CollabLensPage() {
     { lensId: 'collab' },
   );
 
+  // Archived rooms are set aside from the working list: the Rooms view
+  // partitions on the list's archived flag, and the Archived view is
+  // where they stand (with their restore control). The verbs are the
+  // shipped room-archive / room-unarchive actions — owner-only, and the
+  // server refuses writes to an archived room until it is restored.
+  const activeRooms = useMemo(() => rooms.filter((room) => !room.archived), [rooms]);
+  const archivedRooms = useMemo(() => rooms.filter((room) => room.archived), [rooms]);
+
   // The selected room is the one the user picked (default: the first);
   // the note pane follows the selection. (At the pass the pane showed
   // the first room carrying a note — there was no selection to follow.)
-  const selected = rooms.find((room) => room.id === selectedId) || rooms[0] || null;
+  const selected = activeRooms.find((room) => room.id === selectedId) || activeRooms[0] || null;
 
   const startEdit = useCallback(() => {
     if (!selected || busy) return;
@@ -444,7 +456,52 @@ export default function CollabLensPage() {
       setBusy(false);
     }
   }, [busy, confirmClose, selected]);
-  const empty = phase === 'ready' && rooms.length === 0 && !composing;
+
+  const archiveRoom = useCallback(async () => {
+    if (!selected || busy) return;
+    setBusy(true);
+    setActionError('');
+    setConfirmClose(false);
+    try {
+      await runCollab<{ archived?: string }>('room-archive', { id: selected.id }, 'Could not archive that room.');
+      // The page's read-back discipline, kept: the room counts as
+      // archived only once the list reads it back flagged archived.
+      const rows = await readRooms();
+      const row = rows.find((item) => item.id === selected.id);
+      if (!row || !row.archived) {
+        throw new Error('Archived, but the room did not read it back.');
+      }
+      setRooms(rows);
+      setSelectedId(null);
+      setReceipt(`Archived “${selected.title}”.`);
+    } catch (err) {
+      setActionError(friendlyRoomError(err instanceof Error ? err.message : '', 'Could not archive that room.'));
+    } finally {
+      setBusy(false);
+    }
+  }, [busy, selected]);
+
+  const restoreRoom = useCallback(async (room: RoomRow) => {
+    if (busy) return;
+    setBusy(true);
+    setActionError('');
+    try {
+      await runCollab<{ unarchived?: string }>('room-unarchive', { id: room.id }, 'Could not restore that room.');
+      const rows = await readRooms();
+      const row = rows.find((item) => item.id === room.id);
+      if (!row || row.archived) {
+        throw new Error('Restored, but the room did not read it back.');
+      }
+      setRooms(rows);
+      setReceipt(`Restored “${room.title}”.`);
+    } catch (err) {
+      setActionError(friendlyRoomError(err instanceof Error ? err.message : '', 'Could not restore that room.'));
+    } finally {
+      setBusy(false);
+    }
+  }, [busy]);
+
+  const empty = phase === 'ready' && activeRooms.length === 0 && !composing;
 
   return (
     <LensShell lensId="collab" asMain={false}>
@@ -461,6 +518,7 @@ export default function CollabLensPage() {
               ['rooms', 'Rooms'],
               ['documents', 'Documents'],
               ['sessions', 'Sessions'],
+              ['archived', 'Archived'],
             ] as const
           ).map(([value, label]) => (
             <button
@@ -503,10 +561,10 @@ export default function CollabLensPage() {
               <p data-testid="cb-empty-note" className="px-6 py-5 text-[14px] text-zinc-400">Nothing selected.</p>
             </>
           )}
-          {phase === 'ready' && rooms.length > 0 && !composing && !editing && (
+          {phase === 'ready' && activeRooms.length > 0 && !composing && !editing && (
             <>
               <ul data-testid="cb-rooms" className="space-y-4 border-white/10 px-6 py-5 md:border-r">
-                {rooms.map((room) => (
+                {activeRooms.map((room) => (
                   <li key={room.id}>
                     <button
                       type="button"
@@ -531,6 +589,11 @@ export default function CollabLensPage() {
                     {(!selected.shared || selected.myTier === 'edit') && (
                       <button type="button" onClick={startEdit} disabled={busy} className="text-zinc-100 underline disabled:opacity-60">
                         Edit room
+                      </button>
+                    )}
+                    {!selected.shared && (
+                      <button type="button" onClick={() => { void archiveRoom(); }} disabled={busy} className="text-zinc-400 underline hover:text-zinc-200 disabled:opacity-60">
+                        Archive room
                       </button>
                     )}
                     {!selected.shared && (
@@ -631,6 +694,44 @@ export default function CollabLensPage() {
         {view === 'sessions' && (
           <section aria-label="Sessions" data-testid="cb-sessions-view">
             <CollabHub />
+          </section>
+        )}
+
+        {view === 'archived' && (
+          <section aria-label="Archived rooms" data-testid="cb-archived-view" className="rounded-2xl border border-white/10 bg-zinc-950 px-6 py-5">
+            {phase === 'loading' && (
+              <p role="status" aria-busy="true" className="text-[14px] text-zinc-500">Opening the room.</p>
+            )}
+            {phase === 'ready' && archivedRooms.length === 0 && (
+              <p data-testid="cb-archived-empty" className="text-[14px] text-zinc-400">No archived rooms.</p>
+            )}
+            {phase === 'ready' && archivedRooms.length > 0 && (
+              <ul data-testid="cb-archived-rooms" className="space-y-4">
+                {archivedRooms.map((room) => (
+                  <li key={room.id} className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+                    <span className="font-vault text-[1.35rem] leading-7 text-zinc-300">{room.title}</span>
+                    {room.shared ? <span className="text-[12px] text-teal-300">shared</span> : null}
+                    {room.note ? <span className="w-full text-[14px] text-zinc-400">{room.note}</span> : null}
+                    {!room.shared && (
+                      <button
+                        type="button"
+                        onClick={() => { void restoreRoom(room); }}
+                        disabled={busy}
+                        className="text-[14px] text-zinc-100 underline disabled:opacity-60"
+                      >
+                        Restore room
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {actionError ? (
+              <p role="alert" className="mt-4 text-[14px] text-zinc-300">{actionError}</p>
+            ) : null}
+            {receipt && !actionError ? (
+              <p role="status" className="mt-4 text-[14px] text-zinc-400">{receipt}</p>
+            ) : null}
           </section>
         )}
       </div>
