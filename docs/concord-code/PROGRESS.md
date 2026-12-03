@@ -8,7 +8,7 @@ Status key: **done** = the work is complete and needs no PR (or is already on ma
 **State (2026-12-03, afternoon).**
 - **On main:** migration 523, the server libraries, and the isolated runner (#2722, switched on).
 - **Still open from the library batch:** #2704 (pin protocol, frontend), #2723 (CC-SBX-05) and #2727 (device cache).
-- **Order of new PRs marked ready:** #2745 (CC-PL-09), #2746 (CC-PL-15), #2747 (CC-PL-14), #2748 (wiring, **ships alone: server.js**).
+- **Order of new PRs marked ready:** #2745 (CC-PL-09), #2746 (CC-PL-15), #2747 (CC-PL-14), #2748 (wiring, **ships alone: server.js**), #2749 (Live Share op consumer), #2751 (seed SEC-export check). Draft for Dutch: #2750 (retire Live Share relay, **ships alone: server.js**).
 
 Skipped by ruling: M7 packs and royalties (money is off per the Dec 2 ruling), and the cancelled gVisor / Firecracker / runsc / Linux-VM tickets (Dutch Q1).
 
@@ -48,7 +48,7 @@ Skipped by ruling: M7 packs and royalties (money is off per the Dec 2 ruling), a
 | CC-PL-14 | **ready for review** | #2747 | Ready batch → member's own code-lens project, all-or-nothing; partial = ok:false with applied/skipped/failed. Patch must hash to the one that passed. Never sets VERIFIED. Flag PIPELINE, off. Gap: released patch hash not yet persisted (needs a migration). |
 | CC-PL-15 | **ready for review** | #2746 | Planner sources: code-quality, OSV, repos code scan, PR review comments, dx-review → tickets; every drop listed with a reason. App Maker excluded (its findings name screens, not files). |
 | Wiring | **ready for review, ships alone (server.js)** | #2748 | Routes: status, runner-policy, device job + redeem, receipt, receipt verify. Proposal store attached at boot with PIPELINE on. Real-server smoke + Playwright happy path (hand-built device report: proves wiring, not execution). Lane pump hook follows after #2745 merges. Receipts need a signing key configured. |
-| CC-UI-01 | PR open | #2735 | Rebase after #2723 lands (one-line import conflict in Workbench.tsx). Proof pane ⌥6 behind `NEXT_PUBLIC_CONCORD_CODE_PIPELINE`; says "Not connected" until routes exist. |
+| CC-UI-01 | rebased on main | #2735 | Import moved off #2723's line: merges cleanly with #2723 either order. "Not connected" only for 404/unreachable; with #2748's routes a server with the flag off reads "Turned off." with its reason. |
 | CC-UI-02 | PR open | #2738 | Composer: dropped tickets show their reason; Start disabled until ≥ 1. Not mounted. |
 | CC-UI-03 | PR open | #2736 | Ticket board from a fixture event stream. Not mounted. |
 | CC-UI-04 | PR open | #2738 | Lanes: `claim_failed` → red "worker stopped; re-queued". No timers. Not mounted. |
@@ -97,6 +97,14 @@ CC-PACK-01..06 and CC-UI-08: skipped.
 | CC-MET-01 | **ready for review** | #2734 | `computeMetrics`; caller-supplied prices, null when unpriced; device minutes $0. |
 | CC-MET-02 | **ready for review** | #2734 | Method + empty table, marked NOT RUN. The run is HUMAN-Dutch. |
 | CC-UI-09 | PR open | #2737 | Nulls render as a dash with the reason; device time "Not billed by Concord". Not mounted. |
+
+## #2711 follow-up: the 9 silent `liveshare:*` events
+
+- `liveshare:op`: a real push from `code.liveshare-edit`. **#2749** makes Proof's Shared session consume it, and it now carries only `{code, seq}`. It used to carry full file content to a room that any signed-in socket with the code can join. Gate: 76.8%.
+- The 8 others are `debug:breakpoint-set`, `debug:breakpoint-cleared`, `debug:current-line`, `debug:state`, `debug:state-snapshot`, `terminal:input`, `terminal:output` and `terminal:resize`. All come from the relay in `code-liveshare-bus.js`, and no client has sent or read them since the Proof rebuild.
+  - **#2750 (draft, Dutch's call, ships alone)** retires the relay. Gate: **78.5% on its own**, so it passes the 77% floor without the floor being lowered.
+  - The alternative is to build a shared terminal and debugger in Proof.
+- **Handed back:** `room:join` lets any signed-in socket join `code:liveshare:<code>`, and codes come from `Math.random`. That needs its own fix (a participant check on join, and crypto-random codes).
 
 ## Found along the way (not mine to fix in these PRs; handed back)
 - `tsc --noEmit` on main has one error: `concord-frontend/components/supplychain/SupplyChainPlanner.tsx:722` (TS2345). Seen on the #2722 branch, which does not touch it. Needs its own PR.
