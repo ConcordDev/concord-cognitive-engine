@@ -90,7 +90,8 @@ const REVIEWED = {
   // lib/chronicle/chronicle.js (2) — `kind` is sagaKindColumn(): the literal "type" or
   // "content_type" chosen from PRAGMA table_info; the INSERT's names are filtered by
   // cols.has(), i.e. real schema columns; values bound '?'.
-  "lib/chronicle/chronicle.js": 2,
+  // (2026-12-03: one site since removed in code; count lowered 2 -> 1 to match.)
+  "lib/chronicle/chronicle.js": 1,
   // lib/idle-budget.js (2) — bump()'s `column` is OUTCOME_COLUMNS[cls], a frozen map of
   // three literal column names; idleSplit's `placeholders` is "?" repeated.
   "lib/idle-budget.js": 2,
@@ -111,8 +112,11 @@ const REVIEWED = {
   // by the function itself (user_id = ?, project_id = ?, status = ?, a LIKE pair), every value bound '?'; the three
   // purge statements interpolate `ph`, a string of "?,?,…" built from ids.length (no value ever reaches the SQL text).
   "lib/user-memory.js": 4,
-  "domains/_dtu-recent-mine.js": 4,
-  "domains/ar.js": 5,
+  "domains/_dtu-recent-mine.js": 2,
+  // domains/ar.js 5 -> 7 (2026-12-03): findRecordById / findRecordBySlug (the FIX-ar-004
+  // targeted-lookup cure) interpolate only `table`; both callers pass literals
+  // ("ar_scenes", "ar_publishes"), and the slug is bound as an escaped LIKE value.
+  "domains/ar.js": 7,
   "domains/companion.js": 1,
   "domains/creatures.js": 1,
   "domains/crisis.js": 1,
@@ -134,7 +138,11 @@ const REVIEWED = {
   // every value goes into `args` and is bound via `.all(...args[, limit])`.
   // `LIMIT ?` is bound. No user string reaches SQL text.
   "domains/predict.js": 7,
-  "domains/profile.js": 2,
+  // domains/profile.js 2 -> 3 (2026-12-03): the per-lens reputation query joins the same
+  // fragment family — cite/join fragments are fixed-literal ternaries on a table-exists
+  // check, visibilityClause is "" or a fixed literal, and ownerCol is only ever the
+  // literals "creator_id" / "owner_user_id". userId and limit are bound '?'.
+  "domains/profile.js": 3,
   "domains/repair.js": 1,
   "domains/sessions.js": 3,
   "domains/vault.js": 3,
@@ -177,7 +185,8 @@ const REVIEWED = {
   // `cols.find(c => c === "emergent_id" || c === "entity_id" || c === "user_id")`
   // (or a filter against it), where `cols` is `PRAGMA table_info(...)` output —
   // the DB's own column names, never request data. The entity id is bound with ?.
-  "lib/agent-runtime.js": 3,
+  // (2026-12-03: one site since removed in code; count lowered 3 -> 2 to match.)
+  "lib/agent-runtime.js": 2,
   "lib/agent-marathon.js": 1,
   "lib/agent-self.js": 1,
   "lib/ambient-chat.js": 1,
@@ -265,7 +274,7 @@ const REVIEWED = {
   "lib/robotics-persistence.js": 1,
   // run-coop: `runTable` is gated by the RUN_TABLES allowlist
   // (extraction_runs / horde_runs); every value is bound with `?`.
-  "lib/run-coop.js": 3,
+  "lib/run-coop.js": 1,
   // lib/runtime/adaptive-field-compression.js (1) — `SELECT COUNT(*) FROM
   // ${table}` where `table` is a string literal ("dhtp_field_outcomes" /
   // "dhtp_learned_policies") passed to a local count() helper. No input.
@@ -319,7 +328,8 @@ const REVIEWED = {
   // lib/user-email-lookup.js (2) — `${COLS}` is a module-level string constant
   // (a fixed column list, never input); the email is bound with `?` in both the
   // exact and the lower(email) lookups.
-  "lib/user-email-lookup.js": 2,
+  // (2026-12-03: one site since removed in code; count lowered 2 -> 1 to match.)
+  "lib/user-email-lookup.js": 1,
   // lib/user-identity.js (1) — `display` is either "" or the literal
   // ", display_name AS displayName", chosen only when PRAGMA table_info
   // lists that column. The user id is bound with `?`.
@@ -399,6 +409,19 @@ const REVIEWED = {
   // fallback, an allowlist map of literal ORDER BY clauses; batch update: `${sets.join(", ")}` joins literal
   // "col = ?" fragments, id and user_id bound.
   "lib/darkroom/store.js": 2,
+  // ── Reviewed 2026-12-03 (GB-1720 premise pass, B2): three files had landed unreviewed and
+  // turned this ratchet red. Each site traced to its source; none carries a VALUE in SQL text.
+  // lib/concord-code/ledger.js (1) — listTickets interpolates two presence-gated literal
+  // fragments ("AND request_id = ?" / "AND status = ?") or ""; userId, requestId, status and
+  // the limit are bound '?', in placeholder order. (Concord Code ticket ledger, cc_tickets.)
+  "lib/concord-code/ledger.js": 1,
+  // lib/concord-code/project-apply.js (1) — the interpolated fragment is a ternary over two
+  // fixed column-list literals, gated on hasReleasedHashColumns(db); batchId/userId bound '?'.
+  "lib/concord-code/project-apply.js": 1,
+  // domains/ingest.js (1) — callerIngestedDtus interpolates `ph`, a "?"-count string built
+  // from the caller's identity-form count (the forgetting-engine placeholder idiom); the ids
+  // themselves are bound via .all(...ids, ...ids) and come from ctx, never request data.
+  "domains/ingest.js": 1,
 };
 
 function walk(dir, out = []) {
