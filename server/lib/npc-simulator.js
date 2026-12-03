@@ -60,6 +60,24 @@ function _prep(db, sql) {
 // NPC Combat AI — state machine for alert/pursue/attack/retreat behavior
 // ──────────────────────────────────────────────────────────────────────────────
 
+/**
+ * The creations an NPC evaluates (GB-1729): newest first, and never the
+ * NPCs' own shelters — the old read had no ORDER BY, so the same first
+ * five rows (overwhelmingly repeat shelters) were re-evaluated forever
+ * and real player creations (CreationWorkshop) never surfaced. A
+ * creation whose content names no structureType (a player's) is kept:
+ * only an explicit 'shelter' is excluded.
+ */
+export function recentEvaluableCreations(db, worldId, limit = 5) {
+  return _prep(db, `
+    SELECT * FROM dtus
+    WHERE type = 'concordia_creation' AND world_id = ?
+      AND COALESCE(json_extract(content, '$.structureType'), '') != 'shelter'
+    ORDER BY created_at DESC, id DESC
+    LIMIT ?
+  `).all(worldId, limit);
+}
+
 // Module-level map: npcId → combat state object
 // { state, target, startPosition, helpCalled, alertedAt, _lastAttack }
 const _npcCombatState = new LruMap();
@@ -1273,11 +1291,7 @@ export class NPCAgent {
 
   async _maybeEvaluateCreations() {
     if (Math.random() > 0.1) return; // 10% chance per tick
-    const nearby = _prep(this._db, `
-      SELECT * FROM dtus
-      WHERE type = 'concordia_creation' AND world_id = ?
-      LIMIT 5
-    `).all(this.worldId);
+    const nearby = recentEvaluableCreations(this._db, this.worldId);
 
     for (const creation of nearby) {
       await npcEvaluateNearbyCreation(this, creation, this._db, this._selectBrain);
