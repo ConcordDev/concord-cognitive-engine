@@ -12,6 +12,7 @@ import {
   isGuestMode,
   lensRunAllowedForGuest,
   openGuestAuth,
+  hasUserActivation,
 } from '@/lib/guest-bridge';
 import { currentReturnTo } from '@/lib/return-to';
 
@@ -463,7 +464,7 @@ api.interceptors.request.use(
       }
       if (!allowed) {
         const returnTo = currentReturnTo();
-        openGuestAuth(returnTo);
+        if (hasUserActivation()) openGuestAuth(returnTo);
         return Promise.reject(new GuestActionBlocked(returnTo));
       }
     }
@@ -589,6 +590,11 @@ api.interceptors.response.use(
     if (axios.isCancel(error)) {
       return Promise.reject(error);
     }
+    // CB-1594: a guest write refused by the backstop never reached the
+    // network — it is not a "Concord did not respond" failure.
+    if (isGuestActionBlocked(error)) {
+      return Promise.reject(error);
+    }
     if (error.response) {
       const status = error.response.status;
 
@@ -634,7 +640,7 @@ api.interceptors.response.use(
         // this client) opens the signup modal with the return-to; a
         // guest read just rejects. Never a login-page bounce.
         if (isGuestMode()) {
-          if (error.config?.method?.toUpperCase() !== 'GET') {
+          if (error.config?.method?.toUpperCase() !== 'GET' && hasUserActivation()) {
             openGuestAuth(currentReturnTo());
           }
           return Promise.reject(error);

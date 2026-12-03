@@ -184,9 +184,10 @@ function LoginForm() {
             </p>
             <p className="text-gray-300 text-sm">
               Just curious?{' '}
-              <Link href="/hub" className="text-neon-cyan hover:text-neon-blue transition-colors font-medium">
+              {/* CB-1593: full page load so middleware marks this a guest visit. */}
+              <a href="/hub" className="text-neon-cyan hover:text-neon-blue transition-colors font-medium">
                 Look around first
-              </Link>
+              </a>
             </p>
           </div>
         </div>

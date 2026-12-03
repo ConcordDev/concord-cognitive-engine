@@ -55,10 +55,10 @@ afterEach(cleanup);
 const topbarWrapperClass = () => screen.getByTestId('member-topbar').parentElement?.className ?? '';
 
 describe('AppShell and the signed-out visitor flag', () => {
-  it('guest on a browsable lens: normal shell + guest banner, Topbar at every width', () => {
+  it('guest on a browsable lens: normal shell, no duplicate guest banner, Topbar at every width', () => {
     render(<GuestProvider value><AnonBrowseProvider value><AppShell><div data-testid="page">visitor page</div></AppShell></AnonBrowseProvider></GuestProvider>);
     expect(screen.getByTestId('page')).toBeTruthy();
-    expect(screen.getByTestId('guest-banner')).toBeTruthy();
+    expect(screen.queryByTestId('guest-banner')).toBeNull();
     expect(screen.getByTestId('member-sidebar')).toBeTruthy();
     expect(topbarWrapperClass()).not.toContain('lg:hidden');
     // The provider arms the API-layer guest backstop (read-only enforcement).

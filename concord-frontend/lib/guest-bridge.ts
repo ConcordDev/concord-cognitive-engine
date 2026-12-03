@@ -43,6 +43,19 @@ export function openGuestAuth(returnTo?: string): void {
   }
 }
 
+/**
+ * CB-1594: the API backstop must not pop the signup modal for a request
+ * nobody asked for (a background write fired on mount). Only open it when
+ * the page has transient user activation (a click / key press just now).
+ * Browsers without the User Activation API keep the old behaviour.
+ */
+export function hasUserActivation(): boolean {
+  if (typeof navigator === 'undefined') return true;
+  const ua = (navigator as Navigator & { userActivation?: { isActive?: boolean } }).userActivation;
+  if (!ua || typeof ua.isActive !== 'boolean') return true;
+  return ua.isActive;
+}
+
 /** Typed rejection for a guest action the client refused to send. */
 export class GuestActionBlocked extends Error {
   readonly isGuestActionBlocked = true;
