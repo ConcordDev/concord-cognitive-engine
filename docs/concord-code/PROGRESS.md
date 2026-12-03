@@ -47,13 +47,13 @@ Skipped by ruling: M7 packs and royalties (money is off per the Dec 2 ruling), a
 ## M4 / M5 under Dutch's overlay (in-browser runner, DEVICE_EXECUTED)
 | Ticket | Status | PR | Note |
 |---|---|---|---|
-| CC-SBX-01 | PR open | #2721 | Browser threat model. **Finding F-1/F-1b (live on main):** the current Proof JS and Python workers can call `/api/*` with the member's cookie (`globalThis.fetch`, `js.fetch`). Fix is the isolated-runner PR (CC-SBX-03/04). |
+| CC-SBX-01 | PR open | #2721 | Browser threat model. **Finding F-1/F-1b (live on main):** the current Proof JS and Python workers can call `/api/*` with the member's cookie (`globalThis.fetch`, `js.fetch`). Fix is #2722 (flag off by default; recommend on). |
 | CC-SBX-02 | not started | | Job to browser, content-addressed blob, no tokens. |
-| CC-SBX-03/04 | not started | | In-UI instance (Worker + Pyodide). |
+| CC-SBX-03/04 | PR open | #2722 | **Ship alone (middleware/CSP).** Sandboxed `null`-origin frame + blob worker, own CSP, nonce-stamped output, fresh worker per run. Behind `NEXT_PUBLIC_CONCORD_CODE_ISOLATED_RUNNER`. Chromium only. Under the nginx (Docker) topology its extra CSP would refuse the blob worker; bare metal has no nginx. |
 | CC-SBX-05 | not started | | WASM runtimes only; Go/Rust/JDK "not on device". |
 | CC-SBX-06/07 | not started | | Vendored deps, per-user IndexedDB/OPFS cache. |
 | CC-SBX-08 | PR open | #2718 | Device usage recorded, clamped, no cap, $0 host. |
-| CC-SBX-09 | not started | | Browser red-team suite. |
+| CC-SBX-09 | PR open | #2722 | `scripts/redteam-isolated-runner.mjs`, 15/15 in Chromium 158 with a cookie-recording control. Firefox/Safari not run. |
 | CC-SBX-10 | not started | | DEVICE_EXECUTED label, never EXECUTED. |
 | CC-SBX-11 | not started | | Kill switch + audit line. |
 | CC-SBX-12 | PR open | #2721 | Browser-support matrix. Chromium verified (headless 158); Firefox / Safari unverified. |
@@ -81,3 +81,6 @@ CC-PACK-01..06 and CC-UI-08: skipped.
 | CC-MET-01 | not started | | |
 | CC-MET-02 | not started | | Benchmark doc. The real run is HUMAN-Dutch. |
 | CC-UI-09 | not started | | |
+
+## Found along the way (not mine to fix in these PRs; handed back)
+- `tsc --noEmit` on main has one error: `concord-frontend/components/supplychain/SupplyChainPlanner.tsx:722` (TS2345). Seen on the #2722 branch, which does not touch it. Needs its own PR.
