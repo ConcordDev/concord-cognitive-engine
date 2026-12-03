@@ -52791,6 +52791,20 @@ try {
   globalThis.__cockpitPump = startCockpitPump({ db, makeDeps: globalThis.__cockpitMakeDeps });
 } catch (e) { console.warn("[cockpit] pump not started:", e?.message || e); }
 
+// Concord Code routes (status, runner policy, device job, receipt) and the durable
+// push-proposal store. The routes answer 404 (status: "turned off") unless
+// CONCORD_CODE_PIPELINE is on; the store attaches only then. All flags default off.
+try {
+  const { mountConcordCodeRoutes } = await import("./routes/concord-code.js");
+  mountConcordCodeRoutes({ app, db });
+  const { codeFlag } = await import("./lib/concord-code/flags.js");
+  if (codeFlag("PIPELINE")) {
+    const { createBatchProposalStore } = await import("./lib/concord-code/proposal-store.js");
+    const { setProposalStore } = await import("./lib/code-push-governance.js");
+    setProposalStore(createBatchProposalStore(db));
+  }
+} catch (e) { console.warn("[concord-code] routes not mounted:", e?.message || e); }
+
 // MCP tools address (domain, macro) pairs that may live in EITHER registry:
 // most exposed tools are canonical macros (MACROS, reachable by runMacro), but
 // some — e.g. the math CAS (`math.symbolicCompute`) — are registerLensAction
