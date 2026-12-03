@@ -2048,7 +2048,7 @@ import { shouldPauseHeavyBackground, shouldRunConsolidation, shouldPauseBackgrou
 import * as goSidecar from "./lib/sidecars/go-sidecar-client.js"; // Concurrency Refactor Phase 1 — Whisper/Piper/sandbox off the event loop
 import * as dtuSidecar from "./lib/sidecars/dtu-sidecar-client.js"; // Concurrency Refactor Phase 3 — DTU get/list off the event loop (on by default; CONCORD_DTU_SIDECAR=0 turns it off)
 import { detectContentInjection } from "./lib/dtu-content-injection.js";
-import { noteDtuWrite, shouldFallbackFromSidecarList, sidecarListTotal, sidecarCandidatePageIsComplete, resolveListLimit, dtuListedOwner, tagFilterTerms, dtuMatchesTagFilter, dtuExcludedFromUserList } from "./lib/dtu-list-source.js";
+import { noteDtuWrite, shouldFallbackFromSidecarList, sidecarListTotal, sidecarCandidatePageIsComplete, resolveListLimit, dtuListedOwner, tagFilterTerms, dtuMatchesTagFilter, dtuExcludedFromUserList, mergeSidecarListBodies, MAX_LIST_LIMIT } from "./lib/dtu-list-source.js";
 // Concurrency Refactor (2026-09-08, session 2 finding): the sidecar's UDS
 // double-hop is a WIN under normal load but a LOSS under loop starvation — a
 // starved loop can't schedule the `await fetch(sidecar)` continuation promptly,
@@ -28567,7 +28567,15 @@ register("dtu", "list", async (ctx, input) => {
   // its owner's Local/Mine lists while dtu.stats counted it (live repro,
   // builder10, 2026-12-02). Multi-form viewers take the in-process path
   // below, whose owner checks compare the full form set (FIX-platform-001).
-  if (_dtuSidecarListActive() && !_dtuSidecarLagBypass() && viewerForms.length <= 1) {
+  // FIX-platform-001-sidecar-merge: that bypass assumed the in-process
+  // store is corpus-complete, but the process serving REST /api/dtus
+  // holds only the seeded genesis anchor in STATE.dtus (live repro,
+  // builder10, 2026-12-02: /api/dtus total 1, stats total 1, while the
+  // macro runner's store counted 85 and the sidecar index held the
+  // corpus). Multi-form viewers are therefore served by the sidecar
+  // again — one call per viewer form, merged by mergeSidecarListBodies —
+  // so each form's stamped rows are matched by the string that owns them.
+  if (_dtuSidecarListActive() && !_dtuSidecarLagBypass()) {
     try {
       const testHook = process.env.NODE_ENV === "test" && typeof globalThis.__dtuSidecarList === "function";
       if (testHook || await dtuSidecar.isAvailable()) {
@@ -28583,8 +28591,25 @@ register("dtu", "list", async (ctx, input) => {
           viewerRegional: loc.declaredRegional || "",
           viewerNational: loc.declaredNational || "",
         };
-        const r = await _dtuSidecarListCall(sidecarArgs);
-        const fallback = shouldFallbackFromSidecarList(r, {
+        let r;
+        let mergedForms = false;
+        let formCallFailed = false;
+        if (viewerForms.length > 1) {
+          const bodies = [];
+          for (const form of viewerForms) {
+            const rb = await _dtuSidecarListCall({ ...sidecarArgs, viewer: form, limit: MAX_LIST_LIMIT, offset: 0 });
+            if (!rb || rb.ok !== true || !Array.isArray(rb.dtus)) { formCallFailed = true; break; }
+            bodies.push(rb);
+          }
+          if (!formCallFailed) {
+            r = mergeSidecarListBodies(bodies);
+            mergedForms = !!r?.ok;
+            if (!mergedForms) formCallFailed = true;
+          }
+        } else {
+          r = await _dtuSidecarListCall(sidecarArgs);
+        }
+        const fallback = formCallFailed || shouldFallbackFromSidecarList(r, {
           q: qRaw,
           tag: tagTerms.join(","),
           mine: mineOnly,
@@ -28611,7 +28636,7 @@ register("dtu", "list", async (ctx, input) => {
           if (visible.length !== narrowed.length && !pageComplete) {
             /* fall through */
           } else {
-          const items = visible.slice(0, limit);
+          const items = mergedForms ? visible.slice(offset, offset + limit) : visible.slice(0, limit);
           if (typeof calculateFreshness === "function") {
             for (const d of items) {
               d._freshness = calculateFreshness(d);

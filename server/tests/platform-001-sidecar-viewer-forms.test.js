@@ -45,10 +45,19 @@ describe("FIX-platform-001-remainder sidecar viewer forms", () => {
       "the in-process form-set gate keeps the owner's own row");
   });
 
-  it("dtu.list bypasses the sidecar for multi-form viewers", () => {
+  it("dtu.list serves multi-form viewers from the sidecar, one call per form, merged", () => {
+    // Superseded form (FIX-platform-001-sidecar-merge): the #2678 bypass
+    // routed multi-form viewers to the in-process path, but the process
+    // serving REST /api/dtus holds only the seeded genesis anchor in
+    // STATE.dtus (live: /api/dtus total 1 while the runner's store
+    // counted 85). The sidecar branch is no longer gated on form count;
+    // multi-form viewers get one sidecar call per form, merged.
     assert.match(serverJs,
-      /_dtuSidecarListActive\(\) && !_dtuSidecarLagBypass\(\) && viewerForms\.length <= 1/,
-      "the sidecar branch is gated on a single-form viewer");
+      /_dtuSidecarListActive\(\) && !_dtuSidecarLagBypass\(\)\) \{/,
+      "the sidecar branch is not gated on a single-form viewer");
+    assert.match(serverJs,
+      /mergeSidecarListBodies\(bodies\)/,
+      "the per-form sidecar bodies are merged");
     assert.match(serverJs,
       /userVisibleDTUs\(viewerForms\.length \? viewerForms : userId\)/,
       "the in-process path still compares the full form set");
