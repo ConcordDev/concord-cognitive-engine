@@ -24,6 +24,7 @@
  */
 
 import { findClaimContradictions } from "../lib/claim-contradictions.js";
+import { viewerIdFormsFromCtx, completeViewerFormsFromUsers } from "../lib/dtu-read-access.js";
 import logger from '../logger.js';
 
 import {
@@ -2825,8 +2826,13 @@ function init({ register, STATE, helpers }) {
   }, { description: "Get marketplace analytics data", public: true });
 
   register("emergent", "scope.metrics", (_ctx) => {
-    const userId = _ctx?.actor?.id || _ctx?.actor?.odId || null;
-    return getScopeMetrics(STATE, { userId });
+    // FIX-platform-001-remainder2: resolve the viewer's full id-form set
+    // (the old line read actor.id/odId only — the REST ctx stamps neither,
+    // so signed-in viewers got corpus counts). Completed from STATE.users
+    // so rows stamped under the viewer's other form still count as theirs.
+    const viewerForms = completeViewerFormsFromUsers(viewerIdFormsFromCtx(_ctx), _ctx?.state?.users || STATE.users);
+    const userId = viewerForms[0] || null;
+    return getScopeMetrics(STATE, { userId, viewerForms });
   }, { description: "Get scope separation metrics", public: true });
 
   // ══════════════════════════════════════════════════════════════════════════
