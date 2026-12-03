@@ -134,6 +134,8 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 
+import type { LensIdentityMeta } from './lens-world';
+
 export type LensCategory =
   | 'core'
   | 'knowledge'
@@ -150,6 +152,8 @@ export type LensCategory =
   | 'world';
 
 export interface LensEntry {
+  /** Optional visual identity (artwork, palette, atmosphere, mood). See lib/lens-world.ts. */
+  identity?: LensIdentityMeta;
   /** Unique identifier matching the route directory name */
   id: string;
   /** Display name */
@@ -391,6 +395,7 @@ export const LENS_REGISTRY: LensEntry[] = [
     showInSidebar: true,
     showInCommandPalette: true,
     path: '/lenses/chat',
+    identity: { art: '/lens-identity/chat.webp', alt: 'A glowing conversation drifting through deep space', mood: 'Ask anything, brainstorm, get unstuck.' },
     order: 1,
     keywords: ['message', 'talk', 'ai', 'forum', 'daily'],
   },
@@ -427,6 +432,7 @@ export const LENS_REGISTRY: LensEntry[] = [
     showInSidebar: true,
     showInCommandPalette: true,
     path: '/lenses/code',
+    identity: { art: '/lens-identity/code.webp', alt: 'Code artwork', mood: 'Write a change and watch it run.' },
     order: 4,
     keywords: ['editor', 'programming', 'dev', 'debug', 'database'],
     permissions: ['dtu:read', 'dtu:write', 'code:execute'],
@@ -808,6 +814,7 @@ export const LENS_REGISTRY: LensEntry[] = [
     showInSidebar: false,
     showInCommandPalette: true,
     path: '/lenses/music',
+    identity: { art: '/lens-identity/music.webp', alt: 'Music artwork', mood: 'Start a track, or listen to one.' },
     order: 50,
     keywords: ['audio', 'composition', 'sound'],
     coreLens: 'studio',
@@ -826,6 +833,7 @@ export const LENS_REGISTRY: LensEntry[] = [
     showInSidebar: false,
     showInCommandPalette: true,
     path: '/lenses/art',
+    identity: { art: '/lens-identity/art.webp', alt: 'Art artwork', mood: 'Make a picture, or show one off.' },
     order: 51,
     keywords: ['artwork', 'gallery', 'visual', 'illustration'],
     coreLens: 'studio',
@@ -896,6 +904,7 @@ export const LENS_REGISTRY: LensEntry[] = [
     showInSidebar: false,
     showInCommandPalette: true,
     path: '/lenses/podcast',
+    identity: { art: '/lens-identity/podcast.webp', alt: 'Podcast artwork', mood: 'Start a show and keep every episode.' },
     order: 56,
     keywords: ['podcast', 'audio', 'episode', 'rss', 'show'],
     coreLens: 'studio',
@@ -936,6 +945,7 @@ export const LENS_REGISTRY: LensEntry[] = [
     showInSidebar: false,
     showInCommandPalette: true,
     path: '/lenses/paper',
+    identity: { art: '/lens-identity/paper.webp', alt: 'A quiet writing room', mood: 'Write something and keep it.' },
     order: 102,
     keywords: ['research', 'writing', 'academic'],
   },
@@ -1069,6 +1079,7 @@ export const LENS_REGISTRY: LensEntry[] = [
     showInSidebar: false,
     showInCommandPalette: true,
     path: '/lenses/marketplace',
+    identity: { art: '/lens-identity/marketplace.webp', alt: 'Marketplace artwork', mood: "Browse what's made here. Selling isn't on yet." },
     order: 121,
     keywords: ['plugins', 'extensions', 'store'],
   },
@@ -2269,6 +2280,7 @@ export const LENS_REGISTRY: LensEntry[] = [
     showInSidebar: false,
     showInCommandPalette: true,
     path: '/lenses/conkay',
+    identity: { art: '/lens-identity/conkay.webp', alt: 'Engineering artwork', mood: 'Describe what you want to build.' },
     order: 2,
     keywords: ['conkay', 'kay', 'assistant', 'cad', 'fea', 'beam', 'structural', 'voice', 'workspace'],
   },

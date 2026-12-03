@@ -1,0 +1,247 @@
+/* Hub: same dark cosmic look as the landing (stars, violet glow, crystal orb). */
+
+.root {
+  position: relative;
+  isolation: isolate;
+  min-height: calc(100vh - 4rem);
+  overflow: hidden;
+  background: #030307;
+  color: #fff;
+}
+
+.stars {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  opacity: 0.5;
+  background-image:
+    radial-gradient(rgba(255, 255, 255, 0.5) 0.6px, transparent 0.8px),
+    radial-gradient(rgba(160, 180, 255, 0.35) 0.6px, transparent 0.8px);
+  background-size: 173px 151px, 97px 113px;
+  background-position: 11px 23px, 57px 71px;
+}
+
+.glow {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(ellipse 60% 45% at 50% 18%, rgba(124, 92, 255, 0.2) 0%, rgba(3, 3, 7, 0) 70%),
+    radial-gradient(ellipse 50% 40% at 85% 95%, rgba(34, 211, 238, 0.07) 0%, rgba(3, 3, 7, 0) 70%);
+}
+
+.orb {
+  position: absolute;
+  left: 50%;
+  top: 4%;
+  z-index: -1;
+  width: clamp(380px, 52vw, 820px);
+  height: auto;
+  transform: translateX(-50%);
+  opacity: 0.3;
+  mix-blend-mode: screen;
+  pointer-events: none;
+  user-select: none;
+  -webkit-mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, #000 55%, transparent 100%);
+  mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, #000 55%, transparent 100%);
+  animation: drift 18s ease-in-out infinite alternate;
+}
+
+@keyframes drift {
+  from { transform: translateX(-50%) translateY(0) scale(1); }
+  to { transform: translateX(-50%) translateY(14px) scale(1.03); }
+}
+
+.wrap {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: clamp(36px, 8vh, 88px) clamp(16px, 4vw, 40px) 64px;
+}
+
+.eyebrow {
+  margin: 0 0 14px;
+  text-align: center;
+  font-family: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  letter-spacing: 0.34em;
+  text-indent: 0.34em;
+  text-transform: uppercase;
+  color: #a78bfa;
+}
+
+.title {
+  margin: 0;
+  text-align: center;
+  font-weight: 600;
+  font-size: clamp(32px, 5.4vw, 64px);
+  line-height: 1.08;
+  letter-spacing: -0.01em;
+  background: linear-gradient(180deg, #ffffff 0%, #e9ecf5 38%, #9aa1b8 62%, #d6dbe8 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 6px 30px rgba(140, 120, 255, 0.28));
+  text-wrap: balance;
+}
+
+.sub {
+  margin: 14px auto 0;
+  max-width: 560px;
+  text-align: center;
+  font-size: clamp(15px, 0.4vw + 13px, 18px);
+  line-height: 1.55;
+  color: #c4c8d8;
+}
+
+/* The message box: Chat right on the hub. */
+.ask {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 680px;
+  margin: clamp(26px, 4vh, 40px) auto 0;
+  padding: 8px 8px 8px 20px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 0 0 1px rgba(124, 92, 255, 0.08), 0 18px 60px rgba(70, 50, 180, 0.28);
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.ask:focus-within {
+  border-color: rgba(167, 139, 250, 0.7);
+  box-shadow: 0 0 0 4px rgba(124, 92, 255, 0.16), 0 18px 60px rgba(70, 50, 180, 0.38);
+}
+
+.askInput {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #fff;
+  font-size: 16px;
+}
+
+.askInput::placeholder {
+  color: #8a8f9e;
+}
+
+.askBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  padding: 11px 20px;
+  border: 0;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #7c5cff 0%, #22d3ee 140%);
+  color: #fff;
+  font-weight: 600;
+  font-size: 14px;
+  cursor: pointer;
+  transition: filter 160ms ease, transform 160ms ease;
+}
+
+.askBtn:hover {
+  filter: brightness(1.12);
+  transform: translateY(-1px);
+}
+
+.askBtn:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin: 14px auto 0;
+  max-width: 680px;
+}
+
+.chip {
+  padding: 6px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.03);
+  color: #c4c8d8;
+  font-size: 13px;
+  cursor: pointer;
+  transition: border-color 160ms ease, color 160ms ease, background-color 160ms ease;
+}
+
+.chip:hover {
+  border-color: rgba(167, 139, 250, 0.55);
+  color: #fff;
+  background: rgba(124, 92, 255, 0.1);
+}
+
+.sectionLabel {
+  margin: clamp(40px, 7vh, 72px) 0 16px;
+  text-align: center;
+  font-family: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  letter-spacing: 0.3em;
+  text-indent: 0.3em;
+  text-transform: uppercase;
+  color: #8a8f9e;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.more {
+  display: flex;
+  justify-content: center;
+  margin-top: 32px;
+}
+
+.exploreBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 26px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  color: #fff;
+  font-size: 14px;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+
+.exploreBtn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(167, 139, 250, 0.55);
+}
+
+.exploreBtn:focus-visible {
+  outline: 2px solid #a78bfa;
+  outline-offset: 3px;
+}
+
+.recent {
+  margin-top: clamp(32px, 5vh, 56px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .orb { animation: none; }
+  .askBtn:hover { transform: none; }
+}

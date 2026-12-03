@@ -723,6 +723,18 @@ export function ChatWorkspacePanel(_props: ChatWorkspacePanelProps = {}) {
   }, [lastUserMessage]);
 
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  // The hub's "Start with Chat" box hands its text over as ?q= — prefill the
+  // composer once (never auto-send), then drop the param from the URL.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const url = new URL(window.location.href);
+    const q = url.searchParams.get('q');
+    if (!q) return;
+    setInput(q.slice(0, 2000));
+    url.searchParams.delete('q');
+    window.history.replaceState(null, '', url.pathname + (url.search ? url.search : '') + url.hash);
+    inputRef.current?.focus();
+  }, []);
 
   // ──────────────────────────────────────────────
   // Queries
