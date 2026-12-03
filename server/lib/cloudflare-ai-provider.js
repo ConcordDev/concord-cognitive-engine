@@ -11,6 +11,7 @@
 // Returns same shape as ollamaChat: {ok, text, toolCalls, tokensIn, tokensOut, error?}
 
 import { scanMessagesForLeaks } from "./outbound-content-guard.js";
+import { providerHttpError, providerExceptionError } from "./provider-error.js";
 
 const DEFAULT_TIMEOUT_MS = 60_000;
 const DEFAULT_TEXT_MODEL = "@cf/meta/llama-3.1-8b-instruct";
@@ -93,10 +94,9 @@ async function cloudflareChat({ apiKey, modelId, messages, opts = {} }) {
     );
 
     if (!res.ok) {
-      const err = await res.text().catch(() => "");
       return {
         ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0,
-        error: `cloudflare_${res.status}: ${err.slice(0, 200)}`,
+        error: providerHttpError("cloudflare", res.status),
       };
     }
 
@@ -104,13 +104,13 @@ async function cloudflareChat({ apiKey, modelId, messages, opts = {} }) {
     if (j.errors?.length) {
       return {
         ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0,
-        error: `cloudflare_error: ${j.errors[0].message}`,
+        error: "cloudflare_error: provider_error",
       };
     }
     if (j.success === false && Array.isArray(j.messages) && j.messages.length) {
       return {
         ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0,
-        error: `cloudflare_error: ${j.messages[0].message || JSON.stringify(j.messages[0]).slice(0, 200)}`,
+        error: "cloudflare_error: provider_error",
       };
     }
 
@@ -124,7 +124,7 @@ async function cloudflareChat({ apiKey, modelId, messages, opts = {} }) {
       provider: "cloudflare",
     };
   } catch (err) {
-    return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: err?.message || String(err) };
+    return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: providerExceptionError("cloudflare", err) };
   }
 }
 
