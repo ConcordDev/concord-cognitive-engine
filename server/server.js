@@ -32735,20 +32735,24 @@ register("chat", "context", (ctx, input) => {
   const sessionId = String(input.sessionId || "default");
   const lensName = String(input.lens || "chat");
   // F9's badge arm (Commonsense, Pair 2 Batch 1): every lens toolbar
-  // promises "Ask about <lens> — N DTUs", N being that lens's DTU
-  // total, and links here. This view accepted the lens and ignored
-  // it: the harvest ran with an empty candidate set, so the working
-  // set read 0 and named none, whatever the badge said. When a lens
-  // is named, the working set is seeded with that lens's DTUs for
-  // this viewer — the same set the badge counts (viewer-visible
-  // DTUs whose domain is the lens) — so the destination names what
-  // the badge promises. No lens named (or "chat") keeps the old
-  // conversation-only assembly, unchanged.
+  // promises "Ask about <lens> — N DTUs" and links here. N is the
+  // lens.list total — the LENS ARTIFACT store's viewer-visible count
+  // for the domain. The first cure seeded this view from the DTU
+  // registry (userVisibleDTUs over STATE.dtus), a different store:
+  // the registry held none of the lens's records, the Pair 2 re-walk
+  // found the destination still reading 0 against the badge's count,
+  // and a premise pass (2026-12-03) reproduced the split on a second
+  // account (badge population 2, destination 0, route and macro both
+  // carrying the lens correctly). The seed now reads the badge's own
+  // population through the same visibility filter lens.list applies,
+  // so the destination names exactly what the badge promises. No
+  // lens named (or "chat") keeps the old conversation-only assembly,
+  // unchanged.
   let workingSetDtus = [];
   if (lensName && lensName !== "chat") {
     try {
-      const viewerId = ctx?.actor?.userId || null;
-      workingSetDtus = userVisibleDTUs(viewerId).filter((d) => d && d.domain === lensName);
+      workingSetDtus = _lensVisibilityFilter(ctx, lensName, _lensDomainArtifacts(lensName))
+        .map((a) => ({ id: a.id, title: a.title || "Untitled", domain: lensName, tags: a.meta?.tags || [] }));
     } catch { workingSetDtus = []; }
   }
   const harvest = runContextHarvest(STATE, {
@@ -51260,19 +51264,17 @@ function _lensEmitDTU(ctx, domain, action, artifactType, artifact, extra={}) {
   } catch { return null; }
 }
 
-register("lens", "list", (ctx, input={}) => {
-  const { domain, type, search, tags, status, limit=100, offset=0 } = input;
-  if (!domain) return { ok: false, error: "domain required" };
-  let artifacts = _lensDomainArtifacts(domain);
-  if (type) artifacts = artifacts.filter(a => a.type === type);
-  if (search) {
-    const q = String(search).toLowerCase();
-    artifacts = artifacts.filter(a => (a.title||"").toLowerCase().includes(q) || JSON.stringify(a.data||{}).toLowerCase().includes(q));
-  }
-  if (tags && tags.length) artifacts = artifacts.filter(a => tags.some(t => (a.meta?.tags||[]).includes(t)));
-  if (status) artifacts = artifacts.filter(a => a.meta?.status === status);
-
-  // User sovereignty: filter by ownership for non-social domains
+// _lensVisibilityFilter — the lens.list ownership/visibility rule,
+// factored out of the macro so every surface that promises "this
+// lens's DTUs for this viewer" reads the SAME population the lens
+// toolbar's badge counts (lens.list is that population's owner).
+// One function, not copies, so the list and its consumers cannot
+// drift. Behaviour is the macro's standing rule, unchanged:
+// anonymous actors see only guest-visible non-mint rows in every
+// domain; signed-in actors in non-social domains see ownerless rows,
+// their own rows, public/published rows, and their own activity
+// mints; social domains carry no ownership filter.
+function _lensVisibilityFilter(ctx, domain, artifacts) {
   const SOCIAL_DOMAINS = new Set(["forum", "feed", "marketplace", "collab", "thread", "vote", "alliance", "global", "news", "questmarket"]);
   const isActivityMint = (a) => {
     const from = a?.meta?.createdFrom;
@@ -51286,10 +51288,11 @@ register("lens", "list", (ctx, input={}) => {
     // published rows, in EVERY domain — the social-domain bypass below
     // does not apply to anonymous actors, ownerless rows fall (CB-0594),
     // and activity mints (owner-only exhaust) never ride.
-    artifacts = artifacts.filter(a => !isActivityMint(a) && _lensAnonVisible(a));
-  } else if (!SOCIAL_DOMAINS.has(domain)) {
+    return artifacts.filter(a => !isActivityMint(a) && _lensAnonVisible(a));
+  }
+  if (!SOCIAL_DOMAINS.has(domain)) {
     const currentUserId = ctx.actor?.userId || "anon";
-    artifacts = artifacts.filter(a => {
+    return artifacts.filter(a => {
       // Hotfix 2026-11-09: activity-minted mirrors (private exhaust copied
       // public as system) are owner-only. System-owned activity mints stay hidden.
       if (isActivityMint(a)) {
@@ -51305,6 +51308,23 @@ register("lens", "list", (ctx, input={}) => {
       return false;
     });
   }
+  return artifacts;
+}
+
+register("lens", "list", (ctx, input={}) => {
+  const { domain, type, search, tags, status, limit=100, offset=0 } = input;
+  if (!domain) return { ok: false, error: "domain required" };
+  let artifacts = _lensDomainArtifacts(domain);
+  if (type) artifacts = artifacts.filter(a => a.type === type);
+  if (search) {
+    const q = String(search).toLowerCase();
+    artifacts = artifacts.filter(a => (a.title||"").toLowerCase().includes(q) || JSON.stringify(a.data||{}).toLowerCase().includes(q));
+  }
+  if (tags && tags.length) artifacts = artifacts.filter(a => tags.some(t => (a.meta?.tags||[]).includes(t)));
+  if (status) artifacts = artifacts.filter(a => a.meta?.status === status);
+
+  // User sovereignty: filter by ownership for non-social domains
+  artifacts = _lensVisibilityFilter(ctx, domain, artifacts);
 
   artifacts.sort((a,b) => (b.updatedAt||b.createdAt||"").localeCompare(a.updatedAt||a.createdAt||""));
   const total = artifacts.length;
