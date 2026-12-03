@@ -5,13 +5,23 @@ Owner: Claude (cloud agent). Every PR is cut from `origin/main` and opened as a 
 
 Status key: **done** = the work is complete and needs no PR (or is already on main) · **PR open** = a draft is waiting on the desk · **ready for review** = marked ready for the desk to ship · **not started** · **skipped** = out of scope by ruling · **blocked** = needs a human or another PR first.
 
+**Batch state (2026-12-03).**
+- **Library batch: all 25 PRs are rebased on main `e4df6bc62` and marked ready.** I merged them together, plus #2712, in a scratch tree:
+  - Concord Code server tests 222/222;
+  - server tests around the existing files they modify 418/418;
+  - frontend `code-*` vitest 93/93 (Python pins on vendored Pyodide).
+- **Only overlap between PRs:** `server/tests/concord-code/_db.js`, which four PRs add byte-identically.
+- **Old CI red came from main, not this batch.** It was the main-side tsc error at `SupplyChainPlanner.tsx:722`, fixed on main by `6d8061c90`, and the rebase picks it up. CI re-runs are pending.
+- **UI PRs #2735–#2738** are rebased and still drafts. #2735 has a one-line import conflict with #2723 in `Workbench.tsx`; I will resolve it by rebasing #2735 after #2723 lands.
+- **Waiting on the desk merging the libraries:** CC-PL-09, then CC-PL-14 and CC-PL-15, and the wiring PR (server.js, ships alone). Each must be cut from a main that contains its libraries.
+
 Skipped by ruling: M7 packs and royalties (money is off per the Dec 2 ruling), and the cancelled gVisor / Firecracker / runsc / Linux-VM tickets (Dutch Q1).
 
 ## M0: preconditions
 | Ticket | Status | PR | Note |
 |---|---|---|---|
 | CC-PRE-01 | done | n/a | The cockpit core (`server/lib/cockpit/*`, migration 501) is already on main. |
-| CC-PRE-02 | PR open | #2708 | The 32-step scenario was silently cancelled on main (an unref'd wait). Test-only fix. |
+| CC-PRE-02 | **ready for review** | #2708 | The 32-step scenario was silently cancelled on main (an unref'd wait). Test-only fix. |
 | CC-PRE-03 | PR open (partial) | #2711 | Client-event-contract gate green (board ternary emit split). Event-consumers stays red at 76.4% < 77%: 8 `liveshare:*` emits lost their UI in the Proof rebuild, 2 are `kingdom:*` (Concordia, not touched). Needs a product call on Live Share; the floor was not lowered. |
 | CC-PRE-04 | blocked | | HUMAN-Dutch desk run on a real 2B. |
 | CC-PRE-05 | blocked | | HUMAN-Dutch live re-verify (walker). |
@@ -24,25 +34,25 @@ Skipped by ruling: M7 packs and royalties (money is off per the Dec 2 ruling), a
 | Ticket | Status | PR | Note |
 |---|---|---|---|
 | CC-PL-01 | **ready for review** | #2712 | **MIGRATION 523, ship alone.** Re-checked 2026-12-03: main 521, #2710 holds 522, no other open PR at 523. Rebased on main. Next free: 524. |
-| CC-PL-02 | PR open | #2713 | Ledger store + flags + fix-list JSONL round trip (200-line real fixture). Tests run against 523 when present, else identical fallback DDL. |
-| CC-PL-03 | PR open | #2705 | Planner library, `CONCORD_CODE_PLANNER` off by default. Mock model only. |
-| CC-PL-04 | PR open | #2714 | Premise re-check. |
-| CC-PL-05 | PR open | #2714 | Root-cause grouping. |
-| CC-PL-06 | PR open | #2715 | Tier classifier, 20 table fixtures; security never below STRONG. |
-| CC-PL-07 | PR open | #2716 | Menus + path deny, enforced via `deps.tierGate` in the cockpit executor; `code_ticket` without a gate fails closed. Deny list written from the plan text (the haiku-lane file is not in the repo). |
-| CC-PL-08 | PR open | #2715 | Escalation fold over ledger events. |
+| CC-PL-02 | **ready for review** | #2713 | Ledger store + flags + fix-list JSONL round trip (200-line real fixture). Tests run against 523 when present, else identical fallback DDL. |
+| CC-PL-03 | **ready for review** | #2705 | Planner library, `CONCORD_CODE_PLANNER` off by default. Mock model only. |
+| CC-PL-04 | **ready for review** | #2714 | Premise re-check. |
+| CC-PL-05 | **ready for review** | #2714 | Root-cause grouping. |
+| CC-PL-06 | **ready for review** | #2715 | Tier classifier, 20 table fixtures; security never below STRONG. |
+| CC-PL-07 | **ready for review** | #2716 | Menus + path deny, enforced via `deps.tierGate` in the cockpit executor; `code_ticket` without a gate fails closed. Deny list written from the plan text (the haiku-lane file is not in the repo). |
+| CC-PL-08 | **ready for review** | #2715 | Escalation fold over ledger events. |
 | CC-PL-09 | blocked | | Lane runtime. Needs #2713, #2715–#2718 on main first (every PR is cut from main). Will carry the pump hook for claims. |
-| CC-PL-10 | PR open | #2717 | Claims lease, 120 s TTL, loud `claim_failed`, attempts+1. Needs #2712 live. Pump hook goes in CC-PL-09. |
-| CC-PL-11 | PR open | #2718 | Tier run budgets (engine pauses, never fails), 2/1/1 pool, soft daily tokens, `budgetView`. |
+| CC-PL-10 | **ready for review** | #2717 | Claims lease, 120 s TTL, loud `claim_failed`, attempts+1. Needs #2712 live. Pump hook goes in CC-PL-09. |
+| CC-PL-11 | **ready for review** | #2718 | Tier run budgets (engine pauses, never fails), 2/1/1 pool, soft daily tokens, `budgetView`. |
 
 ## M3: honest gates and surface
 | Ticket | Status | PR | Note |
 |---|---|---|---|
-| CC-PL-12 | PR open | #2719 | Pin + in-process TS typecheck + fixed AST lint (no eslint loaded; spy pin). Never EXECUTED. |
-| CC-PL-13 | PR open | #2720 | Optional `cc_batches` store behind code-push-governance; atomic approve claim. Boot wiring goes in the server.js PR. |
+| CC-PL-12 | **ready for review** | #2719 | Pin + in-process TS typecheck + fixed AST lint (no eslint loaded; spy pin). Never EXECUTED. |
+| CC-PL-13 | **ready for review** | #2720 | Optional `cc_batches` store behind code-push-governance; atomic approve claim. Boot wiring goes in the server.js PR. |
 | CC-PL-14 | blocked | | Concord-project apply. Needs the lane runtime (CC-PL-09). |
 | CC-PL-15 | blocked | | Planner sources. Needs #2705 (planner) and #2715 (tier) on main. |
-| CC-UI-01 | PR open | #2735 | Proof pane ⌥6 behind `NEXT_PUBLIC_CONCORD_CODE_PIPELINE`; says "Not connected" until routes exist. |
+| CC-UI-01 | PR open | #2735 | Rebase after #2723 lands (one-line import conflict in Workbench.tsx). Proof pane ⌥6 behind `NEXT_PUBLIC_CONCORD_CODE_PIPELINE`; says "Not connected" until routes exist. |
 | CC-UI-02 | PR open | #2738 | Composer: dropped tickets show their reason; Start disabled until ≥ 1. Not mounted. |
 | CC-UI-03 | PR open | #2736 | Ticket board from a fixture event stream. Not mounted. |
 | CC-UI-04 | PR open | #2738 | Lanes: `claim_failed` → red "worker stopped; re-queued". No timers. Not mounted. |
@@ -52,33 +62,33 @@ Skipped by ruling: M7 packs and royalties (money is off per the Dec 2 ruling), a
 ## M4 / M5 under Dutch's overlay (in-browser runner, DEVICE_EXECUTED)
 | Ticket | Status | PR | Note |
 |---|---|---|---|
-| CC-SBX-01 | PR open | #2721 | Browser threat model. **Finding F-1/F-1b (live on main):** the current Proof JS and Python workers can call `/api/*` with the member's cookie (`globalThis.fetch`, `js.fetch`). Fix is #2722 (flag off by default; recommend on). |
-| CC-SBX-02 | PR open | #2726 | Blob store re-hashed on read; one-time owner-bound job token (hash only kept); credential guard on payloads. Job store in-memory (durable needs a migration). |
+| CC-SBX-01 | **ready for review** | #2721 | Browser threat model. **Finding F-1/F-1b (live on main):** the current Proof JS and Python workers can call `/api/*` with the member's cookie (`globalThis.fetch`, `js.fetch`). Fix is #2722 (flag off by default; recommend on). |
+| CC-SBX-02 | **ready for review** | #2726 | Blob store re-hashed on read; one-time owner-bound job token (hash only kept); credential guard on payloads. Job store in-memory (durable needs a migration). |
 | CC-SBX-03/04 | **ready for review** | #2722 | **Ship alone (middleware/CSP).** Rebased on main `e4df6bc62`. Playwright E2E `tests/e2e/code-runner-isolation.spec.ts` (Proof UI, JS + Python; fetch/XHR/WS/js.fetch/pyfetch to `/api/*`): **fails on main and with the flag off, passes with it on**, run locally in Chromium 158. It is skipped in CI unless `CONCORD_E2E_ISOLATED_RUNNER=1`. Proof's run records now say `DEVICE_EXECUTED`; the server does not store them yet. The desk still does the live check. Sandboxed `null`-origin frame + blob worker, own CSP, nonce-stamped output, fresh worker per run. Behind `NEXT_PUBLIC_CONCORD_CODE_ISOLATED_RUNNER`. Chromium only. Under the nginx (Docker) topology its extra CSP would refuse the blob worker; bare metal has no nginx. |
-| CC-SBX-05 | PR open | #2723 | `deviceRunSupport()`: Go/Rust/JDK/C/C++/C#/Swift labelled "not on device" (native toolchain). JS/TS/Python unchanged. |
-| CC-SBX-06/07 | PR open | #2727 | Dependency policy with the Pyodide stdlib list **measured** (253 importable / 47 not); vendored package sets empty in v1. Per-user verified IndexedDB cache (checked in real Chromium). |
-| CC-SBX-08 | PR open | #2718 | Device usage recorded, clamped, no cap, $0 host. |
+| CC-SBX-05 | **ready for review** | #2723 | `deviceRunSupport()`: Go/Rust/JDK/C/C++/C#/Swift labelled "not on device" (native toolchain). JS/TS/Python unchanged. |
+| CC-SBX-06/07 | **ready for review** | #2727 | Dependency policy with the Pyodide stdlib list **measured** (253 importable / 47 not); vendored package sets empty in v1. Per-user verified IndexedDB cache (checked in real Chromium). |
+| CC-SBX-08 | **ready for review** | #2718 | Device usage recorded, clamped, no cap, $0 host. |
 | CC-SBX-09 | PR open | #2722 | `scripts/redteam-isolated-runner.mjs`, 15/15 in Chromium 158 with a cookie-recording control. Firefox/Safari not run. |
-| CC-SBX-10 | PR open | #2724 | `checkDeviceResult`: only exact DEVICE_EXECUTED from `runner: browser` with the server's patch hash; client `EXECUTED` refused. |
-| CC-SBX-11 | PR open | #2725 | `CONCORD_CODE_DEVICE_RUNNER_DISABLED`; one `audit_log` row per run, code SHA only (inputs carrying code refused). Route goes in the server.js PR. |
-| CC-SBX-12 | PR open | #2721 | Browser-support matrix. Chromium verified (headless 158); Firefox / Safari unverified. |
-| CC-RV-01 | PR open | #2704 | In-browser pin protocol. |
-| CC-RV-02 | PR open | #2739 | Server judge only: DEVICE_EXECUTED for this batch + patch hash, else held; failed or empty suite → OPEN + `kickback: suite_failed`. Browser side waits on the wiring PR. |
-| CC-RV-03 | PR open | #2728 | `test-id` and `cli` on device; `http`/`playwright`/`dom` deferred → NEEDS_HUMAN; no regex expectations; `applyStatus` only FPV→VERIFIED. |
-| CC-RV-04 | PR open | #2724 | Signed change receipt (patch hash + gate + device result + step receipts); `serverStatement` says Concord did not run it. |
+| CC-SBX-10 | **ready for review** | #2724 | `checkDeviceResult`: only exact DEVICE_EXECUTED from `runner: browser` with the server's patch hash; client `EXECUTED` refused. |
+| CC-SBX-11 | **ready for review** | #2725 | `CONCORD_CODE_DEVICE_RUNNER_DISABLED`; one `audit_log` row per run, code SHA only (inputs carrying code refused). Route goes in the server.js PR. |
+| CC-SBX-12 | **ready for review** | #2721 | Browser-support matrix. Chromium verified (headless 158); Firefox / Safari unverified. |
+| CC-RV-01 | **ready for review** | #2704 | In-browser pin protocol. |
+| CC-RV-02 | **ready for review** | #2739 | Server judge only: DEVICE_EXECUTED for this batch + patch hash, else held; failed or empty suite → OPEN + `kickback: suite_failed`. Browser side waits on the wiring PR. |
+| CC-RV-03 | **ready for review** | #2728 | `test-id` and `cli` on device; `http`/`playwright`/`dom` deferred → NEEDS_HUMAN; no regex expectations; `applyStatus` only FPV→VERIFIED. |
+| CC-RV-04 | **ready for review** | #2724 | Signed change receipt (patch hash + gate + device result + step receipts); `serverStatement` says Concord did not run it. |
 
 ## M6: memory
 | Ticket | Status | PR | Note |
 |---|---|---|---|
-| CC-MEM-01 | PR open | #2706 | Offline seed extractor (unscrubbed, not loaded). |
-| CC-MEM-02 | PR open | #2729 | Two-pass scrub. **Run on the real seed (2,321 records):** the first run failed on 320 slug false positives (fixed); an independent scan found worker names and the owner's name (fixed). The gate now passes. `docs/concord-code/SEED-REVIEW.md` (on #2729): fresh 50, **0 leak / 2 suspect / 48 clean**. **HUMAN-Dutch: final OK.** |
-| CC-MEM-03 | PR open | #2706 | `codeFailureSignature`. |
+| CC-MEM-01 | **ready for review** | #2706 | Offline seed extractor (unscrubbed, not loaded). |
+| CC-MEM-02 | **ready for review** | #2729 | Two-pass scrub. **Run on the real seed (2,321 records):** the first run failed on 320 slug false positives (fixed); an independent scan found worker names and the owner's name (fixed). The gate now passes. `docs/concord-code/SEED-REVIEW.md` (on #2729): fresh 50, **0 leak / 2 suspect / 48 clean**. **HUMAN-Dutch: final OK.** |
+| CC-MEM-03 | **ready for review** | #2706 | `codeFailureSignature`. |
 | CC-MEM-04 | blocked | | Seed DTU writer. Waits on #2706 and #2729 merging, Dutch's sign-off of SEED-REVIEW.md, and a review of how seed DTUs avoid the public lens-mirror path (SEC-export report). |
-| CC-MEM-05 | PR open | #2730 | Retrieval (≤ 8 evidence items, labelled text-overlap, not embeddings). Library only; packet wiring waits on #2713 flags. |
-| CC-MEM-06 | PR open | #2730 | Private learner: VERIFIED only, owner-scoped. |
-| CC-MEM-07 | PR open | #2730 | Isolation suite, 1,000 randomised queries (in-memory store). Pack pin skipped (M7 off). |
-| CC-MEM-08 | PR open | #2730 | Weights: reopen ×0.5, re-verify +0.25, cap 2, floor 0.05. |
-| CC-MEM-09 | PR open | #2731 | Kickback field + backfill (21 open kickbacks from in-repo records). Bridge format unverified; the bridge is not in the repo. |
+| CC-MEM-05 | **ready for review** | #2730 | Retrieval (≤ 8 evidence items, labelled text-overlap, not embeddings). Library only; packet wiring waits on #2713 flags. |
+| CC-MEM-06 | **ready for review** | #2730 | Private learner: VERIFIED only, owner-scoped. |
+| CC-MEM-07 | **ready for review** | #2730 | Isolation suite, 1,000 randomised queries (in-memory store). Pack pin skipped (M7 off). |
+| CC-MEM-08 | **ready for review** | #2730 | Weights: reopen ×0.5, re-verify +0.25, cap 2, floor 0.05. |
+| CC-MEM-09 | **ready for review** | #2731 | Kickback field + backfill (21 open kickbacks from in-repo records). Bridge format unverified; the bridge is not in the repo. |
 | CC-MEM-10 | skipped | | Fleet-only tooling outside the repo (Zuko-owned). |
 | CC-UI-07 | PR open | #2737 | Seed vs private badges; word match labelled. Not mounted. |
 
@@ -88,8 +98,8 @@ CC-PACK-01..06 and CC-UI-08: skipped.
 ## M8: metrics
 | Ticket | Status | PR | Note |
 |---|---|---|---|
-| CC-MET-01 | PR open | #2734 | `computeMetrics`; caller-supplied prices, null when unpriced; device minutes $0. |
-| CC-MET-02 | PR open | #2734 | Method + empty table, marked NOT RUN. The run is HUMAN-Dutch. |
+| CC-MET-01 | **ready for review** | #2734 | `computeMetrics`; caller-supplied prices, null when unpriced; device minutes $0. |
+| CC-MET-02 | **ready for review** | #2734 | Method + empty table, marked NOT RUN. The run is HUMAN-Dutch. |
 | CC-UI-09 | PR open | #2737 | Nulls render as a dash with the reason; device time "Not billed by Concord". Not mounted. |
 
 ## Found along the way (not mine to fix in these PRs; handed back)
