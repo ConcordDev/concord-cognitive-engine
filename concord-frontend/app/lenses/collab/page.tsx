@@ -277,7 +277,7 @@ const RoomComposer = memo(function RoomComposer({ busy, submitRef, onCreate }: R
       {formError && (
         <p role="alert" className="text-[14px] text-zinc-300">{formError}</p>
       )}
-      <button type="submit" disabled={busy} className="sr-only">Open room</button>
+      <button type="submit" disabled={busy} className="py-2 text-[15px] font-medium text-zinc-100 underline disabled:opacity-60">Open room</button>
     </form>
   );
 });
