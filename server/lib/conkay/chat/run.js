@@ -40,3 +40,8 @@ export async function designFromChat(text, { budget, pick, evaluate = null, onEv
     },
   };
 }
+
+// The search-exhausted handler (CK-SR-04) is re-exported here, the
+// chat run's public surface: a run that ends search-exhausted is
+// continued through it (research -> widen -> ask; budget -> pause).
+export { runWithHandler } from "./search-exhausted.js";
