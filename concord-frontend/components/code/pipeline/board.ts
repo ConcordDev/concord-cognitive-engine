@@ -1,0 +1,81 @@
+/**
+ * CC-UI-03 / 05 / 06: the pure logic behind the ticket board, change card and batch bar.
+ * Every label and status comes from server events or fields; nothing here invents one.
+ */
+
+export const STATUSES = ['OPEN', 'FIXED_PENDING_VERIFY', 'VERIFIED', 'REOPENED', 'NEEDS_HUMAN'] as const;
+export type Status = (typeof STATUSES)[number];
+export const STATUS_LABEL: Record<Status, string> = {
+  OPEN: 'Open',
+  FIXED_PENDING_VERIFY: 'Fixed, not verified',
+  VERIFIED: 'Verified',
+  REOPENED: 'Reopened',
+  NEEDS_HUMAN: 'Needs a person',
+};
+
+/** One ledger event as the server streams it (cc_ticket_events). */
+export interface TicketEvent { ticketId: string; seq: number; kind: string; data: Record<string, unknown> }
+export interface BoardTicket {
+  id: string; title: string; status: Status; tier: string | null; rootCauseGroup: string | null;
+  batchId: string | null; held: boolean; kickback: { by?: string; reason?: string } | null;
+}
+
+const asStatus = (s: unknown): Status | null => {
+  const v = String(s ?? '').trim().toUpperCase();
+  return (STATUSES as readonly string[]).includes(v) ? (v as Status) : null;
+};
+
+/** Fold events per ticket in seq order ("later lines override"). Unknown statuses are ignored, not guessed. */
+export function foldBoard(events: TicketEvent[]): BoardTicket[] {
+  const byId = new Map<string, BoardTicket>();
+  for (const e of [...events].sort((a, b) => a.seq - b.seq)) {
+    if (!e?.ticketId) continue;
+    const t = byId.get(e.ticketId) ?? { id: e.ticketId, title: e.ticketId, status: 'OPEN' as Status, tier: null, rootCauseGroup: null, batchId: null, held: false, kickback: null };
+    const d = e.data || {};
+    if (typeof d.title === 'string') t.title = d.title;
+    const st = asStatus(d.status);
+    if (st) t.status = st;
+    if (typeof d.tier === 'string') t.tier = d.tier;
+    if (typeof d.root_cause_group === 'string') t.rootCauseGroup = d.root_cause_group;
+    if (typeof d.batch_id === 'string') t.batchId = d.batch_id;
+    if (typeof d.held === 'boolean') t.held = d.held;
+    if (e.kind === 'kickback') t.kickback = { by: typeof d.by === 'string' ? d.by : undefined, reason: typeof d.reason === 'string' ? d.reason : undefined };
+    else if (st && st !== 'OPEN') t.kickback = null;
+    byId.set(e.ticketId, t);
+  }
+  return [...byId.values()];
+}
+
+/** Columns in status order; inside a column, tickets grouped by root cause (ungrouped last). */
+export function columns(tickets: BoardTicket[]): { status: Status; groups: { group: string | null; tickets: BoardTicket[] }[] }[] {
+  return STATUSES.map((status) => {
+    const inCol = tickets.filter((t) => t.status === status);
+    const keys = [...new Set(inCol.map((t) => t.rootCauseGroup))].sort((a, b) => (a === null ? 1 : b === null ? -1 : a.localeCompare(b)));
+    return { status, groups: keys.map((group) => ({ group, tickets: inCol.filter((t) => t.rootCauseGroup === group).sort((a, b) => a.id.localeCompare(b.id)) })) };
+  });
+}
+
+/**
+ * CC-UI-05: the verification label. It comes from the server's `verification` field only.
+ * Concord's server never runs member code, so a server "EXECUTED" is not a state this UI shows:
+ * it renders as not executed. "Ran on your device" needs a receipt id; without one it is not shown.
+ */
+export type Verification = { label: 'DEVICE_EXECUTED' | 'TYPECHECKED' | 'NOT_EXECUTED'; text: string; receiptId: string | null; note?: string };
+export function verificationLabel(change: { verification?: unknown; receiptId?: unknown }): Verification {
+  const v = String(change.verification ?? '').toUpperCase();
+  const receiptId = typeof change.receiptId === 'string' && change.receiptId.trim() ? change.receiptId : null;
+  if (v === 'DEVICE_EXECUTED') {
+    if (receiptId) return { label: 'DEVICE_EXECUTED', text: 'Ran on your device', receiptId };
+    return { label: 'NOT_EXECUTED', text: 'Not executed', receiptId: null, note: 'No receipt for this run.' };
+  }
+  if (v === 'TYPECHECKED') return { label: 'TYPECHECKED', text: 'Typechecked, not executed', receiptId };
+  if (v === 'EXECUTED') return { label: 'NOT_EXECUTED', text: 'Not executed', receiptId: null, note: 'Concord does not run code on its servers.' };
+  return { label: 'NOT_EXECUTED', text: 'Not executed', receiptId };
+}
+
+/** CC-UI-06: a batch can be released only when every ticket in it is fixed (FPV) or verified. */
+export const RELEASABLE: readonly Status[] = ['FIXED_PENDING_VERIFY', 'VERIFIED'];
+export function releaseState(batch: BoardTicket[]): { canRelease: boolean; blocking: BoardTicket[] } {
+  const blocking = batch.filter((t) => !RELEASABLE.includes(t.status));
+  return { canRelease: batch.length > 0 && blocking.length === 0, blocking };
+}
