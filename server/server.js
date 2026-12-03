@@ -57,6 +57,7 @@ import {
   actorFromReq,
 } from "./lib/log-access.js";
 import { isQuietLensAction, lensActivityLabel, lensActivityObject } from "./lib/lens-activity-labels.js";
+import { readSovereignty, writeSovereignty, auditChecksFromInvariants, lockStatusSummary } from "./lib/sovereignty-record.js";
 import { dtuSkipsAutoTag } from "./lib/dtu-auto-tag.js";
 import { relationEdges as dtuRelationEdges } from "./lib/dtu-relations.js";
 import { shelfOf as _skyShelfOf } from "./lib/dtu-shelf.js";
@@ -57765,15 +57766,18 @@ function formatSovereignContext(results) {
  * Get user's sovereignty preferences. Returns defaults if not set.
  */
 function getUserSovereignty(userId) {
-  const user = AUTH.users.get(userId);
-  if (user?.sovereignty) return user.sovereignty;
-  // Default: ask mode, not yet set up
-  return {
-    mode: null,
-    selectedDomains: [],
-    globalAssistConsent: "ask",
-    setupCompleted: false,
-  };
+  // The ONE record (lib/sovereignty-record.js): the persisted platform
+  // record on STATE.users, with the legacy AUTH.users object as a read
+  // fallback. AUTH.users alone was the F1 break — under the DB-backed
+  // server that map is never loaded, so every sovereignty read served
+  // defaults and every write 404'd.
+  return readSovereignty(STATE, AUTH.users, userId);
+}
+
+function setUserSovereignty(userId, record) {
+  const written = writeSovereignty(STATE, AUTH.users, userId, record);
+  saveStateDebounced();
+  return written;
 }
 
 // ── Sovereignty Setup Endpoint ──────────────────────────────────────────────
@@ -57783,18 +57787,20 @@ app.post("/api/sovereignty/setup", requireAuth(), validate("sovereigntySetup"), 
   if (!userId || userId === "anon") return res.status(401).json({ ok: false, error: "Auth required" });
 
   const { mode, selectedDomains } = req.body;
-  const user = AUTH.users.get(userId);
+  // Account existence is an AuthDB question (the canonical store);
+  // AUTH.users is an in-memory mirror the DB-backed server never loads.
+  const user = AuthDB.getUser(userId);
   if (!user) return res.status(404).json({ ok: false, error: "User not found" });
   if (!["empty", "domain_focused", "full_sync"].includes(mode)) {
     return res.status(400).json({ ok: false, error: "Invalid mode. Must be: empty, domain_focused, full_sync" });
   }
 
-  user.sovereignty = {
+  setUserSovereignty(userId, {
     mode,
     selectedDomains: mode === "domain_focused" ? (selectedDomains || []) : [],
     globalAssistConsent: "ask",
     setupCompleted: true,
-  };
+  });
 
   let syncedCount = 0;
 
@@ -58122,15 +58128,15 @@ app.post("/api/chat/sovereignty-resolve", requireAuth(), async (req, res) => {
       return res.status(400).json({ ok: false, error: "Invalid choice" });
     }
 
-    // If user wants to remember this preference
+    // If user wants to remember this preference — written to the ONE
+    // record (this block previously wrote the AUTH.users mirror only,
+    // silently skipping every DB-backed account).
     if (remember) {
-      const user = AUTH.users.get(userId);
-      if (user) {
-        if (!user.sovereignty) user.sovereignty = { mode: null, selectedDomains: [], globalAssistConsent: "ask", setupCompleted: false };
-        if (choice === "sync_temp") user.sovereignty.globalAssistConsent = "always_temp";
-        else if (choice === "sync_permanent") user.sovereignty.globalAssistConsent = "always_permanent";
-        else if (choice === "skip") user.sovereignty.globalAssistConsent = "never";
-      }
+      const next = { ...getUserSovereignty(userId) };
+      if (choice === "sync_temp") next.globalAssistConsent = "always_temp";
+      else if (choice === "sync_permanent") next.globalAssistConsent = "always_permanent";
+      else if (choice === "skip") next.globalAssistConsent = "never";
+      setUserSovereignty(userId, next);
     }
 
     let context = "";
@@ -58309,17 +58315,20 @@ app.put("/api/sovereignty/preferences", requireAuth(), validate("sovereigntyPref
     const userId = req.user?.id || req.actor?.userId;
     if (!userId) return res.status(401).json({ ok: false, error: "Auth required" });
 
-    const user = AUTH.users.get(userId);
+    // F1: this 404 fired for EVERY pre-existing account — the handler
+    // looked the user up in AUTH.users, which the DB-backed server
+    // never loads. Existence is checked against AuthDB (canonical);
+    // the record itself lives on STATE.users via the one-record store.
+    const user = AuthDB.getUser(userId);
     if (!user) return res.status(404).json({ ok: false });
 
     const { globalAssistConsent } = req.body;
+    let sovereignty = getUserSovereignty(userId);
     if (["ask", "always_temp", "always_permanent", "never"].includes(globalAssistConsent)) {
-      if (!user.sovereignty) user.sovereignty = { mode: null, selectedDomains: [], globalAssistConsent: "ask", setupCompleted: false };
-      user.sovereignty.globalAssistConsent = globalAssistConsent;
+      sovereignty = setUserSovereignty(userId, { ...sovereignty, globalAssistConsent });
     }
 
-    saveStateDebounced();
-    res.json({ ok: true, sovereignty: user.sovereignty });
+    res.json({ ok: true, sovereignty });
   } catch (e) {
     res.status(500).json({ ok: false, error: String(e?.message || e) });
   }
@@ -58329,7 +58338,7 @@ app.get("/api/sovereignty/status", requireAuth(), async (req, res) => {
   const userId = req.user?.id || req.actor?.userId;
   if (!userId) return res.status(401).json({ ok: false, error: "Auth required" });
 
-  const user = AUTH.users.get(userId);
+  const sovereignty = getUserSovereignty(userId);
   const personalCount = Array.from(STATE.dtus.values())
     .filter(d => d.ownerId === userId && d.scope === "personal").length;
   const syncedCount = Array.from(STATE.dtus.values())
@@ -58346,8 +58355,8 @@ app.get("/api/sovereignty/status", requireAuth(), async (req, res) => {
 
   res.json({
     ok: true,
-    mode: user?.sovereignty?.mode || "unknown",
-    globalAssistConsent: user?.sovereignty?.globalAssistConsent || "ask",
+    mode: sovereignty?.mode || "unknown",
+    globalAssistConsent: sovereignty?.globalAssistConsent || "ask",
     personalDTUs: personalCount,
     syncedGlobalDTUs: syncedCount,
     syncedDomains,
@@ -58366,6 +58375,28 @@ app.get("/api/sovereignty/status", requireAuth(), async (req, res) => {
   });
 });
 
+
+// lock.status — the Lock lens's own state as a macro (Pair 2 Batch 1,
+// Lock F4). The lens's sovereignty half rides routes alone and
+// registered NO macro, so the Ask's run_lens_action had nothing true
+// to call: it guessed lock.status / lock.lock, hit the lens-action
+// path's "artifact id required", and answered from unrelated DTUs
+// (a wrong monitor count, an invented failed check, a declined 70%
+// threshold). This registers the name it reaches for, returning the
+// same numbers the lens displays, from the same sources the status
+// route serves.
+register("lock", "status", (ctx) => {
+  try {
+    const userId = ctx?.actor?.userId || ctx?.userId || null;
+    const summary = lockStatusSummary(
+      ethosInvariantsList(),
+      userId ? getUserSovereignty(userId) : null
+    );
+    return { ok: true, ...summary };
+  } catch (e) {
+    return { ok: false, error: String(e?.message || e) };
+  }
+}, { public: true });
 
 // ============================================================================
 // 12 NEW CAPABILITIES: Pipeline Registry, Predictive Substrate, Teaching,
@@ -70179,23 +70210,17 @@ app.post("/api/sovereign/repair/acknowledge", async (req, res) => {
 app.post("/api/sovereignty/audit", requireAuth(), asyncHandler(async (req, res) => {
   const userId = req.user?.id;
   if (!userId || userId === "anon") return res.status(401).json({ ok: false, error: "Auth required" });
-  const raw = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
-  const input = { ...raw, userId };
-  delete input.user_id;
-  delete input.ownerId;
-  try {
-    const out = await runMacro("audit", "run", input, makeCtx(req));
-    res.json(out);
-  } catch (e) {
-    // Run basic checks even if macro fails
-    const checks = [
-      { name: "data_locality", passed: true, detail: "All data stored locally" },
-      { name: "no_telemetry", passed: !process.env.TELEMETRY_ENABLED, detail: "No telemetry configured" },
-      { name: "cloud_opt_in", passed: !STATE.settings?.llmDefault || Boolean(process.env.CLOUD_LLM_ENABLED), detail: "Cloud LLM requires opt-in" },
-      { name: "encryption_at_rest", passed: Boolean(process.env.ENCRYPTION_KEY), detail: process.env.ENCRYPTION_KEY ? "Encryption key set" : "No encryption key" },
-    ];
-    res.json({ ok: true, audit: { passed: checks.every(c => c.passed), checks, error: String(e?.message || e) }});
-  }
+  // ONE RECORD (Pair 2 Batch 1, Lock F3): the audit's checks ARE the
+  // ethos invariant list — derived from ethosInvariantsList(), the
+  // status route's own source — so the audit's verdict and the
+  // monitor beside it can never disagree. The previous shape called
+  // runMacro("audit", "run"); the audit domain registers no "run"
+  // action, so every audit fell into a catch branch of hardcoded
+  // environment probes (an ENCRYPTION_KEY env var, the llmDefault
+  // setting) and failed deterministically on cloud_opt_in /
+  // encryption_at_rest while the monitor showed 9/9 enforced.
+  const checks = auditChecksFromInvariants(ethosInvariantsList());
+  res.json({ ok: true, audit: { passed: checks.every(c => c.passed), checks } });
 }));
 
 // Finance - backed by real economic state
