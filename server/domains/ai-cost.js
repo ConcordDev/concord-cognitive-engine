@@ -7,8 +7,10 @@
 //
 //   ai_cost.settings      every setting with its effective value and default
 //   ai_cost.set_setting   { key, value } -> stored, or refused (unknown key / invalid value)
+//   ai_cost.status        the effective caps (and where each number came from) and today's use
 
 import { listSettings, setSetting, isPrivilegedActor } from "../lib/ai-cost-settings.js";
+import { idleCapStatus } from "../lib/idle-budget.js";
 
 const denied = { ok: false, error: "admin_only" };
 
@@ -22,5 +24,10 @@ export default function registerAiCostActions(registerLensAction) {
     if (!isPrivilegedActor(ctx)) return denied;
     const r = setSetting(ctx?.db, String(params.key || ""), params.value, ctx?.actor?.userId || null);
     return r.ok ? { ok: true, result: r } : { ok: false, error: r.reason };
+  });
+
+  registerLensAction("ai_cost", "status", async (ctx) => {
+    if (!isPrivilegedActor(ctx)) return denied;
+    return { ok: true, result: { citizenIdle: idleCapStatus(ctx?.db) } };
   });
 }

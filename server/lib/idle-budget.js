@@ -13,12 +13,48 @@
 //
 // The budget value is an operational parameter (office-set at 12/day,
 // env-overridable); the mechanism does not depend on it.
+//
+// AI cost controls (2026-12-03): two caps, both per UTC day and both read
+// from the database on every call, so an admin changes them without a deploy
+// (lib/ai-cost-settings.js; ai_cost.set_setting):
+//   citizens.idle_calls_per_citizen_daily  per citizen (precedence: DB
+//                                          setting > CONCORD_IDLE_DAILY_BUDGET > 12)
+//   citizens.idle_calls_platform_daily     all citizens together, a hard
+//                                          ceiling (DB setting > CONCORD_IDLE_PLATFORM_DAILY > 6000)
+// The check and the spend run in one BEGIN IMMEDIATE transaction, so two
+// processes sharing the DB file cannot both take the last call. A cap that
+// cannot be checked (no DB, read-only replica, missing table) refuses: the
+// citizen goes quiet, it never spends unchecked.
+
+import { getStoredSetting, SETTINGS } from "./ai-cost-settings.js";
 
 export const IDLE_DAILY_BUDGET_DEFAULT = 12;
 
 export function idleDailyBudget(env = process.env) {
   const n = Number(env.CONCORD_IDLE_DAILY_BUDGET);
   return Number.isFinite(n) && n >= 0 ? Math.floor(n) : IDLE_DAILY_BUDGET_DEFAULT;
+}
+
+export const IDLE_PLATFORM_DAILY_DEFAULT = SETTINGS["citizens.idle_calls_platform_daily"].default;
+
+function envInt(v) {
+  const n = Number(v);
+  return v !== undefined && v !== "" && Number.isFinite(n) && n >= 0 ? Math.floor(n) : null;
+}
+
+/** Effective caps with where each number came from ("db" | "env" | "default"). */
+export function idleCaps(db, env = process.env) {
+  const pick = (key, envName, dflt) => {
+    const stored = getStoredSetting(db, key);
+    if (stored !== null) return { value: stored, source: "db" };
+    const e = envInt(env[envName]);
+    if (e !== null) return { value: e, source: "env" };
+    return { value: dflt, source: "default" };
+  };
+  return {
+    perCitizen: pick("citizens.idle_calls_per_citizen_daily", "CONCORD_IDLE_DAILY_BUDGET", IDLE_DAILY_BUDGET_DEFAULT),
+    platform: pick("citizens.idle_calls_platform_daily", "CONCORD_IDLE_PLATFORM_DAILY", IDLE_PLATFORM_DAILY_DEFAULT),
+  };
 }
 
 /** UTC day key (YYYY-MM-DD) for a timestamp. */
@@ -42,6 +78,14 @@ export function ensureIdleTables(db) {
         degenerate_skips INTEGER NOT NULL DEFAULT 0,
         last_sample_sig TEXT,
         PRIMARY KEY (emergent_id, day)
+      )
+    `).run();
+    // Same shape as migration 525's ai_usage_daily (created there on a migrated DB).
+    db.prepare(`
+      CREATE TABLE IF NOT EXISTS ai_usage_daily (
+        scope TEXT NOT NULL, subject TEXT NOT NULL, day TEXT NOT NULL,
+        calls INTEGER NOT NULL DEFAULT 0, tokens INTEGER NOT NULL DEFAULT 0, refused INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (scope, subject, day)
       )
     `).run();
     _ensured.add(db);
@@ -87,22 +131,74 @@ export function idleModelCallsToday(db, emergentId, ts = Date.now()) {
   } catch { return 0; }
 }
 
+export const PLATFORM_SCOPE = "citizen_idle";
+
+/** Platform-wide idle model calls (and refusals) today. */
+export function idlePlatformToday(db, ts = Date.now()) {
+  if (!db || !ensureIdleTables(db)) return { calls: 0, refused: 0 };
+  try {
+    const row = db.prepare("SELECT calls, refused FROM ai_usage_daily WHERE scope = ? AND subject = '*' AND day = ?").get(PLATFORM_SCOPE, idleDayKey(ts));
+    return { calls: row?.calls || 0, refused: row?.refused || 0 };
+  } catch { return { calls: 0, refused: 0 }; }
+}
+
 /**
- * Spend one model call against today's budget. Returns true when the
- * call is admitted (and counted); false when the budget is exhausted
- * (the block is counted instead). The driver is synchronous, so the
- * read-then-spend cannot interleave.
+ * Spend one idle model call against the citizen's cap and the platform cap.
+ * @returns {{ ok: boolean, reason?: "budget"|"platform_cap"|"cap_unavailable" }}
  */
-export function trySpendIdleModelCall(db, emergentId, budget = idleDailyBudget(), ts = Date.now()) {
-  if (!emergentId) return false;
-  if (!db) return true; // no store → the cooldown remains the throttle (pre-budget behaviour)
-  if (!ensureIdleTables(db)) return true;
-  if (idleModelCallsToday(db, emergentId, ts) >= budget) {
-    recordIdleOutcome(db, emergentId, "budget", ts);
-    return false;
+export function trySpendIdleModelCallDetailed(db, emergentId, budget = undefined, ts = Date.now()) {
+  if (!emergentId) return { ok: false, reason: "cap_unavailable" };
+  if (!db || !ensureIdleTables(db)) return { ok: false, reason: "cap_unavailable" };
+  const caps = idleCaps(db);
+  const perCitizen = budget === undefined ? caps.perCitizen.value : budget;
+  const day = idleDayKey(ts);
+  let began = false;
+  try {
+    db.exec("BEGIN IMMEDIATE");
+    began = true;
+    const mine = idleModelCallsToday(db, emergentId, ts);
+    const all = idlePlatformToday(db, ts).calls;
+    let reason = null;
+    if (mine >= perCitizen) reason = "budget";
+    else if (all >= caps.platform.value) reason = "platform_cap";
+    if (reason) {
+      bump(db, emergentId, day, "budget_blocks");
+      db.prepare(`
+        INSERT INTO ai_usage_daily (scope, subject, day, refused) VALUES (?, '*', ?, 1)
+        ON CONFLICT(scope, subject, day) DO UPDATE SET refused = refused + 1
+      `).run(PLATFORM_SCOPE, day);
+    } else {
+      bump(db, emergentId, day, "model_calls");
+      db.prepare(`
+        INSERT INTO ai_usage_daily (scope, subject, day, calls) VALUES (?, '*', ?, 1)
+        ON CONFLICT(scope, subject, day) DO UPDATE SET calls = calls + 1
+      `).run(PLATFORM_SCOPE, day);
+    }
+    db.exec("COMMIT");
+    return reason ? { ok: false, reason } : { ok: true };
+  } catch {
+    if (began) { try { db.exec("ROLLBACK"); } catch { /* already rolled back */ } }
+    return { ok: false, reason: "cap_unavailable" };
   }
-  recordIdleOutcome(db, emergentId, "model", ts);
-  return true;
+}
+
+/** Boolean form: true when the call is admitted (and counted). */
+export function trySpendIdleModelCall(db, emergentId, budget = undefined, ts = Date.now()) {
+  return trySpendIdleModelCallDetailed(db, emergentId, budget, ts).ok;
+}
+
+/** What the admin status endpoint shows: effective caps and today's use. */
+export function idleCapStatus(db, ts = Date.now()) {
+  const caps = idleCaps(db);
+  const today = idlePlatformToday(db, ts);
+  return {
+    day: idleDayKey(ts),
+    perCitizenDaily: caps.perCitizen,
+    platformDaily: caps.platform,
+    platformCallsToday: today.calls,
+    platformRefusedToday: today.refused,
+    platformCapReached: today.calls >= caps.platform.value,
+  };
 }
 
 /** The citizen's last observe-sample signature (IDLE-02's repeat leg). */

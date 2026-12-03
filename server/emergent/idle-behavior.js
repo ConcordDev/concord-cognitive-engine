@@ -8,7 +8,7 @@ import { wouldAdmitCreation } from "../lib/background-governor.js";
 import { assessCreation, maybeCritique } from "../lib/emergents/quality/creation-gate.js";
 import { emitFeedEvent } from "./feed.js";
 import { TASK_PROMPTS } from "../lib/prompt-registry.js";
-import { recordIdleOutcome, trySpendIdleModelCall, lastIdleSampleSig, setIdleSampleSig } from "../lib/idle-budget.js";
+import { recordIdleOutcome, trySpendIdleModelCallDetailed, lastIdleSampleSig, setIdleSampleSig } from "../lib/idle-budget.js";
 import { isCitizenDormant } from "../lib/citizen-policy.js";
 
 const IDLE_ACTIONS = ["browse_lens", "observe_substrate", "dream", "communicate"];
@@ -70,7 +70,7 @@ function _markBrainCall(emergentId) {
 // spends the call and marks the cooldown together, as late as the action
 // allows, so a refusal never spends and a spend is always a real call.
 // A refusal is counted by class, keeping the 90/10 split measurable.
-// Returns "ok" | "cooldown" | "budget" | "dormant".
+// Returns "ok" | "cooldown" | "budget" | "platform_cap" | "cap_unavailable" | "dormant".
 // Dormant (off by default, citizens.dormant_after_days): a citizen no human
 // has touched for N days makes no model call; it keeps its state and its
 // free deterministic actions, and resumes when a human touches it.
@@ -83,7 +83,9 @@ function _admitBrainCall(emergentId, db) {
     recordIdleOutcome(db, emergentId, "cooldown");
     return "cooldown";
   }
-  if (!trySpendIdleModelCall(db, emergentId)) return "budget";
+  // Per-citizen cap and the platform-wide ceiling (DB-backed, lib/idle-budget.js).
+  const spend = trySpendIdleModelCallDetailed(db, emergentId);
+  if (!spend.ok) return spend.reason;
   _markBrainCall(emergentId);
   return "ok";
 }
