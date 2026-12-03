@@ -1,0 +1,70 @@
+/// <reference types="@testing-library/jest-dom/vitest" />
+// CB-1595: the post-signup brain step is Shared brain or Bring your own key.
+import React from 'react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+
+const post = vi.fn();
+vi.mock('@/lib/api/client', () => ({ api: { post: (...a: unknown[]) => post(...a) } }));
+
+import { BrainChoice } from './BrainChoice';
+
+describe('BrainChoice', () => {
+  beforeEach(() => {
+    post.mockReset();
+    post.mockImplementation(async (url: string, body: { name?: string }) => {
+      if (url === '/api/lens/run' && body?.name === 'available_providers') return { data: { ok: true, result: { ok: true, providers: [{ id: 'openai' }, { id: 'anthropic' }] } } };
+      if (url === '/api/lens/run' && body?.name === 'set') return { data: { ok: true, result: { ok: true } } };
+      return { data: { ok: true } };
+    });
+  });
+
+  it('shows exactly two choices, Shared brain selected, and no High Power wording', () => {
+    const { container } = render(<BrainChoice onComplete={() => {}} />);
+    expect(screen.getByTestId('brain-choice-shared')).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByTestId('brain-choice-byok')).toHaveAttribute('aria-checked', 'false');
+    expect(container.textContent).not.toMatch(/high power/i);
+    expect(screen.queryByLabelText(/api key/i)).toBeNull();
+  });
+
+  it('Shared brain continues even if saving the mode fails', async () => {
+    post.mockImplementation(async (url: string) => {
+      if (url === '/api/auth/choose-brain-mode') throw new Error('down');
+      return { data: {} };
+    });
+    const done = vi.fn();
+    render(<BrainChoice onComplete={done} />);
+    fireEvent.click(screen.getByTestId('brain-choice-continue'));
+    await waitFor(() => expect(done).toHaveBeenCalled());
+  });
+
+  it('BYOK saves the key through byo_keys.set and switches the mode', async () => {
+    const done = vi.fn();
+    render(<BrainChoice onComplete={done} />);
+    fireEvent.click(screen.getByTestId('brain-choice-byok'));
+    fireEvent.change(screen.getByLabelText(/provider/i), { target: { value: 'anthropic' } });
+    fireEvent.change(screen.getByLabelText(/api key/i), { target: { value: 'sk-test-123' } });
+    fireEvent.click(screen.getByTestId('brain-choice-continue'));
+    await waitFor(() => expect(done).toHaveBeenCalled());
+    expect(post).toHaveBeenCalledWith('/api/lens/run', expect.objectContaining({
+      domain: 'byo_keys', name: 'set', input: { slot: 'conscious', provider: 'anthropic', apiKey: 'sk-test-123' },
+    }));
+    expect(post).toHaveBeenCalledWith('/api/auth/choose-brain-mode', { brainMode: 'high_power' });
+  });
+
+  it('BYOK keeps the key and says so plainly when the account cannot switch yet', async () => {
+    post.mockImplementation(async (url: string, body: { name?: string }) => {
+      if (url === '/api/auth/choose-brain-mode') throw new Error('403');
+      if (body?.name === 'set') return { data: { ok: true, result: { ok: true } } };
+      return { data: {} };
+    });
+    const done = vi.fn();
+    render(<BrainChoice onComplete={done} />);
+    fireEvent.click(screen.getByTestId('brain-choice-byok'));
+    fireEvent.change(screen.getByLabelText(/api key/i), { target: { value: 'sk-test-xyz' } });
+    fireEvent.click(screen.getByTestId('brain-choice-continue'));
+    expect(await screen.findByText(/your key is saved/i)).toBeInTheDocument();
+    expect(done).not.toHaveBeenCalled();
+    expect(document.body.textContent).not.toContain('sk-test-xyz');
+  });
+});
