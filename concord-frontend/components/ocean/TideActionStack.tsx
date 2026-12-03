@@ -249,7 +249,7 @@ export function TideActionStack() {
             <span className="text-[10px] text-zinc-400 font-mono">{stationName}</span>
           </div>
           <div className="mt-1 text-[11px] text-zinc-400">
-            Next: {new Date(next.time).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })}
+            Next: {new Date(next.time).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })} GMT
             {after && ` · after that: ${after.type} ${after.height.toFixed(2)}m at ${new Date(after.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`}
           </div>
         </div>

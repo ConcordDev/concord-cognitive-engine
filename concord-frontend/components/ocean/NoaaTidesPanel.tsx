@@ -158,7 +158,7 @@ export function NoaaTidesPanel({ className }: { className?: string }) {
       )}
 
       <footer className="px-3 py-1.5 text-[10px] text-zinc-400 border-t border-zinc-800/40">
-        Source: NOAA CO-OPS · {updatedAt && new Date(updatedAt * 1000).toLocaleTimeString()}
+        Source: NOAA CO-OPS · Times in station local time · {updatedAt && new Date(updatedAt * 1000).toLocaleTimeString()}
         {loading && <Loader2 className="inline w-2.5 h-2.5 ml-1 animate-spin" aria-hidden="true" />}
       </footer>
     </section>
