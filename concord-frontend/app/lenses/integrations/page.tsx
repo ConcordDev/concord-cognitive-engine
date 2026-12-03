@@ -129,19 +129,19 @@ export default function IntegrationsLensPage() {
       >
         <div className="space-y-6">
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0 }} className="rounded-2xl border border-white/10 bg-[#111] p-4 flex items-center gap-3">
+          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0 }} className="rounded-2xl border border-lattice-border bg-lattice-surface p-4 flex items-center gap-3">
             <Link className="w-5 h-5 text-neon-green" />
             <div><p className="text-lg font-bold">{connectedCount}</p><p className="text-xs text-gray-400">Linked apps</p></div>
           </motion.div>
-          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 }} className="rounded-2xl border border-white/10 bg-[#111] p-4 flex items-center gap-3">
+          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 }} className="rounded-2xl border border-lattice-border bg-lattice-surface p-4 flex items-center gap-3">
             <ShieldCheck className="w-5 h-5 text-neon-cyan" />
             <div><p className="text-lg font-bold">{authorizedCount}</p><p className="text-xs text-gray-400">OAuth-authorized</p></div>
           </motion.div>
-          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }} className="rounded-2xl border border-white/10 bg-[#111] p-4 flex items-center gap-3">
+          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }} className="rounded-2xl border border-lattice-border bg-lattice-surface p-4 flex items-center gap-3">
             <Zap className="w-5 h-5 text-neon-purple" />
             <div><p className="text-lg font-bold">{activeZaps}</p><p className="text-xs text-gray-400">Active workflows</p></div>
           </motion.div>
-          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }} className="rounded-2xl border border-white/10 bg-[#111] p-4 flex items-center gap-3">
+          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }} className="rounded-2xl border border-lattice-border bg-lattice-surface p-4 flex items-center gap-3">
             <Webhook className="w-5 h-5 text-red-400" />
             <div><p className="text-lg font-bold">{webhooks?.count || 0}</p><p className="text-xs text-gray-400">Webhooks</p></div>
           </motion.div>
@@ -166,8 +166,8 @@ export default function IntegrationsLensPage() {
 
         <RealtimeDataPanel data={realtimeInsights} />
 
-        <section className="rounded-2xl border border-white/10 bg-[#111] p-4">
-          <h2 className="mb-3 text-sm font-semibold text-white">Integration tooling (external reference)</h2>
+        <section className="rounded-2xl border border-lattice-border bg-lattice-surface p-4">
+          <h2 className="mb-3 text-sm font-semibold">Integration tooling (external reference)</h2>
           <IntegrationsRepos />
         </section>
         </div>
