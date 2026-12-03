@@ -28625,7 +28625,15 @@ register("dtu", "list", async (ctx, input) => {
         // Recount only when the body is the full candidate set. A partial
         // page falls through to the in-process list, which filters first.
         const postFilter = Boolean(domainWant || kindWant);
-        const pageComplete = sidecarCandidatePageIsComplete(r, offset);
+        // FIX-platform-001-remainder2: a merged body IS the full candidate
+        // set (every per-form set was fetched entire), so recounting from
+        // the visible rows is exact at any offset. The single-body check
+        // requires offset 0 because a sidecar page is partial by
+        // construction; applying it to a merged body dropped every page
+        // past the first into the in-process fall-through whenever any
+        // row was excluded (live repro, builder10, 2026-12-02: All page 2
+        // returned total 1 from the anchor-only store).
+        const pageComplete = mergedForms ? true : sidecarCandidatePageIsComplete(r, offset);
         if (!fallback && r && r.ok && Array.isArray(r.dtus) && (!postFilter || pageComplete)) {
           // quarantine:* rows are never listed to anyone but their owner
           // (lib/dtu-read-access.js); the sidecar filter predates that rule.

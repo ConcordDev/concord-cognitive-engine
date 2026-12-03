@@ -78,6 +78,35 @@ export function viewerIdFormsFromCtx(ctx) {
   return out;
 }
 
+/**
+ * FIX-platform-001-remainder2: complete a ctx form set from a user store
+ * (a Map keyed by username whose rows carry id + username — the STATE.users
+ * shape). The list surfaces complete the set from the account DB inside
+ * server.js; surfaces that only hold STATE (the emergent macros) complete
+ * it here, so a viewer whose ctx stamps one form still matches rows
+ * stamped under their other form. Returns a new array; the input set is
+ * not mutated. A form that resolves to no account row passes through
+ * unchanged — completion is best-effort, never inventive.
+ */
+export function completeViewerFormsFromUsers(forms, users) {
+  const out = Array.isArray(forms) ? [...forms] : [];
+  if (!out.length || !users) return out;
+  let acct = null;
+  try {
+    if (typeof users.get === "function") acct = users.get(out[0]) || null;
+    if (!acct && typeof users.values === "function") {
+      for (const u of users.values()) {
+        if (u && (u.id === out[0] || u.username === out[0])) { acct = u; break; }
+      }
+    }
+  } catch { /* best-effort */ }
+  if (acct) {
+    if (acct.id && !out.includes(acct.id)) out.push(acct.id);
+    if (acct.username && !out.includes(acct.username)) out.push(acct.username);
+  }
+  return out;
+}
+
 function authMode() {
   const raw = String(process.env.AUTH_MODE || "").toLowerCase().trim();
   if (raw === "public" || raw === "apikey" || raw === "jwt" || raw === "hybrid") return raw;
