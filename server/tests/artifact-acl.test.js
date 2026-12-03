@@ -1,5 +1,8 @@
 import { describe, it, beforeEach } from "node:test";
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import Database from "better-sqlite3";
 import {
   initArtifactAclTable,
@@ -252,5 +255,62 @@ describe("artifact-acl", () => {
     });
     assert.deepEqual(res, { ok: false, error: "artifact_not_found" });
     assert.equal(closed.levelFor("board", "board-1", "alice"), null);
+  });
+
+  it("GB-1690: hasAnyGrants tracks grant/revoke exactly, and the owner answer is never skipped", () => {
+    OWNERS.set("board:board-1", "alice");
+    assert.equal(acl.hasAnyGrants("board"), false);
+    // The owner answer is computed before the any-grants check: with an
+    // empty grants table the owner still resolves as owner, a stranger
+    // as null — the skip removes only the grant SELECT.
+    assert.equal(acl.levelFor("board", "board-1", "alice"), "owner");
+    assert.equal(acl.levelFor("board", "board-1", "carol"), null);
+    const g = acl.grant({ kind: "board", id: "board-1", granteeId: "carol", level: "view", byUserId: "alice" });
+    assert.equal(g.ok, true);
+    assert.equal(acl.hasAnyGrants("board"), true);
+    assert.equal(acl.levelFor("board", "board-1", "carol"), "view");
+    // A second manager on the same db shares the cache (no stale skip).
+    const other = createArtifactAcl(db, { resolveOwner: (kind, id) => OWNERS.get(`${kind}:${id}`) ?? null });
+    assert.equal(other.hasAnyGrants("board"), true);
+    assert.equal(other.levelFor("board", "board-1", "carol"), "view");
+    const r = acl.revoke({ kind: "board", id: "board-1", granteeId: "carol", byUserId: "alice" });
+    assert.equal(r.ok, true);
+    assert.equal(acl.hasAnyGrants("board"), false);
+    assert.equal(other.hasAnyGrants("board"), false);
+    assert.equal(acl.levelFor("board", "board-1", "carol"), null);
+    assert.equal(acl.levelFor("board", "board-1", "alice"), "owner");
+  });
+
+  it("GB-1708: a grant made through another handle (the replica case) is seen within the false TTL; true is sticky but never admits on its own", async () => {
+    // Two handles on ONE file db stand in for the writer and replica
+    // processes: a grant through handle B cannot touch manager A's
+    // in-process cache, so A's cached false must expire and re-probe.
+    const dir = mkdtempSync(join(tmpdir(), "artifact-acl-ttl-"));
+    const file = join(dir, "acl.db");
+    const resolver = (kind, id) => OWNERS.get(`${kind}:${id}`) ?? null;
+    const dbA = new Database(file);
+    const dbB = new Database(file);
+    try {
+      initArtifactAclTable(dbA);
+      const a = createArtifactAcl(dbA, { resolveOwner: resolver, anyGrantsFalseTtlMs: 60 });
+      const b = createArtifactAcl(dbB, { resolveOwner: resolver, anyGrantsFalseTtlMs: 60 });
+      assert.equal(a.hasAnyGrants("board"), false); // probed + cached false
+      const g = b.grant({ kind: "board", id: "board-1", granteeId: "carol", level: "view", byUserId: "alice" });
+      assert.equal(g.ok, true);
+      assert.equal(a.hasAnyGrants("board"), false); // still inside the TTL
+      await new Promise((r) => setTimeout(r, 110)); // past the TTL
+      assert.equal(a.hasAnyGrants("board"), true); // re-probed, now sticky
+      assert.equal(a.levelFor("board", "board-1", "carol"), "view");
+      // A revoke through B leaves A's true sticky — but levelFor answers
+      // from the table itself, so the stale true admits nobody.
+      const rv = b.revoke({ kind: "board", id: "board-1", granteeId: "carol", byUserId: "alice" });
+      assert.equal(rv.ok, true);
+      assert.equal(a.hasAnyGrants("board"), true);
+      assert.equal(a.levelFor("board", "board-1", "carol"), null);
+    } finally {
+      dbA.close();
+      dbB.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
