@@ -379,6 +379,8 @@ export type SocketEvent =
   | 'board:changed'
   | 'board:shared'
   | 'board:removed'
+  // Code Live Share: a new op in a shared session (code + seq only)
+  | 'liveshare:op'
   // Character sheet (bars + skill levels) refresh signal
   | 'character:updated'
   // DTU lifecycle
