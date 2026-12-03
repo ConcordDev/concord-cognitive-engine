@@ -80327,6 +80327,17 @@ const server = SHOULD_LISTEN ? app.listen(PORT, () => {
       structuredLog("warn", "receipt_signing_key_warm_failed", { error: String(err?.message || err) });
       signalReady();
     });
+  // Saved bring-your-own keys that no longer open (the master key changed
+  // with no keyring) otherwise show up only as those users' calls quietly
+  // falling back to the free brain. Check once, off the startup path, and
+  // warn with counts (lib/byo-key-rotation.js). Never a key or a user id.
+  const byoKeyCheckDelayMs = Math.max(0, Number(process.env.CONCORD_BYO_KEY_CHECK_DELAY_MS) || 15_000);
+  const byoKeyCheck = setTimeout(() => {
+    import("./lib/byo-key-rotation.js")
+      .then((m) => m.warnOnUndecryptableByoKeys(db, structuredLog))
+      .catch((err) => structuredLog("warn", "byo_key_check_failed", { error: String(err?.message || err) }));
+  }, byoKeyCheckDelayMs);
+  byoKeyCheck.unref?.();
 }) : null;
 
 // HTTP keep-alive timeouts. Node defaults (keepAliveTimeout=5s,
