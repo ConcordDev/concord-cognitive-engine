@@ -130,11 +130,13 @@ import { ToolTraceBlock } from '@/components/chat/ToolTraceBlock';
 import { getTimeOfDayGreeting } from '@/components/chat/claudeCleanGreeting';
 
 /** The blank page's starters: the old rail modes' real prompts. */
+// CB-1596: plain-language starters a brand-new person understands (no
+// "substrate" / knowledge-base jargon on the first screen they see).
 const STARTERS: { kind: string; title: string; prompt: string }[] = [
-  { kind: 'Catch up', title: 'What’s new?', prompt: 'What’s new in my substrate since my last visit?' },
-  { kind: 'Find', title: 'Search my knowledge', prompt: 'Search my knowledge base. What would you like to find?' },
-  { kind: 'Connect', title: 'Cross-domain links', prompt: 'Show me the most interesting cross-domain connections in my knowledge base' },
-  { kind: 'Fill gaps', title: 'Knowledge gaps', prompt: 'What knowledge gaps exist in my substrate that I should consider filling?' },
+  { kind: 'Start', title: 'What can I make here?', prompt: 'What can I make on Concord? Give me a few ideas to start.' },
+  { kind: 'Write', title: 'Help me write', prompt: 'Help me write a short bio for my profile.' },
+  { kind: 'Create', title: 'Plan a project', prompt: 'Help me plan a song, a podcast episode or a piece of art.' },
+  { kind: 'Learn', title: 'Explain something', prompt: 'Explain something I’m curious about in plain words.' },
 ];
 
 import { AssistantMoodChip } from '@/components/chat/AssistantMoodChip';
@@ -3309,7 +3311,7 @@ export function ChatWorkspacePanel(_props: ChatWorkspacePanelProps = {}) {
                   >
                     {greeting}
                   </motion.h2>
-                  <p className="mt-2 text-[15px] text-[color:var(--nb-muted,#71717a)]">A fresh page. Ask anything; every reply is an entry, and what backs it is pinned in the margin.</p>
+                  <p className="mt-2 text-[15px] text-[color:var(--nb-muted,#71717a)]">A fresh page. Ask anything, or pick a starter below.</p>
                   {/* Starters: the old rail modes' real prompts, as index cards. A card only
                       fills the composer — you still read it and send it. */}
                   <div className="mt-8 grid gap-3 sm:grid-cols-2" data-testid="nb-starters">

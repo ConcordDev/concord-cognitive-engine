@@ -5,6 +5,7 @@ import { useState, useCallback, FormEvent, useEffect } from 'react';
 import { Loader2, Eye, EyeOff, AlertCircle } from 'lucide-react';
 import { OAuthButtons } from './OAuthButtons';
 import { useAuth } from '@/hooks/useAuth';
+import { registerHref } from '@/lib/signup-destination';
 
 const BASE_URL = getApiBase();
 
@@ -36,6 +37,8 @@ export function AuthPage({ redirectTo: rawRedirectTo = '/', onAuthSuccess, embed
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  // CB-1594: no "or continue with email" divider when no provider buttons render.
+  const [providerCount, setProviderCount] = useState(0);
 
   // Redirect if already authenticated
   useEffect(() => {
@@ -154,7 +157,7 @@ export function AuthPage({ redirectTo: rawRedirectTo = '/', onAuthSuccess, embed
           <p className="text-sm text-gray-400">
             {mode === 'signin'
               ? 'Welcome back. Sign in to continue.'
-              : 'Get started with Concord.'}
+              : "It's free. No ads, no subscriptions."}
           </p>
         </div>
 
@@ -182,9 +185,11 @@ export function AuthPage({ redirectTo: rawRedirectTo = '/', onAuthSuccess, embed
             onError={handleOAuthError}
             className="mb-6"
             returnTo={redirectTo}
+            onProvidersLoaded={setProviderCount}
           />
 
           {/* Divider */}
+          {providerCount > 0 && (
           <div className="relative mb-6">
             <div className="absolute inset-0 flex items-center">
               <div className="w-full border-t border-lattice-surface" />
@@ -195,8 +200,20 @@ export function AuthPage({ redirectTo: rawRedirectTo = '/', onAuthSuccess, embed
               </span>
             </div>
           </div>
+          )}
 
-          {/* Email/Password Form */}
+          {/* CB-1595: one signup form. Sign-up hands off to /register (which
+              carries the 18+ check the server requires); this card only
+              signs in. */}
+          {mode === 'signup' ? (
+            <a
+              href={registerHref(redirectTo)}
+              data-testid="auth-signup-handoff"
+              className="w-full px-4 py-2.5 rounded-lg bg-neon-blue text-white font-medium text-sm hover:bg-neon-blue/90 transition-all flex items-center justify-center gap-2"
+            >
+              Create your free account
+            </a>
+          ) : (
           <form onSubmit={handleSubmit} className="space-y-4">
             {/* Username (sign-up only) */}
             {mode === 'signup' && (
@@ -274,6 +291,7 @@ export function AuthPage({ redirectTo: rawRedirectTo = '/', onAuthSuccess, embed
               {mode === 'signin' ? 'Sign In' : 'Create Account'}
             </button>
           </form>
+          )}
 
           {/* Toggle mode */}
           <div className="mt-6 text-center text-sm text-gray-400">

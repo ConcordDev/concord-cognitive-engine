@@ -5,11 +5,28 @@ import { splashQuoteFont, splashWordmarkFont } from './fonts';
 import styles from './SplashHome.module.css';
 
 /**
- * Where "Enter" goes: the public "look around first" showcase that the
- * previous marketing homepage used as its no-account entry CTA. It is in
- * middleware PUBLIC_PATHS, so a logged-out visitor lands there directly.
+ * Where "Enter" goes: straight to signup (CB-1593). The signup page links
+ * to sign-in and to a guest look-around, so Enter never bounces through
+ * /hub -> /login. Signed-in visitors never see this page (middleware 307s
+ * them from / to /hub).
  */
-export const SPLASH_ENTER_HREF = '/hub';
+export const SPLASH_ENTER_HREF = '/register';
+
+/**
+ * "Try these" lenses. Plain <a> on purpose: a full page load lets the
+ * middleware mark a signed-out visit as a guest (read-only) visit; a
+ * client-side <Link> would keep the landing's non-guest layout.
+ */
+export const SPLASH_TRY_LENSES: ReadonlyArray<{ name: string; href: string; blurb: string }> = [
+  { name: 'Chat', href: '/lenses/chat', blurb: 'Ask Concord anything.' },
+  { name: 'Music', href: '/lenses/music', blurb: 'Start a track, or listen to one.' },
+  { name: 'Art', href: '/lenses/art', blurb: 'Make or show a picture.' },
+  { name: 'Podcast', href: '/lenses/podcast', blurb: 'Start a show.' },
+  { name: 'Paper', href: '/lenses/paper', blurb: 'Write something and keep it.' },
+  { name: 'ConKay', href: '/lenses/conkay', blurb: 'Describe what you want to build.' },
+  { name: 'Code', href: '/lenses/code', blurb: 'Write a change and see it run.' },
+  { name: 'Marketplace', href: '/lenses/marketplace', blurb: "Look at what's for sale (selling isn't on yet)." },
+];
 
 interface SplashHomeProps {
   quote: DailyQuote;
@@ -76,6 +93,31 @@ export function SplashHome({ quote }: SplashHomeProps) {
       <p className={styles.tagline}>
         A system <span className={styles.for}>for</span> the people
       </p>
+
+      <section className={styles.purpose} aria-labelledby="splash-purpose-title">
+        <h2 id="splash-purpose-title" className={styles.headline}>
+          A place to create, sell, and trade — built for everyone.
+        </h2>
+        <p className={styles.why}>
+          Make music, art, shows, writing, code and designs in one place. Trade with no middleman. Your work stays yours.
+        </p>
+        <ul className={styles.economy}>
+          <li>Concord is free. No ads, no subscriptions.</li>
+          <li>When selling is switched on, you keep what you earn. Concord takes a small fee only when something sells.</li>
+          <li>That market isn&apos;t on yet. We&apos;re finishing the tools first.</li>
+        </ul>
+        <h3 className={styles.tryTitle}>Try these</h3>
+        <ul className={styles.tryList}>
+          {SPLASH_TRY_LENSES.map((l) => (
+            <li key={l.href}>
+              <a href={l.href} className={styles.tryItem}>
+                <span className={styles.tryName}>{l.name}</span>
+                <span className={styles.tryBlurb}>{l.blurb}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </section>
     </div>
   );
 }

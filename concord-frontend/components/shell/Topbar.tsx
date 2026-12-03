@@ -124,7 +124,7 @@ export function Topbar({ trailing }: { trailing?: ReactNode } = {}) {
         </button>
 
         {/* Sovereign health ribbon — metabolic status for everyone */}
-        {!musicOnly && (
+        {!musicOnly && !guest && (
           <div className="hidden sm:block">
             <SovereignHealthRibbon />
           </div>
@@ -143,9 +143,11 @@ export function Topbar({ trailing }: { trailing?: ReactNode } = {}) {
 
         {/* Phones reach the wallet from the bottom nav; keep the bar from
             pushing the account avatar off-screen. */}
-        <div className="hidden sm:block">
-          <WalletBadge />
-        </div>
+        {!guest && (
+          <div className="hidden sm:block">
+            <WalletBadge />
+          </div>
+        )}
 
         {powerMode && (
           <div className="hidden md:block">

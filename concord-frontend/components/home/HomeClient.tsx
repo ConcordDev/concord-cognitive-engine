@@ -224,6 +224,11 @@ function HomeClient({ landing = 'marketing' }: HomeClientProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // CB-1593: fullPageMode is a landing-only state. Clear it when HomeClient
+  // unmounts (client navigation away from `/`), or the next page renders
+  // without the Topbar / Sign up.
+  useEffect(() => () => setFullPageMode(false), [setFullPageMode]);
+
   // 'ssr' mode: once a visitor counts as entered (e.g. the session probe
   // succeeded), drop the SSR splash so it never sits above the dashboard.
   useEffect(() => {
@@ -571,7 +576,7 @@ function DashboardPage() {
     <div className="px-3 py-3 sm:p-3 lg:p-4 space-y-3 sm:space-y-3 max-w-[1600px] mx-auto">
       {/* Header */}
       <PageHeader
-        title="Concordos Dashboard"
+        title="Your dashboard"
         subtitle={
           statusLoading ? (
             <span className="animate-pulse">Connecting to lattice...</span>

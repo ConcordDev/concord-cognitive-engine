@@ -556,10 +556,16 @@ describe('ChatWorkspacePanel — empty state', () => {
     expect(screen.getByLabelText('Send message')).toBeDisabled();
   });
 
+  it('first-visit starters carry no substrate / knowledge-base jargon (CB-1596)', () => {
+    renderPanel();
+    const text = screen.getByTestId('nb-starters').textContent || '';
+    expect(text).not.toMatch(/substrate|knowledge base|cross-domain/i);
+  });
+
   it('a starter card fills the composer but does not send it', async () => {
     renderPanel();
-    fireEvent.click(screen.getByRole('button', { name: /Cross-domain links/ }));
-    expect(composer().value).toBe('Show me the most interesting cross-domain connections in my knowledge base');
+    fireEvent.click(screen.getByRole('button', { name: /Plan a project/ }));
+    expect(composer().value).toBe('Help me plan a song, a podcast episode or a piece of art.');
     expect(fetch).not.toHaveBeenCalledWith('/api/chat/stream', expect.anything());
   });
 

@@ -1,7 +1,6 @@
 'use client';
 
 import { useGuest } from '@/lib/guest';
-import { GuestBanner } from './GuestBanner';
 import { isFullHeightLens } from '@/lib/full-height-lenses';
 import { TOGGLE_SESSIONS_EVENT } from './RailAccount';
 import { PanelRight } from 'lucide-react';
@@ -392,7 +391,8 @@ export function AppShell({ children }: AppShellProps) {
             }
           />
         </div>
-        {guest && <GuestBanner />}
+        {/* CB-1594: the guest banner duplicated the Topbar's Log in / Sign up
+            and was clipped by the sidebar; the Topbar carries them alone. */}
         <OperatorErrorBanner />
 
         <main
@@ -422,7 +422,7 @@ export function AppShell({ children }: AppShellProps) {
           claimed by SystemStatus/FirstWinWizard/CookieConsent bottom-left or
           HelpButton/SyncIndicator/InstallPrompt/ConKayOverlay's own summon
           button bottom-right — see ConKayWidgetLayer.tsx's position note). */}
-      <ConKayWidgetLayer />
+      {!guest && <ConKayWidgetLayer />}
       {/* The 7-step "Welcome to Concord" platform tour was removed (Dutch,
           2026-10-07): a forced modal walkthrough is cumbersome on a platform
           this large. The cookie notice is now the only first-run gate. */}

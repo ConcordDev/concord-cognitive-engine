@@ -67,8 +67,10 @@ describe('AuthPage', () => {
     fireEvent.click(screen.getByText(/sign up/i));
 
     expect(screen.getByText(/create your account/i)).toBeDefined();
-    // Username field should appear in sign up mode
-    expect(screen.getByLabelText(/username/i)).toBeDefined();
+    // CB-1595: sign-up hands off to the one form at /register (it carries
+    // the 18+ check the server requires) instead of a second form here.
+    expect(screen.queryByLabelText(/username/i)).toBeNull();
+    expect(screen.getByTestId('auth-signup-handoff').getAttribute('href')).toMatch(/^\/register/);
   });
 
   it('toggle back to Sign In from Sign Up', () => {
@@ -118,35 +120,14 @@ describe('AuthPage', () => {
     });
   });
 
-  it('submit calls register API in sign-up mode', async () => {
+  it('sign-up mode never posts to the register API from this card (CB-1595)', () => {
     render(<AuthPage />);
-
-    // Switch to sign up
     fireEvent.click(screen.getByText(/sign up/i));
-
-    fireEvent.change(screen.getByLabelText(/username/i), {
-      target: { value: 'newuser' },
-    });
-    fireEvent.change(screen.getByLabelText(/email/i), {
-      target: { value: 'new@test.com' },
-    });
-    fireEvent.change(screen.getByLabelText(/password/i), {
-      target: { value: 'securepassword12' },
-    });
-
-    // Find and submit the form
-    const submitButton = screen.getByText(/create account/i);
-    fireEvent.click(submitButton);
-
-    await waitFor(() => {
-      expect(global.fetch).toHaveBeenCalledWith(
-        expect.stringContaining('/api/auth/register'),
-        expect.objectContaining({
-          method: 'POST',
-          body: expect.stringContaining('newuser'),
-        })
-      );
-    });
+    expect(screen.queryByText(/^create account$/i)).toBeNull();
+    expect(global.fetch).not.toHaveBeenCalledWith(
+      expect.stringContaining('/api/auth/register'),
+      expect.anything(),
+    );
   });
 
   it('error display on authentication failure', async () => {
