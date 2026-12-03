@@ -368,10 +368,11 @@ export class ConcordSoSRuntime {
       const existing = this.#inFlight.get(key);
       if (existing && existing.turnId !== turnId) {
         // A different turn holds the lock: wait for it, bounded by timeout.
+        let waitTimer;
         try {
           await Promise.race([
             existing.promise.catch(() => {}),
-            new Promise((_, rej) => { setTimeout(() => rej(new Error('lock_wait_timeout')), timeout); }),
+            new Promise((_, rej) => { waitTimer = setTimeout(() => rej(new Error('lock_wait_timeout')), timeout); }),
           ]);
         } catch (e) {
           if (e.message === 'lock_wait_timeout') {
@@ -380,6 +381,8 @@ export class ConcordSoSRuntime {
               this.#inFlight.delete(key);
             }
           }
+        } finally {
+          clearTimeout(waitTimer); // a settled wait must not leave its timer running
         }
       }
       // Same turnId as the current holder (or no holder at all): proceed
@@ -399,8 +402,13 @@ export class ConcordSoSRuntime {
       const expiresAt = Date.now() + timeout;
       this.#inFlight.set(key, { turnId, promise, expiresAt, stack: new Error().stack });
 
-      const timeoutPromise = new Promise((_, rej) => { setTimeout(() => rej(new Error('macro_lock_timeout')), timeout); });
-      return await Promise.race([promise, timeoutPromise]);
+      let callTimer;
+      const timeoutPromise = new Promise((_, rej) => { callTimer = setTimeout(() => rej(new Error('macro_lock_timeout')), timeout); });
+      try {
+        return await Promise.race([promise, timeoutPromise]);
+      } finally {
+        clearTimeout(callTimer); // a finished call must not leave a timer running
+      }
     } catch (e) {
       if (e.message === 'macro_lock_timeout') {
         this.#lockMetrics.timeouts++;
