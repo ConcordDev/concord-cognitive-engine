@@ -84,6 +84,19 @@ const LENS_DEPTH_OVERRIDE: Record<string, Pick<DepthBadgeInfo, 'label' | 'captio
     label: 'Simulated',
     caption: 'Simulated canon-world expeditions. Your stage progress and journal entries are your own records, kept on the server; the base-camp almanac is real sunrise-sunset data.',
   },
+  /**
+   * Supply Chain's workspace records (shipments, the saved network,
+   * scenarios, team records) are the account's own persisted data — the
+   * substrate writes and persists live, so REAL_FREE's generic "static /
+   * open-access dataset" caption misdescribes it (Review 5's re-pass F1
+   * remainder on #2182). The override names the workspace as it is; the
+   * lens's two-layer truth (a simulation layer beside the real dataset)
+   * is disclosed standing in the lens's own header note.
+   */
+  supplychain: {
+    label: 'Real',
+    caption: 'Your supply chain workspace: shipments, network, scenarios and team records you enter, saved to your account.',
+  },
   'collab': {
     label: 'Live',
     // Collab's rooms are the caller's OWN records (title + note kept on
