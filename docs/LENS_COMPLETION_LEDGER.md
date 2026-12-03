@@ -506,7 +506,7 @@ and a long tail of Infinity/NaN fail-opens — every one in a lens that "looked 
 56 lenses now through the non-score gate (batches 1–13). The loop continues.
 
 ### Phase-2 batches 14–18 DONE (2026-06-28): the calculator-family completion sweep
-**103 lenses now carry the UX-states gate marker** (`ls concord-frontend/tests/*-lens-states.test.tsx | wc -l`).
+**111 lenses now carry the UX-states gate marker** (`ls concord-frontend/tests/*-lens-states.test.tsx | wc -l`).
 *(This line read **120** when written on 2026-06-28, and that was true then. The
 count is lower today because commit `6a523449` deliberately deleted 17 of these
 files — "Remove 17 stale lens-states test files with broken component/fixture
