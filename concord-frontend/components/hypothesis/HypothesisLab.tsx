@@ -241,10 +241,11 @@ export function HypothesisLab() {
               placeholder="A falsifiable claim, e.g. &quot;Users who complete onboarding day-1 retain 2x longer&quot;  (n focuses)"
               rows={2}
               maxLength={280}
+              aria-invalid={newStatement.length > 280 || undefined}
               aria-describedby="hyp-statement-count"
               className="input-lattice w-full text-xs resize-none"
             />
-            <p id="hyp-statement-count" className="text-right font-mono text-[10px] text-zinc-500">{newStatement.length} / 280</p>
+            <p id="hyp-statement-count" className={`text-right font-mono text-[10px] ${newStatement.length > 280 ? 'text-red-300' : 'text-zinc-500'}`}>{newStatement.length} / 280</p>
             <div className="flex gap-2">
               <input value={newDomain} onChange={(e) => setNewDomain(e.target.value)} placeholder="Domain (optional)" className="input-lattice flex-1 text-xs" />
               <select value={newPriority} onChange={(e) => setNewPriority(e.target.value)} className="input-lattice text-xs">
@@ -255,7 +256,7 @@ export function HypothesisLab() {
             </div>
             <button
               onClick={() => propose.mutate(false)}
-              disabled={!newStatement.trim() || propose.isPending}
+              disabled={!newStatement.trim() || newStatement.length > 280 || propose.isPending}
               className="btn-neon purple w-full text-xs flex items-center justify-center gap-1.5 disabled:opacity-50"
             >
               {propose.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FlaskConical className="w-3.5 h-3.5" />}
