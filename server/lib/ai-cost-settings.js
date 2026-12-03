@@ -30,6 +30,13 @@ export const SETTINGS = Object.freeze({
   // resume the next day or when an admin raises the cap.
   "citizens.idle_calls_per_citizen_daily": { default: 12, valid: nonNegInt, note: "idle model calls one citizen may make per UTC day" },
   "citizens.idle_calls_platform_daily": { default: 6000, valid: nonNegInt, note: "idle model calls all citizens together may make per UTC day (hard ceiling)" },
+  // Free conscious-brain budget (lib/free-brain-budget.js): the shared,
+  // Concord-hosted conscious brain, per UTC day. A user with their own working
+  // key never spends it. When a budget is spent the call is refused with a
+  // clear message and a retry time; it never switches to a paid provider.
+  "conscious_free.user_daily_calls": { default: 300, valid: nonNegInt, note: "free conscious-brain calls one user may make per UTC day" },
+  "conscious_free.unattributed_daily_calls": { default: 2000, valid: nonNegInt, note: "free conscious-brain calls with no user attached (system work), shared, per UTC day" },
+  "conscious_free.platform_daily_calls": { default: 20000, valid: nonNegInt, note: "free conscious-brain calls everyone together may make per UTC day (hard ceiling)" },
 });
 
 /** Read one setting. Falls back to the default on a missing table/row or an invalid stored value. */

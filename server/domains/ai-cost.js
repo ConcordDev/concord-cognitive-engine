@@ -11,6 +11,7 @@
 
 import { listSettings, setSetting, isPrivilegedActor } from "../lib/ai-cost-settings.js";
 import { idleCapStatus } from "../lib/idle-budget.js";
+import { freeBrainStatus } from "../lib/free-brain-budget.js";
 
 const denied = { ok: false, error: "admin_only" };
 
@@ -28,6 +29,6 @@ export default function registerAiCostActions(registerLensAction) {
 
   registerLensAction("ai_cost", "status", async (ctx) => {
     if (!isPrivilegedActor(ctx)) return denied;
-    return { ok: true, result: { citizenIdle: idleCapStatus(ctx?.db) } };
+    return { ok: true, result: { citizenIdle: idleCapStatus(ctx?.db), consciousFree: freeBrainStatus(ctx?.db) } };
   });
 }
