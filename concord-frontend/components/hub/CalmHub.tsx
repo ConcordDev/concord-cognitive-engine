@@ -51,7 +51,7 @@ export function CalmHub({ onExplore }: { onExplore: () => void }) {
         />
         <button type="submit" className={styles.askBtn} data-testid="hub-ask-submit">
           <Send className="h-4 w-4" aria-hidden="true" />
-          Start with Chat
+          <span className={styles.askBtnLabel}>Start with Chat</span>
         </button>
       </form>
       <div className={styles.chips}>
