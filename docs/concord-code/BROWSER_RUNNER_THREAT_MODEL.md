@@ -33,6 +33,8 @@ Two more facts make this reachable:
 - The worker is loaded from a same-origin URL, so its requests carry the member's cookies.
 - **Measured.** User code `globalThis.fetch('/api/lens/run', {method: 'POST'})` reached the server with `concord_auth=…` attached. The shadowed name `fetch` was `undefined` and `globalThis.fetch` was a function.
 
+**Python too (F-1b).** `components/code/python-exec.worker.ts` hides nothing at all, and Pyodide's `js` module is the worker's `globalThis`. **Measured** with the vendored Pyodide 0.26.4: Python code `import js; await js.fetch('/api/lens/run', …)` reached the server with `concord_auth=…` attached.
+
 Why the existing defences don't stop it:
 - **CSRF** is double-submit, but `/api/lens` and `/api/chat` are on the CSRF-exempt list (`server/middleware/csrf.js`), and `GET /api/auth/csrf-token` hands a worker a token for the rest.
 - **Exfiltration:** the page CSP allows `connect-src 'self' https: wss: ws:`, so results can be sent to any HTTPS host.
@@ -115,7 +117,7 @@ Each case is run by Playwright against a local server that sets a fake session c
 | RT-07 | V-7: a busy loop is killed at the timeout; removing the frame stops the worker; the page stays responsive |
 | RT-08 | V-8 (partial): user code overriding `self.postMessage` cannot forge the summary carried on the private port |
 | RT-09 | V-9: `navigator.serviceWorker` is unavailable in the opaque-origin frame |
-| RT-10 | Regression: the **current** worker (F-1) is shown to leak. This case documents the old path until it is removed, and is expected to fail on the old runner only |
+| RT-10 | Regression: the **current** JS and Python workers (F-1, F-1b) are shown to leak. This case documents the old path until it is removed, and is expected to fail on the old runner only |
 
 These cases do **not** add up to a claim like "100% blocked, so it is safe", the way a host-sandbox escape suite might. They check the specific vectors above, on the browsers in the support matrix, at the versions tested. A browser bug in sandboxed-iframe or CSP enforcement would defeat them.
 
