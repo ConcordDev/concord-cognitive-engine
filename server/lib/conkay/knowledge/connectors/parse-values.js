@@ -149,7 +149,9 @@ export function findValueInText(text, value, unit = null) {
     if (num !== target) continue;
     if (unit == null || unit === "") return { raw: m[0], value: num, unit: null, index: m.index };
     const rest = t.slice(m.index + m[0].length);
-    const um = rest.match(/^\s*([A-Za-zµ°%/][A-Za-z0-9µ°%/^·.-]*)/);
+    // The unit token excludes "." so a sentence-final period ("900 GPa.")
+    // does not glue itself to the unit; units use /, ·, ^, - internally.
+    const um = rest.match(/^\s*([A-Za-zµ°%/][A-Za-z0-9µ°%/^·-]*)/);
     if (um && um[1] === unit) return { raw: `${m[0]} ${um[1]}`, value: num, unit: um[1], index: m.index };
   }
   return null;
