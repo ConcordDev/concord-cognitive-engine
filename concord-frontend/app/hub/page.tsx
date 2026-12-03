@@ -26,6 +26,7 @@ import { useArtifacts, useCreateArtifact } from '@/lib/hooks/use-lens-artifacts'
 import { SessionRail } from '@/components/lens/SessionRail';
 import { useRouter } from 'next/navigation';
 import { CalmHub } from '@/components/hub/CalmHub';
+import { useGuest } from '@/lib/guest';
 
 /** Display order for categories in the explorer */
 const CATEGORY_ORDER: LensCategory[] = [
@@ -51,6 +52,9 @@ const CATEGORY_DESCRIPTIONS: Partial<Record<LensCategory, string>> = {
 
 export default function LensHubPage() {
   const router = useRouter();
+  // A guest has no sessions; SessionRail's write-shaped list call would be refused
+  // by the guest backstop and (after a click on Explore) bounce them to signup.
+  const guest = useGuest();
   const [search, setSearch] = useState('');
   const [viewMode, setViewMode] = useState<'grid' | 'compact'>('grid');
   // First look is calm: a few entry points. The full explorer is one click
@@ -193,7 +197,7 @@ export default function LensHubPage() {
       <div className="max-w-7xl mx-auto px-4 lg:px-6 py-6 space-y-8">
         {calm && <CalmHub onExplore={() => setShowAll(true)} />}
         {/* Phase 5 — open multi-step sessions across all lenses. */}
-        {!calm && !search && (
+        {!calm && !search && !guest && (
           <SessionRail
             limit={8}
             hideWhenEmpty

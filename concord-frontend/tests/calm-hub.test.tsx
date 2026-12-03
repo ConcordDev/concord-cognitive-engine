@@ -9,9 +9,10 @@ vi.mock('@/lib/hooks/use-lens-artifacts', () => ({
   useArtifacts: () => ({ data: { artifacts: [] } }),
   useCreateArtifact: () => ({ mutate: vi.fn() }),
 }));
-vi.mock('@/components/lens/SessionRail', () => ({ SessionRail: () => null }));
+vi.mock('@/components/lens/SessionRail', () => ({ SessionRail: () => <div data-testid="session-rail" /> }));
 
 import LensHubPage from '@/app/hub/page';
+import { GuestProvider } from '@/lib/guest';
 import { TRY_LENSES } from '@/lib/try-lenses';
 import { SPLASH_TRY_LENSES } from '@/components/splash/SplashHome';
 
@@ -36,6 +37,18 @@ describe('calm hub', () => {
     expect(screen.queryByTestId('calm-hub')).toBeNull();
     expect(container.querySelectorAll('a[href^="/lenses/"]').length).toBeGreaterThan(40);
     expect(screen.getByLabelText('Grid view')).toBeTruthy();
+  });
+
+  it('a guest opening the explorer never mounts SessionRail (its write-shaped call bounces guests to signup)', () => {
+    render(<GuestProvider value><LensHubPage /></GuestProvider>);
+    fireEvent.click(screen.getByTestId('calm-hub-explore'));
+    expect(screen.queryByTestId('session-rail')).toBeNull();
+  });
+
+  it('a member opening the explorer still gets SessionRail', () => {
+    render(<GuestProvider value={false}><LensHubPage /></GuestProvider>);
+    fireEvent.click(screen.getByTestId('calm-hub-explore'));
+    expect(screen.getByTestId('session-rail')).toBeTruthy();
   });
 
   it('searching goes straight to the explorer', () => {
