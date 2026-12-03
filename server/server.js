@@ -52788,7 +52788,10 @@ try {
 // GB-1500 cockpit pump: resumes due runs. Does nothing unless CONCORD_COCKPIT_RUNS is on.
 try {
   const { startCockpitPump } = await import("./lib/cockpit/pump.js");
-  globalThis.__cockpitPump = startCockpitPump({ db, makeDeps: globalThis.__cockpitMakeDeps });
+  // Concord Code lanes (CC-PL-09) ride the pump; a no-op unless CONCORD_CODE_PIPELINE + _LANES are on too.
+  let _ccPumpHooks = [];
+  try { _ccPumpHooks = (await import("./lib/concord-code/pump-hooks.js")).concordCodePumpHooks(); } catch (e) { console.warn("[concord-code] lane hook not loaded:", e?.message || e); }
+  globalThis.__cockpitPump = startCockpitPump({ db, makeDeps: globalThis.__cockpitMakeDeps, hooks: _ccPumpHooks });
 } catch (e) { console.warn("[cockpit] pump not started:", e?.message || e); }
 
 // Concord Code routes (status, runner policy, device job, receipt) and the durable
