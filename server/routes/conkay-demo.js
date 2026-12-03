@@ -17,6 +17,7 @@ import { roundTo } from "../lib/receipts/calc-receipt.js";
 import { applyReceiptDeclaration } from "../lib/receipts/declarations.js";
 import { CHEM_FUELS, solveChemEquilibrium } from "../lib/receipts/chem-equilibrium.js";
 import { hydrateAssembly } from "../lib/conkay/assembly/build.js";
+import { openstaxValueEvidence } from "../lib/conkay/knowledge/connectors/openstax.js";
 import { presentGlbFromStl } from "../lib/conkay/assembly/present-glb.js";
 import { subscribeLive, eventsAfter, loadLiveRunFile } from "../lib/conkay/chat/live.js";
 
@@ -91,7 +92,7 @@ export default function createConkayDemoRouter({ rateLimit, db, store } = {}) {
     res.json({ ok: true, materials });
   });
 
-  router.get("/beam", limit, (req, res) => {
+  router.get("/beam", limit, async (req, res) => {
     try {
       const solved = solveBeamStudy(studyInput(req.query));
       if (!solved.ok) return res.status(400).json({ ok: false, error: solved.error });
@@ -99,7 +100,15 @@ export default function createConkayDemoRouter({ rateLimit, db, store } = {}) {
       // stored. Out of envelope the numbers still come back, unsigned. A store
       // failure never fails the solve: saved:false.
       const gated = gateBeam(solved, req.query, { db, store });
-      res.json({ ok: true, ...savedFields(gated), result: gated });
+      // Five-gap 2: a textbook citation for the material's modulus, attached
+      // only where a passage literally states the value; any lookup failure
+      // or non-support leaves the result exactly as it was.
+      const m = solved.result.material;
+      const evidence = await openstaxValueEvidence(
+        `Young's modulus ${String(m.label).replace(/\(.*?\)/g, "").trim()}`,
+        { value: m.E / 1000, unit: "GPa" },
+      ).catch(() => null);
+      res.json({ ok: true, ...savedFields(gated), result: { ...gated, ...(evidence ? { evidence } : {}) } });
     } catch (e) {
       res.status(500).json({ ok: false, error: e instanceof Error ? e.message : String(e) });
     }
@@ -277,6 +286,14 @@ export default function createConkayDemoRouter({ rateLimit, db, store } = {}) {
       const outcome = await solveChemEquilibrium(spec);
       const issued = gateChem(spec, outcome, { db, store });
       const receipt = issued.calcReceipt;
+      // Five-gap 2: a textbook citation for the flame temperature, attached
+      // only where a passage literally states the displayed value.
+      const evidence = outcome.status !== "NOT_COMPUTED" && Number.isFinite(outcome.tAd)
+        ? await openstaxValueEvidence(
+          `adiabatic flame temperature ${spec.fuel === "H2" ? "hydrogen" : "methane"} air combustion`,
+          { value: roundTo(outcome.tAd, 1), unit: "K" },
+        ).catch(() => null)
+        : null;
       res.json({
         ok: true, ...savedFields(issued),
         result: {
@@ -288,6 +305,7 @@ export default function createConkayDemoRouter({ rateLimit, db, store } = {}) {
           ...(outcome.status !== "NOT_COMPUTED"
             ? { adiabaticFlameTemperatureK: roundTo(outcome.tAd, 1), majorProducts: outcome.products }
             : {}),
+          ...(evidence ? { evidence } : {}),
           reference: CHEM_FUELS[spec.fuel].reference,
           calcReceipt: receipt,
           receipt,
