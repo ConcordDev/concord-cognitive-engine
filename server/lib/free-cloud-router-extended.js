@@ -12,6 +12,7 @@ import logger from '../logger.js';
 import { freeCloudCandidates } from './free-cloud-router.js';
 import { fcfsTryConsumeDb, fcfsRecordUsageDb } from './fcfs-quota-db.js';
 import { providerChat } from './byo-providers.js';
+import { providerExceptionError } from './provider-error.js';
 import { isHighPowerModeAllowed } from './high-power-allowlist.js';
 
 // free-cloud provider name -> byo-providers.js adapter. Providers without an adapter
@@ -83,7 +84,7 @@ export async function freeCloudProviderChat({ db, userId, slot, messages, opts =
         try {
           r = await chat({ provider: adapter, apiKey: c.apiKey, slot, modelId, messages, opts: { ...opts, timeoutMs } });
         } catch (err) {
-          r = { ok: false, text: '', error: String(err?.message || err), tokensIn: 0, tokensOut: 0 };
+          r = { ok: false, text: '', error: providerExceptionError(adapter, err), tokensIn: 0, tokensOut: 0 };
         }
         if (r?.ok && r.text) {
           if (r.tokensIn || r.tokensOut) {

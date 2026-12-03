@@ -31,6 +31,7 @@
 // scope, never logged, never returned. The HTTPS endpoint is the
 // provider's official API — never proxied through concord-os.org.
 
+import { providerHttpError, providerExceptionError } from "./provider-error.js";
 import { scanMessagesForLeaks } from "./outbound-content-guard.js";
 import cloudflareChat from "./cloudflare-ai-provider.js";
 
@@ -102,8 +103,7 @@ async function openaiChat({ apiKey, modelId, messages, opts = {} }) {
       signal: opts.signal ?? AbortSignal.timeout(opts.timeoutMs ?? DEFAULT_TIMEOUT_MS),
     });
     if (!res.ok) {
-      const err = await res.text().catch(() => "");
-      return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: `openai_${res.status}: ${err.slice(0, 200)}` };
+      return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: providerHttpError("openai", res.status) };
     }
     const j = await res.json();
     const msg = j.choices?.[0]?.message || {};
@@ -119,7 +119,7 @@ async function openaiChat({ apiKey, modelId, messages, opts = {} }) {
       tokensOut: j.usage?.completion_tokens || 0,
     };
   } catch (err) {
-    return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: err?.message || String(err) };
+    return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: providerExceptionError("openai", err) };
   }
 }
 
@@ -159,8 +159,7 @@ async function anthropicChat({ apiKey, modelId, messages, opts = {} }) {
       signal: opts.signal ?? AbortSignal.timeout(opts.timeoutMs ?? DEFAULT_TIMEOUT_MS),
     });
     if (!res.ok) {
-      const err = await res.text().catch(() => "");
-      return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: `anthropic_${res.status}: ${err.slice(0, 200)}` };
+      return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: providerHttpError("anthropic", res.status) };
     }
     const j = await res.json();
     const blocks = Array.isArray(j.content) ? j.content : [];
@@ -177,7 +176,7 @@ async function anthropicChat({ apiKey, modelId, messages, opts = {} }) {
       tokensOut: j.usage?.output_tokens || 0,
     };
   } catch (err) {
-    return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: err?.message || String(err) };
+    return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: providerExceptionError("anthropic", err) };
   }
 }
 
@@ -215,8 +214,7 @@ async function openaiCompatibleChat(url, { apiKey, modelId, messages, opts = {},
       signal: opts.signal ?? AbortSignal.timeout(opts.timeoutMs ?? DEFAULT_TIMEOUT_MS),
     });
     if (!res.ok) {
-      const err = await res.text().catch(() => "");
-      return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: `${providerName}_${res.status}: ${err.slice(0, 200)}` };
+      return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: providerHttpError(providerName, res.status) };
     }
     const j = await res.json();
     const msg = j.choices?.[0]?.message || {};
@@ -239,7 +237,7 @@ async function openaiCompatibleChat(url, { apiKey, modelId, messages, opts = {},
       usage,
     };
   } catch (err) {
-    return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: err?.message || String(err) };
+    return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: providerExceptionError(providerName, err) };
   }
 }
 
@@ -268,16 +266,17 @@ async function googleChat({ apiKey, modelId, messages, opts = {} }) {
   };
   if (system) body.systemInstruction = { parts: [{ text: system }] };
   try {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    // The key goes in a header, never the URL: URLs end up in proxy and
+    // error logs (Google's documented x-goog-api-key header).
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent`;
     const res = await fetch(url, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
       body: JSON.stringify(body),
       signal: opts.signal ?? AbortSignal.timeout(opts.timeoutMs ?? DEFAULT_TIMEOUT_MS),
     });
     if (!res.ok) {
-      const err = await res.text().catch(() => "");
-      return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: `google_${res.status}: ${err.slice(0, 200)}` };
+      return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: providerHttpError("google", res.status) };
     }
     const j = await res.json();
     const text = j.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("") || "";
@@ -289,7 +288,7 @@ async function googleChat({ apiKey, modelId, messages, opts = {} }) {
       tokensOut: j.usageMetadata?.candidatesTokenCount || 0,
     };
   } catch (err) {
-    return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: err?.message || String(err) };
+    return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: providerExceptionError("google", err) };
   }
 }
 
@@ -321,8 +320,7 @@ async function openrouterChat({ apiKey, modelId, messages, opts = {} }) {
       signal: opts.signal ?? AbortSignal.timeout(opts.timeoutMs ?? DEFAULT_TIMEOUT_MS),
     });
     if (!res.ok) {
-      const err = await res.text().catch(() => "");
-      return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: `openrouter_${res.status}: ${err.slice(0, 200)}` };
+      return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: providerHttpError("openrouter", res.status) };
     }
     const j = await res.json();
     const msg = j.choices?.[0]?.message || {};
@@ -348,7 +346,7 @@ async function openrouterChat({ apiKey, modelId, messages, opts = {} }) {
       usage,
     };
   } catch (err) {
-    return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: err?.message || String(err) };
+    return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: providerExceptionError("openrouter", err) };
   }
 }
 

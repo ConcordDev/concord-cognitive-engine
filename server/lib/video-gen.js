@@ -19,6 +19,7 @@
 // jobId artifact immediately, and the frontend polls until done.
 
 import { decryptKey } from "./byo-crypto.js";
+import { providerHttpError, providerExceptionError } from "./provider-error.js";
 
 const PENDING_JOBS = new Map(); // jobId → { provider, status, url, error, startedAt }
 
@@ -62,13 +63,12 @@ async function startSora({ apiKey, prompt, opts = {} }) {
       signal: AbortSignal.timeout(30_000),
     });
     if (!res.ok) {
-      const err = await res.text().catch(() => "");
-      return { ok: false, error: `sora_${res.status}: ${err.slice(0, 200)}` };
+      return { ok: false, error: providerHttpError("sora", res.status) };
     }
     const j = await res.json();
     return { ok: true, providerJobId: j.id, status: j.status || "pending" };
   } catch (err) {
-    return { ok: false, error: err?.message || String(err) };
+    return { ok: false, error: providerExceptionError("sora", err) };
   }
 }
 
@@ -84,10 +84,10 @@ async function pollSora({ apiKey, providerJobId }) {
       const url = j.assets?.[0]?.video_url || j.video_url || null;
       return { status: "completed", url };
     }
-    if (j.status === "failed") return { status: "failed", error: j.error?.message || "sora_failed" };
+    if (j.status === "failed") return { status: "failed", error: "sora_failed" };
     return { status: "pending" };
   } catch (err) {
-    return { status: "error", error: err?.message };
+    return { status: "error", error: providerExceptionError("sora_poll", err) };
   }
 }
 
@@ -98,10 +98,10 @@ async function startVeo({ apiKey, prompt, opts = {} }) {
   const model = opts.model || "veo-3.0-generate-preview";
   try {
     const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateVideo?key=${encodeURIComponent(apiKey)}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateVideo`,
       {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
         body: JSON.stringify({
           prompt: { text: String(prompt) },
           config: {
@@ -113,21 +113,20 @@ async function startVeo({ apiKey, prompt, opts = {} }) {
       },
     );
     if (!res.ok) {
-      const err = await res.text().catch(() => "");
-      return { ok: false, error: `veo_${res.status}: ${err.slice(0, 200)}` };
+      return { ok: false, error: providerHttpError("veo", res.status) };
     }
     const j = await res.json();
     return { ok: true, providerJobId: j.name || j.operationId, status: "pending" };
   } catch (err) {
-    return { ok: false, error: err?.message };
+    return { ok: false, error: providerExceptionError("veo", err) };
   }
 }
 
 async function pollVeo({ apiKey, providerJobId }) {
   try {
     const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/${encodeURIComponent(providerJobId)}?key=${encodeURIComponent(apiKey)}`,
-      { signal: AbortSignal.timeout(15_000) },
+      `https://generativelanguage.googleapis.com/v1beta/${encodeURIComponent(providerJobId)}`,
+      { headers: { "x-goog-api-key": apiKey }, signal: AbortSignal.timeout(15_000) },
     );
     if (!res.ok) return { status: "error", error: `veo_poll_${res.status}` };
     const j = await res.json();
@@ -135,11 +134,11 @@ async function pollVeo({ apiKey, providerJobId }) {
       const url = j.response?.generatedVideos?.[0]?.video?.uri
         || j.response?.video?.uri
         || null;
-      return { status: url ? "completed" : "failed", url, error: j.error?.message };
+      return { status: url ? "completed" : "failed", url, error: url ? undefined : "veo_failed" };
     }
     return { status: "pending" };
   } catch (err) {
-    return { status: "error", error: err?.message };
+    return { status: "error", error: providerExceptionError("veo_poll", err) };
   }
 }
 
@@ -160,13 +159,12 @@ async function startRunway({ apiKey, prompt, opts = {} }) {
       signal: AbortSignal.timeout(30_000),
     });
     if (!res.ok) {
-      const err = await res.text().catch(() => "");
-      return { ok: false, error: `runway_${res.status}: ${err.slice(0, 200)}` };
+      return { ok: false, error: providerHttpError("runway", res.status) };
     }
     const j = await res.json();
     return { ok: true, providerJobId: j.id, status: "pending" };
   } catch (err) {
-    return { ok: false, error: err?.message };
+    return { ok: false, error: providerExceptionError("runway", err) };
   }
 }
 
@@ -182,10 +180,10 @@ async function pollRunway({ apiKey, providerJobId }) {
       const url = j.output?.[0] || null;
       return { status: "completed", url };
     }
-    if (j.status === "FAILED") return { status: "failed", error: j.failure?.reason };
+    if (j.status === "FAILED") return { status: "failed", error: "runway_failed" };
     return { status: "pending" };
   } catch (err) {
-    return { status: "error", error: err?.message };
+    return { status: "error", error: providerExceptionError("runway_poll", err) };
   }
 }
 
