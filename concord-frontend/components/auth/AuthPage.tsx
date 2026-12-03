@@ -216,7 +216,7 @@ export function AuthPage({ redirectTo: rawRedirectTo = '/', onAuthSuccess, embed
           ) : (
           <form onSubmit={handleSubmit} className="space-y-4">
             {/* Username (sign-up only) */}
-            {mode === 'signup' && (
+            {(mode as AuthMode) === 'signup' && (
               <div>
                 <label htmlFor="username" className="block text-sm font-medium text-gray-300 mb-1.5">
                   Username
@@ -265,9 +265,9 @@ export function AuthPage({ redirectTo: rawRedirectTo = '/', onAuthSuccess, embed
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
-                  minLength={mode === 'signup' ? 12 : 1}
-                  autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-                  placeholder={mode === 'signup' ? 'Minimum 12 characters' : 'Enter your password'}
+                  minLength={(mode as AuthMode) === 'signup' ? 12 : 1}
+                  autoComplete={(mode as AuthMode) === 'signup' ? 'new-password' : 'current-password'}
+                  placeholder={(mode as AuthMode) === 'signup' ? 'Minimum 12 characters' : 'Enter your password'}
                   className="w-full px-4 py-2.5 pr-10 rounded-lg bg-lattice-void border border-lattice-surface text-white placeholder-gray-500 text-sm focus:outline-none focus:ring-2 focus:ring-neon-cyan focus:border-transparent transition-all"
                 />
                 <button
