@@ -116,6 +116,8 @@ export function initArtifactAclTable(db) {
  * @returns {object} ACL manager API. Denials are result objects
  *   ({ ok: false, error }), never thrown.
  */
+const _anyGrantsByDb = new WeakMap();
+
 export function createArtifactAcl(db, opts = {}) {
   const log = opts.log || (() => {});
   const resolveOwner =
@@ -129,6 +131,9 @@ export function createArtifactAcl(db, opts = {}) {
       _stmts = {
         activeGrant: db.prepare(
           "SELECT * FROM artifact_grants WHERE artifact_kind = ? AND artifact_id = ? AND grantee_id = ? AND revoked_at IS NULL"
+        ),
+        anyGrant: db.prepare(
+          "SELECT 1 AS one FROM artifact_grants WHERE artifact_kind = ? AND revoked_at IS NULL LIMIT 1"
         ),
         insert: db.prepare(`
           INSERT INTO artifact_grants
@@ -188,6 +193,36 @@ export function createArtifactAcl(db, opts = {}) {
    * Grant `granteeId` view or edit access to an artifact. Owner-only.
    * Re-granting an existing active grantee updates its level.
    */
+  // ── Any-grants probe cache (GB-1690) ─────────────────────────────
+  // levelFor runs once per private, not-owned artifact a viewer
+  // scans, so on a large scan its grant SELECT multiplies across the
+  // store even when the kind has no grants at all — the common case.
+  // hasAnyGrants answers from a per-db cache shared by every manager
+  // on the handle (the manager is the table's only write path, so
+  // grant/revoke below keep the cache exact: grant sets the kind,
+  // revoke re-probes it). The owner answer in levelFor is computed
+  // BEFORE this check and is never skipped.
+  function _anyCache() {
+    let m = _anyGrantsByDb.get(db);
+    if (!m) { m = new Map(); _anyGrantsByDb.set(db, m); }
+    return m;
+  }
+  function hasAnyGrants(kind) {
+    const cache = _anyCache();
+    if (cache.has(kind)) return cache.get(kind);
+    const s = stmts();
+    if (!s) return true; // unprobed: fail toward checking, never toward skipping
+    const found = !!s.anyGrant.get(kind);
+    cache.set(kind, found);
+    return found;
+  }
+  function _noteGrant(kind) { _anyCache().set(kind, true); }
+  function _reprobeGrants(kind) {
+    const s = stmts();
+    if (!s) { _anyCache().delete(kind); return; }
+    _anyCache().set(kind, !!s.anyGrant.get(kind));
+  }
+
   function grant({ kind, id, granteeId, level, byUserId } = {}) {
     const s = stmts();
     if (!s) return { ok: false, error: "unavailable" };
@@ -208,6 +243,7 @@ export function createArtifactAcl(db, opts = {}) {
     const ts = nowISO();
     if (existing) {
       s.updateLevel.run(level, gate.ownerId, byUserId, ts, existing.id);
+      _noteGrant(kind);
       return {
         ok: true,
         updated: true,
@@ -216,6 +252,7 @@ export function createArtifactAcl(db, opts = {}) {
     }
     const grantId = uid();
     s.insert.run(grantId, kind, id, gate.ownerId, granteeId, level, byUserId, ts);
+    _noteGrant(kind);
     return {
       ok: true,
       updated: false,
@@ -241,6 +278,7 @@ export function createArtifactAcl(db, opts = {}) {
     if (!existing) return { ok: false, error: "no_active_grant" };
     const ts = nowISO();
     s.revoke.run(ts, byUserId, existing.id);
+    _reprobeGrants(kind);
     return { ok: true, grant: rowToGrant({ ...existing, revoked_at: ts, revoked_by: byUserId }) };
   }
 
@@ -253,6 +291,7 @@ export function createArtifactAcl(db, opts = {}) {
     if (!s || !isNonEmptyString(userId)) return null;
     const ownerId = resolveOwner(kind, id);
     if (isNonEmptyString(ownerId) && userId === ownerId) return "owner";
+    if (!hasAnyGrants(kind)) return null;
     const row = s.activeGrant.get(kind, id, userId);
     return row ? row.level : null;
   }
@@ -286,6 +325,7 @@ export function createArtifactAcl(db, opts = {}) {
     grant,
     revoke,
     levelFor,
+    hasAnyGrants,
     canView,
     canEdit,
     listGrants,

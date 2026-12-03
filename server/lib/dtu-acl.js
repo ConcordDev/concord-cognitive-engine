@@ -60,16 +60,41 @@ function substrateDtu(dtuId) {
 }
 
 /** Who owns this DTU, per the canonical table, then the substrate. */
+// Prepared statements for the canonical-table lookups, cached per db
+// handle (GB-1690): the grant hook consults the owner resolver once
+// per scanned DTU, and preparing a statement per call multiplied
+// across every large scan. Same queries, same order — SQL canonical
+// first, substrate fallback — with the prepare cost paid once.
+const _dtuStmtsByDb = new WeakMap();
+function dtuStmts(handle) {
+  let entry = _dtuStmtsByDb.get(handle);
+  if (entry !== undefined) return entry;
+  try {
+    entry = {
+      byCreator: handle.prepare("SELECT creator_id FROM dtus WHERE id = ?"),
+      byOwner: handle.prepare("SELECT owner_user_id FROM dtus WHERE id = ?"),
+      byTitle: handle.prepare("SELECT title FROM dtus WHERE id = ?"),
+    };
+  } catch {
+    entry = null; // no canonical table in this context
+  }
+  _dtuStmtsByDb.set(handle, entry);
+  return entry;
+}
+
 export function resolveDtuOwnerId(dtuId, db) {
   if (typeof dtuId !== "string" || !dtuId) return null;
   const handle = db || defaultAclDb();
   if (handle) {
-    try {
-      const byCreator = handle.prepare("SELECT creator_id FROM dtus WHERE id = ?").get(dtuId);
-      if (byCreator?.creator_id) return byCreator.creator_id;
-      const byOwner = handle.prepare("SELECT owner_user_id FROM dtus WHERE id = ?").get(dtuId);
-      if (byOwner?.owner_user_id) return byOwner.owner_user_id;
-    } catch { /* no canonical table in this context — substrate below */ }
+    const s = dtuStmts(handle);
+    if (s) {
+      try {
+        const byCreator = s.byCreator.get(dtuId);
+        if (byCreator?.creator_id) return byCreator.creator_id;
+        const byOwner = s.byOwner.get(dtuId);
+        if (byOwner?.owner_user_id) return byOwner.owner_user_id;
+      } catch { /* fall through to the substrate */ }
+    }
   }
   const d = substrateDtu(dtuId);
   if (d) return d.author || d.ownerId || d.userId || d.createdBy || null;
@@ -80,10 +105,13 @@ export function resolveDtuOwnerId(dtuId, db) {
 export function resolveDtuTitle(dtuId, db) {
   const handle = db || defaultAclDb();
   if (handle) {
-    try {
-      const row = handle.prepare("SELECT title FROM dtus WHERE id = ?").get(dtuId);
-      if (row?.title) return row.title;
-    } catch { /* fall through to the substrate */ }
+    const s = dtuStmts(handle);
+    if (s) {
+      try {
+        const row = s.byTitle.get(dtuId);
+        if (row?.title) return row.title;
+      } catch { /* fall through to the substrate */ }
+    }
   }
   const d = substrateDtu(dtuId);
   return d?.title || d?.core?.title || null;

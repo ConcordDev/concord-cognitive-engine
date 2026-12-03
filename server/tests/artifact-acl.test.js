@@ -253,4 +253,28 @@ describe("artifact-acl", () => {
     assert.deepEqual(res, { ok: false, error: "artifact_not_found" });
     assert.equal(closed.levelFor("board", "board-1", "alice"), null);
   });
+
+  it("GB-1690: hasAnyGrants tracks grant/revoke exactly, and the owner answer is never skipped", () => {
+    OWNERS.set("board:board-1", "alice");
+    assert.equal(acl.hasAnyGrants("board"), false);
+    // The owner answer is computed before the any-grants check: with an
+    // empty grants table the owner still resolves as owner, a stranger
+    // as null — the skip removes only the grant SELECT.
+    assert.equal(acl.levelFor("board", "board-1", "alice"), "owner");
+    assert.equal(acl.levelFor("board", "board-1", "carol"), null);
+    const g = acl.grant({ kind: "board", id: "board-1", granteeId: "carol", level: "view", byUserId: "alice" });
+    assert.equal(g.ok, true);
+    assert.equal(acl.hasAnyGrants("board"), true);
+    assert.equal(acl.levelFor("board", "board-1", "carol"), "view");
+    // A second manager on the same db shares the cache (no stale skip).
+    const other = createArtifactAcl(db, { resolveOwner: (kind, id) => OWNERS.get(`${kind}:${id}`) ?? null });
+    assert.equal(other.hasAnyGrants("board"), true);
+    assert.equal(other.levelFor("board", "board-1", "carol"), "view");
+    const r = acl.revoke({ kind: "board", id: "board-1", granteeId: "carol", byUserId: "alice" });
+    assert.equal(r.ok, true);
+    assert.equal(acl.hasAnyGrants("board"), false);
+    assert.equal(other.hasAnyGrants("board"), false);
+    assert.equal(acl.levelFor("board", "board-1", "carol"), null);
+    assert.equal(acl.levelFor("board", "board-1", "alice"), "owner");
+  });
 });
