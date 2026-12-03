@@ -66,7 +66,7 @@ Skipped by ruling: M7 packs and royalties (money is off per the Dec 2 ruling), a
 | Ticket | Status | PR | Note |
 |---|---|---|---|
 | CC-MEM-01 | PR open | #2706 | Offline seed extractor (unscrubbed, not loaded). |
-| CC-MEM-02 | not started | | Scrub. Hard gate plus Dutch's sample sign-off. |
+| CC-MEM-02 | PR open | #2729 | Two-pass scrub (rules + entropy-only). Synthetic fixture only; Dutch still signs the 50-record sample. |
 | CC-MEM-03 | PR open | #2706 | `codeFailureSignature`. |
 | CC-MEM-04..09 | not started | | |
 | CC-MEM-10 | skipped | | Fleet-only tooling outside the repo (Zuko-owned). |
