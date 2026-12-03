@@ -57,3 +57,8 @@ test("vesselBurstCheck: glass-fibre-primary raises the requirement to 3.5×", ()
   assert.equal(glass.requiredRatio, 3.5);
   assert.ok(glass.wallForRequirement.thickness > plain.wallForRequirement.thickness);
 });
+
+test("vesselBurstCheck: provenance statuses ride the result (five-gap 5)", () => {
+  const r = vesselBurstCheck({ strength: 800 * MPA, innerRadius: 0.15, thickness: 0.02, nwp: 20 * MPA });
+  assert.deepEqual(r.provenance, { burstPressure: "computed", burstRatio: "computed", requirement: "sourced" });
+});

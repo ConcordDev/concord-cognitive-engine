@@ -93,6 +93,8 @@ export function vesselBurstCheck({ strength, innerRadius, thickness, nwp, glassF
       ? { reachable: true, thickness: needWall.thickness }
       : { reachable: false, reason: needWall.reason, detail: needWall.detail },
     requirement: { ratio, source: R134_BURST.source },
+    // Five-gap 5: provenance in the RS-01 vocabulary.
+    provenance: { burstPressure: "computed", burstRatio: "computed", requirement: "sourced" },
     note: "screening only — burst is qualified by test, not by this check",
   };
 }

@@ -315,6 +315,7 @@ export default function createConkayDemoRouter({ rateLimit, db, store } = {}) {
             ? { reachable: true, thicknessMm: roundTo(check.wallForRequirement.thickness * 1000, 3) }
             : { reachable: false, reason: check.wallForRequirement.reason, detail: check.wallForRequirement.detail },
           requirement: check.requirement,
+          provenance: check.provenance,
           note: check.note,
         },
       });
