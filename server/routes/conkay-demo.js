@@ -106,12 +106,13 @@ export default function createConkayDemoRouter({ rateLimit, db, store } = {}) {
       // failure never fails the solve: saved:false.
       const gated = gateBeam(solved, req.query, { db, store });
       // Five-gap 2: a textbook citation for the material's modulus, attached
-      // only where a passage literally states the value; any lookup failure
-      // or non-support leaves the result exactly as it was.
+      // only where a passage states the value — literally (RS-08) or through
+      // a ruled table structure (CB-1598); any lookup failure or
+      // non-support leaves the result exactly as it was.
       const m = solved.result.material;
       const evidence = await openstaxValueEvidence(
         `Young's modulus ${String(m.label).replace(/\(.*?\)/g, "").trim()}`,
-        { value: m.E / 1000, unit: "GPa" },
+        { value: m.E / 1000, unit: "GPa", row: String(m.label).replace(/\(.*?\)/g, "").trim(), property: "Young's modulus" },
       ).catch(() => null);
       res.json({ ok: true, ...savedFields(gated), result: { ...gated, ...(evidence ? { evidence } : {}) } });
     } catch (e) {

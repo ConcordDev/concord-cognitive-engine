@@ -22,7 +22,7 @@
 
 import { createHash } from "node:crypto";
 import { textbookLookup } from "../../../openstax-lookup.js";
-import { literalRefind } from "../../research/extract.js";
+import { literalRefind, tableRefind } from "../../research/extract.js";
 
 export const OPENSTAX_VERSION = "1.0.0";
 export const OPENSTAX_LICENSE = "CC BY 4.0: attribute the book, chapter and section, and OpenStax / Rice University.";
@@ -69,10 +69,12 @@ export async function openstaxEvidence(query, { lookup = textbookLookup } = {}) 
 /**
  * Evidence for one number (five-gap 2): the documents from a lookup whose
  * excerpt LITERALLY states the proposed value and unit (the RS-08 refind),
- * or null when none does. A solver output earns a textbook citation only
- * where a passage genuinely supports the number — a failed lookup, an
- * empty result and a passage about the topic that prints a different
- * value all return null, and the caller's result stays exactly as it was.
+ * or — when the proposal names a table row and property — whose table
+ * states it structurally (the CB-1598 table re-find: cell value, row
+ * subject, column header carrying property + unit). Otherwise null: a
+ * failed lookup, an empty result and a passage about the topic that
+ * prints a different value all return null, and the caller's result
+ * stays exactly as it was.
  */
 export async function openstaxValueEvidence(query, proposal, { lookup = textbookLookup } = {}) {
   const res = await openstaxEvidence(query, { lookup });
@@ -80,7 +82,14 @@ export async function openstaxValueEvidence(query, proposal, { lookup = textbook
   const kept = [];
   for (const doc of res.evidence) {
     const hit = literalRefind({ value: proposal?.value, unit: proposal?.unit, locator: doc.locator }, [doc]);
-    if (hit.ok) kept.push(doc);
+    if (hit.ok) { kept.push(doc); continue; }
+    // CK-GAP-2's ruled second path (CB-1598): a value stated in a table,
+    // where the unit lives in the column heading, counts only through
+    // the structured table re-find — never by loosening the literal one.
+    if (proposal?.row && proposal?.property) {
+      const t = tableRefind({ value: proposal.value, unit: proposal.unit, row: proposal.row, property: proposal.property, locator: doc.locator }, [doc]);
+      if (t.ok) kept.push(doc);
+    }
   }
   return kept.length ? kept : null;
 }
