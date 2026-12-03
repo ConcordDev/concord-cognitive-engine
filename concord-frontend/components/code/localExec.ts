@@ -20,6 +20,7 @@
  */
 
 import type { CodeExecResult } from './codeRunReport';
+import { createIsolatedWorker, isolatedRunnerEnabled } from './isolatedRunner';
 
 export const LOCAL_RUN_DEFAULT_TIMEOUT_MS = 10_000;
 export const LOCAL_RUN_MAX_TIMEOUT_MS = 30_000;
@@ -183,7 +184,7 @@ async function startRunnerWorker(): Promise<Worker | null> {
     let worker: Worker;
     try {
       // Classic, not module: the bundler's worker bootstrap uses importScripts.
-      worker = new Worker(new URL('./local-exec.worker.ts', import.meta.url));
+      worker = isolatedRunnerEnabled() ? createIsolatedWorker('js') : new Worker(new URL('./local-exec.worker.ts', import.meta.url));
     } catch {
       return null;
     }
@@ -356,7 +357,7 @@ function runPythonOnce(
   return new Promise<LocalRunOutcome>((resolve) => {
     if (!session.worker) {
       try {
-        session.worker = new Worker(new URL('./python-exec.worker.ts', import.meta.url), { type: 'classic' });
+        session.worker = (isolatedRunnerEnabled() ? createIsolatedWorker('py') : new Worker(new URL('./python-exec.worker.ts', import.meta.url), { type: 'classic' }));
       } catch {
         resolve({
           result: { supported: false, stderr: 'The local Python runner could not start in this browser.' },
@@ -381,7 +382,9 @@ function runPythonOnce(
       if (runTimer) clearTimeout(runTimer);
       worker.removeEventListener('message', onMessage);
       worker.removeEventListener('error', onError);
-      if (kill) {
+      // Isolated runner: a fresh Python worker per run, so one run cannot
+      // patch the interpreter (or the test driver) the next run uses.
+      if (kill || isolatedRunnerEnabled()) {
         try { worker.terminate(); } catch { /* already gone */ }
         if (pythonSession === session) pythonSession = null;
       }
@@ -541,7 +544,7 @@ function runPythonGeneratedTests(input: {
     const live = pythonSession ?? (pythonSession = { worker: null as unknown as Worker, ready: false, chain: Promise.resolve() });
     if (!live.worker) {
       try {
-        live.worker = new Worker(new URL('./python-exec.worker.ts', import.meta.url), { type: 'classic' });
+        live.worker = (isolatedRunnerEnabled() ? createIsolatedWorker('py') : new Worker(new URL('./python-exec.worker.ts', import.meta.url), { type: 'classic' }));
       } catch {
         return {
           outcome: { result: { supported: false, stderr: 'The local Python runner could not start in this browser.' }, elapsedMs: 0, timedOut: false, ranLocally: false },
@@ -569,7 +572,9 @@ function runPythonGeneratedTests(input: {
         if (runTimer) clearTimeout(runTimer);
         worker.removeEventListener('message', onMessage);
         worker.removeEventListener('error', onError);
-        if (kill) {
+        // Isolated runner: a fresh Python worker per run, so one run cannot
+        // patch the interpreter (or the test driver) the next run uses.
+        if (kill || isolatedRunnerEnabled()) {
           try { worker.terminate(); } catch { /* already gone */ }
           if (pythonSession === live) pythonSession = null;
         }

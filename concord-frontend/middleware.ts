@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { TAB_LABEL_REDIRECTS } from './lib/lens-tab-redirects';
 import { lookupOwnerDtu } from './lib/dtu/public-fetch';
+import { RUNNER_FRAME_PATH, runnerFrameCsp, browserOrigin } from './lib/code/runnerCsp';
 
 // Signed-out browsing of Music + Market (GB-0664). Kept literal here (not imported from lib/anon-browse.tsx,
 // a client module) because middleware runs on the edge runtime; tests pin the two copies equal.
@@ -289,6 +290,9 @@ const PUBLIC_PREFIXES = [
   // .wasm/.zip/.js under it are not covered by STATIC_ASSET_RE, so without this prefix an
   // unauthenticated request 307s to /login (the file is a static runtime asset, not a page).
   '/pyodide/',
+  // CC-SBX-03: the isolated runner frame and its two generated worker bundles
+  // (public/runner/). Static, no secrets; the frame gets its own CSP below.
+  '/runner/',
   // Unity living world — scripts/export-unity-web.mjs writes the export to
   // public/unity-client/ (index.html nonce-injected by
   // app/unity-client/index.html/route.ts). Static render-pipeline asset
@@ -462,6 +466,11 @@ export function middleware(request: NextRequest): NextResponse | Promise<NextRes
           /script-src [^;]+/,
           "script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob:",
         );
+    }
+    // CC-SBX-03: the isolated runner frame gets its own, much narrower policy
+    // (lib/code/runnerCsp.ts), not a variant of the page policy.
+    if (pathname === RUNNER_FRAME_PATH) {
+      effectiveCsp = runnerFrameCsp(browserOrigin(request.headers, request.nextUrl.origin));
     }
     response.headers.set('Content-Security-Policy', effectiveCsp);
     response.headers.set('x-nonce', nonce);

@@ -1,0 +1,42 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Concord runner</title></head><body>
+<script>(function () {
+  "use strict";
+  // CC-SBX-03: the isolated runner frame. Loaded as <iframe sandbox="allow-scripts">,
+  // so its origin is "null": no cookies, no storage, no access to the page. Its CSP
+  // (middleware.ts, lib/code/runnerCsp.ts) allows no network except /pyodide/ and
+  // only this script by hash. It starts one blob worker per run and relays messages
+  // between that worker and a private MessagePort the host hands it once.
+  var port = null;
+  var worker = null;
+  var url = null;
+  function kill() {
+    if (worker) { worker.terminate(); worker = null; }
+    if (url) { URL.revokeObjectURL(url); url = null; }
+  }
+  window.addEventListener("message", function (e) {
+    if (port || e.source !== window.parent || !e.data || e.data.type !== "concord-runner-init" || !e.ports || !e.ports[0]) return;
+    port = e.ports[0];
+    port.onmessage = function (m) {
+      var d = m.data || {};
+      if (d.type === "start") {
+        kill();
+        try {
+          url = URL.createObjectURL(new Blob([String(d.source)], { type: "text/javascript" }));
+          worker = new Worker(url);
+          worker.onmessage = function (ev) { port.postMessage({ type: "worker-message", data: ev.data }); };
+          worker.onmessageerror = function () { port.postMessage({ type: "worker-error", message: "A message from the runner could not be read." }); };
+          worker.onerror = function (ev) { ev.preventDefault(); port.postMessage({ type: "worker-error", message: String(ev.message || "The runner stopped.") }); };
+        } catch (err) {
+          port.postMessage({ type: "worker-error", message: String((err && err.message) || err) });
+        }
+      } else if (d.type === "message") {
+        if (worker) worker.postMessage(d.data);
+      } else if (d.type === "terminate") {
+        kill();
+      }
+    };
+    port.postMessage({ type: "frame-ready" });
+  });
+})();</script>
+</body></html>
