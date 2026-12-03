@@ -3621,10 +3621,16 @@ export function ChatWorkspacePanel(_props: ChatWorkspacePanelProps = {}) {
       {/* Session Sidebar — session management overlay */}
       <SessionSidebar isOpen={sessionSidebarOpen} onClose={() => setSessionSidebarOpen(false)} />
 
-      {/* Context Overlay — shows working-set DTUs for a response */}
+      {/* Context Overlay — shows working-set DTUs for a response. The lens
+          is the page's active domain context (the ?context= the per-lens
+          "Ask about {lens}" buttons pass, rendered as the chip above):
+          chat.context seeds the working set from that lens's artifact
+          store, so a hardcoded "chat" here read 0 / 0 ACTIVATED for every
+          lens context (Commonsense F9, Pair 2 Batch 1 — the badge counted
+          the lens's DTUs while the destination's set stayed empty). */}
       <ContextOverlay
         sessionId={selectedConversation || ''}
-        lens="chat"
+        lens={domainContext || 'chat'}
         isOpen={contextOverlayOpen}
         onClose={() => setContextOverlayOpen(false)}
       />
