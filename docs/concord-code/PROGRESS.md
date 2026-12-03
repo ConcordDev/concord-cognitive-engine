@@ -63,7 +63,7 @@ Skipped by ruling: M7 packs and royalties (money is off per the Dec 2 ruling), a
 | CC-SBX-11 | PR open | #2725 | `CONCORD_CODE_DEVICE_RUNNER_DISABLED`; one `audit_log` row per run, code SHA only (inputs carrying code refused). Route goes in the server.js PR. |
 | CC-SBX-12 | PR open | #2721 | Browser-support matrix. Chromium verified (headless 158); Firefox / Safari unverified. |
 | CC-RV-01 | PR open | #2704 | In-browser pin protocol. |
-| CC-RV-02 | not started | | Batch suite in the browser. |
+| CC-RV-02 | PR open | #2739 | Server judge only: DEVICE_EXECUTED for this batch + patch hash, else held; failed or empty suite → OPEN + `kickback: suite_failed`. Browser side waits on the wiring PR. |
 | CC-RV-03 | PR open | #2728 | `test-id` and `cli` on device; `http`/`playwright`/`dom` deferred → NEEDS_HUMAN; no regex expectations; `applyStatus` only FPV→VERIFIED. |
 | CC-RV-04 | PR open | #2724 | Signed change receipt (patch hash + gate + device result + step receipts); `serverStatement` says Concord did not run it. |
 
@@ -73,7 +73,7 @@ Skipped by ruling: M7 packs and royalties (money is off per the Dec 2 ruling), a
 | CC-MEM-01 | PR open | #2706 | Offline seed extractor (unscrubbed, not loaded). |
 | CC-MEM-02 | PR open | #2729 | Two-pass scrub (rules + entropy-only). Synthetic fixture only; Dutch still signs the 50-record sample. |
 | CC-MEM-03 | PR open | #2706 | `codeFailureSignature`. |
-| CC-MEM-04 | not started | | Seed DTU writer. Waits on #2706, #2729 and Dutch's sign-off. |
+| CC-MEM-04 | blocked | | Seed DTU writer. Waits on #2706 and #2729 merging, Dutch's 50-record sign-off, and a review of how seed DTUs avoid the public lens-mirror path (SEC-export report). |
 | CC-MEM-05 | PR open | #2730 | Retrieval (≤ 8 evidence items, labelled text-overlap, not embeddings). Library only; packet wiring waits on #2713 flags. |
 | CC-MEM-06 | PR open | #2730 | Private learner: VERIFIED only, owner-scoped. |
 | CC-MEM-07 | PR open | #2730 | Isolation suite, 1,000 randomised queries (in-memory store). Pack pin skipped (M7 off). |
