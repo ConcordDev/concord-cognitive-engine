@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   isLocallyRunnable,
   localRunUnsupportedReason,
+  deviceRunSupport,
+  NOT_ON_DEVICE,
   resetPythonSessionForTests,
   runLocalScript,
   toPlainJs,
@@ -122,6 +124,19 @@ describe('advertised language scope', () => {
     expect(localRunUnsupportedReason('tsx')).toMatch(/does not run JSX/);
     expect(localRunUnsupportedReason('ruby')).toMatch(/runs JavaScript, TypeScript, and Python/);
     expect(localRunUnsupportedReason('javascript')).toBeNull();
+  });
+
+  it('CC-SBX-05: Go, Rust and the JDK family are labelled "not on device" with a native-toolchain reason', () => {
+    for (const [lang, name] of [['go', 'Go'], ['rust', 'Rust'], ['java', 'Java'], ['kotlin', 'Kotlin'], ['cpp', 'C++'], ['csharp', 'C#']] as const) {
+      const s = deviceRunSupport(lang);
+      expect(s).toMatchObject({ onDevice: false, label: NOT_ON_DEVICE, needsNativeToolchain: true });
+      expect(s.reason).toBe(`${name} is not on device: it needs a native toolchain, and the browser runner has none. The browser runner runs JavaScript, TypeScript, and Python.`);
+      expect(localRunUnsupportedReason(lang)).toBe(s.reason);
+      expect(s.reason).not.toMatch(/sandbox|server|cloud|VM|container/i);
+    }
+    expect(deviceRunSupport('ruby')).toMatchObject({ onDevice: false, label: NOT_ON_DEVICE, needsNativeToolchain: false });
+    expect(deviceRunSupport('TypeScript')).toEqual({ onDevice: true, label: 'on device', reason: null, needsNativeToolchain: false });
+    expect(deviceRunSupport('py').onDevice).toBe(true);
   });
 });
 
