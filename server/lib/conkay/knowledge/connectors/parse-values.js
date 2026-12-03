@@ -123,3 +123,34 @@ export function parseDensityValue(text) {
   }
   return { ok: false, reason: "no number found" };
 }
+
+/**
+ * Literal value+unit find (CK-RS-08's matcher): scan text for number
+ * tokens and report whether the EXACT proposed value appears, with
+ * the proposed unit printed immediately after it (a space may
+ * intervene). Numbers compare as numbers ("69" finds 69 and 69.0;
+ * it does not find 70 or 690 -- a token boundary is required on both
+ * sides, and thousands separators are read as printed: "1,142.886"
+ * is the number 1142.886). Unit comparison is exact as printed --
+ * units are case-significant (GPa is not gpa). A unit-less proposal
+ * matches a bare number token. Returns the match
+ * { raw, value, unit, index } or null.
+ */
+export function findValueInText(text, value, unit = null) {
+  const t = String(text ?? "");
+  const target = Number(value);
+  if (!Number.isFinite(target)) return null;
+  const re = /[-+]?\d[\d,]*(?:\.\d+)?(?:[eE][-+]?\d+)?/g;
+  let m;
+  while ((m = re.exec(t)) !== null) {
+    const before = m.index === 0 ? "" : t[m.index - 1];
+    if (/[\d.,]/.test(before)) continue; // mid-token: not a boundary
+    const num = Number(m[0].replace(/,/g, ""));
+    if (num !== target) continue;
+    if (unit == null || unit === "") return { raw: m[0], value: num, unit: null, index: m.index };
+    const rest = t.slice(m.index + m[0].length);
+    const um = rest.match(/^\s*([A-Za-zµ°%/][A-Za-z0-9µ°%/^·.-]*)/);
+    if (um && um[1] === unit) return { raw: `${m[0]} ${um[1]}`, value: num, unit: um[1], index: m.index };
+  }
+  return null;
+}
