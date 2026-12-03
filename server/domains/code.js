@@ -1608,7 +1608,8 @@ Rules:
    * concord-code-apply-batch (CC-PL-14): write a READY Concord Code batch into one
    * of the caller's Concord projects. All-or-nothing; a failure returns ok:false
    * with applied/skipped/failed buckets. Off unless CONCORD_CODE_PIPELINE is on.
-   * params: { batchId, projectId, patchHash, edits: [{ path, content, baseHash? }] }
+   * params: { batchId, projectId, patchHash?, receipt?, edits: [{ path, content, baseHash? }] }
+   * The edits must match the hash recorded when the batch was released (migration 524).
    */
   registerLensAction("code", "concord-code-apply-batch", (ctx, _a, params = {}) => {
     const s = getWorkspaceState(); if (!s) return { ok: false, error: "STATE unavailable" };
@@ -1617,7 +1618,7 @@ Rules:
     const projectId = String(params.projectId || "");
     const owns = bucketC(s.projects, userId).some((p) => p.id === projectId);
     const project = owns ? { files: ensureFiles(s, userId, projectId), modified: ensureGit(s, userId, projectId).modified } : null;
-    const r = applyBatchToProject(ctx.db, { userId, batchId: params.batchId, patchHash: params.patchHash, edits: params.edits, project });
+    const r = applyBatchToProject(ctx.db, { userId, batchId: params.batchId, patchHash: params.patchHash, edits: params.edits, receipt: params.receipt ?? null, project });
     if (r.ok) saveWS();
     return r.ok ? { ok: true, result: r } : { ok: false, error: r.reason, result: r };
   });

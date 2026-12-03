@@ -87,7 +87,7 @@ export function mountConcordCodeRoutes({ app, db, env = process.env, jobs = crea
     const ph = patchHash(b.patch);
     const made = jobs.create({ userId, ticketId: b.ticketId, blobHash: ph, pinPath, language: b.language, payload: { patch: b.patch, changed } });
     if (!made.ok) return res.status(400).json({ ok: false, error: made.reason, at: made.at });
-    issued.set(made.job.id, { userId, ticketId: b.ticketId, patch: b.patch, pinPath, gate, language: b.language ?? null, expiresAt: made.job.expiresAt, receipted: false });
+    issued.set(made.job.id, { userId, ticketId: b.ticketId, patch: b.patch, changed, pinPath, gate, language: b.language ?? null, expiresAt: made.job.expiresAt, receipted: false });
     res.json({ ok: true, job: made.job, token: made.token, gate, patchHash: ph, ttlSec: JOB_TTL_SEC });
   });
 
@@ -113,7 +113,7 @@ export function mountConcordCodeRoutes({ app, db, env = process.env, jobs = crea
     const outcome = device?.fixed?.ran === true ? (device.fixed.failed === 0 ? "passed" : "failed") : "unavailable";
     const audit = acceptDeviceRun(db, { userId, codeSha: codeSha(j.patch), ticketId: j.ticketId, language: j.language ?? device?.language, outcome, deviceMs: device?.elapsedMs }, env);
     if (!audit.ok) return res.status(409).json({ ok: false, error: audit.reason, reason: audit.message });
-    const receipt = composeChangeReceipt({ ticketId: j.ticketId, patch: j.patch, pinPath: j.pinPath ?? undefined, gate: j.gate, device });
+    const receipt = composeChangeReceipt({ ticketId: j.ticketId, patch: j.patch, pinPath: j.pinPath ?? undefined, gate: j.gate, device, edits: j.changed });
     j.receipted = true;
     res.json({ ok: true, receipt, check: verifyChangeReceipt(receipt), auditId: audit.auditId });
   });

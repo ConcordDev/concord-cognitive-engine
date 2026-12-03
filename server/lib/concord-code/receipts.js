@@ -14,6 +14,7 @@
 // code; the receipt says so in `serverStatement`, and `device.attestedBy` is
 // always "client". No new crypto here; attest.js does the signing.
 import { attestReceipt, verifyAttestation, canonicalJson, sha256Hex } from "../receipts/attest.js";
+import { patchHashOf } from "./edits-hash.js";
 
 export const CHANGE_RECEIPT_SCHEMA = "concord-code-change-receipt/1";
 export const EXECUTION = Object.freeze({ NOT_EXECUTED: "NOT_EXECUTED", DEVICE_EXECUTED: "DEVICE_EXECUTED" });
@@ -92,7 +93,10 @@ function stepSummary(r, keys) {
 
 /**
  * Compose and sign the change receipt.
- * @param {{ ticketId: string, patch: string, pinPath?: string, gate?: object, device?: object,
+ * `edits` (optional, [{path, content}]) adds `editsHash`, the canonical hash of
+ * the files the patch produces (edits-hash.js), so a receipt's diff hash
+ * (`patchHash`) is tied to the edits a batch is applied with. Null without edits.
+ * @param {{ ticketId: string, patch: string, pinPath?: string, gate?: object, device?: object, edits?: object[],
  *           stepReceipts?: object[], keys?: Record<string,string>|null, now?: () => string }} a
  */
 export function composeChangeReceipt(a) {
@@ -108,6 +112,7 @@ export function composeChangeReceipt(a) {
     receiptSchema: CHANGE_RECEIPT_SCHEMA,
     ticketId: a.ticketId,
     patchHash: ph,
+    editsHash: Array.isArray(a.edits) && a.edits.length ? patchHashOf(a.edits) : null,
     pinPath: a.pinPath ?? null,
     gate,
     execution: executed ? EXECUTION.DEVICE_EXECUTED : EXECUTION.NOT_EXECUTED,

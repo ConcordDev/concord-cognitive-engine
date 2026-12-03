@@ -1,9 +1,11 @@
 // CC-PL-14 pins: an approved (ready) batch applies to a Concord project; a
 // partial apply reports ok:false with applied/skipped/failed buckets and writes
-// nothing. Applying never claims VERIFIED.
+// nothing. Applying never claims VERIFIED. The edits must match the hash recorded
+// at release (migration 524); `release()` records it the way settleBatch does.
 import { test, describe, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { ccDb } from "./_db.js";
+import { up as up524 } from "../../migrations/524_concord_code_released_hash.js";
 import { applyBatchToProject, patchHashOf, contentHashOf, BATCH_APPLIED } from "../../lib/concord-code/project-apply.js";
 import registerCodeActions from "../../domains/code.js";
 
@@ -12,11 +14,13 @@ const U = "u-apply";
 
 async function setup(status = "ready") {
   const db = await ccDb();
+  up524(db);
   db.prepare("INSERT INTO cc_batches (id, user_id, status) VALUES (?, ?, ?)").run("b1", U, status);
   db.prepare("INSERT INTO cc_tickets (id, user_id, title, status, batch_id) VALUES ('t1', ?, 'x', 'FIXED_PENDING_VERIFY', 'b1')").run(U);
   const project = { files: new Map([["lib/cart.js", { content: "if (a == b) {}\n", modifiedAt: "old" }]]), modified: new Set() };
   return { db, project };
 }
+const release = (db, edits) => db.prepare("UPDATE cc_batches SET released_edits_hash = ? WHERE id = 'b1'").run(patchHashOf(edits));
 const batchStatus = (db) => db.prepare("SELECT status FROM cc_batches WHERE id = 'b1'").get().status;
 
 describe("project apply (CC-PL-14)", () => {
@@ -26,6 +30,7 @@ describe("project apply (CC-PL-14)", () => {
       { path: "lib/cart.js", content: "if (a === b) {}\n", baseHash: contentHashOf("if (a == b) {}\n") },
       { path: "lib/new.js", content: "export const n = 1;\n" },
     ];
+    release(db, edits);
     const r = applyBatchToProject(db, { userId: U, batchId: "b1", patchHash: patchHashOf(edits), edits, project, env: ON });
     assert.equal(r.ok, true, JSON.stringify(r));
     assert.equal(r.verified, false);
@@ -43,6 +48,7 @@ describe("project apply (CC-PL-14)", () => {
       { path: "lib/ok.js", content: "fine\n" },
       { path: "../etc/passwd", content: "x" },
     ];
+    release(db, edits);
     const r = applyBatchToProject(db, { userId: U, batchId: "b1", patchHash: patchHashOf(edits), edits, project, env: ON });
     assert.equal(r.ok, false);
     assert.equal(r.reason, "partial");
@@ -59,15 +65,19 @@ describe("project apply (CC-PL-14)", () => {
     for (const st of ["held", "returned", BATCH_APPLIED]) {
       const { db, project } = await setup(st);
       const edits = [{ path: "lib/x.js", content: "x" }];
-      const r = applyBatchToProject(db, { userId: U, batchId: "b1", patchHash: patchHashOf(edits), edits, project, env: ON });
+      release(db, edits);
+    const r = applyBatchToProject(db, { userId: U, batchId: "b1", patchHash: patchHashOf(edits), edits, project, env: ON });
       assert.equal(r.reason, "batch_not_ready", st);
       assert.equal(project.files.has("lib/x.js"), false);
     }
     const { db, project } = await setup();
     const passed = [{ path: "lib/x.js", content: "x" }];
     const swapped = [{ path: "lib/x.js", content: "something else" }];
+    release(db, passed);
     const r = applyBatchToProject(db, { userId: U, batchId: "b1", patchHash: patchHashOf(passed), edits: swapped, project, env: ON });
     assert.equal(r.reason, "patch_mismatch");
+    const lying = applyBatchToProject(db, { userId: U, batchId: "b1", patchHash: patchHashOf(swapped), edits: swapped, project, env: ON });
+    assert.equal(lying.reason, "patch_mismatch", "a caller's own hash for other edits is not enough");
     assert.equal(batchStatus(db), "ready");
   });
 
@@ -75,6 +85,7 @@ describe("project apply (CC-PL-14)", () => {
     const { db, project } = await setup();
     const edits = [{ path: "lib/cart.js", content: "if (a == b) {}\n" }];
     const h = patchHashOf(edits);
+    release(db, edits);
     assert.equal(applyBatchToProject(db, { userId: "u-other", batchId: "b1", patchHash: h, edits, project, env: ON }).reason, "batch_not_found");
     assert.equal(applyBatchToProject(db, { userId: U, batchId: "b1", patchHash: h, edits, project: null, env: ON }).reason, "project_not_found");
     assert.equal(applyBatchToProject(db, { userId: U, batchId: "b1", patchHash: h, edits, project, env: {} }).reason, "pipeline_off");
@@ -93,6 +104,7 @@ describe("project apply (CC-PL-14)", () => {
     const origSet = project.files.set.bind(project.files);
     project.files.set = (k, v) => { if (v?.modifiedAt !== "old" && ++n === 2) throw new Error("disk full"); return origSet(k, v); };
     const edits = [{ path: "a.js", content: "a" }, { path: "b.js", content: "b" }];
+    release(db, edits);
     const r = applyBatchToProject(db, { userId: U, batchId: "b1", patchHash: patchHashOf(edits), edits, project, env: ON });
     assert.equal(r.reason, "write_failed");
     assert.deepEqual(r.applied, []);
@@ -116,6 +128,7 @@ describe("project apply (CC-PL-14)", () => {
       const proj = run("projects-create", ctx, { name: "Shop" }).result.project;
       const other = run("projects-create", { userId: "u-other", actor: { userId: "u-other" }, db }, { name: "Theirs" }).result.project;
       const edits = [{ path: "src/a.js", content: "export const a = 1;\n" }];
+      release(db, edits);
       const p = { batchId: "b1", patchHash: patchHashOf(edits), edits };
       const denied = run("concord-code-apply-batch", ctx, { ...p, projectId: other.id });
       assert.equal(denied.ok, false);
