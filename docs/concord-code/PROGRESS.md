@@ -12,22 +12,22 @@ Skipped by ruling: M7 packs and royalties (money is off per the Dec 2 ruling), a
 |---|---|---|---|
 | CC-PRE-01 | done | n/a | The cockpit core (`server/lib/cockpit/*`, migration 501) is already on main. |
 | CC-PRE-02 | PR open | #2708 | The 32-step scenario was silently cancelled on main (an unref'd wait). Test-only fix. |
-| CC-PRE-03 | not started | | Dead-emit CI red: check whether it is still red on main. |
+| CC-PRE-03 | PR open (partial) | #2711 | Client-event-contract gate green (board ternary emit split). Event-consumers stays red at 76.4% < 77%: 8 `liveshare:*` emits lost their UI in the Proof rebuild, 2 are `kingdom:*` (Concordia, not touched). Needs a product call on Live Share; the floor was not lowered. |
 | CC-PRE-04 | blocked | | HUMAN-Dutch desk run on a real 2B. |
 | CC-PRE-05 | blocked | | HUMAN-Dutch live re-verify (walker). |
-| CC-PRE-06 | not started | | FIX-agents-010: check CKPT-19 on main. |
-| CC-PRE-07 | not started | | FIX-app-maker-001. |
-| CC-PRE-08 | not started | | FIX-dx-platform-011: relabel as "coming soon" (Q6). |
-| CC-PRE-09 | not started | | skill-marketplace atomicity. Touches money, so it gets its own PR, and fee numbers are not changed. |
+| CC-PRE-06 | blocked | | CKPT-19 is on main (`lib/cockpit/agents-run.js`). Live re-verify is HUMAN. |
+| CC-PRE-07 | blocked | | App Maker S1–S5 are FPV on main per the ledger. Live re-verify is HUMAN. |
+| CC-PRE-08 | done | n/a | Already fixed on main (no marketplace links). FPV. |
+| CC-PRE-09 | done | n/a | Already on main (SB-20/21: single transaction, fee from `fees.js`). |
 
 ## M1 / M2: ledger, planner, tiers, lanes
 | Ticket | Status | PR | Note |
 |---|---|---|---|
-| CC-PL-01 | not started | | Migration `cc_*`. Next free number at last check: **522** (main 520, #2646 holds 521). |
-| CC-PL-02 | not started | | Ledger store + fix-list JSONL round trip. |
+| CC-PL-01 | PR open | #2712 | **MIGRATION 523, ship alone.** main 520, #2646 holds 521, #2710 holds 522. Next free: 524. |
+| CC-PL-02 | PR open | #2713 | Ledger store + flags + fix-list JSONL round trip (200-line real fixture). Tests run against 523 when present, else identical fallback DDL. |
 | CC-PL-03 | PR open | #2705 | Planner library, `CONCORD_CODE_PLANNER` off by default. Mock model only. |
-| CC-PL-04 | not started | | Premise re-check. |
-| CC-PL-05 | not started | | Root-cause grouping. |
+| CC-PL-04 | PR open | #2714 | Premise re-check. |
+| CC-PL-05 | PR open | #2714 | Root-cause grouping. |
 | CC-PL-06 | not started | | Tier classifier. |
 | CC-PL-07 | not started | | TIER_POLICY. |
 | CC-PL-08 | not started | | Escalation. |
