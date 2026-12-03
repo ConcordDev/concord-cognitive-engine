@@ -31,17 +31,17 @@ Skipped by ruling: M7 packs and royalties (money is off per the Dec 2 ruling), a
 | CC-PL-06 | PR open | #2715 | Tier classifier, 20 table fixtures; security never below STRONG. |
 | CC-PL-07 | PR open | #2716 | Menus + path deny, enforced via `deps.tierGate` in the cockpit executor; `code_ticket` without a gate fails closed. Deny list written from the plan text (the haiku-lane file is not in the repo). |
 | CC-PL-08 | PR open | #2715 | Escalation fold over ledger events. |
-| CC-PL-09 | not started | | Lane runtime, surface `code_ticket`. |
+| CC-PL-09 | blocked | | Lane runtime. Needs #2713, #2715–#2718 on main first (every PR is cut from main). Will carry the pump hook for claims. |
 | CC-PL-10 | PR open | #2717 | Claims lease, 120 s TTL, loud `claim_failed`, attempts+1. Needs #2712 live. Pump hook goes in CC-PL-09. |
-| CC-PL-11 | not started | | Budgets (soft device limits, per Q2). |
+| CC-PL-11 | PR open | #2718 | Tier run budgets (engine pauses, never fails), 2/1/1 pool, soft daily tokens, `budgetView`. |
 
 ## M3: honest gates and surface
 | Ticket | Status | PR | Note |
 |---|---|---|---|
-| CC-PL-12 | not started | | TYPECHECKED / NOT EXECUTED gate. |
-| CC-PL-13 | not started | | Durable push proposals. |
-| CC-PL-14 | not started | | Concord-project apply. |
-| CC-PL-15 | not started | | Planner sources. |
+| CC-PL-12 | PR open | #2719 | Pin + in-process TS typecheck + fixed AST lint (no eslint loaded; spy pin). Never EXECUTED. |
+| CC-PL-13 | PR open | #2720 | Optional `cc_batches` store behind code-push-governance; atomic approve claim. Boot wiring goes in the server.js PR. |
+| CC-PL-14 | blocked | | Concord-project apply. Needs the lane runtime (CC-PL-09). |
+| CC-PL-15 | blocked | | Planner sources. Needs #2705 (planner) and #2715 (tier) on main. |
 | CC-UI-01..06 | not started | | Fix pipeline in Proof. |
 
 ## M4 / M5 under Dutch's overlay (in-browser runner, DEVICE_EXECUTED)
@@ -52,7 +52,7 @@ Skipped by ruling: M7 packs and royalties (money is off per the Dec 2 ruling), a
 | CC-SBX-03/04 | not started | | In-UI instance (Worker + Pyodide). |
 | CC-SBX-05 | not started | | WASM runtimes only; Go/Rust/JDK "not on device". |
 | CC-SBX-06/07 | not started | | Vendored deps, per-user IndexedDB/OPFS cache. |
-| CC-SBX-08 | not started | | Device usage accounting, no cap. |
+| CC-SBX-08 | PR open | #2718 | Device usage recorded, clamped, no cap, $0 host. |
 | CC-SBX-09 | not started | | Browser red-team suite. |
 | CC-SBX-10 | not started | | DEVICE_EXECUTED label, never EXECUTED. |
 | CC-SBX-11 | not started | | Kill switch + audit line. |
