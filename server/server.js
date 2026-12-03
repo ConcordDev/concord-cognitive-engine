@@ -9020,10 +9020,11 @@ function authMiddleware(req, res, next) {
   // made on Concord. Podcast apps (Apple Podcasts, Spotify) fetch these with
   // no account, so they cannot sit behind auth.
   if (req.method === "GET" && /^\/api\/podcast\/(shows\/[A-Za-z0-9_:-]{3,120}\/feed\.xml|episodes\/[A-Za-z0-9_:-]{3,120}\/transcript\.vtt)$/.test(req.path)) return next();
-  // No-login ConKay demo: GET-only, compute-only beam FEA, plus the results
-  // page's precomputed showcase snapshots (routes/conkay-demo.js).
+  // No-login ConKay demo: GET-only, compute-only beam FEA, the pressure-
+  // vessel burst check and the chemistry equilibrium solve, plus the
+  // results page's precomputed showcase snapshots (routes/conkay-demo.js).
   // Nothing under this prefix reads or writes user data.
-  if (req.method === "GET" && /^\/api\/conkay\/demo\/(materials|beam|sweep|designs(\/[a-z0-9-]{1,40}(\/files\/[A-Za-z0-9._-]{1,120}|\/present\.glb|\/live(\/files\/[a-f0-9]{12}\.stl)?)?)?)$/.test(req.path)) return next();
+  if (req.method === "GET" && /^\/api\/conkay\/demo\/(materials|beam|sweep|vessel|chem\/equilibrium(\/sheet)?|designs(\/[a-z0-9-]{1,40}(\/files\/[A-Za-z0-9._-]{1,120}|\/present\.glb|\/live(\/files\/[a-f0-9]{12}\.stl)?)?)?)$/.test(req.path)) return next();
 
   // Check Authorization header
   const authHeader = req.headers.authorization || "";

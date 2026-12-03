@@ -74,10 +74,11 @@ const _BACKGROUND_POLL_RE = /^\/api\/(?:events\/paginated|guidance\/(?:suggestio
 
 const _AUTH_CRITICAL_PATH_RE = /^\/api\/auth\/(login|register|refresh|csrf-token)(\b|\/)/;
 
-// The public ConKay demo (routes/conkay-demo.js): materials, beam, sweep, and
-// the results page's precomputed design snapshots (designs, read from disk).
+// The public ConKay demo (routes/conkay-demo.js): materials, beam, sweep,
+// the vessel burst check, the chemistry equilibrium solve, and the results
+// page's precomputed design snapshots (designs, read from disk).
 // Reserved lane, not an exemption: it still sheds at the PROTECTED bar.
-const _PUBLIC_DEMO_PATH_RE = /^\/api\/conkay\/demo\/(materials|beam|sweep|designs)(\?|$|\/)/;
+const _PUBLIC_DEMO_PATH_RE = /^\/api\/conkay\/demo\/(materials|beam|sweep|designs|vessel|chem)(\?|$|\/)/;
 
 // Public receipt keys + the unauthenticated verify POST. Same reserved lane
 // as the demo: anonymous, but not the first traffic to shed.
