@@ -38,12 +38,27 @@ export function syncSnapshot(snapshot) {
  * Returns the result; any new DTUs or modifications are returned as data
  * for the main thread to merge.
  */
+// The macros this runtime implements. Every other heavy macro is handed back
+// to the main thread (worker_unsupported_macro).
+const ISOLATED_MACROS = new Set([
+  "system.autogen", "system.dream", "system.evolution", "system.synthesize",
+  "search.query", "search.semantic", "dtu.cluster",
+]);
+
 export async function runMacroIsolated(domain, name, input, actorInfo) {
+  const key = `${domain}.${name}`;
+
+  // Decide "not ours" before "no snapshot yet": a macro this runtime does
+  // not implement never reads the snapshot, and the main thread runs it as
+  // soon as it sees worker_unsupported_macro. Checking the snapshot first
+  // turned every such call (most of emergent.*) into a 500
+  // worker_no_snapshot until the first periodic sync.
+  if (!ISOLATED_MACROS.has(key)) {
+    throw new Error(`worker_unsupported_macro: ${key}`);
+  }
   if (!_snapshot) {
     throw new Error("worker_no_snapshot: STATE not yet synced");
   }
-
-  const key = `${domain}.${name}`;
 
   // Route to known heavy operations
   switch (key) {
