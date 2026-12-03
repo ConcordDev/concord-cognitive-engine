@@ -9,6 +9,7 @@ import express from "express";
 import Database from "better-sqlite3";
 import { mountConcordCodeRoutes } from "../../routes/concord-code.js";
 import { patchHash, verifyChangeReceipt } from "../../lib/concord-code/receipts.js";
+import { patchHashOf } from "../../lib/concord-code/edits-hash.js";
 import { resetSigningKeyCache } from "../../lib/receipts/attest.js";
 
 const AUDIT_DDL = "CREATE TABLE audit_log (id TEXT PRIMARY KEY, timestamp TEXT NOT NULL, category TEXT NOT NULL, action TEXT NOT NULL, user_id TEXT, ip_address TEXT, user_agent TEXT, request_id TEXT, path TEXT, method TEXT, status_code INTEGER, details TEXT)";
@@ -88,6 +89,7 @@ describe("concord-code routes", () => {
     const rc = await call("POST", `/api/concord-code/jobs/${j.body.job.id}/receipt`, { device: device() });
     assert.equal(rc.status, 200, JSON.stringify(rc.body));
     assert.equal(rc.body.receipt.execution, "DEVICE_EXECUTED");
+    assert.equal(rc.body.receipt.editsHash, patchHashOf(jobBody().changed), "the receipt names the edits as well as the diff");
     assert.equal(rc.body.receipt.device.attestedBy, "client");
     assert.equal(rc.body.receipt.device.label, "ran on your device");
     assert.match(rc.body.receipt.serverStatement, /^Concord did not run this code/);

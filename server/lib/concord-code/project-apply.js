@@ -8,10 +8,19 @@
 // a bucket (applied / skipped / failed). Applying is not verification: it never
 // sets a ticket VERIFIED and never claims anything was EXECUTED.
 //
+// The edits must hash to the batch's released_edits_hash, the hash the server
+// recorded when the batch's suite passed (settleBatch, migration 524). The
+// caller's own `patchHash` is no longer trusted on its own. A batch with no
+// recorded hash (released before 524, or 524 not applied) is refused.
+// A change receipt can be passed too: it must verify and name the same diff
+// hash (released_diff_hash) and edits hash as the release.
+//
 // The project is passed in as `{ files: Map<path,{content,modifiedAt}>, modified: Set<path> }`
 // so this file does not reach into the code lens state; domains/code.js adapts it.
 import { createHash } from "node:crypto";
 import { codeFlag } from "./flags.js";
+import { patchHashOf, hasReleasedHashColumns } from "./edits-hash.js";
+import { verifyChangeReceipt } from "./receipts.js";
 
 export const BATCH_APPLIED = "applied";
 export const MAX_FILE_BYTES = 1_000_000; // same cap as code.files-write
@@ -19,19 +28,26 @@ const MAX_PATH = 512;
 
 const sha256 = (s) => createHash("sha256").update(String(s)).digest("hex");
 
-/**
- * Canonical hash of a batch patch: edits sorted by path, only path + content.
- * The device's suite report and this apply step must name the same hash.
- * @param {{path:string, content:string}[]} edits
- */
-export function patchHashOf(edits) {
-  const canon = (Array.isArray(edits) ? edits : [])
-    .map((e) => ({ path: String(e?.path ?? ""), content: typeof e?.content === "string" ? e.content : "" }))
-    .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-  return sha256(JSON.stringify(canon));
-}
+// Canonical edits hash; lives in edits-hash.js so receipts.js can share it.
+export { patchHashOf };
 
 export const contentHashOf = (content) => sha256(content);
+
+/**
+ * Does this change receipt describe the released batch? It must verify, carry the
+ * diff hash recorded at release and the same edits hash.
+ * @returns {{ ok: boolean, reason: string | null }}
+ */
+export function receiptLinksRelease(receipt, batch) {
+  if (!receipt || typeof receipt !== "object" || Array.isArray(receipt)) return { ok: false, reason: "no_receipt" };
+  let v;
+  try { v = verifyChangeReceipt(receipt); } catch { v = { valid: false, reason: "malformed_receipt" }; }
+  if (!v.valid) return { ok: false, reason: v.reason || "bad_receipt" };
+  if (!batch?.released_diff_hash) return { ok: false, reason: "no_released_diff_hash" };
+  if (receipt.patchHash !== batch.released_diff_hash) return { ok: false, reason: "diff_hash_mismatch" };
+  if (receipt.editsHash !== batch.released_edits_hash) return { ok: false, reason: "edits_hash_mismatch" };
+  return { ok: true, reason: null };
+}
 
 function pathProblem(p) {
   if (typeof p !== "string" || !p.trim()) return "no_path";
@@ -47,19 +63,31 @@ function pathProblem(p) {
  *           edits: {path:string, content:string, baseHash?:string}[],
  *           project: { files: Map<string,{content:string}>, modified: Set<string> } | null,
  *           now?: number, env?: Record<string,string|undefined> }} args
- * `patchHash` is the hash the SERVER recorded for the patch whose suite passed.
+ * `patchHash` (optional) must equal the recorded released hash if given.
+ * `receipt` (optional) is a change receipt that must link to this release.
  * `baseHash` (optional, per edit) is the sha256 of the file content the patch was
  * made against; a different current file is reported `stale_base`.
  */
-export function applyBatchToProject(db, { userId, batchId, patchHash, edits, project, now = Math.floor(Date.now() / 1000), env = process.env } = {}) {
+export function applyBatchToProject(db, { userId, batchId, patchHash, edits, project, receipt = null, now = Math.floor(Date.now() / 1000), env = process.env } = {}) {
   if (!codeFlag("PIPELINE", env)) return { ok: false, reason: "pipeline_off" };
   if (!project || !(project.files instanceof Map) || !(project.modified instanceof Set)) return { ok: false, reason: "project_not_found" };
-  const b = db.prepare("SELECT id, status FROM cc_batches WHERE id = ? AND user_id = ?").get(String(batchId ?? ""), String(userId ?? ""));
+  const recorded = hasReleasedHashColumns(db);
+  const b = db.prepare(`SELECT id, status${recorded ? ", released_edits_hash, released_diff_hash" : ""} FROM cc_batches WHERE id = ? AND user_id = ?`).get(String(batchId ?? ""), String(userId ?? ""));
   if (!b) return { ok: false, reason: "batch_not_found" };
   if (b.status !== "ready") return { ok: false, reason: "batch_not_ready", status: b.status };
   const list = Array.isArray(edits) ? edits : [];
   if (!list.length) return { ok: false, reason: "no_edits" };
-  if (typeof patchHash !== "string" || !patchHash || patchHashOf(list) !== patchHash) return { ok: false, reason: "patch_mismatch" };
+  if (!recorded) return { ok: false, reason: "released_hash_unavailable" };
+  if (!b.released_edits_hash) return { ok: false, reason: "no_released_hash" };
+  const editsHash = patchHashOf(list);
+  if (editsHash !== b.released_edits_hash) return { ok: false, reason: "patch_mismatch" };
+  if (patchHash != null && patchHash !== "" && patchHash !== b.released_edits_hash) return { ok: false, reason: "patch_mismatch" };
+  let receiptLinked = false;
+  if (receipt != null) {
+    const link = receiptLinksRelease(receipt, b);
+    if (!link.ok) return { ok: false, reason: "receipt_mismatch", why: link.reason };
+    receiptLinked = true;
+  }
 
   const applied = [], skipped = [], failed = [], toWrite = [];
   const seen = new Set();
@@ -116,5 +144,5 @@ export function applyBatchToProject(db, { userId, batchId, patchHash, edits, pro
       failed: [{ path: bad, reason: "write_failed", error: String(err?.message || err) }],
     };
   }
-  return { ok: true, status: BATCH_APPLIED, verified: false, applied, skipped, failed };
+  return { ok: true, status: BATCH_APPLIED, verified: false, releasedEditsHash: b.released_edits_hash, receiptLinked, applied, skipped, failed };
 }

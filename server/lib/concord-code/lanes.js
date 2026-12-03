@@ -30,6 +30,7 @@ import { admit, usageByTier, codeTicketBudget } from "./budgets.js";
 import { classifyTier, TIERS } from "./tier.js";
 import { escalate } from "./escalate.js";
 import { groupTickets } from "./grouping.js";
+import { hasReleasedHashColumns } from "./edits-hash.js";
 import { judgeBatchSuite } from "./batch-suite.js";
 
 export const SURFACE = "code_ticket";
@@ -188,8 +189,11 @@ export function reconcile(db, { now = nowSec() } = {}) {
  * a failure kicks every ticket back to the lanes and the batch is `returned`.
  * `patchHash` is the hash of the batch patch as the SERVER built it; the report
  * must carry the same hash. Without it the batch stays held (patch_mismatch).
+ * On release the batch records that hash (released_edits_hash) and, when given,
+ * `diffHash`, the diff-text hash a change receipt carries (released_diff_hash),
+ * so applying it can check the edits are the ones that passed (migration 524).
  */
-export function settleBatch(db, { userId, batchId, patchHash = "", report, now = nowSec() } = {}) {
+export function settleBatch(db, { userId, batchId, patchHash = "", diffHash = null, report, now = nowSec() } = {}) {
   const b = db.prepare("SELECT * FROM cc_batches WHERE id = ? AND user_id = ?").get(batchId, String(userId));
   if (!b) return { ok: false, reason: "not_found" };
   if (b.status !== BATCH_STATUS.HELD) return { ok: false, reason: "not_held", status: b.status };
@@ -199,8 +203,14 @@ export function settleBatch(db, { userId, batchId, patchHash = "", report, now =
   const j = judgeBatchSuite({ id: batchId, patchHash: typeof patchHash === "string" ? patchHash : "", ticketIds: tickets.map((t) => t.id) }, report, { now: () => now * 1000 });
   if (j.verdict === "not_run") return { ok: true, status: BATCH_STATUS.HELD, why: j.why, pending: [] };
   if (j.release) {
-    db.prepare("UPDATE cc_batches SET status = ?, updated_at = ? WHERE id = ?").run(BATCH_STATUS.READY, now, batchId);
-    return { ok: true, status: BATCH_STATUS.READY, verdict: j.verdict };
+    const recorded = hasReleasedHashColumns(db);
+    if (recorded) {
+      db.prepare("UPDATE cc_batches SET status = ?, updated_at = ?, released_edits_hash = ?, released_diff_hash = ?, released_at = ? WHERE id = ?")
+        .run(BATCH_STATUS.READY, now, patchHash, typeof diffHash === "string" && diffHash ? diffHash : null, now, batchId);
+    } else {
+      db.prepare("UPDATE cc_batches SET status = ?, updated_at = ? WHERE id = ?").run(BATCH_STATUS.READY, now, batchId);
+    }
+    return { ok: true, status: BATCH_STATUS.READY, verdict: j.verdict, releasedHashRecorded: recorded };
   }
   db.transaction(() => {
     for (const e of j.events) appendEvent(db, { ticketId: e.ticketId, userId, kind: e.kind, data: e.data });
