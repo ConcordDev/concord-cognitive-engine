@@ -27,6 +27,7 @@ import { LensErrorBoundary } from '@/components/common/LensErrorBoundary';
 import { InstallPrompt } from '@/components/pwa/InstallPrompt';
 import { PWA_SERVICE_WORKER_SCOPE, PWA_SERVICE_WORKER_URL } from '@/lib/pwa/registration';
 import { CookieConsent } from '@/components/common/CookieConsent';
+import { TrainingConsentPrompt } from '@/components/common/TrainingConsent';
 import { ThemeToggle } from '@/components/common/ThemeToggle';
 import { OfflineBanner } from '@/components/ui/OfflineBanner';
 import SyncIndicator from '@/components/pwa/SyncIndicator';
@@ -430,6 +431,7 @@ export function AppShell({ children }: AppShellProps) {
       <InstallPrompt />
       <SyncIndicator />
       <CookieConsent />
+      <TrainingConsentPrompt />
       {quickCaptureEverOpened && (
         <QuickCapture isOpen={quickCapture.isOpen} onClose={quickCapture.close} />
       )}
