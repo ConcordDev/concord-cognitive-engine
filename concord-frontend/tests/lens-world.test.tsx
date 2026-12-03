@@ -69,6 +69,6 @@ describe('lens art import', () => {
     const map = { b: { art: '/lens-identity/b.webp' }, a: { art: '/lens-identity/a.webp', atmosphere: 'lab' } };
     const text = m.renderGenerated(map);
     expect(Object.keys(m.readGenerated(text))).toEqual(['a', 'b']);
-    expect(m.registryIds("    id: 'music',\n    id: 'art',")).toEqual(new Set(['music', 'art']));
+    expect(m.registryIds("    id: 'music',\n    id: 'art',\n  { id: 'vault', name: 'V' },")).toEqual(new Set(['music', 'art', 'vault']));
   });
 });

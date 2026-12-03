@@ -122,10 +122,12 @@
 }
 .atmo[data-atmosphere='community'] {
   background:
-    radial-gradient(circle at 30% 38%, color-mix(in srgb, var(--g) 55%, transparent) 0 16%, transparent 17%),
-    radial-gradient(circle at 52% 52%, color-mix(in srgb, var(--p) 55%, transparent) 0 20%, transparent 21%),
-    radial-gradient(circle at 72% 34%, color-mix(in srgb, var(--s) 90%, transparent) 0 15%, transparent 16%),
-    linear-gradient(160deg, #130a0a, #07070b);
+    radial-gradient(circle at 22% 34%, color-mix(in srgb, var(--g) 45%, transparent) 0, transparent 13%),
+    radial-gradient(circle at 46% 58%, color-mix(in srgb, var(--p) 40%, transparent) 0, transparent 17%),
+    radial-gradient(circle at 70% 30%, color-mix(in srgb, var(--g) 32%, transparent) 0, transparent 11%),
+    radial-gradient(circle at 84% 62%, color-mix(in srgb, var(--p) 28%, transparent) 0, transparent 9%),
+    radial-gradient(ellipse 90% 70% at 50% 110%, color-mix(in srgb, var(--s) 80%, transparent), transparent 70%),
+    linear-gradient(160deg, #120a0b, #07070b);
 }
 .atmo[data-atmosphere='civic'] {
   background:
@@ -142,12 +144,10 @@
 }
 .atmo[data-atmosphere='cosmic'] {
   background:
-    radial-gradient(1.2px 1.2px at 20% 30%, #fff, transparent 60%),
-    radial-gradient(1px 1px at 60% 20%, #cfd6ff, transparent 60%),
-    radial-gradient(1.4px 1.4px at 80% 65%, #fff, transparent 60%),
-    radial-gradient(1px 1px at 35% 78%, #fff, transparent 60%),
-    radial-gradient(ellipse 70% 55% at 75% 30%, color-mix(in srgb, var(--g) 55%, transparent), transparent 70%),
-    radial-gradient(ellipse 60% 50% at 20% 85%, color-mix(in srgb, var(--p) 45%, transparent), transparent 70%),
+    radial-gradient(rgba(255,255,255,0.75) 0.7px, transparent 1px) 7px 11px / 47px 41px,
+    radial-gradient(rgba(200,210,255,0.55) 0.6px, transparent 1px) 23px 29px / 71px 59px,
+    radial-gradient(ellipse 55% 45% at 78% 28%, color-mix(in srgb, var(--g) 50%, transparent), transparent 70%),
+    radial-gradient(ellipse 50% 40% at 18% 88%, color-mix(in srgb, var(--p) 38%, transparent), transparent 70%),
     #05050d;
 }
 .atmo[data-atmosphere='ocean'] {
