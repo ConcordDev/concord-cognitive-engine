@@ -74,12 +74,26 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
-const SQL_INTERP = /db\.(prepare|exec)\(`[^`]*\$\{/g;
+// Widened 2026-12-03 (scanner-widening premise, B2): the original pattern required the
+// backtick immediately after the paren, so any statement formatted with the template on
+// the next line was invisible to this guard — 59 sites across 40 files, all read in the
+// premise pass and traced in the dated block below. `\s*` also covers the comment-free
+// newline shape entire; a comment-tolerant variant was measured and adds zero.
+const SQL_INTERP = /db\.(prepare|exec)\(\s*`[^`]*\$\{/g;
 
 // Reviewed inventory: file -> number of interpolating db.prepare/exec sites.
 // Every entry below was individually read and found to interpolate only
 // identifiers from literals, constants, allowlists or regex-guarded input.
+// ── Widened-scanner review 2026-12-03 (B2 premise pass over main 353702047ca8): the 59
+// sites the widened scanner newly sees, each read in context. All interpolate only
+// identifiers from literals/constants/allowlists/schema probes, fixed fragments, or
+// "?"-count placeholder strings; every VALUE is bound. Per-file tracings sit at their
+// entries below. Inventory total moves 301 -> 360.
 const REVIEWED = {
+  // domains/collab.js (2) — NEW to the inventory under the widened scanner (2026-12-03): `cols` is a ternary over two fixed column lists; the second site's fragment is ", archived_at" gated on a schema probe; ids bound.
+  "domains/collab.js": 2,
+  // domains/commonsense.js (1) — NEW under the widened scanner (2026-12-03): `columns` is the fixed base column names plus schema-probed optional columns (flagged / finding_at / exception_at literals); userId bound.
+  "domains/commonsense.js": 1,
   // ── Reviewed 2026-11-19 (Auction House pass): sites that had landed unreviewed and
   // turned this ratchet red. Each traced to its source; none carries request data.
   // domains/fitness.js (1) — `table` iterates the literal pair ["dtu_store", "dtu_store_archive"].
@@ -87,11 +101,26 @@ const REVIEWED = {
   // domains/move-builder.js (1) — duplicate-move INSERT: column names are the keys of a
   // row read back from `dtus` plus literal keys (id/title/bodyCol); values bound '?'.
   "domains/move-builder.js": 1,
+  // economy/_batch-lookup.js (1) — NEW under the widened scanner (2026-12-03): cols/table/pkCol come from typed call sites under the module's stated contract, `placeholders` is "?" repeated, `where` a fixed fragment; values bound.
+  "economy/_batch-lookup.js": 1,
+  // economy/api-billing.js (1) — NEW under the widened scanner (2026-12-03): `col` is columnMap[category] with the literal "reads" fallback; cost, userId and month bound.
+  "economy/api-billing.js": 1,
+  // economy/marketplace-lens-service.js (1) — NEW under the widened scanner (2026-12-03): `placeholders` is "?" repeated over refs; the refs are bound.
+  "economy/marketplace-lens-service.js": 1,
+  // economy/reconciliation.js (1) — NEW under the widened scanner (2026-12-03): `placeholders` is "?" repeated over economy_ledger ids; the ids are bound.
+  "economy/reconciliation.js": 1,
+  // economy/stripe.js (2) — NEW under the widened scanner (2026-12-03): both sites are the withdrawal complete/reverse ledger updates; `placeholders` is "?" repeated over economy_ledger ids; the ids are bound.
+  "economy/stripe.js": 2,
   // lib/chronicle/chronicle.js (2) — `kind` is sagaKindColumn(): the literal "type" or
   // "content_type" chosen from PRAGMA table_info; the INSERT's names are filtered by
   // cols.has(), i.e. real schema columns; values bound '?'.
   // (2026-12-03: one site since removed in code; count lowered 2 -> 1 to match.)
-  "lib/chronicle/chronicle.js": 1,
+  // lib/chronicle/chronicle.js 1 -> 2 (2026-12-03, widened scanner): the multi-line form of the sagaKindColumn site traced above — `kind` is the PRAGMA-chosen literal column; values bound.
+  "lib/chronicle/chronicle.js": 2,
+  // lib/concord-code/lanes.js (1) — NEW under the widened scanner (2026-12-03): the fragment is the fixed literal "AND request_id = ?" gated on requestId's presence; userId/requestId bound in placeholder order.
+  "lib/concord-code/lanes.js": 1,
+  // lib/dtu-lens-routing.js (1) — NEW under the widened scanner (2026-12-03): the shape's kind/body columns are PRAGMA-derived names or the literal "NULL AS x"; the limit is bound.
+  "lib/dtu-lens-routing.js": 1,
   // lib/idle-budget.js (2) — bump()'s `column` is OUTCOME_COLUMNS[cls], a frozen map of
   // three literal column names; idleSplit's `placeholders` is "?" repeated.
   "lib/idle-budget.js": 2,
@@ -108,6 +137,12 @@ const REVIEWED = {
   // [a-z0-9_] by tableForModel(), or a name read from sqlite_master filtered to
   // that prefix. dtu_id / embedding / created_at are bound '?'.
   "embeddings.js": 4,
+  // lib/npc-gear.js (2) — NEW under the widened scanner (2026-12-03): both sites are "?"-placeholder IN lists; ids and the transfer amount are bound.
+  "lib/npc-gear.js": 2,
+  // lib/realm-overview.js (3) — NEW under the widened scanner (2026-12-03): `where` fragments are fixed-literal ternaries with args bound in order; `order` is a fixed candidate column intersected with PRAGMA columns, else "rowid".
+  "lib/realm-overview.js": 3,
+  // lib/sim-live.js (1) — NEW under the widened scanner (2026-12-03): `visibility`/`data` are dtuColumn-probed column names or the literal "NULL AS data"; the id is bound.
+  "lib/sim-live.js": 1,
   // lib/user-memory.js (4) — listFacts interpolates `where.join(" AND ")` whose fragments are fixed literals pushed
   // by the function itself (user_id = ?, project_id = ?, status = ?, a LIKE pair), every value bound '?'; the three
   // purge statements interpolate `ph`, a string of "?,?,…" built from ids.length (no value ever reaches the SQL text).
@@ -116,11 +151,14 @@ const REVIEWED = {
   // domains/ar.js 5 -> 7 (2026-12-03): findRecordById / findRecordBySlug (the FIX-ar-004
   // targeted-lookup cure) interpolate only `table`; both callers pass literals
   // ("ar_scenes", "ar_publishes"), and the slug is bound as an escaped LIKE value.
-  "domains/ar.js": 7,
+  // domains/ar.js 7 -> 8 (2026-12-03, widened scanner): the dbStore INSERT — `table` from the same literal callers the guard test pins; all values bound '?'.
+  "domains/ar.js": 8,
   "domains/companion.js": 1,
   "domains/creatures.js": 1,
-  "domains/crisis.js": 1,
-  "domains/dreams.js": 1,
+  // domains/crisis.js 1 -> 2 (2026-12-03, widened scanner): `marks` is "?" repeated over declaredIds; the ids are bound.
+  "domains/crisis.js": 2,
+  // domains/dreams.js 1 -> 2 (2026-12-03, widened scanner): `placeholders` is "?" repeated over dtuIds; the ids are bound.
+  "domains/dreams.js": 2,
   "domains/dtu-surface.js": 1,
   "domains/event-timeline.js": 4,
   "domains/foundry.js": 1,
@@ -142,7 +180,8 @@ const REVIEWED = {
   // fragment family — cite/join fragments are fixed-literal ternaries on a table-exists
   // check, visibilityClause is "" or a fixed literal, and ownerCol is only ever the
   // literals "creator_id" / "owner_user_id". userId and limit are bound '?'.
-  "domains/profile.js": 3,
+  // domains/profile.js 3 -> 4 (2026-12-03, widened scanner): the reputation countRow joins the fragment family traced at the 2 -> 3 entry above (ownerCol literals, visibilityClause fixed); userId bound.
+  "domains/profile.js": 4,
   "domains/repair.js": 1,
   "domains/sessions.js": 3,
   "domains/vault.js": 3,
@@ -151,11 +190,14 @@ const REVIEWED = {
   "durable.js": 7,
   "economy/balances.js": 1,
   "economy/coin-service.js": 1,
-  "economy/commission-service.js": 1,
-  "economy/creative-marketplace.js": 1,
+  // economy/commission-service.js 1 -> 2 (2026-12-03, widened scanner): `column` is the literal ternary creator_id/client_id on role; userId bound.
+  "economy/commission-service.js": 2,
+  // economy/creative-marketplace.js 1 -> 4 (2026-12-03, widened scanner): two "?"-placeholder IN lists (ids bound) + the derivatives INSERT, whose insertCols is a fixed string literal and whose placeholders are repeated fixed "(?, ?, ?, ?, ?, ?)" rows; all values bound.
+  "economy/creative-marketplace.js": 4,
   "economy/film-studio.js": 4,
   "economy/legal-liability.js": 1,
-  "economy/lens-culture.js": 3,
+  // economy/lens-culture.js 3 -> 4 (2026-12-03, widened scanner): `placeholders` is "?" repeated over declaration names; the names are bound.
+  "economy/lens-culture.js": 4,
   "economy/purchases.js": 1,
   "economy/routes.js": 1,
   "economy/storage.js": 1,
@@ -163,7 +205,8 @@ const REVIEWED = {
   // economy/wallet-clarity.js (1) — loadAccountTestFlag's `fields` is the
   // literal "role" plus the literal "is_test_account" only when PRAGMA
   // table_info reports that column. The user id is bound with `?`.
-  "economy/wallet-clarity.js": 1,
+  // economy/wallet-clarity.js 1 -> 2 (2026-12-03, widened scanner): oneActive's selectList(cols) builds only the fixed fields id/username (+ display_name when PRAGMA lists it) and every in-file caller passes a fixed-literal whereSql; the param is bound.
+  "economy/wallet-clarity.js": 2,
   "economy/withdrawals.js": 1,
   "emergent/agent-drift-watch-cycle.js": 1,
   "emergent/environment-sensor.js": 2,
@@ -178,7 +221,8 @@ const REVIEWED = {
   // over those same literal cols. Values bound via .run(cols.map(c => row[c])).
   "emergent/store.js": 1,
   "guidance.js": 5,
-  "lib/account-lifecycle.js": 1,
+  // lib/account-lifecycle.js 1 -> 2 (2026-12-03, widened scanner): the interpolated fragment is CREDIT_ROW_PREDICATE, a module constant; userId bound.
+  "lib/account-lifecycle.js": 2,
   "lib/achievement-engine.js": 1,
   "lib/activitypub-bridge.js": 1,
   // lib/agent-runtime.js (3) — each interpolates an identifier from
@@ -202,7 +246,8 @@ const REVIEWED = {
   "lib/combat/flow-recorder.js": 2,
   "lib/combat/loadout.js": 4,
   "lib/companions-mount-evo.js": 1,
-  "lib/creator-dashboard.js": 1,
+  // lib/creator-dashboard.js 1 -> 3 (2026-12-03, widened scanner): CREDIT_ROW_PREDICATE (module constant; userId bound) + `-${HOLD_HOURS} hours` inside a datetime() modifier — HOLD_HOURS is a numeric module constant, not data; userId bound.
+  "lib/creator-dashboard.js": 3,
   "lib/cross-lens-discovery.js": 3,
   "lib/detectors/dtu-lineage-detector.js": 4,
   "lib/detectors/predictive-growth-detector.js": 1,
@@ -227,16 +272,19 @@ const REVIEWED = {
   "lib/dx/severity-evo.js": 1,
   "lib/ecosystem/score-engine.js": 1,
   "lib/federation-mesh.js": 1,
-  "lib/friend-presence.js": 1,
+  // lib/friend-presence.js 1 -> 2 (2026-12-03, widened scanner): `ph` is "?" repeated over userIds; the ids are bound.
+  "lib/friend-presence.js": 2,
   "lib/game-theory/market-equilibrium.js": 1,
   "lib/gear-durability.js": 2,
   "lib/glyph-spells.js": 1,
-  "lib/goal-decomposition.js": 1,
+  // lib/goal-decomposition.js 1 -> 2 (2026-12-03, widened scanner): `ph` is "?" repeated over tree ids; the ids are bound.
+  "lib/goal-decomposition.js": 2,
   "lib/hooks.js": 2,
   "lib/horror.js": 1,
   "lib/inference/context-assembler.js": 1,
   "lib/inference/thread-manager.js": 2,
-  "lib/lattice-fork.js": 1,
+  // lib/lattice-fork.js 1 -> 2 (2026-12-03, widened scanner): the INSERT column list is the row's keys intersected with the table's real columns (cols.includes); values bound positionally.
+  "lib/lattice-fork.js": 2,
   "lib/lattice-quest-composer.js": 1,
   // lib/lattice-seed.js (1) — listPages' `clauses` = ["user_id = ?"] plus an
   // optional literal "source_id = ?" / "status = ?"; values are Number()/
@@ -249,11 +297,13 @@ const REVIEWED = {
   // caller-supplied SQL); the cutoff, limit and row id are bound with `?`.
   "lib/log-retention.js": 2,
   "lib/long-horizon-planner.js": 1,
-  "lib/macro-billing.js": 1,
+  // lib/macro-billing.js 1 -> 2 (2026-12-03, widened scanner): `col` is CATEGORY_TO_USAGE_COL[category], an allowlist map guarded on a miss (the file's own comment states the same); values bound.
+  "lib/macro-billing.js": 2,
   // lib/mcp-tools.js (1) — dhtpCompress's `placeholders` is the same
   // fixed-count IN-clause idiom, over boundRefs (dtuRefs capped at 33);
   // values bound via .all(...boundRefs).
-  "lib/mcp-tools.js": 3,
+  // lib/mcp-tools.js 3 -> 7 (2026-12-03, widened scanner): four multi-line sites join the shape.col()/kindExpr family traced earlier in this file — PRAGMA-derived column names or "NULL AS x" literals; ids bound.
+  "lib/mcp-tools.js": 7,
   "lib/mentorship.js": 2,
   "lib/mount-gear.js": 2,
   "lib/news-story-composer.js": 1,
@@ -268,13 +318,15 @@ const REVIEWED = {
   "lib/player-mail.js": 3,
   "lib/player-titles.js": 1,
   "lib/project-thread.js": 1,
-  "lib/pvp-loot.js": 2,
+  // lib/pvp-loot.js 2 -> 4 (2026-12-03, widened scanner): two "?"-placeholder IN lists; ids and quantities bound.
+  "lib/pvp-loot.js": 4,
   "lib/quest-archetype-bias.js": 1,
   "lib/realm-access.js": 1,
   "lib/robotics-persistence.js": 1,
   // run-coop: `runTable` is gated by the RUN_TABLES allowlist
   // (extraction_runs / horde_runs); every value is bound with `?`.
-  "lib/run-coop.js": 1,
+  // lib/run-coop.js 1 -> 3 (2026-12-03, widened scanner): both sites' `runTable` is gated by the RUN_TABLES allowlist Set AND tableExists before use; ids bound.
+  "lib/run-coop.js": 3,
   // lib/runtime/adaptive-field-compression.js (1) — `SELECT COUNT(*) FROM
   // ${table}` where `table` is a string literal ("dhtp_field_outcomes" /
   // "dhtp_learned_policies") passed to a local count() helper. No input.
@@ -298,7 +350,8 @@ const REVIEWED = {
   "lib/secrets.js": 2,
   "lib/security-ingest.js": 1,
   "lib/settlements.js": 1,
-  "lib/skill-marketplace.js": 1,
+  // lib/skill-marketplace.js 1 -> 2 (2026-12-03, widened scanner): `where` is built from fixed fragments only; every value travels in params and is bound.
+  "lib/skill-marketplace.js": 2,
   "lib/skill-tree-engine.js": 1,
   "lib/skills/character-level.js": 1,
   "lib/social/reputation.js": 2,
@@ -321,7 +374,8 @@ const REVIEWED = {
   "lib/temperament-spread.js": 2,
   "lib/tools/sandbox-manager.js": 1,
   "lib/training-consent.js": 3,
-  "lib/transparency.js": 1,
+  // lib/transparency.js 1 -> 3 (2026-12-03, widened scanner): `whereClause` is built from fixed fragments only; values bound via params, limit/offset bound.
+  "lib/transparency.js": 3,
   "lib/trivia.js": 1,
   "lib/understanding-consumers.js": 1,
   "lib/understanding-evolve.js": 3,
@@ -329,7 +383,8 @@ const REVIEWED = {
   // (a fixed column list, never input); the email is bound with `?` in both the
   // exact and the lower(email) lookups.
   // (2026-12-03: one site since removed in code; count lowered 2 -> 1 to match.)
-  "lib/user-email-lookup.js": 1,
+  // lib/user-email-lookup.js 1 -> 2 (2026-12-03, widened scanner): `COLS` is a module-constant column list; the email is bound.
+  "lib/user-email-lookup.js": 2,
   // lib/user-identity.js (1) — `display` is either "" or the literal
   // ", display_name AS displayName", chosen only when PRAGMA table_info
   // lists that column. The user id is bound with `?`.
@@ -346,6 +401,8 @@ const REVIEWED = {
   "lib/world-snapshot.js": 3,
   "lib/world-tenancy.js": 2,
   "lib/world-vehicles.js": 3,
+  // routes/combat.js (1) — NEW under the widened scanner (2026-12-03): `where` joins fixed literal fragments pushed conditionally; every value is pushed to args and bound in order, limit last.
+  "routes/combat.js": 1,
   "routes/evo-asset.js": 3,
   // routes/frontier-part2.js (2) — `where` is `title IN (${placeholders})`
   // over SEEDED_SYSTEM_LISTING_TITLES (a frozen constant; placeholders are
@@ -354,11 +411,14 @@ const REVIEWED = {
   // are bound with `?`.
   "routes/frontier-part2.js": 2,
   "routes/inference-debug.js": 1,
+  // routes/lens-portals.js (1) — NEW under the widened scanner (2026-12-03): `where` joins fixed literal fragments pushed conditionally; every value is pushed to args and bound in order, limit last.
+  "routes/lens-portals.js": 1,
   "routes/messaging.js": 2,
   "routes/player-trade.js": 5,
   "routes/training-match.js": 1,
   "routes/wagers.js": 6,
-  "routes/worlds.js": 1,
+  // routes/worlds.js 1 -> 2 (2026-12-03, widened scanner): `where` joins fixed literal fragments pushed conditionally; every value is pushed to args and bound in order.
+  "routes/worlds.js": 2,
   // ── Reviewed 2026-10-31 (the ratchet was red on clean main: 7 files + 1 site went in unreviewed) ──
   // lib/archive-embed-backfill.js (6) — `${PROGRESS_TABLE}` is a module constant string literal
   // ("archive_embed_progress_v3") at 4 sites; `${phase.table}` / `${phase.where}` (2 sites) come from the
@@ -372,7 +432,8 @@ const REVIEWED = {
   // lib/liveness-report.js (1) — `skipStarter` is starterExclusion(): the literal fragment
   // " AND NOT (IFNULL(type, '') = 'material' AND id LIKE 'mat_%')" or "" (gated on a column check).
   // (Its PRAGMA table_info(${table}) helper was parameterized: pragma_table_info(?).)
-  "lib/liveness-report.js": 1,
+  // lib/liveness-report.js 1 -> 3 (2026-12-03, widened scanner): `skipStarter` is a fixed fragment from a schema check, and createdSince returns a fixed fragment whose value travels in its bound params.
+  "lib/liveness-report.js": 3,
   // lib/sim-infra.js (2) — `d.${ownerCol}` is gated by OWNER_COLS.has(ownerCol) (a Set of two literals:
   // creator_id, owner_user_id) before the query runs; `${where}` is the literal "WHERE delisted_at IS NULL"
   // or "" chosen by a PRAGMA column check. (Its PRAGMA table_info helper was parameterized.)
@@ -380,12 +441,14 @@ const REVIEWED = {
   // lib/sim-stats.js (2) — `${skipStarter}` is authoredOnly(): a literal fragment parameterized only by an
   // alias that is the literal "d" or "" at the single call site; creator id is bound with `?`.
   // (Its PRAGMA table_info helper was parameterized.)
-  "lib/sim-stats.js": 2,
+  // lib/sim-stats.js 2 -> 5 (2026-12-03, widened scanner): three sites join the traced family — `want` lists are fixed candidates filtered by columnExists, and the clauses are fixed fragments whose values are bound via params.
+  "lib/sim-stats.js": 5,
   // routes/artifacts.js (1) — #1778 durable-artifacts read path (reviewed 2026-10-31). `${cols}` and
   // `${latestVersionJoin}` are module-local template-literal CONSTANTS (a fixed column list and a fixed
   // LEFT JOIN on artifact_versions) interpolated into three prepared statements (get / list / listAll);
   // nothing request-derived reaches SQL text. Every value (a.id, owner id, LIMIT) is bound with `?`.
-  "routes/artifacts.js": 1,
+  // routes/artifacts.js 1 -> 3 (2026-12-03, widened scanner): the list/listAll statements interpolate the same module-local constant `cols` and `latestVersionJoin` traced at the entry above; values bound.
+  "routes/artifacts.js": 3,
   // server.js 5 -> 6: the new site is the archive-embed hasEmbedding probe,
   // `SELECT 1 FROM ${getEmbeddingStatus(0).table || "embedding_cache"} WHERE dtu_id = ?` — the table name comes
   // from embeddings.js's embeddingState.table (PRIMARY_TABLE, or PRIMARY_TABLE + "__" + a model slug reduced to
@@ -394,7 +457,8 @@ const REVIEWED = {
   // the source text of a statement the server itself prepared (captured by lib/slow-sync-io.js's SQL profile from
   // Statement.source / exec's first argument), never request input; the route is owner/admin-only, EXPLAIN does
   // not execute the statement, and its parameters are bound as NULLs.
-  "server.js": 7,
+  // server.js 7 -> 9 (2026-12-03, widened scanner): the royalty-lineage lookup interpolates `placeholders` ("?" repeated; chunk ids bound twice), and the timeline read interpolates `ph` over the fixed CHANNELS constant list (channels bound as values).
+  "server.js": 9,
   // domains/photos-darkroom.js (1) — release-update: `${sets.join(", ")}` joins only the literal fragments
   // "title = ?", "description = ?", "price_cc = ?"; every value is pushed to args and bound, id bound.
   "domains/photos-darkroom.js": 1,
