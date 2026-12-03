@@ -4,9 +4,11 @@
 // never got GB-1539's negative-load refusal: the Calcs panel sends
 // loadKips -1 (or 0 for a blank field) and the buckling leg answered
 // with a silently null factorOfSafety ("Factor Of Safety: null", no
-// message). A PRESENT load must now be a positive number, answered as
-// the leg's per-calc {error} in the combinator's degrade-to-error
-// shape; an ABSENT load keeps the honest Pcr-only shape.
+// message). A NEGATIVE load is refused by name. An ABSENT load keeps
+// the honest Pcr-only shape. A ZERO load (the blank field) first stood
+// as a refusal under main's cure; the office ruling (fleet log 39,278)
+// reconciled it to the ticket's check spec: Pcr returned, factorOfSafety
+// null WITH the explanation on the leg — never silent, never a refusal.
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { lensRun } from "./_harness.js";
@@ -26,10 +28,14 @@ describe("structuralCheck — axial load validation (FIX-engineering-003)", () =
     assert.equal(r.result.results.weld.value, 37.1175);
   });
 
-  it("loadKips 0 (the panel's blank-field value): buckling leg errors, no silent null", async () => {
+  it("loadKips 0 (the panel's blank-field value): Pcr returns, factorOfSafety null WITH the explanation — no silent null, no refusal", async () => {
     const r = await lensRun("engineering", "structuralCheck", { data: { ...GEO, loadKips: 0 } });
     assert.equal(r.ok, true);
-    assert.match(String(r.result.results.buckling.error), /loadKips must be greater than 0/);
+    assert.equal(r.result.results.buckling.error, undefined);
+    assert.ok(Math.abs(r.result.results.buckling.value - 1987.6286641082734) < 1e-6);
+    assert.equal(r.result.results.buckling.factorOfSafety, null);
+    assert.ok((r.result.results.buckling.warnings || []).some((w) => /axial load is zero/.test(String(w))),
+      "the leg must carry the explanation for the null factor of safety");
   });
 
   it("loadKips 'abc': buckling leg errors as not-a-number", async () => {
@@ -52,9 +58,12 @@ describe("structuralCheck — axial load validation (FIX-engineering-003)", () =
     assert.ok(Math.abs(r.result.results.buckling.factorOfSafety - 39.752573282165464) < 1e-6);
   });
 
-  it("compute unit: columnBuckling refuses a present invalid load directly", () => {
+  it("compute unit: columnBuckling refuses a negative load directly; zero takes the explained Pcr shape", () => {
     assert.match(String(columnBuckling({ ...GEO, loadKips: -5 }).error), /must not be negative/);
-    assert.match(String(columnBuckling({ ...GEO, loadKips: 0 }).error), /greater than 0/);
+    const zero = columnBuckling({ ...GEO, loadKips: 0 });
+    assert.equal(zero.error, undefined);
+    assert.equal(zero.factorOfSafety, null);
+    assert.ok((zero.warnings || []).some((w) => /axial load is zero/.test(String(w))));
     const absent = columnBuckling({ ...GEO });
     assert.equal(absent.error, undefined);
     assert.equal(absent.factorOfSafety, null);
