@@ -281,6 +281,64 @@ describe("domain-reachability detector — synthetic fixtures", () => {
   });
 });
 
+describe("domain-reachability detector — sub-registrars called by a parent domain", () => {
+  const child = (name) => [
+    `export function ${name}(registerLensAction) {`,
+    '  registerLensAction("child", "ping", async () => ({ ok: true }));',
+    "}",
+    `export default ${name};`,
+  ].join("\n");
+  const serverJs = 'import registerParentMacros from "./domains/parent.js";\nregisterParentMacros(register);\n';
+
+  it("a child imported (named) and called by a reachable parent is reachable", async () => {
+    const dir = await tmpRepo({
+      "parent.js": 'import { registerChild } from "./child.js";\nexport default function registerParentMacros(r) {\n  registerChild(r);\n}\n',
+      "child.js": child("registerChild"),
+    }, { serverJs, indexJs: "export default [];\n" });
+    try {
+      const report = await runDomainReachabilityDetector({ root: dir });
+      assert.equal(highFindingsFor(report, "child.js").length, 0);
+      assert.equal(highFindingsFor(report, "parent.js").length, 0);
+    } finally { await rm(dir, { recursive: true, force: true }); }
+  });
+
+  it("a child reached through a two-level chain (default import, aliased) is reachable", async () => {
+    const dir = await tmpRepo({
+      "parent.js": 'import mid, { x as y } from "./mid.js";\nexport default function registerParentMacros(r) { mid(r); }\n',
+      "mid.js": 'import { registerChild as wire } from "./child.js";\nexport default function registerMid(r) { wire(r); }\nexport const x = 1;\n',
+      "child.js": child("registerChild"),
+    }, { serverJs, indexJs: "export default [];\n" });
+    try {
+      const report = await runDomainReachabilityDetector({ root: dir });
+      assert.equal(highFindingsFor(report, "mid.js").length, 0);
+      assert.equal(highFindingsFor(report, "child.js").length, 0);
+    } finally { await rm(dir, { recursive: true, force: true }); }
+  });
+
+  it("still flags a child whose only parent is itself unreachable", async () => {
+    const dir = await tmpRepo({
+      "orphan-parent.js": 'import { registerChild } from "./child.js";\nexport default function registerOrphanParent(r) { registerChild(r); }\n',
+      "child.js": child("registerChild"),
+    }, { serverJs: "", indexJs: "export default [];\n" });
+    try {
+      const report = await runDomainReachabilityDetector({ root: dir });
+      assert.equal(highFindingsFor(report, "orphan-parent.js").length, 1);
+      assert.equal(highFindingsFor(report, "child.js").length, 1);
+    } finally { await rm(dir, { recursive: true, force: true }); }
+  });
+
+  it("still flags a child a reachable parent imports but never calls (or only mentions in a comment)", async () => {
+    const dir = await tmpRepo({
+      "parent.js": 'import { registerChild } from "./child.js";\nexport default function registerParentMacros(r) {\n  // registerChild(r);\n  void registerChild;\n}\n',
+      "child.js": child("registerChild"),
+    }, { serverJs, indexJs: "export default [];\n" });
+    try {
+      const report = await runDomainReachabilityDetector({ root: dir });
+      assert.equal(highFindingsFor(report, "child.js").length, 1);
+    } finally { await rm(dir, { recursive: true, force: true }); }
+  });
+});
+
 describe("domain-reachability detector — real tree", () => {
   it("reports ZERO unreachable registrars against the current repo (the 5 domains fixed by 61a29cc0 stay fixed)", async () => {
     const report = await runDomainReachabilityDetector({ root: REPO_ROOT });
