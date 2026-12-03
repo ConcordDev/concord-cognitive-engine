@@ -21,8 +21,11 @@ function event(db, ticketId, userId, kind, data, at) {
 
 function failClaim(db, row, now, why) {
   const silentFor = now - row.heartbeat_at;
-  event(db, row.ticket_id, row.user_id, "claim_failed", { worker_id: row.worker_id, run_id: row.run_id, silent_for_sec: silentFor, why }, now);
-  db.prepare("UPDATE cc_tickets SET attempts = attempts + 1, updated_at = ? WHERE id = ?").run(now, row.ticket_id);
+  // The new attempt count rides in the event too: the ledger refolds cc_tickets from
+  // event data on every append, so a bare UPDATE would be undone by the next event.
+  const attempts = (db.prepare("SELECT attempts FROM cc_tickets WHERE id = ?").get(row.ticket_id)?.attempts || 0) + 1;
+  event(db, row.ticket_id, row.user_id, "claim_failed", { worker_id: row.worker_id, run_id: row.run_id, silent_for_sec: silentFor, why, attempts }, now);
+  db.prepare("UPDATE cc_tickets SET attempts = ?, updated_at = ? WHERE id = ?").run(attempts, now, row.ticket_id);
   db.prepare("DELETE FROM cc_claims WHERE ticket_id = ? AND worker_id = ?").run(row.ticket_id, row.worker_id);
   return { ticketId: row.ticket_id, userId: row.user_id, workerId: row.worker_id, runId: row.run_id, silentForSec: silentFor, why };
 }
