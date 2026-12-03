@@ -2279,6 +2279,9 @@ export default function registerEngineeringActions(registerLensAction) {
           loadKips: loadKips,
           axialUtilizationEuler,
           factorOfSafety,
+          factorOfSafetyNote: factorOfSafety == null
+            ? 'no positive axial load supplied — factor of safety not computed; Pcr is the load-independent Euler critical load'
+            : null,
           passBuckling,
           feaAxialUtilization,
           feaContrast,

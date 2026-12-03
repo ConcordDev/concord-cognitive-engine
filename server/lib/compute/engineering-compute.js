@@ -176,7 +176,9 @@ export function columnBuckling({ loadKips, lengthFt, modulusE, momentI, kFactor 
   // with no message (the domain action columnBucklingCheck refuses
   // negative loads in the bounds shape, but the structuralCheck
   // combinator path through this function never got the guard). An
-  // ABSENT load stays legitimate: Pcr is load-independent, FoS null.
+  // ABSENT load stays legitimate: Pcr is load-independent, FoS null —
+  // and the result now says so (FIX-engineering-003 replay leg): a null
+  // factorOfSafety on an ok result must never be silent.
   if (loadKips !== undefined && loadKips !== null) {
     if (!isNum(loadKips)) return err("loadKips must be a number", inputs);
     if (loadKips < 0) return err(`loadKips must not be negative (got ${loadKips})`, inputs);
@@ -197,6 +199,9 @@ export function columnBuckling({ loadKips, lengthFt, modulusE, momentI, kFactor 
   });
   if (factorOfSafety !== null && factorOfSafety < 1.67) {
     pushWarn(result, "below AISC recommended FS of 1.67");
+  }
+  if (loadKips === undefined || loadKips === null) {
+    pushWarn(result, "no axial load supplied — factor of safety not computed (Pcr is load-independent)");
   }
   return result;
 }
