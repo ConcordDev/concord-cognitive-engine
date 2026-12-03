@@ -226,7 +226,7 @@ export function AuthPage({ redirectTo: rawRedirectTo = '/', onAuthSuccess, embed
                   type="text"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  required={mode === 'signup'}
+                  required={(mode as AuthMode) === 'signup'}
                   minLength={3}
                   maxLength={32}
                   autoComplete="username"
