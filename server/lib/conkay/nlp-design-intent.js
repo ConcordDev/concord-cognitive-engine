@@ -11,6 +11,7 @@
 
 import { sectionProperties } from "../compute/engineering-compute.js";
 import { runFEA } from "../simulation/fea-solver.js";
+import { researchPlan, STATUS, FIELDS } from "./chat/question-policy.js";
 
 /**
  * @typedef {{ location: 'midspan'|'end'|number, forceN: number, direction?: string }} DesignLoad
@@ -622,11 +623,54 @@ export function summarizeDesignSolve(solved) {
     return { ok: false, error: solved?.error || "design_not_understood", code: solved?.code, supportedParts: solved?.supportedParts };
   }
   const { intent, hand, fea, safety } = solved;
+  // CK-RS-10 wired into the live solve: a field this solver filled from an
+  // uncited default is an UNKNOWN the research disposition governs. The
+  // disposition is computed by chat/question-policy.js's researchPlan (no
+  // parallel machinery): the field queues for research, the checks stand
+  // on the bounded value actually used, and the summary says so — the
+  // default is never the only place the substitution is visible.
+  const POLICY_DOMAIN = { bracket: "bracket", beam: "beam", "i-beam": "beam" };
+  const POLICY_FIELD = { bracket: { span: "length" }, beam: {}, "i-beam": {} };
+  let research = null;
+  let materialUsed = null;
+  const policyDomain = POLICY_DOMAIN[intent.part] || null;
+  if (policyDomain && Array.isArray(intent.uncitedDefaults) && intent.uncitedDefaults.length) {
+    const rename = POLICY_FIELD[intent.part] || {};
+    const claims = {};
+    for (const f of FIELDS[policyDomain] || []) claims[f.field] = { field: f.field, status: STATUS.INPUT };
+    const usedByField = {};
+    for (const d of intent.uncitedDefaults) {
+      const f = rename[d.field] || d.field;
+      if (!(f in claims)) continue;
+      claims[f] = { field: f, status: STATUS.UNKNOWN };
+      usedByField[f] = d;
+    }
+    const plan = researchPlan(policyDomain, claims, {});
+    const blocksOf = Object.fromEntries(plan.dispositions.map((x) => [x.field, x.blocks]));
+    research = plan.researchQueue.map((f) => {
+      const used = usedByField[f];
+      return {
+        field: f,
+        disposition: STATUS.RESEARCH,
+        blocks: blocksOf[f] || [],
+        usedValue: used?.value ?? null,
+        usedUnit: used?.unit ?? null,
+        usedStatus: used ? "uncited default" : null,
+        note: f === "material"
+          ? "the material was not named; the checks ran on the value shown, an uncited default; a research step is queued for this field (CK-RS-10) — say so, and name a material to make it a design input"
+          : "not stated in the brief; the checks ran on the value shown, an uncited default; a research step is queued for this field (CK-RS-10) — say so",
+      };
+    });
+    const mat = research.find((r) => r.field === "material");
+    if (mat) materialUsed = { id: String(mat.usedValue), status: "uncited default", disposition: STATUS.RESEARCH };
+  }
   return {
     ok: true,
     part: intent.part,
     support: intent.support,
     material: intent.material,
+    ...(materialUsed ? { materialUsed } : {}),
+    ...(research && research.length ? { research } : {}),
     spansM: intent.spans,
     loads: intent.loads,
     section: intent.section,
