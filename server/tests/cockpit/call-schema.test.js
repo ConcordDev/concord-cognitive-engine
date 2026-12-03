@@ -2,8 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { pickSchema, fillSchema, nativeTools } from "../../lib/cockpit/call-schema.js";
 
-test("pickSchema enum ends with ask_user and done", () => {
-  assert.deepEqual(pickSchema(["a", "b"]).properties.tool.enum, ["a", "b", "ask_user", "done"]);
+test("pickSchema enum ends with ask_user, done and answer", () => {
+  assert.deepEqual(pickSchema(["a", "b"]).properties.tool.enum, ["a", "b", "ask_user", "done", "answer"]);
 });
 
 test("fillSchema drops unsupported keys and keeps required", () => {

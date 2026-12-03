@@ -2,14 +2,14 @@
 import { brainChat } from "../byo-router.js";
 import { parseToolCalls } from "../chat-agent.js";
 import { MODEL_PROFILES } from "./model-caps.js";
-import { pickSchema, fillSchema, nativeTools, safeName, ASK_USER_SCHEMA, DONE_SCHEMA } from "./call-schema.js";
+import { pickSchema, fillSchema, nativeTools, safeName, ASK_USER_SCHEMA, DONE_SCHEMA, ANSWER_SCHEMA } from "./call-schema.js";
 import { getToolSpec } from "./tool-spec.js";
 import { loadMockFromEnv } from "./mock-model.js";
 
 const SYSTEM = [
   "You operate Concord one step at a time. Reply with JSON only.",
   'Use only the tools listed. Use values from "Known values" instead of inventing them.',
-  'If you cannot do the step with these tools, pick "ask_user". If the step is already satisfied, pick "done".',
+  'If you cannot do the step with these tools, pick "ask_user". If the step is already satisfied, pick "done". If the step only asks for a written reply and no tool is needed, pick "answer" with the reply as its text.',
 ].join("\n");
 
 /** Build the two chat messages for a packet. */
@@ -88,7 +88,7 @@ export async function requestStepCall(a) {
     return fail("model_empty", transport, r.error);
   };
   const thinkOpt = p.think === false ? { think: false } : {};
-  const known = new Set([...menuIds, "ask_user", "done"]);
+  const known = new Set([...menuIds, "ask_user", "done", "answer"]);
 
   // Native tools: one call returns tool and args together.
   if (p.nativeTools && !a.forcedTool) {
@@ -140,7 +140,7 @@ export async function requestStepCall(a) {
   }
 
   // Phase 2: fill the chosen tool's own schema.
-  const schema = tool === "ask_user" ? ASK_USER_SCHEMA : tool === "done" ? DONE_SCHEMA : fillSchema(getToolSpec(tool) || menu.find((m) => m.id === tool));
+  const schema = tool === "ask_user" ? ASK_USER_SCHEMA : tool === "done" ? DONE_SCHEMA : tool === "answer" ? ANSWER_SCHEMA : fillSchema(getToolSpec(tool) || menu.find((m) => m.id === tool));
   const msgs2 = messages.map((m, i) => i === 1 ? { ...m, content: `${m.content}\nChosen tool: ${tool}. Give its arguments as JSON.` } : m);
   const r2 = await call1(msgs2, { temperature: 0, maxTokens: 400, format: schema, ...thinkOpt });
   if (!r2.ok && !r2.text) return failFrom(r2, "format");

@@ -231,7 +231,9 @@ export async function tickRun(a) {
     let doneSummary = null;
     if (resumed) {
       call = { tool: resumed.tool, args: step.args || {} };
-    } else if (step.tool && !step.fallbackTool) {
+    } else if (step.tool && !step.fallbackTool && step.tool !== "answer") {
+      // "answer" is a pseudo-tool (CC-PRE-06): never validated or executed as a
+      // real tool — it falls through to the model call below, which fills its text.
       const vr = validateAndRepair({ tool: step.tool, args: args || {} }, { menuIds: [step.tool], getSpec, prior });
       if (vr.ok) { call = vr.call; repairs.push(...vr.repairs); }
     }
@@ -259,6 +261,11 @@ export async function tickRun(a) {
       }
       if (r.call.tool === "done") {
         doneSummary = { ok: true, result: { summary: r.call.args?.summary || "" } };
+      } else if (r.call.tool === "answer") {
+        // A written reply IS the step's result: it completes like "done",
+        // carrying the reply text, and never reaches the confirmation gate.
+        const text = String(r.call.args?.text ?? r.call.args?.summary ?? "").slice(0, 4000);
+        doneSummary = { ok: true, result: { summary: text, answer: text } };
       } else {
         const vr = validateAndRepair(r.call, { menuIds: menu.map((m) => m.id), getSpec, prior });
         repairs.push(...vr.repairs);

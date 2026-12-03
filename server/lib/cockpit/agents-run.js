@@ -16,8 +16,8 @@ export function mapSteps(steps) {
     const ok = s.status === "done";
     const failed = s.status === "failed";
     return {
-      index: s.seq, tool: s.tool || "answer", toolKind: s.tool ? "cockpit" : "model", input: s.goal,
-      ...(failed ? { error: s.errorText || s.errorClass || "step failed" } : { output: s.resultSummary?.text ?? "" }),
+      index: s.seq, tool: s.tool || "answer", toolKind: s.tool && s.tool !== "answer" ? "cockpit" : "model", input: s.goal,
+      ...(failed ? { error: s.errorText || s.errorClass || "step failed" } : { output: !s.tool || s.tool === "answer" ? (s.result?.summary ?? s.result?.answer ?? s.resultSummary?.text ?? "") : (s.resultSummary?.text ?? "") }),
       latencyMs: s.startedAt && s.finishedAt ? Math.max(0, (s.finishedAt - s.startedAt) * (s.finishedAt > 1e12 ? 1 : 1000)) : 0,
       tokens: 0, tokensEstimated: true,
       status: ok ? "ok" : failed ? "error" : s.status,
