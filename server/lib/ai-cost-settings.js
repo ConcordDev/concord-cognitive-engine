@@ -25,6 +25,18 @@ export const SETTINGS = Object.freeze({
   // Dormant-citizen pause. 0 = off (default). N > 0: a citizen no human has
   // touched for N days makes no idle model calls until someone touches it.
   "citizens.dormant_after_days": { default: 0, valid: nonNegInt, note: "pause idle model calls for citizens untouched by a human for N days; 0 = off" },
+  // Citizen idle-loop model-call caps (lib/idle-budget.js). Per UTC day. When a
+  // cap is reached the citizens go quiet (free deterministic actions only) and
+  // resume the next day or when an admin raises the cap.
+  "citizens.idle_calls_per_citizen_daily": { default: 12, valid: nonNegInt, note: "idle model calls one citizen may make per UTC day" },
+  "citizens.idle_calls_platform_daily": { default: 6000, valid: nonNegInt, note: "idle model calls all citizens together may make per UTC day (hard ceiling)" },
+  // Free conscious-brain budget (lib/free-brain-budget.js): the shared,
+  // Concord-hosted conscious brain, per UTC day. A user with their own working
+  // key never spends it. When a budget is spent the call is refused with a
+  // clear message and a retry time; it never switches to a paid provider.
+  "conscious_free.user_daily_calls": { default: 300, valid: nonNegInt, note: "free conscious-brain calls one user may make per UTC day" },
+  "conscious_free.unattributed_daily_calls": { default: 2000, valid: nonNegInt, note: "free conscious-brain calls with no user attached (system work), shared, per UTC day" },
+  "conscious_free.platform_daily_calls": { default: 20000, valid: nonNegInt, note: "free conscious-brain calls everyone together may make per UTC day (hard ceiling)" },
 });
 
 /** Read one setting. Falls back to the default on a missing table/row or an invalid stored value. */
@@ -39,6 +51,20 @@ export function getSetting(db, key) {
     return spec.valid(v) ? v : spec.default;
   } catch {
     return spec.default;
+  }
+}
+
+/** The stored value, or null when no valid row exists (so a caller can tell "set" from "default"). */
+export function getStoredSetting(db, key) {
+  const spec = SETTINGS[key];
+  if (!spec || !db) return null;
+  try {
+    const row = db.prepare("SELECT value_json FROM ai_cost_settings WHERE key = ?").get(key);
+    if (!row) return null;
+    const v = JSON.parse(row.value_json);
+    return spec.valid(v) ? v : null;
+  } catch {
+    return null;
   }
 }
 

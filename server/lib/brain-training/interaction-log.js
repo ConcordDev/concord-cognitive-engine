@@ -7,8 +7,42 @@
 //
 // This module is deliberately fail-safe: if the DB write throws, the
 // brain call still completes — logging never blocks user-facing flow.
+//
+// What gets stored (CONCORD_BRAIN_LOG_CONTENT):
+//   unset / anything else  metadata only (default). Brain, user, domain,
+//                          latency, token counts, and message/character
+//                          counts. No prompt text, no answer text, no
+//                          prompt hash (a hash of a short prompt can be
+//                          brute-forced back to the text).
+//   "redacted"             explicit operator opt-in: full prompt and answer,
+//                          with credentials and PII patterns replaced by
+//                          [redacted:<kind>] (outbound-content-guard.js).
+// Only rows stored with content can feed the training corpus, so the
+// self-training corpus stays empty until an operator opts in.
 
 import crypto from "crypto";
+import { redactDeep } from "../outbound-content-guard.js";
+
+export const METADATA_ONLY_HASH = "metadata_only";
+
+/** "redacted" when an operator opted in to storing content, else "metadata". */
+export function brainLogContentMode() {
+  return String(process.env.CONCORD_BRAIN_LOG_CONTENT || "").trim().toLowerCase() === "redacted"
+    ? "redacted"
+    : "metadata";
+}
+
+function _charCount(v) {
+  if (v == null) return 0;
+  if (typeof v === "string") return v.length;
+  try { return JSON.stringify(v).length; } catch { return 0; }
+}
+
+function _messageCount(prompt) {
+  if (Array.isArray(prompt)) return prompt.length;
+  if (Array.isArray(prompt?.messages)) return prompt.messages.length;
+  return prompt == null ? 0 : 1;
+}
 
 const VALID_BRAINS = new Set([
   "conscious",
@@ -41,10 +75,24 @@ export function logBrainInteraction(db, opts = {}) {
   if (!opts.brainId || !VALID_BRAINS.has(opts.brainId)) return null;
   try {
     const id = `bi_${crypto.randomBytes(8).toString("hex")}`;
-    const promptJson = typeof opts.prompt === "string" ? opts.prompt : JSON.stringify(opts.prompt ?? null);
-    const responseJson = opts.response == null ? null
-      : (typeof opts.response === "string" ? opts.response : JSON.stringify(opts.response));
-    const promptHash = crypto.createHash("sha256").update(promptJson).digest("hex");
+    let promptJson; let responseJson; let promptHash;
+    if (brainLogContentMode() === "redacted") {
+      const prompt = redactDeep(opts.prompt ?? null);
+      const response = opts.response == null ? null : redactDeep(opts.response);
+      promptJson = typeof prompt === "string" ? prompt : JSON.stringify(prompt);
+      responseJson = response == null ? null : (typeof response === "string" ? response : JSON.stringify(response));
+      promptHash = crypto.createHash("sha256").update(promptJson).digest("hex");
+    } else {
+      // prompt_json is NOT NULL (migration 109): store counts, never text.
+      promptJson = JSON.stringify({
+        stored: false,
+        messages: _messageCount(opts.prompt),
+        promptChars: _charCount(opts.prompt),
+        responseChars: _charCount(opts.response),
+      });
+      responseJson = null;
+      promptHash = METADATA_ONLY_HASH;
+    }
     db.prepare(
       `INSERT INTO brain_interactions
         (id, brain_id, user_id, prompt_hash, prompt_json, response_json,
@@ -256,3 +304,29 @@ export function resolvePendingOutcomes(db, opts = {}) {
 }
 
 export const _internal = { VALID_BRAINS, VALID_OUTCOMES };
+
+/**
+ * Strip stored prompt/answer text from existing rows, keeping metadata
+ * (brain, user, domain, latency, tokens, outcome). Dry run unless
+ * `apply` is true. Returns counts only, never content.
+ *
+ * @param {object} db
+ * @param {{ apply?: boolean }} [opts]
+ * @returns {{ ok: boolean, withContent: number, scrubbed: number, error?: string }}
+ */
+export function scrubStoredBrainContent(db, opts = {}) {
+  if (!db) return { ok: false, withContent: 0, scrubbed: 0, error: "no_db" };
+  try {
+    const withContent = db.prepare(
+      "SELECT COUNT(*) AS c FROM brain_interactions WHERE prompt_hash IS NOT ? OR response_json IS NOT NULL",
+    ).get(METADATA_ONLY_HASH).c;
+    if (!opts.apply) return { ok: true, withContent, scrubbed: 0 };
+    const placeholder = JSON.stringify({ stored: false, scrubbed: true });
+    const r = db.prepare(
+      "UPDATE brain_interactions SET prompt_json = ?, response_json = NULL, prompt_hash = ? WHERE prompt_hash IS NOT ? OR response_json IS NOT NULL",
+    ).run(placeholder, METADATA_ONLY_HASH, METADATA_ONLY_HASH);
+    return { ok: true, withContent, scrubbed: r.changes };
+  } catch (e) {
+    return { ok: false, withContent: 0, scrubbed: 0, error: "brain_interactions_unavailable" };
+  }
+}

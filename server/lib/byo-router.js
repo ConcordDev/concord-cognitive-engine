@@ -19,6 +19,7 @@ import { decryptKey } from "./byo-crypto.js";
 import { consumeRateLimitToken } from "./byo-rate-limit.js";
 import { platformProviderChat, platformProviderConfigured, platformSlotPinnedLocal } from "./platform-providers.js";
 import { freeCloudProviderChat } from "./free-cloud-router-extended.js";
+import { admitFreeBrainCall, recordFreeBrainTokens, refusalAsChatResult } from "./free-brain-budget.js";
 
 /**
  * Look up an override row for a (user, slot).
@@ -100,6 +101,23 @@ function touchOverride(db, userId, slot) {
 }
 
 /**
+ * The shared, Concord-hosted brain. The conscious slot is the free conscious
+ * brain and is held to its daily budget (lib/free-brain-budget.js): checked
+ * and counted here, before the call; refused with a clear message when spent,
+ * and never re-routed anywhere else. The background slots are not budgeted.
+ */
+async function concordBrainChat({ db, userId, slot, messages, opts }, chat = ollamaChat) {
+  if (slot === "conscious") {
+    const gate = admitFreeBrainCall(db, { userId });
+    if (!gate.ok) return refusalAsChatResult(gate);
+    const r = await chat(slot, messages, opts);
+    recordFreeBrainTokens(db, userId, (Number(r?.tokensIn) || 0) + (Number(r?.tokensOut) || 0));
+    return r;
+  }
+  return chat(slot, messages, opts);
+}
+
+/**
  * The unified inference entry point. Decides override-vs-default per
  * (user, slot), routes accordingly, and returns provenance metadata
  * so callers can stamp DTU mints.
@@ -141,7 +159,7 @@ async function _brainChatDispatch({ db, userId, slot, messages, opts = {}, brain
   // looked up here.
   const mode = brainMode || getBrainMode(db, userId);
   if (mode === "private") {
-    const r = await ollamaChat(slot, messages, opts);
+    const r = await concordBrainChat({ db, userId, slot, messages, opts });
     return { ...r, provider: "concord_default", model: r.model || "ollama" };
   }
 
@@ -212,7 +230,7 @@ async function _brainChatDispatch({ db, userId, slot, messages, opts = {}, brain
   // 3) Default path — concord-os.org-hosted Ollama brain.
   // The real answering model (not the old "ollama" placeholder) so answer
   // labelling can tell the small local backup model from the pod's model.
-  const r = await ollamaChat(slot, messages, opts);
+  const r = await concordBrainChat({ db, userId, slot, messages, opts });
   return {
     ...r,
     provider: "concord_default",
@@ -248,8 +266,9 @@ export async function plannerBrainChat({ db, userId, messages, opts = {}, brainM
   const plannerModel = String(env.CONCORD_PLANNER_MODEL || "").trim();
   if (plannerModel) {
     try {
-      const r = await ollama("conscious", messages, { ...opts, model: plannerModel, timeoutMs: Number(env.CONCORD_PLANNER_TIMEOUT_MS) || 240000 });
+      const r = await concordBrainChat({ db, userId, slot: "conscious", messages, opts: { ...opts, model: plannerModel, timeoutMs: Number(env.CONCORD_PLANNER_TIMEOUT_MS) || 240000 } }, ollama);
       if (r?.ok && r.text) return { ...r, provider: "concord_default", model: plannerModel, plannerRoute: "planner_model" };
+      if (String(r?.error || "").startsWith("free_brain_")) return { ...r, plannerRoute: "planner_model" };
     } catch { /* fall back to conscious */ }
   }
   const r = await chat({ db, userId, slot: "conscious", messages, opts, brainMode: mode });
