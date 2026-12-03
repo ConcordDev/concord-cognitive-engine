@@ -27,6 +27,10 @@ function call(name, ctx, input = {}) {
 
 before(() => { registerByoKeysMacros(register); });
 
+// High Power is closed unless the allowlist opens it (since 2026-12-03); the
+// write-path tests below run with it explicitly open, the gate block resets it.
+process.env.CONCORD_HIGH_POWER_ALLOWLIST = "*";
+
 let db;
 
 function seed() {
@@ -155,9 +159,12 @@ describe("byo_keys.set_brain_mode / get_brain_mode — CONCORD_HIGH_POWER_ALLOWL
     assert.equal(rB.result.highPowerAllowed, false);
   });
 
-  it("get_brain_mode reports highPowerAllowed: true for everyone when the allowlist is unset", async () => {
+  it("get_brain_mode reports highPowerAllowed: false for everyone when the allowlist is unset (fails closed)", async () => {
     delete process.env.CONCORD_HIGH_POWER_ALLOWLIST;
     const rA = await call("get_brain_mode", ctxA);
-    assert.equal(rA.result.highPowerAllowed, true);
+    assert.equal(rA.result.highPowerAllowed, false);
+    const set = await call("set_brain_mode", ctxA, { brainMode: "high_power" });
+    assert.equal(set.ok, false);
+    assert.equal(set.reason, "high_power_not_available");
   });
 });

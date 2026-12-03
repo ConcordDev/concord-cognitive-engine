@@ -12,6 +12,7 @@ import logger from '../logger.js';
 import { freeCloudCandidates } from './free-cloud-router.js';
 import { fcfsTryConsumeDb, fcfsRecordUsageDb } from './fcfs-quota-db.js';
 import { providerChat } from './byo-providers.js';
+import { isHighPowerModeAllowed } from './high-power-allowlist.js';
 
 // free-cloud provider name -> byo-providers.js adapter. Providers without an adapter
 // (cerebras today) are skipped rather than burning quota on unknown_provider.
@@ -42,6 +43,10 @@ const retryDelayMs = () => {
  * @returns {Promise<{ok, text, provider, model, tokensIn, tokensOut, error?, attempts?}>}
  */
 export async function freeCloudProviderChat({ db, userId, slot, messages, opts = {} } = {}, deps = {}) {
+  // Concord's free-cloud keys: only for an account on the High Power allowlist (fails closed).
+  if (!userId || !(deps.isHighPowerModeAllowed || isHighPowerModeAllowed)(userId)) {
+    return { ok: false, text: '', error: 'high_power_not_allowed', tokensIn: 0, tokensOut: 0 };
+  }
   const candidates = (deps.freeCloudCandidates || freeCloudCandidates)({ userId, slot });
   const chat = deps.providerChat || providerChat;
   const tryConsume = deps.fcfsTryConsumeDb || fcfsTryConsumeDb;

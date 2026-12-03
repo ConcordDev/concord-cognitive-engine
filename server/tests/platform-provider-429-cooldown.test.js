@@ -49,6 +49,9 @@ beforeEach(() => {
   for (const k of Object.keys(process.env)) {
     if (k.startsWith("CONCORD_PLATFORM_")) delete process.env[k];
   }
+  // Opt in to the funded platform path (closed by default since 2026-12-03).
+  process.env.CONCORD_HIGH_POWER_ALLOWLIST = "*";
+  process.env.CONCORD_PLATFORM_FREE_TIER_PROVIDERS = "google,groq,mistral";
   // Token bucket + external cooldown share globalThis._concordSTATE;
   // reset it so each test starts from a known-good baseline.
   globalThis._concordSTATE = {};
@@ -113,7 +116,7 @@ describe("platformProviderChat() — 429 from upstream sets the cooldown", () =>
     // dtu-provenance suite — pin the same shape here.
     process.env.CONCORD_PLATFORM_PROVIDER_CONSCIOUS = "groq";
 
-    const r = await platformProviderChat({ slot: "conscious", messages: [{ role: "user", content: "hi" }] });
+    const r = await platformProviderChat({ userId: "u1", slot: "conscious", messages: [{ role: "user", content: "hi" }] });
     assert.equal(r.ok, false);
     assert.match(r.error || "", /_429:/i);
 
@@ -137,7 +140,7 @@ describe("platformProviderChat() — 429 from upstream sets the cooldown", () =>
       text: async () => JSON.stringify({ error: { message: "Invalid API key" } }),
     });
 
-    await platformProviderChat({ slot: "conscious", messages: [{ role: "user", content: "hi" }] });
+    await platformProviderChat({ userId: "u1", slot: "conscious", messages: [{ role: "user", content: "hi" }] });
     // 401 must not throttle — distinct failure mode, do not poison the bucket.
     const gate = consumePlatformToken("groq", "conscious");
     assert.notEqual(gate.reason, "upstream_throttled");
@@ -157,7 +160,7 @@ describe("platformProviderChat() — 429 from upstream sets the cooldown", () =>
       }),
     });
 
-    const r = await platformProviderChat({ slot: "conscious", messages: [{ role: "user", content: "hi" }] });
+    const r = await platformProviderChat({ userId: "u1", slot: "conscious", messages: [{ role: "user", content: "hi" }] });
     assert.equal(r.ok, true);
     // gate is allowed (this is the first consume — bucket starts full)
     assert.equal(consumePlatformToken("groq", "conscious").allowed, true);
