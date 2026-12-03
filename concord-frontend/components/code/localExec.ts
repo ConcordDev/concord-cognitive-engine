@@ -87,14 +87,54 @@ export function isLocallyRunnable(language: string | null | undefined): boolean 
   return JS_TS_LANGUAGES.has(lang) || PYTHON_LANGUAGES.has(lang);
 }
 
+/**
+ * CC-SBX-05 (Dutch Q1 overlay): the browser runner is the only place Concord
+ * runs code, and it has no native toolchains. Languages that need one (Go,
+ * Rust, the JDK family, C/C++, C#, Swift) are labelled "not on device"; there
+ * is no Linux image or host runner to fall back to in v1.
+ */
+export const ON_DEVICE = 'on device';
+export const NOT_ON_DEVICE = 'not on device';
+
+const NATIVE_TOOLCHAIN_LANGUAGES: Record<string, string> = {
+  go: 'Go', golang: 'Go',
+  rust: 'Rust', rs: 'Rust',
+  java: 'Java', kotlin: 'Kotlin', kt: 'Kotlin', scala: 'Scala', groovy: 'Groovy',
+  c: 'C', cpp: 'C++', 'c++': 'C++', cc: 'C++', csharp: 'C#', cs: 'C#', 'c#': 'C#',
+  swift: 'Swift',
+};
+
+export interface DeviceRunSupport {
+  onDevice: boolean;
+  label: typeof ON_DEVICE | typeof NOT_ON_DEVICE;
+  /** Null when it runs on device; otherwise the user-word reason. */
+  reason: string | null;
+  /** True when the language needs a native toolchain (Go, Rust, JDK, C/C++, …). */
+  needsNativeToolchain: boolean;
+}
+
+export function deviceRunSupport(language: string | null | undefined): DeviceRunSupport {
+  const lang = String(language || '').trim().toLowerCase();
+  if (isLocallyRunnable(lang)) return { onDevice: true, label: ON_DEVICE, reason: null, needsNativeToolchain: false };
+  if (lang === 'jsx' || lang === 'tsx') {
+    return { onDevice: false, label: NOT_ON_DEVICE, needsNativeToolchain: false, reason: 'The browser runner does not run JSX — it needs the app runtime.' };
+  }
+  const native = NATIVE_TOOLCHAIN_LANGUAGES[lang];
+  if (native) {
+    return {
+      onDevice: false, label: NOT_ON_DEVICE, needsNativeToolchain: true,
+      reason: `${native} is not on device: it needs a native toolchain, and the browser runner has none. The browser runner runs JavaScript, TypeScript, and Python.`,
+    };
+  }
+  return {
+    onDevice: false, label: NOT_ON_DEVICE, needsNativeToolchain: false,
+    reason: `Not on device: the browser runner runs JavaScript, TypeScript, and Python. It does not run ${lang || 'this language'}.`,
+  };
+}
+
 /** Why a language is not locally runnable, in user words. Null when it is. */
 export function localRunUnsupportedReason(language: string | null | undefined): string | null {
-  const lang = String(language || '').trim().toLowerCase();
-  if (isLocallyRunnable(lang)) return null;
-  if (lang === 'jsx' || lang === 'tsx') {
-    return 'The browser runner does not run JSX — it needs the app runtime.';
-  }
-  return `The browser runner runs JavaScript, TypeScript, and Python. It does not run ${lang || 'this language'}.`;
+  return deviceRunSupport(language).reason;
 }
 
 export interface LocalRunOutcome {

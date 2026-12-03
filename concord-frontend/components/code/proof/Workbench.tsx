@@ -28,7 +28,7 @@ import { proveRun, proveTests, type TestRunReport } from './proofRunner';
 import { PROOF_CODE_FONT, PROOF_EDITOR_THEME } from './proofTheme';
 import { ProofSeal } from './ProofSeal';
 import { gutterMarks } from './proofGutter';
-import { isLocallyRunnable } from '../localExec';
+import { isLocallyRunnable, localRunUnsupportedReason } from '../localExec';
 
 const MonacoWrapper = dynamic(() => import('../MonacoWrapper'), { ssr: false, loading: () => <div className="h-full animate-pulse bg-[var(--pf-ink)]" role="status" aria-label="Loading editor" /> });
 
@@ -131,7 +131,7 @@ export function Workbench({ projectId, onExit }: { projectId: string; onExit: ()
   const runFile = useCallback(async (path?: string) => {
     const target = path || runTarget || ps.active;
     if (!target) { setToast('Open a file to run it.'); return; }
-    if (!isLocallyRunnable(languageOf(target))) { setToast(`${target} is not something the browser can run (JavaScript, TypeScript or Python).`); return; }
+    if (!isLocallyRunnable(languageOf(target))) { setToast(`${target.split('/').pop()}: ${localRunUnsupportedReason(languageOf(target))}`); return; }
     setBusy((b) => ({ ...b, run: `Running ${target.split('/').pop()}…` }));
     const l = await freshLedger();
     if (!l) { setBusy((b) => ({ ...b, run: undefined })); return; }
