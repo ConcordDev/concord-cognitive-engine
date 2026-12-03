@@ -885,7 +885,7 @@ import {
   MODULE_REGISTRY, LOAD_ORDER, SUBSYSTEMS, CIRCULAR_DEPS,
   validateDeps, getDependents, auditGlobalState,
 } from "./module-registry.js";
-import { admitCitizenCreation, recordCitizenCreation, touchCitizen } from "../lib/citizen-policy.js";
+import { admitCitizenCreation, admitCitizenDeactivation, recordCitizenCreation, touchCitizen } from "../lib/citizen-policy.js";
 
 const EMERGENT_VERSION = "5.5.0";
 
@@ -964,6 +964,11 @@ function init({ register, STATE, helpers }) {
   }, { description: "List all emergents", public: true });
 
   register("emergent", "deactivate", (_ctx, input = {}) => {
+    // Members may only deactivate a citizen they created; admins and the
+    // system may deactivate any (lib/citizen-policy.js).
+    if (!getEmergent(es, input.id)) return { ok: false, error: "not_found" };
+    const _gate = admitCitizenDeactivation(_citizenDb(_ctx), _ctx, input.id);
+    if (!_gate.ok) return { ok: false, error: _gate.error };
     const result = deactivateEmergent(es, input.id);
     if (!result) return { ok: false, error: "not_found" };
     return { ok: true, emergent: result };
@@ -976,7 +981,16 @@ function init({ register, STATE, helpers }) {
     try {
       const { attemptReproduction, isReproductionEnabled } = await import("./reproduction.js");
       if (!isReproductionEnabled()) return { ok: false, error: "reproduction_disabled" };
-      const r = await attemptReproduction(input.parentA, input.parentB);
+      // attemptReproduction takes the two parent records plus STATE, the
+      // macro runner and a ctx factory (it runs lattice.birth_protocol as
+      // the system). It used to be handed two id strings and nothing else,
+      // so it could never reach the birth protocol.
+      const parentA = getEmergent(es, input.parentA);
+      const parentB = getEmergent(es, input.parentB);
+      if (!parentA || !parentB) return { ok: false, error: "parent_not_found" };
+      const runMacro = helpers?.runMacro;
+      if (typeof runMacro !== "function") return { ok: false, error: "reproduction_unavailable" };
+      const r = await attemptReproduction(parentA, parentB, STATE, runMacro, () => ({ ..._ctx }));
       if (r?.ok && r.offspringId && _gate.logAs) recordCitizenCreation(_citizenDb(_ctx), r.offspringId, _gate.logAs);
       return r;
     } catch (e) {
