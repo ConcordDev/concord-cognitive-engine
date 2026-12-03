@@ -33,6 +33,7 @@ export function Topbar({ trailing }: { trailing?: ReactNode } = {}) {
   // offline", heartbeat, DTU count) is not about the song and stays out of it.
   const pathname = usePathname();
   const musicOnly = !!pathname && /^\/lenses\/studio(\/|$)/.test(pathname);
+  const onLens = !!pathname && /^\/lenses\/[^/]+/.test(pathname);
 
   // Background resonance fetch — exists ONLY to prime the react-query cache
   // for HeartbeatBar's own `resonance-quick` query (same queryKey, same
@@ -83,7 +84,8 @@ export function Topbar({ trailing }: { trailing?: ReactNode } = {}) {
   return (
     <header
       role="banner"
-      className={`h-14 bg-lattice-surface border-b border-lattice-border flex items-center justify-between gap-3 px-4 sticky top-0 z-30 transition-all duration-300 ${
+      data-testid="topbar"
+      className={`h-14 bg-[#06060c]/85 backdrop-blur-xl border-b border-white/[0.07] text-zinc-200 flex items-center justify-between gap-3 px-3 sm:px-4 sticky top-0 z-30 motion-safe:transition-[margin] motion-safe:duration-300 ${
         sidebarCollapsed ? 'lg:ml-16' : 'lg:ml-64'
       }`}
     >
@@ -91,18 +93,21 @@ export function Topbar({ trailing }: { trailing?: ReactNode } = {}) {
       <div className="flex min-w-0 flex-1 items-center gap-3 sm:flex-initial">
         <button
           onClick={() => setSidebarOpen(true)}
-          className="lg:hidden p-2 -ml-2 rounded-lg hover:bg-lattice-elevated text-gray-400 hover:text-white transition-colors"
+          className="lg:hidden flex h-10 w-10 -ml-1 items-center justify-center rounded-xl outline-none hover:bg-white/[0.06] text-zinc-400 hover:text-white focus-visible:ring-2 focus-visible:ring-violet-400/70"
           aria-label="Open navigation menu"
         >
           <Menu className="w-5 h-5" />
         </button>
-        <LensTitle />
+        {/* On desktop a lens's header row already carries its title. */}
+        <div className={onLens ? 'min-w-0 lg:hidden' : 'min-w-0'}>
+          <LensTitle />
+        </div>
       </div>
 
       {/* Center - Search (hidden on small mobile) */}
       <button
         onClick={() => setCommandPaletteOpen(true)}
-        className="hidden sm:flex h-8 w-full max-w-sm items-center gap-2 px-2.5 rounded-md border border-white/10 bg-white/[0.03] hover:border-white/20 hover:bg-white/[0.05] transition-colors group"
+        className="hidden sm:flex h-9 w-full max-w-sm items-center gap-2 px-3 rounded-xl border border-white/[0.08] bg-white/[0.03] outline-none hover:border-white/[0.16] hover:bg-white/[0.06] focus-visible:ring-2 focus-visible:ring-violet-400/70 motion-safe:transition-colors group"
         aria-label="Open command palette"
       >
         <Search className="w-4 h-4 text-zinc-500 group-hover:text-zinc-300" />
@@ -117,7 +122,7 @@ export function Topbar({ trailing }: { trailing?: ReactNode } = {}) {
         {/* Mobile search button */}
         <button
           onClick={() => setCommandPaletteOpen(true)}
-          className="sm:hidden p-2 rounded-lg hover:bg-lattice-elevated text-gray-400 hover:text-white transition-colors"
+          className="sm:hidden flex h-10 w-10 items-center justify-center rounded-xl outline-none hover:bg-white/[0.06] text-zinc-400 hover:text-white focus-visible:ring-2 focus-visible:ring-violet-400/70"
           aria-label="Search"
         >
           <Search className="w-5 h-5" />
@@ -167,14 +172,14 @@ export function Topbar({ trailing }: { trailing?: ReactNode } = {}) {
             <button
               type="button"
               onClick={() => openAuth('signin')}
-              className="px-2 py-2 text-sm text-zinc-300 transition-colors hover:text-white"
+              className="rounded-xl px-2.5 py-2 text-sm text-zinc-300 outline-none hover:text-white focus-visible:ring-2 focus-visible:ring-violet-400/70"
             >
               Log in
             </button>
             <button
               type="button"
               onClick={() => openAuth('signup')}
-              className="rounded-lg bg-neon-blue px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-neon-blue/80"
+              className="rounded-xl bg-white px-3.5 py-2 text-sm font-semibold text-black outline-none hover:bg-zinc-200 focus-visible:ring-2 focus-visible:ring-violet-400/70"
             >
               Sign up
             </button>
@@ -194,7 +199,7 @@ export function Topbar({ trailing }: { trailing?: ReactNode } = {}) {
                 {/* Online status indicator */}
                 {/* Connection state: green when online, gray "saved locally" when offline */}
                 <span
-                  className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full border-2 border-lattice-surface ${isOnline ? 'bg-green-400' : 'bg-zinc-500'}`}
+                  className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full border-2 border-[#06060c] ${isOnline ? 'bg-emerald-400' : 'bg-zinc-500'}`}
                   title={isOnline ? 'Online' : 'Offline — changes saved locally'}
                 />
               </div>

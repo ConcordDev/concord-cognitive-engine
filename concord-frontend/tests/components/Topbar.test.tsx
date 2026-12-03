@@ -57,7 +57,7 @@ vi.mock('@/lib/realtime/socket', () => ({
 const MockLensIcon = ({ className }: { className?: string }) => <span data-testid="lens-icon" className={className}>L</span>;
 vi.mock('@/lib/lens-registry', () => ({
   getLensById: (id: string) => {
-    if (id === 'chat') return { name: 'Chat', icon: MockLensIcon };
+    if (id === 'chat') return { id: 'chat', name: 'Chat', path: '/lenses/chat', category: 'core', description: 'Chat', icon: MockLensIcon };
     return null;
   },
 }));
@@ -136,10 +136,10 @@ describe('Topbar', () => {
     expect(screen.queryByText(/Brains offline/)).not.toBeInTheDocument();
   });
 
-  it('shows "Dashboard" at the root', () => {
+  it('shows "Hub" at the root (signed-in "/" is the hub)', () => {
     nav.pathname = '/';
     render(<Topbar />, { wrapper: createWrapper() });
-    expect(screen.getByText('Dashboard')).toBeInTheDocument();
+    expect(screen.getByText('Hub')).toBeInTheDocument();
   });
 
   it('does not keep the last lens title on a non-lens page', () => {

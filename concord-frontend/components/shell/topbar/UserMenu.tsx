@@ -74,7 +74,7 @@ export function UserMenu({ powerMode, onTogglePowerMode, placement = 'below' }: 
     <div className="relative" ref={ref}>
       <button
         onClick={() => setOpen((prev) => !prev)}
-        className="flex min-h-[40px] min-w-[40px] items-center justify-center gap-2 p-1.5 lg:min-h-0 lg:min-w-0 lg:p-2 rounded-lg hover:bg-lattice-elevated transition-colors"
+        className="flex min-h-[40px] min-w-[40px] items-center justify-center gap-2 p-1.5 lg:min-h-0 lg:min-w-0 lg:p-2 rounded-xl outline-none hover:bg-white/[0.06] focus-visible:ring-2 focus-visible:ring-violet-400/70 transition-colors"
         aria-label="User menu"
         aria-expanded={open}
         aria-haspopup="true"
@@ -86,14 +86,14 @@ export function UserMenu({ powerMode, onTogglePowerMode, placement = 'below' }: 
 
       {open && (
         <div
-          className={`absolute w-48 bg-lattice-surface border border-lattice-border rounded-lg shadow-xl z-50 overflow-hidden ${placement === 'side' ? 'left-full bottom-0 ml-3' : 'right-0 top-full mt-2'}`}
+          className={`absolute w-56 bg-[#0d0d16]/95 backdrop-blur-xl border border-white/10 rounded-2xl shadow-2xl shadow-black/60 z-50 overflow-hidden p-1 ${placement === 'side' ? 'left-full bottom-0 ml-3' : 'right-0 top-full mt-2'}`}
           role="menu"
         >
           {identity && (
-            <div className="border-b border-lattice-border px-4 py-3">
+            <div className="border-b border-white/[0.07] px-3 py-2.5 mb-1">
               <p className="truncate text-sm font-medium text-white">{identity.username || identity.email}</p>
               {identity.username && identity.email && (
-                <p className="truncate text-xs text-gray-400">{identity.email}</p>
+                <p className="truncate text-xs text-zinc-400">{identity.email}</p>
               )}
             </div>
           )}
@@ -102,7 +102,7 @@ export function UserMenu({ powerMode, onTogglePowerMode, placement = 'below' }: 
               setOpen(false);
               router.push('/lenses/resonance');
             }}
-            className="w-full flex items-center gap-3 px-4 py-3 text-sm text-gray-300 hover:bg-lattice-elevated transition-colors"
+            className="w-full flex items-center gap-3 px-3 py-2.5 text-[13px] text-zinc-300 hover:bg-white/[0.06] rounded-xl outline-none focus-visible:bg-white/[0.08] transition-colors"
             role="menuitem"
           >
             <Shield className="w-4 h-4" />
@@ -113,7 +113,7 @@ export function UserMenu({ powerMode, onTogglePowerMode, placement = 'below' }: 
               setOpen(false);
               router.push('/settings');
             }}
-            className="w-full flex items-center gap-3 px-4 py-3 text-sm text-gray-300 hover:bg-lattice-elevated transition-colors"
+            className="w-full flex items-center gap-3 px-3 py-2.5 text-[13px] text-zinc-300 hover:bg-white/[0.06] rounded-xl outline-none focus-visible:bg-white/[0.08] transition-colors"
             role="menuitem"
           >
             <Settings className="w-4 h-4" />
@@ -124,7 +124,7 @@ export function UserMenu({ powerMode, onTogglePowerMode, placement = 'below' }: 
               onClick={() => {
                 onTogglePowerMode();
               }}
-              className="w-full flex items-center gap-3 px-4 py-3 text-sm text-gray-300 hover:bg-lattice-elevated transition-colors"
+              className="w-full flex items-center gap-3 px-3 py-2.5 text-[13px] text-zinc-300 hover:bg-white/[0.06] rounded-xl outline-none focus-visible:bg-white/[0.08] transition-colors"
               role="menuitem"
             >
               <Zap className={`w-4 h-4 ${powerMode ? 'text-neon-blue' : ''}`} />
@@ -133,7 +133,7 @@ export function UserMenu({ powerMode, onTogglePowerMode, placement = 'below' }: 
                 className={`ml-auto text-xs px-1.5 py-0.5 rounded ${
                   powerMode
                     ? 'bg-neon-blue/20 text-neon-blue'
-                    : 'bg-lattice-elevated text-gray-400'
+                    : 'bg-white/[0.06] text-zinc-400'
                 }`}
               >
                 {powerMode ? 'ON' : 'OFF'}
@@ -143,17 +143,17 @@ export function UserMenu({ powerMode, onTogglePowerMode, placement = 'below' }: 
           {/* Phones drop the top-bar theme toggle for room; it lives here. */}
           <button
             onClick={() => setTheme(theme === 'dark' ? 'light' : theme === 'light' ? 'system' : 'dark')}
-            className="sm:hidden w-full flex items-center gap-3 px-4 py-3 text-sm text-gray-300 hover:bg-lattice-elevated transition-colors"
+            className="sm:hidden w-full flex items-center gap-3 px-3 py-2.5 text-[13px] text-zinc-300 hover:bg-white/[0.06] rounded-xl outline-none focus-visible:bg-white/[0.08] transition-colors"
             role="menuitem"
           >
             <ThemeIcon className="w-4 h-4" />
             Theme
-            <span className="ml-auto text-xs px-1.5 py-0.5 rounded bg-lattice-elevated text-gray-400 capitalize">{theme}</span>
+            <span className="ml-auto text-xs px-1.5 py-0.5 rounded bg-white/[0.06] text-zinc-400 capitalize">{theme}</span>
           </button>
-          <div className="border-t border-lattice-border" />
+          <div className="my-1 border-t border-white/[0.07]" />
           <button
             onClick={() => setShowAvatarSwitcher((v) => !v)}
-            className="w-full flex items-center gap-3 px-4 py-3 text-sm text-gray-300 hover:bg-lattice-elevated transition-colors"
+            className="w-full flex items-center gap-3 px-3 py-2.5 text-[13px] text-zinc-300 hover:bg-white/[0.06] rounded-xl outline-none focus-visible:bg-white/[0.08] transition-colors"
             role="menuitem"
           >
             <Users className="w-4 h-4" />
@@ -164,10 +164,10 @@ export function UserMenu({ powerMode, onTogglePowerMode, placement = 'below' }: 
               <AvatarSwitcher />
             </div>
           )}
-          <div className="border-t border-lattice-border" />
+          <div className="my-1 border-t border-white/[0.07]" />
           <button
             onClick={handleLogout}
-            className="w-full flex items-center gap-3 px-4 py-3 text-sm text-red-400 hover:bg-red-500/10 transition-colors"
+            className="w-full flex items-center gap-3 px-3 py-2.5 text-[13px] text-red-400 hover:bg-red-500/10 rounded-xl outline-none focus-visible:bg-red-500/10 transition-colors"
             role="menuitem"
           >
             <LogOut className="w-4 h-4" />
