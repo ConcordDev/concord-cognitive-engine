@@ -1203,7 +1203,12 @@ export default function registerDtusActions(registerLensAction) {
   registerLensAction("dtus", "dtu-grantee-search", (ctx, _artifact, params = {}) => {
     const db = ctx?.db || globalThis._concordSTATE?.db || globalThis._concordDB || null;
     if (!db) return { ok: false, error: "Sharing is unavailable right now." };
+    // GB-1678: this is a read verb, so the anon write guard lets
+    // anonymous callers through — but it returns user ids + usernames
+    // by substring, an account-enumeration surface. Refuse unless
+    // signed in.
     const userId = actorId(ctx);
+    if (!userId || userId === "anon") return { ok: false, error: "Sign in to share." };
     const q = String(params.q || "").trim();
     if (q.length < 2) return { ok: true, result: { users: [] } };
     try {

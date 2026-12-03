@@ -129,6 +129,24 @@ describe("ACL-1: the grant verbs (whiteboard register, DTU wording)", () => {
     const short = await call(OWNER, "dtu-grantee-search", { q: "e" });
     assert.deepEqual(short.result.users, []);
   });
+
+  it("GB-1678: the grantee search refuses anonymous callers — no enumeration", async () => {
+    const anon = await call("anon", "dtu-grantee-search", { q: "ed" });
+    assert.equal(anon.ok, false);
+    assert.equal(anon.error, "Sign in to share.");
+    assert.equal(anon.result, undefined);
+    const noUser = await actions.get("dtu-grantee-search")({ db }, null, { q: "ed" });
+    assert.equal(noUser.ok, false);
+    assert.equal(noUser.error, "Sign in to share.");
+  });
+
+  it("GB-1678: grant and revoke classify as writes; the search and the list stay reads", async () => {
+    const { isWriteActionName } = await import("../lib/lens-authz.js");
+    assert.equal(isWriteActionName("dtu-grant"), true);
+    assert.equal(isWriteActionName("dtu-revoke"), true);
+    assert.equal(isWriteActionName("dtu-grantee-search"), false);
+    assert.equal(isWriteActionName("dtu-grants-list"), false);
+  });
 });
 
 describe("ACL-1: grants are effective at the central gates", () => {
