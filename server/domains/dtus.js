@@ -183,6 +183,7 @@ import { guardAnonWrites } from "../lib/lens-authz.js";
 import { handlerFailure } from "../lib/lens-action-dispatch.js";
 import { requireList } from "../lib/lens-inputs.js";
 import { saveAfterWrites } from "../lib/lens-save-on-write.js";
+import { DTU_ACL_KIND, getDtuAcl, installDtuAclWiring, resolveDtuOwnerId, resolveDtuTitle } from "../lib/dtu-acl.js";
 export default function registerDtusActions(registerLensAction) {
   registerLensAction = saveAfterWrites(guardAnonWrites(registerLensAction)); // anonymous callers can read, not write (lib/lens-authz.js)
   // The Binder: shelves, cards, connections, fuse/remix, check + gated publish.
@@ -1105,6 +1106,118 @@ export default function registerDtusActions(registerLensAction) {
       return { ok: true, result: { dtuId, layers: next, warnings } };
     } catch (e) {
       return { ok: false, error: `updateLayers failed: ${e?.message || e}` };
+    }
+  });
+
+  // ── Platform ACL surfacing: sharing a DTU (ACL-1, callable layer) ────
+  // The platform model (lib/artifact-acl.js, #1789) adopted for the DTU
+  // kind by lib/dtu-acl.js: the owner grants a named account view or
+  // edit on THIS DTU; the grants are the model's records; revoke is
+  // the model's revoke. The grants are effective because the central
+  // DTU gates consult them (read: lib/dtu-read-access.js; update:
+  // lib/dtu-ownership.js) — these verbs are the surface, not a silo.
+  // ACL denial codes become sentences here, at the surface (the
+  // whiteboard board-grant register).
+  installDtuAclWiring();
+
+  function dtusAcl(ctx) {
+    const db = ctx?.db || globalThis._concordSTATE?.db || globalThis._concordDB || null;
+    return getDtuAcl(db);
+  }
+  function dtusAclErrorText(code) {
+    switch (code) {
+      case "not_owner": return "Only the DTU's owner can change who has access.";
+      case "artifact_not_found": return "DTU not found.";
+      case "self_grant": return "You already own this DTU.";
+      case "invalid_level": return "Access level must be 'view' or 'edit'.";
+      case "no_active_grant": return "That person has no access to revoke.";
+      case "invalid_input": return "A person and a DTU are required.";
+      default: return "Sharing is unavailable right now.";
+    }
+  }
+  function dtusUsername(ctx, userId) {
+    const db = ctx?.db || globalThis._concordSTATE?.db || globalThis._concordDB || null;
+    if (!db || !userId) return null;
+    try {
+      const row = db.prepare("SELECT username FROM users WHERE id = ?").get(userId);
+      return row?.username || null;
+    } catch { return null; }
+  }
+
+  registerLensAction("dtus", "dtu-grant", (ctx, _artifact, params = {}) => {
+    const acl = dtusAcl(ctx); if (!acl) return { ok: false, error: "Sharing is unavailable right now." };
+    const userId = actorId(ctx);
+    const dtuId = String(params.dtuId || params.id || "");
+    const r = acl.grant({ kind: DTU_ACL_KIND, id: dtuId, granteeId: String(params.granteeId || ""), level: String(params.level || ""), byUserId: userId });
+    if (!r.ok) return { ok: false, error: dtusAclErrorText(r.error) };
+    return { ok: true, result: { grant: { granteeId: r.grant.granteeId, username: dtusUsername(ctx, r.grant.granteeId), level: r.grant.level, grantedAt: r.grant.createdAt }, updated: !!r.updated } };
+  });
+
+  registerLensAction("dtus", "dtu-revoke", (ctx, _artifact, params = {}) => {
+    const acl = dtusAcl(ctx); if (!acl) return { ok: false, error: "Sharing is unavailable right now." };
+    const userId = actorId(ctx);
+    const dtuId = String(params.dtuId || params.id || "");
+    const granteeId = String(params.granteeId || "");
+    const r = acl.revoke({ kind: DTU_ACL_KIND, id: dtuId, granteeId, byUserId: userId });
+    if (!r.ok) return { ok: false, error: dtusAclErrorText(r.error) };
+    return { ok: true, result: { revoked: true, granteeId } };
+  });
+
+  registerLensAction("dtus", "dtu-access", (ctx, _artifact, params = {}) => {
+    const acl = dtusAcl(ctx); if (!acl) return { ok: false, error: "Sharing is unavailable right now." };
+    const userId = actorId(ctx);
+    const dtuId = String(params.dtuId || params.id || "");
+    const level = acl.levelFor(DTU_ACL_KIND, dtuId, userId);
+    if (!level) return { ok: false, error: "DTU not found." };
+    const out = { level, ownerId: resolveDtuOwnerId(dtuId, ctx?.db || null) };
+    if (level === "owner") {
+      const listed = acl.listGrants(DTU_ACL_KIND, dtuId, userId);
+      out.grants = (listed.ok ? listed.grants : []).map((g) => ({
+        granteeId: g.granteeId, username: dtusUsername(ctx, g.granteeId), level: g.level, grantedAt: g.createdAt,
+      }));
+    }
+    return { ok: true, result: out };
+  });
+
+  registerLensAction("dtus", "dtu-shared-with-me", (ctx, _artifact, _params = {}) => {
+    const acl = dtusAcl(ctx); if (!acl) return { ok: true, result: { dtus: [] } };
+    const userId = actorId(ctx);
+    const db = ctx?.db || globalThis._concordSTATE?.db || globalThis._concordDB || null;
+    const listed = acl.listSharedWith(userId);
+    const dtus = [];
+    for (const g of listed.ok ? listed.grants : []) {
+      if (g.artifactKind !== DTU_ACL_KIND) continue;
+      const ownerId = resolveDtuOwnerId(g.artifactId, db);
+      if (!ownerId) continue; // the DTU no longer resolves — no phantom shares
+      dtus.push({
+        id: g.artifactId, title: resolveDtuTitle(g.artifactId, db),
+        ownerId, ownerName: dtusUsername(ctx, ownerId),
+        level: g.level, grantedAt: g.createdAt,
+      });
+    }
+    return { ok: true, result: { dtus } };
+  });
+
+  // The owner surface's grantee picker: real Concord accounts by
+  // username substring. Ids + usernames only, capped, caller excluded.
+  registerLensAction("dtus", "dtu-grantee-search", (ctx, _artifact, params = {}) => {
+    const db = ctx?.db || globalThis._concordSTATE?.db || globalThis._concordDB || null;
+    if (!db) return { ok: false, error: "Sharing is unavailable right now." };
+    // GB-1678: this is a read verb, so the anon write guard lets
+    // anonymous callers through — but it returns user ids + usernames
+    // by substring, an account-enumeration surface. Refuse unless
+    // signed in.
+    const userId = actorId(ctx);
+    if (!userId || userId === "anon") return { ok: false, error: "Sign in to share." };
+    const q = String(params.q || "").trim();
+    if (q.length < 2) return { ok: true, result: { users: [] } };
+    try {
+      const rows = db.prepare(
+        "SELECT id, username FROM users WHERE username LIKE ? ESCAPE '\\' AND id != ? AND COALESCE(is_active, 1) = 1 ORDER BY username ASC LIMIT 10"
+      ).all(`%${q.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`, userId);
+      return { ok: true, result: { users: rows.map((r) => ({ id: r.id, username: r.username })) } };
+    } catch {
+      return { ok: false, error: "Sharing is unavailable right now." };
     }
   });
 }

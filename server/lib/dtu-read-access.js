@@ -107,6 +107,19 @@ export function completeViewerFormsFromUsers(forms, users) {
   return out;
 }
 
+// ── Platform-ACL grant consultation (ACL surfacing build) ─────────────
+// The artifact-acl model's grants live behind a database handle this
+// module deliberately does not own. The ACL wiring (lib/dtu-acl.js)
+// installs a hook — (dtuId, viewerId) -> "view" | "edit" | "owner" |
+// null — and a private DTU hidden by the predicate below becomes
+// readable by an account holding a live grant on it. No hook
+// installed (unit contexts, partial boots) means behaviour is
+// byte-identical to before the surfacing existed.
+let _grantReadHook = null;
+export function setDtuGrantReadHook(fn) {
+  _grantReadHook = typeof fn === "function" ? fn : null;
+}
+
 function authMode() {
   const raw = String(process.env.AUTH_MODE || "").toLowerCase().trim();
   if (raw === "public" || raw === "apikey" || raw === "jwt" || raw === "hybrid") return raw;
@@ -135,7 +148,20 @@ export function ctxMayReadDtu(ctx, dtu) {
     const owner = dtu?.author || dtu?.ownerId || dtu?.userId || dtu?.createdBy || null;
     if (!owner || owner === "anon" || owner === "anonymous") return true;
   }
-  return !privateDtuHiddenFrom(dtu, viewerIdFromCtx(ctx));
+  if (!privateDtuHiddenFrom(dtu, viewerIdFromCtx(ctx))) return true;
+  // The DTU is private and this viewer is not its owner. A live
+  // platform-ACL grant (view or edit) is the one other way in; the
+  // internal-visibility refusal above is NOT overridden by a grant.
+  if (_grantReadHook && dtu?.id) {
+    const viewerId = viewerIdFromCtx(ctx);
+    if (viewerId) {
+      try {
+        const level = _grantReadHook(String(dtu.id), viewerId);
+        if (level === "view" || level === "edit" || level === "owner") return true;
+      } catch { /* a failing grant lookup fails closed */ }
+    }
+  }
+  return false;
 }
 
 /**

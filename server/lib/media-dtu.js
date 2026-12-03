@@ -427,7 +427,7 @@ export function getMediaBlob(STATE, mediaId) {
  * Rules (must match getMediaFeed's privacy filter exactly so feed
  * visibility and direct-access checks can't diverge):
  *   • public           → anyone (including anonymous)
- *   • private          → author only
+ *   • private          → author only, plus a live DTU grant (ACL hook)
  *   • followers-only   → author or users in the author's follower set
  *
  * Returned as a structured result so route handlers can surface a
@@ -438,6 +438,20 @@ export function getMediaBlob(STATE, mediaId) {
  * @param {string|null} viewerId
  * @returns {{ allowed: boolean, reason?: string }}
  */
+/**
+ * ACL-1 (platform ACL surfacing): the media byte routes gate here, not
+ * through the DTU read gate, so an owner's DTU grant must be consulted
+ * here too or a grantee could read a private media DTU's record but
+ * never its bytes — and Board §8's byte-route property (a revoked
+ * account holding the stream URL loses access) could not hold. The DTU
+ * ACL wiring (lib/dtu-acl.js) installs the hook; with no hook installed
+ * this gate behaves exactly as before. Hook failures fail closed.
+ */
+let _mediaGrantHook = null;
+export function setMediaGrantHook(fn) {
+  _mediaGrantHook = typeof fn === "function" ? fn : null;
+}
+
 export function canAccessMediaDTU(STATE, mediaDTU, viewerId) {
   if (!mediaDTU) return { allowed: false, reason: "Media not found" };
 
@@ -450,6 +464,13 @@ export function canAccessMediaDTU(STATE, mediaDTU, viewerId) {
   // guest the author invited to a screening may watch while it runs.
   if (Array.isArray(mediaDTU.licensedUserIds) && mediaDTU.licensedUserIds.includes(viewerId)) return { allowed: true };
   if (Array.isArray(mediaDTU.screeningUserIds) && mediaDTU.screeningUserIds.includes(viewerId)) return { allowed: true };
+
+  if (_mediaGrantHook) {
+    try {
+      const level = _mediaGrantHook(mediaDTU.id, viewerId);
+      if (level === "view" || level === "edit" || level === "owner") return { allowed: true };
+    } catch { /* a failing grant lookup never opens media */ }
+  }
 
   if (privacy === "followers-only") {
     const social = STATE._social;
