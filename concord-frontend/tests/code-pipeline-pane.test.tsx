@@ -23,12 +23,15 @@ describe('flag', () => {
 });
 
 describe('checkPipeline', () => {
-  it('reads 404, errors, throws and "off" as not connected; never as connected', async () => {
+  it('"Not connected" only when the routes are absent (404) or unreachable', async () => {
     expect((await checkPipeline(async () => res(404))).state).toBe('not-connected');
-    expect(await checkPipeline(async () => res(503))).toEqual({ state: 'not-connected', reason: 'The fix pipeline server answered 503.' });
     expect((await checkPipeline(async () => { throw new Error('net'); })).state).toBe('not-connected');
-    expect(await checkPipeline(async () => res(200, { ok: true, pipeline: false, reason: 'Turned off by the operator.' }))).toEqual({ state: 'not-connected', reason: 'Turned off by the operator.' });
-    expect((await checkPipeline(async () => res(200, { pipeline: true }))).state).toBe('not-connected');
+  });
+  it('routes that answer but cannot be used say why, and never read as connected', async () => {
+    expect(await checkPipeline(async () => res(200, { ok: true, pipeline: false, reason: 'Turned off by the operator.' }))).toEqual({ state: 'unavailable', label: 'Turned off.', reason: 'Turned off by the operator.' });
+    expect(await checkPipeline(async () => res(401))).toEqual({ state: 'unavailable', label: 'Not available.', reason: 'Sign in to use the fix pipeline.' });
+    expect(await checkPipeline(async () => res(503))).toEqual({ state: 'unavailable', label: 'Not available.', reason: 'The fix pipeline server answered 503.' });
+    expect((await checkPipeline(async () => res(200, { pipeline: true }))).state).toBe('unavailable');
   });
   it('connected only on { ok: true, pipeline: true }', async () => {
     const f = vi.fn(async () => res(200, { ok: true, pipeline: true, runner: false, reason: 'kill switch' }));
@@ -45,6 +48,15 @@ describe('PipelinePane', () => {
     expect(box.textContent).toContain('Not connected.');
     expect(box.textContent).toContain('not on this deployment yet');
     expect(screen.getByTestId('pf-pipeline-pane').textContent).not.toMatch(/FIX-|VERIFIED|ticket \d/);
+  });
+  it('when the routes answer "off", says "Turned off." with the reason, not "Not connected"', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => res(200, { ok: true, pipeline: false, runner: false, reason: 'The fix pipeline is turned off on the server.' })));
+    render(<PipelinePane />);
+    const box = await screen.findByTestId('pf-pipeline-unavailable');
+    expect(box.textContent).toContain('Turned off.');
+    expect(box.textContent).toContain('turned off on the server');
+    expect(screen.queryByTestId('pf-pipeline-not-connected')).toBeNull();
+    expect(screen.getByTestId('pf-pipeline-pane').textContent).not.toContain('Not connected');
   });
   it('Check again re-asks the server', async () => {
     const f = vi.fn(async () => res(404));

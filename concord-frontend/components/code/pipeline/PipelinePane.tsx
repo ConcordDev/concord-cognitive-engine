@@ -4,8 +4,9 @@
  * CC-UI-01: the Fix pipeline pane in Proof (rail ⌥6, behind NEXT_PUBLIC_CONCORD_CODE_PIPELINE).
  *
  * This is the shell only. It asks the server whether the pipeline is live and says so
- * plainly. Until the Concord Code routes are wired it shows "not connected" and nothing
- * else: no sample tickets, no placeholder board. The request composer, ticket board,
+ * plainly: "Not connected" only when the Concord Code routes are absent or unreachable,
+ * "Turned off" / "Not available" with the server's reason when they answer but the
+ * pipeline cannot be used. Nothing else: no sample tickets, no placeholder board. The request composer, ticket board,
  * lanes, change cards and hold bar mount here as their server sides land.
  */
 
@@ -19,7 +20,8 @@ export default function PipelinePane() {
     setConn({ state: 'checking' });
     setConn(await checkPipeline());
   }, []);
-  useEffect(() => { void check(); }, [check]);
+  // First check: the state already starts as 'checking', so only the answer is set here.
+  useEffect(() => { let live = true; void checkPipeline().then((c) => { if (live) setConn(c); }); return () => { live = false; }; }, []);
 
   return (
     <div className="flex h-full flex-col" data-testid="pf-pipeline-pane">
@@ -32,6 +34,15 @@ export default function PipelinePane() {
         {conn.state === 'not-connected' && (
           <div data-testid="pf-pipeline-not-connected">
             <p className="text-[12px]">Not connected.</p>
+            <p className="pt-1 text-[12px] pf-faint">{conn.reason}</p>
+            <button type="button" className="pf-btn mt-2 inline-flex items-center gap-1 text-[12px]" onClick={() => void check()}>
+              <RefreshCw className="h-3 w-3" aria-hidden /> Check again
+            </button>
+          </div>
+        )}
+        {conn.state === 'unavailable' && (
+          <div data-testid="pf-pipeline-unavailable">
+            <p className="text-[12px]">{conn.label}</p>
             <p className="pt-1 text-[12px] pf-faint">{conn.reason}</p>
             <button type="button" className="pf-btn mt-2 inline-flex items-center gap-1 text-[12px]" onClick={() => void check()}>
               <RefreshCw className="h-3 w-3" aria-hidden /> Check again
