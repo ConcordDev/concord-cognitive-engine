@@ -140,12 +140,12 @@ describe("FIX-disputes-003 withdraw", () => {
 // migration 020's disputes CHECK never admitted 'withdrawn', so the
 // UPDATE failed and the route answered 500. Against a real
 // better-sqlite3 database built with migration 020's own table SQL:
-// before migration 509 the withdraw fails; after it, the withdraw
+// before migration 521 the withdraw fails; after it, the withdraw
 // persists 'withdrawn' and a resolved case still refuses.
-describe("FIX-disputes-003 withdraw on a real database (migration 509)", () => {
+describe("FIX-disputes-003 withdraw on a real database (migration 521)", () => {
   it("withdraw works only once the CHECK admits 'withdrawn'", async () => {
     const Database = (await import("better-sqlite3")).default;
-    const { up } = await import("../migrations/509_dispute_status_withdrawn.js");
+    const { up } = await import("../migrations/521_dispute_status_withdrawn.js");
     const db = new Database(":memory:");
     db.exec(`CREATE TABLE disputes (
       id TEXT PRIMARY KEY, dispute_type TEXT NOT NULL, reporter_id TEXT NOT NULL,
