@@ -47,7 +47,7 @@ Skipped by ruling: M7 packs and royalties (money is off per the Dec 2 ruling), a
 ## M4 / M5 under Dutch's overlay (in-browser runner, DEVICE_EXECUTED)
 | Ticket | Status | PR | Note |
 |---|---|---|---|
-| CC-SBX-01 | not started | | Browser threat model doc. |
+| CC-SBX-01 | PR open | #2721 | Browser threat model. **Finding F-1/F-1b (live on main):** the current Proof JS and Python workers can call `/api/*` with the member's cookie (`globalThis.fetch`, `js.fetch`). Fix is the isolated-runner PR (CC-SBX-03/04). |
 | CC-SBX-02 | not started | | Job to browser, content-addressed blob, no tokens. |
 | CC-SBX-03/04 | not started | | In-UI instance (Worker + Pyodide). |
 | CC-SBX-05 | not started | | WASM runtimes only; Go/Rust/JDK "not on device". |
@@ -56,7 +56,7 @@ Skipped by ruling: M7 packs and royalties (money is off per the Dec 2 ruling), a
 | CC-SBX-09 | not started | | Browser red-team suite. |
 | CC-SBX-10 | not started | | DEVICE_EXECUTED label, never EXECUTED. |
 | CC-SBX-11 | not started | | Kill switch + audit line. |
-| CC-SBX-12 | not started | | Rewritten as a browser-support matrix. |
+| CC-SBX-12 | PR open | #2721 | Browser-support matrix. Chromium verified (headless 158); Firefox / Safari unverified. |
 | CC-RV-01 | PR open | #2704 | In-browser pin protocol. |
 | CC-RV-02 | not started | | Batch suite in the browser. |
 | CC-RV-03 | not started | | Recipes; Playwright deferred (overlay). |
