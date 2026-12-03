@@ -2,6 +2,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import type { DailyQuote } from '@/lib/splash/daily-quotes';
 import { splashQuoteFont, splashWordmarkFont } from './fonts';
+import { TRY_LENSES } from '@/lib/try-lenses';
 import styles from './SplashHome.module.css';
 
 /**
@@ -17,16 +18,7 @@ export const SPLASH_ENTER_HREF = '/register';
  * middleware mark a signed-out visit as a guest (read-only) visit; a
  * client-side <Link> would keep the landing's non-guest layout.
  */
-export const SPLASH_TRY_LENSES: ReadonlyArray<{ name: string; href: string; blurb: string }> = [
-  { name: 'Chat', href: '/lenses/chat', blurb: 'Ask Concord anything.' },
-  { name: 'Music', href: '/lenses/music', blurb: 'Start a track, or listen to one.' },
-  { name: 'Art', href: '/lenses/art', blurb: 'Make or show a picture.' },
-  { name: 'Podcast', href: '/lenses/podcast', blurb: 'Start a show.' },
-  { name: 'Paper', href: '/lenses/paper', blurb: 'Write something and keep it.' },
-  { name: 'ConKay', href: '/lenses/conkay', blurb: 'Describe what you want to build.' },
-  { name: 'Code', href: '/lenses/code', blurb: 'Write a change and see it run.' },
-  { name: 'Marketplace', href: '/lenses/marketplace', blurb: "Look at what's for sale (selling isn't on yet)." },
-];
+export const SPLASH_TRY_LENSES = TRY_LENSES;
 
 interface SplashHomeProps {
   quote: DailyQuote;
@@ -82,6 +74,16 @@ export function SplashHome({ quote }: SplashHomeProps) {
           </span>
         </h1>
 
+        <div className={styles.what}>
+          <h2 className={styles.headline}>A place to create, sell, and trade — built for everyone.</h2>
+          <p className={styles.subline}>
+            Make music, art, podcasts, writing, and software. Share it, sell it, trade it. Free, no ads.
+          </p>
+          <a href="#try-these" className={styles.tryHint}>
+            Try these <span aria-hidden="true">↓</span>
+          </a>
+        </div>
+
         <figure className={styles.quoteBlock}>
           <blockquote className={`${splashQuoteFont.className} ${styles.quote}`}>
             <p>“{quote.text}”</p>
@@ -95,8 +97,8 @@ export function SplashHome({ quote }: SplashHomeProps) {
       </p>
 
       <section className={styles.purpose} aria-labelledby="splash-purpose-title">
-        <h2 id="splash-purpose-title" className={styles.headline}>
-          A place to create, sell, and trade — built for everyone.
+        <h2 id="splash-purpose-title" className={styles.sectionTitle}>
+          Why be on Concord
         </h2>
         <p className={styles.why}>
           Make music, art, shows, writing, code and designs in one place. Trade with no middleman. Your work stays yours.
@@ -106,7 +108,7 @@ export function SplashHome({ quote }: SplashHomeProps) {
           <li>When selling is switched on, you keep what you earn. Concord takes a small fee only when something sells.</li>
           <li>That market isn&apos;t on yet. We&apos;re finishing the tools first.</li>
         </ul>
-        <h3 className={styles.tryTitle}>Try these</h3>
+        <h3 id="try-these" className={styles.tryTitle}>Try these</h3>
         <ul className={styles.tryList}>
           {SPLASH_TRY_LENSES.map((l) => (
             <li key={l.href}>

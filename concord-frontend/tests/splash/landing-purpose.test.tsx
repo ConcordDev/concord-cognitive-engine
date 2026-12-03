@@ -18,7 +18,13 @@ describe('landing purpose', () => {
 
   it('says why to be on Concord and lists lenses to try as full-load links', () => {
     const { container } = render(<SplashHome quote={quote as never} />);
-    expect(screen.getByRole('heading', { name: /create, sell, and trade/i })).toBeTruthy();
+    const h = screen.getByRole('heading', { name: /create, sell, and trade/i });
+    expect(h).toBeTruthy();
+    // the statement sits in the first-screen block, directly after the wordmark and before the quote
+    const order = Array.from(container.querySelectorAll('h1, h2, blockquote')).map((e) => e.tagName);
+    expect(order.slice(0, 3)).toEqual(['H1', 'H2', 'BLOCKQUOTE']);
+    expect(container.textContent).toMatch(/Make music, art, podcasts, writing, and software/);
+    expect(container.querySelector('a[href="#try-these"]')).toBeTruthy();
     for (const l of SPLASH_TRY_LENSES) {
       const a = container.querySelector(`a[href="${l.href}"]`);
       expect(a, l.href).toBeTruthy();
