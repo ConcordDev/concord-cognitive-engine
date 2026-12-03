@@ -5,15 +5,10 @@ Owner: Claude (cloud agent). Every PR is cut from `origin/main` and opened as a 
 
 Status key: **done** = the work is complete and needs no PR (or is already on main) · **PR open** = a draft is waiting on the desk · **ready for review** = marked ready for the desk to ship · **not started** · **skipped** = out of scope by ruling · **blocked** = needs a human or another PR first.
 
-**Batch state (2026-12-03).**
-- **Library batch: all 25 PRs are rebased on main `e4df6bc62` and marked ready.** I merged them together, plus #2712, in a scratch tree:
-  - Concord Code server tests 222/222;
-  - server tests around the existing files they modify 418/418;
-  - frontend `code-*` vitest 93/93 (Python pins on vendored Pyodide).
-- **Only overlap between PRs:** `server/tests/concord-code/_db.js`, which four PRs add byte-identically.
-- **Old CI red came from main, not this batch.** It was the main-side tsc error at `SupplyChainPlanner.tsx:722`, fixed on main by `6d8061c90`, and the rebase picks it up. CI re-runs are pending.
-- **UI PRs #2735–#2738** are rebased and still drafts. #2735 has a one-line import conflict with #2723 in `Workbench.tsx`; I will resolve it by rebasing #2735 after #2723 lands.
-- **Waiting on the desk merging the libraries:** CC-PL-09, then CC-PL-14 and CC-PL-15, and the wiring PR (server.js, ships alone). Each must be cut from a main that contains its libraries.
+**State (2026-12-03, afternoon).**
+- **On main:** migration 523, the server libraries, and the isolated runner (#2722, switched on).
+- **Still open from the library batch:** #2704 (pin protocol, frontend), #2723 (CC-SBX-05) and #2727 (device cache).
+- **Order of new PRs marked ready:** #2745 (CC-PL-09).
 
 Skipped by ruling: M7 packs and royalties (money is off per the Dec 2 ruling), and the cancelled gVisor / Firecracker / runsc / Linux-VM tickets (Dutch Q1).
 
@@ -41,7 +36,7 @@ Skipped by ruling: M7 packs and royalties (money is off per the Dec 2 ruling), a
 | CC-PL-06 | **ready for review** | #2715 | Tier classifier, 20 table fixtures; security never below STRONG. |
 | CC-PL-07 | **ready for review** | #2716 | Menus + path deny, enforced via `deps.tierGate` in the cockpit executor; `code_ticket` without a gate fails closed. Deny list written from the plan text (the haiku-lane file is not in the repo). |
 | CC-PL-08 | **ready for review** | #2715 | Escalation fold over ledger events. |
-| CC-PL-09 | blocked | | Lane runtime. Needs #2713, #2715–#2718 on main first (every PR is cut from main). Will carry the pump hook for claims. |
+| CC-PL-09 | **ready for review** | #2745 | Lane runtime + pump hooks (flags PIPELINE+LANES, off). One code_ticket run per ticket, held batches, device-suite settle. Also fixes main: claim_failed attempts lost on refold; ledger rejected `failure`. Mock model only. Boot wiring in the server.js PR. |
 | CC-PL-10 | **ready for review** | #2717 | Claims lease, 120 s TTL, loud `claim_failed`, attempts+1. Needs #2712 live. Pump hook goes in CC-PL-09. |
 | CC-PL-11 | **ready for review** | #2718 | Tier run budgets (engine pauses, never fails), 2/1/1 pool, soft daily tokens, `budgetView`. |
 
