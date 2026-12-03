@@ -11,10 +11,10 @@ after(() => { if (saved === undefined) delete process.env.CONCORD_COCKPIT_RUNS; 
 
 const st = (i, tool, goal) => ({ key: `s${i}`, goal, tool, args: null, expects: [], dependsOn: [], required: true });
 
-test("a tool-less agent plans one step with no tool", async () => {
+test("a tool-less agent plans one answer step (CC-PRE-06)", async () => {
   const r = await planRun({ db: memDb(), userId: "u1", goal: "write me a haiku", profile: "local-2b", lensActions: new Map(), allowTools: [] });
   assert.equal(r.steps.length, 1);
-  assert.equal(r.steps[0].tool, null);
+  assert.equal(r.steps[0].tool, "answer");
 });
 
 test("goal-shaped steps with different goals run in order", async () => {
