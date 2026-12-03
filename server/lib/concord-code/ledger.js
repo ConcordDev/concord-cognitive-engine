@@ -17,6 +17,8 @@ export const SEVERITIES = Object.freeze(["critical", "high", "medium", "low"]);
 // Event kinds the pipeline writes. `row` is an imported fix-list line, stored as-is.
 export const EVENT_KINDS = Object.freeze([
   "row", "opened", "update", "status", "claimed", "claim_failed", "released", "kickback", "tier", "batched", "receipt", "pin",
+  // A cockpit run for the ticket ended failed (CC-PL-09). escalate.js counts it.
+  "failure",
 ]);
 // Transitions the pipeline may make (imported rows are history and are not policed).
 const TRANSITIONS = Object.freeze({
