@@ -37,6 +37,30 @@ export const UNITY_MESSAGE_TYPES = {
 };
 
 /**
+ * The Concordia client flags this server advertises in the Unity hello
+ * (MST-W3-11 P0-20). The client's ConcordiaFlags registry resolves a flag
+ * as: server-advertised value, else local value, else off — so this set is
+ * the operator's override layer, and it names every cf.* flag of record:
+ * cf.anim.locomotionPolish (P0-13), cf.ui.settingsTabs (P0-11), cf.mature
+ * (MA-01). The Godot mount passes no flag provider, so the Godot hello is
+ * unchanged.
+ */
+export const CONCORDIA_HELLO_FLAGS = Object.freeze({
+  'cf.anim.locomotionPolish': true,
+  'cf.ui.settingsTabs': false,
+  'cf.mature': false,
+});
+
+/**
+ * A fresh copy of the advertised flag set, for the gateway's hello. A copy
+ * (not the frozen object) so a caller can never mutate the advertisement.
+ * @returns {Object<string, boolean>}
+ */
+export function getConcordiaHelloFlags() {
+  return { ...CONCORDIA_HELLO_FLAGS };
+}
+
+/**
  * Mount a Unity-compatible client endpoint at /unity-ws.
  * Same protocol as /godot-ws, with Unity-specific message types.
  * @param {import('http').Server} server
@@ -82,6 +106,7 @@ export function mountUnityGateway(server, deps) {
     getUser,
     path: '/unity-ws',
     clientHint: 'unity',
+    getHelloFlags: getConcordiaHelloFlags,
   });
 }
 
@@ -217,6 +242,8 @@ export function unityBuildSettings(sceneName, sceneAssets) {
 
 export default {
   mountUnityGateway,
+  getConcordiaHelloFlags,
+  CONCORDIA_HELLO_FLAGS,
   toUnityScene,
   getUnityAssetList,
   unityBuildSettings,

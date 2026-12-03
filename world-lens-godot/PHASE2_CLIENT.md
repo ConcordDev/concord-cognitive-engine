@@ -1,3 +1,8 @@
+> **FROZEN — Unity is canonical (CONCORDIA_PLAN.md P0-29).** The Godot
+> client this note describes is retired in place (retained, not deleted);
+> the canonical Concordia client is the Unity project. This note stands as
+> the historical record of the Phase 2 pass.
+
 # Godot World Lens — Phase 2: client-side streaming, LOD, and movement
 
 **Status: built, parse/lint-clean, unit-tested logic — NOT run in a real
