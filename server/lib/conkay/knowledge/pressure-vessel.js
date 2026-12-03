@@ -51,12 +51,50 @@ export function requiredBurstRatio({ glassFibrePrimary = false } = {}) {
   return glassFibrePrimary ? 3.5 : 2.0;
 }
 
-/** Wall thickness at which Lamé burst reaches ratio × NWP (closed form), or Infinity when S ≤ ratio × NWP. */
-export function thicknessForBurst({ strength, innerRadius, nwp, ratio }) {
+/**
+ * The explicit form of thicknessForBurst: { reachable: true, thickness } or
+ * { reachable: false, reason: "unreachable", detail }. The numeric helper's
+ * old sentinel (Infinity) printed as a bare null over JSON with no
+ * explanation; every consumer-facing path uses this form.
+ */
+export function thicknessForBurstResult({ strength, innerRadius, nwp, ratio }) {
   need([strength, innerRadius, nwp, ratio].every(finitePos), "inputs > 0");
   const q = (ratio * nwp) / strength;
-  if (q >= 1) return Infinity;
-  return innerRadius * (Math.sqrt((1 + q) / (1 - q)) - 1);
+  if (q >= 1) {
+    return { reachable: false, reason: "unreachable", detail: `no wall thickness reaches ${ratio}× NWP: the strength (${strength} Pa) is at or below the required burst pressure (${ratio * nwp} Pa)` };
+  }
+  return { reachable: true, thickness: innerRadius * (Math.sqrt((1 + q) / (1 - q)) - 1) };
+}
+
+/** Wall thickness at which Lamé burst reaches ratio × NWP (closed form), or null when unreachable — see thicknessForBurstResult for the explicit form. */
+export function thicknessForBurst(args) {
+  const r = thicknessForBurstResult(args);
+  return r.reachable ? r.thickness : null;
+}
+
+/**
+ * The UN R134 burst check as one design-flow result (five-gap 4): burst
+ * pressure and ratio for a given wall, the requirement for the container
+ * class, and the wall the requirement would take — explicitly unreachable
+ * when no monolithic wall reaches it. Screening only: burst is qualified
+ * by test (UN R134 / ISO 19881 / SAE J2579), never by this check.
+ */
+export function vesselBurstCheck({ strength, innerRadius, thickness, nwp, glassFibrePrimary = false }) {
+  need([strength, innerRadius, thickness, nwp].every(finitePos), "strength, inner radius, thickness, NWP > 0");
+  const ratio = requiredBurstRatio({ glassFibrePrimary });
+  const pb = burstPressure({ strength, innerRadius, thickness });
+  const needWall = thicknessForBurstResult({ strength, innerRadius, nwp, ratio });
+  return {
+    burstPressure: pb,
+    burstRatio: pb / nwp,
+    requiredRatio: ratio,
+    meetsRequirement: pb >= ratio * nwp,
+    wallForRequirement: needWall.reachable
+      ? { reachable: true, thickness: needWall.thickness }
+      : { reachable: false, reason: needWall.reason, detail: needWall.detail },
+    requirement: { ratio, source: R134_BURST.source },
+    note: "screening only — burst is qualified by test, not by this check",
+  };
 }
 
 /** Uniform strain-energy screen: mean strain = √(2U/(E·V)). Screening only: real crush is local and non-uniform. */

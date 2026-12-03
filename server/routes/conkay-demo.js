@@ -16,6 +16,7 @@ import { renderCalcSheetHtml } from "../lib/receipts/calc-sheet.js";
 import { roundTo } from "../lib/receipts/calc-receipt.js";
 import { applyReceiptDeclaration } from "../lib/receipts/declarations.js";
 import { CHEM_FUELS, solveChemEquilibrium } from "../lib/receipts/chem-equilibrium.js";
+import { vesselBurstCheck } from "../lib/conkay/knowledge/pressure-vessel.js";
 import { hydrateAssembly } from "../lib/conkay/assembly/build.js";
 import { presentGlbFromStl } from "../lib/conkay/assembly/present-glb.js";
 import { subscribeLive, eventsAfter, loadLiveRunFile } from "../lib/conkay/chat/live.js";
@@ -298,6 +299,30 @@ export default function createConkayDemoRouter({ rateLimit, db, store } = {}) {
     }
   });
 
+  router.get("/vessel", limit, (req, res) => {
+    try {
+      const spec = vesselInput(req.query);
+      if (!spec.ok) return res.status(400).json({ ok: false, error: spec.error });
+      const check = vesselBurstCheck(spec);
+      res.json({
+        ok: true,
+        result: {
+          burstPressureMPa: roundTo(check.burstPressure / 1e6, 3),
+          burstRatio: roundTo(check.burstRatio, 3),
+          requiredRatio: check.requiredRatio,
+          meetsRequirement: check.meetsRequirement,
+          wallForRequirement: check.wallForRequirement.reachable
+            ? { reachable: true, thicknessMm: roundTo(check.wallForRequirement.thickness * 1000, 3) }
+            : { reachable: false, reason: check.wallForRequirement.reason, detail: check.wallForRequirement.detail },
+          requirement: check.requirement,
+          note: check.note,
+        },
+      });
+    } catch (e) {
+      res.status(500).json({ ok: false, error: e instanceof Error ? e.message : String(e) });
+    }
+  });
+
   router.get("/chem/equilibrium/sheet", limit, async (req, res) => {
     try {
       const spec = chemInput(req.query);
@@ -326,4 +351,27 @@ function chemInput(q) {
   const P0atm = q.P0 === undefined || q.P0 === "" ? 1 : Number(q.P0);
   if (!Number.isFinite(P0atm) || P0atm < 0.5 || P0atm > 10) return { ok: false, error: "P0 must be between 0.5 and 10 atm" };
   return { ok: true, fuel, phi, T0, P0atm };
+}
+
+function vesselInput(q) {
+  const num = (key, label, min, max) => {
+    const v = Number(q[key]);
+    if (!Number.isFinite(v) || v <= 0) return { ok: false, error: `${label} must be a positive number` };
+    if (v < min || v > max) return { ok: false, error: `${label} must be between ${min} and ${max}` };
+    return { ok: true, value: v };
+  };
+  const strength = num("strengthMPa", "strengthMPa", 1, 3000);
+  if (!strength.ok) return strength;
+  const radius = num("innerRadiusMm", "innerRadiusMm", 1, 5000);
+  if (!radius.ok) return radius;
+  const wall = num("thicknessMm", "thicknessMm", 0.1, 1000);
+  if (!wall.ok) return wall;
+  const nwp = num("nwpMPa", "nwpMPa", 0.1, 200);
+  if (!nwp.ok) return nwp;
+  return {
+    ok: true,
+    strengthPa: strength.value * 1e6, innerRadiusM: radius.value / 1000,
+    thicknessM: wall.value / 1000, nwpPa: nwp.value * 1e6,
+    glassFibrePrimary: q.glassFibre === "1" || q.glassFibre === "true",
+  };
 }
