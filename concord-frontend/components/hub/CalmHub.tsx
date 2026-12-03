@@ -1,57 +1,92 @@
 'use client';
 
 /**
- * CalmHub — what a first-time person (signed in or guest) sees on /hub:
- * Chat up front, the same short "Try these" list as the landing, and one
- * clear way into the full lens explorer. No counts, no lens wall.
+ * CalmHub — what a person sees on /hub: the landing's look carried inside.
+ * A message box that drops into Chat, the Try-these lenses as glass cards
+ * with a one-line "what you can do", and a graceful way into the full lens
+ * explorer. Members also get a "pick up where you left off" row, but only
+ * when SessionRail has real sessions to show (it hides itself when empty).
+ * No counts, no tours.
  */
 
+import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
-import { ArrowRight, MessageSquare } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { ArrowRight, Send } from 'lucide-react';
 import { TRY_LENSES } from '@/lib/try-lenses';
+import { getLensById } from '@/lib/lens-registry';
+import { LensIdentityCard } from './LensIdentityCard';
+import { SessionRail } from '@/components/lens/SessionRail';
+import { useGuest } from '@/lib/guest';
+import styles from './CosmicHub.module.css';
+
+const STARTERS = ['Write a song with me', 'Plan a podcast episode', 'Help me write my bio', 'Explain something simply'];
 
 export function CalmHub({ onExplore }: { onExplore: () => void }) {
-  const others = TRY_LENSES.filter((l) => l.name !== 'Chat');
-  return (
-    <section data-testid="calm-hub" className="space-y-6">
-      <Link
-        href="/lenses/chat"
-        className="flex items-center gap-4 rounded-2xl border border-neon-cyan/30 bg-neon-cyan/5 p-5 transition-colors hover:border-neon-cyan/60"
-      >
-        <MessageSquare className="h-8 w-8 shrink-0 text-neon-cyan" aria-hidden="true" />
-        <span className="min-w-0 flex-1">
-          <span className="block text-lg font-semibold text-white">Start with Chat</span>
-          <span className="block text-sm text-gray-300">Ask Concord anything. It&apos;s the easiest way in.</span>
-        </span>
-        <ArrowRight className="h-5 w-5 shrink-0 text-neon-cyan" aria-hidden="true" />
-      </Link>
+  const router = useRouter();
+  const guest = useGuest();
+  const [text, setText] = useState('');
 
-      <div>
-        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-gray-400">Or try one of these</h2>
-        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {others.map((l) => (
-            <li key={l.href}>
-              <Link
-                href={l.href}
-                className="flex h-full flex-col gap-1 rounded-xl border border-lattice-border bg-lattice-surface/40 p-4 transition-colors hover:border-neon-cyan/40"
-              >
-                <span className="font-semibold text-white">{l.name}</span>
-                <span className="text-sm text-gray-400">{l.blurb}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+  const go = (e?: FormEvent) => {
+    e?.preventDefault();
+    const q = text.trim();
+    router.push(q ? `/lenses/chat?q=${encodeURIComponent(q.slice(0, 2000))}` : '/lenses/chat');
+  };
+
+  return (
+    <section data-testid="calm-hub" className={styles.wrap}>
+      <p className={styles.eyebrow}>Concord</p>
+      <h1 className={styles.title}>What do you want to make today?</h1>
+      <p className={styles.sub}>Say it in a sentence. Chat takes it from there, or jump straight into any space below.</p>
+
+      <form className={styles.ask} onSubmit={go} role="search">
+        <input
+          className={styles.askInput}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder="Ask Concord anything…"
+          aria-label="Message Concord"
+          maxLength={2000}
+          autoComplete="off"
+        />
+        <button type="submit" className={styles.askBtn} data-testid="hub-ask-submit">
+          <Send className="h-4 w-4" aria-hidden="true" />
+          Start with Chat
+        </button>
+      </form>
+      <div className={styles.chips}>
+        {STARTERS.map((s) => (
+          <button key={s} type="button" className={styles.chip} onClick={() => setText(s)}>
+            {s}
+          </button>
+        ))}
       </div>
 
-      <button
-        type="button"
-        onClick={onExplore}
-        data-testid="calm-hub-explore"
-        className="inline-flex items-center gap-2 rounded-lg border border-lattice-border px-4 py-2.5 text-sm text-gray-200 transition-colors hover:border-neon-cyan/50 hover:text-white"
-      >
-        Explore everything
-        <ArrowRight className="h-4 w-4" aria-hidden="true" />
-      </button>
+      {!guest && (
+        <div className={styles.recent}>
+          <SessionRail limit={4} hideWhenEmpty onSelect={(_id, row) => router.push(`/lenses/${row.lensId}`)} />
+        </div>
+      )}
+
+      <h2 className={styles.sectionLabel}>Or step into a world</h2>
+      <ul className={styles.grid}>
+        {TRY_LENSES.map((l, i) => {
+          const lens = getLensById(l.lensId);
+          if (!lens) return null;
+          return (
+            <li key={l.href}>
+              <LensIdentityCard lens={lens} variant="card" index={i} priority={i < 4} />
+            </li>
+          );
+        })}
+      </ul>
+
+      <div className={styles.more}>
+        <button type="button" onClick={onExplore} data-testid="calm-hub-explore" className={styles.exploreBtn}>
+          Explore everything
+          <ArrowRight className="h-4 w-4" aria-hidden="true" />
+        </button>
+      </div>
     </section>
   );
 }

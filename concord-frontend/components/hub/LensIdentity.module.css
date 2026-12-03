@@ -1,0 +1,191 @@
+/* One look for every lens: art (or generated atmosphere) + dark gradient + text. */
+
+.card, .tile {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: flex-end;
+  height: 100%;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: #0a0a12;
+  color: #fff;
+  text-decoration: none;
+  transition: transform 220ms ease, border-color 220ms ease, box-shadow 220ms ease;
+}
+
+.card {
+  min-height: 300px;
+  border-radius: 22px;
+  opacity: 0;
+  transform: translateY(12px);
+  animation: rise 560ms cubic-bezier(0.2, 0.7, 0.2, 1) forwards;
+  animation-delay: calc(var(--i, 0) * 70ms + 120ms);
+}
+
+.tile {
+  min-height: 112px;
+  border-radius: 14px;
+  /* Skip layout/paint for off-screen tiles: the explorer holds ~270. */
+  content-visibility: auto;
+  contain-intrinsic-size: 220px 112px;
+}
+
+@keyframes rise { to { opacity: 1; transform: translateY(0); } }
+
+.card:hover, .card:focus-visible, .tile:hover, .tile:focus-visible {
+  border-color: var(--g);
+  transform: translateY(-4px);
+  box-shadow: 0 22px 54px -18px var(--g);
+}
+.card:focus-visible, .tile:focus-visible, .row:focus-visible, .chip:focus-visible {
+  outline: 2px solid var(--g);
+  outline-offset: 3px;
+}
+
+.bg { position: absolute; inset: 0; z-index: -2; overflow: hidden; }
+.art {
+  width: 100%; height: 100%; object-fit: cover; display: block;
+  transition: transform 700ms ease;
+}
+.card:hover .art, .tile:hover .art { transform: scale(1.06); }
+
+/* Dark gradient under the text for legibility. */
+.shade {
+  position: absolute; inset: 0; z-index: -1;
+  background: linear-gradient(180deg, rgba(3,3,7,0) 38%, rgba(3,3,7,0.62) 70%, rgba(3,3,7,0.92) 100%);
+}
+
+.body { display: flex; flex-direction: column; gap: 4px; width: 100%; padding: 18px 20px 20px; }
+.tile .body { padding: 12px 14px 13px; gap: 2px; }
+.name { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 600; font-size: 20px; letter-spacing: -0.005em; text-shadow: 0 2px 14px rgba(0,0,0,0.6); }
+.tile .name { font-size: 14px; }
+.line { font-size: 14px; line-height: 1.4; color: #d3d6e2; text-shadow: 0 1px 10px rgba(0,0,0,0.7); }
+.tile .line { font-size: 12px; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; color: #aab0c2; }
+.arrow { flex-shrink: 0; width: 18px; height: 18px; color: rgba(255,255,255,0.55); transition: transform 200ms ease, color 200ms ease; }
+.tile .arrow { width: 14px; height: 14px; }
+.card:hover .arrow, .tile:hover .arrow, .row:hover .arrow { color: var(--g); transform: translateX(3px); }
+
+/* ---------- generated atmosphere (no art / art failed) ---------- */
+.atmo { position: absolute; inset: 0; background-color: #080810; }
+.motif {
+  position: absolute; right: 8%; top: 12%; width: 38%; height: 38%;
+  color: var(--g); opacity: 0.2; stroke-width: 1.2;
+  filter: drop-shadow(0 0 22px var(--g));
+}
+.tile .motif { right: 6%; top: 10%; width: 44px; height: 44px; }
+
+.atmo[data-atmosphere='industrial'] {
+  background:
+    repeating-linear-gradient(135deg, rgba(255,255,255,0.05) 0 2px, transparent 2px 14px),
+    radial-gradient(ellipse 80% 70% at 12% 8%, var(--g) -40%, transparent 60%),
+    linear-gradient(160deg, var(--s), #0b0a0a 80%);
+}
+.atmo[data-atmosphere='nature'] {
+  background:
+    radial-gradient(ellipse 60% 40% at 25% 90%, color-mix(in srgb, var(--p) 55%, transparent), transparent 70%),
+    radial-gradient(ellipse 45% 55% at 80% 70%, color-mix(in srgb, var(--g) 30%, transparent), transparent 70%),
+    radial-gradient(ellipse 90% 60% at 50% -10%, var(--g), transparent 62%),
+    linear-gradient(0deg, var(--s), #060b08);
+}
+.atmo[data-atmosphere='lab'] {
+  background:
+    radial-gradient(circle at 78% 30%, transparent 0 22%, color-mix(in srgb, var(--g) 35%, transparent) 22.5% 23%, transparent 23.5% 34%, color-mix(in srgb, var(--g) 22%, transparent) 34.5% 35%, transparent 35.5%),
+    radial-gradient(rgba(255,255,255,0.16) 1px, transparent 1.4px) 0 0 / 16px 16px,
+    linear-gradient(200deg, var(--s), #05090c 75%);
+}
+.atmo[data-atmosphere='studio'] {
+  background:
+    conic-gradient(from 210deg at 70% 35%, var(--g), var(--p), var(--s), #0b0610, var(--g)),
+    #0b0610;
+  filter: saturate(1.1);
+  mask-image: linear-gradient(200deg, #000 20%, rgba(0,0,0,0.55));
+}
+.atmo[data-atmosphere='architectural'] {
+  background:
+    linear-gradient(rgba(255,255,255,0.07) 1px, transparent 1px) 0 0 / 22px 22px,
+    linear-gradient(90deg, rgba(255,255,255,0.07) 1px, transparent 1px) 0 0 / 22px 22px,
+    linear-gradient(120deg, var(--s) 0%, #07080d 70%);
+}
+.atmo[data-atmosphere='mythic'] {
+  background:
+    repeating-conic-gradient(from 0deg at 50% 18%, color-mix(in srgb, var(--g) 22%, transparent) 0 4deg, transparent 4deg 14deg),
+    radial-gradient(circle at 50% 18%, var(--g), transparent 38%),
+    linear-gradient(180deg, var(--s), #07050d 85%);
+}
+.atmo[data-atmosphere='market'] {
+  background:
+    repeating-linear-gradient(90deg, color-mix(in srgb, var(--g) 24%, transparent) 0 10px, transparent 10px 26px) bottom / 100% 55% no-repeat,
+    linear-gradient(0deg, color-mix(in srgb, var(--p) 40%, transparent), transparent 55%),
+    linear-gradient(170deg, var(--s), #090907 80%);
+  -webkit-mask-image: none;
+}
+.atmo[data-atmosphere='community'] {
+  background:
+    radial-gradient(circle at 30% 38%, color-mix(in srgb, var(--g) 55%, transparent) 0 16%, transparent 17%),
+    radial-gradient(circle at 52% 52%, color-mix(in srgb, var(--p) 55%, transparent) 0 20%, transparent 21%),
+    radial-gradient(circle at 72% 34%, color-mix(in srgb, var(--s) 90%, transparent) 0 15%, transparent 16%),
+    linear-gradient(160deg, #130a0a, #07070b);
+}
+.atmo[data-atmosphere='civic'] {
+  background:
+    repeating-linear-gradient(90deg, rgba(255,255,255,0.08) 0 6px, transparent 6px 28px) 0 0 / 100% 70% no-repeat,
+    linear-gradient(0deg, rgba(255,255,255,0.1) 0 4px, transparent 4px) bottom / 100% 30% no-repeat,
+    radial-gradient(ellipse 80% 50% at 50% 0%, var(--g), transparent 65%),
+    linear-gradient(180deg, var(--s), #05070e);
+}
+.atmo[data-atmosphere='medical'] {
+  background:
+    radial-gradient(circle at 50% 50%, transparent 0 18%, color-mix(in srgb, var(--g) 30%, transparent) 18.5% 19.5%, transparent 20% 36%, color-mix(in srgb, var(--g) 16%, transparent) 36.5% 37.5%, transparent 38%),
+    radial-gradient(ellipse 70% 70% at 50% 100%, color-mix(in srgb, var(--p) 55%, transparent), transparent 70%),
+    linear-gradient(180deg, #071311, var(--s) 160%);
+}
+.atmo[data-atmosphere='cosmic'] {
+  background:
+    radial-gradient(1.2px 1.2px at 20% 30%, #fff, transparent 60%),
+    radial-gradient(1px 1px at 60% 20%, #cfd6ff, transparent 60%),
+    radial-gradient(1.4px 1.4px at 80% 65%, #fff, transparent 60%),
+    radial-gradient(1px 1px at 35% 78%, #fff, transparent 60%),
+    radial-gradient(ellipse 70% 55% at 75% 30%, color-mix(in srgb, var(--g) 55%, transparent), transparent 70%),
+    radial-gradient(ellipse 60% 50% at 20% 85%, color-mix(in srgb, var(--p) 45%, transparent), transparent 70%),
+    #05050d;
+}
+.atmo[data-atmosphere='ocean'] {
+  background:
+    repeating-radial-gradient(ellipse 120% 50% at 50% 120%, transparent 0 14px, color-mix(in srgb, var(--g) 26%, transparent) 15px 16px),
+    linear-gradient(180deg, color-mix(in srgb, var(--g) 28%, #04101c) 0%, var(--s) 55%, #030a14 100%);
+}
+
+/* ---------- row ---------- */
+.row {
+  display: flex; align-items: center; gap: 12px; padding: 8px 12px 8px 8px;
+  border: 1px solid rgba(255,255,255,0.09); border-radius: 12px;
+  background: rgba(255,255,255,0.03); color: #fff; text-decoration: none;
+  transition: border-color 200ms ease, background-color 200ms ease;
+}
+.row:hover { border-color: var(--g); background: rgba(255,255,255,0.06); }
+.thumb { position: relative; flex-shrink: 0; width: 56px; height: 40px; border-radius: 8px; overflow: hidden; }
+.thumb .bg { z-index: 0; }
+.thumb .motif { width: 22px; height: 22px; right: 6px; top: 8px; opacity: 0.5; }
+.rowText { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.row .name { font-size: 14px; justify-content: flex-start; }
+.row .line { font-size: 12px; color: #aab0c2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- chip ---------- */
+.chip {
+  display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px 6px 10px;
+  border: 1px solid rgba(255,255,255,0.12); border-radius: 999px;
+  background: rgba(255,255,255,0.04); color: #e4e7f1; font-size: 13px; text-decoration: none;
+  transition: border-color 200ms ease, background-color 200ms ease;
+}
+.chip:hover { border-color: var(--g); background: rgba(255,255,255,0.08); }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--g); box-shadow: 0 0 10px var(--g); }
+
+@media (max-width: 640px) {
+  .card { min-height: 220px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .card { opacity: 1; transform: none; animation: none; }
+  .card:hover, .card:focus-visible, .tile:hover, .tile:focus-visible { transform: none; }
+  .art, .card:hover .art, .tile:hover .art { transition: none; transform: none; }
+}
