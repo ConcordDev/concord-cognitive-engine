@@ -42,6 +42,30 @@ Round 1 drew 50 records from the first passing output, which still had the pass-
 - **It is not proof the seed is safe.** It covers 50 of 2,321 records read by one reviewer, plus pattern scans. A clean sample shows the rules held on what was read. Other records could still hold something no rule or scan looks for: a person's name that is not on the deny list, for example.
 - **Only Dutch can sign off.** Until Dutch does, the header the scrub writes keeps `signedOff: false`, and CC-MEM-04 stays held.
 
+## SEC-export check: how seed DTUs stay off the public lens-mirror path
+
+**The path.** `syncDTUToLensArtifacts` (`server/server.js`) copies a DTU into `STATE.lensArtifacts` as a `dtu-auto-sync` artifact that other members can browse. That was the 2026-11-09 export leak (HV-03).
+
+**Result: today the seed cannot reach it.** Three walls keep it out, each pinned in `server/tests/concord-code/seed-export-path.test.js` (3/3 pass). I removed wall 1 and wall 2 in a scratch copy, and their pins failed.
+
+1. **The seed is not a DTU.**
+   - `createPatternMemory().loadSeed` puts records in the pattern memory, as owner `__CONCORD__`, read-only. It writes nothing to `STATE.dtus` or `STATE.lensArtifacts`.
+   - `memory.js` has no reference to the DTU store or the mirror (pinned).
+   - An unsigned seed (`signedOff !== true`) does not load at all.
+2. **The mirror only takes public DTUs that have an owner.**
+   - It returns early for `private`, `internal`, `followers-only` and `scope: user`.
+   - It also returns early for anything that is not `public` / `published` / `marketplace`, and for anything with no owner (pinned on the source).
+3. **Exports are owner-scoped.** `dtuBelongsInLensExport` refuses a `__CONCORD__`-owned DTU for every member, including `admin` and `system` (pinned).
+
+**The rule for CC-MEM-04, when Dutch signs off:**
+- The seed writer loads through `loadSeed` (or `cc_patterns` rows with owner `__CONCORD__`) only.
+- **It must never create a DTU from a seed record.**
+- If a later design truly needs one, it gets visibility `internal`, and it needs its own review before merge.
+
+**Not covered.**
+- **Indirect copying.** These pins cannot see code that copies pattern text into a DTU indirectly, for example a model answer that quotes a seed snippet and is then saved as a public DTU. Retrieval hands seed text to the model as evidence. Whether a member's saved output may quote it is part of Dutch's sign-off, not something this check proves.
+- **No re-review.** No scrub rule changed in this check, so the round-2 sample was not re-drawn.
+
 ## Records (suspect first, then clean)
 
 ### FIX-urban-planning-010 — **suspect**
