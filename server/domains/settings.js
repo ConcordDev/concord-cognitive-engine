@@ -644,8 +644,10 @@ export default function registerSettingsActions(registerLensAction) {
   // an answer survives restarts and "no" deletes what was kept.
   reg("settings", "trainingConsent", (ctx) => {
     const userId = actorId(ctx);
-    const state = getTrainingConsent(ctx?.db, userId === "anonymous" ? null : userId);
-    return { ok: true, result: { ...state, question: CONSENT_QUESTION } };
+    const account = userId !== "anonymous" && userId !== "anon";
+    const state = getTrainingConsent(ctx?.db, account ? userId : null);
+    // account:false tells the UI not to ask; an anonymous answer can't be saved.
+    return { ok: true, result: { ...state, account, question: CONSENT_QUESTION } };
   });
 
   reg("settings", "setTrainingConsent", (ctx, _artifact, params = {}) => {

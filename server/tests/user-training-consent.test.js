@@ -76,6 +76,8 @@ describe("settings.trainingConsent / settings.setTrainingConsent", () => {
     assert.equal(r0.result.asked, false);
     assert.equal(r0.result.choice, "no");
     assert.equal(r0.result.question.defaultChoice, "no");
+    assert.equal(r0.result.account, true);
+    assert.equal(call("trainingConsent", { db }).result.account, false, "anonymous: do not ask");
     assert.deepEqual(call("setTrainingConsent", ctx("u1"), { choice: "yes" }), { ok: true, result: { choice: "yes", removed: 0 } });
     assert.equal(call("trainingConsent", ctx("u1")).result.choice, "yes");
     assert.equal(call("trainingConsent", ctx("u2")).result.choice, "no", "one user's yes is not another's");
