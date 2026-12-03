@@ -66,6 +66,19 @@ import crypto from "node:crypto";
 /** @type {Map<string, ProposalEntry>} */
 const _proposals = new Map();
 
+// Optional durable backing (Concord Code CC-PL-13). With a store attached, a
+// proposal created with a `batchId` is written to that batch's row and survives
+// a restart; approve claims pending -> approving atomically in the store, so a
+// double approve is refused across processes too. Without a store, or for a
+// proposal with no batchId, behaviour is exactly the in-memory one above.
+/** @type {null | { save(e:object):boolean, load(id:string, userId:string):object|null, list(userId:string):object[], claimApprove(id:string, userId:string, at:string):boolean }} */
+let _store = null;
+export function setProposalStore(store) { _store = store || null; }
+function persist(entry) {
+  if (!_store || !entry.batchId) return false;
+  try { return _store.save(entry) === true; } catch { return false; }
+}
+
 /**
  * @typedef {Object} ProposalEdit
  * @property {string} filename
@@ -105,7 +118,11 @@ function newId() {
  */
 function ownedEntry(id, userId) {
   if (!id || !userId) return null;
-  const entry = _proposals.get(id);
+  let entry = _proposals.get(id);
+  if (!entry && _store) {
+    try { entry = _store.load(id, userId); } catch { entry = null; }
+    if (entry) _proposals.set(id, entry);
+  }
   if (!entry || entry.userId !== userId) return null;
   return entry;
 }
@@ -126,6 +143,7 @@ function publicView(entry) {
     rejectedAt: entry.rejectedAt || null,
     rejectReason: entry.rejectReason || null,
     pushResult: entry.pushResult || null,
+    ...(entry.batchId ? { batchId: entry.batchId, durable: !!entry.durable } : {}),
   };
 }
 
@@ -135,7 +153,7 @@ function publicView(entry) {
  * function trusts its caller (the `code.push-proposal-create` macro) to
  * have already rejected an unverified or empty edit set.
  */
-export function createProposal({ userId, repo, baseRef, branchName, edits }) {
+export function createProposal({ userId, repo, baseRef, branchName, edits, batchId = null }) {
   const entry = {
     id: newId(),
     userId,
@@ -150,7 +168,10 @@ export function createProposal({ userId, repo, baseRef, branchName, edits }) {
     })),
     status: "pending",
     createdAt: nowISO(),
+    ...(batchId ? { batchId: String(batchId) } : {}),
   };
+  // Honest: `durable` is true only when the store actually wrote the row.
+  if (entry.batchId) entry.durable = persist(entry);
   _proposals.set(entry.id, entry);
   return publicView(entry);
 }
@@ -158,6 +179,9 @@ export function createProposal({ userId, repo, baseRef, branchName, edits }) {
 /** The calling user's own pending + resolved proposals, newest first. Never another user's. */
 export function listProposals(userId) {
   if (!userId) return [];
+  if (_store) {
+    try { for (const e of _store.list(userId)) if (e?.id && !_proposals.has(e.id)) _proposals.set(e.id, e); } catch { /* the in-memory list still answers */ }
+  }
   return Array.from(_proposals.values())
     .filter((p) => p.userId === userId)
     .sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""))
@@ -177,6 +201,7 @@ export function rejectProposal(id, userId, reason) {
   entry.status = "rejected";
   entry.rejectedAt = nowISO();
   entry.rejectReason = typeof reason === "string" ? reason.slice(0, 500) : null;
+  persist(entry);
   return { ok: true, result: { proposal: publicView(entry) } };
 }
 
@@ -213,8 +238,20 @@ export async function approveProposal(id, userId, runMacro, ctx) {
 
   // Leave `pending` immediately — before any await — so a racing second
   // approve call sees `wrong_state`, never a second push.
+  const approvedAt = nowISO();
+  if (_store && entry.batchId && entry.durable) {
+    // The store is the authority for a durable proposal: another process (or this
+    // one before a restart) may already have claimed it.
+    let won = false;
+    try { won = _store.claimApprove(entry.id, userId, approvedAt) === true; } catch { won = false; }
+    if (!won) {
+      const fresh = (() => { try { return _store.load(entry.id, userId); } catch { return null; } })();
+      if (fresh) _proposals.set(entry.id, fresh);
+      return { ok: false, error: "wrong_state", status: fresh?.status || "approving" };
+    }
+  }
   entry.status = "approving";
-  entry.approvedAt = nowISO();
+  entry.approvedAt = approvedAt;
 
   const committed = [];
   const conflicts = [];
@@ -236,6 +273,7 @@ export async function approveProposal(id, userId, runMacro, ctx) {
       committed, conflicts, failed,
       skipped: entry.edits.map((e) => e.filename),
     };
+    persist(entry);
     return { ok: false, error: "branch_create_failed", detail: branchRes, result: { proposal: publicView(entry) } };
   }
 
@@ -298,6 +336,7 @@ export async function approveProposal(id, userId, runMacro, ctx) {
   const allCommitted = committed.length === entry.edits.length && conflicts.length === 0 && failed.length === 0;
   entry.status = allCommitted ? "pushed" : (conflicts.length > 0 ? "conflict" : "push_failed");
   entry.pushResult = { ok: allCommitted, branch: entry.branchName, committed, conflicts, failed, skipped };
+  persist(entry);
 
   return { ok: allCommitted, result: { proposal: publicView(entry) }, pushResult: entry.pushResult };
 }
@@ -308,6 +347,7 @@ export function _resetPushProposals() {
 }
 
 export default {
+  setProposalStore,
   createProposal,
   listProposals,
   getProposal,
