@@ -80,9 +80,24 @@ async function toModuleJs(source: string, path: string): Promise<string> {
 
 /** Run every test file in the project, in order, one worker each. */
 export async function runProjectTests(projectId: string, allPaths: string[], testFiles: string[], onFile?: (path: string) => void): Promise<TestRunReport> {
+  const contents = await readFiles(projectId, allPaths.filter((p) => /\.(py|[cm]?[jt]sx?)$/i.test(p)));
+  return runTestFiles(contents, allPaths, testFiles, onFile);
+}
+
+/**
+ * Run test files over file contents already in hand, in order, one worker each.
+ * The same harness Proof uses; the batch suite (CC-RV-02) runs through it too.
+ * A test file that cannot run counts as a failure with its reason.
+ */
+export async function runTestFiles(
+  contents: Map<string, string>,
+  allPaths: string[],
+  testFiles: string[],
+  onFile?: (path: string) => void,
+  run: typeof runGeneratedTests = runGeneratedTests,
+): Promise<TestRunReport> {
   const paths = new Set(allPaths);
   const report: TestRunReport = { total: 0, passed: 0, failed: 0, failures: [], files: [], output: '' };
-  const contents = await readFiles(projectId, allPaths.filter((p) => /\.(py|[cm]?[jt]sx?)$/i.test(p)));
   for (const testPath of testFiles) {
     onFile?.(testPath);
     const testCode = contents.get(testPath);
@@ -100,18 +115,18 @@ export async function runProjectTests(projectId: string, allPaths: string[], tes
     const language = /\.py$/i.test(testPath) ? 'python' : 'javascript';
     const sourceCode = subject ? await toModuleJs(contents.get(subject) || '', subject) : '';
     const test = await toModuleJs(testCode, testPath);
-    const run = await runGeneratedTests({ sourceCode, testCode: test, language });
-    const out = run.outcome.result;
+    const result = await run({ sourceCode, testCode: test, language });
+    const out = result.outcome.result;
     if (out.stdout) report.output += out.stdout;
-    if (run.summary) {
-      report.total += run.summary.total;
-      report.passed += run.summary.passed;
-      report.failed += run.summary.failed;
-      for (const f of run.summary.failures) report.failures.push({ name: `${testPath} › ${f.name}`, error: f.error });
-      report.output += `${run.summary.failed ? '✕' : '✓'} ${testPath}: ${run.summary.passed}/${run.summary.total} passed\n`;
-      if (run.summary.total === 0) report.output += `  no tests registered in ${testPath}\n`;
+    if (result.summary) {
+      report.total += result.summary.total;
+      report.passed += result.summary.passed;
+      report.failed += result.summary.failed;
+      for (const f of result.summary.failures) report.failures.push({ name: `${testPath} › ${f.name}`, error: f.error });
+      report.output += `${result.summary.failed ? '✕' : '✓'} ${testPath}: ${result.summary.passed}/${result.summary.total} passed\n`;
+      if (result.summary.total === 0) report.output += `  no tests registered in ${testPath}\n`;
     } else {
-      fail(run.outcome.timedOut ? 'Timed out before the tests reported.' : (out.stderr || 'The runner stopped before the tests reported.').trim().slice(0, 400));
+      fail(result.outcome.timedOut ? 'Timed out before the tests reported.' : (out.stderr || 'The runner stopped before the tests reported.').trim().slice(0, 400));
     }
   }
   return report;
