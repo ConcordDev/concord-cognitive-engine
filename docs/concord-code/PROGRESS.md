@@ -8,7 +8,7 @@ Status key: **done** = the work is complete and needs no PR (or is already on ma
 **State (2026-12-03, afternoon).**
 - **On main:** migration 523, the server libraries, and the isolated runner (#2722, switched on).
 - **Still open from the library batch:** #2704 (pin protocol, frontend), #2723 (CC-SBX-05) and #2727 (device cache).
-- **Order of new PRs marked ready:** #2745 (CC-PL-09), #2746 (CC-PL-15), #2747 (CC-PL-14), #2748 (wiring, **ships alone: server.js**), #2749 (Live Share op consumer), #2751 (seed SEC-export check). Draft for Dutch: #2750 (retire Live Share relay, **ships alone: server.js**).
+- **Order of new PRs marked ready:** #2745 (CC-PL-09), #2746 (CC-PL-15), #2747 (CC-PL-14), #2748 (wiring, **ships alone: server.js**), #2749 (Live Share op consumer), #2751 (seed SEC-export check), #2735, #2736, #2737, #2738 (UI drafts rebased). Draft for Dutch: #2750 (retire Live Share relay, **ships alone: server.js**).
 
 Skipped by ruling: M7 packs and royalties (money is off per the Dec 2 ruling), and the cancelled gVisor / Firecracker / runsc / Linux-VM tickets (Dutch Q1).
 
@@ -48,12 +48,12 @@ Skipped by ruling: M7 packs and royalties (money is off per the Dec 2 ruling), a
 | CC-PL-14 | **ready for review** | #2747 | Ready batch → member's own code-lens project, all-or-nothing; partial = ok:false with applied/skipped/failed. Patch must hash to the one that passed. Never sets VERIFIED. Flag PIPELINE, off. Gap: released patch hash not yet persisted (needs a migration). |
 | CC-PL-15 | **ready for review** | #2746 | Planner sources: code-quality, OSV, repos code scan, PR review comments, dx-review → tickets; every drop listed with a reason. App Maker excluded (its findings name screens, not files). |
 | Wiring | **ready for review, ships alone (server.js)** | #2748 | Routes: status, runner-policy, device job + redeem, receipt, receipt verify. Proposal store attached at boot with PIPELINE on. Real-server smoke + Playwright happy path (hand-built device report: proves wiring, not execution). Lane pump hook follows after #2745 merges. Receipts need a signing key configured. |
-| CC-UI-01 | rebased on main | #2735 | Import moved off #2723's line: merges cleanly with #2723 either order. "Not connected" only for 404/unreachable; with #2748's routes a server with the flag off reads "Turned off." with its reason. |
-| CC-UI-02 | PR open | #2738 | Composer: dropped tickets show their reason; Start disabled until ≥ 1. Not mounted. |
-| CC-UI-03 | PR open | #2736 | Ticket board from a fixture event stream. Not mounted. |
-| CC-UI-04 | PR open | #2738 | Lanes: `claim_failed` → red "worker stopped; re-queued". No timers. Not mounted. |
-| CC-UI-05 | PR open | #2736 | Label from the server field only; no receipt → "Not executed"; server EXECUTED never shown as executed. Diff reuse not built. |
-| CC-UI-06 | PR open | #2736 | Release disabled until every ticket is FPV/VERIFIED. Governed push waits on CC-PL-13. |
+| CC-UI-01 | **ready for review** | #2735 | Import moved off #2723's line: merges cleanly with #2723 either order. "Not connected" only for 404/unreachable; with #2748's routes a server with the flag off reads "Turned off." with its reason. |
+| CC-UI-02 | **ready for review** | #2738 | Composer: dropped tickets show their reason; Start disabled until ≥ 1. Not mounted. |
+| CC-UI-03 | **ready for review** | #2736 | Ticket board from a fixture event stream. Not mounted. |
+| CC-UI-04 | **ready for review** | #2738 | Lanes: `claim_failed` → red "worker stopped; re-queued". No timers. Not mounted. |
+| CC-UI-05 | **ready for review** | #2736 | Label from the server field only; no receipt → "Not executed"; server EXECUTED never shown as executed. Diff reuse not built. |
+| CC-UI-06 | **ready for review** | #2736 | Release disabled until every ticket is FPV/VERIFIED. Governed push waits on CC-PL-13. |
 
 ## M4 / M5 under Dutch's overlay (in-browser runner, DEVICE_EXECUTED)
 | Ticket | Status | PR | Note |
@@ -86,7 +86,7 @@ Skipped by ruling: M7 packs and royalties (money is off per the Dec 2 ruling), a
 | CC-MEM-08 | **ready for review** | #2730 | Weights: reopen ×0.5, re-verify +0.25, cap 2, floor 0.05. |
 | CC-MEM-09 | **ready for review** | #2731 | Kickback field + backfill (21 open kickbacks from in-repo records). Bridge format unverified; the bridge is not in the repo. |
 | CC-MEM-10 | skipped | | Fleet-only tooling outside the repo (Zuko-owned). |
-| CC-UI-07 | PR open | #2737 | Seed vs private badges; word match labelled. Not mounted. |
+| CC-UI-07 | **ready for review** | #2737 | Seed vs private badges; word match labelled. Not mounted. |
 
 ## M7: packs (skipped, money off)
 CC-PACK-01..06 and CC-UI-08: skipped.
@@ -96,7 +96,7 @@ CC-PACK-01..06 and CC-UI-08: skipped.
 |---|---|---|---|
 | CC-MET-01 | **ready for review** | #2734 | `computeMetrics`; caller-supplied prices, null when unpriced; device minutes $0. |
 | CC-MET-02 | **ready for review** | #2734 | Method + empty table, marked NOT RUN. The run is HUMAN-Dutch. |
-| CC-UI-09 | PR open | #2737 | Nulls render as a dash with the reason; device time "Not billed by Concord". Not mounted. |
+| CC-UI-09 | **ready for review** | #2737 | Nulls render as a dash with the reason; device time "Not billed by Concord". Not mounted. |
 
 ## #2711 follow-up: the 9 silent `liveshare:*` events
 
