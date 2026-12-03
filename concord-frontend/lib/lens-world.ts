@@ -1,13 +1,16 @@
 /**
  * Lens worlds — the visual identity a lens carries everywhere it appears.
  *
- * The identity is metadata on the lens's registry entry (`LensEntry.identity`).
+ * The identity is metadata keyed by lens id: the registry entry's `identity`
+ * (mood, palette, overrides) plus the imported art map
+ * (lib/lens-identity-art.generated.ts, written by scripts/import-lens-art.mjs).
  * Anything not supplied there is derived: an atmosphere family from the lens's
  * category/id, a palette from that family. Surfaces never hand-assign looks;
  * they render <LensIdentityCard lens={entry} /> and inherit this.
  */
 
 import type { LensEntry } from './lens-registry';
+import { LENS_ART } from './lens-identity-art.generated';
 
 export type AtmosphereFamily =
   | 'industrial' | 'nature' | 'lab' | 'studio' | 'architectural' | 'mythic'
@@ -110,6 +113,8 @@ function hash(s: string): number {
 export function familyFor(lens: Pick<LensEntry, 'id' | 'name' | 'category' | 'identity'>): AtmosphereFamily {
   if (lens.identity?.atmosphere) return lens.identity.atmosphere;
   if (ATMOSPHERE_OVERRIDES[lens.id]) return ATMOSPHERE_OVERRIDES[lens.id];
+  const artFam = LENS_ART[lens.id]?.atmosphere;
+  if (artFam && FAMILY_BASE[artFam]) return artFam;
   const hay = `${lens.id} ${lens.name}`.toLowerCase();
   for (const [re, fam] of KEYWORD_FAMILY) if (re.test(hay)) return fam;
   return CATEGORY_FAMILY[lens.category] ?? 'cosmic';
@@ -128,10 +133,13 @@ export function getLensWorld(lens: Pick<LensEntry, 'id' | 'name' | 'category' | 
     secondary: `hsl(${(h + 38) % 360} ${Math.max(base.s - 10, 30)}% 30%)`,
     glow: `hsl(${h} ${Math.min(base.s + 14, 95)}% 64%)`,
   };
+  // Art: the lens's own identity first, then the imported art map (one source:
+  // public/lens-identity/<lensId>.webp, recorded by scripts/import-lens-art.mjs).
+  const imported = LENS_ART[lens.id];
   return {
     id,
-    art: lens.identity?.art,
-    alt: lens.identity?.alt ?? `${lens.name} artwork`,
+    art: lens.identity?.art ?? imported?.art,
+    alt: lens.identity?.alt ?? imported?.alt ?? `${lens.name} artwork`,
     palette: { ...derived, ...(lens.identity?.palette ?? {}) },
     atmosphere,
     mood: lens.identity?.mood ?? lens.description,
