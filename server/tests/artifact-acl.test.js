@@ -1,5 +1,8 @@
 import { describe, it, beforeEach } from "node:test";
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import Database from "better-sqlite3";
 import {
   initArtifactAclTable,
@@ -276,5 +279,38 @@ describe("artifact-acl", () => {
     assert.equal(other.hasAnyGrants("board"), false);
     assert.equal(acl.levelFor("board", "board-1", "carol"), null);
     assert.equal(acl.levelFor("board", "board-1", "alice"), "owner");
+  });
+
+  it("GB-1708: a grant made through another handle (the replica case) is seen within the false TTL; true is sticky but never admits on its own", async () => {
+    // Two handles on ONE file db stand in for the writer and replica
+    // processes: a grant through handle B cannot touch manager A's
+    // in-process cache, so A's cached false must expire and re-probe.
+    const dir = mkdtempSync(join(tmpdir(), "artifact-acl-ttl-"));
+    const file = join(dir, "acl.db");
+    const resolver = (kind, id) => OWNERS.get(`${kind}:${id}`) ?? null;
+    const dbA = new Database(file);
+    const dbB = new Database(file);
+    try {
+      initArtifactAclTable(dbA);
+      const a = createArtifactAcl(dbA, { resolveOwner: resolver, anyGrantsFalseTtlMs: 60 });
+      const b = createArtifactAcl(dbB, { resolveOwner: resolver, anyGrantsFalseTtlMs: 60 });
+      assert.equal(a.hasAnyGrants("board"), false); // probed + cached false
+      const g = b.grant({ kind: "board", id: "board-1", granteeId: "carol", level: "view", byUserId: "alice" });
+      assert.equal(g.ok, true);
+      assert.equal(a.hasAnyGrants("board"), false); // still inside the TTL
+      await new Promise((r) => setTimeout(r, 110)); // past the TTL
+      assert.equal(a.hasAnyGrants("board"), true); // re-probed, now sticky
+      assert.equal(a.levelFor("board", "board-1", "carol"), "view");
+      // A revoke through B leaves A's true sticky — but levelFor answers
+      // from the table itself, so the stale true admits nobody.
+      const rv = b.revoke({ kind: "board", id: "board-1", granteeId: "carol", byUserId: "alice" });
+      assert.equal(rv.ok, true);
+      assert.equal(a.hasAnyGrants("board"), true);
+      assert.equal(a.levelFor("board", "board-1", "carol"), null);
+    } finally {
+      dbA.close();
+      dbB.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
