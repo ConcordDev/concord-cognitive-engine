@@ -30,7 +30,8 @@ export const SCRUB_VERSION = "seed-scrub/1";
 
 // ── pass 1: rules ───────────────────────────────────────────────────────────
 const PUBLIC_HOSTS = new Set(["github.com", "gitlab.com", "npmjs.com", "www.npmjs.com", "pypi.org", "developer.mozilla.org", "nodejs.org", "python.org", "docs.python.org", "example.com", "example.org", "concord-os.org"]);
-const INTERNAL_NAMES_DEFAULT = ["zuko", "hermes", "haiku-lane", "runpod", "trycloudflare"];
+// Internal tool / host names and the owner's name (found in the real seed review, docs/concord-code/SEED-REVIEW.md).
+const INTERNAL_NAMES_DEFAULT = ["zuko", "hermes", "haiku-lane", "runpod", "trycloudflare", "dutch"];
 
 const RULES = [
   ["pem", /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|$)/g, "[secret]"],
@@ -48,6 +49,8 @@ const RULES = [
   ["ipv6", /\b(?:[0-9a-f]{1,4}:){2,7}[0-9a-f]{1,4}\b/gi, "[host]"],
   ["localhost", /\blocalhost(?::\d{1,5})?\b/gi, "[host]"],
   ["account-id", /\b(?:user|usr|u|acct|account|member|qa|tester|seat|pane|tmux|session|sess|worker|agent)[-_:][A-Za-z0-9][A-Za-z0-9._-]*/gi, "[id]"],
+  // Build-lane worker names (muse-b7, muse-b11): internal process identities, found in the real seed review.
+  ["worker", /\bmuse-[a-z]?\d+\b/gi, "[name]"],
   ["tmux-target", /\b[\w-]+:\d+\.\d+\b|%\d{1,4}\b/g, "[seat]"],
 ];
 
@@ -120,7 +123,17 @@ export function scrubRecord(rec, scrubText) {
 // ── pass 2: independent entropy-only detector + canaries ───────────────────
 const P2_TOKEN_CHARS = /[A-Za-z0-9_\-+/=.]/;
 const P2_SKIP_FIELDS = new Set(["signature", "fixed_commit"]); // validated hex by the allow-list
-const CANARIES = [/BEGIN [A-Z ]*PRIVATE KEY/, /\b(?:sk-|csk_|ghp_|github_pat_|AKIA|xox[abprs]-|AIza)/, /\/Users\/|\/workspace\/|~\/\.zuko|~\/\.hermes/, /@[A-Za-z0-9-]+\.[A-Za-z]{2,}/];
+// A slug: every piece between - _ . / is a lowercase word, a short number, or a short
+// code like gb1538 / hv03 / a11y. Ticket ids (FIX-world-creator-012), group names
+// (gb1538-lens-run-genus) and file names (script_1.js) have this shape; keys and
+// tokens do not (they mix case or interleave letters and digits in long runs).
+// Found on the real seed: 320 of 320 pass-2 hits were slugs like these.
+const SLUG_PIECE = /^(?:[a-z]+|\d{1,6}|[a-z]{1,4}\d{1,4}[a-z]{0,2})$/;
+function isSlug(core) {
+  const pieces = core.toLowerCase() === core || /^[A-Z]{2,5}-/.test(core) ? core.replace(/^[A-Z]{2,5}-/, "").split(/[-_./]+/) : null;
+  return !!pieces && pieces.length > 1 && pieces.every((x) => x === "" || SLUG_PIECE.test(x));
+}
+const CANARIES = [/BEGIN [A-Z ]*PRIVATE KEY/, /\b(?:sk-|csk_|ghp_|github_pat_|AKIA|xox[abprs]-|AIza)/, /\/Users\/|\/workspace\/|~\/\.zuko|~\/\.hermes/, /@[A-Za-z0-9-]+\.[A-Za-z]{2,}/, /\bmuse-[a-z]?\d+\b/i, /\bDutch\b/i];
 
 function tokensOf(s) {
   const out = [];
@@ -147,7 +160,7 @@ export function entropyFindings(records) {
           if (/[a-z]/.test(core)) classes++;
           if (/[A-Z]/.test(core)) classes++;
           if (/\d/.test(core)) classes++;
-          if (core.length >= 20 && classes >= 2 && /\d/.test(core) && shannon(core) >= 3.3) {
+          if (core.length >= 20 && classes >= 2 && !isSlug(core) && /\d/.test(core) && shannon(core) >= 3.3) {
             found.push({ record: i, field: k, kind: "entropy", sample: core.slice(0, 6) + "…" });
           }
         }

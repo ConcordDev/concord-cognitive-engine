@@ -73,6 +73,23 @@ test("pass 2 is independent: it catches a high-entropy token the rules would not
   assert.equal(entropyFindings(clean).length, 0);
 });
 
+test("pass 2 lets slug identifiers through but still catches key-shaped tokens", () => {
+  // Shapes taken from the real seed run: every pass-2 hit there was one of these.
+  const slugs = [{ ticket_id: "FIX-world-creator-012", root_cause_group: "gb1538-lens-run-genus", fix_note: "hv60-residual-landed-evolved, lighthouse-a11y-bundle, nat64-embedded-address-never-classified, script_1.js/untitled.js" }];
+  assert.equal(entropyFindings(slugs).length, 0);
+  // Still caught: interleaved letters+digits, mixed case, long hex/base64 runs, even when dashed.
+  for (const v of ["a8f3k2-x9q7m4-z2c6v1-p0w5", "FIX-7fJq2Lx9Rm4Tv8Wn3Kp6", "deadbeef0123456789abcdef0123", "k3y-9f8e7d6c5b4a39281706f5e4"]) {
+    assert.equal(entropyFindings([{ fix_note: `left ${v} in` }]).length, 1, v);
+  }
+});
+
+test("worker names and the owner's name are scrubbed, and pass 2 catches them if pass 1 misses", () => {
+  const scrub = makeScrubber();
+  assert.equal(scrub("built by muse-b7, landed by muse-b11; Dutch/office only"), "built by [name], landed by [name]; [name]/office only");
+  assert.equal(entropyFindings([{ fix_note: "built by muse-b7" }]).length, 1);
+  assert.equal(entropyFindings([{ fix_note: "ask Dutch" }]).length, 1);
+});
+
 test("pass 2 canaries fire on known shapes even when short", () => {
   assert.equal(entropyFindings([{ x: "key sk-abc" }]).length, 1);
   assert.equal(entropyFindings([{ x: "see ~/.zuko" }]).length, 1);
