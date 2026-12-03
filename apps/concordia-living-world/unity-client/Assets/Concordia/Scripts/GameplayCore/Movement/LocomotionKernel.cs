@@ -73,16 +73,21 @@ namespace Concordia.GameplayCore.Movement
 
             stamina = Mathf.Clamp(staminaState.Current, 0f, staminaState.Maximum);
             var velocity = Motor.Velocity;
+            // One grounded source per step (P0-13): the motor has just moved the
+            // controller, so the flag is read exactly once here and that single
+            // value feeds both the animation selection and the published snapshot.
+            // The two never disagree inside a snapshot again.
+            var grounded = _controller.isGrounded;
             Snapshot = new LocomotionSnapshot
             {
                 Context = State.Current,
-                Animation = LocomotionAnimationSelector.Select(State.Current, velocity, _controller.isGrounded),
+                Animation = LocomotionAnimationSelector.Select(State.Current, velocity, grounded),
                 Position = transform.position,
                 Velocity = velocity,
                 GroundNormal = environment.GroundNormal,
                 SlopeAngle = environment.SlopeAngle,
                 Stamina = stamina,
-                Grounded = _controller.isGrounded,
+                Grounded = grounded,
                 WallContact = (_controller.collisionFlags & CollisionFlags.Sides) != 0,
                 SurfaceId = environment.Surface.Sanitized().Id
             };
