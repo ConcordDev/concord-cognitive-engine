@@ -78,3 +78,58 @@ test("an unknown world still fails closed under a wrapped envelope", async () =>
   assert.equal(r.ok, false);
   assert.match(r.error, /^unknown world: atlantis/);
 });
+
+// ── The LENS_ACTIONS dispatch shape (invokeLensHandler) ─────────────────
+// This module is registered in both registries, and /api/lens/run prefers
+// LENS_ACTIONS, whose caller invokes handlers as (ctx, virtualArtifact,
+// rest): the caller's fields are the THIRD argument and the second is the
+// dispatch's virtual artifact ({ id: null, domain, type: "domain_action",
+// data: rest, meta }). Reading the second argument as the input made the
+// artifact's `id: null` the first params layer, shadowing every
+// caller-supplied id — entry-delete / photo-delete answered "entry id
+// required" / "photo id required" to every caller (re-walk 2026-12-03)
+// while field-carrying actions worked. These legs drive the handlers in
+// exactly that shape.
+
+function dispatchHarness() {
+  globalThis._concordSTATE = {};
+  const handlers = new Map();
+  registerExpeditionJournalActions((d, a, h) => handlers.set(`${d}.${a}`, h));
+  const ctx = { actor: { userId: "dispatch-tester" } };
+  const call = (name, rest = {}) =>
+    handlers.get(`expedition-journal.${name}`)(
+      ctx,
+      { id: null, domain: "expedition-journal", type: "domain_action", data: rest, meta: {} },
+      rest,
+    );
+  return { call };
+}
+
+test("entry-delete deletes through the LENS_ACTIONS dispatch shape", async () => {
+  const { call } = dispatchHarness();
+  const added = await call("entry-add", { worldId: "concord-link-frontier", text: "Dispatch-shape probe." });
+  assert.equal(added.ok, true, JSON.stringify(added).slice(0, 200));
+  const id = added.result.entry.id;
+  const deleted = await call("entry-delete", { id });
+  assert.equal(deleted.ok, true, JSON.stringify(deleted).slice(0, 200));
+  assert.equal(deleted.result.deleted, id);
+  const listed = await call("entry-list", {});
+  assert.equal(listed.result.entries.some((e) => e.id === id), false);
+});
+
+test("photo-delete deletes through the LENS_ACTIONS dispatch shape", async () => {
+  const { call } = dispatchHarness();
+  const added = await call("photo-add", { worldId: "concord-link-frontier", url: "https://example.com/p.jpg" });
+  assert.equal(added.ok, true, JSON.stringify(added).slice(0, 200));
+  const id = added.result.photo.id;
+  const deleted = await call("photo-delete", { id });
+  assert.equal(deleted.ok, true, JSON.stringify(deleted).slice(0, 200));
+  assert.equal(deleted.result.deleted, id);
+});
+
+test("entry-delete still fails closed without an id in the dispatch shape", async () => {
+  const { call } = dispatchHarness();
+  const r = await call("entry-delete", {});
+  assert.equal(r.ok, false);
+  assert.equal(r.error, "entry id required");
+});

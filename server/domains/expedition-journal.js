@@ -123,24 +123,48 @@ export default function registerExpeditionJournalActions(register) {
   // artifact.data, then input, then data; a layer only fills fields the
   // layers above it did not set, so the canonical flat call resolves
   // byte-identically to before.
+  // Second act of the same seam (re-walk 2026-12-03): this module is
+  // registered in BOTH registries — server.js calls it with the macro
+  // register, and the domain-modules array invokes it with
+  // registerLensAction. The LENS_ACTIONS dispatch is preferred, and its
+  // caller (invokeLensHandler) invokes handlers as
+  // (ctx, virtualArtifact, rest): the caller's fields arrive as the THIRD
+  // argument, and the second is the dispatch's virtual artifact
+  // ({ id: null, domain, type: "domain_action", data: rest, meta }) — not
+  // the caller's input. The wrapper below originally read only the second
+  // argument, so the artifact's own keys became the first params layer and
+  // its `id: null` shadowed every caller-supplied id (the fill rule
+  // treated null as "already set", and the real id sat in the data layer
+  // beneath it). entry-delete and photo-delete therefore answered
+  // "entry id required" / "photo id required" to every caller, in every
+  // envelope shape, while field-carrying actions (entry-add, mark-stage)
+  // worked because their fields are not artifact keys. Honour both
+  // dispatches: a third argument, when present, is the caller's fields and
+  // layers FIRST; and a null never shadows a real value from a later
+  // layer.
   const registerLensAction = (domain, action, handler) =>
-    register(domain, action, (ctx, input = {}) => {
+    register(domain, action, (ctx, input = {}, dispatchParams = {}) => {
       const inp = input && typeof input === "object" ? input : {};
-      const layers = [inp];
+      const extra = dispatchParams && typeof dispatchParams === "object" && !Array.isArray(dispatchParams) ? dispatchParams : {};
+      const layers = [extra, inp];
       if (inp.artifact && typeof inp.artifact === "object" && inp.artifact.data
         && typeof inp.artifact.data === "object" && !Array.isArray(inp.artifact.data)) layers.push(inp.artifact.data);
       if (inp.input && typeof inp.input === "object" && !Array.isArray(inp.input)) layers.push(inp.input);
       if (inp.data && typeof inp.data === "object" && !Array.isArray(inp.data)) layers.push(inp.data);
+      if (extra.input && typeof extra.input === "object" && !Array.isArray(extra.input)) layers.push(extra.input);
+      if (extra.data && typeof extra.data === "object" && !Array.isArray(extra.data)) layers.push(extra.data);
       const params = {};
       for (const layer of layers) {
         for (const [k, v] of Object.entries(layer)) {
           if (k === "artifact" || k === "input" || k === "data") continue;
-          if (params[k] === undefined) params[k] = v;
+          if (params[k] === undefined || params[k] === null) params[k] = v;
         }
       }
       const artifact = inp.artifact && typeof inp.artifact === "object"
         ? inp.artifact
-        : { id: null, domain, type: "domain_action", data: params, meta: {} };
+        : (inp.type === "domain_action" && inp.data && typeof inp.data === "object"
+          ? inp
+          : { id: null, domain, type: "domain_action", data: params, meta: {} });
       return handler(ctx, artifact, params);
     });
 
