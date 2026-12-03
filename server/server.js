@@ -2091,7 +2091,14 @@ function _viewerFormsComplete(ctx) {
   const forms = viewerIdFormsFromCtx(ctx);
   if (!forms.length) return forms;
   try {
-    const acct = AuthDB.getUser(forms[0]) || AuthDB.getUserByUsername(forms[0]);
+    let acct = AuthDB.getUser(forms[0]);
+    if (!acct) {
+      // Username resolution only for the userId form itself — an id-form
+      // string (an account id, "system", any non-user actor id) must never
+      // be reinterpreted as someone else's username.
+      const uidForm = ctx?.actor?.userId || ctx?.user?.userId || null;
+      if (uidForm && forms[0] === uidForm) acct = AuthDB.getUserByUsername(forms[0]);
+    }
     if (acct) {
       if (acct.id && !forms.includes(acct.id)) forms.push(acct.id);
       if (acct.username && !forms.includes(acct.username)) forms.push(acct.username);
