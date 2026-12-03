@@ -178,9 +178,18 @@ const nextConfig = {
         // which /lenses/world iframes same-origin. `/(.*)` used to set DENY
         // globally and that refused the embed even from the world lens.
         // /unity-client/ (the Unity living world) is the carve-out.
-        source: '/((?!unity-client/).*)',
+        source: '/((?!unity-client/|runner/frame\\.html$).*)',
         headers: [
           { key: 'X-Frame-Options', value: 'DENY' },
+        ],
+      },
+      {
+        // CC-SBX-03: the isolated runner frame is iframed by the Code lens
+        // (same origin). Its CSP also says frame-ancestors 'self'.
+        source: '/runner/frame.html',
+        headers: [
+          { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
+          { key: 'Cache-Control', value: 'no-cache' },
         ],
       },
       {
@@ -196,6 +205,10 @@ const nextConfig = {
         source: '/pyodide/:path*',
         headers: [
           { key: 'Cache-Control', value: 'public, max-age=31536000, immutable' },
+          // CC-SBX-03: the isolated runner frame has origin "null", so its Pyodide
+          // fetches are cross-origin and need CORS. These are public, immutable,
+          // credential-free files; '*' grants no cookie access.
+          { key: 'Access-Control-Allow-Origin', value: '*' },
         ],
       },
       {
