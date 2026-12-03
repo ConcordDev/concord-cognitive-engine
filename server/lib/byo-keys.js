@@ -9,7 +9,7 @@
 //     ciphertext or plaintext. The frontend has no path to read the
 //     full key back. To rotate, the user must paste a new one.
 
-import { encryptKey, previewOf } from "./byo-crypto.js";
+import { encryptKey, previewOf, keyIdOf } from "./byo-crypto.js";
 import { providerChat, BYO_PROVIDERS } from "./byo-providers.js";
 
 const VALID_SLOTS = new Set(["conscious", "subconscious", "utility", "repair", "vision"]);
@@ -50,6 +50,13 @@ export async function setKey(db, userId, { slot, provider, modelId, apiKey }) {
       active        = 1,
       updated_at    = unixepoch()
   `).run(userId, slot, provider, modelId || null, encrypted, preview);
+  // Which master key wrapped it (migration 526). Best-effort: reading
+  // never depends on this column, the key id is inside the ciphertext.
+  if (encrypted) {
+    try {
+      db.prepare("UPDATE user_brain_overrides SET key_id = ? WHERE user_id = ? AND brain_slot = ?").run(keyIdOf(encrypted), userId, slot);
+    } catch { /* migration 526 not applied yet */ }
+  }
 
   return { ok: true, slot, provider, modelId: modelId || null, preview };
 }
