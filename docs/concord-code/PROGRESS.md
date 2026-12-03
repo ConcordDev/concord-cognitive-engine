@@ -1,9 +1,9 @@
 # Concord Code: progress checklist
 
 Plan: `PLAN-CONCORD-CODE.md` on `docs/concord-code-plan`, with `DUTCH-ANSWERS-2026-11-13.md` overriding it.
-Owner: Claude (cloud agent). Every PR is a **draft**, cut from `origin/main`, and nothing merges or deploys until Dutch or the deploy desk ships it.
+Owner: Claude (cloud agent). Every PR is cut from `origin/main` and opened as a draft. Per the desk's order I mark them ready: #2722 alone, then #2712 alone, then the library batch, then the UI PRs. Nothing merges or deploys until Dutch or the deploy desk ships it.
 
-Status key: **done** = the work is complete and needs no PR (or is already on main) · **PR open** = a draft is waiting on the desk · **not started** · **skipped** = out of scope by ruling · **blocked** = needs a human or another PR first.
+Status key: **done** = the work is complete and needs no PR (or is already on main) · **PR open** = a draft is waiting on the desk · **ready for review** = marked ready for the desk to ship · **not started** · **skipped** = out of scope by ruling · **blocked** = needs a human or another PR first.
 
 Skipped by ruling: M7 packs and royalties (money is off per the Dec 2 ruling), and the cancelled gVisor / Firecracker / runsc / Linux-VM tickets (Dutch Q1).
 
@@ -23,7 +23,7 @@ Skipped by ruling: M7 packs and royalties (money is off per the Dec 2 ruling), a
 ## M1 / M2: ledger, planner, tiers, lanes
 | Ticket | Status | PR | Note |
 |---|---|---|---|
-| CC-PL-01 | PR open | #2712 | **MIGRATION 523, ship alone.** main 520, #2646 holds 521, #2710 holds 522. Next free: 524. |
+| CC-PL-01 | **ready for review** | #2712 | **MIGRATION 523, ship alone.** Re-checked 2026-12-03: main 521, #2710 holds 522, no other open PR at 523. Rebased on main. Next free: 524. |
 | CC-PL-02 | PR open | #2713 | Ledger store + flags + fix-list JSONL round trip (200-line real fixture). Tests run against 523 when present, else identical fallback DDL. |
 | CC-PL-03 | PR open | #2705 | Planner library, `CONCORD_CODE_PLANNER` off by default. Mock model only. |
 | CC-PL-04 | PR open | #2714 | Premise re-check. |
@@ -54,7 +54,7 @@ Skipped by ruling: M7 packs and royalties (money is off per the Dec 2 ruling), a
 |---|---|---|---|
 | CC-SBX-01 | PR open | #2721 | Browser threat model. **Finding F-1/F-1b (live on main):** the current Proof JS and Python workers can call `/api/*` with the member's cookie (`globalThis.fetch`, `js.fetch`). Fix is #2722 (flag off by default; recommend on). |
 | CC-SBX-02 | PR open | #2726 | Blob store re-hashed on read; one-time owner-bound job token (hash only kept); credential guard on payloads. Job store in-memory (durable needs a migration). |
-| CC-SBX-03/04 | PR open | #2722 | **Ship alone (middleware/CSP).** Sandboxed `null`-origin frame + blob worker, own CSP, nonce-stamped output, fresh worker per run. Behind `NEXT_PUBLIC_CONCORD_CODE_ISOLATED_RUNNER`. Chromium only. Under the nginx (Docker) topology its extra CSP would refuse the blob worker; bare metal has no nginx. |
+| CC-SBX-03/04 | **ready for review** | #2722 | **Ship alone (middleware/CSP).** Rebased on main `e4df6bc62`. Playwright E2E `tests/e2e/code-runner-isolation.spec.ts` (Proof UI, JS + Python; fetch/XHR/WS/js.fetch/pyfetch to `/api/*`): **fails on main and with the flag off, passes with it on**, run locally in Chromium 158. It is skipped in CI unless `CONCORD_E2E_ISOLATED_RUNNER=1`. Proof's run records now say `DEVICE_EXECUTED`; the server does not store them yet. The desk still does the live check. Sandboxed `null`-origin frame + blob worker, own CSP, nonce-stamped output, fresh worker per run. Behind `NEXT_PUBLIC_CONCORD_CODE_ISOLATED_RUNNER`. Chromium only. Under the nginx (Docker) topology its extra CSP would refuse the blob worker; bare metal has no nginx. |
 | CC-SBX-05 | PR open | #2723 | `deviceRunSupport()`: Go/Rust/JDK/C/C++/C#/Swift labelled "not on device" (native toolchain). JS/TS/Python unchanged. |
 | CC-SBX-06/07 | PR open | #2727 | Dependency policy with the Pyodide stdlib list **measured** (253 importable / 47 not); vendored package sets empty in v1. Per-user verified IndexedDB cache (checked in real Chromium). |
 | CC-SBX-08 | PR open | #2718 | Device usage recorded, clamped, no cap, $0 host. |
@@ -71,9 +71,9 @@ Skipped by ruling: M7 packs and royalties (money is off per the Dec 2 ruling), a
 | Ticket | Status | PR | Note |
 |---|---|---|---|
 | CC-MEM-01 | PR open | #2706 | Offline seed extractor (unscrubbed, not loaded). |
-| CC-MEM-02 | PR open | #2729 | Two-pass scrub (rules + entropy-only). Synthetic fixture only; Dutch still signs the 50-record sample. |
+| CC-MEM-02 | PR open | #2729 | Two-pass scrub. **Run on the real seed (2,321 records):** the first run failed on 320 slug false positives (fixed); an independent scan found worker names and the owner's name (fixed). The gate now passes. `docs/concord-code/SEED-REVIEW.md` (on #2729): fresh 50, **0 leak / 2 suspect / 48 clean**. **HUMAN-Dutch: final OK.** |
 | CC-MEM-03 | PR open | #2706 | `codeFailureSignature`. |
-| CC-MEM-04 | blocked | | Seed DTU writer. Waits on #2706 and #2729 merging, Dutch's 50-record sign-off, and a review of how seed DTUs avoid the public lens-mirror path (SEC-export report). |
+| CC-MEM-04 | blocked | | Seed DTU writer. Waits on #2706 and #2729 merging, Dutch's sign-off of SEED-REVIEW.md, and a review of how seed DTUs avoid the public lens-mirror path (SEC-export report). |
 | CC-MEM-05 | PR open | #2730 | Retrieval (≤ 8 evidence items, labelled text-overlap, not embeddings). Library only; packet wiring waits on #2713 flags. |
 | CC-MEM-06 | PR open | #2730 | Private learner: VERIFIED only, owner-scoped. |
 | CC-MEM-07 | PR open | #2730 | Isolation suite, 1,000 randomised queries (in-memory store). Pack pin skipped (M7 off). |
