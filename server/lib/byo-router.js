@@ -19,6 +19,7 @@ import { decryptKey } from "./byo-crypto.js";
 import { KEY_OPTIONAL_PROVIDERS } from "./byo-compat-adapters.js";
 import { safeProviderError } from "./byo-keys.js";
 import { consumeRateLimitToken, recordByoHealth } from "./byo-rate-limit.js";
+import { checkByoBudget, recordByoUsage } from "./byo-limits.js";
 import { platformProviderChat, platformProviderConfigured, platformSlotPinnedLocal } from "./platform-providers.js";
 import { freeCloudProviderChat } from "./free-cloud-router-extended.js";
 import { admitFreeBrainCall, recordFreeBrainTokens, refusalAsChatResult } from "./free-brain-budget.js";
@@ -186,7 +187,7 @@ async function _brainChatDispatch({ db, userId, slot, messages, opts = {}, brain
     // network, both to actually protect the user's provider account from
     // a runaway loop and to avoid burning an unnecessary decrypt cycle.
     // Fail-open when no limit is configured for this (user, slot).
-    const rl = consumeRateLimitToken(userId, slot);
+    const rl = consumeRateLimitToken(userId, slot, Date.now(), db);
     if (!rl.allowed) {
       return {
         ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0,
@@ -194,6 +195,21 @@ async function _brainChatDispatch({ db, userId, slot, messages, opts = {}, brain
         model: override.model_id || BYO_PROVIDERS.defaultModels[override.provider]?.[slot] || override.provider,
         error: "rate_limited",
         retryAfterMs: rl.retryAfterMs,
+      };
+    }
+    // Monthly budget cap the user set for this slot (byo_keys.set_budget),
+    // measured against this month's recorded usage. Checked before the key is
+    // decrypted; a call over the cap never reaches the provider. Like the
+    // rate limit, it is the user's own choice, so it does not fall back to
+    // another brain behind their back: the error says why.
+    const budget = checkByoBudget(db, userId, slot);
+    if (!budget.allowed) {
+      return {
+        ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0,
+        provider: override.provider,
+        model: override.model_id || BYO_PROVIDERS.defaultModels[override.provider]?.[slot] || override.provider,
+        error: "byo_budget_exceeded",
+        budgetReason: budget.reason,
       };
     }
     let apiKey = null;
@@ -218,6 +234,9 @@ async function _brainChatDispatch({ db, userId, slot, messages, opts = {}, brain
       touchOverride(db, userId, slot);
       if (r.ok) {
         recordByoHealth(userId, slot, true);
+        try {
+          recordByoUsage(db, { userId, slot, provider: override.provider, tokensIn: r.tokensIn, tokensOut: r.tokensOut });
+        } catch { /* usage accounting never blocks the reply */ }
         return {
           ...r,
           provider: override.provider,
