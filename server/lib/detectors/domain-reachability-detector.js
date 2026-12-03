@@ -98,6 +98,35 @@ function reachableViaIndex(indexContent, arrayBody, stem) {
   return identRe.test(arrayBody);
 }
 
+/**
+ * Third loader path: a domain file whose registrar is imported AND called by
+ * another domain file that is itself reachable (a sub-registrar, e.g.
+ * domains/code.js does `import { registerCodeProof } from "./code-proof.js"`
+ * and calls `registerCodeProof(registerLensAction, ...)` inside its own
+ * registrar). Accepts the default binding and any named binding (with `as`
+ * aliases) from the import, and requires a call of one of them in the parent.
+ * The caller only consults parents already proven reachable, iterating to a
+ * fixed point, so a chain hanging off an orphan stays unreachable.
+ */
+function calledViaParent(parentContent, stem) {
+  const importRe = new RegExp(
+    String.raw`import\s+([^;]*?)\s+from\s+["'\`]\.\/${stem}\.js["'\`]`, "g");
+  const idents = [];
+  for (const m of parentContent.matchAll(importRe)) {
+    const clause = m[1];
+    const def = /^([A-Za-z_$][\w$]*)/.exec(clause);
+    if (def) idents.push(def[1]);
+    const named = /\{([^}]*)\}/.exec(clause);
+    if (named) {
+      for (const part of named[1].split(",")) {
+        const name = part.trim().split(/\s+as\s+/).pop()?.trim();
+        if (name && /^[A-Za-z_$][\w$]*$/.test(name)) idents.push(name);
+      }
+    }
+  }
+  return idents.some((id) => new RegExp(`(?:^|[^\\w$.])${id.replace(/[$]/g, "\\$")}\\s*\\(`).test(parentContent));
+}
+
 /** Extract the `export default [ ... ]` array body from domains/index.js. */
 function extractDefaultArrayBody(indexContent) {
   const start = indexContent.indexOf("export default [");
@@ -157,8 +186,30 @@ export async function runDomainReachabilityDetector({ root, opts = {} } = {}) {
     let helperCount = 0;
     let unreachableHelpers = 0;
 
+    // Registrars reachable directly (server.js or domains/index.js), then
+    // grown to a fixed point through parents that are themselves reachable.
+    const reachable = new Set();
     for (const fileName of files) {
+      const content = strippedByFile.get(fileName);
+      if (content == null || !DEFAULT_EXPORT_RE.test(content)) continue;
       const stem = fileName.replace(/\.js$/, "");
+      if ((serverJsContent && reachableViaServerJs(serverJsContent, stem)) ||
+          (indexContent && reachableViaIndex(indexContent, arrayBody, stem))) reachable.add(fileName);
+    }
+    for (let grew = true; grew;) {
+      grew = false;
+      for (const fileName of files) {
+        if (reachable.has(fileName)) continue;
+        const content = strippedByFile.get(fileName);
+        if (content == null || !DEFAULT_EXPORT_RE.test(content)) continue;
+        const stem = escapeStem(fileName.replace(/\.js$/, ""));
+        for (const parent of reachable) {
+          if (calledViaParent(strippedByFile.get(parent), stem)) { reachable.add(fileName); grew = true; break; }
+        }
+      }
+    }
+
+    for (const fileName of files) {
       const fullPath = path.join(domainsDir, fileName);
       const content = strippedByFile.get(fileName);
       if (content == null) continue;
@@ -167,16 +218,14 @@ export async function runDomainReachabilityDetector({ root, opts = {} } = {}) {
 
       if (hasDefaultExport) {
         registrarCount++;
-        const viaServer = serverJsContent ? reachableViaServerJs(serverJsContent, stem) : false;
-        const viaIndex = indexContent ? reachableViaIndex(indexContent, arrayBody, stem) : false;
-        if (!viaServer && !viaIndex) {
+        if (!reachable.has(fileName)) {
           unreachableRegistrars++;
           findings.push({
             id: "domain_registrar_unreachable",
             severity: "high",
             kind: "static",
             category: "wiring",
-            message: `server/domains/${fileName} exports a default registrar function but is imported by NEITHER server.js NOR domains/index.js — every macro it registers is unreachable at runtime (caller-with-no-receiver dead code)`,
+            message: `server/domains/${fileName} exports a default registrar function but is not imported and called by server.js, domains/index.js, or any reachable domain file — every macro it registers is unreachable at runtime (caller-with-no-receiver dead code)`,
             location: relPath(root, fullPath),
             evidence: { file: `server/domains/${fileName}` },
             fixHint: "import_and_call_registrar_or_add_to_domains_index",
@@ -191,7 +240,7 @@ export async function runDomainReachabilityDetector({ root, opts = {} } = {}) {
         // helper wastes no runtime macro surface (nothing depends on it by
         // definition), but it's still dead weight worth surfacing.
         helperCount++;
-        const stemEsc = escapeStem(stem);
+        const stemEsc = escapeStem(fileName.replace(/\.js$/, ""));
         const refRe = new RegExp(String.raw`from\s+["'\`]\.\/${stemEsc}\.js["'\`]|from\s+["'\`]\.\/domains\/${stemEsc}\.js["'\`]`);
         let referenced = false;
         for (const otherName of files) {
