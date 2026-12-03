@@ -28752,8 +28752,16 @@ register("dtu", "paginated", (ctx, input = {}) => {
     const listFn = MACROS.get("dtu") && MACROS.get("dtu").get("list");
     // list is already registered above; but MACROS may not be populated until after all registers.
     // Safer: compute via direct filter like list.
-    const userId = ctx?.actor?.id || ctx?.actor?.userId || ctx?.actor?.odId || null;
-        let items = userVisibleDTUs(userId).filter(d => !dtuExcludedFromUserList(d));
+    // FIX-platform-001-paginated: this macro resolved the viewer to ONE id
+    // form (actor.id first), so userVisibleDTUs' owner compares missed
+    // every row stamped under the viewer's other form. The Global lens
+    // renders from this endpoint: a multi-form owner's live list collapsed
+    // to 1 while dtu.stats counted their full set (live repro, builder10,
+    // 2026-12-02 — paginated total 1 vs the owner's 12 local rows on
+    // dtu.list). Resolve the same form set dtu.list uses and pass it on.
+    const viewerForms = viewerIdFormsFromCtx(ctx);
+    const userId = viewerIdFromCtx(ctx);
+        let items = userVisibleDTUs(viewerForms.length ? viewerForms : userId).filter(d => !dtuExcludedFromUserList(d));
     items = items.sort((a,b)=> (b.createdAt||"").localeCompare(a.createdAt||""));
     const total = items.length;
     items = items.slice(offset, offset + pageSize);
