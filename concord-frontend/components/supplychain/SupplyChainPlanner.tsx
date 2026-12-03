@@ -81,9 +81,16 @@ interface SeasonalResult {
 interface ExceptionAlert {
   id: string; severity: string; kind: string; subject: string; message: string; detail: string;
 }
+interface ExceptionRow {
+  name: string; currentStock: number; rop: number; ropDerived: boolean;
+}
 interface ExceptionResult {
   alerts: ExceptionAlert[]; critical: number; warning: number; byKind: Record<string, number>;
   ropModel?: string;
+  rows?: ExceptionRow[];
+  emptyInput?: boolean;
+  message?: string;
+  stateOnly?: boolean;
 }
 
 interface WorkOrder {
@@ -693,9 +700,12 @@ function ExceptionsPanel({ notify }: { notify: (f: Feedback) => void }) {
 
   // inventory line: name | currentStock | dailyDemand | leadTimeDays | reorderPoint
   // supplier line:  name | qualityScore | onTimePercent
-  // The mount scan reads live STATE only (no persist — it must not
-  // overwrite a real scan). The Scan button persists, so its inventory /
-  // supplier alerts feed the control tower via exceptionLatest.
+  // The mount scan reads live STATE only (stateOnly, no persist — it must
+  // not overwrite a real scan): its empty-input render is the live-state
+  // result, labelled as such. The Scan button persists, so its inventory /
+  // supplier alerts feed the control tower via exceptionLatest; pressed
+  // with both textboxes empty it declines with the server's empty-input
+  // message instead of reporting an all-clear on no input.
   const scan = useCallback(async (persist: boolean) => {
     const inventory = invText.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
       const [name, cur, dd, lt, rop] = l.split('|').map((x) => x.trim());
@@ -707,7 +717,9 @@ function ExceptionsPanel({ notify }: { notify: (f: Feedback) => void }) {
     });
     setBusy(true);
     try {
-      setResult(await run<ExceptionResult>('exceptionScan', { inventory, suppliers, persist }));
+      const stateOnly = !persist && inventory.length === 0 && suppliers.length === 0;
+      const r = await run<ExceptionResult>('exceptionScan', { inventory, suppliers, persist, ...(stateOnly ? { stateOnly: true } : {}) });
+      setResult(stateOnly ? { ...r, stateOnly: true } : r);
     } catch (e) { notify({ kind: 'err', text: (e as Error).message }); } finally { setBusy(false); }
   }, [invText, supText, notify]);
 
@@ -732,13 +744,26 @@ function ExceptionsPanel({ notify }: { notify: (f: Feedback) => void }) {
         <p className="text-[10px] text-zinc-400 md:col-span-2">Scan results also update the Overview control tower.</p>
       </div>
 
-      {result && (
+      {result && result.emptyInput && (
+        <p className="text-[11px] text-zinc-400 py-2">{result.message}</p>
+      )}
+
+      {result && !result.emptyInput && (
         <>
           <div className="grid grid-cols-2 gap-2">
             <Stat label="Critical" value={result.critical} tone="text-rose-300" />
             <Stat label="Warnings" value={result.warning} tone="text-amber-300" />
           </div>
           {result.ropModel && <p className="text-[10px] text-zinc-400">{result.ropModel}</p>}
+          {result.rows && result.rows.length > 0 && (
+            <div className="space-y-1">
+              {result.rows.map((r) => (
+                <p key={r.name} className="text-[10px] text-zinc-400">
+                  {r.name}: {r.currentStock} on hand vs ROP {r.rop}{r.ropDerived ? ' (derived)' : ''}
+                </p>
+              ))}
+            </div>
+          )}
           <div className="space-y-1.5">
             {result.alerts.map((a) => (
               <div key={a.id} className={cn('rounded-md border px-2.5 py-1.5',
@@ -754,7 +779,7 @@ function ExceptionsPanel({ notify }: { notify: (f: Feedback) => void }) {
             ))}
             {result.alerts.length === 0 && (
               <p className="text-[11px] text-emerald-400 py-3 text-center flex items-center justify-center gap-1.5">
-                <Check className="w-3.5 h-3.5" /> No exceptions — all clear.
+                <Check className="w-3.5 h-3.5" /> No exceptions — all clear.{result.stateOnly ? ' (from your live shipments & POs — add inventory or supplier rows to scan those too)' : ''}
               </p>
             )}
           </div>

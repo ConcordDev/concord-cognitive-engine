@@ -516,6 +516,38 @@ export default function registerSupplychainActions(registerLensAction) {
   });
 
   // ── 4. What-if scenario planning — disruption + alternate sourcing ───
+  // The disruption table and the per-source evaluation live at module
+  // scope so scenarioList can re-derive a stored scenario's options from
+  // its stored inputs at read time (see the recompute note there) through
+  // exactly the code the simulator runs — one implementation, two callers.
+  const SCENARIO_DISRUPTIONS = {
+    none: { lead: 1, demand: 1, cost: 1 },
+    port_closure: { lead: 2.2, demand: 1, cost: 1.15 },
+    supplier_failure: { lead: 1.8, demand: 1, cost: 1.35 },
+    demand_spike: { lead: 1, demand: 1.6, cost: 1.1 },
+    transport_strike: { lead: 1.7, demand: 1, cost: 1.25 },
+    material_shortage: { lead: 1.4, demand: 1, cost: 1.5 },
+  };
+  function evalScenarioSource(d, baseDemand, onHand, lead, cost, label) {
+    const effLead = Math.ceil(lead * d.lead);
+    const effDemand = baseDemand * d.demand;
+    const effCost = cost * d.cost;
+    const demandDuringLead = effDemand * effLead;
+    const stockoutUnits = Math.max(0, demandDuringLead - onHand);
+    const daysToStockout = effDemand > 0 ? Math.floor(onHand / effDemand) : 999;
+    return {
+      source: label,
+      effectiveLeadTimeDays: effLead,
+      effectiveUnitCost: Math.round(effCost * 100) / 100,
+      demandDuringLead: Math.round(demandDuringLead),
+      projectedStockoutUnits: Math.round(stockoutUnits),
+      daysToStockout,
+      // Replenishing covers the projected stockout, not the whole lead
+      // period's demand — price the units that actually run out.
+      replenishCost: Math.round(stockoutUnits * effCost),
+      stocksOut: stockoutUnits > 0,
+    };
+  }
   registerLensAction("supplychain", "scenarioSimulate", (ctx, _artifact, params) => {
     try {
       const s = scState(); if (!s) return { ok: false, error: "state unavailable" };
@@ -526,45 +558,20 @@ export default function registerSupplychainActions(registerLensAction) {
       const baseUnitCost = Math.max(0, scNum(params?.baseUnitCost, 10));
       const onHand = Math.max(0, scNum(params?.currentStock, baseDemand * baseLeadTime));
       const disruption = scClean(params?.disruption) || "none";
-      // Disruption multipliers: lead-time inflation, demand shock, cost shock.
-      const DISRUPTIONS = {
-        none: { lead: 1, demand: 1, cost: 1 },
-        port_closure: { lead: 2.2, demand: 1, cost: 1.15 },
-        supplier_failure: { lead: 1.8, demand: 1, cost: 1.35 },
-        demand_spike: { lead: 1, demand: 1.6, cost: 1.1 },
-        transport_strike: { lead: 1.7, demand: 1, cost: 1.25 },
-        material_shortage: { lead: 1.4, demand: 1, cost: 1.5 },
-      };
-      const d = DISRUPTIONS[disruption] || DISRUPTIONS.none;
+      // Disruption multipliers: lead-time inflation, demand shock, cost shock
+      // (SCENARIO_DISRUPTIONS at module scope, shared with scenarioList's
+      // read-time recompute).
+      const d = SCENARIO_DISRUPTIONS[disruption] || SCENARIO_DISRUPTIONS.none;
       // NOTE: no Math.max(1, …) floor here — a 0 default must stay 0 so the
       // `altLeadTime > 0` gate below skips a phantom alternate source when the
       // caller supplies none (the floor made every scenario fabricate a magic
       // 1-day alternate that always won the ranking).
       const altLeadTime = Math.max(0, scNum(params?.altLeadTimeDays, 0));
       const altUnitCost = Math.max(0, scNum(params?.altUnitCost, 0));
-      const evalSource = (lead, cost, label) => {
-        const effLead = Math.ceil(lead * d.lead);
-        const effDemand = baseDemand * d.demand;
-        const effCost = cost * d.cost;
-        const demandDuringLead = effDemand * effLead;
-        const stockoutUnits = Math.max(0, demandDuringLead - onHand);
-        const daysToStockout = effDemand > 0 ? Math.floor(onHand / effDemand) : 999;
-        return {
-          source: label,
-          effectiveLeadTimeDays: effLead,
-          effectiveUnitCost: Math.round(effCost * 100) / 100,
-          demandDuringLead: Math.round(demandDuringLead),
-          projectedStockoutUnits: Math.round(stockoutUnits),
-          daysToStockout,
-          // Replenishing covers the projected stockout, not the whole lead
-          // period's demand — price the units that actually run out.
-          replenishCost: Math.round(stockoutUnits * effCost),
-          stocksOut: stockoutUnits > 0,
-        };
-      };
-      const primary = evalSource(baseLeadTime, baseUnitCost, "Primary source");
+      const primary = evalScenarioSource(d, baseDemand, onHand, baseLeadTime, baseUnitCost, "Primary source");
       const options = [primary];
-      if (altLeadTime > 0) options.push(evalSource(altLeadTime, altUnitCost || baseUnitCost, "Alternate source"));
+      if (altLeadTime > 0) options.push(evalScenarioSource(d, baseDemand, onHand, altLeadTime, altUnitCost || baseUnitCost, "Alternate source"));
+
       // Rank by projected stockout first; break ties on lead-demand exposure
       // (demand during lead × effective unit cost). replenishCost cannot be
       // the tie-break: it prices only the stockout units, so it is 0 for
@@ -577,6 +584,12 @@ export default function registerSupplychainActions(registerLensAction) {
       const scenario = {
         id: scId("scn"), name: scClean(params?.name) || `${disruption} scenario`,
         disruption, baseDemand, baseLeadTime, baseUnitCost, onHand,
+        // The alternate's terms ride the record so scenarioList's read-time
+        // recompute can re-derive the alternate option too; absent for
+        // records stored before this field existed (their stored options
+        // are then re-derived for the primary and kept as stored beyond).
+        altLeadTime: altLeadTime > 0 ? altLeadTime : undefined,
+        altUnitCost: altLeadTime > 0 ? (altUnitCost || baseUnitCost) : undefined,
         options, recommendation: ranked[0]?.source,
         resilient: !ranked[0]?.stocksOut, createdAt: Date.now(),
       };
@@ -593,7 +606,38 @@ export default function registerSupplychainActions(registerLensAction) {
       const s = scState(); if (!s) return { ok: false, error: "state unavailable" };
       const scope = scScope(ctx, params, null);
       if (!scope.ok) return scope;
-      return { ok: true, result: { scenarios: scArr(s, s.scenarios, scope.key) } };
+      // Read-time recompute: a stored scenario's options were priced when
+      // the record was created, under whatever pricing rule then stood —
+      // a record saved before the replenish-pricing correction still
+      // carries the superseded figure (the standing card's $35,650). The
+      // record's stored inputs fully determine its options, so re-derive
+      // them here through the simulator's own evaluation: pre-correction
+      // records read at today's pricing, current records recompute
+      // identically, and the stored record itself is never rewritten by
+      // a read. A record without stored inputs keeps its stored options.
+      const scenarios = scArr(s, s.scenarios, scope.key).map((sc) => {
+        if (!sc || typeof sc !== "object") return sc;
+        const { baseDemand, baseLeadTime, baseUnitCost, onHand } = sc;
+        if (![baseDemand, baseLeadTime, baseUnitCost, onHand].every((v) => Number.isFinite(Number(v)))) return sc;
+        const d = SCENARIO_DISRUPTIONS[sc.disruption] || SCENARIO_DISRUPTIONS.none;
+        const options = [evalScenarioSource(d, Number(baseDemand), Number(onHand), Number(baseLeadTime), Number(baseUnitCost), "Primary source")];
+        const storedAlt = Array.isArray(sc.options) ? sc.options[1] : undefined;
+        if (Number(sc.altLeadTime) > 0) {
+          options.push(evalScenarioSource(d, Number(baseDemand), Number(onHand), Number(sc.altLeadTime), Number(sc.altUnitCost) || Number(baseUnitCost), "Alternate source"));
+        } else if (storedAlt && Number.isFinite(Number(storedAlt.effectiveLeadTimeDays)) && Number.isFinite(Number(storedAlt.effectiveUnitCost))) {
+          // Pre-alt-fields record: the alternate's effective terms are the
+          // stored option's own outputs, and the disruption multipliers
+          // are already inside them (effective = base × multiplier, with
+          // the cost rounded to cents at storage) — re-derive through the
+          // neutral multiplier so the alternate is repriced, not dropped.
+          options.push(evalScenarioSource(SCENARIO_DISRUPTIONS.none, Number(baseDemand), Number(onHand), Number(storedAlt.effectiveLeadTimeDays), Number(storedAlt.effectiveUnitCost), "Alternate source"));
+        }
+        const ranked = [...options].sort((a, b) =>
+          (a.projectedStockoutUnits - b.projectedStockoutUnits) ||
+          ((a.demandDuringLead * a.effectiveUnitCost) - (b.demandDuringLead * b.effectiveUnitCost)));
+        return { ...sc, options, recommendation: ranked[0]?.source, resilient: !ranked[0]?.stocksOut };
+      });
+      return { ok: true, result: { scenarios } };
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
   });
 
@@ -691,8 +735,19 @@ export default function registerSupplychainActions(registerLensAction) {
       const s = scState(); if (!s) return { ok: false, error: "state unavailable" };
       const scope = scScope(ctx, params, null);
       if (!scope.ok) return scope;
+      // Untouched scan: with BOTH supplied inputs empty there is nothing
+      // supplied to judge, so the scan declines explicitly — the same
+      // empty-input shape spendAnalysis gives — instead of returning an
+      // all-clear result on no input. (The panel's mount scan passes
+      // stateOnly, below, when it wants the live-STATE half alone.)
+      const suppliedInventory = Array.isArray(params?.inventory) ? params.inventory : [];
+      const suppliedSuppliers = Array.isArray(params?.suppliers) ? params.suppliers : [];
+      if (suppliedInventory.length === 0 && suppliedSuppliers.length === 0 && params?.stateOnly !== true) {
+        return { ok: true, result: { emptyInput: true, message: "Add inventory or supplier rows to scan for exceptions.", alerts: [], critical: 0, warning: 0, byKind: {}, rows: [], ropModel: "A supplied reorder point is used as given; a row without one derives ROP = daily demand × lead time × 1.5 (0.5 safety factor — the inventory optimizer's rule)." } };
+      }
       const now = Date.now();
       const alerts = [];
+      const rows = [];
       // Stockouts / low-stock from supplied inventory rows.
       const inventory = Array.isArray(params?.inventory) ? params.inventory : [];
       for (const it of inventory) {
@@ -705,6 +760,11 @@ export default function registerSupplychainActions(registerLensAction) {
           ? Math.ceil(scNum(it?.dailyDemand) * scNum(it?.leadTimeDays, 7) * 1.5)
           : Number(it.reorderPoint);
         const dd = scNum(it?.dailyDemand);
+        // Every supplied row's judgment is printed with the scan result —
+        // the ROP it was judged against (and whether that ROP was derived)
+        // — not only the rows that breach: a stockout or a comfortable row
+        // otherwise shows no number at all.
+        rows.push({ name: scClean(it?.name) || "item", currentStock: cur, rop, ropDerived });
         if (cur <= 0) alerts.push({ id: scId("alx"), severity: "critical", kind: "stockout", subject: scClean(it?.name) || "item", message: `${scClean(it?.name) || "Item"} is out of stock`, detail: dd > 0 ? `${dd}/day demand unmet` : "" });
         else if (rop > 0 && cur <= rop) alerts.push({ id: scId("alx"), severity: "warning", kind: "low_stock", subject: scClean(it?.name) || "item", message: `${scClean(it?.name) || "Item"} below reorder point`, detail: ropDerived ? `${cur} on hand vs ROP ${rop} (derived: demand × lead × 1.5)` : `${cur} on hand vs ROP ${rop}` });
       }
@@ -743,6 +803,7 @@ export default function registerSupplychainActions(registerLensAction) {
           warning: scannedAlerts.filter(a => a.severity === "warning").length,
           inventoryRows: inventory.length,
           supplierRows: suppliers.length,
+          rows,
         });
         scSave();
       }
@@ -753,6 +814,7 @@ export default function registerSupplychainActions(registerLensAction) {
           critical,
           warning,
           byKind: alerts.reduce((m, a) => { m[a.kind] = (m[a.kind] || 0) + 1; return m; }, {}),
+          rows,
           ropModel: "A supplied reorder point is used as given; a row without one derives ROP = daily demand × lead time × 1.5 (0.5 safety factor — the inventory optimizer's rule).",
         },
       };
