@@ -317,12 +317,13 @@ export const _internal = { VALID_BRAINS, VALID_OUTCOMES };
 export function scrubStoredBrainContent(db, opts = {}) {
   if (!db) return { ok: false, withContent: 0, scrubbed: 0, error: "no_db" };
   try {
-    const where = "prompt_hash IS NOT ? OR response_json IS NOT NULL";
-    const withContent = db.prepare(`SELECT COUNT(*) AS c FROM brain_interactions WHERE ${where}`).get(METADATA_ONLY_HASH).c;
+    const withContent = db.prepare(
+      "SELECT COUNT(*) AS c FROM brain_interactions WHERE prompt_hash IS NOT ? OR response_json IS NOT NULL",
+    ).get(METADATA_ONLY_HASH).c;
     if (!opts.apply) return { ok: true, withContent, scrubbed: 0 };
     const placeholder = JSON.stringify({ stored: false, scrubbed: true });
     const r = db.prepare(
-      `UPDATE brain_interactions SET prompt_json = ?, response_json = NULL, prompt_hash = ? WHERE ${where}`,
+      "UPDATE brain_interactions SET prompt_json = ?, response_json = NULL, prompt_hash = ? WHERE prompt_hash IS NOT ? OR response_json IS NOT NULL",
     ).run(placeholder, METADATA_ONLY_HASH, METADATA_ONLY_HASH);
     return { ok: true, withContent, scrubbed: r.changes };
   } catch (e) {
