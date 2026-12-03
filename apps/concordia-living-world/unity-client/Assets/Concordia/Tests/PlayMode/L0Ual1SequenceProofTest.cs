@@ -6,6 +6,8 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using Concordia.Aura;
+using Concordia.GameplayCore.Movement;
 #if ENABLE_INPUT_SYSTEM
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
@@ -147,6 +149,40 @@ namespace Concordia.Tests
                 }
                 DestroyCaptureCamera();
             }
+        }
+
+        /// <summary>
+        /// P0-13 acceptance pin: the L5 blend thresholds are asserted — 0 / 5.2 /
+        /// 6.65 / 8.1 — and the polish thresholds agree with the movement tuning
+        /// they polish (walkSpeed / sprintSpeed), so the gait model cannot drift
+        /// from the tuning. Pure value assertions; runs without the scene.
+        /// </summary>
+        [Test]
+        public void L0_UAL1_BlendThresholds_ArePinned()
+        {
+            Assert.AreEqual(0f, LocomotionPolish.IdleThreshold, "Idle threshold must be 0.");
+            Assert.AreEqual(5.2f, LocomotionPolish.WalkThreshold, "Walk threshold must be 5.2.");
+            Assert.AreEqual(6.65f, LocomotionPolish.BlendMidpoint, "Blend midpoint must be 6.65.");
+            Assert.AreEqual(8.1f, LocomotionPolish.SprintThreshold, "Sprint threshold must be 8.1.");
+
+            var tuning = LocomotionTuning.Default;
+            Assert.AreEqual(tuning.walkSpeed, LocomotionPolish.WalkThreshold,
+                "The polish walk threshold must equal the tuning walkSpeed.");
+            Assert.AreEqual(tuning.sprintSpeed, LocomotionPolish.SprintThreshold,
+                "The polish sprint threshold must equal the tuning sprintSpeed.");
+            Assert.AreEqual((tuning.walkSpeed + tuning.sprintSpeed) / 2f, LocomotionPolish.BlendMidpoint, 0.0001f,
+                "The blend midpoint must sit exactly halfway between walk and sprint speed.");
+
+            Assert.AreEqual(LocomotionPolish.Gait.Idle, LocomotionPolish.Classify(0f));
+            Assert.AreEqual(LocomotionPolish.Gait.Walk, LocomotionPolish.Classify(2.5f));
+            Assert.AreEqual(LocomotionPolish.Gait.Walk, LocomotionPolish.Classify(5.2f));
+            Assert.AreEqual(LocomotionPolish.Gait.Run, LocomotionPolish.Classify(6.65f));
+            Assert.AreEqual(LocomotionPolish.Gait.Sprint, LocomotionPolish.Classify(8.1f));
+            Assert.AreEqual(LocomotionPolish.Gait.Sprint, LocomotionPolish.Classify(12f));
+
+            Assert.AreEqual(0f, LocomotionPolish.BlendWeight(5.2f), 0.0001f);
+            Assert.AreEqual(0.5f, LocomotionPolish.BlendWeight(6.65f), 0.0001f);
+            Assert.AreEqual(1f, LocomotionPolish.BlendWeight(8.1f), 0.0001f);
         }
 
         IEnumerator EnsureHubAndLivePlayer()

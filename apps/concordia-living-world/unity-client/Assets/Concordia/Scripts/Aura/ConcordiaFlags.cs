@@ -1,0 +1,166 @@
+using System;
+using System.Collections.Generic;
+
+namespace Concordia.Aura
+{
+    /// <summary>
+    /// The ConcordiaFlags registry (MST-W3-11 P0-20): the one place client
+    /// feature flags (cf.*) are read. Every slice's new behaviour sits behind
+    /// a flag and reads it through <see cref="On"/> (CONCORDIA_PLAN: client
+    /// flags are cf.*, read through ConcordiaFlags.On()).
+    ///
+    /// Resolution order for a flag:
+    ///   1. the server-advertised value — the Unity hello's flags object
+    ///      (server/lib/unity-bridge.js advertises the set; ConcordClient
+    ///      applies it on hello) — when the server advertised the flag;
+    ///   2. the local value: a local override set with <see cref="SetLocal"/>,
+    ///      else the shipped default below;
+    ///   3. OFF — a flag nobody knows is off.
+    /// That is the slice's acceptance in one rule: unknown = off;
+    /// server-advertised flag overrides local.
+    /// </summary>
+    public static class ConcordiaFlags
+    {
+        /// <summary>cf.anim.locomotionPolish — the P0-13 locomotion polish.</summary>
+        public const string LocomotionPolish = "cf.anim.locomotionPolish";
+
+        /// <summary>cf.ui.settingsTabs — the P0-11 settings tabs.</summary>
+        public const string SettingsTabs = "cf.ui.settingsTabs";
+
+        /// <summary>cf.mature — the MA-01 mature-content gate.</summary>
+        public const string Mature = "cf.mature";
+
+        static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
+        {
+            { LocomotionPolish, true },
+            { SettingsTabs, false },
+            { Mature, false },
+        };
+
+        static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
+        static readonly Dictionary<string, bool> ServerAdvertised = new Dictionary<string, bool>();
+
+        /// <summary>True when the flag resolves on (see the class summary for
+        /// the resolution order). Unknown flags are off.</summary>
+        public static bool On(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return false;
+            bool v;
+            if (ServerAdvertised.TryGetValue(name, out v)) return v;
+            if (LocalOverrides.TryGetValue(name, out v)) return v;
+            if (Defaults.TryGetValue(name, out v)) return v;
+            return false;
+        }
+
+        /// <summary>Set the local value of a flag. A server-advertised value
+        /// still wins over this (the server is the operator's override).</summary>
+        public static void SetLocal(string name, bool value)
+        {
+            if (!IsFlagName(name)) return;
+            LocalOverrides[name] = value;
+        }
+
+        /// <summary>True when the server advertised this flag in the hello.</summary>
+        public static bool HasServerValue(string name)
+        {
+            return IsFlagName(name) && ServerAdvertised.ContainsKey(name);
+        }
+
+        /// <summary>
+        /// Replace the server-advertised set with a hello's advertised flags.
+        /// A fresh hello supersedes the last one whole: a flag the new hello
+        /// does not advertise falls back to its local value. Entries whose
+        /// names are not cf.* flags are ignored.
+        /// </summary>
+        public static void ApplyServerFlags(IReadOnlyDictionary<string, bool> advertised)
+        {
+            ServerAdvertised.Clear();
+            if (advertised == null) return;
+            foreach (var kv in advertised)
+            {
+                if (IsFlagName(kv.Key)) ServerAdvertised[kv.Key] = kv.Value;
+            }
+        }
+
+        /// <summary>
+        /// Apply a hello frame's flags object from its JSON text, in the
+        /// client's hand-rolled scan style (no JSON library on this path —
+        /// ConcordClient parses frames the same way). Scans for
+        /// "cf.&lt;name&gt;": true|false pairs; an entry whose value is not a
+        /// literal boolean is ignored (malformed entries never throw and
+        /// never half-apply — the well-formed entries around them still land).
+        /// </summary>
+        public static void ApplyServerFlagsJson(string flagsJson)
+        {
+            var parsed = new Dictionary<string, bool>();
+            if (!string.IsNullOrEmpty(flagsJson))
+            {
+                int i = 0;
+                while (i < flagsJson.Length)
+                {
+                    int start = flagsJson.IndexOf("\"cf.", i, StringComparison.Ordinal);
+                    if (start < 0) break;
+                    int nameEnd = flagsJson.IndexOf('"', start + 1);
+                    if (nameEnd < 0) break;
+                    string name = flagsJson.Substring(start + 1, nameEnd - start - 1);
+                    int p = nameEnd + 1;
+                    while (p < flagsJson.Length && (flagsJson[p] == ' ' || flagsJson[p] == '\t')) p++;
+                    if (p >= flagsJson.Length || flagsJson[p] != ':')
+                    {
+                        i = nameEnd + 1;
+                        continue;
+                    }
+                    p++;
+                    while (p < flagsJson.Length && (flagsJson[p] == ' ' || flagsJson[p] == '\t')) p++;
+                    if (MatchAt(flagsJson, p, "true"))
+                    {
+                        if (IsFlagName(name)) parsed[name] = true;
+                        i = p + 4;
+                    }
+                    else if (MatchAt(flagsJson, p, "false"))
+                    {
+                        if (IsFlagName(name)) parsed[name] = false;
+                        i = p + 5;
+                    }
+                    else
+                    {
+                        // Malformed value (string, number, null, object): skip
+                        // the entry, keep scanning after the name.
+                        i = nameEnd + 1;
+                    }
+                }
+            }
+            ApplyServerFlags(parsed);
+        }
+
+        /// <summary>Clear local overrides and the server-advertised set,
+        /// back to the shipped defaults. For tests and reconnect hygiene.</summary>
+        public static void ResetForTests()
+        {
+            LocalOverrides.Clear();
+            ServerAdvertised.Clear();
+        }
+
+        /// <summary>A flag name is cf.* — letters, digits, '.', '_' or '-',
+        /// at most 64 chars. Anything else is not a flag and is ignored.</summary>
+        public static bool IsFlagName(string name)
+        {
+            if (string.IsNullOrEmpty(name) || name.Length > 64) return false;
+            if (!name.StartsWith("cf.", StringComparison.Ordinal)) return false;
+            for (int k = 0; k < name.Length; k++)
+            {
+                char c = name[k];
+                bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                          (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-';
+                if (!ok) return false;
+            }
+            return true;
+        }
+
+        static bool MatchAt(string text, int at, string literal)
+        {
+            if (at < 0 || at + literal.Length > text.Length) return false;
+            return string.CompareOrdinal(text, at, literal, 0, literal.Length) == 0;
+        }
+    }
+}

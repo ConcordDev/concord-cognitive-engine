@@ -678,11 +678,28 @@ export function listDtusByScope(STATE, scope, opts = {}) {
   const limit = Math.min(Math.max(Number(opts.limit) || 50, 1), 500);
   const offset = Math.max(0, Math.trunc(Number(opts.offset) || 0));
   const userId = opts.userId || opts.actorId || null;
+  // FIX-platform-001-leg2: this lister served the Marketplace filter with
+  // NO visibility gate at all — a stranger's private marketplace row was
+  // listed to every viewer while the All list (correctly) hid it, so the
+  // filter and the list disagreed about membership. With a viewer form
+  // set, apply the same rules as the other lists: local = owned under
+  // any form or ownerless; wider scopes = owned, ownerless, or
+  // published/public. No viewer resolved (system callers) keeps the
+  // historical ungated behaviour.
+  const viewerForms = (Array.isArray(opts.viewerForms) ? opts.viewerForms : (userId ? [userId] : [])).filter(Boolean);
+  const ownerOf = (dtu) => dtu?.author || dtu?.ownerId || dtu?.userId || dtu?.createdBy || null;
   const dtus = [];
   for (const dtu of STATE.dtus.values()) {
     if (getDtuScope(dtu) !== scope) continue;
-    // For local scope, only show DTUs owned by this user (or unowned legacy DTUs)
-    if (scope === SCOPES.LOCAL && userId && dtu.ownerId && dtu.ownerId !== userId) continue;
+    if (viewerForms.length) {
+      const owner = ownerOf(dtu);
+      if (scope === SCOPES.LOCAL) {
+        if (owner && !viewerForms.includes(owner)) continue;
+      } else {
+        const vis = dtu.meta?.visibility || dtu.visibility;
+        if (owner && !viewerForms.includes(owner) && vis !== "published" && vis !== "public") continue;
+      }
+    }
     dtus.push(dtu);
   }
   const sorted = dtus.sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || ""));
@@ -732,32 +749,60 @@ export function getMarketplaceAnalytics(STATE, opts = {}) {
 export function getScopeMetrics(STATE, opts = {}) {
   const ss = ensureScopeState(STATE);
   const userId = opts.userId || null;
+  // FIX-platform-001-remainder2: the dashboard counts must reconcile with
+  // the viewer's own list (B4's coherence standard: the per-scope counters
+  // sum to the list total). The old form counted the whole corpus for
+  // global/marketplace, and its local count compared ownerId against ONE
+  // id form — and the scope.metrics macro resolved that form from
+  // actor.id only, which the REST ctx never stamps, so signed-in viewers
+  // got corpus counts (live: Local 677 against a 34-row list). With a
+  // viewer form set, the *Count fields count the rows that viewer can
+  // actually list, under the list's own rules: local = ownerless or
+  // owned under any form; wider scopes = ownerless, owned, or
+  // published/public. scopeCounts stays the corpus total, as labelled.
+  const viewerForms = (Array.isArray(opts.viewerForms) ? opts.viewerForms : (userId ? [userId] : [])).filter(Boolean);
+  const hasViewer = viewerForms.length > 0;
+  const ownerOf = (dtu) => dtu?.author || dtu?.ownerId || dtu?.userId || dtu?.createdBy || null;
 
   // Count DTUs by scope (total system counts)
   const scopeCounts = { [SCOPES.LOCAL]: 0, [SCOPES.GLOBAL]: 0, [SCOPES.CREATIVE_GLOBAL]: 0, [SCOPES.MARKETPLACE]: 0, [SCOPES.SHADOW]: 0 };
-  // User-specific local count (only DTUs owned by this user)
+  // Viewer-visible counts (only DTUs this viewer can list)
   let userLocalCount = 0;
+  let userGlobalCount = 0;
+  let userCreativeGlobalCount = 0;
+  let userMarketplaceCount = 0;
   let userSyncedCount = 0;
 
   for (const dtu of STATE.dtus.values()) {
     const s = getDtuScope(dtu);
     scopeCounts[s] = (scopeCounts[s] || 0) + 1;
-    if (userId && s === SCOPES.LOCAL) {
-      if (!dtu.ownerId || dtu.ownerId === userId) {
+    if (!hasViewer) continue;
+    const owner = ownerOf(dtu);
+    const own = !!owner && viewerForms.includes(owner);
+    if (s === SCOPES.LOCAL) {
+      if (!owner || own) {
         userLocalCount++;
         if (dtu.meta?.syncedFromGlobal) userSyncedCount++;
       }
+      continue;
     }
+    const vis = dtu.meta?.visibility || dtu.visibility;
+    const visible = !owner || own || vis === "published" || vis === "public";
+    if (!visible) continue;
+    if (s === SCOPES.GLOBAL) userGlobalCount++;
+    else if (s === SCOPES.CREATIVE_GLOBAL) userCreativeGlobalCount++;
+    else if (s === SCOPES.MARKETPLACE) userMarketplaceCount++;
   }
 
   return {
     ok: true,
     scopeCounts,
-    // User-specific counts for the dashboard
-    globalCount: scopeCounts[SCOPES.GLOBAL],
-    creativeGlobalCount: scopeCounts[SCOPES.CREATIVE_GLOBAL],
-    localCount: userId ? userLocalCount : scopeCounts[SCOPES.LOCAL],
-    marketplaceCount: scopeCounts[SCOPES.MARKETPLACE],
+    // Viewer-specific counts for the dashboard (corpus totals when no
+    // viewer is resolved — the historical behaviour for system callers)
+    globalCount: hasViewer ? userGlobalCount : scopeCounts[SCOPES.GLOBAL],
+    creativeGlobalCount: hasViewer ? userCreativeGlobalCount : scopeCounts[SCOPES.CREATIVE_GLOBAL],
+    localCount: hasViewer ? userLocalCount : scopeCounts[SCOPES.LOCAL],
+    marketplaceCount: hasViewer ? userMarketplaceCount : scopeCounts[SCOPES.MARKETPLACE],
     shadowCount: scopeCounts[SCOPES.SHADOW],
     userSyncedCount,
     globalTick: { ...ss.globalTick },

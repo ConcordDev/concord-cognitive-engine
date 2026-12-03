@@ -46,7 +46,7 @@ import { ds } from '@/lib/design-system';
 /*  Types                                                              */
 /* ------------------------------------------------------------------ */
 
-type DisputeStatus = 'open' | 'under_review' | 'mediation' | 'escalated' | 'resolved' | 'dismissed';
+type DisputeStatus = 'open' | 'under_review' | 'mediation' | 'escalated' | 'resolved' | 'dismissed' | 'withdrawn';
 type DisputeType = 'not_as_described' | 'unauthorized_purchase' | 'non_delivery' | 'other';
 type ResolutionType = 'refund' | 'no_refund' | 'partial_refund';
 type UserRole = 'buyer' | 'seller' | 'admin';
@@ -89,6 +89,7 @@ const STATUS_CONFIG: Record<DisputeStatus, {
   escalated:    { label: 'Escalated',    icon: AlertTriangle,  bgClass: 'bg-orange-500/20', textClass: 'text-orange-400' },
   resolved:     { label: 'Resolved',     icon: CheckCircle2,   bgClass: 'bg-green-500/20',  textClass: 'text-green-400' },
   dismissed:    { label: 'Dismissed',    icon: XCircle,        bgClass: 'bg-gray-500/20',   textClass: 'text-gray-400' },
+  withdrawn:    { label: 'Withdrawn',    icon: XCircle,        bgClass: 'bg-gray-500/20',   textClass: 'text-gray-400' },
 };
 
 const TYPE_LABELS: Record<string, string> = {
@@ -406,6 +407,76 @@ function SellerResponsePanel({ dispute, onSuccess }: { dispute: Dispute; onSucce
 }
 
 /* ------------------------------------------------------------------ */
+/*  Withdraw Panel (FIX-disputes-003)                                  */
+/* ------------------------------------------------------------------ */
+
+function WithdrawPanel({ dispute, onSuccess }: { dispute: Dispute; onSuccess: () => void }) {
+  const [armed, setArmed] = useState(false);
+
+  const mutation = useMutation({
+    mutationFn: () =>
+      api.put(`/api/disputes/${dispute.id}/withdraw`).then(r => r.data),
+    onSuccess: () => {
+      setArmed(false);
+      onSuccess();
+    },
+  });
+
+  if (dispute.userRole !== 'buyer') return null;
+  if (['resolved', 'dismissed', 'withdrawn'].includes(dispute.status)) return null;
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      className={cn(ds.panel, 'border-rose-500/30 space-y-3')}
+    >
+      <div className="flex items-center gap-2 text-rose-400">
+        <XCircle size={16} />
+        <span className="font-medium text-sm">Withdraw this case</span>
+      </div>
+      <p className="text-xs text-gray-400">
+        Filed it by mistake, or settled it between yourselves? Withdraw the case and it leaves the active totals.
+      </p>
+      {mutation.isError && (
+        <p role="alert" className="text-xs text-rose-400">
+          Withdraw failed — the case is unchanged. It may already be closed.
+        </p>
+      )}
+      {!armed ? (
+        <button
+          type="button"
+          onClick={() => setArmed(true)}
+          className="text-xs text-rose-300 underline"
+          aria-label={`Withdraw case ${dispute.id}`}
+        >
+          Withdraw
+        </button>
+      ) : (
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => mutation.mutate()}
+            disabled={mutation.isPending}
+            className="flex items-center gap-1.5 rounded bg-rose-500/20 px-3 py-1.5 text-xs text-rose-300"
+          >
+            {mutation.isPending ? <Loader2 size={14} className="animate-spin" /> : <XCircle size={14} />}
+            Confirm withdraw
+          </button>
+          <button
+            type="button"
+            onClick={() => setArmed(false)}
+            className="text-xs text-gray-400 underline"
+          >
+            Keep the case
+          </button>
+        </div>
+      )}
+    </motion.div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
 /*  Admin Resolution Panel                                             */
 /* ------------------------------------------------------------------ */
 
@@ -643,6 +714,11 @@ function DisputeCard({
               {/* Seller response panel */}
               {dispute.userRole === 'seller' && dispute.canRespond && (
                 <SellerResponsePanel dispute={fullDispute} onSuccess={onUpdate} />
+              )}
+
+              {/* Withdraw panel — the filer's own retraction control */}
+              {dispute.userRole === 'buyer' && (
+                <WithdrawPanel dispute={fullDispute} onSuccess={onUpdate} />
               )}
 
               {/* Admin resolution panel */}

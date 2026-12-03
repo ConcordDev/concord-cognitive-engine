@@ -77,6 +77,11 @@ export default function SupplyChainLensPage() {
     <LensShell lensId="supplychain" asMain={false}>
 
       <DepthBadge lensId="supplychain" size="sm" className="ml-2" />
+      <p className="ml-2 mt-1 max-w-3xl text-[11px] leading-snug text-zinc-500">
+        This lens carries both a simulation layer and the real lens dataset. Some tools default to the
+        simulation to avoid mutating real data; the Network / Multi-echelon tools send the full bulk
+        dataset straight to the real backend.
+      </p>
       <NorthStarFrame
         lensId="supplychain"
         crumb="Supply chain"

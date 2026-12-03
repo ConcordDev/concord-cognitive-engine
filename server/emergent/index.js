@@ -24,6 +24,7 @@
  */
 
 import { findClaimContradictions } from "../lib/claim-contradictions.js";
+import { viewerIdFormsFromCtx, completeViewerFormsFromUsers } from "../lib/dtu-read-access.js";
 import logger from '../logger.js';
 
 import {
@@ -2808,8 +2809,12 @@ function init({ register, STATE, helpers }) {
   }, { description: "Run the Global scope tick (slow, deliberate synthesis)", public: false });
 
   register("emergent", "scope.listByScope", (_ctx, input = {}) => {
-    const userId = input.userId || _ctx?.actor?.id || _ctx?.actor?.odId || null;
-    return listDtusByScope(STATE, input.scope, { ...input, userId });
+    // FIX-platform-001-leg2: resolve the viewer's completed form set (the
+    // old line read actor.id/odId only — the REST ctx stamps neither, so
+    // the owner gate silently never applied).
+    const viewerForms = completeViewerFormsFromUsers(viewerIdFormsFromCtx(_ctx), _ctx?.state?.users || STATE.users);
+    const userId = input.userId || viewerForms[0] || null;
+    return listDtusByScope(STATE, input.scope, { ...input, userId, viewerForms });
   }, { description: "List DTUs filtered by scope", public: true });
 
   register("emergent", "scope.promotionHistory", (_ctx, input = {}) => {
@@ -2824,9 +2829,35 @@ function init({ register, STATE, helpers }) {
     return getMarketplaceAnalytics(STATE, input);
   }, { description: "Get marketplace analytics data", public: true });
 
-  register("emergent", "scope.metrics", (_ctx) => {
-    const userId = _ctx?.actor?.id || _ctx?.actor?.odId || null;
-    return getScopeMetrics(STATE, { userId });
+  register("emergent", "scope.metrics", async (_ctx) => {
+    // FIX-platform-001-remainder2: resolve the viewer's full id-form set
+    // (the old line read actor.id/odId only — the REST ctx stamps neither,
+    // so signed-in viewers got corpus counts). Completed from STATE.users
+    // so rows stamped under the viewer's other form still count as theirs.
+    const viewerForms = completeViewerFormsFromUsers(viewerIdFormsFromCtx(_ctx), _ctx?.state?.users || STATE.users);
+    const userId = viewerForms[0] || null;
+    const base = getScopeMetrics(STATE, { userId, viewerForms });
+    // FIX-platform-001-leg2: store-side counting kept diverging from the
+    // lists (the gate the lists apply lives in the list path, not here).
+    // When a viewer is resolved, the dashboard counts ARE the list totals
+    // for that viewer — read from the same macros that serve the lists —
+    // so counters, filter membership, and the All list cannot drift
+    // apart again. The store-side counts remain the fallback when the
+    // list runner is unavailable.
+    const runMacro = helpers?.runMacro;
+    if (viewerForms.length && typeof runMacro === "function") {
+      try {
+        const [loc, glo] = await Promise.all([
+          runMacro("dtu", "list", { scope: "local", limit: 1, offset: 0 }, _ctx),
+          runMacro("dtu", "list", { scope: "global", limit: 1, offset: 0 }, _ctx),
+        ]);
+        const mkt = listDtusByScope(STATE, "marketplace", { userId, viewerForms, limit: 1, offset: 0 });
+        if (loc?.ok && glo?.ok && mkt?.ok && Number.isFinite(loc.total) && Number.isFinite(glo.total)) {
+          return { ...base, localCount: loc.total, globalCount: glo.total, marketplaceCount: mkt.total, countsSource: "list" };
+        }
+      } catch { /* fall through to the store-side counts */ }
+    }
+    return base;
   }, { description: "Get scope separation metrics", public: true });
 
   // ══════════════════════════════════════════════════════════════════════════

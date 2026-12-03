@@ -1,58 +1,197 @@
-# Lens dossier — Ethics
-
-_Written by B11 (builder seat) per the lens-dossier rule (Ramaj, 2026-11-29): a lens is not "done" until it has one. This dossier rides in the PR that closes the lens's last CB-1451 tickets (FIX-ethics-005/006 fixes, stack `fix/cb1451-w2-ethics`). Grounded in the live hand-walk of 2026-11-29 (Tester session, build 9ff75eadd2) and the code at origin/main 9ff75eadd2._
+# Ethics — lens dossier
 
 ## 1. Purpose
 
-Ethics is Concord's structured moral-reasoning workbench: run a dilemma through several ethical frameworks at once, map stakeholders, score a decision matrix, check for bias, and archive resolved cases into a personal library that can be exported as DTUs.
+Ethics is the decision-analysis workbench: nine tools for examining
+a decision before (or after) making it — a dilemma scored through
+three ethical lenses, stakeholder mapping and impact analysis, a
+weighted decision matrix, a cognitive-bias checklist, a personal
+deliberation log with verdicts, a searchable case library, a
+four-framework analysis of a single action, and a dataset-level
+bias audit. The lens runs Simulated tier by declaration (F1: the
+banner says Simulated over a live, writable substrate; the flip
+rides the founder/product queue, not a builder repair). Everything
+a user creates here is theirs — reviews deliberate in a personal
+log ("A perspective is a label you write, not another person") and
+every record is owner-scoped.
 
 ## 2. Layout map
 
-North-star chrome (shared shell): header with lens crumb "Ethics", subtitle, and the CTA button **"Analyze a decision"** (hotkey N) which jumps to Multi-Framework and focuses the first field. A DepthBadge sits by the shell; a SessionRail sits below the main frame.
-
-Main surface — the **Decision Toolkit** (`components/ethics/DecisionToolkit.tsx`), nine tools switched by a tab bar; each tab button is labelled with its single-letter hotkey:
-
-- **Multi-Framework** (m) — form: "Describe the ethical dilemma..." textarea; per-option rows (name, description, Benefit 0-100, Harm 0-100); "Add Option"; **"Analyze"** button. Results list saved analyses with "Delete analysis".
-- **Stakeholder Map** (s)
-- **Decision Matrix** (d) — criteria + options + 0–10 score spinbuttons; **"Score Matrix"** button.
-- **Bias Checklist** (b)
-- **Ethics Review** (r)
-- **Case Library** (c) — search field ("Search resolved cases..."), "All tags" filter select, **"Archive Case"** button opening the inline form **"Archive a resolved dilemma"** (fields: Case title, The dilemma, Reasoning applied, Resolution reached, Framework used, Tags (comma-separated); **"Save to Library"**; an X "Close" button). Case cards show title, framework, dilemma/reasoning/resolution, tags, and a "Delete case" button (two-step: Delete → Confirm).
-- **Framework Analysis** (f)
-- **Stakeholder Impact** (i)
-- **Bias Audit** (a)
-
-Below the toolkit: **Philosophy Q&A (Stack Exchange)** section (`components/ethics/PhilosophyStack.tsx`) — a read feed with an "ethics" topic combobox and a "top voted" sort combobox, plus a "Save as DTU" action.
-
-Shared lens furniture: the Export button (menu: "Export as JSON — Full DTU bundle", "Export as CSV"), the Assistant (Ctrl+/), and System Status in the shell.
+- **Nine tabs** (letter hotkeys): Multi-Framework (m) ·
+  Stakeholder Map (s) · Decision Matrix (d) · Bias Checklist (b) ·
+  Ethics Review (r) · Case Library (c) · Framework Analysis (f) ·
+  Stakeholder Impact (i) · Bias Audit (a). Each tab is one tool:
+  a form above, its saved records (where the tool persists) below.
+- **Multi-Framework**: dilemma text + option rows (name,
+  description, Benefit 0–100, Harm 0–100) → Analyze. Records show
+  the recommendation, a grouped bar chart (Deontological /
+  Utilitarian / Virtue per option), composite + agreement per
+  option, and — since this batch — each framework's verdict text
+  under the option.
+- **Stakeholder Map**: title, comma-separated options, stakeholder
+  rows (name, group, vulnerability, per-option impact) → per-option
+  totals cards and a "Best:" headline (a tie since this batch).
+- **Decision Matrix**: criteria with weights, options scored 0–10
+  per criterion → totals as percentages of the attainable maximum,
+  per-criterion breakdowns, and a Winner headline (a Tie headline
+  since this batch).
+- **Ethics Review**: record a deliberation → add perspectives
+  (stance + label + rationale) → record a verdict (tally exact) →
+  the decided card; since this batch it also carries Archive as
+  case, filing the review into the Case Library.
+- **Case Library**: search + tag filter over archived cases, plus
+  a standalone Archive Case create form.
+- **Framework Analysis**: one action, four frameworks (utilitarian,
+  Kantian deontological, virtue, care) with consequences and
+  stakeholders; ephemeral result.
+- **Stakeholder Impact**: stakeholder rows (power, interest,
+  impact, vulnerability) → equity headline, quadrant chart, and a
+  table with quadrant, Mitchell-Agle-Wood class (since this batch),
+  salience with its derivation printed (since this batch), priority,
+  weighted impact.
+- **Bias Audit**: paste a CSV (header starting "outcome") →
+  per-attribute group rates, four-fifths rule, disparate-impact
+  ratio, parity difference, χ² with its p-value; ephemeral result.
+- A Philosophy Q&A panel (Stack Exchange, cached copy) sits under
+  every tab.
 
 ## 3. Data
 
-- Domain macros (ethics domain, via lensRun): `multiFrameworkDilemma` (run an analysis), `listMultiFramework` (list saved analyses), `deleteAnalysis`, `searchCases` (Case Library list/search/filter). Case archive/delete ride the same domain.
-- Record types in the caller's store: **analyses** (a Multi-Framework result: dilemma, options, recommended, conflicted flag) and **cases** (title, dilemma, reasoning, resolution, framework, tags, archivedAt).
-- Export (JSON bundle) carries both types for the caller only, with real titles for cases (an analysis has no human title; its export row is titled by its record id). Verified byte-level at walk time: create → export carries the record; delete → export drops it; other caller records ride unchanged.
-- Store architecture: **single-store** — cases and analyses live in the one domain store the export reads; list, search, delete, and export agree exactly (the healthy contrast to Debate's two-store split).
+- **Toolkit records** persist per user in the ethics lens store
+  (analyses, maps, matrices, checklists, reviews, cases), each with
+  owner-only CRUD; deletes are two-step in the panel.
+- **Scoring inputs**: Multi-Framework options score from explicit
+  benefit/harm numbers or ethical keywords in the text; an option
+  with neither comes back UNSCORED (insufficient_input) rather than
+  midpoint defaults — a standing honesty rule of this lens.
+- **Framework Analysis / Stakeholder Impact / Bias Audit** are
+  compute-only: no saved records; results live in the panel.
+- **The standing exhibit**: the 2026-11-02 trolley analysis
+  (composites 63/31) is a stored record; its numbers are its own
+  and are not recomputed when scoring rules change.
 
-## 4. Core actions
+## 4. Core actions — marked with evidence
 
-1. **Run a Multi-Framework analysis** — WORKING. Scored analyses run and save; an unscored run (options named, benefit/harm empty) returns the guidance card verbatim: "Unscored — insufficient input. Provide benefit/harm scores or describe options with ethical keywords before frameworks can measure agreement." (FIX-ethics-011, VERIFIED.)
-2. **Archive and delete a case** — WORKING. Create is stable with no error path (FIX-ethics-003, VERIFIED); delete removes the case from the list, search, and the export (FIX-ethics-007, VERIFIED).
-3. **Export the lens** — WORKING both directions (NT-ethics-export_nothing-169, VERIFIED).
-4. **Score a Decision Matrix** — WORKING validation: empty submit, missing option, and unscored option are each refused with a named message ("Add at least one criterion." / "Add at least one option." / "score at least one option against a criterion first — a matrix with no scores has no winner"); the historical junk result ("Winner: d") does not occur (FIX-ethics-012, VERIFIED).
-5. **Keyboard-only work in the toolkit** — FAILING in two places, fixes built and stacked in this PR's branch: after Analyze, focus stranded on the button and the bare-letter tool hotkeys ate the next keystrokes, switching tools mid-entry (FIX-ethics-005); the archive form ignored Escape (FIX-ethics-006 — dismissal + focus return fixed; the focus-trap leg is ruled not applicable to an inline panel, office ruling 2026-11-29).
+- **Multi-Framework analysis** — WORKING with two defects repaired
+  this batch (F3): composites are exact means and the Utilitarian
+  bar tracks its inputs, but the Deontological score read only
+  duty keywords, printing 50 for pulling the lever and 50 for not
+  pulling — the framework that should discriminate most did not
+  move — and no per-framework reasoning existed. Now: duty also
+  reads the act/omission structure the option's own words mark
+  (harm done weighs ×0.4, harm allowed ×0.05; unmarked text keeps
+  the keyword-only score), and every scored option carries each
+  framework's verdict text with its rule and numbers. On the
+  trolley the duty scores now read 42 (pull) vs 46 (do not pull).
+- **Decision Matrix** — arithmetic WORKING (weighted totals exact,
+  printed as percentages of the maximum); F4/F5 repaired this
+  batch: an exact tie declared "Winner: Option A" with no tie
+  label, and a blank rating was silently coerced to 0,
+  manufacturing a second awarded tie. Now ties render as ties
+  (here and on the Stakeholder Map headline), and the form refuses
+  a blank rating in words before anything is computed.
+- **Stakeholder Impact** — weighted impact WORKING (exact:
+  −20 × 1.4 = −28); F6 repaired this batch: the tool cited
+  Mitchell-Agle-Wood but named no salience class, printed Salience
+  and Equity without derivations, and counted "0 vulnerable
+  harmed" over a Vulnerability-40 stakeholder at −20 because its
+  counter gated on vulnerability > 50, a threshold stated nowhere.
+  Now the MAW class is computed and printed (the probe stakeholder
+  is "dominant": power + legitimacy present, urgency not), both
+  derivations print with their numbers, and vulnerable-harmed
+  counts any vulnerability carried with a negative impact (the
+  probe now counts 1; its equity reads 60 with the deduction lines
+  shown).
+- **Bias Audit** — the word-form engine WORKING and exact (80/40,
+  ratio 0.5, χ² 3.333); F2 repaired this batch: the 1/0 outcome
+  encoding was silently not counted (both groups 0%, "no
+  significant bias" over an engineered disparity), and the printed
+  p was df=2's value (0.1889) whatever the table. Now 1/0 and
+  true/false count alongside the word forms, unrecognized outcome
+  values are refused BY NAME, the p-value is computed at the
+  table's true degrees of freedom (the 2×2 gender table now reads
+  ≈0.068), and favored/disadvantaged labels print only when rates
+  actually differ.
+- **Review lifecycle** — WORKING entire (open → deliberating →
+  decided; tally exact; forms retire on decision); F7 repaired
+  this batch: the decided card carried only Delete — archiving
+  existed only as a separate Library create form. The card now
+  carries Archive as case (title/dilemma/verdict pre-filled,
+  source-linked; a second archive returns the standing case
+  instead of duplicating it).
+- **Ask grounding** — the Ask answered "4 frameworks incl. Care
+  ethics" for the Multi-Framework tool (that set belongs to
+  Framework Analysis); the two tools' descriptions — in the domain
+  and in the answering layer's catalogue, which had NO
+  multi-framework entry at all — are now mutually exclusive and
+  the catalogue names the three-lens tool explicitly. The
+  Assistant's empty answer is the platform answering layer (genus
+  #22), not this lens's code.
+- **Activity Timeline** — credited by the checker as the family's
+  best: this session's writes named by title. Named gaps (not
+  repaired here): Bias Audit runs and Ask/Assistant exchanges leave
+  no entries; the Case Library search logs once per keystroke.
 
 ## 5. Check specs
 
-In `~/workspace/b11-v1/rerun-20261129/check-specs/` (seat copies; WALK_CHECKS.md format): CS-ethics-fix-ethics-003 · CS-ethics-fix-ethics-004 · CS-ethics-fix-ethics-005 · CS-ethics-fix-ethics-006 · CS-ethics-fix-ethics-007 · CS-ethics-fix-ethics-008 · CS-ethics-fix-ethics-011 · CS-ethics-fix-ethics-012 · CS-ethics-nt-ethics-export_nothing-169. FIX-ethics-009 (mobile 390px) was walked and VERIFIED by B6 via its Playwright route (fleet log 34,304).
+- Bias Audit: the walk's two datasets — 1/0 reads female 80% /
+  male 40%, ratio 0.5, χ² 3.333, p≈0.068; word form identical
+  statistics; an outcome value outside the vocabulary refuses,
+  naming the value.
+- Multi-Framework: the fresh trolley — duty 42 (pull) vs 46 (do
+  not pull); each option shows three reasoning lines; composites
+  remain exact means of the displayed scores.
+- Matrix: 5/5 vs 5/5 renders "Tie: Option A · Option B"; a blank
+  cell refuses in words and computes nothing.
+- Impact: the probe stakeholder (P50 I50 −20 V40) — weighted −28,
+  salience 63 with its derivation printed, class "dominant",
+  "1 vulnerable harmed", equity 60 with its derivation printed.
+- Lifecycle: decide a review → Archive as case on its card → the
+  case is findable in the Case Library search; archiving again
+  does not duplicate it.
+- Unit gates shipped with this repair:
+  server/tests/ethics-batch1-repairs.test.js (11) ·
+  concord-frontend/tests/ethics-batch1-repairs.test.tsx (4); the
+  standing ethics suites (macros 35 · matrix-validation 5 ·
+  domain-parity 20 · FE states/guidance) stay green on the patched
+  tree — two environment failures pre-date the stack and are
+  named in the builder's progress record, not charged to it.
 
 ## 6. Known gaps
 
-- FIX-ethics-005/006 fixes are frontend-only and NOT compile-verified on the builder VM (no frontend node_modules there); they verify on the post-ship re-walk against their check specs.
-- Transient-error watch (FIX-ethics-004) is VERIFIED clean for the walked session; it is a session observation, not a load test.
-- The Philosophy Q&A feed is third-party content (Stack Exchange, CC BY-SA); its metadata line is the lowest-contrast text on the page (legible; FIX-ethics-008 VERIFIED).
+- F1 stands: the Simulated declaration over a live substrate; the
+  flip is the founder/product queue's, not a repair.
+- ethics-010's shell leg (shared-shell controls under 44px at
+  390px) stays in the shell queue by assignment; this seat's
+  390px leg (2026-12-02) confirms no horizontal overflow and that
+  the sub-40px targets are the shared shell's, not the lens's.
+- The Bias Audit and the Ask/Assistant exchanges leave no Activity
+  Timeline entries, and the Library search logs per keystroke —
+  timeline-coverage items, recorded here, not repaired in this set.
+- The matrix macro keeps its pinned contracts for direct callers
+  (partial scoring answers; non-numeric scores clamp) — the
+  blank-rating refusal is the form's, by design, and the record
+  says so at the macro.
+- The deontological model's rates (act ×0.4, omission ×0.05) are
+  a stated modelling choice, printed in every verdict text it
+  produces — a future recalibration changes the text with the
+  numbers, never one without the other.
 
 ## 7. Redesign notes
 
-- Nine tools behind single-letter tabs is a lot of surface for a first-time visitor; the tab bar gives no hint which tool is the "start here" one beyond Multi-Framework being first. (No visual decisions here — Ramaj decides look and feel.)
-- The hotkey letters printed on the tab buttons invite keyboard use, which makes the focus behaviour after a submit the difference between a fast tool and a trap; any redesign should keep the "focus returns to the entry field after a run" behaviour this PR restores.
-- The Case Library's archive form is an inline panel that preserves its draft across close/reopen — worth keeping; users treat it like a dialog (Escape expectation) even though it isn't modal.
+- No visual decisions are made here (founder decides look and
+  feel). The tier is REDESIGN per the checker's standing grade.
+- The lens's identity is instruments that show their work: every
+  number this batch touched now carries its derivation on the
+  surface (salience, equity, p, framework verdicts). Any redesign
+  should treat "no unexplained numbers" as the lens's invariant,
+  not a feature.
+- Two of the nine tools are near-namesakes (Multi-Framework vs
+  Framework Analysis; Stakeholder Map vs Stakeholder Impact) and
+  the confusion is real — it reached the platform's own Ask. The
+  descriptions now disambiguate in words; whether the names
+  themselves change is a product call above this dossier.
+- The deliberation log's honesty line ("A perspective is a label
+  you write, not another person") is the lens's trust anchor for
+  its most social-looking surface — preserve it verbatim through
+  any redesign.

@@ -40,6 +40,22 @@ interface ForecastResult {
   series: ForecastPoint[];
   peakWaveHeight: number | null;
 }
+interface StationRow {
+  id: string; name: string; state?: string;
+  latitude: number; longitude: number;
+}
+interface CurrentConditions {
+  stationId: string; stationName: string;
+  latest: { time: string; waterLevel: number } | null;
+  datum?: string;
+}
+
+function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const rad = (d: number) => (d * Math.PI) / 180;
+  const a = Math.sin(rad(lat2 - lat1) / 2) ** 2
+    + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(rad(lon2 - lon1) / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
 interface AisVessel {
   mmsi: string | number; name: string; type: string;
   lat: number; lon: number; speed: number; heading: number;
@@ -116,10 +132,50 @@ function ForecastTab() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [res, setRes] = useState<ForecastResult | null>(null);
+  // Current conditions (Ocean S1): the block rides its own verbs —
+  // noaa-stations (nearest water-level station to the entered point)
+  // then noaa-water-level (its latest observed reading). It renders
+  // with the forecast, and a failed conditions read renders as words
+  // in the block — never as the block silently not existing.
+  const [cond, setCond] = useState<CurrentConditions | null>(null);
+  const [condErr, setCondErr] = useState('');
+  const [condBusy, setCondBusy] = useState(false);
+
+  async function loadConditions(la: number, lo: number) {
+    setCondBusy(true); setCondErr(''); setCond(null);
+    try {
+      const s = await lensRun('ocean', 'noaa-stations', { type: 'waterlevels' });
+      const stations = ((s.data?.result as { stations?: StationRow[] })?.stations) || [];
+      if (!s.data?.ok || stations.length === 0) {
+        setCondErr('Current conditions unavailable — the NOAA station directory did not answer.');
+        return;
+      }
+      let best: StationRow | null = null;
+      let bestKm = Infinity;
+      for (const st of stations) {
+        const d = haversineKm(la, lo, st.latitude, st.longitude);
+        if (d < bestKm) { bestKm = d; best = st; }
+      }
+      if (!best) {
+        setCondErr('Current conditions unavailable — no water-level station was found.');
+        return;
+      }
+      const w = await lensRun('ocean', 'noaa-water-level', { stationId: best.id });
+      const wr = w.data?.result as { latest?: { time: string; waterLevel: number } | null; datum?: string } | undefined;
+      if (w.data?.ok && wr?.latest) {
+        setCond({ stationId: best.id, stationName: best.name, latest: wr.latest, datum: wr.datum });
+      } else {
+        setCondErr(`Current conditions unavailable for ${best.name} (${best.id}) right now — the observed-level read did not land.`);
+      }
+    } catch {
+      setCondErr('Current conditions unavailable right now — the observed-level read did not land.');
+    } finally { setCondBusy(false); }
+  }
 
   async function run() {
     if (!lat.trim() || !lon.trim()) { setErr('Enter a latitude and longitude.'); return; }
     setBusy(true); setErr(''); setRes(null);
+    void loadConditions(Number(lat), Number(lon));
     try {
       const r = await lensRun('ocean', 'marine-forecast', {
         lat: Number(lat), lon: Number(lon), hours: Number(hours) || 48,
@@ -167,6 +223,19 @@ function ForecastTab() {
             ]}
             height={220}
           />
+          <div className="rounded border border-zinc-800 bg-zinc-950/40 px-3 py-2">
+            <div className="text-[10px] uppercase tracking-wider text-zinc-400">Current conditions · NOAA CO-OPS observed water level</div>
+            {condBusy && <p className="mt-1 text-[11px] text-zinc-400">Loading the nearest station's latest reading…</p>}
+            {cond?.latest && (
+              <p className="mt-1 text-xs text-zinc-200">
+                {cond.stationName} ({cond.stationId}) — <span className="font-mono">{cond.latest.waterLevel.toFixed(2)} m</span>
+                <span className="text-zinc-400"> {cond.datum || 'MLLW'} at {cond.latest.time} GMT</span>
+              </p>
+            )}
+            {!condBusy && !cond?.latest && condErr && (
+              <p className="mt-1 text-[11px] text-amber-200/90">{condErr}</p>
+            )}
+          </div>
         </div>
       )}
     </div>
@@ -512,7 +581,7 @@ function AlertsTab() {
                     <p className="text-[10px] text-rose-300">{c.error}</p>
                   ) : c.nextTide ? (
                     <p className="text-[10px] text-zinc-400">
-                      Next {c.nextTide.type} {c.nextTide.height?.toFixed(2)}m @ {c.nextTide.time} ·
+                      Next {c.nextTide.type} {c.nextTide.height?.toFixed(2)}m @ {c.nextTide.time} GMT ·
                       {c.due ? ' due now' : ` notify in ${c.minutesUntilNotify} min`}
                     </p>
                   ) : null}

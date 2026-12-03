@@ -57,6 +57,7 @@ import {
   actorFromReq,
 } from "./lib/log-access.js";
 import { isQuietLensAction, lensActivityLabel, lensActivityObject } from "./lib/lens-activity-labels.js";
+import { readSovereignty, writeSovereignty, auditChecksFromInvariants, lockStatusSummary } from "./lib/sovereignty-record.js";
 import { dtuSkipsAutoTag } from "./lib/dtu-auto-tag.js";
 import { relationEdges as dtuRelationEdges } from "./lib/dtu-relations.js";
 import { shelfOf as _skyShelfOf } from "./lib/dtu-shelf.js";
@@ -28625,11 +28626,36 @@ register("dtu", "list", async (ctx, input) => {
         // Recount only when the body is the full candidate set. A partial
         // page falls through to the in-process list, which filters first.
         const postFilter = Boolean(domainWant || kindWant);
-        const pageComplete = sidecarCandidatePageIsComplete(r, offset);
+        // FIX-platform-001-remainder2: a merged body IS the full candidate
+        // set (every per-form set was fetched entire), so recounting from
+        // the visible rows is exact at any offset. The single-body check
+        // requires offset 0 because a sidecar page is partial by
+        // construction; applying it to a merged body dropped every page
+        // past the first into the in-process fall-through whenever any
+        // row was excluded (live repro, builder10, 2026-12-02: All page 2
+        // returned total 1 from the anchor-only store).
+        const pageComplete = mergedForms ? true : sidecarCandidatePageIsComplete(r, offset);
         if (!fallback && r && r.ok && Array.isArray(r.dtus) && (!postFilter || pageComplete)) {
           // quarantine:* rows are never listed to anyone but their owner
           // (lib/dtu-read-access.js); the sidecar filter predates that rule.
-          const narrowed = narrowListedDtus(r.dtus.filter((d) => !(isQuarantined(d) && privateDtuHiddenFrom(d, userId))));
+          // FIX-platform-001-leg2: payload-scope parity. The sidecar's
+          // scope semantics diverge from the payload scope the badges
+          // and filters use in two ways the in-process gate already
+          // handles: its unscoped list admits a stranger's local row
+          // when the row is flagged public (a consolidated system-owned
+          // local DTU rendered in All but in no filter — B4's re-walk),
+          // and its local filter admits marketplace-scoped rows (their
+          // level maps to 0). Drop both here so All, the filters, and
+          // the badges describe the same membership.
+          const parityForms = viewerForms.length ? viewerForms : (userId ? [userId] : []);
+          const narrowed = narrowListedDtus(r.dtus.filter((d) => {
+            if (isQuarantined(d) && privateDtuHiddenFrom(d, userId)) return false;
+            const effScope = ["local", "global", "creative_global", "marketplace", "shadow"].includes(d?.scope) ? d.scope : "local";
+            const owner = dtuListedOwner(d);
+            if (effScope === "local" && owner && !parityForms.includes(owner)) return false;
+            if (scopeFilter === "local" && effScope === "marketplace") return false;
+            return true;
+          }));
           const visible = narrowed.filter((d) => !dtuExcludedFromUserList(d));
           // A partial sidecar page that still holds automatic chat rows
           // cannot be recounted here. Fall through to the in-process list.
@@ -32707,12 +32733,30 @@ register("chat", "harvest", (ctx, input) => {
 
 register("chat", "context", (ctx, input) => {
   const sessionId = String(input.sessionId || "default");
+  const lensName = String(input.lens || "chat");
+  // F9's badge arm (Commonsense, Pair 2 Batch 1): every lens toolbar
+  // promises "Ask about <lens> — N DTUs", N being that lens's DTU
+  // total, and links here. This view accepted the lens and ignored
+  // it: the harvest ran with an empty candidate set, so the working
+  // set read 0 and named none, whatever the badge said. When a lens
+  // is named, the working set is seeded with that lens's DTUs for
+  // this viewer — the same set the badge counts (viewer-visible
+  // DTUs whose domain is the lens) — so the destination names what
+  // the badge promises. No lens named (or "chat") keeps the old
+  // conversation-only assembly, unchanged.
+  let workingSetDtus = [];
+  if (lensName && lensName !== "chat") {
+    try {
+      const viewerId = ctx?.actor?.userId || null;
+      workingSetDtus = userVisibleDTUs(viewerId).filter((d) => d && d.domain === lensName);
+    } catch { workingSetDtus = []; }
+  }
   const harvest = runContextHarvest(STATE, {
     sessionId,
     prompt: "",
-    lens: input.lens || "chat",
+    lens: lensName,
     userId: ctx?.actor?.userId,
-    workingSetDtus: [],
+    workingSetDtus,
   });
   const budget = computeBudgetBreakdown();
   return {
@@ -40395,6 +40439,10 @@ try {
       upsertDTU,
       realtimeEmit,
       saveStateDebounced,
+      // FIX-platform-001-leg2: emergent's scope.metrics derives the
+      // dashboard counts from the list macros' own totals; it needs the
+      // dispatcher the other chained macros receive via input._runMacro.
+      runMacro,
     },
   };
   const emergentResult = initEmergent(emergentCtx);
@@ -56750,7 +56798,8 @@ const DOMAIN_ACTION_MANIFEST = {
     { action: "validate-progress", brain: "R", desc: "Validate skill mastery against assessment criteria" },
   ],
   ethics: [
-    { action: "analyze-frameworks", brain: "U", desc: "Evaluate dilemma through utilitarian, deontological, virtue, care ethics" },
+    { action: "analyze-frameworks", brain: "U", desc: "Framework Analysis tool: evaluate ONE action through FOUR frameworks — utilitarian, deontological (Kantian), virtue, and care ethics" },
+    { action: "multi-framework", brain: "U", desc: "Multi-Framework dilemma tool: score a dilemma's options through exactly THREE fixed lenses — deontological, utilitarian, virtue ethics (no care ethics; that is analyze-frameworks)" },
     { action: "map-stakeholders", brain: "U", desc: "Identify all affected stakeholders and their interests" },
     { action: "find-precedent", brain: "U", desc: "Search substrate for similar ethical dilemmas and resolutions" },
     { action: "clarify-values", brain: "C", desc: "Interactive trade-off exercise to articulate values" },
@@ -57757,15 +57806,18 @@ function formatSovereignContext(results) {
  * Get user's sovereignty preferences. Returns defaults if not set.
  */
 function getUserSovereignty(userId) {
-  const user = AUTH.users.get(userId);
-  if (user?.sovereignty) return user.sovereignty;
-  // Default: ask mode, not yet set up
-  return {
-    mode: null,
-    selectedDomains: [],
-    globalAssistConsent: "ask",
-    setupCompleted: false,
-  };
+  // The ONE record (lib/sovereignty-record.js): the persisted platform
+  // record on STATE.users, with the legacy AUTH.users object as a read
+  // fallback. AUTH.users alone was the F1 break — under the DB-backed
+  // server that map is never loaded, so every sovereignty read served
+  // defaults and every write 404'd.
+  return readSovereignty(STATE, AUTH.users, userId);
+}
+
+function setUserSovereignty(userId, record) {
+  const written = writeSovereignty(STATE, AUTH.users, userId, record);
+  saveStateDebounced();
+  return written;
 }
 
 // ── Sovereignty Setup Endpoint ──────────────────────────────────────────────
@@ -57775,18 +57827,20 @@ app.post("/api/sovereignty/setup", requireAuth(), validate("sovereigntySetup"), 
   if (!userId || userId === "anon") return res.status(401).json({ ok: false, error: "Auth required" });
 
   const { mode, selectedDomains } = req.body;
-  const user = AUTH.users.get(userId);
+  // Account existence is an AuthDB question (the canonical store);
+  // AUTH.users is an in-memory mirror the DB-backed server never loads.
+  const user = AuthDB.getUser(userId);
   if (!user) return res.status(404).json({ ok: false, error: "User not found" });
   if (!["empty", "domain_focused", "full_sync"].includes(mode)) {
     return res.status(400).json({ ok: false, error: "Invalid mode. Must be: empty, domain_focused, full_sync" });
   }
 
-  user.sovereignty = {
+  setUserSovereignty(userId, {
     mode,
     selectedDomains: mode === "domain_focused" ? (selectedDomains || []) : [],
     globalAssistConsent: "ask",
     setupCompleted: true,
-  };
+  });
 
   let syncedCount = 0;
 
@@ -58114,15 +58168,15 @@ app.post("/api/chat/sovereignty-resolve", requireAuth(), async (req, res) => {
       return res.status(400).json({ ok: false, error: "Invalid choice" });
     }
 
-    // If user wants to remember this preference
+    // If user wants to remember this preference — written to the ONE
+    // record (this block previously wrote the AUTH.users mirror only,
+    // silently skipping every DB-backed account).
     if (remember) {
-      const user = AUTH.users.get(userId);
-      if (user) {
-        if (!user.sovereignty) user.sovereignty = { mode: null, selectedDomains: [], globalAssistConsent: "ask", setupCompleted: false };
-        if (choice === "sync_temp") user.sovereignty.globalAssistConsent = "always_temp";
-        else if (choice === "sync_permanent") user.sovereignty.globalAssistConsent = "always_permanent";
-        else if (choice === "skip") user.sovereignty.globalAssistConsent = "never";
-      }
+      const next = { ...getUserSovereignty(userId) };
+      if (choice === "sync_temp") next.globalAssistConsent = "always_temp";
+      else if (choice === "sync_permanent") next.globalAssistConsent = "always_permanent";
+      else if (choice === "skip") next.globalAssistConsent = "never";
+      setUserSovereignty(userId, next);
     }
 
     let context = "";
@@ -58301,17 +58355,20 @@ app.put("/api/sovereignty/preferences", requireAuth(), validate("sovereigntyPref
     const userId = req.user?.id || req.actor?.userId;
     if (!userId) return res.status(401).json({ ok: false, error: "Auth required" });
 
-    const user = AUTH.users.get(userId);
+    // F1: this 404 fired for EVERY pre-existing account — the handler
+    // looked the user up in AUTH.users, which the DB-backed server
+    // never loads. Existence is checked against AuthDB (canonical);
+    // the record itself lives on STATE.users via the one-record store.
+    const user = AuthDB.getUser(userId);
     if (!user) return res.status(404).json({ ok: false });
 
     const { globalAssistConsent } = req.body;
+    let sovereignty = getUserSovereignty(userId);
     if (["ask", "always_temp", "always_permanent", "never"].includes(globalAssistConsent)) {
-      if (!user.sovereignty) user.sovereignty = { mode: null, selectedDomains: [], globalAssistConsent: "ask", setupCompleted: false };
-      user.sovereignty.globalAssistConsent = globalAssistConsent;
+      sovereignty = setUserSovereignty(userId, { ...sovereignty, globalAssistConsent });
     }
 
-    saveStateDebounced();
-    res.json({ ok: true, sovereignty: user.sovereignty });
+    res.json({ ok: true, sovereignty });
   } catch (e) {
     res.status(500).json({ ok: false, error: String(e?.message || e) });
   }
@@ -58321,7 +58378,7 @@ app.get("/api/sovereignty/status", requireAuth(), async (req, res) => {
   const userId = req.user?.id || req.actor?.userId;
   if (!userId) return res.status(401).json({ ok: false, error: "Auth required" });
 
-  const user = AUTH.users.get(userId);
+  const sovereignty = getUserSovereignty(userId);
   const personalCount = Array.from(STATE.dtus.values())
     .filter(d => d.ownerId === userId && d.scope === "personal").length;
   const syncedCount = Array.from(STATE.dtus.values())
@@ -58338,8 +58395,8 @@ app.get("/api/sovereignty/status", requireAuth(), async (req, res) => {
 
   res.json({
     ok: true,
-    mode: user?.sovereignty?.mode || "unknown",
-    globalAssistConsent: user?.sovereignty?.globalAssistConsent || "ask",
+    mode: sovereignty?.mode || "unknown",
+    globalAssistConsent: sovereignty?.globalAssistConsent || "ask",
     personalDTUs: personalCount,
     syncedGlobalDTUs: syncedCount,
     syncedDomains,
@@ -58358,6 +58415,28 @@ app.get("/api/sovereignty/status", requireAuth(), async (req, res) => {
   });
 });
 
+
+// lock.status — the Lock lens's own state as a macro (Pair 2 Batch 1,
+// Lock F4). The lens's sovereignty half rides routes alone and
+// registered NO macro, so the Ask's run_lens_action had nothing true
+// to call: it guessed lock.status / lock.lock, hit the lens-action
+// path's "artifact id required", and answered from unrelated DTUs
+// (a wrong monitor count, an invented failed check, a declined 70%
+// threshold). This registers the name it reaches for, returning the
+// same numbers the lens displays, from the same sources the status
+// route serves.
+register("lock", "status", (ctx) => {
+  try {
+    const userId = ctx?.actor?.userId || ctx?.userId || null;
+    const summary = lockStatusSummary(
+      ethosInvariantsList(),
+      userId ? getUserSovereignty(userId) : null
+    );
+    return { ok: true, ...summary };
+  } catch (e) {
+    return { ok: false, error: String(e?.message || e) };
+  }
+}, { public: true });
 
 // ============================================================================
 // 12 NEW CAPABILITIES: Pipeline Registry, Predictive Substrate, Teaching,
@@ -70171,23 +70250,17 @@ app.post("/api/sovereign/repair/acknowledge", async (req, res) => {
 app.post("/api/sovereignty/audit", requireAuth(), asyncHandler(async (req, res) => {
   const userId = req.user?.id;
   if (!userId || userId === "anon") return res.status(401).json({ ok: false, error: "Auth required" });
-  const raw = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
-  const input = { ...raw, userId };
-  delete input.user_id;
-  delete input.ownerId;
-  try {
-    const out = await runMacro("audit", "run", input, makeCtx(req));
-    res.json(out);
-  } catch (e) {
-    // Run basic checks even if macro fails
-    const checks = [
-      { name: "data_locality", passed: true, detail: "All data stored locally" },
-      { name: "no_telemetry", passed: !process.env.TELEMETRY_ENABLED, detail: "No telemetry configured" },
-      { name: "cloud_opt_in", passed: !STATE.settings?.llmDefault || Boolean(process.env.CLOUD_LLM_ENABLED), detail: "Cloud LLM requires opt-in" },
-      { name: "encryption_at_rest", passed: Boolean(process.env.ENCRYPTION_KEY), detail: process.env.ENCRYPTION_KEY ? "Encryption key set" : "No encryption key" },
-    ];
-    res.json({ ok: true, audit: { passed: checks.every(c => c.passed), checks, error: String(e?.message || e) }});
-  }
+  // ONE RECORD (Pair 2 Batch 1, Lock F3): the audit's checks ARE the
+  // ethos invariant list — derived from ethosInvariantsList(), the
+  // status route's own source — so the audit's verdict and the
+  // monitor beside it can never disagree. The previous shape called
+  // runMacro("audit", "run"); the audit domain registers no "run"
+  // action, so every audit fell into a catch branch of hardcoded
+  // environment probes (an ENCRYPTION_KEY env var, the llmDefault
+  // setting) and failed deterministically on cloud_opt_in /
+  // encryption_at_rest while the monitor showed 9/9 enforced.
+  const checks = auditChecksFromInvariants(ethosInvariantsList());
+  res.json({ ok: true, audit: { passed: checks.every(c => c.passed), checks } });
 }));
 
 // Finance - backed by real economic state

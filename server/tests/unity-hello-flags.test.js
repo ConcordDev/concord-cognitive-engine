@@ -1,0 +1,89 @@
+// server/tests/unity-hello-flags.test.js
+//
+// P0-20 (MST-W3-11) — the ConcordiaFlags hello advertisement, pinned
+// against the REAL gateways:
+//   1. the Unity mount's hello carries `flags` — the advertised cf.* set —
+//      on BOTH hello sites (post-auth and the idempotent re-auth ack);
+//   2. the Godot mount's hello carries NO flags key on either site — the
+//      shared gateway must stay byte-identical for the client that passes
+//      no flag provider;
+//   3. getConcordiaHelloFlags returns a fresh copy of the frozen set.
+import test from "node:test";
+import assert from "node:assert/strict";
+import http from "node:http";
+import WebSocket from "ws";
+import { mountGodotGateway } from "../lib/godot-gateway.js";
+import { mountUnityGateway, getConcordiaHelloFlags, CONCORDIA_HELLO_FLAGS } from "../lib/unity-bridge.js";
+
+const EXPECTED_FLAGS = {
+  "cf.anim.locomotionPolish": true,
+  "cf.ui.settingsTabs": false,
+  "cf.mature": false,
+};
+
+const stubDeps = {
+  verifyToken: async (token) => (token === "good" ? { userId: "u-flagtest" } : null),
+  getUser: async (id) => ({ id, username: "flagtester" }),
+  heartbeatMs: 60000,
+  authTimeoutMs: 5000,
+};
+
+function helloRoundTrip(port, path) {
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(`ws://127.0.0.1:${port}${path}`);
+    const hellos = [];
+    const timer = setTimeout(() => reject(new Error(`timed out waiting for hellos on ${path}`)), 8000);
+    ws.on("open", () => ws.send(JSON.stringify({ evt: "auth", data: { token: "good" } })));
+    ws.on("message", (buf) => {
+      let msg;
+      try { msg = JSON.parse(buf.toString()); } catch { return; }
+      if (msg.evt !== "hello") return;
+      hellos.push(msg.data);
+      if (hellos.length === 1) {
+        // Second auth exercises the idempotent re-auth hello site.
+        ws.send(JSON.stringify({ evt: "auth", data: { token: "good" } }));
+      } else {
+        clearTimeout(timer);
+        ws.close();
+        resolve(hellos);
+      }
+    });
+    ws.on("error", (e) => { clearTimeout(timer); reject(e); });
+  });
+}
+
+test("P0-20 hello flags: unity advertises, godot stays byte-identical", async (t) => {
+  const server = http.createServer();
+  const godot = mountGodotGateway(server, { ...stubDeps });
+  const unity = mountUnityGateway(server, { ...stubDeps });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const port = server.address().port;
+  try {
+    const unityHellos = await helloRoundTrip(port, "/unity-ws");
+    assert.equal(unityHellos.length, 2);
+    for (const data of unityHellos) {
+      assert.equal(data.userId, "u-flagtest");
+      assert.deepEqual(data.flags, EXPECTED_FLAGS);
+    }
+
+    const godotHellos = await helloRoundTrip(port, "/godot-ws");
+    assert.equal(godotHellos.length, 2);
+    for (const data of godotHellos) {
+      assert.equal(data.userId, "u-flagtest");
+      assert.ok(!("flags" in data), "godot hello must not carry a flags key");
+    }
+  } finally {
+    try { unity.close?.(); } catch {}
+    try { godot.close?.(); } catch {}
+    await new Promise((r) => server.close(r));
+  }
+});
+
+test("P0-20 advertised set: a fresh copy of the frozen record", () => {
+  assert.deepEqual({ ...CONCORDIA_HELLO_FLAGS }, EXPECTED_FLAGS);
+  const copy = getConcordiaHelloFlags();
+  assert.deepEqual(copy, EXPECTED_FLAGS);
+  copy["cf.mature"] = true;
+  assert.equal(CONCORDIA_HELLO_FLAGS["cf.mature"], false);
+  assert.equal(getConcordiaHelloFlags()["cf.mature"], false);
+});

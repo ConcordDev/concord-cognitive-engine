@@ -96,7 +96,12 @@ export function solveChemEquilibrium(spec) {
     const products = env.outputs.majorProducts && Array.isArray(env.outputs.majorProducts.value)
       ? env.outputs.majorProducts.value.map((p) => ({ species: p.species, moleFraction: roundTo(p.X, 4) }))
       : [];
-    return { status: "COMPUTED", tAd, products, solver: env.solver, assumptions: env.assumptions };
+    return {
+      status: "COMPUTED", tAd, products, solver: env.solver, assumptions: env.assumptions,
+      // Five-gap 5: provenance in the RS-01 vocabulary — the temperature is
+      // computed here; the reference it is judged against is sourced.
+      provenance: { flameTemperature: "computed", reference: "sourced", referenceCase: CHEM_FUELS[spec.fuel].reference.case },
+    };
   });
   chemOutcomeCache.set(key, pending);
   return pending;
