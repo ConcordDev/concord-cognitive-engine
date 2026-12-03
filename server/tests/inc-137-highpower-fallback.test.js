@@ -7,6 +7,8 @@ import { registerBrainModeRoutes, setAtSeconds } from "../routes/brain-mode.js";
 const boom = (name) => () => { throw new Error(`Private Mode touched ${name}`); };
 const PRIVATE = { userId: "u1", brainMode: "private" };
 const HIGH = { userId: "u1", brainMode: "high_power" };
+// Concord-funded cloud routes need the allowlist (closed by default since 2026-12-03).
+const ALLOW = { isHighPowerModeAllowed: () => true };
 
 test("Private Mode: no cloud lookup, no cloud call, ever", async () => {
   const deps = { getOverride: boom("getOverride"), platformProviderConfigured: boom("platformProviderConfigured"),
@@ -41,7 +43,7 @@ test("Private Mode end to end: byo-router brainChat never contacts a cloud host"
 
 test("High Power with the pod down: a cloud route exists and the fallback calls it", async () => {
   let called = null;
-  const deps = { getOverride: () => null, platformProviderConfigured: () => false, pickFreeCloudProvider: () => ({ provider: "groq" }),
+  const deps = { ...ALLOW, getOverride: () => null, platformProviderConfigured: () => false, pickFreeCloudProvider: () => ({ provider: "groq" }),
     freeCloudProviderChat: async (a) => { called = a; return { ok: true, text: "100 °C", provider: "groq", model: "llama" }; } };
   assert.equal(cloudChatAvailable({ db: {}, actor: HIGH }, deps), true);
   assert.equal(llmReadyFor({ localReady: false, db: {}, actor: HIGH }, deps), true);
@@ -50,7 +52,7 @@ test("High Power with the pod down: a cloud route exists and the fallback calls 
   // BYO key alone counts as a route
   assert.equal(cloudChatAvailable({ db: {}, actor: HIGH }, { getOverride: () => ({ provider: "openai" }), platformProviderConfigured: () => false, pickFreeCloudProvider: () => null }), true);
   // nothing configured → honest false
-  assert.equal(cloudChatAvailable({ db: {}, actor: HIGH }, { getOverride: () => null, platformProviderConfigured: () => false, pickFreeCloudProvider: () => null }), false);
+  assert.equal(cloudChatAvailable({ db: {}, actor: HIGH }, { ...ALLOW, getOverride: () => null, platformProviderConfigured: () => false, pickFreeCloudProvider: () => null }), false);
 });
 
 function fakeApp() {
@@ -97,7 +99,7 @@ import { platformProviderChat } from "../lib/platform-providers.js";
 import { BYO_PROVIDERS } from "../lib/byo-providers.js";
 
 const Q = [{ role: "user", content: "What is the boiling point of water at sea level?" }];
-const okQuota = { fcfsTryConsumeDb: () => ({ allowed: true }), fcfsRecordUsageDb: () => {} };
+const okQuota = { fcfsTryConsumeDb: () => ({ allowed: true }), fcfsRecordUsageDb: () => {}, isHighPowerModeAllowed: () => true };
 function scripted(script) {
   const calls = [];
   const providerChat = async (a) => {
@@ -163,7 +165,8 @@ test("INC-138: all providers down -> honest failure with the attempt trail", asy
 });
 
 test("INC-138: platform Gemini 503 -> retried once after a short backoff, then gemini-3.5-flash-lite answers", async () => {
-  const saved = { k: process.env.CONCORD_PLATFORM_GOOGLE_API_KEY, p: process.env.CONCORD_PLATFORM_PROVIDER_CONSCIOUS, d: process.env.CONCORD_PLATFORM_RETRY_MS };
+  const saved = { k: process.env.CONCORD_PLATFORM_GOOGLE_API_KEY, p: process.env.CONCORD_PLATFORM_PROVIDER_CONSCIOUS, d: process.env.CONCORD_PLATFORM_RETRY_MS, a: process.env.CONCORD_HIGH_POWER_ALLOWLIST, f: process.env.CONCORD_PLATFORM_FREE_TIER_PROVIDERS };
+  process.env.CONCORD_HIGH_POWER_ALLOWLIST = "u1"; process.env.CONCORD_PLATFORM_FREE_TIER_PROVIDERS = "google";
   const realFetch = globalThis.fetch; const realState = globalThis._concordSTATE;
   process.env.CONCORD_PLATFORM_GOOGLE_API_KEY = "test-key"; delete process.env.CONCORD_PLATFORM_PROVIDER_CONSCIOUS;
   process.env.CONCORD_PLATFORM_RETRY_MS = "0"; globalThis._concordSTATE = {};
@@ -175,11 +178,11 @@ test("INC-138: platform Gemini 503 -> retried once after a short backoff, then g
     return { ok: true, status: 200, headers: new Map(), json: async () => ({ candidates: [{ content: { parts: [{ text: "100 °C" }] } }], usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1 } }) };
   };
   try {
-    const r = await platformProviderChat({ slot: "conscious", messages: Q });
+    const r = await platformProviderChat({ userId: "u1", slot: "conscious", messages: Q });
     assert.equal(r.ok, true, r.error); assert.equal(r.model, "gemini-3.5-flash-lite");
     assert.deepEqual(models, ["gemini-3.6-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"]);
   } finally {
     globalThis.fetch = realFetch; globalThis._concordSTATE = realState;
-    for (const [k, v] of [["CONCORD_PLATFORM_GOOGLE_API_KEY", saved.k], ["CONCORD_PLATFORM_PROVIDER_CONSCIOUS", saved.p], ["CONCORD_PLATFORM_RETRY_MS", saved.d]]) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+    for (const [k, v] of [["CONCORD_PLATFORM_GOOGLE_API_KEY", saved.k], ["CONCORD_PLATFORM_PROVIDER_CONSCIOUS", saved.p], ["CONCORD_PLATFORM_RETRY_MS", saved.d], ["CONCORD_HIGH_POWER_ALLOWLIST", saved.a], ["CONCORD_PLATFORM_FREE_TIER_PROVIDERS", saved.f]]) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
   }
 });

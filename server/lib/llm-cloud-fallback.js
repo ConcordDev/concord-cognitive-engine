@@ -10,6 +10,7 @@ import { pickFreeCloudProvider } from "./free-cloud-router.js";
 import { freeCloudProviderChat } from "./free-cloud-router-extended.js";
 import { platformProviderConfigured } from "./platform-providers.js";
 import { getOverride } from "./byo-router.js";
+import { isHighPowerModeAllowed } from "./high-power-allowlist.js";
 
 const isHighPower = (actor) => actor?.brainMode === "high_power";
 
@@ -25,6 +26,8 @@ export function cloudChatAvailable({ db, actor, slot = "conscious" } = {}, deps 
     const ov = userId && db ? (deps.getOverride || getOverride)(db, userId, slot) : null;
     if (ov?.provider && ov.provider !== "concord_default" && ov.provider !== "ollama") return true;
   } catch { /* no BYO */ }
+  // Concord's own cloud keys (platform + free-cloud): allowlisted accounts only.
+  if (!userId || !(deps.isHighPowerModeAllowed || isHighPowerModeAllowed)(userId)) return false;
   try { if ((deps.platformProviderConfigured || platformProviderConfigured)(slot)) return true; } catch { /* none */ }
   try { return Boolean((deps.pickFreeCloudProvider || pickFreeCloudProvider)({ userId, slot })); } catch { return false; }
 }

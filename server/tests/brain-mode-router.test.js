@@ -88,6 +88,8 @@ beforeEach(() => {
   delete process.env.CONCORD_PLATFORM_GOOGLE_API_KEY;
   delete process.env.CONCORD_PLATFORM_MISTRAL_API_KEY;
   delete process.env.CONCORD_PLATFORM_PROVIDER_CONSCIOUS;
+  delete process.env.CONCORD_HIGH_POWER_ALLOWLIST;
+  delete process.env.CONCORD_PLATFORM_FREE_TIER_PROVIDERS;
   stubFetch();
 });
 
@@ -142,7 +144,10 @@ describe("brainChat() — High Power Mode: BYO -> platform -> Ollama precedence"
     assert.equal(calls.groq, 0, "platform provider must not be reached when BYO succeeded in being attempted");
   });
 
-  it("with NO BYO override, a configured platform provider (groq) is used", async () => {
+  it("with NO BYO override, a configured platform provider (groq) is used once the operator opts in", async () => {
+    // Closed by default since 2026-12-03: allowlisted account + key declared free tier.
+    process.env.CONCORD_HIGH_POWER_ALLOWLIST = "u1";
+    process.env.CONCORD_PLATFORM_FREE_TIER_PROVIDERS = "groq";
     // groq is platform-providers.js's default for utility/subconscious/
     // repair, NOT conscious (which defaults to google) -- use the
     // matching slot, or this would need CONCORD_PLATFORM_PROVIDER_CONSCIOUS
@@ -158,7 +163,9 @@ describe("brainChat() — High Power Mode: BYO -> platform -> Ollama precedence"
     assert.equal(calls.ollama, 0);
   });
 
-  it("with NO BYO override and google configured for the slot, google is used", async () => {
+  it("with NO BYO override and google configured for the slot, google is used once the operator opts in", async () => {
+    process.env.CONCORD_HIGH_POWER_ALLOWLIST = "u1";
+    process.env.CONCORD_PLATFORM_FREE_TIER_PROVIDERS = "google";
     process.env.CONCORD_PLATFORM_GOOGLE_API_KEY = "test-operator-key";
     process.env.CONCORD_PLATFORM_PROVIDER_CONSCIOUS = "google";
     const db = setup();
@@ -169,7 +176,9 @@ describe("brainChat() — High Power Mode: BYO -> platform -> Ollama precedence"
     assert.equal(calls.google, 1);
   });
 
-  it("with NO BYO override and mistral configured for the slot, mistral is used", async () => {
+  it("with NO BYO override and mistral configured for the slot, mistral is used once the operator opts in", async () => {
+    process.env.CONCORD_HIGH_POWER_ALLOWLIST = "u1";
+    process.env.CONCORD_PLATFORM_FREE_TIER_PROVIDERS = "mistral";
     process.env.CONCORD_PLATFORM_MISTRAL_API_KEY = "test-operator-key";
     process.env.CONCORD_PLATFORM_PROVIDER_CONSCIOUS = "mistral";
     const db = setup();

@@ -39,6 +39,7 @@
 // layer, not here.
 import { providerChat, BYO_PROVIDERS } from "./byo-providers.js";
 import { consumePlatformToken, recordPlatformSpendEstimate, setExternalCooldown } from "./platform-providers-budget.js";
+import { isHighPowerModeAllowed } from "./high-power-allowlist.js";
 
 const VALID_SLOTS = ["conscious", "subconscious", "utility", "repair", "vision"];
 
@@ -95,11 +96,31 @@ function apiKeyFor(provider) {
   return envKey ? (process.env[envKey] || null) : null;
 }
 
+// Funding gate (2026-12-03). The operator's platform keys are Concord's
+// money. A key is treated as PAID unless the operator names its provider in
+// CONCORD_PLATFORM_FREE_TIER_PROVIDERS (comma list, e.g. "google"), stating
+// that the key is on a free tier and spends nothing. Unset means every
+// platform key is paid, so the platform path is closed: a user without a
+// key of their own never reaches Concord's Groq, Mistral or Gemini key.
+/** True only when the operator declared this provider's platform key free tier. */
+export function platformProviderFunded(provider) {
+  if (!provider) return false;
+  const raw = String(process.env.CONCORD_PLATFORM_FREE_TIER_PROVIDERS || "");
+  return raw.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean).includes(String(provider).toLowerCase());
+}
+
+/** Configured platform key values that are NOT declared free tier. The free-cloud chain skips these, so the same paid credential can't be spent through it. */
+export function paidPlatformKeyValues() {
+  return Object.entries(PROVIDER_ENV_KEY)
+    .filter(([provider]) => !platformProviderFunded(provider))
+    .map(([, k]) => process.env[k]).filter(Boolean);
+}
+
 /** True if the given slot (or any slot, if omitted) has a usable platform key configured. */
 export function platformProviderConfigured(slot = null) {
   if (slot) {
     const provider = providerForSlot(slot);
-    return !!(provider && apiKeyFor(provider));
+    return !!(provider && apiKeyFor(provider) && platformProviderFunded(provider));
   }
   return VALID_SLOTS.some((s) => platformProviderConfigured(s));
 }
@@ -114,7 +135,7 @@ export function platformProviderConfigured(slot = null) {
 export function platformProviderIdForSlot(slot) {
   if (!slot) return null;
   const provider = providerForSlot(slot);
-  return provider && apiKeyFor(provider) ? provider : null;
+  return provider && apiKeyFor(provider) && platformProviderFunded(provider) ? provider : null;
 }
 
 /**
@@ -124,13 +145,18 @@ export function platformProviderIdForSlot(slot) {
  * 'private' — this function has no mode awareness of its own, it is only
  * ever reached from an already-gated call site.
  *
+ * Fails closed (2026-12-03): refused unless `userId` is on the High Power
+ * allowlist AND the slot's provider is declared free tier. A caller that
+ * passes no userId is refused, so it falls through to Concord's own brain.
+ *
  * @param {object} args
  * @param {string} args.slot
  * @param {Array<{role,content}>} args.messages
  * @param {object} [args.opts]
+ * @param {string} [args.userId] the account the call is for
  * @returns {Promise<{ok, text, toolCalls, tokensIn, tokensOut, provider, model, error?}>}
  */
-export async function platformProviderChat({ slot, messages, opts = {} }) {
+export async function platformProviderChat({ slot, messages, opts = {}, userId = null }) {
   const provider = providerForSlot(slot);
   if (!provider) {
     return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: "no_platform_provider_for_slot", provider: "none", model: "none" };
@@ -138,6 +164,12 @@ export async function platformProviderChat({ slot, messages, opts = {} }) {
   const apiKey = apiKeyFor(provider);
   if (!apiKey) {
     return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: "platform_provider_not_configured", provider: `${provider}_platform`, model: "none" };
+  }
+  if (!platformProviderFunded(provider)) {
+    return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: "platform_key_paid_closed", provider: `${provider}_platform`, model: "none" };
+  }
+  if (!userId || !isHighPowerModeAllowed(userId)) {
+    return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: "high_power_not_allowed", provider: `${provider}_platform`, model: "none" };
   }
 
   const gate = consumePlatformToken(provider, slot);

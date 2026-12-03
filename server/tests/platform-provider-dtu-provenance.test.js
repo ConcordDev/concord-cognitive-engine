@@ -46,6 +46,9 @@ beforeEach(() => {
   for (const k of Object.keys(process.env)) {
     if (k.startsWith("CONCORD_PLATFORM_")) delete process.env[k];
   }
+  // Opt in to the funded platform path (closed by default since 2026-12-03).
+  process.env.CONCORD_HIGH_POWER_ALLOWLIST = "*";
+  process.env.CONCORD_PLATFORM_FREE_TIER_PROVIDERS = "google,groq,mistral";
   // platform-providers-budget.js's token bucket lives under
   // globalThis._concordSTATE.platformProviders -- same convention as
   // byo-rate-limit-router.test.js's beforeEach.
@@ -63,6 +66,7 @@ describe("platform-provider calls carry a distinct _platform provenance tag", ()
     stubGoogleSuccess();
 
     const r = await platformProviderChat({
+      userId: "u1",
       slot: "conscious",
       messages: [{ role: "user", content: "hi" }],
     });
@@ -81,6 +85,7 @@ describe("platform-provider calls carry a distinct _platform provenance tag", ()
     stubGroqSuccess();
 
     const r = await platformProviderChat({
+      userId: "u1",
       slot: "utility",
       messages: [{ role: "user", content: "classify this" }],
     });
@@ -98,6 +103,7 @@ describe("platform-provider calls carry a distinct _platform provenance tag", ()
     stubGroqSuccess(); // mistral is also OpenAI-compatible; same stub shape works
 
     const r = await platformProviderChat({
+      userId: "u1",
       slot: "utility",
       messages: [{ role: "user", content: "hi" }],
     });
@@ -131,7 +137,7 @@ describe("default per-slot provider lineup (operator decision, 2026-07-27)", () 
   it("subconscious defaults to mistral without any override", async () => {
     process.env.CONCORD_PLATFORM_MISTRAL_API_KEY = "test-operator-key";
     stubGroqSuccess();
-    const r = await platformProviderChat({ slot: "subconscious", messages: [{ role: "user", content: "hi" }] });
+    const r = await platformProviderChat({ userId: "u1", slot: "subconscious", messages: [{ role: "user", content: "hi" }] });
     assert.equal(r.ok, true);
     assert.equal(r.provider, "mistral_platform");
     assert.equal(r.model, "mistral-large-latest");
@@ -140,7 +146,7 @@ describe("default per-slot provider lineup (operator decision, 2026-07-27)", () 
   it("repair defaults to mistral AND resolves to codestral-latest (the code-specialized model), not the general chat model", async () => {
     process.env.CONCORD_PLATFORM_MISTRAL_API_KEY = "test-operator-key";
     stubGroqSuccess();
-    const r = await platformProviderChat({ slot: "repair", messages: [{ role: "user", content: "hi" }] });
+    const r = await platformProviderChat({ userId: "u1", slot: "repair", messages: [{ role: "user", content: "hi" }] });
     assert.equal(r.ok, true);
     assert.equal(r.provider, "mistral_platform");
     assert.equal(r.model, "codestral-latest");
@@ -149,16 +155,16 @@ describe("default per-slot provider lineup (operator decision, 2026-07-27)", () 
   it("conscious and vision still default to google (unchanged) after the lineup update", async () => {
     process.env.CONCORD_PLATFORM_GOOGLE_API_KEY = "test-operator-key";
     stubGoogleSuccess();
-    const rConscious = await platformProviderChat({ slot: "conscious", messages: [{ role: "user", content: "hi" }] });
+    const rConscious = await platformProviderChat({ userId: "u1", slot: "conscious", messages: [{ role: "user", content: "hi" }] });
     assert.equal(rConscious.provider, "google_platform");
-    const rVision = await platformProviderChat({ slot: "vision", messages: [{ role: "user", content: "hi" }] });
+    const rVision = await platformProviderChat({ userId: "u1", slot: "vision", messages: [{ role: "user", content: "hi" }] });
     assert.equal(rVision.provider, "google_platform");
   });
 
   it("utility still defaults to groq (unchanged) after the lineup update", async () => {
     process.env.CONCORD_PLATFORM_GROQ_API_KEY = "test-operator-key";
     stubGroqSuccess();
-    const r = await platformProviderChat({ slot: "utility", messages: [{ role: "user", content: "hi" }] });
+    const r = await platformProviderChat({ userId: "u1", slot: "utility", messages: [{ role: "user", content: "hi" }] });
     assert.equal(r.provider, "groq_platform");
   });
 });

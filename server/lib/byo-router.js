@@ -196,7 +196,7 @@ async function _brainChatDispatch({ db, userId, slot, messages, opts = {}, brain
     // Operator pinned this slot to Concord's own brain: skip the platform
     // provider and the free-cloud routers (CONCORD_PLATFORM_PROVIDER_<SLOT>=local).
   } else if (platformProviderConfigured(slot)) {
-    const pg = await platformProviderChat({ slot, messages, opts });
+    const pg = await platformProviderChat({ slot, messages, opts, userId });
     if (pg.ok) return pg;
     // Platform provider failed/exhausted budget — try free cloud routers next
     // (openrouter/cerebras/groq/gemini/mistral/cloudflare with FCFS daily quota)
