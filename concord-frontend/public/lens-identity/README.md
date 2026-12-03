@@ -6,15 +6,19 @@ shows a lens (hub, search results, recommended, rows, chips) reads the same
 metadata through `getLensWorld()` / `<LensIdentityCard />`, so changing it in
 one place changes it everywhere.
 
-## Add real art for a lens
-1. Make a ~1024x576 image with no text or logos. Resize to ~640px wide and
-   export as webp (about 40-70 KB): `cwebp -q 72 art.jpg -o <lensId>.webp`.
-2. Drop it here as `public/lens-identity/<lensId>.webp` (lensId = the lens `id`
-   in the registry, which is also its route folder).
-3. On the lens's registry entry add:
-   `identity: { art: '/lens-identity/<lensId>.webp', alt: 'what the picture shows', mood: 'one-line mood' }`
-   Optional: `palette: { primary, secondary, glow }` and `atmosphere` to pick
-   a different family than the one derived from its category.
+## Add real art for lenses
+1. Put ~1024x576 images (no text or logos) in `~/.zuko/hub-art/lenses/<lensId>.jpg`
+   with a `manifest.json` there: `[{ "lensId", "name", "file", "atmosphere", "alt" }]`.
+   lensId = the lens `id` in `lib/lens-registry.ts` (also its route folder).
+2. From `concord-frontend/` run `node scripts/import-lens-art.mjs [dir]`. It writes
+   `public/lens-identity/<lensId>.webp` (640px, ~20-50 KB) and records
+   `{ art, alt, atmosphere }` in `lib/lens-identity-art.generated.ts`. Safe to re-run.
+3. Commit both. Every surface picks the art up by lens id.
+
+For a one-off, you can instead set `identity: { art: '/lens-identity/<id>.webp', alt }`
+on the registry entry; it wins over the imported map. `identity.mood` is the
+one-line "what you can do"; `identity.palette` / `identity.atmosphere` override
+the derived look.
 
 ## No art yet?
 Nothing to do. The lens gets a generated atmosphere (see `lib/lens-world.ts`:

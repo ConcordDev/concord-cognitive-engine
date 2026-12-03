@@ -2,6 +2,9 @@ import { describe, it, expect } from 'vitest';
 import { render, fireEvent } from '@testing-library/react';
 import { LENS_REGISTRY } from '@/lib/lens-registry';
 import { getLensWorld, FAMILY_BASE, familyFor } from '@/lib/lens-world';
+import { LENS_ART } from '@/lib/lens-identity-art.generated';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { LensIdentityCard } from '@/components/hub/LensIdentityCard';
 
 const ART = ['chat', 'music', 'art', 'podcast', 'paper', 'code', 'conkay', 'marketplace'];
@@ -19,7 +22,14 @@ describe('lens worlds', () => {
     expect(families.size).toBeGreaterThanOrEqual(8);
     for (const id of ART) {
       const l = LENS_REGISTRY.find((x) => x.id === id && x.identity)!;
-      expect(l.identity!.art).toBe(`/lens-identity/${id}.webp`);
+      expect(LENS_ART[id].art).toBe(`/lens-identity/${id}.webp`);
+      expect(getLensWorld(l).art).toBe(`/lens-identity/${id}.webp`);
+    }
+    // every art record points at a real registry lens and a file in public/lens-identity
+    const ids = new Set(LENS_REGISTRY.map((l) => l.id));
+    for (const [id, rec] of Object.entries(LENS_ART)) {
+      expect(ids.has(id), id).toBe(true);
+      expect(existsSync(join(process.cwd(), 'public', rec.art)), rec.art).toBe(true);
     }
   });
 
@@ -43,9 +53,22 @@ describe('lens worlds', () => {
     expect(container.querySelector('[data-atmosphere]')).toBeTruthy();
     expect(container.querySelector('a')!.getAttribute('data-art')).toBe('generated');
 
-    const plain = LENS_REGISTRY.find((l) => !l.identity)!;
+    const plain = { ...LENS_REGISTRY.find((l) => !LENS_ART[l.id])!, identity: undefined };
     const r2 = render(<LensIdentityCard lens={plain} variant="tile" />);
     expect(r2.container.querySelector('img')).toBeNull();
     expect(r2.container.textContent).toContain(plain.name);
+  });
+});
+
+describe('lens art import', () => {
+  it('normalizes family names and round-trips the generated map', async () => {
+    const m = await import('../scripts/import-lens-art.mjs');
+    expect(m.normalizeFamily('Organic/Nature')).toBe('nature');
+    expect(m.normalizeFamily('cosmic/space')).toBe('cosmic');
+    expect(m.normalizeFamily('nonsense')).toBeUndefined();
+    const map = { b: { art: '/lens-identity/b.webp' }, a: { art: '/lens-identity/a.webp', atmosphere: 'lab' } };
+    const text = m.renderGenerated(map);
+    expect(Object.keys(m.readGenerated(text))).toEqual(['a', 'b']);
+    expect(m.registryIds("    id: 'music',\n    id: 'art',")).toEqual(new Set(['music', 'art']));
   });
 });
