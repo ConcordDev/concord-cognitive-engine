@@ -76,6 +76,10 @@ function gateChem(spec, outcome, extra = {}) {
         status: computed ? "COMPUTED" : "NOT_COMPUTED",
         ...(computed ? { adiabaticFlameTemperatureK: outcome.tAd, majorProducts: outcome.products } : { reason: outcome.reason }),
         solver: outcome.solver, assumptions: outcome.assumptions,
+        // Five-gap 5 (walker replay, CK-GAP-5 chem leg): the outcome's
+        // provenance must ride the gated result — rebuilding the result
+        // field-by-field dropped it, so the chem payload carried none.
+        ...(outcome.provenance ? { provenance: outcome.provenance } : {}),
       },
     },
     withUnsignedBody: true, ...extra,
@@ -306,6 +310,7 @@ export default function createConkayDemoRouter({ rateLimit, db, store } = {}) {
           ...(outcome.status !== "NOT_COMPUTED"
             ? { adiabaticFlameTemperatureK: roundTo(outcome.tAd, 1), majorProducts: outcome.products }
             : {}),
+          ...(outcome.provenance ? { provenance: outcome.provenance } : {}),
           ...(evidence ? { evidence } : {}),
           reference: CHEM_FUELS[spec.fuel].reference,
           calcReceipt: receipt,
