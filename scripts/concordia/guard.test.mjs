@@ -17,18 +17,32 @@ import path from "node:path";
 import {
   DISK_MIN_BYTES, DISK_DEPLOY_MIN_BYTES, MAX_HOLD_MS, STALE_MS,
   checkDisk, acquireLock, heartbeatLock, releaseLock, checkLock, lockState,
-  checkLeanPlay, checkProtected, runChecks,
+  checkLeanPlay, checkProtected, runChecks, readPlayPolicy,
 } from "./guard.mjs";
 
 const GB = 1024 ** 3;
 let dir, envA, envB;
 beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), "guard-pin-"));
-  const base = { CONCORDIA_GUARD_LEDGER: path.join(dir, "ledger"), CONCORDIA_GUARD_STILLS: path.join(dir, "stills") };
+  const base = { CONCORDIA_GUARD_LEDGER: path.join(dir, "ledger"), CONCORDIA_GUARD_STILLS: path.join(dir, "stills"), CONCORDIA_GUARD_HOST_CS: path.join(dir, "ConcordiaHost.cs") };
+  hostCs(GOOD_HOST);
   envA = { ...base, CONCORDIA_GUARD_SEAT: "seat-a@mac" };
   envB = { ...base, CONCORDIA_GUARD_SEAT: "seat-b@mac" };
 });
 const still = (text) => { fs.mkdirSync(envA.CONCORDIA_GUARD_STILLS, { recursive: true }); fs.writeFileSync(path.join(envA.CONCORDIA_GUARD_STILLS, "last-game-still.txt"), text); };
+// The play-policy fixture in ConcordiaHost.cs's own forms: RuntimeBudget
+// constant-on, LeanPlay's editor pref defaulting false.
+const GOOD_HOST = `
+  public static bool LeanPlay
+  {
+      get
+      {
+          return EditorPrefs.GetBool(PrefForceLean, false);
+      }
+  }
+  public static bool RuntimeBudget => true;
+`;
+function hostCs(text) { fs.writeFileSync(path.join(dir, "ConcordiaHost.cs"), text); }
 
 describe("disk leg (§2.6: stop under 10 GB; deploys under 8 GB)", () => {
   it("passes above the floor and fails below it", () => {
@@ -75,36 +89,46 @@ describe("editor lock (§2.6: blocks a second seat; 60 s heartbeat; 2 h max hold
   });
 });
 
-describe("LeanPlay leg (§2.6: ConcordiaHost.LeanPlay must stay on)", () => {
-  it("lean=true passes, lean=false fails", () => {
-    still("/x/aura-court-game-1.png\nlean=true");
+describe("play-policy leg (doctrine 38,880: RuntimeBudget on AND LeanPlay default-off)", () => {
+  it("lean=false passes and lean=true fails (the re-point: the emergency mode is not the standing configuration)", () => {
+    still("/x/aura-court-game-1.png\nlean=false");
     assert.equal(checkLeanPlay(envA).status, "pass");
-    still("/x/aura-court-game-2.png\nlean=false");
+    still("/x/aura-court-game-2.png\nlean=true");
     assert.equal(checkLeanPlay(envA).status, "fail");
   });
-  it("no still record is UNVERIFIED, never a pass", () => {
+  it("a missing still or a missing lean= marker is unverified, never a pass", () => {
     assert.equal(checkLeanPlay(envA).status, "unverified");
-    still("a still record with no marker");
+    still("/x/aura-court-game-3.png");
     assert.equal(checkLeanPlay(envA).status, "unverified");
   });
-});
-
-describe("protected leg (brief §0 — the row's remainder)", () => {
-  it("reports HELD while the list is unsupplied, never PASS", () => {
-    assert.equal(checkProtected().status, "held");
+  it("RuntimeBudget not constant-on fails even with a full-content still", () => {
+    hostCs(GOOD_HOST.replace("RuntimeBudget => true", "RuntimeBudget => false"));
+    still("p\nlean=false");
+    assert.equal(checkLeanPlay(envA).status, "fail");
+    assert.equal(readPlayPolicy(envA).state, "drift");
+  });
+  it("a LeanPlay default of true fails — the emergency mode must default off", () => {
+    hostCs(GOOD_HOST.replace("GetBool(PrefForceLean, false)", "GetBool(PrefForceLean, true)"));
+    still("p\nlean=false");
+    assert.equal(checkLeanPlay(envA).status, "fail");
+  });
+  it("an unobserved policy source is unverified, never a pass", () => {
+    fs.rmSync(path.join(dir, "ConcordiaHost.cs"));
+    still("p\nlean=false");
+    assert.equal(checkLeanPlay(envA).status, "unverified");
   });
 });
 
 describe("runChecks (the standing check a builder runs)", () => {
   const statfs = (free) => async () => ({ bavail: free / 4096, bsize: 4096 });
   it("exit 0 when every enforced leg passes (protected reported held, not failing)", async () => {
-    still("p\nlean=true");
+    still("p\nlean=false");
     const { results, exit } = await runChecks({ env: envA, statfsFn: statfs(20 * GB) });
     assert.equal(exit, 0);
     assert.equal(results.find((r) => r.leg === "protected").status, "held");
   });
   it("exit 1 when the disk leg fails; exit 3 when LeanPlay is unverified", async () => {
-    still("p\nlean=true");
+    still("p\nlean=false");
     assert.equal((await runChecks({ env: envA, statfsFn: statfs(5 * GB) })).exit, 1);
     fs.rmSync(path.join(envA.CONCORDIA_GUARD_STILLS, "last-game-still.txt"));
     assert.equal((await runChecks({ env: envA, statfsFn: statfs(20 * GB) })).exit, 3);
