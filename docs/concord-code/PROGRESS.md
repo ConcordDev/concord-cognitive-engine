@@ -68,7 +68,12 @@ Skipped by ruling: M7 packs and royalties (money is off per the Dec 2 ruling), a
 | CC-MEM-01 | PR open | #2706 | Offline seed extractor (unscrubbed, not loaded). |
 | CC-MEM-02 | PR open | #2729 | Two-pass scrub (rules + entropy-only). Synthetic fixture only; Dutch still signs the 50-record sample. |
 | CC-MEM-03 | PR open | #2706 | `codeFailureSignature`. |
-| CC-MEM-04..09 | not started | | |
+| CC-MEM-04 | not started | | Seed DTU writer. Waits on #2706, #2729 and Dutch's sign-off. |
+| CC-MEM-05 | PR open | #2730 | Retrieval (≤ 8 evidence items, labelled text-overlap, not embeddings). Library only; packet wiring waits on #2713 flags. |
+| CC-MEM-06 | PR open | #2730 | Private learner: VERIFIED only, owner-scoped. |
+| CC-MEM-07 | PR open | #2730 | Isolation suite, 1,000 randomised queries (in-memory store). Pack pin skipped (M7 off). |
+| CC-MEM-08 | PR open | #2730 | Weights: reopen ×0.5, re-verify +0.25, cap 2, floor 0.05. |
+| CC-MEM-09 | PR open | #2731 | Kickback field + backfill (21 open kickbacks from in-repo records). Bridge format unverified; the bridge is not in the repo. |
 | CC-MEM-10 | skipped | | Fleet-only tooling outside the repo (Zuko-owned). |
 | CC-UI-07 | not started | | |
 
@@ -78,8 +83,8 @@ CC-PACK-01..06 and CC-UI-08: skipped.
 ## M8: metrics
 | Ticket | Status | PR | Note |
 |---|---|---|---|
-| CC-MET-01 | not started | | |
-| CC-MET-02 | not started | | Benchmark doc. The real run is HUMAN-Dutch. |
+| CC-MET-01 | PR open | #2734 | `computeMetrics`; caller-supplied prices, null when unpriced; device minutes $0. |
+| CC-MET-02 | PR open | #2734 | Method + empty table, marked NOT RUN. The run is HUMAN-Dutch. |
 | CC-UI-09 | not started | | |
 
 ## Found along the way (not mine to fix in these PRs; handed back)
