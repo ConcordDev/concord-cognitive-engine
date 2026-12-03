@@ -3300,26 +3300,26 @@ export function ChatWorkspacePanel(_props: ChatWorkspacePanelProps = {}) {
             aria-live="polite"
           >
             {messages.length === 0 && (
-              <div className="flex-1 overflow-y-auto px-6 pb-40 pt-16 sm:pt-24" data-testid="nb-blank-page">
-                <div className="mx-auto max-w-[760px]">
+              <div className="min-w-0 w-full flex-1 overflow-y-auto overflow-x-hidden px-5 pb-40 pt-12 sm:px-6 sm:pt-24" data-testid="nb-blank-page">
+                <div className="mx-auto min-w-0 max-w-[760px]">
                   <p className="nb-hand text-[15px] text-[color:var(--nb-red,#c23a2e)]">{new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
                   <motion.h2
                     initial={{ opacity: 0, y: 6 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ delay: 0.05, duration: 0.3 }}
-                    className="nb-serif mt-1 text-[30px] font-medium leading-tight sm:text-[38px]"
+                    className="nb-serif mt-1 text-[28px] font-medium leading-tight [overflow-wrap:anywhere] sm:text-[38px]"
                   >
                     {greeting}
                   </motion.h2>
                   <p className="mt-2 text-[15px] text-[color:var(--nb-muted,#71717a)]">A fresh page. Ask anything, or pick a starter below.</p>
                   {/* Starters: the old rail modes' real prompts, as index cards. A card only
                       fills the composer — you still read it and send it. */}
-                  <div className="mt-8 grid gap-3 sm:grid-cols-2" data-testid="nb-starters">
+                  <div className="mt-8 grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2" data-testid="nb-starters">
                     {STARTERS.map((st) => (
                       <button
                         key={st.title}
                         type="button"
-                        className="nb-card p-4"
+                        className="nb-card block min-w-0 w-full p-4"
                         onClick={() => { setInput(st.prompt); inputRef.current?.focus(); }}
                       >
                         <span className="nb-label block">{st.kind}</span>

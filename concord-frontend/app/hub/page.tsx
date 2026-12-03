@@ -25,6 +25,7 @@ import {
 import { useArtifacts, useCreateArtifact } from '@/lib/hooks/use-lens-artifacts';
 import { SessionRail } from '@/components/lens/SessionRail';
 import { useRouter } from 'next/navigation';
+import { CalmHub } from '@/components/hub/CalmHub';
 
 /** Display order for categories in the explorer */
 const CATEGORY_ORDER: LensCategory[] = [
@@ -52,6 +53,10 @@ export default function LensHubPage() {
   const router = useRouter();
   const [search, setSearch] = useState('');
   const [viewMode, setViewMode] = useState<'grid' | 'compact'>('grid');
+  // First look is calm: a few entry points. The full explorer is one click
+  // (or any search) away.
+  const [showAll, setShowAll] = useState(false);
+  const calm = !showAll && !search;
 
   // Persist favourite-lens picks as 'favourite' artifacts so the hub
   // can surface a personalised top-strip across sessions.
@@ -125,10 +130,10 @@ export default function LensHubPage() {
           <div className="flex items-start justify-between gap-6">
             <div>
               <h1 className="text-3xl lg:text-4xl font-bold text-white mb-2">
-                Lens Explorer
+                {calm ? 'Where to start' : 'Lens Explorer'}
               </h1>
               <p className="text-gray-300 max-w-2xl text-sm lg:text-base">
-                Pick a place to start. Make something, listen, read, or build.
+                {calm ? 'Pick one and go. Everything else is a click away.' : 'Make something, listen, read, or build.'}
               </p>
             </div>
           </div>
@@ -155,6 +160,7 @@ export default function LensHubPage() {
                 </button>
               )}
             </div>
+            {!calm && (
             <div className="flex items-center bg-lattice-deep border border-lattice-border rounded-lg overflow-hidden">
               <button
                 onClick={() => setViewMode('grid')}
@@ -171,6 +177,7 @@ export default function LensHubPage() {
                 <Grid3X3 className="w-4 h-4" />
               </button>
             </div>
+            )}
           </div>
 
           {/* Search result count */}
@@ -184,8 +191,9 @@ export default function LensHubPage() {
 
       {/* Content */}
       <div className="max-w-7xl mx-auto px-4 lg:px-6 py-6 space-y-8">
+        {calm && <CalmHub onExplore={() => setShowAll(true)} />}
         {/* Phase 5 — open multi-step sessions across all lenses. */}
-        {!search && (
+        {!calm && !search && (
           <SessionRail
             limit={8}
             hideWhenEmpty
@@ -193,7 +201,7 @@ export default function LensHubPage() {
           />
         )}
         {/* Core 5 Hero Section (only when not searching) */}
-        {!search && (
+        {!calm && !search && (
           <section>
             <div className="flex items-center gap-2 mb-4">
               <Sparkles className="w-4 h-4 text-neon-cyan" />
@@ -210,7 +218,7 @@ export default function LensHubPage() {
         )}
 
         {/* Category Sections */}
-        {sectionOrder.map(category => {
+        {!calm && sectionOrder.map(category => {
           const lenses = grouped.get(category);
           if (!lenses || lenses.length === 0) return null;
           // Skip core category items in non-search mode (shown in hero section)
