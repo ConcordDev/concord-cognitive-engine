@@ -719,7 +719,7 @@ function ExceptionsPanel({ notify }: { notify: (f: Feedback) => void }) {
     try {
       const stateOnly = !persist && inventory.length === 0 && suppliers.length === 0;
       const r = await run<ExceptionResult>('exceptionScan', { inventory, suppliers, persist, ...(stateOnly ? { stateOnly: true } : {}) });
-      setResult(stateOnly ? { ...r, stateOnly: true } : r);
+      setResult(stateOnly && r ? { ...r, stateOnly: true } : r);
     } catch (e) { notify({ kind: 'err', text: (e as Error).message }); } finally { setBusy(false); }
   }, [invText, supText, notify]);
 
