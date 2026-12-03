@@ -2,7 +2,10 @@
 /**
  * Import lens identity art.
  *
- *   node scripts/import-lens-art.mjs [sourceDir]   (default ~/.zuko/hub-art/lenses)
+ *   node scripts/import-lens-art.mjs [sourceDir] [--force]   (default ~/.zuko/hub-art/lenses)
+ *
+ * A lens that already has art is left alone (so hand-picked art is never
+ * replaced by a later batch) unless --force is given.
  *
  * Reads <sourceDir>/manifest.json — [{ lensId, name, file, atmosphere, alt }] (or
  * { lenses: [...] }) — and for every entry whose image exists and whose lensId is in
@@ -17,7 +20,9 @@ import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const SRC = process.argv[2] || join(homedir(), '.zuko/hub-art/lenses');
+const ARGS = process.argv.slice(2);
+const FORCE = ARGS.includes('--force');
+const SRC = ARGS.find((a) => !a.startsWith('--')) || join(homedir(), '.zuko/hub-art/lenses');
 const OUT_DIR = join(ROOT, 'public/lens-identity');
 const GEN = join(ROOT, 'lib/lens-identity-art.generated.ts');
 const FAMILIES = ['industrial', 'nature', 'lab', 'studio', 'architectural', 'mythic', 'market', 'community', 'civic', 'medical', 'cosmic', 'ocean'];
@@ -37,7 +42,8 @@ export function normalizeFamily(f) {
 }
 
 export function registryIds(src) {
-  return new Set([...src.matchAll(/^\s{4}id: '([^']+)',$/gm)].map((m) => m[1]));
+  // Entries are either multi-line (`    id: 'x',`) or one-liners (`  { id: 'x', ... }`).
+  return new Set([...src.matchAll(/^\s*(?:\{\s*)?id: '([^']+)',/gm)].map((m) => m[1]));
 }
 
 export function readGenerated(text) {
@@ -66,15 +72,16 @@ async function main() {
   const ids = registryIds(readFileSync(join(ROOT, 'lib/lens-registry.ts'), 'utf8'));
   const map = existsSync(GEN) ? readGenerated(readFileSync(GEN, 'utf8')) : {};
   mkdirSync(OUT_DIR, { recursive: true });
-  let added = 0, skipped = 0, missing = 0, unknown = 0;
+  let added = 0, skipped = 0, missing = 0, unknown = 0, kept = 0;
   for (const e of list) {
     const id = e?.lensId;
     if (!id || !/^[a-z0-9][a-z0-9-]*$/.test(id)) { skipped++; continue; }
     if (!ids.has(id)) { unknown++; console.warn(`unknown lens id: ${id}`); continue; }
+    if (map[id] && !FORCE) { kept++; continue; }
     const file = e.file ? (isAbsolute(e.file) ? e.file : join(SRC, e.file)) : join(SRC, `${id}.jpg`);
     if (!existsSync(file) || statSync(file).size < 1024) { missing++; continue; }
     const out = join(OUT_DIR, `${id}.webp`);
-    const fresh = !existsSync(out) || statSync(out).mtimeMs < statSync(file).mtimeMs;
+    const fresh = FORCE || !existsSync(out) || statSync(out).mtimeMs < statSync(file).mtimeMs;
     if (fresh) await sharp(file).resize({ width: 640, height: 360, fit: 'cover' }).webp({ quality: 72 }).toFile(out);
     const rec = { art: `/lens-identity/${id}.webp` };
     if (e.alt) rec.alt = String(e.alt).slice(0, 200);
@@ -84,7 +91,7 @@ async function main() {
     map[id] = rec;
   }
   writeFileSync(GEN, renderGenerated(map));
-  console.log(`lens art: ${Object.keys(map).length} total, ${added} new/updated, ${missing} not yet on disk, ${unknown} unknown ids, ${skipped} bad entries`);
+  console.log(`lens art: ${Object.keys(map).length} total, ${added} new/updated, ${kept} kept (already had art), ${missing} not yet on disk, ${unknown} unknown ids, ${skipped} bad entries`);
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) main();

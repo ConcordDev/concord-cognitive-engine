@@ -6,24 +6,281 @@ import type { AtmosphereFamily } from './lens-world';
 export interface LensArtRecord { art: string; alt?: string; atmosphere?: AtmosphereFamily }
 
 export const LENS_ART: Record<string, LensArtRecord> = {
+  "accounting": {
+    "art": "/lens-identity/accounting.webp",
+    "alt": "An open ledger and a faintly glowing abacus under a green-glass lamp.",
+    "atmosphere": "market"
+  },
+  "agriculture": {
+    "art": "/lens-identity/agriculture.webp",
+    "alt": "Pre-dawn crop rows with a lantern-lit wooden tractor and a first line of sunrise.",
+    "atmosphere": "nature"
+  },
+  "animation": {
+    "art": "/lens-identity/animation.webp",
+    "alt": "A lightbox animation desk with a running-bird sequence glowing through stacked pages.",
+    "atmosphere": "studio"
+  },
+  "anon": {
+    "art": "/lens-identity/anon.webp",
+    "alt": "A hovering pale porcelain mask glowing in a foggy midnight alley.",
+    "atmosphere": "mythic"
+  },
+  "answers": {
+    "art": "/lens-identity/answers.webp",
+    "alt": "A hovering gold key of light above an open book in a circular reading room."
+  },
+  "ar": {
+    "art": "/lens-identity/ar.webp",
+    "alt": "A wooden chair overlaid with a larger glowing wireframe double in a dim loft.",
+    "atmosphere": "lab"
+  },
   "art": {
     "art": "/lens-identity/art.webp",
     "alt": "Art studio artwork",
     "atmosphere": "studio"
+  },
+  "astronomy": {
+    "art": "/lens-identity/astronomy.webp",
+    "alt": "An open observatory dome with a brass telescope aimed at a spiral galaxy.",
+    "atmosphere": "cosmic"
+  },
+  "atlas": {
+    "art": "/lens-identity/atlas.webp",
+    "alt": "A huge unrolled relief map with glowing mountains in a candlelit loft.",
+    "atmosphere": "architectural"
+  },
+  "auction": {
+    "art": "/lens-identity/auction.webp",
+    "alt": "A night auction podium with a mid-air gavel and a spotlighted covered object.",
+    "atmosphere": "market"
+  },
+  "automotive": {
+    "art": "/lens-identity/automotive.webp",
+    "alt": "A night garage with an unbranded car on a lift under a hanging work-light.",
+    "atmosphere": "industrial"
+  },
+  "bio": {
+    "art": "/lens-identity/bio.webp",
+    "alt": "A glass vessel holding a softly glowing plant-like organism beside a microscope.",
+    "atmosphere": "nature"
+  },
+  "board": {
+    "art": "/lens-identity/board.webp",
+    "alt": "A night planning loft with glowing amber task cards on a slate wall.",
+    "atmosphere": "architectural"
+  },
+  "calendar": {
+    "art": "/lens-identity/calendar.webp",
+    "alt": "A brass-tiled wall calendar with today's tile glowing gold.",
+    "atmosphere": "architectural"
+  },
+  "carpentry": {
+    "art": "/lens-identity/carpentry.webp",
+    "alt": "A night woodshop with a hand plane taking a glowing curl from a walnut slab.",
+    "atmosphere": "nature"
   },
   "chat": {
     "art": "/lens-identity/chat.webp",
     "alt": "A glowing conversation drifting through deep space",
     "atmosphere": "cosmic"
   },
+  "chem": {
+    "art": "/lens-identity/chem.webp",
+    "alt": "A central flask boiling copper-green luminous vapor on a dark chemistry bench.",
+    "atmosphere": "lab"
+  },
+  "classroom": {
+    "art": "/lens-identity/classroom.webp",
+    "alt": "An empty twilight classroom with a glowing chalk diagram on the slate."
+  },
   "code": {
     "art": "/lens-identity/code.webp",
     "alt": "Code workspace artwork",
     "atmosphere": "lab"
   },
+  "codex": {
+    "art": "/lens-identity/codex.webp",
+    "alt": "A massive iron-bound book floating open in a candlelit sanctum.",
+    "atmosphere": "mythic"
+  },
   "conkay": {
     "art": "/lens-identity/conkay.webp",
     "alt": "Engineering workshop artwork",
+    "atmosphere": "industrial"
+  },
+  "construction": {
+    "art": "/lens-identity/construction.webp",
+    "alt": "A dusk steel tower skeleton with a single welder bloom of light on a beam.",
+    "atmosphere": "industrial"
+  },
+  "council": {
+    "art": "/lens-identity/council.webp",
+    "alt": "A circular council chamber with a lit round table and hanging lamps.",
+    "atmosphere": "civic"
+  },
+  "crypto": {
+    "art": "/lens-identity/crypto.webp",
+    "alt": "A floating brushed-metal coin above a ring of luminous chain links.",
+    "atmosphere": "market"
+  },
+  "daily": {
+    "art": "/lens-identity/daily.webp",
+    "alt": "A dawn desk with an open journal, fountain pen, and steaming tea.",
+    "atmosphere": "nature"
+  },
+  "database": {
+    "art": "/lens-identity/database.webp",
+    "alt": "Tall glass columns of rising blue light in an underground data vault.",
+    "atmosphere": "industrial"
+  },
+  "debug": {
+    "art": "/lens-identity/debug.webp",
+    "alt": "A night workbench where a cracked glass panel leaks thin red diagnostic light.",
+    "atmosphere": "industrial"
+  },
+  "desert": {
+    "art": "/lens-identity/desert.webp",
+    "alt": "A night desert sandstone arch glowing with residual sunset fire.",
+    "atmosphere": "nature"
+  },
+  "docs": {
+    "art": "/lens-identity/docs.webp",
+    "alt": "An open technical manual on a steel lectern under a cool lamp."
+  },
+  "dtus": {
+    "art": "/lens-identity/dtus.webp",
+    "alt": "Shelves of luminous crystal cubes with one hovering gold-lit cube.",
+    "atmosphere": "lab"
+  },
+  "eco": {
+    "art": "/lens-identity/eco.webp",
+    "alt": "A bioluminescent living cross-section of forest soil, roots, and canopy.",
+    "atmosphere": "nature"
+  },
+  "electrical": {
+    "art": "/lens-identity/electrical.webp",
+    "alt": "An open switchgear cabinet with a contained blue-white arc between contacts.",
+    "atmosphere": "industrial"
+  },
+  "energy": {
+    "art": "/lens-identity/energy.webp",
+    "alt": "A huge turbine blade catching last gold light above a quietly glowing substation.",
+    "atmosphere": "industrial"
+  },
+  "engineering": {
+    "art": "/lens-identity/engineering.webp",
+    "alt": "A dam-and-spillway model with tiny luminous water on a dark design loft table.",
+    "atmosphere": "industrial"
+  },
+  "entity": {
+    "art": "/lens-identity/entity.webp",
+    "alt": "A slowly exploding view of a complex object above a dark museum plinth.",
+    "atmosphere": "lab"
+  },
+  "feed": {
+    "art": "/lens-identity/feed.webp",
+    "alt": "Glowing broadsheet pages sliding down a dark newsroom conveyor.",
+    "atmosphere": "civic"
+  },
+  "finance": {
+    "art": "/lens-identity/finance.webp",
+    "alt": "A brass scale of gold motes and an hourglass on a dawn trading loft desk.",
+    "atmosphere": "market"
+  },
+  "forecast": {
+    "art": "/lens-identity/forecast.webp",
+    "alt": "A brass orrery of storm-glasses, one glowing gold, before a thunderhead window.",
+    "atmosphere": "cosmic"
+  },
+  "forestry": {
+    "art": "/lens-identity/forestry.webp",
+    "alt": "A massive nurse log with faintly glowing saplings in a dusk forest.",
+    "atmosphere": "nature"
+  },
+  "forum": {
+    "art": "/lens-identity/forum.webp",
+    "alt": "A lamp-lit stone agora with a glowing fire at the center of the floor.",
+    "atmosphere": "civic"
+  },
+  "fractal": {
+    "art": "/lens-identity/fractal.webp",
+    "alt": "A glowing ice-blue and copper fractal unfolding from a central seed of light.",
+    "atmosphere": "mythic"
+  },
+  "gallery": {
+    "art": "/lens-identity/gallery.webp",
+    "alt": "A night museum gallery with one inwardly glowing painting in a long hall.",
+    "atmosphere": "architectural"
+  },
+  "game": {
+    "art": "/lens-identity/game.webp",
+    "alt": "A half-built miniature world with a glowing crystal die hovering above it.",
+    "atmosphere": "mythic"
+  },
+  "geology": {
+    "art": "/lens-identity/geology.webp",
+    "alt": "A massive floor geode glowing amethyst and gold in a rock-cut chamber.",
+    "atmosphere": "nature"
+  },
+  "global": {
+    "art": "/lens-identity/global.webp",
+    "alt": "A glowing glass Earth hovering in a dark observatory dome.",
+    "atmosphere": "cosmic"
+  },
+  "goals": {
+    "art": "/lens-identity/goals.webp",
+    "alt": "Glowing stone cairns leading to a distant gold summit beacon.",
+    "atmosphere": "architectural"
+  },
+  "graph": {
+    "art": "/lens-identity/graph.webp",
+    "alt": "A floating 3D constellation of glowing nodes and gold filaments.",
+    "atmosphere": "lab"
+  },
+  "hub": {
+    "art": "/lens-identity/hub.webp",
+    "alt": "A dark rotunda of colorful glowing portals around a central ring.",
+    "atmosphere": "cosmic"
+  },
+  "hvac": {
+    "art": "/lens-identity/hvac.webp",
+    "alt": "A night rooftop of chillers with a luminous steam plume and amber lamps.",
+    "atmosphere": "industrial"
+  },
+  "insurance": {
+    "art": "/lens-identity/insurance.webp",
+    "alt": "A slightly open strongbox glowing gold beside a model house in a rainy parlor.",
+    "atmosphere": "civic"
+  },
+  "lab": {
+    "art": "/lens-identity/lab.webp",
+    "alt": "A crystal growing in luminous blue solution under a glass bell in a night lab.",
+    "atmosphere": "lab"
+  },
+  "landscaping": {
+    "art": "/lens-identity/landscaping.webp",
+    "alt": "A formal night garden with a glowing fountain and lantern-lit new stone path.",
+    "atmosphere": "nature"
+  },
+  "literary": {
+    "art": "/lens-identity/literary.webp",
+    "alt": "A candlelit library with an open gold-illuminated manuscript on a lectern.",
+    "atmosphere": "nature"
+  },
+  "logistics": {
+    "art": "/lens-identity/logistics.webp",
+    "alt": "A night warehouse pallet on a glowing floor-path toward an open dock.",
+    "atmosphere": "industrial"
+  },
+  "maker": {
+    "art": "/lens-identity/maker.webp",
+    "alt": "A just-finished brass-and-glass lamp glowing on a night makerspace bench.",
+    "atmosphere": "industrial"
+  },
+  "manufacturing": {
+    "art": "/lens-identity/manufacturing.webp",
+    "alt": "A paused assembly line with one finished part glowing under an inspection lamp.",
     "atmosphere": "industrial"
   },
   "marketplace": {
@@ -31,19 +288,187 @@ export const LENS_ART: Record<string, LensArtRecord> = {
     "alt": "Marketplace artwork",
     "atmosphere": "market"
   },
+  "markets": {
+    "art": "/lens-identity/markets.webp",
+    "alt": "Empty trading pits around a wall of abstract luminous market ticks.",
+    "atmosphere": "market"
+  },
+  "masonry": {
+    "art": "/lens-identity/masonry.webp",
+    "alt": "A half-built stone arch with a faintly glowing keystone hovering above its seat.",
+    "atmosphere": "architectural"
+  },
+  "materials": {
+    "art": "/lens-identity/materials.webp",
+    "alt": "Three material samples on a bench, the translucent composite glowing within.",
+    "atmosphere": "lab"
+  },
+  "math": {
+    "art": "/lens-identity/math.webp",
+    "alt": "Glowing white geometric solids floating in a dark chalkboard room.",
+    "atmosphere": "lab"
+  },
+  "meta": {
+    "art": "/lens-identity/meta.webp",
+    "alt": "A floating compass of rings holding a tiny model of the hall it occupies.",
+    "atmosphere": "lab"
+  },
+  "mining": {
+    "art": "/lens-identity/mining.webp",
+    "alt": "A timbered mine tunnel with a faintly glowing ore cart and a hanging lamp.",
+    "atmosphere": "industrial"
+  },
   "music": {
     "art": "/lens-identity/music.webp",
     "alt": "Music studio artwork",
     "atmosphere": "studio"
+  },
+  "neuro": {
+    "art": "/lens-identity/neuro.webp",
+    "alt": "A glass brain model with warm gold pathways pulsing through it.",
+    "atmosphere": "lab"
+  },
+  "news": {
+    "art": "/lens-identity/news.webp",
+    "alt": "A rainy midnight newsstand under a single hanging Edison bulb.",
+    "atmosphere": "civic"
+  },
+  "ocean": {
+    "art": "/lens-identity/ocean.webp",
+    "alt": "A submersible lights revealing a towering luminous coral seamount.",
+    "atmosphere": "ocean"
   },
   "paper": {
     "art": "/lens-identity/paper.webp",
     "alt": "A quiet writing room",
     "atmosphere": "studio"
   },
+  "photography": {
+    "art": "/lens-identity/photography.webp",
+    "alt": "A large-format camera whose ground glass glows with an inverted city skyline.",
+    "atmosphere": "studio"
+  },
+  "photos": {
+    "art": "/lens-identity/photos.webp",
+    "alt": "A darkroom where a print appears in a tray under a red safelight.",
+    "atmosphere": "studio"
+  },
+  "physics": {
+    "art": "/lens-identity/physics.webp",
+    "alt": "A glowing gold Foucault pendulum tracing its path in a black laboratory.",
+    "atmosphere": "lab"
+  },
+  "plumbing": {
+    "art": "/lens-identity/plumbing.webp",
+    "alt": "An exposed copper-pipe forest with a glowing hot-water sight-tube.",
+    "atmosphere": "industrial"
+  },
   "podcast": {
     "art": "/lens-identity/podcast.webp",
     "alt": "Podcast studio artwork",
+    "atmosphere": "studio"
+  },
+  "productivity": {
+    "art": "/lens-identity/productivity.webp",
+    "alt": "A sunlit craftsman bench with an hourglass and a single unfinished box.",
+    "atmosphere": "architectural"
+  },
+  "quantum": {
+    "art": "/lens-identity/quantum.webp",
+    "alt": "A bright particle with ghost-images and teal-violet interference ripples.",
+    "atmosphere": "cosmic"
+  },
+  "repos": {
+    "art": "/lens-identity/repos.webp",
+    "alt": "A glowing branching tree of folders rising from an open archive drawer.",
+    "atmosphere": "industrial"
+  },
+  "research": {
+    "art": "/lens-identity/research.webp",
+    "alt": "A night lab library with microscope, journals, and a glowing alembic.",
+    "atmosphere": "lab"
+  },
+  "resonance": {
+    "art": "/lens-identity/resonance.webp",
+    "alt": "A glowing crystal tuning fork sending teal rings across a dark pool.",
+    "atmosphere": "lab"
+  },
+  "saved": {
+    "art": "/lens-identity/saved.webp",
+    "alt": "A glowing brass bookmark resting in a closed book in a reading nook.",
+    "atmosphere": "nature"
+  },
+  "schema": {
+    "art": "/lens-identity/schema.webp",
+    "alt": "A floating cyan wireframe of nested blueprint boxes in a dark hall.",
+    "atmosphere": "lab"
+  },
+  "science": {
+    "art": "/lens-identity/science.webp",
+    "alt": "A large glass retort of luminous teal liquid on a stone laboratory bench.",
+    "atmosphere": "lab"
+  },
+  "sim": {
+    "art": "/lens-identity/sim.webp",
+    "alt": "A kinetic-sand model world with a tiny weather system under a sun-lamp.",
+    "atmosphere": "lab"
+  },
+  "space": {
+    "art": "/lens-identity/space.webp",
+    "alt": "A small sunlit spacecraft with a lit viewport facing a planet crescent.",
+    "atmosphere": "cosmic"
+  },
+  "srs": {
+    "art": "/lens-identity/srs.webp",
+    "alt": "Study cards orbiting a warm green-glass desk lamp in a dark carrel."
+  },
+  "staking": {
+    "art": "/lens-identity/staking.webp",
+    "alt": "A single gold bar on a lit pedestal, light-chains running into a dark vault.",
+    "atmosphere": "market"
+  },
+  "studio": {
+    "art": "/lens-identity/studio.webp",
+    "alt": "A dark atelier with piano, film camera, and painter palette under one spotlight.",
+    "atmosphere": "studio"
+  },
+  "temporal": {
+    "art": "/lens-identity/temporal.webp",
+    "alt": "A glowing hourglass with sand falling upward among frozen antique clocks.",
+    "atmosphere": "mythic"
+  },
+  "thread": {
+    "art": "/lens-identity/thread.webp",
+    "alt": "A glowing gold thread branching through floating letters in a dark loft.",
+    "atmosphere": "studio"
+  },
+  "timeline": {
+    "art": "/lens-identity/timeline.webp",
+    "alt": "A museum corridor with a glowing ribbon of time and suspended artifacts."
+  },
+  "vault": {
+    "art": "/lens-identity/vault.webp",
+    "alt": "A stone vault pedestal holding a small artifact under glass in a shaft of light.",
+    "atmosphere": "architectural"
+  },
+  "voice": {
+    "art": "/lens-identity/voice.webp",
+    "alt": "A vintage microphone in gold light with visible amber sound ripples.",
+    "atmosphere": "studio"
+  },
+  "wallet": {
+    "art": "/lens-identity/wallet.webp",
+    "alt": "An open leather billfold holding a tiny glowing key and metal tokens.",
+    "atmosphere": "market"
+  },
+  "welding": {
+    "art": "/lens-identity/welding.webp",
+    "alt": "A heavy steel beam being welded, gold-white sparks in a dark shop.",
+    "atmosphere": "industrial"
+  },
+  "whiteboard": {
+    "art": "/lens-identity/whiteboard.webp",
+    "alt": "Luminous chalk diagrams hovering on a vast black-glass studio wall.",
     "atmosphere": "studio"
   }
 };
