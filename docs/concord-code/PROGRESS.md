@@ -48,10 +48,10 @@ Skipped by ruling: M7 packs and royalties (money is off per the Dec 2 ruling), a
 | Ticket | Status | PR | Note |
 |---|---|---|---|
 | CC-SBX-01 | PR open | #2721 | Browser threat model. **Finding F-1/F-1b (live on main):** the current Proof JS and Python workers can call `/api/*` with the member's cookie (`globalThis.fetch`, `js.fetch`). Fix is #2722 (flag off by default; recommend on). |
-| CC-SBX-02 | not started | | Job to browser, content-addressed blob, no tokens. |
+| CC-SBX-02 | PR open | #2726 | Blob store re-hashed on read; one-time owner-bound job token (hash only kept); credential guard on payloads. Job store in-memory (durable needs a migration). |
 | CC-SBX-03/04 | PR open | #2722 | **Ship alone (middleware/CSP).** Sandboxed `null`-origin frame + blob worker, own CSP, nonce-stamped output, fresh worker per run. Behind `NEXT_PUBLIC_CONCORD_CODE_ISOLATED_RUNNER`. Chromium only. Under the nginx (Docker) topology its extra CSP would refuse the blob worker; bare metal has no nginx. |
 | CC-SBX-05 | PR open | #2723 | `deviceRunSupport()`: Go/Rust/JDK/C/C++/C#/Swift labelled "not on device" (native toolchain). JS/TS/Python unchanged. |
-| CC-SBX-06/07 | not started | | Vendored deps, per-user IndexedDB/OPFS cache. |
+| CC-SBX-06/07 | PR open | #2727 | Dependency policy with the Pyodide stdlib list **measured** (253 importable / 47 not); vendored package sets empty in v1. Per-user verified IndexedDB cache (checked in real Chromium). |
 | CC-SBX-08 | PR open | #2718 | Device usage recorded, clamped, no cap, $0 host. |
 | CC-SBX-09 | PR open | #2722 | `scripts/redteam-isolated-runner.mjs`, 15/15 in Chromium 158 with a cookie-recording control. Firefox/Safari not run. |
 | CC-SBX-10 | PR open | #2724 | `checkDeviceResult`: only exact DEVICE_EXECUTED from `runner: browser` with the server's patch hash; client `EXECUTED` refused. |
@@ -59,7 +59,7 @@ Skipped by ruling: M7 packs and royalties (money is off per the Dec 2 ruling), a
 | CC-SBX-12 | PR open | #2721 | Browser-support matrix. Chromium verified (headless 158); Firefox / Safari unverified. |
 | CC-RV-01 | PR open | #2704 | In-browser pin protocol. |
 | CC-RV-02 | not started | | Batch suite in the browser. |
-| CC-RV-03 | not started | | Recipes; Playwright deferred (overlay). |
+| CC-RV-03 | PR open | #2728 | `test-id` and `cli` on device; `http`/`playwright`/`dom` deferred → NEEDS_HUMAN; no regex expectations; `applyStatus` only FPV→VERIFIED. |
 | CC-RV-04 | PR open | #2724 | Signed change receipt (patch hash + gate + device result + step receipts); `serverStatement` says Concord did not run it. |
 
 ## M6: memory
