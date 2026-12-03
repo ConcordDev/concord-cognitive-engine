@@ -2130,6 +2130,7 @@ import { preloadBrains, getBrainPriority, resolveBrain } from "./lib/brain-route
 // BYO key router — when a user has plugged their own provider key into a
 // brain slot, ctx.llm.chat() routes through this instead of the default.
 import { brainChat as byoBrainChat, getOverride as byoGetOverride, getBrainMode as byoGetBrainMode, resolveDispatchTarget as byoResolveDispatchTarget } from "./lib/byo-router.js";
+import { byoFallbackNotice } from "./lib/byo-keys.js";
 import { assertByoCryptoReady } from "./lib/byo-crypto.js";
 import { prepareContext } from "./lib/context-orchestrator.js";
 import { captureFromMessage as _captureUserMemory } from "./lib/user-memory.js";
@@ -19529,14 +19530,19 @@ function makeCtx(req=null) {
                   callerId: _byoUserId, latencyMs: Date.now() - _byoStartMs,
                   tokensIn: byo.tokensIn, tokensOut: byo.tokensOut,
                 });
+                // byo.byoFallback: the user's key failed and Concord's free
+                // brain answered. Say so (byoFallback notice) and label the
+                // answer as the local brain's, not the user's provider's.
+                const _byoNotice = byoFallbackNotice(byo.byoFallback);
                 return {
                   ok: true,
                   content: byo.text || "",
                   raw: byo,
                   brain: slot,
-                  source: "byo",
+                  source: _byoNotice ? "ollama" : "byo",
                   provider: byo.provider,
                   model: byo.model,
+                  ...(_byoNotice ? { byoFallback: _byoNotice } : {}),
                 };
               }
               structuredLog("warn", "llm_byo_failed", { slot, provider: byo.provider, error: byo.error || "byo_provider_error" });
@@ -31091,6 +31097,7 @@ let localReply = formatCrispResponse({
   let _brainFailure = null;
   // Which path and model produced the reply, for answer confidence (lib/answer-confidence.js).
   let _answerSource = null;
+  let _byoFallback = null; // set when the user's own key failed and the free brain answered
   let _answerModel = null;
   const semanticUsed = Boolean(semanticEnhancement && semanticEnhancement.confidence > 0.4);
 
@@ -31767,6 +31774,7 @@ ${_operatorV6Block}` : "";
       llmUsed = true;
       _answerSource = r.source || null;
       _answerModel = r.raw?.model || r.model || null;
+      _byoFallback = r.byoFallback || null;
       _llmSpan.end("ok", { responseLength: finalReply.length });
     } else {
       _brainFailure = { status: r?.status ?? null, error: r?.error || r?.reason || "llm_failed" };
@@ -32336,7 +32344,7 @@ ${_operatorV6Block}` : "";
   // Backup-model answers (GPU pod offline) carry a low-confidence tag, set once
   // here so the response and the saved session message agree.
   const _answerTag = llmUsed ? answerConfidence({ source: _answerSource, model: _answerModel }) : null;
-  sess.messages.push({ role: "assistant", content: (finalReply = visibleChatReply(finalReply, prompt)), ts: nowISO(), meta: { llmUsed, semanticUsed, mode, code: _aiUnavailable?.code, relevant: relevant.map(d=>d.id), qualityPipeline: _qpMeta, dtuCount: _pipelineDtuCount, toolCalls: _toolCallsExecuted.length > 0 ? _toolCallsExecuted.map(_persistToolCall) : undefined, toolCallCount: _toolCallsExecuted.length, ...(_turnArtifacts.length ? { artifacts: _turnArtifacts } : {}), ...(_answerTag || {}) } });
+  sess.messages.push({ role: "assistant", content: (finalReply = visibleChatReply(finalReply, prompt)), ts: nowISO(), meta: { llmUsed, semanticUsed, mode, code: _aiUnavailable?.code, relevant: relevant.map(d=>d.id), qualityPipeline: _qpMeta, dtuCount: _pipelineDtuCount, toolCalls: _toolCallsExecuted.length > 0 ? _toolCallsExecuted.map(_persistToolCall) : undefined, toolCallCount: _toolCallsExecuted.length, ...(_turnArtifacts.length ? { artifacts: _turnArtifacts } : {}), ...(_answerTag || {}), ...(_byoFallback ? { byoFallback: _byoFallback } : {}) } });
   if (llmUsed && !_aiUnavailable) _recordChatPersonality(finalReply, currentLens || mode);
   ctx.log("chat", "Chat response generated", { sessionId, mode, llmUsed, semanticUsed, relevant: relevant.map(d=>d.id), qualityPipeline: _qpMeta, pipelineDtuCount: _pipelineDtuCount });
 
@@ -32585,6 +32593,7 @@ ${_operatorV6Block}` : "";
   return {
     ok: !_aiUnavailable, reply: finalReply, sessionId, mode, llmUsed, semanticUsed,
     ...(_answerTag || {}),
+    ...(_byoFallback ? { byoFallback: _byoFallback } : {}),
     ...(_selfContMeta ? { selfContinuation: _selfContMeta } : {}),
     ...(_dtuRefsRemoved.length ? { dtuRefsRemoved: _dtuRefsRemoved } : {}),
     ...(_untracedNumbers.length ? { untracedNumbers: _untracedNumbers } : {}),
@@ -60677,7 +60686,8 @@ function initChatSocketHandlers(io) {
                   // the same field name regardless of which branch produced it.
                   const _byoVisible = visibleChatReply(_streamByo.text, _streamUserText);
                   if (_byoVisible) socket.emit("chat:token", { token: _byoVisible, sessionId, seq: _streamSeq++ });
-                  return { ok: true, content: _byoVisible, model: _streamByo.model || "byo", source: "byo" };
+                  const _streamNotice = byoFallbackNotice(_streamByo.byoFallback);
+                  return { ok: true, content: _byoVisible, model: _streamByo.model || "byo", source: _streamNotice ? "ollama" : "byo", ...(_streamNotice ? { byoFallback: _streamNotice } : {}) };
                 })()
               : _streamPlatform
               ? (() => {
@@ -60782,6 +60792,7 @@ function initChatSocketHandlers(io) {
                 dtuId: null,
                 streamed: true,
                 ...(answerConfidence({ source: "ollama-stream", model: streamResult.model }) || {}),
+                ...(streamResult.byoFallback ? { byoFallback: streamResult.byoFallback } : {}),
               });
 
               saveStateDebounced();
