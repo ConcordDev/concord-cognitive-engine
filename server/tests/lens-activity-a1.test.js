@@ -19,6 +19,7 @@ import { readFileSync } from "node:fs";
 import {
   isQuietLensAction,
   lensActivityLabel,
+  lensActivityMessage,
   lensActivityObject,
 } from "../lib/lens-activity-labels.js";
 
@@ -87,9 +88,9 @@ function loadRecorder() {
   const rows = [];
   const log = (type, message, meta, userId) => rows.push({ type, message, meta, userId });
   const factory = vm.compileFunction(`${body}; return _recordLensActivity;`, [
-    "isQuietLensAction", "lensActivityLabel", "lensActivityObject", "log",
+    "isQuietLensAction", "lensActivityLabel", "lensActivityMessage", "lensActivityObject", "log",
   ]);
-  return { record: factory(isQuietLensAction, lensActivityLabel, lensActivityObject, log), rows };
+  return { record: factory(isQuietLensAction, lensActivityLabel, lensActivityMessage, lensActivityObject, log), rows };
 }
 
 describe("A1 coverage — the recorder over artifact-route calls", () => {
