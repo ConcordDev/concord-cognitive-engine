@@ -48,9 +48,11 @@ export default function registerBoardActions(registerLensAction) {
   const membersOf = (board) => [board.ownerId, ...(board.collaborators || []).map((c) => c.userId)].filter(Boolean);
   function emitBoard(board, event, payload, alsoTo = []) {
     try {
-      const fn = globalThis._concordRealtimeEmit || globalThis.realtimeEmit;
-      if (typeof fn !== "function") return;
-      for (const uid of new Set([...membersOf(board), ...alsoTo])) fn(event, { boardId: board.id, ...payload }, { userId: uid });
+      // Named like an emitter so the contract gates (scripts/verify-client-event-contracts.mjs,
+      // verify-event-consumers.mjs) can follow `event` through this helper to the socket.
+      const realtimeEmit = globalThis._concordRealtimeEmit || globalThis.realtimeEmit;
+      if (typeof realtimeEmit !== "function") return;
+      for (const uid of new Set([...membersOf(board), ...alsoTo])) realtimeEmit(event, { boardId: board.id, ...payload }, { userId: uid });
     } catch { /* live updates are best-effort; the board itself is saved */ }
   }
   const ACT_WORDS = {
@@ -100,8 +102,11 @@ export default function registerBoardActions(registerLensAction) {
               if (board.activity.length > 300) board.activity.length = 300;
               saveBoard();
             }
-            emitBoard(board, name === "board-delete" ? "board:removed" : "board:changed", { action: name, cardId, by: { id: me, name: entry.byName }, words: entry.words, cardTitle: entry.cardTitle, toColumn: entry.toColumn },
-              name === "collaborator-remove" && r?.result?.removed ? [r.result.removed] : []);
+            const live = { action: name, cardId, by: { id: me, name: entry.byName }, words: entry.words, cardTitle: entry.cardTitle, toColumn: entry.toColumn };
+            const alsoTo = name === "collaborator-remove" && r?.result?.removed ? [r.result.removed] : [];
+            // Literal event names at each call, so the contract gates can see both emits.
+            if (name === "board-delete") emitBoard(board, "board:removed", live, alsoTo);
+            else emitBoard(board, "board:changed", live, alsoTo);
           }
         }
         return r;
