@@ -143,7 +143,10 @@ shipped this session:
   Server is pure relay; no debuggers or PTYs server-side. New UI tile
   `SharedDebugTerminalTile` mounts inside `LiveShareTab` showing shared
   breakpoints, current paused line, and a shared terminal view + input.
-  Test pin: `server/tests/code-liveshare-bus.test.js` (6/6).
+  Test pin: was `code-liveshare-bus.test.js` (6/6). **Retired 2026-12-03**
+  (772066247): no client used the debugger/terminal relay after the Proof
+  rebuild, so the bus, its mount and its test were removed. The retirement
+  is pinned by `server/tests/code-liveshare-relay-retired.test.js`.
 - ✅ **Multi-party telehealth**. `TelehealthVideoCall.tsx` refactored
   from `peerRef: SimplePeer | null` → `peersRef: Map<peerId, SimplePeer>`.
   Backend signalling layer already supported N-way (`webrtc:peer-list`
