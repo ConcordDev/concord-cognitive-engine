@@ -14,7 +14,7 @@
 // (checkPlausibility returns ok: null) -- absence of a bound is never
 // treated as a pass or a failure.
 
-export const PLAUSIBILITY_VERSION = "1.0.0";
+export const PLAUSIBILITY_VERSION = "1.1.0";
 
 export const PLAUSIBILITY_BOUNDS = {
   "density.metal": {
@@ -22,8 +22,8 @@ export const PLAUSIBILITY_BOUNDS = {
     citation: "Sentinel plan SS2.3; standard references: lithium, the lightest metal, is 0.53 g/cm3 and osmium, the densest, is 22.6 g/cm3.",
   },
   "youngs_modulus.steel": {
-    min: 190, max: 215, unit: "GPa",
-    citation: "Sentinel plan SS2.3; standard steel references (e.g. AISC / MatWeb carbon and alloy steels cluster at 190-215 GPa).",
+    min: 180, max: 220, unit: "GPa",
+    citation: "Widened 2026-12-02 on the desk's GB-1664 note (was 190-215, the typical cluster, too tight for a physical bound). Published steel moduli: carbon and alloy steels 200-210 GPa (AISC design value 200 GPa / 29,000 ksi); austenitic stainless grades run lower, ~180-200 GPa (ASM Metals Handbook); no published steel exceeds ~215 GPa. 180-220 is the envelope outside which a value cannot be steel.",
   },
   "youngs_modulus.metal": {
     min: 20, max: 450, unit: "GPa",
