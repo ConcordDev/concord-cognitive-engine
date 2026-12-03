@@ -43,6 +43,15 @@ export function makeExec({ db, userId, sessionId, runMacro, lensActions, surface
  *           deps: { exec: Function, now?: () => number, getSpec?: Function } }} a
  */
 export async function runTool(a) {
+  // Concord Code (CC-PL-07): a code_ticket run only runs what its tier policy allows, on paths outside the
+  // deny list. The gate is injected; a code_ticket run without one fails closed. Checked before the spec
+  // lookup, so a tool that is not even registered is still refused as disabled, not unknown.
+  if (a.deps.tierGate || a.run?.surface === "code_ticket") {
+    const g = typeof a.deps.tierGate === "function" ? a.deps.tierGate(a.call) : { ok: false, errorClass: "disabled_tool", error: "This step has no tier policy, so it was not run." };
+    if (!g?.ok) {
+      return { ok: false, tool: a.call.tool, result: null, errorClass: g?.errorClass || "disabled_tool", error: g?.error || "Not allowed.", retryHint: null, artifacts: [], latencyMs: 0, provider: null, model: null, raw: null };
+    }
+  }
   const now = a.deps.now || (() => Date.now());
   const getSpec = a.deps.getSpec || ((id) => getToolSpec(id, { lensActions: a.deps.lensActions }));
   const spec = getSpec(a.call.tool);
