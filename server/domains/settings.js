@@ -26,6 +26,9 @@
 // input or deterministic computation) — no seed/mock/demo data.
 
 import crypto from "node:crypto";
+import {
+  CONSENT_QUESTION, getTrainingConsent, setTrainingConsent,
+} from "../lib/brain-training/user-consent.js";
 
 // ---- preference schema ---------------------------------------------------
 // The single source of truth for every settable preference. Each entry is
@@ -632,6 +635,23 @@ export default function registerSettingsActions(registerLensAction) {
     } catch (e) {
       return { ok: false, error: String(e) };
     }
+  });
+
+  // Training-data consent (migration 528). Default no. The question and its
+  // promises (redacted, never sold, only to improve the repair brain and
+  // coding) live in lib/brain-training/user-consent.js; this is the read and
+  // the answer. Stored in the database, not the in-process prefs store, so
+  // an answer survives restarts and "no" deletes what was kept.
+  reg("settings", "trainingConsent", (ctx) => {
+    const userId = actorId(ctx);
+    const state = getTrainingConsent(ctx?.db, userId === "anonymous" ? null : userId);
+    return { ok: true, result: { ...state, question: CONSENT_QUESTION } };
+  });
+
+  reg("settings", "setTrainingConsent", (ctx, _artifact, params = {}) => {
+    const r = setTrainingConsent(ctx?.db, actorId(ctx), params.choice);
+    if (!r.ok) return { ok: false, error: r.reason };
+    return { ok: true, result: { choice: r.choice, removed: r.removed } };
   });
 
   // Linked sign-in providers live in the auth layer (oauth_connections), not

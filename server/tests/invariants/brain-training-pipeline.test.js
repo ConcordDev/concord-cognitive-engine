@@ -23,6 +23,7 @@ import {
   getBrainCorpusStats,
 } from "../../lib/brain-training/interaction-log.js";
 import { runDailyRefresh, _internal } from "../../lib/brain-training/runner.js";
+import { setTrainingConsent } from "../../lib/brain-training/user-consent.js";
 
 let db;
 beforeEach(async () => {
@@ -77,7 +78,7 @@ test("logBrainInteraction inserts a pending row and returns the id", () => {
   assert.ok(row);
   assert.strictEqual(row.brain_id, "utility");
   assert.strictEqual(row.outcome, "pending");
-  assert.strictEqual(row.train_consented, 1, "platform-generated default must be consented");
+  assert.strictEqual(row.train_consented, 0, "no consent was given, so the row must not be training data");
 });
 
 test("logBrainInteraction returns null for invalid brain_id (never throws)", () => {
@@ -102,19 +103,16 @@ test("resolveBrainInteraction only flips pending rows", () => {
   assert.strictEqual(row.outcome, "positive");
 });
 
-test("buildPositiveCorpus returns positive-outcome consented rows in recency order", (t) => {
-  // Content is stored (and so can feed the corpus) only under the explicit
-  // operator opt-in; the default is metadata only.
-  const prevMode = process.env.CONCORD_BRAIN_LOG_CONTENT;
-  process.env.CONCORD_BRAIN_LOG_CONTENT = "redacted";
-  t.after(() => {
-    if (prevMode === undefined) delete process.env.CONCORD_BRAIN_LOG_CONTENT;
-    else process.env.CONCORD_BRAIN_LOG_CONTENT = prevMode;
-  });
+test("buildPositiveCorpus returns positive-outcome consented rows in recency order", () => {
+  // Content is stored (and so can feed the corpus) only for a user who said
+  // yes, and only for repair-brain or coding calls; the default is metadata.
+  setTrainingConsent(db, "user-yes", "yes");
   const ids = [];
   for (let i = 0; i < 5; i++) {
     const id = logBrainInteraction(db, {
       brainId: "utility",
+      userId: "user-yes",
+      domain: "code",
       prompt: { messages: [{ role: "user", content: `q${i}` }] },
       response: `a${i}`,
     });
