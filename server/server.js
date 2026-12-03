@@ -2130,6 +2130,7 @@ import { preloadBrains, getBrainPriority, resolveBrain } from "./lib/brain-route
 // BYO key router — when a user has plugged their own provider key into a
 // brain slot, ctx.llm.chat() routes through this instead of the default.
 import { brainChat as byoBrainChat, getOverride as byoGetOverride, getBrainMode as byoGetBrainMode, resolveDispatchTarget as byoResolveDispatchTarget } from "./lib/byo-router.js";
+import { admitFreeBrainCall } from "./lib/free-brain-budget.js";
 import { assertByoCryptoReady } from "./lib/byo-crypto.js";
 import { prepareContext } from "./lib/context-orchestrator.js";
 import { captureFromMessage as _captureUserMemory } from "./lib/user-memory.js";
@@ -19656,6 +19657,15 @@ function makeCtx(req=null) {
         if (!_brain || !_brain.enabled) {
           return { ok: false, reason: "LLM not configured: conscious brain offline. Set BRAIN_CONSCIOUS_URL and ensure Ollama is reachable." };
         }
+        // Free conscious-brain daily budget (lib/free-brain-budget.js): checked
+        // and counted before the shared brain is called. Spent → a clear
+        // refusal, never a re-route to another provider.
+        if (_useBrainName === "conscious") {
+          const _freeGate = admitFreeBrainCall(db, { userId: _byoUserId });
+          if (!_freeGate.ok) {
+            return { ok: false, error: _freeGate.error, reason: _freeGate.message, message: _freeGate.message, retryAfterMs: _freeGate.retryAfterMs, brain: "conscious" };
+          }
+        }
 
         // Phase D wiring — prefer the load-balanced endpoint from
         // brain-config.js's multi-endpoint picker (BRAIN_<SLOT>_URLS) when
@@ -23645,12 +23655,21 @@ _unrefInTest(setTimeout(async () => {
 async function callBrain(brainName, prompt, options = {}) {
   const brain = BRAIN[brainName];
   if (!brain) return { ok: false, error: `Unknown brain: ${brainName}`, source: brainName };
+  // Free conscious-brain daily budget (lib/free-brain-budget.js), checked
+  // right before either local call below; spent → refused, never re-routed.
+  const _freeBrainRefusal = () => {
+    if (brainName !== "conscious") return null;
+    const g = admitFreeBrainCall(STATE?.db || globalThis._concordDB || null, { userId: options._userId || null });
+    return g.ok ? null : { ok: false, error: g.error, message: g.message, retryAfterMs: g.retryAfterMs, source: brainName };
+  };
 
   // Fall back to default Ollama if this brain is offline
   if (!brain.enabled) {
     const fallbackUrl = LLM_PIPELINE?.providers?.ollama?.url;
     const fallbackModel = LLM_PIPELINE?.providers?.ollama?.model;
     if (fallbackUrl && LLM_PIPELINE?.providers?.ollama?.enabled) {
+      const _refused = _freeBrainRefusal();
+      if (_refused) return _refused;
       return callOllama(options.system ? `${options.system}\n\n${prompt}` : prompt, {
         model: fallbackModel,
         temperature: options.temperature || 0.7,
@@ -23684,6 +23703,10 @@ async function callBrain(brainName, prompt, options = {}) {
   })() : "private");
   void _cbMode; // no cloud branch to gate yet — see comment above
 
+  {
+    const _refused = _freeBrainRefusal();
+    if (_refused) return _refused;
+  }
   // Phase D wiring — prefer the load-balanced endpoint from brain-config.js's
   // multi-endpoint picker (BRAIN_<NAME>_URLS) when configured; falls back to
   // the singular BRAIN[brainName].url unchanged when no plural env var is
@@ -31615,6 +31638,7 @@ ${_operatorV6Block}` : "";
   const _selfContBlock = _selfContActive ? "\n\n" + _selfContLib.checkpointProtocolBlock(_selfContCfg.roundTokens) : "";
   const _selfContFirstTokens = (n) => (_selfContActive ? Math.min(n, _selfContCfg.roundTokens) : n);
   let _selfContSystem = "";
+  let _directFreeGate = null;
   if (_lockedReply) {
     finalReply = _lockedReply;
   } else if (_deterministicAnswer) {
@@ -31768,6 +31792,12 @@ ${_operatorV6Block}` : "";
       _answerSource = r.source || null;
       _answerModel = r.raw?.model || r.model || null;
       _llmSpan.end("ok", { responseLength: finalReply.length });
+    } else if (String(r?.error || "").startsWith("free_brain_")) {
+      // The free conscious brain's daily budget is spent: say so plainly.
+      // No direct-brain fallback here, that would bypass the budget.
+      _brainFailure = { status: null, error: r.error };
+      _llmSpan.end("error", { error: r.error });
+      finalReply = r.message || r.reason || localReply;
     } else {
       _brainFailure = { status: r?.status ?? null, error: r?.error || r?.reason || "llm_failed" };
       _llmSpan.end("error", { error: String(r?.error || "llm_failed") });
@@ -31815,6 +31845,10 @@ ${_operatorV6Block}` : "";
       }
       // ===== END CONSCIOUS BRAIN FALLBACK =====
     }
+  } else if (!(_directFreeGate = admitFreeBrainCall(ctx?.db || globalThis._concordSTATE?.db || null, { userId: ctx?.actor?.userId || null })).ok) {
+    // Free conscious-brain daily budget spent: no direct call.
+    _brainFailure = { status: null, error: _directFreeGate.error };
+    finalReply = _directFreeGate.message;
   } else {
     // ===== DIRECT CONSCIOUS BRAIN CALL (no ctx.llm available) =====
     // When no LLM provider is wired into the macro context, call BRAIN.conscious directly via fetch.
@@ -60669,6 +60703,7 @@ function initChatSocketHandlers(io) {
             let _streamSeq = 0;
             const _streamUserText = String(prompt || "");
             const _govFilter = createGovernanceLeakFilter({ userText: _streamUserText });
+            let _streamFreeGate = null;
             const streamResult = _streamByo
               ? (() => {
                   // _streamByo.text is the real field (see the bug-fix note
@@ -60685,6 +60720,11 @@ function initChatSocketHandlers(io) {
                   if (_platVisible) socket.emit("chat:token", { token: _platVisible, sessionId, seq: _streamSeq++ });
                   return { ok: true, content: _platVisible, model: _streamPlatform.model || "platform", source: "platform" };
                 })()
+              // Free conscious-brain daily budget (lib/free-brain-budget.js). A
+              // refusal falls through to the macro path below, which answers
+              // with the budget message (its ctx.llm.chat is budgeted too).
+              : !(_streamFreeGate = admitFreeBrainCall(db, { userId: _streamUserId })).ok
+              ? { ok: false, error: _streamFreeGate.error }
               : await _llmQueue.enqueue(
                   () => callOllamaStreaming(
                     _streamBrainUrl,
@@ -60872,7 +60912,7 @@ function initChatSocketHandlers(io) {
                 tokensIn: br.tokensIn, tokensOut: br.tokensOut,
                 error: br.error || "no_content",
               });
-              return { ok: false, error: br.error || "no_content" };
+              return { ok: false, error: br.error || "no_content", message: br.message };
             },
           },
         };
