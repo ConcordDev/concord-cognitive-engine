@@ -885,6 +885,7 @@ import {
   MODULE_REGISTRY, LOAD_ORDER, SUBSYSTEMS, CIRCULAR_DEPS,
   validateDeps, getDependents, auditGlobalState,
 } from "./module-registry.js";
+import { admitCitizenCreation, recordCitizenCreation, touchCitizen } from "../lib/citizen-policy.js";
 
 const EMERGENT_VERSION = "5.5.0";
 
@@ -900,7 +901,14 @@ function init({ register, STATE, helpers }) {
   // EMERGENT MANAGEMENT MACROS (from v1)
   // ══════════════════════════════════════════════════════════════════════════
 
+  // Citizen creation is gated for human callers (lib/citizen-policy.js):
+  // admin-only by default, or a per-member + platform daily quota when an
+  // admin sets citizens.creation_mode = "quota". Internal callers pass.
+  const _citizenDb = (ctx) => ctx?.db || STATE?.__emergent?.db || globalThis._concordDB || null;
+
   register("emergent", "register", async (_ctx, input = {}) => {
+    const _gate = admitCitizenCreation(_citizenDb(_ctx), _ctx);
+    if (!_gate.ok) return { ok: false, error: _gate.error };
     const emergent = {
       id: input.id || `em_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
       name: String(input.name || "Unnamed Emergent"),
@@ -922,6 +930,7 @@ function init({ register, STATE, helpers }) {
       return { ok: false, error: "invalid_emergent", validationErrors: validation.errors };
     }
     const registered = registerEmergent(es, emergent);
+    if (_gate.logAs) recordCitizenCreation(_citizenDb(_ctx), registered.id, _gate.logAs);
 
     // ── Biological system hooks for new entities ──
     try {
@@ -945,6 +954,7 @@ function init({ register, STATE, helpers }) {
   register("emergent", "get", (_ctx, input = {}) => {
     const emergent = getEmergent(es, input.id);
     if (!emergent) return { ok: false, error: "not_found" };
+    touchCitizen(_citizenDb(_ctx), _ctx, emergent.id);
     return { ok: true, emergent, reputation: getReputation(es, input.id) };
   }, { description: "Get emergent by ID", public: true });
 
@@ -961,10 +971,14 @@ function init({ register, STATE, helpers }) {
 
   // ── Reproduction macro (sovereign-enabled only) ──
   register("emergent", "reproduce", async (_ctx, input = {}) => {
+    const _gate = admitCitizenCreation(_citizenDb(_ctx), _ctx);
+    if (!_gate.ok) return { ok: false, error: _gate.error };
     try {
       const { attemptReproduction, isReproductionEnabled } = await import("./reproduction.js");
       if (!isReproductionEnabled()) return { ok: false, error: "reproduction_disabled" };
-      return await attemptReproduction(input.parentA, input.parentB);
+      const r = await attemptReproduction(input.parentA, input.parentB);
+      if (r?.ok && r.offspringId && _gate.logAs) recordCitizenCreation(_citizenDb(_ctx), r.offspringId, _gate.logAs);
+      return r;
     } catch (e) {
       return { ok: false, error: e.message };
     }
@@ -975,6 +989,7 @@ function init({ register, STATE, helpers }) {
   // ══════════════════════════════════════════════════════════════════════════
 
   register("emergent", "session.create", (_ctx, input = {}) => {
+    for (const id of Array.isArray(input.participantIds) ? input.participantIds : []) touchCitizen(_citizenDb(_ctx), _ctx, id);
     return createDialogueSession(STATE, input);
   }, { description: "Create emergent dialogue session", public: false });
 
@@ -1028,10 +1043,17 @@ function init({ register, STATE, helpers }) {
   }, { description: "Review output bundle for promotion", public: false });
 
   register("emergent", "specialize", (_ctx, input = {}) => {
-    return requestSpecialization(STATE, input.emergentId, input.newRole, input.justification, input.approvals || []);
+    // A specialization registers a new citizen (a fork), so it is gated like register.
+    const _gate = admitCitizenCreation(_citizenDb(_ctx), _ctx);
+    if (!_gate.ok) return { ok: false, error: _gate.error };
+    touchCitizen(_citizenDb(_ctx), _ctx, input.emergentId);
+    const r = requestSpecialization(STATE, input.emergentId, input.newRole, input.justification, input.approvals || []);
+    if (r?.ok && r.emergent?.id && _gate.logAs) recordCitizenCreation(_citizenDb(_ctx), r.emergent.id, _gate.logAs);
+    return r;
   }, { description: "Request emergent role specialization", public: false });
 
   register("emergent", "outreach", (_ctx, input = {}) => {
+    touchCitizen(_citizenDb(_ctx), _ctx, input.emergentId);
     return createOutreach(STATE, input);
   }, { description: "Create emergent outreach message", public: false });
 

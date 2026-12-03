@@ -9,6 +9,7 @@ import { assessCreation, maybeCritique } from "../lib/emergents/quality/creation
 import { emitFeedEvent } from "./feed.js";
 import { TASK_PROMPTS } from "../lib/prompt-registry.js";
 import { recordIdleOutcome, trySpendIdleModelCall, lastIdleSampleSig, setIdleSampleSig } from "../lib/idle-budget.js";
+import { isCitizenDormant } from "../lib/citizen-policy.js";
 
 const IDLE_ACTIONS = ["browse_lens", "observe_substrate", "dream", "communicate"];
 
@@ -69,8 +70,15 @@ function _markBrainCall(emergentId) {
 // spends the call and marks the cooldown together, as late as the action
 // allows, so a refusal never spends and a spend is always a real call.
 // A refusal is counted by class, keeping the 90/10 split measurable.
-// Returns "ok" | "cooldown" | "budget".
+// Returns "ok" | "cooldown" | "budget" | "dormant".
+// Dormant (off by default, citizens.dormant_after_days): a citizen no human
+// has touched for N days makes no model call; it keeps its state and its
+// free deterministic actions, and resumes when a human touches it.
 function _admitBrainCall(emergentId, db) {
+  if (isCitizenDormant(db, emergentId)) {
+    recordIdleOutcome(db, emergentId, "budget");
+    return "dormant";
+  }
   if (!_canCallBrain(emergentId)) {
     recordIdleOutcome(db, emergentId, "cooldown");
     return "cooldown";
