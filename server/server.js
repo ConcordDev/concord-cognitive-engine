@@ -2075,6 +2075,30 @@ function _dtuSidecarListActive() {
   if (process.env.NODE_ENV === "test" && typeof globalThis.__dtuSidecarList === "function") return true;
   return dtuSidecar.ENABLED;
 }
+
+// FIX-platform-001-forms: complete a signed-in viewer's id-form set from
+// the account store. The ctx on the list surfaces carries only
+// actor.userId (no actor.id, no ctx.user), so viewerIdFormsFromCtx yields
+// ONE form and every downstream owner compare — the sidecar gate in
+// dtu.list included — runs single-form, while the corpus holds the same
+// owners' rows stamped under their account id as well. Those rows were
+// invisible in every list while dtu.stats counted them (platform-001,
+// invariant across the #2678/#2689 cures, whose form sets came from the
+// same ctx). Resolving the account row adds the missing form; with the
+// set complete, dual-form viewers take the in-process list path whose
+// owner compares match any form.
+function _viewerFormsComplete(ctx) {
+  const forms = viewerIdFormsFromCtx(ctx);
+  if (!forms.length) return forms;
+  try {
+    const acct = AuthDB.getUser(forms[0]) || AuthDB.getUserByUsername(forms[0]);
+    if (acct) {
+      if (acct.id && !forms.includes(acct.id)) forms.push(acct.id);
+      if (acct.username && !forms.includes(acct.username)) forms.push(acct.username);
+    }
+  } catch { /* best-effort: the ctx forms still apply */ }
+  return forms;
+}
 async function _dtuSidecarListCall(args) {
   if (process.env.NODE_ENV === "test" && typeof globalThis.__dtuSidecarList === "function") {
     return globalThis.__dtuSidecarList(args);
@@ -28506,7 +28530,10 @@ register("dtu", "list", async (ctx, input) => {
   // FIX-platform-001: the in-process visibility + owner compares run
   // against every id form the session stamps (create used the opposite
   // preference order when stamping ownerId).
-  const viewerForms = viewerIdFormsFromCtx(ctx);
+  // FIX-platform-001-forms: completed from the account store — the ctx
+  // on this surface carries only actor.userId, so the ctx-only set is a
+  // single form and the sidecar gate below never opened.
+  const viewerForms = _viewerFormsComplete(ctx);
   const ownsRow = (owner) => !!owner && viewerForms.includes(owner);
   // "mine" — the caller's OWN creations only (any scope, public + private),
   // never other users' published DTUs. Used by the dashboard "My Activity"
@@ -28759,7 +28786,7 @@ register("dtu", "paginated", (ctx, input = {}) => {
     // to 1 while dtu.stats counted their full set (live repro, builder10,
     // 2026-12-02 — paginated total 1 vs the owner's 12 local rows on
     // dtu.list). Resolve the same form set dtu.list uses and pass it on.
-    const viewerForms = viewerIdFormsFromCtx(ctx);
+    const viewerForms = _viewerFormsComplete(ctx);
     const userId = viewerIdFromCtx(ctx);
         let items = userVisibleDTUs(viewerForms.length ? viewerForms : userId).filter(d => !dtuExcludedFromUserList(d));
     items = items.sort((a,b)=> (b.createdAt||"").localeCompare(a.createdAt||""));
