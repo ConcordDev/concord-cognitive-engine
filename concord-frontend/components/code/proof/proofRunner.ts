@@ -9,6 +9,16 @@
 
 import { runGeneratedTests, runLocalScript } from '../localExec';
 import { code, languageOf, readFiles, type Ledger } from './proofApi';
+import { isolatedRunnerEnabled } from '../isolatedRunner';
+
+/**
+ * Where a run happened, sent with every attest: on the member's device, in the browser.
+ * `isolated` says whether it was the sandboxed runner frame (CC-SBX-03/04). The server
+ * does not store or sign this yet; that is the receipt work (CC-RV-04 / CC-SBX-10).
+ */
+function ranOn() {
+  return { execution: 'DEVICE_EXECUTED' as const, runner: 'browser' as const, isolated: isolatedRunnerEnabled() };
+}
 
 const JS_EXTS = ['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs'];
 
@@ -113,7 +123,7 @@ export async function proveTests(ledger: Ledger, allPaths: string[], onFile?: (p
   const files = ledger.checks.tests.testFiles || [];
   const report = await runProjectTests(ledger.projectId, allPaths, files, onFile);
   const attest = await code<{ proof: Ledger }>('proof-attest', {
-    projectId: ledger.projectId, check: 'tests', fingerprint,
+    projectId: ledger.projectId, check: 'tests', fingerprint, ...ranOn(),
     total: report.total, passed: report.passed, failed: report.failed,
     failures: report.failures.slice(0, 20), files: report.files,
   });
@@ -130,7 +140,7 @@ export async function proveRun(ledger: Ledger, path: string) {
     return { outcome, attest: { ok: false as const, error: 'not_run', message: r.stderr || 'This file cannot run in the browser.' } };
   }
   const attest = await code<{ proof: Ledger }>('proof-attest', {
-    projectId: ledger.projectId, check: 'run', fingerprint, path,
+    projectId: ledger.projectId, check: 'run', fingerprint, path, ...ranOn(),
     exitCode: outcome.timedOut ? -1 : (typeof r.exitCode === 'number' && Number.isInteger(r.exitCode) ? r.exitCode : -1),
     timedOut: outcome.timedOut, durationMs: outcome.elapsedMs,
     stdout: r.stdout || '', stderr: r.stderr || '',
