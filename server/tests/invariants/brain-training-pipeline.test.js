@@ -102,7 +102,15 @@ test("resolveBrainInteraction only flips pending rows", () => {
   assert.strictEqual(row.outcome, "positive");
 });
 
-test("buildPositiveCorpus returns positive-outcome consented rows in recency order", () => {
+test("buildPositiveCorpus returns positive-outcome consented rows in recency order", (t) => {
+  // Content is stored (and so can feed the corpus) only under the explicit
+  // operator opt-in; the default is metadata only.
+  const prevMode = process.env.CONCORD_BRAIN_LOG_CONTENT;
+  process.env.CONCORD_BRAIN_LOG_CONTENT = "redacted";
+  t.after(() => {
+    if (prevMode === undefined) delete process.env.CONCORD_BRAIN_LOG_CONTENT;
+    else process.env.CONCORD_BRAIN_LOG_CONTENT = prevMode;
+  });
   const ids = [];
   for (let i = 0; i < 5; i++) {
     const id = logBrainInteraction(db, {
