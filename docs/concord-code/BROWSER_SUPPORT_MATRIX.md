@@ -26,12 +26,12 @@ Legend: **verified** = RT cases run and passed on that engine and version · **u
 | Path-scoped `script-src` blocks `importScripts` before any request (RT-03) | **verified** | unverified | unverified |
 | No parent DOM, top navigation, popups or storage from the frame (RT-04, RT-05) | **verified** | unverified | unverified |
 | Removing the frame terminates its worker (RT-07) | **verified** | unverified | unverified |
-| Service worker unavailable in the opaque-origin frame (RT-09) | not yet run | unverified | unverified |
-| Private `MessagePort` summary channel (RT-06, RT-08) | not yet run (needs the runner PR) | unverified | unverified |
-| Pyodide 0.26.4 boots inside the frame under the runner CSP | not yet run (needs the runner PR) | unverified | unverified |
+| Service worker unavailable in the opaque-origin frame (RT-09; RT-05 in the runner PR's script) | **verified** (`navigator.serviceWorker` absent in the worker) | unverified | unverified |
+| Private `MessagePort` channel; forged `postMessage` dropped by nonce (RT-06, RT-08) | **verified** (#2722) | unverified | unverified |
+| Pyodide 0.26.4 boots inside the frame under the runner CSP; `js.fetch` / `pyfetch` blocked | **verified** (#2722; also under `next dev` with the real middleware) | unverified | unverified |
 | Mobile (Android Chrome, iOS Safari): memory and battery under soft limits | unverified | unverified | unverified |
 
-"Verified" here means measured on 2026-12-03 with the prototype described in `BROWSER_RUNNER_THREAT_MODEL.md` §5, in headless Chromium in a Linux container. It does not cover headed Chrome, Edge, older versions, or any other Chromium build.
+"Verified" here means measured on 2026-12-03, first with the prototype described in `BROWSER_RUNNER_THREAT_MODEL.md` §5 and then with the committed runner in #2722 (`concord-frontend/scripts/redteam-isolated-runner.mjs`, 15/15), in headless Chromium in a Linux container. It does not cover headed Chrome, Edge, older versions, or any other Chromium build.
 
 ## What a person needs to run
 
