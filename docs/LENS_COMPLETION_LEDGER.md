@@ -744,5 +744,5 @@ legitimately client-offloaded. **Exactly two genuine fakes found, both fixed:**
   pending/failed render an honest note (no dead button). No real project→audio renderer exists
   (`player.ts` is playback-only), so the not-produced path is the correct honest fix — stated plainly.
 - Pinned: `server/tests/studio-bounce-honest.test.js` (6 — asserts real bytes in `route_artifacts`
-  OR honest not-produced with no URL), `concord-frontend/tests/studio-bounce-panel-states.test.tsx` (2),
+  OR honest not-produced with no URL), `studio-bounce-panel-states.test.tsx` (2; removed with `BouncePanel` in the studio Booth redesign, bd649214b),
   `studio-domain-parity.test.js` updated off the old fake contract (71/71 studio green).

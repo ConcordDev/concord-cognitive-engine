@@ -453,7 +453,7 @@ it needs a RAF/interval loop in `MixerPeekStrip` reading
 `mixerEngine.getAllTrackLevels()`, an honest zero/idle state when no
 `AudioContext` or no engine instance is available (never a synthesized
 fallback), and a check against the existing
-`concord-frontend/tests/components/MixerPeekStrip-perf-budget.test.tsx`,
+`MixerPeekStrip-perf-budget.test.tsx` (since removed, together with `MixerPeekStrip` itself, in the studio Booth redesign, bd649214b; this item no longer applies),
 which already tests `meterTickIntervalMs` degradation and is the natural place
 to pin the new behavior. Note the existing test file's own header describes
 the component's "honest perf-budget degradation" — that honesty framing is
