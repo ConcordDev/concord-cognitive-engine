@@ -27,6 +27,7 @@ import { retrieveRelevantFiles, candidatesFromLocalFiles, candidatesFromGitHubTr
 // macro wrappers only.
 import codePushGovernance from "../lib/code-push-governance.js";
 import { registerCodeProof } from "./code-proof.js";
+import { applyBatchToProject } from "../lib/concord-code/project-apply.js";
 import { createHash } from "node:crypto";
 import { analyzeSourceComplexity } from "../lib/code-ast-complexity.js";
 import { handlerFailure } from "../lib/lens-action-dispatch.js";
@@ -1601,6 +1602,24 @@ Rules:
     if (git.staged.has(from)) { git.staged.delete(from); git.staged.add(to); }
     saveWS();
     return { ok: true, result: { from, to } };
+  });
+
+  /**
+   * concord-code-apply-batch (CC-PL-14): write a READY Concord Code batch into one
+   * of the caller's Concord projects. All-or-nothing; a failure returns ok:false
+   * with applied/skipped/failed buckets. Off unless CONCORD_CODE_PIPELINE is on.
+   * params: { batchId, projectId, patchHash, edits: [{ path, content, baseHash? }] }
+   */
+  registerLensAction("code", "concord-code-apply-batch", (ctx, _a, params = {}) => {
+    const s = getWorkspaceState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = aidC(ctx);
+    if (!ctx?.db) return { ok: false, error: "db_unavailable" };
+    const projectId = String(params.projectId || "");
+    const owns = bucketC(s.projects, userId).some((p) => p.id === projectId);
+    const project = owns ? { files: ensureFiles(s, userId, projectId), modified: ensureGit(s, userId, projectId).modified } : null;
+    const r = applyBatchToProject(ctx.db, { userId, batchId: params.batchId, patchHash: params.patchHash, edits: params.edits, project });
+    if (r.ok) saveWS();
+    return r.ok ? { ok: true, result: r } : { ok: false, error: r.reason, result: r };
   });
 
   // ── Virtual Git (project-scoped) ──────────────────────────────
