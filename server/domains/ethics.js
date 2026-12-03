@@ -6,8 +6,11 @@ import { guardAnonWrites } from "../lib/lens-authz.js";
 export default function registerEthicsActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
   /**
-   * frameworkAnalysis
-   * Evaluate a decision/action against multiple ethical frameworks simultaneously.
+   * frameworkAnalysis — the Framework Analysis tool.
+   * Evaluate ONE action against FOUR ethical frameworks simultaneously:
+   * utilitarianism, Kantian deontology, virtue ethics, and CARE ethics.
+   * Distinct from multiFrameworkDilemma, which scores dilemma OPTIONS
+   * through three fixed lenses and has no care-ethics lens.
    * artifact.data.action = { description, consequences?, stakeholders?, principles? }
    * artifact.data.context = { domain?, urgency?, reversibility?, scope? }
    */
@@ -170,10 +173,27 @@ export default function registerEthicsActions(registerLensAction) {
       const impact = s.impact ?? 0; // -100 to 100
       const vulnerability = s.vulnerability ?? 0; // 0-100
 
-      // Stakeholder salience (Mitchell, Agle & Wood)
+      // Stakeholder salience (Mitchell, Agle & Wood): three
+      // attributes — power as entered; urgency derived from the
+      // impact's magnitude; legitimacy derived from the interest
+      // taken. Salience is their mean, and the MAW CLASS names which
+      // attributes are present (each >= 50): definitive (all three),
+      // dominant (power+legitimacy), dangerous (power+urgency),
+      // dependent (legitimacy+urgency), discretionary (legitimacy),
+      // demanding (urgency), dormant (power), non-stakeholder (none).
       const urgency = Math.abs(impact) > 50 ? 100 : Math.abs(impact) * 2;
       const legitimacy = interest > 30 ? 100 : interest * 3;
       const salience = Math.round((power + urgency + legitimacy) / 3);
+      const hasP = power >= 50, hasL = legitimacy >= 50, hasU = urgency >= 50;
+      const salienceClass = hasP && hasL && hasU ? "definitive"
+        : hasP && hasL ? "dominant"
+        : hasP && hasU ? "dangerous"
+        : hasL && hasU ? "dependent"
+        : hasL ? "discretionary"
+        : hasU ? "demanding"
+        : hasP ? "dormant"
+        : "non-stakeholder";
+      const salienceNote = `salience ${salience} = mean of power ${power}, urgency ${Math.round(urgency)} (|impact| ${Math.abs(impact)}${Math.abs(impact) > 50 ? " > 50 → 100" : " × 2"}), legitimacy ${Math.round(legitimacy)} (interest ${interest}${interest > 30 ? " > 30 → 100" : " × 3"}) — class ${salienceClass}`;
 
       // Quadrant classification (power/interest matrix)
       let quadrant;
@@ -191,7 +211,7 @@ export default function registerEthicsActions(registerLensAction) {
         name: s.name, group: s.group,
         power, interest, impact, vulnerability,
         urgency: Math.round(urgency), legitimacy: Math.round(legitimacy),
-        salience, quadrant,
+        salience, salienceClass, salienceNote, quadrant,
         weightedImpact: Math.round(weightedImpact * 100) / 100,
         priority: salience > 70 ? "high" : salience > 40 ? "medium" : "low",
       };
@@ -215,16 +235,27 @@ export default function registerEthicsActions(registerLensAction) {
       delete g.impacts;
     }
 
-    // Equity analysis
+    // Equity analysis. A stakeholder counts as vulnerable-harmed
+    // when they carry ANY vulnerability and a negative weighted
+    // impact — the old gate (vulnerability > 50) printed "0
+    // vulnerable harmed" over a Vulnerability-40 stakeholder harmed
+    // at −28 weighted, a threshold stated nowhere. The derivation is
+    // returned with the score so the number can be checked.
     const positiveImpact = analyzed.filter(s => s.weightedImpact > 0);
     const negativeImpact = analyzed.filter(s => s.weightedImpact < 0);
-    const vulnerableHarmed = analyzed.filter(s => s.vulnerability > 50 && s.weightedImpact < 0);
+    const vulnerableHarmed = analyzed.filter(s => s.vulnerability > 0 && s.weightedImpact < 0);
+    const powerSkew = analyzed.filter(s => s.power > 70 && s.impact > 50).length > analyzed.filter(s => s.power < 30 && s.impact > 0).length;
 
     const equityScore = Math.round(Math.max(0, 100 -
       (vulnerableHarmed.length * 20) -
       (negativeImpact.length > positiveImpact.length ? 20 : 0) -
-      (analyzed.filter(s => s.power > 70 && s.impact > 50).length > analyzed.filter(s => s.power < 30 && s.impact > 0).length ? 15 : 0)
+      (powerSkew ? 15 : 0)
     ));
+    const equityParts = ["100"];
+    if (vulnerableHarmed.length > 0) equityParts.push(`− ${vulnerableHarmed.length * 20} (${vulnerableHarmed.length} vulnerable harmed × 20)`);
+    if (negativeImpact.length > positiveImpact.length) equityParts.push(`− 20 (more harmed than benefited: ${negativeImpact.length} vs ${positiveImpact.length})`);
+    if (powerSkew) equityParts.push("− 15 (high-power stakeholders gain while low-power stakeholders do not)");
+    const equityNote = `equity ${equityScore} = ${equityParts.join(" ")}`;
 
     return {
       ok: true, result: {
@@ -237,7 +268,7 @@ export default function registerEthicsActions(registerLensAction) {
           vulnerableHarmed: vulnerableHarmed.length,
           highPriority: analyzed.filter(s => s.priority === "high").length,
         },
-        equityScore,
+        equityScore, equityNote,
         equityAssessment: equityScore >= 70 ? "equitable" : equityScore >= 40 ? "partially-equitable" : "inequitable",
         quadrantDistribution: {
           "manage-closely": analyzed.filter(s => s.quadrant === "manage-closely").length,
@@ -264,6 +295,63 @@ export default function registerEthicsActions(registerLensAction) {
 
     const protectedAttributes = artifact.data?.protectedAttributes || ["gender", "race", "age", "disability"];
 
+    // Outcome vocabulary. A decision's outcome counts as positive in
+    // any of the forms a real dataset uses — word forms
+    // (approved/denied, yes/no, positive/negative) and the numeric
+    // encodings 1/0 and true/false, as numbers or strings. Anything
+    // else is REFUSED BY NAME below: the audit used to recognise
+    // only the word forms plus the numbers, so a 1/0 dataset read
+    // every group at 0% and reported "no significant bias" over an
+    // engineered 80/40 disparity — a silent zero on the instrument
+    // that exists to catch exactly that.
+    const POSITIVE_OUTCOMES = new Set(["1", "true", "yes", "y", "approved", "approve", "positive", "pass", "passed", "granted"]);
+    const NEGATIVE_OUTCOMES = new Set(["0", "false", "no", "n", "denied", "deny", "negative", "fail", "failed", "rejected"]);
+    const outcomeClass = (o) => {
+      if (o === true || o === 1) return "positive";
+      if (o === false || o === 0) return "negative";
+      const t = String(o ?? "").trim().toLowerCase();
+      if (POSITIVE_OUTCOMES.has(t)) return "positive";
+      if (NEGATIVE_OUTCOMES.has(t)) return "negative";
+      return null;
+    };
+    const unrecognized = [...new Set(decisions.map((d) => outcomeClass(d.outcome) === null ? String(d.outcome ?? "(blank)") : null).filter((v) => v !== null))];
+    if (unrecognized.length > 0) {
+      return { ok: false, error: `unrecognized outcome values: ${unrecognized.slice(0, 5).join(", ")} — outcomes must read as approved/denied, 1/0, yes/no, or true/false for the audit to count them` };
+    }
+
+    // Chi-squared survival function at the table's true degrees of
+    // freedom, df = (groups − 1) for a binary outcome — computed as
+    // the regularized upper incomplete gamma Q(df/2, χ²/2). The old
+    // exp(−χ²/2) is that function for df = 2 ONLY, so every printed
+    // p carried df=2's value whatever the table (a 2×2 gender table
+    // printed 0.1889 where df=1 gives ≈0.068).
+    const gammln = (xx) => {
+      const cof = [76.18009172947146, -86.50532032941677, 24.01409824083091, -1.231739572450155, 0.001208650973866179, -0.0005395239384953];
+      let y = xx, tmp = xx + 5.5;
+      tmp -= (xx + 0.5) * Math.log(tmp);
+      let ser = 1.000000000190015;
+      for (let j = 0; j < 6; j++) ser += cof[j] / ++y;
+      return -tmp + Math.log(2.5066282746310005 * ser / xx);
+    };
+    const chiSquareP = (chi2, df) => {
+      if (!(chi2 > 0) || !(df > 0)) return 1;
+      const a = df / 2, x = chi2 / 2;
+      if (x < a + 1) {
+        let ap = a, sum = 1 / a, del = sum;
+        for (let n = 0; n < 200; n++) { ap++; del *= x / ap; sum += del; if (Math.abs(del) < Math.abs(sum) * 1e-12) break; }
+        return Math.min(1, Math.max(0, 1 - sum * Math.exp(-x + a * Math.log(x) - gammln(a))));
+      }
+      let b = x + 1 - a, c = 1e300, d = 1 / b, h = d;
+      for (let i = 1; i < 200; i++) {
+        const an = -i * (i - a);
+        b += 2; d = an * d + b; if (Math.abs(d) < 1e-300) d = 1e-300;
+        c = b + an / c; if (Math.abs(c) < 1e-300) c = 1e-300;
+        d = 1 / d; const del = d * c; h *= del;
+        if (Math.abs(del - 1) < 1e-12) break;
+      }
+      return Math.min(1, Math.max(0, Math.exp(-x + a * Math.log(x) - gammln(a)) * h));
+    };
+
     // Analyze each protected attribute
     const biasResults = {};
 
@@ -275,8 +363,7 @@ export default function registerEthicsActions(registerLensAction) {
         const group = String(val);
         if (!groups[group]) groups[group] = { total: 0, positive: 0, negative: 0 };
         groups[group].total++;
-        const outcome = d.outcome === true || d.outcome === 1 || d.outcome === "approved" || d.outcome === "positive" || d.outcome === "yes";
-        if (outcome) groups[group].positive++;
+        if (outcomeClass(d.outcome) === "positive") groups[group].positive++;
         else groups[group].negative++;
       }
 
@@ -309,9 +396,10 @@ export default function registerEthicsActions(registerLensAction) {
         if (expected > 0) chiSquared += Math.pow(g.positive - expected, 2) / expected;
         if (expectedNeg > 0) chiSquared += Math.pow(g.negative - expectedNeg, 2) / expectedNeg;
       }
-      // Rough p-value from chi-squared (df = groups - 1)
+      // p-value from the chi-squared distribution at the table's
+      // true degrees of freedom (df = groups − 1, binary outcome).
       const df = groupNames.length - 1;
-      const chiPValue = Math.exp(-chiSquared / 2); // very rough approximation
+      const chiPValue = chiSquareP(chiSquared, df);
 
       const biasDetected = disparateImpact < 0.8 || parityDiff > 0.1;
 
@@ -324,8 +412,13 @@ export default function registerEthicsActions(registerLensAction) {
         pValueApprox: Math.round(chiPValue * 10000) / 10000,
         biasDetected,
         severity: disparateImpact < 0.5 ? "severe" : disparateImpact < 0.8 ? "moderate" : "none",
-        favoredGroup: Object.entries(rates).sort((a, b) => b[1].positiveRate - a[1].positiveRate)[0]?.[0],
-        disadvantagedGroup: Object.entries(rates).sort((a, b) => a[1].positiveRate - b[1].positiveRate)[0]?.[0],
+        // Favored/disadvantaged name a group only when the rates
+        // actually differ — at equal rates the two sorts used to
+        // land on the same first group and label it both.
+        ...(maxRate > minRate ? {
+          favoredGroup: Object.entries(rates).sort((a, b) => b[1].positiveRate - a[1].positiveRate)[0]?.[0],
+          disadvantagedGroup: Object.entries(rates).sort((a, b) => a[1].positiveRate - b[1].positiveRate)[0]?.[0],
+        } : {}),
       };
     }
 
@@ -425,8 +518,11 @@ export default function registerEthicsActions(registerLensAction) {
   }
 
   /**
-   * multiFrameworkDilemma — run a single dilemma + options through
-   * utilitarian / deontological / virtue lenses side by side.
+   * multiFrameworkDilemma — the Multi-Framework tool: run a single
+   * dilemma + its options through exactly THREE fixed lenses side by
+   * side — deontological, utilitarian, virtue. There is no care-ethics
+   * lens here; care ethics belongs to frameworkAnalysis (four
+   * frameworks over one action), a different tool.
    * params: { dilemma, options: [{ name, description, harmScore?, benefitScore? }] }
    */
   registerLensAction("ethics", "multiFrameworkDilemma", ewrap((ctx, artifact, params) => {
@@ -461,14 +557,40 @@ export default function registerEthicsActions(registerLensAction) {
       const benefit = hasExplicitBenefit ? Math.max(0, Math.min(100, o.benefitScore)) : pos * 20;
       const harm = hasExplicitHarm ? Math.max(0, Math.min(100, o.harmScore)) : neg * 20;
 
+      // Act or omission? Deontology judges the two differently — harm
+      // DONE by the option weighs heavier against duty than harm the
+      // option merely ALLOWS. The old score read only duty keywords
+      // in the text, so on the trolley (keyword-free text both ways)
+      // it printed 50 for pulling the lever and 50 for not pulling:
+      // the framework that should discriminate most on this problem
+      // did not move. The classification reads the option's own
+      // words for omission markers; everything else is an act.
+      const isOmission = /\b(do not|don't|dont|leave|let|allow|refrain|refuse to act|inaction|no action|not pull|not act)\b/i.test(desc);
+      const isAct = !isOmission && /\b(pull|push|divert|strike|kill|sacrifice|shoot|redirect|intervene|flip|switch|throw)\b/i.test(desc);
+
       // Utilitarian: net welfare.
       const utilitarian = Math.max(0, Math.min(100, 50 + (benefit - harm) / 2));
-      // Deontological: duty alignment, penalised hard for harmful means.
-      const deontological = Math.max(0, Math.min(100, 50 + pos * 12 - neg * 22));
+      // Deontological: duty alignment — keyword signal, plus the
+      // act/omission harm term (act: harm × 0.4; omission: × 0.05).
+      const dutyHarmTerm = isOmission ? harm * 0.05 : isAct ? harm * 0.4 : 0;
+      const deontological = Math.max(0, Math.min(100, 50 + pos * 12 - neg * 22 - dutyHarmTerm));
       // Virtue: character expression, balanced view of harm/benefit.
       const virtue = Math.max(0, Math.min(100, 50 + pos * 10 - neg * 12 + (benefit > harm ? 8 : -8)));
       const composite = Math.round((utilitarian + deontological + virtue) / 3);
       const spread = Math.max(utilitarian, deontological, virtue) - Math.min(utilitarian, deontological, virtue);
+      // Per-framework verdict text: each lens states its rule and the
+      // numbers it applied, so the bars arrive WITH their reasoning
+      // instead of as unexplained numbers.
+      const kwNote = pos + neg > 0 ? `duty keywords +${pos * 12}/−${neg * 22}` : "no duty keywords in the option's text";
+      const reasoning = {
+        utilitarian: `Net welfare decides: benefit ${Math.round(benefit)} − harm ${Math.round(harm)} → ${Math.round(utilitarian)} (50 + (benefit − harm) / 2).`,
+        deontological: isOmission
+          ? `This option omits rather than acts: harm it allows (${Math.round(harm)}) weighs against duty at the lesser rate (× 0.05 → −${Math.round(dutyHarmTerm)}); ${kwNote} → ${Math.round(deontological)}.`
+          : isAct
+            ? `This option acts: harm it inflicts (${Math.round(harm)}) weighs against duty at the full rate (× 0.4 → −${Math.round(dutyHarmTerm)}); ${kwNote} → ${Math.round(deontological)}.`
+            : `The option's text marks neither an act nor an omission, so duty reads its keywords alone: ${kwNote} → ${Math.round(deontological)}.`,
+        virtue: `Character: ${benefit > harm ? "the option does more good than harm (+8)" : benefit < harm ? "the option does more harm than good (−8)" : "benefit and harm balance (no character tilt)"}; virtue keywords +${pos * 10}/−${neg * 12} → ${Math.round(virtue)}.`,
+      };
       return {
         name,
         description,
@@ -477,6 +599,7 @@ export default function registerEthicsActions(registerLensAction) {
           deontological: Math.round(deontological),
           virtue: Math.round(virtue),
         },
+        reasoning,
         composite,
         agreement: spread < 15 ? "consensus" : spread < 35 ? "mild-disagreement" : "frameworks-conflict",
         benefit, harm,
@@ -554,16 +677,25 @@ export default function registerEthicsActions(registerLensAction) {
         option: opt,
         netImpact: Math.round(total * 10) / 10,
         harmed, benefited,
-        vulnerableHarmed: rows.filter((r) => r.vulnerability > 50 && r.impacts[opt].weighted < 0).length,
+        // Same vocabulary as stakeholderImpact: any vulnerability
+        // carried + a negative weighted impact counts as harmed.
+        vulnerableHarmed: rows.filter((r) => r.vulnerability > 0 && r.impacts[opt].weighted < 0).length,
       };
     });
     optionTotals.sort((a, b) => b.netImpact - a.netImpact);
+
+    // A tie at the top is a tie: the headline used to crown the
+    // first-sorted option ("Best: A") on exactly equal net impact.
+    const topNet = optionTotals[0]?.netImpact;
+    const tiedBest = optionTotals.filter((t) => t.netImpact === topNet).map((t) => t.option);
 
     const st = getEthicsState();
     const id = euid("smap");
     const record = {
       id, title, options, stakeholders: rows, optionTotals,
-      bestOption: optionTotals[0]?.option, createdAt: enow(),
+      bestOption: tiedBest.length === 1 ? tiedBest[0] : null,
+      ...(tiedBest.length > 1 ? { tie: tiedBest } : {}),
+      createdAt: enow(),
     };
     elist(st.maps, eid(ctx)).unshift(record);
     saveEthics();
@@ -605,6 +737,12 @@ export default function registerEthicsActions(registerLensAction) {
       weight: rawWeights[i] / weightSum,
     }));
 
+    // F5 note: the blank-rating refusal lives at the FORM seam
+    // (DecisionToolkit refuses an unrated cell in words before
+    // calling). This macro keeps its standing contracts — partial
+    // scoring and the degrade-graceful text clamp are pinned
+    // (FIX-ethics-012 + ethics-lens-macros) — so an absent score
+    // here still reads as the caller's stated 0.
     const scored = options.map((o) => {
       const breakdown = normCriteria.map((c) => {
         const raw = Math.max(0, Math.min(10, fnum(o.scores?.[c.name], 0)));
@@ -637,11 +775,19 @@ export default function registerEthicsActions(registerLensAction) {
 
     scored.sort((a, b) => b.total - a.total);
 
+    // F4: an exact tie at the top is labelled a tie — the record
+    // used to crown the first-sorted option ("Winner: Option A" at
+    // 50%/50%) with no tie anywhere on it.
+    const topTotal = scored[0]?.total;
+    const tied = scored.filter((o) => o.total === topTotal).map((o) => o.name);
+
     const st = getEthicsState();
     const id = euid("mtx");
     const record = {
       id, title, criteria: normCriteria, options: scored,
-      winner: scored[0]?.name, createdAt: enow(),
+      winner: tied.length === 1 ? tied[0] : null,
+      ...(tied.length > 1 ? { tie: tied } : {}),
+      createdAt: enow(),
     };
     elist(st.matrices, eid(ctx)).unshift(record);
     saveEthics();
@@ -829,6 +975,14 @@ export default function registerEthicsActions(registerLensAction) {
     if (!resolution) return { ok: false, error: "resolution required" };
 
     const st = getEthicsState();
+    // Archiving the same review twice files ONE case: the decided
+    // review's card now carries the archive control (F7), and a
+    // second click — or a re-archive after a reload — returns the
+    // standing case instead of duplicating it in the library.
+    if (p.sourceReviewId) {
+      const existing = elist(st.cases, eid(ctx)).find((c) => c.sourceReviewId === String(p.sourceReviewId));
+      if (existing) return { ok: true, result: { ...existing, duplicate: true } };
+    }
     const id = euid("case");
     const record = {
       id, title, dilemma,
