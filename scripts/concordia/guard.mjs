@@ -11,11 +11,19 @@
 //              held; the holder heartbeats every 60 s and may hold at most
 //              2 h. A lock whose heartbeat is 3+ intervals stale, or whose
 //              hold has expired, is reclaimable and the reclaim is named.
-//   leanplay   ConcordiaHost.LeanPlay must stay on (§2.6). The observable
-//              surface from outside Unity is the still record the editor
-//              itself writes (AuraGameViewStill.cs dumps
-//              last-game-still.txt with "lean=<bool>" at every Play):
-//              lean=false is a FAIL; no record is UNVERIFIED, never a pass.
+//   leanplay   The play policy, as re-pointed by the doctrine of record
+//              (fleet log 38,880, superseding §2.6's original wording):
+//              LeanPlay is an emergency, menu-forced thin mode — default
+//              OFF, hard-false in player builds — and melt protection is
+//              RuntimeBudget, unconditionally on. The leg asserts the
+//              pair (RuntimeBudget on AND LeanPlay default-off) on two
+//              observable surfaces: ConcordiaHost.cs itself (the
+//              constant and the pref default are the configuration), and
+//              the still record the editor writes (AuraGameViewStill.cs
+//              dumps last-game-still.txt with "lean=<bool>" at every
+//              Play): lean=true is a FAIL (the emergency mode was the
+//              last observed Play); either surface unobserved is
+//              UNVERIFIED, never a pass.
 //   protected  the protected list (brief §0) — NOT ENFORCED by this build.
 //              The list exists nowhere in the repo (premise pass,
 //              2026-12-02); the leg stands as the row's named remainder and
@@ -29,6 +37,8 @@
 // Run environment: the Mac (the editor host). Test seams are env vars:
 //   CONCORDIA_GUARD_LEDGER  ledger dir (default ~/.zuko/concordia-ledger)
 //   CONCORDIA_GUARD_STILLS  stills dir (default the AuraGameViewStill Dir)
+//   CONCORDIA_GUARD_HOST_CS ConcordiaHost.cs path (default: the repo
+//                           checkout's, resolved from this file)
 //   CONCORDIA_GUARD_TARGET  path whose volume the disk leg measures
 //                           (default: the ledger's volume)
 //   CONCORDIA_GUARD_SEAT    seat identity for the lock (default user@host)
@@ -136,7 +146,37 @@ export function checkLock(env = process.env, now = Date.now()) {
   return { leg: "lock", status: "pass", detail: `previous lock ${state} (from ${rec.seat}); reclaimable on acquire` };
 }
 
-// ── LeanPlay leg ──────────────────────────────────────────────────────────
+// ── Play-policy leg (the LeanPlay assertion, re-pointed) ─────────────────
+// Doctrine of record (fleet log 38,880): LeanPlay is an emergency,
+// menu-forced thin mode (default off; hard-false in player builds) and
+// melt protection is RuntimeBudget, unconditionally on. §2.6's "must
+// stay on" protected a 16 GB editor and has lost its object — a guard
+// asserting LeanPlay-on would fail the correct configuration and pass
+// only the emergency one. This leg asserts the pair (RuntimeBudget on
+// AND LeanPlay default-off) on the two observable surfaces.
+export function hostCsPath(env = process.env) {
+  return env.CONCORDIA_GUARD_HOST_CS
+    || new URL("../../apps/concordia-living-world/unity-client/Assets/Concordia/Scripts/ConcordiaHost.cs", import.meta.url);
+}
+export function readPlayPolicy(env = process.env) {
+  let src;
+  try { src = fs.readFileSync(hostCsPath(env), "utf8"); }
+  catch { return { state: "unverified", detail: "ConcordiaHost.cs unobserved — play policy unread" }; }
+  const budgetOn = /RuntimeBudget\s*=>\s*true/.test(src)
+    || /bool\s+RuntimeBudget\s*\{[^}]*?return\s+true/.test(src);
+  const budgetOff = /RuntimeBudget\s*=>\s*false/.test(src)
+    || /bool\s+RuntimeBudget\s*\{[^}]*?return\s+false/.test(src);
+  if (budgetOff || !budgetOn) {
+    return { state: "drift", detail: "RuntimeBudget is not unconditionally on in ConcordiaHost.cs — melt protection must be constant-on (doctrine 38,880)" };
+  }
+  if (/GetBool\(PrefForceLean,\s*true\)/.test(src)) {
+    return { state: "drift", detail: "LeanPlay's editor default is true in ConcordiaHost.cs — the emergency thin mode must default off (doctrine 38,880)" };
+  }
+  if (!/GetBool\(PrefForceLean,\s*false\)/.test(src)) {
+    return { state: "unverified", detail: "LeanPlay's editor default unobserved in ConcordiaHost.cs (no PrefForceLean default found)" };
+  }
+  return { state: "ok", detail: "ConcordiaHost.cs: RuntimeBudget on, LeanPlay default-off" };
+}
 export function readLeanState(env = process.env) {
   let raw;
   try { raw = fs.readFileSync(path.join(stillsDir(env), "last-game-still.txt"), "utf8"); }
@@ -144,13 +184,16 @@ export function readLeanState(env = process.env) {
   const m = raw.match(/lean=(true|false)/i);
   if (!m) return { state: "unverified", detail: "still record carries no lean= marker" };
   return m[1].toLowerCase() === "true"
-    ? { state: "on", detail: "last Play still records lean=true" }
-    : { state: "off", detail: "last Play still records lean=false — ConcordiaHost.LeanPlay must stay on (§2.6)" };
+    ? { state: "on", detail: "last Play still records lean=true — the emergency thin mode was the last observed Play; the standing configuration is full content (doctrine 38,880)" }
+    : { state: "off", detail: "last Play still records lean=false (full content — the standing configuration)" };
 }
 export function checkLeanPlay(env = process.env) {
+  const policy = readPlayPolicy(env);
+  if (policy.state === "drift") return { leg: "leanplay", status: "fail", detail: policy.detail };
+  if (policy.state === "unverified") return { leg: "leanplay", status: "unverified", detail: policy.detail };
   const r = readLeanState(env);
-  if (r.state === "on") return { leg: "leanplay", status: "pass", detail: r.detail };
-  if (r.state === "off") return { leg: "leanplay", status: "fail", detail: r.detail };
+  if (r.state === "off") return { leg: "leanplay", status: "pass", detail: `${policy.detail}; ${r.detail}` };
+  if (r.state === "on") return { leg: "leanplay", status: "fail", detail: r.detail };
   return { leg: "leanplay", status: "unverified", detail: r.detail };
 }
 
