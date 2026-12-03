@@ -42,7 +42,12 @@ Skipped by ruling: M7 packs and royalties (money is off per the Dec 2 ruling), a
 | CC-PL-13 | PR open | #2720 | Optional `cc_batches` store behind code-push-governance; atomic approve claim. Boot wiring goes in the server.js PR. |
 | CC-PL-14 | blocked | | Concord-project apply. Needs the lane runtime (CC-PL-09). |
 | CC-PL-15 | blocked | | Planner sources. Needs #2705 (planner) and #2715 (tier) on main. |
-| CC-UI-01..06 | not started | | Fix pipeline in Proof. |
+| CC-UI-01 | PR open | #2735 | Proof pane ⌥6 behind `NEXT_PUBLIC_CONCORD_CODE_PIPELINE`; says "Not connected" until routes exist. |
+| CC-UI-02 | PR open | #2738 | Composer: dropped tickets show their reason; Start disabled until ≥ 1. Not mounted. |
+| CC-UI-03 | PR open | #2736 | Ticket board from a fixture event stream. Not mounted. |
+| CC-UI-04 | PR open | #2738 | Lanes: `claim_failed` → red "worker stopped; re-queued". No timers. Not mounted. |
+| CC-UI-05 | PR open | #2736 | Label from the server field only; no receipt → "Not executed"; server EXECUTED never shown as executed. Diff reuse not built. |
+| CC-UI-06 | PR open | #2736 | Release disabled until every ticket is FPV/VERIFIED. Governed push waits on CC-PL-13. |
 
 ## M4 / M5 under Dutch's overlay (in-browser runner, DEVICE_EXECUTED)
 | Ticket | Status | PR | Note |
@@ -75,7 +80,7 @@ Skipped by ruling: M7 packs and royalties (money is off per the Dec 2 ruling), a
 | CC-MEM-08 | PR open | #2730 | Weights: reopen ×0.5, re-verify +0.25, cap 2, floor 0.05. |
 | CC-MEM-09 | PR open | #2731 | Kickback field + backfill (21 open kickbacks from in-repo records). Bridge format unverified; the bridge is not in the repo. |
 | CC-MEM-10 | skipped | | Fleet-only tooling outside the repo (Zuko-owned). |
-| CC-UI-07 | not started | | |
+| CC-UI-07 | PR open | #2737 | Seed vs private badges; word match labelled. Not mounted. |
 
 ## M7: packs (skipped, money off)
 CC-PACK-01..06 and CC-UI-08: skipped.
@@ -85,7 +90,7 @@ CC-PACK-01..06 and CC-UI-08: skipped.
 |---|---|---|---|
 | CC-MET-01 | PR open | #2734 | `computeMetrics`; caller-supplied prices, null when unpriced; device minutes $0. |
 | CC-MET-02 | PR open | #2734 | Method + empty table, marked NOT RUN. The run is HUMAN-Dutch. |
-| CC-UI-09 | not started | | |
+| CC-UI-09 | PR open | #2737 | Nulls render as a dash with the reason; device time "Not billed by Concord". Not mounted. |
 
 ## Found along the way (not mine to fix in these PRs; handed back)
 - `tsc --noEmit` on main has one error: `concord-frontend/components/supplychain/SupplyChainPlanner.tsx:722` (TS2345). Seen on the #2722 branch, which does not touch it. Needs its own PR.
