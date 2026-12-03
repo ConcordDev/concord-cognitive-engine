@@ -13,6 +13,7 @@ import Database from "better-sqlite3";
 import { runAgentLoop } from "../lib/chat-agent.js";
 import { up as migrate334 } from "../migrations/334_agent_action_log.js";
 import { recordAction } from "../lib/agent-action-log.js";
+import { cockpitFlag } from "../lib/cockpit/flags.js";
 
 let db;
 beforeEach(() => { db = new Database(":memory:"); migrate334(db); });
@@ -50,7 +51,34 @@ describe("Item 2 — action recording", () => {
     assert.equal(rows.length, 1, "one action recorded");
     assert.equal(rows[0].action, "tool:web_search");
     assert.equal(rows[0].session_id, "s1");
-    assert.equal(rows[0].outcome, "ok");
+    // With cockpit TELEMETRY on (the default, lib/cockpit/flags.js) the row is
+    // written by cockpit/telemetry.js, which tags the outcome with the surface
+    // ("ok|agent") so failureCounts can split by surface; with it off, the
+    // plain recorder writes "ok".
+    assert.equal(rows[0].outcome, cockpitFlag("TELEMETRY") ? "ok|agent" : "ok");
+  });
+
+  it("records the plain outcome when cockpit telemetry is off", async () => {
+    const prev = process.env.CONCORD_COCKPIT_TELEMETRY;
+    process.env.CONCORD_COCKPIT_TELEMETRY = "0";
+    try {
+      assert.equal(cockpitFlag("TELEMETRY"), false, "the env switch turns telemetry off");
+      const brain = scriptedBrain([
+        `[TOOL_CALL: {"tool":"web_search","params":{"query":"tide times"}}]`,
+        `High tide is at noon.`,
+      ]);
+      await runAgentLoop({
+        db, userId: "u_plain", message: "tide times?",
+        runMacro: fakeRunMacro, lensActions: new Map(),
+        opts: { brainChat: brain, shadowContext: false, sessionId: "s2", maxTurns: 3 },
+      });
+      await new Promise((r) => { setTimeout(r, 200); });
+      const rows = db.prepare("SELECT outcome FROM agent_action_log WHERE user_id = ?").all("u_plain");
+      assert.deepEqual(rows.map((r) => r.outcome), ["ok"]);
+    } finally {
+      if (prev === undefined) delete process.env.CONCORD_COCKPIT_TELEMETRY;
+      else process.env.CONCORD_COCKPIT_TELEMETRY = prev;
+    }
   });
 });
 
