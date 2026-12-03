@@ -20143,7 +20143,7 @@ function userVisibleDTUs(viewerId = null) {
   // stamps ownerId from actor.userId while list reads resolve actor.id
   // first, and single-form compares hid owners' own rows from lists.
   const viewerForms = (Array.isArray(viewerId) ? viewerId : [viewerId]).filter((v) => v && v !== "anon");
-  const cacheKey = viewerForms.length ? viewerForms.join("|") : " anon";
+  const cacheKey = viewerForms.length ? viewerForms.join("|") : "\u0000anon";
   const ver = _dtuStoreVersion();
   if (ver >= 0) {
     const hit = _uvCache.get(cacheKey);
