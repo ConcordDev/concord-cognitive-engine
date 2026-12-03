@@ -99,6 +99,32 @@ export function vesselBurstCheck({ strength, innerRadius, thickness, nwp, glassF
   };
 }
 
+/**
+ * The SI seam for the demo route (walker replay, CK-GAP-4): the route's
+ * validator speaks SI field names and units (strengthPa, innerRadiusM,
+ * thicknessM, nwpPa) while vesselBurstCheck's contract is MPa/mm. The
+ * first shipped wiring passed the validator's object straight through —
+ * every field arrived undefined and the route refused every call. This
+ * adapter is the conversion, in both directions, so the route's own
+ * presentation math (Pa → MPa, m → mm) stays correct.
+ */
+export function vesselBurstCheckSi({ strengthPa, innerRadiusM, thicknessM, nwpPa, glassFibrePrimary = false }) {
+  const check = vesselBurstCheck({
+    strength: strengthPa / 1e6,
+    innerRadius: innerRadiusM * 1000,
+    thickness: thicknessM * 1000,
+    nwp: nwpPa / 1e6,
+    glassFibrePrimary,
+  });
+  return {
+    ...check,
+    burstPressure: check.burstPressure * 1e6,
+    wallForRequirement: check.wallForRequirement.reachable
+      ? { reachable: true, thickness: check.wallForRequirement.thickness / 1000 }
+      : check.wallForRequirement,
+  };
+}
+
 /** Uniform strain-energy screen: mean strain = √(2U/(E·V)). Screening only: real crush is local and non-uniform. */
 export function crashStrain({ energyJ, modulusPa, wallVolumeM3 }) {
   need([energyJ, modulusPa, wallVolumeM3].every(finitePos), "energy, modulus, wall volume > 0");

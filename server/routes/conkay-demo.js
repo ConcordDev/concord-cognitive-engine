@@ -16,7 +16,7 @@ import { renderCalcSheetHtml } from "../lib/receipts/calc-sheet.js";
 import { roundTo } from "../lib/receipts/calc-receipt.js";
 import { applyReceiptDeclaration } from "../lib/receipts/declarations.js";
 import { CHEM_FUELS, solveChemEquilibrium } from "../lib/receipts/chem-equilibrium.js";
-import { vesselBurstCheck } from "../lib/conkay/knowledge/pressure-vessel.js";
+import { vesselBurstCheckSi } from "../lib/conkay/knowledge/pressure-vessel.js";
 import { hydrateAssembly } from "../lib/conkay/assembly/build.js";
 import { openstaxValueEvidence } from "../lib/conkay/knowledge/connectors/openstax.js";
 import { presentGlbFromStl } from "../lib/conkay/assembly/present-glb.js";
@@ -321,7 +321,7 @@ export default function createConkayDemoRouter({ rateLimit, db, store } = {}) {
     try {
       const spec = vesselInput(req.query);
       if (!spec.ok) return res.status(400).json({ ok: false, error: spec.error });
-      const check = vesselBurstCheck(spec);
+      const check = vesselBurstCheckSi(spec);
       res.json({
         ok: true,
         result: {
