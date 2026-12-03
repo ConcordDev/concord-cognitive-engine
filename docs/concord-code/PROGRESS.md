@@ -28,11 +28,11 @@ Skipped by ruling: M7 packs and royalties (money is off per the Dec 2 ruling), a
 | CC-PL-03 | PR open | #2705 | Planner library, `CONCORD_CODE_PLANNER` off by default. Mock model only. |
 | CC-PL-04 | PR open | #2714 | Premise re-check. |
 | CC-PL-05 | PR open | #2714 | Root-cause grouping. |
-| CC-PL-06 | not started | | Tier classifier. |
-| CC-PL-07 | not started | | TIER_POLICY. |
-| CC-PL-08 | not started | | Escalation. |
+| CC-PL-06 | PR open | #2715 | Tier classifier, 20 table fixtures; security never below STRONG. |
+| CC-PL-07 | PR open | #2716 | Menus + path deny, enforced via `deps.tierGate` in the cockpit executor; `code_ticket` without a gate fails closed. Deny list written from the plan text (the haiku-lane file is not in the repo). |
+| CC-PL-08 | PR open | #2715 | Escalation fold over ledger events. |
 | CC-PL-09 | not started | | Lane runtime, surface `code_ticket`. |
-| CC-PL-10 | not started | | Claims, heartbeat, die loudly. |
+| CC-PL-10 | PR open | #2717 | Claims lease, 120 s TTL, loud `claim_failed`, attempts+1. Needs #2712 live. Pump hook goes in CC-PL-09. |
 | CC-PL-11 | not started | | Budgets (soft device limits, per Q2). |
 
 ## M3: honest gates and surface
