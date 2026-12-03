@@ -1,0 +1,26 @@
+// server/domains/ai-cost.js
+//
+// Admin surface for the AI cost controls (lib/ai-cost-settings.js). The
+// settings live in the database, so a change here applies on the next check
+// in every process, with no deploy. Admin/owner only: checked here, since
+// this domain is not in the server.js ACL matrix.
+//
+//   ai_cost.settings      every setting with its effective value and default
+//   ai_cost.set_setting   { key, value } -> stored, or refused (unknown key / invalid value)
+
+import { listSettings, setSetting, isPrivilegedActor } from "../lib/ai-cost-settings.js";
+
+const denied = { ok: false, error: "admin_only" };
+
+export default function registerAiCostActions(registerLensAction) {
+  registerLensAction("ai_cost", "settings", async (ctx) => {
+    if (!isPrivilegedActor(ctx)) return denied;
+    return { ok: true, result: { settings: listSettings(ctx?.db) } };
+  });
+
+  registerLensAction("ai_cost", "set_setting", async (ctx, _artifact, params = {}) => {
+    if (!isPrivilegedActor(ctx)) return denied;
+    const r = setSetting(ctx?.db, String(params.key || ""), params.value, ctx?.actor?.userId || null);
+    return r.ok ? { ok: true, result: r } : { ok: false, error: r.reason };
+  });
+}
