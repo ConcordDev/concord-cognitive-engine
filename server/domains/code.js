@@ -3136,7 +3136,10 @@ Rules:
     try {
       const rt = globalThis._concordREALTIME || globalThis.__CONCORD_REALTIME__;
       if (rt?.io && typeof rt.io.to === "function") {
-        rt.io.to(`code:liveshare:${code}`).emit("liveshare:op", { code, op });
+        // Only the session code and op number: the room is joinable by any
+        // signed-in socket that has the code, so file content stays behind
+        // liveshare-poll, which checks the caller is a participant.
+        rt.io.to(`code:liveshare:${code}`).emit("liveshare:op", { code, seq: op.seq });
       }
     } catch { /* never fail the edit on emit error */ }
     return { ok: true, result: { op } };

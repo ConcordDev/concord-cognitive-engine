@@ -13,6 +13,7 @@ import { cn } from '@/lib/utils';
 import { ago, code, languageOf, readFiles } from './proofApi';
 import type { ProjectState } from './useProject';
 import type { AgentApi } from './AgentPane';
+import { joinRoom, leaveRoom, subscribe } from '@/lib/realtime/socket';
 
 interface Snippet { id: string; title: string; language: string; code: string; createdAt: string }
 interface Snapshot { id: string; name?: string; message?: string; fileCount?: number; totalLines?: number; createdAt: string }
@@ -182,6 +183,19 @@ function LiveShare({ ps, projectId, agent }: { ps: ProjectState; projectId: stri
     }
   }, [session, hosting, projectId, agent]);
 
+  // Push: the server announces a new op in this session (code + seq, no content);
+  // reading it still goes through liveshare-poll, which checks participation.
+  const pollRef = useRef(poll);
+  useEffect(() => { pollRef.current = poll; }, [poll]);
+  const sessionCode = session?.code;
+  useEffect(() => {
+    if (!sessionCode) return;
+    const room = `code:liveshare:${sessionCode}`;
+    joinRoom(room);
+    const off = subscribe<{ code?: string }>('liveshare:op', (d) => { if (d?.code === sessionCode) void pollRef.current(); });
+    return () => { off(); leaveRoom(room); };
+  }, [sessionCode]);
+
   const start = async () => {
     setError(null);
     const r = await code<{ session: Session }>('liveshare-start', { projectId, name: ps.project?.name || 'Session' });
@@ -210,7 +224,7 @@ function LiveShare({ ps, projectId, agent }: { ps: ProjectState; projectId: stri
       ) : (
         <div className="space-y-1 text-[12px]">
           <p className="flex items-center justify-between"><span className="pf-text-2">{hosting ? 'Sharing' : 'Joined'} <span className="pf-mono text-[color:var(--pf-text)]" data-testid="pf-share-code">{session.code}</span></span><span className="pf-num text-[10.5px] pf-faint">{session.participantCount} here</span></p>
-          <p className="text-[11px] pf-faint">{hosting ? 'Your saved edits to the open file are shared.' : 'Their edits arrive as a proposal when you refresh.'}</p>
+          <p className="text-[11px] pf-faint">{hosting ? 'Your saved edits to the open file are shared.' : 'Their saved edits arrive as a proposal. Refresh if one seems missing.'}</p>
           <div className="flex gap-1">
             <button type="button" className="pf-btn h-6 px-2" onClick={() => void poll()}>Refresh</button>
             <button type="button" className="pf-btn pf-btn-ghost h-6 px-2" onClick={() => void end()}>{hosting ? 'End' : 'Leave'}</button>
