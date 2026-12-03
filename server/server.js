@@ -32716,12 +32716,30 @@ register("chat", "harvest", (ctx, input) => {
 
 register("chat", "context", (ctx, input) => {
   const sessionId = String(input.sessionId || "default");
+  const lensName = String(input.lens || "chat");
+  // F9's badge arm (Commonsense, Pair 2 Batch 1): every lens toolbar
+  // promises "Ask about <lens> — N DTUs", N being that lens's DTU
+  // total, and links here. This view accepted the lens and ignored
+  // it: the harvest ran with an empty candidate set, so the working
+  // set read 0 and named none, whatever the badge said. When a lens
+  // is named, the working set is seeded with that lens's DTUs for
+  // this viewer — the same set the badge counts (viewer-visible
+  // DTUs whose domain is the lens) — so the destination names what
+  // the badge promises. No lens named (or "chat") keeps the old
+  // conversation-only assembly, unchanged.
+  let workingSetDtus = [];
+  if (lensName && lensName !== "chat") {
+    try {
+      const viewerId = ctx?.actor?.userId || null;
+      workingSetDtus = userVisibleDTUs(viewerId).filter((d) => d && d.domain === lensName);
+    } catch { workingSetDtus = []; }
+  }
   const harvest = runContextHarvest(STATE, {
     sessionId,
     prompt: "",
-    lens: input.lens || "chat",
+    lens: lensName,
     userId: ctx?.actor?.userId,
-    workingSetDtus: [],
+    workingSetDtus,
   });
   const budget = computeBudgetBreakdown();
   return {
