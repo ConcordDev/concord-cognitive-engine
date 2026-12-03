@@ -25,7 +25,9 @@ after(() => {
   resetSigningKeyCache();
 });
 
-const wait = (ms) => new Promise((r) => { const t = setTimeout(r, ms); if (t.unref) t.unref(); });
+// Not unref'd: it races a run that hangs on purpose, so it can be the only live handle; an unref'd
+// timer then lets the event loop drain and node:test kills the test as "still pending".
+const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
 const TERMINAL = new Set(["done", "failed", "cancelled"]);
 
 function setup() {
