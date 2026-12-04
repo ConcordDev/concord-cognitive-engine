@@ -55,10 +55,22 @@ export async function planForRepo(
 }
 
 /** Start the tickets the person kept (ids from the server's own plan; titles as edited). */
-export async function startTickets(requestId: string, tickets: PlannedTicket[], send: Send = sendViaApi): Promise<{ ok: true; opened: string[] } | { ok: false; error: string }> {
+/** The Concord project a GitHub repo was imported into when its tickets started. */
+export interface ImportedProject { from: string; projectId: string; name: string | null; files: number }
+
+export async function startTickets(requestId: string, tickets: PlannedTicket[], send: Send = sendViaApi): Promise<
+  { ok: true; opened: string[]; imported: ImportedProject | null } | { ok: false; error: string; reason?: string }
+> {
   const r = await send('POST', `/api/concord-code/requests/${encodeURIComponent(requestId)}/start`, { tickets: tickets.map((t) => ({ id: t.id, title: t.title })) });
-  if (r.status === 200 && r.body?.ok === true && Array.isArray(r.body.opened)) return { ok: true, opened: r.body.opened as string[] };
-  return { ok: false, error: r.status === 0 ? 'unreachable' : err(r.body, `http_${r.status}`) };
+  if (r.status === 200 && r.body?.ok === true && Array.isArray(r.body.opened)) {
+    const im = r.body.imported as { from?: unknown; files?: unknown; project?: { id?: unknown; name?: unknown } } | undefined;
+    const imported = im && typeof im.project?.id === 'string'
+      ? { from: typeof im.from === 'string' ? im.from : '', projectId: im.project.id, name: typeof im.project.name === 'string' ? im.project.name : null, files: typeof im.files === 'number' ? im.files : 0 }
+      : null;
+    return { ok: true, opened: r.body.opened as string[], imported };
+  }
+  const reason = typeof r.body?.reason === 'string' ? r.body.reason : undefined;
+  return { ok: false, error: r.status === 0 ? 'unreachable' : err(r.body, `http_${r.status}`), ...(reason ? { reason } : {}) };
 }
 
 /** The board for one request, folded from the ledger's own events. */

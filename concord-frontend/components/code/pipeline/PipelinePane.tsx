@@ -22,6 +22,7 @@ import { planForRepo, startTickets, loadBoard, pinTicket, pinRedCheck, takeLaneF
 import type { PinRunner } from '../pinProtocol';
 import { RepoPicker, type RepoSource } from './RepoPicker';
 import { githubRepoRef } from './githubSource';
+import { GithubErrorNote } from './GithubErrorNote';
 import { applyTicket, proposePush, approvePush, projectRemote } from './shipApi';
 import type { ShipHandlers } from './VerifiedActions';
 
@@ -75,8 +76,13 @@ export default function PipelinePane({ projectId, paths = [], send = sendViaApi,
 }
 
 /** Pick a source → plan → start → board. Every list comes from the server or GitHub. */
-function Flow({ projectId, paths, send, runnerOn, pinRunner }: { projectId?: string; paths: string[]; send: Send; runnerOn: boolean; pinRunner?: PinRunner }) {
-  const [source, setSource] = useState<RepoSource | null>(projectId ? { kind: 'concord' } : null);
+function Flow({ projectId: openProjectId, paths: openPaths, send, runnerOn, pinRunner }: { projectId?: string; paths: string[]; send: Send; runnerOn: boolean; pinRunner?: PinRunner }) {
+  const [source, setSource] = useState<RepoSource | null>(openProjectId ? { kind: 'concord' } : null);
+  // Tickets planned from a GitHub repo start on a Concord project the server imports
+  // the repo into; from then on the board works on that project (pins, apply, push).
+  const [imported, setImported] = useState<{ projectId: string; name: string | null; from: string; files: number; paths: string[] } | null>(null);
+  const projectId = imported?.projectId ?? openProjectId;
+  const paths = imported?.paths ?? openPaths;
   const [seed, setSeed] = useState<{ text: string; n: number }>({ text: '', n: 0 });
   // Which kind of repo the current request was planned against: pins run on Concord projects only.
   const [plannedKind, setPlannedKind] = useState<'concord' | 'github' | null>(null);
@@ -84,6 +90,8 @@ function Flow({ projectId, paths, send, runnerOn, pinRunner }: { projectId?: str
   const [started, setStarted] = useState<string | null>(null);
   const [board, setBoard] = useState<BoardTicket[] | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  // Why the repo could not be imported when its tickets started (GitHub's own reason).
+  const [importError, setImportError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   const onPlan = useCallback(async (request: string): Promise<PlanResult> => {
@@ -107,11 +115,20 @@ function Flow({ projectId, paths, send, runnerOn, pinRunner }: { projectId?: str
 
   const onStart = useCallback(async (tickets: PlannedTicket[]) => {
     if (!requestId) return;
+    setImportError(null);
     const r = await startTickets(requestId, tickets, send);
-    if (!r.ok) { setNote(r.error === 'plan_expired' ? 'That plan expired. Plan the request again.' : `The tickets were not started: ${r.error}.`); return; }
+    if (!r.ok) {
+      if (r.error === 'import_failed') { setImportError(r.reason ?? 'import_failed'); return; }
+      setNote(r.error === 'plan_expired' ? 'That plan expired. Plan the request again.' : `The tickets were not started: ${r.error}.`);
+      return;
+    }
+    if (r.imported) {
+      setImported({ ...r.imported, paths: source?.kind === 'github' ? source.tree.paths : [] });
+      setPlannedKind('concord');
+    }
     setStarted(requestId);
     await refresh(requestId);
-  }, [requestId, send, refresh]);
+  }, [requestId, send, refresh, source]);
 
   // The pin runs on this device; the board then reloads the server's record of it.
   const onPin = useCallback(async (a: { ticketId: string; path: string; pinPath: string }) => {
@@ -172,6 +189,12 @@ function Flow({ projectId, paths, send, runnerOn, pinRunner }: { projectId?: str
         </>
       )}
       {note && <p role="alert" className="p-2 text-[12px]" data-testid="pf-flow-note">{note}</p>}
+      {importError && <GithubErrorNote error={importError} prefix="The repo could not be imported, so no tickets were started." send={send} testId="pf-import-error" />}
+      {imported && (
+        <p className="p-2 text-[12px]" role="status" data-testid="pf-imported">
+          Imported {imported.from} ({imported.files} files) into the project {imported.name ? `“${imported.name}”` : imported.projectId}. Lanes, pins, apply and push work on that project.
+        </p>
+      )}
       {started && (
         <section aria-label="Tickets">
           <div className="flex items-center gap-2 px-2 pt-2">

@@ -95,7 +95,7 @@ export function RepoPicker({ hasProject, source, onSource, onIssue, send }: {
           )}
           {source?.kind === 'github' && issues?.length === 0 && <p className="pf-faint">No open issues.</p>}
           {source?.kind === 'github' && (
-            <p className="pf-faint">Tickets for a GitHub repo are planned only. Pins, apply and push work on Concord projects for now.</p>
+            <p className="pf-faint">Starting the tickets imports this repo into a new Concord project with your GitHub account, so lanes, pins, apply and push can work on it.</p>
           )}
         </div>
       )}

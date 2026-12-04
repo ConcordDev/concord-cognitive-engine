@@ -50,7 +50,7 @@ describe('pipelineApi', () => {
   });
   it('starts by id and title only, and folds the board from ledger events', async () => {
     const { send, calls } = fakeServer();
-    expect(await startTickets('ccr_1', [{ ...TICKET, title: 'Cart total uses qty' }], send)).toEqual({ ok: true, opened: [TICKET.id] });
+    expect(await startTickets('ccr_1', [{ ...TICKET, title: 'Cart total uses qty' }], send)).toEqual({ ok: true, opened: [TICKET.id], imported: null });
     expect(calls[0].body).toEqual({ tickets: [{ id: TICKET.id, title: 'Cart total uses qty' }] });
     const b = await loadBoard('ccr_1', send);
     expect(b).toEqual({ ok: true, tickets: [{ id: TICKET.id, title: 'Cart total uses qty', status: 'OPEN', tier: 'MID', rootCauseGroup: 'cart', batchId: null, held: false, kickback: null }] });
