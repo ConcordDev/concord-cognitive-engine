@@ -79,7 +79,9 @@ describe('Workbench wiring (source pin; the Workbench is not rendered here)', ()
     expect(src).not.toMatch(/import\s+PipelinePane\s+from/);
     expect(src).not.toMatch(/from '\.\.\/pipeline\/PipelinePane'/);
   });
-  it('adds the rail entry only when the flag is on', () => {
-    expect(src).toMatch(/const PANES = pipelineEnabled\(\) \? \[\.\.\.BASE_PANES, PIPELINE_PANE\] : BASE_PANES;/);
+  it('adds the rail entry only when the build flag is on or the server says the pipeline is on for this user', () => {
+    expect(src).toMatch(/const PANES = useMemo\(\(\) => \(pipelineForMe \? \[\.\.\.BASE_PANES, PIPELINE_PANE\] : BASE_PANES\)/);
+    expect(src).toContain("return pipelineEnabled() || on;");
+    expect(src).toContain("if (live && c.state === 'connected') setOn(true);");
   });
 });

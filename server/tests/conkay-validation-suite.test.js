@@ -12,9 +12,9 @@ import { ALL_CASES, KNOWN_FAILURES, LEFT_OUT } from "./conkay/validation/index.j
 import { runSuite, runCase, caseProblems, markdownTable, NotRunError } from "./conkay/validation/harness.js";
 
 describe("ConKay published-benchmark suite: declarations", () => {
-  it("has cases for frame FE, conduction, the vessel wall and solid FEA, with unique ids", () => {
+  it("has cases for every covered solver family, with unique ids", () => {
     const fams = new Set(ALL_CASES.map((c) => c.family));
-    for (const f of ["frame-fe", "conduction", "pressure-vessel", "solid-fea"]) assert.ok(fams.has(f), f);
+    for (const f of ["frame-fe", "conduction", "pressure-vessel", "solid-fea", "truss2d", "mass-properties", "materials", "aero", "cfd", "chemistry", "em"]) assert.ok(fams.has(f), f);
     assert.equal(new Set(ALL_CASES.map((c) => c.id)).size, ALL_CASES.length);
   });
   it("every case cites a source and states units, assumptions and a tolerance", () => {
@@ -29,14 +29,19 @@ describe("ConKay published-benchmark suite: declarations", () => {
   });
 });
 
+// Families whose solver is an external program (CalculiX, Cantera, Meep, FEniCSx):
+// without it installed the case is NOT RUN with the reason. Every other family
+// is pure JS and must run.
+const EXTERNAL_KERNEL_FAMILIES = new Set(["solid-fea", "chemistry", "em"]);
+
 describe("ConKay published-benchmark suite: results", () => {
   let report;
   before(async () => { report = await runSuite(ALL_CASES); });
 
-  it("every case is PASS, a listed known FAIL, or (solid FEA only) NOT RUN without its kernel", () => {
+  it("every case is PASS, a listed known FAIL, or (external-kernel families only) NOT RUN without its kernel", () => {
     for (const r of report.results) {
       if (r.status === "NOT_RUN") {
-        assert.equal(r.family, "solid-fea", `${r.id}: only the external-kernel cases may be NOT RUN (${r.reason})`);
+        assert.ok(EXTERNAL_KERNEL_FAMILIES.has(r.family), `${r.id}: only the external-kernel cases may be NOT RUN (${r.reason})`);
         continue;
       }
       const want = KNOWN_FAILURES[r.id] ? "FAIL" : "PASS";
