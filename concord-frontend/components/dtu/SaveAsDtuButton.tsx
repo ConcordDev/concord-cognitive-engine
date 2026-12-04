@@ -105,6 +105,26 @@ export interface SaveAsDtuButtonProps {
   defaultLicenseScopes?: string[];
 }
 
+/**
+ * Source attribution for CC BY-SA providers — the same four providers
+ * LookupNotice credits on the source panels (Pair 4, deities mint leg).
+ * A DTU minted from one of these sources must carry the attribution its
+ * source panel displays, in the minted record itself: the resolver keys
+ * on the apiSource's provider prefix (e.g. "wikipedia-pantheon" →
+ * wikipedia) so every lens using this button inherits the behaviour.
+ */
+export const SOURCE_ATTRIBUTION: Record<string, { name: string; text: string; href: string }> = {
+  wikipedia: { name: 'Wikipedia', text: 'Wikipedia · CC BY-SA 4.0', href: 'https://creativecommons.org/licenses/by-sa/4.0/' },
+  wikidata: { name: 'Wikidata', text: 'Wikidata · CC BY-SA 4.0', href: 'https://creativecommons.org/licenses/by-sa/4.0/' },
+  commons: { name: 'Wikimedia Commons', text: 'Wikimedia Commons · CC BY-SA 4.0', href: 'https://commons.wikimedia.org/wiki/Commons:Licensing' },
+  stackexchange: { name: 'Stack Exchange', text: 'Stack Exchange · CC BY-SA 4.0', href: 'https://stackoverflow.com/legal/terms-of-service/public#licensing' },
+};
+
+export function sourceAttribution(apiSource: string) {
+  const provider = String(apiSource || '').split('-')[0].toLowerCase();
+  return SOURCE_ATTRIBUTION[provider] || null;
+}
+
 const RAW_SNAPSHOT_BUDGET = 8000;
 /** Matches server `INPUT_LIMITS.title` (server.js) — POST /api/dtus rejects longer. */
 export const DTU_TITLE_MAX = 200;
@@ -211,6 +231,18 @@ export function SaveAsDtuButton({
       if (apiUrl) meta.apiUrl = apiUrl;
       const snapshot = truncateForSnapshot(rawData);
       if (snapshot) meta.rawSnapshot = snapshot;
+      // CC BY-SA sources: the attribution lands in the minted record
+      // itself — meta for machines, a source line in the content for
+      // readers (skipped when the content already carries it).
+      const attribution = sourceAttribution(apiSource);
+      let savedContent = content;
+      if (attribution) {
+        meta.attribution = attribution.text;
+        meta.licenseUrl = attribution.href;
+        if (!/CC BY-SA/i.test(savedContent)) {
+          savedContent = `${savedContent}\n\n— Source: ${attribution.name}${apiUrl ? ` (${apiUrl})` : ''} · CC BY-SA 4.0 (${attribution.href})`;
+        }
+      }
 
       const licensePayload = buildContentLicensePayload(
         opts.contentClass,
@@ -224,7 +256,7 @@ export function SaveAsDtuButton({
       // meta.apiProvider and the tag set.
       return apiHelpers.dtus.create({
         title: clampDtuTitle(opts.title || title),
-        content,
+        content: savedContent,
         tags: allTags,
         source: apiSource,
         isGlobal: opts.isGlobal,
@@ -370,6 +402,7 @@ export function SaveAsDtuButton({
       {open && <SaveModal
         apiSource={apiSource}
         apiUrl={apiUrl}
+        attribution={sourceAttribution(apiSource)}
         editTitle={editTitle}
         setEditTitle={setEditTitle}
         editTags={editTags}
@@ -392,6 +425,7 @@ export function SaveAsDtuButton({
 interface ModalProps {
   apiSource: string;
   apiUrl?: string;
+  attribution?: { name: string; text: string; href: string } | null;
   editTitle: string;
   setEditTitle: (v: string) => void;
   editTags: string;
@@ -508,6 +542,12 @@ function SaveModal(props: ModalProps) {
                 {props.content || <span className="italic text-zinc-600">(empty)</span>}
               </div>
             </div>
+
+            {props.attribution && (
+              <p className="text-[11px] leading-relaxed text-zinc-400" role="note">
+                Source attribution — saved into the DTU: <a href={props.attribution.href} target="_blank" rel="noopener noreferrer" className="text-cyan-300/90 underline decoration-dotted underline-offset-2 hover:text-cyan-200">{props.attribution.text}</a>
+              </p>
+            )}
 
             <ContentClassLicenseFields
               contentClass={props.contentClass}
