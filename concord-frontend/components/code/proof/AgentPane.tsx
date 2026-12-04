@@ -6,12 +6,13 @@
  * own. Questions (ask, explain) answer in place, with the files they read.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { MessageSquare, Wand2, FlaskConical, FilePlus2, Sparkles, Hammer, ChevronRight, Check, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { ago, code, languageOf, readFiles } from './proofApi';
 import type { ProjectState } from './useProject';
 import { validateGeneratedTests } from '../testGenContract';
+import { askStream, safeLink, type AskLink } from './askStream';
 
 export interface ProposalEdit { path: string; before: string | null; after: string }
 export interface AiProposal {
@@ -107,7 +108,7 @@ export function useProposals(ps: ProjectState, projectId: string): AgentApi {
   return { proposals, add, accept, discard, writeTests };
 }
 
-interface ChatTurn { role: 'user' | 'assistant'; text: string; files?: string[] }
+interface ChatTurn { role: 'user' | 'assistant'; text: string; files?: string[]; streaming?: boolean; failed?: boolean; note?: string; link?: AskLink }
 interface Task { id: string; prompt: string; status: string; startedAt: string }
 
 export function AgentPane({ ps, projectId, agent, onOpenProposal }: { ps: ProjectState; projectId: string; agent: AgentApi; onOpenProposal: (id: string) => void }) {
@@ -117,6 +118,8 @@ export function AgentPane({ ps, projectId, agent, onOpenProposal }: { ps: Projec
   const [chat, setChat] = useState<ChatTurn[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const askAbort = useRef<AbortController | null>(null);
+  useEffect(() => () => askAbort.current?.abort(), []);
   const active = ps.active;
   const needsFile = mode === 'edit' || mode === 'refactor' || mode === 'tests';
 
@@ -137,10 +140,33 @@ export function AgentPane({ ps, projectId, agent, onOpenProposal }: { ps: Projec
       if (mode === 'ask') {
         setChat((c) => [...c, { role: 'user', text: prompt }]);
         setText('');
-        const history = chat.slice(-6).map((t) => ({ role: t.role, content: t.text }));
-        const r = await code<{ reply: string; contextFiles: string[] }>('codebase-chat', { projectId, message: prompt, history, mentionedFiles: active ? [active] : [] });
+        const history = chat.filter((t) => !t.failed).slice(-6).map((t) => ({ role: t.role, content: t.text }));
+        const input = { projectId, message: prompt, history, mentionedFiles: active ? [active] : [] };
+        // Streamed when the server offers it: the answer appears as the model
+        // writes it, with no fixed time limit. Otherwise the one-shot Ask.
+        const setLast = (f: (t: ChatTurn) => ChatTurn) => setChat((c) => (c.length && c[c.length - 1].role === 'assistant' ? [...c.slice(0, -1), f(c[c.length - 1])] : c));
+        setChat((c) => [...c, { role: 'assistant', text: '', streaming: true }]);
+        const ac = new AbortController();
+        askAbort.current = ac;
+        const s = await askStream(input, {
+          signal: ac.signal,
+          onContext: ({ contextFiles }) => setLast((t) => ({ ...t, files: contextFiles })),
+          onDelta: (d) => setLast((t) => ({ ...t, text: t.text + d })),
+        });
+        askAbort.current = null;
+        if (s.streamed) {
+          const d = s.done;
+          setLast((t) => d.ok
+            ? { role: 'assistant', text: d.result.reply || t.text, files: d.result.contextFiles ?? t.files, note: d.result.byoHint?.message, link: d.result.byoHint?.action }
+            : { role: 'assistant', failed: true, files: t.files, text: t.text ? `${t.text}\n\n(${d.message})` : `Could not answer: ${d.message}`, link: d.byoLimit?.action });
+          return;
+        }
+        const r = await code<{ reply: string; contextFiles: string[]; byoHint?: { message?: string; action?: unknown } }>('codebase-chat', input);
         const answered = r.ok && r.result.reply && r.result.reply.trim() !== '(no response)';
-        setChat((c) => [...c, answered ? { role: 'assistant', text: r.result.reply, files: r.result.contextFiles } : { role: 'assistant', text: r.ok ? 'No model answered. The agent needs a running language model; nothing was made up in its place.' : `Could not answer: ${r.message}` }]);
+        const lim = !r.ok ? r.byoLimit : undefined;
+        setLast(() => (answered && r.ok
+          ? { role: 'assistant', text: r.result.reply, files: r.result.contextFiles, note: typeof r.result.byoHint?.message === 'string' ? r.result.byoHint.message : undefined, link: safeLink(r.result.byoHint?.action) }
+          : { role: 'assistant', failed: true, text: r.ok ? 'No model answered. The agent needs a running language model; nothing was made up in its place.' : `Could not answer: ${r.message}`, link: safeLink(lim?.action) }));
         return;
       }
       if (mode === 'change') {
@@ -241,11 +267,26 @@ export function AgentPane({ ps, projectId, agent, onOpenProposal }: { ps: Projec
             {chat.length === 0 && <li className="text-[12px] pf-faint">{hint}</li>}
             {chat.map((t, i) => (
               <li key={i} className={cn('text-[12.5px]', t.role === 'user' ? 'pf-text-2' : '')}>
-                {t.role === 'user' ? <p className="pf-mono text-[12px]">› {t.text}</p> : <p className="whitespace-pre-wrap leading-relaxed">{t.text}</p>}
+                {t.role === 'user'
+                  ? <p className="pf-mono text-[12px]">› {t.text}</p>
+                  : <p className={cn('whitespace-pre-wrap leading-relaxed', t.failed && 'pf-fail')} data-testid={t.streaming ? 'pf-ask-streaming' : undefined}>{t.text}{t.streaming && <span className="pf-faint" aria-hidden>▍</span>}</p>}
                 {t.files && t.files.length > 0 && <p className="mt-1 text-[10.5px] pf-faint">Read: <span className="pf-mono">{t.files.join(', ')}</span></p>}
+                {(t.note || t.link) && (
+                  <p className="mt-1 text-[11px] pf-muted" data-testid="pf-ask-notice">
+                    {t.note}{t.note && t.link ? ' ' : ''}{t.link && <a className="underline" href={t.link.href}>{t.link.label}</a>}
+                  </p>
+                )}
               </li>
             ))}
-            {busy && <li className="text-[12px] pf-faint" role="status">Reading the project…</li>}
+            {busy && !chat[chat.length - 1]?.text && (
+              <li className="flex items-center gap-2 text-[12px] pf-faint" role="status">
+                Reading the project…
+                {askAbort.current && <button type="button" className="underline" onClick={() => askAbort.current?.abort()} data-testid="pf-ask-stop">Stop</button>}
+              </li>
+            )}
+            {busy && chat[chat.length - 1]?.text && askAbort.current && (
+              <li><button type="button" className="text-[11px] underline pf-faint" onClick={() => askAbort.current?.abort()} data-testid="pf-ask-stop">Stop</button></li>
+            )}
           </ol>
         )}
 
