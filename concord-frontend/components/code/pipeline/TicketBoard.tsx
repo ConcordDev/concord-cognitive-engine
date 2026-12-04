@@ -120,7 +120,30 @@ function LaneFixCard({ ticketId, fix, onTake }: { ticketId: string; fix: LaneFix
   );
 }
 
-/** A ticket the lanes handed to a person: why, and a way to send it back. */
+/** Why the escalation rule handed a ticket to a person (lib/concord-code/escalate.js). */
+const HANDED_OVER: Record<string, string> = {
+  second_strong_failure: 'The strongest lane failed on this twice.',
+  kickback_at_strong: 'A fix from the strongest lane was handed back.',
+};
+/** What a refused "send back" means. */
+const REOPEN_ERROR: Record<string, string> = {
+  not_waiting_for_a_person: 'It is no longer waiting for you. Refresh the board to see where it is.',
+  no_ticket: 'This ticket is gone from your board. Refresh the board.',
+  unreachable: 'The server could not be reached. Try again.',
+  pipeline_off: 'The Fix pipeline is turned off for your account.',
+};
+
+/** Why the lanes stopped, in the server's own words where it recorded them. */
+export function needsPersonReason(t: BoardTicket): string {
+  if (t.noPatch) return `No patch${t.noPatch.tries ? ` after ${t.noPatch.tries} tr${t.noPatch.tries === 1 ? 'y' : 'ies'}` : ''}: ${t.noPatch.reason}`;
+  const why = t.handedOver?.why ? (HANDED_OVER[t.handedOver.why] ?? `The lanes stopped: ${t.handedOver.why}.`) : null;
+  const last = t.handedOver?.lastFailure ?? t.lastFailure ?? null;
+  if (why) return last ? `${why} Last failure: ${last}` : why;
+  if (last) return `The lanes stopped after this failure: ${last}`;
+  return 'The lanes stopped without recording why.';
+}
+
+/** A ticket the lanes handed to a person: why, and the one thing to do next. */
 function NeedsPerson({ t, onReopen }: { t: BoardTicket; onReopen?: (ticketId: string) => Promise<{ ok: true } | { ok: false; error: string }> }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
@@ -129,14 +152,14 @@ function NeedsPerson({ t, onReopen }: { t: BoardTicket; onReopen?: (ticketId: st
     setBusy(true); setMsg(null);
     const r = await onReopen(t.id);
     setBusy(false);
-    setMsg(r.ok ? 'Sent back to the lanes.' : `Not sent back: ${r.error}.`);
+    setMsg(r.ok ? 'Sent back to the lanes.' : `Not sent back. ${REOPEN_ERROR[r.error] ?? `The server said: ${r.error}.`}`);
   };
   return (
     <div className="pl-2 text-[11px]" data-testid={`pf-needs-person-${t.id}`}>
-      {t.noPatch
-        ? <p className="pf-faint">No patch{t.noPatch.tries ? ` after ${t.noPatch.tries} tr${t.noPatch.tries === 1 ? 'y' : 'ies'}` : ''}: {t.noPatch.reason}</p>
-        : <p className="pf-faint">The lanes could not fix this at any tier.</p>}
-      {onReopen && <button type="button" className="pf-btn mt-0.5" disabled={busy} onClick={() => void reopen()}>{busy ? 'Sending…' : 'Send back to the lanes'}</button>}
+      <p className="pf-faint">{needsPersonReason(t)}</p>
+      {onReopen
+        ? <button type="button" className="pf-btn mt-0.5" disabled={busy} onClick={() => void reopen()}>{busy ? 'Sending…' : 'Send back to the lanes'}</button>
+        : <p className="pf-faint">Next: fix it in the editor, then run its pin.</p>}
       {msg && <p role="status" className="pf-faint">{msg}</p>}
     </div>
   );

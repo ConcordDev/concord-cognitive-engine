@@ -40,10 +40,10 @@ describe('no patch on the board', () => {
     expect(onReopen).toHaveBeenCalledWith('T1');
   });
 
-  it('a refusal is said; without a handler there is no button', async () => {
+  it('a refusal is said with what to do; without a handler there is no button, and the next step is said', async () => {
     const { unmount } = render(<TicketBoard tickets={foldBoard(GAVE_UP)} onReopen={async () => ({ ok: false as const, error: 'not_waiting_for_a_person' })} />);
     fireEvent.click(screen.getByText('Send back to the lanes'));
-    expect((await screen.findByRole('status')).textContent).toBe('Not sent back: not_waiting_for_a_person.');
+    expect((await screen.findByRole('status')).textContent).toBe('Not sent back. It is no longer waiting for you. Refresh the board to see where it is.');
     unmount();
     render(<TicketBoard tickets={foldBoard(GAVE_UP)} />);
     expect(screen.queryByText('Send back to the lanes')).toBeNull();

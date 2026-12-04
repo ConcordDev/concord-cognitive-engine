@@ -14,16 +14,46 @@ export interface GithubIssue { number: number; title: string; body: string; url:
 export interface GithubTree { ref: string; sha: string | null; truncated: boolean; paths: string[] }
 export type Got<T> = { ok: true; value: T } | { ok: false; error: string };
 
-/** What a person can do about each refusal. */
+/** What each refusal means, in words a person can act on. */
 export const GITHUB_ERROR: Record<string, string> = {
-  no_token: 'Connect GitHub first.',
+  no_token: 'GitHub is not connected to your account.',
+  reauth_required: 'GitHub needs you to sign in again: the saved connection can no longer be renewed.',
+  auth_expired: 'Your GitHub connection expired, and GitHub still refused it after a refresh.',
+  no_refresh_token: 'Your GitHub connection expired and cannot be renewed without signing in again.',
   connector_not_configured: 'GitHub is not set up on this server.',
   github_disabled: 'GitHub is turned off on this server.',
-  no_user: 'Sign in to use GitHub.',
+  no_user: 'You are not signed in.',
   no_default_branch: 'That repo has no default branch.',
+  service_unavailable: 'GitHub is having trouble right now (it answered with a server error).',
+  request_failed: 'The request to GitHub did not complete (network error or timeout).',
+  provider_error: 'GitHub refused the request (the repo may be gone, or this connection cannot read it).',
+  blocked_url: 'The server refused to call that address.',
   unreachable: 'The server could not be reached.',
 };
 export const githubErrorText = (e: string) => GITHUB_ERROR[e] ?? `GitHub answered: ${e}.`;
+
+/**
+ * The one thing a person can do next about a refusal:
+ *   connect / reconnect: start GitHub's sign-in (github.connect); retry: ask again;
+ *   operator: nothing in the app fixes it, the server's operator has to; signin: sign in.
+ */
+export type GithubNextStep = 'connect' | 'reconnect' | 'retry' | 'operator' | 'signin' | null;
+export function githubNextStep(e: string): GithubNextStep {
+  if (e === 'no_token') return 'connect';
+  if (e === 'reauth_required' || e === 'auth_expired' || e === 'no_refresh_token') return 'reconnect';
+  if (e === 'service_unavailable' || e === 'request_failed' || e === 'unreachable') return 'retry';
+  if (e === 'connector_not_configured' || e === 'github_disabled' || e === 'blocked_url') return 'operator';
+  if (e === 'no_user') return 'signin';
+  return null;
+}
+
+/** Start GitHub's sign-in (the same github.connect action the Code lens start screen uses). */
+export async function startGithubConnect(redirect: string, send: Send = sendViaApi): Promise<Got<{ authorizeUrl: string }>> {
+  const r = await run('connect', { redirect }, send);
+  if (!r.ok) return r;
+  const url = typeof r.value.authorizeUrl === 'string' ? r.value.authorizeUrl : '';
+  return url ? { ok: true, value: { authorizeUrl: url } } : { ok: false, error: 'no_authorize_url' };
+}
 
 async function run(action: string, input: Record<string, unknown>, send: Send): Promise<Got<Record<string, unknown>>> {
   const r = await send('POST', '/api/lens/run', { domain: 'github', action, input });

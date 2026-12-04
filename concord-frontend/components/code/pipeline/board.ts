@@ -31,6 +31,14 @@ export interface BoardTicket {
   laneNoPatch?: string | null;
   /** Set when the lanes gave up and handed the ticket to a person ("status" NEEDS_HUMAN with no_patch). */
   noPatch?: { reason: string; tries: number } | null;
+  /**
+   * Why the lanes handed the ticket to a person when it was escalation, not "no patch":
+   * the rule that fired (lib/concord-code/escalate.js history "why") and the last
+   * failure the server recorded before it.
+   */
+  handedOver?: { why: string | null; lastFailure: string | null } | null;
+  /** The last failure the server recorded ("failure" event: the lane's words, else the run's reason). */
+  lastFailure?: string | null;
   /** From "applied" / "push_proposed" / "pushed" / "push_failed" events. */
   applied?: { commitId: string | null; paths: string[] } | null;
   push?: BoardPush | null;
@@ -103,7 +111,12 @@ export function foldBoard(events: TicketEvent[]): BoardTicket[] {
       const np = d.no_patch as Record<string, unknown>;
       t.noPatch = { reason: str(np.reason) ?? 'The lane finished without proposing a fix.', tries: typeof np.tries === 'number' ? np.tries : 0 };
     }
-    if (e.kind === 'status' && d.to === 'OPEN') { t.noPatch = null; t.laneNoPatch = null; }
+    if (e.kind === 'failure') t.lastFailure = str(d.lane_said) ?? str(d.run_reason) ?? t.lastFailure ?? null;
+    if (e.kind === 'update' && st === 'NEEDS_HUMAN') {
+      const esc = d.escalation && typeof d.escalation === 'object' ? d.escalation as Record<string, unknown> : null;
+      t.handedOver = { why: esc ? str(esc.why) : null, lastFailure: t.lastFailure ?? null };
+    }
+    if (e.kind === 'status' && d.to === 'OPEN') { t.noPatch = null; t.laneNoPatch = null; t.handedOver = null; t.lastFailure = null; }
     if (e.kind === 'failure' && d.run_reason === 'done_without_patch') t.laneNoPatch = str(d.lane_said) ?? 'The lane finished without proposing a fix.';
     if (e.kind === 'receipt') { t.verification = str(d.verification); t.receiptId = str(d.receipt_id); }
     if (e.kind === 'kickback') t.kickback = { by: typeof d.by === 'string' ? d.by : undefined, reason: typeof d.reason === 'string' ? d.reason : undefined };

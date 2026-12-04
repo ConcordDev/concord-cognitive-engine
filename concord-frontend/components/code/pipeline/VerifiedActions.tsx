@@ -9,6 +9,8 @@
 import { useState } from 'react';
 import type { Applied, Proposed, Pushed, Shipped } from './shipApi';
 import { shipErrorText } from './shipApi';
+import { GithubErrorNote } from './GithubErrorNote';
+import { githubNextStep } from './githubSource';
 
 export interface ShipHandlers {
   onApply: (ticketId: string) => Promise<Shipped<Applied>>;
@@ -23,10 +25,16 @@ export function VerifiedActions({ ticketId, onApply, onPropose, onApprove }: { t
   const [proposal, setProposal] = useState<Proposed | null>(null);
   const [pushed, setPushed] = useState<Pushed | null>(null);
   const [openPr, setOpenPr] = useState(false);
+  // A GitHub sign-in problem is shown with its one next step (Connect / Reconnect).
+  const [githubError, setGithubError] = useState<string | null>(null);
 
-  const fail = (r: { error: string; paths?: string[] }) => setMsg(`${shipErrorText(r.error)}${r.paths?.length ? ` (${r.paths.join(', ')})` : ''}`);
+  const fail = (r: { error: string; paths?: string[] }) => {
+    const step = githubNextStep(r.error);
+    if (step === 'connect' || step === 'reconnect') { setGithubError(r.error); return; }
+    setMsg(`${shipErrorText(r.error)}${r.paths?.length ? ` (${r.paths.join(', ')})` : ''}`);
+  };
   const run = async <T,>(f: () => Promise<Shipped<T>>, ok: (v: T) => void) => {
-    setBusy(true); setMsg(null);
+    setBusy(true); setMsg(null); setGithubError(null);
     const r = await f();
     setBusy(false);
     if (r.ok) ok(r.value); else fail(r);
@@ -74,6 +82,7 @@ export function VerifiedActions({ ticketId, onApply, onPropose, onApprove }: { t
       )}
       {busy && <p className="pf-faint" role="status">Working…</p>}
       {msg && <p role="status" data-testid={`pf-ship-msg-${ticketId}`}>{msg}</p>}
+      {githubError && <GithubErrorNote error={githubError} prefix="Nothing was pushed." testId={`pf-ship-github-${ticketId}`} />}
     </div>
   );
 }
