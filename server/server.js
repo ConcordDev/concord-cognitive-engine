@@ -94836,9 +94836,45 @@ register("federation", "commune_status", (ctx, input = {}) => {
       WHERE commune_id = ? ORDER BY joined_at ASC
     `).all(communeId);
     const isMember = userId ? members.some(m => m.user_id === userId) : false;
-    return { ok: true, commune, members, memberCount: members.length, isMember };
+    const isFounder = !!userId && commune.created_by === userId;
+    return { ok: true, commune, members, memberCount: members.length, isMember, isFounder };
   } catch (err) { return { ok: false, error: String(err?.message || err) }; }
 }, { note: "Get commune detail + member list + caller's membership flag." });
+
+// FD-F2: communes had no exit at all — no leave, no delete — so a
+// commune, once created, stood forever. Leave removes the caller's
+// own membership; delete is the founder's alone and takes the
+// member rows with the commune.
+register("federation", "commune_leave", (ctx, input = {}) => {
+  if (!db) return { ok: false, reason: "no_db" };
+  const userId = ctx?.actor?.userId;
+  if (!userId) return { ok: false, reason: "no_actor" };
+  const { communeId } = input || {};
+  if (!communeId) return { ok: false, reason: "missing_commune" };
+  try {
+    const r = db.prepare(`
+      DELETE FROM commune_members WHERE commune_id = ? AND user_id = ?
+    `).run(communeId, userId);
+    if (r.changes === 0) return { ok: false, reason: "not_a_member" };
+    return { ok: true, communeId, left: true };
+  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+}, { note: "Leave a commune — removes the caller's own membership." });
+
+register("federation", "commune_delete", (ctx, input = {}) => {
+  if (!db) return { ok: false, reason: "no_db" };
+  const userId = ctx?.actor?.userId;
+  if (!userId) return { ok: false, reason: "no_actor" };
+  const { communeId } = input || {};
+  if (!communeId) return { ok: false, reason: "missing_commune" };
+  try {
+    const commune = db.prepare(`SELECT * FROM communes WHERE id = ?`).get(communeId);
+    if (!commune) return { ok: false, reason: "not_found" };
+    if (commune.created_by !== userId) return { ok: false, reason: "only the founder can delete this commune" };
+    db.prepare(`DELETE FROM commune_members WHERE commune_id = ?`).run(communeId);
+    db.prepare(`DELETE FROM communes WHERE id = ?`).run(communeId);
+    return { ok: true, communeId, deleted: true };
+  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+}, { note: "Delete a commune (founder only) with all its memberships." });
 
 // Phase 6.3: ActivityPub bridge (idea #21).
 register("federation", "outbox", async (ctx, input = {}) => {
