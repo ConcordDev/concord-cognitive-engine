@@ -111,12 +111,12 @@ export function OrgDesigner() {
           <Users className="w-4 h-4 text-neon-cyan" />
           Org Designer
           {roster && (
-            <span className="text-xs text-gray-400 font-normal">
+            <span className="text-xs text-gray-300 font-normal">
               {roster.activeCount} active · {roster.openReqCount} open reqs
             </span>
           )}
         </h2>
-        <button onClick={reloadRoster} className="p-1.5 text-gray-400 hover:text-white" aria-label="Reload roster">
+        <button onClick={reloadRoster} className="p-1.5 text-gray-300 hover:text-white" aria-label="Reload roster">
           <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
         </button>
       </div>
@@ -129,7 +129,7 @@ export function OrgDesigner() {
             className={`px-3 py-2 text-xs flex items-center gap-1.5 border-b-2 -mb-px transition-colors ${
               tab === id
                 ? 'border-neon-cyan text-neon-cyan'
-                : 'border-transparent text-gray-400 hover:text-gray-200'
+                : 'border-transparent text-gray-300 hover:text-gray-200'
             }`}
           >
             <Icon className="w-3.5 h-3.5" />
@@ -145,7 +145,7 @@ export function OrgDesigner() {
       )}
 
       {loading && !roster ? (
-        <div className="flex items-center justify-center py-12 text-gray-400">
+        <div className="flex items-center justify-center py-12 text-gray-300">
           <Loader2 className="w-5 h-5 animate-spin mr-2" /> Loading org data…
         </div>
       ) : (
@@ -190,7 +190,7 @@ function ChartTab({ roster, onChange }: { roster: RosterResult | null; onChange:
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between flex-wrap gap-2">
-        <p className="text-xs text-gray-400">
+        <p className="text-xs text-gray-300">
           {employees.length} people · click a chart node to inspect, reassign, or remove
         </p>
         <button
@@ -204,7 +204,7 @@ function ChartTab({ roster, onChange }: { roster: RosterResult | null; onChange:
       {msg && <div className="text-xs text-neon-cyan">{msg}</div>}
 
       {employees.length === 0 ? (
-        <div className="text-center py-10 text-gray-400 panel">
+        <div className="text-center py-10 text-gray-300 panel">
           <Users className="w-10 h-10 mx-auto mb-3 opacity-40" />
           <p className="text-sm">No roster yet — add people or import from HRIS.</p>
         </div>
@@ -224,7 +224,7 @@ function ChartTab({ roster, onChange }: { roster: RosterResult | null; onChange:
       {employees.length > 0 && (
         <div className="panel p-0 overflow-x-auto">
           <table className="w-full text-xs">
-            <thead className="text-gray-400 border-b border-lattice-border">
+            <thead className="text-gray-300 border-b border-lattice-border">
               <tr>
                 <th className="text-left p-2">Name</th>
                 <th className="text-left p-2">Title</th>
@@ -239,14 +239,14 @@ function ChartTab({ roster, onChange }: { roster: RosterResult | null; onChange:
               {employees.map((e) => (
                 <tr key={e.id} className="border-b border-lattice-border/50 hover:bg-white/[0.02]">
                   <td className="p-2 font-medium">{e.name}</td>
-                  <td className="p-2 text-gray-400">{e.title || '—'}</td>
-                  <td className="p-2 text-gray-400">{e.department || '—'}</td>
-                  <td className="p-2 text-gray-400">
+                  <td className="p-2 text-gray-300">{e.title || '—'}</td>
+                  <td className="p-2 text-gray-300">{e.department || '—'}</td>
+                  <td className="p-2 text-gray-300">
                     {employees.find((m) => m.id === e.managerId)?.name || '— top —'}
                   </td>
                   <td className="p-2">
                     <span className={`px-1.5 py-0.5 rounded text-[10px] ${
-                      e.status === 'open_req' ? 'bg-amber-400/10 text-amber-400'
+                      e.status === 'open_req' ? 'bg-amber-400/10 text-amber-300'
                       : e.status === 'departed' ? 'bg-red-400/10 text-red-400'
                       : e.status === 'on_leave' ? 'bg-indigo-400/10 text-indigo-400'
                       : 'bg-green-400/10 text-green-400'
@@ -255,14 +255,14 @@ function ChartTab({ roster, onChange }: { roster: RosterResult | null; onChange:
                   <td className="p-2 text-right font-mono">{e.compensation ? usd(e.compensation) : '—'}</td>
                   <td className="p-2">
                     <div className="flex gap-1 justify-end">
-                      <button onClick={() => setReassigning(e)} className="p-1 text-gray-400 hover:text-neon-cyan" aria-label="Reassign">
+                      <button onClick={() => setReassigning(e)} className="p-1 text-gray-300 hover:text-neon-cyan" aria-label="Reassign">
                         <ArrowRightLeft className="w-3.5 h-3.5" />
                       </button>
-                      <button onClick={() => setEditing(e)} className="p-1 text-gray-400 hover:text-white" aria-label="Edit">
+                      <button onClick={() => setEditing(e)} className="p-1 text-gray-300 hover:text-white" aria-label="Edit">
                         <Pencil className="w-3.5 h-3.5" />
                       </button>
                       <button onClick={() => remove(e)} disabled={busy}
-                        className={confirmRemoveId === e.id ? 'rounded bg-rose-600 px-2 py-1 text-[10px] font-semibold text-white' : 'p-1 text-gray-400 hover:text-red-400'}
+                        className={confirmRemoveId === e.id ? 'rounded bg-rose-600 px-2 py-1 text-[10px] font-semibold text-white' : 'p-1 text-gray-300 hover:text-red-400'}
                         aria-label={confirmRemoveId === e.id ? `Confirm remove ${e.name}` : 'Remove'}>
                         {confirmRemoveId === e.id ? `Remove ${e.name}? Click again` : <Trash2 className="w-3.5 h-3.5" />}
                       </button>
@@ -357,7 +357,7 @@ function EmployeeModal({
       <div className="panel p-5 max-w-md w-full space-y-3 max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between">
           <h3 className="font-bold">{employee ? 'Edit Person' : 'Add Person'}</h3>
-          <button onClick={onClose} className="text-gray-400 hover:text-white" aria-label="Close">
+          <button onClick={onClose} className="text-gray-300 hover:text-white" aria-label="Close">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -391,7 +391,7 @@ function EmployeeModal({
           />
         </div>
         <div className="border-t border-lattice-border pt-2">
-          <p className="text-xs text-gray-400 mb-1">
+          <p className="text-xs text-gray-300 mb-1">
             Demographics — optional, feeds the Skill Coverage / Diversity report&apos;s
             Simpson&apos;s diversity index. Closed dropdowns only, no free text.
           </p>
@@ -412,7 +412,7 @@ function EmployeeModal({
         </div>
         <Field label="Skills (comma-separated)" value={form.skills} onChange={(v) => set('skills', v)} />
         <div className="flex justify-end gap-2 pt-1">
-          <button onClick={onClose} className="px-3 py-1.5 text-sm text-gray-400 hover:text-white">Cancel</button>
+          <button onClick={onClose} className="px-3 py-1.5 text-sm text-gray-300 hover:text-white">Cancel</button>
           <button onClick={save} disabled={busy} className="btn-neon text-sm flex items-center gap-1">
             {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
             Save
@@ -452,7 +452,7 @@ function ReassignModal({
         </h3>
         {err && <p className="text-xs text-red-400">{err}</p>}
         <div>
-          <label className="text-xs text-gray-400">New manager</label>
+          <label className="text-xs text-gray-300">New manager</label>
           <select
             aria-label="New manager"
             value={newMgr}
@@ -464,10 +464,10 @@ function ReassignModal({
               <option key={m.id} value={m.id}>{m.name} ({m.title || 'no title'})</option>
             ))}
           </select>
-          <p className="text-[10px] text-gray-400 mt-1">Reporting cycles are rejected by the backend.</p>
+          <p className="text-[10px] text-gray-300 mt-1">Reporting cycles are rejected by the backend.</p>
         </div>
         <div className="flex justify-end gap-2">
-          <button onClick={onClose} className="px-3 py-1.5 text-sm text-gray-400 hover:text-white">Cancel</button>
+          <button onClick={onClose} className="px-3 py-1.5 text-sm text-gray-300 hover:text-white">Cancel</button>
           <button onClick={apply} disabled={busy} className="btn-neon text-sm flex items-center gap-1">
             {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null} Apply
           </button>
@@ -488,7 +488,7 @@ function SelectField({
   const id = useId();
   return (
     <div>
-      <label htmlFor={id} className="text-xs text-gray-400">{label}</label>
+      <label htmlFor={id} className="text-xs text-gray-300">{label}</label>
       <select
         id={id}
         value={value}
@@ -512,7 +512,7 @@ function Field({
   const id = useId();
   return (
     <div>
-      <label htmlFor={id} className="text-xs text-gray-400">{label}</label>
+      <label htmlFor={id} className="text-xs text-gray-300">{label}</label>
       <input
         id={id}
         type={type}
@@ -554,7 +554,7 @@ function ImportTab({ onImported }: { onImported: () => void }) {
 
   return (
     <div className="space-y-3">
-      <p className="text-xs text-gray-400">
+      <p className="text-xs text-gray-300">
         Import a roster CSV exported from BambooHR, Workday, or any HRIS. Columns are matched
         case-insensitively: name, title, department, manager / managerId, email, location,
         compensation / salary, startDate / hireDate, level, status, skills.
@@ -592,7 +592,7 @@ function ImportTab({ onImported }: { onImported: () => void }) {
           <p className="text-neon-green">
             Imported {result.imported} rows · roster now has {result.totalCount} people ({result.mode}).
           </p>
-          <p className="text-xs text-gray-400">
+          <p className="text-xs text-gray-300">
             Detected columns: {(result.columnsDetected || []).join(', ')}
           </p>
         </div>
@@ -639,12 +639,12 @@ function CompTab() {
           the averages — say so, with the count, instead of letting a
           $0 average pose as a measured one. */}
       {data.missingComp > 0 && (
-        <p className="text-[11px] text-amber-400">
+        <p className="text-[11px] text-amber-300">
           {data.missingComp} {data.missingComp === 1 ? 'person has' : 'people have'} no comp recorded — excluded from the averages above.
         </p>
       )}
       <div className="panel p-3">
-        <h3 className="text-xs font-semibold mb-2 text-gray-400">Compensation by Department</h3>
+        <h3 className="text-xs font-semibold mb-2 text-gray-300">Compensation by Department</h3>
         <ChartKit
           kind="bar"
           data={deptChart}
@@ -655,7 +655,7 @@ function CompTab() {
       </div>
       <div className="panel p-0 overflow-x-auto">
         <table className="w-full text-xs">
-          <thead className="text-gray-400 border-b border-lattice-border">
+          <thead className="text-gray-300 border-b border-lattice-border">
             <tr>
               <th className="text-left p-2">Department</th>
               <th className="text-right p-2">Headcount</th>
@@ -669,9 +669,9 @@ function CompTab() {
               <tr key={d.department} className="border-b border-lattice-border/50">
                 <td className="p-2 font-medium">{d.department}</td>
                 <td className="p-2 text-right">{d.headcount}</td>
-                <td className="p-2 text-right text-amber-400">{d.openReqs}</td>
+                <td className="p-2 text-right text-amber-300">{d.openReqs}</td>
                 <td className="p-2 text-right font-mono">{usd(d.totalComp)}</td>
-                <td className="p-2 text-right font-mono text-gray-400">{d.avgComp == null ? '—' : usd(d.avgComp)}{d.missingComp > 0 && <span className="ml-1 text-amber-400" title={`${d.missingComp} with no comp recorded, excluded from this average`}>({d.missingComp} missing)</span>}</td>
+                <td className="p-2 text-right font-mono text-gray-300">{d.avgComp == null ? '—' : usd(d.avgComp)}{d.missingComp > 0 && <span className="ml-1 text-amber-300" title={`${d.missingComp} with no comp recorded, excluded from this average`}>({d.missingComp} missing)</span>}</td>
               </tr>
             ))}
           </tbody>
@@ -679,11 +679,11 @@ function CompTab() {
       </div>
       {(data.subtrees || []).length > 0 && (
         <div className="panel p-3">
-          <h3 className="text-xs font-semibold mb-2 text-gray-400">Cost per Manager Subtree</h3>
+          <h3 className="text-xs font-semibold mb-2 text-gray-300">Cost per Manager Subtree</h3>
           <div className="space-y-1">
             {data.subtrees.map((s: any) => (
               <div key={s.managerId} className="flex justify-between text-xs py-1 border-b border-lattice-border/40">
-                <span>{s.manager} <span className="text-gray-600">· {s.subtreeHeadcount} people</span></span>
+                <span>{s.manager} <span className="text-gray-300">· {s.subtreeHeadcount} people</span></span>
                 <span className="font-mono text-neon-green">{usd(s.subtreeComp)}</span>
               </div>
             ))}
@@ -751,7 +751,7 @@ function ScenarioTab({ roster }: { roster: RosterResult | null }) {
       <div className="panel p-3 space-y-3">
         <h3 className="text-sm font-semibold">New Headcount Scenario</h3>
         {roster && (
-          <p className="text-xs text-gray-400">
+          <p className="text-xs text-gray-300">
             Modeled on top of {roster.activeCount + roster.openReqCount} current live positions.
           </p>
         )}
@@ -773,11 +773,11 @@ function ScenarioTab({ roster }: { roster: RosterResult | null }) {
               onChange={(e) => setLoadFactor(e.target.value)}
               className="w-24 px-2 py-1.5 bg-lattice-surface border border-lattice-border rounded text-sm"
             />
-            <span className="text-[10px] text-gray-400 ml-1">load factor</span>
+            <span className="text-[10px] text-gray-300 ml-1">load factor</span>
           </div>
         </div>
         <div className="space-y-2">
-          <p className="text-xs text-gray-400">Open requisitions to model:</p>
+          <p className="text-xs text-gray-300">Open requisitions to model:</p>
           {reqs.map((r, i) => (
             <div key={i} className="grid grid-cols-5 gap-1.5">
               <input value={r.title} onChange={(e) => setReq(i, 'title', e.target.value)} placeholder="Title" aria-label="Requisition title"
@@ -813,7 +813,7 @@ function ScenarioTab({ roster }: { roster: RosterResult | null }) {
             <div key={s.id} className="panel p-3">
               <div className="flex items-center justify-between">
                 <h4 className="font-semibold text-sm">{s.name}</h4>
-                <button onClick={() => del(s.id)} className="text-gray-400 hover:text-red-400" aria-label="Delete scenario">
+                <button onClick={() => del(s.id)} className="text-gray-300 hover:text-red-400" aria-label="Delete scenario">
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
               </div>
@@ -824,7 +824,7 @@ function ScenarioTab({ roster }: { roster: RosterResult | null }) {
                 <Stat label="Total Cost" value={usd(s.projection.projectedTotalCost)} small />
               </div>
               {s.projection.headcountGrowthPct != null && (
-                <p className="text-[11px] text-amber-400 mt-1">
+                <p className="text-[11px] text-amber-300 mt-1">
                   +{s.projection.headcountGrowthPct}% headcount growth · {s.openReqs.length} req types · load ×{s.loadFactor}
                 </p>
               )}
@@ -868,7 +868,7 @@ function TenureTab() {
         <Stat label="Departed" value={String(data.departedCount)} />
       </div>
       <div className="panel p-3">
-        <h3 className="text-xs font-semibold mb-2 text-gray-400">Tenure Distribution</h3>
+        <h3 className="text-xs font-semibold mb-2 text-gray-300">Tenure Distribution</h3>
         <ChartKit
           kind="bar"
           data={data.tenureBuckets || []}
@@ -878,13 +878,13 @@ function TenureTab() {
         />
       </div>
       {data.unknownStartDates > 0 && (
-        <p className="text-xs text-gray-400">
+        <p className="text-xs text-gray-300">
           {data.unknownStartDates} active people have no start date — add one for a tenure score.
         </p>
       )}
       <div className="panel p-0 overflow-x-auto">
         <table className="w-full text-xs">
-          <thead className="text-gray-400 border-b border-lattice-border">
+          <thead className="text-gray-300 border-b border-lattice-border">
             <tr>
               <th className="text-left p-2">Name</th>
               <th className="text-left p-2">Department</th>
@@ -896,12 +896,12 @@ function TenureTab() {
             {(data.employees || []).map((e: any) => (
               <tr key={e.id} className="border-b border-lattice-border/50">
                 <td className="p-2 font-medium">{e.name}</td>
-                <td className="p-2 text-gray-400">{e.department || '—'}</td>
+                <td className="p-2 text-gray-300">{e.department || '—'}</td>
                 <td className="p-2 text-right font-mono">{e.tenureYears}y</td>
                 <td className="p-2">
                   <span className={`px-1.5 py-0.5 rounded text-[10px] ${
                     e.riskLabel === 'high' ? 'bg-red-400/10 text-red-400'
-                    : e.riskLabel === 'moderate' ? 'bg-amber-400/10 text-amber-400'
+                    : e.riskLabel === 'moderate' ? 'bg-amber-400/10 text-amber-300'
                     : 'bg-green-400/10 text-green-400'
                   }`}>{e.riskLabel} ({Math.round(e.flightRisk * 100)}%)</span>
                 </td>
@@ -965,7 +965,7 @@ function SnapshotTab({ roster }: { roster: RosterResult | null }) {
       <div className="panel p-3 space-y-2">
         <h3 className="text-sm font-semibold">Capture Snapshot</h3>
         {roster && (
-          <p className="text-xs text-gray-400">
+          <p className="text-xs text-gray-300">
             Freezes the current roster ({roster.activeCount} active) as a dated record.
           </p>
         )}
@@ -989,7 +989,7 @@ function SnapshotTab({ roster }: { roster: RosterResult | null }) {
         <>
           <div className="panel p-0 overflow-x-auto">
             <table className="w-full text-xs">
-              <thead className="text-gray-400 border-b border-lattice-border">
+              <thead className="text-gray-300 border-b border-lattice-border">
                 <tr>
                   <th className="text-left p-2">Label</th>
                   <th className="text-left p-2">Captured</th>
@@ -999,11 +999,11 @@ function SnapshotTab({ roster }: { roster: RosterResult | null }) {
               </thead>
               <tbody>
                 {snapshots.length === 0 ? (
-                  <tr><td colSpan={4} className="p-3 text-center text-gray-400">No snapshots captured yet.</td></tr>
+                  <tr><td colSpan={4} className="p-3 text-center text-gray-300">No snapshots captured yet.</td></tr>
                 ) : snapshots.map((s) => (
                   <tr key={s.id} className="border-b border-lattice-border/50">
                     <td className="p-2 font-medium">{s.label}</td>
-                    <td className="p-2 text-gray-400">{new Date(s.capturedAt).toLocaleString()}</td>
+                    <td className="p-2 text-gray-300">{new Date(s.capturedAt).toLocaleString()}</td>
                     <td className="p-2 text-right">{s.headcount}</td>
                     <td className="p-2 text-right font-mono">{usd(s.totalComp)}</td>
                   </tr>
@@ -1020,7 +1020,7 @@ function SnapshotTab({ roster }: { roster: RosterResult | null }) {
                   className="px-2 py-1.5 bg-lattice-surface border border-lattice-border rounded text-sm">
                   {snapshots.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
                 </select>
-                <span className="text-gray-400">→</span>
+                <span className="text-gray-300">→</span>
                 <select aria-label="Diff to snapshot" value={toId} onChange={(e) => setToId(e.target.value)}
                   className="px-2 py-1.5 bg-lattice-surface border border-lattice-border rounded text-sm">
                   <option value="live">Live roster</option>
@@ -1049,7 +1049,7 @@ function SnapshotTab({ roster }: { roster: RosterResult | null }) {
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-xs">
                     <DiffCol title="Hires" tone="text-green-400" items={diff.hires.map((h: any) => h.name)} />
                     <DiffCol title="Departures" tone="text-red-400" items={diff.departures.map((d: any) => d.name)} />
-                    <DiffCol title="Reorgs" tone="text-amber-400" items={diff.reorgs.map((rr: any) => rr.name)} />
+                    <DiffCol title="Reorgs" tone="text-amber-300" items={diff.reorgs.map((rr: any) => rr.name)} />
                     <DiffCol
                       title="Comp Changes"
                       tone="text-neon-cyan"
@@ -1071,7 +1071,7 @@ function DiffCol({ title, tone, items }: { title: string; tone: string; items: s
     <div className="bg-lattice-deep rounded p-2">
       <p className={`font-semibold ${tone} mb-1`}>{title} ({items.length})</p>
       {items.length === 0 ? (
-        <p className="text-gray-600">—</p>
+        <p className="text-gray-300">—</p>
       ) : (
         <ul className="space-y-0.5">
           {items.slice(0, 12).map((it, i) => <li key={i} className="text-gray-300 truncate">{it}</li>)}
@@ -1086,14 +1086,14 @@ function DiffCol({ title, tone, items }: { title: string; tone: string; items: s
 function Stat({ label, value, small }: { label: string; value: string; small?: boolean }) {
   return (
     <div className="bg-lattice-deep rounded-lg p-2 text-center">
-      <p className="text-[10px] text-gray-400">{label}</p>
+      <p className="text-[10px] text-gray-300">{label}</p>
       <p className={`font-bold ${small ? 'text-base' : 'text-xl'} text-neon-cyan`}>{value}</p>
     </div>
   );
 }
 
 const Spinner = () => (
-  <div className="flex items-center justify-center py-10 text-gray-400">
+  <div className="flex items-center justify-center py-10 text-gray-300">
     <Loader2 className="w-5 h-5 animate-spin mr-2" /> Loading…
   </div>
 );
@@ -1105,7 +1105,7 @@ const ErrLine = ({ msg }: { msg: string }) => (
 );
 
 const EmptyMsg = ({ msg }: { msg: string }) => (
-  <div className="text-center py-10 text-gray-400 panel">
+  <div className="text-center py-10 text-gray-300 panel">
     <Users className="w-10 h-10 mx-auto mb-3 opacity-40" />
     <p className="text-sm">{msg}</p>
   </div>
