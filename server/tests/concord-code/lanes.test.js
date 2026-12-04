@@ -11,7 +11,7 @@ import { claimTicket, sweepExpired, TTL_SEC } from "../../lib/concord-code/claim
 import { createRun } from "../../lib/cockpit/run-store.js";
 import { pumpOnce } from "../../lib/cockpit/pump.js";
 import {
-  laneTick, lanePumpHook, settleBatch, formBatches, dispatch, reconcile, SURFACE, BATCH_STATUS,
+  laneTick, lanePumpHook, settleBatch, formBatches, dispatch, reconcile, recordProposedPatch, SURFACE, BATCH_STATUS,
 } from "../../lib/concord-code/lanes.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -31,6 +31,13 @@ function ticket(d, id, { user = "u1", group = null, tier = "MID", files = ["lib/
 const runs = (d, status = null) => d.prepare(`SELECT id, status, lens_context FROM cockpit_runs WHERE surface = ? ${status ? "AND status = ?" : ""}`).all(...[SURFACE, status].filter(Boolean));
 const setRun = (d, id, status, updatedAt = null) => d.prepare("UPDATE cockpit_runs SET status = ?, updated_at = COALESCE(?, updated_at) WHERE id = ?").run(status, updatedAt, id);
 const kinds = (d, id) => listEvents(d, id, "u1").map((e) => e.kind);
+const ticketOfRun = (r) => JSON.parse(r.lens_context).ccTicketId;
+const HASH = "sha256:" + "c".repeat(64);
+// The mock model finishes a run the way a real lane will: it records its patch, then the run is done.
+const finishWithPatch = (d, r) => {
+  assert.equal(recordProposedPatch(d, { ticketId: ticketOfRun(r), userId: "u1", runId: r.id, patchHash: HASH, files: ["lib/cart.js"] }).ok, true);
+  setRun(d, r.id, "done");
+};
 
 describe("ledger and claims fixes the lanes need", () => {
   test("a claim_failed bump to attempts survives the next ledger event", async () => {
@@ -87,9 +94,9 @@ describe("lane runtime (CC-PL-09), mock model", () => {
         const n = d.prepare("SELECT COUNT(*) n FROM cockpit_runs WHERE status = 'planned' AND json_extract(budget_json, '$.ccTier') = ?").get(tier).n;
         maxActive[tier] = Math.max(maxActive[tier], n);
       }
-      // The mock model finishes one planned run per tick.
+      // The mock model finishes one planned run per tick, with a recorded patch.
       const r = runs(d, "planned")[0];
-      if (r) setRun(d, r.id, "done");
+      if (r) finishWithPatch(d, r);
       now += 15;
     }
     assert.deepEqual(maxActive, { CHEAP: 2, MID: 1 });
@@ -184,6 +191,53 @@ describe("lane runtime (CC-PL-09), mock model", () => {
     const before = runs(d).length;
     laneTick(d, { createRun, env: ON, now: T0 + 400 });
     assert.equal(runs(d).length, before, "NEEDS_HUMAN is not dispatched");
+  });
+
+  test("a run that ends done without recording a patch is a failure, never FIXED", async () => {
+    const d = await db();
+    ticket(d, "N1", { tier: "MID" });
+    laneTick(d, { createRun, env: ON, now: T0 });
+    const [r] = runs(d, "planned");
+    setRun(d, r.id, "done");
+    const out = laneTick(d, { createRun: () => ({ ok: false, reason: "test_hold" }), env: ON, now: T0 + 1 });
+    const t = getTicket(d, "N1", "u1");
+    assert.notEqual(t.status, "FIXED_PENDING_VERIFY");
+    assert.equal(t.status, "OPEN");
+    const failure = listEvents(d, "N1", "u1").filter((e) => e.kind === "failure").at(-1);
+    assert.equal(failure.data.run_reason, "done_without_patch");
+    assert.equal(d.prepare("SELECT COUNT(*) n FROM cc_claims").get().n, 0, "claim released");
+    assert.ok(JSON.stringify(out).includes("done_without_patch"));
+  });
+
+  test("a patch recorded by a different run does not count", async () => {
+    const d = await db();
+    ticket(d, "N2", { tier: "MID" });
+    laneTick(d, { createRun, env: ON, now: T0 });
+    const [r] = runs(d, "planned");
+    assert.equal(recordProposedPatch(d, { ticketId: "N2", userId: "u1", runId: "some_other_run", patchHash: HASH, files: ["lib/cart.js"] }).ok, true);
+    setRun(d, r.id, "done");
+    laneTick(d, { createRun: () => ({ ok: false, reason: "test_hold" }), env: ON, now: T0 + 1 });
+    assert.equal(getTicket(d, "N2", "u1").status, "OPEN");
+  });
+
+  test("done with this run's patch moves the ticket to FIXED_PENDING_VERIFY and records the hash", async () => {
+    const d = await db();
+    ticket(d, "N3", { tier: "MID" });
+    laneTick(d, { createRun, env: ON, now: T0 });
+    const [r] = runs(d, "planned");
+    finishWithPatch(d, r);
+    laneTick(d, { createRun: () => ({ ok: false, reason: "test_hold" }), env: ON, now: T0 + 1 });
+    assert.equal(getTicket(d, "N3", "u1").status, "FIXED_PENDING_VERIFY");
+    const st = listEvents(d, "N3", "u1").filter((e) => e.kind === "status").at(-1);
+    assert.equal(st.data.patch_hash, HASH);
+  });
+
+  test("recordProposedPatch refuses a bad hash, no files, or another member's ticket", async () => {
+    const d = await db();
+    ticket(d, "N4");
+    assert.equal(recordProposedPatch(d, { ticketId: "N4", userId: "u1", runId: "r", patchHash: "nope", files: ["a.js"] }).reason, "bad_patch_hash");
+    assert.equal(recordProposedPatch(d, { ticketId: "N4", userId: "u1", runId: "r", patchHash: HASH, files: [] }).reason, "no_files");
+    assert.equal(recordProposedPatch(d, { ticketId: "N4", userId: "u2", runId: "r", patchHash: HASH, files: ["a.js"] }).reason, "not_owner");
   });
 
   test("a run that cannot be created releases its claim and queues the ticket (never a silent hold)", async () => {
