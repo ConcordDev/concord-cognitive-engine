@@ -189,6 +189,21 @@ describe("POST /api/concord-code/tickets/:id/pin-job and the receipt", () => {
     assert.deepEqual([again.status, again.body.error, again.body.status], [409, "ticket_not_pinnable", "VERIFIED"]);
   });
 
+  test("a GitHub ticket has no project to pin; a project ticket is pinned only in its own project", async () => {
+    const pid = project();
+    const gh = `T-gh-${++n}`;
+    assert.equal(openTicket(db, { userId: "u1", ticket: { id: gh, title: "x", repo_kind: "github", repo_id: "acme/shop@main" } }).ok, true);
+    const a = await call("POST", `/api/concord-code/tickets/${gh}/pin-job`, pinBody(pid));
+    assert.deepEqual([a.status, a.body.error], [409, "pin_concord_projects_only"]);
+    const other = `T-cc-${++n}`;
+    assert.equal(openTicket(db, { userId: "u1", ticket: { id: other, title: "x", repo_kind: "concord", repo_id: "some-other-project" } }).ok, true);
+    const b = await call("POST", `/api/concord-code/tickets/${other}/pin-job`, pinBody(pid));
+    assert.deepEqual([b.status, b.body.error], [409, "wrong_project"]);
+    const own = `T-cc-${++n}`;
+    assert.equal(openTicket(db, { userId: "u1", ticket: { id: own, title: "x", repo_kind: "concord", repo_id: pid } }).ok, true);
+    assert.equal((await call("POST", `/api/concord-code/tickets/${own}/pin-job`, pinBody(pid))).status, 200);
+  });
+
   test("off unless the pipeline and runner are on for the caller, and the kill switch wins", async () => {
     const tid = ticket();
     const pid = project();

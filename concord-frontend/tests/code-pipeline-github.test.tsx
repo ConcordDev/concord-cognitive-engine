@@ -31,6 +31,9 @@ function fake(over: Partial<Record<string, Reply>> = {}) {
       if (a === 'issues') return wrap({ issues: ISSUES });
     }
     if (url === '/api/concord-code/requests') return { status: 200, body: { ok: true, request: { id: 'R1' } } };
+    if (url === '/api/concord-code/requests/R1/start') return { status: 200, body: { ok: true, opened: ['T1'] } };
+    if (url === '/api/concord-code/requests/R1/tickets') return { status: 200, body: { ok: true, tickets: [{ id: 'T1' }] } };
+    if (url === '/api/concord-code/tickets/T1/events') return { status: 200, body: { ok: true, events: [{ seq: 1, kind: 'opened', data: { title: 'Multiply by qty', status: 'OPEN' } }] } };
     if (url === '/api/concord-code/requests/R1/plan') return { status: 200, body: { ok: true, tickets: [{ id: 'T1', key: 'a', title: 'Multiply by qty', suspected_area: ['src/total.js'] }], dropped: [] } };
     return { status: 404, body: null };
   };
@@ -87,6 +90,30 @@ describe('PipelinePane with GitHub', () => {
     expect(screen.queryByLabelText('GitHub repo')).toBeNull();
     expect((screen.getByText('Plan tickets') as HTMLButtonElement).disabled).toBe(true);
   });
+  it('GitHub tickets get no pin control (pins read a Concord project); project tickets do', async () => {
+    connected();
+    const { send } = fake();
+    const { unmount } = render(<PipelinePane send={send} projectId="P1" paths={['src/total.js']} />);
+    fireEvent.click(await screen.findByLabelText(/A GitHub repo/));
+    fireEvent.click(screen.getByText('Load my GitHub repos'));
+    fireEvent.change(await screen.findByLabelText('GitHub repo'), { target: { value: 'acme/shop' } });
+    await screen.findByTestId('pf-github-tree');
+    fireEvent.change(screen.getByLabelText('What should change?'), { target: { value: 'fix total' } });
+    fireEvent.click(screen.getByText('Plan tickets'));
+    fireEvent.click(await screen.findByTestId('pf-start'));
+    await screen.findByTestId('pf-ticket-T1');
+    expect(screen.queryByText('Run pin on this device')).toBeNull();
+    expect(screen.getByText(/Pins run on Concord projects only/)).toBeTruthy();
+    unmount();
+
+    render(<PipelinePane send={send} projectId="P1" paths={['src/total.js']} />);
+    fireEvent.change(await screen.findByLabelText('What should change?'), { target: { value: 'fix total' } });
+    fireEvent.click(screen.getByText('Plan tickets'));
+    fireEvent.click(await screen.findByTestId('pf-start'));
+    await screen.findByTestId('pf-ticket-T1');
+    expect(screen.getByText('Run pin on this device')).toBeTruthy();
+  });
+
   it('with a project open, plans against the project by default', async () => {
     connected();
     const { send, calls } = fake();
