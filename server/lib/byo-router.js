@@ -202,18 +202,22 @@ async function _brainChatDispatch({ db, userId, slot, messages, opts = {}, brain
     }
     // Monthly budget cap the user set for this slot (byo_keys.set_budget),
     // measured against this month's recorded usage. Checked before the key is
-    // decrypted; a call over the cap never reaches the provider. The reply
-    // then comes from Concord's free conscious brain (with its own daily cap),
-    // the same fallback as a failed key, and byoFallback says why. The key is
-    // not marked unhealthy: nothing is wrong with it.
+    // decrypted; a call over the cap never reaches the provider, and no other
+    // model answers in its place. The refusal says so, with the cap, this
+    // month's spend and the next step (limitNotice). The key is not marked
+    // unhealthy: nothing is wrong with it.
     const budget = checkByoBudget(db, userId, slot);
     if (!budget.allowed) {
-      const fb = await concordBrainChat({ db, userId, slot: "conscious", messages, opts });
       return {
-        ...fb,
-        provider: "concord_default",
-        model: fb.model || "ollama",
-        byoFallback: { provider: override.provider, error: "byo_budget_exceeded", budgetReason: budget.reason },
+        ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0,
+        provider: override.provider,
+        model: override.model_id || BYO_PROVIDERS.defaultModels[override.provider]?.[slot] || override.provider,
+        error: "byo_budget_exceeded",
+        budgetReason: budget.reason,
+        limitNotice: byoLimitNotice({
+          provider: override.provider, error: "byo_budget_exceeded", budgetReason: budget.reason,
+          spentUsd: budget.spentUsd, spentTokens: budget.spentTokens, budget: budget.budget,
+        }),
       };
     }
     let apiKey = null;
