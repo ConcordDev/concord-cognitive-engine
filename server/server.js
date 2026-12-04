@@ -19518,7 +19518,16 @@ function makeCtx(req=null) {
         return Boolean(BRAIN.conscious && BRAIN.conscious.enabled)
           || cloudChatAvailable({ db: STATE?.db || null, actor: resolvedActor, slot: "conscious" });
       },
-      async chat({ system, messages, temperature=0.3, maxTokens, model=null, timeoutMs=30000, slot="conscious", dtuRefs, macroRefs, grcMode }) {
+      async chat({ system, messages, temperature=0.3, maxTokens, model=null, timeoutMs=30000, slot="conscious", dtuRefs, macroRefs, grcMode, signal = null }) {
+        // `signal` (optional AbortSignal): the caller gave up (its own deadline,
+        // or the client went away). A call still waiting in _llmQueue never
+        // starts, and a running one is aborted, so its queue slot frees at
+        // once. Before this, a caller's shorter deadline left the model call
+        // holding a slot until the 120s model timeout: enough abandoned calls
+        // (e.g. Ask retries against an unreachable brain) filled every slot
+        // and stalled all chat on the server for ~2 minutes.
+        if (signal?.aborted) return { ok: false, error: "aborted", aborted: true, brain: slot };
+        const _withCallerSignal = (ms) => (signal ? { signal: AbortSignal.any([signal, AbortSignal.timeout(ms)]) } : {});
         // Conscious chat used to default to 1500, which sat under the
         // conversational cap and cut replies off before CONCORD_CHAT_MAX_TOKENS
         // could matter. Callers that pass maxTokens are unchanged.
@@ -19555,7 +19564,7 @@ function makeCtx(req=null) {
                   ...(system ? [{ role: "system", content: system }] : []),
                   ...(messages || []),
                 ],
-                opts: { temperature, maxTokens, timeoutMs },
+                opts: { temperature, maxTokens, timeoutMs, ..._withCallerSignal(timeoutMs) },
               });
               // byoBrainChat() reports API/auth/rate-limit failures as
               // non-throwing { ok: false } objects, not exceptions. Only
@@ -19627,7 +19636,7 @@ function makeCtx(req=null) {
                 ...(system ? [{ role: "system", content: system }] : []),
                 ...(messages || []),
               ],
-              opts: { temperature, maxTokens, timeoutMs },
+              opts: { temperature, maxTokens, timeoutMs, ..._withCallerSignal(timeoutMs) },
             });
             if (pg.ok) {
               structuredLog("info", "llm_platform_routed", { slot, provider: pg.provider, model: pg.model, userId: _byoUserId || null });
@@ -19669,7 +19678,7 @@ function makeCtx(req=null) {
           const fc = await cloudFallbackChat({
             db, actor: resolvedActor, slot,
             messages: [...(system ? [{ role: "system", content: system }] : []), ...(messages || [])],
-            opts: { temperature, maxTokens, timeoutMs },
+            opts: { temperature, maxTokens, timeoutMs, ..._withCallerSignal(timeoutMs) },
           });
           if (fc?.ok && fc.text) {
             structuredLog("info", "llm_free_cloud_routed", { slot, provider: fc.provider, model: fc.model, reason: "local_brain_down" });
@@ -19756,9 +19765,13 @@ function makeCtx(req=null) {
         const _chatPriority = _useBrainName === "conscious"
           ? _llmQueue.PRIORITY.CRITICAL
           : _llmQueue.PRIORITY.NORMAL;
-        return await _llmQueue.enqueue(async () => {
+        const _queued = _llmQueue.enqueue(async () => {
+          // Cancelled while it waited for a slot: give the slot straight back.
+          if (signal?.aborted) return { ok: false, error: "aborted", aborted: true, brain: _useBrainName, source: "ollama" };
           const ac = new AbortController();
           const t = setTimeout(() => ac.abort(), ollamaTimeout);
+          const _onCallerAbort = () => ac.abort();
+          signal?.addEventListener("abort", _onCallerAbort, { once: true });
           const startMs = Date.now();
           noteEndpointStart(brainUrl);
           let _epOk = false;
@@ -19816,6 +19829,7 @@ function makeCtx(req=null) {
             });
             return { ok: false, error: String(err?.message || err), brain: _useBrainName, source: "ollama" };
           } finally {
+            signal?.removeEventListener("abort", _onCallerAbort);
             noteEndpointFinish(brainUrl, { ok: _epOk });
           }
         }, _chatPriority).catch((err) => {
@@ -19827,6 +19841,13 @@ function makeCtx(req=null) {
           structuredLog("warn", "llm_queue_reject_chat", { error: msg });
           return { ok: false, error: msg, brain: _useBrainName, source: "ollama", queueRejected: true };
         });
+        if (!signal) return await _queued;
+        // Resolve the caller as soon as it aborts, even while still queued;
+        // the queued item then returns at once when it reaches a slot.
+        return await Promise.race([
+          _queued,
+          new Promise((resolve) => signal.addEventListener("abort", () => resolve({ ok: false, error: "aborted", aborted: true, brain: _useBrainName, source: "ollama" }), { once: true })),
+        ]);
       }
     }
   };
