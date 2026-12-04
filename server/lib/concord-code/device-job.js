@@ -72,9 +72,64 @@ export function findCredential(value, at = "$") {
 }
 
 // ── jobs ────────────────────────────────────────────────────────────────────
-export function createDeviceJobStore({ now = () => Math.floor(Date.now() / 1000), ttlSec = JOB_TTL_SEC } = {}) {
-  const jobs = new Map();
+// A job, its token state (the token's sha256 only) and the server's own copy of
+// what it issued (the patch, gate and owner a receipt is checked against). With
+// a `db` holding cc_device_jobs (migration 535) all of it is a row, so a backend
+// restart between issuing a job and its receipt loses nothing. Without that
+// table it is kept in memory, as before.
+const hasJobsTable = (db) => {
+  try { return !!db?.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'cc_device_jobs'").get(); }
+  catch { return false; }
+};
+
+function memoryRows() {
+  const rows = new Map();
   return {
+    durable: false,
+    insert: (r) => { rows.set(r.id, { ...r }); },
+    get: (id) => { const r = rows.get(id); return r ? { ...r } : null; },
+    setRedeemed: (id, at) => { const r = rows.get(id); if (!r || r.redeemedAt !== null) return false; r.redeemedAt = at; return true; },
+    setIssued: (id, issued) => { const r = rows.get(id); if (r) r.issued = issued; },
+    setReceipted: (id) => { const r = rows.get(id); if (!r || r.receipted) return false; r.receipted = true; return true; },
+    sweep: (t) => { let n = 0; for (const [id, r] of rows) if (t >= r.expiresAt) { rows.delete(id); n++; } return n; },
+    openIssued: () => { let n = 0; for (const r of rows.values()) if (r.issued) n++; return n; },
+    size: () => rows.size,
+  };
+}
+
+function sqliteRows(db) {
+  const ins = db.prepare(`INSERT INTO cc_device_jobs (id, user_id, ticket_id, blob_hash, pin_path, language, payload_json, token_hash, created_at, expires_at)
+    VALUES (@id, @userId, @ticketId, @blobHash, @pinPath, @language, @payloadJson, @tokenHash, @createdAt, @expiresAt)`);
+  const sel = db.prepare("SELECT * FROM cc_device_jobs WHERE id = ?");
+  const redeem = db.prepare("UPDATE cc_device_jobs SET redeemed_at = ? WHERE id = ? AND redeemed_at IS NULL");
+  const issue = db.prepare("UPDATE cc_device_jobs SET issued_json = ? WHERE id = ?");
+  const receipt = db.prepare("UPDATE cc_device_jobs SET receipted = 1 WHERE id = ? AND receipted = 0");
+  const del = db.prepare("DELETE FROM cc_device_jobs WHERE expires_at <= ?");
+  const open = db.prepare("SELECT COUNT(*) AS n FROM cc_device_jobs WHERE issued_json IS NOT NULL");
+  const count = db.prepare("SELECT COUNT(*) AS n FROM cc_device_jobs");
+  const parse = (t) => { try { return t == null ? null : JSON.parse(t); } catch { return null; } };
+  return {
+    durable: true,
+    insert: (r) => ins.run({ id: r.id, userId: r.userId, ticketId: r.ticketId, blobHash: r.blobHash, pinPath: r.pinPath, language: r.language, payloadJson: JSON.stringify(r.payload ?? {}), tokenHash: r.tokenHash, createdAt: r.createdAt, expiresAt: r.expiresAt }),
+    get: (id) => {
+      const r = sel.get(id);
+      if (!r) return null;
+      return { id: r.id, userId: r.user_id, ticketId: r.ticket_id, blobHash: r.blob_hash, pinPath: r.pin_path, language: r.language, payload: parse(r.payload_json) ?? {}, tokenHash: r.token_hash, createdAt: r.created_at, expiresAt: r.expires_at, redeemedAt: r.redeemed_at, issued: parse(r.issued_json), receipted: r.receipted === 1 };
+    },
+    setRedeemed: (id, at) => redeem.run(at, id).changes === 1,
+    setIssued: (id, issued) => { issue.run(JSON.stringify(issued), id); },
+    setReceipted: (id) => receipt.run(id).changes === 1,
+    sweep: (t) => del.run(t).changes,
+    openIssued: () => open.get().n,
+    size: () => count.get().n,
+  };
+}
+
+export function createDeviceJobStore({ now = () => Math.floor(Date.now() / 1000), ttlSec = JOB_TTL_SEC, db = null } = {}) {
+  const rows = hasJobsTable(db) ? sqliteRows(db) : memoryRows();
+  return {
+    /** True when jobs survive a restart (cc_device_jobs is present). */
+    durable: rows.durable,
     /**
      * Create a job for one member's browser. Returns the job and the raw token
      * (shown once; only its hash is kept).
@@ -90,29 +145,38 @@ export function createDeviceJobStore({ now = () => Math.floor(Date.now() / 1000)
       const id = `ccjob_${crypto.randomUUID()}`;
       const token = crypto.randomBytes(32).toString("base64url");
       const createdAt = now();
-      jobs.set(id, { id, userId, ...body, tokenHash: sha256(token), createdAt, expiresAt: createdAt + ttlSec, redeemedAt: null });
+      rows.insert({ id, userId, ...body, tokenHash: sha256(token), createdAt, expiresAt: createdAt + ttlSec, redeemedAt: null, issued: null, receipted: false });
       return { ok: true, job: { id, ...body, expiresAt: createdAt + ttlSec }, token };
     },
     /** One use, by its owner, before expiry. */
     redeem(id, token, userId) {
-      const j = jobs.get(id);
+      const j = rows.get(id);
       if (!j) return { ok: false, reason: "no_job" };
       if (j.userId !== userId) return { ok: false, reason: "not_owner" };
       const a = Buffer.from(sha256(String(token ?? "")), "hex");
       const b = Buffer.from(j.tokenHash, "hex");
-      if (!crypto.timingSafeEqual(a, b)) return { ok: false, reason: "bad_token" };
+      if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return { ok: false, reason: "bad_token" };
       if (j.redeemedAt !== null) return { ok: false, reason: "token_used" };
       if (now() >= j.expiresAt) return { ok: false, reason: "expired" };
-      j.redeemedAt = now();
-      const { tokenHash: _t, ...job } = j;
-      return { ok: true, job };
+      const at = now();
+      if (!rows.setRedeemed(id, at)) return { ok: false, reason: "token_used" };
+      const { tokenHash: _t, issued: _i, receipted: _r, ...job } = j;
+      return { ok: true, job: { ...job, redeemedAt: at } };
     },
+    /** Keep the server's copy of what a job was issued for (checked at receipt time). */
+    setIssued(id, issued) { rows.setIssued(id, issued); },
+    /** The server's copy for a live job, with its receipted flag; null when gone or expired. */
+    issued(id) {
+      const j = rows.get(String(id));
+      if (!j || !j.issued || now() >= j.expiresAt) return null;
+      return { ...j.issued, userId: j.userId, expiresAt: j.expiresAt, receipted: j.receipted };
+    },
+    /** Claim a job's one receipt. False when it was already taken. */
+    markReceipted(id) { return rows.setReceipted(String(id)); },
+    /** Jobs with an issued copy still held (the open-jobs cap). */
+    openIssued: () => rows.openIssued(),
     /** Drop expired jobs; returns how many. */
-    sweep() {
-      let n = 0;
-      for (const [id, j] of jobs) if (now() >= j.expiresAt) { jobs.delete(id); n++; }
-      return n;
-    },
-    size: () => jobs.size,
+    sweep() { return rows.sweep(now()); },
+    size: () => rows.size(),
   };
 }
