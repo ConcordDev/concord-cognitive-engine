@@ -17,6 +17,7 @@ import { roundTo } from "../lib/receipts/calc-receipt.js";
 import { applyReceiptDeclaration } from "../lib/receipts/declarations.js";
 import { CHEM_FUELS, solveChemEquilibrium } from "../lib/receipts/chem-equilibrium.js";
 import { vesselBurstCheckSi } from "../lib/conkay/knowledge/pressure-vessel.js";
+import { computeVesselStresses, VESSEL_CITATION, VESSEL_TOLERANCE_PCT } from "../lib/receipts/vessel-stress.js";
 import { hydrateAssembly } from "../lib/conkay/assembly/build.js";
 import { openstaxValueEvidence } from "../lib/conkay/knowledge/connectors/openstax.js";
 import { presentGlbFromStl } from "../lib/conkay/assembly/present-glb.js";
@@ -328,9 +329,27 @@ export default function createConkayDemoRouter({ rateLimit, db, store } = {}) {
       const spec = vesselInput(req.query);
       if (!spec.ok) return res.status(400).json({ ok: false, error: spec.error });
       const check = vesselBurstCheckSi(spec);
+      // Wall stresses at p = NWP from the registered solver (vessel.hoop-stress), signed only
+      // through the conkay_demo.vessel declaration gate; the burst screen below is unchanged.
+      const inputs = { strengthMPa: Number(req.query.strengthMPa), innerRadiusMm: Number(req.query.innerRadiusMm), thicknessMm: Number(req.query.thicknessMm), nwpMPa: Number(req.query.nwpMPa) };
+      const s = computeVesselStresses(inputs);
+      const issued = applyReceiptDeclaration({ domain: "conkay_demo", action: "vessel", inputs, raw: { ok: true, result: { stresses: s } }, withUnsignedBody: true, db, store }).result;
+      const receipt = issued.calcReceipt;
       res.json({
-        ok: true,
+        ok: true, ...savedFields(issued),
         result: {
+          stresses: {
+            hoopMPa: roundTo(s.hoopMPa, 3), axialMPa: roundTo(s.axialMPa, 3),
+            lameHoopMPa: roundTo(s.lameHoopMPa, 3), percentDiff: roundTo(s.percentDiff, 3),
+            thicknessRatio: roundTo(s.thicknessRatio, 4), method: s.method, citation: VESSEL_CITATION,
+            tolerance: { percent: VESSEL_TOLERANCE_PCT, source: "Hibbeler, Mechanics of Materials, §8.1 (thin-wall band)" },
+            provenance: { hoopMPa: "computed", axialMPa: "computed", lameHoopMPa: "computed", percentDiff: "computed" },
+          },
+          signed: issued.signed === true,
+          ...(issued.signingReason ? { signingReason: issued.signingReason } : {}),
+          ...(receipt && receipt.signature && receipt.signature.digest ? { receiptDigest: receipt.signature.digest } : {}),
+          calcReceipt: receipt,
+          receipt,
           burstPressureMPa: roundTo(check.burstPressure / 1e6, 3),
           burstRatio: roundTo(check.burstRatio, 3),
           requiredRatio: check.requiredRatio,
