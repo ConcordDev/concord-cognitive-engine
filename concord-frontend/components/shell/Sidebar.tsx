@@ -1,16 +1,20 @@
 'use client';
 
 /**
- * Sidebar — Consolidated for Core 5 model with category-grouped extensions.
+ * Sidebar — the app's one navigation rail, in the landing / hub look.
  *
- * Shows: Dashboard, 5 core lenses (with absorbed lens sub-items),
- * Hub link, system pages, and a collapsible Extensions section grouped
- * by category with search/filter and sovereign role gating.
+ * Collapsed (default on desktop) it is a slim rail of lens identity marks;
+ * expanded it adds names, the lenses you opened recently, and four tucked
+ * browse groups (Destinations, More tools, Sub-lenses, Extensions) so the
+ * default view stays short. Every lens shows its own artwork / atmosphere
+ * through the shared identity component (components/hub/LensIdentityCard),
+ * never a look assigned here. Phones get the same content as a drawer.
  */
 
 import { RailAccount } from './RailAccount';
 import { useState, useEffect, useMemo, useCallback, useRef, memo } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { usePathname } from 'next/navigation';
 import { useUIStore } from '@/store/ui';
 import {
@@ -24,86 +28,101 @@ import {
   type SubLensTreeNode,
 } from '@/lib/lens-registry';
 import {
-  Home, ChevronLeft, ChevronRight, ChevronDown, X, Compass,
+  ChevronLeft, ChevronRight, ChevronDown, X, Compass, Command,
   Puzzle, FlaskConical, Search, Users, Cpu, Building2, Download,
-  Globe, Brain, Layers, Star,
+  Globe, Brain, Layers, Star, Wrench,
 } from 'lucide-react';
 import { getDestinationsByGroup, isDestination, type DestinationDef } from '@/lib/destinations';
 import { cn } from '@/lib/utils';
 import { useHUDContext } from '@/components/world/concordia-hud/HUDContextProvider';
 import { activateOnEnterOrSpace } from '@/lib/a11y/editable-target';
+import { LensIdentityMark, lensIdentityVars } from '@/components/hub/LensIdentityCard';
+import { lensIdFromPath, recordLensVisit, useRecentLenses } from '@/lib/recent-lenses';
 
-/**
- * Static active-highlight classes per core color.
- *
- * These MUST be complete literal class strings, not `bg-${core.color}/20`
- * template interpolations — Tailwind's JIT scans source for whole class names,
- * so interpolated classes are never generated and get purged in the production
- * build, leaving the active-nav highlight INVISIBLE in prod (it only appeared
- * in dev because the dev server compiles on-demand). See CLAUDE.md Part 5 #7.
- */
-const CORE_COLOR_ACTIVE: Record<string, { top: string; sub: string }> = {
-  'neon-cyan': { top: 'bg-neon-cyan/20 text-neon-cyan', sub: 'text-neon-cyan bg-neon-cyan/10' },
-  'neon-purple': { top: 'bg-neon-purple/20 text-neon-purple', sub: 'text-neon-purple bg-neon-purple/10' },
-  'neon-green': { top: 'bg-neon-green/20 text-neon-green', sub: 'text-neon-green bg-neon-green/10' },
-  'neon-blue': { top: 'bg-neon-blue/20 text-neon-blue', sub: 'text-neon-blue bg-neon-blue/10' },
-  'neon-pink': { top: 'bg-neon-pink/20 text-neon-pink', sub: 'text-neon-pink bg-neon-pink/10' },
-};
-const DEFAULT_CORE_ACTIVE = { top: 'bg-neon-blue/20 text-neon-blue', sub: 'text-neon-blue bg-neon-blue/10' };
-function coreActiveClasses(color: string): { top: string; sub: string } {
-  return CORE_COLOR_ACTIVE[color] ?? DEFAULT_CORE_ACTIVE;
-}
+/** Shared item look: quiet until hover, a lit pill + identity-coloured bar when active. */
+const itemBase =
+  'group relative flex items-center gap-3 rounded-xl text-[13px] font-medium outline-none ' +
+  'motion-safe:transition-colors motion-safe:duration-150 ' +
+  'focus-visible:ring-2 focus-visible:ring-violet-400/70';
+const itemIdle = 'text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-100';
+const itemActive = 'bg-white/[0.08] text-white';
+/** The active bar takes the lens's own glow (--g) when the item carries identity vars. */
+const ActiveBar = () => (
+  <span
+    aria-hidden="true"
+    className="absolute -left-2 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-[var(--g,#a78bfa)] shadow-[0_0_10px_var(--g,#a78bfa)]"
+  />
+);
+
+const SYSTEM_PAGES = [
+  { href: '/global', label: 'Global Library', Icon: Globe },
+  { href: '/profile', label: 'Profile', Icon: Brain },
+  { href: '/hypothesis-lab', label: 'Hypothesis Lab', Icon: FlaskConical },
+  { href: '/research', label: 'Research', Icon: Search },
+  { href: '/council', label: 'Council', Icon: Users },
+  { href: '/agents', label: 'Agents', Icon: Cpu },
+  { href: '/cri', label: 'CRI', Icon: Building2 },
+  { href: '/ingest', label: 'Ingest', Icon: Download },
+];
+
+const CORE_IDS = new Set(CORE_LENSES.map((c) => c.id as string));
 
 export function Sidebar() {
-  const pathname = usePathname();
+  const pathname = usePathname() ?? '';
   const {
     sidebarCollapsed, setSidebarCollapsed,
     sidebarOpen, setSidebarOpen,
     userRole,
+    setCommandPaletteOpen,
   } = useUIStore();
   const [expandedCore, setExpandedCore] = useState<string | null>(null);
-  const [showDestinations, setShowDestinations] = useState(true);
-  // The 15-root sub-lens tree is a power-user surface — tucked behind a toggle
-  // (default collapsed) so the default front door isn't 15 always-on rows deep.
-  // Auto-opens below when the active route is a sub-lens.
+  // Browse groups start tucked away so the default rail stays short; each
+  // auto-opens when the current page lives inside it.
+  const [showDestinations, setShowDestinations] = useState(false);
+  const [showSystems, setShowSystems] = useState(false);
   const [showSubLenses, setShowSubLenses] = useState(false);
   const [showExtensions, setShowExtensions] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedCategories, setExpandedCategories] = useState<Set<string>>(() => new Set());
+  const recent = useRecentLenses();
 
   // Close mobile sidebar on route change
   useEffect(() => {
     setSidebarOpen(false);
   }, [pathname, setSidebarOpen]);
 
-  // Auto-expand the category of the currently active lens
+  // Remember the lens being visited (local to this browser).
+  useEffect(() => {
+    const id = lensIdFromPath(pathname);
+    if (id && getLensById(id)) recordLensVisit(id);
+  }, [pathname]);
+
+  // Open the browse group that holds the current page.
   useEffect(() => {
     if (!pathname) return;
-    const match = pathname.match(/^\/lenses\/([^/]+)/);
-    const activeLensId = match?.[1];
-    if (activeLensId) {
-      const categories = getExtensionsByCategory(userRole);
-      for (const group of categories) {
-        if (group.lenses.some((l) => l.id === activeLensId)) {
-          setExpandedCategories((prev) => {
-            if (prev.has(group.category)) return prev;
-            const next = new Set(prev);
-            next.add(group.category);
-            return next;
-          });
-          break;
-        }
+    if (/^\/lenses\/[^/]+\/[^/]+/.test(pathname)) setShowSubLenses(true);
+    if (SYSTEM_PAGES.some((p) => pathname === p.href)) setShowSystems(true);
+    const id = lensIdFromPath(pathname);
+    if (id && isDestination(id)) setShowDestinations(true);
+  }, [pathname]);
+
+  // Auto-expand the category of the currently active lens
+  useEffect(() => {
+    const activeLensId = lensIdFromPath(pathname);
+    if (!activeLensId || isDestination(activeLensId) || CORE_IDS.has(activeLensId)) return;
+    const categories = getExtensionsByCategory(userRole);
+    for (const group of categories) {
+      if (group.lenses.some((l) => l.id === activeLensId)) {
+        setExpandedCategories((prev) => {
+          if (prev.has(group.category)) return prev;
+          const next = new Set(prev);
+          next.add(group.category);
+          return next;
+        });
+        break;
       }
     }
   }, [pathname, userRole]);
-
-  // Auto-open the Sub-Lenses section when the active route is a sub-lens
-  // (/lenses/<parent>/<child>) so a deep link still reveals where you are.
-  useEffect(() => {
-    if (pathname && /^\/lenses\/[^/]+\/[^/]+/.test(pathname)) {
-      setShowSubLenses(true);
-    }
-  }, [pathname]);
 
   // Escape closes the innermost open layer (CB-1271): an expanded
   // sub-lens expander first — collapsing it and returning focus to its
@@ -144,6 +163,19 @@ export function Sidebar() {
 
   const showLabel = !sidebarCollapsed || sidebarOpen;
 
+  // Recent lenses beyond the six workspaces (those are always on the rail).
+  const recentLenses = useMemo(
+    () =>
+      recent
+        .filter((id) => !CORE_IDS.has(id))
+        .map((id) => getLensById(id))
+        .filter((l): l is LensEntry => !!l)
+        .slice(0, showLabel ? 5 : 3),
+    [recent, showLabel],
+  );
+
+  const hubActive = pathname === '/hub' || pathname === '/';
+
   return (
     <>
       {/* Mobile overlay */}
@@ -156,87 +188,117 @@ export function Sidebar() {
 
       {/* Sidebar. CB-1261: while the mobile drawer is closed it must also
           leave the accessibility tree and the tab order — translate alone
-          left its controls (Close sidebar + the RailAccount cluster)
-          focusable and measurable off-screen on every lens at 390 px.
-          visibility:hidden does both; the lg:visible keeps the desktop
-          rail (where sidebarOpen is not the governing state) shown. */}
+          left its controls focusable and measurable off-screen on every lens
+          at 390 px. visibility:hidden does both; lg:visible keeps the
+          desktop rail shown. */}
       <aside
         ref={asideRef}
         role="navigation"
         aria-label="Main navigation"
         data-testid="sidebar"
-        className={`
-          fixed left-0 top-0 h-screen bg-lattice-surface border-r border-lattice-border z-50
-          transition-all duration-300 flex flex-col
-          ${sidebarCollapsed ? 'lg:w-16' : 'lg:w-64'}
-          ${sidebarOpen ? 'w-72 translate-x-0' : 'w-72 -translate-x-full lg:translate-x-0'}
-          ${sidebarOpen ? 'visible' : 'invisible lg:visible'}
-        `}
+        data-collapsed={showLabel ? 'false' : 'true'}
+        className={cn(
+          'fixed left-0 top-0 flex h-screen flex-col border-r border-white/[0.07]',
+          'bg-[#06060c] text-zinc-200 motion-safe:transition-[width,transform] motion-safe:duration-300 motion-safe:ease-out',
+          sidebarCollapsed ? 'lg:w-16' : 'lg:w-64',
+          // Open drawer sits above the phone bottom bar so its footer stays reachable.
+          sidebarOpen ? 'z-[60]' : 'z-50',
+          sidebarOpen ? 'w-72 translate-x-0 visible' : 'w-72 -translate-x-full invisible lg:translate-x-0 lg:visible',
+        )}
       >
-        {/* Logo */}
-        <div className="h-16 flex items-center justify-between px-4 border-b border-transparent bg-gradient-to-r from-neon-blue/20 via-neon-purple/10 to-transparent bg-[length:100%_1px] bg-bottom bg-no-repeat">
-          <Link href="/" className="flex items-center gap-2" aria-label="Go to dashboard">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logo-cosmic.svg" alt="" aria-hidden="true" width={28} height={28} className="rounded-full brand-glow" />
+        {/* The landing's violet glow + faint stars, behind everything. */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 -z-0 opacity-90"
+          style={{
+            background:
+              'radial-gradient(ellipse 120% 40% at 0% 0%, rgba(124,92,255,0.16), transparent 70%),' +
+              'radial-gradient(ellipse 100% 30% at 100% 100%, rgba(34,211,238,0.05), transparent 70%)',
+          }}
+        />
+
+        {/* Brand */}
+        <div className={cn('relative flex h-14 flex-shrink-0 items-center', showLabel ? 'justify-between px-3' : 'justify-center px-2')}>
+          <Link
+            href="/"
+            className="flex items-center gap-2.5 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-violet-400/70"
+            aria-label="Concord home"
+          >
+            <Image src="/brand/orb-o.png" alt="" aria-hidden="true" width={30} height={29} className="drop-shadow-[0_0_10px_rgba(124,92,255,0.55)]" />
             {showLabel && (
-              <span className="font-display font-bold text-iridescent tracking-[0.18em] text-sm">CONCORD</span>
+              <span className="bg-gradient-to-b from-white via-zinc-300 to-zinc-500 bg-clip-text text-[13px] font-semibold tracking-[0.28em] text-transparent">
+                CONCORD
+              </span>
             )}
           </Link>
+          {showLabel && (
+            <>
+              <button
+                onClick={() => setSidebarCollapsed(true)}
+                className="hidden h-8 w-8 items-center justify-center rounded-lg text-zinc-500 outline-none hover:bg-white/[0.06] hover:text-zinc-100 focus-visible:ring-2 focus-visible:ring-violet-400/70 lg:flex"
+                aria-label="Collapse sidebar"
+                title="Collapse sidebar"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <button
+                onClick={() => setSidebarOpen(false)}
+                className="flex h-9 w-9 items-center justify-center rounded-lg text-zinc-400 outline-none hover:bg-white/[0.06] hover:text-white focus-visible:ring-2 focus-visible:ring-violet-400/70 lg:hidden"
+                aria-label="Close sidebar"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </>
+          )}
+        </div>
 
-          {/* Desktop collapse button */}
+        {/* Search — the ⌘K palette (every lens, page and action). */}
+        <div className={cn('relative flex-shrink-0 pb-2', showLabel ? 'px-3' : 'px-2')}>
           <button
-            onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-            className="hidden lg:block p-1.5 rounded-lg hover:bg-lattice-elevated text-gray-400 hover:text-white transition-colors"
-            aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          >
-            {sidebarCollapsed ? (
-              <ChevronRight className="w-4 h-4" />
-            ) : (
-              <ChevronLeft className="w-4 h-4" />
+            type="button"
+            onClick={() => setCommandPaletteOpen(true)}
+            className={cn(
+              'flex h-9 w-full items-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.03] text-zinc-400 outline-none',
+              'hover:border-white/[0.16] hover:bg-white/[0.06] hover:text-zinc-100 focus-visible:ring-2 focus-visible:ring-violet-400/70',
+              'motion-safe:transition-colors',
+              showLabel ? 'px-3' : 'justify-center',
             )}
-          </button>
-
-          {/* Mobile close button */}
-          <button
-            onClick={() => setSidebarOpen(false)}
-            className="lg:hidden p-1.5 rounded-lg hover:bg-lattice-elevated text-gray-400 hover:text-white transition-colors"
-            aria-label="Close sidebar"
+            aria-label="Search"
+            title="Search or jump to (⌘K)"
+            data-testid="sidebar-search"
           >
-            <X className="w-5 h-5" />
+            <Search className="h-4 w-4 flex-shrink-0" />
+            {showLabel && (
+              <>
+                <span className="flex-1 text-left text-[13px]">Search or jump to…</span>
+                <kbd className="hidden items-center gap-0.5 rounded border border-white/10 px-1.5 py-0.5 font-mono text-[10px] text-zinc-500 lg:inline-flex">
+                  <Command className="h-2.5 w-2.5" />K
+                </kbd>
+              </>
+            )}
           </button>
         </div>
 
         {/* Navigation */}
-        <nav className="flex-1 overflow-y-auto py-4 px-2 no-scrollbar" aria-label="Lens navigation">
-          {/* Dashboard link */}
-          <div className="mb-4">
-            <Link
-              href="/"
-              className={cn(
-                'flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all',
-                pathname === '/'
-                  ? 'bg-neon-blue/20 text-neon-blue'
-                  : 'text-gray-400 hover:bg-lattice-elevated hover:text-white',
-                !showLabel && 'justify-center'
-              )}
-              title={!showLabel ? 'Dashboard' : undefined}
-            >
-              <Home className="w-5 h-5 flex-shrink-0" />
-              {showLabel && (
-                <span className="text-sm font-medium truncate">Dashboard</span>
-              )}
-            </Link>
-          </div>
+        <nav className={cn('relative flex-1 overflow-y-auto pb-4 no-scrollbar', showLabel ? 'px-3' : 'px-2')} aria-label="Lens navigation">
+          {/* Hub — home for signed-in people (logo → / → /hub). */}
+          <Link
+            href="/hub"
+            className={cn(itemBase, hubActive ? itemActive : itemIdle, showLabel ? 'px-2 py-1.5' : 'justify-center py-1.5')}
+            title={!showLabel ? 'Hub' : undefined}
+            aria-label={!showLabel ? 'Hub' : undefined}
+            aria-current={pathname === '/hub' ? 'page' : undefined}
+          >
+            {hubActive && <ActiveBar />}
+            <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-violet-500/30 to-cyan-400/10 ring-1 ring-inset ring-white/10">
+              <Compass className="h-4 w-4 text-violet-200" />
+            </span>
+            {showLabel && <span className="truncate">Hub</span>}
+          </Link>
 
-          {/* Core 5 Section Label */}
-          {showLabel && (
-            <p className="px-3 py-1 text-xs uppercase tracking-widest text-gray-400 font-medium mb-1">
-              Workspaces
-            </p>
-          )}
-
-          {/* Core 5 Lenses */}
-          <div className="space-y-0.5 mb-4">
+          {showLabel && <SectionLabel>Workspaces</SectionLabel>}
+          {!showLabel && <RailDivider />}
+          <div className="space-y-0.5">
             {CORE_LENSES.map((core) => (
               <CoreLensNavItem
                 key={core.id}
@@ -249,136 +311,150 @@ export function Sidebar() {
             ))}
           </div>
 
-          {/* Destinations — the ~19 promoted "full version" lenses beyond the
-              Core 6, grouped (Work / Create / Knowledge / Comms). Collapsible so
-              the sidebar stays scannable. Everything here is also in the Hub +
-              ⌘K; these are the concentrated front doors. */}
-          {showLabel && (
+          {recentLenses.length > 0 && (
             <>
-              <button
-                onClick={() => setShowDestinations((v) => !v)}
-                className="w-full flex items-center gap-2 px-3 py-1 text-xs uppercase tracking-widest text-gray-400 hover:text-gray-300 font-medium mb-1 transition-colors"
-                aria-expanded={showDestinations}
-              >
-                <Star className="w-3.5 h-3.5" />
-                <span>Destinations</span>
-                <ChevronDown className={cn('w-3 h-3 ml-auto transition-transform', !showDestinations && '-rotate-90')} />
-              </button>
+              {showLabel ? <SectionLabel>Recent</SectionLabel> : <RailDivider />}
+              <ul className="space-y-0.5" aria-label="Recent lenses" data-testid="sidebar-recent">
+                {recentLenses.map((lens) => (
+                  <li key={lens.id}>
+                    <LensNavLink lens={lens} pathname={pathname} showLabel={showLabel} />
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+
+          {/* Browse — everything else, tucked into four groups. */}
+          {showLabel && (
+            <div className="mt-5 space-y-0.5">
+              <SectionLabel>Browse</SectionLabel>
+              <GroupToggle icon={Star} label="Destinations" open={showDestinations} onClick={() => setShowDestinations((v) => !v)} />
               {showDestinations && <DestinationsSection pathname={pathname} />}
-            </>
-          )}
 
-          {/* Sub-Lens Tree — 234 sub-lenses under 15 roots. Collapsible (default
-              collapsed) so the default front door stays scannable; auto-opens when
-              the active route is a sub-lens. Lazy: the tree only fetches on expand. */}
-          {showLabel && (
-            <>
-              <button
-                onClick={() => setShowSubLenses((v) => !v)}
-                className="w-full flex items-center gap-2 px-3 py-1 text-xs uppercase tracking-widest text-gray-400 hover:text-gray-300 font-medium mb-1 mt-3 transition-colors"
-                aria-expanded={showSubLenses}
-              >
-                <Layers className="w-3.5 h-3.5" />
-                <span>Sub-Lenses</span>
-                <ChevronDown className={cn('w-3 h-3 ml-auto transition-transform', !showSubLenses && '-rotate-90')} />
-              </button>
+              <GroupToggle icon={Wrench} label="More tools" open={showSystems} onClick={() => setShowSystems((v) => !v)} />
+              {showSystems && (
+                <div className="mb-2 ml-3 space-y-0.5 border-l border-white/[0.07] pl-2">
+                  {SYSTEM_PAGES.map(({ href, label, Icon }) => {
+                    const active = pathname === href;
+                    return (
+                      <Link
+                        key={href}
+                        href={href}
+                        className={cn(itemBase, active ? itemActive : itemIdle, 'gap-2.5 px-2 py-1.5 text-xs')}
+                        aria-current={active ? 'page' : undefined}
+                      >
+                        <Icon className="h-3.5 w-3.5 flex-shrink-0" />
+                        <span className="truncate">{label}</span>
+                      </Link>
+                    );
+                  })}
+                </div>
+              )}
+
+              <GroupToggle icon={Layers} label="Sub-Lenses" open={showSubLenses} onClick={() => setShowSubLenses((v) => !v)} />
               {showSubLenses && <SubLensTreeSection pathname={pathname} />}
-            </>
-          )}
 
-          {/* Hub Link */}
-          <div className="mb-4">
-            <Link
-              href="/hub"
-              className={cn(
-                'flex items-center gap-3 px-3 py-2 rounded-lg transition-all',
-                pathname === '/hub'
-                  ? 'bg-neon-blue/20 text-neon-blue'
-                  : 'text-gray-400 hover:bg-lattice-elevated hover:text-white',
-                !showLabel && 'justify-center'
+              <GroupToggle icon={Puzzle} label="Extensions" open={showExtensions} onClick={() => setShowExtensions((v) => !v)} />
+              {showExtensions && (
+                <CategoryGroupedExtensions
+                  pathname={pathname}
+                  userRole={userRole}
+                  searchQuery={searchQuery}
+                  onSearchChange={setSearchQuery}
+                  expandedCategories={expandedCategories}
+                  onToggleCategory={toggleCategory}
+                />
               )}
-              title={!showLabel ? 'Lens Hub' : undefined}
-            >
-              <Compass className="w-5 h-5 flex-shrink-0" />
-              {showLabel && (
-                <span className="text-sm font-medium truncate">Lens Hub</span>
-              )}
-            </Link>
-          </div>
-
-          {/* System Pages */}
-          {showLabel && (
-            <p className="px-3 py-1 text-xs uppercase tracking-widest text-gray-400 font-medium mb-1">
-              Systems
-            </p>
-          )}
-          {/* System pages: expanded sidebar only — the rail keeps Core + Hub. */}
-          {showLabel && <div className="space-y-0.5 mb-4">
-            {[
-              { href: '/global', label: 'Global Library', Icon: Globe },
-              { href: '/profile', label: 'Profile', Icon: Brain },
-              { href: '/hypothesis-lab', label: 'Hypothesis Lab', Icon: FlaskConical },
-              { href: '/research', label: 'Research', Icon: Search },
-              { href: '/council', label: 'Council', Icon: Users },
-              { href: '/agents', label: 'Agents', Icon: Cpu },
-              { href: '/cri', label: 'CRI', Icon: Building2 },
-              { href: '/ingest', label: 'Ingest', Icon: Download },
-            ].map(({ href, label, Icon }) => (
-              <Link
-                key={href}
-                href={href}
-                className={cn(
-                  'flex items-center gap-3 px-3 py-2 rounded-lg transition-all',
-                  pathname === href
-                    ? 'bg-neon-blue/20 text-neon-blue'
-                    : 'text-gray-400 hover:bg-lattice-elevated hover:text-white',
-                  !showLabel && 'justify-center'
-                )}
-                title={!showLabel ? label : undefined}
-              >
-                <Icon className="w-4.5 h-4.5 flex-shrink-0" />
-                {showLabel && (
-                  <span className="text-sm font-medium truncate">{label}</span>
-                )}
-              </Link>
-            ))}
-          </div>}
-
-          {/* Extensions Toggle */}
-          {showLabel && (
-            <button
-              onClick={() => setShowExtensions(!showExtensions)}
-              className="w-full flex items-center gap-2 px-3 py-1.5 text-xs uppercase tracking-wider text-gray-400 hover:text-gray-300 transition-colors"
-              aria-expanded={showExtensions}
-            >
-              <Puzzle className="w-3.5 h-3.5" />
-              <span>Extensions</span>
-              <ChevronDown className={cn('w-3 h-3 ml-auto transition-transform', showExtensions && 'rotate-180')} />
-            </button>
+            </div>
           )}
 
-          {/* Extension Links — category-grouped with search */}
-          {showExtensions && showLabel && (
-            <CategoryGroupedExtensions
-              pathname={pathname}
-              userRole={userRole}
-              searchQuery={searchQuery}
-              onSearchChange={setSearchQuery}
-              expandedCategories={expandedCategories}
-              onToggleCategory={toggleCategory}
-            />
-          )}
         </nav>
 
-        {/* Footer — search, notifications, theme, sessions, account (the
-            Topbar is hidden on desktop; these live on the rail). */}
-        <div className={cn('border-t border-lattice-border', showLabel ? 'p-3' : 'flex justify-center py-3')}>
+        {/* Footer — notifications, theme, sessions, help, account (members);
+            Log in / Sign up (guests). */}
+        <div className={cn('relative flex-shrink-0 border-t border-white/[0.07]', showLabel ? 'p-3' : 'flex flex-col items-center gap-1 py-3')}>
+          {/* Collapsed rail: open the full sidebar — pinned here so it never scrolls away. */}
+          {!showLabel && (
+            <button
+              onClick={() => setSidebarCollapsed(false)}
+              className="flex h-9 w-9 items-center justify-center rounded-lg text-zinc-400 outline-none hover:bg-white/[0.06] hover:text-zinc-100 focus-visible:ring-2 focus-visible:ring-violet-400/70"
+              aria-label="Expand sidebar"
+              title="Expand sidebar"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          )}
           <RailAccount expanded={showLabel} />
         </div>
       </aside>
     </>
   );
 }
+
+function SectionLabel({ children }: { children: React.ReactNode }) {
+  return (
+    <p className="mb-1 mt-5 px-2 text-[10.5px] font-semibold uppercase tracking-[0.16em] text-zinc-500">{children}</p>
+  );
+}
+
+function RailDivider() {
+  return <div aria-hidden="true" className="mx-auto my-2.5 h-px w-6 bg-white/[0.08]" />;
+}
+
+function GroupToggle({
+  icon: Icon,
+  label,
+  open,
+  onClick,
+}: {
+  icon: typeof Star;
+  label: string;
+  open: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(itemBase, itemIdle, 'w-full px-2 py-1.5')}
+      aria-expanded={open}
+    >
+      <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg bg-white/[0.04] ring-1 ring-inset ring-white/[0.06]">
+        <Icon className="h-3.5 w-3.5" />
+      </span>
+      <span className="flex-1 truncate text-left">{label}</span>
+      <ChevronDown className={cn('h-3.5 w-3.5 text-zinc-500 motion-safe:transition-transform', !open && '-rotate-90')} />
+    </button>
+  );
+}
+
+/** One lens, shown with its identity mark (recent list). */
+const LensNavLink = memo(function LensNavLink({
+  lens,
+  pathname,
+  showLabel,
+}: {
+  lens: LensEntry;
+  pathname: string;
+  showLabel: boolean;
+}) {
+  const active = pathname === lens.path || pathname.startsWith(`${lens.path}/`);
+  return (
+    <Link
+      href={lens.path}
+      style={lensIdentityVars(lens)}
+      className={cn(itemBase, active ? itemActive : itemIdle, showLabel ? 'px-2 py-1' : 'justify-center py-1')}
+      title={!showLabel ? lens.name : undefined}
+      aria-label={!showLabel ? lens.name : undefined}
+      aria-current={active ? 'page' : undefined}
+      data-lens-nav={lens.id}
+    >
+      {active && <ActiveBar />}
+      <LensIdentityMark lens={lens} size={showLabel ? 28 : 32} />
+      {showLabel && <span className="truncate">{lens.name}</span>}
+    </Link>
+  );
+});
 
 /** Core lens nav item with expandable absorbed sub-lenses */
 const CoreLensNavItem = memo(function CoreLensNavItem({
@@ -395,30 +471,35 @@ const CoreLensNavItem = memo(function CoreLensNavItem({
   onToggleExpand: () => void;
 }) {
   const Icon = core.icon;
+  const entry = getLensById(core.id);
   const isActive = pathname === core.path;
   const absorbed = getAbsorbedLenses(core.id);
   const isAbsorbedActive = absorbed.some((l) => pathname === l.path);
   const isHighlighted = isActive || isAbsorbedActive;
 
   return (
-    <div>
+    <div style={entry ? lensIdentityVars(entry) : undefined}>
       <div className="flex items-center">
         <Link
           href={core.path}
           className={cn(
-            'flex-1 flex items-center gap-3 px-3 py-2 rounded-lg transition-all',
-            isHighlighted
-              ? coreActiveClasses(core.color).top
-              : 'text-gray-400 hover:bg-lattice-elevated hover:text-white',
-            !showLabel && 'justify-center'
+            itemBase,
+            'flex-1',
+            isHighlighted ? itemActive : itemIdle,
+            showLabel ? 'px-2 py-1' : 'justify-center py-1',
           )}
           title={!showLabel ? core.name : undefined}
+          aria-label={!showLabel ? core.name : undefined}
           aria-current={isActive ? 'page' : undefined}
+          data-lens-nav={core.id}
         >
-          <Icon className="w-5 h-5 flex-shrink-0" />
-          {showLabel && (
-            <span className="text-sm font-medium truncate">{core.name}</span>
+          {isHighlighted && <ActiveBar />}
+          {entry ? (
+            <LensIdentityMark lens={entry} size={showLabel ? 28 : 32} />
+          ) : (
+            <Icon className="h-5 w-5 flex-shrink-0" />
           )}
+          {showLabel && <span className="truncate">{core.name}</span>}
         </Link>
 
         {/* Expand toggle for absorbed lenses */}
@@ -426,18 +507,18 @@ const CoreLensNavItem = memo(function CoreLensNavItem({
           <button
             id={`sidebar-expand-${core.id}`}
             onClick={onToggleExpand}
-            className="p-1.5 text-gray-400 hover:text-gray-300 transition-colors rounded"
+            className="flex h-7 w-7 items-center justify-center rounded-lg text-zinc-500 outline-none hover:bg-white/[0.05] hover:text-zinc-200 focus-visible:ring-2 focus-visible:ring-violet-400/70"
             aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${core.name} sub-lenses`}
             aria-expanded={isExpanded}
           >
-            <ChevronRight className={cn('w-3.5 h-3.5 transition-transform', isExpanded && 'rotate-90')} />
+            <ChevronRight className={cn('h-3.5 w-3.5 motion-safe:transition-transform', isExpanded && 'rotate-90')} />
           </button>
         )}
       </div>
 
       {/* Absorbed sub-lenses */}
       {isExpanded && showLabel && absorbed.length > 0 && (
-        <div className="ml-6 mt-0.5 space-y-0.5 border-l border-lattice-border pl-3">
+        <div className="mb-1 ml-5 mt-0.5 space-y-0.5 border-l border-white/[0.07] pl-2">
           {absorbed.map((lens) => {
             const SubIcon = lens.icon;
             const isSubActive = pathname === lens.path;
@@ -445,15 +526,10 @@ const CoreLensNavItem = memo(function CoreLensNavItem({
               <Link
                 key={lens.id}
                 href={lens.path}
-                className={cn(
-                  'flex items-center gap-2 px-2 py-1.5 rounded-md text-xs transition-all',
-                  isSubActive
-                    ? coreActiveClasses(core.color).sub
-                    : 'text-gray-400 hover:text-gray-300 hover:bg-lattice-elevated'
-                )}
+                className={cn(itemBase, isSubActive ? itemActive : itemIdle, 'gap-2 px-2 py-1.5 text-xs')}
                 aria-current={isSubActive ? 'page' : undefined}
               >
-                <SubIcon className="w-3.5 h-3.5 flex-shrink-0" />
+                <SubIcon className="h-3.5 w-3.5 flex-shrink-0" />
                 <span className="truncate">{lens.tabLabel || lens.name}</span>
               </Link>
             );
@@ -468,10 +544,10 @@ const CoreLensNavItem = memo(function CoreLensNavItem({
 const DestinationsSection = memo(function DestinationsSection({ pathname }: { pathname: string }) {
   const groups = useMemo(() => getDestinationsByGroup(), []);
   return (
-    <div className="space-y-2 mb-4">
+    <div className="mb-2 ml-3 space-y-2 border-l border-white/[0.07] pl-2">
       {groups.map((group) => (
         <div key={group.group}>
-          <p className={cn('px-3 py-0.5 text-xs uppercase tracking-wider font-semibold', group.color)}>
+          <p className="px-2 pb-0.5 pt-1 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-zinc-500">
             {group.label}
           </p>
           <div className="space-y-0.5">
@@ -494,10 +570,10 @@ const DestinationLink = memo(function DestinationLink({ dest, pathname }: { dest
     <Link
       href={href}
       className={cn(
-        'flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs transition-all',
+        'flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-xs transition-all',
         isActive
-          ? 'text-neon-cyan bg-neon-cyan/10'
-          : 'text-gray-300 hover:text-white hover:bg-lattice-elevated',
+          ? 'text-white bg-white/[0.08]'
+          : 'text-zinc-300 hover:text-white hover:bg-white/[0.05]',
       )}
       aria-current={isActive ? 'page' : undefined}
     >
@@ -576,24 +652,24 @@ const CategoryGroupedExtensions = memo(function CategoryGroupedExtensions({
   const isSearching = searchQuery.trim().length > 0;
 
   return (
-    <div className="mt-2 space-y-1">
+    <div className="mb-2 ml-3 mt-1 space-y-1 border-l border-white/[0.07] pl-2">
       {/* Search input */}
       <div className="px-2 mb-2">
         <div className="relative">
-          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" />
+          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-zinc-400" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder="Filter lenses..."
-            className="w-full pl-8 pr-3 py-1.5 text-xs bg-lattice-elevated border border-lattice-border rounded-md
-                       text-gray-200 placeholder-gray-500 focus:outline-none focus:border-neon-cyan/50 transition-colors"
+            className="w-full pl-8 pr-3 py-1.5 text-xs bg-white/[0.04] border border-white/[0.07] rounded-lg
+                       text-zinc-200 placeholder-gray-500 focus:outline-none focus:border-violet-400/50 transition-colors"
             aria-label="Filter extension lenses"
           />
           {searchQuery && (
             <button
               onClick={() => onSearchChange('')}
-              className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-300"
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-300"
               aria-label="Clear search"
             >
               <X className="w-3 h-3" />
@@ -611,19 +687,16 @@ const CategoryGroupedExtensions = memo(function CategoryGroupedExtensions({
             {/* Category header — clickable to toggle */}
             <button
               onClick={() => onToggleCategory(group.category)}
-              className="w-full flex items-center gap-2 px-3 py-1 text-xs uppercase tracking-wider hover:bg-lattice-elevated/50 rounded-md transition-colors"
+              className="w-full flex items-center gap-2 px-3 py-1 text-xs uppercase tracking-wider hover:bg-white/[0.04] rounded-lg transition-colors"
               aria-expanded={isExpanded}
             >
               <ChevronRight
                 className={cn(
-                  'w-3 h-3 text-gray-400 transition-transform',
+                  'w-3 h-3 text-zinc-400 transition-transform',
                   isExpanded && 'rotate-90'
                 )}
               />
-              <span className={group.color}>{group.category}</span>
-              <span className="ml-auto text-gray-600 text-xs font-mono">
-                {group.lenses.length}
-              </span>
+              <span className="text-zinc-400">{group.category}</span>
             </button>
 
             {/* Lens items within category */}
@@ -644,7 +717,7 @@ const CategoryGroupedExtensions = memo(function CategoryGroupedExtensions({
 
       {/* Empty search state */}
       {filteredGroups.length === 0 && searchQuery && (
-        <p className="px-3 py-2 text-xs text-gray-400 italic">
+        <p className="px-3 py-2 text-xs text-zinc-400 italic">
           No lenses match &ldquo;{searchQuery}&rdquo;
         </p>
       )}
@@ -652,7 +725,7 @@ const CategoryGroupedExtensions = memo(function CategoryGroupedExtensions({
       {/* Hub link */}
       <Link
         href="/hub"
-        className="flex items-center gap-2 px-3 py-1.5 text-xs text-gray-400 hover:text-neon-cyan transition-colors"
+        className="flex items-center gap-2 px-3 py-1.5 text-xs text-zinc-400 hover:text-violet-200 transition-colors"
       >
         <span>View all in Hub</span>
         <ChevronRight className="w-3 h-3" />
@@ -758,7 +831,7 @@ const SubLensTreeSection = memo(function SubLensTreeSection({
 
   if (loading && !tree) {
     return (
-      <div className="px-3 py-2 text-xs text-gray-400 italic">
+      <div className="px-3 py-2 text-xs text-zinc-400 italic">
         Loading tree&hellip;
       </div>
     );
@@ -766,7 +839,7 @@ const SubLensTreeSection = memo(function SubLensTreeSection({
 
   if (error || !tree || tree.length === 0) {
     return (
-      <div className="px-3 py-2 text-xs text-gray-400 italic">
+      <div className="px-3 py-2 text-xs text-zinc-400 italic">
         Sub-lens tree unavailable
       </div>
     );
@@ -814,23 +887,20 @@ const SubLensTreeNodeItem = memo(function SubLensTreeNodeItem({
         <Link
           href={parentHref}
           className={cn(
-            'flex-1 flex items-center gap-2 px-3 py-1.5 rounded-md text-xs transition-all',
+            'flex-1 flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs transition-all',
             isParentActive || isChildActive
-              ? 'bg-neon-purple/10 text-neon-purple'
-              : 'text-gray-400 hover:bg-lattice-elevated hover:text-white',
+              ? 'bg-white/[0.08] text-white'
+              : 'text-zinc-400 hover:bg-white/[0.05] hover:text-white',
           )}
           aria-current={isParentActive ? 'page' : undefined}
         >
           <Layers className="w-3.5 h-3.5 flex-shrink-0" />
           <span className="truncate">{parentLabel}</span>
-          <span className="ml-auto text-xs font-mono text-gray-400">
-            {childCount}
-          </span>
         </Link>
         {childCount > 0 && (
           <button
             onClick={onToggle}
-            className="p-1.5 text-gray-400 hover:text-gray-300 transition-colors rounded"
+            className="p-1.5 text-zinc-400 hover:text-zinc-300 transition-colors rounded"
             aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${parentLabel} sub-lenses`}
             aria-expanded={isExpanded}
           >
@@ -845,7 +915,7 @@ const SubLensTreeNodeItem = memo(function SubLensTreeNodeItem({
       </div>
 
       {isExpanded && childCount > 0 && (
-        <div className="ml-5 mt-0.5 mb-1 space-y-0.5 border-l border-lattice-border pl-2">
+        <div className="ml-5 mt-0.5 mb-1 space-y-0.5 border-l border-white/[0.07] pl-2">
           {node.children.map((child) => {
             const parts = child.id.split('.');
             const leaf = parts.slice(1).join('.') || parts[0];
@@ -861,8 +931,8 @@ const SubLensTreeNodeItem = memo(function SubLensTreeNodeItem({
                 className={cn(
                   'block px-2 py-1 rounded text-xs truncate transition-all',
                   isActive
-                    ? 'text-neon-purple bg-neon-purple/10'
-                    : 'text-gray-400 hover:text-gray-300 hover:bg-lattice-elevated',
+                    ? 'text-white bg-white/[0.08]'
+                    : 'text-zinc-400 hover:text-zinc-300 hover:bg-white/[0.05]',
                 )}
                 title={child.id}
                 aria-current={isActive ? 'page' : undefined}
@@ -892,10 +962,10 @@ const ExtensionLensLink = memo(function ExtensionLensLink({
     <Link
       href={lens.path}
       className={cn(
-        'flex items-center gap-2 px-3 py-1.5 rounded-md text-xs transition-all',
+        'flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs transition-all',
         isActive
-          ? 'text-neon-blue bg-neon-blue/10'
-          : 'text-gray-400 hover:text-gray-300 hover:bg-lattice-elevated'
+          ? 'text-white bg-white/[0.08]'
+          : 'text-zinc-400 hover:text-zinc-300 hover:bg-white/[0.05]'
       )}
       title={lens.description}
     >
