@@ -1,7 +1,7 @@
 // brain_interactions stores metadata only by default: no prompt text, no
-// answer text, no brute-forceable prompt hash. Full content is an explicit
-// operator opt-in (CONCORD_BRAIN_LOG_CONTENT=redacted) and is redacted for
-// credentials and PII. The corpus-sample route that shows stored rows is
+// answer text, no brute-forceable prompt hash. Content is kept only when the
+// user answered yes to the consent question (migration 528), only for the
+// repair brain and coding calls, and redacted for credentials and PII. The corpus-sample route that shows stored rows is
 // admin only. The secrets below are built at runtime from fragments so no
 // key-shaped literal sits in the repo; none is a real credential.
 import { describe, it, beforeEach, afterEach } from "node:test";
@@ -10,6 +10,8 @@ import Database from "better-sqlite3";
 import express from "express";
 
 import { up as up109 } from "../../migrations/109_brain_interactions.js";
+import { up as up528 } from "../../migrations/528_user_training_consent.js";
+import { setTrainingConsent } from "../../lib/brain-training/user-consent.js";
 import {
   logBrainInteraction, resolveBrainInteraction, buildPositiveCorpus, scrubStoredBrainContent,
 } from "../../lib/brain-training/interaction-log.js";
@@ -29,6 +31,7 @@ beforeEach(() => {
   delete process.env.CONCORD_BRAIN_LOG_CONTENT;
   db = new Database(":memory:");
   up109(db);
+  up528(db);
 });
 afterEach(() => {
   if (ORIGINAL_MODE === undefined) delete process.env.CONCORD_BRAIN_LOG_CONTENT;
@@ -38,7 +41,7 @@ afterEach(() => {
 });
 
 const rowText = (id) => JSON.stringify(db.prepare("SELECT * FROM brain_interactions WHERE id = ?").get(id));
-const sample = () => logBrainInteraction(db, {
+const sample = (over = {}) => logBrainInteraction(db, {
   brainId: "conscious",
   userId: "user-A",
   prompt: { messages: [{ role: "user", content: `${SECRET_WORDS}. key ${ANTHROPIC}` }, { role: "user", content: BEARER }] },
@@ -47,7 +50,9 @@ const sample = () => logBrainInteraction(db, {
   latencyMs: 812,
   tokensIn: 120,
   tokensOut: 45,
+  ...over,
 });
+const repairSample = () => sample({ brainId: "repair", domain: "repair" });
 
 describe("brain_interactions content policy", () => {
   it("default: metadata only, no prompt text, no answer text, no prompt hash", () => {
@@ -73,32 +78,71 @@ describe("brain_interactions content policy", () => {
     assert.deepEqual(buildPositiveCorpus(db, "conscious"), []);
   });
 
-  it("any value other than 'redacted' stays metadata only", () => {
-    for (const v of ["full", "1", "true", "raw"]) {
+  it("no operator setting stores content without the user's yes", () => {
+    for (const v of ["redacted", "full", "1", "true", "raw"]) {
       process.env.CONCORD_BRAIN_LOG_CONTENT = v;
-      assert.ok(!rowText(sample()).includes(SECRET_WORDS), v);
+      assert.ok(!rowText(repairSample()).includes(SECRET_WORDS), v);
     }
   });
 
-  it("opt-in 'redacted': content kept, credentials replaced, corpus fed", () => {
-    process.env.CONCORD_BRAIN_LOG_CONTENT = "redacted";
-    const id = sample();
+  it("user said yes: repair-brain content kept redacted, corpus fed", () => {
+    assert.equal(setTrainingConsent(db, "user-A", "yes").ok, true);
+    const id = repairSample();
     const all = rowText(id);
-    assert.ok(all.includes(SECRET_WORDS), "the operator opted in to content");
+    assert.ok(all.includes(SECRET_WORDS), "the user said yes");
     for (const s of [ANTHROPIC, BEARER, URL_KEY]) assert.ok(!all.includes(s), `credential must be redacted: ${s.slice(0, 8)}`);
     assert.ok(all.includes("[redacted:anthropic_key]"));
     assert.ok(all.includes("[redacted:bearer_token]"));
     assert.ok(all.includes("[redacted:key_in_url]"));
+    assert.equal(db.prepare("SELECT train_consented FROM brain_interactions WHERE id = ?").get(id).train_consented, 1);
     resolveBrainInteraction(db, id, "positive", {});
-    const corpus = buildPositiveCorpus(db, "conscious");
+    const corpus = buildPositiveCorpus(db, "repair");
     assert.equal(corpus.length, 1);
     assert.ok(!JSON.stringify(corpus).includes(ANTHROPIC));
   });
 
+  it("user said yes: chat outside repair and coding is still metadata only", () => {
+    setTrainingConsent(db, "user-A", "yes");
+    const id = sample();
+    assert.ok(!rowText(id).includes(SECRET_WORDS));
+    assert.equal(db.prepare("SELECT train_consented FROM brain_interactions WHERE id = ?").get(id).train_consented, 0);
+    assert.ok(rowText(sample({ domain: "code" })).includes(SECRET_WORDS), "coding domain is in scope");
+  });
+
+  it("another user's yes does not cover this user", () => {
+    setTrainingConsent(db, "user-B", "yes");
+    assert.ok(!rowText(repairSample()).includes(SECRET_WORDS));
+  });
+
+  it("operator kill switch 'off' wins over a yes", () => {
+    setTrainingConsent(db, "user-A", "yes");
+    process.env.CONCORD_BRAIN_LOG_CONTENT = "off";
+    assert.ok(!rowText(repairSample()).includes(SECRET_WORDS));
+  });
+
+  it("switching to no deletes what was kept for that user only", () => {
+    setTrainingConsent(db, "user-A", "yes");
+    setTrainingConsent(db, "user-C", "yes");
+    const a = repairSample();
+    const c = sample({ brainId: "repair", userId: "user-C" });
+    const r = setTrainingConsent(db, "user-A", "no");
+    assert.deepEqual(r, { ok: true, choice: "no", removed: 1 });
+    assert.ok(!rowText(a).includes(SECRET_WORDS));
+    assert.equal(db.prepare("SELECT train_consented FROM brain_interactions WHERE id = ?").get(a).train_consented, 0);
+    assert.ok(rowText(c).includes(SECRET_WORDS), "user-C still said yes");
+    assert.ok(!rowText(repairSample()).includes(SECRET_WORDS), "later calls are metadata only");
+  });
+
   it("scrub: dry run counts, --apply strips text and keeps metadata", () => {
-    process.env.CONCORD_BRAIN_LOG_CONTENT = "redacted";
-    const a = sample(); sample();
-    delete process.env.CONCORD_BRAIN_LOG_CONTENT;
+    // Rows stored with text before this policy (for example under the old
+    // operator switch). The scrub is how an operator clears them.
+    const legacy = () => {
+      const id = sample();
+      db.prepare("UPDATE brain_interactions SET prompt_json = ?, response_json = ?, prompt_hash = 'h' WHERE id = ?")
+        .run(JSON.stringify(SECRET_WORDS), JSON.stringify("kept"), id);
+      return id;
+    };
+    const a = legacy(); legacy();
     sample();
     assert.deepEqual(scrubStoredBrainContent(db), { ok: true, withContent: 2, scrubbed: 0 });
     assert.ok(rowText(a).includes(SECRET_WORDS), "dry run changes nothing");
