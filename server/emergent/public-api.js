@@ -73,8 +73,14 @@ export function registerWebhook(STATE, input) {
 
   const webhook = {
     id: `wh_${crypto.randomBytes(8).toString("hex")}`,
+    // FIX-integrations-001 (re-walk leg): the create form sends a name and
+    // the panel renders it as the row heading — registration used to drop
+    // it, so every row headed "undefined". Keep it, and carry the trigger
+    // count the row renders (dispatch increments it).
+    name: typeof input.name === "string" ? input.name.trim().slice(0, 120) : "",
     url: input.url,
     events: input.events,
+    triggerCount: 0,
     secret: input.secret || crypto.randomBytes(32).toString("hex"),
     ownerId: input.ownerId || "system",
     active: true,
@@ -166,6 +172,7 @@ export function dispatchWebhookEvent(STATE, eventType, payload) {
       lastAttemptAt: null,
     };
 
+    wh.triggerCount = (wh.triggerCount || 0) + 1;
     webhooks.pendingDeliveries.push(delivery);
   }
 
