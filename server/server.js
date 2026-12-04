@@ -2506,7 +2506,7 @@ import { upsertProfile, getProfile, listProfiles, followUser, unfollowUser, getF
 import { createWorkspace as collabCreateWorkspace, getWorkspace as collabGetWorkspace, listWorkspaces as collabListWorkspaces, addWorkspaceMember as collabAddWorkspaceMember, removeWorkspaceMember as collabRemoveWorkspaceMember, addDtuToWorkspace as collabAddDtuToWorkspace, addComment as collabAddComment, getComments as collabGetComments, editComment as collabEditComment, resolveComment as collabResolveComment, proposeRevision, getRevisionProposals, voteOnRevision, applyRevision, startEditSession, recordEdit, endEditSession, getCollabMetrics } from "./emergent/collaboration.js";
 import { createOrgWorkspace, getOrgWorkspace, assignRole, revokeRole, getUserRole, getOrgMembers, checkPermission, getUserPermissions, assignOrgLens, getOrgLenses, exportAuditLog, getRbacMetrics } from "./emergent/rbac.js";
 import { takeSnapshot as takeAnalyticsSnapshot, getPersonalAnalytics, getDtuGrowthTrends, getCitationAnalytics, getMarketplaceAnalytics as getMarketAnalytics, getKnowledgeDensity, getAtlasDomainAnalytics, getDashboardSummary } from "./emergent/analytics-dashboard.js";
-import { registerWebhook as registerWh, getWebhook, listWebhooks, deactivateWebhook, deleteWebhook, dispatchWebhookEvent, processPendingDeliveries, getDeliveryHistory, getApiMetrics } from "./emergent/public-api.js";
+import { registerWebhook as registerWh, getWebhook, listWebhooks, deactivateWebhook, deleteWebhook, toggleWebhook, dispatchWebhookEvent, processPendingDeliveries, getDeliveryHistory, getApiMetrics } from "./emergent/public-api.js";
 import { tagDataRegion, getDataRegion, setExportControls, checkExportAllowed, exportData, createDataPartition, getDataPartition, setRetentionPolicy, getRetentionPolicy, getComplianceLog, getComplianceStatus } from "./emergent/compliance.js";
 import { startOnboarding as startOnboardingV2, getOnboardingProgress as getOnboardingProgressV2, completeOnboardingStep as completeOnboardingStepV2, skipOnboarding as skipOnboardingV2, getOnboardingHints, getOnboardingMetrics } from "./emergent/onboarding.js";
 import { recordSubstrateReuse, recordLlmCall, getEfficiencyDashboard, takeEfficiencySnapshot, getEfficiencyHistory } from "./emergent/compute-efficiency.js";
@@ -62212,8 +62212,14 @@ app.get("/api/webhooks", asyncHandler(async (req, res) => {
   const ctx = makeCtx(req);
   res.json(listWebhooks(STATE, ctx?.actor?.userId || req.user?.id || null));
 }));
-app.delete("/api/webhooks/:id", asyncHandler(async (req, res) => res.json(await runMacro("webhook", "delete", { webhookId: req.params.id }, makeCtx(req)))));
-app.post("/api/webhooks/:id/toggle", asyncHandler(async (req, res) => res.json(await runMacro("webhook", "toggle", { webhookId: req.params.id, ...req.body }, makeCtx(req)))));
+app.delete("/api/webhooks/:id", asyncHandler(async (req, res) => {
+  const ctx = makeCtx(req);
+  res.json(deleteWebhook(STATE, req.params.id, ctx?.actor?.userId || req.user?.id || null));
+}));
+app.post("/api/webhooks/:id/toggle", asyncHandler(async (req, res) => {
+  const ctx = makeCtx(req);
+  res.json(toggleWebhook(STATE, req.params.id, ctx?.actor?.userId || req.user?.id || null));
+}));
 // Webhook auth — per-domain HMAC secret management
 import { getOrCreateWebhookSecret, listWebhookDomains, revokeWebhookSecret, verifyWebhook } from "./lib/webhook-auth.js";
 app.get("/api/webhooks/domains", asyncHandler(async (req, res) => {
@@ -72603,7 +72609,7 @@ app.get("/api/webhooks/:id", (req, res) => {
 });
 
 app.post("/api/webhooks/:id/deactivate", (req, res) => {
-  try { res.json(deactivateWebhook(STATE, req.params.id)); } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+  try { res.json(deactivateWebhook(STATE, req.params.id, makeCtx(req)?.actor?.userId || req.user?.id || null)); } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 });
 
 app.get("/api/webhooks/:id/deliveries", (req, res) => {
