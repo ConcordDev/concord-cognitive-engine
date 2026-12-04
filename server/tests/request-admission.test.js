@@ -20,8 +20,8 @@ import {
 } from "../lib/request-admission.js";
 import { _setLagMsForTest, stopEventLoopPressureMonitor } from "../lib/event-loop-pressure.js";
 
-function makeReq({ path, authed = false }) {
-  return { path, user: authed ? { id: "user-1" } : undefined };
+function makeReq({ path, authed = false, origin }) {
+  return { path, user: authed ? { id: "user-1" } : undefined, headers: origin ? { origin } : {} };
 }
 
 function makeRes() {
@@ -171,6 +171,7 @@ describe("request-admission — createLoadSheddingMiddleware (integration, real 
     delete process.env.CONCORD_LOAD_SHED_ADMISSION_WAIT_MS;
     delete process.env.CONCORD_LOAD_SHED_ADMISSION_POLL_MS;
     delete process.env.CONCORD_LOAD_SHED_INTERACTIVE_QUEUE;
+    delete process.env.ALLOWED_ORIGINS;
     const backup = await import("../lib/sqlite-online-backup.js");
     backup._setSqliteBackupRunningForTest(false);
   });
@@ -286,6 +287,40 @@ describe("request-admission — createLoadSheddingMiddleware (integration, real 
     assert.match(res.body.message, /busy/i);
     assert.equal(res.headers["Retry-After"], "3");
     delete process.env.CONCORD_LOAD_SHED_RETRY_AFTER_S;
+  });
+
+  it("a shed response carries CORS headers for an allowed browser origin (GB-1767)", () => {
+    process.env.ALLOWED_ORIGINS = "https://concord-os.org, https://www.concord-os.org";
+    process.env.CONCORD_LOAD_SHED_LAG_MS = "300";
+    _setLagMsForTest(500);
+    _setStrikesForTest(3);
+
+    const middleware = createLoadSheddingMiddleware();
+    let nextCalled = false;
+    const res = makeRes();
+    middleware(makeReq({ path: "/api/lens/run", origin: "https://concord-os.org" }), res, () => { nextCalled = true; });
+
+    assert.equal(nextCalled, false);
+    assert.equal(res.statusCode, 503);
+    assert.equal(res.headers["Access-Control-Allow-Origin"], "https://concord-os.org");
+    assert.equal(res.headers["Access-Control-Allow-Credentials"], "true");
+    assert.match(res.headers.Vary, /(^|,\s*)Origin(,|$)/);
+    assert.match(res.headers["Access-Control-Expose-Headers"], /(^|,\s*)Retry-After(,|$)/);
+  });
+
+  it("a shed response does not reflect a disallowed browser origin", () => {
+    process.env.ALLOWED_ORIGINS = "https://concord-os.org";
+    process.env.CONCORD_LOAD_SHED_LAG_MS = "300";
+    _setLagMsForTest(500);
+    _setStrikesForTest(3);
+
+    const middleware = createLoadSheddingMiddleware();
+    const res = makeRes();
+    middleware(makeReq({ path: "/api/lens/run", origin: "https://evil.example" }), res, () => {});
+
+    assert.equal(res.statusCode, 503);
+    assert.equal(res.headers["Access-Control-Allow-Origin"], undefined);
+    assert.equal(res.headers["Access-Control-Allow-Credentials"], undefined);
   });
 
   it("login and authenticated traffic stay admitted while the SQLite backup worker is running", async () => {

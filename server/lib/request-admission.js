@@ -361,9 +361,52 @@ function _warmingFlag() {
   return uptimeS != null && uptimeS < 120;
 }
 
-function _writeShed(res, { decision, priority, code, message, retryAfterS, queuedMs }) {
+function _requestOrigin(req) {
+  if (!req) return "";
+  if (typeof req.get === "function") {
+    try { return String(req.get("origin") || ""); } catch { return ""; }
+  }
+  return String(req.headers?.origin || req.headers?.Origin || "");
+}
+
+function _isAllowedShedOrigin(origin) {
+  if (!origin) return false;
+  if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) return true;
+  const allowedOrigins = process.env.ALLOWED_ORIGINS
+    ? process.env.ALLOWED_ORIGINS.split(",").map((o) => o.trim()).filter(Boolean)
+    : [];
+  if (allowedOrigins.length > 0) return allowedOrigins.includes(origin);
+  return process.env.NODE_ENV !== "production";
+}
+
+function _headerTokens(res, name) {
+  const raw = typeof res.getHeader === "function" ? res.getHeader(name) : res.headers?.[name];
+  if (Array.isArray(raw)) return raw.flatMap((v) => String(v).split(",")).map((v) => v.trim()).filter(Boolean);
+  return String(raw || "").split(",").map((v) => v.trim()).filter(Boolean);
+}
+
+// A shed 503 is still a browser-visible response. Mirror middleware/index.js's
+// CORS allowlist on the shed path so an allowed origin can read the real 503
+// instead of a generic Network Error; disallowed origins stay unreflected.
+function _setShedCorsHeaders(req, res) {
+  const origin = _requestOrigin(req);
+  if (!_isAllowedShedOrigin(origin)) return;
+  res.set("Access-Control-Allow-Origin", origin);
+  res.set("Access-Control-Allow-Credentials", "true");
+  const vary = _headerTokens(res, "Vary");
+  if (!vary.includes("*") && !vary.some((v) => v.toLowerCase() === "origin")) vary.push("Origin");
+  res.set("Vary", vary.join(", "));
+  const exposed = _headerTokens(res, "Access-Control-Expose-Headers");
+  for (const name of ["Retry-After", "X-Request-ID"]) {
+    if (!exposed.some((v) => v.toLowerCase() === name.toLowerCase())) exposed.push(name);
+  }
+  res.set("Access-Control-Expose-Headers", exposed.join(", "));
+}
+
+function _writeShed(req, res, { decision, priority, code, message, retryAfterS, queuedMs }) {
   try { noteShedSignal(priority, decision?.reason); } catch { /* signal never blocks the 503 */ }
   const warming = _warmingFlag();
+  _setShedCorsHeaders(req, res);
   res.set("Retry-After", String(retryAfterS));
   return res.status(503).json({
     ok: false,
@@ -434,7 +477,7 @@ export function createLoadSheddingMiddleware(deps = {}) {
 
     const retryAfterS = getRetryAfterSeconds();
     try { onShed(priority, decision.reason); } catch { /* observability best-effort */ }
-    return _writeShed(res, { decision, priority, retryAfterS });
+    return _writeShed(req, res, { decision, priority, retryAfterS });
   };
 }
 
@@ -443,7 +486,7 @@ async function _admitInteractiveOrBusy(req, res, next, getLagMs, priority, onShe
   if (_interactiveWaiters >= getInteractiveQueueCap()) {
     const decision = decideAdmission(priority, getLagMs(), { strikes: strikesFor(priority) });
     try { onShed(priority, "interactive_queue_full"); } catch { /* best-effort */ }
-    return _writeShed(res, {
+    return _writeShed(req, res, {
       decision: { ...decision, reason: decision.reason || "event_loop_lag_critical" },
       priority,
       code: "busy_retry",
@@ -462,7 +505,7 @@ async function _admitInteractiveOrBusy(req, res, next, getLagMs, priority, onShe
     }
     try { onShed(priority, decision.reason || "event_loop_lag_critical"); } catch { /* best-effort */ }
     if (res.headersSent) return undefined;
-    return _writeShed(res, {
+    return _writeShed(req, res, {
       decision,
       priority,
       code: "busy_retry",
