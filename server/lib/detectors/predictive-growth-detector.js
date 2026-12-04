@@ -63,6 +63,38 @@ function linearSlope(samples) {
   return den === 0 ? 0 : num / den;
 }
 
+// GB-1727 item 4 — exact row counts in bounded synchronous slices.
+//
+// The sampling loop below used to run a bare COUNT(*) over every sample
+// table back to back: one synchronous burst whose cost is the SUM of all
+// fifteen scans (writer heap-OOM audit, 2026-12-03 — the
+// embodied_signal_log and npc_conversations counts measured 1–3s each in
+// the crash window, inside a trigger window that also held a 27s scan).
+// Counting by rowid slices keeps each synchronous stretch to one slice
+// and yields to the event loop between slices. The totals are EXACT —
+// this changes the schedule, never the numbers the projections consume.
+// (The two per-world counts the audit also named — archetype-needs'
+// npc_conversations count and worlds.anchors_for_world — are already
+// index-served by idx_npc_conv_world / idx_wbuildings_world; the pin
+// guards those plans against regression.)
+export async function countTableRowsChunked(db, table, { sliceRows = 100_000, onSlice = null } = {}) {
+  const t = String(table).replace(/[^a-zA-Z0-9_]/g, "");
+  const maxRow = db.prepare(`SELECT MAX(rowid) AS m FROM ${t}`).get();
+  const max = Number(maxRow?.m) || 0;
+  if (max === 0) {
+    const r = db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get();
+    return Number(r?.n) || 0;
+  }
+  let total = 0;
+  for (let lo = 0; lo < max; lo += sliceRows) {
+    const r = db.prepare(`SELECT COUNT(*) AS n FROM ${t} WHERE rowid > ? AND rowid <= ?`).get(lo, lo + sliceRows);
+    total += Number(r?.n) || 0;
+    if (onSlice) onSlice(total);
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  return total;
+}
+
 export async function runPredictiveGrowthDetector({ root, db, state, opts = {} } = {}) {
   const t0 = Date.now();
   if (!root) return makeError("predictive-growth", "no_root", null, t0);
@@ -77,8 +109,7 @@ export async function runPredictiveGrowthDetector({ root, db, state, opts = {} }
       for (const t of SAMPLE_TABLES) {
         try {
           // @resource-leak-ok: table-name iteration over schema_version — bounded by table count
-          const r = db.prepare(`SELECT COUNT(*) AS n FROM ${t.replace(/[^a-zA-Z0-9_]/g, "")}`).get();
-          if (r) tableRows[t] = r.n;
+          tableRows[t] = await countTableRowsChunked(db, t);
         } catch { /* table doesn't exist on this build */ }
       }
     }
