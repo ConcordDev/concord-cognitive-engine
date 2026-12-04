@@ -57,7 +57,7 @@ function status(env) {
  *           env?: Record<string,string|undefined>, jobs?: ReturnType<typeof createDeviceJobStore>,
  *           now?: () => number }} a
  */
-export function mountConcordCodeRoutes({ app, db, env = process.env, jobs = createDeviceJobStore({ db }), now = () => Math.floor(Date.now() / 1000), model = null, workspace = () => workspaceOf(globalThis._concordSTATE), lensAction = (key) => globalThis.__concordLensActions?.get?.(key) }) {
+export function mountConcordCodeRoutes({ app, db, env = process.env, jobs = createDeviceJobStore({ db }), now = () => Math.floor(Date.now() / 1000), model = null, workspace = () => workspaceOf(globalThis._concordSTATE), lensAction = (key) => globalThis.__concordLensActions?.get?.(key), runLensFor = (...a) => globalThis.__concordRunLensFor?.(...a) }) {
   // What the server issued per job id (the patch, its gate and its owner) lives
   // with the job until it expires, so the receipt is checked against the
   // server's copy. With migration 535 that is a row, and a backend restart
@@ -84,6 +84,64 @@ export function mountConcordCodeRoutes({ app, db, env = process.env, jobs = crea
     const userId = member(req, res);
     if (!userId) return;
     res.json(status(envForUser(env, userId)));
+  });
+
+  // ── Ask, streamed ────────────────────────────────────────────────────────
+  // POST { projectId, message, history?, mentionedFiles? } → text/event-stream:
+  //   event: context  { contextFiles, missingFiles, filesIndexed, retrieval }
+  //   event: delta    { text }   (zero or more; a model that cannot stream sends none)
+  //   event: done     the code.codebase-chat result, exactly as /api/lens/run's
+  //                   lens action returns it ({ ok, result } or { ok:false, error, message })
+  // Behind CONCORD_CODE_ASK_STREAM (404 when off, so the client uses the
+  // non-streaming macro). Closing the request cancels the model call.
+  app.post("/api/concord-code/ask/stream", async (req, res) => {
+    const userId = member(req, res);
+    if (!userId) return;
+    if (!codeFlagFor("ASK_STREAM", userId, env)) return res.status(404).json({ ok: false, error: "ask_stream_off" });
+    const b = req.body && typeof req.body === "object" ? req.body : {};
+    const params = {
+      projectId: String(b.projectId || ""),
+      message: String(b.message || ""),
+      ...(Array.isArray(b.history) ? { history: b.history.slice(-8) } : {}),
+      ...(Array.isArray(b.mentionedFiles) ? { mentionedFiles: b.mentionedFiles.slice(0, 32).map(String) } : {}),
+    };
+    if (!params.projectId || !params.message.trim()) return res.status(400).json({ ok: false, error: "projectId + message required" });
+    const ac = new AbortController();
+    res.on("close", () => { if (!res.writableEnded) ac.abort(); });
+    res.writeHead(200, {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-cache, no-transform",
+      "X-Accel-Buffering": "no",
+      Connection: "keep-alive",
+    });
+    res.flushHeaders?.();
+    const send = (event, data) => {
+      if (res.writableEnded || res.destroyed) return;
+      res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    };
+    // A comment line now and then keeps proxies from closing a quiet stream
+    // while a big model is still thinking. It carries no data.
+    const keepAlive = setInterval(() => { if (!res.writableEnded && !res.destroyed) res.write(": keep-alive\n\n"); }, 15000);
+    keepAlive.unref?.();
+    try {
+      const raw = await runLensFor(req, "code", "codebase-chat", params, {
+        stream: {
+          onDelta: (text) => send("delta", { text }),
+          onContext: (c) => send("context", c),
+          signal: ac.signal,
+        },
+      });
+      if (raw == null) send("done", { ok: false, error: "unavailable", message: "Ask is not available on this server." });
+      else {
+        const { status: _s, ...body } = raw;
+        send("done", body);
+      }
+    } catch (e) {
+      send("done", { ok: false, error: "ask_failed", message: `Ask failed: ${String(e?.message || e).slice(0, 200)}` });
+    } finally {
+      clearInterval(keepAlive);
+      if (!res.writableEnded) res.end();
+    }
   });
 
   app.get("/api/concord-code/runner-policy", (req, res) => {
