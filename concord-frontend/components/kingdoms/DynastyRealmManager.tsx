@@ -68,6 +68,16 @@ const STAT_LABEL: Record<string, string> = {
 export function DynastyRealmManager() {
   const [tab, setTab] = useState<TabId>('dynasty');
   const [feedback, setFeedback] = useState<Feedback>(null);
+  // Pair 4 (kingdoms-001 F1): no sub-tab named the kingdom this dynasty
+  // belongs to. Name the caller's realm in the header (my_realm answers
+  // founded kingdoms too, after the seam union).
+  const [realmName, setRealmName] = useState<string | null>(null);
+  useEffect(() => {
+    (async () => {
+      const r = await km<{ realm: { name?: string } | null }>('my_realm');
+      if (r.ok && r.result?.realm?.name) setRealmName(r.result.realm.name);
+    })();
+  }, []);
 
   const ok = useCallback((text: string) => setFeedback({ kind: 'ok', text }), []);
   const err = useCallback((text: string) => setFeedback({ kind: 'err', text: kingdomErrorWords(text) }), []);
@@ -90,6 +100,7 @@ export function DynastyRealmManager() {
         <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-zinc-400">
           crusader kings III
         </span>
+        {realmName && <span className="ml-auto text-[11px] font-semibold text-amber-300">Realm: {realmName}</span>}
       </header>
 
       <nav className="mb-4 flex flex-wrap gap-1">
@@ -723,9 +734,9 @@ function EconomyTab({ onOk, onErr }: TabProps) {
                 </div>
               </div>
               <button type="button" onClick={() => build(kind)}
-                disabled={busy || (economy ? economy.treasury < spec.cost : true)}
+                disabled={busy || (economy ? economy.treasury < spec.cost || economy.buildings.some((b) => b.kind === kind) : true)}
                 className="rounded bg-amber-700 px-2 py-1 text-[10px] font-medium text-white hover:bg-amber-600 disabled:opacity-40">
-                Build
+                {economy?.buildings.some((b) => b.kind === kind) ? 'Built' : 'Build'}
               </button>
             </div>
           ))}

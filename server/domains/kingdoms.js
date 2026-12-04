@@ -56,7 +56,33 @@ export default function registerKingdomsMacros(register) {
     if (!db) return { ok: false, reason: "no_db" };
     const worldId = input.worldId;
     if (!worldId) return { ok: false, reason: "no_world" };
-    return { ok: true, kingdoms: listKingdomsForWorld(db, worldId) };
+    const kingdoms = listKingdomsForWorld(db, worldId);
+    // Pair 4 seam leg (kingdoms-001 F1): player-founded kingdoms live in
+    // the `kingdoms` table (REST /api/kingdoms), not in `realms` — union
+    // them into the map list in realm shape so a founded kingdom is
+    // visible and targetable here. Whether the realm verbs (decree /
+    // loyalty / takeover) operate on founded kingdoms is the D1
+    // title-registry call and stays held; this leg is read-side only.
+    try {
+      const seen = new Set(kingdoms.map((k) => k.id));
+      const founded = db.prepare(`
+        SELECT id, name, world_id, ruler_user_id, claim_strength, founded_at
+        FROM kingdoms WHERE world_id = ? ORDER BY founded_at ASC
+      `).all(worldId);
+      for (const f of founded) {
+        if (seen.has(f.id)) continue;
+        kingdoms.push({
+          id: f.id, name: f.name, world_id: f.world_id,
+          capital_settlement_id: null, faction_id: null,
+          ruler_kind: f.ruler_user_id ? "player" : "npc",
+          ruler_id: f.ruler_user_id || null,
+          legitimacy: null, treasury: null, tax_rate: null,
+          founded_at: f.founded_at, claim_strength: f.claim_strength,
+          founded: true,
+        });
+      }
+    } catch { /* kingdoms table best-effort */ }
+    return { ok: true, kingdoms };
   });
 
   register("kingdoms", "get", async (ctx, input = {}) => {
@@ -100,7 +126,35 @@ export default function registerKingdomsMacros(register) {
         ORDER BY founded_at ASC LIMIT 1
       `).get(userId);
     } catch { return { ok: true, realm: null }; }
-    if (!realm) return { ok: true, realm: null };
+    if (!realm) {
+      // Pair 4 seam leg (kingdoms-001 F1): a player who founded a kingdom
+      // through the lens's own Found surface rules a `kingdoms`-table
+      // kingdom, not a `realms` row — answer with that kingdom instead of
+      // "no realm" to its own ruler. Loyalty / decrees for founded
+      // kingdoms ride the D1 title-registry call (held); the identity leg
+      // stands on its own.
+      try {
+        const f = db.prepare(`
+          SELECT id, name, world_id, ruler_user_id, claim_strength, founded_at
+          FROM kingdoms WHERE ruler_user_id = ? ORDER BY founded_at ASC LIMIT 1
+        `).get(userId);
+        if (f) {
+          return {
+            ok: true,
+            realm: {
+              id: f.id, name: f.name, world_id: f.world_id,
+              capital_settlement_id: null, faction_id: null,
+              ruler_kind: "player", ruler_id: userId,
+              legitimacy: null, treasury: null, tax_rate: null,
+              founded_at: f.founded_at, claim_strength: f.claim_strength,
+              founded: true,
+            },
+            loyalty: null, rebellionRisk: null, activeDecrees: [], rebellions: [],
+          };
+        }
+      } catch { /* kingdoms table best-effort */ }
+      return { ok: true, realm: null };
+    }
 
     let loyalty = null, rebellionRisk = null, activeDecrees = [], rebellions = [];
     try { loyalty = kingdomLoyaltySummary(db, realm.id); } catch { /* noop */ }
@@ -719,6 +773,10 @@ export default function registerKingdomsMacros(register) {
       const spec = BUILDINGS[kind];
       if (!spec) return { ok: false, error: "invalid_building" };
       const e = ensureEconomy(s, userId);
+      // Pair 4 (kingdoms-001 F4): the catalog is one of each kind — a
+      // second Market produced "Built: Market, Market" and stayed
+      // buildable. Refuse the duplicate so the built list stays truthful.
+      if (e.buildings.some((b) => b.kind === kind)) return { ok: false, error: "already_built" };
       if (e.treasury < spec.cost) return { ok: false, error: "insufficient_treasury" };
       e.treasury -= spec.cost;
       const building = { id: kdId("bld"), kind, label: spec.label, builtAt: kdNow() };
