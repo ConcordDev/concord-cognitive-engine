@@ -23,8 +23,12 @@ import { describe, it, beforeEach, after } from "node:test";
 import assert from "node:assert/strict";
 import Database from "better-sqlite3";
 
-import { setKey } from "../lib/byo-keys.js";
+import { setKey, __setByoKeyValidatorForTests } from "../lib/byo-keys.js";
+// These tests are about storage and routing, not key validation, so saving
+// skips the provider call (validation is pinned in tests/byok-any-provider.test.js).
+__setByoKeyValidatorForTests(async () => ({ ok: true }));
 import { up as upMig170 } from "../migrations/170_byo_brain_overrides.js";
+import { up as upMig527 } from "../migrations/527_byok_any_provider.js";
 import { up as upMig397 } from "../migrations/397_brain_mode.js";
 import { up as upMig525 } from "../migrations/525_ai_cost_controls.js";
 
@@ -77,6 +81,7 @@ function setup() {
     CREATE TABLE users (id TEXT PRIMARY KEY);
   `);
   upMig170(db);
+  upMig527(db);
   upMig397(db);
   upMig525(db); // the free conscious-brain budget (AI cost 4/9)
   db.prepare(`INSERT INTO users (id) VALUES ('u1')`).run();
@@ -208,6 +213,7 @@ describe("brainChat() — brain_mode lookup fails CLOSED to 'private'", () => {
     const db = new Database(":memory:");
     db.exec(`CREATE TABLE dtus (id TEXT PRIMARY KEY, title TEXT, content TEXT);`);
     upMig170(db);
+    upMig527(db);
     upMig525(db);
     // Deliberately NOT running upMig397 — users table (and brain_mode
     // column) simply doesn't exist in this db.
