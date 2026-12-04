@@ -275,6 +275,31 @@ const PROVIDER_INFO = Object.freeze({
   local_openai:  { name: "Ollama / LM Studio (your server)", keyFormat: "optional", needsBaseUrl: true, needsModel: true, keyOptional: true, baseUrlHint: "https://your-public-host/v1", browserDirect: "not_verified", browserNote: "a server on your own machine or LAN is not reachable from Concord's server; that needs the browser-direct mode (not built)" },
 });
 
+/**
+ * What the chat shows when the user's own key failed and Concord's free brain
+ * answered instead. Built from the provider id and the already-safe
+ * "<provider>_<status>" error only, so no key or provider body can reach it.
+ * @param {{provider?:string, error?:string}|null|undefined} fb  brainChat's byoFallback
+ * @returns {{provider:string, error:string, message:string}|null}
+ */
+export function byoFallbackNotice(fb) {
+  if (!fb || !fb.provider) return null;
+  const provider = String(fb.provider);
+  const error = safeProviderError(fb.error || "unknown_error");
+  const name = PROVIDER_INFO[provider]?.name || provider;
+  const why = error === "key_undecryptable"
+    ? "your saved key could not be read (paste it again)"
+    : /_401|_403|auth_failed|forbidden/.test(error) ? "the provider rejected the key"
+      : /_429|rate_limited/.test(error) ? "the provider is rate limiting the key"
+        : /_402|payment_required/.test(error) ? "the provider account needs payment"
+          : "the provider call failed";
+  return {
+    provider,
+    error,
+    message: `Your ${name} key didn't work: ${why} (${error}). Concord's free brain answered instead.`,
+  };
+}
+
 export function listAvailableProviders() {
   return {
     providers: BYO_PROVIDERS.list.map((id) => {

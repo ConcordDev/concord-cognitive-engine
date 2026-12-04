@@ -18,7 +18,7 @@ import { providerChat, BYO_PROVIDERS } from "./byo-providers.js";
 import { decryptKey } from "./byo-crypto.js";
 import { KEY_OPTIONAL_PROVIDERS } from "./byo-compat-adapters.js";
 import { safeProviderError } from "./byo-keys.js";
-import { consumeRateLimitToken } from "./byo-rate-limit.js";
+import { consumeRateLimitToken, recordByoHealth } from "./byo-rate-limit.js";
 import { platformProviderChat, platformProviderConfigured, platformSlotPinnedLocal } from "./platform-providers.js";
 import { freeCloudProviderChat } from "./free-cloud-router-extended.js";
 import { admitFreeBrainCall, recordFreeBrainTokens, refusalAsChatResult } from "./free-brain-budget.js";
@@ -217,6 +217,7 @@ async function _brainChatDispatch({ db, userId, slot, messages, opts = {}, brain
       });
       touchOverride(db, userId, slot);
       if (r.ok) {
+        recordByoHealth(userId, slot, true);
         return {
           ...r,
           provider: override.provider,
@@ -229,6 +230,7 @@ async function _brainChatDispatch({ db, userId, slot, messages, opts = {}, brain
     // undecryptable after a master-key change). Fall back ONLY to Concord's
     // free conscious brain, which carries the daily cap: never to the
     // operator-paid platform providers or the shared free-cloud quota below.
+    recordByoHealth(userId, slot, false, byoError);
     const fb = await concordBrainChat({ db, userId, slot: "conscious", messages, opts });
     return {
       ...fb,

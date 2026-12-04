@@ -76,6 +76,24 @@ function stateRoot() {
   return ensureByoKeysLensState();
 }
 
+/**
+ * Record how the user's own key did on a real call, so the keys page
+ * (byo_keys.health_list) shows a failing key instead of chat quietly
+ * answering from the free brain. `error` must already be a safe
+ * "<provider>_<status>: <category>" string, never a provider body.
+ */
+export function recordByoHealth(userId, slot, ok, error = null) {
+  const root = stateRoot();
+  if (!root || !userId || !slot) return;
+  if (!root.health.has(userId)) root.health.set(userId, new Map());
+  const hm = root.health.get(userId);
+  const now = Math.floor(Date.now() / 1000);
+  const prev = hm.get(slot) || {};
+  hm.set(slot, ok
+    ? { ...prev, status: "ok", lastOkAt: now, lastError: null }
+    : { ...prev, status: "error", lastError: String(error || "unknown error"), lastErrorAt: now });
+}
+
 function bucketMapFor(userId) {
   const root = stateRoot();
   if (!root) return null;

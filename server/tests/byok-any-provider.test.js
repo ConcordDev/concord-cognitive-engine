@@ -15,7 +15,7 @@ import { up as up170 } from "../migrations/170_byo_brain_overrides.js";
 import { up as up397 } from "../migrations/397_brain_mode.js";
 import { up as up525 } from "../migrations/525_ai_cost_controls.js";
 import { up as up527 } from "../migrations/527_byok_any_provider.js";
-import { setKey, rotateKey, removeKey, listOverrides } from "../lib/byo-keys.js";
+import { setKey, rotateKey, removeKey, listOverrides, byoFallbackNotice } from "../lib/byo-keys.js";
 import { setSetting } from "../lib/ai-cost-settings.js";
 import { __setPinnedDispatcherFactory } from "../lib/ssrf-guard.js";
 
@@ -280,5 +280,56 @@ describe("isolation and fallback", () => {
     assert.equal(r.ok, false);
     assert.equal(r.error, "free_brain_platform_limit");
     assert.ok(!calls.some((c) => c.url.includes("fake-ollama-byok")));
+  });
+});
+
+describe("a failing key is not silent", () => {
+  async function healthList(db, userId) {
+    const { default: registerByoKeysMacros } = await import("../domains/byo-keys.js");
+    const m = new Map();
+    registerByoKeysMacros((d, n, fn) => m.set(`${d}.${n}`, fn));
+    const r = await m.get("byo_keys.health_list")({ db, actor: { userId } }, {});
+    return r.result.rows;
+  }
+
+  it("a real call that falls back marks the key as failing on the keys page, with a safe error", async () => {
+    const db = setup();
+    await setKey(db, "A", { slot: "utility", provider: "deepseek", apiKey: key("hl") });
+    replies["api.deepseek.com"] = 401;
+    const r = await brainChat({ db, userId: "A", slot: "utility", messages: [{ role: "user", content: "hi" }] });
+    assert.deepEqual(r.byoFallback, { provider: "deepseek", error: "deepseek_401" });
+    const row = (await healthList(db, "A")).find((x) => x.slot === "utility");
+    assert.equal(row.status, "error");
+    assert.equal(row.lastError, "deepseek_401");
+    assert.ok(!JSON.stringify(row).includes(key("hl")), "the key never reaches the health record");
+  });
+
+  it("a later successful call clears it", async () => {
+    const db = setup();
+    await setKey(db, "A", { slot: "utility", provider: "deepseek", apiKey: key("ok") });
+    replies["api.deepseek.com"] = 401;
+    await brainChat({ db, userId: "A", slot: "utility", messages: [{ role: "user", content: "hi" }] });
+    delete replies["api.deepseek.com"];
+    const r = await brainChat({ db, userId: "A", slot: "utility", messages: [{ role: "user", content: "hi" }] });
+    assert.equal(r.byoFallback, undefined);
+    const row = (await healthList(db, "A")).find((x) => x.slot === "utility");
+    assert.equal(row.status, "ok");
+    assert.equal(row.lastError, null);
+  });
+});
+
+describe("byoFallbackNotice", () => {
+  it("names the provider and reason, never the key or a provider body", () => {
+    const n = byoFallbackNotice({ provider: "deepseek", error: "deepseek_401" });
+    assert.equal(n.provider, "deepseek");
+    assert.equal(n.error, "deepseek_401");
+    assert.match(n.message, /DeepSeek key didn't work: the provider rejected the key \(deepseek_401\)/);
+    assert.match(n.message, /free brain answered instead/);
+    assert.match(byoFallbackNotice({ provider: "anthropic", error: "key_undecryptable" }).message, /could not be read/);
+    assert.match(byoFallbackNotice({ provider: "openai", error: "openai_429: rate_limited" }).message, /rate limiting/);
+    const leak = byoFallbackNotice({ provider: "openai", error: `Incorrect API key provided: ${key("leak")}` });
+    assert.ok(!leak.message.includes(key("leak")));
+    assert.equal(byoFallbackNotice(null), null);
+    assert.equal(byoFallbackNotice({}), null);
   });
 });
