@@ -15,10 +15,7 @@ export const ALL_CASES = [...FRAME_FE_CASES, ...CONDUCTION_CASES, ...PRESSURE_VE
 // Known results, reviewed. A case listed here is expected to FAIL against its
 // cited band; the reason says why. The gate test fails if a case's status
 // changes in either direction, so a fix (or a regression) has to update this.
-export const KNOWN_FAILURES = {
-  "vessel.thin-wall.t-over-r-0.05.axial": "wallStress's thin-wall axial stress uses the mean radius, p(a + t/2)/(2t), which over-predicts Lamé's exact closed-end value p a²/(b² − a²) by about t/r (5.1 % here); conservative, but outside the 4 % thin-wall band",
-  "vessel.thin-wall.t-over-r-0.10.axial": "same mean-radius axial formula, at the thin-wall limit: 10.3 % over Lamé's exact value",
-};
+export const KNOWN_FAILURES = {};
 
 // Not covered in this suite, with the reason (reported in the results file).
 export const LEFT_OUT = [
