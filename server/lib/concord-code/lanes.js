@@ -12,7 +12,8 @@
 //   1. sweep expired claims (a silent worker fails loudly: claim_failed);
 //   2. reconcile live claims with their cockpit run:
 //        run alive and making progress -> heartbeat the claim
-//        run done                      -> ticket FIXED_PENDING_VERIFY, claim released
+//        run done, patch recorded      -> ticket FIXED_PENDING_VERIFY, claim released
+//        run done, no patch recorded   -> `failure` (done_without_patch), claim released, escalation applied
 //        run failed                    -> `failure` event, claim released, escalation applied
 //        run missing / stalled         -> no heartbeat, so the claim expires and fails loudly
 //   3. batch any open, unbatched tickets (grouping.js), then dispatch claimable
@@ -149,6 +150,33 @@ export function dispatch(db, { userId, workerId, createRun, now = nowSec(), env 
   return { ok: true, started, queued };
 }
 
+const SHA256 = /^(sha256:)?[0-9a-f]{64}$/;
+
+/**
+ * Record the patch a lane run proposed for its ticket: what the `propose_patch`
+ * tool writes. Only the hash and the paths go into the ledger. A run that ends
+ * `done` moves its ticket to FIXED_PENDING_VERIFY only if this run recorded one
+ * (reconcile below), so a ticket never reads "Fixed" with no fix behind it.
+ * @returns {{ok:true, ticket:object}|{ok:false, reason:string}}
+ */
+export function recordProposedPatch(db, { ticketId, userId, runId, patchHash, files = [] } = {}) {
+  if (!ticketId || !userId || !runId) return { ok: false, reason: "invalid_input" };
+  if (typeof patchHash !== "string" || !SHA256.test(patchHash)) return { ok: false, reason: "bad_patch_hash" };
+  const paths = Array.isArray(files) ? files.filter((f) => typeof f === "string" && f).slice(0, 200) : [];
+  if (!paths.length) return { ok: false, reason: "no_files" };
+  return appendEvent(db, { ticketId, userId, kind: "update", data: { proposed_patch: { run_id: String(runId), patch_hash: patchHash, files: paths } } });
+}
+
+/** The patch this run recorded for the ticket, or null. */
+function patchFromRun(db, ticketId, userId, runId) {
+  let found = null;
+  for (const e of listEvents(db, ticketId, userId)) {
+    const p = e.kind === "update" ? e.data?.proposed_patch : null;
+    if (p && p.run_id === runId && typeof p.patch_hash === "string") found = p;
+  }
+  return found;
+}
+
 /**
  * Bring each live claim in line with its cockpit run. A claim is heartbeated only
  * when its run shows life: a live pump lease, progress since the last beat, or an
@@ -163,7 +191,15 @@ export function reconcile(db, { now = nowSec() } = {}) {
     const run = db.prepare("SELECT status, status_reason, lease_until, updated_at, finished_at FROM cockpit_runs WHERE id = ? AND user_id = ?").get(c.run_id, c.user_id);
     if (!run) { out.silent.push({ ticketId: c.ticket_id, why: "run_missing" }); continue; }
     if (run.status === "done") {
-      const w = appendEvent(db, { ticketId: c.ticket_id, userId: c.user_id, kind: "status", data: { status: "FIXED_PENDING_VERIFY", run_id: c.run_id } });
+      const patch = patchFromRun(db, c.ticket_id, c.user_id, c.run_id);
+      if (!patch) {
+        // The run says it is done but left no patch: that is not a fix.
+        appendEvent(db, { ticketId: c.ticket_id, userId: c.user_id, kind: "failure", data: { run_id: c.run_id, run_status: "done", run_reason: "done_without_patch" } });
+        releaseClaim(db, { ticketId: c.ticket_id, workerId: c.worker_id, outcome: "run_done_without_patch", now });
+        out.failed.push({ ticketId: c.ticket_id, runId: c.run_id, reason: "done_without_patch", escalation: applyEscalation(db, { ticketId: c.ticket_id, userId: c.user_id }) });
+        continue;
+      }
+      const w = appendEvent(db, { ticketId: c.ticket_id, userId: c.user_id, kind: "status", data: { status: "FIXED_PENDING_VERIFY", run_id: c.run_id, patch_hash: patch.patch_hash } });
       releaseClaim(db, { ticketId: c.ticket_id, workerId: c.worker_id, outcome: "run_done", now });
       out.fixed.push({ ticketId: c.ticket_id, runId: c.run_id, ok: w.ok, reason: w.ok ? undefined : w.reason });
       continue;
