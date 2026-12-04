@@ -42,9 +42,23 @@ export function TickRate() {
     queryKey: ['tick-rate-stream'],
     queryFn: async () => {
       const r = await lensRun('tick', 'stream', { windowMs: 900000 });
-      const result = r.data?.result as { samples?: Array<{ tickDurationMs?: number; rateHz?: number }> } | undefined;
+      const result = r.data?.result as {
+        samples?: Array<{ tickDurationMs?: number; rateHz?: number }>;
+        latestTickDurationMs?: number | null;
+      } | undefined;
       const samples = result?.samples || [];
-      return samples.length > 0 ? samples[samples.length - 1] : null;
+      const last = samples.length > 0 ? samples[samples.length - 1] : null;
+      // TK-F1 remainder: recorded samples carry a client-supplied
+      // duration (default 0), so the latest sample alone left TICK
+      // MS at "—". The stream macro now surfaces the latest real
+      // duration (recorded positive sample, else the heartbeat
+      // registry's pooled block timings); fall back to the last
+      // positive sample duration for older payloads.
+      const lastPositive = [...samples].reverse().find((s) => (s.tickDurationMs ?? 0) > 0);
+      const latestTickDurationMs = result?.latestTickDurationMs != null
+        ? result.latestTickDurationMs
+        : lastPositive?.tickDurationMs ?? null;
+      return last ? { ...last, latestTickDurationMs } : { latestTickDurationMs };
     },
     refetchInterval: 15000,
   });
@@ -64,7 +78,7 @@ export function TickRate() {
   const tickRate = totalTicks != null && uptimeSec
     ? (totalTicks / uptimeSec).toFixed(3)
     : stream.data?.rateHz != null ? stream.data.rateHz.toFixed(3) : '—';
-  const tickMs = stream.data?.tickDurationMs != null ? stream.data.tickDurationMs : null;
+  const tickMs = stream.data?.latestTickDurationMs != null ? stream.data.latestTickDurationMs : null;
   const moduleRows = modules.data || [];
   const erroring = moduleRows.filter((mod) => mod.status === 'erroring').length;
   const heartbeatsOk = moduleRows.length > 0 && erroring === 0;

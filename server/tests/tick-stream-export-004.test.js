@@ -1,0 +1,97 @@
+// tick-004 + TK-F1 remainder (Pair 3 post-deploy re-walk):
+//  - tick-004: the lens displayed 50 ticks and 150 modules while
+//    both export paths refused with "Nothing to export yet". The
+//    tick export provider returned no rows when the caller had no
+//    recorded samples, while the lens renders the heartbeat
+//    registry's modules regardless. The provider now feeds the
+//    registered modules (and the statistics row counts them), so
+//    export is enabled whenever the lens has rows.
+//  - TK-F1 remainder: TICK MS still read "—" while the other
+//    tiles populated. Recorded samples carry a client-supplied
+//    duration (default 0); the stream macro now surfaces the
+//    latest real duration — the last positive recorded sample,
+//    else the heartbeat registry's most recent block timing.
+import { test, before, beforeEach } from "node:test";
+import assert from "node:assert/strict";
+import registerTickActions from "../domains/tick.js";
+import { collectLensExport, _clearLensExportProvidersForTests } from "../lib/lens-export.js";
+import {
+  registerHeartbeat,
+  tickAllRegistered,
+  _resetHeartbeatRegistry,
+} from "../emergent/heartbeat-registry.js";
+
+function buildMacros(register) {
+  const map = new Map();
+  register((domain, name, fn) => map.set(`${domain}.${name}`, fn));
+  return map;
+}
+function call(map, name, ctx, params) {
+  const fn = map.get(`tick.${name}`);
+  assert.ok(fn, `tick.${name} registered`);
+  return fn(ctx, { id: null, data: {}, meta: {} }, params || {});
+}
+
+const ctxA = { actor: { userId: "user_a" }, userId: "user_a" };
+const runMacro = async (domain, name) => {
+  if (domain === "lens" && name === "list") return { ok: true, artifacts: [] };
+  if (domain === "dtu" && name === "list") return { ok: true, dtus: [] };
+  return { ok: true };
+};
+const settle = () => new Promise((r) => setTimeout(r, 100));
+
+let MACROS;
+before(async () => {
+  _clearLensExportProvidersForTests();
+  MACROS = buildMacros(registerTickActions);
+  await settle(); // let tick.js's registry import land in its cache
+});
+beforeEach(() => {
+  _resetHeartbeatRegistry();
+  globalThis._concordSTATE = {
+    tickLens: {
+      samples: new Map(), heartbeats: new Map(), alerts: new Map(),
+      controls: new Map(), config: new Map(),
+    },
+    settings: { disabledHeartbeats: [] },
+  };
+});
+
+async function registerProbeModule() {
+  registerHeartbeat("probe-module", {
+    frequency: 1,
+    handler: async () => { await new Promise((r) => setTimeout(r, 5)); },
+  });
+  await tickAllRegistered({ state: {}, db: null, tickCount: 1 });
+}
+
+test("export carries the registry modules the lens renders, with no recorded samples", async () => {
+  await registerProbeModule();
+  const out = await collectLensExport({ runMacro, domain: "tick", ctx: ctxA, limit: 1000 });
+  assert.equal(out.ok, true);
+  const types = out.artifacts.map((r) => r.type);
+  assert.ok(types.includes("tick_module"), "module rows ride the export");
+  assert.ok(types.includes("tick_statistics"), "statistics row rides the export");
+  const stats = out.artifacts.find((r) => r.type === "tick_statistics");
+  assert.equal(stats.data.modulesRegistered, 1);
+});
+
+test("stream surfaces the latest real tick duration from heartbeat timings", async () => {
+  await registerProbeModule();
+  const r = call(MACROS, "stream", ctxA, { windowMs: 900000 });
+  assert.equal(r.ok, true);
+  assert.ok(r.result.latestTickDurationMs > 0, "a real duration, not a dash");
+  assert.equal(r.result.tickDurationSource, "heartbeat-timing");
+});
+
+test("guard: with no samples, no alerts and no modules, export stays honestly empty", async () => {
+  const out = await collectLensExport({ runMacro, domain: "tick", ctx: ctxA, limit: 1000 });
+  assert.equal(out.ok, true);
+  assert.equal(out.total, 0);
+});
+
+test("guard: stream with no timings anywhere reports a null duration, not a fabricated one", () => {
+  const r = call(MACROS, "stream", ctxA, { windowMs: 900000 });
+  assert.equal(r.ok, true);
+  assert.equal(r.result.latestTickDurationMs, null);
+});

@@ -20,6 +20,12 @@ import React from 'react';
 
 const ER_MODULE = { id: 'gov-x', frequency: 4, periodMs: 60000, periodHuman: '1m', lastRunAt: Date.now(), sinceRunMs: 1000, errorCount: 3, recentErrors: 3, enabled: true, status: 'erroring' as const };
 
+// TK-F1 remainder leg control: the stream payload the mock serves.
+let streamResult: Record<string, unknown> = {
+  samples: [{ at: Date.now(), tickDelta: 1, rateHz: 6.9, tickDurationMs: 42, skipDelta: 0, errorCount: 0 }],
+  count: 1,
+};
+
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { id: 'me-1', role: 'member' } }) }));
 vi.mock('@/components/viz', () => ({ ChartKit: () => null }));
 vi.mock('@/components/dtu/SaveAsDtuButton', () => ({ SaveAsDtuButton: () => null }));
@@ -33,7 +39,7 @@ vi.mock('@/lib/api/client', () => ({
   },
   lensRun: async (_domain: string, action: string) => {
     switch (action) {
-      case 'stream': return { data: { ok: true, result: { samples: [{ at: Date.now(), tickDelta: 1, rateHz: 6.9, tickDurationMs: 42, skipDelta: 0, errorCount: 0 }], count: 1 } } };
+      case 'stream': return { data: { ok: true, result: streamResult } };
       case 'heartbeatList': return { data: { ok: true, result: { modules: [ER_MODULE] } } };
       case 'heartbeatRegistry': return { data: { ok: true, result: { modules: [] } } };
       case 'skipReport': return { data: { ok: true, result: { series: [], totals: { overrunRatio: 0, ticks: 0, skipped: 0 }, peakSkipInterval: 0 } } };
@@ -51,7 +57,13 @@ import { MonitorPanel } from '@/components/tick/MonitorPanel';
 const wrap = (ui: React.ReactElement) => render(
   <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>,
 );
-beforeEach(() => { (Element.prototype as any).scrollTo = vi.fn(); });
+beforeEach(() => {
+  (Element.prototype as any).scrollTo = vi.fn();
+  streamResult = {
+    samples: [{ at: Date.now(), tickDelta: 1, rateHz: 6.9, tickDurationMs: 42, skipDelta: 0, errorCount: 0 }],
+    count: 1,
+  };
+});
 afterEach(() => { cleanup(); });
 
 describe('TK-F1 — the Tick Rate view populates from the real sources', () => {
@@ -61,6 +73,20 @@ describe('TK-F1 — the Tick Rate view populates from the real sources', () => {
     expect(screen.getByText('6.944')).toBeInTheDocument();
     expect(screen.getByText('42')).toBeInTheDocument();
     expect(screen.getByText('1 erroring')).toBeInTheDocument();
+  });
+
+  it('TICK MS reads the stream latest real duration when samples carry none', async () => {
+    // TK-F1 remainder: recorded samples carry a client-supplied
+    // duration (0); the macro surfaces latestTickDurationMs from
+    // the heartbeat registry's block timings.
+    streamResult = {
+      samples: [{ at: Date.now(), tickDelta: 1, rateHz: 0.002, tickDurationMs: 0, skipDelta: 0, errorCount: 0 }],
+      count: 1,
+      latestTickDurationMs: 37,
+      tickDurationSource: 'heartbeat-timing',
+    };
+    wrap(<TickRate />);
+    expect(await screen.findByText('37')).toBeInTheDocument();
   });
 });
 
