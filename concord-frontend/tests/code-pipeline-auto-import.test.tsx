@@ -7,7 +7,7 @@ import PipelinePane from '@/components/code/pipeline/PipelinePane';
  * Tickets planned straight from the GitHub repo picker start on a Concord project
  * the server imports the repo into (POST /requests/:id/start answers `imported`).
  * What this pins: the board then works on that project — pins are offered and the
- * pin job names the imported project — and a failed import says why and starts nothing.
+ * pin job names the imported project — and a failed import says why, starts nothing, and offers the one next step.
  */
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
@@ -59,13 +59,14 @@ describe('repo picker → imported project', () => {
     expect(screen.queryByText(/Pins run on Concord projects only/)).toBeNull();
   });
 
-  it('a failed import says why and starts nothing', async () => {
+  it('a failed import says why, starts nothing, and offers the one next step', async () => {
     connected();
     const { send, calls } = fake({ status: 409, body: { ok: false, error: 'import_failed', reason: 'auth_expired' } });
     await planFromGithub(send);
-    const note = await screen.findByTestId('pf-flow-note');
-    expect(note.textContent).toContain('The repo could not be imported, so no tickets were started');
+    const note = await screen.findByTestId('pf-import-error');
+    expect(note.textContent).toContain('The repo could not be imported, so no tickets were started.');
     expect(note.textContent).toContain('expired');
+    expect(screen.getByText('Reconnect GitHub')).toBeTruthy();
     expect(screen.queryByTestId('pf-ticket-T1')).toBeNull();
     expect(calls.some((c) => c.url === '/api/concord-code/requests/R1/tickets')).toBe(false);
   });

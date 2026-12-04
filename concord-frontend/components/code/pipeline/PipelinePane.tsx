@@ -21,7 +21,8 @@ import type { BoardTicket } from './board';
 import { planForRepo, startTickets, loadBoard, pinTicket, pinRedCheck, takeLaneFix, reopenTicket, sendViaApi, type Send } from './pipelineApi';
 import type { PinRunner } from '../pinProtocol';
 import { RepoPicker, type RepoSource } from './RepoPicker';
-import { githubRepoRef, githubErrorText } from './githubSource';
+import { githubRepoRef } from './githubSource';
+import { GithubErrorNote } from './GithubErrorNote';
 import { applyTicket, proposePush, approvePush, projectRemote } from './shipApi';
 import type { ShipHandlers } from './VerifiedActions';
 
@@ -89,6 +90,8 @@ function Flow({ projectId: openProjectId, paths: openPaths, send, runnerOn, pinR
   const [started, setStarted] = useState<string | null>(null);
   const [board, setBoard] = useState<BoardTicket[] | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  // Why the repo could not be imported when its tickets started (GitHub's own reason).
+  const [importError, setImportError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   const onPlan = useCallback(async (request: string): Promise<PlanResult> => {
@@ -112,11 +115,11 @@ function Flow({ projectId: openProjectId, paths: openPaths, send, runnerOn, pinR
 
   const onStart = useCallback(async (tickets: PlannedTicket[]) => {
     if (!requestId) return;
+    setImportError(null);
     const r = await startTickets(requestId, tickets, send);
     if (!r.ok) {
-      setNote(r.error === 'plan_expired' ? 'That plan expired. Plan the request again.'
-        : r.error === 'import_failed' ? `The repo could not be imported, so no tickets were started: ${githubErrorText(r.reason ?? 'import_failed')}`
-        : `The tickets were not started: ${r.error}.`);
+      if (r.error === 'import_failed') { setImportError(r.reason ?? 'import_failed'); return; }
+      setNote(r.error === 'plan_expired' ? 'That plan expired. Plan the request again.' : `The tickets were not started: ${r.error}.`);
       return;
     }
     if (r.imported) {
@@ -186,6 +189,7 @@ function Flow({ projectId: openProjectId, paths: openPaths, send, runnerOn, pinR
         </>
       )}
       {note && <p role="alert" className="p-2 text-[12px]" data-testid="pf-flow-note">{note}</p>}
+      {importError && <GithubErrorNote error={importError} prefix="The repo could not be imported, so no tickets were started." send={send} testId="pf-import-error" />}
       {imported && (
         <p className="p-2 text-[12px]" role="status" data-testid="pf-imported">
           Imported {imported.from} ({imported.files} files) into the project {imported.name ? `“${imported.name}”` : imported.projectId}. Lanes, pins, apply and push work on that project.
