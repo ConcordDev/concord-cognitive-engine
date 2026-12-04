@@ -18,9 +18,10 @@ import { checkPipeline, type PipelineConnection } from './pipelineFlag';
 import { RequestComposer, type PlanResult, type PlannedTicket } from './RequestComposer';
 import { TicketBoard } from './TicketBoard';
 import type { BoardTicket } from './board';
-import { planForProject, startTickets, loadBoard, sendViaApi, type Send } from './pipelineApi';
+import { planForProject, startTickets, loadBoard, pinTicket, sendViaApi, type Send } from './pipelineApi';
+import type { PinRunner } from '../pinProtocol';
 
-export default function PipelinePane({ projectId, paths = [], send = sendViaApi }: { projectId?: string; paths?: string[]; send?: Send }) {
+export default function PipelinePane({ projectId, paths = [], send = sendViaApi, pinRunner }: { projectId?: string; paths?: string[]; send?: Send; pinRunner?: PinRunner }) {
   const [conn, setConn] = useState<PipelineConnection>({ state: 'checking' });
   const check = useCallback(async () => {
     setConn({ state: 'checking' });
@@ -65,14 +66,14 @@ export default function PipelinePane({ projectId, paths = [], send = sendViaApi 
         )}
       </section>
       {conn.state === 'connected' && (projectId
-        ? <Flow projectId={projectId} paths={paths} send={send} />
+        ? <Flow projectId={projectId} paths={paths} send={send} runnerOn={conn.detail.runner === true} pinRunner={pinRunner} />
         : <p className="p-2 text-[12px] pf-faint">Open a project to plan fixes against its files.</p>)}
     </div>
   );
 }
 
 /** Plan → start → board, for the open Concord project. Every list comes from the server. */
-function Flow({ projectId, paths, send }: { projectId: string; paths: string[]; send: Send }) {
+function Flow({ projectId, paths, send, runnerOn, pinRunner }: { projectId: string; paths: string[]; send: Send; runnerOn: boolean; pinRunner?: PinRunner }) {
   const [requestId, setRequestId] = useState<string | null>(null);
   const [started, setStarted] = useState<string | null>(null);
   const [board, setBoard] = useState<BoardTicket[] | null>(null);
@@ -101,6 +102,13 @@ function Flow({ projectId, paths, send }: { projectId: string; paths: string[]; 
     await refresh(requestId);
   }, [requestId, send, refresh]);
 
+  // The pin runs on this device; the board then reloads the server's record of it.
+  const onPin = useCallback(async (a: { ticketId: string; path: string; pinPath: string }) => {
+    const r = await pinTicket({ ...a, projectId }, send, pinRunner);
+    if (started) await refresh(started);
+    return r;
+  }, [projectId, send, pinRunner, started, refresh]);
+
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-auto border-t pf-rule" data-testid="pf-pipeline-flow">
       {!started && <RequestComposer onPlan={onPlan} onStart={(t) => void onStart(t)} />}
@@ -114,7 +122,7 @@ function Flow({ projectId, paths, send }: { projectId: string; paths: string[]; 
             </button>
             <button type="button" className="pf-btn text-[11px]" onClick={() => { setStarted(null); setBoard(null); setRequestId(null); }}>New request</button>
           </div>
-          {board && <TicketBoard tickets={board} />}
+          {board && <TicketBoard tickets={board} paths={paths} onPin={runnerOn ? onPin : undefined} />}
           <p className="p-2 text-[11px] pf-faint">Each ticket has a pin test that must fail on the current code and pass on the fix. It is pending until it runs on your device.</p>
         </section>
       )}
