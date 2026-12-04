@@ -12,16 +12,23 @@ export function CrossDomainSearch() {
   const [query, setQuery] = useState('');
   const [hits, setHits] = useState<DtuHit[]>([]);
   const [error, setError] = useState<string | null>(null);
+  // FIX-search-004: the panel rendered the same pre-search placeholder
+  // after a completed search with no hits, so a nonsense query was
+  // indistinguishable from a hit query. Track the completed search so
+  // its empty result gets an honest empty state of its own.
+  const [searched, setSearched] = useState<{ q: string; total: number } | null>(null);
 
   const search = useMutation({
     mutationFn: async () => {
       setError(null);
+      const q = query.trim();
       try {
-        const r = await apiHelpers.dtus.search(query.trim());
-        const data = r.data as { dtus?: DtuHit[]; results?: DtuHit[] } | DtuHit[];
+        const r = await apiHelpers.dtus.search(q);
+        const data = r.data as { dtus?: DtuHit[]; results?: DtuHit[]; total?: number } | DtuHit[];
         const list = Array.isArray(data) ? data : (data.dtus || data.results || []);
         setHits(list as DtuHit[]);
-      } catch (e) { setError(e instanceof Error ? e.message : 'search failed'); setHits([]); }
+        setSearched({ q, total: !Array.isArray(data) && typeof data.total === 'number' ? data.total : list.length });
+      } catch (e) { setError(e instanceof Error ? e.message : 'search failed'); setHits([]); setSearched(null); }
     },
   });
 
@@ -76,7 +83,10 @@ export function CrossDomainSearch() {
             </div>
           </a>
         ))}
-        {hits.length === 0 && !search.isPending && (
+        {hits.length === 0 && !search.isPending && searched && (
+          <div className="rounded border border-dashed border-zinc-800 p-6 text-center text-[11px] text-zinc-400">No DTUs match &ldquo;{searched.q}&rdquo;. Try different terms, or check the spelling.</div>
+        )}
+        {hits.length === 0 && !search.isPending && !searched && (
           <div className="rounded border border-dashed border-zinc-800 p-6 text-center text-[11px] text-zinc-400">Enter a query to search every DTU in your substrate.</div>
         )}
       </div>

@@ -17,6 +17,8 @@ import { needsConfirm, buildConfirmCard } from "./confirm.js";
 import { checkBudget, retryAfterSec } from "./budget.js";
 import { makeStepReceipt } from "./receipts.js";
 import { effectiveSpec } from "./tool-spec.js";
+import { laneStepCall } from "../concord-code/lane-step.js";
+import { LANE_SURFACE } from "../concord-code/lane-tool-specs.js";
 
 // CKPT-20: a finished long_task run posts its result back to the thread. Never throws, never blocks the tick.
 function notifyTerminal(db, runId) {
@@ -93,7 +95,8 @@ export async function tickRun(a) {
   const emit = (e) => { try { (deps.emit || (() => {}))(e); } catch { /* listeners never break a run */ } };
   const stepCall = deps.stepCall || requestStepCall;
   const verify = deps.verify || (async () => ({ pass: true, checks: [] }));
-  const getSpec = (id) => getToolSpec(id, { lensActions: deps.lensActions });
+  // `run` is read when getSpec is called, so a code_ticket run sees its lane tools (lane-tool-specs.js).
+  const getSpec = (id) => getToolSpec(id, { lensActions: deps.lensActions, surface: run?.surface });
 
   let run = getRun(db, runId);
   if (!run) return { ok: false, status: "not_found", advanced: false, reason: "not_found" };
@@ -181,6 +184,9 @@ export async function tickRun(a) {
       if (action.kind === "retry" && spec && spec.idempotent === false) action = step.required ? { kind: "ask_user" } : { kind: "skip" };
       // A failed optional step is skipped, not escalated (its permission problems still reach the person).
       if (action.kind === "ask_user" && !step.required && errorClass !== "scope_denied") action = { kind: "skip" };
+      // A Concord Code lane has no person watching the run: a step that would wait for one ends the run
+      // instead, and the lane runtime records the failure and escalates the ticket (lanes.js reconcile).
+      if (action.kind === "ask_user" && run.surface === LANE_SURFACE) action = { kind: "stop_run" };
       const base = { errorClass, errorText: errorText ? String(errorText).slice(0, 400) : null, repairs };
       switch (action.kind) {
         case "repair": case "reask": case "slot_change":
@@ -231,7 +237,8 @@ export async function tickRun(a) {
     let doneSummary = null;
     if (resumed) {
       call = { tool: resumed.tool, args: step.args || {} };
-    } else if (step.tool && !step.fallbackTool && step.tool !== "answer") {
+    } else if (step.tool && !step.fallbackTool && step.tool !== "answer" && !(run.surface === LANE_SURFACE && step.args == null)) {
+      // (A lane step planned with no args is written by the lane, never filled from earlier values.)
       // "answer" is a pseudo-tool (CC-PRE-06): never validated or executed as a
       // real tool — it falls through to the model call below, which fills its text.
       const vr = validateAndRepair({ tool: step.tool, args: args || {} }, { menuIds: [step.tool], getSpec, prior });
@@ -242,7 +249,7 @@ export async function tickRun(a) {
       const exclude = tried.filter((t) => t !== forced);
       const { menu } = await buildToolMenu({
         goal: step.goal, runGoal: run.goal, declaredTool: step.fallbackTool || step.tool, lensContext: run.lensContext,
-        profile: run.modelProfile, lensActions: deps.lensActions, exclude,
+        profile: run.modelProfile, lensActions: deps.lensActions, exclude, surface: run.surface,
       });
       const packet = await buildContextPacket({
         run, step, priorSteps: steps, menu, profile: run.modelProfile, userId: run.userId, deps: { recall: deps.recall, exec: deps.exec, lensActions: deps.lensActions },
@@ -250,7 +257,10 @@ export async function tickRun(a) {
       });
       try { deps.onPacket?.(packet); } catch { /* test hook only */ }
       const reask = REASK_CLASSES.has(step.errorClass) ? step.errorText : null;
-      const r = await stepCall({ db, userId: run.userId, profile: run.modelProfile, packet, forcedTool: forced, reask });
+      // A lane step writes a fix from whole files, so it has its own call (concord-code/lane-step.js).
+      const r = run.surface === LANE_SURFACE && !deps.stepCall
+        ? await laneStepCall({ db, userId: run.userId, run, step, reask, deps: deps.lane })
+        : await stepCall({ db, userId: run.userId, profile: run.modelProfile, packet, forcedTool: forced, reask });
       addUsage(db, runId, { modelCalls: r.modelCalls || 0, tokensIn: r.tokensIn || 0, tokensOut: r.tokensOut || 0 });
       if (!r.ok) return failStep(r.errorClass || "model_malformed", r.raw || "The model gave no usable answer.", null);
       if (r.call.tool === "ask_user") {
@@ -276,7 +286,7 @@ export async function tickRun(a) {
 
     // Confirmation gate: write and high-risk calls wait for the person.
     if (call && !resumed && !doneSummary) {
-      const eff = effectiveSpec(call, { lensActions: deps.lensActions });
+      const eff = effectiveSpec(call, { lensActions: deps.lensActions, surface: run.surface });
       if (eff) {
         const gate = needsConfirm({ run, step, call, spec: eff, approvals: getApprovals(run) });
         if (gate.needed) {

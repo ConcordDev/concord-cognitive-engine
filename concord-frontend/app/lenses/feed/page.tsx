@@ -42,6 +42,21 @@ export default function FeedLensPage() {
   useLensIdentity('feed');
   const { user, isLoading: authLoading } = useAuth();
   const [view, setView] = useState<FeedView>('for-you');
+  // FIX-feed-profile-links: the profile view used to render only the
+  // signed-in user, so a profile link from a post, a search result or
+  // the discovery rail had nowhere to land. The page now holds the
+  // selected profile's user id; navigating by the views rail (or the
+  // keyboard) clears it back to the signed-in user's own profile.
+  const [profileUserId, setProfileUserId] = useState<string | null>(null);
+  const navigateToUser = useCallback((uid: string) => {
+    if (!uid) return;
+    setProfileUserId(uid);
+    setView('profile');
+  }, []);
+  const goToView = useCallback((v: FeedView) => {
+    if (v === 'profile') setProfileUserId(null);
+    setView(v);
+  }, []);
 
   const compose = useCallback(() => {
     setView((v) => (isTimeline(v) ? v : 'for-you'));
@@ -55,7 +70,7 @@ export default function FeedLensPage() {
         keys: v.keys,
         description: `${v.label} — ${v.hint}`,
         category: 'navigation' as const,
-        action: () => setView(v.id),
+        action: () => goToView(v.id),
       })),
       {
         id: 'compose',
@@ -84,7 +99,7 @@ export default function FeedLensPage() {
               <button
                 key={v.id}
                 type="button"
-                onClick={() => setView(v.id)}
+                onClick={() => goToView(v.id)}
                 aria-current={on ? 'page' : undefined}
                 title={`${v.hint} (${v.keys})`}
                 className={cn(
@@ -101,8 +116,8 @@ export default function FeedLensPage() {
         </nav>
 
         <div className="flex min-w-0">
-          {isTimeline(view) && <FeedTimelinePanel tab={view} onDiscover={() => setView('trending')} />}
-          {view === 'profile' && <FeedProfilePanel userId={user?.id || null} loading={authLoading} onNavigateToUser={() => setView('trending')} />}
+          {isTimeline(view) && <FeedTimelinePanel tab={view} onDiscover={() => setView('trending')} onNavigateToUser={navigateToUser} />}
+          {view === 'profile' && <FeedProfilePanel userId={profileUserId ?? user?.id ?? null} currentUserId={user?.id ?? null} loading={authLoading} onNavigateToUser={navigateToUser} />}
           {view === 'tools' && <FeedToolsView />}
           {view === 'hn' && (
             <div className="min-w-0 max-w-3xl flex-1">

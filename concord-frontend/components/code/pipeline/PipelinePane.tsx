@@ -18,7 +18,7 @@ import { checkPipeline, type PipelineConnection } from './pipelineFlag';
 import { RequestComposer, type PlanResult, type PlannedTicket } from './RequestComposer';
 import { TicketBoard } from './TicketBoard';
 import type { BoardTicket } from './board';
-import { planForRepo, startTickets, loadBoard, pinTicket, pinRedCheck, sendViaApi, type Send } from './pipelineApi';
+import { planForRepo, startTickets, loadBoard, pinTicket, pinRedCheck, takeLaneFix, sendViaApi, type Send } from './pipelineApi';
 import type { PinRunner } from '../pinProtocol';
 import { RepoPicker, type RepoSource } from './RepoPicker';
 import { githubRepoRef } from './githubSource';
@@ -142,11 +142,19 @@ function Flow({ projectId, paths, send, runnerOn, pinRunner }: { projectId?: str
     return {
       onApply: async (ticketId) => after(await applyTicket({ ticketId, projectId }, send)),
       ...(remote ? {
-        onPropose: async (ticketId: string) => after(await proposePush({ ticketId, projectId }, send)),
+        onPropose: async (ticketId: string, opts?: { openPullRequest?: boolean }) => after(await proposePush({ ticketId, projectId, openPullRequest: opts?.openPullRequest === true }, send)),
         onApprove: async (ticketId: string, proposalId: string) => after(await approvePush({ ticketId, proposalId }, send)),
       } : {}),
     };
   }, [projectId, plannedKind, started, remote, send, refresh]);
+
+  // Writes the lane's held fix into the project; the board then reloads the server's record.
+  const onTakeLaneFix = useCallback(async (ticketId: string) => {
+    if (!projectId) return { ok: false as const, error: 'no_project' };
+    const r = await takeLaneFix({ ticketId, projectId }, send);
+    if (started) await refresh(started);
+    return r;
+  }, [projectId, send, started, refresh]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-auto border-t pf-rule" data-testid="pf-pipeline-flow">
@@ -167,7 +175,8 @@ function Flow({ projectId, paths, send, runnerOn, pinRunner }: { projectId?: str
             </button>
             <button type="button" className="pf-btn text-[11px]" onClick={() => { setStarted(null); setBoard(null); setRequestId(null); }}>New request</button>
           </div>
-          {board && <TicketBoard tickets={board} paths={paths} onPin={runnerOn && plannedKind === 'concord' && projectId ? onPin : undefined} onRed={onRed} ship={ship} />}
+          {board && <TicketBoard tickets={board} paths={paths} onPin={runnerOn && plannedKind === 'concord' && projectId ? onPin : undefined} onRed={onRed} ship={ship}
+            onTakeLaneFix={plannedKind === 'concord' && projectId ? onTakeLaneFix : undefined} />}
           <p className="p-2 text-[11px] pf-faint">
             {plannedKind === 'github'
               ? 'These tickets are for a GitHub repo. Pins run on Concord projects only for now, so they stay pending.'

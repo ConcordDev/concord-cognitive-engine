@@ -29,6 +29,7 @@ import { gateChange } from "../lib/concord-code/gates.js";
 import { patchHashOf } from "../lib/concord-code/project-apply.js";
 import { settleBatch } from "../lib/concord-code/lanes.js";
 import { DEVICE_LABEL } from "../lib/concord-code/receipts.js";
+import { lanePatchesOfRun, projectFiles } from "../lib/concord-code/lane-tools.js";
 
 const MAX_ISSUED = 10_000;
 
@@ -337,8 +338,21 @@ export function mountConcordCodeRoutes({ app, db, env = process.env, jobs = crea
       .map((p) => ({ filename: p, before: typeof st.remote.base[p] === "string" ? st.remote.base[p] : "", after: st.contents[p], reason: `${t.title} (${t.id}, pin held on device)` }))
       .filter((e) => e.after !== e.before);
     if (!edits.length) return res.status(409).json({ ok: false, error: "nothing_to_push" });
-    const proposal = createProposal({ userId, repo: st.remote.repo, baseRef: st.remote.baseRef, branchName, edits });
-    const proposed = { proposal_id: proposal.id, repo: st.remote.repo, base: st.remote.baseRef, branch: branchName, paths: edits.map((e) => e.filename), receipt_id: pin.receipt_digest ?? null };
+    // Opt-in: a pull request into the base branch, opened only after every file lands.
+    // Its body says what the receipt says and no more (a device run, client-attested).
+    const pullRequest = b.openPullRequest === true ? {
+      title: `${t.title} (${t.id})`.slice(0, 250),
+      body: [
+        `Concord Code ticket ${t.id}: ${t.title}`,
+        "",
+        `The pin test (\`${pin.pin_path}\`) failed on the old code and passed on this fix when it ran on the member's device${pin.receipt_digest ? `; receipt ${String(pin.receipt_digest).slice(0, 16)}` : ""}.`,
+        "",
+        "Files:",
+        ...edits.map((e) => `- \`${e.filename}\``),
+      ].join("\n"),
+    } : null;
+    const proposal = createProposal({ userId, repo: st.remote.repo, baseRef: st.remote.baseRef, branchName, edits, pullRequest });
+    const proposed = { proposal_id: proposal.id, repo: st.remote.repo, base: st.remote.baseRef, branch: branchName, paths: edits.map((e) => e.filename), receipt_id: pin.receipt_digest ?? null, pull_request: proposal.pullRequest ?? null };
     appendEvent(db, { ticketId: t.id, userId, kind: "push_proposed", data: { push_proposed: proposed } });
     res.json({ ok: true, proposal, proposed });
   });
@@ -366,9 +380,56 @@ export function mountConcordCodeRoutes({ app, db, env = process.env, jobs = crea
       error: r?.ok ? null : (r?.error || "push_failed"),
       committed: (result?.committed || []).map((x) => ({ path: x.filename, commit_sha: x.commitSha ?? null, url: x.htmlUrl ?? null })),
       conflicts: (result?.conflicts || []).map((x) => x.filename), failed: (result?.failed || []).map((x) => ({ path: x.filename, stage: x.stage, error: x.error })),
+      ...(result?.pullRequest ? { pull_request: result.pullRequest } : {}),
     };
     if (r?.error !== "wrong_state") appendEvent(db, { ticketId: t.id, userId, kind: r?.ok ? "pushed" : "push_failed", data: { push: outcome } });
     res.status(r?.ok ? 200 : 409).json({ ok: r?.ok === true, push: outcome, ...(r?.status ? { status: r.status } : {}) });
+  });
+
+  // ── A lane's fix, taken into the project by the member ───────────────────
+  // A lane run holds its fix on the ticket (lane_patch events, lanes/lane-tools.js);
+  // it never writes the project. This route writes that fix into the member's
+  // project as saved, uncommitted changes, through the code lens's own
+  // files-write. The ticket stays FIXED_PENDING_VERIFY: only the pin run on the
+  // member's device, with its receipt, verifies it. Body: { projectId }
+  app.post("/api/concord-code/tickets/:id/take-lane-fix", async (req, res) => {
+    const userId = member(req, res);
+    if (!userId || !pipelineOn(res, userId) || !ledgerReady(res)) return;
+    const t = getTicket(db, String(req.params.id), userId);
+    if (!t) return res.status(404).json({ ok: false, error: "no_ticket" });
+    const b = req.body || {};
+    if (t.repo_kind !== "concord" || !t.repo_id) return res.status(409).json({ ok: false, error: "concord_projects_only" });
+    if (String(t.repo_id) !== String(b.projectId ?? "")) return res.status(409).json({ ok: false, error: "wrong_project" });
+    if (t.status !== "FIXED_PENDING_VERIFY") return res.status(409).json({ ok: false, error: "no_lane_fix_pending", status: t.status });
+    // The fix of the run that moved the ticket to FIXED_PENDING_VERIFY.
+    const events = listEvents(db, t.id, userId);
+    const runId = events.filter((e) => e.kind === "status" && e.data?.status === "FIXED_PENDING_VERIFY" && typeof e.data?.run_id === "string").pop()?.data.run_id;
+    const patches = runId ? lanePatchesOfRun(db, t.id, userId, runId) : [];
+    if (!patches.length) return res.status(409).json({ ok: false, error: "no_lane_fix" });
+    const files = projectFiles(workspace(), userId, String(b.projectId));
+    if (!files) return res.status(404).json({ ok: false, error: "no_project" });
+    const toWrite = [];
+    const changed = [];
+    for (const p of patches) {
+      const now = files.get(p.path)?.content;
+      if (typeof now !== "string") { changed.push(p.path); continue; }
+      if (now === p.content) continue; // already taken
+      if (sha256Hex(now) !== p.base_sha) changed.push(p.path);
+      else toWrite.push(p);
+    }
+    // The file moved on since the lane read it: writing the lane's text would drop that work.
+    if (changed.length) return res.status(409).json({ ok: false, error: "changed_since_lane_read", paths: changed });
+    if (!toWrite.length) return res.status(409).json({ ok: false, error: "already_taken", paths: patches.map((p) => p.path) });
+    const write = lensAction("code.files-write");
+    if (typeof write !== "function") return res.status(503).json({ ok: false, error: "code_lens_unavailable" });
+    const ctx = { actor: { userId }, userId, db };
+    for (const p of toWrite) {
+      const r = await write(ctx, { id: null, data: {}, meta: {} }, { projectId: String(b.projectId), path: p.path, content: p.content });
+      if (!r?.ok) return res.status(409).json({ ok: false, error: "write_failed", path: p.path, detail: r?.error ?? null });
+    }
+    const taken = { run_id: runId, paths: toWrite.map((p) => p.path) };
+    const w = appendEvent(db, { ticketId: t.id, userId, kind: "lane_fix_taken", data: { lane_fix_taken: taken } });
+    res.json({ ok: true, taken, ticket: w.ok ? { id: w.ticket.id, status: w.ticket.status } : null });
   });
 
   // ── Batch suite on the member's device (CC-RV-02, browser half) ──────────

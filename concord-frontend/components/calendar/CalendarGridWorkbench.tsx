@@ -709,6 +709,19 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
     setSelectedDate(today);
   };
 
+  // FIX-calendar-008 (jump leg): the chevrons step one month at a time,
+  // so a far month is ~192 clicks away. Jump straight to a chosen month
+  // instead — the header's month input lands the grid and the selection
+  // on the first of that month in one action.
+  const jumpToMonth = (value: string) => {
+    const m = /^(\d{4})-(\d{2})$/.exec(value || '');
+    if (!m) return;
+    const target = new Date(Number(m[1]), Number(m[2]) - 1, 1);
+    if (Number.isNaN(target.getTime())) return;
+    setCurrentDate(target);
+    setSelectedDate(target);
+  };
+
   const formatTime = (date: Date) => {
     return date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
   };
@@ -2071,6 +2084,14 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
             <button type="button" onClick={goToToday} className="ml-2 rounded-md px-2 py-0.5 text-[13px] text-lattice-muted hover:bg-white/[0.06] hover:text-zinc-200">
               Today
             </button>
+            <input
+              type="month"
+              aria-label="Jump to month"
+              title="Jump to month"
+              value={`${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(2, '0')}`}
+              onChange={(e) => jumpToMonth(e.target.value)}
+              className="ml-1 rounded-md bg-transparent px-1 py-0.5 text-[13px] text-lattice-muted [color-scheme:dark] hover:bg-white/[0.06] hover:text-zinc-200"
+            />
           </div>
           <style>{`@keyframes cal-settle{from{transform:translateY(-4px);opacity:.55}to{transform:translateY(0);opacity:1}}@keyframes cal-view-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}@keyframes cal-note-flash{0%{box-shadow:inset 0 0 0 0 rgba(45,212,191,0)}30%{box-shadow:inset 0 0 0 1px rgba(45,212,191,.55)}100%{box-shadow:inset 0 0 0 0 rgba(45,212,191,0)}}.cal-settle{animation:cal-settle 140ms ease-out}.cal-view-in{animation:cal-view-in 220ms ease-out}.cal-note-flash{animation:cal-note-flash 650ms ease-out;border-radius:6px;padding-left:6px;margin-left:-6px}@media (prefers-reduced-motion: reduce){.cal-settle,.cal-view-in,.cal-note-flash{animation:none}}`}</style>
           {activityNote && (

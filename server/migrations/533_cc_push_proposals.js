@@ -1,4 +1,4 @@
-// server/migrations/531_cc_push_proposals.js
+// server/migrations/533_cc_push_proposals.js
 //
 // Concord Code: push proposals survive a restart.
 //

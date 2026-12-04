@@ -11,8 +11,23 @@ import { sendViaApi, type Send } from './pipelineApi';
 
 export type Shipped<T> = { ok: true; value: T } | { ok: false; error: string; paths?: string[] };
 export interface Applied { commitId: string | null; paths: string[] }
-export interface Proposed { proposalId: string; repo: string; base: string; branch: string; paths: string[] }
-export interface Pushed { branch: string; committed: { path: string; url: string | null }[]; conflicts: string[]; failed: string[] }
+/** A pull request the push will open into the base branch, when one was asked for. */
+export interface PlannedPr { title: string; into: string }
+/** GitHub's answer to opening the pull request: its number and link, or its refusal. */
+export type OpenedPr = { ok: true; number: number; url: string } | { ok: false; error: string };
+export interface Proposed { proposalId: string; repo: string; base: string; branch: string; paths: string[]; pullRequest?: PlannedPr | null }
+export interface Pushed { branch: string; committed: { path: string; url: string | null }[]; conflicts: string[]; failed: string[]; pullRequest?: OpenedPr | null }
+
+function plannedPr(v: unknown): PlannedPr | null {
+  const o = v as Record<string, unknown> | null | undefined;
+  return o && typeof o.title === 'string' && typeof o.into === 'string' ? { title: o.title, into: o.into } : null;
+}
+function openedPr(v: unknown): OpenedPr | null {
+  const o = v as Record<string, unknown> | null | undefined;
+  if (!o || typeof o !== 'object') return null;
+  if (o.ok === true && typeof o.number === 'number' && typeof o.url === 'string') return { ok: true, number: o.number, url: o.url };
+  return { ok: false, error: typeof o.error === 'string' ? o.error : 'pr_create_failed' };
+}
 
 const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
 function refusal(r: { status: number; body: Record<string, unknown> | null }): { ok: false; error: string; paths?: string[] } {
@@ -30,11 +45,11 @@ export async function applyTicket(a: { ticketId: string; projectId: string }, se
   return { ok: true, value: { commitId: typeof ap.commit_id === 'string' ? ap.commit_id : null, paths: strs(ap.paths) } };
 }
 
-export async function proposePush(a: { ticketId: string; projectId: string; branchName?: string }, send: Send = sendViaApi): Promise<Shipped<Proposed>> {
-  const r = await send('POST', url(a.ticketId, 'push-proposal'), { projectId: a.projectId, ...(a.branchName ? { branchName: a.branchName } : {}) });
+export async function proposePush(a: { ticketId: string; projectId: string; branchName?: string; openPullRequest?: boolean }, send: Send = sendViaApi): Promise<Shipped<Proposed>> {
+  const r = await send('POST', url(a.ticketId, 'push-proposal'), { projectId: a.projectId, ...(a.branchName ? { branchName: a.branchName } : {}), ...(a.openPullRequest ? { openPullRequest: true } : {}) });
   const p = r.body?.proposed as Record<string, unknown> | undefined;
   if (r.status !== 200 || r.body?.ok !== true || !p || typeof p.proposal_id !== 'string') return refusal(r);
-  return { ok: true, value: { proposalId: p.proposal_id, repo: String(p.repo ?? ''), base: String(p.base ?? ''), branch: String(p.branch ?? ''), paths: strs(p.paths) } };
+  return { ok: true, value: { proposalId: p.proposal_id, repo: String(p.repo ?? ''), base: String(p.base ?? ''), branch: String(p.branch ?? ''), paths: strs(p.paths), pullRequest: plannedPr(p.pull_request) } };
 }
 
 export async function approvePush(a: { ticketId: string; proposalId: string }, send: Send = sendViaApi): Promise<Shipped<Pushed>> {
@@ -47,7 +62,7 @@ export async function approvePush(a: { ticketId: string; proposalId: string }, s
     return f;
   }
   const committed = (Array.isArray(p.committed) ? p.committed : []) as Record<string, unknown>[];
-  return { ok: true, value: { branch: String(p.branch ?? ''), committed: committed.filter((c) => typeof c.path === 'string').map((c) => ({ path: c.path as string, url: typeof c.url === 'string' ? c.url : null })), conflicts: strs(p.conflicts), failed: strs(p.failed) } };
+  return { ok: true, value: { branch: String(p.branch ?? ''), committed: committed.filter((c) => typeof c.path === 'string').map((c) => ({ path: c.path as string, url: typeof c.url === 'string' ? c.url : null })), conflicts: strs(p.conflicts), failed: strs(p.failed), pullRequest: openedPr(p.pull_request) } };
 }
 
 /** Whether the open project was pulled from GitHub (code.github-remote-status). */

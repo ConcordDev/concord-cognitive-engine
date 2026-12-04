@@ -1,11 +1,11 @@
-// Migration 531: a push proposal with no batch (Proof's push, the code macros,
+// Migration 533: a push proposal with no batch (Proof's push, the code macros,
 // a ticket's push) survives a restart, approve still claims it once, and
 // another member can neither read nor approve it. GitHub is a fake runMacro.
 import { test, describe, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import Database from "better-sqlite3";
 import { up as up523 } from "../../migrations/523_concord_code_ledger.js";
-import { up as up531 } from "../../migrations/531_cc_push_proposals.js";
+import { up as up533 } from "../../migrations/533_cc_push_proposals.js";
 import { createBatchProposalStore } from "../../lib/concord-code/proposal-store.js";
 import {
   setProposalStore, createProposal, getProposal, listProposals, approveProposal, rejectProposal, _resetPushProposals,
@@ -29,13 +29,13 @@ function gh() {
 }
 const row = (db, id) => db.prepare("SELECT user_id, status, proposal_json FROM cc_push_proposals WHERE id = ?").get(id);
 
-describe("push proposals without a batch survive a restart (migration 531)", () => {
+describe("push proposals without a batch survive a restart (migration 533)", () => {
   let db;
   beforeEach(() => {
     _resetPushProposals();
     db = new Database(":memory:");
     up523(db);
-    up531(db);
+    up533(db);
     setProposalStore(createBatchProposalStore(db));
   });
   afterEach(() => { setProposalStore(null); _resetPushProposals(); db.close(); });

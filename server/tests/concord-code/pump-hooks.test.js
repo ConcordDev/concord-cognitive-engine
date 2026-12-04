@@ -16,7 +16,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 async function db() {
   const d = await ccDb();
   (await import(path.join(here, "..", "..", "migrations", "501_cockpit_runs.js"))).up(d);
-  openTicket(d, { userId: "u1", ticket: { id: "T1", title: "fix T1", suspected_area: ["lib/cart.js"], repro: "1. open cart", tier: "CHEAP" } });
+  openTicket(d, { userId: "u1", ticket: { id: "T1", title: "fix T1", repo_kind: "concord", repo_id: "P1", suspected_area: ["lib/cart.js"], repro: "1. open cart", tier: "CHEAP" } });
   return d;
 }
 const runs = (d) => d.prepare("SELECT id, user_id FROM cockpit_runs WHERE surface = ?").all(SURFACE);

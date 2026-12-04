@@ -90,7 +90,11 @@ export interface DiffHunk { type: 'context' | 'add' | 'del'; text: string; oldLi
 export interface Proposal {
   id: string; repo: string; baseRef: string; branchName: string; status: string; fileCount: number;
   edits: { filename: string; reason: string | null }[]; createdAt: string; approvedAt: string | null; rejectedAt: string | null;
-  pushResult: { ok: boolean; branch?: string; committed: { filename: string; htmlUrl: string | null }[]; conflicts: { filename: string; reason: string }[]; failed: { filename: string; stage: string; error: string }[]; skipped: string[]; stage?: string; error?: string } | null;
+  pushResult: { ok: boolean; branch?: string; committed: { filename: string; htmlUrl: string | null }[]; conflicts: { filename: string; reason: string }[]; failed: { filename: string; stage: string; error: string }[]; skipped: string[]; stage?: string; error?: string;
+    /** Present only when a PR was asked for: GitHub's number and url, or its refusal. */
+    pullRequest?: { ok: true; number: number; url: string } | { ok: false; error: string } } | null;
+  /** The PR this push will open into the base branch once every file lands; null when none was asked for. */
+  pullRequest?: { title: string; into: string } | null;
 }
 
 export const CHECK_LABEL: Record<CheckKey, string> = { types: 'Types', lint: 'Lint', tests: 'Tests', run: 'Run', review: 'Review' };

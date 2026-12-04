@@ -1232,6 +1232,8 @@ Rules:
 
     const proposal = codePushGovernance.createProposal({
       userId, repo: params.repo, baseRef: params.ref, branchName: params.branchName, edits,
+      // Opt-in: { title, body? } opens a PR into `ref` once every file is pushed.
+      pullRequest: params.pullRequest || null,
     });
     return { ok: true, result: { proposal } };
   });

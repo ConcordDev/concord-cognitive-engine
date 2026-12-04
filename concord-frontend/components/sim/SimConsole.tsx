@@ -753,7 +753,13 @@ export function SimConsole() {
     }
   }, [removeScenarioArtifact, selectedScenarioId, setSelectedScenarioId, setDetailPanelOpen]);
 
-  const handleCloneScenario = useCallback((scenario: Scenario) => {
+  // FIX-simulation-006: Clone only prefilled the Scenario Builder
+  // with a draft — nothing was persisted unless the user then saved
+  // in the builder, so the scenario list (UI and API alike) never
+  // gained a copy and the action read as a no-op. Clone now persists
+  // the copy immediately through the same artifact path Save uses,
+  // with the lens's save receipt (M7), and the list shows it.
+  const handleCloneScenario = useCallback(async (scenario: Scenario) => {
     const cloned = {
       ...scenario,
       id: generateId(),
@@ -761,9 +767,20 @@ export function SimConsole() {
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
-    setEditingScenario(cloned);
-    setShowScenarioBuilder(true);
-  }, []);
+    try {
+      await createScenarioArtifact({
+        title: cloned.name,
+        data: { ...cloned },
+        meta: { tags: [cloned.modelType], status: 'draft' },
+      });
+      useUIStore.getState().addToast({ type: 'success', message: `Cloned scenario "${cloned.name}".` });
+    } catch (err) {
+      useUIStore.getState().addToast({
+        type: 'error',
+        message: err instanceof Error ? err.message : 'Clone scenario failed',
+      });
+    }
+  }, [createScenarioArtifact]);
 
   const handleRunSimulation = useCallback(async (scenario: Scenario) => {
     if (!scenario.variables || scenario.variables.length === 0) {
@@ -2214,7 +2231,13 @@ function ResultsTab({
                   {r.severity.toUpperCase()}
                 </span>
                 <span className={cn(ds.textMono, 'text-sm text-white')}>
-                  {(r.probability * 100).toFixed(1)}%
+                  {/* FIX-simulation-003: riskAssessment.probability is
+                      already a percent (the P5/P95 entries store 5,
+                      the volatility entry stores round(CV * 100) = 58);
+                      multiplying by 100 again printed impossible
+                      figures (500.0% / 5800.0%) contradicted by the
+                      run's own distribution on the same page. */}
+                  {r.probability.toFixed(1)}%
                 </span>
               </div>
             </div>

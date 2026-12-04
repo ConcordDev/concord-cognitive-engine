@@ -23,6 +23,10 @@ export const EVENT_KINDS = Object.freeze([
   "applied", "push_proposed", "pushed", "push_failed",
   // A cockpit run for the ticket ended failed (CC-PL-09). escalate.js counts it.
   "failure",
+  // A lane run's proposed edit to one file (lane-tools.js propose_patch): the new text, held on the ticket.
+  "lane_patch",
+  // The member wrote a lane's fix into the project (routes/concord-code.js take-lane-fix). Not a verification.
+  "lane_fix_taken",
 ]);
 // Transitions the pipeline may make (imported rows are history and are not policed).
 const TRANSITIONS = Object.freeze({

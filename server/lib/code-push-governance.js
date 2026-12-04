@@ -66,7 +66,7 @@ import crypto from "node:crypto";
 /** @type {Map<string, ProposalEntry>} */
 const _proposals = new Map();
 
-// Optional durable backing (Concord Code CC-PL-13, migration 531). With a store
+// Optional durable backing (Concord Code CC-PL-13, migration 533). With a store
 // attached, every proposal is written through it (a batch's to its batch row,
 // any other to its own row) and survives a restart; approve claims
 // pending -> approving atomically in the store, so a double approve is refused
@@ -100,7 +100,16 @@ function persist(entry) {
  * @property {string} [rejectedAt]
  * @property {string} [rejectReason]
  * @property {object} [pushResult]
+ * @property {{title:string, body:string}|null} [pullRequest]  open a PR into baseRef after a full push (opt-in, shown before approval)
  */
+
+/** A pull-request request is opt-in: a title is required; anything else means no PR. */
+function normalizePullRequest(pr) {
+  if (!pr || typeof pr !== "object") return null;
+  const title = typeof pr.title === "string" ? pr.title.trim().slice(0, 256) : "";
+  if (!title) return null;
+  return { title, body: typeof pr.body === "string" ? pr.body.slice(0, 60_000) : "" };
+}
 
 function nowISO() {
   return new Date().toISOString();
@@ -144,6 +153,7 @@ function publicView(entry) {
     rejectedAt: entry.rejectedAt || null,
     rejectReason: entry.rejectReason || null,
     pushResult: entry.pushResult || null,
+    pullRequest: entry.pullRequest ? { title: entry.pullRequest.title, into: entry.baseRef } : null,
     ...(entry.batchId ? { batchId: entry.batchId, durable: !!entry.durable } : entry.durable !== undefined ? { durable: !!entry.durable } : {}),
   };
 }
@@ -154,7 +164,7 @@ function publicView(entry) {
  * function trusts its caller (the `code.push-proposal-create` macro) to
  * have already rejected an unverified or empty edit set.
  */
-export function createProposal({ userId, repo, baseRef, branchName, edits, batchId = null }) {
+export function createProposal({ userId, repo, baseRef, branchName, edits, batchId = null, pullRequest = null }) {
   const entry = {
     id: newId(),
     userId,
@@ -169,6 +179,7 @@ export function createProposal({ userId, repo, baseRef, branchName, edits, batch
     })),
     status: "pending",
     createdAt: nowISO(),
+    pullRequest: normalizePullRequest(pullRequest),
     ...(batchId ? { batchId: String(batchId) } : {}),
   };
   // Honest: `durable` is true only when the store actually wrote the row.
@@ -337,6 +348,22 @@ export async function approveProposal(id, userId, runMacro, ctx) {
   const allCommitted = committed.length === entry.edits.length && conflicts.length === 0 && failed.length === 0;
   entry.status = allCommitted ? "pushed" : (conflicts.length > 0 ? "conflict" : "push_failed");
   entry.pushResult = { ok: allCommitted, branch: entry.branchName, committed, conflicts, failed, skipped };
+
+  // Only after every file landed, and only when the member asked for it before
+  // approving. A PR that GitHub refuses leaves the push as it is (the branch is
+  // real); the refusal is recorded, never a PR that does not exist.
+  if (allCommitted && entry.pullRequest) {
+    let prRes;
+    try {
+      prRes = await runMacro("github", "pr-create", { repo: entry.repo, head: entry.branchName, base: entry.baseRef, title: entry.pullRequest.title, body: entry.pullRequest.body }, ctx);
+    } catch (e) {
+      prRes = { ok: false, error: `pr-create threw: ${e?.message || e}` };
+    }
+    const n = prRes?.ok ? prRes.result?.number : null;
+    entry.pushResult.pullRequest = prRes?.ok && Number.isInteger(n) && typeof prRes.result?.url === "string"
+      ? { ok: true, number: n, url: prRes.result.url }
+      : { ok: false, error: prRes?.error || prRes?.reason || "pr_create_failed" };
+  }
   persist(entry);
 
   return { ok: allCommitted, result: { proposal: publicView(entry) }, pushResult: entry.pushResult };

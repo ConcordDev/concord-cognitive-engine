@@ -13,7 +13,7 @@ import { shipErrorText } from './shipApi';
 export interface ShipHandlers {
   onApply: (ticketId: string) => Promise<Shipped<Applied>>;
   /** Present only when the project was pulled from GitHub. */
-  onPropose?: (ticketId: string) => Promise<Shipped<Proposed>>;
+  onPropose?: (ticketId: string, opts?: { openPullRequest?: boolean }) => Promise<Shipped<Proposed>>;
   onApprove?: (ticketId: string, proposalId: string) => Promise<Shipped<Pushed>>;
 }
 
@@ -22,6 +22,7 @@ export function VerifiedActions({ ticketId, onApply, onPropose, onApprove }: { t
   const [msg, setMsg] = useState<string | null>(null);
   const [proposal, setProposal] = useState<Proposed | null>(null);
   const [pushed, setPushed] = useState<Pushed | null>(null);
+  const [openPr, setOpenPr] = useState(false);
 
   const fail = (r: { error: string; paths?: string[] }) => setMsg(`${shipErrorText(r.error)}${r.paths?.length ? ` (${r.paths.join(', ')})` : ''}`);
   const run = async <T,>(f: () => Promise<Shipped<T>>, ok: (v: T) => void) => {
@@ -38,16 +39,22 @@ export function VerifiedActions({ ticketId, onApply, onPropose, onApprove }: { t
           Commit the verified fix to the project
         </button>
         {onPropose && !proposal && !pushed && (
-          <button type="button" className="pf-btn" disabled={busy} onClick={() => void run(() => onPropose(ticketId), setProposal)}>
+          <button type="button" className="pf-btn" disabled={busy} onClick={() => void run(() => onPropose(ticketId, { openPullRequest: openPr }), setProposal)}>
             Propose a push to GitHub
           </button>
         )}
       </div>
+      {onPropose && !proposal && !pushed && (
+        <label className="inline-flex items-center gap-1 pf-faint">
+          <input type="checkbox" checked={openPr} onChange={(e) => setOpenPr(e.target.checked)} data-testid={`pf-open-pr-${ticketId}`} />
+          Also open a pull request after the push
+        </label>
+      )}
       {proposal && !pushed && (
         <div className="rounded border pf-rule p-1" data-testid={`pf-proposal-${ticketId}`}>
           <p>New branch <code>{proposal.branch}</code> on <code>{proposal.repo}</code>, from <code>{proposal.base}</code>.</p>
           <p className="pf-faint">Files: {proposal.paths.join(', ')}</p>
-          <p className="pf-faint">Approving writes this new branch on GitHub with your account. Nothing has been sent yet.</p>
+          <p className="pf-faint">Approving writes this new branch on GitHub with your account{proposal.pullRequest ? `, then opens a pull request into ${proposal.pullRequest.into} once every file has landed` : ''}. Nothing has been sent yet.</p>
           {onApprove && (
             <div className="flex gap-1 pt-1">
               <button type="button" className="pf-btn" disabled={busy} onClick={() => void run(() => onApprove(ticketId, proposal.proposalId), (v) => { setPushed(v); setMsg(null); })}>Approve and push</button>
@@ -60,6 +67,9 @@ export function VerifiedActions({ ticketId, onApply, onPropose, onApprove }: { t
         <div data-testid={`pf-pushed-${ticketId}`}>
           <p>Pushed to <code>{pushed.branch}</code>:</p>
           <ul>{pushed.committed.map((c) => <li key={c.path}>{c.url ? <a href={c.url} target="_blank" rel="noreferrer">{c.path}</a> : c.path}</li>)}</ul>
+          {pushed.pullRequest && (pushed.pullRequest.ok
+            ? <p data-testid={`pf-pr-${ticketId}`}>Pull request <a href={pushed.pullRequest.url} target="_blank" rel="noreferrer">#{pushed.pullRequest.number}</a> opened.</p>
+            : <p data-testid={`pf-pr-${ticketId}`}>The branch was pushed, but GitHub did not open the pull request: {pushed.pullRequest.error}</p>)}
         </div>
       )}
       {busy && <p className="pf-faint" role="status">Working…</p>}
