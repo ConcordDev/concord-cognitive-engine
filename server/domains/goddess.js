@@ -137,14 +137,13 @@ export default function registerGoddessActions(registerLensAction) {
         FROM goddess_dispatches WHERE ${where.join(" AND ")}
         ORDER BY composed_at DESC LIMIT ?
       `).all(...args, limit);
-      // Aggregate tone counts across the (unbounded) world history so the
-      // archive UI can show a tone distribution chart.
-      const toneRows = db.prepare(`
-        SELECT tone, COUNT(*) AS n FROM goddess_dispatches
-        WHERE world_id = ? GROUP BY tone
-      `).all(worldId);
+      // Tone distribution OF THE RETURNED LIST (Pair 4, goddess A3): the
+      // chart summarizes the dispatches above it, so the counts derive
+      // from the rows themselves. The previous aggregate counted the
+      // world's full unfiltered history and disagreed with the list by
+      // every out-of-list dispatch (160 charted vs 100 listed).
       const toneCounts = {};
-      for (const r of toneRows) toneCounts[r.tone] = r.n;
+      for (const r of rows) toneCounts[r.tone] = (toneCounts[r.tone] || 0) + 1;
       return {
         ok: true,
         result: { worldId, dispatches: rows, count: rows.length, toneCounts },
