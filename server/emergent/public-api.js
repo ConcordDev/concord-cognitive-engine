@@ -124,10 +124,20 @@ export function deactivateWebhook(STATE, webhookId) {
   return { ok: true, webhookId, deactivated: true };
 }
 
-export function deleteWebhook(STATE, webhookId) {
+export function deleteWebhook(STATE, webhookId, ownerId) {
   const webhooks = getWebhookState(STATE);
+  const wh = webhooks.registrations.get(webhookId);
+  if (!wh || (ownerId && wh.ownerId !== ownerId)) return { ok: false, error: "Webhook not found" };
   webhooks.registrations.delete(webhookId);
   return { ok: true, webhookId, deleted: true };
+}
+
+export function toggleWebhook(STATE, webhookId, ownerId) {
+  const webhooks = getWebhookState(STATE);
+  const wh = webhooks.registrations.get(webhookId);
+  if (!wh || (ownerId && wh.ownerId !== ownerId)) return { ok: false, error: "Webhook not found" };
+  wh.active = !wh.active;
+  return { ok: true, webhookId, active: wh.active };
 }
 
 // ── Webhook Dispatch ─────────────────────────────────────────────────────
