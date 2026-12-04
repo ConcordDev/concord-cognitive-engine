@@ -127,7 +127,7 @@ describe("conkay_sheetmetal gauge macros", () => {
   };
 
   it("registers gauge-tables, save-table, gauge and check-radius", () => {
-    assert.deepEqual([...actions.keys()].sort(), ["conkay_sheetmetal.check-radius", "conkay_sheetmetal.gauge", "conkay_sheetmetal.gauge-tables", "conkay_sheetmetal.my-tables", "conkay_sheetmetal.save-table"]);
+    assert.deepEqual([...actions.keys()].sort(), ["conkay_sheetmetal.check-radius", "conkay_sheetmetal.gauge", "conkay_sheetmetal.gauge-tables", "conkay_sheetmetal.my-tables", "conkay_sheetmetal.reference-bend-radius", "conkay_sheetmetal.save-table"]);
     const t = actions.get("conkay_sheetmetal.gauge-tables")();
     assert.deepEqual(t.result.builtIn, []);
     assert.equal(t.result.loadOrder[0].key, "galvanized");

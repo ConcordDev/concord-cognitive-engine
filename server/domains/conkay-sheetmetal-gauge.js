@@ -5,9 +5,12 @@
 //   my-tables      { material? }                        → your saved charts, and which pilot materials still need one
 //   save-table     { table }                            → validate the shop's chart, save it as a private DTU
 //   gauge          { table | tableId, gauge | thickness } → thickness, weight per area, minimum radius, source
-//   check-radius   { table | tableId, gauge, insideRadius } → at / below the table minimum, or unknown
+//   check-radius   { table | tableId, gauge, insideRadius, alloy?, temper? } → at / below the table minimum, or unknown;
+//                  for an aluminum chart with alloy + temper, the FAA reference rows follow, labelled reference
+//   reference-bend-radius { alloy, temper, thicknessIn } → FAA aluminum reference rows (never a shop value)
 // A saved table is a private DTU: only its owner can read it back by id.
 
+import { referenceSummary, referenceBendRadius, referenceRadiusCheck } from "../lib/conkay/sheetmetal/reference.js";
 import { BUILT_IN_TABLES, BUILT_IN_STATUS, PILOT_MATERIALS, materialKey, validateTable, lookupGauge, checkBendRadius, GaugeInputError } from "../lib/conkay/sheetmetal/gauge.js";
 
 const DOMAIN = "conkay_sheetmetal";
@@ -29,7 +32,14 @@ async function tableFrom(ctx, params) {
 }
 
 export default function registerConkaySheetmetalGaugeActions(registerLensAction) {
-  registerLensAction(DOMAIN, "gauge-tables", () => ({ ok: true, result: { builtIn: BUILT_IN_TABLES, status: BUILT_IN_STATUS, loadOrder: PILOT_MATERIALS } }));
+  registerLensAction(DOMAIN, "gauge-tables", () => ({ ok: true, result: { builtIn: BUILT_IN_TABLES, status: BUILT_IN_STATUS, loadOrder: PILOT_MATERIALS, reference: referenceSummary() } }));
+
+  registerLensAction(DOMAIN, "reference-bend-radius", (_ctx, _artifact, params = {}) => {
+    const r = referenceBendRadius({ alloy: params.alloy, temper: params.temper, thicknessIn: params.thicknessIn });
+    if (!r.available) return { ok: false, error: "reference_unavailable", message: r.reason };
+    if (r.error) return { ok: false, error: "reference_lookup_input", message: r.error };
+    return { ok: true, result: r };
+  });
 
   // The caller's own saved charts (dtu.list mine:true), newest first, and which pilot materials have none yet.
   registerLensAction(DOMAIN, "my-tables", async (ctx, _artifact, params = {}) => {
@@ -73,6 +83,15 @@ export default function registerConkaySheetmetalGaugeActions(registerLensAction)
   });
 
   registerLensAction(DOMAIN, "check-radius", async (ctx, _artifact, params = {}) => {
-    try { return { ok: true, result: checkBendRadius({ table: await tableFrom(ctx, params), gauge: params.gauge, insideRadius: params.insideRadius }) }; } catch (e) { return refuse(e); }
+    try {
+      const table = await tableFrom(ctx, params);
+      const r = checkBendRadius({ table, gauge: params.gauge, insideRadius: params.insideRadius });
+      // The shop chart's verdict stands. For an aluminum chart, the FAA reference rows come after it, labelled reference.
+      if (materialKey(r.table.material) !== "aluminum" || !params.alloy || !params.temper) return { ok: true, result: r };
+      const toIn = r.units.thickness === "mm" ? 1 / 25.4 : 1;
+      const ref = referenceBendRadius({ alloy: params.alloy, temper: params.temper, thicknessIn: r.results.thickness * toIn });
+      const reference = ref.available && !ref.error ? { ...ref, checks: referenceRadiusCheck(params.insideRadius * toIn, ref) } : ref;
+      return { ok: true, result: { ...r, reference } };
+    } catch (e) { return refuse(e); }
   });
 }
