@@ -2,9 +2,21 @@
 
 /** CC-UI-03: the ticket board. Status columns, grouped by root cause, with a tier badge. */
 
-import { columns, STATUS_LABEL, type BoardTicket } from './board';
+import { columns, STATUS_LABEL, verificationLabel, type BoardTicket, type Status } from './board';
+import { PinControl } from './PinControl';
+import type { PinOutcome } from './pipelineApi';
 
-export function TicketBoard({ tickets, onOpen }: { tickets: BoardTicket[]; onOpen?: (id: string) => void }) {
+/** Statuses the server accepts a pin run for (routes/concord-code.js PINNABLE). */
+const PINNABLE: readonly Status[] = ['OPEN', 'REOPENED', 'FIXED_PENDING_VERIFY'];
+
+export function TicketBoard({ tickets, onOpen, paths = [], onPin }: {
+  tickets: BoardTicket[];
+  onOpen?: (id: string) => void;
+  /** The open project's paths, for picking the fixed file and its pin test. */
+  paths?: string[];
+  /** Present only when device runs are on; without it no pin control is shown. */
+  onPin?: (a: { ticketId: string; path: string; pinPath: string }) => Promise<PinOutcome>;
+}) {
   if (!tickets.length) return <p className="p-2 text-[12px] pf-faint" data-testid="pf-board-empty">No tickets yet.</p>;
   return (
     <div className="flex flex-col gap-2 p-2" data-testid="pf-board">
@@ -22,6 +34,8 @@ export function TicketBoard({ tickets, onOpen }: { tickets: BoardTicket[]; onOpe
                       {t.tier && <span className="ml-auto rounded border pf-rule px-1 text-[10px] pf-faint" title="Model tier">{t.tier}</span>}
                       {t.held && <span className="text-[10px] pf-faint">held</span>}
                     </button>
+                    <TicketProof t={t} />
+                    {onPin && PINNABLE.includes(t.status) && <PinControl ticketId={t.id} paths={paths} onPin={onPin} />}
                     {t.kickback && <p className="pl-2 text-[11px] pf-faint">Handed back{t.kickback.by ? ` by ${t.kickback.by}` : ''}{t.kickback.reason ? `: ${t.kickback.reason}` : ''}</p>}
                   </li>
                 ))}
@@ -32,4 +46,16 @@ export function TicketBoard({ tickets, onOpen }: { tickets: BoardTicket[]; onOpe
       ))}
     </div>
   );
+}
+
+/** What the server recorded about this ticket's proof: the last pin run and the receipt. */
+function TicketProof({ t }: { t: BoardTicket }) {
+  if (t.receiptId) {
+    const v = verificationLabel({ verification: t.verification, receiptId: t.receiptId });
+    return <p className="pl-2 text-[11px] pf-faint" data-testid={`pf-proof-${t.id}`}>{v.label === 'DEVICE_EXECUTED' ? 'Pin held, ran on your device' : v.text} · receipt <code>{t.receiptId.slice(0, 16)}</code></p>;
+  }
+  if (t.pin) {
+    return <p className="pl-2 text-[11px] pf-faint" data-testid={`pf-proof-${t.id}`}>Last pin run did not hold{t.pin.refused ? ` (${t.pin.refused})` : ''}.</p>;
+  }
+  return null;
 }

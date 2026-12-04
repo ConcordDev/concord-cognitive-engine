@@ -18,7 +18,8 @@
 //     issues the suite job, keeps the hash of the edits it issued, and judges the
 //     browser's report against THAT hash (batch-suite.js via lanes.settleBatch).
 import { codeFlag, codeFlagFor, CODE_FLAG_NAMES } from "../lib/concord-code/flags.js";
-import { createRequest, openTicket, listTickets, listEvents, tablesReady } from "../lib/concord-code/ledger.js";
+import { createRequest, openTicket, listTickets, listEvents, tablesReady, getTicket, appendEvent } from "../lib/concord-code/ledger.js";
+import { readPinSources, workspaceOf, pinLanguageOf } from "../lib/concord-code/pin-sources.js";
 import { planTickets } from "../lib/concord-code/planner.js";
 import { runnerPolicy, acceptDeviceRun, codeSha } from "../lib/concord-code/runner-policy.js";
 import { createDeviceJobStore, JOB_TTL_SEC } from "../lib/concord-code/device-job.js";
@@ -54,7 +55,7 @@ function status(env) {
  *           env?: Record<string,string|undefined>, jobs?: ReturnType<typeof createDeviceJobStore>,
  *           now?: () => number }} a
  */
-export function mountConcordCodeRoutes({ app, db, env = process.env, jobs = createDeviceJobStore(), now = () => Math.floor(Date.now() / 1000), model = null }) {
+export function mountConcordCodeRoutes({ app, db, env = process.env, jobs = createDeviceJobStore(), now = () => Math.floor(Date.now() / 1000), model = null, workspace = () => workspaceOf(globalThis._concordSTATE) }) {
   // What the server issued per job id: the patch, its gate and its owner. Kept
   // until the job expires so the receipt is checked against the server's copy.
   const issued = new Map();
@@ -139,7 +140,60 @@ export function mountConcordCodeRoutes({ app, db, env = process.env, jobs = crea
     if (!audit.ok) return res.status(409).json({ ok: false, error: audit.reason, reason: audit.message });
     const receipt = composeChangeReceipt({ ticketId: j.ticketId, patch: j.patch, pinPath: j.pinPath ?? undefined, gate: j.gate, device, edits: j.changed });
     j.receipted = true;
-    res.json({ ok: true, receipt, check: verifyChangeReceipt(receipt), auditId: audit.auditId });
+    const ticket = j.kind === "pin" ? recordPin(j, receipt) : null;
+    res.json({ ok: true, receipt, check: verifyChangeReceipt(receipt), auditId: audit.auditId, ...(ticket ? { ticket } : {}) });
+  });
+
+  // ── A ticket's pin, run on the member's device (CC-RV-01 from the board) ──
+  // The pin runs on files the SERVER reads from the member's Concord project:
+  // the target file as committed at HEAD (pristine), as saved now (the fix), and
+  // the pin test as saved now. The browser redeems the job, runs the pin twice
+  // (must fail on pristine, must pass on the fix), and reports to /receipt above.
+  // Only a receipt that says DEVICE_EXECUTED with the pin held moves the ticket
+  // to VERIFIED; the board shows it as "ran on your device", client-attested.
+  const PINNABLE = ["OPEN", "REOPENED", "FIXED_PENDING_VERIFY"];
+  function recordPin(j, receipt) {
+    if (!tablesReady(db)) return null;
+    const held = receipt.execution === "DEVICE_EXECUTED" && receipt.device?.pinHeld === true;
+    const digest = receipt.signature?.digest || null;
+    const pin = {
+      held, execution: receipt.execution, refused: receipt.deviceRefused ?? null,
+      path: j.path, pin_path: j.pinPath, head: j.headId, patch_hash: receipt.patchHash, receipt_digest: digest,
+    };
+    let w = appendEvent(db, { ticketId: j.ticketId, userId: j.userId, kind: "pin", data: { pin } });
+    if (!w.ok) return null;
+    if (held) {
+      if (w.ticket.status !== "FIXED_PENDING_VERIFY") {
+        w = appendEvent(db, { ticketId: j.ticketId, userId: j.userId, kind: "status", data: { status: "FIXED_PENDING_VERIFY", patch_hash: receipt.patchHash } });
+      }
+      if (w.ok) w = appendEvent(db, { ticketId: j.ticketId, userId: j.userId, kind: "receipt", data: { status: "VERIFIED", verification: "DEVICE_EXECUTED", receipt_id: digest, patch_hash: receipt.patchHash } });
+    }
+    return w.ok ? { id: w.ticket.id, status: w.ticket.status } : null;
+  }
+
+  // Body: { projectId, path, pinPath }
+  app.post("/api/concord-code/tickets/:id/pin-job", (req, res) => {
+    const userId = member(req, res);
+    if (!userId || !pipelineOn(res, userId) || !runnerOn(res, userId) || !ledgerReady(res)) return;
+    sweep();
+    const t = getTicket(db, String(req.params.id), userId);
+    if (!t) return res.status(404).json({ ok: false, error: "no_ticket" });
+    if (!PINNABLE.includes(t.status)) return res.status(409).json({ ok: false, error: "ticket_not_pinnable", status: t.status });
+    const b = req.body || {};
+    const language = pinLanguageOf(b.path);
+    if (!language) return res.status(400).json({ ok: false, error: "unsupported_language" });
+    if (pinLanguageOf(b.pinPath) !== language) return res.status(400).json({ ok: false, error: "pin_language_mismatch" });
+    const src = readPinSources(workspace(), { userId, projectId: b.projectId, path: b.path, pinPath: b.pinPath });
+    if (!src.ok) return res.status(src.reason === "no_project" ? 404 : 409).json({ ok: false, error: src.reason });
+    if (issued.size >= MAX_ISSUED) return res.status(503).json({ ok: false, error: "too_many_open_jobs" });
+    const path = String(b.path), pinPath = String(b.pinPath);
+    const changed = [{ path, content: src.fixed }, { path: pinPath, content: src.pinTest }];
+    const gate = gateChange({ changed, context: [], pinPath });
+    const ph = patchHash(src.change);
+    const made = jobs.create({ userId, ticketId: t.id, blobHash: ph, pinPath, language, payload: { kind: "pin", path, pinPath, language, pristine: src.pristine, fixed: src.fixed, pinTest: src.pinTest } });
+    if (!made.ok) return res.status(400).json({ ok: false, error: made.reason, at: made.at });
+    issued.set(made.job.id, { userId, ticketId: t.id, patch: src.change, changed, pinPath, gate, language, expiresAt: made.job.expiresAt, receipted: false, kind: "pin", path, headId: src.headId });
+    res.json({ ok: true, job: made.job, token: made.token, gate, patchHash: ph, headId: src.headId, ttlSec: JOB_TTL_SEC });
   });
 
   // ── Batch suite on the member's device (CC-RV-02, browser half) ──────────

@@ -10,6 +10,7 @@
 import { api } from '@/lib/api/client';
 import { foldBoard, type BoardTicket, type TicketEvent } from './board';
 import type { DroppedTicket, PlanResult, PlannedTicket } from './RequestComposer';
+import { runPinProtocol, type PinRunner, type PinVerdict } from '../pinProtocol';
 
 type Body = Record<string, unknown> | null;
 export type Send = (method: 'GET' | 'POST', url: string, body?: unknown) => Promise<{ status: number; body: Body }>;
@@ -64,4 +65,57 @@ export async function loadBoard(requestId: string, send: Send = sendViaApi): Pro
     for (const ev of e.body.events as TicketEvent[]) events.push({ ticketId: t.id, seq: ev.seq, kind: ev.kind, data: (ev.data as Record<string, unknown>) || {} });
   }
   return { ok: true, tickets: foldBoard(events) };
+}
+
+export type PinStage = 'job' | 'redeem' | 'run' | 'receipt';
+export type PinOutcome =
+  | { ok: true; verdict: PinVerdict; execution: string; receiptId: string | null; refused: string | null; ticketStatus: string | null }
+  | { ok: false; stage: PinStage; error: string; verdict?: PinVerdict };
+
+/**
+ * Run one ticket's pin on this device (CC-RV-01 from the board).
+ * 1. The server reads the file at the project's last commit, the saved fix and the
+ *    saved pin test, and issues a one-time device job carrying those copies.
+ * 2. This browser redeems the job and runs the pin twice through the local runner:
+ *    it must fail on the committed file and pass on the fix.
+ * 3. The counts go back; the server checks them against the job it issued, signs a
+ *    change receipt and records the run on the ticket. Only the server moves a status.
+ * The run is client-attested ("ran on your device"); nothing here claims more.
+ */
+export async function pinTicket(
+  a: { ticketId: string; projectId: string; path: string; pinPath: string },
+  send: Send = sendViaApi,
+  runner?: PinRunner,
+): Promise<PinOutcome> {
+  const j = await send('POST', `/api/concord-code/tickets/${encodeURIComponent(a.ticketId)}/pin-job`, { projectId: a.projectId, path: a.path, pinPath: a.pinPath });
+  const job = j.body?.job as { id?: unknown } | undefined;
+  if (j.status !== 200 || typeof job?.id !== 'string' || typeof j.body?.token !== 'string' || typeof j.body?.patchHash !== 'string') {
+    return { ok: false, stage: 'job', error: j.status === 0 ? 'unreachable' : err(j.body, `http_${j.status}`) };
+  }
+  const jobId = job.id;
+  const patchHash = j.body.patchHash as string;
+  const r = await send('POST', `/api/concord-code/jobs/${encodeURIComponent(jobId)}/redeem`, { token: j.body.token });
+  const payload = (r.body?.job as { payload?: Record<string, unknown> } | undefined)?.payload;
+  if (r.status !== 200 || !payload || typeof payload.pristine !== 'string' || typeof payload.fixed !== 'string' || typeof payload.pinTest !== 'string' || typeof payload.language !== 'string') {
+    return { ok: false, stage: 'redeem', error: r.status === 0 ? 'unreachable' : err(r.body, r.status === 200 ? 'bad_job' : `http_${r.status}`) };
+  }
+  const started = Date.now();
+  const verdict = await runPinProtocol({ pristineSource: payload.pristine, fixedSource: payload.fixed, pinTest: payload.pinTest, language: payload.language }, runner);
+  const leg = (l: PinVerdict['pristine']) => (l ? { ran: l.ran, total: l.total, passed: l.passed, failed: l.failed } : { ran: false, total: 0, passed: 0, failed: 0 });
+  const device = {
+    execution: verdict.execution, runner: 'browser', language: payload.language, pinPath: payload.pinPath,
+    patchHash, pristine: leg(verdict.pristine), fixed: leg(verdict.fixed), elapsedMs: Date.now() - started,
+  };
+  const c = await send('POST', `/api/concord-code/jobs/${encodeURIComponent(jobId)}/receipt`, { device });
+  const receipt = c.body?.receipt as { execution?: unknown; deviceRefused?: unknown; signature?: { digest?: unknown } } | undefined;
+  if (c.status !== 200 || !receipt) return { ok: false, stage: 'receipt', error: c.status === 0 ? 'unreachable' : err(c.body, `http_${c.status}`), verdict };
+  const ticket = c.body?.ticket as { status?: unknown } | undefined;
+  return {
+    ok: true,
+    verdict,
+    execution: typeof receipt.execution === 'string' ? receipt.execution : 'NOT_EXECUTED',
+    receiptId: typeof receipt.signature?.digest === 'string' ? receipt.signature.digest : null,
+    refused: typeof receipt.deviceRefused === 'string' ? receipt.deviceRefused : null,
+    ticketStatus: typeof ticket?.status === 'string' ? ticket.status : null,
+  };
 }

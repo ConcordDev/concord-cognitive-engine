@@ -18,7 +18,15 @@ export interface TicketEvent { ticketId: string; seq: number; kind: string; data
 export interface BoardTicket {
   id: string; title: string; status: Status; tier: string | null; rootCauseGroup: string | null;
   batchId: string | null; held: boolean; kickback: { by?: string; reason?: string } | null;
+  /** The last pin run recorded by the server ("pin" event); null until one is. */
+  pin?: BoardPin | null;
+  /** From the server's "receipt" event: how the fix was verified and the signed receipt id. */
+  verification?: string | null;
+  receiptId?: string | null;
 }
+export interface BoardPin { held: boolean; execution: string | null; refused: string | null; path: string | null; pinPath: string | null; receiptId: string | null }
+
+const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
 
 const asStatus = (s: unknown): Status | null => {
   const v = String(s ?? '').trim().toUpperCase();
@@ -39,6 +47,11 @@ export function foldBoard(events: TicketEvent[]): BoardTicket[] {
     if (typeof d.root_cause_group === 'string') t.rootCauseGroup = d.root_cause_group;
     if (typeof d.batch_id === 'string') t.batchId = d.batch_id;
     if (typeof d.held === 'boolean') t.held = d.held;
+    if (e.kind === 'pin' && d.pin && typeof d.pin === 'object') {
+      const p = d.pin as Record<string, unknown>;
+      t.pin = { held: p.held === true, execution: str(p.execution), refused: str(p.refused), path: str(p.path), pinPath: str(p.pin_path), receiptId: str(p.receipt_digest) };
+    }
+    if (e.kind === 'receipt') { t.verification = str(d.verification); t.receiptId = str(d.receipt_id); }
     if (e.kind === 'kickback') t.kickback = { by: typeof d.by === 'string' ? d.by : undefined, reason: typeof d.reason === 'string' ? d.reason : undefined };
     else if (st && st !== 'OPEN') t.kickback = null;
     byId.set(e.ticketId, t);
