@@ -291,6 +291,7 @@ registerHeartbeat("district-snapshot", {
 import { runCreatureFlockCycle } from "./emergent/creature-flock-cycle.js";
 import { LruMap, LruSet } from "./lib/lru-map.js";
 import { serializeLensState, hydrateLensState, LENS_STATE_KEYS } from "./lib/lens-state-persistence.js";
+import { pruneUserUniverseLocalDTUs } from "./lib/user-universe-cap.js";
 import { createLensRecordStore, RECORD_BACKED_LENS_KEYS, joinSerializedStore } from "./lib/lens-record-store.js";
 import { pickCount, unavailableTradeSimulation } from "./lib/finance-simulate-guard.js";
 import { resolveFrontendUrl, setFrontendUrlLogger } from "./lib/frontend-url.js";
@@ -13302,6 +13303,9 @@ function _serializeState() {
   // rehydrateFromSQLite() call at boot — do not remove one without the other.
   const dtuStoreActive = typeof STATE.dtus?.rehydrateFromSQLite === "function";
   const artifactStoreActive = typeof STATE.lensArtifacts?.rehydrateFromSQLite === "function";
+  // GB-1727 item 2: bound every universe's localDTU working set before it
+  // is serialized (prunes the live Maps in place — lib/user-universe-cap.js).
+  for (const u of STATE.userUniverses.values()) pruneUserUniverseLocalDTUs(u);
   return {
     version: VERSION,
     savedAt: nowISO(),
@@ -13578,6 +13582,8 @@ function _hydrateState(obj) {
         stats: u.stats || { localDTUCount: 0, syncedCount: 0, artifactsCreated: 0, lensesUsed: [], createdAt: nowISO(), lastActive: nowISO() },
         discoveryLog: Array.isArray(u.discoveryLog) ? u.discoveryLog : [],
       });
+      // GB-1727 item 2: an oversized snapshot universe is capped on load.
+      pruneUserUniverseLocalDTUs(STATE.userUniverses.get(u.userId));
     }
   }
   if (obj.globalThread && typeof obj.globalThread === "object") {
@@ -92981,6 +92987,7 @@ function addDTUToUserUniverse(userId, dtu) {
     const universe = getOrCreateUserUniverse(userId);
     if (!universe) return false;
     universe.localDTUs.set(dtu.id, dtu);
+    pruneUserUniverseLocalDTUs(universe);
     universe.stats.localDTUCount = universe.localDTUs.size;
     universe.stats.lastActive = new Date().toISOString();
     return true;
@@ -94836,9 +94843,45 @@ register("federation", "commune_status", (ctx, input = {}) => {
       WHERE commune_id = ? ORDER BY joined_at ASC
     `).all(communeId);
     const isMember = userId ? members.some(m => m.user_id === userId) : false;
-    return { ok: true, commune, members, memberCount: members.length, isMember };
+    const isFounder = !!userId && commune.created_by === userId;
+    return { ok: true, commune, members, memberCount: members.length, isMember, isFounder };
   } catch (err) { return { ok: false, error: String(err?.message || err) }; }
 }, { note: "Get commune detail + member list + caller's membership flag." });
+
+// FD-F2: communes had no exit at all — no leave, no delete — so a
+// commune, once created, stood forever. Leave removes the caller's
+// own membership; delete is the founder's alone and takes the
+// member rows with the commune.
+register("federation", "commune_leave", (ctx, input = {}) => {
+  if (!db) return { ok: false, reason: "no_db" };
+  const userId = ctx?.actor?.userId;
+  if (!userId) return { ok: false, reason: "no_actor" };
+  const { communeId } = input || {};
+  if (!communeId) return { ok: false, reason: "missing_commune" };
+  try {
+    const r = db.prepare(`
+      DELETE FROM commune_members WHERE commune_id = ? AND user_id = ?
+    `).run(communeId, userId);
+    if (r.changes === 0) return { ok: false, reason: "not_a_member" };
+    return { ok: true, communeId, left: true };
+  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+}, { note: "Leave a commune — removes the caller's own membership." });
+
+register("federation", "commune_delete", (ctx, input = {}) => {
+  if (!db) return { ok: false, reason: "no_db" };
+  const userId = ctx?.actor?.userId;
+  if (!userId) return { ok: false, reason: "no_actor" };
+  const { communeId } = input || {};
+  if (!communeId) return { ok: false, reason: "missing_commune" };
+  try {
+    const commune = db.prepare(`SELECT * FROM communes WHERE id = ?`).get(communeId);
+    if (!commune) return { ok: false, reason: "not_found" };
+    if (commune.created_by !== userId) return { ok: false, reason: "only the founder can delete this commune" };
+    db.prepare(`DELETE FROM commune_members WHERE commune_id = ?`).run(communeId);
+    db.prepare(`DELETE FROM communes WHERE id = ?`).run(communeId);
+    return { ok: true, communeId, deleted: true };
+  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+}, { note: "Delete a commune (founder only) with all its memberships." });
 
 // Phase 6.3: ActivityPub bridge (idea #21).
 register("federation", "outbox", async (ctx, input = {}) => {
