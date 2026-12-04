@@ -18,8 +18,10 @@ import { checkPipeline, type PipelineConnection } from './pipelineFlag';
 import { RequestComposer, type PlanResult, type PlannedTicket } from './RequestComposer';
 import { TicketBoard } from './TicketBoard';
 import type { BoardTicket } from './board';
-import { planForProject, startTickets, loadBoard, pinTicket, sendViaApi, type Send } from './pipelineApi';
+import { planForRepo, startTickets, loadBoard, pinTicket, sendViaApi, type Send } from './pipelineApi';
 import type { PinRunner } from '../pinProtocol';
+import { RepoPicker, type RepoSource } from './RepoPicker';
+import { githubRepoRef } from './githubSource';
 
 export default function PipelinePane({ projectId, paths = [], send = sendViaApi, pinRunner }: { projectId?: string; paths?: string[]; send?: Send; pinRunner?: PinRunner }) {
   const [conn, setConn] = useState<PipelineConnection>({ state: 'checking' });
@@ -65,15 +67,17 @@ export default function PipelinePane({ projectId, paths = [], send = sendViaApi,
           </div>
         )}
       </section>
-      {conn.state === 'connected' && (projectId
-        ? <Flow projectId={projectId} paths={paths} send={send} runnerOn={conn.detail.runner === true} pinRunner={pinRunner} />
-        : <p className="p-2 text-[12px] pf-faint">Open a project to plan fixes against its files.</p>)}
+      {conn.state === 'connected' && <Flow projectId={projectId} paths={paths} send={send} runnerOn={conn.detail.runner === true} pinRunner={pinRunner} />}
     </div>
   );
 }
 
-/** Plan → start → board, for the open Concord project. Every list comes from the server. */
-function Flow({ projectId, paths, send, runnerOn, pinRunner }: { projectId: string; paths: string[]; send: Send; runnerOn: boolean; pinRunner?: PinRunner }) {
+/** Pick a source → plan → start → board. Every list comes from the server or GitHub. */
+function Flow({ projectId, paths, send, runnerOn, pinRunner }: { projectId?: string; paths: string[]; send: Send; runnerOn: boolean; pinRunner?: PinRunner }) {
+  const [source, setSource] = useState<RepoSource | null>(projectId ? { kind: 'concord' } : null);
+  const [seed, setSeed] = useState<{ text: string; n: number }>({ text: '', n: 0 });
+  // Which kind of repo the current request was planned against: pins run on Concord projects only.
+  const [plannedKind, setPlannedKind] = useState<'concord' | 'github' | null>(null);
   const [requestId, setRequestId] = useState<string | null>(null);
   const [started, setStarted] = useState<string | null>(null);
   const [board, setBoard] = useState<BoardTicket[] | null>(null);
@@ -82,10 +86,15 @@ function Flow({ projectId, paths, send, runnerOn, pinRunner }: { projectId: stri
 
   const onPlan = useCallback(async (request: string): Promise<PlanResult> => {
     setNote(null);
-    const r = await planForProject({ projectId, request, paths }, send);
+    const target = source?.kind === 'github'
+      ? { repoKind: 'github' as const, repoRef: githubRepoRef(source.repo, source.tree), paths: source.tree.paths }
+      : source?.kind === 'concord' && projectId ? { repoKind: 'concord' as const, repoRef: projectId, paths } : null;
+    if (!target) return { ok: false, reason: 'no_source' };
+    const r = await planForRepo({ ...target, request }, send);
     setRequestId(r.requestId);
+    setPlannedKind(target.repoKind);
     return r.plan;
-  }, [projectId, paths, send]);
+  }, [source, projectId, paths, send]);
 
   const refresh = useCallback(async (id: string) => {
     setLoading(true);
@@ -104,6 +113,7 @@ function Flow({ projectId, paths, send, runnerOn, pinRunner }: { projectId: stri
 
   // The pin runs on this device; the board then reloads the server's record of it.
   const onPin = useCallback(async (a: { ticketId: string; path: string; pinPath: string }) => {
+    if (!projectId) return { ok: false as const, stage: 'job' as const, error: 'no_project' };
     const r = await pinTicket({ ...a, projectId }, send, pinRunner);
     if (started) await refresh(started);
     return r;
@@ -111,7 +121,13 @@ function Flow({ projectId, paths, send, runnerOn, pinRunner }: { projectId: stri
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-auto border-t pf-rule" data-testid="pf-pipeline-flow">
-      {!started && <RequestComposer onPlan={onPlan} onStart={(t) => void onStart(t)} />}
+      {!started && (
+        <>
+          <RepoPicker hasProject={!!projectId} source={source} onSource={setSource} onIssue={(text) => setSeed((x) => ({ text, n: x.n + 1 }))} send={send} />
+          <RequestComposer key={seed.n} initialRequest={seed.text} onPlan={onPlan} onStart={(t) => void onStart(t)}
+            disabledReason={source ? undefined : projectId ? 'Pick where to plan.' : 'Open a project or pick a GitHub repo to plan against.'} />
+        </>
+      )}
       {note && <p role="alert" className="p-2 text-[12px]" data-testid="pf-flow-note">{note}</p>}
       {started && (
         <section aria-label="Tickets">
@@ -122,8 +138,12 @@ function Flow({ projectId, paths, send, runnerOn, pinRunner }: { projectId: stri
             </button>
             <button type="button" className="pf-btn text-[11px]" onClick={() => { setStarted(null); setBoard(null); setRequestId(null); }}>New request</button>
           </div>
-          {board && <TicketBoard tickets={board} paths={paths} onPin={runnerOn ? onPin : undefined} />}
-          <p className="p-2 text-[11px] pf-faint">Each ticket has a pin test that must fail on the current code and pass on the fix. It is pending until it runs on your device.</p>
+          {board && <TicketBoard tickets={board} paths={paths} onPin={runnerOn && plannedKind === 'concord' && projectId ? onPin : undefined} />}
+          <p className="p-2 text-[11px] pf-faint">
+            {plannedKind === 'github'
+              ? 'These tickets are for a GitHub repo. Pins run on Concord projects only for now, so they stay pending.'
+              : 'Each ticket has a pin test that must fail on the current code and pass on the fix. It is pending until it runs on your device.'}
+          </p>
         </section>
       )}
     </div>
