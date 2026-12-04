@@ -279,7 +279,9 @@ const PROVIDER_INFO = Object.freeze({
  * What the chat shows when the user's own key failed and Concord's free brain
  * answered instead. Built from the provider id and the already-safe
  * "<provider>_<status>" error only, so no key or provider body can reach it.
- * @param {{provider?:string, error?:string}|null|undefined} fb  brainChat's byoFallback
+ * Also used when the user's own monthly budget cap stopped the key (error
+ * "byo_budget_exceeded"): the key is fine, so the message says it was not used.
+ * @param {{provider?:string, error?:string, budgetReason?:string}|null|undefined} fb  brainChat's byoFallback
  * @returns {{provider:string, error:string, message:string}|null}
  */
 export function byoFallbackNotice(fb) {
@@ -293,6 +295,14 @@ export function byoFallbackNotice(fb) {
       : /_429|rate_limited/.test(error) ? "the provider is rate limiting the key"
         : /_402|payment_required/.test(error) ? "the provider account needs payment"
           : "the provider call failed";
+  if (error === "byo_budget_exceeded") {
+    const which = fb.budgetReason === "usd_cap_exceeded" ? "dollar" : fb.budgetReason === "token_cap_exceeded" ? "token" : "monthly";
+    return {
+      provider,
+      error,
+      message: `You reached the ${which} budget you set for your ${name} key this month, so it was not used. Concord's free brain answered instead.`,
+    };
+  }
   return {
     provider,
     error,

@@ -14,14 +14,17 @@ import Database from "better-sqlite3";
 
 import { setKey } from "../lib/byo-keys.js";
 import { up as up170 } from "../migrations/170_byo_brain_overrides.js";
+import { up as up525 } from "../migrations/525_ai_cost_controls.js";
 import { up as up527 } from "../migrations/527_byok_any_provider.js";
 import { up as up529 } from "../migrations/529_byo_slot_limits.js";
 import { brainChat } from "../lib/byo-router.js";
 import { consumeRateLimitToken } from "../lib/byo-rate-limit.js";
 import registerByoKeysMacros, { checkSpendAlerts } from "../domains/byo-keys.js";
+import { byoFallbackNotice } from "../lib/byo-keys.js";
 
 const ORIGINAL_FETCH = globalThis.fetch;
-let fetchCalls = 0;
+let fetchCalls = 0; // calls to the user's provider (not to Concord's free brain)
+let freeBrainCalls = 0;
 
 const ACTIONS = new Map();
 registerByoKeysMacros((d, n, fn) => ACTIONS.set(n, fn));
@@ -31,6 +34,7 @@ function setup() {
   const db = new Database(":memory:");
   db.exec("CREATE TABLE dtus (id TEXT PRIMARY KEY, title TEXT, content TEXT);");
   up170(db);
+  up525(db); // the free brain's daily allowance, used when the budget cap sends a call there
   up527(db);
   up529(db);
   return db;
@@ -41,7 +45,13 @@ beforeEach(() => {
   restart();
   process.env.JWT_SECRET = "test-jwt-secret-for-byo-limits-persisted";
   fetchCalls = 0;
-  globalThis.fetch = async () => {
+  freeBrainCalls = 0;
+  globalThis.fetch = async (url) => {
+    if (String(url).includes("/api/chat")) {
+      // Concord's free brain (Ollama).
+      freeBrainCalls++;
+      return new Response(JSON.stringify({ model: "free-brain", message: { role: "assistant", content: "free brain answer" }, done: true, prompt_eval_count: 3, eval_count: 4 }), { status: 200 });
+    }
     fetchCalls++;
     return new Response(JSON.stringify({
       choices: [{ message: { role: "assistant", content: "hello" } }],
@@ -54,7 +64,7 @@ after(() => { globalThis.fetch = ORIGINAL_FETCH; });
 const msgs = [{ role: "user", content: "hi" }];
 
 describe("BYO monthly budget cap is enforced by the router", () => {
-  it("records each call's usage and refuses the call once the cap is reached, before the provider", async () => {
+  it("records each call's usage; once the cap is reached the key is not used and the free brain answers", async () => {
     const db = setup();
     const ctx = { actor: { userId: "u1" }, db };
     await setKey(db, "u1", { slot: "conscious", provider: "openai", modelId: "gpt-4o", apiKey: "sk-test-0000000000000000" });
@@ -69,10 +79,22 @@ describe("BYO monthly budget cap is enforced by the router", () => {
     assert.deepEqual({ ...row }, { tokens_in: 80, tokens_out: 40, calls: 1 });
 
     const second = await brainChat({ db, userId: "u1", slot: "conscious", messages: msgs, brainMode: "high_power" });
-    assert.equal(second.ok, false);
-    assert.equal(second.error, "byo_budget_exceeded");
-    assert.equal(second.budgetReason, "token_cap_exceeded");
     assert.equal(fetchCalls, 1, "a call over the cap must never reach the provider");
+    assert.equal(freeBrainCalls, 1, "the free brain answered instead");
+    assert.equal(second.ok, true);
+    assert.equal(second.text, "free brain answer");
+    assert.equal(second.provider, "concord_default", "labelled as Concord's brain, not the user's provider");
+    assert.deepEqual(second.byoFallback, { provider: "openai", error: "byo_budget_exceeded", budgetReason: "token_cap_exceeded" });
+    const usage = db.prepare("SELECT calls FROM byo_usage_monthly WHERE user_id='u1' AND brain_slot='conscious'").get();
+    assert.equal(usage.calls, 1, "the free-brain answer is not counted against the user's key");
+  });
+
+  it("the chat notice says the budget was reached, not that the key failed", () => {
+    const n = byoFallbackNotice({ provider: "openai", error: "byo_budget_exceeded", budgetReason: "usd_cap_exceeded" });
+    assert.equal(n.error, "byo_budget_exceeded");
+    assert.match(n.message, /reached the dollar budget you set for your OpenAI key/);
+    assert.match(n.message, /free brain answered instead/);
+    assert.doesNotMatch(n.message, /didn't work/);
   });
 
   it("a slot with no budget is not limited", async () => {
@@ -105,7 +127,7 @@ describe("BYO caps survive a restart", () => {
     assert.equal((await call("budget_check", ctx, { slot: "conscious" })).result.allowed, false);
 
     const r = await brainChat({ db, userId: "u1", slot: "conscious", messages: msgs, brainMode: "high_power" });
-    assert.equal(r.error, "byo_budget_exceeded");
+    assert.equal(r.byoFallback?.error, "byo_budget_exceeded");
     assert.equal(fetchCalls, 1);
   });
 
