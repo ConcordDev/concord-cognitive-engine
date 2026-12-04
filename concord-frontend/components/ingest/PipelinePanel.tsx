@@ -592,6 +592,8 @@ function SchedulesTab({
             <button
               onClick={() => toggle(s.id)}
               disabled={busy}
+              aria-pressed={s.enabled}
+              aria-label={`Schedule for ${s.connectorName}: ${s.enabled ? 'enabled' : 'paused'} — activate to ${s.enabled ? 'pause' : 'resume'}`}
               className={`text-[10px] px-2 py-0.5 rounded font-medium ${
                 s.enabled ? 'bg-neon-green/20 text-neon-green' : 'bg-gray-500/20 text-gray-400'
               }`}
