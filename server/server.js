@@ -53110,6 +53110,29 @@ async function _dispatchLensRunForTest(domain, name, input, ctx) {
 }
 
 const _lensRunLog = _createLensRunLogger({ log: structuredLog });
+// Run one lens action for a request, with extra server-side ctx fields (e.g.
+// `stream: { onDelta, signal }` for an answer streamed over SSE). The same
+// checks and billing as /api/lens/run's lens-action path: platform-internal
+// role, anonymous callers in production, non-finite input, macro billing.
+// Used by routes outside this file that cannot reach makeCtx
+// (routes/concord-code.js's streaming Ask). Returns the handler's raw result.
+globalThis.__concordRunLensFor = async (req, domain, action, params = {}, extraCtx = {}) => {
+  const ctx = makeCtx(req);
+  const _pd = platformInternalLensDenial(ctx, domain, requireRole);
+  if (_pd) return { ..._pd.body, ok: false, status: _pd.status || 403 };
+  const _nf = _rejectNonFiniteInput(params);
+  if (_nf) return { ..._nf, status: 400 };
+  if (_lensActionForbiddenForAnon(ctx)) return { ok: false, error: "authentication required", code: "LENS_AUTH", status: 401 };
+  Object.assign(ctx, extraCtx);
+  const resolved = _resolveDualRegistry(domain, action, { lensActions: LENS_ACTIONS, runMacro, macros: MACROS });
+  if (resolved.via !== "lens_action") return { ok: false, error: "unknown_action", status: 404 };
+  const t0 = Date.now();
+  const virtualArtifact = { id: null, domain, type: "domain_action", data: params, meta: {} };
+  const raw = await invokeLensHandler(resolved.handler, ctx, virtualArtifact, params, lensActionSpec(domain, action));
+  _billLensDispatch(domain, action, raw, t0, ctx);
+  return raw;
+};
+
 app.post("/api/lens/run", async (req, res) => {
   // One lens_run_result line for every non-ok (or >2 s) outcome, naming domain + action (lib/lens-run-log.js).
   // Branches annotate res.locals.lensRun; the line is written on "finish" with the final status. Tokens only.

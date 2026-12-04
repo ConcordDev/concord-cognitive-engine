@@ -87,6 +87,21 @@ describe("ctx.llm.chat streams Concord's own brain", () => {
     assert.equal(after.content, "pong");
   });
 
+  it("__concordRunLensFor runs a lens action with extra server-side ctx (for streaming routes)", async () => {
+    globalThis.__concordLensActions.set("streamprobe.echo", async (ctx, _a, p) => ({ ok: true, user: ctx.actor?.userId, hasStream: typeof ctx.stream?.onDelta === "function", p }));
+    const req = { user: { id: "stream-probe", role: "member" }, headers: {}, get() { return ""; } };
+    const r = await globalThis.__concordRunLensFor(req, "streamprobe", "echo", { q: 1 }, { stream: { onDelta: () => {} } });
+    assert.equal(r.ok, true);
+    assert.equal(r.user, "stream-probe");
+    assert.equal(r.hasStream, true);
+    assert.deepEqual(r.p, { q: 1 });
+    const bad = await globalThis.__concordRunLensFor(req, "streamprobe", "echo", { q: Infinity });
+    assert.equal(bad.ok, false);
+    assert.equal(bad.status, 400);
+    const missing = await globalThis.__concordRunLensFor(req, "streamprobe", "nope", {});
+    assert.equal(missing.status, 404);
+  });
+
   it("without onDelta the call is unchanged (not streamed)", async () => {
     const r = await chat({ messages: [{ role: "user", content: "slow" }] });
     assert.equal(r.content, "whole");
