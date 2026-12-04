@@ -176,7 +176,7 @@ export function GalleryPanel({
       a.download = `${lightboxPhoto?.title ?? 'edited-photo'}.png`;
       document.body.appendChild(a);
       a.click();
-      document.body.removeChild(a);
+      a.remove();
       URL.revokeObjectURL(url);
     }, 'image/png');
   }, [lightboxPhoto?.title]);

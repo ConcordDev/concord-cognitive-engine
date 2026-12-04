@@ -45,7 +45,7 @@ export function ReportExport() {
     a.download = `pain-point-analysis-${new Date().toISOString().slice(0, 10)}.${ext}`;
     document.body.appendChild(a);
     a.click();
-    document.body.removeChild(a);
+    a.remove();
     URL.revokeObjectURL(url);
   }, []);
 

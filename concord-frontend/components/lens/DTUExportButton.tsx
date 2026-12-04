@@ -104,7 +104,7 @@ export function DTUExportButton({
       a.download = filename;
       document.body.appendChild(a);
       a.click();
-      document.body.removeChild(a);
+      a.remove();
       URL.revokeObjectURL(url);
 
       // FIX-paper-012: every failure path already toasted, but success
