@@ -67,6 +67,7 @@ export function MaterialsLibraryPanel({ mode, onModeChange }: { mode: MaterialsC
   const [searchQuery, setSearchQuery] = useState('');
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const [editorOpen, setEditorOpen] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
   const [editingItem, setEditingItem] = useState<LensItem<MaterialArtifact> | null>(null);
 
   const [formName, setFormName] = useState('');
@@ -125,7 +126,7 @@ export function MaterialsLibraryPanel({ mode, onModeChange }: { mode: MaterialsC
     setFormStandardBody(STANDARD_BODIES[0]); setFormStandardId(''); setFormScope('');
   };
 
-  const openCreate = () => { setEditingItem(null); resetForm(); setEditorOpen(true); };
+  const openCreate = () => { setEditingItem(null); resetForm(); setFormError(null); setEditorOpen(true); };
   const openEdit = (item: LensItem<MaterialArtifact>) => {
     const d = item.data as unknown as MaterialArtifact;
     setEditingItem(item); setFormName(d.name || ''); setFormDescription(d.description || '');
@@ -146,10 +147,16 @@ export function MaterialsLibraryPanel({ mode, onModeChange }: { mode: MaterialsC
     setFormProcessMethod(d.processMethod || '');
     setFormStandardBody(d.standardBody || STANDARD_BODIES[0]); setFormStandardId(d.standardId || '');
     setFormScope(d.scope || '');
+    setFormError(null);
     setEditorOpen(true);
   };
 
   const handleSave = async () => {
+    // FIX-materials-004: a server refusal on save was never rendered, so
+    // the editor just sat there. A refusal now surfaces in the editor,
+    // which stays open on failure. (The over-long-name leg is covered by
+    // the Save button's disabled state on current main.)
+    setFormError(null);
     const data: Record<string, unknown> = {
       name: formName, type: activeArtifactType, status: formStatus,
       description: formDescription, notes: formNotes, category: formCategory, grade: formGrade,
@@ -168,8 +175,14 @@ export function MaterialsLibraryPanel({ mode, onModeChange }: { mode: MaterialsC
       components: formComponents, ratio: formRatio, processMethod: formProcessMethod,
       standardBody: formStandardBody, standardId: formStandardId, scope: formScope,
     };
-    if (editingItem) await update(editingItem.id, { title: formName, data, meta: { tags: [], status: formStatus, visibility: 'private' } });
-    else await create({ title: formName, data, meta: { tags: [], status: formStatus, visibility: 'private' } });
+    try {
+      if (editingItem) await update(editingItem.id, { title: formName, data, meta: { tags: [], status: formStatus, visibility: 'private' } });
+      else await create({ title: formName, data, meta: { tags: [], status: formStatus, visibility: 'private' } });
+    } catch (e) {
+      const err = e as { response?: { data?: { error?: string; violations?: string[] } }; message?: string };
+      setFormError(err.response?.data?.violations?.[0] || err.response?.data?.error || err.message || 'Could not save that material.');
+      return;
+    }
     setEditorOpen(false);
   };
 
@@ -270,6 +283,7 @@ export function MaterialsLibraryPanel({ mode, onModeChange }: { mode: MaterialsC
 
             <div><label className={ds.label}>Notes</label><DraftedTextarea lensId="materials" draftKey="proj_notes" initial={formNotes} onValueChange={setFormNotes} className={ds.textarea} rows={2} /></div>
           </div>
+          {formError && <p role="alert" className="mt-3 text-xs text-rose-300">{formError}</p>}
           <div className="flex justify-end gap-2 mt-4"><button onClick={() => setEditorOpen(false)} className={ds.btnSecondary}>Cancel</button><button onClick={handleSave} className={ds.btnPrimary} disabled={!formName.trim() || formName.length > 200}>Save</button></div>
         </div>
       </div>
