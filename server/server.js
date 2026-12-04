@@ -19596,6 +19596,18 @@ function makeCtx(req=null) {
                   ...(_byoNotice ? { byoFallback: _byoNotice } : {}),
                 };
               }
+              // The user's OWN limit (rate limit or monthly budget cap) stopped
+              // this call. Say so and stop: answering with another model here
+              // would quietly ignore the limit they set.
+              if (byo.limitNotice) {
+                structuredLog("info", "llm_byo_limit", { slot, provider: byo.provider, error: byo.error });
+                _meterLlmChat(db, {
+                  spanType: "chat", brainUsed: slot, modelUsed: byo.model,
+                  callerId: _byoUserId, latencyMs: Date.now() - _byoStartMs,
+                  tokensIn: 0, tokensOut: 0, error: byo.error,
+                });
+                return { ok: false, error: byo.error, message: byo.limitNotice.message, byoLimit: byo.limitNotice, provider: byo.provider, model: byo.model };
+              }
               structuredLog("warn", "llm_byo_failed", { slot, provider: byo.provider, error: byo.error || "byo_provider_error" });
               // A real attempt was made (or rejected pre-flight, e.g. rate
               // limit) and failed — record an honest error span (0 real
@@ -31183,6 +31195,7 @@ let localReply = formatCrispResponse({
   // Which path and model produced the reply, for answer confidence (lib/answer-confidence.js).
   let _answerSource = null;
   let _byoFallback = null; // set when the user's own key failed and the free brain answered
+  let _byoLimit = null; // set when the user's own rate limit or budget cap stopped the call (nothing answered)
   let _answerModel = null;
   const semanticUsed = Boolean(semanticEnhancement && semanticEnhancement.confidence > 0.4);
 
@@ -31862,6 +31875,13 @@ ${_operatorV6Block}` : "";
       _answerModel = r.raw?.model || r.model || null;
       _byoFallback = r.byoFallback || null;
       _llmSpan.end("ok", { responseLength: finalReply.length });
+    } else if (r?.byoLimit) {
+      // The user's own limit stopped the call. Show why and the next step; no
+      // fallback to another model (that would ignore the limit they set).
+      _brainFailure = { status: null, error: r.error };
+      _llmSpan.end("error", { error: r.error });
+      _byoLimit = r.byoLimit;
+      finalReply = r.byoLimit.message;
     } else if (String(r?.error || "").startsWith("free_brain_")) {
       // The free conscious brain's daily budget is spent: say so plainly.
       // No direct-brain fallback here, that would bypass the budget.
@@ -32440,7 +32460,7 @@ ${_operatorV6Block}` : "";
   // Backup-model answers (GPU pod offline) carry a low-confidence tag, set once
   // here so the response and the saved session message agree.
   const _answerTag = llmUsed ? answerConfidence({ source: _answerSource, model: _answerModel }) : null;
-  sess.messages.push({ role: "assistant", content: (finalReply = visibleChatReply(finalReply, prompt)), ts: nowISO(), meta: { llmUsed, semanticUsed, mode, code: _aiUnavailable?.code, relevant: relevant.map(d=>d.id), qualityPipeline: _qpMeta, dtuCount: _pipelineDtuCount, toolCalls: _toolCallsExecuted.length > 0 ? _toolCallsExecuted.map(_persistToolCall) : undefined, toolCallCount: _toolCallsExecuted.length, ...(_turnArtifacts.length ? { artifacts: _turnArtifacts } : {}), ...(_answerTag || {}), ...(_byoFallback ? { byoFallback: _byoFallback } : {}) } });
+  sess.messages.push({ role: "assistant", content: (finalReply = visibleChatReply(finalReply, prompt)), ts: nowISO(), meta: { llmUsed, semanticUsed, mode, code: _aiUnavailable?.code, relevant: relevant.map(d=>d.id), qualityPipeline: _qpMeta, dtuCount: _pipelineDtuCount, toolCalls: _toolCallsExecuted.length > 0 ? _toolCallsExecuted.map(_persistToolCall) : undefined, toolCallCount: _toolCallsExecuted.length, ...(_turnArtifacts.length ? { artifacts: _turnArtifacts } : {}), ...(_answerTag || {}), ...(_byoFallback ? { byoFallback: _byoFallback } : {}), ...(_byoLimit ? { byoLimit: _byoLimit } : {}) } });
   if (llmUsed && !_aiUnavailable) _recordChatPersonality(finalReply, currentLens || mode);
   ctx.log("chat", "Chat response generated", { sessionId, mode, llmUsed, semanticUsed, relevant: relevant.map(d=>d.id), qualityPipeline: _qpMeta, pipelineDtuCount: _pipelineDtuCount });
 
@@ -32690,6 +32710,7 @@ ${_operatorV6Block}` : "";
     ok: !_aiUnavailable, reply: finalReply, sessionId, mode, llmUsed, semanticUsed,
     ...(_answerTag || {}),
     ...(_byoFallback ? { byoFallback: _byoFallback } : {}),
+    ...(_byoLimit ? { byoLimit: _byoLimit } : {}),
     ...(_selfContMeta ? { selfContinuation: _selfContMeta } : {}),
     ...(_dtuRefsRemoved.length ? { dtuRefsRemoved: _dtuRefsRemoved } : {}),
     ...(_untracedNumbers.length ? { untracedNumbers: _untracedNumbers } : {}),
@@ -60715,6 +60736,7 @@ function initChatSocketHandlers(io) {
             // below. Mirrors the same gate already wired into
             // byo-router.js#brainChat and ctx.llm.chat.
             let _streamByo = null;
+            let _streamByoLimit = null;
             let _streamPlatform = null;
             const _streamUserId = socket.data?.userId || null;
             const _streamMode = byoGetBrainMode(db, _streamUserId);
@@ -60741,6 +60763,9 @@ function initChatSocketHandlers(io) {
                   // activated despite looking wired. Fixed to read `.text`.
                   if (byo?.ok && byo.text) {
                     _streamByo = byo;
+                  } else if (byo?.limitNotice) {
+                    // The user's own limit stopped it: no other model answers.
+                    _streamByoLimit = byo;
                   }
                   // ok:false → fall through to local streaming below (same
                   // BYO-outage-never-blocks contract as ctx.llm.chat).
@@ -60750,7 +60775,7 @@ function initChatSocketHandlers(io) {
               }
               // Platform provider (High Power Mode) — only when the BYO
               // attempt above didn't already produce a result.
-              if (!_streamByo && platformProviderConfigured("conscious")) {
+              if (!_streamByo && !_streamByoLimit && platformProviderConfigured("conscious")) {
                 try {
                   const pg = await platformProviderChat({
                     slot: "conscious",
@@ -60779,7 +60804,9 @@ function initChatSocketHandlers(io) {
             const _streamUserText = String(prompt || "");
             const _govFilter = createGovernanceLeakFilter({ userText: _streamUserText });
             let _streamFreeGate = null;
-            const streamResult = _streamByo
+            const streamResult = _streamByoLimit
+              ? { ok: false, error: _streamByoLimit.error }
+              : _streamByo
               ? (() => {
                   // _streamByo.text is the real field (see the bug-fix note
                   // above) — normalize to `.content` here so the downstream
@@ -60989,7 +61016,7 @@ function initChatSocketHandlers(io) {
                 tokensIn: br.tokensIn, tokensOut: br.tokensOut,
                 error: br.error || "no_content",
               });
-              return { ok: false, error: br.error || "no_content", message: br.message };
+              return { ok: false, error: br.error || "no_content", message: br.limitNotice?.message || br.message, ...(br.limitNotice ? { byoLimit: br.limitNotice } : {}) };
             },
           },
         };
@@ -61033,6 +61060,8 @@ function initChatSocketHandlers(io) {
           ...(result?.answerConfidence
             ? { answerConfidence: result.answerConfidence, answerConfidenceReason: result.answerConfidenceReason }
             : {}),
+          ...(result?.byoFallback ? { byoFallback: result.byoFallback } : {}),
+          ...(result?.byoLimit ? { byoLimit: result.byoLimit } : {}),
         });
 
         ack?.({ ok: true });
