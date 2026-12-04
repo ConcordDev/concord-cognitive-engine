@@ -25,7 +25,7 @@ async function db() {
   return d;
 }
 function ticket(d, id, { user = "u1", group = null, tier = "MID", files = ["lib/cart.js"] } = {}) {
-  const r = openTicket(d, { userId: user, ticket: { id, title: `fix ${id}`, root_cause_group: group, suspected_area: files, repro: "1. open cart", tier } });
+  const r = openTicket(d, { userId: user, ticket: { id, title: `fix ${id}`, root_cause_group: group, repo_kind: "concord", repo_id: "P1", suspected_area: files, repro: "1. open cart", tier } });
   assert.equal(r.ok, true, JSON.stringify(r));
 }
 const runs = (d, status = null) => d.prepare(`SELECT id, status, lens_context FROM cockpit_runs WHERE surface = ? ${status ? "AND status = ?" : ""}`).all(...[SURFACE, status].filter(Boolean));
