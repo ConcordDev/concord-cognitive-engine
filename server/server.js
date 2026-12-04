@@ -291,6 +291,7 @@ registerHeartbeat("district-snapshot", {
 import { runCreatureFlockCycle } from "./emergent/creature-flock-cycle.js";
 import { LruMap, LruSet } from "./lib/lru-map.js";
 import { serializeLensState, hydrateLensState, LENS_STATE_KEYS } from "./lib/lens-state-persistence.js";
+import { pruneUserUniverseLocalDTUs } from "./lib/user-universe-cap.js";
 import { createLensRecordStore, RECORD_BACKED_LENS_KEYS, joinSerializedStore } from "./lib/lens-record-store.js";
 import { pickCount, unavailableTradeSimulation } from "./lib/finance-simulate-guard.js";
 import { resolveFrontendUrl, setFrontendUrlLogger } from "./lib/frontend-url.js";
@@ -13302,6 +13303,9 @@ function _serializeState() {
   // rehydrateFromSQLite() call at boot — do not remove one without the other.
   const dtuStoreActive = typeof STATE.dtus?.rehydrateFromSQLite === "function";
   const artifactStoreActive = typeof STATE.lensArtifacts?.rehydrateFromSQLite === "function";
+  // GB-1727 item 2: bound every universe's localDTU working set before it
+  // is serialized (prunes the live Maps in place — lib/user-universe-cap.js).
+  for (const u of STATE.userUniverses.values()) pruneUserUniverseLocalDTUs(u);
   return {
     version: VERSION,
     savedAt: nowISO(),
@@ -13578,6 +13582,8 @@ function _hydrateState(obj) {
         stats: u.stats || { localDTUCount: 0, syncedCount: 0, artifactsCreated: 0, lensesUsed: [], createdAt: nowISO(), lastActive: nowISO() },
         discoveryLog: Array.isArray(u.discoveryLog) ? u.discoveryLog : [],
       });
+      // GB-1727 item 2: an oversized snapshot universe is capped on load.
+      pruneUserUniverseLocalDTUs(STATE.userUniverses.get(u.userId));
     }
   }
   if (obj.globalThread && typeof obj.globalThread === "object") {
@@ -92981,6 +92987,7 @@ function addDTUToUserUniverse(userId, dtu) {
     const universe = getOrCreateUserUniverse(userId);
     if (!universe) return false;
     universe.localDTUs.set(dtu.id, dtu);
+    pruneUserUniverseLocalDTUs(universe);
     universe.stats.localDTUCount = universe.localDTUs.size;
     universe.stats.lastActive = new Date().toISOString();
     return true;
