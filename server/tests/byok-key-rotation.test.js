@@ -16,8 +16,12 @@ import Database from "better-sqlite3";
 import { up as up170 } from "../migrations/170_byo_brain_overrides.js";
 import { up as up397 } from "../migrations/397_brain_mode.js";
 import { up as up526 } from "../migrations/526_byok_key_id.js";
+import { up as up527 } from "../migrations/527_byok_any_provider.js";
 import { encryptKey, decryptKey, encryptKeySync, decryptKeySync, keyIdOf, ciphertextVersion, byoKeyring, byoUndecryptableCounts } from "../lib/byo-crypto.js";
-import { setKey } from "../lib/byo-keys.js";
+import { setKey, __setByoKeyValidatorForTests } from "../lib/byo-keys.js";
+// These tests are about key storage and rotation, not key validation, so saving
+// skips the provider call (validation is pinned in tests/byok-any-provider.test.js).
+__setByoKeyValidatorForTests(async () => ({ ok: true }));
 import { checkByoKeys, rewrapByoKeys } from "../lib/byo-key-rotation.js";
 import { brainChat } from "../lib/byo-router.js";
 
@@ -42,7 +46,7 @@ function env({ jwt = JWT_A, keys = null, active = null, legacy = null } = {}) {
 function freshDb() {
   const d = new Database(":memory:");
   d.exec("CREATE TABLE dtus (id TEXT PRIMARY KEY, title TEXT, content TEXT); CREATE TABLE users (id TEXT PRIMARY KEY);");
-  up170(d); up397(d);
+  up170(d); up397(d); up527(d);
   return d;
 }
 const row = (d, u) => d.prepare("SELECT encrypted_key, key_id FROM user_brain_overrides WHERE user_id = ? AND brain_slot = 'conscious'").get(u);
@@ -150,7 +154,7 @@ describe("scripts/byok-rotate.mjs", () => {
     const file = path.join(dir, "c.db");
     const d = new Database(file);
     d.exec("CREATE TABLE dtus (id TEXT PRIMARY KEY, title TEXT, content TEXT); CREATE TABLE users (id TEXT PRIMARY KEY);");
-    up170(d); up397(d); up526(d);
+    up170(d); up397(d); up526(d); up527(d);
     await setKey(d, "alice", { slot: "conscious", provider: "openai", apiKey: ALICE_KEY });
     d.close();
     const run = (args) => execFileSync(process.execPath, [path.join(here, "..", "scripts", "byok-rotate.mjs"), ...args], {
