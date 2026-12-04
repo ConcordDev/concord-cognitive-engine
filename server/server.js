@@ -52843,12 +52843,16 @@ try {
   const { makeExec: _cockpitMakeExec } = await import("./lib/cockpit/executor.js");
   const { verifyStep: _cockpitVerify } = await import("./lib/cockpit/verifier.js");
   const { publishRun: _cockpitPublish } = await import("./lib/cockpit/events.js");
+  // Concord Code (CC-PL-07): a code_ticket run is held to its tier's tool menu and path deny list.
+  // Without this the executor refuses every step of a lane run ("no tier policy"). Other runs get none.
+  const { tierGateForRun: _ccTierGateForRun } = await import("./lib/concord-code/tier-policy.js");
   // One factory for the routes and the pump, so a run behaves the same however it is driven.
   globalThis.__cockpitMakeDeps = (run) => ({
     exec: _cockpitMakeExec({ db, userId: run.userId, sessionId: run.chatSessionId, runMacro, lensActions: LENS_ACTIONS, surface: run.surface, runId: run.id }),
     lensActions: LENS_ACTIONS,
     verify: _cockpitVerify,
     emit: (e) => _cockpitPublish(e.runId, e),
+    tierGate: _ccTierGateForRun(run),
   });
   mountCockpitRoutes({ app, db, makeDeps: globalThis.__cockpitMakeDeps, lensActions: LENS_ACTIONS });
 } catch (e) { console.warn("[cockpit] routes not mounted:", e?.message || e); }
