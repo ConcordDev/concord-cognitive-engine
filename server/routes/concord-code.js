@@ -180,6 +180,11 @@ export function mountConcordCodeRoutes({ app, db, env = process.env, jobs = crea
     if (!t) return res.status(404).json({ ok: false, error: "no_ticket" });
     if (!PINNABLE.includes(t.status)) return res.status(409).json({ ok: false, error: "ticket_not_pinnable", status: t.status });
     const b = req.body || {};
+    // The pin reads a Concord project. A ticket planned against a GitHub repo has
+    // no project to read, and a ticket planned against one project is not pinned
+    // with another project's files.
+    if (t.repo_kind === "github") return res.status(409).json({ ok: false, error: "pin_concord_projects_only" });
+    if (t.repo_kind === "concord" && t.repo_id && String(t.repo_id) !== String(b.projectId ?? "")) return res.status(409).json({ ok: false, error: "wrong_project" });
     const language = pinLanguageOf(b.path);
     if (!language) return res.status(400).json({ ok: false, error: "unsupported_language" });
     if (pinLanguageOf(b.pinPath) !== language) return res.status(400).json({ ok: false, error: "pin_language_mismatch" });

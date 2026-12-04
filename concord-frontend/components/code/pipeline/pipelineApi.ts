@@ -31,7 +31,15 @@ export async function planForProject(
   a: { projectId: string; request: string; paths: string[] },
   send: Send = sendViaApi,
 ): Promise<{ requestId: string | null; plan: PlanResult }> {
-  const c = await send('POST', '/api/concord-code/requests', { repoKind: 'concord', repoRef: a.projectId, request: a.request });
+  return planForRepo({ repoKind: 'concord', repoRef: a.projectId, request: a.request, paths: a.paths }, send);
+}
+
+/** Create a request for a Concord project or a GitHub repo and plan it against `paths`. */
+export async function planForRepo(
+  a: { repoKind: 'concord' | 'github'; repoRef: string; request: string; paths: string[] },
+  send: Send = sendViaApi,
+): Promise<{ requestId: string | null; plan: PlanResult }> {
+  const c = await send('POST', '/api/concord-code/requests', { repoKind: a.repoKind, repoRef: a.repoRef, request: a.request });
   const req = c.body?.request as { id?: unknown } | undefined;
   if (c.status !== 200 || typeof req?.id !== 'string') {
     return { requestId: null, plan: { ok: false, reason: c.status === 0 ? 'unreachable' : err(c.body, `http_${c.status}`) } };

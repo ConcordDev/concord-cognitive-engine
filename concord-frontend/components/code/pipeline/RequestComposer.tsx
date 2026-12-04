@@ -29,14 +29,19 @@ export const PLAN_FAILURE: Record<string, string> = {
   no_valid_tickets: 'No ticket passed the premise check.',
   cycle: 'The plan’s tickets depend on each other in a loop.',
   invalid_dependencies: 'The plan has invalid dependencies.',
+  no_source: 'Pick where to plan first.',
 };
 export const dropText = (d: DroppedTicket) => `${d.key ?? 'A ticket'} was dropped: ${DROP_REASON[d.reason] ?? d.reason}${d.paths?.length ? ` (${d.paths.join(', ')})` : ''}.`;
 
-export function RequestComposer({ onPlan, onStart }: {
+export function RequestComposer({ onPlan, onStart, initialRequest = '', disabledReason }: {
   onPlan: (request: string) => Promise<PlanResult>;
   onStart: (tickets: PlannedTicket[]) => void;
+  /** Starting text (an issue the person picked). Remount with a new key to change it. */
+  initialRequest?: string;
+  /** When set, planning is not possible yet and this says why. */
+  disabledReason?: string;
 }) {
-  const [request, setRequest] = useState('');
+  const [request, setRequest] = useState(initialRequest);
   const [busy, setBusy] = useState(false);
   const [plan, setPlan] = useState<PlanResult | null>(null);
   const [tickets, setTickets] = useState<PlannedTicket[]>([]);
@@ -58,7 +63,8 @@ export function RequestComposer({ onPlan, onStart }: {
     <div className="flex flex-col gap-2 p-2 text-[12px]" data-testid="pf-composer">
       <label className="pf-label" htmlFor="pf-request">What should change?</label>
       <textarea id="pf-request" className="pf-input min-h-20 w-full" value={request} onChange={(e) => setRequest(e.target.value)} maxLength={4000} />
-      <button type="button" className="pf-btn self-start" disabled={busy || !request.trim()} onClick={() => void runPlan()}>{busy ? 'Planning…' : 'Plan tickets'}</button>
+      <button type="button" className="pf-btn self-start" disabled={busy || !request.trim() || !!disabledReason} onClick={() => void runPlan()}>{busy ? 'Planning…' : 'Plan tickets'}</button>
+      {disabledReason && <p className="pf-faint" data-testid="pf-composer-disabled">{disabledReason}</p>}
 
       {plan && !plan.ok && <p role="alert" data-testid="pf-plan-failed">{PLAN_FAILURE[plan.reason] ?? (plan.reason === 'unreachable' ? 'Could not reach the planner.' : `Planning failed: ${plan.reason}.`)}</p>}
 
