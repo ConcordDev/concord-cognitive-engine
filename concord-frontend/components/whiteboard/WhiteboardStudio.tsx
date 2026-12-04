@@ -235,12 +235,20 @@ export function WhiteboardStudio({
   // North star: the canvas is the page, so open the most recent board instead
   // of an empty "select a board" screen (render-time adjust, once).
   const [autoPicked, setAutoPicked] = useState(false);
-  if (!autoPicked && !selectedWbId && !isLoading && boardListItems.length > 0) {
+  // Auto-pick draws ONLY from the real board list (whiteboard.list()).
+  // boardListItems falls back to lens-artifact records when the server
+  // list is empty, and an artifact id (lart_…) is a board in no store
+  // the loader reads: auto-picking one sent the studio after a board
+  // that cannot exist, and its 404 took the lens down (MST-W1-20,
+  // capture run 20261117-080754). An empty server list picks nothing —
+  // the studio opens on its empty state and the create flow.
+  const restBoards: Record<string, unknown>[] = whiteboards?.whiteboards ?? [];
+  if (!autoPicked && !selectedWbId && !isLoading && restBoards.length > 0) {
     setAutoPicked(true);
     let last: string | null = null;
     try { last = window.localStorage.getItem(LAST_BOARD_KEY); } catch { /* storage unavailable */ }
-    const remembered = last && boardListItems.find((b) => b.id === last);
-    setSelectedWbId(String(remembered ? remembered.id : boardListItems[0].id));
+    const remembered = last && restBoards.find((b) => b.id === last);
+    setSelectedWbId(String(remembered ? remembered.id : restBoards[0].id));
   }
   useEffect(() => {
     if (!selectedWbId) return;
