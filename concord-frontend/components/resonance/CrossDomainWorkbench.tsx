@@ -870,7 +870,7 @@ export function CrossDomainWorkbench() {
     a.download = `resonance-findings-${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}.json`;
     document.body.appendChild(a);
     a.click();
-    document.body.removeChild(a);
+    a.remove();
     URL.revokeObjectURL(url);
   }, [pairs, graph, insights, avgResonance, byClass]);
 
