@@ -15,6 +15,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { lensRun } from '@/lib/api/client';
 import { PawPrint, Plus, Trash2, Search, Camera } from 'lucide-react';
+import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 
 const CONFIDENCE_OPTIONS = ['certain', 'probable', 'possible'] as const;
 type Confidence = (typeof CONFIDENCE_OPTIONS)[number];
@@ -42,8 +43,18 @@ const CONFIDENCE_BADGE: Record<Confidence, string> = {
   possible: 'bg-zinc-500/15 text-zinc-300 border-zinc-500/30',
 };
 
-function fmtDate(iso: string): string {
+export function fmtDate(iso: string): string {
   try {
+    // A date-only value (the date input's YYYY-MM-DD) is a calendar
+    // date, not an instant: new Date('2026-12-04') parses as UTC
+    // midnight and renders as Dec 3 west of UTC. Format date-only
+    // values from their parts in UTC so the displayed day is the
+    // entered day in every timezone.
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.trim());
+    if (m) {
+      const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+      return d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' });
+    }
     return new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
   } catch {
     return iso;
@@ -326,9 +337,13 @@ export function WildlifeSightingLog() {
                 <span className="text-xs text-zinc-400">{fmtDate(s.observedAt)}</span>
                 {s.behavior && <span className="text-xs text-zinc-400 italic">{s.behavior}</span>}
               </div>
-              <button onClick={() => remove(s.id)} className="p-1 text-zinc-400 hover:text-red-400" aria-label={`Delete ${s.species} sighting`}>
-                <Trash2 className="h-3.5 w-3.5" />
-              </button>
+              <StickyDeleteConfirm
+                onConfirm={() => remove(s.id)}
+                armLabel={<Trash2 className="h-3.5 w-3.5" />}
+                armAriaLabel={`Delete ${s.species} sighting`}
+                confirmAriaLabel={`Confirm delete ${s.species} sighting`}
+                className="p-1 text-zinc-400 hover:text-red-400"
+              />
             </div>
           ))}
           {sightings.length === 0 && <p className="text-center text-sm text-zinc-400 py-6">No wildlife sightings logged yet.</p>}

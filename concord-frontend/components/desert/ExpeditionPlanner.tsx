@@ -13,6 +13,7 @@ import { lensRun } from '@/lib/api/client';
 import { Plus, Trash2, Route, Droplets, Clock, MapPin, Save } from 'lucide-react';
 import { KeepRecordActions } from '@/components/lens/KeepRecordActions';
 import { desertKeptRecord } from '@/components/desert/desertKeep';
+import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 
 // Desert-scoped map with an offline tile cache for no-signal fieldwork
 // (see lib/desert/tile-cache.ts) — NOT the shared components/common/MapView,
@@ -323,9 +324,13 @@ export function ExpeditionPlanner() {
                   {rt.totals.distanceKm} km · {rt.totals.waterLiters} L · {rt.waypoints.length} WP
                 </span>
               </button>
-              <button onClick={() => remove(rt.id)} className="p-1 text-zinc-400 hover:text-red-400" aria-label="Delete route">
-                <Trash2 className="h-3.5 w-3.5" />
-              </button>
+              <StickyDeleteConfirm
+                onConfirm={() => remove(rt.id)}
+                armLabel={<Trash2 className="h-3.5 w-3.5" />}
+                armAriaLabel={`Delete route ${rt.name}`}
+                confirmAriaLabel={`Confirm delete route ${rt.name}`}
+                className="p-1 text-zinc-400 hover:text-red-400"
+              />
             </div>
           ))}
         </div>
