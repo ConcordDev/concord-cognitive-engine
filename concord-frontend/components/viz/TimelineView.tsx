@@ -67,49 +67,49 @@ export function TimelineView({
     return { min: lo, span: Math.max(1, hi - lo) };
   }, [sorted]);
 
-  // TL-F1: every event used to render its full label centered on its
-  // dot, so events clustered in time (a feed's posts are minutes
-  // apart) painted their labels over each other into illegibility —
-  // the above/below alternation separates rows, not neighbours.
-  // Labels now go through a collision pass per side: a label shows
-  // only when it clears the previously shown label on its side. The
-  // selected event's label always shows. Every dot still plots,
-  // still carries its title, and still opens the detail line on
-  // click — thinning costs no event its reachability.
-  const labelShown = useMemo(() => {
+  // TL-F1 + CL-F7: every event used to render its full label
+  // centered on its dot, so events clustered in time painted their
+  // labels over each other, and a shown label at the plot's edge
+  // painted half outside the strip. Labels now go through one
+  // layout pass per side: each label's box is first clamped inside
+  // the plot (clamped center = min(max(center, w/2), W − w/2)),
+  // and the collision test runs on the CLAMPED box — a label
+  // shows only when its clamped box clears the previously shown
+  // label on its side. The selected event's label always shows.
+  // Every dot still plots, still carries its title, and still
+  // opens the detail line on click — thinning costs no event its
+  // reachability.
+  //
+  // CL-F7 density remainder (Review 5 re-walk, 2026-12-04): the
+  // two passes used to run separately — thinning on unclamped
+  // boxes, then clamping the survivors — so a right-hand cluster
+  // that cleared thinning unclamped collapsed onto itself after
+  // the inward shifts and overprinted. The width estimate also
+  // capped at 40 chars while the strip renders the full label
+  // (classroom announcement texts run longer), under-thinning
+  // exactly the dense strips. The estimate now uses the full
+  // rendered label length, and thinning sees the boxes as they
+  // will actually paint.
+  const labelLayout = useMemo(() => {
     const W = plotW > 0 ? plotW : 900;
     const lastRight: Record<'above' | 'below', number> = { above: -Infinity, below: -Infinity };
     return sorted.map((e, i) => {
-      if (e.id === active) return true;
       const center = ((ms(e.time) - min) / span) * W;
-      const w = Math.min(e.label.length, 40) * 5.6 + 6;
+      const w = e.label.length * 5.6 + 6;
+      const clamped = w >= W ? W / 2 : Math.min(Math.max(center, w / 2), W - w / 2);
+      const shift = Math.round(clamped - center);
       const side = i % 2 === 0 ? 'above' : 'below';
-      if (center - w / 2 >= lastRight[side] + 8) {
-        lastRight[side] = center + w / 2;
-        return true;
+      if (e.id === active) {
+        lastRight[side] = clamped + w / 2;
+        return { shown: true, shift };
       }
-      return false;
+      if (clamped - w / 2 >= lastRight[side] + 8) {
+        lastRight[side] = clamped + w / 2;
+        return { shown: true, shift };
+      }
+      return { shown: false, shift };
     });
   }, [sorted, min, span, plotW, active]);
-
-  // CL-F7: TL-F1 thinned colliding labels, but a shown label at the
-  // plot's edge still centered on its dot and painted half outside
-  // the strip (Review 5, classroom's Class timeline: "cut at both
-  // edges"). Each shown label now also carries a horizontal shift
-  // that keeps its whole box inside the plot — the clamped center is
-  // min(max(center, w/2), W − w/2) — applied on top of the centering
-  // translate. Labels wider than the plot keep shift 0 (no worse
-  // than before).
-  const labelShift = useMemo(() => {
-    const W = plotW > 0 ? plotW : 900;
-    return sorted.map((e) => {
-      const center = ((ms(e.time) - min) / span) * W;
-      const w = Math.min(e.label.length, 40) * 5.6 + 6;
-      if (w >= W) return 0;
-      const clamped = Math.min(Math.max(center, w / 2), W - w / 2);
-      return Math.round(clamped - center);
-    });
-  }, [sorted, min, span, plotW]);
 
   if (sorted.length === 0) {
     return (
@@ -142,12 +142,12 @@ export function TimelineView({
                   active === e.id ? 'ring-2 ring-white/50 scale-125' : ''
                 } transition-transform -translate-y-1/2`}
               />
-              {labelShown[i] && (
+              {labelLayout[i].shown && (
                 <span
                   className={`absolute left-1/2 whitespace-nowrap text-[10px] text-zinc-400 group-hover:text-zinc-100 ${
                     above ? 'bottom-3' : 'top-3'
                   }`}
-                  style={{ transform: `translateX(calc(-50% + ${labelShift[i]}px))` }}
+                  style={{ transform: `translateX(calc(-50% + ${labelLayout[i].shift}px))` }}
                 >
                   {e.label}
                 </span>
