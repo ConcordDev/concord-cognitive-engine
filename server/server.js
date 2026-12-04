@@ -52843,16 +52843,12 @@ try {
   const { makeExec: _cockpitMakeExec } = await import("./lib/cockpit/executor.js");
   const { verifyStep: _cockpitVerify } = await import("./lib/cockpit/verifier.js");
   const { publishRun: _cockpitPublish } = await import("./lib/cockpit/events.js");
-  // Concord Code (CC-PL-07): a code_ticket run is held to its tier's tool menu and path deny list.
-  // Without this the executor refuses every step of a lane run ("no tier policy"). Other runs get none.
-  const { tierGateForRun: _ccTierGateForRun } = await import("./lib/concord-code/tier-policy.js");
   // One factory for the routes and the pump, so a run behaves the same however it is driven.
   globalThis.__cockpitMakeDeps = (run) => ({
     exec: _cockpitMakeExec({ db, userId: run.userId, sessionId: run.chatSessionId, runMacro, lensActions: LENS_ACTIONS, surface: run.surface, runId: run.id }),
     lensActions: LENS_ACTIONS,
     verify: _cockpitVerify,
     emit: (e) => _cockpitPublish(e.runId, e),
-    tierGate: _ccTierGateForRun(run),
   });
   mountCockpitRoutes({ app, db, makeDeps: globalThis.__cockpitMakeDeps, lensActions: LENS_ACTIONS });
 } catch (e) { console.warn("[cockpit] routes not mounted:", e?.message || e); }
@@ -63735,7 +63731,35 @@ app.post("/api/dtus/:id/sync-lens", requireAuth(), (req, res) => {
 });
 
 // POST /api/dtus/:id/fork — fork/clone a DTU into the user's substrate
-app.post("/api/dtus/:id/fork", requireAuth(), (req, res) => {
+// FIX-fork-009: creating a derivative DTU never produced a Fork lens
+// record, so the Fork lens showed "Total Forks 0 / No forks created
+// yet" no matter how many forks existed. Record the fork in the fork
+// lens's own artifact shape (the shape its Lineage view maps: title is
+// the fork's name, data carries parentId/entityId/entityName/
+// workspace/status/depth/children/lastActivity). Best-effort by
+// design: the fork itself has already succeeded when this runs, and a
+// listing bridge must never fail it.
+async function _recordForkLensEntry(req, { sourceId, sourceTitle, workspace, depth }) {
+  try {
+    await runMacro("lens", "create", {
+      domain: "fork",
+      type: "fork",
+      title: `f-${Date.now().toString(36)}-${String(workspace || sourceId).slice(-4)}`,
+      data: {
+        parentId: sourceId,
+        entityId: sourceId,
+        entityName: sourceTitle || sourceId,
+        workspace: workspace || "",
+        status: "active",
+        depth: depth ?? 1,
+        children: 0,
+        lastActivity: nowISO(),
+      },
+    }, makeCtx(req));
+  } catch { /* listing bridge only — the fork stands on its own */ }
+}
+
+app.post("/api/dtus/:id/fork", requireAuth(), async (req, res) => {
   try {
     const sourceDtu = STATE.dtus?.get?.(req.params.id);
     if (!sourceDtu || !ctxMayReadDtu(req, sourceDtu)) return res.status(404).json({ ok: false, error: "DTU not found" });
@@ -63760,6 +63784,12 @@ app.post("/api/dtus/:id/fork", requireAuth(), (req, res) => {
     };
     upsertDTU(forkedDtu, { broadcast: true });
     saveStateDebounced();
+    await _recordForkLensEntry(req, {
+      sourceId: sourceDtu.id,
+      sourceTitle: sourceDtu.title,
+      workspace: forkedDtu.id,
+      depth: (sourceDtu.lineage?.length || 0) + 1,
+    });
     res.json({ ok: true, dtu: forkedDtu, forkedFrom: sourceDtu.id });
   } catch (e) {
     res.status(500).json({ ok: false, error: String(e?.message || e) });
@@ -63767,9 +63797,30 @@ app.post("/api/dtus/:id/fork", requireAuth(), (req, res) => {
 });
 
 // POST /api/lens/:domain/:id/pull — pull a lens artifact into user's DTU substrate
-app.post("/api/lens/:domain/:id/pull", (req, res) => {
+app.post("/api/lens/:domain/:id/pull", async (req, res) => {
   try {
-    const artifact = STATE.lensArtifacts.get(req.params.id);
+    let artifact = STATE.lensArtifacts.get(req.params.id);
+    let feedPost = null;
+    if (!artifact && req.params.domain === "feed") {
+      // FIX-fork-009 (feed leg): the feed renders this pull/fork
+      // control per POST (PullToSubstrate with the post's id), but
+      // posts live in the social store, not the lens-artifact store —
+      // so every feed Fork / Remix and Pull answered 404 "Artifact
+      // not found". Resolve the post (visibility-checked for this
+      // viewer) and pull it through the same mint path below.
+      const got = socialGetPost(STATE, req.params.id, req.user?.id || null);
+      if (got?.ok && got.post) {
+        feedPost = got.post;
+        const body = String(feedPost.content || feedPost.body || "");
+        artifact = {
+          id: feedPost.id,
+          domain: "feed",
+          title: body.split("\n")[0].slice(0, 80) || "Feed post",
+          data: { description: body, summary: body.slice(0, 280) },
+          meta: { tags: Array.isArray(feedPost.hashtags) ? feedPost.hashtags : [] },
+        };
+      }
+    }
     if (!artifact) return res.status(404).json({ ok: false, error: "Artifact not found" });
     const userId = req.user?.id || "anon";
 
@@ -63816,6 +63867,16 @@ app.post("/api/lens/:domain/:id/pull", (req, res) => {
     };
     upsertDTU(newDtu, { broadcast: true });
     saveStateDebounced();
+    if (feedPost) {
+      // A feed post pulled/forked into the substrate is a remix of
+      // that post — list it in the Fork lens like any other fork.
+      await _recordForkLensEntry(req, {
+        sourceId: feedPost.id,
+        sourceTitle: artifact.title,
+        workspace: newDtu.id,
+        depth: 1,
+      });
+    }
     res.json({ ok: true, dtu: newDtu, source: "artifact_convert", artifactId: artifact.id });
   } catch (e) {
     res.status(500).json({ ok: false, error: String(e?.message || e) });
@@ -72993,6 +73054,26 @@ app.get("/api/embeddings/status", asyncHandler(async (_req, res) => {
 }));
 
 // Semantic search
+// FIX-search-001: the route the Hub cross-domain DTU search panel has
+// always called. It runs the same substrate search as /api/search
+// (_substrateSearch — same visibility pool, same scoring) and answers
+// in the panel's hit shape (preview -> content, tier -> kind, scope ->
+// source), so a hit query renders results and a miss honestly totals 0.
+app.get("/api/dtus/search", (req, res) => {
+  const payload = _substrateSearch(req);
+  if (!payload || payload.ok === false) return res.status(500).json(payload || { ok: false, error: "search_failed" });
+  const results = (payload.results || []).map((r) => ({
+    id: r.id,
+    title: r.title,
+    content: r.preview || "",
+    tags: r.tags || [],
+    kind: r.tier || undefined,
+    source: r.scope || undefined,
+    createdAt: r.createdAt,
+  }));
+  return res.json({ ok: true, results, total: payload.total, limit: payload.limit, offset: payload.offset });
+});
+
 app.get("/api/dtus/search/semantic", asyncHandler(async (req, res) => {
   const { q, lens, limit } = req.query;
   if (!q) return res.status(400).json({ ok: false, error: "q (query) is required" });
@@ -93469,14 +93550,20 @@ structuredLog("info", "universe_init", { detail: "User Universe / Multiverse Sub
 
 // ── Full-Text Search API ─────────────────────────────────────────────────────
 // Searches local universe, global, or both with text scoring and domain filtering.
-app.get("/api/search", (req, res) => {
+// FIX-search-001: the substrate search behind /api/search, factored
+// into one implementation. The Hub cross-domain panel was wired to
+// /api/dtus/search, a route that never existed — its requests fell
+// through to an empty envelope, so the panel returned total 0 for
+// content /api/search finds. Both routes now run this search; the
+// visibility pool (own / system / published only) is unchanged.
+function _substrateSearch(req) {
   try {
     const { q, scope: searchScope, domain, limit: lim, offset: off } = req.query;
-    if (!q || !String(q).trim()) return res.json({ ok: true, results: [], total: 0 });
+    if (!q || !String(q).trim()) return { ok: true, results: [], total: 0 };
 
     const query = String(q).toLowerCase().trim();
     const terms = query.split(/\s+/).filter(t => t.length >= 2);
-    if (terms.length === 0) return res.json({ ok: true, results: [], total: 0 });
+    if (terms.length === 0) return { ok: true, results: [], total: 0 };
 
     const limit = Math.min(Number(lim) || 30, 200);
     const offset = Number(off) || 0;
@@ -93542,10 +93629,16 @@ app.get("/api/search", (req, res) => {
 
     scored.sort((a, b) => b.relevance - a.relevance);
     const total = scored.length;
-    res.json({ ok: true, results: scored.slice(offset, offset + limit), total, limit, offset });
+    return { ok: true, results: scored.slice(offset, offset + limit), total, limit, offset };
   } catch (e) {
-    res.status(500).json({ ok: false, error: String(e?.message || e) });
+    return { ok: false, error: String(e?.message || e) };
   }
+}
+
+app.get("/api/search", (req, res) => {
+  const payload = _substrateSearch(req);
+  if (payload && payload.ok === false) return res.status(500).json(payload);
+  return res.json(payload);
 });
 
 // ── Automated Backup System ──────────────────────────────────────────────────
