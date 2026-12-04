@@ -31,6 +31,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
+// Side effect: vendored same-origin MapLibre worker URL (see
+// lib/maplibre/worker.ts — the bundled default resolves to "").
+import '@/lib/maplibre/worker';
 import type { StyleSpecification } from 'maplibre-gl';
 import { CloudOff, Database, Download } from 'lucide-react';
 import {
