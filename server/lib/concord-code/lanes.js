@@ -316,7 +316,8 @@ export function reconcile(db, { now = nowSec() } = {}) {
 
 /**
  * Decide a held batch with the device's suite report. It stays held while any
- * ticket is not FIXED_PENDING_VERIFY. Then batch-suite.js judges the report:
+ * ticket is not fixed (FIXED_PENDING_VERIFY, or VERIFIED when the member ran
+ * its pin before the suite). Then batch-suite.js judges the report:
  * a pass makes the batch `ready` (ready to propose or apply; nothing VERIFIED),
  * a failure kicks every ticket back to the lanes and the batch is `returned`.
  * `patchHash` is the hash of the batch patch as the SERVER built it; the report
@@ -324,13 +325,16 @@ export function reconcile(db, { now = nowSec() } = {}) {
  * On release the batch records that hash (released_edits_hash) and, when given,
  * `diffHash`, the diff-text hash a change receipt carries (released_diff_hash),
  * so applying it can check the edits are the ones that passed (migration 524).
+ * A VERIFIED ticket in a failed batch goes back as REOPENED (the ledger allows
+ * VERIFIED -> REOPENED only); the lanes pick it up like an OPEN one.
  */
 export function settleBatch(db, { userId, batchId, patchHash = "", diffHash = null, report, now = nowSec() } = {}) {
   const b = db.prepare("SELECT * FROM cc_batches WHERE id = ? AND user_id = ?").get(batchId, String(userId));
   if (!b) return { ok: false, reason: "not_found" };
   if (b.status !== BATCH_STATUS.HELD) return { ok: false, reason: "not_held", status: b.status };
   const tickets = db.prepare("SELECT id, status FROM cc_tickets WHERE batch_id = ? AND user_id = ? ORDER BY id").all(batchId, String(userId));
-  const pending = tickets.filter((t) => t.status !== "FIXED_PENDING_VERIFY").map((t) => t.id);
+  const pending = tickets.filter((t) => t.status !== "FIXED_PENDING_VERIFY" && t.status !== "VERIFIED").map((t) => t.id);
+  const verified = new Set(tickets.filter((t) => t.status === "VERIFIED").map((t) => t.id));
   if (!tickets.length || pending.length) return { ok: true, status: BATCH_STATUS.HELD, why: tickets.length ? "tickets_pending" : "empty_batch", pending };
   const j = judgeBatchSuite({ id: batchId, patchHash: typeof patchHash === "string" ? patchHash : "", ticketIds: tickets.map((t) => t.id) }, report, { now: () => now * 1000 });
   if (j.verdict === "not_run") return { ok: true, status: BATCH_STATUS.HELD, why: j.why, pending: [] };
@@ -345,7 +349,10 @@ export function settleBatch(db, { userId, batchId, patchHash = "", diffHash = nu
     return { ok: true, status: BATCH_STATUS.READY, verdict: j.verdict, releasedHashRecorded: recorded };
   }
   db.transaction(() => {
-    for (const e of j.events) appendEvent(db, { ticketId: e.ticketId, userId, kind: e.kind, data: e.data });
+    for (const e of j.events) {
+      const data = e.kind === "status" && verified.has(e.ticketId) ? { ...e.data, status: "REOPENED" } : e.data;
+      appendEvent(db, { ticketId: e.ticketId, userId, kind: e.kind, data });
+    }
     db.prepare("UPDATE cc_batches SET status = ?, updated_at = ? WHERE id = ?").run(BATCH_STATUS.RETURNED, now, batchId);
   })();
   for (const t of tickets) applyEscalation(db, { ticketId: t.id, userId });
