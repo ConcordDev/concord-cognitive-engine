@@ -168,3 +168,23 @@ export async function runPinProtocol(input: PinRunInput, runner: PinRunner = run
   const fixed = await leg(input.fixedSource);
   return judgePin(language, pristine, fixed);
 }
+
+/** The red check: run the pin once, against the committed code only. It should fail. */
+export interface PinRedResult { fails: boolean; reason: Exclude<PinRejection, 'pin_not_passing' | 'pin_legs_mismatch'> | null; leg: PinLegResult | null; language: PinLanguage | null; execution: typeof DEVICE_EXECUTED; label: typeof DEVICE_RUN_LABEL }
+
+export async function runPinRed(input: { pristineSource: string; pinTest: string; language: string; timeoutMs?: number }, runner: PinRunner = runGeneratedTests): Promise<PinRedResult> {
+  const base = { execution: DEVICE_EXECUTED, label: DEVICE_RUN_LABEL } as const;
+  const language = normalizePinLanguage(input.language);
+  if (!language) return { ...base, fails: false, reason: 'unsupported_language', leg: null, language: null };
+  let leg: PinLegResult;
+  try {
+    const [sourceCode, testCode] = await Promise.all([toHarnessJs(input.pristineSource, language), toHarnessJs(input.pinTest, language)]);
+    leg = legFromRun(await runner({ sourceCode, testCode, language, timeoutMs: input.timeoutMs }));
+  } catch (err) {
+    leg = { ran: false, timedOut: false, total: 0, passed: 0, failed: 0, failures: [], elapsedMs: 0, error: err instanceof Error ? err.message : String(err) };
+  }
+  const problem = legProblem(leg);
+  if (problem) return { ...base, fails: false, reason: problem as PinRedResult['reason'], leg, language };
+  if (leg.failed === 0) return { ...base, fails: false, reason: 'pin_not_failing', leg, language };
+  return { ...base, fails: true, reason: null, leg, language };
+}

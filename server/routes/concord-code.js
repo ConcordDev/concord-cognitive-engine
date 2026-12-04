@@ -19,7 +19,7 @@
 //     browser's report against THAT hash (batch-suite.js via lanes.settleBatch).
 import { codeFlag, codeFlagFor, CODE_FLAG_NAMES } from "../lib/concord-code/flags.js";
 import { createRequest, openTicket, listTickets, listEvents, tablesReady, getTicket, appendEvent } from "../lib/concord-code/ledger.js";
-import { readPinSources, workspaceOf, pinLanguageOf } from "../lib/concord-code/pin-sources.js";
+import { readPinSources, workspaceOf, pinLanguageOf, redCheckDescriptor } from "../lib/concord-code/pin-sources.js";
 import { planTickets } from "../lib/concord-code/planner.js";
 import { runnerPolicy, acceptDeviceRun, codeSha } from "../lib/concord-code/runner-policy.js";
 import { createDeviceJobStore, JOB_TTL_SEC } from "../lib/concord-code/device-job.js";
@@ -134,6 +134,7 @@ export function mountConcordCodeRoutes({ app, db, env = process.env, jobs = crea
     const j = issued.get(String(req.params.id));
     if (!j || j.userId !== userId) return res.status(404).json({ ok: false, error: "no_job" });
     if (j.receipted) return res.status(409).json({ ok: false, error: "receipt_already_issued" });
+    if (j.kind === "pin_red") return res.status(409).json({ ok: false, error: "red_check_has_no_receipt" });
     const device = req.body?.device ?? null;
     const outcome = device?.fixed?.ran === true ? (device.fixed.failed === 0 ? "passed" : "failed") : "unavailable";
     const audit = acceptDeviceRun(db, { userId, codeSha: codeSha(j.patch), ticketId: j.ticketId, language: j.language ?? device?.language, outcome, deviceMs: device?.elapsedMs }, envForUser(env, userId));
@@ -159,6 +160,8 @@ export function mountConcordCodeRoutes({ app, db, env = process.env, jobs = crea
     const pin = {
       held, execution: receipt.execution, refused: receipt.deviceRefused ?? null,
       path: j.path, pin_path: j.pinPath, head: j.headId, patch_hash: receipt.patchHash, receipt_digest: digest,
+      // What was verified, file by file: apply and push refuse files that changed since.
+      pristine_sha: j.shas?.pristine ?? null, fixed_sha: j.shas?.fixed ?? null, pin_sha: j.shas?.pin ?? null,
     };
     let w = appendEvent(db, { ticketId: j.ticketId, userId: j.userId, kind: "pin", data: { pin } });
     if (!w.ok) return null;
@@ -171,34 +174,91 @@ export function mountConcordCodeRoutes({ app, db, env = process.env, jobs = crea
     return w.ok ? { id: w.ticket.id, status: w.ticket.status } : null;
   }
 
-  // Body: { projectId, path, pinPath }
-  app.post("/api/concord-code/tickets/:id/pin-job", (req, res) => {
+  // The checks a pin job and a red check share. Answers the request and returns
+  // null on any refusal.
+  function pinPrecheck(req, res, { requireChange }) {
     const userId = member(req, res);
-    if (!userId || !pipelineOn(res, userId) || !runnerOn(res, userId) || !ledgerReady(res)) return;
+    if (!userId || !pipelineOn(res, userId) || !runnerOn(res, userId) || !ledgerReady(res)) return null;
     sweep();
     const t = getTicket(db, String(req.params.id), userId);
-    if (!t) return res.status(404).json({ ok: false, error: "no_ticket" });
-    if (!PINNABLE.includes(t.status)) return res.status(409).json({ ok: false, error: "ticket_not_pinnable", status: t.status });
+    if (!t) { res.status(404).json({ ok: false, error: "no_ticket" }); return null; }
+    if (!PINNABLE.includes(t.status)) { res.status(409).json({ ok: false, error: "ticket_not_pinnable", status: t.status }); return null; }
     const b = req.body || {};
     // The pin reads a Concord project. A ticket planned against a GitHub repo has
     // no project to read, and a ticket planned against one project is not pinned
     // with another project's files.
-    if (t.repo_kind === "github") return res.status(409).json({ ok: false, error: "pin_concord_projects_only" });
-    if (t.repo_kind === "concord" && t.repo_id && String(t.repo_id) !== String(b.projectId ?? "")) return res.status(409).json({ ok: false, error: "wrong_project" });
+    if (t.repo_kind === "github") { res.status(409).json({ ok: false, error: "pin_concord_projects_only" }); return null; }
+    if (t.repo_kind === "concord" && t.repo_id && String(t.repo_id) !== String(b.projectId ?? "")) { res.status(409).json({ ok: false, error: "wrong_project" }); return null; }
     const language = pinLanguageOf(b.path);
-    if (!language) return res.status(400).json({ ok: false, error: "unsupported_language" });
-    if (pinLanguageOf(b.pinPath) !== language) return res.status(400).json({ ok: false, error: "pin_language_mismatch" });
-    const src = readPinSources(workspace(), { userId, projectId: b.projectId, path: b.path, pinPath: b.pinPath });
-    if (!src.ok) return res.status(src.reason === "no_project" ? 404 : 409).json({ ok: false, error: src.reason });
-    if (issued.size >= MAX_ISSUED) return res.status(503).json({ ok: false, error: "too_many_open_jobs" });
-    const path = String(b.path), pinPath = String(b.pinPath);
+    if (!language) { res.status(400).json({ ok: false, error: "unsupported_language" }); return null; }
+    if (pinLanguageOf(b.pinPath) !== language) { res.status(400).json({ ok: false, error: "pin_language_mismatch" }); return null; }
+    const src = readPinSources(workspace(), { userId, projectId: b.projectId, path: b.path, pinPath: b.pinPath, requireChange });
+    if (!src.ok) { res.status(src.reason === "no_project" ? 404 : 409).json({ ok: false, error: src.reason }); return null; }
+    if (issued.size >= MAX_ISSUED) { res.status(503).json({ ok: false, error: "too_many_open_jobs" }); return null; }
+    return { userId, t, language, src, path: String(b.path), pinPath: String(b.pinPath) };
+  }
+
+  // Body: { projectId, path, pinPath }
+  app.post("/api/concord-code/tickets/:id/pin-job", (req, res) => {
+    const p = pinPrecheck(req, res, { requireChange: true });
+    if (!p) return;
+    const { userId, t, language, src, path, pinPath } = p;
     const changed = [{ path, content: src.fixed }, { path: pinPath, content: src.pinTest }];
     const gate = gateChange({ changed, context: [], pinPath });
     const ph = patchHash(src.change);
     const made = jobs.create({ userId, ticketId: t.id, blobHash: ph, pinPath, language, payload: { kind: "pin", path, pinPath, language, pristine: src.pristine, fixed: src.fixed, pinTest: src.pinTest } });
     if (!made.ok) return res.status(400).json({ ok: false, error: made.reason, at: made.at });
-    issued.set(made.job.id, { userId, ticketId: t.id, patch: src.change, changed, pinPath, gate, language, expiresAt: made.job.expiresAt, receipted: false, kind: "pin", path, headId: src.headId });
+    issued.set(made.job.id, { userId, ticketId: t.id, patch: src.change, changed, pinPath, gate, language, expiresAt: made.job.expiresAt, receipted: false, kind: "pin", path, headId: src.headId, shas: src.shas });
     res.json({ ok: true, job: made.job, token: made.token, gate, patchHash: ph, headId: src.headId, ttlSec: JOB_TTL_SEC });
+  });
+
+  // ── The red check: does the pin fail on the committed code? ──────────────
+  // Run before (or without) a fix: the browser runs the pin once, against the
+  // file at the project's last commit. The result is recorded on the ticket as a
+  // device observation ("ran on your device", client-attested). It is not a
+  // receipt and moves no status: only a held pin on a fix verifies a ticket.
+  // Body: { projectId, path, pinPath }
+  app.post("/api/concord-code/tickets/:id/pin-red-job", (req, res) => {
+    const p = pinPrecheck(req, res, { requireChange: false });
+    if (!p) return;
+    const { userId, t, language, src, path, pinPath } = p;
+    const descriptor = redCheckDescriptor({ path, pinPath, headId: src.headId, shas: src.shas });
+    const ph = patchHash(descriptor);
+    const made = jobs.create({ userId, ticketId: t.id, blobHash: ph, pinPath, language, payload: { kind: "pin_red", path, pinPath, language, pristine: src.pristine, pinTest: src.pinTest } });
+    if (!made.ok) return res.status(400).json({ ok: false, error: made.reason, at: made.at });
+    issued.set(made.job.id, { userId, ticketId: t.id, patch: descriptor, pinPath, language, expiresAt: made.job.expiresAt, receipted: false, kind: "pin_red", path, headId: src.headId, shas: src.shas });
+    res.json({ ok: true, job: made.job, token: made.token, patchHash: ph, headId: src.headId, ttlSec: JOB_TTL_SEC });
+  });
+
+  // Body: { device: { execution:"DEVICE_EXECUTED", runner:"browser", language, pinPath, patchHash, pristine:{ran,total,passed,failed}, elapsedMs } }
+  app.post("/api/concord-code/jobs/:id/red-report", (req, res) => {
+    const userId = member(req, res);
+    if (!userId || !pipelineOn(res, userId) || !ledgerReady(res)) return;
+    sweep();
+    const j = issued.get(String(req.params.id));
+    if (!j || j.userId !== userId || j.kind !== "pin_red") return res.status(404).json({ ok: false, error: "no_job" });
+    if (j.receipted) return res.status(409).json({ ok: false, error: "already_reported" });
+    const d = req.body?.device;
+    const int = (v) => Number.isInteger(v) && v >= 0;
+    if (!d || d.execution !== "DEVICE_EXECUTED" || d.runner !== "browser") return res.status(400).json({ ok: false, error: "not_device_executed" });
+    if (d.patchHash !== patchHash(j.patch)) return res.status(409).json({ ok: false, error: "patch_mismatch" });
+    if (d.pinPath !== j.pinPath) return res.status(409).json({ ok: false, error: "pin_path_mismatch" });
+    const leg = d.pristine;
+    if (!leg || typeof leg.ran !== "boolean" || !int(leg.total) || !int(leg.passed) || !int(leg.failed) || leg.passed + leg.failed > leg.total) {
+      return res.status(400).json({ ok: false, error: "malformed_leg" });
+    }
+    const fails = leg.ran && leg.total > 0 && leg.failed >= 1;
+    const audit = acceptDeviceRun(db, { userId, codeSha: codeSha(j.patch), ticketId: j.ticketId, language: j.language, outcome: leg.ran ? (leg.failed === 0 ? "passed" : "failed") : "unavailable", deviceMs: d.elapsedMs }, envForUser(env, userId));
+    if (!audit.ok) return res.status(409).json({ ok: false, error: audit.reason, reason: audit.message });
+    j.receipted = true;
+    const red = {
+      fails, ran: leg.ran, total: leg.total, passed: leg.passed, failed: leg.failed,
+      execution: "DEVICE_EXECUTED", attested_by: "client",
+      path: j.path, pin_path: j.pinPath, head: j.headId, pristine_sha: j.shas.pristine, pin_sha: j.shas.pin,
+    };
+    const w = appendEvent(db, { ticketId: j.ticketId, userId, kind: "pin_red", data: { pin_red: red } });
+    if (!w.ok) return res.status(409).json({ ok: false, error: w.reason || "not_recorded" });
+    res.json({ ok: true, red, label: DEVICE_LABEL, auditId: audit.auditId, ticket: { id: w.ticket.id, status: w.ticket.status } });
   });
 
   // ── Batch suite on the member's device (CC-RV-02, browser half) ──────────

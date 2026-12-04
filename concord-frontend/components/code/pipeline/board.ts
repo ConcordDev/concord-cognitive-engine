@@ -20,11 +20,19 @@ export interface BoardTicket {
   batchId: string | null; held: boolean; kickback: { by?: string; reason?: string } | null;
   /** The last pin run recorded by the server ("pin" event); null until one is. */
   pin?: BoardPin | null;
+  /** The last red check recorded by the server ("pin_red" event). */
+  red?: BoardRed | null;
   /** From the server's "receipt" event: how the fix was verified and the signed receipt id. */
   verification?: string | null;
   receiptId?: string | null;
 }
-export interface BoardPin { held: boolean; execution: string | null; refused: string | null; path: string | null; pinPath: string | null; receiptId: string | null }
+export interface BoardPin {
+  held: boolean; execution: string | null; refused: string | null; path: string | null; pinPath: string | null; receiptId: string | null;
+  /** sha256 of the files the pin ran on (null on pins recorded before these were kept). */
+  fixedSha?: string | null; pinSha?: string | null; head?: string | null;
+}
+/** The red check: the pin once against the committed code, on the member's device. */
+export interface BoardRed { fails: boolean; total: number; failed: number; path: string | null; pinPath: string | null }
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
 
@@ -49,7 +57,11 @@ export function foldBoard(events: TicketEvent[]): BoardTicket[] {
     if (typeof d.held === 'boolean') t.held = d.held;
     if (e.kind === 'pin' && d.pin && typeof d.pin === 'object') {
       const p = d.pin as Record<string, unknown>;
-      t.pin = { held: p.held === true, execution: str(p.execution), refused: str(p.refused), path: str(p.path), pinPath: str(p.pin_path), receiptId: str(p.receipt_digest) };
+      t.pin = { held: p.held === true, execution: str(p.execution), refused: str(p.refused), path: str(p.path), pinPath: str(p.pin_path), receiptId: str(p.receipt_digest), fixedSha: str(p.fixed_sha), pinSha: str(p.pin_sha), head: str(p.head) };
+    }
+    if (e.kind === 'pin_red' && d.pin_red && typeof d.pin_red === 'object') {
+      const r = d.pin_red as Record<string, unknown>;
+      t.red = { fails: r.fails === true, total: typeof r.total === 'number' ? r.total : 0, failed: typeof r.failed === 'number' ? r.failed : 0, path: str(r.path), pinPath: str(r.pin_path) };
     }
     if (e.kind === 'receipt') { t.verification = str(d.verification); t.receiptId = str(d.receipt_id); }
     if (e.kind === 'kickback') t.kickback = { by: typeof d.by === 'string' ? d.by : undefined, reason: typeof d.reason === 'string' ? d.reason : undefined };
