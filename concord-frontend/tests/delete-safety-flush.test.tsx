@@ -91,3 +91,105 @@ describe.each(stores)('%s store — flush on leave', (_name, store) => {
     expect(commit).toHaveBeenCalledTimes(1);
   });
 });
+
+/**
+ * Docs reload survival: the pagehide flush starts an ordinary async
+ * commit, and a hard reload can tear the page down before it lands —
+ * the flushed commit alone does not survive. A delete carrying a
+ * replay descriptor persists its intent at confirm time; after a
+ * simulated reload (in-memory state gone, storage kept) the owning
+ * surface's executor replays it, so delete → hard reload inside the
+ * window → the page stays gone.
+ */
+describe('docs store — reload-surviving delete intent', () => {
+  const replay = { action: 'page-delete', params: { id: 'p1' } };
+
+  it('a persisted intent replays after a reload and clears itself', async () => {
+    const commit = vi.fn().mockResolvedValue(undefined);
+    docsStore.requestDelete({ key: 'page:p1', label: 'Spec', commit, replay });
+
+    // Hard reload inside the window: in-memory state dies before the
+    // commit lands; only the persisted intent survives.
+    docsStore.resetDeleteSafetyForTests({ keepPersisted: true });
+    expect(docsStore.isDeletePending('page:p1')).toBe(false);
+
+    const executor = vi.fn().mockResolvedValue(undefined);
+    docsStore.registerDeleteReplayExecutor('page-delete', executor);
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+
+    expect(commit).not.toHaveBeenCalled();
+    expect(executor).toHaveBeenCalledTimes(1);
+    expect(executor.mock.calls[0][0]).toMatchObject({ key: 'page:p1', action: 'page-delete', params: { id: 'p1' } });
+    expect(docsStore.isDeletePending('page:p1')).toBe(false);
+    expect(docsStore.getDeleteSafetySnapshot().receipt).toMatchObject({ phase: 'done', label: 'Spec' });
+
+    // The intent cleared itself: a second reload replays nothing.
+    docsStore.resetDeleteSafetyForTests({ keepPersisted: true });
+    const again = vi.fn().mockResolvedValue(undefined);
+    docsStore.registerDeleteReplayExecutor('page-delete', again);
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(again).not.toHaveBeenCalled();
+  });
+
+  it('undo removes the persisted intent — nothing replays after a reload', async () => {
+    const commit = vi.fn().mockResolvedValue(undefined);
+    docsStore.requestDelete({ key: 'page:p1', label: 'Spec', commit, replay });
+    docsStore.undoDelete('page:p1');
+
+    docsStore.resetDeleteSafetyForTests({ keepPersisted: true });
+    const executor = vi.fn().mockResolvedValue(undefined);
+    docsStore.registerDeleteReplayExecutor('page-delete', executor);
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(executor).not.toHaveBeenCalled();
+  });
+
+  it('a commit that lands removes the persisted intent', async () => {
+    const commit = vi.fn().mockResolvedValue(undefined);
+    docsStore.requestDelete({ key: 'page:p1', label: 'Spec', commit, replay });
+    await act(async () => { docsStore.flushPendingDeletes(); });
+    expect(commit).toHaveBeenCalledTimes(1);
+
+    docsStore.resetDeleteSafetyForTests({ keepPersisted: true });
+    const executor = vi.fn().mockResolvedValue(undefined);
+    docsStore.registerDeleteReplayExecutor('page-delete', executor);
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(executor).not.toHaveBeenCalled();
+  });
+
+  it('a refused replay restores the item and clears the intent', async () => {
+    const commit = vi.fn().mockResolvedValue(undefined);
+    docsStore.requestDelete({ key: 'page:p1', label: 'Spec', commit, replay });
+    docsStore.resetDeleteSafetyForTests({ keepPersisted: true });
+
+    const executor = vi.fn().mockRejectedValue(new docsStore.DeleteReplayRefused('STATE unavailable'));
+    docsStore.registerDeleteReplayExecutor('page-delete', executor);
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+
+    expect(docsStore.isDeletePending('page:p1')).toBe(false);
+    expect(docsStore.getDeleteSafetySnapshot().receipt).toMatchObject({ phase: 'error', message: 'STATE unavailable' });
+
+    docsStore.resetDeleteSafetyForTests({ keepPersisted: true });
+    const again = vi.fn().mockResolvedValue(undefined);
+    docsStore.registerDeleteReplayExecutor('page-delete', again);
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(again).not.toHaveBeenCalled();
+  });
+
+  it('a transient replay failure keeps the intent for the next mount', async () => {
+    const commit = vi.fn().mockResolvedValue(undefined);
+    docsStore.requestDelete({ key: 'page:p1', label: 'Spec', commit, replay });
+    docsStore.resetDeleteSafetyForTests({ keepPersisted: true });
+
+    const flaky = vi.fn().mockRejectedValue(new Error('Network Error'));
+    docsStore.registerDeleteReplayExecutor('page-delete', flaky);
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(docsStore.isDeletePending('page:p1')).toBe(true);
+
+    const healthy = vi.fn().mockResolvedValue(undefined);
+    docsStore.registerDeleteReplayExecutor('page-delete', healthy);
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(healthy).toHaveBeenCalledTimes(1);
+    expect(docsStore.isDeletePending('page:p1')).toBe(false);
+    expect(docsStore.getDeleteSafetySnapshot().receipt).toMatchObject({ phase: 'done', label: 'Spec' });
+  });
+});

@@ -15,7 +15,10 @@ import {
 import { lensRun } from '@/lib/api/client';
 import { BOUNDS, numberInBounds } from '@/lib/bounds';
 import { cn } from '@/lib/utils';
-import { requestDelete } from './delete-safety-store';
+import {
+  requestDelete, registerDeleteReplayExecutor, DeleteReplayRefused,
+  type DeleteReplayIntent,
+} from './delete-safety-store';
 import { ConfirmDeleteButton, useDeleteSafety } from './DeleteSafety';
 import type { DbColumn, DocDatabase } from './types';
 
@@ -51,6 +54,25 @@ export function DatabaseViews() {
   const activeRef = useRef<DocDatabase | null>(null);
   activeRef.current = active;
 
+  // Reload-survival replay for database/row deletes confirmed before
+  // a hard reload (see delete-safety-store). "Not found" means the
+  // original commit landed before the page died.
+  useEffect(() => {
+    const runReplay = async (intent: DeleteReplayIntent) => {
+      const r = await lensRun('docs', intent.action, intent.params);
+      if (r.data && r.data.ok === false) {
+        const message = String(r.data.error || `${intent.action} failed`);
+        if (!/not found/i.test(message)) throw new DeleteReplayRefused(message);
+      }
+      await refresh();
+      const dbId = typeof intent.params.id === 'string' ? intent.params.id : '';
+      if (intent.action === 'db-row-delete' && dbId && activeRef.current?.id === dbId) await open(dbId);
+    };
+    const offDb = registerDeleteReplayExecutor('db-delete', runReplay);
+    const offRow = registerDeleteReplayExecutor('db-row-delete', runReplay);
+    return () => { offDb(); offRow(); };
+  }, [refresh, open]);
+
   // Items inside their delete undo window are hidden (they still
   // exist server-side until the window lapses).
   const { pendingKeys } = useDeleteSafety();
@@ -76,6 +98,7 @@ export function DatabaseViews() {
     requestDelete({
       key: `db:${id}`,
       label,
+      replay: { action: 'db-delete', params: { id } },
       commit: async () => {
         const r = await lensRun('docs', 'db-delete', { id });
         await refresh();
@@ -111,6 +134,7 @@ export function DatabaseViews() {
     requestDelete({
       key: `dbrow:${dbId}:${rowId}`,
       label,
+      replay: { action: 'db-row-delete', params: { id: dbId, rowId } },
       commit: async () => {
         const r = await lensRun('docs', 'db-row-delete', { id: dbId, rowId });
         await refresh();

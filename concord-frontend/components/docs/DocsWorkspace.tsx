@@ -19,7 +19,10 @@ import { useLensStatePersistence } from '@/lib/lens-state-persistence';
 import { cn } from '@/lib/utils';
 import { setDocsWorkspaceSnapshot } from './docsSession';
 import { downloadPageExport } from './exportPages';
-import { requestDelete } from './delete-safety-store';
+import {
+  requestDelete, registerDeleteReplayExecutor, DeleteReplayRefused,
+  type DeleteReplayIntent,
+} from './delete-safety-store';
 import { ConfirmDeleteButton, DeleteReceiptToast, useDeleteSafety } from './DeleteSafety';
 import { BlockEditorRow, blockDeleteLabel } from './BlockEditorRow';
 import { TemplatePicker } from './TemplatePicker';
@@ -154,6 +157,25 @@ export function DocsWorkspace() {
     }
   }, [active]);
 
+  // Reload-survival replay: a delete confirmed before a hard reload
+  // left its intent persisted; replay it now so the item stays gone.
+  // "Not found" means the original commit landed before the page
+  // died — that is done, not a refusal.
+  useEffect(() => {
+    const runReplay = async (intent: DeleteReplayIntent) => {
+      const r = await lensRun('docs', intent.action, intent.params);
+      if (r.data && r.data.ok === false) {
+        const message = String(r.data.error || `${intent.action} failed`);
+        if (!/not found/i.test(message)) throw new DeleteReplayRefused(message);
+      }
+      await refreshTree();
+      if (intent.action === 'block-delete') await reloadActive();
+    };
+    const offPage = registerDeleteReplayExecutor('page-delete', runReplay);
+    const offBlock = registerDeleteReplayExecutor('block-delete', runReplay);
+    return () => { offPage(); offBlock(); };
+  }, [refreshTree, reloadActive]);
+
   // ── Live presence (multi-cursor) ──────────────────────────────────────
   const presence = usePagePresence(active?.id ?? null);
 
@@ -215,6 +237,7 @@ export function DocsWorkspace() {
     requestDelete({
       key: `page:${id}`,
       label,
+      replay: { action: 'page-delete', params: { id } },
       commit: async () => {
         const r = await lensRun('docs', 'page-delete', { id });
         await refreshTree();
@@ -270,6 +293,7 @@ export function DocsWorkspace() {
     requestDelete({
       key: `block:${pageId}:${blockId}`,
       label: block ? blockDeleteLabel(block) : 'block',
+      replay: { action: 'block-delete', params: { pageId, blockId } },
       commit: async () => {
         const r = await lensRun('docs', 'block-delete', { pageId, blockId });
         await reloadActive();
