@@ -165,10 +165,11 @@ function PushDialog({ ledger, onClose, onLedger }: { ledger: Ledger; onClose: ()
   const [error, setError] = useState<string | null>(null);
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const [approving, setApproving] = useState(false);
+  const [openPr, setOpenPr] = useState(false);
 
   const propose = async () => {
     setBusy(true); setError(null);
-    const r = await code<{ proposal: Proposal }>('proof-push', { projectId: ledger.projectId, branchName: branch.trim(), message: message.trim(), fingerprint: ledger.codeFingerprint });
+    const r = await code<{ proposal: Proposal }>('proof-push', { projectId: ledger.projectId, branchName: branch.trim(), message: message.trim(), fingerprint: ledger.codeFingerprint, openPullRequest: openPr });
     setBusy(false);
     if (!r.ok) { setError(r.message); return; }
     setProposal(r.result.proposal);
@@ -211,13 +212,20 @@ function PushDialog({ ledger, onClose, onLedger }: { ledger: Ledger; onClose: ()
             <label className="block text-[11.5px] pf-muted">Commit message
               <input className="pf-input mt-1" value={message} onChange={(e) => setMessage(e.target.value)} placeholder={`Update ${ledger.changes.length} file${ledger.changes.length === 1 ? '' : 's'}`} data-testid="pf-push-message" />
             </label>
-            <p className="text-[11px] pf-faint">Pushes {ledger.changes.length} file{ledger.changes.length === 1 ? '' : 's'} to a new branch off <span className="pf-mono">{ledger.base.ref}</span>. Nothing is sent until you approve the next step.</p>
+            <label className="flex items-center gap-1.5 text-[11.5px] pf-muted">
+              <input type="checkbox" checked={openPr} onChange={(e) => setOpenPr(e.target.checked)} data-testid="pf-push-open-pr" />
+              Open a pull request into <span className="pf-mono">{ledger.base.ref}</span> after the push
+            </label>
+            <p className="text-[11px] pf-faint">Pushes {ledger.changes.length} file{ledger.changes.length === 1 ? '' : 's'} to a new branch off <span className="pf-mono">{ledger.base.ref}</span>{openPr ? ', then opens a pull request into it once every file has landed' : ''}. Nothing is sent until you approve the next step.</p>
             {!ledger.canPush && <p className="text-[11.5px] pf-fail">{ledger.pushBlockers.map((b) => BLOCKER_TEXT[b] || b).join(' ')}</p>}
             <button type="submit" className="pf-btn pf-btn-go h-8 w-full justify-center" disabled={busy || !ledger.canPush || !branch.trim()} data-testid="pf-push-propose">{busy ? 'Preparing…' : 'Prepare push'}</button>
           </form>
         ) : (
           <div className="space-y-2" data-testid="pf-push-proposal">
             <p className="flex items-center gap-1.5 text-[12px]"><GitBranch className="h-3.5 w-3.5 pf-faint" /><span className="pf-mono">{proposal.branchName}</span><span className="pf-faint">·</span><span className="pf-text-2" data-testid="pf-push-status">{proposal.status}</span></p>
+            {proposal.status === 'pending' && proposal.pullRequest && (
+              <p className="text-[11px] pf-faint" data-testid="pf-push-pr-plan">Approving also opens a pull request into <span className="pf-mono">{proposal.pullRequest.into}</span>: {proposal.pullRequest.title}</p>
+            )}
             {proposal.status === 'pending' && (
               <div className="flex gap-2">
                 <button type="button" className="pf-btn pf-btn-go h-8 flex-1 justify-center" onClick={() => void approve()} disabled={approving} data-testid="pf-push-approve">{approving ? 'Pushing…' : 'Approve and push'}</button>
@@ -230,6 +238,9 @@ function PushDialog({ ledger, onClose, onLedger }: { ledger: Ledger; onClose: ()
                 {proposal.pushResult.conflicts.map((c) => <li key={c.filename} className="pf-stale"><span className="pf-mono">{c.filename}</span>: {c.reason}</li>)}
                 {proposal.pushResult.failed.map((c) => <li key={c.filename} className="pf-fail"><span className="pf-mono">{c.filename}</span>: {c.stage} — {c.error}</li>)}
                 {proposal.pushResult.error && <li className="pf-fail">{proposal.pushResult.stage}: {proposal.pushResult.error}</li>}
+                {proposal.pushResult.pullRequest && (proposal.pushResult.pullRequest.ok
+                  ? <li className="flex items-center gap-1" data-testid="pf-push-pr"><Check className="h-3 w-3 pf-ok" />Pull request <a href={proposal.pushResult.pullRequest.url} target="_blank" rel="noreferrer" className="pf-mono underline">#{proposal.pushResult.pullRequest.number}</a> opened</li>
+                  : <li className="pf-fail" data-testid="pf-push-pr">The branch was pushed, but GitHub did not open the pull request: {proposal.pushResult.pullRequest.error}</li>)}
               </ul>
             )}
           </div>
