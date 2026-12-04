@@ -37,12 +37,12 @@ export function AnatomyExplorer() {
   return (
     <div className="space-y-4">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-cyan-500/15 pb-3">
-        <div className="flex items-center gap-2"><Heart className="h-5 w-5 text-rose-400" /><h2 className="text-sm font-semibold text-white">Anatomy reference</h2><span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-zinc-400">wikipedia REST</span></div>
+        <div className="flex items-center gap-2"><Heart className="h-5 w-5 text-rose-400" /><h2 className="text-sm font-semibold text-white">Anatomy reference</h2><span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-zinc-300">wikipedia REST</span></div>
         {s && <SaveAsDtuButton compact apiSource="wikipedia-organ" apiUrl={`https://en.wikipedia.org/api/rest_v1/page/summary/${selected}`} title={`${s.title} — organ`} content={`${s.description ? s.description + '\n\n' : ''}${s.extract}\n\n${wikiUrl || ''}`} extraTags={['organ', 'anatomy', 'wikipedia', selected.toLowerCase()]} rawData={s as unknown as Record<string, unknown>} />}
       </header>
-      <div className="flex flex-wrap gap-1.5">{ORGANS.map((o) => <button key={o.id} type="button" onClick={() => setSelected(o.id)} className={`rounded-full border px-2.5 py-1 text-[11px] transition-colors ${selected === o.id ? 'border-rose-500 bg-rose-500/20 text-rose-200' : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-700'}`}>{o.label}</button>)}</div>
+      <div className="flex flex-wrap gap-1.5">{ORGANS.map((o) => <button key={o.id} type="button" onClick={() => setSelected(o.id)} className={`rounded-full border px-2.5 py-1 text-[11px] transition-colors ${selected === o.id ? 'border-rose-500 bg-rose-500/20 text-rose-200' : 'border-zinc-800 bg-zinc-950 text-zinc-300 hover:border-zinc-700'}`}>{o.label}</button>)}</div>
       {summary.isError && <div className="rounded border border-red-500/20 bg-red-500/5 px-3 py-2 text-xs text-red-300">Wikipedia REST unreachable.</div>}
-      {summary.isPending && <div className="flex items-center gap-2 text-xs text-zinc-400"><Loader2 className="h-4 w-4 animate-spin" /> Pulling…</div>}
+      {summary.isPending && <div className="flex items-center gap-2 text-xs text-zinc-300"><Loader2 className="h-4 w-4 animate-spin" /> Pulling…</div>}
       {s && <LookupNotice provider="wikipedia" data={s} />}
       {s && (
         <article className="rounded-lg border border-rose-500/20 bg-rose-500/5 p-3">
