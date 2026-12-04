@@ -28,17 +28,52 @@ export default function registerServicesActions(registerLensAction) {
     const hoursAhead = params.hoursAhead || 24;
     const cutoff = new Date(now.getTime() + hoursAhead * 60 * 60 * 1000);
     const upcoming = appointments.filter(a => {
-      const apptDate = new Date(a.date || a.time || 0);
+      const apptDate = new Date(a?.date || a?.time || 0);
       return apptDate >= now && apptDate <= cutoff;
     });
-    const reminders = upcoming.map(a => ({
-      client: a.client || 'Unknown',
-      service: a.serviceType || a.service || 'Appointment',
-      date: a.date || a.time,
-      provider: a.provider || '',
-      message: `Reminder: Your ${a.serviceType || 'appointment'} is scheduled for ${a.date || a.time}`,
-    }));
-    return { ok: true, result: { reminders, count: reminders.length } };
+    // services-007 record-visibility caveat (Pair 3 re-walk): the
+    // generator reported "1 Reminders Generated" but wrote no
+    // record — the Booking suite's Reminders list reads the
+    // reminders store (reminderList), whose only writers were the
+    // manual schedule form and the self-booking auto-reminder, so
+    // a generated reminder never listed and could never dispatch.
+    // Generation now persists one scheduled record per matched
+    // appointment, deduped, in the same shape reminderSchedule
+    // writes — a generated reminder exists, lists, and dispatches.
+    const s = svcStore();
+    const userId = svcActor(ctx);
+    const store = svcList(s.reminders, userId);
+    let created = 0;
+    const reminders = upcoming.map(a => {
+      const client = a.client || 'Unknown';
+      const service = a.serviceType || a.service || 'Appointment';
+      const date = a.date || a.time;
+      const message = `Reminder: Your ${a.serviceType || 'appointment'} is scheduled for ${date}`;
+      const email = String(a.email || a.contact?.email || '');
+      const phone = String(a.phone || a.contact?.phone || '');
+      const bookingId = (a.id || a.bookingId) ? String(a.id || a.bookingId) : null;
+      const sendAt = String(date);
+      let record = store.find(r =>
+        (bookingId && r.bookingId === bookingId) ||
+        (r.client === client && r.sendAt === sendAt && r.body === message));
+      if (!record) {
+        record = {
+          id: svcId("rm"),
+          bookingId,
+          client,
+          channel: email ? "email" : "sms",
+          target: email || phone || "",
+          sendAt,
+          body: message,
+          status: "scheduled",
+          createdAt: new Date().toISOString(),
+        };
+        store.push(record);
+        created++;
+      }
+      return { client, service, date, provider: a.provider || '', message, id: record.id };
+    });
+    return { ok: true, result: { reminders, count: reminders.length, created } };
   });
 
   registerLensAction("services", "revenueByProvider", (ctx, artifact, params) => {
