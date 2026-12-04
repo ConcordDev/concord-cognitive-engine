@@ -16,7 +16,7 @@
 // brain-override rows without changing the encrypted-at-rest schema.
 
 import {
-  setKey, removeKey, setActive, listOverrides,
+  setKey, rotateKey, removeKey, setActive, listOverrides,
   testConnection, listAvailableProviders,
 } from "../lib/byo-keys.js";
 import { BYO_PROVIDERS } from "../lib/byo-providers.js";
@@ -90,9 +90,17 @@ export default function registerByoKeysMacros(register) {
     const db = ctx?.db;
     const userId = ctx?.actor?.userId;
     if (!db || !userId) return { ok: false, reason: "no_actor" };
-    const { slot, provider, modelId, apiKey } = input || {};
-    return setKey(db, userId, { slot, provider, modelId, apiKey });
-  }, { note: "Create or update a brain override. apiKey is encrypted at rest immediately." });
+    const { slot, provider, modelId, apiKey, baseUrl } = input || {};
+    return setKey(db, userId, { slot, provider, modelId, apiKey, baseUrl });
+  }, { note: "Create or update a brain override. The key is checked with one real call first, then encrypted at rest; a key that fails is not saved." });
+
+  register("byo_keys", "rotate", async (ctx, input = {}) => {
+    const db = ctx?.db;
+    const userId = ctx?.actor?.userId;
+    if (!db || !userId) return { ok: false, reason: "no_actor" };
+    if (!VALID_SLOTS.has(input?.slot)) return { ok: false, reason: "invalid_slot" };
+    return rotateKey(db, userId, input.slot, input?.apiKey);
+  }, { note: "Replace a slot's key, keeping provider, model and endpoint. The new key is checked first; if it fails the old key stays." });
 
   register("byo_keys", "remove", async (ctx, input = {}) => {
     const db = ctx?.db;
