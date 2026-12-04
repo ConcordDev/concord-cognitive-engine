@@ -5,20 +5,24 @@
 import { useState } from 'react';
 import { columns, STATUS_LABEL, verificationLabel, type BoardTicket, type LaneFix, type Status } from './board';
 import { PinControl } from './PinControl';
-import type { PinOutcome } from './pipelineApi';
+import type { PinOutcome, RedOutcome } from './pipelineApi';
+import { VerifiedActions, type ShipHandlers } from './VerifiedActions';
 
 /** Statuses the server accepts a pin run for (routes/concord-code.js PINNABLE). */
 const PINNABLE: readonly Status[] = ['OPEN', 'REOPENED', 'FIXED_PENDING_VERIFY'];
 
 export type TakeLaneFix = (ticketId: string) => Promise<{ ok: true; taken: string[] } | { ok: false; error: string }>;
 
-export function TicketBoard({ tickets, onOpen, paths = [], onPin, onTakeLaneFix }: {
+export function TicketBoard({ tickets, onOpen, paths = [], onPin, onRed, ship, onTakeLaneFix }: {
   tickets: BoardTicket[];
   onOpen?: (id: string) => void;
   /** The open project's paths, for picking the fixed file and its pin test. */
   paths?: string[];
   /** Present only when device runs are on; without it no pin control is shown. */
   onPin?: (a: { ticketId: string; path: string; pinPath: string }) => Promise<PinOutcome>;
+  onRed?: (a: { ticketId: string; path: string; pinPath: string }) => Promise<RedOutcome>;
+  /** Present only for a Concord project; without it a verified ticket shows no ship controls. */
+  ship?: ShipHandlers;
   /** Present only for a Concord project; puts a lane's proposed fix into it. */
   onTakeLaneFix?: TakeLaneFix;
 }) {
@@ -42,7 +46,8 @@ export function TicketBoard({ tickets, onOpen, paths = [], onPin, onTakeLaneFix 
                     <TicketProof t={t} />
                     {t.laneFix && t.status === 'FIXED_PENDING_VERIFY' && <LaneFixCard ticketId={t.id} fix={t.laneFix} onTake={onTakeLaneFix} />}
                     {t.laneNoPatch && !t.laneFix && <p className="pl-2 text-[11px] pf-faint" data-testid={`pf-lane-nopatch-${t.id}`}>Lane gave no patch: {t.laneNoPatch}</p>}
-                    {onPin && PINNABLE.includes(t.status) && <PinControl ticketId={t.id} paths={paths} onPin={onPin} />}
+                    {onPin && PINNABLE.includes(t.status) && <PinControl ticketId={t.id} paths={paths} onPin={onPin} onRed={onRed} />}
+                    {ship && t.status === 'VERIFIED' && t.receiptId && <VerifiedActions ticketId={t.id} {...ship} />}
                     {t.kickback && <p className="pl-2 text-[11px] pf-faint">Handed back{t.kickback.by ? ` by ${t.kickback.by}` : ''}{t.kickback.reason ? `: ${t.kickback.reason}` : ''}</p>}
                   </li>
                 ))}
@@ -57,9 +62,16 @@ export function TicketBoard({ tickets, onOpen, paths = [], onPin, onTakeLaneFix 
 
 /** What the server recorded about this ticket's proof: the last pin run and the receipt. */
 function TicketProof({ t }: { t: BoardTicket }) {
+  const shipped = t.push?.state === 'pushed' ? ` · pushed to ${t.push.branch ?? 'a branch'}`
+    : t.push?.state === 'failed' ? ` · push failed${t.push.error ? ` (${t.push.error})` : ''}`
+    : t.push?.state === 'proposed' ? ` · push proposed to ${t.push.branch ?? 'a branch'}`
+    : t.applied ? ' · committed to the project' : '';
   if (t.receiptId) {
     const v = verificationLabel({ verification: t.verification, receiptId: t.receiptId });
-    return <p className="pl-2 text-[11px] pf-faint" data-testid={`pf-proof-${t.id}`}>{v.label === 'DEVICE_EXECUTED' ? 'Pin held, ran on your device' : v.text} · receipt <code>{t.receiptId.slice(0, 16)}</code></p>;
+    return <p className="pl-2 text-[11px] pf-faint" data-testid={`pf-proof-${t.id}`}>{v.label === 'DEVICE_EXECUTED' ? 'Pin held, ran on your device' : v.text} · receipt <code>{t.receiptId.slice(0, 16)}</code>{shipped}</p>;
+  }
+  if (t.red && !t.pin) {
+    return <p className="pl-2 text-[11px] pf-faint" data-testid={`pf-proof-${t.id}`}>{t.red.fails ? `Pin fails on the old code (${t.red.failed} of ${t.red.total}), ran on your device. No fix verified yet.` : 'Pin did not fail on the old code.'}</p>;
   }
   if (t.pin) {
     return <p className="pl-2 text-[11px] pf-faint" data-testid={`pf-proof-${t.id}`}>Last pin run did not hold{t.pin.refused ? ` (${t.pin.refused})` : ''}.</p>;

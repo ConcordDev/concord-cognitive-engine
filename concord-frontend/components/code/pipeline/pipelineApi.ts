@@ -10,7 +10,7 @@
 import { api } from '@/lib/api/client';
 import { foldBoard, type BoardTicket, type TicketEvent } from './board';
 import type { DroppedTicket, PlanResult, PlannedTicket } from './RequestComposer';
-import { runPinProtocol, type PinRunner, type PinVerdict } from '../pinProtocol';
+import { runPinProtocol, runPinRed, type PinRunner, type PinVerdict, type PinRedResult } from '../pinProtocol';
 
 type Body = Record<string, unknown> | null;
 export type Send = (method: 'GET' | 'POST', url: string, body?: unknown) => Promise<{ status: number; body: Body }>;
@@ -142,4 +142,42 @@ export async function pinTicket(
     refused: typeof receipt.deviceRefused === 'string' ? receipt.deviceRefused : null,
     ticketStatus: typeof ticket?.status === 'string' ? ticket.status : null,
   };
+}
+
+export type RedOutcome =
+  | { ok: true; result: PinRedResult; recorded: boolean; ticketStatus: string | null }
+  | { ok: false; stage: PinStage; error: string; result?: PinRedResult };
+
+/**
+ * The red check from the board: the server reads the committed file and the pin
+ * test; this browser runs the pin once against the committed file; the server
+ * records what it saw on the ticket. Not a receipt, and no status moves.
+ */
+export async function pinRedCheck(
+  a: { ticketId: string; projectId: string; path: string; pinPath: string },
+  send: Send = sendViaApi,
+  runner?: PinRunner,
+): Promise<RedOutcome> {
+  const j = await send('POST', `/api/concord-code/tickets/${encodeURIComponent(a.ticketId)}/pin-red-job`, { projectId: a.projectId, path: a.path, pinPath: a.pinPath });
+  const job = j.body?.job as { id?: unknown } | undefined;
+  if (j.status !== 200 || typeof job?.id !== 'string' || typeof j.body?.token !== 'string' || typeof j.body?.patchHash !== 'string') {
+    return { ok: false, stage: 'job', error: j.status === 0 ? 'unreachable' : err(j.body, `http_${j.status}`) };
+  }
+  const r = await send('POST', `/api/concord-code/jobs/${encodeURIComponent(job.id)}/redeem`, { token: j.body.token });
+  const payload = (r.body?.job as { payload?: Record<string, unknown> } | undefined)?.payload;
+  if (r.status !== 200 || !payload || typeof payload.pristine !== 'string' || typeof payload.pinTest !== 'string' || typeof payload.language !== 'string') {
+    return { ok: false, stage: 'redeem', error: r.status === 0 ? 'unreachable' : err(r.body, r.status === 200 ? 'bad_job' : `http_${r.status}`) };
+  }
+  const started = Date.now();
+  const result = await runPinRed({ pristineSource: payload.pristine, pinTest: payload.pinTest, language: payload.language }, runner);
+  const l = result.leg;
+  const device = {
+    execution: result.execution, runner: 'browser', language: payload.language, pinPath: payload.pinPath, patchHash: j.body.patchHash,
+    pristine: l ? { ran: l.ran, total: l.total, passed: l.passed, failed: l.failed } : { ran: false, total: 0, passed: 0, failed: 0 },
+    elapsedMs: Date.now() - started,
+  };
+  const c = await send('POST', `/api/concord-code/jobs/${encodeURIComponent(job.id)}/red-report`, { device });
+  if (c.status !== 200 || c.body?.ok !== true) return { ok: false, stage: 'receipt', error: c.status === 0 ? 'unreachable' : err(c.body, `http_${c.status}`), result };
+  const ticket = c.body.ticket as { status?: unknown } | undefined;
+  return { ok: true, result, recorded: true, ticketStatus: typeof ticket?.status === 'string' ? ticket.status : null };
 }
