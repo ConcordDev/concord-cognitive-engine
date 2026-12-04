@@ -47,6 +47,10 @@ import { dbIsClosed, isClosedDbError, noteDbWrite, spillWrite } from "./shutdown
 
 const DEFAULT_LOG = () => {};
 
+// GB-1727 item 5: boot hydration reads the table in keyset pages of this
+// many rows instead of one unbounded .all() (see rehydrateFromSQLite).
+export const LENS_ARTIFACT_HYDRATE_PAGE = 2000;
+
 export class LensArtifactStore extends Map {
   /**
    * @param {object} db          better-sqlite3 handle (may be null → memory-only)
@@ -80,6 +84,7 @@ export class LensArtifactStore extends Map {
         `),
         delete: this._db.prepare("DELETE FROM lens_artifact_store WHERE id = ?"),
         all: this._db.prepare("SELECT data FROM lens_artifact_store"),
+        page: this._db.prepare("SELECT id, data FROM lens_artifact_store WHERE id > ? ORDER BY id LIMIT ?"),
         count: this._db.prepare("SELECT COUNT(*) AS n FROM lens_artifact_store"),
         clear: this._db.prepare("DELETE FROM lens_artifact_store"),
       };
@@ -186,11 +191,25 @@ export class LensArtifactStore extends Map {
     let loaded = 0, errors = 0;
     this._hydrating = true;
     try {
-      for (const row of s.all.all()) {
-        try {
-          const artifact = JSON.parse(row.data);
-          if (artifact && artifact.id) { super.set(artifact.id, artifact); loaded++; }
-        } catch { errors++; }
+      // GB-1727 item 5: page the load. This was one .all() over the whole
+      // table — 130k rows / 171 MB of row text materialized in a single
+      // array at boot (writer heap-OOM audit, 2026-12-03). Keyset pages on
+      // the primary key bound the live row text to one page; each page is
+      // parsed and released before the next is fetched. (Side effect: the
+      // in-memory Map is now populated in id order rather than rowid
+      // order; no consumer depends on hydration order.)
+      let lastId = "";
+      for (;;) {
+        const rows = s.page.all(lastId, LENS_ARTIFACT_HYDRATE_PAGE);
+        if (!rows.length) break;
+        for (const row of rows) {
+          try {
+            const artifact = JSON.parse(row.data);
+            if (artifact && artifact.id) { super.set(artifact.id, artifact); loaded++; }
+          } catch { errors++; }
+        }
+        lastId = rows[rows.length - 1].id;
+        if (rows.length < LENS_ARTIFACT_HYDRATE_PAGE) break;
       }
     } finally {
       this._hydrating = false;
