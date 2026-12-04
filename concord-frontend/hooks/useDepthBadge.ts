@@ -64,6 +64,20 @@ const TIER_INFO: Record<DataTier, DepthBadgeInfo> = {
  * chip names the two surfaces that actually are simulations.
  */
 const LENS_DEPTH_OVERRIDE: Record<string, Pick<DepthBadgeInfo, 'label' | 'caption'>> = {
+  /**
+   * News (FIX-news-001): the headlines action polls the GDELT Project and
+   * vetted RSS feeds, but arrival is variable — the action reports
+   * fresh | stale | unavailable and the Situation Room shows that status
+   * (including its degraded chip). REAL_LIVE's generic label ("Live") and
+   * caption ("Real, polled live from an external source") assert that live
+   * data is arriving even when the latest pull is stale or nothing is
+   * cached yet. The chip names the sources and points at the room's own
+   * freshness status instead of asserting arrival.
+   */
+  news: {
+    label: 'External feed',
+    caption: 'Headlines polled from the GDELT Project and vetted RSS feeds. Arrival varies — the room’s status shows whether the latest pull is fresh, stale, or unavailable.',
+  },
   'event-timeline': {
     label: 'Live',
     // Event-Timeline reads the platform's OWN substrate event log
