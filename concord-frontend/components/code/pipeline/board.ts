@@ -25,10 +25,16 @@ export interface BoardTicket {
   /** From the server's "receipt" event: how the fix was verified and the signed receipt id. */
   verification?: string | null;
   receiptId?: string | null;
+  /** The latest lane run's proposed fix ("lane_patch" events), held on the ticket until the member takes it. */
+  laneFix?: LaneFix | null;
+  /** The lane's own words when its run ended without a patch ("failure" with run_reason done_without_patch). */
+  laneNoPatch?: string | null;
   /** From "applied" / "push_proposed" / "pushed" / "push_failed" events. */
   applied?: { commitId: string | null; paths: string[] } | null;
   push?: BoardPush | null;
 }
+export interface LaneFixFile { path: string; reason: string | null; content: string }
+export interface LaneFix { runId: string; files: LaneFixFile[]; taken: boolean }
 /** The last push step the server recorded for this ticket. */
 export interface BoardPush { state: 'proposed' | 'pushed' | 'failed'; repo: string | null; branch: string | null; error: string | null }
 export interface BoardPin {
@@ -80,6 +86,18 @@ export function foldBoard(events: TicketEvent[]): BoardTicket[] {
       const p = d.push as Record<string, unknown>;
       t.push = { state: e.kind === 'pushed' ? 'pushed' : 'failed', repo: str(p.repo), branch: str(p.branch), error: str(p.error) };
     }
+    if (e.kind === 'lane_patch' && d.lane_patch && typeof d.lane_patch === 'object') {
+      const lp = d.lane_patch as Record<string, unknown>;
+      const runId = str(lp.run_id); const path = str(lp.path);
+      if (runId && path && typeof lp.content === 'string') {
+        if (!t.laneFix || t.laneFix.runId !== runId) t.laneFix = { runId, files: [], taken: false };
+        t.laneFix.files = [...t.laneFix.files.filter((f) => f.path !== path), { path, reason: str(lp.reason), content: lp.content }];
+        t.laneNoPatch = null;
+      }
+    }
+    if (e.kind === 'lane_fix_taken' && t.laneFix && d.lane_fix_taken && typeof d.lane_fix_taken === 'object'
+      && str((d.lane_fix_taken as Record<string, unknown>).run_id) === t.laneFix.runId) t.laneFix = { ...t.laneFix, taken: true };
+    if (e.kind === 'failure' && d.run_reason === 'done_without_patch') t.laneNoPatch = str(d.lane_said) ?? 'The lane finished without proposing a fix.';
     if (e.kind === 'receipt') { t.verification = str(d.verification); t.receiptId = str(d.receipt_id); }
     if (e.kind === 'kickback') t.kickback = { by: typeof d.by === 'string' ? d.by : undefined, reason: typeof d.reason === 'string' ? d.reason : undefined };
     else if (st && st !== 'OPEN') t.kickback = null;
