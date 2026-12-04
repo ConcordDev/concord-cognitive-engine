@@ -6,13 +6,15 @@
 // the full text of the files the run read, and asks for one answer:
 //   {"path": "...", "content": "<the whole new file>", "reason": "..."}  -> propose_patch
 //   {"no_patch": "<why>"}                                               -> done, no patch
-// "No patch" is a real answer: the run ends without a fix, the lane runtime
-// records it as a failure with the model's reason, and escalation decides whether
-// a stronger tier retries or a person takes the ticket. Nothing here writes a fix
+// "No patch" is a real answer: the run ends without a fix and the lane runtime
+// records it with the model's reason. The ticket is retried once, and that retry
+// is shown what the first attempt said; a second no-patch hands the ticket to a
+// person with the reason (lanes.js). Nothing here writes a fix
 // or runs code; the propose_patch tool records the proposal.
 
 import { brainChat as defaultBrainChat } from "../byo-router.js";
 import { laneContext, projectFiles, MAX_FILE_BYTES } from "./lane-tools.js";
+import { listEvents } from "./ledger.js";
 import { workspaceOf } from "./pin-sources.js";
 import { deniedPath } from "./tier-policy.js";
 
@@ -29,8 +31,19 @@ const SYSTEM = [
   "Change only what the fix needs. Do not edit test files to make them pass.",
 ].join("\n");
 
+/** What earlier lane runs on this ticket said when they gave no patch, since a person last reopened it. */
+export function earlierNoPatch(events) {
+  const said = [];
+  for (const e of events) {
+    const d = e.data || {};
+    if (e.kind === "status" && d.to === "OPEN") said.length = 0;
+    else if (e.kind === "failure" && d.run_reason === "done_without_patch") said.push(typeof d.lane_said === "string" && d.lane_said ? d.lane_said : "(it gave no reason)");
+  }
+  return said;
+}
+
 /** The ticket and file text the model sees. Files over budget are named, not sent. */
-export function lanePrompt(ticket, files) {
+export function lanePrompt(ticket, files, { earlier = [] } = {}) {
   const lines = [`Ticket ${ticket.id}: ${ticket.title}`];
   for (const k of ["description", "repro", "expected", "actual"]) if (typeof ticket[k] === "string" && ticket[k]) lines.push(`${k}: ${ticket[k].slice(0, 2000)}`);
   if (Array.isArray(ticket.repro_steps) && ticket.repro_steps.length) lines.push(`repro steps: ${ticket.repro_steps.slice(0, 10).join(" / ").slice(0, 2000)}`);
@@ -40,6 +53,11 @@ export function lanePrompt(ticket, files) {
     const block = `\n--- FILE ${f.path} ---\n${f.content}\n--- END ${f.path} ---`;
     if (used + block.length > PROMPT_BYTES) { lines.push(`\n(${f.path} is not shown: over the size budget)`); continue; }
     lines.push(block); used += block.length; shown.push(f.path);
+  }
+  if (earlier.length) {
+    lines.push("", "An earlier attempt on this ticket gave no patch. It said:");
+    for (const w of earlier.slice(-2)) lines.push(`- ${String(w).slice(0, 300)}`);
+    lines.push('Look again with that in mind. If you still cannot write a correct fix, answer {"no_patch": "<why>"}.');
   }
   return { text: lines.join("\n"), shown };
 }
@@ -71,7 +89,9 @@ export async function laneStepCall(a) {
   const readable = wanted.map((p) => ({ path: p, content: files.get(p)?.content })).filter((f) => typeof f.content === "string" && f.content.length <= MAX_FILE_BYTES);
   if (!readable.length) return { ok: true, call: { tool: "done", args: { summary: "no_patch: none of the ticket's files are in the project" } }, ...acc };
 
-  const { text, shown } = lanePrompt(c.ticket, readable);
+  let earlier = [];
+  try { earlier = earlierNoPatch(listEvents(a.db, c.ticket.id, a.userId)); } catch { earlier = []; }
+  const { text, shown } = lanePrompt(c.ticket, readable, { earlier });
   const messages = [
     { role: "system", content: SYSTEM },
     { role: "user", content: a.reask ? `${text}\n\nYour last answer could not be used: ${String(a.reask).slice(0, 300)}. Answer again with one JSON object.` : text },

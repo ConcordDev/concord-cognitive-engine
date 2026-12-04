@@ -120,6 +120,16 @@ const LENS_DEPTH_OVERRIDE: Record<string, Pick<DepthBadgeInfo, 'label' | 'captio
     // misdescribe the source. Declared REAL_LIVE in the registry.
     caption: 'Live — your rooms and sessions, kept on your account.',
   },
+  'creatures': {
+    label: 'Live',
+    // Creatures' roster is the world's live creature population (world
+    // state, persisted server-side) — not an external feed, so REAL_LIVE's
+    // generic "polled live from an external source" caption would
+    // misdescribe the source. The codex half is the authored taxonomy, and
+    // the caption says so. Declared REAL_LIVE in the manifest (Pair-4 F1:
+    // this lens's entry missed the 2026-11-08 declaration flip entirely).
+    caption: 'Live — the world’s creature populations, read from live world state. The species codex is the authored taxonomy; creatures you breed or publish are kept as real records.',
+  },
   /**
    * Urban Planning's workspace records (parcels, scenarios, projects,
    * comments) are the account's own persisted data, and its County Data

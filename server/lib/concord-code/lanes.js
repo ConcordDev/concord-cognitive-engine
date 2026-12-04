@@ -13,7 +13,9 @@
 //   2. reconcile live claims with their cockpit run:
 //        run alive and making progress -> heartbeat the claim
 //        run done, patch recorded      -> ticket FIXED_PENDING_VERIFY, claim released
-//        run done, no patch recorded   -> `failure` (done_without_patch), claim released, escalation applied
+//        run done, no patch recorded   -> `failure` (done_without_patch), claim released. The first time,
+//                                         the ticket is retried once and the lane is told what it said;
+//                                         the second time it is NEEDS_HUMAN with the lane's reason (no_patch).
 //        run failed                    -> `failure` event, claim released, escalation applied
 //        run missing / stalled         -> no heartbeat, so the claim expires and fails loudly
 //   3. batch any open, unbatched tickets (grouping.js), then dispatch claimable
@@ -175,6 +177,7 @@ export function dispatch(db, { userId, workerId, createRun, now = nowSec(), env 
     } catch (e) { r = { ok: false, reason: "run_create_threw", error: String(e?.message || e) }; }
     if (!r?.ok || !r.run?.id) {
       releaseClaim(db, { ticketId: row.id, workerId, outcome: "run_not_started", now });
+      // A run the cockpit will not start now is a queue, like a pool refusal: no run was made, nothing to count.
       queued.push({ ticketId: row.id, tier, reason: `run:${r?.reason || "unknown"}` });
       continue;
     }
@@ -184,6 +187,13 @@ export function dispatch(db, { userId, workerId, createRun, now = nowSec(), env 
     if (steps.length !== (plan?.length ?? -1)) {
       try { db.prepare("UPDATE cockpit_runs SET status = 'cancelled', status_reason = ? WHERE id = ?").run(plan ? "plan_not_saved" : "no_files", r.run.id); } catch { /* the claim release below is what matters */ }
       releaseClaim(db, { ticketId: row.id, workerId, outcome: "run_not_started", now });
+      if (!plan) {
+        // Nothing for a lane to read: no retry can change that. Say so and stop.
+        markNoPatch(db, { ticketId: row.id, userId, reason: "The ticket names no file in the project for a lane to read.", tries: 0 });
+      } else {
+        appendEvent(db, { ticketId: row.id, userId, kind: "failure", data: { run_id: r.run.id, run_status: "cancelled", run_reason: "plan_not_saved" } });
+        applyEscalation(db, { ticketId: row.id, userId });
+      }
       queued.push({ ticketId: row.id, tier, reason: plan ? "run:plan_not_saved" : "no_files" });
       continue;
     }
@@ -220,6 +230,29 @@ function patchFromRun(db, ticketId, userId, runId) {
   return found;
 }
 
+/** How many tries a lane gets before an honest no-patch: the first, and one retry with its reason fed back. */
+export const NO_PATCH_TRIES = 2;
+export const NO_PATCH_DEFAULT_REASON = "The lane finished without proposing a fix.";
+
+/** Lane runs that ended without a patch since the ticket was last (re)opened by a person. */
+export function noPatchSinceReopen(events) {
+  const out = [];
+  for (const e of events) {
+    const d = e.data || {};
+    if (e.kind === "status" && d.to === "OPEN") out.length = 0;
+    else if (e.kind === "failure" && d.run_reason === "done_without_patch") out.push(d);
+  }
+  return out;
+}
+
+/**
+ * The end of the line for a ticket no lane can fix: NEEDS_HUMAN, with the reason
+ * on the ticket. Never re-dispatched until a person reopens it.
+ */
+function markNoPatch(db, { ticketId, userId, reason, tries }) {
+  return appendEvent(db, { ticketId, userId, kind: "status", data: { status: "NEEDS_HUMAN", no_patch: { reason: String(reason || NO_PATCH_DEFAULT_REASON).slice(0, 300), tries } } });
+}
+
 /** The lane's own words when it gave up ("no_patch: ..." from lane-step.js), else null. */
 function laneSaid(db, runId) {
   try {
@@ -249,9 +282,17 @@ export function reconcile(db, { now = nowSec() } = {}) {
       const patch = patchFromRun(db, c.ticket_id, c.user_id, c.run_id);
       if (!patch) {
         // The run says it is done but left no patch: that is not a fix. Keep what the lane said, if anything.
-        appendEvent(db, { ticketId: c.ticket_id, userId: c.user_id, kind: "failure", data: { run_id: c.run_id, run_status: "done", run_reason: "done_without_patch", lane_said: laneSaid(db, c.run_id) } });
+        const said = laneSaid(db, c.run_id);
+        appendEvent(db, { ticketId: c.ticket_id, userId: c.user_id, kind: "failure", data: { run_id: c.run_id, run_status: "done", run_reason: "done_without_patch", lane_said: said } });
         releaseClaim(db, { ticketId: c.ticket_id, workerId: c.worker_id, outcome: "run_done_without_patch", now });
-        out.failed.push({ ticketId: c.ticket_id, runId: c.run_id, reason: "done_without_patch", escalation: applyEscalation(db, { ticketId: c.ticket_id, userId: c.user_id }) });
+        // One retry, told what it said (lane-step.js reads the failure back); then an honest no-patch.
+        const tries = noPatchSinceReopen(listEvents(db, c.ticket_id, c.user_id)).length;
+        if (tries >= NO_PATCH_TRIES) {
+          const w = markNoPatch(db, { ticketId: c.ticket_id, userId: c.user_id, reason: said, tries });
+          out.failed.push({ ticketId: c.ticket_id, runId: c.run_id, reason: "no_patch", status: w.ok ? w.ticket.status : null });
+        } else {
+          out.failed.push({ ticketId: c.ticket_id, runId: c.run_id, reason: "done_without_patch", retry: true });
+        }
         continue;
       }
       const w = appendEvent(db, { ticketId: c.ticket_id, userId: c.user_id, kind: "status", data: { status: "FIXED_PENDING_VERIFY", run_id: c.run_id, patch_hash: patch.patch_hash } });

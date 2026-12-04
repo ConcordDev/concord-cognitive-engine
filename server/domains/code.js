@@ -3230,6 +3230,21 @@ Rules:
   registerCodeProof(registerLensAction, {
     getWorkspaceState, saveWS, aidC, bucketC, ensureFiles, ensureGit, headTree,
     tsLang, analyzeFile, lineDiff, codePushGovernance, isTextPath,
+    // The files a project starts with, as its first commit (the same shape git-commit
+    // writes), so the project has a "last commit" to measure a fix against.
+    commitAll: (s, userId, projectId, message) => {
+      const git = ensureGit(s, userId, projectId);
+      const seq = ensureSeqC(s, userId);
+      const tree = snapshotTree(s, userId, projectId);
+      const commit = { id: shortIdC("c"), message, paths: Object.keys(tree), author: userId, branch: git.branch, committedAt: isoC(), parent: git.head, number: `C-${String(seq.commit).padStart(5, "0")}`, tree };
+      seq.commit++;
+      git.log.unshift(commit);
+      git.head = commit.id;
+      git.branchHeads[git.branch] = commit.id;
+      git.staged.clear();
+      git.modified.clear();
+      return commit;
+    },
     newProject: (s, userId, { name, description }) => {
       const seq = ensureSeqC(s, userId);
       const proj = { id: uidC("proj"), number: `P-${String(seq.proj).padStart(4, "0")}`, name, description: description || "", language: "", createdAt: isoC(), lastOpenedAt: isoC() };
