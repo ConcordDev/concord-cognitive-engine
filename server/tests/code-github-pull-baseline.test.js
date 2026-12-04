@@ -50,14 +50,16 @@ describe("code.github-pull baseline commit", () => {
     assert.deepEqual([...gitOf("u1", p.id).modified], ["src/total.js"]);
   });
 
-  it("does not fold uncommitted work into the baseline", async () => {
+  it("does not fold uncommitted work into the baseline, and leaves it uncommitted", async () => {
     const p = run("u1", "projects-create", { name: "busy" }).result.project;
     run("u1", "files-write", { projectId: p.id, path: "notes.md", content: "mine\n" });
     const r = await run("u1", "github-pull", { projectId: p.id, owner: "acme", repo: "shop" });
     assert.equal(r.ok, true);
-    assert.equal(r.result.baselineCommit, null);
-    assert.equal(r.result.baselineSkipped, "uncommitted_changes");
-    assert.equal(gitOf("u1", p.id).head, null);
+    assert.equal(r.result.baselineSkipped, null);
+    const git = gitOf("u1", p.id);
+    assert.equal(git.head, r.result.baselineCommit.id);
+    assert.deepEqual(git.log[0].tree, REMOTE);
+    assert.deepEqual([...git.modified], ["notes.md"]);
   });
 });
 

@@ -2677,20 +2677,26 @@ Rules:
       .filter(t => t.type === "blob" && t.size != null && t.size < 100_000 && isTextPath(t.path))
       .slice(0, 60);
     const files = ensureFiles(s, userId, projectId);
+    const git = ensureGit(s, userId, projectId);
+    // Paths the member has changed and not committed keep the member's copy:
+    // a pull never overwrites uncommitted work.
+    const local = new Set([...git.modified, ...git.staged]);
     const pulled = [];
+    const remoteContent = {};
+    const keptLocal = [];
     for (const blob of textBlobs) {
       try {
         const raw = await fetchRaw(`https://raw.githubusercontent.com/${owner}/${repo}/${ref || meta?.default_branch || "main"}/${blob.path}`);
         if (raw == null) continue;
-        files.set(blob.path, { content: raw, modifiedAt: isoC() });
+        remoteContent[blob.path] = raw;
+        if (local.has(blob.path)) keptLocal.push(blob.path);
+        else files.set(blob.path, { content: raw, modifiedAt: isoC() });
         pulled.push(blob.path);
       } catch { /* skip individual blob failures */ }
     }
-    const git = ensureGit(s, userId, projectId);
     // The content GitHub had at pull time is the base a proof measures
     // against and the `before` a push proposal conflict-checks with.
-    git.remoteBase = {};
-    for (const path of pulled) git.remoteBase[path] = files.get(path).content;
+    git.remoteBase = { ...remoteContent };
     git.remoteBaseRef = ref || meta?.default_branch || "main";
     if (!git.remote || typeof git.remote !== "object") git.remote = {};
     git.remote = {
@@ -2701,14 +2707,23 @@ Rules:
       pulledAt: isoC(),
     };
     // A baseline commit of what GitHub had, so the project has a "before" to
-    // diff, review and pin against (pulled files are not "modified", so they
-    // could never be staged and committed by hand). Skipped when the project
-    // already holds uncommitted work, so that work is not folded in silently.
+    // diff, review, pin against and push from (pulled files are not "modified",
+    // so they could never be staged and committed by hand). It is made even
+    // when the project holds uncommitted work: that work is left out of the
+    // commit and stays uncommitted, a change on top of what GitHub had.
+    // (Skipping the commit there left pulled files in no commit at all, so a
+    // fix to one could never be pinned, verified or pushed.)
     let baselineCommit = null;
     let baselineSkipped = null;
     if (!pulled.length) baselineSkipped = "nothing_pulled";
-    else if (git.modified.size || git.staged.size) baselineSkipped = "uncommitted_changes";
     else {
+      const tree = snapshotTree(s, userId, projectId);
+      const committed = headTree(git);
+      for (const p of local) {
+        if (typeof committed[p] === "string") tree[p] = committed[p];
+        else delete tree[p];
+      }
+      Object.assign(tree, remoteContent);
       const seq = ensureSeqC(s, userId);
       const commit = {
         id: shortIdC("c"),
@@ -2719,7 +2734,7 @@ Rules:
         committedAt: isoC(),
         parent: git.head,
         number: `C-${String(seq.commit).padStart(5, "0")}`,
-        tree: snapshotTree(s, userId, projectId),
+        tree,
       };
       seq.commit++;
       git.log.unshift(commit);
@@ -2737,6 +2752,7 @@ Rules:
         files: pulled,
         baselineCommit,
         baselineSkipped,
+        keptLocal,
       },
     };
   });
