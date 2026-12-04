@@ -170,6 +170,43 @@ describe("push: a governed proposal to a new branch, pushed only on approval", (
     assert.equal(listEvents(db, tid, "u1").at(-1).kind, "pushed", "a second approval records nothing");
   });
 
+  test("opt-in pull request: said on the proposal, opened into the base after every file lands, recorded on the ticket", async () => {
+    const { pid, tid } = setup("u1", { remote: true });
+    await verify("u1", tid, pid);
+    const prs = [];
+    ACTIONS.set("github.pr-create", async (ctx, _a, p) => { prs.push({ user: ctx.actor.userId, ...p }); return { ok: true, result: { number: 41, url: "https://github.com/acme/shop/pull/41" } }; });
+    try {
+      const plain = await call("POST", `/api/concord-code/tickets/${tid}/push-proposal`, { projectId: pid });
+      assert.equal(plain.body.proposed.pull_request, null, "no PR unless asked for");
+      const p = await call("POST", `/api/concord-code/tickets/${tid}/push-proposal`, { projectId: pid, openPullRequest: true, branchName: "concord-code/with-pr" });
+      assert.equal(p.status, 200, JSON.stringify(p.body));
+      assert.deepEqual(p.body.proposed.pull_request, { title: p.body.proposed.pull_request.title, into: "main" });
+      assert.match(p.body.proposed.pull_request.title, new RegExp(`\\(${tid}\\)$`));
+      assert.equal(prs.length, 0, "proposing opens nothing");
+      const a = await call("POST", `/api/concord-code/tickets/${tid}/push-approve`, { proposalId: p.body.proposal.id });
+      assert.equal(a.status, 200, JSON.stringify(a.body));
+      assert.deepEqual(a.body.push.pull_request, { ok: true, number: 41, url: "https://github.com/acme/shop/pull/41" });
+      assert.equal(prs.length, 1);
+      assert.deepEqual([prs[0].user, prs[0].repo, prs[0].head, prs[0].base], ["u1", "acme/shop", "concord-code/with-pr", "main"]);
+      assert.match(prs[0].body, /ran on the member's device/);
+      assert.doesNotMatch(prs[0].body, /EXECUTED|sandbox|certified/i);
+      assert.deepEqual(listEvents(db, tid, "u1").at(-1).data.push.pull_request.number, 41);
+    } finally { ACTIONS.delete("github.pr-create"); }
+  });
+
+  test("GitHub refusing the pull request keeps the push and records the refusal", async () => {
+    const { pid, tid } = setup("u1", { remote: true });
+    await verify("u1", tid, pid);
+    ACTIONS.set("github.pr-create", async () => ({ ok: false, error: "github_422" }));
+    try {
+      const p = await call("POST", `/api/concord-code/tickets/${tid}/push-proposal`, { projectId: pid, openPullRequest: true });
+      const a = await call("POST", `/api/concord-code/tickets/${tid}/push-approve`, { proposalId: p.body.proposal.id });
+      assert.equal(a.body.push.ok, true);
+      assert.deepEqual(a.body.push.pull_request, { ok: false, error: "github_422" });
+      assert.equal(listEvents(db, tid, "u1").at(-1).kind, "pushed");
+    } finally { ACTIONS.delete("github.pr-create"); }
+  });
+
   test("GitHub changed since the pull: a conflict, recorded as push_failed, nothing committed", async () => {
     const { pid, tid } = setup("u1", { remote: true });
     await verify("u1", tid, pid);

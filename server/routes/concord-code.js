@@ -338,8 +338,21 @@ export function mountConcordCodeRoutes({ app, db, env = process.env, jobs = crea
       .map((p) => ({ filename: p, before: typeof st.remote.base[p] === "string" ? st.remote.base[p] : "", after: st.contents[p], reason: `${t.title} (${t.id}, pin held on device)` }))
       .filter((e) => e.after !== e.before);
     if (!edits.length) return res.status(409).json({ ok: false, error: "nothing_to_push" });
-    const proposal = createProposal({ userId, repo: st.remote.repo, baseRef: st.remote.baseRef, branchName, edits });
-    const proposed = { proposal_id: proposal.id, repo: st.remote.repo, base: st.remote.baseRef, branch: branchName, paths: edits.map((e) => e.filename), receipt_id: pin.receipt_digest ?? null };
+    // Opt-in: a pull request into the base branch, opened only after every file lands.
+    // Its body says what the receipt says and no more (a device run, client-attested).
+    const pullRequest = b.openPullRequest === true ? {
+      title: `${t.title} (${t.id})`.slice(0, 250),
+      body: [
+        `Concord Code ticket ${t.id}: ${t.title}`,
+        "",
+        `The pin test (\`${pin.pin_path}\`) failed on the old code and passed on this fix when it ran on the member's device${pin.receipt_digest ? `; receipt ${String(pin.receipt_digest).slice(0, 16)}` : ""}.`,
+        "",
+        "Files:",
+        ...edits.map((e) => `- \`${e.filename}\``),
+      ].join("\n"),
+    } : null;
+    const proposal = createProposal({ userId, repo: st.remote.repo, baseRef: st.remote.baseRef, branchName, edits, pullRequest });
+    const proposed = { proposal_id: proposal.id, repo: st.remote.repo, base: st.remote.baseRef, branch: branchName, paths: edits.map((e) => e.filename), receipt_id: pin.receipt_digest ?? null, pull_request: proposal.pullRequest ?? null };
     appendEvent(db, { ticketId: t.id, userId, kind: "push_proposed", data: { push_proposed: proposed } });
     res.json({ ok: true, proposal, proposed });
   });
@@ -367,6 +380,7 @@ export function mountConcordCodeRoutes({ app, db, env = process.env, jobs = crea
       error: r?.ok ? null : (r?.error || "push_failed"),
       committed: (result?.committed || []).map((x) => ({ path: x.filename, commit_sha: x.commitSha ?? null, url: x.htmlUrl ?? null })),
       conflicts: (result?.conflicts || []).map((x) => x.filename), failed: (result?.failed || []).map((x) => ({ path: x.filename, stage: x.stage, error: x.error })),
+      ...(result?.pullRequest ? { pull_request: result.pullRequest } : {}),
     };
     if (r?.error !== "wrong_state") appendEvent(db, { ticketId: t.id, userId, kind: r?.ok ? "pushed" : "push_failed", data: { push: outcome } });
     res.status(r?.ok ? 200 : 409).json({ ok: r?.ok === true, push: outcome, ...(r?.status ? { status: r.status } : {}) });
