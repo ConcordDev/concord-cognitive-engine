@@ -8,6 +8,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useFeedPosts, type FeedTab } from '@/components/feed/useFeedPosts';
 import { Virtuoso } from 'react-virtuoso';
 import { useLensData } from '@/lib/hooks/use-lens-data';
+import { TEXT_LIMITS } from '@/lib/bounds';
 import { api, apiHelpers, lensRun } from '@/lib/api/client';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -357,9 +358,11 @@ function YourPosts({
 export function FeedTimelinePanel({
   tab,
   onDiscover,
+  onNavigateToUser,
 }: {
   tab: FeedTab;
   onDiscover?: () => void;
+  onNavigateToUser?: (uid: string) => void;
 }) {
   const {
     latestData: realtimeData,
@@ -441,6 +444,14 @@ export function FeedTimelinePanel({
 
   const [newPost, setNewPost] = useState('');
   const [postPrivacy, setPostPrivacy] = useState<'public' | 'private'>('public');
+  // FIX-feed-008 (composer leg): this composer carried no counter and
+  // no limit at all — a post of any length typed and published with
+  // zero feedback. The platform convention (QuickPostComposer, on the
+  // same createPost path) is the TEXT_LIMITS.post ceiling with a live
+  // remaining counter, an over-limit alert, and Post disabled while
+  // over. Mirror that idiom here.
+  const postRemaining = TEXT_LIMITS.post - newPost.length;
+  const postOverLimit = postRemaining < 0;
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const composeRef = useRef<HTMLTextAreaElement>(null);
@@ -496,6 +507,7 @@ export function FeedTimelinePanel({
     refetch: refetch,
     items: postLensItems,
     create: createLensPost,
+    remove: removeLensPost,
   } = useLensData<Record<string, unknown>>('feed', 'post', {
     seed: [],
   });
@@ -562,12 +574,19 @@ export function FeedTimelinePanel({
         privacy,
         taggedProducts: taggedProducts.length > 0 ? taggedProducts : undefined,
       }),
-    onSuccess: (_data, { content }) => {
+    onSuccess: (response, { content }) => {
       queryClient.invalidateQueries({ queryKey: ['feed-posts'] });
+      // FIX-feed-008 (analytics leg): this mirror is what the 'Your
+      // posts' panel lists. It carries the social post's id from now
+      // on so deleting the post can take its mirror with it (below) —
+      // a deleted post's record used to persist here with no surface
+      // control that could remove it.
+      const socialPostId = (response as { data?: { post?: { id?: string } } })?.data?.post?.id;
       createLensPost({
         title: content.slice(0, 80),
         data: {
           content,
+          ...(socialPostId ? { socialPostId } : {}),
           type: 'text',
           taggedProducts,
           createdAt: new Date().toISOString(),
@@ -723,9 +742,19 @@ export function FeedTimelinePanel({
   });
 
   const deletePostMutation = useMutation({
-    mutationFn: (postId: string) => api.delete(`/api/social/post/${postId}`),
-    onSuccess: () => {
+    mutationFn: ({ postId }: { postId: string; content?: string }) => api.delete(`/api/social/post/${postId}`),
+    onSuccess: (_data, { postId, content }) => {
       queryClient.invalidateQueries({ queryKey: ['feed-posts'] });
+      // FIX-feed-008 (analytics leg): deleting a post also removes its
+      // 'Your posts' mirror artifact — matched by the socialPostId the
+      // composer now stamps, or, for mirrors created before that
+      // stamp existed, by identical content from the same author.
+      for (const li of postLensItems) {
+        const d = (li.data || {}) as Record<string, unknown>;
+        const stamped = typeof d.socialPostId === 'string' && d.socialPostId === postId;
+        const legacy = !d.socialPostId && !!content && d.content === content && li.ownerId === authUser?.id;
+        if (stamped || legacy) void removeLensPost(li.id);
+      }
       useUIStore.getState().addToast({ type: 'success', message: 'Post deleted' });
       setPostMenuOpen(null);
     },
@@ -966,9 +995,17 @@ export function FeedTimelinePanel({
                       Private
                     </button>
                   </div>
+                  <span className={cn('text-xs tabular-nums', postOverLimit ? 'text-rose-400' : 'text-gray-500')} aria-label={`${newPost.length} of ${TEXT_LIMITS.post} characters`}>
+                    {postRemaining}
+                  </span>
+                  {postOverLimit && (
+                    <span role="alert" className="text-xs text-rose-300">
+                      {`${-postRemaining} over the ${TEXT_LIMITS.post}-character limit — trim to post.`}
+                    </span>
+                  )}
                   <button
                     onClick={() => postMutation.mutate({ content: newPost, privacy: postPrivacy })}
-                    disabled={!newPost.trim() || postMutation.isPending}
+                    disabled={!newPost.trim() || postMutation.isPending || postOverLimit}
                     className="px-5 py-1.5 bg-neon-cyan text-black font-bold rounded-full hover:bg-neon-cyan/90 disabled:opacity-40 transition-colors text-sm"
                   >
                     {postMutation.isPending ? 'Posting...' : 'Post'}
@@ -1094,7 +1131,7 @@ export function FeedTimelinePanel({
           <div className="p-4 border-b border-lattice-border">
             <Discovery
               currentUserId="current-user"
-              onNavigateToUser={(uid) => setSearchQuery(uid)}
+              onNavigateToUser={(uid) => (onNavigateToUser ? onNavigateToUser(uid) : setSearchQuery(uid))}
               onNavigateToContent={(cid) => setSearchQuery(cid)}
             />
           </div>
@@ -1127,7 +1164,7 @@ export function FeedTimelinePanel({
               ))}
             </div>
           ) : searchQuery.trim().length >= 2 ? (
-            <FeedSearchResults query={searchQuery} onNavigateToUser={(handle) => setSearchQuery(handle)} />
+            <FeedSearchResults query={searchQuery} onNavigateToUser={(uid) => (onNavigateToUser ? onNavigateToUser(uid) : setSearchQuery(uid))} />
           ) : filteredPosts.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-20 text-gray-400">
               <MessageCircle className="w-16 h-16 mb-4 opacity-40" />
@@ -1159,8 +1196,12 @@ export function FeedTimelinePanel({
                   className="p-4 border-b border-lattice-border hover:bg-lattice-surface/30 transition-colors"
                 >
                   <div className="flex gap-3">
-                    {/* Avatar */}
-                    <div
+                    {/* Avatar — a profile link: opens the author's profile
+                        in the feed's profile view (FIX-feed-profile-links). */}
+                    <button
+                      type="button"
+                      onClick={() => onNavigateToUser?.(post.author.id)}
+                      aria-label={`View ${post.author.name}'s profile`}
                       className={cn(
                         'w-10 h-10 rounded-full bg-gradient-to-br flex-shrink-0',
                         post.author.gradient
@@ -1170,9 +1211,13 @@ export function FeedTimelinePanel({
                     <div className="flex-1 min-w-0">
                       {/* Post Header */}
                       <div className="flex items-center gap-1 text-sm">
-                        <span className="font-bold text-white hover:underline cursor-pointer truncate">
+                        <button
+                          type="button"
+                          onClick={() => onNavigateToUser?.(post.author.id)}
+                          className="font-bold text-white hover:underline cursor-pointer truncate text-left"
+                        >
                           {post.author.name}
-                        </span>
+                        </button>
                         {post.author.verified && (
                           <Verified className="w-4 h-4 text-neon-cyan fill-neon-cyan flex-shrink-0" />
                         )}
@@ -1207,7 +1252,7 @@ export function FeedTimelinePanel({
                               >
                                 {feedUser?.id && post.author?.id === feedUser.id && (
                                 <StickyDeleteConfirm
-                                  onConfirm={() => { deletePostMutation.mutate(post.id); setPostMenuOpen(null); }}
+                                  onConfirm={() => { deletePostMutation.mutate({ postId: post.id, content: post.content }); setPostMenuOpen(null); }}
                                   armLabel={<><Trash2 className="w-4 h-4" /> Delete Post</>}
                                   armAriaLabel="Delete post"
                                   confirmAriaLabel="Confirm delete post"

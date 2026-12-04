@@ -3,14 +3,31 @@ import { fredLatest } from "../lib/sourced-inputs.js";
 import { notComputed, requireList } from "../lib/lens-inputs.js";
 import { finiteOrNull, boundedNum, badNumber, MAX_MONEY } from "../lib/finite-input.js";
 import { handlerFailure } from "../lib/lens-action-dispatch.js";
+// FIX-realestate-003 (cap leg): the Desk form already refuses listing
+// prices above this bound client-side; the macro layer never enforced
+// it, so a $150,000,000 listing was accepted through listings-add.
+const LISTING_PRICE_MAX = 100_000_000;
+
 export default function registerRealEstateActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
   registerLensAction("realestate", "capRate", (ctx, artifact, params) => {
-    const noi = artifact.data?.netOperatingIncome || params.noi || 0;
-    const purchasePrice = artifact.data?.purchasePrice || params.purchasePrice || 0;
-    if (purchasePrice === 0) return { ok: true, result: { capRate: 0, error: "Purchase price cannot be zero" } };
-    const capRate = (noi / purchasePrice) * 100;
-    return { ok: true, result: { capRate: Math.round(capRate * 100) / 100, noi, purchasePrice, rating: capRate >= 8 ? 'excellent' : capRate >= 6 ? 'good' : capRate >= 4 ? 'fair' : 'low' } };
+    // FIX-realestate-004: the Investing workbench calls this macro with
+    // { propertyValue, annualRent, annualExpenses } — none of which the
+    // macro read, so it answered "Purchase price cannot be zero" to a
+    // fully-specified request, and the workbench's result vocabulary
+    // (capRatePct / band) was never returned either. Accept both
+    // vocabularies on the way in (the Desk panel's bridge sends
+    // noi / purchasePrice; NOI derives from the annual figures when
+    // only those are present) and answer in both on the way out.
+    const purchasePrice = artifact.data?.purchasePrice || params.purchasePrice || params.propertyValue || params.price || 0;
+    const annualRent = params.annualRent ?? artifact.data?.annualRent;
+    const annualExpenses = params.annualExpenses ?? artifact.data?.annualExpenses;
+    const noi = artifact.data?.netOperatingIncome || params.noi
+      || (Number.isFinite(Number(annualRent)) && Number.isFinite(Number(annualExpenses)) ? Number(annualRent) - Number(annualExpenses) : 0);
+    if (!purchasePrice) return { ok: true, result: { capRate: 0, capRatePct: 0, error: "Purchase price cannot be zero" } };
+    const capRate = Math.round((noi / purchasePrice) * 100 * 100) / 100;
+    const rating = capRate >= 8 ? 'excellent' : capRate >= 6 ? 'good' : capRate >= 4 ? 'fair' : 'low';
+    return { ok: true, result: { capRate, capRatePct: capRate, noi, purchasePrice, rating, band: rating } };
   });
 
   registerLensAction("realestate", "cashFlow", (ctx, artifact, params) => {
@@ -496,6 +513,7 @@ export default function registerRealEstateActions(registerLensAction) {
     if (!address) return { ok: false, error: "address required" };
     if (title.length > 200) return { ok: false, error: "title too long (max 200 characters)" };
     if (!Number.isFinite(price) || price <= 0) return { ok: false, error: "price required" };
+    if (price > LISTING_PRICE_MAX) return { ok: false, error: "price must be at most 100,000,000" };
     const listing = {
       id: uidRE("lst"),
       title,
@@ -1343,6 +1361,7 @@ export default function registerRealEstateActions(registerLensAction) {
     if (!listing) return { ok: false, error: "listing not found" };
     const price = Number(params.price);
     if (!Number.isFinite(price) || price <= 0) return { ok: false, error: "price required" };
+    if (price > LISTING_PRICE_MAX) return { ok: false, error: "price must be at most 100,000,000" };
     const kind = ["listed", "price_change", "pending", "sold", "relisted", "estimate"].includes(params.kind)
       ? params.kind : "price_change";
     const date = String(params.date || new Date().toISOString().slice(0, 10)).slice(0, 10);

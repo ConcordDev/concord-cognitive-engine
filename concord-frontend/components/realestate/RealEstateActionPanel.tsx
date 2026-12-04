@@ -10,7 +10,7 @@ import { readAgentReply } from '@/lib/agent-reply';
 import { useState } from 'react';
 import {
   Home, Percent, Calculator, Wallet, Scale,
-  Sparkles, Send, Globe, Wand2,
+  Sparkles, Send, Globe, Wand2, Banknote,
   Loader2, Check, AlertTriangle,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -31,14 +31,16 @@ async function callMacro<T>(action: string, input: Record<string, unknown>): Pro
 }
 
 type Feedback = { kind: 'ok' | 'err'; text: string } | null;
-type ActionId = 'cap' | 'mortgage' | 'afford' | 'rentBuy' | 'mint' | 'dm' | 'publish' | 'agent';
+type ActionId = 'cap' | 'cash' | 'mortgage' | 'afford' | 'rentBuy' | 'mint' | 'dm' | 'publish' | 'agent';
 
 function pickMessage(e: unknown): string {
   const ax = e as { response?: { data?: { error?: string } }; message?: string };
   return ax?.response?.data?.error ?? ax?.message ?? 'request failed';
 }
 
-interface CapResult { capRatePct?: number; band?: string; noi?: number }
+interface CapResult { capRatePct?: number; band?: string; noi?: number; error?: string }
+// The cashFlow macro's own result shape (server/domains/realestate.js).
+interface CashFlowResult { monthly?: { grossRent?: number; effectiveRent?: number; expenses?: number; mortgage?: number; cashFlow?: number }; annual?: { cashFlow?: number }; positive?: boolean }
 // The calc-mortgage macro's own result shape (server/domains/realestate.js).
 interface MortgageResult { monthly?: { total?: number; principalAndInterest?: number; tax?: number; insurance?: number; pmi?: number; hoa?: number }; totalInterest?: number; totalCostOverTerm?: number; ltvPercent?: number }
 interface AffordResult { maxPrice?: number; maxMonthlyPayment?: number; dtiRatio?: number }
@@ -63,6 +65,7 @@ export function RealEstateActionPanel() {
   const [busy, setBusy] = useState<ActionId | null>(null);
   const [feedback, setFeedback] = useState<Feedback>(null);
   const [capResult, setCapResult] = useState<CapResult | null>(null);
+  const [cashResult, setCashResult] = useState<CashFlowResult | null>(null);
   const [mortgageResult, setMortgageResult] = useState<MortgageResult | null>(null);
   const [affordResult, setAffordResult] = useState<AffordResult | null>(null);
   const [rentBuyResult, setRentBuyResult] = useState<RentBuyResult | null>(null);
@@ -90,7 +93,22 @@ export function RealEstateActionPanel() {
 
   async function actCap() {
     setBusy('cap'); setFeedback(null);
-    try { const r = await callMacro<CapResult>('capRate', { propertyValue: parseFloat(price), annualRent: parseFloat(rentAnnual), annualExpenses: parseFloat(expensesAnnual) }); if (r.ok && r.result) { setCapResult(r.result); pipe.publish('realestate.cap', r.result, { label: `${r.result.capRatePct?.toFixed(2)}%` }); ok(`Cap rate: ${r.result.capRatePct?.toFixed(2)}%.`); } else err(r.error ?? 'cap failed'); }
+    // FIX-realestate-004 (panel leg): the macro answers some refusals
+    // as ok:true with result.error set ('Purchase price cannot be
+    // zero'); the panel used to set that straight into the tile, which
+    // rendered 'undefined% - NOI $undefined' and swallowed the reason.
+    // Surface the reason as feedback and keep the tile for real values.
+    try { const r = await callMacro<CapResult>('capRate', { propertyValue: parseFloat(price), annualRent: parseFloat(rentAnnual), annualExpenses: parseFloat(expensesAnnual) }); if (r.ok && r.result && !r.result.error) { setCapResult(r.result); pipe.publish('realestate.cap', r.result, { label: `${r.result.capRatePct?.toFixed(2)}%` }); ok(`Cap rate: ${r.result.capRatePct?.toFixed(2)}%.`); } else err(r.result?.error ?? r.error ?? 'cap failed'); }
+    catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
+  }
+  async function actCash() {
+    // FIX-realestate-004 (cash-flow leg): the cashFlow macro exists
+    // server-side and the Desk wires it for records, but this Investing
+    // workbench offered no cash-flow control or output at all. Derive
+    // the macro's monthly vocabulary from this form's annual figures
+    // (and the mortgage tile's payment when it has been computed).
+    setBusy('cash'); setFeedback(null);
+    try { const r = await callMacro<CashFlowResult>('cashFlow', { monthlyRent: parseFloat(rentAnnual) / 12, expenses: parseFloat(expensesAnnual) / 12, mortgage: mortgageResult?.monthly?.total ?? 0 }); if (r.ok && r.result) { setCashResult(r.result); ok(`Cash flow: $${r.result.monthly?.cashFlow?.toLocaleString()}/mo.`); } else err(r.error ?? 'cash flow failed'); }
     catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
   async function actMortgage() {
@@ -173,6 +191,7 @@ export function RealEstateActionPanel() {
 
   const actions = [
     { id: 'cap' as ActionId, label: 'Cap rate', desc: 'capRate + NOI', icon: Percent, accent: '#22c55e', handler: actCap },
+    { id: 'cash' as ActionId, label: 'Cash flow', desc: 'cashFlow monthly + annual', icon: Banknote, accent: '#34d399', handler: actCash },
     { id: 'mortgage' as ActionId, label: 'Mortgage', desc: 'calc-mortgage P&I', icon: Calculator, accent: '#06b6d4', handler: actMortgage },
     { id: 'afford' as ActionId, label: 'Afford', desc: 'calc-affordability max price', icon: Wallet, accent: '#8b5cf6', handler: actAfford },
     { id: 'rentBuy' as ActionId, label: 'Rent v buy', desc: 'calc-rent-vs-buy break-even', icon: Scale, accent: '#f97316', handler: actRentBuy },
@@ -228,6 +247,7 @@ export function RealEstateActionPanel() {
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
         {capResult && <Tile label="Cap rate" big={`${capResult.capRatePct?.toFixed(2)}%`} sub={`${capResult.band} · NOI $${capResult.noi?.toLocaleString()}`} accent="#22c55e" />}
+        {cashResult && <Tile label="Cash flow" big={`$${cashResult.monthly?.cashFlow?.toLocaleString()}`} sub={`/mo · $${cashResult.annual?.cashFlow?.toLocaleString()}/yr · ${cashResult.positive ? 'positive' : 'negative'}`} accent="#34d399" />}
         {mortgageResult && <Tile label="Mortgage" big={`$${mortgageResult.monthly?.total?.toFixed(0)}`} sub={`/mo · P&I $${mortgageResult.monthly?.principalAndInterest?.toFixed(0)} · int $${mortgageResult.totalInterest?.toLocaleString()}`} accent="#06b6d4" />}
         {affordResult && <Tile label="Afford max" big={`$${affordResult.maxPrice?.toLocaleString()}`} sub={`DTI ${(affordResult.dtiRatio ?? 0).toFixed(2)}`} accent="#8b5cf6" />}
         {rentBuyResult && <Tile label="Break-even" big={rentBuyResult.breakEvenYear != null ? `${rentBuyResult.breakEvenYear}y` : '—'} sub={rentBuyResult.verdict} accent="#f97316" />}

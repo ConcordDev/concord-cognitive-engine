@@ -310,7 +310,7 @@ export default function ForecastPage() {
           onClick={composeFresh}
           disabled={composing}
           title="Compose a fresh forecast (C)"
-          className="fixed bottom-8 right-8 z-30 inline-flex items-center gap-2 rounded-full bg-teal-400 px-6 py-3.5 text-[15px] font-medium text-black shadow-[0_8px_32px_rgba(45,212,191,0.25)] transition-colors hover:bg-teal-300 disabled:opacity-60"
+          className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-full bg-teal-400 px-6 py-3.5 text-[15px] font-medium text-black shadow-[0_8px_32px_rgba(45,212,191,0.25)] transition-colors hover:bg-teal-300 disabled:opacity-60 sm:fixed sm:bottom-8 sm:right-8 sm:z-30 sm:mt-0 sm:w-auto"
         >
           {composing ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
           {composing ? 'Composing…' : 'Refresh forecast'}
