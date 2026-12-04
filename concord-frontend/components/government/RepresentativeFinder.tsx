@@ -24,12 +24,13 @@ export interface Rep {
 export function RepresentativeFinder() {
   const [address, setAddress] = useState('');
   const [reps, setReps] = useState<Rep[]>([]);
+  const [delegation, setDelegation] = useState<{ state: string; total: number; notes: string } | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function lookup() {
     if (!address.trim()) { setError('Enter address or ZIP'); return; }
-    setError(null); setLoading(true); setReps([]);
+    setError(null); setLoading(true); setReps([]); setDelegation(null);
     try {
       const res = await lensRun({
         domain: 'government', action: 'representatives-find', input: { address: address.trim() },
@@ -40,7 +41,24 @@ export function RepresentativeFinder() {
         return;
       }
       const list = (res.data?.result?.representatives || []) as Rep[];
-      setReps(list);
+      // GV-F2: the macro answers at STATE level (a ZIP resolves to
+      // its state's full delegation) and says so in its notes — the
+      // finder used to discard that framing and present all 28
+      // members as "my reps" for one ZIP. The delegation header now
+      // carries the macro's own framing, and senators list first.
+      const sorted = [...list].sort((a, b) => {
+        const rank = (r: Rep) => (r.office === 'U.S. Senate' ? 0 : 1);
+        if (rank(a) !== rank(b)) return rank(a) - rank(b);
+        return (Number(a.district) || 0) - (Number(b.district) || 0);
+      });
+      setReps(sorted);
+      if (res.data?.result?.state) {
+        setDelegation({
+          state: String(res.data.result.state),
+          total: Number(res.data.result.total) || list.length,
+          notes: String(res.data.result.notes || ''),
+        });
+      }
       // Not-found copy only for a successful empty result — never for 422/errors.
       if (list.length === 0) setError('No representatives found for that address.');
     } catch (e) { setError(e instanceof Error ? e.message : 'lookup failed'); }
@@ -69,6 +87,18 @@ export function RepresentativeFinder() {
           </button>
         </form>
         {error && <p className="text-xs text-red-400">{error}</p>}
+
+        {delegation && reps.length > 0 && (
+          <div className="text-xs text-gray-400 space-y-0.5">
+            <p className="text-gray-300 font-medium">
+              {delegation.state} federal delegation — {delegation.total} members (Senate + House)
+            </p>
+            <p>
+              A ZIP resolves to its state&apos;s full delegation; your own House member is your
+              district&apos;s entry below. {delegation.notes}
+            </p>
+          </div>
+        )}
 
         {(['federal', 'state', 'local'] as const).map(level => byLevel[level].length > 0 && (
           <div key={level}>

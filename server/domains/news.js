@@ -13,6 +13,7 @@ import { getNewsRssPool, ensureNewsRssSource, dedupHashOf } from "../lib/news-so
 import { summaryForItem } from "../lib/news-summarizer.js";
 import { hostTier, contentPolicyFor } from "../lib/news-outlet-policy.js";
 import { registerNewsSituation } from "./news-situation.js";
+import { registerLensExportProvider } from "../lib/lens-export.js";
 
 // ── Real headlines via GDELT Project (free, no key) ──
 //
@@ -847,6 +848,25 @@ export default function registerNewsActions(registerLensActionOuter) {
       try { globalThis._concordSaveStateDebounced(); } catch (_e) { /* best effort */ }
     }
   }
+  // NT-news-151: register the article directory's own rows with the shared
+  // export (lib/lens-export.js). Articles live in STATE.newsLens.articles,
+  // a Map keyed by ARTICLE id (a shared directory), so the exporter's
+  // per-user-bucket state read finds nothing there and the lens-wide
+  // export downloaded nothing while the library held stories. Scoped to
+  // the caller, per the owner-scoped export contract: only articles the
+  // caller contributed (addedBy) ride their personal export.
+  registerLensExportProvider("news", (ctx) => {
+    const s = getNewsState();
+    if (!s) return [];
+    const userId = nwaid(ctx);
+    if (!userId || userId === "anon") return [];
+    const rows = [];
+    for (const art of s.articles.values()) {
+      if (!art || art.addedBy !== userId) continue;
+      rows.push({ id: art.id, type: "article", title: art.title || "Untitled story", createdAt: art.createdAt, updatedAt: art.createdAt, data: art });
+    }
+    return rows;
+  });
   const nwid = (p) => `${p}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
   const nwnow = () => new Date().toISOString();
   const nwaid = (ctx) => ctx?.actor?.userId || ctx?.userId || "anon";

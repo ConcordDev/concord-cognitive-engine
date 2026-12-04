@@ -100,8 +100,16 @@ export function GameDesignSection() {
 
   const addGame = async () => {
     if (!form.title.trim()) { setError('Game title is required.'); return; }
-    const r = await lensRun('game-design', 'game-create', { title: form.title.trim(), genre: form.genre.trim() || 'platformer' });
-    if (r.data?.ok === false) { setError(r.data?.error || 'Failed'); return; }
+    // A rejected lensRun (guest backstop, admission refusal, transport)
+    // must surface like every other failure here — without the catch the
+    // click was a silent no-op and creation looked inert (FIX-game-design-008).
+    try {
+      const r = await lensRun('game-design', 'game-create', { title: form.title.trim(), genre: form.genre.trim() || 'platformer' });
+      if (r.data?.ok === false) { setError(r.data?.error || 'Failed'); return; }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to create the game project.');
+      return;
+    }
     setForm({ title: '', genre: 'platformer' });
     setError(null);
     await refreshGames();
@@ -216,16 +224,16 @@ export function GameDesignSection() {
                 </span>
               ))}
             </div>
-            <div className="flex items-center gap-2">
+            <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); void addGame(); }}>
               <input id="gd-new-game-title" placeholder="New game title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })}
                 className="flex-1 bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
               <input placeholder="Genre" value={form.genre} onChange={(e) => setForm({ ...form, genre: e.target.value })}
                 className="w-32 bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
-              <button type="button" onClick={addGame}
+              <button type="submit"
                 className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium bg-lime-600 hover:bg-lime-500 text-white rounded-lg">
-                <Plus className="w-3.5 h-3.5" /> Game
+                <Plus className="w-3.5 h-3.5" /> Create game
               </button>
-            </div>
+            </form>
           </div>
 
           {!activeGame ? (

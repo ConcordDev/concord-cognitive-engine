@@ -37,7 +37,7 @@ import { lensRun } from '@/lib/api/client';
 import { TimelineView, type TimelineEvent } from '@/components/viz';
 import {
   FileText, Plus, History, Users, MessageSquare, Bell, Shield,
-  Eye, RotateCcw, Check, Loader2, Send, AtSign, Crown, X, MapPin, Layers,
+  Eye, RotateCcw, Check, Loader2, Send, AtSign, Crown, X, MapPin, Layers, Trash2,
 } from 'lucide-react';
 // Socket URL comes from the ONE shared resolver. A bare options-only
 // construction here defaults to same-origin (the Next dev server), which
@@ -143,9 +143,28 @@ export function CollabDocWorkspace() {
   const lamportRef = useRef(0);
   const textRef = useRef('');
   const editingRef = useRef(false);
+  // CO-F1: doc ops are positional — an op's pos is only meaningful
+  // against the text produced by every op the author sent before it.
+  // Firing one request per keystroke without waiting let concurrent
+  // requests reach the server out of order, and the op log then
+  // replayed them in that wrong order forever (typed text came back
+  // scrambled). Sends are serialized through this chain: an op is
+  // sent only after the previous op's response has landed (which is
+  // also what threads lamportRef correctly), so arrival order is
+  // always author order.
+  const opChainRef = useRef<Promise<void>>(Promise.resolve());
+  const enqueueOps = useCallback((task: () => Promise<void>) => {
+    const run = opChainRef.current.then(task, task);
+    opChainRef.current = run.catch(() => {});
+    return run;
+  }, []);
   const taRef = useRef<HTMLTextAreaElement | null>(null);
   const [presence, setPresence] = useState<PresenceRow[]>([]);
   const [following, setFollowing] = useState<string | null>(null);
+
+  // ── Delete document (CO-F3) — state only here; the handler sits
+  // below loadDocs, whose binding its dependency array reads.
+  const [deleteArmId, setDeleteArmId] = useState<string | null>(null);
 
   // ── "Peek" — read-only viewer roster from the doc list, no join ──────────
   // Calls `collab.presenceState` on a short poll. Deliberately NEVER calls
@@ -279,6 +298,22 @@ export function CollabDocWorkspace() {
     loadDocs();
   }, [loadDocs]);
 
+  // CO-F3: the delete handler — two-step inline confirm on the list
+  // row, owner only; the server macro refuses anyone else by name.
+  const deleteDoc = useCallback(async (docId: string) => {
+    const r = await call<{ deleted: string }>('docDelete', { docId });
+    if (r) {
+      if (activeDocId === docId) {
+        setActiveDocId(null);
+        setDocState(null);
+        setText('');
+        textRef.current = '';
+      }
+      await loadDocs();
+      flash('ok', 'Document deleted.');
+    } else flash('err', 'Delete failed (owner only, or the document is gone).');
+  }, [activeDocId, loadDocs]);
+
   // ── Load notifications (poll) ────────────────────────────────────────────
   const loadNotifs = useCallback(async () => {
     const r = await call<{ notifications: Notification[]; unread: number }>('notifications', { limit: 30 });
@@ -407,26 +442,30 @@ export function CollabDocWorkspace() {
     }
     const op = diffToOp(prev, next);
     if (op) {
-      const r = await call<{ lamport: number; text: string }>('docOp', {
-        docId: activeDocId, ...op, lamport: lamportRef.current,
+      await enqueueOps(async () => {
+        const r = await call<{ lamport: number; text: string }>('docOp', {
+          docId: activeDocId, ...op, lamport: lamportRef.current,
+        });
+        if (r) lamportRef.current = r.lamport;
+        else flash('err', 'Edit rejected (permission tier or document gone).');
       });
-      if (r) lamportRef.current = r.lamport;
-      else flash('err', 'Edit rejected (permission tier or document gone).');
     } else if (prev !== next) {
-      // Replace: emit a delete + an insert in order.
+      // Replace: emit a delete + an insert in order, as one queued unit.
       let common = 0;
       while (common < Math.min(prev.length, next.length) && prev[common] === next[common]) common++;
-      const del = await call<{ lamport: number }>('docOp', {
-        docId: activeDocId, type: 'delete', pos: common, len: prev.length - common, lamport: lamportRef.current,
+      await enqueueOps(async () => {
+        const del = await call<{ lamport: number }>('docOp', {
+          docId: activeDocId, type: 'delete', pos: common, len: prev.length - common, lamport: lamportRef.current,
+        });
+        if (del) lamportRef.current = del.lamport;
+        const ins = await call<{ lamport: number }>('docOp', {
+          docId: activeDocId, type: 'insert', pos: common, text: next.slice(common), lamport: lamportRef.current,
+        });
+        if (ins) lamportRef.current = ins.lamport;
       });
-      if (del) lamportRef.current = del.lamport;
-      const ins = await call<{ lamport: number }>('docOp', {
-        docId: activeDocId, type: 'insert', pos: common, text: next.slice(common), lamport: lamportRef.current,
-      });
-      if (ins) lamportRef.current = ins.lamport;
     }
     setTimeout(() => { editingRef.current = false; }, 700);
-  }, [activeDocId, yDocSynced]);
+  }, [activeDocId, yDocSynced, enqueueOps]);
 
   // ── Create document ──────────────────────────────────────────────────────
   const createDoc = useCallback(async () => {
@@ -678,6 +717,25 @@ export function CollabDocWorkspace() {
                   }`}>
                   <Eye className="w-3.5 h-3.5" />
                 </button>
+                {d.isOwner && (
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (deleteArmId === d.id) { setDeleteArmId(null); void deleteDoc(d.id); }
+                      else setDeleteArmId(d.id);
+                    }}
+                    title={deleteArmId === d.id ? 'Click again to delete this document' : 'Delete this document'}
+                    aria-label={deleteArmId === d.id ? `Confirm delete ${d.title}` : `Delete ${d.title}`}
+                    className={`shrink-0 px-2 rounded border transition-all ${
+                      deleteArmId === d.id
+                        ? 'border-red-500/50 bg-red-500/15 text-red-300'
+                        : 'border-zinc-800 bg-zinc-900/40 text-zinc-400 hover:border-red-500/30 hover:text-red-300'
+                    }`}>
+                    {deleteArmId === d.id
+                      ? <span className="text-[10px] font-medium">Delete?</span>
+                      : <Trash2 className="w-3.5 h-3.5" />}
+                  </button>
+                )}
 
                 {peekDocId === d.id && (
                   <div role="dialog" aria-label={`Viewers of ${d.title}`}

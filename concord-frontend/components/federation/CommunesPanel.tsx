@@ -14,7 +14,8 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { lensRun } from '@/lib/api/client';
-import { Users2, Plus, Loader2, LogIn, ChevronRight, Crown } from 'lucide-react';
+import { Users2, Plus, Loader2, LogIn, LogOut, Trash2, ChevronRight, Crown } from 'lucide-react';
+import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 
 interface CommuneSummary {
   id: number;
@@ -27,10 +28,11 @@ interface CommuneSummary {
 
 interface CommuneMember { user_id: string; role: string; joined_at: number }
 interface CommuneDetail {
-  commune: CommuneSummary;
+  commune: CommuneSummary & { created_by?: string };
   members: CommuneMember[];
   memberCount: number;
   isMember: boolean;
+  isFounder?: boolean;
 }
 
 export function CommunesPanel() {
@@ -88,6 +90,40 @@ export function CommunesPanel() {
       setBusyId(null);
     }
   }, [load, open]);
+
+  // FD-F2: the detail finally has exits — Leave for members, Delete
+  // for the founder (the server refuses anyone else by name).
+  const leave = useCallback(async (id: number) => {
+    setBusyId(id);
+    setErr(null);
+    try {
+      const r = await lensRun<{ ok: boolean; reason?: string }>('federation', 'commune_leave', { communeId: id });
+      if (r.data.ok && r.data.result?.ok !== false) {
+        setDetail(null);
+        await load();
+      } else {
+        setErr(r.data.result?.reason || r.data.error || 'leave failed');
+      }
+    } finally {
+      setBusyId(null);
+    }
+  }, [load]);
+
+  const removeCommune = useCallback(async (id: number) => {
+    setBusyId(id);
+    setErr(null);
+    try {
+      const r = await lensRun<{ ok: boolean; reason?: string }>('federation', 'commune_delete', { communeId: id });
+      if (r.data.ok && r.data.result?.ok !== false) {
+        setDetail(null);
+        await load();
+      } else {
+        setErr(r.data.result?.reason || r.data.error || 'delete failed');
+      }
+    } finally {
+      setBusyId(null);
+    }
+  }, [load]);
 
   return (
     <section className="rounded-lg border border-emerald-500/30 bg-black/60 p-4 space-y-4">
@@ -156,6 +192,31 @@ export function CommunesPanel() {
                   )}
                   {detail.isMember && (
                     <p className="mb-2 text-[11px] text-emerald-300">You're a member.</p>
+                  )}
+                  {(detail.isMember || detail.isFounder) && (
+                    <div className="mb-2 flex items-center gap-2">
+                      {detail.isMember && !detail.isFounder && (
+                        <button
+                          type="button"
+                          onClick={() => leave(c.id)}
+                          disabled={busyId === c.id}
+                          className="px-2 py-1 text-xs bg-zinc-700/60 hover:bg-zinc-700 rounded text-zinc-100 inline-flex items-center gap-1 disabled:opacity-50"
+                        >
+                          {busyId === c.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <LogOut className="w-3 h-3" />}
+                          Leave commune
+                        </button>
+                      )}
+                      {detail.isFounder && (
+                        <StickyDeleteConfirm
+                          onConfirm={() => removeCommune(c.id)}
+                          armLabel={<><Trash2 className="w-3 h-3" /> Delete commune</>}
+                          confirmLabel={`Delete commune "${c.name}"?`}
+                          armAriaLabel={`Delete commune ${c.name}`}
+                          confirmAriaLabel={`Confirm delete commune ${c.name}`}
+                          className="inline-flex items-center gap-1 px-2 py-1 text-xs rounded border border-rose-500/30 bg-rose-500/10 text-rose-200 hover:bg-rose-500/20"
+                        />
+                      )}
+                    </div>
                   )}
                   <ul className="space-y-1">
                     {detail.members.map((m) => (

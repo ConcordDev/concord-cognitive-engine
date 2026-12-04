@@ -1,0 +1,75 @@
+/// <reference types="@testing-library/jest-dom/vitest" />
+// Pins for the Pair 3 tick findings (Review 5):
+//  TK-F1 — the Tick Rate view never populated: it read ticks /
+//    tickDurationMs / uptimeSec / heartbeatsOk off /api/perf/metrics,
+//    an endpoint that returns memory/uptime/dtus/cache/graph — none
+//    of those fields. The view now reads the substrate's real
+//    sources (heartbeat history's currentTick, perf uptime, the
+//    stream macro's latest sample, heartbeatList's module health).
+//  TK-F2 — the Alerts tab claimed "no heartbeat module has errored"
+//    whenever the alerts list was empty, while the panel's own
+//    heartbeat table listed a module ERRORING. The all-clear now
+//    requires both derivations to agree.
+//
+// Run: ./node_modules/.bin/vitest run tests/tick-tk-f1-f2.test.tsx
+
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import React from 'react';
+
+const ER_MODULE = { id: 'gov-x', frequency: 4, periodMs: 60000, periodHuman: '1m', lastRunAt: Date.now(), sinceRunMs: 1000, errorCount: 3, recentErrors: 3, enabled: true, status: 'erroring' as const };
+
+vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { id: 'me-1', role: 'member' } }) }));
+vi.mock('@/components/viz', () => ({ ChartKit: () => null }));
+vi.mock('@/components/dtu/SaveAsDtuButton', () => ({ SaveAsDtuButton: () => null }));
+vi.mock('@/lib/api/client', () => ({
+  api: {
+    get: async (url: string) => {
+      if (url === '/api/perf/metrics') return { data: { ok: true, memory: { heapUsed: 10 }, uptime: 7200, dtus: { total: 5 } } };
+      if (url === '/api/heartbeat/history') return { data: { history: [], currentTick: 50000 } };
+      return { data: {} };
+    },
+  },
+  lensRun: async (_domain: string, action: string) => {
+    switch (action) {
+      case 'stream': return { data: { ok: true, result: { samples: [{ at: Date.now(), tickDelta: 1, rateHz: 6.9, tickDurationMs: 42, skipDelta: 0, errorCount: 0 }], count: 1 } } };
+      case 'heartbeatList': return { data: { ok: true, result: { modules: [ER_MODULE] } } };
+      case 'heartbeatRegistry': return { data: { ok: true, result: { modules: [] } } };
+      case 'skipReport': return { data: { ok: true, result: { series: [], totals: { overrunRatio: 0, ticks: 0, skipped: 0 }, peakSkipInterval: 0 } } };
+      case 'alerts': return { data: { ok: true, result: { alerts: [], config: { notifyOnStop: true, notifyOnError: true, notifyOnOverrun: true } } } };
+      case 'latencyHistogram': return { data: { ok: true, result: { buckets: [], percentiles: {}, sampleCount: 0, overBudgetCount: 0 } } };
+      case 'uptimeSLA': return { data: { ok: true, result: { windows: [], slaTarget: 99.9, currentStatus: 'unknown' } } };
+      default: return { data: { ok: true, result: {} } };
+    }
+  },
+}));
+
+import { TickRate } from '@/components/tick/TickRate';
+import { MonitorPanel } from '@/components/tick/MonitorPanel';
+
+const wrap = (ui: React.ReactElement) => render(
+  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>,
+);
+beforeEach(() => { (Element.prototype as any).scrollTo = vi.fn(); });
+afterEach(() => { cleanup(); });
+
+describe('TK-F1 — the Tick Rate view populates from the real sources', () => {
+  it('shows total ticks, the derived rate, the latest tick ms, and module health', async () => {
+    wrap(<TickRate />);
+    expect(await screen.findByText('50,000')).toBeInTheDocument();
+    expect(screen.getByText('6.944')).toBeInTheDocument();
+    expect(screen.getByText('42')).toBeInTheDocument();
+    expect(screen.getByText('1 erroring')).toBeInTheDocument();
+  });
+});
+
+describe('TK-F2 — the Alerts all-clear cannot contradict the module table', () => {
+  it('with alerts empty but a module erroring, the banner says so instead of all-clear', async () => {
+    wrap(<MonitorPanel />);
+    const tab = await screen.findByRole('button', { name: /^alerts$/i });
+    fireEvent.click(tab);
+    expect(await screen.findByText(/currently erroring/)).toBeInTheDocument();
+    expect(screen.queryByText(/no heartbeat module has errored/)).not.toBeInTheDocument();
+  });
+});

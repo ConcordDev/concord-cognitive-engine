@@ -88,7 +88,7 @@ export function FeedSearchResults({
             <button
               key={person.id}
               className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-lattice-deep transition-colors text-left"
-              onClick={() => onNavigateToUser?.(person.username || person.id)}
+              onClick={() => onNavigateToUser?.(person.id || person.username)}
             >
               <span className="w-8 h-8 rounded-full bg-gradient-to-br from-neon-cyan to-neon-purple flex items-center justify-center text-xs font-bold text-white flex-shrink-0">
                 {(person.displayName || person.username || '?').charAt(0).toUpperCase()}

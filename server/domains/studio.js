@@ -2700,7 +2700,7 @@ export default function registerStudioActions(registerLensAction) {
       SELECT id, owner_user_id, title, body_json, tags_json, created_at
       FROM dtus
       WHERE tags_json LIKE '%adaptive_music%'
-        AND visibility != 'private'
+        AND visibility IN ('public', 'internal', 'marketplace')
       ORDER BY created_at DESC
       LIMIT 200
     `).all();

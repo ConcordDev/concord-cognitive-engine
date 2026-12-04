@@ -17,6 +17,7 @@
  */
 
 import { useState, useCallback, useEffect, useMemo } from 'react';
+import type { Dispatch, SetStateAction } from 'react';
 import {
   Antenna, Radar, Radio, TrendingUp, Network, Wifi, AlertTriangle,
   Route, Plus, Trash2, Loader2, Check, X, RefreshCw, Pencil,
@@ -206,6 +207,13 @@ export function RFPlanner({ tab: controlledTab, onTabChange, onDataChanged }: {
   const [towers, setTowers] = useState<Tower[]>([]);
   const [allocations, setAllocations] = useState<Allocation[]>([]);
   const [outages, setOutages] = useState<Outage[]>([]);
+  // TC-F1: the computed SLA report (and its window/target inputs) lives
+  // here, not inside OutagesTab — the tab panels mount conditionally, so
+  // state held in the panel died on every tab switch and the view came
+  // back uncomputed. The planner itself stays mounted across switches.
+  const [sla, setSla] = useState<SlaResult | null>(null);
+  const [slaWindowDays, setSlaWindowDays] = useState('30');
+  const [slaTarget, setSlaTarget] = useState('99.9');
 
   const flash = useCallback((msg: string) => {
     setNotice(msg);
@@ -319,7 +327,8 @@ export function RFPlanner({ tab: controlledTab, onTabChange, onDataChanged }: {
         <SpectrumTab allocations={allocations} run={run} busy={busy} refreshSpectrum={refreshSpectrum} flash={flash} onChanged={onDataChanged} />
       )}
       {tab === 'outages' && (
-        <OutagesTab outages={outages} run={run} busy={busy} refreshOutages={refreshOutages} flash={flash} onChanged={onDataChanged} />
+        <OutagesTab outages={outages} run={run} busy={busy} refreshOutages={refreshOutages} flash={flash} onChanged={onDataChanged}
+          sla={sla} setSla={setSla} windowDays={slaWindowDays} setWindowDays={setSlaWindowDays} slaTarget={slaTarget} setSlaTarget={setSlaTarget} />
       )}
       {tab === 'drivetest' && (
         <DriveTestTab towers={towers} run={run} busy={busy} />
@@ -1071,14 +1080,16 @@ function SpectrumTab({ allocations, run, busy, refreshSpectrum, flash, onChanged
 // Outages — fault dashboard + SLA tracking
 // ===========================================================================
 
-function OutagesTab({ outages, run, busy, refreshOutages, flash, onChanged }: {
+function OutagesTab({ outages, run, busy, refreshOutages, flash, onChanged, sla, setSla, windowDays, setWindowDays, slaTarget, setSlaTarget }: {
   outages: Outage[]; run: RunFn; busy: string | null;
   refreshOutages: () => Promise<void>; flash: (m: string) => void;
   onChanged?: () => void;
+  // TC-F1: the SLA compute state is owned by RFPlanner (see there) so it
+  // survives this panel unmounting on a tab switch.
+  sla: SlaResult | null; setSla: Dispatch<SetStateAction<SlaResult | null>>;
+  windowDays: string; setWindowDays: Dispatch<SetStateAction<string>>;
+  slaTarget: string; setSlaTarget: Dispatch<SetStateAction<string>>;
 }) {
-  const [sla, setSla] = useState<SlaResult | null>(null);
-  const [windowDays, setWindowDays] = useState('30');
-  const [slaTarget, setSlaTarget] = useState('99.9');
   const [f, setF] = useState({
     site: '', cause: '', severity: 'minor', affectedSubscribers: '0', startedHoursAgo: '0',
   });

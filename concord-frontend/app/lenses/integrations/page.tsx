@@ -93,7 +93,7 @@ export default function IntegrationsLensPage() {
   const TABS: Array<{ id: Tab; label: string; icon: typeof Zap; count?: number }> = [
     { id: 'workflows', label: 'Workflows', icon: Zap, count: zaps?.length },
     { id: 'connectors', label: 'Connectors', icon: Plug, count: connectedCount || undefined },
-    { id: 'webhooks', label: 'Webhooks', icon: Webhook, count: webhooks?.count },
+    { id: 'webhooks', label: 'Webhooks', icon: Webhook, count: webhooks?.total },
     { id: 'analysis', label: 'Analysis', icon: Activity },
   ];
 
@@ -143,7 +143,7 @@ export default function IntegrationsLensPage() {
           </motion.div>
           <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }} className="rounded-2xl border border-lattice-border bg-lattice-surface p-4 flex items-center gap-3">
             <Webhook className="w-5 h-5 text-red-400" />
-            <div><p className="text-lg font-bold">{webhooks?.count || 0}</p><p className="text-xs text-gray-400">Webhooks</p></div>
+            <div><p className="text-lg font-bold">{webhooks?.total || 0}</p><p className="text-xs text-gray-400">Webhooks</p></div>
           </motion.div>
         </div>
 

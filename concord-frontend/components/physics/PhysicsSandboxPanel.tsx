@@ -981,7 +981,7 @@ export function PhysicsSandboxPanel() {
     // unattached click was a silent no-op in the walked environment.
     document.body.appendChild(a);
     a.click();
-    document.body.removeChild(a);
+    a.remove();
     URL.revokeObjectURL(url);
     addToast({ type: 'success', message: `Exported ${bodies.length} bodies to physics-simulation.json` });
   };

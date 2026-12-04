@@ -149,7 +149,7 @@ export default function AnonLensPage() {
           </div>
           <div className="flex shrink-0 items-center gap-3 pt-2">
             <LiveIndicator isLive={isLive} lastUpdated={lastUpdated} compact />
-            <DTUExportButton domain="anon" data={realtimeData || {}} compact />
+            <DTUExportButton domain="anon" data={{}} compact />
           </div>
         </div>
 

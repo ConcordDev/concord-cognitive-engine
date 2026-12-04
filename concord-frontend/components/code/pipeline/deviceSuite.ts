@@ -21,6 +21,7 @@
 
 import { DEVICE_EXECUTED, DEVICE_RUN_LABEL } from '../pinProtocol';
 import { runTestFiles, type TestRunReport } from '../proof/proofRunner';
+import { sendViaApi, type Send } from './pipelineApi';
 
 export interface SuiteFile { path: string; content: string }
 
@@ -52,6 +53,12 @@ export type BatchSuiteResult =
   | { ok: false; stage: 'job' | 'redeem' | 'run' | 'report'; error: string; httpStatus?: number; run?: TestRunReport };
 
 export interface DeviceSuiteDeps {
+  /**
+   * How requests are sent. Defaults to the shared axios client (pipelineApi.sendViaApi),
+   * which adds the CSRF token a cookie-signed-in browser needs on a POST.
+   */
+  send?: Send;
+  /** Tests only: a bare fetch. It sends no CSRF token, so a real browser would get 403. */
   fetchImpl?: typeof fetch;
   runFiles?: (contents: Map<string, string>, allPaths: string[], testFiles: string[]) => Promise<TestRunReport>;
   now?: () => number;
@@ -59,24 +66,32 @@ export interface DeviceSuiteDeps {
 
 const base = (batchId: string) => `/api/concord-code/batches/${encodeURIComponent(batchId)}`;
 
-async function postJson(fetchImpl: typeof fetch, url: string, body: unknown): Promise<{ status: number; body: Record<string, unknown> | null }> {
-  const r = await fetchImpl(url, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-  let json: Record<string, unknown> | null = null;
-  try { json = (await r.json()) as Record<string, unknown>; } catch { json = null; }
-  return { status: r.status, body: json };
+function fetchSender(fetchImpl: typeof fetch): Send {
+  return async (method, url, body) => {
+    const r = await fetchImpl(url, { method, credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+    let json: Record<string, unknown> | null = null;
+    try { json = (await r.json()) as Record<string, unknown>; } catch { json = null; }
+    return { status: r.status, body: json };
+  };
 }
 
 const errorOf = (b: Record<string, unknown> | null, fallback: string) => (b && typeof b.error === 'string' ? b.error : fallback);
 
 /** Run one held batch's suite on this device and hand the counts to the server's judge. */
 export async function runBatchSuiteOnDevice(input: BatchSuiteInput, deps: DeviceSuiteDeps = {}): Promise<BatchSuiteResult> {
-  const fetchImpl = deps.fetchImpl ?? fetch;
+  const send = deps.send ?? (deps.fetchImpl ? fetchSender(deps.fetchImpl) : sendViaApi);
+  // sendViaApi never throws: an unreachable server comes back as status 0.
+  const postJson = async (url: string, body: unknown) => {
+    const r = await send('POST', url, body);
+    if (r.status === 0) throw new Error('unreachable');
+    return r;
+  };
   const runFiles = deps.runFiles ?? ((c, p, t) => runTestFiles(c, p, t));
   const now = deps.now ?? (() => performance.now());
 
   let job;
   try {
-    job = await postJson(fetchImpl, `${base(input.batchId)}/suite-job`, {
+    job = await postJson(`${base(input.batchId)}/suite-job`, {
       edits: input.edits, context: input.context ?? [], testFiles: input.testFiles, diff: input.diff, language: input.language,
     });
   } catch { return { ok: false, stage: 'job', error: 'unreachable' }; }
@@ -89,7 +104,7 @@ export async function runBatchSuiteOnDevice(input: BatchSuiteInput, deps: Device
   const serverHash = jb.patchHash;
 
   let red;
-  try { red = await postJson(fetchImpl, `/api/concord-code/jobs/${encodeURIComponent(jobId)}/redeem`, { token: jb.token }); } catch { return { ok: false, stage: 'redeem', error: 'unreachable' }; }
+  try { red = await postJson(`/api/concord-code/jobs/${encodeURIComponent(jobId)}/redeem`, { token: jb.token }); } catch { return { ok: false, stage: 'redeem', error: 'unreachable' }; }
   const payload = (red.body?.job as { payload?: { edits?: SuiteFile[]; context?: SuiteFile[]; testFiles?: string[] } } | undefined)?.payload;
   if (red.status !== 200 || !red.body?.ok || !payload || !Array.isArray(payload.edits) || !Array.isArray(payload.testFiles)) {
     return { ok: false, stage: 'redeem', error: errorOf(red.body, 'redeem_refused'), httpStatus: red.status };
@@ -107,7 +122,7 @@ export async function runBatchSuiteOnDevice(input: BatchSuiteInput, deps: Device
     total: run.total, passed: run.passed, failed: run.failed, elapsedMs: Math.max(0, Math.round(now() - started)),
   };
   let rep;
-  try { rep = await postJson(fetchImpl, `${base(input.batchId)}/suite-report`, { jobId, report }); } catch { return { ok: false, stage: 'report', error: 'unreachable', run }; }
+  try { rep = await postJson(`${base(input.batchId)}/suite-report`, { jobId, report }); } catch { return { ok: false, stage: 'report', error: 'unreachable', run }; }
   const rb = rep.body;
   const status = rb?.status;
   if (rep.status !== 200 || !rb?.ok || (status !== 'held' && status !== 'ready' && status !== 'returned')) {

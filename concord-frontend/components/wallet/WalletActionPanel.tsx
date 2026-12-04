@@ -38,10 +38,17 @@ function pickMessage(e: unknown): string {
   return ax?.response?.data?.error ?? ax?.message ?? 'request failed';
 }
 
-interface BalanceResult { totalUsd?: number; holdings?: Array<{ symbol: string; amount: number; usdValue: number; pct?: number }> }
-interface CategorizeResult { categorized?: Array<{ description: string; amount: number; category: string }>; byCategory?: Record<string, number> }
-interface BudgetResult { onTrack?: boolean; overBudget?: string[]; underBudget?: string[]; summary?: string }
-interface TrendResult { direction?: string; changePct?: number; topGrowing?: string[]; topShrinking?: string[] }
+// TX-F1: these types now carry the wallet macros' REAL result
+// shapes. The panel used to invent its own vocabulary (totalUsd,
+// holdings[].usdValue/pct, categorized-as-array, byCategory,
+// onTrack, direction/changePct) — none of which the macros return —
+// so every calculator rendered broken output ("$undefined",
+// "0 categorized", "Over budget" on $5 of $100) over correct
+// server math.
+interface BalanceResult { totalValue?: number; totalGainLoss?: number; assets?: Array<{ name: string; quantity: number; currentPrice: number; marketValue: number; allocationPercent: number }>; message?: string }
+interface CategorizeResult { categorized?: number; totalTransactions?: number; totalSpent?: number; categorySummary?: Array<{ category: string; total: number; count: number }>; transactions?: Array<{ merchant: string; amount: number; category: string }>; message?: string }
+interface BudgetResult { overallStatus?: string; totalBudget?: number; totalSpent?: number; totalRemaining?: number; categories?: Array<{ category: string; limit: number; spent: number; remaining: number; percentUsed: number; status: string }>; overages?: Array<{ category: string; overage: number; percentUsed: number }>; message?: string }
+interface TrendResult { overallTrend?: string; monthOverMonth?: Array<{ month: string; changePercent: number; direction: string }>; categoryGrowth?: Array<{ category: string; growthPercent: number }>; message?: string }
 
 export function WalletActionPanel() {
   const [holdings, setHoldings] = useState('');
@@ -78,10 +85,13 @@ export function WalletActionPanel() {
   });
 
   function parseHoldings() {
-    return holdings.split('\n').map(l => { const m = l.trim().match(/^(\S+)\s+([\d.]+)\s+([\d.]+)$/); return m ? { symbol: m[1], amount: parseFloat(m[2]), priceUsd: parseFloat(m[3]) } : null; }).filter(Boolean);
+    // The macro's documented per-asset shape: {name, quantity, currentPrice}.
+    return holdings.split('\n').map(l => { const m = l.trim().match(/^(\S+)\s+([\d.]+)\s+([\d.]+)$/); return m ? { name: m[1], quantity: parseFloat(m[2]), currentPrice: parseFloat(m[3]) } : null; }).filter(Boolean);
   }
   function parseTransactions() {
-    return transactions.split('\n').map(l => { const m = l.trim().match(/^(.+?)\s+([\d.]+)$/); return m ? { description: m[1], amount: parseFloat(m[2]) } : null; }).filter(Boolean);
+    // Optional trailing YYYY-MM-DD — spendingTrend buckets by month
+    // and cannot run without dates; categorize/budget ignore them.
+    return transactions.split('\n').map(l => { const m = l.trim().match(/^(.+?)\s+([\d.]+)(?:\s+(\d{4}-\d{2}-\d{2}))?$/); return m ? { description: m[1], amount: parseFloat(m[2]), ...(m[3] ? { date: m[3] } : {}) } : null; }).filter(Boolean);
   }
   function parseBudget() {
     const map: Record<string, number> = {};
@@ -89,32 +99,51 @@ export function WalletActionPanel() {
     return map;
   }
 
+  // A macro that cannot compute answers ok:true with a `message`
+  // envelope instead of data fields — surface that message as the
+  // feedback rather than rendering undefined off it.
+  function messageOnly<T extends { message?: string }>(result: T | undefined, hasData: boolean): string | null {
+    if (!result) return 'empty result';
+    if (!hasData && result.message) return result.message;
+    return null;
+  }
+  const budgetOnTrack = () => budgetResult?.overallStatus != null && budgetResult.overallStatus !== 'over-budget';
+  const trendChangePct = () => { const m = trendResult?.monthOverMonth; return m && m.length ? m[m.length - 1].changePercent : null; };
+
   async function actBalance() {
     const h = parseHoldings(); if (!h.length) { err('Add holdings.'); return; }
     setBusy('balance'); setFeedback(null);
-    try { const r = await callMacro<BalanceResult>('portfolioBalance', { holdings: h }); if (r.ok && r.result) { setBalanceResult(r.result); pipe.publish('wallet.balance', r.result, { label: `$${r.result.totalUsd?.toLocaleString()}` }); ok(`Total: $${r.result.totalUsd?.toLocaleString()}.`); } else err(r.error ?? 'balance failed'); }
+    try { const r = await callMacro<BalanceResult>('portfolioBalance', { holdings: h }); const msg = r.ok ? messageOnly(r.result, r.result?.totalValue != null) : null; if (r.ok && r.result && !msg) { setBalanceResult(r.result); pipe.publish('wallet.balance', r.result, { label: `$${r.result.totalValue?.toLocaleString()}` }); ok(`Total: $${r.result.totalValue?.toLocaleString()}.`); } else err(msg ?? r.error ?? 'balance failed'); }
     catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
   async function actCategorize() {
     const t = parseTransactions(); if (!t.length) { err('Add transactions.'); return; }
     setBusy('categorize'); setFeedback(null);
-    try { const r = await callMacro<CategorizeResult>('transactionCategorize', { transactions: t }); if (r.ok && r.result) { setCategorizeResult(r.result); pipe.publish('wallet.categorize', r.result, { label: `${r.result.categorized?.length ?? 0} categorized` }); ok(`${r.result.categorized?.length ?? 0} categorized.`); } else err(r.error ?? 'categorize failed'); }
+    try { const r = await callMacro<CategorizeResult>('transactionCategorize', { transactions: t }); const msg = r.ok ? messageOnly(r.result, r.result?.totalTransactions != null) : null; if (r.ok && r.result && !msg) { setCategorizeResult(r.result); pipe.publish('wallet.categorize', r.result, { label: `${r.result.categorized ?? 0} categorized` }); ok(`${r.result.categorized ?? 0} categorized.`); } else err(msg ?? r.error ?? 'categorize failed'); }
     catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
   async function actBudget() {
+    // The macro's documented shape: a budgets array of
+    // {category, limit, spent}. Spent comes from the categorize
+    // run's real per-category totals.
+    const spentByCategory: Record<string, number> = {};
+    for (const row of categorizeResult?.categorySummary ?? []) spentByCategory[row.category] = row.total;
+    const budgets = Object.entries(parseBudget()).map(([category, limit]) => ({ category, limit, spent: spentByCategory[category] ?? 0 }));
+    if (!budgets.length) { err('Add budget lines.'); return; }
     setBusy('budget'); setFeedback(null);
-    try { const r = await callMacro<BudgetResult>('budgetCheck', { budget: parseBudget(), categorized: categorizeResult?.byCategory ?? {} }); if (r.ok && r.result) { setBudgetResult(r.result); pipe.publish('wallet.budget', r.result, { label: r.result.onTrack ? 'on track' : 'over' }); ok(r.result.onTrack ? 'On track.' : 'Over budget.'); } else err(r.error ?? 'budget failed'); }
+    try { const r = await callMacro<BudgetResult>('budgetCheck', { budgets }); const msg = r.ok ? messageOnly(r.result, r.result?.overallStatus != null) : null; if (r.ok && r.result && !msg) { setBudgetResult(r.result); const onTrack = r.result.overallStatus !== 'over-budget'; pipe.publish('wallet.budget', r.result, { label: onTrack ? 'on track' : 'over' }); ok(r.result.overallStatus === 'healthy' ? 'On track.' : r.result.overallStatus === 'at-risk' ? 'Near limit.' : 'Over budget.'); } else err(msg ?? r.error ?? 'budget failed'); }
     catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
   async function actTrend() {
+    const t = parseTransactions(); if (!t.length) { err('Add transactions.'); return; }
     setBusy('trend'); setFeedback(null);
-    try { const r = await callMacro<TrendResult>('spendingTrend', { window: 'month' }); if (r.ok && r.result) { setTrendResult(r.result); pipe.publish('wallet.trend', r.result, { label: r.result.direction ?? 'trend' }); ok(`Trend: ${r.result.direction}.`); } else err(r.error ?? 'trend failed'); }
+    try { const r = await callMacro<TrendResult>('spendingTrend', { transactions: t }); const msg = r.ok ? messageOnly(r.result, r.result?.overallTrend != null) : null; if (r.ok && r.result && !msg) { setTrendResult(r.result); pipe.publish('wallet.trend', r.result, { label: r.result.overallTrend ?? 'trend' }); ok(`Trend: ${r.result.overallTrend}.`); } else err(msg ?? r.error ?? 'trend failed'); }
     catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
   async function actMint() {
     setBusy('mint'); setFeedback(null);
     try {
-      const r = await api.post('/api/lens/run', { domain: 'dtu', name: 'create', input: withContentLicense({ title: `Wallet snapshot — ${new Date().toISOString().slice(0, 10)}`, tags: ['wallet', 'snapshot', budgetResult?.onTrack ? 'on-track' : 'over-budget'], source: 'wallet:snapshot:mint', meta: { visibility: 'private', consent: { allowCitations: false }, wallet: { balance: balanceResult, categorize: categorizeResult, budget: budgetResult, trend: trendResult } } }, 'knowledge', ['private']) });
+      const r = await api.post('/api/lens/run', { domain: 'dtu', name: 'create', input: withContentLicense({ title: `Wallet snapshot — ${new Date().toISOString().slice(0, 10)}`, tags: ['wallet', 'snapshot', budgetResult ? (budgetOnTrack() ? 'on-track' : 'over-budget') : 'snapshot'], source: 'wallet:snapshot:mint', meta: { visibility: 'private', consent: { allowCitations: false }, wallet: { balance: balanceResult, categorize: categorizeResult, budget: budgetResult, trend: trendResult } } }, 'knowledge', ['private']) });
       const id = r.data?.result?.dtu?.id ?? r.data?.dtu?.id ?? r.data?.result?.id;
       if (id) { setMintedDtuId(id); pipe.publish('wallet.mintedDtuId', id, { label: `snapshot ${id.slice(0, 8)}` }); ok(`Wallet DTU ${id.slice(0, 8)}…`); } else err('No DTU id.');
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
@@ -122,7 +151,7 @@ export function WalletActionPanel() {
   async function actDm() {
     if (!recipient.trim()) { err('Recipient required.'); return; }
     setBusy('dm'); setFeedback(null);
-    const body = [`💼 Wallet snapshot — ${new Date().toLocaleDateString()}`, '', balanceResult ? `Portfolio: $${balanceResult.totalUsd?.toLocaleString()}` : '', budgetResult ? `Budget: ${budgetResult.onTrack ? '✓ on track' : '⚠ over'}` : '', trendResult ? `Trend: ${trendResult.direction} (${trendResult.changePct}%)` : '', mintedDtuId ? `\n[DTU ${mintedDtuId}]` : ''].filter(Boolean).join('\n');
+    const body = [`💼 Wallet snapshot — ${new Date().toLocaleDateString()}`, '', balanceResult ? `Portfolio: $${balanceResult.totalValue?.toLocaleString()}` : '', budgetResult ? `Budget: ${budgetOnTrack() ? '✓ on track' : '⚠ over'}` : '', trendResult ? `Trend: ${trendResult.overallTrend} (${trendChangePct()}%)` : '', mintedDtuId ? `\n[DTU ${mintedDtuId}]` : ''].filter(Boolean).join('\n');
     try {
       const messageId = await dmRecall.run(async () => {
         const r = await api.post('/api/social/dm', { toUserId: recipient.trim(), content: body });
@@ -137,7 +166,7 @@ export function WalletActionPanel() {
     setBusy('publish'); setFeedback(null);
     try {
       const id = await publishRecall.run(async () => {
-        const r = await api.post('/api/lens/run', { domain: 'dtu', name: 'create', input: withContentLicense({ title: `Spending insight — ${trendResult.direction}`, tags: ['wallet', 'insight', 'public'], source: 'wallet:insight:publish', meta: { visibility: 'public', consent: { allowCitations: true }, anonymized: true, insight: { trend: trendResult.direction, changePct: trendResult.changePct, growing: trendResult.topGrowing } } }, 'knowledge', ['private', 'public_view', 'social_post']) });
+        const r = await api.post('/api/lens/run', { domain: 'dtu', name: 'create', input: withContentLicense({ title: `Spending insight — ${trendResult.overallTrend}`, tags: ['wallet', 'insight', 'public'], source: 'wallet:insight:publish', meta: { visibility: 'public', consent: { allowCitations: true }, anonymized: true, insight: { trend: trendResult.overallTrend, changePct: trendChangePct(), growing: (trendResult.categoryGrowth ?? []).filter((c) => c.growthPercent > 0).slice(0, 3).map((c) => c.category) } } }, 'knowledge', ['private', 'public_view', 'social_post']) });
         const newId = r.data?.result?.dtu?.id ?? r.data?.dtu?.id ?? r.data?.result?.id;
         if (!newId) throw new Error('No DTU id.');
         const pub = await api.post(`/api/dtus/${encodeURIComponent(newId)}/publish`);
@@ -150,7 +179,7 @@ export function WalletActionPanel() {
   async function actAgent() {
     setBusy('agent'); setFeedback(null); setAgentReply(null);
     try {
-      const task = `Wallet: ${balanceResult ? `$${balanceResult.totalUsd?.toLocaleString()} portfolio.` : ''} ${budgetResult ? `Budget ${budgetResult.onTrack ? 'on track' : 'over'}.` : ''} ${trendResult ? `Spending ${trendResult.direction} (${trendResult.changePct}%).` : ''} Identify the single rebalance move (asset or spend) that highest-leverage improves financial health. Plain text.`;
+      const task = `Wallet: ${balanceResult ? `$${balanceResult.totalValue?.toLocaleString()} portfolio.` : ''} ${budgetResult ? `Budget ${budgetOnTrack() ? 'on track' : 'over'}.` : ''} ${trendResult ? `Spending ${trendResult.overallTrend} (${trendChangePct()}%).` : ''} Identify the single rebalance move (asset or spend) that highest-leverage improves financial health. Plain text.`;
       const r = await api.post('/api/lens/run', { domain: 'chat_agent', name: 'do', input: { task, maxTurns: 3 } });
       const reply = readAgentReply(r.data);
       if (reply.ok) { setAgentReply(reply.text); ok('Rebalance ready.'); } else err(reply.reason);
@@ -176,9 +205,9 @@ export function WalletActionPanel() {
       </header>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
-        <div><label className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold mb-1 block">Holdings (SYM amt price)</label><textarea value={holdings} onChange={(e) => setHoldings(e.target.value)} rows={5} className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-emerald-200 font-mono focus:outline-none focus:ring-2 focus:ring-emerald-400/40 resize-none" /></div>
-        <div><label className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold mb-1 block">Transactions (desc amount)</label><textarea value={transactions} onChange={(e) => setTransactions(e.target.value)} rows={5} className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-emerald-200 font-mono focus:outline-none focus:ring-2 focus:ring-emerald-400/40 resize-none" /></div>
-        <div><label className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold mb-1 block">Budget (category $)</label><textarea value={budgetMap} onChange={(e) => setBudgetMap(e.target.value)} rows={5} className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-emerald-200 font-mono focus:outline-none focus:ring-2 focus:ring-emerald-400/40 resize-none" /></div>
+        <div><label className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold mb-1 block">Holdings (SYM amt price)</label><textarea value={holdings} onChange={(e) => { setHoldings(e.target.value); setBalanceResult(null); }} rows={5} className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-emerald-200 font-mono focus:outline-none focus:ring-2 focus:ring-emerald-400/40 resize-none" /></div>
+        <div><label className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold mb-1 block">Transactions (desc amount [YYYY-MM-DD])</label><textarea value={transactions} onChange={(e) => { setTransactions(e.target.value); setCategorizeResult(null); setBudgetResult(null); setTrendResult(null); }} rows={5} className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-emerald-200 font-mono focus:outline-none focus:ring-2 focus:ring-emerald-400/40 resize-none" /></div>
+        <div><label className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold mb-1 block">Budget (category $)</label><textarea value={budgetMap} onChange={(e) => { setBudgetMap(e.target.value); setBudgetResult(null); }} rows={5} className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-emerald-200 font-mono focus:outline-none focus:ring-2 focus:ring-emerald-400/40 resize-none" /></div>
       </div>
 
       <input type="text" value={recipient} onChange={(e) => setRecipient(e.target.value)} className="w-full bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white" placeholder="DM recipient (advisor / partner)" />
@@ -208,29 +237,28 @@ export function WalletActionPanel() {
         {balanceResult && (
           <div className="rounded-md border border-emerald-500/30 bg-emerald-500/5 p-2.5">
             <div className="text-[10px] uppercase tracking-wider text-emerald-300 font-semibold">Portfolio</div>
-            <div className="text-2xl font-bold text-emerald-300">${balanceResult.totalUsd?.toLocaleString()}</div>
-            {balanceResult.holdings && <div className="flex flex-wrap gap-1 mt-1">{balanceResult.holdings.slice(0, 8).map((h, i) => <span key={i} className="rounded bg-emerald-500/20 text-emerald-200 px-1.5 py-0.5 text-[10px] font-mono">{h.symbol} {h.pct ?? Math.round((h.usdValue / (balanceResult.totalUsd ?? 1)) * 100)}%</span>)}</div>}
+            <div className="text-2xl font-bold text-emerald-300">${balanceResult.totalValue?.toLocaleString()}</div>
+            {balanceResult.assets && <div className="flex flex-wrap gap-1 mt-1">{balanceResult.assets.slice(0, 8).map((a, i) => <span key={i} className="rounded bg-emerald-500/20 text-emerald-200 px-1.5 py-0.5 text-[10px] font-mono">{a.name} {a.allocationPercent}%</span>)}</div>}
           </div>
         )}
-        {categorizeResult?.byCategory && (
+        {categorizeResult?.categorySummary && (
           <div className="rounded-md border border-cyan-500/30 bg-cyan-500/5 p-2.5">
             <div className="text-[10px] uppercase tracking-wider text-cyan-300 font-semibold">Spend by category</div>
-            {Object.entries(categorizeResult.byCategory).slice(0, 8).map(([cat, amt]) => <div key={cat} className="text-[11px] text-zinc-300 flex justify-between"><span className="capitalize">{cat}</span><span className="font-mono text-cyan-300">${amt}</span></div>)}
+            {categorizeResult.categorySummary.slice(0, 8).map((row) => <div key={row.category} className="text-[11px] text-zinc-300 flex justify-between"><span className="capitalize">{row.category}</span><span className="font-mono text-cyan-300">${row.total}</span></div>)}
           </div>
         )}
         {budgetResult && (
-          <div className={cn('rounded-md border p-2.5', budgetResult.onTrack ? 'border-emerald-500/40 bg-emerald-500/5' : 'border-amber-500/40 bg-amber-500/5')}>
-            <div className={cn('text-[10px] uppercase tracking-wider font-semibold', budgetResult.onTrack ? 'text-emerald-300' : 'text-amber-300')}>Budget: {budgetResult.onTrack ? 'on track' : 'over'}</div>
-            {budgetResult.summary && <p className="text-[11px] text-zinc-300 mt-1">{budgetResult.summary}</p>}
-            {budgetResult.overBudget?.length ? <div className="text-[10px] text-rose-300 mt-1">Over: {budgetResult.overBudget.join(', ')}</div> : null}
-            {budgetResult.underBudget?.length ? <div className="text-[10px] text-emerald-300">Under: {budgetResult.underBudget.join(', ')}</div> : null}
+          <div className={cn('rounded-md border p-2.5', budgetOnTrack() ? 'border-emerald-500/40 bg-emerald-500/5' : 'border-amber-500/40 bg-amber-500/5')}>
+            <div className={cn('text-[10px] uppercase tracking-wider font-semibold', budgetOnTrack() ? 'text-emerald-300' : 'text-amber-300')}>Budget: {budgetResult.overallStatus === 'healthy' ? 'on track' : budgetResult.overallStatus === 'at-risk' ? 'near limit' : 'over'}</div>
+            <p className="text-[11px] text-zinc-300 mt-1">${budgetResult.totalSpent?.toLocaleString()} of ${budgetResult.totalBudget?.toLocaleString()} · ${budgetResult.totalRemaining?.toLocaleString()} left</p>
+            {budgetResult.overages?.length ? <div className="text-[10px] text-rose-300 mt-1">Over: {budgetResult.overages.map((o) => `${o.category} (+$${o.overage})`).join(', ')}</div> : null}
           </div>
         )}
         {trendResult && (
-          <div className={cn('rounded-md border p-2.5', trendResult.direction === 'rising' ? 'border-rose-500/40 bg-rose-500/5' : trendResult.direction === 'falling' ? 'border-emerald-500/40 bg-emerald-500/5' : 'border-purple-500/30 bg-purple-500/5')}>
+          <div className={cn('rounded-md border p-2.5', trendResult.overallTrend === 'increasing' ? 'border-rose-500/40 bg-rose-500/5' : trendResult.overallTrend === 'decreasing' ? 'border-emerald-500/40 bg-emerald-500/5' : 'border-purple-500/30 bg-purple-500/5')}>
             <div className="text-[10px] uppercase tracking-wider text-purple-300 font-semibold">Trend</div>
-            <div className={cn('text-lg font-bold capitalize', trendResult.direction === 'rising' ? 'text-rose-300' : trendResult.direction === 'falling' ? 'text-emerald-300' : 'text-zinc-100')}>{trendResult.direction} {trendResult.changePct ? `(${trendResult.changePct >= 0 ? '+' : ''}${trendResult.changePct}%)` : ''}</div>
-            {trendResult.topGrowing && <div className="text-[10px] text-zinc-400">Growing: {trendResult.topGrowing.join(', ')}</div>}
+            <div className={cn('text-lg font-bold capitalize', trendResult.overallTrend === 'increasing' ? 'text-rose-300' : trendResult.overallTrend === 'decreasing' ? 'text-emerald-300' : 'text-zinc-100')}>{trendResult.overallTrend} {trendChangePct() != null ? `(${trendChangePct()! >= 0 ? '+' : ''}${trendChangePct()}%)` : ''}</div>
+            {trendResult.categoryGrowth?.length ? <div className="text-[10px] text-zinc-400">Growing: {trendResult.categoryGrowth.filter((c) => c.growthPercent > 0).slice(0, 3).map((c) => c.category).join(', ')}</div> : null}
           </div>
         )}
       </div>

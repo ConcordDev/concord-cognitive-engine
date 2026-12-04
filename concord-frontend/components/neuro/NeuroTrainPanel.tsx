@@ -78,6 +78,17 @@ export function NeuroTrainPanel() {
     [mode, sampleCount, datasetSeed],
   );
 
+  // NU-F4: a result belongs to the mode that produced it. The trained
+  // figures used to stay rendered under the projection tab (and vice
+  // versa), standing as if the other mode had produced them; switching
+  // modes clears the previous mode's result and error.
+  const switchMode = (next: 'toy' | 'projection') => {
+    if (next === mode) return;
+    setMode(next);
+    setResult(null);
+    setError(null);
+  };
+
   const run = async () => {
     setBusy(true); setError(null);
     try {
@@ -108,13 +119,13 @@ export function NeuroTrainPanel() {
 
       <div className="flex gap-2">
         <button
-          onClick={() => setMode('toy')}
+          onClick={() => switchMode('toy')}
           className={`flex-1 rounded px-2 py-1.5 text-xs border ${mode === 'toy' ? 'bg-pink-500/20 border-pink-500/40 text-pink-200' : 'border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-white'}`}
         >
           Train on toy dataset
         </button>
         <button
-          onClick={() => setMode('projection')}
+          onClick={() => switchMode('projection')}
           className={`flex-1 rounded px-2 py-1.5 text-xs border ${mode === 'projection' ? 'bg-pink-500/20 border-pink-500/40 text-pink-200' : 'border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-white'}`}
         >
           Hyperparameter projection

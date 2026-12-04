@@ -61,12 +61,12 @@ export function lintFile(path, content, { isPin = false } = {}) {
     if (n.kind === T.SyntaxKind.DebuggerStatement) push("no-debugger", line(n), "debugger statement.");
     if (T.isCallExpression(n)) {
       const name = calleeName(n.expression);
-      if (name === "eval" || name === "globalThis.eval" || name === "window.eval") push("no-eval", line(n), "eval() is not allowed.");
-      if (name === "Function") push("no-new-function", line(n), "Function() constructs code from a string.");
+      if (name === "eval" || name === "globalThis.eval" || name === "window.eval") push("no-eval", line(n), "Calling eval is not allowed: it runs a string as code.");
+      if (name === "Function") push("no-new-function", line(n), "The Function constructor builds code from a string.");
       if (/^(describe|it|test|context)\.only$|^(fit|fdescribe)$/.test(name)) push("no-focused-tests", line(n), `${name} leaves other tests unrun.`);
       if (isPin && /^(describe|it|test)\.(skip|todo)$|^(xit|xdescribe|xtest)$/.test(name)) push("no-skipped-pin", line(n), `A pin cannot be skipped (${name}).`);
     }
-    if (T.isNewExpression(n) && calleeName(n.expression) === "Function") push("no-new-function", line(n), "new Function() constructs code from a string.");
+    if (T.isNewExpression(n) && calleeName(n.expression) === "Function") push("no-new-function", line(n), "The Function constructor builds code from a string.");
     T.forEachChild(n, visit);
   };
   visit(sf);

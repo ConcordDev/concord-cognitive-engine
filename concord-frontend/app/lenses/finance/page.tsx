@@ -131,6 +131,21 @@ function FinanceTerminal() {
   const [group, setGroup] = useState<GroupId>('overview');
   const [showSnapshot, setShowSnapshot] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const moreToggleRef = useRef<HTMLButtonElement>(null);
+
+  // Escape closes the More panel and returns focus to its toggle
+  // (W1-17's sidebar mechanism does not reach in-lens panels).
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMoreOpen(false);
+        moreToggleRef.current?.focus();
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [moreOpen]);
 
   const { latestData } = useRealtimeLens('finance');
   const indices: IndexQuote[] = useMemo(() => {
@@ -260,6 +275,7 @@ function FinanceTerminal() {
           <Link href="/lenses/markets" className="inline-flex min-h-11 items-center rounded-full px-3 text-zinc-500 hover:text-zinc-200">Markets</Link>
           <Link href="/lenses/wallet" className="inline-flex min-h-11 items-center rounded-full px-3 text-zinc-500 hover:text-zinc-200">Wallet</Link>
           <button
+            ref={moreToggleRef}
             type="button"
             onClick={() => setMoreOpen((v) => !v)}
             aria-expanded={moreOpen}

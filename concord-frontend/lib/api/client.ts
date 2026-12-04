@@ -2611,6 +2611,7 @@ export const apiHelpers = {
     get: (id: string) => api.get(`/api/webhooks/${id}`),
     delete: (id: string) => api.delete(`/api/webhooks/${id}`),
     deactivate: (id: string) => api.post(`/api/webhooks/${id}/deactivate`),
+    toggle: (id: string) => api.post(`/api/webhooks/${id}/toggle`),
     deliveries: (id: string) => api.get(`/api/webhooks/${id}/deliveries`),
     metrics: () => api.get('/api/webhooks-metrics'),
   },

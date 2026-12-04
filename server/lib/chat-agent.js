@@ -2272,7 +2272,16 @@ export function formatToolResults(results) {
       const size = b
         ? `OVERALL SIZE (quote these millimetres exactly; do not convert or invent another overall height, length, or width): length ${b.length} mm, height ${b.height} mm, width ${b.width} mm.\n`
         : "";
-      return `[TOOL_RESULT: conkay_design]${v ? ` ${v}` : ""} ${size}Report these numbers and the pass/fail exactly; list the assumptions.\n${JSON.stringify(r.result).slice(0, 4000)}`;
+      // CK-RS-10's disposition, lifted like the verdict and size above:
+      // the summary's research block rides the JSON below, but a model
+      // left to itself treats it as bookkeeping and the user never hears
+      // that a value was defaulted (the replay's acceptance failure).
+      // State the defaulted inputs in the imperative header instead.
+      const queued = Array.isArray(r.result?.research) ? r.result.research.filter((q) => q && q.disposition === "research") : [];
+      const defaults = queued.length
+        ? `DEFAULTED INPUTS (state these plainly; never present a defaulted value as the user's choice or as sourced): ${queued.map((q) => `${q.field} — the checks ran on ${q.usedValue}${q.usedUnit ? ` ${q.usedUnit}` : ""}, an uncited default; a research step is queued for it (it blocks ${Array.isArray(q.blocks) && q.blocks.length ? q.blocks.join(", ") : "the checks named in the summary"})`).join("; ")}.\n`
+        : "";
+      return `[TOOL_RESULT: conkay_design]${v ? ` ${v}` : ""} ${size}${defaults}Report these numbers and the pass/fail exactly; list the assumptions.\n${JSON.stringify(r.result).slice(0, 4000)}`;
     }
     if (r.tool === "run_python") {
       const parts = [];

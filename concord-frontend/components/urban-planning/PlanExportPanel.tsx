@@ -81,7 +81,7 @@ export function PlanExportPanel() {
     a.download = `${report.title.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.md`;
     document.body.appendChild(a);
     a.click();
-    document.body.removeChild(a);
+    a.remove();
     URL.revokeObjectURL(url);
   }, [report]);
 

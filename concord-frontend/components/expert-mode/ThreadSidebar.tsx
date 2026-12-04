@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { lensRun } from '@/lib/api/client';
 import { MessageSquare, Plus, Trash2, Loader2, Download } from 'lucide-react';
+import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 
 export interface ThreadSummary {
   id: string;
@@ -128,14 +129,18 @@ export function ThreadSidebar({
                 >
                   {exportingId === t.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => remove(t.id)}
-                  title="Delete thread"
+                {/* XM-F1: two-step inline confirm, the same
+                    StickyDeleteConfirm the lens's Space and Document
+                    deletes use — this delete used to fire on a single
+                    click with no confirmation and no feedback. */}
+                <StickyDeleteConfirm
+                  onConfirm={() => remove(t.id)}
+                  armLabel={<Trash2 className="w-3.5 h-3.5" />}
+                  confirmLabel={`Delete thread "${t.title}"?`}
+                  armAriaLabel="Delete thread"
+                  confirmAriaLabel={`Confirm delete thread ${t.title}`}
                   className="inline-flex min-h-11 min-w-11 items-center justify-center opacity-0 group-hover:opacity-100 text-zinc-400 hover:text-red-400 transition-opacity"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
+                />
               </li>
             );
           })}

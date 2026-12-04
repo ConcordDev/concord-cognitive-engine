@@ -270,7 +270,7 @@ export function EventActionRail({ event }: { event: EventLite }) {
         a.download = `${event.title.replace(/[^a-z0-9]/gi, '_')}.ics`;
         document.body.appendChild(a);
         a.click();
-        document.body.removeChild(a);
+        a.remove();
         URL.revokeObjectURL(url);
         ok('Downloaded .ics.');
       } else {

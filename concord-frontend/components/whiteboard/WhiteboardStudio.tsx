@@ -235,12 +235,20 @@ export function WhiteboardStudio({
   // North star: the canvas is the page, so open the most recent board instead
   // of an empty "select a board" screen (render-time adjust, once).
   const [autoPicked, setAutoPicked] = useState(false);
-  if (!autoPicked && !selectedWbId && !isLoading && boardListItems.length > 0) {
+  // Auto-pick draws ONLY from the real board list (whiteboard.list()).
+  // boardListItems falls back to lens-artifact records when the server
+  // list is empty, and an artifact id (lart_…) is a board in no store
+  // the loader reads: auto-picking one sent the studio after a board
+  // that cannot exist, and its 404 took the lens down (MST-W1-20,
+  // capture run 20261117-080754). An empty server list picks nothing —
+  // the studio opens on its empty state and the create flow.
+  const restBoards: Record<string, unknown>[] = whiteboards?.whiteboards ?? [];
+  if (!autoPicked && !selectedWbId && !isLoading && restBoards.length > 0) {
     setAutoPicked(true);
     let last: string | null = null;
     try { last = window.localStorage.getItem(LAST_BOARD_KEY); } catch { /* storage unavailable */ }
-    const remembered = last && boardListItems.find((b) => b.id === last);
-    setSelectedWbId(String(remembered ? remembered.id : boardListItems[0].id));
+    const remembered = last && restBoards.find((b) => b.id === last);
+    setSelectedWbId(String(remembered ? remembered.id : restBoards[0].id));
   }
   useEffect(() => {
     if (!selectedWbId) return;
@@ -343,6 +351,40 @@ export function WhiteboardStudio({
     },
   });
 
+  /* FIX-canvas-006: the autosave below debounces 2s and its timer is
+     cancelled when the component unmounts — so a reload (or a board
+     switch) inside the debounce window silently dropped the drawing,
+     even though the lens promises "Boards save as you draw" (checker
+     evidence: 2 elements -> 0 on reload, repeated 1 -> 0; the explicit
+     Keep path, which writes immediately, always worked). Track the
+     pending save and flush it on pagehide and before a board switch,
+     as a keepalive request in the same shape as the normal save. */
+  const pendingSaveRef = useRef<{ id: string; elements: Element[] } | null>(null);
+  const flushPendingSave = useCallback(() => {
+    const pending = pendingSaveRef.current;
+    if (!pending) return;
+    pendingSaveRef.current = null;
+    try {
+      const csrf = document.cookie.match(/csrf_token=([^;]+)/)?.[1];
+      void fetch(`/api/whiteboard/${encodeURIComponent(pending.id)}`, {
+        method: 'PUT',
+        credentials: 'include',
+        keepalive: true,
+        headers: { 'Content-Type': 'application/json', ...(csrf ? { 'X-CSRF-Token': csrf } : {}) },
+        body: JSON.stringify({ elements: pending.elements }),
+      }).catch(() => { /* unload path — nothing left to report to */ });
+    } catch { /* same */ }
+  }, []);
+  useEffect(() => {
+    window.addEventListener('pagehide', flushPendingSave);
+    return () => window.removeEventListener('pagehide', flushPendingSave);
+  }, [flushPendingSave]);
+  const prevBoardIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (prevBoardIdRef.current && prevBoardIdRef.current !== selectedWbId) flushPendingSave();
+    prevBoardIdRef.current = selectedWbId;
+  }, [selectedWbId, flushPendingSave]);
+
   /* Hydrate canvas from the selected board payload (render-time adjust, not an effect). */
   const [hydratedId, setHydratedId] = useState<string | null>(null);
   const [pendingBoardDelete, setPendingBoardDelete] = useState<{ id: string; title: string } | null>(null);
@@ -367,7 +409,9 @@ export function WhiteboardStudio({
     // Skip the initial load (when elements were just set from server data)
     if (selectedWb?.whiteboard?.elements && JSON.stringify(selectedWb.whiteboard.elements) === JSON.stringify(elements)) return;
     if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
+    pendingSaveRef.current = { id: selectedWbId, elements };
     autoSaveTimerRef.current = setTimeout(() => {
+      pendingSaveRef.current = null;
       saveMutation.mutate({ elements });
     }, 2000);
     return () => { if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current); };
@@ -958,8 +1002,14 @@ export function WhiteboardStudio({
   const exportCanvas = async () => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const res = await fetch(canvas.toDataURL('image/png'));
-    const raw = new Uint8Array(await res.arrayBuffer());
+    // FIX-canvas-008: the PNG bytes used to be read by fetching the
+    // canvas's data: URL — the site's CSP connect-src does not allow
+    // data: URLs, so that fetch was blocked and the export died
+    // silently (no download, no error shown). Read the bytes straight
+    // off the canvas with toBlob instead; no network hop.
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+    if (!blob) return;
+    const raw = new Uint8Array(await blob.arrayBuffer());
     const stamped = wbPngWithReceipt(raw, exportReceipt());
     const url = URL.createObjectURL(new Blob([stamped.buffer as ArrayBuffer], { type: 'image/png' }));
     const link = document.createElement('a');

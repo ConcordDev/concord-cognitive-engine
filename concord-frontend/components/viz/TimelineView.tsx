@@ -6,7 +6,7 @@
  * cognitive-replay, project milestones, audit trails, etc.).
  */
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 export interface TimelineEvent {
   id: string;
@@ -41,6 +41,20 @@ export function TimelineView({
   onSelect?: (e: TimelineEvent) => void;
 }) {
   const [active, setActive] = useState<string | null>(null);
+  const plotRef = useRef<HTMLDivElement | null>(null);
+  const [plotW, setPlotW] = useState(0);
+
+  useEffect(() => {
+    const el = plotRef.current;
+    if (!el) return;
+    const measure = () => setPlotW(el.clientWidth || 0);
+    measure();
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(measure);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+  }, []);
 
   const sorted = useMemo(
     () => [...events].sort((a, b) => ms(a.time) - ms(b.time)),
@@ -52,6 +66,50 @@ export function TimelineView({
     const hi = ms(sorted[sorted.length - 1].time);
     return { min: lo, span: Math.max(1, hi - lo) };
   }, [sorted]);
+
+  // TL-F1: every event used to render its full label centered on its
+  // dot, so events clustered in time (a feed's posts are minutes
+  // apart) painted their labels over each other into illegibility —
+  // the above/below alternation separates rows, not neighbours.
+  // Labels now go through a collision pass per side: a label shows
+  // only when it clears the previously shown label on its side. The
+  // selected event's label always shows. Every dot still plots,
+  // still carries its title, and still opens the detail line on
+  // click — thinning costs no event its reachability.
+  const labelShown = useMemo(() => {
+    const W = plotW > 0 ? plotW : 900;
+    const lastRight: Record<'above' | 'below', number> = { above: -Infinity, below: -Infinity };
+    return sorted.map((e, i) => {
+      if (e.id === active) return true;
+      const center = ((ms(e.time) - min) / span) * W;
+      const w = Math.min(e.label.length, 40) * 5.6 + 6;
+      const side = i % 2 === 0 ? 'above' : 'below';
+      if (center - w / 2 >= lastRight[side] + 8) {
+        lastRight[side] = center + w / 2;
+        return true;
+      }
+      return false;
+    });
+  }, [sorted, min, span, plotW, active]);
+
+  // CL-F7: TL-F1 thinned colliding labels, but a shown label at the
+  // plot's edge still centered on its dot and painted half outside
+  // the strip (Review 5, classroom's Class timeline: "cut at both
+  // edges"). Each shown label now also carries a horizontal shift
+  // that keeps its whole box inside the plot — the clamped center is
+  // min(max(center, w/2), W − w/2) — applied on top of the centering
+  // translate. Labels wider than the plot keep shift 0 (no worse
+  // than before).
+  const labelShift = useMemo(() => {
+    const W = plotW > 0 ? plotW : 900;
+    return sorted.map((e) => {
+      const center = ((ms(e.time) - min) / span) * W;
+      const w = Math.min(e.label.length, 40) * 5.6 + 6;
+      if (w >= W) return 0;
+      const clamped = Math.min(Math.max(center, w / 2), W - w / 2);
+      return Math.round(clamped - center);
+    });
+  }, [sorted, min, span, plotW]);
 
   if (sorted.length === 0) {
     return (
@@ -66,7 +124,7 @@ export function TimelineView({
 
   return (
     <div className="rounded-lg border border-zinc-800 bg-zinc-950/40 p-4" style={{ minHeight: height }}>
-      <div className="relative" style={{ height: height - 32 }}>
+      <div className="relative" ref={plotRef} style={{ height: height - 32 }}>
         <div className="absolute left-0 right-0 top-1/2 h-px bg-zinc-700" />
         {sorted.map((e, i) => {
           const pct = ((ms(e.time) - min) / span) * 100;
@@ -84,13 +142,16 @@ export function TimelineView({
                   active === e.id ? 'ring-2 ring-white/50 scale-125' : ''
                 } transition-transform -translate-y-1/2`}
               />
-              <span
-                className={`absolute left-1/2 -translate-x-1/2 whitespace-nowrap text-[10px] text-zinc-400 group-hover:text-zinc-100 ${
-                  above ? 'bottom-3' : 'top-3'
-                }`}
-              >
-                {e.label}
-              </span>
+              {labelShown[i] && (
+                <span
+                  className={`absolute left-1/2 whitespace-nowrap text-[10px] text-zinc-400 group-hover:text-zinc-100 ${
+                    above ? 'bottom-3' : 'top-3'
+                  }`}
+                  style={{ transform: `translateX(calc(-50% + ${labelShift[i]}px))` }}
+                >
+                  {e.label}
+                </span>
+              )}
             </button>
           );
         })}

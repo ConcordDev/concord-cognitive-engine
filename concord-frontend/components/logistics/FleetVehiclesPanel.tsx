@@ -17,7 +17,7 @@ const STATUS_COLOUR: Record<Vehicle['status'], string> = {
 const STATUSES = ['available', 'in_use', 'maintenance', 'out_of_service'] as const;
 const KINDS = ['box_truck', 'tractor', 'trailer', 'van', 'pickup'];
 
-export function FleetVehiclesPanel() {
+export function FleetVehiclesPanel({ onDataChanged }: { onDataChanged?: () => void } = {}) {
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [loading, setLoading] = useState(true);
   const [form, setForm] = useState({ number: '', kind: 'box_truck', make: '', model: '', year: '', capacityLbs: '' });
@@ -64,6 +64,7 @@ export function FleetVehiclesPanel() {
       if (res.data?.ok === false) { setFormError(res.data?.message || res.data?.error || 'Could not add that vehicle.'); return; }
       setForm({ number: '', kind: 'box_truck', make: '', model: '', year: '', capacityLbs: '' });
       await refresh();
+      onDataChanged?.();
     } catch (e) { setFormError(e instanceof Error ? e.message : 'Could not add that vehicle.'); }
   }
 
@@ -71,6 +72,7 @@ export function FleetVehiclesPanel() {
     try {
       await lensRun({ domain: 'logistics', action: 'fleet-vehicles-update-status', input: { id, status } });
       await refresh();
+      onDataChanged?.();
     } catch (e) { console.error('[Fleet] status', e); }
   }
 
@@ -78,6 +80,7 @@ export function FleetVehiclesPanel() {
     try {
       await lensRun({ domain: 'logistics', action: 'fleet-vehicles-delete', input: { id } });
       setVehicles(prev => prev.filter(v => v.id !== id));
+      onDataChanged?.();
     } catch (e) { console.error('[Fleet] delete', e); }
   }
 

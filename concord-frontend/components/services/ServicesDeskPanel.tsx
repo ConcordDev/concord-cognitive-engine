@@ -263,10 +263,37 @@ export function ServicesDeskPanel() {
         };
       } else if (action === 'reminderGenerate') {
         payload = {
-          appointments: appointments.filter(a => a.meta.status === 'booked' || a.meta.status === 'confirmed').map(a => {
-            const d = a.data as unknown as AppointmentData;
-            return { date: d.date && d.time ? `${d.date}T${d.time}` : d.date, serviceType: d.serviceType, provider: d.provider, client: d.clientName };
-          }),
+          appointments: [
+            ...appointments.filter(a => a.meta.status === 'booked' || a.meta.status === 'confirmed').map(a => {
+              const d = a.data as unknown as AppointmentData;
+              // services-007 caveat: generation now persists a scheduled
+              // record per appointment, so the payload carries the
+              // appointment id (the record's dedupe key) and the linked
+              // client record's contact (the record's destination).
+              const linked = d.clientId ? clients.find(c => c.id === d.clientId) : undefined;
+              const cd = linked?.data as unknown as ClientData | undefined;
+              return {
+                id: a.id,
+                date: d.date && d.time ? `${d.date}T${d.time}` : d.date,
+                serviceType: d.serviceType, provider: d.provider, client: d.clientName,
+                email: cd?.email || '', phone: cd?.phone || '',
+              };
+            }),
+            // services-007: the generator previously read the Desk book
+            // only — a suite booking (Booking Grid / self-booking) inside
+            // the window was invisible to it, so it returned 0 and the
+            // panel blamed the window ("none are due in that window")
+            // while the booking sat inside it. The dashboard stats
+            // already union both books; the reminder report does too.
+            ...suiteBookings
+              .filter(b => b.status === 'booked' || b.status === 'confirmed')
+              .map(b => ({
+                id: b.id,
+                date: b.date && b.time ? `${b.date}T${b.time}` : b.date,
+                serviceType: b.service, provider: b.staff, client: b.client,
+                email: b.contact?.email || '', phone: b.contact?.phone || '',
+              })),
+          ],
           hoursAhead: 24,
         };
       }

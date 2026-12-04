@@ -4,6 +4,28 @@
 import crypto from "crypto";
 
 /**
+ * Per-NPC cap on emitted creation DTUs (GB-1729): the sprawl audit
+ * counted 1.108M concordia_creation rows — NPC shelters, 93% exact
+ * repeats, ~27k/day, no cap and a fresh random id per completion.
+ */
+export const NPC_CREATION_CAP = 200;
+
+/**
+ * The deterministic creation id (GB-1729): a hash of npc + world +
+ * structure type + location (coords rounded to 3 decimals so float
+ * jitter at the same spot cannot mint a second row). The same NPC
+ * finishing the same structure at the same place resolves to the same
+ * id, and the INSERT OR IGNORE below makes the repeat a no-op; a
+ * different structure at the same spot is a different creation and
+ * keeps its own row.
+ */
+export function creationIdFor(npc, structureType, location) {
+  const r = (n) => Math.round(Number(n) * 1000) / 1000;
+  const key = ["concordia_creation", npc.id, npc.worldId, structureType, r(location?.x ?? 0), r(location?.y ?? 0), r(location?.z ?? 0)].join("|");
+  return crypto.createHash("sha256").update(key).digest("hex");
+}
+
+/**
  * Multi-tick structure building. On completion emits a creation DTU.
  * @param {import('./npc-simulator.js').NPCAgent} npc
  * @param {string} structureType
@@ -18,10 +40,19 @@ export async function buildStructure(npc, structureType, location, db) {
     state.buildProgress = 0;
     state.buildTarget   = null;
 
-    const creationId = crypto.randomUUID();
+    const creationId = creationIdFor(npc, structureType, location);
     try {
+      // INDEXED BY is deliberate (GB-1748, the desk's live-data check):
+      // unhinted, SQLite plans this count on idx_dtus_type_world and
+      // walks all ~1.1M concordia_creation rows — 0.80s synchronous per
+      // completion, paid by every over-cap NPC on every completion.
+      // On idx_dtus_creator (migration 531) it measures 0.04s.
+      const { n } = db.prepare(`
+        SELECT COUNT(*) AS n FROM dtus INDEXED BY idx_dtus_creator WHERE creator_id = ? AND type = 'concordia_creation'
+      `).get(npc.id);
+      if (n >= NPC_CREATION_CAP) return;
       db.prepare(`
-        INSERT INTO dtus (id, type, title, content, creator_id, world_id, created_at)
+        INSERT OR IGNORE INTO dtus (id, type, title, content, creator_id, world_id, created_at)
         VALUES (?, 'concordia_creation', ?, ?, ?, ?, unixepoch())
       `).run(
         creationId,

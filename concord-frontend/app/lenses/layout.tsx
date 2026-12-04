@@ -14,7 +14,7 @@ import { LensErrorBoundary } from '@/components/common/LensErrorBoundary';
 import { RepairBoundary } from '@/components/RepairBoundary';
 import { QuickCapture } from '@/components/common/QuickCapture';
 import { LensToolbar } from '@/components/lens/LensToolbar';
-import { DepthBadge, DepthBadgeHostContext } from '@/components/lens/DepthBadge';
+import { DepthBadge, DepthBadgeHostContext, DepthTierBanner } from '@/components/lens/DepthBadge';
 import { ActivityTimeline } from '@/components/common/ActivityTimeline';
 import DomainAssistant from '@/components/common/DomainAssistant';
 import { CrossDomainConnections } from '@/components/common/CrossDomainConnections';
@@ -116,6 +116,12 @@ function UniversalLensFeatures({ children }: { children: React.ReactNode }) {
         <LensToolbar domain={slug} domainLabel={label} />
       </div>
 
+      {/* Visible tier banner bar: the pill above shows the tier label;
+          this bar prints the tier sentence itself as visible text
+          (Pair 2 banner-bar build — the sentence previously reached
+          sighted users only as the pill's hover tooltip). */}
+      <DepthTierBanner lensId={slug} />
+
       {/* Main lens content — per-lens Suspense boundary.
           LensStateProvider preserves scroll/filter/draft state across
           lens navigation, keyed by the current domain slug. */}
@@ -203,6 +209,7 @@ function FullBleedLensLayout({ children }: { children: React.ReactNode }) {
               <span className="flex-shrink-0 text-[13px] text-zinc-500">{label}</span>
               <DepthBadge lensId={slug} size="sm" inToolbar />
             </div>
+            <DepthTierBanner lensId={slug} />
             <LensStateProvider domain={slug} className="flex-1 min-h-0">
               <Suspense
                 fallback={

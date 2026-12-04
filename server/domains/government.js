@@ -63,7 +63,16 @@ function congressNextOffset(pagination, currentOffset, pageLength) {
 }
 
 function mapCongressMember(m) {
-  const term = (m.terms?.item || [])[0] || {};
+  // GV-F2: terms.item is the member's FULL term history — item[0] is
+  // the FIRST term they ever served, so a senator who began in the
+  // House was labelled "U.S. House" (both of a state's senators, in
+  // the filed instance). The office comes from the CURRENT term:
+  // the one with the greatest startYear, under either list order.
+  const termItems = m.terms?.item || [];
+  const term = termItems.reduce(
+    (latest, t) => ((Number(t?.startYear) || 0) > (Number(latest?.startYear) || 0) ? t : latest),
+    termItems[0] || {},
+  );
   return {
     bioguideId: m.bioguideId,
     name: m.name || `${m.firstName || ""} ${m.lastName || ""}`.trim(),
@@ -95,6 +104,43 @@ function dataGovApiKey() {
 // The upstream aggregation is slow even when healthy; the figures are
 // annual fiscal-year aggregates, so a per-process cache is honest.
 const SPENDING_CACHE = new Map();
+
+// GV-F1: the Spending panel renders a year-over-year change per budget
+// function, but budget-breakdown never supplied one — the panel's
+// yoyChangePct.toFixed() threw on every real open. The change is real
+// or absent: fetch the prior fiscal year from the same USAspending
+// endpoint and compute it per function; ANY failure (or a function
+// with no prior-year counterpart) leaves yoyChangePct null, which the
+// panel renders as "—". Never an estimate, never a fabricated delta.
+async function attachYoyChange(categories, fy) {
+  for (const c of categories) c.yoyChangePct = null;
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 7000);
+    try {
+      const r = await fetch("https://api.usaspending.gov/api/v2/spending/", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type: "budget_function", filters: { fy: String(fy - 1), period: "12" } }),
+        signal: ctrl.signal,
+      });
+      if (!r.ok) return;
+      const data = await r.json();
+      const prevByName = new Map(
+        (data?.results || []).map((c) => [c.name, Number(c.amount) || 0]),
+      );
+      for (const c of categories) {
+        const prev = prevByName.get(c.name);
+        if (prev != null && prev > 0) {
+          const cur = c.amountBillions * 1e9;
+          c.yoyChangePct = ((cur - prev) / prev) * 100;
+        }
+      }
+    } finally {
+      clearTimeout(timer);
+    }
+  } catch { /* prior year unavailable — the nulls stand */ }
+}
 
 // USPS ZIP3 sectional ranges (first three ZIP digits → state). Public
 // postal geography, used only to resolve the state a ZIP belongs to for
@@ -566,6 +612,11 @@ export default function registerGovernmentActions(registerLensAction) {
               amountBillions: (Number(c.amount) || 0) / 1e9,
               pctOfTotal: totalDollars > 0 ? (Number(c.amount) / totalDollars) * 100 : 0,
             })).sort((a, b) => b.amountBillions - a.amountBillions);
+            // The fallback already serves a previous-period read
+            // under its "not published yet" note; its categories
+            // carry an explicit null delta (the panel renders "—")
+            // rather than a third fiscal query on a degraded path.
+            for (const c of categories) c.yoyChangePct = null;
             const result = {
               scope: "federal", year: prev.fy, period: prev.period, totalBillions: totalDollars / 1e9, categories,
               source: "usaspending.gov",
@@ -591,6 +642,7 @@ export default function registerGovernmentActions(registerLensAction) {
         amountBillions: (Number(c.amount) || 0) / 1e9,
         pctOfTotal: totalDollars > 0 ? (Number(c.amount) / totalDollars) * 100 : 0,
       })).sort((a, b) => b.amountBillions - a.amountBillions);
+      await attachYoyChange(categories, year);
       const result = {
         scope: "federal", year, totalBillions, categories,
         source: "usaspending.gov",

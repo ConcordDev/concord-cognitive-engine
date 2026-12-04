@@ -1232,6 +1232,8 @@ Rules:
 
     const proposal = codePushGovernance.createProposal({
       userId, repo: params.repo, baseRef: params.ref, branchName: params.branchName, edits,
+      // Opt-in: { title, body? } opens a PR into `ref` once every file is pushed.
+      pullRequest: params.pullRequest || null,
     });
     return { ok: true, result: { proposal } };
   });
@@ -2675,20 +2677,26 @@ Rules:
       .filter(t => t.type === "blob" && t.size != null && t.size < 100_000 && isTextPath(t.path))
       .slice(0, 60);
     const files = ensureFiles(s, userId, projectId);
+    const git = ensureGit(s, userId, projectId);
+    // Paths the member has changed and not committed keep the member's copy:
+    // a pull never overwrites uncommitted work.
+    const local = new Set([...git.modified, ...git.staged]);
     const pulled = [];
+    const remoteContent = {};
+    const keptLocal = [];
     for (const blob of textBlobs) {
       try {
         const raw = await fetchRaw(`https://raw.githubusercontent.com/${owner}/${repo}/${ref || meta?.default_branch || "main"}/${blob.path}`);
         if (raw == null) continue;
-        files.set(blob.path, { content: raw, modifiedAt: isoC() });
+        remoteContent[blob.path] = raw;
+        if (local.has(blob.path)) keptLocal.push(blob.path);
+        else files.set(blob.path, { content: raw, modifiedAt: isoC() });
         pulled.push(blob.path);
       } catch { /* skip individual blob failures */ }
     }
-    const git = ensureGit(s, userId, projectId);
     // The content GitHub had at pull time is the base a proof measures
     // against and the `before` a push proposal conflict-checks with.
-    git.remoteBase = {};
-    for (const path of pulled) git.remoteBase[path] = files.get(path).content;
+    git.remoteBase = { ...remoteContent };
     git.remoteBaseRef = ref || meta?.default_branch || "main";
     if (!git.remote || typeof git.remote !== "object") git.remote = {};
     git.remote = {
@@ -2698,6 +2706,42 @@ Rules:
       stars: meta?.stargazers_count || 0,
       pulledAt: isoC(),
     };
+    // A baseline commit of what GitHub had, so the project has a "before" to
+    // diff, review, pin against and push from (pulled files are not "modified",
+    // so they could never be staged and committed by hand). It is made even
+    // when the project holds uncommitted work: that work is left out of the
+    // commit and stays uncommitted, a change on top of what GitHub had.
+    // (Skipping the commit there left pulled files in no commit at all, so a
+    // fix to one could never be pinned, verified or pushed.)
+    let baselineCommit = null;
+    let baselineSkipped = null;
+    if (!pulled.length) baselineSkipped = "nothing_pulled";
+    else {
+      const tree = snapshotTree(s, userId, projectId);
+      const committed = headTree(git);
+      for (const p of local) {
+        if (typeof committed[p] === "string") tree[p] = committed[p];
+        else delete tree[p];
+      }
+      Object.assign(tree, remoteContent);
+      const seq = ensureSeqC(s, userId);
+      const commit = {
+        id: shortIdC("c"),
+        message: `Pulled ${owner}/${repo} @ ${git.remoteBaseRef}`,
+        paths: pulled.slice(),
+        author: userId,
+        branch: git.branch,
+        committedAt: isoC(),
+        parent: git.head,
+        number: `C-${String(seq.commit).padStart(5, "0")}`,
+        tree,
+      };
+      seq.commit++;
+      git.log.unshift(commit);
+      git.head = commit.id;
+      git.branchHeads[git.branch] = commit.id;
+      baselineCommit = { id: commit.id, number: commit.number, message: commit.message };
+    }
     saveWS();
     return {
       ok: true,
@@ -2706,43 +2750,29 @@ Rules:
         pulledFiles: pulled.length,
         skipped: textBlobs.length - pulled.length,
         files: pulled,
+        baselineCommit,
+        baselineSkipped,
+        keptLocal,
       },
     };
   });
 
+  // github-push used to answer ok:true and log a "push" that never reached
+  // GitHub (delivered:false). Nothing is pushed from here. Real pushes go
+  // through the governed paths: code.proof-push (a green proof) and the Fix
+  // pipeline's verified tickets, both as proposals a person approves, onto a
+  // new branch, with the member's own GitHub connection.
   registerLensAction("code", "github-push", (ctx, _a, params = {}) => {
   try {
     const s = getWorkspaceState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const userId = aidC(ctx);
     const projectId = String(params.projectId || "");
     if (!projectId) return { ok: false, error: "projectId required" };
-    const git = ensureGit(s, userId, projectId);
+    const git = ensureGit(s, aidC(ctx), projectId);
     if (!git.remote?.provider) return { ok: false, error: "no remote configured — pull a repo first" };
-    const message = String(params.message || "").trim();
-    if (!message) return { ok: false, error: "commit message required" };
-    const files = ensureFiles(s, userId, projectId);
-    if (files.size === 0) return { ok: false, error: "no files to push" };
-    if (!Array.isArray(git.pushLog)) git.pushLog = [];
-    const entry = {
-      id: shortIdC("push"),
-      message,
-      branch: String(params.branch || git.branch),
-      fileCount: files.size,
-      bytes: Array.from(files.values()).reduce((sum, f) => sum + f.content.length, 0),
-      remote: { owner: git.remote.owner, repo: git.remote.repo },
-      pushedAt: isoC(),
-      // GitHub write needs an OAuth token supplied via the BYO key
-      // drawer; without one, the push is staged locally as a manifest.
-      delivered: false,
-    };
-    git.pushLog.unshift(entry);
-    saveWS();
     return {
-      ok: true,
-      result: {
-        push: entry,
-        note: "Push staged locally. Connect a GitHub OAuth token in BYO keys to deliver.",
-      },
+      ok: false,
+      error: "push_not_available",
+      message: "Nothing was sent to GitHub. Push a proven change from Proof, or a verified fix from the Fix pipeline, as a proposal you approve.",
     };
     } catch (e) { return handlerFailure(e); }
 });
@@ -3216,6 +3246,21 @@ Rules:
   registerCodeProof(registerLensAction, {
     getWorkspaceState, saveWS, aidC, bucketC, ensureFiles, ensureGit, headTree,
     tsLang, analyzeFile, lineDiff, codePushGovernance, isTextPath,
+    // The files a project starts with, as its first commit (the same shape git-commit
+    // writes), so the project has a "last commit" to measure a fix against.
+    commitAll: (s, userId, projectId, message) => {
+      const git = ensureGit(s, userId, projectId);
+      const seq = ensureSeqC(s, userId);
+      const tree = snapshotTree(s, userId, projectId);
+      const commit = { id: shortIdC("c"), message, paths: Object.keys(tree), author: userId, branch: git.branch, committedAt: isoC(), parent: git.head, number: `C-${String(seq.commit).padStart(5, "0")}`, tree };
+      seq.commit++;
+      git.log.unshift(commit);
+      git.head = commit.id;
+      git.branchHeads[git.branch] = commit.id;
+      git.staged.clear();
+      git.modified.clear();
+      return commit;
+    },
     newProject: (s, userId, { name, description }) => {
       const seq = ensureSeqC(s, userId);
       const proj = { id: uidC("proj"), number: `P-${String(seq.proj).padStart(4, "0")}`, name, description: description || "", language: "", createdAt: isoC(), lastOpenedAt: isoC() };

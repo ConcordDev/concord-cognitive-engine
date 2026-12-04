@@ -18,6 +18,7 @@ import {
   ensureCrossbreedingTables,
   generateHybrid,
   getLineage,
+  bredSpeciesRecord,
 } from "../lib/creature-crossbreeding.js";
 import { buildCreaturePortraitSvg, summarizePartCounts } from "../lib/creature-portrait.js";
 import { registerCitation } from "../economy/royalty-cascade.js";
@@ -237,14 +238,19 @@ export default function registerCreatureMacros(register) {
     return { ok: true, creatures, count: creatures.length };
   }, { note: "live creatures in a world with taxonomy + genotype (CreatureSystem render feed)" });
 
-  register("creatures", "taxonomy", async (_ctx, input = {}) => {
+  register("creatures", "taxonomy", async (ctx, input = {}) => {
     // Accept the codebase-standard snake_case species_id as well as the legacy
     // camelCase speciesId (playtest finding #6 — intra-domain consistency).
     const speciesId = input.species_id || input.speciesId;
     if (!speciesId) return { ok: false, reason: "missing_species_id" };
     const taxonomy = authoredTaxonomy(speciesId);
-    if (!taxonomy) return { ok: false, reason: "unknown_species" };
-    return { ok: true, taxonomy };
+    if (taxonomy) return { ok: true, taxonomy };
+    // Pair-4 F2 — bred species are not in the authored catalog; they resolve
+    // from the bred-species registry (the lineage blueprints generateHybrid
+    // stamps with a minted species id + taxonomy record).
+    const bred = bredSpeciesRecord(ctx?.db, String(speciesId));
+    if (bred?.taxonomy) return { ok: true, taxonomy: bred.taxonomy, bred: true, creatureId: bred.childId };
+    return { ok: false, reason: "unknown_species" };
   }, { note: "taxonomy record (clade/topology/diet) for a species id" });
 
   /**
@@ -494,6 +500,7 @@ export default function registerCreatureMacros(register) {
           species_id: result.hybrid.species_id || result.hybrid.provenance?.description || "hybrid",
           topology: result.hybrid.topology,
           massKg: result.hybrid.massKg,
+          heightM: result.hybrid.heightM,
           variant: result.hybrid.variant || result.hybrid.genotype?.variant || null,
         },
         stability: result.stability,
@@ -552,12 +559,21 @@ export default function registerCreatureMacros(register) {
     // Build the REAL, physics-validated blueprint. topology is optional —
     // the generator infers it from the species when omitted.
     const worldId = input.worldId || input.world_id || "concordia-hub";
-    const topology = input.topology || topologyForSpecies(species);
+    // Pair-4 F3 — a bred species publishes THE BREED'S OWN body plan: the
+    // lineage blueprint the pen computed (blended mass / height / parts),
+    // not a fresh name-seeded regeneration that diverges from the breed
+    // receipt. The published record also carries the bred creature's id.
+    const bred = bredSpeciesRecord(db, species);
+    const topology = input.topology || bred?.blueprint?.topology || topologyForSpecies(species);
     let blueprint;
-    try {
-      blueprint = generateCreature({ description: species, worldId, topology, origin: "authored" });
-    } catch (e) {
-      return { ok: false, error: "generate_failed", message: e?.message };
+    if (bred?.blueprint) {
+      blueprint = bred.blueprint;
+    } else {
+      try {
+        blueprint = generateCreature({ description: species, worldId, topology, origin: "authored" });
+      } catch (e) {
+        return { ok: false, error: "generate_failed", message: e?.message };
+      }
     }
 
     // ── Mint the creator-attributed blueprint DTU ──────────────────────
@@ -573,8 +589,9 @@ export default function registerCreatureMacros(register) {
         massKg: blueprint.massKg,
         heightM: blueprint.heightM,
         partCount: Array.isArray(blueprint.parts) ? blueprint.parts.length : 0,
-        clade: taxonomyForSpecies(species).clade,
-        aquatic: isAquaticSpecies(species),
+        clade: bred?.taxonomy?.clade || taxonomyForSpecies(species).clade,
+        aquatic: bred ? ["fish", "eel", "shark", "cephalopod"].includes(blueprint.topology) : isAquaticSpecies(species),
+        ...(bred ? { creatureId: bred.childId, bredSpecies: true } : {}),
       },
       human: { summary: `${name} — an authored ${blueprint.topology} creature blueprint (${species}).` },
     };

@@ -32,8 +32,8 @@ describe("forecast export owner scope (FIX-forecast-002)", () => {
     const db = new DatabaseSync(":memory:");
     persistForecast(db, "world-a", FC, "u_a");
     persistForecast(db, "world-a", FC, "u_b");
-    createAlertSub(db, "u_a", { worldId: "world-a", kind: "weather" });
-    createAlertSub(db, "u_b", { worldId: "world-a", kind: "drift" });
+    assert.equal(createAlertSub(db, "u_a", { worldId: "world-a", kind: "weather", weatherKinds: ["rain"] }).ok, true);
+    assert.equal(createAlertSub(db, "u_b", { worldId: "world-a", kind: "drift" }).ok, true);
 
     const aRows = forecastExportRows(db, "u_a");
     assert.deepEqual(aRows.map((r) => r.type).sort(), ["forecast-alert", "forecast-archive"]);

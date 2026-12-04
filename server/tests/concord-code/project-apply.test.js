@@ -24,6 +24,19 @@ const release = (db, edits) => db.prepare("UPDATE cc_batches SET released_edits_
 const batchStatus = (db) => db.prepare("SELECT status FROM cc_batches WHERE id = 'b1'").get().status;
 
 describe("project apply (CC-PL-14)", () => {
+  test("the owner preview turns apply on for the owner only; half the switch is off", async () => {
+    const { db, project } = await setup();
+    const edits = [{ path: "lib/cart.js", content: "if (a === b) {}\n" }];
+    release(db, edits);
+    const PREVIEW = { CONCORD_CODE_OWNER_PREVIEW: "1", FOUNDER_USER_ID: U };
+    const half = applyBatchToProject(db, { userId: U, batchId: "b1", patchHash: patchHashOf(edits), edits, project, env: { CONCORD_CODE_OWNER_PREVIEW: "1" } });
+    assert.equal(half.reason, "pipeline_off");
+    assert.equal(applyBatchToProject(db, { userId: "someone-else", batchId: "b1", patchHash: patchHashOf(edits), edits, project, env: PREVIEW }).reason, "pipeline_off");
+    const r = applyBatchToProject(db, { userId: U, batchId: "b1", patchHash: patchHashOf(edits), edits, project, env: PREVIEW });
+    assert.equal(r.ok, true, JSON.stringify(r));
+    assert.equal(batchStatus(db), BATCH_APPLIED);
+  });
+
   test("a ready batch applies every edit, marks the batch applied, and claims nothing verified", async () => {
     const { db, project } = await setup();
     const edits = [

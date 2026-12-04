@@ -838,6 +838,24 @@ export function EventOps() {
                       disabled={!regForm.name.trim() || !regForm.email.trim() || !regForm.tierId}>
                       <Plus className="w-4 h-4" /> Register
                     </button>
+                    {/* FIX-events-006: the selection step showed no total
+                        anywhere — the tier's unit price sat inside the
+                        dropdown's option text and nothing ever multiplied
+                        it by the quantity. The selection's total now
+                        reads live as the tier/qty change (registration
+                        collects no money; the total is the selection's
+                        value, labelled with its unpaid/comped status). */}
+                    {(() => {
+                      const tier = tiers.find((t) => t.id === regForm.tierId);
+                      if (!tier) return null;
+                      const qty = Number(regForm.quantity) || 1;
+                      return (
+                        <p className="col-span-2 sm:col-span-5 text-sm text-gray-300" role="status">
+                          Total: <span className="font-semibold text-white">{fmt(tier.price * qty)}</span>
+                          {' '}for {qty} × {tier.name} — {REGISTRATION_STATUS}
+                        </p>
+                      );
+                    })()}
                   </div>
                   {regs.length === 0 ? (
                     <p className={cn(ds.textMuted, 'text-center py-4')}>No attendees registered.</p>

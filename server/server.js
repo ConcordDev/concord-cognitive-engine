@@ -291,6 +291,7 @@ registerHeartbeat("district-snapshot", {
 import { runCreatureFlockCycle } from "./emergent/creature-flock-cycle.js";
 import { LruMap, LruSet } from "./lib/lru-map.js";
 import { serializeLensState, hydrateLensState, LENS_STATE_KEYS } from "./lib/lens-state-persistence.js";
+import { pruneUserUniverseLocalDTUs } from "./lib/user-universe-cap.js";
 import { createLensRecordStore, RECORD_BACKED_LENS_KEYS, joinSerializedStore } from "./lib/lens-record-store.js";
 import { pickCount, unavailableTradeSimulation } from "./lib/finance-simulate-guard.js";
 import { resolveFrontendUrl, setFrontendUrlLogger } from "./lib/frontend-url.js";
@@ -2505,7 +2506,7 @@ import { upsertProfile, getProfile, listProfiles, followUser, unfollowUser, getF
 import { createWorkspace as collabCreateWorkspace, getWorkspace as collabGetWorkspace, listWorkspaces as collabListWorkspaces, addWorkspaceMember as collabAddWorkspaceMember, removeWorkspaceMember as collabRemoveWorkspaceMember, addDtuToWorkspace as collabAddDtuToWorkspace, addComment as collabAddComment, getComments as collabGetComments, editComment as collabEditComment, resolveComment as collabResolveComment, proposeRevision, getRevisionProposals, voteOnRevision, applyRevision, startEditSession, recordEdit, endEditSession, getCollabMetrics } from "./emergent/collaboration.js";
 import { createOrgWorkspace, getOrgWorkspace, assignRole, revokeRole, getUserRole, getOrgMembers, checkPermission, getUserPermissions, assignOrgLens, getOrgLenses, exportAuditLog, getRbacMetrics } from "./emergent/rbac.js";
 import { takeSnapshot as takeAnalyticsSnapshot, getPersonalAnalytics, getDtuGrowthTrends, getCitationAnalytics, getMarketplaceAnalytics as getMarketAnalytics, getKnowledgeDensity, getAtlasDomainAnalytics, getDashboardSummary } from "./emergent/analytics-dashboard.js";
-import { registerWebhook as registerWh, getWebhook, listWebhooks, deactivateWebhook, deleteWebhook, dispatchWebhookEvent, processPendingDeliveries, getDeliveryHistory, getApiMetrics } from "./emergent/public-api.js";
+import { registerWebhook as registerWh, getWebhook, listWebhooks, deactivateWebhook, deleteWebhook, toggleWebhook, dispatchWebhookEvent, processPendingDeliveries, getDeliveryHistory, getApiMetrics } from "./emergent/public-api.js";
 import { tagDataRegion, getDataRegion, setExportControls, checkExportAllowed, exportData, createDataPartition, getDataPartition, setRetentionPolicy, getRetentionPolicy, getComplianceLog, getComplianceStatus } from "./emergent/compliance.js";
 import { startOnboarding as startOnboardingV2, getOnboardingProgress as getOnboardingProgressV2, completeOnboardingStep as completeOnboardingStepV2, skipOnboarding as skipOnboardingV2, getOnboardingHints, getOnboardingMetrics } from "./emergent/onboarding.js";
 import { recordSubstrateReuse, recordLlmCall, getEfficiencyDashboard, takeEfficiencySnapshot, getEfficiencyHistory } from "./emergent/compute-efficiency.js";
@@ -13302,6 +13303,9 @@ function _serializeState() {
   // rehydrateFromSQLite() call at boot — do not remove one without the other.
   const dtuStoreActive = typeof STATE.dtus?.rehydrateFromSQLite === "function";
   const artifactStoreActive = typeof STATE.lensArtifacts?.rehydrateFromSQLite === "function";
+  // GB-1727 item 2: bound every universe's localDTU working set before it
+  // is serialized (prunes the live Maps in place — lib/user-universe-cap.js).
+  for (const u of STATE.userUniverses.values()) pruneUserUniverseLocalDTUs(u);
   return {
     version: VERSION,
     savedAt: nowISO(),
@@ -13578,6 +13582,8 @@ function _hydrateState(obj) {
         stats: u.stats || { localDTUCount: 0, syncedCount: 0, artifactsCreated: 0, lensesUsed: [], createdAt: nowISO(), lastActive: nowISO() },
         discoveryLog: Array.isArray(u.discoveryLog) ? u.discoveryLog : [],
       });
+      // GB-1727 item 2: an oversized snapshot universe is capped on load.
+      pruneUserUniverseLocalDTUs(STATE.userUniverses.get(u.userId));
     }
   }
   if (obj.globalThread && typeof obj.globalThread === "object") {
@@ -28994,7 +29000,7 @@ register("music", "browse", (ctx, input = {}) => {
     const rows = db.prepare(`
       SELECT id, owner_user_id, title, body_json, tags_json, created_at
       FROM dtus
-      WHERE tags_json LIKE ? AND visibility != 'private'
+      WHERE tags_json LIKE ? AND visibility IN ('public', 'internal', 'marketplace')
       ORDER BY created_at DESC
       LIMIT ?
     `).all(like, limit);
@@ -52843,12 +52849,16 @@ try {
   const { makeExec: _cockpitMakeExec } = await import("./lib/cockpit/executor.js");
   const { verifyStep: _cockpitVerify } = await import("./lib/cockpit/verifier.js");
   const { publishRun: _cockpitPublish } = await import("./lib/cockpit/events.js");
+  // Concord Code (CC-PL-07): a code_ticket run is held to its tier's tool menu and path deny list.
+  // Without this the executor refuses every step of a lane run ("no tier policy"). Other runs get none.
+  const { tierGateForRun: _ccTierGateForRun } = await import("./lib/concord-code/tier-policy.js");
   // One factory for the routes and the pump, so a run behaves the same however it is driven.
   globalThis.__cockpitMakeDeps = (run) => ({
     exec: _cockpitMakeExec({ db, userId: run.userId, sessionId: run.chatSessionId, runMacro, lensActions: LENS_ACTIONS, surface: run.surface, runId: run.id }),
     lensActions: LENS_ACTIONS,
     verify: _cockpitVerify,
     emit: (e) => _cockpitPublish(e.runId, e),
+    tierGate: _ccTierGateForRun(run),
   });
   mountCockpitRoutes({ app, db, makeDeps: globalThis.__cockpitMakeDeps, lensActions: LENS_ACTIONS });
 } catch (e) { console.warn("[cockpit] routes not mounted:", e?.message || e); }
@@ -62202,8 +62212,14 @@ app.get("/api/webhooks", asyncHandler(async (req, res) => {
   const ctx = makeCtx(req);
   res.json(listWebhooks(STATE, ctx?.actor?.userId || req.user?.id || null));
 }));
-app.delete("/api/webhooks/:id", asyncHandler(async (req, res) => res.json(await runMacro("webhook", "delete", { webhookId: req.params.id }, makeCtx(req)))));
-app.post("/api/webhooks/:id/toggle", asyncHandler(async (req, res) => res.json(await runMacro("webhook", "toggle", { webhookId: req.params.id, ...req.body }, makeCtx(req)))));
+app.delete("/api/webhooks/:id", asyncHandler(async (req, res) => {
+  const ctx = makeCtx(req);
+  res.json(deleteWebhook(STATE, req.params.id, ctx?.actor?.userId || req.user?.id || null));
+}));
+app.post("/api/webhooks/:id/toggle", asyncHandler(async (req, res) => {
+  const ctx = makeCtx(req);
+  res.json(toggleWebhook(STATE, req.params.id, ctx?.actor?.userId || req.user?.id || null));
+}));
 // Webhook auth — per-domain HMAC secret management
 import { getOrCreateWebhookSecret, listWebhookDomains, revokeWebhookSecret, verifyWebhook } from "./lib/webhook-auth.js";
 app.get("/api/webhooks/domains", asyncHandler(async (req, res) => {
@@ -63731,7 +63747,35 @@ app.post("/api/dtus/:id/sync-lens", requireAuth(), (req, res) => {
 });
 
 // POST /api/dtus/:id/fork — fork/clone a DTU into the user's substrate
-app.post("/api/dtus/:id/fork", requireAuth(), (req, res) => {
+// FIX-fork-009: creating a derivative DTU never produced a Fork lens
+// record, so the Fork lens showed "Total Forks 0 / No forks created
+// yet" no matter how many forks existed. Record the fork in the fork
+// lens's own artifact shape (the shape its Lineage view maps: title is
+// the fork's name, data carries parentId/entityId/entityName/
+// workspace/status/depth/children/lastActivity). Best-effort by
+// design: the fork itself has already succeeded when this runs, and a
+// listing bridge must never fail it.
+async function _recordForkLensEntry(req, { sourceId, sourceTitle, workspace, depth }) {
+  try {
+    await runMacro("lens", "create", {
+      domain: "fork",
+      type: "fork",
+      title: `f-${Date.now().toString(36)}-${String(workspace || sourceId).slice(-4)}`,
+      data: {
+        parentId: sourceId,
+        entityId: sourceId,
+        entityName: sourceTitle || sourceId,
+        workspace: workspace || "",
+        status: "active",
+        depth: depth ?? 1,
+        children: 0,
+        lastActivity: nowISO(),
+      },
+    }, makeCtx(req));
+  } catch { /* listing bridge only — the fork stands on its own */ }
+}
+
+app.post("/api/dtus/:id/fork", requireAuth(), async (req, res) => {
   try {
     const sourceDtu = STATE.dtus?.get?.(req.params.id);
     if (!sourceDtu || !ctxMayReadDtu(req, sourceDtu)) return res.status(404).json({ ok: false, error: "DTU not found" });
@@ -63756,6 +63800,12 @@ app.post("/api/dtus/:id/fork", requireAuth(), (req, res) => {
     };
     upsertDTU(forkedDtu, { broadcast: true });
     saveStateDebounced();
+    await _recordForkLensEntry(req, {
+      sourceId: sourceDtu.id,
+      sourceTitle: sourceDtu.title,
+      workspace: forkedDtu.id,
+      depth: (sourceDtu.lineage?.length || 0) + 1,
+    });
     res.json({ ok: true, dtu: forkedDtu, forkedFrom: sourceDtu.id });
   } catch (e) {
     res.status(500).json({ ok: false, error: String(e?.message || e) });
@@ -63763,9 +63813,30 @@ app.post("/api/dtus/:id/fork", requireAuth(), (req, res) => {
 });
 
 // POST /api/lens/:domain/:id/pull — pull a lens artifact into user's DTU substrate
-app.post("/api/lens/:domain/:id/pull", (req, res) => {
+app.post("/api/lens/:domain/:id/pull", async (req, res) => {
   try {
-    const artifact = STATE.lensArtifacts.get(req.params.id);
+    let artifact = STATE.lensArtifacts.get(req.params.id);
+    let feedPost = null;
+    if (!artifact && req.params.domain === "feed") {
+      // FIX-fork-009 (feed leg): the feed renders this pull/fork
+      // control per POST (PullToSubstrate with the post's id), but
+      // posts live in the social store, not the lens-artifact store —
+      // so every feed Fork / Remix and Pull answered 404 "Artifact
+      // not found". Resolve the post (visibility-checked for this
+      // viewer) and pull it through the same mint path below.
+      const got = socialGetPost(STATE, req.params.id, req.user?.id || null);
+      if (got?.ok && got.post) {
+        feedPost = got.post;
+        const body = String(feedPost.content || feedPost.body || "");
+        artifact = {
+          id: feedPost.id,
+          domain: "feed",
+          title: body.split("\n")[0].slice(0, 80) || "Feed post",
+          data: { description: body, summary: body.slice(0, 280) },
+          meta: { tags: Array.isArray(feedPost.hashtags) ? feedPost.hashtags : [] },
+        };
+      }
+    }
     if (!artifact) return res.status(404).json({ ok: false, error: "Artifact not found" });
     const userId = req.user?.id || "anon";
 
@@ -63812,6 +63883,16 @@ app.post("/api/lens/:domain/:id/pull", (req, res) => {
     };
     upsertDTU(newDtu, { broadcast: true });
     saveStateDebounced();
+    if (feedPost) {
+      // A feed post pulled/forked into the substrate is a remix of
+      // that post — list it in the Fork lens like any other fork.
+      await _recordForkLensEntry(req, {
+        sourceId: feedPost.id,
+        sourceTitle: artifact.title,
+        workspace: newDtu.id,
+        depth: 1,
+      });
+    }
     res.json({ ok: true, dtu: newDtu, source: "artifact_convert", artifactId: artifact.id });
   } catch (e) {
     res.status(500).json({ ok: false, error: String(e?.message || e) });
@@ -72528,7 +72609,7 @@ app.get("/api/webhooks/:id", (req, res) => {
 });
 
 app.post("/api/webhooks/:id/deactivate", (req, res) => {
-  try { res.json(deactivateWebhook(STATE, req.params.id)); } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+  try { res.json(deactivateWebhook(STATE, req.params.id, makeCtx(req)?.actor?.userId || req.user?.id || null)); } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 });
 
 app.get("/api/webhooks/:id/deliveries", (req, res) => {
@@ -72989,6 +73070,26 @@ app.get("/api/embeddings/status", asyncHandler(async (_req, res) => {
 }));
 
 // Semantic search
+// FIX-search-001: the route the Hub cross-domain DTU search panel has
+// always called. It runs the same substrate search as /api/search
+// (_substrateSearch — same visibility pool, same scoring) and answers
+// in the panel's hit shape (preview -> content, tier -> kind, scope ->
+// source), so a hit query renders results and a miss honestly totals 0.
+app.get("/api/dtus/search", (req, res) => {
+  const payload = _substrateSearch(req);
+  if (!payload || payload.ok === false) return res.status(500).json(payload || { ok: false, error: "search_failed" });
+  const results = (payload.results || []).map((r) => ({
+    id: r.id,
+    title: r.title,
+    content: r.preview || "",
+    tags: r.tags || [],
+    kind: r.tier || undefined,
+    source: r.scope || undefined,
+    createdAt: r.createdAt,
+  }));
+  return res.json({ ok: true, results, total: payload.total, limit: payload.limit, offset: payload.offset });
+});
+
 app.get("/api/dtus/search/semantic", asyncHandler(async (req, res) => {
   const { q, lens, limit } = req.query;
   if (!q) return res.status(400).json({ ok: false, error: "q (query) is required" });
@@ -92977,6 +93078,7 @@ function addDTUToUserUniverse(userId, dtu) {
     const universe = getOrCreateUserUniverse(userId);
     if (!universe) return false;
     universe.localDTUs.set(dtu.id, dtu);
+    pruneUserUniverseLocalDTUs(universe);
     universe.stats.localDTUCount = universe.localDTUs.size;
     universe.stats.lastActive = new Date().toISOString();
     return true;
@@ -93465,14 +93567,20 @@ structuredLog("info", "universe_init", { detail: "User Universe / Multiverse Sub
 
 // ── Full-Text Search API ─────────────────────────────────────────────────────
 // Searches local universe, global, or both with text scoring and domain filtering.
-app.get("/api/search", (req, res) => {
+// FIX-search-001: the substrate search behind /api/search, factored
+// into one implementation. The Hub cross-domain panel was wired to
+// /api/dtus/search, a route that never existed — its requests fell
+// through to an empty envelope, so the panel returned total 0 for
+// content /api/search finds. Both routes now run this search; the
+// visibility pool (own / system / published only) is unchanged.
+function _substrateSearch(req) {
   try {
     const { q, scope: searchScope, domain, limit: lim, offset: off } = req.query;
-    if (!q || !String(q).trim()) return res.json({ ok: true, results: [], total: 0 });
+    if (!q || !String(q).trim()) return { ok: true, results: [], total: 0 };
 
     const query = String(q).toLowerCase().trim();
     const terms = query.split(/\s+/).filter(t => t.length >= 2);
-    if (terms.length === 0) return res.json({ ok: true, results: [], total: 0 });
+    if (terms.length === 0) return { ok: true, results: [], total: 0 };
 
     const limit = Math.min(Number(lim) || 30, 200);
     const offset = Number(off) || 0;
@@ -93538,10 +93646,16 @@ app.get("/api/search", (req, res) => {
 
     scored.sort((a, b) => b.relevance - a.relevance);
     const total = scored.length;
-    res.json({ ok: true, results: scored.slice(offset, offset + limit), total, limit, offset });
+    return { ok: true, results: scored.slice(offset, offset + limit), total, limit, offset };
   } catch (e) {
-    res.status(500).json({ ok: false, error: String(e?.message || e) });
+    return { ok: false, error: String(e?.message || e) };
   }
+}
+
+app.get("/api/search", (req, res) => {
+  const payload = _substrateSearch(req);
+  if (payload && payload.ok === false) return res.status(500).json(payload);
+  return res.json(payload);
 });
 
 // ── Automated Backup System ──────────────────────────────────────────────────
@@ -94832,9 +94946,45 @@ register("federation", "commune_status", (ctx, input = {}) => {
       WHERE commune_id = ? ORDER BY joined_at ASC
     `).all(communeId);
     const isMember = userId ? members.some(m => m.user_id === userId) : false;
-    return { ok: true, commune, members, memberCount: members.length, isMember };
+    const isFounder = !!userId && commune.created_by === userId;
+    return { ok: true, commune, members, memberCount: members.length, isMember, isFounder };
   } catch (err) { return { ok: false, error: String(err?.message || err) }; }
 }, { note: "Get commune detail + member list + caller's membership flag." });
+
+// FD-F2: communes had no exit at all — no leave, no delete — so a
+// commune, once created, stood forever. Leave removes the caller's
+// own membership; delete is the founder's alone and takes the
+// member rows with the commune.
+register("federation", "commune_leave", (ctx, input = {}) => {
+  if (!db) return { ok: false, reason: "no_db" };
+  const userId = ctx?.actor?.userId;
+  if (!userId) return { ok: false, reason: "no_actor" };
+  const { communeId } = input || {};
+  if (!communeId) return { ok: false, reason: "missing_commune" };
+  try {
+    const r = db.prepare(`
+      DELETE FROM commune_members WHERE commune_id = ? AND user_id = ?
+    `).run(communeId, userId);
+    if (r.changes === 0) return { ok: false, reason: "not_a_member" };
+    return { ok: true, communeId, left: true };
+  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+}, { note: "Leave a commune — removes the caller's own membership." });
+
+register("federation", "commune_delete", (ctx, input = {}) => {
+  if (!db) return { ok: false, reason: "no_db" };
+  const userId = ctx?.actor?.userId;
+  if (!userId) return { ok: false, reason: "no_actor" };
+  const { communeId } = input || {};
+  if (!communeId) return { ok: false, reason: "missing_commune" };
+  try {
+    const commune = db.prepare(`SELECT * FROM communes WHERE id = ?`).get(communeId);
+    if (!commune) return { ok: false, reason: "not_found" };
+    if (commune.created_by !== userId) return { ok: false, reason: "only the founder can delete this commune" };
+    db.prepare(`DELETE FROM commune_members WHERE commune_id = ?`).run(communeId);
+    db.prepare(`DELETE FROM communes WHERE id = ?`).run(communeId);
+    return { ok: true, communeId, deleted: true };
+  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+}, { note: "Delete a commune (founder only) with all its memberships." });
 
 // Phase 6.3: ActivityPub bridge (idea #21).
 register("federation", "outbox", async (ctx, input = {}) => {

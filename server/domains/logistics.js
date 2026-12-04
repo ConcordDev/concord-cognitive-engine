@@ -798,6 +798,27 @@ export default function registerLogisticsActions(registerLensAction) {
       x.id === k || x.reference === k || (x.trackingNumber && x.trackingNumber === k) || (x.poNumber && x.poNumber === k)
     ) || null;
   }
+  // LG-F1: a date-only estimated delivery ("2026-12-04", what the
+  // date input sends) names a calendar date, not an instant — a
+  // delivery anywhere on that date is on time. The old comparison
+  // parsed the date as UTC midnight and added a 12-hour grace, a
+  // deadline of noon UTC: a shipment delivered 07:10 ET on its
+  // estimated date (12:10 UTC) scored late by ten minutes, while
+  // the same scenario delivered before 07:00 ET scored on time.
+  // Date-only estimates now compare by calendar date (the domain's
+  // UTC calendar, as deliveredToday already reads it); a full
+  // timestamp estimate keeps the instant comparison with its
+  // 12-hour grace.
+  function deliveryOnTime(estimatedDelivery, actualDelivery) {
+    const actual = new Date(actualDelivery).getTime();
+    if (!Number.isFinite(actual)) return false;
+    const raw = String(estimatedDelivery || "").trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+      return new Date(actual).toISOString().slice(0, 10) <= raw;
+    }
+    const estimated = new Date(raw).getTime();
+    return Number.isFinite(estimated) && actual <= estimated + 12 * 3600_000;
+  }
   // ── Shipments CRUD ────────────────────────────────────────────
 
   registerLensAction("logistics", "shipments-create", (ctx, _a, params = {}) => {
@@ -1636,7 +1657,7 @@ export default function registerLogisticsActions(registerLensAction) {
     const onTimePct = (() => {
       const completed = shipments.filter(s => s.status === "delivered" && s.estimatedDelivery);
       if (completed.length === 0) return null;
-      const onTime = completed.filter(s => new Date(s.actualDelivery).getTime() <= new Date(s.estimatedDelivery).getTime() + 12 * 3600_000);
+      const onTime = completed.filter(s => deliveryOnTime(s.estimatedDelivery, s.actualDelivery));
       return Math.round((onTime.length / completed.length) * 100);
     })();
     return {
@@ -1838,8 +1859,7 @@ export default function registerLogisticsActions(registerLensAction) {
       const delivered = ensureLogBucket(s, "shipments", userId)
         .filter(x => x.carrierId === shp.carrierId && x.status === "delivered" && x.estimatedDelivery && x.actualDelivery);
       if (delivered.length >= 2) {
-        const onTime = delivered.filter(x =>
-          new Date(x.actualDelivery).getTime() <= new Date(x.estimatedDelivery).getTime() + 12 * 3600_000).length;
+        const onTime = delivered.filter(x => deliveryOnTime(x.estimatedDelivery, x.actualDelivery)).length;
         const otRate = onTime / delivered.length;
         if (otRate < 0.85) {
           const f = Math.round((0.85 - otRate) * 60);
@@ -2015,8 +2035,7 @@ export default function registerLogisticsActions(registerLensAction) {
     const cards = carriers.filter(c => !onlyId || c.id === onlyId).map(c => {
       const carrierShipments = shipments.filter(x => x.carrierId === c.id);
       const completed = carrierShipments.filter(x => x.status === "delivered" && x.estimatedDelivery && x.actualDelivery);
-      const onTime = completed.filter(x =>
-        new Date(x.actualDelivery).getTime() <= new Date(x.estimatedDelivery).getTime() + 12 * 3600_000).length;
+      const onTime = completed.filter(x => deliveryOnTime(x.estimatedDelivery, x.actualDelivery)).length;
       const onTimePct = completed.length > 0 ? Math.round((onTime / completed.length) * 100) : null;
       const carrierTenders = tenders.filter(t => t.carrierId === c.id);
       const accepted = carrierTenders.filter(t => t.outcome === "accepted").length;
