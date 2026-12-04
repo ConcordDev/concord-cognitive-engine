@@ -25,6 +25,7 @@ import { githubRepoRef } from './githubSource';
 import { GithubErrorNote } from './GithubErrorNote';
 import { applyTicket, proposePush, approvePush, projectRemote } from './shipApi';
 import type { ShipHandlers } from './VerifiedActions';
+import { runBatchSuiteOnDevice } from './deviceSuite';
 
 export default function PipelinePane({ projectId, paths = [], send = sendViaApi, pinRunner }: { projectId?: string; paths?: string[]; send?: Send; pinRunner?: PinRunner }) {
   const [conn, setConn] = useState<PipelineConnection>({ state: 'checking' });
@@ -172,6 +173,15 @@ function Flow({ projectId: openProjectId, paths: openPaths, send, runnerOn, pinR
     return r;
   }, [send, started, refresh]);
 
+  // The project's tests for a lane batch, built by the server from this project and
+  // run on this device; the board then reloads the server's record of it.
+  const onRunSuite = useCallback(async (batchId: string) => {
+    if (!projectId) return { ok: false as const, stage: 'job' as const, error: 'no_project' };
+    const r = await runBatchSuiteOnDevice({ batchId, projectId }, { send });
+    if (started) await refresh(started);
+    return r;
+  }, [projectId, send, started, refresh]);
+
   const onTakeLaneFix = useCallback(async (ticketId: string) => {
     if (!projectId) return { ok: false as const, error: 'no_project' };
     const r = await takeLaneFix({ ticketId, projectId }, send);
@@ -205,7 +215,8 @@ function Flow({ projectId: openProjectId, paths: openPaths, send, runnerOn, pinR
             <button type="button" className="pf-btn text-[11px]" onClick={() => { setStarted(null); setBoard(null); setRequestId(null); }}>New request</button>
           </div>
           {board && <TicketBoard tickets={board} paths={paths} onPin={runnerOn && plannedKind === 'concord' && projectId ? onPin : undefined} onRed={onRed} ship={ship}
-            onTakeLaneFix={plannedKind === 'concord' && projectId ? onTakeLaneFix : undefined} onReopen={onReopen} />}
+            onTakeLaneFix={plannedKind === 'concord' && projectId ? onTakeLaneFix : undefined} onReopen={onReopen}
+            onRunSuite={runnerOn && plannedKind === 'concord' && projectId ? onRunSuite : undefined} />}
           <p className="p-2 text-[11px] pf-faint">
             {plannedKind === 'github'
               ? 'These tickets are for a GitHub repo. Pins run on Concord projects only for now, so they stay pending.'
