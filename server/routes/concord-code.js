@@ -285,6 +285,13 @@ export function mountConcordCodeRoutes({ app, db, env = process.env, jobs = crea
     if (t.repo_kind === "concord" && t.repo_id && String(t.repo_id) !== String(b.projectId ?? "")) { res.status(409).json({ ok: false, error: "wrong_project" }); return null; }
     const v = verifiedPin(t, userId);
     if (v.error) { res.status(409).json({ ok: false, error: v.error, ...(v.status ? { status: v.status } : {}) }); return null; }
+    // A lane's fix ships only after the project's tests passed on it on the
+    // member's device (the batch suite, CC-RV-02): its batch must be `ready`.
+    // The pin proves the ticket's bug is fixed; the suite proves nothing else broke.
+    if (t.batch_id) {
+      const batch = db.prepare("SELECT status FROM cc_batches WHERE id = ? AND user_id = ?").get(String(t.batch_id), String(userId));
+      if (batch?.status !== "ready") { res.status(409).json({ ok: false, error: "suite_not_passed", batch_id: String(t.batch_id), batch_status: batch?.status ?? null }); return null; }
+    }
     const { pin } = v;
     const st = readProjectState(workspace(), { userId, projectId: b.projectId, paths: [pin.path, pin.pin_path] });
     if (!st.ok) { res.status(st.reason === "no_project" ? 404 : 409).json({ ok: false, error: st.reason }); return null; }
