@@ -34,7 +34,7 @@ const CAT_COLOURS: Record<string, string> = {
   registration: '#06b6d4', tax: '#84cc16', parking: '#ec4899', toll: '#f97316', cleaning: '#14b8a6', other: '#6b7280',
 };
 
-export function GarageSection({ onDataChanged }: { onDataChanged?: () => void } = {}) {
+export function GarageSection({ onDataChanged, openAddSignal = 0 }: { onDataChanged?: () => void; openAddSignal?: number } = {}) {
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [garageQuery, setGarageQuery] = useState('');
   const [garageSort, setGarageSort] = useState<'name' | 'miles'>('name');
@@ -49,6 +49,21 @@ export function GarageSection({ onDataChanged }: { onDataChanged?: () => void } 
   const [trips, setTrips] = useState<{ trips: Trip[]; totalMiles: number; businessMiles: number } | null>(null);
   const [documents, setDocuments] = useState<VehicleDoc[]>([]);
   const [stats, setStats] = useState<Stats | null>(null);
+  // Inline vehicle form (create + edit). S1 cure: the create controls
+  // previously funnelled into a window.prompt chain — a native dialog
+  // that automation/walker contexts suppress, so every control read as
+  // dead. The form is real DOM: visible, fillable, and error-surfacing.
+  const [vehicleForm, setVehicleForm] = useState<{ mode: 'create' | 'edit'; id?: string; name: string; make: string; model: string; year: string; odometer: string } | null>(null);
+  const [vehicleFormError, setVehicleFormError] = useState<string | null>(null);
+  const [serviceForm, setServiceForm] = useState<{ mode: 'create' | 'edit'; id?: string; serviceType: string; cost: string; odometer: string; shop: string } | null>(null);
+  const [serviceFormError, setServiceFormError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (openAddSignal > 0) {
+      setVehicleForm({ mode: 'create', name: '', make: '', model: '', year: '', odometer: '' });
+      setVehicleFormError(null);
+    }
+  }, [openAddSignal]);
 
   const refreshVehicles = useCallback(async () => {
     setLoading(true);
@@ -101,38 +116,40 @@ export function GarageSection({ onDataChanged }: { onDataChanged?: () => void } 
     onDataChanged?.();
   }
 
-  async function addVehicle() {
-    const name = prompt('Vehicle name (e.g. "Daily driver")?'); if (!name?.trim()) return;
-    const make = prompt('Make?') || '';
-    const model = prompt('Model?') || '';
-    const year = prompt('Year?') || '';
-    const odometer = prompt('Current odometer?') || '0';
+  function addVehicle() {
+    setVehicleForm({ mode: 'create', name: '', make: '', model: '', year: '', odometer: '' });
+    setVehicleFormError(null);
+  }
+  async function submitVehicleForm() {
+    if (!vehicleForm) return;
+    if (!vehicleForm.name.trim()) { setVehicleFormError('Give the vehicle a name.'); return; }
     try {
-      const r = await lensRun({ domain: 'automotive', action: 'vehicles-create', input: { name: name.trim(), make, model, year: year.trim() || undefined, odometer: odometer.trim() } });
-      if (r.data?.ok === false) { alert(r.data?.message || r.data?.error || 'Could not add the vehicle.'); return; }
+      const input = {
+        name: vehicleForm.name.trim(), make: vehicleForm.make, model: vehicleForm.model,
+        year: vehicleForm.year.trim() || undefined, odometer: vehicleForm.odometer.trim() || '0',
+      };
+      const r = vehicleForm.mode === 'create'
+        ? await lensRun({ domain: 'automotive', action: 'vehicles-create', input })
+        : await lensRun({ domain: 'automotive', action: 'vehicles-update', input: { id: vehicleForm.id, ...input } });
+      if (r.data?.ok === false) { setVehicleFormError(r.data?.message || r.data?.error || 'Could not save the vehicle.'); return; }
+      setVehicleForm(null);
+      setVehicleFormError(null);
       await refreshVehicles();
       onDataChanged?.();
       if (r.data?.result?.vehicle) setActiveId(r.data.result.vehicle.id);
-    } catch (e) { console.error('[Garage] addVehicle', e); }
+      else if (vehicleForm.id) await refreshVehicleData(vehicleForm.id);
+    } catch (e) { console.error('[Garage] submitVehicleForm', e); setVehicleFormError('Could not save the vehicle.'); }
   }
   async function delVehicle(id: string) {
     try { await lensRun({ domain: 'automotive', action: 'vehicles-delete', input: { id } }); setActiveId(null); await refreshVehicles(); onDataChanged?.(); }
     catch (e) { console.error('[Garage] delVehicle', e); }
   }
-  async function editVehicle(v: Vehicle) {
-    const name = prompt('Vehicle name?', v.name); if (name === null) return;
-    const make = prompt('Make?', v.make) ?? v.make;
-    const model = prompt('Model?', v.model) ?? v.model;
-    const year = prompt('Year?', v.year != null ? String(v.year) : '') ?? '';
-    const odometer = prompt('Current odometer?', String(v.odometer)) ?? String(v.odometer);
-    try {
-      const r = await lensRun({ domain: 'automotive', action: 'vehicles-update', input: {
-        id: v.id, name: name.trim() || v.name, make, model,
-        year: year.trim() || undefined, odometer: odometer.trim(),
-      } });
-      if (r.data?.ok === false) { alert(r.data?.message || r.data?.error); return; }
-      await reloadAll();
-    } catch (e) { console.error('[Garage] editVehicle', e); }
+  function editVehicle(v: Vehicle) {
+    setVehicleForm({
+      mode: 'edit', id: v.id, name: v.name, make: v.make, model: v.model,
+      year: v.year != null ? String(v.year) : '', odometer: String(v.odometer),
+    });
+    setVehicleFormError(null);
   }
   async function delSchedule(scheduleId: string) {
     if (!confirm('Remove this scheduled service? You will stop getting reminders for it.')) return;
@@ -165,24 +182,27 @@ export function GarageSection({ onDataChanged }: { onDataChanged?: () => void } 
     await reloadAll();
   }
 
-  async function logService() {
+  function logService() {
     if (!activeId) return;
-    const serviceType = prompt('Service type (e.g. Oil change)?'); if (!serviceType?.trim()) return;
-    const cost = prompt('Cost ($)?') || '0';
-    const odometer = prompt('Odometer?', String(activeVehicle?.odometer || '')) || '';
-    try {
-      await lensRun({ domain: 'automotive', action: 'service-log', input: { vehicleId: activeId, serviceType: serviceType.trim(), cost: Number(cost), odometer: Number(odometer) || undefined } });
-      await reloadAll();
-    } catch (e) { console.error('[Garage] logService', e); }
+    setServiceForm({ mode: 'create', serviceType: '', cost: '', odometer: String(activeVehicle?.odometer || ''), shop: '' });
+    setServiceFormError(null);
   }
-  async function editService(sv: { id: string; serviceType: string; cost: number; odometer: number; shop: string }) {
-    const serviceType = prompt('Service type?', sv.serviceType); if (serviceType === null || !serviceType.trim()) return;
-    const cost = prompt('Cost ($)?', String(sv.cost)); if (cost === null) return;
-    const odometer = prompt('Odometer?', String(sv.odometer)); if (odometer === null) return;
-    const shop = prompt('Shop?', sv.shop || '') ?? (sv.shop || '');
-    const r = await lensRun({ domain: 'automotive', action: 'service-update', input: { id: sv.id, serviceType: serviceType.trim(), cost: Number(cost), odometer: Number(odometer), shop } });
-    if (r.data?.ok === false) { alert(r.data?.message || r.data?.error || 'Could not update that service.'); return; }
-    await reloadAll();
+  function editService(sv: { id: string; serviceType: string; cost: number; odometer: number; shop: string }) {
+    setServiceForm({ mode: 'edit', id: sv.id, serviceType: sv.serviceType, cost: String(sv.cost), odometer: String(sv.odometer), shop: sv.shop || '' });
+    setServiceFormError(null);
+  }
+  async function submitServiceForm() {
+    if (!serviceForm) return;
+    if (!serviceForm.serviceType.trim()) { setServiceFormError('Name the service (e.g. Oil change).'); return; }
+    try {
+      const r = serviceForm.mode === 'create'
+        ? await lensRun({ domain: 'automotive', action: 'service-log', input: { vehicleId: activeId, serviceType: serviceForm.serviceType.trim(), cost: Number(serviceForm.cost) || 0, odometer: Number(serviceForm.odometer) || undefined, shop: serviceForm.shop } })
+        : await lensRun({ domain: 'automotive', action: 'service-update', input: { id: serviceForm.id, serviceType: serviceForm.serviceType.trim(), cost: Number(serviceForm.cost), odometer: Number(serviceForm.odometer), shop: serviceForm.shop } });
+      if (r.data?.ok === false) { setServiceFormError(r.data?.message || r.data?.error || 'Could not save that service.'); return; }
+      setServiceForm(null);
+      setServiceFormError(null);
+      await reloadAll();
+    } catch (e) { console.error('[Garage] submitServiceForm', e); setServiceFormError('Could not save that service.'); }
   }
   async function delService(id: string) {
     try { await lensRun({ domain: 'automotive', action: 'service-delete', input: { id } }); await reloadAll(); }
@@ -331,7 +351,37 @@ export function GarageSection({ onDataChanged }: { onDataChanged?: () => void } 
 
       {/* Main */}
       <main className="flex-1 flex flex-col overflow-hidden">
-        {!activeVehicle ? (
+        {vehicleForm ? (
+          <div className="flex-1 overflow-y-auto p-4">
+            <form
+              aria-label={vehicleForm.mode === 'create' ? 'Add a vehicle' : 'Edit vehicle'}
+              className="max-w-md space-y-3"
+              onSubmit={(e) => { e.preventDefault(); submitVehicleForm(); }}
+            >
+              <h3 className="text-sm font-semibold text-gray-100">{vehicleForm.mode === 'create' ? 'Add a vehicle' : 'Edit vehicle'}</h3>
+              {vehicleFormError && <p role="alert" className="text-xs text-rose-300">{vehicleFormError}</p>}
+              <label className="block text-xs text-gray-300">Vehicle name
+                <input aria-label="Vehicle name" placeholder='e.g. "Daily driver"' value={vehicleForm.name} onChange={(e) => setVehicleForm({ ...vehicleForm, name: e.target.value })} className="mt-1 w-full px-2 py-1.5 text-sm bg-black/40 border border-white/10 rounded text-white" />
+              </label>
+              <label className="block text-xs text-gray-300">Make
+                <input aria-label="Make" value={vehicleForm.make} onChange={(e) => setVehicleForm({ ...vehicleForm, make: e.target.value })} className="mt-1 w-full px-2 py-1.5 text-sm bg-black/40 border border-white/10 rounded text-white" />
+              </label>
+              <label className="block text-xs text-gray-300">Model
+                <input aria-label="Model" value={vehicleForm.model} onChange={(e) => setVehicleForm({ ...vehicleForm, model: e.target.value })} className="mt-1 w-full px-2 py-1.5 text-sm bg-black/40 border border-white/10 rounded text-white" />
+              </label>
+              <label className="block text-xs text-gray-300">Year
+                <input aria-label="Year" inputMode="numeric" value={vehicleForm.year} onChange={(e) => setVehicleForm({ ...vehicleForm, year: e.target.value })} className="mt-1 w-full px-2 py-1.5 text-sm bg-black/40 border border-white/10 rounded text-white" />
+              </label>
+              <label className="block text-xs text-gray-300">Current odometer
+                <input aria-label="Current odometer" inputMode="numeric" value={vehicleForm.odometer} onChange={(e) => setVehicleForm({ ...vehicleForm, odometer: e.target.value })} className="mt-1 w-full px-2 py-1.5 text-sm bg-black/40 border border-white/10 rounded text-white" />
+              </label>
+              <div className="flex gap-2">
+                <button type="submit" className="px-3 py-1.5 text-xs rounded bg-sky-500 text-white font-semibold hover:bg-sky-400">{vehicleForm.mode === 'create' ? 'Add vehicle' : 'Save vehicle'}</button>
+                <button type="button" onClick={() => { setVehicleForm(null); setVehicleFormError(null); }} className="px-3 py-1.5 text-xs rounded border border-white/15 text-gray-300 hover:bg-white/5">Cancel</button>
+              </div>
+            </form>
+          </div>
+        ) : !activeVehicle ? (
           <div className="flex-1 flex items-center justify-center text-xs text-gray-400">Add a vehicle to start tracking.</div>
         ) : (
           <>
@@ -456,6 +506,32 @@ export function GarageSection({ onDataChanged }: { onDataChanged?: () => void } 
                     <button onClick={addSchedule} className="ml-auto px-2.5 py-1 text-xs rounded border border-sky-500/30 text-sky-300 hover:bg-sky-500/10 inline-flex items-center gap-1"><Bell className="w-3 h-3" />Add schedule</button>
                     <button onClick={logService} className="px-2.5 py-1 text-xs rounded bg-sky-500 text-white font-semibold hover:bg-sky-400 inline-flex items-center gap-1"><Plus className="w-3 h-3" />Log service</button>
                   </div>
+                  {serviceForm && (
+                    <form
+                      aria-label={serviceForm.mode === 'create' ? 'Log service' : 'Edit service'}
+                      className="max-w-md space-y-3 rounded border border-white/10 p-3"
+                      onSubmit={(e) => { e.preventDefault(); submitServiceForm(); }}
+                    >
+                      <h3 className="text-sm font-semibold text-gray-100">{serviceForm.mode === 'create' ? 'Log service' : 'Edit service'}</h3>
+                      {serviceFormError && <p role="alert" className="text-xs text-rose-300">{serviceFormError}</p>}
+                      <label className="block text-xs text-gray-300">Service type
+                        <input aria-label="Service type" placeholder="e.g. Oil change" value={serviceForm.serviceType} onChange={(e) => setServiceForm({ ...serviceForm, serviceType: e.target.value })} className="mt-1 w-full px-2 py-1.5 text-sm bg-black/40 border border-white/10 rounded text-white" />
+                      </label>
+                      <label className="block text-xs text-gray-300">Cost ($)
+                        <input aria-label="Cost ($)" inputMode="decimal" value={serviceForm.cost} onChange={(e) => setServiceForm({ ...serviceForm, cost: e.target.value })} className="mt-1 w-full px-2 py-1.5 text-sm bg-black/40 border border-white/10 rounded text-white" />
+                      </label>
+                      <label className="block text-xs text-gray-300">Odometer
+                        <input aria-label="Odometer" inputMode="numeric" value={serviceForm.odometer} onChange={(e) => setServiceForm({ ...serviceForm, odometer: e.target.value })} className="mt-1 w-full px-2 py-1.5 text-sm bg-black/40 border border-white/10 rounded text-white" />
+                      </label>
+                      <label className="block text-xs text-gray-300">Shop
+                        <input aria-label="Shop" value={serviceForm.shop} onChange={(e) => setServiceForm({ ...serviceForm, shop: e.target.value })} className="mt-1 w-full px-2 py-1.5 text-sm bg-black/40 border border-white/10 rounded text-white" />
+                      </label>
+                      <div className="flex gap-2">
+                        <button type="submit" className="px-3 py-1.5 text-xs rounded bg-sky-500 text-white font-semibold hover:bg-sky-400">{serviceForm.mode === 'create' ? 'Save service' : 'Save changes'}</button>
+                        <button type="button" onClick={() => { setServiceForm(null); setServiceFormError(null); }} className="px-3 py-1.5 text-xs rounded border border-white/15 text-gray-300 hover:bg-white/5">Cancel</button>
+                      </div>
+                    </form>
+                  )}
                   {service.length === 0 ? <Empty icon={Wrench} label="No service records." /> : (
                     <ul className="divide-y divide-white/5">
                       {service.map(sv => (
