@@ -17,7 +17,7 @@ import { ollamaChat } from "./inference/ollama-client.js";
 import { providerChat, BYO_PROVIDERS } from "./byo-providers.js";
 import { decryptKey } from "./byo-crypto.js";
 import { KEY_OPTIONAL_PROVIDERS } from "./byo-compat-adapters.js";
-import { safeProviderError } from "./byo-keys.js";
+import { safeProviderError, byoLimitNotice } from "./byo-keys.js";
 import { consumeRateLimitToken, recordByoHealth } from "./byo-rate-limit.js";
 import { checkByoBudget, recordByoUsage } from "./byo-limits.js";
 import { platformProviderChat, platformProviderConfigured, platformSlotPinnedLocal } from "./platform-providers.js";
@@ -195,6 +195,9 @@ async function _brainChatDispatch({ db, userId, slot, messages, opts = {}, brain
         model: override.model_id || BYO_PROVIDERS.defaultModels[override.provider]?.[slot] || override.provider,
         error: "rate_limited",
         retryAfterMs: rl.retryAfterMs,
+        // The user's own limit stopped this call: callers show this message
+        // and must not answer with another model in its place.
+        limitNotice: byoLimitNotice({ provider: override.provider, error: "rate_limited", retryAfterMs: rl.retryAfterMs, maxPerMinute: rl.maxPerMinute }),
       };
     }
     // Monthly budget cap the user set for this slot (byo_keys.set_budget),
