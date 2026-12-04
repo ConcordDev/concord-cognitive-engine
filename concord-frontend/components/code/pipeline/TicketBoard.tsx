@@ -4,18 +4,19 @@
 
 import { columns, STATUS_LABEL, verificationLabel, type BoardTicket, type Status } from './board';
 import { PinControl } from './PinControl';
-import type { PinOutcome } from './pipelineApi';
+import type { PinOutcome, RedOutcome } from './pipelineApi';
 
 /** Statuses the server accepts a pin run for (routes/concord-code.js PINNABLE). */
 const PINNABLE: readonly Status[] = ['OPEN', 'REOPENED', 'FIXED_PENDING_VERIFY'];
 
-export function TicketBoard({ tickets, onOpen, paths = [], onPin }: {
+export function TicketBoard({ tickets, onOpen, paths = [], onPin, onRed }: {
   tickets: BoardTicket[];
   onOpen?: (id: string) => void;
   /** The open project's paths, for picking the fixed file and its pin test. */
   paths?: string[];
   /** Present only when device runs are on; without it no pin control is shown. */
   onPin?: (a: { ticketId: string; path: string; pinPath: string }) => Promise<PinOutcome>;
+  onRed?: (a: { ticketId: string; path: string; pinPath: string }) => Promise<RedOutcome>;
 }) {
   if (!tickets.length) return <p className="p-2 text-[12px] pf-faint" data-testid="pf-board-empty">No tickets yet.</p>;
   return (
@@ -35,7 +36,7 @@ export function TicketBoard({ tickets, onOpen, paths = [], onPin }: {
                       {t.held && <span className="text-[10px] pf-faint">held</span>}
                     </button>
                     <TicketProof t={t} />
-                    {onPin && PINNABLE.includes(t.status) && <PinControl ticketId={t.id} paths={paths} onPin={onPin} />}
+                    {onPin && PINNABLE.includes(t.status) && <PinControl ticketId={t.id} paths={paths} onPin={onPin} onRed={onRed} />}
                     {t.kickback && <p className="pl-2 text-[11px] pf-faint">Handed back{t.kickback.by ? ` by ${t.kickback.by}` : ''}{t.kickback.reason ? `: ${t.kickback.reason}` : ''}</p>}
                   </li>
                 ))}
@@ -53,6 +54,9 @@ function TicketProof({ t }: { t: BoardTicket }) {
   if (t.receiptId) {
     const v = verificationLabel({ verification: t.verification, receiptId: t.receiptId });
     return <p className="pl-2 text-[11px] pf-faint" data-testid={`pf-proof-${t.id}`}>{v.label === 'DEVICE_EXECUTED' ? 'Pin held, ran on your device' : v.text} · receipt <code>{t.receiptId.slice(0, 16)}</code></p>;
+  }
+  if (t.red && !t.pin) {
+    return <p className="pl-2 text-[11px] pf-faint" data-testid={`pf-proof-${t.id}`}>{t.red.fails ? `Pin fails on the old code (${t.red.failed} of ${t.red.total}), ran on your device. No fix verified yet.` : 'Pin did not fail on the old code.'}</p>;
   }
   if (t.pin) {
     return <p className="pl-2 text-[11px] pf-faint" data-testid={`pf-proof-${t.id}`}>Last pin run did not hold{t.pin.refused ? ` (${t.pin.refused})` : ''}.</p>;

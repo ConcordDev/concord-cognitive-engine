@@ -28,10 +28,10 @@ export function workspaceOf(state) {
 /**
  * @param {object|null} ws  the code lens workspace (workspaceOf(globalThis._concordSTATE))
  * @param {{userId:string, projectId:string, path:string, pinPath:string}} a
- * @returns {{ok:true, pristine:string, fixed:string, pinTest:string, headId:string, change:string}
+ * @returns {{ok:true, pristine:string, fixed:string, pinTest:string, headId:string, change:string, shas:{pristine:string, fixed:string, pin:string}}
  *          | {ok:false, reason:string}}
  */
-export function readPinSources(ws, { userId, projectId, path, pinPath } = {}) {
+export function readPinSources(ws, { userId, projectId, path, pinPath, requireChange = true } = {}) {
   if (!ws) return { ok: false, reason: "no_workspace" };
   const uid = String(userId || ""), pid = String(projectId || "");
   const p = String(path || ""), pin = String(pinPath || "");
@@ -49,7 +49,8 @@ export function readPinSources(ws, { userId, projectId, path, pinPath } = {}) {
   const pinTest = files?.get(pin)?.content;
   if (typeof pinTest !== "string") return { ok: false, reason: "pin_missing" };
   const pristine = head.tree[p];
-  if (pristine === fixed) return { ok: false, reason: "no_change" };
+  // The red check (does the pin fail on the committed code?) runs before a fix exists.
+  if (requireChange && pristine === fixed) return { ok: false, reason: "no_change" };
   // The change this pin proves, as one string: what the receipt's patch hash covers.
   const change = [
     "concord-pin-change/1",
@@ -59,7 +60,8 @@ export function readPinSources(ws, { userId, projectId, path, pinPath } = {}) {
     `fixed: ${sha(fixed)}`,
     `pin: ${pin} ${sha(pinTest)}`,
   ].join("\n");
-  return { ok: true, pristine, fixed, pinTest, headId: String(head.id), change };
+  const shas = { pristine: sha(pristine), fixed: sha(fixed), pin: sha(pinTest) };
+  return { ok: true, pristine, fixed, pinTest, headId: String(head.id), change, shas };
 }
 
 /** Pin language from a path, or null when the device runner has no runner for it. */
@@ -71,3 +73,10 @@ export function pinLanguageOf(path) {
   if (ext === "py") return "python";
   return null;
 }
+
+/** The red check's descriptor: the committed file and the pin test, nothing else. */
+export function redCheckDescriptor({ path, pinPath, headId, shas }) {
+  return ["concord-pin-red/1", `path: ${path}`, `head: ${headId}`, `pristine: ${shas.pristine}`, `pin: ${pinPath} ${shas.pin}`].join("\n");
+}
+
+export const sha256Hex = sha;
