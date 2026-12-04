@@ -42,8 +42,13 @@ export async function buildStructure(npc, structureType, location, db) {
 
     const creationId = creationIdFor(npc, structureType, location);
     try {
+      // INDEXED BY is deliberate (GB-1748, the desk's live-data check):
+      // unhinted, SQLite plans this count on idx_dtus_type_world and
+      // walks all ~1.1M concordia_creation rows — 0.80s synchronous per
+      // completion, paid by every over-cap NPC on every completion.
+      // On idx_dtus_creator (migration 530) it measures 0.04s.
       const { n } = db.prepare(`
-        SELECT COUNT(*) AS n FROM dtus WHERE creator_id = ? AND type = 'concordia_creation'
+        SELECT COUNT(*) AS n FROM dtus INDEXED BY idx_dtus_creator WHERE creator_id = ? AND type = 'concordia_creation'
       `).get(npc.id);
       if (n >= NPC_CREATION_CAP) return;
       db.prepare(`

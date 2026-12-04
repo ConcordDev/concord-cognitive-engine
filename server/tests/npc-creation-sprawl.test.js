@@ -12,9 +12,12 @@ import { recentEvaluableCreations } from "../lib/npc-simulator.js";
 
 function stubDb({ count = 0 } = {}) {
   const rows = new Map();
+  const sqlSeen = [];
   return {
     rows,
+    sqlSeen,
     prepare(sql) {
+      sqlSeen.push(sql);
       if (/COUNT\(\*\)/.test(sql)) return { get: () => ({ n: count + rows.size }) };
       if (/INSERT OR IGNORE/.test(sql)) return { run: (id, title, content, creator, world) => { if (!rows.has(id)) rows.set(id, { id, title, content, creator, world }); } };
       throw new Error(`unexpected SQL: ${sql}`);
@@ -48,6 +51,14 @@ describe("NPC creation sprawl (GB-1729)", () => {
     const db = stubDb({ count: NPC_CREATION_CAP });
     await complete(npc(), "shelter", { x: 1, y: 1 }, db);
     assert.equal(db.rows.size, 0);
+  });
+
+  it("the cap count is pinned to the creator index (GB-1748: unhinted it walks the type index over ~1.1M rows)", async () => {
+    const db = stubDb();
+    await complete(npc(), "shelter", { x: 5, y: 5 }, db);
+    const countSql = db.sqlSeen.find((s) => /COUNT\(\*\)/.test(s));
+    assert.ok(countSql, "a cap count ran");
+    assert.match(countSql, /FROM dtus INDEXED BY idx_dtus_creator/);
   });
 
   it("the evaluation read is newest-first and skips shelters", () => {
