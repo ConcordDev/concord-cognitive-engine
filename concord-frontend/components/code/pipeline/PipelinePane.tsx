@@ -12,16 +12,18 @@
  * Lanes, change cards and the hold bar mount here as their server sides land.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { checkPipeline, type PipelineConnection } from './pipelineFlag';
 import { RequestComposer, type PlanResult, type PlannedTicket } from './RequestComposer';
 import { TicketBoard } from './TicketBoard';
 import type { BoardTicket } from './board';
-import { planForRepo, startTickets, loadBoard, pinTicket, sendViaApi, type Send } from './pipelineApi';
+import { planForRepo, startTickets, loadBoard, pinTicket, pinRedCheck, sendViaApi, type Send } from './pipelineApi';
 import type { PinRunner } from '../pinProtocol';
 import { RepoPicker, type RepoSource } from './RepoPicker';
 import { githubRepoRef } from './githubSource';
+import { applyTicket, proposePush, approvePush, projectRemote } from './shipApi';
+import type { ShipHandlers } from './VerifiedActions';
 
 export default function PipelinePane({ projectId, paths = [], send = sendViaApi, pinRunner }: { projectId?: string; paths?: string[]; send?: Send; pinRunner?: PinRunner }) {
   const [conn, setConn] = useState<PipelineConnection>({ state: 'checking' });
@@ -119,6 +121,33 @@ function Flow({ projectId, paths, send, runnerOn, pinRunner }: { projectId?: str
     return r;
   }, [projectId, send, pinRunner, started, refresh]);
 
+  const onRed = useCallback(async (a: { ticketId: string; path: string; pinPath: string }) => {
+    if (!projectId) return { ok: false as const, stage: 'job' as const, error: 'no_project' };
+    const r = await pinRedCheck({ ...a, projectId }, send, pinRunner);
+    if (started) await refresh(started);
+    return r;
+  }, [projectId, send, pinRunner, started, refresh]);
+
+  // Whether the open project was pulled from GitHub: only then can a verified fix be pushed.
+  const [remote, setRemote] = useState<{ repo: string } | null>(null);
+  useEffect(() => {
+    let live = true;
+    if (projectId && started && plannedKind === 'concord') void projectRemote(projectId, send).then((r) => { if (live) setRemote(r); });
+    return () => { live = false; };
+  }, [projectId, started, plannedKind, send]);
+
+  const ship = useMemo<ShipHandlers | undefined>(() => {
+    if (!projectId || plannedKind !== 'concord' || !started) return undefined;
+    const after = async <T,>(r: T) => { await refresh(started); return r; };
+    return {
+      onApply: async (ticketId) => after(await applyTicket({ ticketId, projectId }, send)),
+      ...(remote ? {
+        onPropose: async (ticketId: string) => after(await proposePush({ ticketId, projectId }, send)),
+        onApprove: async (ticketId: string, proposalId: string) => after(await approvePush({ ticketId, proposalId }, send)),
+      } : {}),
+    };
+  }, [projectId, plannedKind, started, remote, send, refresh]);
+
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-auto border-t pf-rule" data-testid="pf-pipeline-flow">
       {!started && (
@@ -138,7 +167,7 @@ function Flow({ projectId, paths, send, runnerOn, pinRunner }: { projectId?: str
             </button>
             <button type="button" className="pf-btn text-[11px]" onClick={() => { setStarted(null); setBoard(null); setRequestId(null); }}>New request</button>
           </div>
-          {board && <TicketBoard tickets={board} paths={paths} onPin={runnerOn && plannedKind === 'concord' && projectId ? onPin : undefined} />}
+          {board && <TicketBoard tickets={board} paths={paths} onPin={runnerOn && plannedKind === 'concord' && projectId ? onPin : undefined} onRed={onRed} ship={ship} />}
           <p className="p-2 text-[11px] pf-faint">
             {plannedKind === 'github'
               ? 'These tickets are for a GitHub repo. Pins run on Concord projects only for now, so they stay pending.'
