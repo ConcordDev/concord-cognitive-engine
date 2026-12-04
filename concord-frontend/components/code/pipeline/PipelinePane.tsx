@@ -142,7 +142,7 @@ function Flow({ projectId, paths, send, runnerOn, pinRunner }: { projectId?: str
     return {
       onApply: async (ticketId) => after(await applyTicket({ ticketId, projectId }, send)),
       ...(remote ? {
-        onPropose: async (ticketId: string) => after(await proposePush({ ticketId, projectId }, send)),
+        onPropose: async (ticketId: string, opts?: { openPullRequest?: boolean }) => after(await proposePush({ ticketId, projectId, openPullRequest: opts?.openPullRequest === true }, send)),
         onApprove: async (ticketId: string, proposalId: string) => after(await approvePush({ ticketId, proposalId }, send)),
       } : {}),
     };

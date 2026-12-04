@@ -39,7 +39,7 @@ describe('shipApi', () => {
     const { send, calls } = server();
     expect(await applyTicket({ ticketId: 'T1', projectId: 'P1' }, send)).toEqual({ ok: true, value: { commitId: 'c1', paths: ['src/total.js', 'src/total.pin.test.js'] } });
     expect(calls[0]).toEqual({ url: '/api/concord-code/tickets/T1/apply', body: { projectId: 'P1' } });
-    expect(await proposePush({ ticketId: 'T1', projectId: 'P1' }, send)).toEqual({ ok: true, value: { proposalId: 'P9', repo: 'acme/shop', base: 'main', branch: 'concord-code/t1', paths: PROPOSED.paths } });
+    expect(await proposePush({ ticketId: 'T1', projectId: 'P1' }, send)).toEqual({ ok: true, value: { proposalId: 'P9', repo: 'acme/shop', base: 'main', branch: 'concord-code/t1', paths: PROPOSED.paths, pullRequest: null } });
     const changed = server({ apply: { status: 409, body: { ok: false, error: 'changed_since_verified', paths: ['src/total.js'] } } });
     expect(await applyTicket({ ticketId: 'T1', projectId: 'P1' }, changed.send)).toEqual({ ok: false, error: 'changed_since_verified', paths: ['src/total.js'] });
     const conflict = server({ 'push-approve': { status: 409, body: { ok: false, push: { ok: false, error: null, committed: [], conflicts: ['src/total.js'], failed: [] } } } });
