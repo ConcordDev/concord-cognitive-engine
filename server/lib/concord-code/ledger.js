@@ -19,6 +19,8 @@ export const EVENT_KINDS = Object.freeze([
   "row", "opened", "update", "status", "claimed", "claim_failed", "released", "kickback", "tier", "batched", "receipt", "pin",
   // The red check: the pin run once against the committed code on the member's device. No status change.
   "pin_red",
+  // Shipping a verified fix: committed to the project, or a GitHub push proposed / done / failed.
+  "applied", "push_proposed", "pushed", "push_failed",
   // A cockpit run for the ticket ended failed (CC-PL-09). escalate.js counts it.
   "failure",
 ]);
