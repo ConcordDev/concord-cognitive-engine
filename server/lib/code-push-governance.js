@@ -66,16 +66,17 @@ import crypto from "node:crypto";
 /** @type {Map<string, ProposalEntry>} */
 const _proposals = new Map();
 
-// Optional durable backing (Concord Code CC-PL-13). With a store attached, a
-// proposal created with a `batchId` is written to that batch's row and survives
-// a restart; approve claims pending -> approving atomically in the store, so a
-// double approve is refused across processes too. Without a store, or for a
-// proposal with no batchId, behaviour is exactly the in-memory one above.
+// Optional durable backing (Concord Code CC-PL-13, migration 531). With a store
+// attached, every proposal is written through it (a batch's to its batch row,
+// any other to its own row) and survives a restart; approve claims
+// pending -> approving atomically in the store, so a double approve is refused
+// across processes too. `durable` says whether the write happened. Without a
+// store, behaviour is exactly the in-memory one above.
 /** @type {null | { save(e:object):boolean, load(id:string, userId:string):object|null, list(userId:string):object[], claimApprove(id:string, userId:string, at:string):boolean }} */
 let _store = null;
 export function setProposalStore(store) { _store = store || null; }
 function persist(entry) {
-  if (!_store || !entry.batchId) return false;
+  if (!_store) return false;
   try { return _store.save(entry) === true; } catch { return false; }
 }
 
@@ -143,7 +144,7 @@ function publicView(entry) {
     rejectedAt: entry.rejectedAt || null,
     rejectReason: entry.rejectReason || null,
     pushResult: entry.pushResult || null,
-    ...(entry.batchId ? { batchId: entry.batchId, durable: !!entry.durable } : {}),
+    ...(entry.batchId ? { batchId: entry.batchId, durable: !!entry.durable } : entry.durable !== undefined ? { durable: !!entry.durable } : {}),
   };
 }
 
@@ -171,7 +172,7 @@ export function createProposal({ userId, repo, baseRef, branchName, edits, batch
     ...(batchId ? { batchId: String(batchId) } : {}),
   };
   // Honest: `durable` is true only when the store actually wrote the row.
-  if (entry.batchId) entry.durable = persist(entry);
+  if (_store) entry.durable = persist(entry);
   _proposals.set(entry.id, entry);
   return publicView(entry);
 }
@@ -239,7 +240,7 @@ export async function approveProposal(id, userId, runMacro, ctx) {
   // Leave `pending` immediately — before any await — so a racing second
   // approve call sees `wrong_state`, never a second push.
   const approvedAt = nowISO();
-  if (_store && entry.batchId && entry.durable) {
+  if (_store && entry.durable) {
     // The store is the authority for a durable proposal: another process (or this
     // one before a restart) may already have claimed it.
     let won = false;
