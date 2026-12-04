@@ -1,7 +1,7 @@
 // Concord Code routes, per-user flags and the request → plan → tickets path.
 // Real routes, real ledger (migration 523 on an in-memory DB), real planner; the
 // planner's model is a stub that returns a fixed JSON plan (no brain is called).
-// Fails on main: there is no /requests route and the owner preview is not read.
+// Fails on main: there are no /requests routes and the owner preview is not read.
 import { test, describe, before, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
@@ -85,11 +85,22 @@ describe("request → plan → tickets", () => {
     assert.equal(p.body.tickets[0].pin.status, "PENDING");
     assert.equal(p.body.tickets[0].pin.rule, "fail_on_pristine_then_pass_on_fix");
     assert.deepEqual(p.body.dropped, [{ key: "t2", reason: "unknown_area", paths: ["src/nope.js"] }]);
+    assert.equal((await call("GET", `/api/concord-code/requests/${id}/tickets`)).body.tickets.length, 0, "planning is a preview: nothing is written yet");
+
+    const tid = p.body.tickets[0].id;
+    assert.equal((await call("POST", `/api/concord-code/requests/${id}/start`, { tickets: [{ id: "CC-FORGED00", title: "x" }] })).body.error, "unknown_or_untitled_ticket");
+    assert.equal((await call("POST", `/api/concord-code/requests/${id}/start`, { tickets: [{ id: tid, title: " " }] })).body.error, "unknown_or_untitled_ticket");
+    assert.equal((await call("POST", `/api/concord-code/requests/${id}/start`, { tickets: [{ id: tid, title: "Cart total" }] }, "u_other")).status, 404);
+    const st = await call("POST", `/api/concord-code/requests/${id}/start`, { tickets: [{ id: tid, title: "Cart total uses quantity" }] });
+    assert.deepEqual(st.body, { ok: true, opened: [tid], failed: [] });
+    assert.equal((await call("POST", `/api/concord-code/requests/${id}/start`, { tickets: [{ id: tid, title: "again" }] })).body.error, "plan_expired", "a plan starts once");
 
     const list = await call("GET", `/api/concord-code/requests/${id}/tickets`);
     assert.equal(list.body.tickets.length, 1);
     assert.equal(list.body.tickets[0].status, "OPEN");
     assert.equal(list.body.tickets[0].request_id, id);
+    assert.equal(list.body.tickets[0].title, "Cart total uses quantity", "the member's title is kept");
+    assert.equal(list.body.tickets[0].pin.status, "PENDING");
     const ev = await call("GET", `/api/concord-code/tickets/${list.body.tickets[0].id}/events`);
     assert.equal(ev.body.events[0].kind, "opened");
     assert.equal((await call("GET", "/api/concord-code/requests")).body.requests[0].id, id);

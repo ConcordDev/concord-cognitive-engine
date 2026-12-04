@@ -241,6 +241,10 @@ export function mountConcordCodeRoutes({ app, db, env = process.env, jobs = crea
     if (!r?.ok || !r.text) throw new Error(String(r?.error || "no answer from the planner model"));
     return r.text;
   });
+  // Plan previews per request, until started or expired (in memory: a restart means planning again).
+  const PLAN_TTL_SEC = 3600;
+  const plans = new Map();
+  const sweepPlans = () => { const t = now(); for (const [id, p] of plans) if (t >= p.expiresAt) plans.delete(id); };
   const reqRow = (id, userId) => db.prepare("SELECT id, repo_kind, repo_ref, request, status, created_at FROM cc_requests WHERE id = ? AND user_id = ?").get(id, userId);
 
   app.post("/api/concord-code/requests", (req, res) => {
@@ -276,14 +280,44 @@ export function mountConcordCodeRoutes({ app, db, env = process.env, jobs = crea
       plan = { ok: false, reason: "model_error", detail: String(e?.message || e).slice(0, 300) };
     }
     if (!plan.ok) return res.json({ ok: false, reason: plan.reason, detail: plan.detail ?? null, dropped: plan.dropped ?? [] });
-    const tickets = [];
-    const dropped = [...plan.dropped];
-    for (const t of plan.tickets) {
-      const o = openTicket(db, { userId, ticket: { ...t, request_id: r.id, repo_id: r.repo_ref, repo_kind: r.repo_kind } });
-      if (o.ok) tickets.push({ id: t.id, key: t.key, title: t.title, tier: t.tier, suspected_area: t.suspected_area, pin: t.pin });
-      else dropped.push({ key: t.key, reason: o.reason });
+    // A preview: nothing is written until the member starts the tickets they kept.
+    sweepPlans();
+    plans.set(r.id, { userId, tickets: plan.tickets, expiresAt: now() + PLAN_TTL_SEC });
+    res.json({ ok: true, tickets: plan.tickets.map((t) => ({ id: t.id, key: t.key, title: t.title, tier: t.tier, suspected_area: t.suspected_area, pin: t.pin })), dropped: plan.dropped, order: plan.order });
+  });
+
+  // Start the tickets the member kept from the last plan. Body: { tickets: [{ id, title }] }.
+  // Only ids from the server's own plan are accepted; the member may only retitle them.
+  app.post("/api/concord-code/requests/:id/start", (req, res) => {
+    const userId = member(req, res);
+    if (!userId || !pipelineOn(res, userId) || !ledgerReady(res)) return;
+    const r = reqRow(String(req.params.id), userId);
+    if (!r) return res.status(404).json({ ok: false, error: "no_request" });
+    sweepPlans();
+    const p = plans.get(r.id);
+    if (!p || p.userId !== userId) return res.status(409).json({ ok: false, error: "plan_expired" });
+    const picks = Array.isArray(req.body?.tickets) ? req.body.tickets : [];
+    const byId = new Map(p.tickets.map((t) => [t.id, t]));
+    const chosen = [];
+    for (const k of picks) {
+      const t = byId.get(String(k?.id ?? ""));
+      const title = typeof k?.title === "string" ? k.title.trim().slice(0, 200) : "";
+      if (!t || !title) return res.status(400).json({ ok: false, error: "unknown_or_untitled_ticket", id: k?.id ?? null });
+      chosen.push({ ...t, title });
     }
-    res.json({ ok: tickets.length > 0, ...(tickets.length ? {} : { reason: "no_valid_tickets" }), tickets, dropped, order: plan.order });
+    if (!chosen.length) return res.status(400).json({ ok: false, error: "no_tickets" });
+    const kept = new Set(chosen.map((t) => t.id));
+    const opened = [];
+    const failed = [];
+    for (const t of chosen) {
+      // A dependency on a ticket the member dropped is kept visible, never silently cut.
+      const depends_on = t.depends_on.filter((d) => kept.has(d));
+      const dropped_after = t.depends_on.filter((d) => !kept.has(d));
+      const o = openTicket(db, { userId, ticket: { ...t, depends_on, dropped_after, request_id: r.id, repo_id: r.repo_ref, repo_kind: r.repo_kind } });
+      if (o.ok) opened.push(t.id); else failed.push({ id: t.id, reason: o.reason });
+    }
+    plans.delete(r.id);
+    res.json({ ok: opened.length > 0, opened, failed });
   });
 
   app.get("/api/concord-code/requests/:id/tickets", (req, res) => {
@@ -309,5 +343,5 @@ export function mountConcordCodeRoutes({ app, db, env = process.env, jobs = crea
     res.json({ ok: true, batches: rows.map((b) => ({ ...b, tickets: tickets.all(b.id, userId) })) });
   });
 
-  return { issued, jobs, sweep, suites };
+  return { issued, jobs, sweep, suites, plans };
 }
