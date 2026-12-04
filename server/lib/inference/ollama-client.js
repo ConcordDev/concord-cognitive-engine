@@ -4,6 +4,7 @@
 
 import { BRAIN_CONFIG, pickBrainEndpoint, noteEndpointStart, noteEndpointFinish } from "../brain-config.js";
 import { coalesceNpcPrompt, isBackgroundCaller } from "../npc-prompt-coalescer.js";
+import { wantsStream, readOllamaStream } from "../llm-stream.js";
 
 /**
  * Parse tool calls from an Ollama message (best-effort JSON extraction).
@@ -41,7 +42,8 @@ export async function ollamaChat(brainName, messages, opts = {}) {
 
   const body = {
     model: opts.model || config.model,
-    stream: false,
+    // opts.onDelta: stream the answer to the caller as it is written.
+    stream: wantsStream(opts),
     messages: messages.map(m => ({ role: m.role, content: m.content })),
     options: {
       temperature,
@@ -91,7 +93,7 @@ export async function ollamaChat(brainName, messages, opts = {}) {
       return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: `HTTP ${res.status}` };
     }
 
-    const j = await res.json();
+    const j = body.stream ? await readOllamaStream(res, opts.onDelta) : await res.json();
     const message = j?.message || {};
     const text = message.content || j?.response || "";
     const toolCalls = parseToolCalls(message);
