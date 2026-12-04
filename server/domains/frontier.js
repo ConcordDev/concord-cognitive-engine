@@ -14,6 +14,24 @@
 import { guardAnonWrites } from "../lib/lens-authz.js";
 
 export const FRONTIER_RUN_LOG_CAP = 200;
+// GB-1785: the count cap alone still let one user keep 200 large
+// payloads in STATE. Each stored input/result is therefore also
+// size-capped: payloads whose JSON fits the cap store as-is; larger
+// ones store a bounded preview marker instead of the full payload.
+export const FRONTIER_RUN_PAYLOAD_CAP = 4096;
+
+function capPayload(value) {
+  if (value == null) return value ?? null;
+  let json;
+  try {
+    json = JSON.stringify(value);
+  } catch {
+    return { _unserializable: true };
+  }
+  if (typeof json !== "string") return { _unserializable: true };
+  if (json.length <= FRONTIER_RUN_PAYLOAD_CAP) return value;
+  return { _truncated: true, _bytes: json.length, preview: json.slice(0, FRONTIER_RUN_PAYLOAD_CAP) };
+}
 
 export default function registerFrontierActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
@@ -54,8 +72,8 @@ export default function registerFrontierActions(registerLensAction) {
       title: `${engineDomain}.${macro}`,
       engineDomain,
       macro,
-      input: params.input ?? null,
-      result: params.result ?? null,
+      input: capPayload(params.input ?? null),
+      result: capPayload(params.result ?? null),
       createdAt: new Date().toISOString(),
     };
     const list = s.runs.get(userId) || [];

@@ -16,7 +16,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
-import registerFrontierActions, { FRONTIER_RUN_LOG_CAP } from "../domains/frontier.js";
+import registerFrontierActions, { FRONTIER_RUN_LOG_CAP, FRONTIER_RUN_PAYLOAD_CAP } from "../domains/frontier.js";
 import { exportCallerLensState, isNoStoreDomain } from "../lib/lens-export.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -72,6 +72,25 @@ test("the run log caps per user, oldest evicted first", () => {
   assert.equal(listed.total, FRONTIER_RUN_LOG_CAP);
   assert.equal(listed.runs[listed.runs.length - 1].input.i, 5);
   assert.equal(listed.runs[0].input.i, FRONTIER_RUN_LOG_CAP + 4);
+});
+
+test("recordRun caps stored input/result size (GB-1785)", () => {
+  const h = harness();
+  const big = "x".repeat(20000);
+  const r = h.run("recordRun", ctxFor("u1"), { engineDomain: "sim", macro: "spikingNetworkSimulate", input: { blob: big }, result: { blob: big } });
+  assert.equal(r.ok, true);
+  const listed = h.run("listRuns", ctxFor("u1"));
+  const rec = listed.runs[0];
+  assert.equal(rec.input._truncated, true);
+  assert.equal(rec.result._truncated, true);
+  assert.ok(rec.input.preview.length <= FRONTIER_RUN_PAYLOAD_CAP);
+  assert.ok(rec.result.preview.length <= FRONTIER_RUN_PAYLOAD_CAP);
+  assert.ok(JSON.stringify(rec).length < FRONTIER_RUN_PAYLOAD_CAP * 3);
+  const small = h.run("recordRun", ctxFor("u1"), { engineDomain: "mesh", macro: "consensusAppend", input: { v: 1 }, result: { ok: true } });
+  assert.equal(small.ok, true);
+  const after = h.run("listRuns", ctxFor("u1"));
+  assert.deepEqual(after.runs[0].input, { v: 1 });
+  assert.deepEqual(after.runs[0].result, { ok: true });
 });
 
 test("recordRun refuses without an actor or without engineDomain/macro", () => {
