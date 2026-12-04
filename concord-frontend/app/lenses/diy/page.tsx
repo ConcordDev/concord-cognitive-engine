@@ -27,6 +27,9 @@ import { ProjectWorkshop } from '@/components/diy/ProjectWorkshop';
 import { DiyShowcase } from '@/components/diy/DiyShowcase';
 import { omitCommunityRedditViews } from '@/lib/community/reddit-flag';
 import { type DiyView, type ModeTab } from '@/components/diy/diy-shared';
+import { useLensData } from '@/lib/hooks/use-lens-data';
+import { useQuery } from '@tanstack/react-query';
+import { lensRun } from '@/lib/api/client';
 
 const VIEWS: { id: DiyView; label: string; keys: string; hint: string; icon: typeof Wrench }[] = [
   { id: 'projects', label: 'Projects', keys: '1', hint: 'Project notebook', icon: Hammer },
@@ -44,12 +47,49 @@ const DESK_MODES = new Set<DiyView>([
   'projects', 'tools', 'materials', 'instructions', 'ideas', 'gallery', 'dashboard',
 ]);
 
+/**
+ * Tab definitions carrying live per-view counts. The shortcut glyphs
+ * (1–6/d/w) never change; the count pill is what moves when an item
+ * is created, so the tab strip reflects the notebook's contents.
+ */
+export function diyTabsWithCounts(counts: Partial<Record<DiyView, number>>) {
+  return VIEWS.map((v) => ({ ...v, badge: counts[v.id] }));
+}
+
 export default function DIYLensPage() {
   useLensNav('diy');
   const { latestData, isLive, lastUpdated, insights } = useRealtimeLens('diy');
   const reduceMotion = useReducedMotion();
   const [active, setActive] = useState<DiyView>('projects');
-  const navViews = omitCommunityRedditViews(VIEWS, ['showcase']);
+  // Live per-view counts for the tab pills. useLensData shares the
+  // ['lens','diy','list'] query family the library panel invalidates
+  // on create/update/remove, so a new project moves its tab count.
+  const projectsCount = useLensData('diy', 'Project', { seed: [] }).items.length;
+  const toolsCount = useLensData('diy', 'Tool', { seed: [] }).items.length;
+  const materialsCount = useLensData('diy', 'Material', { seed: [] }).items.length;
+  const instructionsCount = useLensData('diy', 'Instruction', { seed: [] }).items.length;
+  const ideasCount = useLensData('diy', 'Idea', { seed: [] }).items.length;
+  const galleryCount = useLensData('diy', 'GalleryItem', { seed: [] }).items.length;
+  const workshopCountQuery = useQuery({
+    queryKey: ['diy', 'project-list-count'],
+    queryFn: async () => {
+      const r = await lensRun('diy', 'project-list', {});
+      const macro = r.data?.result as { result?: { count?: number } } | undefined;
+      return macro?.result?.count ?? 0;
+    },
+  });
+  const navViews = omitCommunityRedditViews(
+    diyTabsWithCounts({
+      projects: projectsCount,
+      tools: toolsCount,
+      materials: materialsCount,
+      instructions: instructionsCount,
+      ideas: ideasCount,
+      gallery: galleryCount,
+      workshop: workshopCountQuery.data ?? 0,
+    }),
+    ['showcase'],
+  );
 
   useLensCommand(
     navViews.map((v) => ({

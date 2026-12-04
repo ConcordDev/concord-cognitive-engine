@@ -5,10 +5,12 @@
  * + dashboard. Extracted from diy/page.tsx consolidation.
  */
 
-import { useState, useMemo, useCallback, useRef } from 'react';
+import { useState, useMemo, useCallback, useRef, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { useLensData, LensItem } from '@/lib/hooks/use-lens-data';
 import { useRunArtifact } from '@/lib/hooks/use-lens-artifacts';
+import { lensRun } from '@/lib/api/client';
+import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import { ds } from '@/lib/design-system';
 import { cn } from '@/lib/utils';
 import {
@@ -30,6 +32,18 @@ const MODE_TABS: { id: ModeTab; label: string; icon: typeof Wrench; artifactType
   { id: 'ideas', label: 'Ideas', icon: Lightbulb, artifactType: 'Idea' },
   { id: 'gallery', label: 'Gallery', icon: Camera, artifactType: 'GalleryItem' },
 ];
+
+/**
+ * What one item contributes to Total Cost. Materials carry no cost
+ * field — their line total is quantity × unit price (the figure the
+ * material card already shows) — so an aggregate that summed only
+ * `cost` read $0 over a $30 material.
+ */
+export function diyItemCost(p: DIYArtifact): number {
+  if (typeof p.cost === 'number') return p.cost;
+  if (p.quantity && p.unitPrice) return p.quantity * p.unitPrice;
+  return 0;
+}
 
 function optionalNonNegative(label: string, raw: string): string | null {
   if (!raw.trim()) return null;
@@ -82,8 +96,61 @@ export function DiyLibraryPanel({ mode }: { mode: ModeTab | 'dashboard' }) {
     useLensData<DIYArtifact>('diy', activeArtifactType, { seed: [] });
   const runAction = useRunArtifact('diy');
 
+  // Bridge (F-cycle-2): workshop builds live in the diy project-*
+  // store, notebook projects in the artifact store — neither list
+  // showed the other's projects. In Projects mode the workshop's
+  // builds merge in as read-only rows (edited in the Workshop).
+  const [workshopItems, setWorkshopItems] = useState<LensItem<DIYArtifact>[]>([]);
+  useEffect(() => {
+    if (mode !== 'projects') {
+      setWorkshopItems([]);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        const r = await lensRun('diy', 'project-list', {});
+        const macro = r.data?.result as {
+          result?: { projects?: Array<Record<string, unknown>> };
+        } | undefined;
+        const projects = macro?.result?.projects || [];
+        if (cancelled) return;
+        setWorkshopItems(
+          projects.map((p) => ({
+            id: `workshop:${String(p.id)}`,
+            title: String(p.name || 'Workshop build'),
+            data: {
+              name: String(p.name || 'Workshop build'),
+              type: 'Project',
+              status: p.status === 'completed' ? 'completed' : p.status === 'in_progress' ? 'in_progress' : 'idea',
+              description: String(p.description || ''),
+              notes: '',
+              category: String(p.category || ''),
+              difficulty: String(p.difficulty || ''),
+              estimatedHours: typeof p.estimatedHours === 'number' ? p.estimatedHours : undefined,
+            } as DIYArtifact,
+            meta: { tags: [], status: 'workshop', visibility: 'private' },
+            createdAt: String(p.createdAt || ''),
+            updatedAt: '',
+            version: 0,
+          })),
+        );
+      } catch {
+        if (!cancelled) setWorkshopItems([]);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [mode]);
+
+  const mergedItems = useMemo(
+    () => (mode === 'projects' ? [...items, ...workshopItems] : items),
+    [items, workshopItems, mode],
+  );
+
   const filtered = useMemo(() => {
-    let result = items;
+    let result = mergedItems;
     if (searchQuery) {
       const q = searchQuery.toLowerCase();
       result = result.filter(
@@ -96,7 +163,7 @@ export function DiyLibraryPanel({ mode }: { mode: ModeTab | 'dashboard' }) {
     if (filterStatus !== 'all')
       result = result.filter((i) => (i.data as unknown as DIYArtifact).status === filterStatus);
     return result;
-  }, [items, searchQuery, filterStatus]);
+  }, [mergedItems, searchQuery, filterStatus]);
 
   const handleAction = useCallback(
     async (action: string, artifactId?: string) => {
@@ -209,8 +276,8 @@ export function DiyLibraryPanel({ mode }: { mode: ModeTab | 'dashboard' }) {
   };
 
   const renderDashboard = () => {
-    const all = items.map((i) => i.data as unknown as DIYArtifact);
-    const totalCost = all.reduce((s, p) => s + (p.cost || 0), 0);
+    const all = mergedItems.map((i) => i.data as unknown as DIYArtifact);
+    const totalCost = all.reduce((s, p) => s + diyItemCost(p), 0);
     const totalHours = all.reduce((s, p) => s + (p.hoursSpent || 0), 0);
     const completed = all.filter((p) => p.status === 'completed').length;
     return (
@@ -218,7 +285,7 @@ export function DiyLibraryPanel({ mode }: { mode: ModeTab | 'dashboard' }) {
         <div className={ds.panel}>
           <Hammer className="w-5 h-5 text-orange-400 mb-2" />
           <p className={ds.textMuted}>Total Items</p>
-          <p className="text-xl font-bold text-white">{items.length}</p>
+          <p className="text-xl font-bold text-white">{mergedItems.length}</p>
         </div>
         <div className={ds.panel}>
           <CheckCircle2 className="w-5 h-5 text-green-400 mb-2" />
@@ -621,6 +688,7 @@ export function DiyLibraryPanel({ mode }: { mode: ModeTab | 'dashboard' }) {
         filtered.map((item, index) => {
           const d = item.data as unknown as DIYArtifact;
           const sc = STATUS_CONFIG[d.status] || STATUS_CONFIG.idea;
+          const isWorkshop = item.id.startsWith('workshop:');
           return (
             <motion.div
               key={item.id}
@@ -628,7 +696,9 @@ export function DiyLibraryPanel({ mode }: { mode: ModeTab | 'dashboard' }) {
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: index * 0.05 }}
               className={ds.panelHover}
-              onClick={() => openEdit(item)}
+              onClick={() => {
+                if (!isWorkshop) openEdit(item);
+              }}
             >
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
@@ -666,24 +736,31 @@ export function DiyLibraryPanel({ mode }: { mode: ModeTab | 'dashboard' }) {
                   >
                     {sc.label}
                   </span>
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleAction('analyze', item.id);
-                    }}
-                    className={ds.btnGhost}
-                  aria-label="Activate">
-                    <Zap className="w-4 h-4 text-orange-400" />
-                  </button>
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      remove(item.id);
-                    }}
-                    className={ds.btnGhost}
-                  aria-label="Delete">
-                    <Trash2 className="w-4 h-4 text-red-400" />
-                  </button>
+                  {isWorkshop && (
+                    <span className="text-xs px-2 py-0.5 rounded-full bg-orange-500/20 text-orange-300">
+                      Workshop
+                    </span>
+                  )}
+                  {!isWorkshop && (
+                    <>
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleAction('analyze', item.id);
+                        }}
+                        className={ds.btnGhost}
+                      aria-label="Activate">
+                        <Zap className="w-4 h-4 text-orange-400" />
+                      </button>
+                      <StickyDeleteConfirm
+                        onConfirm={() => remove(item.id)}
+                        armLabel={<Trash2 className="w-4 h-4 text-red-400" />}
+                        armAriaLabel={`Delete ${d.name || item.title}`}
+                        confirmAriaLabel={`Confirm delete ${d.name || item.title}`}
+                        className={ds.btnGhost}
+                      />
+                    </>
+                  )}
                 </div>
               </div>
             </motion.div>
@@ -703,9 +780,12 @@ export function DiyLibraryPanel({ mode }: { mode: ModeTab | 'dashboard' }) {
 
   return (
     <div className="space-y-6">
-      {(() => {
-        const all = items.map((i) => i.data as unknown as DIYArtifact);
-        const totalCost = all.reduce((s, p) => s + (p.cost || 0), 0);
+      {/* The four-stat row renders once: in dashboard mode
+          renderDashboard() below carries it, so the inline row
+          stands down there instead of duplicating it. */}
+      {mode !== 'dashboard' && (() => {
+        const all = mergedItems.map((i) => i.data as unknown as DIYArtifact);
+        const totalCost = all.reduce((s, p) => s + diyItemCost(p), 0);
         const totalHours = all.reduce((s, p) => s + (p.hoursSpent || 0), 0);
         const completed = all.filter((p) => p.status === 'completed').length;
         return (
@@ -713,7 +793,7 @@ export function DiyLibraryPanel({ mode }: { mode: ModeTab | 'dashboard' }) {
             <div className={ds.panel}>
               <Hammer className="w-5 h-5 text-orange-400 mb-2" />
               <p className={ds.textMuted}>Total Items</p>
-              <p className="text-xl font-bold text-white">{items.length}</p>
+              <p className="text-xl font-bold text-white">{mergedItems.length}</p>
             </div>
             <div className={ds.panel}>
               <CheckCircle2 className="w-5 h-5 text-green-400 mb-2" />
