@@ -279,7 +279,7 @@ const PROVIDER_INFO = Object.freeze({
  * What the chat shows when the user's own key failed and Concord's free brain
  * answered instead. Built from the provider id and the already-safe
  * "<provider>_<status>" error only, so no key or provider body can reach it.
- * @param {{provider?:string, error?:string}|null|undefined} fb  brainChat's byoFallback
+ * @param {{provider?:string, error?:string, budgetReason?:string}|null|undefined} fb  brainChat's byoFallback
  * @returns {{provider:string, error:string, message:string}|null}
  */
 export function byoFallbackNotice(fb) {
