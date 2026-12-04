@@ -91,6 +91,12 @@ export default function registerCollabActions(registerLensAction) {
   const cbNow = () => Date.now();
   const cbId = (p) => `${p}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
   const cbClean = (v, max = 8000) => String(v == null ? "" : v).trim().slice(0, max);
+  // CO-F1: op text is document content, not a label — whitespace is
+  // data in a text op. cbClean trims, which silently deleted every
+  // space typed as its own keystroke (a " " insert stored as "") and
+  // the edge spaces of any multi-char insert. Op text is capped in
+  // length only, never trimmed.
+  const cbOpText = (v, max = 20_000) => String(v == null ? "" : v).slice(0, max);
   // Deterministic presence color from a user id.
   const PRESENCE_COLORS = ["#3b82f6", "#22c55e", "#f59e0b", "#a855f7", "#06b6d4", "#ec4899", "#ef4444", "#14b8a6"];
   function colorFor(userId) {
@@ -284,6 +290,26 @@ export default function registerCollabActions(registerLensAction) {
     } catch (e) { return { ok: false, error: e.message }; }
   });
 
+  // CO-F3: documents had no delete path anywhere — no macro, no
+  // control — so a document (including test and mistaken ones) could
+  // never be removed. The owner deletes; the document's presence and
+  // comment threads go with it. Anyone else is refused by name.
+  registerLensAction("collab", "docDelete", (ctx, _artifact, params) => {
+    try {
+      const s = getCollabState();
+      const doc = s.documents.get(cbClean(params?.docId, 80));
+      if (!doc) return { ok: false, error: "document not found" };
+      const uid = cbUid(ctx);
+      if (doc.ownerId !== uid) return { ok: false, error: "permission denied: only the owner can delete this document" };
+      s.documents.delete(doc.id);
+      s.presence.delete(doc.id);
+      s.comments.delete(doc.id);
+      saveCollabState();
+      emitToDoc(doc.id, "collab:doc-deleted", { docId: doc.id });
+      return { ok: true, result: { deleted: doc.id } };
+    } catch (e) { return { ok: false, error: e.message }; }
+  });
+
   // List documents the caller can see (owner or has a permission entry).
   registerLensAction("collab", "docList", (ctx, _artifact, _params) => {
     try {
@@ -342,7 +368,7 @@ export default function registerCollabActions(registerLensAction) {
         pos: Math.max(0, parseInt(params?.pos) || 0),
         lamport: doc.lamport, ts: cbNow(),
       };
-      if (type === "insert") op.text = cbClean(params?.text, 20_000);
+      if (type === "insert") op.text = cbOpText(params?.text, 20_000);
       else op.len = Math.max(0, parseInt(params?.len) || 0);
       doc.ops.push(op);
       doc.updatedAt = cbNow();

@@ -574,7 +574,11 @@ export function ActiveSessionView({
             if (isHost) {
               try {
                 await api.put(`/api/lens/collab/${session.id}`, {
-                  data: { ...session, status: 'closed' },
+                  // CO-F2: stamp the end so the closed record carries
+                  // its own history facts (end time + how many files
+                  // were shared) — the History view derives from the
+                  // closed record itself.
+                  data: { ...session, status: 'closed', endedAt: Date.now(), filesShared: sharedFiles.length },
                 });
               } catch (err) {
                 console.error('[Collab] Failed to close session:', err);

@@ -636,7 +636,17 @@ export function MonitorPanel() {
             </button>
           </div>
 
-          {alerts.length === 0 ? (
+          {alerts.length === 0 && detailSummary.erroring > 0 ? (
+            // TK-F2: this banner used to claim "no heartbeat module has
+            // errored" whenever the ALERTS list was empty — while the
+            // panel's own heartbeat table listed a module ERRORING
+            // (module error state and raised alerts are different
+            // derivations). The all-clear now requires both to agree.
+            <div className="rounded-lg border border-amber-500/20 bg-amber-500/5 px-4 py-6 text-center text-xs text-amber-300">
+              <AlertTriangle className="mx-auto mb-1.5 h-5 w-5" />
+              No monitor alerts raised — but {detailSummary.erroring} heartbeat module{detailSummary.erroring === 1 ? ' is' : 's are'} currently erroring. See the Heartbeats tab.
+            </div>
+          ) : alerts.length === 0 ? (
             <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/5 px-4 py-6 text-center text-xs text-emerald-300">
               <CheckCircle className="mx-auto mb-1.5 h-5 w-5" />
               No monitor alerts. Tick rate is steady and no heartbeat module has errored.

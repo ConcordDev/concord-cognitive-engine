@@ -131,28 +131,56 @@ export function CollabHub() {
     id: i.id,
   }));
   const invitations: Invitation[] = invitesResult?.invitations || [];
-  const history: HistoryEntry[] = historyItems.map((i) => ({
-    ...(i.data as unknown as HistoryEntry),
-    id: i.id,
-  }));
-  const onlineCount = sessions.reduce(
+  // CO-F2: the surface never followed the store — End Session flips
+  // the record to status 'closed', but the live lists rendered every
+  // record as a live room (a closed session stood "Open", its timer
+  // counting, forever) and History read a separate 'history' artifact
+  // type that nothing ever writes, so it stayed empty. The lists now
+  // split on the record's own status: closed sessions leave Rooms /
+  // Mine, and History is derived from those same closed records
+  // (end time stamped by End Session; records closed before the
+  // stamp fall back to the artifact's last-update time).
+  const liveSessions = sessions.filter((s) => s.status !== 'closed');
+  const closedHistory: HistoryEntry[] = sessionItems
+    .filter((i) => (i.data as unknown as CollabSession).status === 'closed')
+    .map((i) => {
+      const s = i.data as unknown as CollabSession;
+      const endedAt = s.endedAt ?? (Date.parse(i.updatedAt) || s.startedAt);
+      return {
+        id: i.id,
+        sessionName: s.name,
+        projectType: s.projectType,
+        duration: Math.max(0, endedAt - s.startedAt),
+        participantCount: s.participants?.length ?? 0,
+        filesShared: s.filesShared ?? 0,
+        endedAt,
+      };
+    });
+  const history: HistoryEntry[] = [
+    ...historyItems.map((i) => ({
+      ...(i.data as unknown as HistoryEntry),
+      id: i.id,
+    })),
+    ...closedHistory,
+  ].sort((a, b) => b.endedAt - a.endedAt);
+  const onlineCount = liveSessions.reduce(
     (n, s) => n + s.participants.filter((p) => p.online).length,
     0
   );
 
   // Filter sessions
-  const filteredSessions = sessions.filter((s) => {
+  const filteredSessions = liveSessions.filter((s) => {
     if (filterPill !== 'all' && s.projectType !== filterPill) return false;
     if (searchTerm && !s.name.toLowerCase().includes(searchTerm.toLowerCase())) return false;
     return true;
   });
 
-  const mySessions = sessions.filter(
+  const mySessions = liveSessions.filter(
     (s) => s.host.id === myUserId || s.participants.some((p) => p.id === myUserId)
   );
 
   const TABS: { key: MainTab; label: string; keys: string; title: string; hint: string; icon: typeof Users }[] = [
-    { key: 'active', label: `Rooms · ${sessions.length}`, keys: 'a', title: 'Where people are working', hint: 'Every live session room', icon: Users },
+    { key: 'active', label: `Rooms · ${liveSessions.length}`, keys: 'a', title: 'Where people are working', hint: 'Every live session room', icon: Users },
     { key: 'mine', label: `Mine · ${mySessions.length}`, keys: 'm', title: 'Rooms you are in', hint: 'Sessions you host or joined', icon: Users },
     { key: 'invitations', label: 'Invitations', keys: 'i', title: 'Who wants you in the room', hint: 'Invites sent to you', icon: Mail },
     { key: 'workspace', label: 'Docs & people', keys: 'd', title: 'Write together', hint: 'Live docs and the workspace roster', icon: FileText },

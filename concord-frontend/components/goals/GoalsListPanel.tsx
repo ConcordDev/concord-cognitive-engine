@@ -341,7 +341,14 @@ export function GoalsListPanel() {
                   <option value="medium">Medium priority</option>
                   <option value="high">High priority</option>
                 </select>
-                <input type="date" value={newTargetDate} onChange={(e) => setNewTargetDate(e.target.value)} className={field} aria-label="Target date" />
+                {/* GL-F1: a controlled date input cannot be typed into —
+                    mid-typing the value is '' (the date is incomplete),
+                    the state follows it down, and the re-render resets
+                    the segment being typed, so the date never lands.
+                    The field is uncontrolled (remounted cleared on
+                    every form reset via the epoch key) and commits only
+                    complete dates; a deliberate clear commits on blur. */}
+                <input key={`target-date-${draftEpoch}`} type="date" defaultValue="" onChange={(e) => { if (e.target.value) setNewTargetDate(e.target.value); }} onBlur={(e) => { if (!e.target.value) setNewTargetDate(''); }} className={field} aria-label="Target date" />
               </div>
               <DraftedTextarea lensId="goals" draftKey="newSubtasks" resetToken={draftEpoch} initial="" onValueChange={setNewSubtasks} placeholder="Steps, one per line — progress follows them" className={`${field} h-16 resize-none`} />
               {formError && <p className="text-[12px] text-rose-300" role="alert">{formError}</p>}
@@ -373,7 +380,9 @@ export function GoalsListPanel() {
                 <option value="medium">Medium priority</option>
                 <option value="high">High priority</option>
               </select>
-              <input type="date" value={editTargetDate} onChange={(e) => setEditTargetDate(e.target.value)} className={field} aria-label="Edit target date" />
+              {/* GL-F1: same uncontrolled pattern as the create field —
+                  keyed by the goal being edited, seeded from its date. */}
+              <input key={`edit-target-date-${goal.id}`} type="date" defaultValue={goal.targetDate || ''} onChange={(e) => { if (e.target.value) setEditTargetDate(e.target.value); }} onBlur={(e) => { if (!e.target.value) setEditTargetDate(''); }} className={field} aria-label="Edit target date" />
             </div>
             {/* Plain textarea on purpose: the edit path must not pass
                 through the drafted-text layer while F2 is open. */}

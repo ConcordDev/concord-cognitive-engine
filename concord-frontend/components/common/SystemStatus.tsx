@@ -80,18 +80,23 @@ function SystemStatus() {
   const statusSettled = isFetched && !isPending;
   const isHealthy = Boolean(status?.ok) && !isBackendDown;
 
-  // Filter errors: only show critical ones (500+, timeouts, network errors)
-  // Suppress: 404 resource lookups, 401 auth checks, WebSocket reconnects
+  // Filter errors: only show critical ones (500+, timeouts, network
+  // errors) — the scope this counter's own label states. Suppress:
+  // 404 resource lookups, 401 auth checks, WebSocket reconnects, and
+  // every other answered 4xx. NU-F3: a lens macro's business-rule
+  // refusal ("no events", "out of bounds", "recording too short") is
+  // the server answering correctly at 400/409/422, and the old
+  // fall-through counted each one as a "failed request" against a
+  // label that scopes the counter to server errors, timeouts and
+  // network failures — none of which a refusal is. A recorded handler
+  // defect (reason 'handler_defect') is a genuine server defect and
+  // stays counted whatever its HTTP status.
   const criticalErrors = requestErrors.filter((err) => {
+    if (err.reason === 'handler_defect') return true; // server defect, recorded for this list by name
     if (!err.status) return true; // network errors are critical
     if (err.status >= 500) return true; // server errors are critical
     if (err.status === 408 || err.status === 504) return true; // timeouts
-    // Suppress expected errors
-    if (err.status === 404) return false; // resource not found = expected
-    if (err.status === 401) return false; // auth check = expected
-    if (err.status === 403) return false; // permission = handled by toast
-    if (err.status === 429) return false; // rate limit = handled by toast
-    return true; // show anything else
+    return false; // answered 4xx: expected responses and business refusals are not counted
   });
   // The badge shows the real count; only the list is capped at the latest 5.
   const recentErrors = criticalErrors.slice(-5);
@@ -196,7 +201,8 @@ function SystemStatus() {
               <p className="text-xs text-gray-400">
                 {criticalCount} failed request{criticalCount === 1 ? '' : 's'} recorded since this page
                 loaded — server errors, timeouts, and network failures. Expected responses
-                (404 lookups, 401 auth checks, 403s handled elsewhere) are not counted.
+                (404 lookups, 401 auth checks, 403s handled elsewhere, and answered
+                business refusals) are not counted.
               </p>
               {criticalCount > recentErrors.length && (
                 <p className="text-xs text-gray-400">

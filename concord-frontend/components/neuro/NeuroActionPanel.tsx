@@ -77,6 +77,21 @@ export function NeuroActionPanel() {
   const ok = (m: string) => setFeedback({ kind: 'ok', text: m });
   const err = (m: string) => setFeedback({ kind: 'err', text: m });
 
+  // NU-F4: the bench results describe the signal they were computed
+  // from. Changing the signal kind regenerates the channels, so the
+  // previous signal's FFT / connectivity / ERP results, sim state and
+  // agent reply must not survive the regeneration standing as if they
+  // described the new signal.
+  const changeSignalKind = (kind: typeof signalKind) => {
+    setSignalKind(kind);
+    setFreqResult(null);
+    setConnResult(null);
+    setErpResult(null);
+    setSimState(null);
+    setAgentReply(null);
+    setFeedback(null);
+  };
+
   const pipe = usePipe();
   const dmRecall = useRecallableAction({
     label: 'DM',
@@ -192,7 +207,7 @@ export function NeuroActionPanel() {
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-        <select value={signalKind} onChange={(e) => setSignalKind(e.target.value as typeof signalKind)} aria-label="Signal kind" className="bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white">
+        <select value={signalKind} onChange={(e) => changeSignalKind(e.target.value as typeof signalKind)} aria-label="Signal kind" className="bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white">
           <option value="composite">Composite 2-ch</option>
           <option value="alpha">Alpha 10 Hz</option>
           <option value="beta">Beta 20 Hz</option>

@@ -409,7 +409,13 @@ export default function MessagesPage() {
     retry: false,
   });
 
-  const currentUserId = userData?.id || userData?._id || '';
+  // FIX-social-016 (header clause): /api/auth/me nests the user
+  // ({ ok, user: { id, ... } }) — reading only the flat forms left
+  // currentUserId '' forever, the conversations query stayed
+  // disabled, and this page rendered "No conversations yet" under a
+  // header badge counting the session's real unread. The chain
+  // mirrors the Topbar's own derivation.
+  const currentUserId = userData?.user?.id || userData?.id || userData?._id || '';
 
   // Fetch conversation list
   const { data: conversationsData, isLoading: conversationsLoading } = useQuery({
@@ -418,7 +424,37 @@ export default function MessagesPage() {
       const res = await api.get('/api/social/dm/conversations', {
         params: { userId: currentUserId },
       });
-      return (res.data.conversations || res.data || []) as Conversation[];
+      const rows = (res.data.conversations || res.data || []) as Array<{
+        conversationId: string;
+        otherUserId: string;
+        lastMessage?: { content: string; createdAt: string } | null;
+        unreadCount?: number;
+      }>;
+      // FIX-social-016 (header clause): the route's rows carry
+      // conversationId / otherUserId / a lastMessage OBJECT — this
+      // page's Conversation shape (id / participantName / lastMessage
+      // string) was cast over them unmapped, so even a loaded list
+      // could not render or open. Map the rows, resolving each
+      // participant's display name from their profile (the inbox
+      // macro resolves server-side; this REST surface resolves here,
+      // falling back to the id only when no profile answers — the
+      // ticket's own standard).
+      return await Promise.all(rows.map(async (row): Promise<Conversation> => {
+        let participantName = row.otherUserId;
+        try {
+          const prof = await api.get(`/api/social/profile/${encodeURIComponent(row.otherUserId)}`);
+          const p = prof.data?.profile as { displayName?: string; username?: string } | undefined;
+          participantName = p?.displayName || p?.username || row.otherUserId;
+        } catch { /* no profile — the id stands, per the ticket's standard */ }
+        return {
+          id: row.conversationId,
+          participantId: row.otherUserId,
+          participantName,
+          lastMessage: row.lastMessage?.content ?? '',
+          lastMessageAt: row.lastMessage?.createdAt ?? '',
+          unreadCount: row.unreadCount || 0,
+        };
+      }));
     },
     enabled: !!currentUserId,
     refetchInterval: 30000,

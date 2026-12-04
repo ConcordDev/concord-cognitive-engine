@@ -30,7 +30,7 @@ const STATUS_COLOUR: Record<string, string> = {
 
 const STATUSES = ['label_created', 'picked_up', 'in_transit', 'out_for_delivery', 'delivered', 'exception', 'returned'];
 
-export function ShipmentsPanel({ onSelect, createSignal }: { onSelect?: (s: Shipment) => void; createSignal?: number }) {
+export function ShipmentsPanel({ onSelect, createSignal, onDataChanged }: { onSelect?: (s: Shipment) => void; createSignal?: number; onDataChanged?: () => void }) {
   const [shipments, setShipments] = useState<Shipment[]>([]);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
@@ -104,13 +104,15 @@ export function ShipmentsPanel({ onSelect, createSignal }: { onSelect?: (s: Ship
       setItems([]);
       setCreating(false);
       await refresh();
-    } catch (e) { console.error('[Shipments] create', e); }
+      onDataChanged?.();
+    } catch (e) { console.error('[Shipments] create', e); setFormError(e instanceof Error ? e.message : 'Could not create that shipment.'); }
   }
 
   async function setStatus(id: string, status: string) {
     try {
       await lensRun({ domain: 'logistics', action: 'shipments-set-status', input: { id, status } });
       await refresh();
+      onDataChanged?.();
     } catch (e) { console.error('[Shipments] status', e); }
   }
 
@@ -119,12 +121,14 @@ export function ShipmentsPanel({ onSelect, createSignal }: { onSelect?: (s: Ship
     if (res.data?.ok === false) return;
     setEditing(null);
     await refresh();
+    onDataChanged?.();
   }
 
   async function remove(id: string) {
     try {
       await lensRun({ domain: 'logistics', action: 'shipments-delete', input: { id } });
       setShipments(prev => prev.filter(s => s.id !== id));
+      onDataChanged?.();
     } catch (e) { console.error('[Shipments] delete', e); }
   }
 
