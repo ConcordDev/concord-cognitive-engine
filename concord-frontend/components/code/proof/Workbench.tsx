@@ -16,7 +16,7 @@ import { ArrowLeft, Files, Search, History, Sparkles, Library, Workflow, X, Comm
 import { cn } from '@/lib/utils';
 import { code, languageOf, type CheckKey, type CheckStatus, type DiffHunk, type Ledger } from './proofApi';
 import { useProject } from './useProject';
-import { pipelineEnabled } from '../pipeline/pipelineFlag';
+import { pipelineEnabled, checkPipeline } from '../pipeline/pipelineFlag';
 import { ProofStrip, type Busy } from './ProofStrip';
 import { FilesPane, SearchPane, ChangesPane } from './SidePanes';
 import { AgentPane, useProposals } from './AgentPane';
@@ -44,7 +44,18 @@ const BASE_PANES: { id: Pane; label: string; icon: typeof Files; key: string }[]
   { id: 'library', label: 'Library', icon: Library, key: '⌥5' },
 ];
 const PIPELINE_PANE = { id: 'pipeline' as Pane, label: 'Fix pipeline', icon: Workflow, key: '⌥6' };
-const PANES = pipelineEnabled() ? [...BASE_PANES, PIPELINE_PANE] : BASE_PANES;
+// The rail item shows when the build flag is on, or when the server says the pipeline is on for
+// THIS user (the owner preview, server flags.js codeFlagFor): one GET of /api/concord-code/status.
+function usePipelineForMe(): boolean {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    if (pipelineEnabled()) return;
+    let live = true;
+    void checkPipeline().then((c) => { if (live && c.state === 'connected') setOn(true); });
+    return () => { live = false; };
+  }, []);
+  return pipelineEnabled() || on;
+}
 
 type Center = { kind: 'edit' } | { kind: 'review'; push?: boolean } | { kind: 'proposal'; id: string } | { kind: 'diff'; path: string; hunks: DiffHunk[] };
 
@@ -77,6 +88,10 @@ export function Workbench({ projectId, onExit }: { projectId: string; onExit: ()
   const [runTarget, setRunTarget] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [execStatus, setExecStatus] = useState<{ enabled: boolean; languages: string[] } | null>(null);
+  const pipelineForMe = usePipelineForMe();
+  const PANES = useMemo(() => (pipelineForMe ? [...BASE_PANES, PIPELINE_PANE] : BASE_PANES), [pipelineForMe]);
+  const panesRef = useRef(PANES);
+  useEffect(() => { panesRef.current = PANES; }, [PANES]);
   const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null);
   const pendingReveal = useRef<{ path: string; line: number } | null>(null);
 
@@ -270,7 +285,7 @@ export function Workbench({ projectId, onExit }: { projectId: string; onExit: ()
       if (e.ctrlKey && e.code === 'Backquote') return fire('dock');
       if (e.altKey && !mod && e.shiftKey && e.code === 'KeyF') return fire('format');
       if (e.altKey && !mod && !e.shiftKey && e.code === 'KeyR') return fire('review');
-      if (e.altKey && !mod && /^Digit[1-9]$/.test(e.code) && Number(e.code.slice(5)) <= PANES.length) return fire(`pane-${PANES[Number(e.code.slice(5)) - 1].id}`);
+      if (e.altKey && !mod && /^Digit[1-9]$/.test(e.code) && Number(e.code.slice(5)) <= panesRef.current.length) return fire(`pane-${panesRef.current[Number(e.code.slice(5)) - 1].id}`);
       if (e.key === 'F2' && !mod) return fire('rename');
       if (e.key === 'F12' && e.shiftKey) return fire('refs');
     };
@@ -350,7 +365,7 @@ export function Workbench({ projectId, onExit }: { projectId: string; onExit: ()
       {pane === 'search' && <SearchPane ps={ps} projectId={projectId} onReveal={reveal} />}
       {pane === 'changes' && <ChangesPane ps={ps} projectId={projectId} onOpenDiff={(path, hunks) => setCenter({ kind: 'diff', path, hunks })} />}
       {pane === 'agent' && <AgentPane ps={ps} projectId={projectId} agent={agent} onOpenProposal={(id) => { setCenter({ kind: 'proposal', id }); if (narrow) setMobileTab('code'); }} />}
-      {pane === 'pipeline' && <PipelinePane />}
+      {pane === 'pipeline' && <PipelinePane projectId={projectId} paths={allPaths} />}
       {pane === 'library' && <LibraryPane ps={ps} projectId={projectId} agent={agent} selection={selection} onInsert={insertAtCursor} runTarget={runTarget} setRunTarget={setRunTarget} />}
     </div>
   );

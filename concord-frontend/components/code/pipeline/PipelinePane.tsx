@@ -1,20 +1,26 @@
 'use client';
 
 /**
- * CC-UI-01: the Fix pipeline pane in Proof (rail ⌥6, behind NEXT_PUBLIC_CONCORD_CODE_PIPELINE).
+ * CC-UI-01: the Fix pipeline pane in Proof (rail ⌥6). It shows when the build flag
+ * NEXT_PUBLIC_CONCORD_CODE_PIPELINE is on or the server says the pipeline is on for this user.
  *
- * This is the shell only. It asks the server whether the pipeline is live and says so
- * plainly: "Not connected" only when the Concord Code routes are absent or unreachable,
- * "Turned off" / "Not available" with the server's reason when they answer but the
- * pipeline cannot be used. Nothing else: no sample tickets, no placeholder board. The request composer, ticket board,
- * lanes, change cards and hold bar mount here as their server sides land.
+ * It asks the server whether the pipeline is live and says so plainly: "Not connected" only
+ * when the Concord Code routes are absent or unreachable, "Turned off" / "Not available" with
+ * the server's reason when they answer but the pipeline cannot be used. When connected, it
+ * mounts the request composer (plan a request against this project's files) and the ticket
+ * board for the started tickets, both on the server's own answers. No sample tickets.
+ * Lanes, change cards and the hold bar mount here as their server sides land.
  */
 
 import { useCallback, useEffect, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { checkPipeline, type PipelineConnection } from './pipelineFlag';
+import { RequestComposer, type PlanResult, type PlannedTicket } from './RequestComposer';
+import { TicketBoard } from './TicketBoard';
+import type { BoardTicket } from './board';
+import { planForProject, startTickets, loadBoard, sendViaApi, type Send } from './pipelineApi';
 
-export default function PipelinePane() {
+export default function PipelinePane({ projectId, paths = [], send = sendViaApi }: { projectId?: string; paths?: string[]; send?: Send }) {
   const [conn, setConn] = useState<PipelineConnection>({ state: 'checking' });
   const check = useCallback(async () => {
     setConn({ state: 'checking' });
@@ -58,6 +64,60 @@ export default function PipelinePane() {
           </div>
         )}
       </section>
+      {conn.state === 'connected' && (projectId
+        ? <Flow projectId={projectId} paths={paths} send={send} />
+        : <p className="p-2 text-[12px] pf-faint">Open a project to plan fixes against its files.</p>)}
+    </div>
+  );
+}
+
+/** Plan → start → board, for the open Concord project. Every list comes from the server. */
+function Flow({ projectId, paths, send }: { projectId: string; paths: string[]; send: Send }) {
+  const [requestId, setRequestId] = useState<string | null>(null);
+  const [started, setStarted] = useState<string | null>(null);
+  const [board, setBoard] = useState<BoardTicket[] | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const onPlan = useCallback(async (request: string): Promise<PlanResult> => {
+    setNote(null);
+    const r = await planForProject({ projectId, request, paths }, send);
+    setRequestId(r.requestId);
+    return r.plan;
+  }, [projectId, paths, send]);
+
+  const refresh = useCallback(async (id: string) => {
+    setLoading(true);
+    const b = await loadBoard(id, send);
+    setLoading(false);
+    if (b.ok) setBoard(b.tickets); else setNote(`Could not load the tickets: ${b.error}.`);
+  }, [send]);
+
+  const onStart = useCallback(async (tickets: PlannedTicket[]) => {
+    if (!requestId) return;
+    const r = await startTickets(requestId, tickets, send);
+    if (!r.ok) { setNote(r.error === 'plan_expired' ? 'That plan expired. Plan the request again.' : `The tickets were not started: ${r.error}.`); return; }
+    setStarted(requestId);
+    await refresh(requestId);
+  }, [requestId, send, refresh]);
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col overflow-auto border-t pf-rule" data-testid="pf-pipeline-flow">
+      {!started && <RequestComposer onPlan={onPlan} onStart={(t) => void onStart(t)} />}
+      {note && <p role="alert" className="p-2 text-[12px]" data-testid="pf-flow-note">{note}</p>}
+      {started && (
+        <section aria-label="Tickets">
+          <div className="flex items-center gap-2 px-2 pt-2">
+            <p className="pf-label">Tickets</p>
+            <button type="button" className="pf-btn ml-auto inline-flex items-center gap-1 text-[11px]" disabled={loading} onClick={() => void refresh(started)}>
+              <RefreshCw className="h-3 w-3" aria-hidden /> {loading ? 'Loading…' : 'Refresh'}
+            </button>
+            <button type="button" className="pf-btn text-[11px]" onClick={() => { setStarted(null); setBoard(null); setRequestId(null); }}>New request</button>
+          </div>
+          {board && <TicketBoard tickets={board} />}
+          <p className="p-2 text-[11px] pf-faint">Each ticket has a pin test that must fail on the current code and pass on the fix. It is pending until it runs on your device.</p>
+        </section>
+      )}
     </div>
   );
 }
