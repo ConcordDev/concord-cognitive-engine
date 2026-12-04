@@ -410,7 +410,7 @@ export default function WorldObservatoryPage() {
             {totalStuck > 0 && (
               <span className="flex items-center gap-1 rounded-full border border-red-500/40 bg-red-500/10 px-2.5 py-1 font-medium text-red-200">
                 <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
-                {totalStuck} stuck scheduler{totalStuck === 1 ? '' : 's'}
+                {totalStuck} distinct stuck scheduler{totalStuck === 1 ? '' : 's'}
               </span>
             )}
             {lastRefresh && <span>scanned {lastRefresh.toLocaleTimeString()}</span>}
@@ -487,9 +487,9 @@ export default function WorldObservatoryPage() {
                           <span className="shrink-0 rounded-full bg-amber-500/20 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-amber-200">Test data</span>
                         )}
                         {stuck ? (
-                          <span className="flex shrink-0 items-center gap-1 rounded-full bg-red-500/20 px-1.5 py-0.5 text-[9px] font-medium text-red-200">
+                          <span className="flex shrink-0 items-center gap-1 rounded-full bg-red-500/20 px-1.5 py-0.5 text-[9px] font-medium text-red-200" title="Stuck faction schedulers in this world (a scheduler stuck in several worlds counts once in the distinct headline)">
                             <ShieldAlert className="h-3 w-3" aria-hidden="true" />
-                            {w.stuckFactionSchedulers}
+                            {w.stuckFactionSchedulers} stuck
                           </span>
                         ) : (
                           <span className="flex shrink-0 items-center gap-1 rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-medium text-emerald-300">
@@ -603,7 +603,7 @@ export default function WorldObservatoryPage() {
                               </div>
                               <div className="mt-1 flex items-center justify-between text-[10px] text-slate-400">
                                 <span>momentum {s.momentum}</span>
-                                {s.phase && <span>{s.phase}</span>}
+                                {s.phase && <span>phase {s.phase}</span>}
                               </div>
                             </div>
                           ))}

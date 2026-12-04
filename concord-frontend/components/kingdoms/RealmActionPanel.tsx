@@ -135,6 +135,16 @@ export function RealmActionPanel() {
   const [revokingId, setRevokingId] = useState<string | null>(null);
   const [takeoverResult, setTakeoverResult] = useState<TakeoverResult | null>(null);
   const [mintedDtuId, setMintedDtuId] = useState<string | null>(null);
+  // Pair 4 (kingdoms-001 F2): the Saved state was view-local useState and
+  // reset on every tab switch, so the panel could neither show the
+  // existing snapshot nor mint past the duplicate guard. Persist the id
+  // (the panel already keeps its world hint in localStorage).
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem('kingdoms:realm:mintedDtuId');
+      if (saved) setMintedDtuId(saved);
+    } catch { /* storage unavailable */ }
+  }, []);
   const [publishedDtuId, setPublishedDtuId] = useState<string | null>(null);
   const [agentReply, setAgentReply] = useState<string | null>(null);
 
@@ -298,12 +308,21 @@ export function RealmActionPanel() {
           meta: { visibility: 'private', consent: { allowCitations: false }, realm: { mine: myRealm, all: realmList.slice(0, 50), recentDecree: decreeResult, loyalty: loyaltyResult, takeover: takeoverResult } },
         }, 'world_asset', ['private']),
       });
+      // A duplicate_blocked answer means this exact snapshot already
+      // exists as a DTU — adopt the persisted id as the Saved state
+      // instead of dead-ending (kingdoms-001 F2).
+      const respError = r.data?.error ?? r.data?.result?.error ?? r.data?.result?.reason;
+      if (respError === 'duplicate_blocked' && mintedDtuId) {
+        ok(`This realm snapshot is already saved as DTU ${mintedDtuId}.`);
+        return;
+      }
       const dtu = r.data?.result?.dtu ?? r.data?.dtu ?? r.data?.result;
       const id = dtu?.id ?? dtu?.dtuId;
       if (id) {
         setMintedDtuId(id);
+        try { window.localStorage.setItem('kingdoms:realm:mintedDtuId', id); } catch { /* storage unavailable */ }
         pipe.publish('kingdoms.mintedDtuId', id, { label: `realm DTU ${id.slice(0, 8)}` });
-        ok(`Realm DTU ${id.slice(0, 8)}…`);
+        ok(`Realm snapshot saved as DTU ${id}.`);
       }
       else err('No DTU id returned.');
     } catch (e) { err(pickMessage(e)); }
@@ -312,6 +331,23 @@ export function RealmActionPanel() {
   async function actDm() {
     if (!recipient.trim()) { err('Enter a recipient.'); return; }
     setBusy('dm'); setFeedback(null);
+    // Pair 4 (kingdoms-001 F6): the surface displays rulers by name, but
+    // /api/social/dm takes a user id — a displayed name answered
+    // "recipient not found". Resolve a name through the platform's own
+    // mention search (the DM-picker resolver) before sending.
+    let toUserId = recipient.trim();
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(toUserId)) {
+      try {
+        const sr = await api.get('/api/social/mention-search', { params: { q: toUserId, limit: 10 } });
+        const rows: Array<{ id?: string; userId?: string; username?: string; displayName?: string; name?: string }> =
+          sr.data?.users ?? sr.data?.results ?? sr.data?.profiles ?? [];
+        const want = toUserId.toLowerCase();
+        const match = rows.find((u) => [u.username, u.displayName, u.name].some((v) => v && v.toLowerCase() === want));
+        if (!match) { err(`No user matches "${toUserId}" — enter a ruler's exact name or their user id.`); setBusy(null); return; }
+        toUserId = String(match.id ?? match.userId ?? '');
+        if (!toUserId) { err(`No user matches "${recipient.trim()}".`); setBusy(null); return; }
+      } catch { err('Recipient lookup failed — enter the user id directly.'); setBusy(null); return; }
+    }
     const body = [
       `👑 Realm dispatch`,
       myRealm ? `From: ${myRealm.name} (capital ${myRealm.capital_settlement_id ?? '—'})` : '',
@@ -322,7 +358,7 @@ export function RealmActionPanel() {
     ].filter(Boolean).join('\n');
     try {
       const messageId = await dmRecall.run(async () => {
-        const r = await api.post('/api/social/dm', { toUserId: recipient.trim(), content: body });
+        const r = await api.post('/api/social/dm', { toUserId, content: body });
         if (r.data?.ok === false) throw new Error(r.data?.error ?? 'send failed');
         return r.data?.message?.id as string;
       });
@@ -389,7 +425,7 @@ export function RealmActionPanel() {
     { id: 'election',    label: 'Election',   desc: 'Takeover via election',                icon: Vote,       accent: '#06b6d4', handler: () => actTakeover('election') },
     { id: 'mint',        label: mintedDtuId      ? 'Saved'     : 'Mint snapshot',  desc: mintedDtuId      ? `DTU ${mintedDtuId.slice(0, 8)}…`     : 'Private realm-state DTU',                icon: Sparkles, accent: '#3b82f6', handler: actMint },
     { id: 'dm',          label: 'DM ally',    desc: 'Send realm dispatch to ally',          icon: Send,       accent: '#f97316', handler: actDm },
-    { id: 'publish',     label: publishedDtuId ? 'Published' : 'Publish decree', desc: publishedDtuId ? `DTU ${publishedDtuId.slice(0, 8)}…` : 'Public decree DTU + federation',          icon: Globe,    accent: '#15803d', handler: actPublish, disabled: !decreeResult },
+    { id: 'publish',     label: publishedDtuId ? 'Published' : 'Publish decree', desc: publishedDtuId ? `DTU ${publishedDtuId.slice(0, 8)}…` : decreeResult ? 'Public decree DTU + federation' : 'Issue a decree first — publishing makes it a public DTU', icon: Globe, accent: '#15803d', handler: actPublish, disabled: !decreeResult },
     { id: 'agent',       label: 'Council',    desc: 'Agent in the voice of a CK3 council',  icon: Wand2,      accent: '#c084fc', handler: actAgent },
   ];
 
@@ -409,7 +445,7 @@ export function RealmActionPanel() {
         </select>
         <input type="text" value={decreeMagnitude} onChange={(e) => setDecreeMagnitude(e.target.value.replace(/[^\d.]/g, ''))} disabled={decreeKind !== 'tax_change'} className="bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[11px] text-white font-mono disabled:opacity-40" placeholder="new tax rate 0–0.50 (tax_change)" />
         <input type="text" value={decreeTargetNpc} onChange={(e) => setDecreeTargetNpc(e.target.value)} disabled={decreeKind !== 'pardon' && decreeKind !== 'exile'} className="bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[11px] text-white disabled:opacity-40" placeholder="target NPC id (pardon/exile)" />
-        <input type="text" value={recipient} onChange={(e) => setRecipient(e.target.value)} className="md:col-span-4 bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white" placeholder="DM ally user id" />
+        <input type="text" value={recipient} onChange={(e) => setRecipient(e.target.value)} className="md:col-span-4 bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white" placeholder="DM ally — exact name or user id" />
       </div>
 
       <div className="flex items-center gap-2 flex-wrap">

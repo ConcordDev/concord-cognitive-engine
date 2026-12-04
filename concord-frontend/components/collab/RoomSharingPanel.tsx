@@ -38,7 +38,12 @@ interface PresenceRow {
 }
 
 interface MembersResult {
-  owner: { displayName: string; isOwner: boolean };
+  // CO-F4: the server's owner card (presentDocOwner, the same shape
+  // the documents' getPermissions returns) names the field
+  // ownerDisplayName — this panel typed it as displayName, read
+  // undefined, and rendered the owner row as a blank before "· owner"
+  // on every room.
+  owner: { ownerDisplayName: string; isOwner: boolean };
   members: MemberRow[];
   myTier: string;
   isOwner: boolean;
@@ -159,7 +164,7 @@ export function RoomSharingPanel({ roomId }: { roomId: string }) {
       {members ? (
         <ul data-testid="cb-room-members" className="mt-2 space-y-1.5 text-[14px] text-zinc-300">
           <li>
-            {members.owner.displayName} <span className="text-zinc-500">· owner</span>
+            {members.owner.ownerDisplayName || 'Owner'} <span className="text-zinc-500">· owner</span>
           </li>
           {members.members.map((row, index) => (
             <li key={row.userId || `member-${index}`} className="flex items-center gap-3">

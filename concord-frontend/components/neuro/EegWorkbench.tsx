@@ -161,6 +161,28 @@ export function EegWorkbench() {
   const ok = (t: string) => setFeedback({ kind: 'ok', text: t });
   const err = (t: string) => setFeedback({ kind: 'err', text: t });
 
+  // NU-F4: result strips and per-recording results must not outlive
+  // the context they describe. The feedback strip renders below every
+  // tab, so an Epoch refusal used to ride onto Time-Freq / Source /
+  // Statistics; and the waveform (and topo/epoch/tf/source) results
+  // describe the recording they ran on, so switching the recording
+  // left the previous recording's traces standing until a manual
+  // re-run. Tab switches clear the strip; a recording switch clears
+  // the strip and every result the old recording produced. (The
+  // preprocess card names its own derived recording, so it is never
+  // misattributed and is left standing.)
+  const selectTab = (next: Tab) => { setTab(next); setFeedback(null); };
+  const selectRecording = (id: string) => {
+    if (id === activeId) { setActiveId(id); return; }
+    setActiveId(id);
+    setFeedback(null);
+    setWaveform(null);
+    setTopo(null);
+    setEpoch(null);
+    setTf(null);
+    setSource(null);
+  };
+
   const refreshRecordings = useCallback(async () => {
     const r = await lensRun('neuro', 'listRecordings', {});
     if (r.data?.ok && r.data.result) {
@@ -420,7 +442,7 @@ export function EegWorkbench() {
       {/* recording selector */}
       <div className="flex items-center gap-2 flex-wrap">
         <span className={labelCls + ' !mb-0'}>Recording</span>
-        <select value={activeId} onChange={(e) => setActiveId(e.target.value)} aria-label="Recording" className={cn(inputCls, 'w-auto min-w-[220px]')}>
+        <select value={activeId} onChange={(e) => selectRecording(e.target.value)} aria-label="Recording" className={cn(inputCls, 'w-auto min-w-[220px]')}>
           <option value="">— none imported —</option>
           {recordings.map((r) => (
             <option key={r.id} value={r.id}>{r.name} ({r.channelCount}ch · {r.durationSec}s)</option>
@@ -451,7 +473,7 @@ export function EegWorkbench() {
         {TABS.map((t) => {
           const Icon = t.icon;
           return (
-            <button key={t.id} type="button" onClick={() => setTab(t.id)}
+            <button key={t.id} type="button" onClick={() => selectTab(t.id)}
               className={cn('flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[11px] font-medium transition-colors',
                 tab === t.id ? 'bg-purple-500/20 text-purple-200' : 'text-zinc-400 hover:bg-zinc-800/60 hover:text-white')}>
               <Icon className="h-3.5 w-3.5" />{t.label}

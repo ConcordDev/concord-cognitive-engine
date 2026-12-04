@@ -138,8 +138,12 @@ export function WorkbenchPanel() {
       setTextInput('');
       setTitle('');
     },
-    onError: () => {
-      useUIStore.getState().addToast({ type: 'error', message: 'Operation failed. Please try again.' });
+    onError: (err) => {
+      // A failed ingest must not leave the previous success banner
+      // standing beside it (ingest-001 remainder), and the server's own
+      // reason surfaces instead of a generic line.
+      setReceipt(null);
+      useUIStore.getState().addToast({ type: 'error', message: err instanceof Error && err.message ? err.message : 'Ingest failed. Please try again.' });
     },
   });
 
@@ -398,7 +402,7 @@ export function WorkbenchPanel() {
               <span className="flex-1">
                 Ingested {receipt.createdCount} chunk{receipt.createdCount !== 1 ? 's' : ''} as DTUs
                 {receipt.created[0] ? <> — first: <span className="font-mono text-xs">{receipt.created[0].dtuId}</span></> : null}
-                {receipt.dedupedCount > 0 ? <> · {receipt.dedupedCount} chunk{receipt.dedupedCount !== 1 ? 's' : ''} already present, not duplicated</> : null}
+                {receipt.dedupedCount > 0 ? <> · {receipt.dedupedCount} chunk{receipt.dedupedCount !== 1 ? 's' : ''} already present, not duplicated{receipt.deduped[0] ? <> — existing: <span className="font-mono text-xs">{receipt.deduped[0].dtuId}</span></> : null}</> : null}
                 {receipt.failures > 0 ? <> · {receipt.failures} failed</> : null}
               </span>
               <button onClick={() => setReceipt(null)} className="text-green-400/70 hover:text-green-300" aria-label="Dismiss receipt">

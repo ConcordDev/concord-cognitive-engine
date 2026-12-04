@@ -159,6 +159,27 @@ export default function TimelineLensPage() {
 
   const loadMore = useCallback(() => setLimit((n) => n + 30), []);
 
+  // TL-F2: an Alerts click opens the post the notification is about.
+  // The target may sit beyond the loaded page of the feed, so the
+  // effect loads deeper until the post is present, then scrolls to
+  // its anchored card; the highlight clears itself after a few
+  // seconds.
+  const [focusPostId, setFocusPostId] = useState<string | null>(null);
+  const openPost = useCallback((postId: string) => {
+    setFocusPostId(postId);
+    setTab('feed');
+  }, []);
+  useEffect(() => {
+    if (tab !== 'feed' || !focusPostId) return;
+    if (!posts.some((p) => p.id === focusPostId)) {
+      if (posts.length < (feed?.total ?? 0)) loadMore();
+      return;
+    }
+    document.getElementById(`post-${focusPostId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const t = setTimeout(() => setFocusPostId(null), 4000);
+    return () => clearTimeout(t);
+  }, [tab, focusPostId, posts, feed?.total, loadMore]);
+
   const compose = useCallback(() => {
     setTab((t) => (t === 'feed' || t === 'timeline' ? t : 'feed'));
     let tries = 0;
@@ -237,7 +258,7 @@ export default function TimelineLensPage() {
           {tab === 'profile' && <ProfilePanel viewerId={viewerId} />}
           {tab === 'albums' && <AlbumsPanel />}
           {tab === 'memories' && <MemoriesPanel />}
-          {tab === 'notifications' && <NotificationsPanel />}
+          {tab === 'notifications' && <NotificationsPanel onOpenPost={openPost} />}
 
           {(tab === 'feed' || tab === 'timeline') && (
             <>
@@ -325,7 +346,7 @@ export default function TimelineLensPage() {
                     </div>
                   ) : (
                     visiblePosts.map((post) => (
-                      <PostCard key={post.id} post={post} viewerId={viewerId} />
+                      <PostCard key={post.id} post={post} viewerId={viewerId} highlighted={post.id === focusPostId} />
                     ))
                   )}
 

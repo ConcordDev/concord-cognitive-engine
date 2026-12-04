@@ -7,7 +7,7 @@ import { Handshake, Paintbrush, PenTool, Monitor, Search } from 'lucide-react';
 // ---------------------------------------------------------------------------
 
 export type ProjectType = 'design' | 'development' | 'research' | 'art' | 'writing';
-export type SessionStatus = 'open' | 'in-progress' | 'full' | 'private';
+export type SessionStatus = 'open' | 'in-progress' | 'full' | 'private' | 'closed';
 export type Privacy = 'public' | 'private' | 'invite-only';
 // 'participant' is a real, honest category — a live joiner tracked by the
 // backend's genuine session roster (collab.sessionJoin/sessionRoster) who
@@ -38,6 +38,10 @@ export interface CollabSession {
   description: string;
   startedAt: number;
   linkedProjectId?: string;
+  // CO-F2: stamped by End Session so a closed record carries its own
+  // end time and shared-file count into the History derivation.
+  endedAt?: number;
+  filesShared?: number;
 }
 
 export interface ChatMessage {
@@ -133,6 +137,7 @@ export const STATUS_STYLES: Record<SessionStatus, string> = {
   'in-progress': 'bg-neon-blue/20 text-neon-blue border-neon-blue/30',
   full: 'bg-amber-500/20 text-amber-400 border-amber-500/30',
   private: 'bg-neon-purple/20 text-neon-purple-bright border-neon-purple/30',
+  closed: 'bg-zinc-500/20 text-zinc-400 border-zinc-500/30',
 };
 
 export const ROLE_BADGE: Record<ParticipantRole, { label: string; color: string }> = {

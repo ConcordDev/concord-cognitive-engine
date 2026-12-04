@@ -731,6 +731,67 @@ async function fetchDtusFacts(): Promise<LensFactsResult> {
   };
 }
 
+/**
+ * Goals facts (FIX-goals-001) — the Ask from Goals had no facts
+ * provider at all, so with a goal saved and reload-verified in the
+ * lens's own store, the assistant still answered the family default
+ * "You don't have any goals saved yet". The read mirrors the Goals
+ * list's own call verbatim (GoalsListPanel via useLensData:
+ * GET /api/lens/goals?type=goal&limit=200), including its derivation
+ * (goal fields live on item.data; the panel spreads data over the
+ * item). A genuinely empty store yields the grounded fact "0" —
+ * the assistant's empty answer is then true and cited, not default.
+ */
+async function fetchGoalsFacts(): Promise<LensFactsResult> {
+  const facts: AccountFact[] = [];
+  const unreadable: string[] = [];
+
+  try {
+    const res = await api.get('/api/lens/goals?type=goal&limit=200');
+    const items = (res.data?.artifacts ?? []) as Array<{
+      title?: string;
+      data?: { title?: string; status?: string; category?: string; targetDate?: string; progress?: number };
+      meta?: { status?: string };
+    }>;
+    const goals = items.map((item) => ({
+      title: item.data?.title || item.title || 'Untitled goal',
+      status: item.data?.status || item.meta?.status || 'active',
+      category: item.data?.category || '',
+      targetDate: item.data?.targetDate || '',
+      progress: typeof item.data?.progress === 'number' ? item.data.progress : undefined,
+    }));
+    const active = goals.filter((g) => g.status === 'active');
+    const completed = goals.filter((g) => g.status === 'completed');
+    facts.push({
+      label: 'Goals saved',
+      value: `${formatNumber(goals.length)} — ${formatNumber(active.length)} active, ${formatNumber(completed.length)} completed`,
+      source: 'Goals list — GET /api/lens/goals?type=goal',
+    });
+    if (active.length > 0) {
+      facts.push({
+        label: 'Active goals',
+        value: active
+          .slice(0, 5)
+          .map((g) => `${g.title}${g.category ? ` (${g.category}` : ''}${g.targetDate ? `${g.category ? ' · ' : ' ('}target ${g.targetDate}` : ''}${g.category || g.targetDate ? ')' : ''}${g.progress !== undefined ? ` — ${g.progress}%` : ''}`)
+          .join('; '),
+        source: 'Goals list — GET /api/lens/goals?type=goal',
+      });
+    }
+  } catch {
+    unreadable.push('the goals list (GET /api/lens/goals?type=goal)');
+  }
+
+  return {
+    facts,
+    unreadable,
+    lensLabel: 'Goals',
+    rule:
+      'Rule: answer questions about the Goals lens ONLY from the facts above, and name the source you used. ' +
+      'You are answering about the Goals lens and the user\'s own saved goals — never describe another lens\'s ' +
+      'contents in its place. If a value is not listed above, say the Goals surface doesn\'t give you that right now.',
+  };
+}
+
 const PROVIDERS: Record<string, () => Promise<LensFactsResult>> = {
   analytics: fetchAnalyticsFacts,
   conkay: fetchConkayFacts,
@@ -740,6 +801,7 @@ const PROVIDERS: Record<string, () => Promise<LensFactsResult>> = {
   feed: fetchFeedFacts,
   hypothesis: fetchHypothesisFacts,
   dtus: fetchDtusFacts,
+  goals: fetchGoalsFacts,
   physics: fetchPhysicsFacts,
 };
 

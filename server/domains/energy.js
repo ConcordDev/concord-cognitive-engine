@@ -238,7 +238,21 @@ export default function registerEnergyActions(registerLensAction) {
    * result.mix[]: { fuel, mwh, sharePct }. sharePct is that fuel's
    * percent of latest-period generation, one decimal. The Rates panel
    * formats sharePct. There is no field named pct.
+   *
+   * EN-F1: the v2 rows name their fields `fueltypeid` and
+   * `fuelTypeDescription` — the handler used to read
+   * `fueltypeDescription`/`fueltype`, which exist on no real row, so
+   * every row fell into the "Other" bucket and the mix rendered as a
+   * single "Other: 100.0%" row. The rows also mix rollups with
+   * leaves: ALL (the total), FOS (fossil fuels) and REN (renewables)
+   * are aggregates of the same generation, and BIT/SUB/LIG are coal
+   * ranks already inside COW — summing every row double-counts. The
+   * mix is the partition set below, shared against EIA's own ALL
+   * total; HPS (pumped storage) is storage, not a generation source,
+   * and stays out of the partition.
    */
+  const MIX_PARTITION = ["COW", "NG", "NUC", "HYC", "WND", "SUN", "GEO", "BIO", "PEL", "PC", "ORW", "OTH"];
+  const MIX_RENEWABLE_IDS = new Set(["SUN", "WND", "HYC", "GEO", "BIO", "ORW"]);
   registerLensAction("energy", "eia-generation-mix", async (_ctx, _artifact, params = {}) => {
     const region = String(params.region || "US").toUpperCase().trim();
     const apiKey = process.env.EIA_API_KEY;
@@ -246,7 +260,7 @@ export default function registerEnergyActions(registerLensAction) {
       return { ok: false, error: "EIA_API_KEY env required (free at https://www.eia.gov/opendata/register.php)" };
     }
     try {
-      const url = `${EIA_BASE}/electricity/electric-power-operational-data/data/?api_key=${encodeURIComponent(apiKey)}&frequency=monthly&data[0]=generation&facets[location][]=${region}&facets[sectorid][]=99&sort[0][column]=period&sort[0][direction]=desc&offset=0&length=50`;
+      const url = `${EIA_BASE}/electricity/electric-power-operational-data/data/?api_key=${encodeURIComponent(apiKey)}&frequency=monthly&data[0]=generation&facets[location][]=${region}&facets[sectorid][]=99&sort[0][column]=period&sort[0][direction]=desc&offset=0&length=100`;
       const r = await fetch(url);
       if (!r.ok) {
         if (r.status === 403) return { ok: false, error: "EIA API key invalid or quota exceeded" };
@@ -260,30 +274,38 @@ export default function registerEnergyActions(registerLensAction) {
       // Group by fuel type from the latest period.
       const latestPeriod = rows[0]?.period;
       const latestRows = rows.filter((r) => r.period === latestPeriod);
-      const byFuel = {};
-      let totalMWh = 0;
+      const byFuel = new Map();
+      let allTotal = 0;
+      let partitionTotal = 0;
       for (const row of latestRows) {
-        const fuel = row.fueltypeDescription || row.fueltype || "Other";
+        const id = String(row.fueltypeid || "").toUpperCase();
         const gen = parseFloat(row.generation) || 0;
-        byFuel[fuel] = (byFuel[fuel] || 0) + gen;
-        totalMWh += gen;
+        if (id === "ALL") { allTotal = gen; continue; }
+        if (!MIX_PARTITION.includes(id)) continue;
+        const desc = String(row.fuelTypeDescription || id).trim();
+        const fuel = desc.charAt(0).toUpperCase() + desc.slice(1);
+        const entry = byFuel.get(id) || { fuel, mwh: 0 };
+        entry.mwh += gen;
+        byFuel.set(id, entry);
+        partitionTotal += gen;
       }
-      const mix = Object.entries(byFuel)
-        .map(([fuel, mwh]) => ({
-          fuel,
-          mwh: Math.round(mwh),
-          sharePct: totalMWh > 0 ? Math.round((mwh / totalMWh) * 1000) / 10 : 0,
+      const totalMWh = allTotal > 0 ? allTotal : partitionTotal;
+      const mixWithIds = [...byFuel.entries()]
+        .map(([id, e]) => ({
+          id,
+          fuel: e.fuel,
+          mwh: Math.round(e.mwh),
+          sharePct: totalMWh > 0 ? Math.round((e.mwh / totalMWh) * 1000) / 10 : 0,
         }))
         .sort((a, b) => b.mwh - a.mwh);
-      const renewables = ["Solar", "Wind", "Hydro", "Geothermal", "Other Biomass", "Wood and Wood-Derived Fuels"];
-      const renewableShare = mix
-        .filter((m) => renewables.some((r) => m.fuel.toLowerCase().includes(r.toLowerCase())))
+      const renewableShare = mixWithIds
+        .filter((m) => MIX_RENEWABLE_IDS.has(m.id))
         .reduce((s, m) => s + m.sharePct, 0);
       return {
         ok: true,
         result: {
           region, latestPeriod,
-          mix, totalMWh,
+          mix: mixWithIds.map(({ id, ...rest }) => rest), totalMWh,
           renewableSharePct: Math.round(renewableShare * 10) / 10,
           source: "eia-electric-power-operational",
         },

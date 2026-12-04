@@ -6,9 +6,11 @@
 import { useState, useCallback, useEffect } from 'react';
 import { lensRun } from '@/lib/api/client';
 import { ChartKit } from '@/components/viz';
-import { BarChart3, Loader2, Plus } from 'lucide-react';
+import { BarChart3, Loader2, Plus, Trash2 } from 'lucide-react';
+import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 
 interface MetricSample {
+  id?: string;
   at: number;
   inbound: number;
   outbound: number;
@@ -76,6 +78,20 @@ export function MetricsDashboardPanel() {
       setBusy(false);
     }
   }, [inbound, outbound, label, load, windowIdx]);
+
+  // FD-F2: samples are listed, not chart-only, and each carries a
+  // delete — a sample recorded in error used to stand forever.
+  // Samples recorded before ids existed are addressed by timestamp.
+  const removeSample = useCallback(async (s: MetricSample) => {
+    setErr(null);
+    try {
+      const r = await lensRun('federation', 'deleteMetric', { sampleId: s.id ?? String(s.at) });
+      if (!r.data.ok) { setErr(r.data.error || 'delete failed'); return; }
+      await load(windowIdx);
+    } catch {
+      setErr('delete failed');
+    }
+  }, [load, windowIdx]);
 
   const chartData = (data?.series ?? []).map((s) => ({
     t: new Date(s.at).toLocaleDateString(),
@@ -175,6 +191,24 @@ export function MetricsDashboardPanel() {
             <p className="text-xs text-gray-400 italic">
               No metric samples in this window. Record one above.
             </p>
+          )}
+          {(data.series ?? []).length > 0 && (
+            <ul className="mt-3 space-y-1">
+              {[...data.series].reverse().map((s) => (
+                <li key={s.id ?? s.at} className="flex items-center gap-2 text-[11px] text-gray-300 border border-white/5 rounded px-2 py-1.5">
+                  <span className="text-gray-400">{new Date(s.at).toLocaleString()}</span>
+                  <span className="flex-1 truncate">{s.label || 'sample'} · in {s.inbound} · out {s.outbound}</span>
+                  <StickyDeleteConfirm
+                    onConfirm={() => removeSample(s)}
+                    armLabel={<Trash2 className="w-3 h-3" />}
+                    confirmLabel="Delete this sample?"
+                    armAriaLabel={`Delete metric sample ${s.label || s.at}`}
+                    confirmAriaLabel="Confirm delete metric sample"
+                    className="p-1 text-rose-300 hover:text-rose-200"
+                  />
+                </li>
+              ))}
+            </ul>
           )}
         </>
       ) : null}

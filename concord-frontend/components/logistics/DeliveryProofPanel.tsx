@@ -6,9 +6,9 @@ import { lensRun } from '@/lib/api/client';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 
 interface POD { id: string; shipmentId: string; signatureName: string; signatureUrl: string | null; photoUrl: string | null; gpsLat: number | null; gpsLng: number | null; deliveredAt: string; receivedBy: string }
-interface Shipment { id: string; trackingNumber: string | null; reference?: string; origin: string; destination: string; status: string }
+interface Shipment { id: string; trackingNumber: string | null; reference?: string; origin: string; destination: string; status: string; podId?: string | null }
 
-export function DeliveryProofPanel() {
+export function DeliveryProofPanel({ onDataChanged }: { onDataChanged?: () => void } = {}) {
   const [pods, setPods] = useState<POD[]>([]);
   const [shipments, setShipments] = useState<Shipment[]>([]);
   const [loading, setLoading] = useState(true);
@@ -25,7 +25,13 @@ export function DeliveryProofPanel() {
       ]);
       setPods((p.data?.result?.pods || []) as POD[]);
       const items = (s.data?.result?.shipments || s.data?.result?.items || []) as Shipment[];
-      setShipments(items.filter(x => x.status !== 'delivered'));
+      // logistics-007: the selector excluded every delivered shipment —
+      // but a shipment delivered through the status flow still needs its
+      // proof of delivery recorded after the fact, and delivery-confirm
+      // itself imposes no status precondition. Offer every shipment
+      // that does not already carry a POD (pending or delivered alike);
+      // a shipment with a POD is the only one that cannot take another.
+      setShipments(items.filter(x => !x.podId));
     } catch (e) { console.error('[POD] failed', e); }
     finally { setLoading(false); }
   }
@@ -33,6 +39,7 @@ export function DeliveryProofPanel() {
   async function remove(id: string) {
     await lensRun({ domain: 'logistics', action: 'pods-delete', input: { id } });
     await refresh();
+    onDataChanged?.();
   }
 
   async function confirm() {
@@ -44,6 +51,7 @@ export function DeliveryProofPanel() {
       });
       setForm({ shipmentId: '', signatureName: '', receivedBy: '', photoUrl: '', gpsLat: '', gpsLng: '' });
       await refresh();
+      onDataChanged?.();
     } catch (e) { console.error('[POD] confirm', e); }
   }
 
@@ -57,7 +65,7 @@ export function DeliveryProofPanel() {
 
       <div className="p-3 border-b border-white/10 grid grid-cols-3 gap-2">
         <select value={form.shipmentId} onChange={e => setForm({ ...form, shipmentId: e.target.value })} className="col-span-2 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white">
-          <option value="">Select pending shipment…</option>
+          <option value="">Select shipment…</option>
           {shipments.map(s => <option key={s.id} value={s.id}>{s.trackingNumber || s.reference || 'No tracking #'} · {s.destination}</option>)}
         </select>
         <input value={form.signatureName} onChange={e => setForm({ ...form, signatureName: e.target.value })} placeholder="Signed by (name)" className="px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />

@@ -48,7 +48,17 @@ export function QualityDistribution() {
         <div className="flex items-center gap-2">
           <BarChart3 className="h-5 w-5 text-cyan-400" />
           <h2 className="text-sm font-semibold text-white">CRETI quality distribution</h2>
-          <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-zinc-400">/api/dtus · live CRETI scores · 30s poll</span>
+          {/* CR-F2: the tag claimed "live CRETI scores" unconditionally
+              while the view's own figures read WITH CRETI 0 · COVERAGE
+              0% — a live-scores claim contradicted by the surface's own
+              numbers. The tag now derives from the data it describes. */}
+          <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-zinc-400">
+            {dtus.isPending
+              ? '/api/dtus · 30s poll'
+              : withCreti.length > 0
+                ? '/api/dtus · live CRETI scores · 30s poll'
+                : '/api/dtus · no CRETI-scored DTUs in corpus · 30s poll'}
+          </span>
         </div>
         {list.length > 0 && (
           <SaveAsDtuButton
@@ -69,6 +79,11 @@ export function QualityDistribution() {
         <Cell label="Mean aggregate" value={aggMean.toFixed(3)} />
         <Cell label="Coverage" value={`${list.length ? Math.round((withCreti.length / list.length) * 100) : 0}%`} />
       </div>
+      {!dtus.isPending && !dtus.isError && withCreti.length === 0 && (
+        <p className="text-xs text-zinc-400">
+          None of the sampled DTUs carry numeric CRETI scores yet — the corpus lists CRETI as summary text, not scores. The distribution appears when the scoring pipeline produces them.
+        </p>
+      )}
       {withCreti.length > 0 && (
         <>
           <div className="rounded-md border border-zinc-800 bg-zinc-950/40 p-3">

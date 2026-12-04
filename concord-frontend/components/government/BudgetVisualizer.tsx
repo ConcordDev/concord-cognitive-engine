@@ -9,9 +9,14 @@ export interface BudgetCategory {
   name: string;
   amountBillions: number;
   pctOfTotal: number;
-  yoyChangePct: number;
-  color: string;
+  // GV-F1: the macro supplies a real prior-year delta or null (the
+  // panel used to call .toFixed on an absent field and crash on
+  // every real open). Colors are presentation, owned here.
+  yoyChangePct: number | null;
+  color?: string;
 }
+
+const PALETTE = ['#22d3ee', '#a78bfa', '#34d399', '#fbbf24', '#f472b6', '#60a5fa', '#fb923c', '#4ade80', '#e879f9', '#38bdf8'];
 
 export function BudgetVisualizer() {
   const [scope, setScope] = useState<'federal' | 'state' | 'local'>('federal');
@@ -90,16 +95,20 @@ export function BudgetVisualizer() {
             {sortedCats.map((c, i) => (
               <div key={c.name}>
                 <div className="flex items-center gap-2 text-xs mb-0.5">
-                  <span className="w-3 h-3 rounded" style={{ backgroundColor: c.color }} />
+                  <span className="w-3 h-3 rounded" style={{ backgroundColor: c.color || PALETTE[i % PALETTE.length] }} />
                   <span className="text-white">{c.name}</span>
                   <span className="ml-auto tabular-nums text-cyan-300">${c.amountBillions.toFixed(1)}B</span>
                   <span className="tabular-nums text-gray-400 w-12 text-right">{c.pctOfTotal.toFixed(1)}%</span>
-                  <span className={cn('tabular-nums w-14 text-right',
-                    c.yoyChangePct > 0 ? 'text-green-400' : c.yoyChangePct < 0 ? 'text-red-400' : 'text-gray-400'
-                  )}>{c.yoyChangePct > 0 ? '+' : ''}{c.yoyChangePct.toFixed(1)}%</span>
+                  {typeof c.yoyChangePct === 'number' ? (
+                    <span className={cn('tabular-nums w-14 text-right',
+                      c.yoyChangePct > 0 ? 'text-green-400' : c.yoyChangePct < 0 ? 'text-red-400' : 'text-gray-400'
+                    )}>{c.yoyChangePct > 0 ? '+' : ''}{c.yoyChangePct.toFixed(1)}%</span>
+                  ) : (
+                    <span className="tabular-nums w-14 text-right text-gray-400">—</span>
+                  )}
                 </div>
                 <div className="h-2 bg-white/10 rounded-full overflow-hidden">
-                  <div className="h-full transition-all" style={{ width: `${c.pctOfTotal}%`, backgroundColor: c.color }} />
+                  <div className="h-full transition-all" style={{ width: `${c.pctOfTotal}%`, backgroundColor: c.color || PALETTE[i % PALETTE.length] }} />
                 </div>
                 {i === 0 && (
                   <div className="text-[9px] text-gray-400 mt-0.5">Largest single budget line</div>

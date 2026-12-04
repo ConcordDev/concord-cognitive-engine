@@ -673,6 +673,30 @@ export default function registerEcoActions(registerLensAction) {
   });
 
   /**
+   * climate-actions-unlog — remove ONE of the caller's own log entries
+   * by id. The log verb only ever appended, so entries were creatable
+   * and duplicable but never removable (Pair 4 absent-lifecycle
+   * finding); every other eco collection already has its delete. The
+   * per-user array makes the removal owner-scoped by construction.
+   * params: { entryId }
+   */
+  registerLensAction("eco", "climate-actions-unlog", (ctx, _artifact, params = {}) => {
+    const state = getEcoState();
+    if (!state) return { ok: false, error: "STATE unavailable" };
+    const entryId = String(params.entryId || "");
+    if (!entryId) return { ok: false, error: "entryId required" };
+    const userId = ctx?.actor?.userId || ctx?.userId || "anon";
+    const entries = state.actionLog.get(userId) || [];
+    const idx = entries.findIndex(e => e.id === entryId);
+    if (idx === -1) return { ok: false, error: "log entry not found" };
+    const [removed] = entries.splice(idx, 1);
+    if (typeof globalThis._concordSaveStateDebounced === "function") {
+      try { globalThis._concordSaveStateDebounced(); } catch (_e) { /* best effort */ }
+    }
+    return { ok: true, result: { removed } };
+  });
+
+  /**
    * climate-actions-logged — list recent action log entries for the user.
    */
   registerLensAction("eco", "climate-actions-logged", (ctx, _artifact, params = {}) => {
@@ -1207,6 +1231,7 @@ If unsure, fall back to coarser ranks. Always include at least one suggestion ev
             family: match.family || null,
             confidence: clamp01((Number(match.confidence) || 0) / 100),
             matchType: match.matchType || "NONE",
+            status: match.status || null,
             taxonKey: match.usageKey,
           }
         : null;
@@ -1220,6 +1245,7 @@ If unsure, fall back to coarser ranks. Always include at least one suggestion ev
             family: a.family || null,
             confidence: clamp01((Number(a.confidence) || 0) / 100),
             matchType: a.matchType || "FUZZY",
+            status: a.status || null,
             taxonKey: a.usageKey || null,
           }))
         : [];
@@ -1232,6 +1258,9 @@ If unsure, fall back to coarser ranks. Always include at least one suggestion ev
         );
         extra = (search.results || [])
           .filter(r => r.key !== match.usageKey)
+          // Accepted names rank ahead of synonyms and doubtful records —
+          // raw search order put a synonym first on the walked surface.
+          .sort((a, b) => ((a.taxonomicStatus === "ACCEPTED" ? 0 : 1) - (b.taxonomicStatus === "ACCEPTED" ? 0 : 1)))
           .slice(0, 6)
           .map(r => ({
             commonName: r.canonicalName || r.scientificName || "Unknown",
@@ -1239,8 +1268,12 @@ If unsure, fall back to coarser ranks. Always include at least one suggestion ev
             rank: (r.rank || "").toLowerCase() || "species",
             kingdom: r.kingdom || null,
             family: r.family || null,
-            confidence: 0,
+            // GBIF search returns no confidence (null) — stamping 0
+            // printed a precise-looking number that measured nothing.
+            // Null is the honest value; the surface renders "unscored".
+            confidence: null,
             matchType: "SEARCH",
+            status: r.taxonomicStatus || null,
             taxonKey: r.key || null,
           }));
       }
