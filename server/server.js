@@ -2130,6 +2130,7 @@ try {
 import { preloadBrains, getBrainPriority, resolveBrain } from "./lib/brain-router.js";
 // BYO key router — when a user has plugged their own provider key into a
 // brain slot, ctx.llm.chat() routes through this instead of the default.
+import { readOllamaStream } from "./lib/llm-stream.js";
 import { brainChat as byoBrainChat, getOverride as byoGetOverride, getBrainMode as byoGetBrainMode, resolveDispatchTarget as byoResolveDispatchTarget } from "./lib/byo-router.js";
 import { admitFreeBrainCall } from "./lib/free-brain-budget.js";
 import { byoFallbackNotice } from "./lib/byo-keys.js";
@@ -19518,7 +19519,11 @@ function makeCtx(req=null) {
         return Boolean(BRAIN.conscious && BRAIN.conscious.enabled)
           || cloudChatAvailable({ db: STATE?.db || null, actor: resolvedActor, slot: "conscious" });
       },
-      async chat({ system, messages, temperature=0.3, maxTokens, model=null, timeoutMs=30000, slot="conscious", dtuRefs, macroRefs, grcMode, signal = null }) {
+      async chat({ system, messages, temperature=0.3, maxTokens, model=null, timeoutMs=30000, slot="conscious", dtuRefs, macroRefs, grcMode, signal = null, onDelta = null }) {
+        // `onDelta` (optional function): stream the answer as it is written.
+        // Server-side callers only (it cannot come from a request body). The
+        // result is the same as without it; deltas are an extra. Calls that
+        // cannot stream (tools, some providers) simply send none.
         // `signal` (optional AbortSignal): the caller gave up (its own deadline,
         // or the client went away). A call still waiting in _llmQueue never
         // starts, and a running one is aborted, so its queue slot frees at
@@ -19564,7 +19569,7 @@ function makeCtx(req=null) {
                   ...(system ? [{ role: "system", content: system }] : []),
                   ...(messages || []),
                 ],
-                opts: { temperature, maxTokens, timeoutMs, ..._withCallerSignal(timeoutMs) },
+                opts: { temperature, maxTokens, timeoutMs, ..._withCallerSignal(timeoutMs), ...(onDelta ? { onDelta } : {}) },
               });
               // byoBrainChat() reports API/auth/rate-limit failures as
               // non-throwing { ok: false } objects, not exceptions. Only
@@ -19636,7 +19641,7 @@ function makeCtx(req=null) {
                 ...(system ? [{ role: "system", content: system }] : []),
                 ...(messages || []),
               ],
-              opts: { temperature, maxTokens, timeoutMs, ..._withCallerSignal(timeoutMs) },
+              opts: { temperature, maxTokens, timeoutMs, ..._withCallerSignal(timeoutMs), ...(onDelta ? { onDelta } : {}) },
             });
             if (pg.ok) {
               structuredLog("info", "llm_platform_routed", { slot, provider: pg.provider, model: pg.model, userId: _byoUserId || null });
@@ -19678,7 +19683,7 @@ function makeCtx(req=null) {
           const fc = await cloudFallbackChat({
             db, actor: resolvedActor, slot,
             messages: [...(system ? [{ role: "system", content: system }] : []), ...(messages || [])],
-            opts: { temperature, maxTokens, timeoutMs, ..._withCallerSignal(timeoutMs) },
+            opts: { temperature, maxTokens, timeoutMs, ..._withCallerSignal(timeoutMs), ...(onDelta ? { onDelta } : {}) },
           });
           if (fc?.ok && fc.text) {
             structuredLog("info", "llm_free_cloud_routed", { slot, provider: fc.provider, model: fc.model, reason: "local_brain_down" });
@@ -19769,7 +19774,7 @@ function makeCtx(req=null) {
           // Cancelled while it waited for a slot: give the slot straight back.
           if (signal?.aborted) return { ok: false, error: "aborted", aborted: true, brain: _useBrainName, source: "ollama" };
           const ac = new AbortController();
-          const t = setTimeout(() => ac.abort(), ollamaTimeout);
+          let t = setTimeout(() => ac.abort(), ollamaTimeout);
           const _onCallerAbort = () => ac.abort();
           signal?.addEventListener("abort", _onCallerAbort, { once: true });
           const startMs = Date.now();
@@ -19782,7 +19787,7 @@ function makeCtx(req=null) {
               body: JSON.stringify({
                 model: brainModel,
                 messages: ollamaMessages,
-                stream: false,
+                stream: !!onDelta,
                 // Not a named parameter — chat.respond passes think:false and
                 // the destructure above drops it. Read the call object here.
                 ...(typeof arguments[0]?.think === "boolean" ? { think: arguments[0].think } : {}),
@@ -19790,7 +19795,21 @@ function makeCtx(req=null) {
               }),
               signal: ac.signal
             }).finally(() => clearTimeout(t));
-            const json = await res.json().catch(() => ({}));
+            let json;
+            if (onDelta && res.ok) {
+              // Streaming: the model may write for minutes. Cancel only when
+              // it goes quiet (no new text for CONCORD_LLM_STREAM_IDLE_MS),
+              // not on a fixed total, and still on the caller's own signal.
+              const idleMs = Math.max(1000, Number(process.env.CONCORD_LLM_STREAM_IDLE_MS || 60000));
+              t = setTimeout(() => ac.abort(), idleMs);
+              json = await readOllamaStream(res, (d) => {
+                clearTimeout(t);
+                t = setTimeout(() => ac.abort(), idleMs);
+                onDelta(d);
+              }).finally(() => clearTimeout(t));
+            } else {
+              json = await res.json().catch(() => ({}));
+            }
             const elapsed = Date.now() - startMs;
             _brain.stats.requests++;
             _brain.stats.totalMs += elapsed;
