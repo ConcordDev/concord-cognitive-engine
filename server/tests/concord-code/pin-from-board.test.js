@@ -226,3 +226,60 @@ describe("POST /api/concord-code/tickets/:id/pin-job and the receipt", () => {
     assert.equal((await call("POST", `/api/concord-code/tickets/${other}/pin-job`, pinBody(project("u1")), "u1")).status, 404);
   });
 });
+
+describe("the red check: the pin against the committed code, before a fix", () => {
+  async function redRun(user, ticketId, projectId, leg) {
+    const j = await call("POST", `/api/concord-code/tickets/${ticketId}/pin-red-job`, pinBody(projectId), user);
+    assert.equal(j.status, 200, JSON.stringify(j.body));
+    const red = await call("POST", `/api/concord-code/jobs/${j.body.job.id}/redeem`, { token: j.body.token }, user);
+    assert.equal(red.status, 200, JSON.stringify(red.body));
+    const device = { execution: "DEVICE_EXECUTED", runner: "browser", language: "javascript", pinPath: "src/total.pin.test.js", patchHash: j.body.patchHash, pristine: leg, elapsedMs: 9 };
+    return { job: j.body, payload: red.body.job.payload, report: await call("POST", `/api/concord-code/jobs/${j.body.job.id}/red-report`, { device }, user) };
+  }
+
+  test("runs before any fix exists, on the committed file only; recorded, no status change", async () => {
+    const pid = project("u1", { fix: false });
+    const tid = ticket();
+    const { payload, report } = await redRun("u1", tid, pid, { ran: true, total: 1, passed: 0, failed: 1 });
+    assert.deepEqual(Object.keys(payload).sort(), ["kind", "language", "path", "pinPath", "pinTest", "pristine"]);
+    assert.equal(payload.pristine, BUGGY);
+    assert.equal(report.status, 200, JSON.stringify(report.body));
+    assert.equal(report.body.red.fails, true);
+    assert.equal(report.body.red.attested_by, "client");
+    assert.deepEqual(report.body.ticket, { id: tid, status: "OPEN" });
+    const ev = listEvents(db, tid, "u1").find((e) => e.kind === "pin_red").data.pin_red;
+    assert.equal(ev.fails, true);
+    assert.equal(ev.pristine_sha, crypto.createHash("sha256").update(BUGGY).digest("hex"));
+  });
+
+  test("a pin that passes on the committed code is recorded as not failing", async () => {
+    const tid = ticket();
+    const { report } = await redRun("u1", tid, project("u1", { fix: false }), { ran: true, total: 1, passed: 1, failed: 0 });
+    assert.equal(report.body.red.fails, false);
+    assert.equal(getTicket(db, tid, "u1").status, "OPEN");
+  });
+
+  test("a red job has no change receipt, a report for another job is refused, and one report per job", async () => {
+    const pid = project("u1", { fix: false });
+    const tid = ticket();
+    const j = await call("POST", `/api/concord-code/tickets/${tid}/pin-red-job`, pinBody(pid));
+    await call("POST", `/api/concord-code/jobs/${j.body.job.id}/redeem`, { token: j.body.token });
+    const rc = await call("POST", `/api/concord-code/jobs/${j.body.job.id}/receipt`, { device: { execution: "DEVICE_EXECUTED" } });
+    assert.deepEqual([rc.status, rc.body.error], [409, "red_check_has_no_receipt"]);
+    const dev = (over) => ({ device: { execution: "DEVICE_EXECUTED", runner: "browser", language: "javascript", pinPath: "src/total.pin.test.js", patchHash: j.body.patchHash, pristine: { ran: true, total: 1, passed: 0, failed: 1 }, elapsedMs: 1, ...over } });
+    assert.equal((await call("POST", `/api/concord-code/jobs/${j.body.job.id}/red-report`, dev({ patchHash: "sha256:" + "0".repeat(64) }))).body.error, "patch_mismatch");
+    assert.equal((await call("POST", `/api/concord-code/jobs/${j.body.job.id}/red-report`, dev({ pristine: { ran: true, total: 1, passed: 2, failed: 1 } }))).body.error, "malformed_leg");
+    assert.equal((await call("POST", `/api/concord-code/jobs/${j.body.job.id}/red-report`, dev({}), "u2")).status, 404);
+    assert.equal((await call("POST", `/api/concord-code/jobs/${j.body.job.id}/red-report`, dev({}))).status, 200);
+    assert.equal((await call("POST", `/api/concord-code/jobs/${j.body.job.id}/red-report`, dev({}))).body.error, "already_reported");
+  });
+
+  test("a held pin records the shas of exactly what was verified", async () => {
+    const pid = project();
+    const tid = ticket();
+    await pinRun("u1", tid, pid, HOLDS);
+    const pin = listEvents(db, tid, "u1").find((e) => e.kind === "pin").data.pin;
+    const h = (s) => crypto.createHash("sha256").update(s).digest("hex");
+    assert.deepEqual([pin.pristine_sha, pin.fixed_sha, pin.pin_sha], [h(BUGGY), h(FIXED), h(PIN_SRC)]);
+  });
+});

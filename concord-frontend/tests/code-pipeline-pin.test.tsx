@@ -118,7 +118,7 @@ describe('board', () => {
     const onPin = vi.fn(async () => ({ ok: true as const, verdict: { holds: true, reason: null } as never, execution: 'DEVICE_EXECUTED', receiptId: DIGEST, refused: null, ticketStatus: 'VERIFIED' }));
     render(<TicketBoard tickets={foldBoard(EV.slice(0, 1))} paths={['src/total.js', 'src/total.pin.test.js']} onPin={onPin} />);
     fireEvent.click(screen.getByTestId('pf-pin-open-T-1'));
-    const run = screen.getByText('Run pin') as HTMLButtonElement;
+    const run = screen.getByText('Run pin on the fix') as HTMLButtonElement;
     expect(run.disabled).toBe(true);
     fireEvent.change(screen.getByLabelText('Changed file'), { target: { value: 'src/total.js' } });
     fireEvent.change(screen.getByLabelText('Pin test'), { target: { value: 'src/total.pin.test.js' } });
@@ -133,7 +133,7 @@ describe('board', () => {
     fireEvent.click(screen.getByTestId('pf-pin-open-T-1'));
     fireEvent.change(screen.getByLabelText('Changed file'), { target: { value: 'a.js' } });
     fireEvent.change(screen.getByLabelText('Pin test'), { target: { value: 'b.js' } });
-    fireEvent.click(screen.getByText('Run pin'));
+    fireEvent.click(screen.getByText('Run pin on the fix'));
     await waitFor(() => expect(screen.getByTestId('pf-pin-label').textContent).toBe('Not executed'));
   });
 });

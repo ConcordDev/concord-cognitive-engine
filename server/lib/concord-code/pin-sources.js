@@ -28,10 +28,10 @@ export function workspaceOf(state) {
 /**
  * @param {object|null} ws  the code lens workspace (workspaceOf(globalThis._concordSTATE))
  * @param {{userId:string, projectId:string, path:string, pinPath:string}} a
- * @returns {{ok:true, pristine:string, fixed:string, pinTest:string, headId:string, change:string}
+ * @returns {{ok:true, pristine:string, fixed:string, pinTest:string, headId:string, change:string, shas:{pristine:string, fixed:string, pin:string}}
  *          | {ok:false, reason:string}}
  */
-export function readPinSources(ws, { userId, projectId, path, pinPath } = {}) {
+export function readPinSources(ws, { userId, projectId, path, pinPath, requireChange = true } = {}) {
   if (!ws) return { ok: false, reason: "no_workspace" };
   const uid = String(userId || ""), pid = String(projectId || "");
   const p = String(path || ""), pin = String(pinPath || "");
@@ -49,7 +49,8 @@ export function readPinSources(ws, { userId, projectId, path, pinPath } = {}) {
   const pinTest = files?.get(pin)?.content;
   if (typeof pinTest !== "string") return { ok: false, reason: "pin_missing" };
   const pristine = head.tree[p];
-  if (pristine === fixed) return { ok: false, reason: "no_change" };
+  // The red check (does the pin fail on the committed code?) runs before a fix exists.
+  if (requireChange && pristine === fixed) return { ok: false, reason: "no_change" };
   // The change this pin proves, as one string: what the receipt's patch hash covers.
   const change = [
     "concord-pin-change/1",
@@ -59,7 +60,8 @@ export function readPinSources(ws, { userId, projectId, path, pinPath } = {}) {
     `fixed: ${sha(fixed)}`,
     `pin: ${pin} ${sha(pinTest)}`,
   ].join("\n");
-  return { ok: true, pristine, fixed, pinTest, headId: String(head.id), change };
+  const shas = { pristine: sha(pristine), fixed: sha(fixed), pin: sha(pinTest) };
+  return { ok: true, pristine, fixed, pinTest, headId: String(head.id), change, shas };
 }
 
 /** Pin language from a path, or null when the device runner has no runner for it. */
@@ -70,4 +72,36 @@ export function pinLanguageOf(path) {
   if (["ts", "mts", "cts", "tsx"].includes(ext)) return "typescript";
   if (ext === "py") return "python";
   return null;
+}
+
+/** The red check's descriptor: the committed file and the pin test, nothing else. */
+export function redCheckDescriptor({ path, pinPath, headId, shas }) {
+  return ["concord-pin-red/1", `path: ${path}`, `head: ${headId}`, `pristine: ${shas.pristine}`, `pin: ${pinPath} ${shas.pin}`].join("\n");
+}
+
+export const sha256Hex = sha;
+
+/**
+ * The member's project as apply/push need it: current file contents for `paths`,
+ * the uncommitted paths, and the GitHub remote it was pulled from (if any).
+ * Read only.
+ */
+export function readProjectState(ws, { userId, projectId, paths = [] } = {}) {
+  if (!ws) return { ok: false, reason: "no_workspace" };
+  const uid = String(userId || ""), pid = String(projectId || "");
+  if (!uid || !pid) return { ok: false, reason: "invalid_input" };
+  const owned = (asMap(ws.projects)?.get(uid) || []).some((x) => x?.id === pid);
+  if (!owned) return { ok: false, reason: "no_project" };
+  const files = asMap(asMap(asMap(ws.files)?.get(uid))?.get(pid));
+  const git = asMap(asMap(ws.gitState)?.get(uid))?.get(pid) || null;
+  const contents = {};
+  for (const p of paths) {
+    const c = files?.get(p)?.content;
+    contents[p] = typeof c === "string" ? c : null;
+  }
+  const uncommitted = [...new Set([...(git?.modified || []), ...(git?.staged || [])])].map(String);
+  const remote = git?.remote?.provider === "github" && git.remote.owner && git.remote.repo
+    ? { repo: `${git.remote.owner}/${git.remote.repo}`, baseRef: String(git.remoteBaseRef || git.remote.defaultBranch || ""), defaultBranch: String(git.remote.defaultBranch || ""), base: git.remoteBase && typeof git.remoteBase === "object" ? git.remoteBase : {} }
+    : null;
+  return { ok: true, contents, uncommitted, remote };
 }
