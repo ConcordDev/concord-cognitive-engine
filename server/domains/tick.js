@@ -471,7 +471,21 @@ export default function registerTickActions(registerLensAction) {
     if (!uid || uid === "anon") return [];
     const samples = s.samples.get(uid) || [];
     const alerts = s.alerts.get(uid) || [];
-    if (samples.length === 0 && alerts.length === 0) return [];
+    // tick-004 (GB-1763): the lens renders the heartbeat registry's
+    // modules and the governor's ticks whether or not this caller
+    // ever recorded a sample — a caller with no samples still sat
+    // in front of 150 modules while both export paths refused.
+    // Feed the loaded registry modules into the export source so
+    // export is enabled whenever the lens has rows; the empty
+    // refusal now requires samples, alerts AND modules all empty.
+    const STATE = globalThis._concordSTATE;
+    const disabled = new Set(
+      (STATE && STATE.settings && Array.isArray(STATE.settings.disabledHeartbeats))
+        ? STATE.settings.disabledHeartbeats
+        : []
+    );
+    const registered = heartbeatRegistry?.listHeartbeatModules?.() || [];
+    if (samples.length === 0 && alerts.length === 0 && registered.length === 0) return [];
     const rows = [];
     const first = samples[0] || null;
     const last = samples[samples.length - 1] || null;
@@ -485,6 +499,7 @@ export default function registerTickActions(registerLensAction) {
         samplesRecorded: samples.length,
         sampleRowsIncluded: Math.min(samples.length, TK_EXPORT_MAX_SAMPLES),
         alertsRecorded: alerts.length,
+        modulesRegistered: registered.length,
         firstSampleAt: first ? first.at : null,
         lastSampleAt: last ? last.at : null,
         lastTicks: last ? last.ticks : null,
@@ -493,6 +508,27 @@ export default function registerTickActions(registerLensAction) {
         lastErrorCount: last ? last.errorCount : null,
       },
     });
+    for (const m of registered) {
+      const ctrl = s.controls.get(m.id);
+      let enabled = !disabled.has(m.id);
+      if (ctrl && !m.neverDisable && typeof ctrl.enabled === "boolean") enabled = ctrl.enabled;
+      rows.push({
+        id: `tick-module-${m.id}`,
+        type: "tick_module",
+        title: `Heartbeat module ${m.id}`,
+        createdAt: null,
+        updatedAt: null,
+        data: {
+          id: m.id,
+          frequency: m.frequency || 1,
+          periodMs: (m.frequency || 1) * TK_GOVERNOR_INTERVAL,
+          enabled,
+          neverDisable: !!m.neverDisable,
+          scope: m.scope || null,
+          cost: m.cost || null,
+        },
+      });
+    }
     for (const a of alerts) {
       rows.push({
         id: a.id,
@@ -801,10 +837,33 @@ export default function registerTickActions(registerLensAction) {
       const cutoff = Date.now() - windowMs;
       const limit = Math.min(2000, Math.max(1, tkNum(params.limit, 600)));
       const win = all.filter((x) => x.at >= cutoff).slice(-limit);
+      // TK-F1 remainder: the Tick Rate tile read the latest sample's
+      // tickDurationMs, but recorded samples carry a client-supplied
+      // duration (default 0 — the client cannot measure governor
+      // block time), so the tile read "—" while every other tile
+      // populated. Surface the latest REAL duration: the last
+      // in-window sample with a positive duration, else the
+      // heartbeat registry's most recent per-module block timing
+      // (the same pooled source latencyHistogram falls back to).
+      let latestTickDurationMs = null;
+      let tickDurationSource = null;
+      for (let i = win.length - 1; i >= 0; i--) {
+        if (win[i].tickDurationMs > 0) { latestTickDurationMs = win[i].tickDurationMs; tickDurationSource = "recorded-samples"; break; }
+      }
+      if (latestTickDurationMs == null) {
+        const stats = heartbeatRegistry?.getHeartbeatTimingStats?.() || [];
+        let best = null;
+        for (const st of stats) {
+          if (st.lastMs > 0 && (!best || st.lastAt > best.lastAt)) best = st;
+        }
+        if (best) { latestTickDurationMs = best.lastMs; tickDurationSource = "heartbeat-timing"; }
+      }
       return {
         ok: true,
         result: {
           windowMs,
+          latestTickDurationMs,
+          tickDurationSource,
           samples: win.map((x) => ({
             at: x.at,
             tickDelta: x.tickDelta,
