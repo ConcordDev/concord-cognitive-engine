@@ -67,8 +67,10 @@ describe("NPC creation sprawl (GB-1729)", () => {
     const out = recentEvaluableCreations(db, "world-1");
     assert.equal(out.length, 1);
     assert.match(seenSql, /ORDER BY created_at DESC/);
-    assert.match(seenSql, /json_extract\(content, '\$\.structureType'\)/);
-    assert.match(seenSql, /!= 'shelter'/);
+    // GB-1767 retired the json_extract form (per-row scan); the read
+    // filters on the structure_type column (migration 532) instead.
+    assert.match(seenSql, /structure_type IS NULL OR structure_type != 'shelter'/);
+    assert.ok(!seenSql.includes("json_extract"), "no per-row json_extract remains");
     assert.match(seenSql, /LIMIT \?/);
   });
 });

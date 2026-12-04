@@ -52,14 +52,15 @@ export async function buildStructure(npc, structureType, location, db) {
       `).get(npc.id);
       if (n >= NPC_CREATION_CAP) return;
       db.prepare(`
-        INSERT OR IGNORE INTO dtus (id, type, title, content, creator_id, world_id, created_at)
-        VALUES (?, 'concordia_creation', ?, ?, ?, ?, unixepoch())
+        INSERT OR IGNORE INTO dtus (id, type, title, content, creator_id, world_id, created_at, structure_type)
+        VALUES (?, 'concordia_creation', ?, ?, ?, ?, unixepoch(), ?)
       `).run(
         creationId,
         `${npc.npcType} ${structureType}`,
         JSON.stringify({ structureType, location, builtBy: npc.id }),
         npc.id,
         npc.worldId,
+        structureType,
       );
     } catch (_e) {
       // dtus table schema may vary; non-fatal

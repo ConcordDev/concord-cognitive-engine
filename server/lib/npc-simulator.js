@@ -67,15 +67,35 @@ function _prep(db, sql) {
  * and real player creations (CreationWorkshop) never surfaced. A
  * creation whose content names no structureType (a player's) is kept:
  * only an explicit 'shelter' is excluded.
+ *
+ * GB-1767: the shelter filter reads the structure_type COLUMN
+ * (migration 532), not a per-row json_extract — the extract form
+ * scanned ~230k rows per world at up to 17 s a call during the
+ * 2026-12-04 writer freeze. idx_dtus_type_world_created serves the
+ * type + world filter in created_at order.
  */
-export function recentEvaluableCreations(db, worldId, limit = 5) {
-  return _prep(db, `
+export const RECENT_EVALUABLE_SQL = `
     SELECT * FROM dtus
     WHERE type = 'concordia_creation' AND world_id = ?
-      AND COALESCE(json_extract(content, '$.structureType'), '') != 'shelter'
+      AND (structure_type IS NULL OR structure_type != 'shelter')
     ORDER BY created_at DESC, id DESC
     LIMIT ?
-  `).all(worldId, limit);
+  `;
+export function recentEvaluableCreations(db, worldId, limit = 5) {
+  return _prep(db, RECENT_EVALUABLE_SQL).all(worldId, limit);
+}
+
+// GB-1767: creation evaluation is periodic housekeeping, not per-tick
+// work — bound it to once per window per world, whatever the NPC count
+// or tick rate (the 10% random gate alone still allowed ~300 calls in
+// 8 minutes across a world's NPCs).
+export const EVALUATION_THROTTLE_MS = 30_000;
+const _lastEvaluationByWorld = new Map();
+export function evaluationDue(worldId, now = Date.now()) {
+  const last = _lastEvaluationByWorld.get(worldId) ?? -Infinity;
+  if (now - last < EVALUATION_THROTTLE_MS) return false;
+  _lastEvaluationByWorld.set(worldId, now);
+  return true;
 }
 
 // Module-level map: npcId → combat state object
@@ -1291,6 +1311,7 @@ export class NPCAgent {
 
   async _maybeEvaluateCreations() {
     if (Math.random() > 0.1) return; // 10% chance per tick
+    if (!evaluationDue(this.worldId)) return; // GB-1767: once per window per world
     const nearby = recentEvaluableCreations(this._db, this.worldId);
 
     for (const creation of nearby) {
