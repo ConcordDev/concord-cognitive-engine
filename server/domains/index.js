@@ -152,6 +152,7 @@ import conkayDesign from './conkay-design.js';
 import conkayKnowledge from './conkay-knowledge.js';
 import conkayNorthstar from './conkay-northstar.js';
 import conkaySafety from './conkay-safety.js';
+import conkaySheetmetal from './conkay-sheetmetal.js';
 import experience from './experience.js';
 import exportdomain from './exportdomain.js';
 import fashion from './fashion.js';
@@ -485,6 +486,7 @@ export default [
   conkayKnowledge,
   conkayNorthstar,
   conkaySafety,
+  conkaySheetmetal,
   experience,
   exportdomain,
   fashion,
