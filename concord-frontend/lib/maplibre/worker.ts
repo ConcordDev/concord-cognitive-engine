@@ -10,12 +10,13 @@
 // mounts — the failure is MapView-family-wide, not atlas-local).
 //
 // The cure points MapLibre at the worker vendored under public/maplibre/
-// (maplibre-gl-worker.mjs + its maplibre-gl-shared.mjs sibling, copied
-// from the installed maplibre-gl dist). Same-origin keeps it inside the
-// CSP `worker-src 'self' blob:` the middleware already sends. When
-// maplibre-gl is upgraded, re-copy both files from
-// node_modules/maplibre-gl/dist/ so the vendored pair stays in step
-// with the bundled library.
+// (maplibre-gl-worker.mjs, copied from the maplibre-gl dist at the
+// version package-lock.json pins — the 6.16.0 worker is self-contained;
+// its shared sibling ships as an empty stub). Same-origin keeps it
+// inside the CSP `worker-src 'self' blob:` the middleware already
+// sends. When maplibre-gl is upgraded, re-copy the worker from the new
+// dist; tests/maplibre-worker-url.test.ts pins the vendored header
+// version against the lockfile so a drift fails loudly.
 
 import * as maplibregl from 'maplibre-gl';
 

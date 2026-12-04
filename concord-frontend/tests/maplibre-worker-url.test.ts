@@ -26,14 +26,19 @@ describe('MapLibre worker URL wiring (FIX-atlas-003 remainder)', () => {
     expect(src).toContain('setWorkerUrl');
   });
 
-  it('the vendored worker pair is served from public/maplibre/', () => {
+  it('the vendored worker is served from public/maplibre/ at the lockfile version', () => {
     const worker = join(root, 'public/maplibre/maplibre-gl-worker.mjs');
-    const shared = join(root, 'public/maplibre/maplibre-gl-shared.mjs');
     expect(existsSync(worker)).toBe(true);
-    expect(existsSync(shared)).toBe(true);
-    // The worker module imports its shared sibling by relative path —
-    // the pair must stay adjacent under the same names.
-    expect(readFileSync(worker, 'utf8')).toContain('./maplibre-gl-shared.mjs');
+    // Version lockstep: the vendored worker's header version must equal
+    // the maplibre-gl version package-lock.json pins for the production
+    // build — a worker from another release under the bundled main
+    // thread is a mismatch (desk hold on PR #2879, 2026-12-04).
+    const header = readFileSync(worker, 'utf8').slice(0, 400);
+    const vendored = header.match(/maplibre-gl-js\/blob\/v([\d.]+)\//)?.[1];
+    const lock = JSON.parse(read('package-lock.json'));
+    const pinned = lock.packages?.['node_modules/maplibre-gl']?.version;
+    expect(vendored).toBeTruthy();
+    expect(vendored).toBe(pinned);
   });
 
   it('every map entry point pulls the wiring in', () => {
