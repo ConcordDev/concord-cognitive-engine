@@ -13,7 +13,7 @@ const PINNABLE: readonly Status[] = ['OPEN', 'REOPENED', 'FIXED_PENDING_VERIFY']
 
 export type TakeLaneFix = (ticketId: string) => Promise<{ ok: true; taken: string[] } | { ok: false; error: string }>;
 
-export function TicketBoard({ tickets, onOpen, paths = [], onPin, onRed, ship, onTakeLaneFix }: {
+export function TicketBoard({ tickets, onOpen, paths = [], onPin, onRed, ship, onTakeLaneFix, onReopen }: {
   tickets: BoardTicket[];
   onOpen?: (id: string) => void;
   /** The open project's paths, for picking the fixed file and its pin test. */
@@ -25,6 +25,8 @@ export function TicketBoard({ tickets, onOpen, paths = [], onPin, onRed, ship, o
   ship?: ShipHandlers;
   /** Present only for a Concord project; puts a lane's proposed fix into it. */
   onTakeLaneFix?: TakeLaneFix;
+  /** Sends a ticket that waits for a person back to the lanes. */
+  onReopen?: (ticketId: string) => Promise<{ ok: true } | { ok: false; error: string }>;
 }) {
   if (!tickets.length) return <p className="p-2 text-[12px] pf-faint" data-testid="pf-board-empty">No tickets yet.</p>;
   return (
@@ -45,7 +47,8 @@ export function TicketBoard({ tickets, onOpen, paths = [], onPin, onRed, ship, o
                     </button>
                     <TicketProof t={t} />
                     {t.laneFix && t.status === 'FIXED_PENDING_VERIFY' && <LaneFixCard ticketId={t.id} fix={t.laneFix} onTake={onTakeLaneFix} />}
-                    {t.laneNoPatch && !t.laneFix && <p className="pl-2 text-[11px] pf-faint" data-testid={`pf-lane-nopatch-${t.id}`}>Lane gave no patch: {t.laneNoPatch}</p>}
+                    {t.status === 'NEEDS_HUMAN' && <NeedsPerson t={t} onReopen={onReopen} />}
+                    {t.laneNoPatch && !t.laneFix && !t.noPatch && <p className="pl-2 text-[11px] pf-faint" data-testid={`pf-lane-nopatch-${t.id}`}>Lane gave no patch: {t.laneNoPatch}</p>}
                     {onPin && PINNABLE.includes(t.status) && <PinControl ticketId={t.id} paths={paths} onPin={onPin} onRed={onRed} />}
                     {ship && t.status === 'VERIFIED' && t.receiptId && <VerifiedActions ticketId={t.id} {...ship} />}
                     {t.kickback && <p className="pl-2 text-[11px] pf-faint">Handed back{t.kickback.by ? ` by ${t.kickback.by}` : ''}{t.kickback.reason ? `: ${t.kickback.reason}` : ''}</p>}
@@ -112,6 +115,28 @@ function LaneFixCard({ ticketId, fix, onTake }: { ticketId: string; fix: LaneFix
       {taken
         ? <p className="pf-faint">In your project. Not verified until the pin holds on your device.</p>
         : onTake && <button type="button" className="pf-btn mt-0.5" disabled={busy} onClick={() => void take()}>{busy ? 'Writing…' : "Put the lane's fix in my project"}</button>}
+      {msg && <p role="status" className="pf-faint">{msg}</p>}
+    </div>
+  );
+}
+
+/** A ticket the lanes handed to a person: why, and a way to send it back. */
+function NeedsPerson({ t, onReopen }: { t: BoardTicket; onReopen?: (ticketId: string) => Promise<{ ok: true } | { ok: false; error: string }> }) {
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const reopen = async () => {
+    if (!onReopen) return;
+    setBusy(true); setMsg(null);
+    const r = await onReopen(t.id);
+    setBusy(false);
+    setMsg(r.ok ? 'Sent back to the lanes.' : `Not sent back: ${r.error}.`);
+  };
+  return (
+    <div className="pl-2 text-[11px]" data-testid={`pf-needs-person-${t.id}`}>
+      {t.noPatch
+        ? <p className="pf-faint">No patch{t.noPatch.tries ? ` after ${t.noPatch.tries} tr${t.noPatch.tries === 1 ? 'y' : 'ies'}` : ''}: {t.noPatch.reason}</p>
+        : <p className="pf-faint">The lanes could not fix this at any tier.</p>}
+      {onReopen && <button type="button" className="pf-btn mt-0.5" disabled={busy} onClick={() => void reopen()}>{busy ? 'Sending…' : 'Send back to the lanes'}</button>}
       {msg && <p role="status" className="pf-faint">{msg}</p>}
     </div>
   );
