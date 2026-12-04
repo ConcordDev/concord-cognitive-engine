@@ -90,6 +90,22 @@ export type PinOutcome =
  *    change receipt and records the run on the ticket. Only the server moves a status.
  * The run is client-attested ("ran on your device"); nothing here claims more.
  */
+/**
+ * Put a lane's proposed fix into the member's project (POST /tickets/:id/take-lane-fix).
+ * The server refuses if the file changed since the lane read it; the ticket stays
+ * "Fixed, not verified" until a pin holds on this device.
+ */
+export async function takeLaneFix(
+  a: { ticketId: string; projectId: string },
+  send: Send = sendViaApi,
+): Promise<{ ok: true; taken: string[] } | { ok: false; error: string }> {
+  const r = await send('POST', `/api/concord-code/tickets/${encodeURIComponent(a.ticketId)}/take-lane-fix`, { projectId: a.projectId });
+  if (r.status !== 200 || r.body?.ok !== true) return { ok: false, error: r.status === 0 ? 'unreachable' : err(r.body, `http_${r.status}`) };
+  const paths = (r.body.taken as { paths?: unknown } | undefined)?.paths;
+  const taken = Array.isArray(paths) ? paths.filter((x): x is string => typeof x === 'string') : [];
+  return { ok: true, taken };
+}
+
 export async function pinTicket(
   a: { ticketId: string; projectId: string; path: string; pinPath: string },
   send: Send = sendViaApi,
