@@ -4,7 +4,7 @@
 // proposal_json, proposal_status). One live proposal per batch.
 //
 // A proposal with no batch (Proof's push, code.push-proposal-create, a
-// ticket's push) goes to its own cc_push_proposals row (migration 531). On a
+// ticket's push) goes to its own cc_push_proposals row (migration 533). On a
 // DB without that table, save answers false and the proposal stays in memory,
 // marked not durable.
 //
