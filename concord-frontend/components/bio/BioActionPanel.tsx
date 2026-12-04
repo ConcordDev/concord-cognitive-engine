@@ -102,7 +102,24 @@ export function BioActionPanel() {
   async function actMint() {
     setBusy('mint'); setFeedback(null);
     try {
-      const r = await api.post('/api/lens/run', { domain: 'dtu', name: 'create', input: withContentLicense({ title: `${seqKind.toUpperCase()} — ${seqResult?.length ?? sequence.length} ${seqKind === 'protein' ? 'aa' : 'bp'}`, tags: ['bio', seqKind, 'sequence'], source: 'bio:seq:mint', meta: { visibility: 'private', consent: { allowCitations: false }, bio: { sequence: sequence.slice(0, 1000), kind: seqKind, analyze: seqResult, primers: primerResult, align: alignResult, restrict: restrictResult } } }, 'knowledge', ['private']) });
+      // The minted DTU carries a readable body, not only meta: a
+      // title-and-meta mint shelves as a hidden "short note" in the
+      // Binder, so the id this receipt hands back cannot be found
+      // there (R2 batch check part 2, 2026-12-03). The body states
+      // the sequence and the bench results actually in hand.
+      const unit = seqKind === 'protein' ? 'aa' : 'bp';
+      const len = seqResult?.length ?? sequence.trim().length;
+      const bodyLines = [
+        `${seqKind.toUpperCase()} sequence, ${len} ${unit}.`,
+        `Sequence: ${sequence.trim().slice(0, 1000)}`,
+      ];
+      if (seqResult) bodyLines.push(`GC ${seqResult.gcPercent ?? '-'}% · Tm ${seqResult.tm ?? '-'}°C${seqResult.orfs?.length ? ` · ${seqResult.orfs.length} ORF(s)` : ''}.`);
+      if (primerResult) bodyLines.push(`Primers: forward ${primerResult.forward.sequence}, reverse ${primerResult.reverse.sequence}, product ${primerResult.productSize} bp.`);
+      if (alignResult) bodyLines.push(`Alignment identity ${alignResult.identity}% over ${alignResult.alignmentLength} bp.`);
+      if (restrictResult) bodyLines.push(`${enzyme}: ${restrictResult.sites?.length ?? 0} cut site(s).`);
+      bodyLines.push('Minted from the Bio bench sequence workbench.');
+      const body = bodyLines.join(' ');
+      const r = await api.post('/api/lens/run', { domain: 'dtu', name: 'create', input: withContentLicense({ title: `${seqKind.toUpperCase()} — ${len} ${unit}`, body, summary: body, tags: ['bio', seqKind, 'sequence'], source: 'bio:seq:mint', meta: { visibility: 'private', consent: { allowCitations: false }, bio: { sequence: sequence.slice(0, 1000), kind: seqKind, analyze: seqResult, primers: primerResult, align: alignResult, restrict: restrictResult } } }, 'knowledge', ['private']) });
       const id = r.data?.result?.dtu?.id ?? r.data?.dtu?.id ?? r.data?.result?.id;
       // The FULL id renders — a truncated "dtu_6f2f…" is not a usable
       // receipt (the Grounding F2 shape); the id is the artefact's address.
