@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { api, lensRun } from '@/lib/api/client';
+import { TrainingConsentSection } from '@/components/common/TrainingConsent';
 import {
   Loader2, Shield, Monitor, LogOut, KeyRound, Link2, Unlink, Check,
 } from 'lucide-react';
@@ -547,6 +548,8 @@ export function AccountSecurityPanel() {
           </button>
         </div>
       </section>
+
+      <TrainingConsentSection />
     </div>
   );
 }
