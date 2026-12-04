@@ -987,8 +987,19 @@ export default function registerIngestActions(registerLensAction) {
       try {
         const bj = typeof row.body_json === "string" ? JSON.parse(row.body_json) : row.body_json;
         if (bj && typeof bj === "object") text = typeof bj.content === "string" ? bj.content : (typeof bj.text === "string" ? bj.text : (typeof bj.body === "string" ? bj.body : null));
+        // The canonical body_json shape nests its text under
+        // human.summary — without this leg a matched row yields no text
+        // at all (Pair 4 split-store F1: previews, content search and the
+        // dedupe seed all read empty).
+        if (text == null && bj && typeof bj === "object" && typeof bj.human?.summary === "string") text = bj.human.summary;
       } catch { text = null; }
       if (text == null && typeof row.content === "string") text = row.content;
+      if (text == null) {
+        try {
+          const hj = typeof row.human === "string" ? JSON.parse(row.human) : row.human;
+          if (hj && typeof hj.summary === "string") text = hj.summary;
+        } catch { /* text stays null */ }
+      }
       if (text != null) d.content = text;
     }
     return d;
@@ -1082,9 +1093,11 @@ export default function registerIngestActions(registerLensAction) {
       // ingest reports its chunks as already present instead of silently
       // stacking duplicates.
       const seen = new Map();
+      const seenTitles = new Map();
       for (const d of await callerIngestedDtus(ctx)) {
         const t = dtuTextOf(d);
         if (t != null && !seen.has(contentHash(t))) seen.set(contentHash(t), d.id);
+        if (d.title && !seenTitles.has(String(d.title))) seenTitles.set(String(d.title), d.id);
       }
       const baseTitle = String(p.title || "").trim();
       // FIX-ingest-001 leg 1: the pipeline's dedup gate refuses any create
@@ -1103,6 +1116,13 @@ export default function registerIngestActions(registerLensAction) {
         const title = baseTitle
           ? (chunks.length > 1 ? `${baseTitle} (chunk ${ci + 1} of ${chunks.length})` : baseTitle)
           : `Ingested chunk ${ci + 1} · ${ingestStamp}`;
+        // Honest dedup refusal (ingest-001 remainder): the pipeline's
+        // dedup gate refuses a create whose exact title already exists,
+        // and that refusal used to surface only as a generic failure.
+        // When the caller's corpus already holds this title under
+        // different content, report the chunk as already present and
+        // NAME the existing DTU instead of re-running the doomed create.
+        if (seenTitles.has(title)) { deduped.push({ chunkIndex: ci, dtuId: seenTitles.get(title) }); continue; }
         try {
           const out = await ctx.macro.run("dtu", "create", {
             title,
@@ -1113,6 +1133,7 @@ export default function registerIngestActions(registerLensAction) {
           const dtuId = out?.result?.id || out?.id || out?.dtu?.id || null;
           if (!dtuId) { failures++; continue; }
           seen.set(hash, dtuId);
+          seenTitles.set(title, dtuId);
           created.push({ chunkIndex: ci, dtuId });
         } catch { failures++; }
       }
