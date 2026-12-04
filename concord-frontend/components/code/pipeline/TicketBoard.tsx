@@ -7,13 +7,14 @@ import { columns, STATUS_LABEL, verificationLabel, type BoardTicket, type LaneFi
 import { PinControl } from './PinControl';
 import type { PinOutcome, RedOutcome } from './pipelineApi';
 import { VerifiedActions, type ShipHandlers } from './VerifiedActions';
+import { BatchSuiteBar, laneBatches, type RunSuite } from './BatchSuiteBar';
 
 /** Statuses the server accepts a pin run for (routes/concord-code.js PINNABLE). */
 const PINNABLE: readonly Status[] = ['OPEN', 'REOPENED', 'FIXED_PENDING_VERIFY'];
 
 export type TakeLaneFix = (ticketId: string) => Promise<{ ok: true; taken: string[] } | { ok: false; error: string }>;
 
-export function TicketBoard({ tickets, onOpen, paths = [], onPin, onRed, ship, onTakeLaneFix, onReopen }: {
+export function TicketBoard({ tickets, onOpen, paths = [], onPin, onRed, ship, onTakeLaneFix, onReopen, onRunSuite }: {
   tickets: BoardTicket[];
   onOpen?: (id: string) => void;
   /** The open project's paths, for picking the fixed file and its pin test. */
@@ -27,10 +28,13 @@ export function TicketBoard({ tickets, onOpen, paths = [], onPin, onRed, ship, o
   onTakeLaneFix?: TakeLaneFix;
   /** Sends a ticket that waits for a person back to the lanes. */
   onReopen?: (ticketId: string) => Promise<{ ok: true } | { ok: false; error: string }>;
+  /** Present only when device runs are on for a Concord project: runs a lane batch's project tests. */
+  onRunSuite?: RunSuite;
 }) {
   if (!tickets.length) return <p className="p-2 text-[12px] pf-faint" data-testid="pf-board-empty">No tickets yet.</p>;
   return (
     <div className="flex flex-col gap-2 p-2" data-testid="pf-board">
+      {onRunSuite && laneBatches(tickets).map((b) => <BatchSuiteBar key={b.batchId} batch={b} onRun={onRunSuite} />)}
       {columns(tickets).map((col) => (
         <section key={col.status} aria-label={STATUS_LABEL[col.status]} data-testid={`pf-col-${col.status}`}>
           <p className="pf-label">{STATUS_LABEL[col.status]} <span className="pf-faint">{col.groups.reduce((n, g) => n + g.tickets.length, 0)}</span></p>
