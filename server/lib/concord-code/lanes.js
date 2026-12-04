@@ -24,7 +24,7 @@
 // the server.js wiring PR.
 
 import crypto from "node:crypto";
-import { codeFlag } from "./flags.js";
+import { codeFlag, codeFlagFor, ownerPreviewUserId } from "./flags.js";
 import { tablesReady, appendEvent, listEvents, getTicket } from "./ledger.js";
 import { claimTicket, heartbeat, releaseClaim, sweepExpired } from "./claims.js";
 import { admit, usageByTier, codeTicketBudget } from "./budgets.js";
@@ -33,6 +33,8 @@ import { escalate } from "./escalate.js";
 import { groupTickets } from "./grouping.js";
 import { hasReleasedHashColumns } from "./edits-hash.js";
 import { judgeBatchSuite } from "./batch-suite.js";
+import { insertSteps } from "../cockpit/run-store.js";
+import { deniedPath } from "./tier-policy.js";
 
 export const SURFACE = "code_ticket";
 export const LIVE_RUN = Object.freeze(["planned", "running", "verifying"]);
@@ -42,9 +44,39 @@ export const BATCH_STATUS = Object.freeze({ HELD: "held", READY: "ready", RETURN
 
 const nowSec = () => Math.floor(Date.now() / 1000);
 
-/** The lane runtime runs only when both flags are on and the ledger tables exist. */
+/** The lane runtime runs for everyone only when both flags are on and the ledger tables exist. */
 export function lanesEnabled(db, env = process.env) {
   return codeFlag("PIPELINE", env) && codeFlag("LANES", env) && tablesReady(db);
+}
+
+/**
+ * Whose tickets the lanes may work: everyone's (null) when the flags are on for
+ * everyone, the owner's alone under the owner preview, or nobody (false).
+ */
+export function laneUsers(db, env = process.env) {
+  if (lanesEnabled(db, env)) return null;
+  const owner = ownerPreviewUserId(env);
+  if (owner && codeFlagFor("PIPELINE", owner, env) && codeFlagFor("LANES", owner, env) && tablesReady(db)) return [owner];
+  return false;
+}
+
+export const MAX_LANE_FILES = 8;
+
+/**
+ * The plan a lane run follows: read the ticket's files, then propose the fix
+ * (lane-step.js writes it from the whole files; lane-tools.js records it). The run
+ * is done only when the fix step is done; a run that ends with no recorded patch
+ * is a failure (reconcile).
+ */
+export function lanePlan(runId, t) {
+  const paths = (Array.isArray(t.suspected_area) ? t.suspected_area : [])
+    .filter((p) => typeof p === "string" && p && !deniedPath(p)).slice(0, MAX_LANE_FILES);
+  if (!paths.length) return null;
+  const read = `${runId}-read`;
+  return [
+    { id: read, goal: "Read the ticket's files", tool: "read_file", args: { paths }, expects: [{ kind: "ok" }] },
+    { id: `${runId}-fix`, goal: "Write the fix", tool: "propose_patch", args: null, dependsOn: [read], expects: [{ kind: "ok" }] },
+  ];
 }
 
 function cockpitReady(db) {
@@ -129,9 +161,11 @@ export function dispatch(db, { userId, workerId, createRun, now = nowSec(), env 
     const u = usageByTier(db, userId, now);
     const a = admit({ tier, activeByTier: u.activeByTier, tokensTodayByTier: u.tokensTodayByTier, now, env });
     if (!a.ok) { queued.push({ ticketId: row.id, tier, reason: a.reason, resumeAt: a.resumeAt ?? null }); continue; }
+    const t = getTicket(db, row.id, userId);
+    // Lanes read a Concord project; a GitHub ticket is planned only (no lane, no claim).
+    if (t?.repo_kind !== "concord" || !t.repo_id) { queued.push({ ticketId: row.id, tier, reason: "concord_projects_only" }); continue; }
     const c = claimTicket(db, { ticketId: row.id, userId, workerId, now });
     if (!c.ok) { queued.push({ ticketId: row.id, tier, reason: `claim:${c.reason}` }); continue; }
-    const t = getTicket(db, row.id, userId);
     let r;
     try {
       r = createRun(db, {
@@ -142,6 +176,15 @@ export function dispatch(db, { userId, workerId, createRun, now = nowSec(), env 
     if (!r?.ok || !r.run?.id) {
       releaseClaim(db, { ticketId: row.id, workerId, outcome: "run_not_started", now });
       queued.push({ ticketId: row.id, tier, reason: `run:${r?.reason || "unknown"}` });
+      continue;
+    }
+    // A run with no steps would finish at once with nothing done: give it its plan, or stop it here.
+    const plan = lanePlan(r.run.id, t);
+    const steps = plan ? insertSteps(db, r.run.id, 1, plan) : [];
+    if (steps.length !== (plan?.length ?? -1)) {
+      try { db.prepare("UPDATE cockpit_runs SET status = 'cancelled', status_reason = ? WHERE id = ?").run(plan ? "plan_not_saved" : "no_files", r.run.id); } catch { /* the claim release below is what matters */ }
+      releaseClaim(db, { ticketId: row.id, workerId, outcome: "run_not_started", now });
+      queued.push({ ticketId: row.id, tier, reason: plan ? "run:plan_not_saved" : "no_files" });
       continue;
     }
     db.prepare("UPDATE cc_claims SET run_id = ? WHERE ticket_id = ? AND worker_id = ?").run(r.run.id, row.id, workerId);
@@ -177,6 +220,18 @@ function patchFromRun(db, ticketId, userId, runId) {
   return found;
 }
 
+/** The lane's own words when it gave up ("no_patch: ..." from lane-step.js), else null. */
+function laneSaid(db, runId) {
+  try {
+    const rows = db.prepare("SELECT result_json FROM cockpit_steps WHERE run_id = ? AND status = 'done' ORDER BY seq DESC").all(runId);
+    for (const r of rows) {
+      const s = JSON.parse(r.result_json || "null")?.summary;
+      if (typeof s === "string" && s.startsWith("no_patch:")) return s.slice(9).trim().slice(0, 300) || null;
+    }
+  } catch { /* no steps table or bad row: say nothing */ }
+  return null;
+}
+
 /**
  * Bring each live claim in line with its cockpit run. A claim is heartbeated only
  * when its run shows life: a live pump lease, progress since the last beat, or an
@@ -193,8 +248,8 @@ export function reconcile(db, { now = nowSec() } = {}) {
     if (run.status === "done") {
       const patch = patchFromRun(db, c.ticket_id, c.user_id, c.run_id);
       if (!patch) {
-        // The run says it is done but left no patch: that is not a fix.
-        appendEvent(db, { ticketId: c.ticket_id, userId: c.user_id, kind: "failure", data: { run_id: c.run_id, run_status: "done", run_reason: "done_without_patch" } });
+        // The run says it is done but left no patch: that is not a fix. Keep what the lane said, if anything.
+        appendEvent(db, { ticketId: c.ticket_id, userId: c.user_id, kind: "failure", data: { run_id: c.run_id, run_status: "done", run_reason: "done_without_patch", lane_said: laneSaid(db, c.run_id) } });
         releaseClaim(db, { ticketId: c.ticket_id, workerId: c.worker_id, outcome: "run_done_without_patch", now });
         out.failed.push({ ticketId: c.ticket_id, runId: c.run_id, reason: "done_without_patch", escalation: applyEscalation(db, { ticketId: c.ticket_id, userId: c.user_id }) });
         continue;
@@ -259,12 +314,14 @@ export function settleBatch(db, { userId, batchId, patchHash = "", diffHash = nu
 /** One lane tick across all members with lane work. Never throws. */
 export function laneTick(db, { createRun, workerId = `lanes:${process.pid}`, now = nowSec(), env = process.env, onClaimFailed = null } = {}) {
   const out = { swept: [], reconciled: null, batched: 0, started: [], queued: [] };
-  if (!lanesEnabled(db, env)) return { ...out, skipped: "disabled" };
+  const only = laneUsers(db, env);
+  if (only === false) return { ...out, skipped: "disabled" };
   try {
     out.swept = sweepExpired(db, { now, onFailed: onClaimFailed });
     for (const f of out.swept) applyEscalation(db, { ticketId: f.ticketId, userId: f.userId });
     out.reconciled = reconcile(db, { now });
-    const users = db.prepare("SELECT DISTINCT user_id FROM cc_tickets WHERE status IN ('OPEN','REOPENED')").all().map((r) => r.user_id);
+    const users = db.prepare("SELECT DISTINCT user_id FROM cc_tickets WHERE status IN ('OPEN','REOPENED')").all().map((r) => r.user_id)
+      .filter((u) => only === null || only.includes(String(u)));
     for (const userId of users) {
       out.batched += formBatches(db, { userId, now }).batches?.length || 0;
       if (typeof createRun === "function" && cockpitReady(db)) {
