@@ -282,6 +282,11 @@ const PROVIDER_INFO = Object.freeze({
  * @param {{provider?:string, error?:string}|null|undefined} fb  brainChat's byoFallback
  * @returns {{provider:string, error:string, message:string}|null}
  */
+/** A provider's display name ("Anthropic Claude"), or its id when unknown. */
+export function byoProviderName(provider) {
+  return PROVIDER_INFO[provider]?.name || String(provider || "");
+}
+
 export function byoFallbackNotice(fb) {
   if (!fb || !fb.provider) return null;
   const provider = String(fb.provider);

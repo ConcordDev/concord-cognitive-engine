@@ -3,6 +3,8 @@
 // default; nothing reads CONCORD_CODE_* directly except through codeFlag().
 const NAMES = Object.freeze([
   "PIPELINE", "PLANNER", "LANES", "REVERIFY", "RUNNER", "MEMORY_SEED", "MEMORY_PRIVATE", "METRICS",
+  // Ask streams its answer over SSE (POST /api/concord-code/ask/stream).
+  "ASK_STREAM",
 ]);
 
 /**
