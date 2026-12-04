@@ -73851,12 +73851,15 @@ app.get("/api/reproduction/compatible-pairs", asyncHandler(async (_req, res) => 
   } catch (e) { res.json({ ok: false, error: String(e?.message || e), moduleUnavailable: true, pairs: [] }); }
 }));
 
+// Goes through emergent.reproduce so the route has the same citizen-creation
+// gate, parent lookup and creation logging as the macro. It used to call
+// attemptReproduction(parentA, parentB) directly: no gate, and id strings in
+// place of the parent records, STATE, runMacro and makeCtx it needs.
 app.post("/api/reproduction/initiate", asyncHandler(async (req, res) => {
   try {
     const { parentA, parentB } = req.body || {};
-    const reproMod = await import("./emergent/reproduction.js");
-    const result = await reproMod.attemptReproduction(parentA, parentB);
-    res.json({ ok: true, ...result });
+    const result = await runMacro("emergent", "reproduce", { parentA, parentB }, makeCtx(req));
+    res.json(result);
   } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 }));
 
