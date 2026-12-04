@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiHelpers, lensRun } from '@/lib/api/client';
 import type { CreateWebhookRequest } from '@/lib/api/generated-types';
@@ -91,6 +91,13 @@ const WEBHOOK_EVENT_TYPES = [
 ];
 
 function CreateWebhookModal({ onClose, onCreate, creating }: { onClose: () => void; onCreate: (data: CreateWebhookRequest) => void; creating: boolean }) {
+  // FIX-integrations-005: Escape closes the modal (the focus trap held,
+  // but Cancel was the only exit — no key handling existed at all).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
   const [form, setForm] = useState({ name: '', url: '', events: 'dtu:created' });
   const [urlError, setUrlError] = useState<string | null>(null);
   const submit = () => {
