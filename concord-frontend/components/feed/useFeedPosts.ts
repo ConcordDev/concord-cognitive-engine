@@ -131,7 +131,11 @@ export function useFeedPosts(tab: FeedTab, _fallbackItems: FeedPost[] = []) {
           },
           content: (p.content as string) || (p.title as string) || '',
           createdAt: (p.createdAt as string) || new Date().toISOString(),
-          likes: (p.reactionCount as number) || 0,
+          // FIX-feed-008: the social serializer emits reactionTotal (and
+          // reactionCounts); it has never emitted a reactionCount field,
+          // so this read was always undefined and the Like count sat at 0
+          // no matter how many reactions the post actually held.
+          likes: (p.reactionTotal as number) || 0,
           comments: (p.commentCount as number) || 0,
           reposts: (p.shareCount as number) || 0,
           shares: (p.shareCount as number) || 0,
