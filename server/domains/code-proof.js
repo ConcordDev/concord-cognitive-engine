@@ -78,7 +78,7 @@ function nonNegInt(v) {
 }
 
 export function registerCodeProof(registerLensAction, h) {
-  const { getWorkspaceState, saveWS, aidC, bucketC, ensureFiles, ensureGit, headTree, tsLang, analyzeFile, lineDiff, codePushGovernance, isTextPath, newProject } = h;
+  const { getWorkspaceState, saveWS, aidC, bucketC, ensureFiles, ensureGit, headTree, tsLang, analyzeFile, lineDiff, codePushGovernance, isTextPath, newProject, commitAll } = h;
 
   function ensureProof(git) {
     if (!git.proof || typeof git.proof !== "object") git.proof = {};
@@ -443,8 +443,11 @@ export function registerCodeProof(registerLensAction, h) {
       git.remote = { provider: "github", owner, repo: name, url: `https://github.com/${repo}`, defaultBranch: ref, via: "connected", pulledAt: new Date().toISOString() };
       git.remoteBase = { ...pulled };
       git.remoteBaseRef = ref;
+      // What was pulled is the project's first commit: without it the project has no
+      // "last commit", nothing to stage, and a pin has no old code to fail on.
+      const first = commitAll(s, userId, project.id, `Imported ${repo} @ ${ref}`);
       saveWS();
-      return { ok: true, result: { project, imported: Object.keys(pulled).length, skipped, truncated: !!tree.result?.truncated, ref } };
+      return { ok: true, result: { project, imported: Object.keys(pulled).length, skipped, truncated: !!tree.result?.truncated, ref, commit: { id: first.id, number: first.number } } };
     } catch (e) { return { ok: false, error: "import_failed", message: String(e?.message || e) }; }
   });
 }
