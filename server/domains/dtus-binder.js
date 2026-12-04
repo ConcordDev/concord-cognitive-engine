@@ -369,6 +369,29 @@ export default function registerDtusBinder(registerLensAction) {
     if (!created?.ok || !created.dtu) return { ok: false, error: created?.error || created?.reason || "the new card could not be made" };
     const dtu = STATE()?.dtus?.get?.(created.dtu.id) || created.dtu;
     if (!parentsOf(dtu).length) { dtu.lineage = { ...(dtu.lineage || {}), parents: parents.map((p) => p.id), citationType }; persist(dtu); }
+    // FIX-fork-009 (card-remix leg): a derivative is a fork, so it must
+    // also land in the Fork lens list — lineage alone left the lens at
+    // Total Forks 0. Same record shape the fork routes write; listing
+    // bridge only, never fails the derive.
+    for (const p of parents) {
+      try {
+        await ctx.macro.run("lens", "create", {
+          domain: "fork",
+          type: "fork",
+          title: `f-${Date.now().toString(36)}-${String(p.id).slice(-4)}`,
+          data: {
+            parentId: p.id,
+            entityId: p.id,
+            entityName: p.title || p.id,
+            workspace: "",
+            status: "active",
+            depth: parentsOf(p).length + 1,
+            children: 0,
+            lastActivity: new Date().toISOString(),
+          },
+        });
+      } catch { /* listing bridge only — the derivative stands on its own */ }
+    }
     return { ok: true, result: { card: cardOf(dtu, viewer, null), parents: parents.map((p) => p.id) } };
   }
 
