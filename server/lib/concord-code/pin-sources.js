@@ -80,3 +80,28 @@ export function redCheckDescriptor({ path, pinPath, headId, shas }) {
 }
 
 export const sha256Hex = sha;
+
+/**
+ * The member's project as apply/push need it: current file contents for `paths`,
+ * the uncommitted paths, and the GitHub remote it was pulled from (if any).
+ * Read only.
+ */
+export function readProjectState(ws, { userId, projectId, paths = [] } = {}) {
+  if (!ws) return { ok: false, reason: "no_workspace" };
+  const uid = String(userId || ""), pid = String(projectId || "");
+  if (!uid || !pid) return { ok: false, reason: "invalid_input" };
+  const owned = (asMap(ws.projects)?.get(uid) || []).some((x) => x?.id === pid);
+  if (!owned) return { ok: false, reason: "no_project" };
+  const files = asMap(asMap(asMap(ws.files)?.get(uid))?.get(pid));
+  const git = asMap(asMap(ws.gitState)?.get(uid))?.get(pid) || null;
+  const contents = {};
+  for (const p of paths) {
+    const c = files?.get(p)?.content;
+    contents[p] = typeof c === "string" ? c : null;
+  }
+  const uncommitted = [...new Set([...(git?.modified || []), ...(git?.staged || [])])].map(String);
+  const remote = git?.remote?.provider === "github" && git.remote.owner && git.remote.repo
+    ? { repo: `${git.remote.owner}/${git.remote.repo}`, baseRef: String(git.remoteBaseRef || git.remote.defaultBranch || ""), defaultBranch: String(git.remote.defaultBranch || ""), base: git.remoteBase && typeof git.remoteBase === "object" ? git.remoteBase : {} }
+    : null;
+  return { ok: true, contents, uncommitted, remote };
+}
