@@ -128,3 +128,31 @@ describe('PersistentChatRail — low-confidence label (INC-152)', () => {
     expect(screen.queryByText('Low confidence, backup model')).not.toBeInTheDocument();
   });
 });
+
+describe('PersistentChatRail — failed BYO key notice', () => {
+  afterEach(() => { vi.clearAllMocks(); });
+  const NOTICE = "Your DeepSeek key didn't work: the provider rejected the key (deepseek_401). Concord's free brain answered instead.";
+
+  it('says the key failed and links to the keys page when chat:complete carries byoFallback', () => {
+    render(<PersistentChatRail currentLens="chat" />);
+    act(() => {
+      emitSocket('chat:complete', {
+        sessionId: 'test-session',
+        response: 'Free brain reply.',
+        byoFallback: { provider: 'deepseek', error: 'deepseek_401', message: NOTICE },
+      });
+    });
+    expect(screen.getByRole('status')).toHaveTextContent(NOTICE);
+    expect(screen.getByRole('link', { name: 'Check your key' })).toHaveAttribute('href', '/lenses/byo-keys');
+  });
+
+  it('shows nothing for a normal reply or a malformed byoFallback', () => {
+    render(<PersistentChatRail currentLens="chat" />);
+    act(() => {
+      emitSocket('chat:complete', { sessionId: 'test-session', response: 'Normal reply.' });
+      emitSocket('chat:complete', { sessionId: 'test-session', response: 'Odd reply.', byoFallback: { provider: 'x' } });
+    });
+    expect(screen.getByText('Odd reply.')).toBeInTheDocument();
+    expect(screen.queryByText(/key didn't work/)).not.toBeInTheDocument();
+  });
+});

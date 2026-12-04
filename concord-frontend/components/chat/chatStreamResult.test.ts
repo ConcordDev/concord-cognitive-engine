@@ -29,6 +29,13 @@ describe('streamResult', () => {
     expect(r.refs).toEqual([1]);
     expect(chatFailure(r)).toBeNull();
   });
+
+  it('carries the failed-BYO-key notice from the final out', () => {
+    const fb = { provider: 'openai', error: 'openai_401', message: "Your OpenAI key didn't work." };
+    const r = streamResult({ ok: true, reply: 'hi', byoFallback: fb }, { ok: true, done: true }, 'hi');
+    expect(r.byoFallback).toEqual(fb);
+    expect(chatFailure(r)).toBeNull();
+  });
 });
 
 describe('chatFailure', () => {
