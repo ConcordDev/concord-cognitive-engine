@@ -247,6 +247,7 @@ import uxSuite from './ux-suite.js';
 import worldCreator from './world-creator.js';
 import expeditionJournal from './expedition-journal.js';
 import bounties from './bounties.js';
+import frontier from './frontier.js';
 import subWorlds from './sub-worlds.js';
 import sentinelLens from './sentinel.js';
 import tournamentsLens from './tournaments.js';
@@ -570,6 +571,7 @@ export default [
   uxSuite,
   worldCreator,
   bounties,
+  frontier,
   expeditionJournal,
   subWorlds,
   inheritance,
