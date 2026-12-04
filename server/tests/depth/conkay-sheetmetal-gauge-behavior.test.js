@@ -37,5 +37,12 @@ describe("conkay_sheetmetal gauge table: saved privately, owner-only", () => {
     const theirs = await lensRun("conkay_sheetmetal", "gauge", { params: { tableId, gauge: "20" } }, stranger);
     assert.equal(theirs.ok, false);
     assert.equal(theirs.result.error, "table_not_found");
+
+    const listed = await lensRun("conkay_sheetmetal", "my-tables", { params: {} }, owner);
+    assert.equal(listed.ok, true, JSON.stringify(listed));
+    assert.deepEqual(listed.result.tables.map((t) => [t.tableId, t.materialKey]), [[tableId, "galvanized"]]);
+    assert.deepEqual(listed.result.missing.map((m) => m.key), ["stainless", "aluminum"]);
+    const strangers = await lensRun("conkay_sheetmetal", "my-tables", { params: {} }, stranger);
+    assert.deepEqual(strangers.result.tables, []);
   });
 });

@@ -4,14 +4,19 @@
 // weight per area, minimum inside bend radius and (optionally) the shop's
 // K-factor.
 //
-// No built-in values ship yet. A gauge is a convention, not physics: the same
-// number means a different thickness for uncoated steel, galvanized steel,
-// stainless and aluminum, and a shop's mill may differ from any chart. A
-// built-in table will be added only from a public-domain source whose values
-// have been read and cited row by row (for example the U.S. Standard Gauge
-// for sheet and plate iron and steel, Act of March 3, 1893, 15 U.S.C. §206).
-// Until then every lookup runs on a table the user loads, usually the shop's own
-// chart, and the result says whose table it was.
+// The shop's own chart is the primary source. A gauge is a convention, not
+// physics: the same number means a different thickness for uncoated steel,
+// galvanized steel, stainless and aluminum, and a shop's mill may differ from
+// any chart. So no built-in gauge values ship; every lookup runs on a chart the
+// shop loads, and the result says whose chart it was. (The 1893 U.S. Standard
+// Gauge, 15 U.S.C. §206, is for uncoated sheet iron and steel and does not
+// match galvanized, so it is deliberately not built in.)
+//
+// Load order for the pilot: galvanized steel first (HVAC duct, and the duct
+// takeoff reads it), then stainless, then aluminum (PILOT_MATERIALS).
+// Public-domain reference tables (for example FAA handbook bend radii for
+// aluminum, cited) will be loadable later as labelled reference data, never as
+// shop values; that loader is not wired yet.
 //
 // Table shape (validateTable):
 //   { name, material, units: { thickness: "in" | "mm", weightPerArea?: "lb/ft²" | "kg/m²" },
@@ -36,7 +41,22 @@ const text = (v, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) :
 
 export const BUILT_IN_TABLES = Object.freeze([]);
 export const BUILT_IN_STATUS =
-  "No built-in gauge table ships yet: none will be added until its public-domain source has been read and each row cited. Load your shop's chart.";
+  "No built-in gauge values: the shop's own chart is the source. Load your shop's chart for each material you bend.";
+/** The order a pilot shop loads its charts in: galvanized first (HVAC duct; the duct takeoff reads it). */
+export const PILOT_MATERIALS = Object.freeze([
+  Object.freeze({ key: "galvanized", label: "galvanized steel", note: "load first: HVAC duct, and the duct takeoff reads it" }),
+  Object.freeze({ key: "stainless", label: "stainless steel", note: "load second" }),
+  Object.freeze({ key: "aluminum", label: "aluminum", note: "load third" }),
+]);
+
+/** Which pilot material a chart's free-text material names, or null. */
+export function materialKey(material) {
+  const m = String(material || "").toLowerCase();
+  if (/galv/.test(m)) return "galvanized";
+  if (/stainless|\bss\b|\b30[0-9]\b|\b31[0-9]l?\b/.test(m)) return "stainless";
+  if (/alumin/.test(m)) return "aluminum";
+  return null;
+}
 
 /** Check a user-supplied table and return a clean copy, or throw with what is wrong. */
 export function validateTable(table) {
@@ -78,6 +98,7 @@ export function validateTable(table) {
   return {
     name,
     material,
+    materialKey: materialKey(material),
     units: { thickness: units.thickness, ...(units.weightPerArea ? { weightPerArea: text(units.weightPerArea, 20) } : {}) },
     source: { kind: source.kind, citation },
     ...(density !== null ? { density } : {}),

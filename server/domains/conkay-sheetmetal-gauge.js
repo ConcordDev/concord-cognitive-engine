@@ -1,13 +1,14 @@
 // server/domains/conkay-sheetmetal-gauge.js
 //
 // ConKay sheet-metal gauge tables (domain "conkay_sheetmetal").
-//   gauge-tables   {}                                   → built-in tables (none yet) and why
+//   gauge-tables   {}                                   → built-in tables (none) and the pilot load order
+//   my-tables      { material? }                        → your saved charts, and which pilot materials still need one
 //   save-table     { table }                            → validate the shop's chart, save it as a private DTU
 //   gauge          { table | tableId, gauge | thickness } → thickness, weight per area, minimum radius, source
 //   check-radius   { table | tableId, gauge, insideRadius } → at / below the table minimum, or unknown
 // A saved table is a private DTU: only its owner can read it back by id.
 
-import { BUILT_IN_TABLES, BUILT_IN_STATUS, validateTable, lookupGauge, checkBendRadius, GaugeInputError } from "../lib/conkay/sheetmetal/gauge.js";
+import { BUILT_IN_TABLES, BUILT_IN_STATUS, PILOT_MATERIALS, materialKey, validateTable, lookupGauge, checkBendRadius, GaugeInputError } from "../lib/conkay/sheetmetal/gauge.js";
 
 const DOMAIN = "conkay_sheetmetal";
 const TABLE_TAG = "conkay-sheetmetal-table";
@@ -28,7 +29,25 @@ async function tableFrom(ctx, params) {
 }
 
 export default function registerConkaySheetmetalGaugeActions(registerLensAction) {
-  registerLensAction(DOMAIN, "gauge-tables", () => ({ ok: true, result: { builtIn: BUILT_IN_TABLES, status: BUILT_IN_STATUS } }));
+  registerLensAction(DOMAIN, "gauge-tables", () => ({ ok: true, result: { builtIn: BUILT_IN_TABLES, status: BUILT_IN_STATUS, loadOrder: PILOT_MATERIALS } }));
+
+  // The caller's own saved charts (dtu.list mine:true), newest first, and which pilot materials have none yet.
+  registerLensAction(DOMAIN, "my-tables", async (ctx, _artifact, params = {}) => {
+    if (typeof ctx?.macro?.run !== "function") return { ok: false, error: "table_store_unavailable", message: "saved tables cannot be listed here" };
+    const out = await ctx.macro.run("dtu", "list", { tags: TABLE_TAG, mine: true, limit: 200 });
+    const rows = out?.dtus || out?.result?.dtus || [];
+    const want = params.material ? materialKey(params.material) || String(params.material).toLowerCase() : null;
+    const tables = (Array.isArray(rows) ? rows : [])
+      .filter((d) => d?.meta?.conkaySheetmetalTable)
+      .map((d) => {
+        const t = d.meta.conkaySheetmetalTable;
+        return { tableId: d.id, name: t.name, material: t.material, materialKey: t.materialKey ?? materialKey(t.material), source: t.source, gauges: t.rows.map((r) => r.gauge), createdAt: d.createdAt ?? null };
+      })
+      .filter((t) => !want || t.materialKey === want || String(t.material).toLowerCase().includes(want))
+      .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+    const missing = PILOT_MATERIALS.filter((m) => !tables.some((t) => t.materialKey === m.key)).map((m) => ({ ...m }));
+    return { ok: true, result: { tables, missing, loadOrder: PILOT_MATERIALS } };
+  });
 
   registerLensAction(DOMAIN, "save-table", async (ctx, _artifact, params = {}) => {
     let table;

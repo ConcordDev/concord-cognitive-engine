@@ -6,7 +6,7 @@
 // test fixtures, not reference data: they exercise the code, not a standard.
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { BUILT_IN_TABLES, validateTable, lookupGauge, checkBendRadius, GaugeInputError } from "../lib/conkay/sheetmetal/gauge.js";
+import { BUILT_IN_TABLES, PILOT_MATERIALS, materialKey, validateTable, lookupGauge, checkBendRadius, GaugeInputError } from "../lib/conkay/sheetmetal/gauge.js";
 import registerConkaySheetmetalGaugeActions from "../domains/conkay-sheetmetal-gauge.js";
 
 // Fixture: made-up numbers in a plausible shape. Not a real gauge chart.
@@ -26,6 +26,17 @@ const code = (fn) => { try { fn(); } catch (e) { assert.ok(e instanceof GaugeInp
 describe("gauge tables: no built-in values", () => {
   it("ships no built-in table until a source has been read", () => {
     assert.deepEqual(BUILT_IN_TABLES, []);
+  });
+
+  it("the pilot load order is galvanized, then stainless, then aluminum", () => {
+    assert.deepEqual(PILOT_MATERIALS.map((m) => m.key), ["galvanized", "stainless", "aluminum"]);
+  });
+
+  it("names which pilot material a chart is for, or none", () => {
+    for (const [m, want] of [["Galvanized steel G90", "galvanized"], ["galv", "galvanized"], ["Stainless 304", "stainless"], ["316L", "stainless"], ["aluminum 3003-H14", "aluminum"], ["Aluminium 5052", "aluminum"], ["copper", null], ["brass", null]]) {
+      assert.equal(materialKey(m), want, m);
+    }
+    assert.equal(validateTable(structuredClone(SHOP)).materialKey, "galvanized");
   });
 });
 
@@ -109,15 +120,17 @@ describe("conkay_sheetmetal gauge macros", () => {
         if (domain !== "dtu") throw new Error("unexpected macro");
         if (name === "create") { const dtu = { id: `dtu_${dtus.size + 1}`, ...input }; dtus.set(dtu.id, dtu); return { ok: true, dtu }; }
         if (name === "get") return dtus.has(input.id) ? { ok: true, dtu: dtus.get(input.id) } : { ok: false, error: "DTU not found" };
+        if (name === "list") return { ok: true, dtus: [...dtus.values()].filter((d) => input.mine === true && d.tags.includes(input.tags)) };
         throw new Error("unexpected macro");
       } },
     };
   };
 
   it("registers gauge-tables, save-table, gauge and check-radius", () => {
-    assert.deepEqual([...actions.keys()].sort(), ["conkay_sheetmetal.check-radius", "conkay_sheetmetal.gauge", "conkay_sheetmetal.gauge-tables", "conkay_sheetmetal.save-table"]);
+    assert.deepEqual([...actions.keys()].sort(), ["conkay_sheetmetal.check-radius", "conkay_sheetmetal.gauge", "conkay_sheetmetal.gauge-tables", "conkay_sheetmetal.my-tables", "conkay_sheetmetal.save-table"]);
     const t = actions.get("conkay_sheetmetal.gauge-tables")();
     assert.deepEqual(t.result.builtIn, []);
+    assert.equal(t.result.loadOrder[0].key, "galvanized");
     assert.match(t.result.status, /Load your shop's chart/);
   });
 
@@ -133,6 +146,18 @@ describe("conkay_sheetmetal gauge macros", () => {
     assert.equal(g.result.results.thickness, 0.04);
     const c = await actions.get("conkay_sheetmetal.check-radius")(ctx, null, { tableId: saved.result.tableId, gauge: "20", insideRadius: 0.01 });
     assert.equal(c.result.results.radiusCheck, "below_table_minimum");
+  });
+
+  it("my-tables lists the caller's charts and which pilot materials still need one", async () => {
+    const ctx = fakeStore();
+    const empty = await actions.get("conkay_sheetmetal.my-tables")(ctx, null, {});
+    assert.deepEqual(empty.result.missing.map((m) => m.key), ["galvanized", "stainless", "aluminum"]);
+    const saved = await actions.get("conkay_sheetmetal.save-table")(ctx, null, { table: SHOP });
+    const mine = await actions.get("conkay_sheetmetal.my-tables")(ctx, null, {});
+    assert.deepEqual(mine.result.tables.map((t) => [t.tableId, t.materialKey, t.gauges]), [[saved.result.tableId, "galvanized", ["20", "18"]]]);
+    assert.deepEqual(mine.result.missing.map((m) => m.key), ["stainless", "aluminum"]);
+    const alu = await actions.get("conkay_sheetmetal.my-tables")(ctx, null, { material: "aluminum" });
+    assert.deepEqual(alu.result.tables, []);
   });
 
   it("refuses: a bad table is not saved; an id it cannot read is not found", async () => {
