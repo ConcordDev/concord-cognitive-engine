@@ -57,15 +57,12 @@ function status(env) {
  *           env?: Record<string,string|undefined>, jobs?: ReturnType<typeof createDeviceJobStore>,
  *           now?: () => number }} a
  */
-export function mountConcordCodeRoutes({ app, db, env = process.env, jobs = createDeviceJobStore(), now = () => Math.floor(Date.now() / 1000), model = null, workspace = () => workspaceOf(globalThis._concordSTATE), lensAction = (key) => globalThis.__concordLensActions?.get?.(key) }) {
-  // What the server issued per job id: the patch, its gate and its owner. Kept
-  // until the job expires so the receipt is checked against the server's copy.
-  const issued = new Map();
-  const sweep = () => {
-    const t = now();
-    for (const [id, j] of issued) if (t >= j.expiresAt) issued.delete(id);
-    jobs.sweep();
-  };
+export function mountConcordCodeRoutes({ app, db, env = process.env, jobs = createDeviceJobStore({ db }), now = () => Math.floor(Date.now() / 1000), model = null, workspace = () => workspaceOf(globalThis._concordSTATE), lensAction = (key) => globalThis.__concordLensActions?.get?.(key) }) {
+  // What the server issued per job id (the patch, its gate and its owner) lives
+  // with the job until it expires, so the receipt is checked against the
+  // server's copy. With migration 535 that is a row, and a backend restart
+  // between "Run pin" and the device's receipt loses nothing.
+  const sweep = () => { jobs.sweep(); };
   const member = (req, res) => {
     const id = req.user?.id;
     if (!id) { res.status(401).json({ ok: false, error: "auth_required" }); return null; }
@@ -106,7 +103,7 @@ export function mountConcordCodeRoutes({ app, db, env = process.env, jobs = crea
     const b = req.body || {};
     if (typeof b.ticketId !== "string" || !b.ticketId) return res.status(400).json({ ok: false, error: "ticketId_required" });
     if (typeof b.patch !== "string" || !b.patch) return res.status(400).json({ ok: false, error: "patch_required" });
-    if (issued.size >= MAX_ISSUED) return res.status(503).json({ ok: false, error: "too_many_open_jobs" });
+    if (jobs.openIssued() >= MAX_ISSUED) return res.status(503).json({ ok: false, error: "too_many_open_jobs" });
     const pinPath = typeof b.pinPath === "string" && b.pinPath ? b.pinPath : null;
     const changed = Array.isArray(b.changed) ? b.changed : [];
     const context = Array.isArray(b.context) ? b.context : [];
@@ -114,7 +111,7 @@ export function mountConcordCodeRoutes({ app, db, env = process.env, jobs = crea
     const ph = patchHash(b.patch);
     const made = jobs.create({ userId, ticketId: b.ticketId, blobHash: ph, pinPath, language: b.language, payload: { patch: b.patch, changed } });
     if (!made.ok) return res.status(400).json({ ok: false, error: made.reason, at: made.at });
-    issued.set(made.job.id, { userId, ticketId: b.ticketId, patch: b.patch, changed, pinPath, gate, language: b.language ?? null, expiresAt: made.job.expiresAt, receipted: false });
+    jobs.setIssued(made.job.id, { ticketId: b.ticketId, patch: b.patch, changed, pinPath, gate, language: b.language ?? null });
     res.json({ ok: true, job: made.job, token: made.token, gate, patchHash: ph, ttlSec: JOB_TTL_SEC });
   });
 
@@ -133,7 +130,7 @@ export function mountConcordCodeRoutes({ app, db, env = process.env, jobs = crea
     const userId = member(req, res);
     if (!userId || !pipelineOn(res, userId)) return;
     sweep();
-    const j = issued.get(String(req.params.id));
+    const j = jobs.issued(String(req.params.id));
     if (!j || j.userId !== userId) return res.status(404).json({ ok: false, error: "no_job" });
     if (j.receipted) return res.status(409).json({ ok: false, error: "receipt_already_issued" });
     if (j.kind === "pin_red") return res.status(409).json({ ok: false, error: "red_check_has_no_receipt" });
@@ -142,7 +139,7 @@ export function mountConcordCodeRoutes({ app, db, env = process.env, jobs = crea
     const audit = acceptDeviceRun(db, { userId, codeSha: codeSha(j.patch), ticketId: j.ticketId, language: j.language ?? device?.language, outcome, deviceMs: device?.elapsedMs }, envForUser(env, userId));
     if (!audit.ok) return res.status(409).json({ ok: false, error: audit.reason, reason: audit.message });
     const receipt = composeChangeReceipt({ ticketId: j.ticketId, patch: j.patch, pinPath: j.pinPath ?? undefined, gate: j.gate, device, edits: j.changed });
-    j.receipted = true;
+    if (!jobs.markReceipted(String(req.params.id))) return res.status(409).json({ ok: false, error: "receipt_already_issued" });
     const ticket = j.kind === "pin" ? recordPin(j, receipt) : null;
     res.json({ ok: true, receipt, check: verifyChangeReceipt(receipt), auditId: audit.auditId, ...(ticket ? { ticket } : {}) });
   });
@@ -196,7 +193,7 @@ export function mountConcordCodeRoutes({ app, db, env = process.env, jobs = crea
     if (pinLanguageOf(b.pinPath) !== language) { res.status(400).json({ ok: false, error: "pin_language_mismatch" }); return null; }
     const src = readPinSources(workspace(), { userId, projectId: b.projectId, path: b.path, pinPath: b.pinPath, requireChange });
     if (!src.ok) { res.status(src.reason === "no_project" ? 404 : 409).json({ ok: false, error: src.reason }); return null; }
-    if (issued.size >= MAX_ISSUED) { res.status(503).json({ ok: false, error: "too_many_open_jobs" }); return null; }
+    if (jobs.openIssued() >= MAX_ISSUED) { res.status(503).json({ ok: false, error: "too_many_open_jobs" }); return null; }
     return { userId, t, language, src, path: String(b.path), pinPath: String(b.pinPath) };
   }
 
@@ -210,7 +207,7 @@ export function mountConcordCodeRoutes({ app, db, env = process.env, jobs = crea
     const ph = patchHash(src.change);
     const made = jobs.create({ userId, ticketId: t.id, blobHash: ph, pinPath, language, payload: { kind: "pin", path, pinPath, language, pristine: src.pristine, fixed: src.fixed, pinTest: src.pinTest } });
     if (!made.ok) return res.status(400).json({ ok: false, error: made.reason, at: made.at });
-    issued.set(made.job.id, { userId, ticketId: t.id, patch: src.change, changed, pinPath, gate, language, expiresAt: made.job.expiresAt, receipted: false, kind: "pin", path, headId: src.headId, shas: src.shas });
+    jobs.setIssued(made.job.id, { ticketId: t.id, patch: src.change, changed, pinPath, gate, language, kind: "pin", path, headId: src.headId, shas: src.shas });
     res.json({ ok: true, job: made.job, token: made.token, gate, patchHash: ph, headId: src.headId, ttlSec: JOB_TTL_SEC });
   });
 
@@ -228,7 +225,7 @@ export function mountConcordCodeRoutes({ app, db, env = process.env, jobs = crea
     const ph = patchHash(descriptor);
     const made = jobs.create({ userId, ticketId: t.id, blobHash: ph, pinPath, language, payload: { kind: "pin_red", path, pinPath, language, pristine: src.pristine, pinTest: src.pinTest } });
     if (!made.ok) return res.status(400).json({ ok: false, error: made.reason, at: made.at });
-    issued.set(made.job.id, { userId, ticketId: t.id, patch: descriptor, pinPath, language, expiresAt: made.job.expiresAt, receipted: false, kind: "pin_red", path, headId: src.headId, shas: src.shas });
+    jobs.setIssued(made.job.id, { ticketId: t.id, patch: descriptor, pinPath, language, kind: "pin_red", path, headId: src.headId, shas: src.shas });
     res.json({ ok: true, job: made.job, token: made.token, patchHash: ph, headId: src.headId, ttlSec: JOB_TTL_SEC });
   });
 
@@ -237,7 +234,7 @@ export function mountConcordCodeRoutes({ app, db, env = process.env, jobs = crea
     const userId = member(req, res);
     if (!userId || !pipelineOn(res, userId) || !ledgerReady(res)) return;
     sweep();
-    const j = issued.get(String(req.params.id));
+    const j = jobs.issued(String(req.params.id));
     if (!j || j.userId !== userId || j.kind !== "pin_red") return res.status(404).json({ ok: false, error: "no_job" });
     if (j.receipted) return res.status(409).json({ ok: false, error: "already_reported" });
     const d = req.body?.device;
@@ -252,7 +249,7 @@ export function mountConcordCodeRoutes({ app, db, env = process.env, jobs = crea
     const fails = leg.ran && leg.total > 0 && leg.failed >= 1;
     const audit = acceptDeviceRun(db, { userId, codeSha: codeSha(j.patch), ticketId: j.ticketId, language: j.language, outcome: leg.ran ? (leg.failed === 0 ? "passed" : "failed") : "unavailable", deviceMs: d.elapsedMs }, envForUser(env, userId));
     if (!audit.ok) return res.status(409).json({ ok: false, error: audit.reason, reason: audit.message });
-    j.receipted = true;
+    if (!jobs.markReceipted(String(req.params.id))) return res.status(409).json({ ok: false, error: "already_reported" });
     const red = {
       fails, ran: leg.ran, total: leg.total, passed: leg.passed, failed: leg.failed,
       execution: "DEVICE_EXECUTED", attested_by: "client",
@@ -648,5 +645,5 @@ export function mountConcordCodeRoutes({ app, db, env = process.env, jobs = crea
     res.json({ ok: true, batches: rows.map((b) => ({ ...b, tickets: tickets.all(b.id, userId) })) });
   });
 
-  return { issued, jobs, sweep, suites, plans };
+  return { jobs, sweep, suites, plans };
 }
