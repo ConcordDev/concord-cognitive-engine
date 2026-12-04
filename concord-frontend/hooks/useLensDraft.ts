@@ -211,9 +211,20 @@ export function useLensDraft<T>(
     let cancelled = false;
 
     (async () => {
+      const epochAtStart = clearEpochRef.current;
       const localMirror = readLocal<T>(lensId, draftKey);
       const serverRes = await runMacro<ServerLoadResponse>('drafts', 'load', { lensId, draftKey });
       if (cancelled || !mountedRef.current) return;
+      if (clearEpochRef.current !== epochAtStart) {
+        // GL-F2 (description half): a clear() landed while this
+        // hydrate was in flight — the load may carry the pre-clear
+        // draft. Planting it would resurrect the cleared text over
+        // the cleared field (the goals Description prefill that
+        // survived the save-race cure). Stay cleared.
+        setStatus('idle');
+        hydratedRef.current = true;
+        return;
+      }
 
       const serverDraft = serverRes?.ok ? serverRes.draft : null;
 
