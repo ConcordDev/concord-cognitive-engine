@@ -2132,6 +2132,7 @@ import { preloadBrains, getBrainPriority, resolveBrain } from "./lib/brain-route
 // brain slot, ctx.llm.chat() routes through this instead of the default.
 import { brainChat as byoBrainChat, getOverride as byoGetOverride, getBrainMode as byoGetBrainMode, resolveDispatchTarget as byoResolveDispatchTarget } from "./lib/byo-router.js";
 import { admitFreeBrainCall } from "./lib/free-brain-budget.js";
+import { byoFallbackNotice } from "./lib/byo-keys.js";
 import { assertByoCryptoReady } from "./lib/byo-crypto.js";
 import { prepareContext } from "./lib/context-orchestrator.js";
 import { captureFromMessage as _captureUserMemory } from "./lib/user-memory.js";
@@ -13629,6 +13630,28 @@ function _normalizeSettingsDefaults() {
   }
 }
 
+// GB-1727: read a state file's savedAt WITHOUT parsing the whole
+// snapshot. The serializer writes savedAt as the second key of the
+// snapshot object, so it sits inside the first bytes of the file; a
+// bounded prefix read plus a targeted match returns it. Any failure
+// returns "" and the caller falls back to the file mtime, exactly as
+// the old full-parse peek did when its parse threw.
+function _peekStateSavedAt(filePath) {
+  let fd = null;
+  try {
+    fd = fs.openSync(filePath, "r");
+    const buf = Buffer.alloc(4096);
+    const read = fs.readSync(fd, buf, 0, buf.length, 0);
+    const head = buf.toString("utf-8", 0, read);
+    const m = head.match(/"savedAt"\s*:\s*"([^"]+)"/);
+    return m ? m[1] : "";
+  } catch {
+    return "";
+  } finally {
+    if (fd !== null) { try { fs.closeSync(fd); } catch { /* already closed */ } }
+  }
+}
+
 function _loadStateFromDiskOnce() {
   // INC-100: debounced saves durable-write JSON (yielding I/O) and skip the
   // sync SQLite blob upsert by default. Prefer the newer of SQLite vs JSON by
@@ -13637,12 +13660,14 @@ function _loadStateFromDiskOnce() {
 
   if (USE_SQLITE_STATE) {
     try {
-      const row = db.prepare("SELECT data, saved_at FROM state_snapshots WHERE id = 1").get();
-      if (row?.data) {
+      const row = db.prepare("SELECT saved_at FROM state_snapshots WHERE id = 1").get();
+      if (row) {
+        // GB-1727: the blob itself is fetched only if this candidate
+        // wins the savedAt ordering (see the load loop) — the losing
+        // snapshot is never read into memory at all.
         candidates.push({
           source: "sqlite",
           savedAt: row.saved_at || "",
-          raw: row.data,
         });
       } else {
         structuredLog("info", "state_migration_check", { source: "json" });
@@ -13654,16 +13679,14 @@ function _loadStateFromDiskOnce() {
 
   try {
     if (fs.existsSync(STATE_PATH)) {
-      const raw = fs.readFileSync(STATE_PATH, "utf-8");
-      let savedAt = "";
-      try {
-        const peek = JSON.parse(raw);
-        savedAt = peek?.savedAt || "";
-      } catch { /* use mtime below */ }
+      // GB-1727: savedAt comes from the bounded prefix peek, not a
+      // full parse of the snapshot, and the file's bytes are read
+      // only if this candidate wins (see the load loop).
+      let savedAt = _peekStateSavedAt(STATE_PATH);
       if (!savedAt) {
         try { savedAt = fs.statSync(STATE_PATH).mtime.toISOString(); } catch { savedAt = ""; }
       }
-      candidates.push({ source: "json", savedAt, raw, path: STATE_PATH });
+      candidates.push({ source: "json", savedAt, path: STATE_PATH });
     }
   } catch (e) {
     structuredLog("error", "state_json_stat_failed", { error: e.message, path: STATE_PATH });
@@ -13678,6 +13701,18 @@ function _loadStateFromDiskOnce() {
   let lastErr = null;
   for (const c of candidates) {
     try {
+      // GB-1727: materialize the candidate's bytes only now — the
+      // winner first; a losing candidate is fetched only if every
+      // newer one failed to parse, and never otherwise.
+      if (c.raw == null) {
+        if (c.source === "sqlite") {
+          const row = db.prepare("SELECT data FROM state_snapshots WHERE id = 1").get();
+          if (!row?.data) throw new Error("sqlite state row vanished before load");
+          c.raw = row.data;
+        } else {
+          c.raw = fs.readFileSync(c.path || STATE_PATH, "utf-8");
+        }
+      }
       const obj = JSON.parse(c.raw);
       _hydrateState(obj);
       _normalizeSettingsDefaults();
@@ -19537,14 +19572,19 @@ function makeCtx(req=null) {
                   callerId: _byoUserId, latencyMs: Date.now() - _byoStartMs,
                   tokensIn: byo.tokensIn, tokensOut: byo.tokensOut,
                 });
+                // byo.byoFallback: the user's key failed and Concord's free
+                // brain answered. Say so (byoFallback notice) and label the
+                // answer as the local brain's, not the user's provider's.
+                const _byoNotice = byoFallbackNotice(byo.byoFallback);
                 return {
                   ok: true,
                   content: byo.text || "",
                   raw: byo,
                   brain: slot,
-                  source: "byo",
+                  source: _byoNotice ? "ollama" : "byo",
                   provider: byo.provider,
                   model: byo.model,
+                  ...(_byoNotice ? { byoFallback: _byoNotice } : {}),
                 };
               }
               structuredLog("warn", "llm_byo_failed", { slot, provider: byo.provider, error: byo.error || "byo_provider_error" });
@@ -31121,6 +31161,7 @@ let localReply = formatCrispResponse({
   let _brainFailure = null;
   // Which path and model produced the reply, for answer confidence (lib/answer-confidence.js).
   let _answerSource = null;
+  let _byoFallback = null; // set when the user's own key failed and the free brain answered
   let _answerModel = null;
   const semanticUsed = Boolean(semanticEnhancement && semanticEnhancement.confidence > 0.4);
 
@@ -31798,6 +31839,7 @@ ${_operatorV6Block}` : "";
       llmUsed = true;
       _answerSource = r.source || null;
       _answerModel = r.raw?.model || r.model || null;
+      _byoFallback = r.byoFallback || null;
       _llmSpan.end("ok", { responseLength: finalReply.length });
     } else if (String(r?.error || "").startsWith("free_brain_")) {
       // The free conscious brain's daily budget is spent: say so plainly.
@@ -32377,7 +32419,7 @@ ${_operatorV6Block}` : "";
   // Backup-model answers (GPU pod offline) carry a low-confidence tag, set once
   // here so the response and the saved session message agree.
   const _answerTag = llmUsed ? answerConfidence({ source: _answerSource, model: _answerModel }) : null;
-  sess.messages.push({ role: "assistant", content: (finalReply = visibleChatReply(finalReply, prompt)), ts: nowISO(), meta: { llmUsed, semanticUsed, mode, code: _aiUnavailable?.code, relevant: relevant.map(d=>d.id), qualityPipeline: _qpMeta, dtuCount: _pipelineDtuCount, toolCalls: _toolCallsExecuted.length > 0 ? _toolCallsExecuted.map(_persistToolCall) : undefined, toolCallCount: _toolCallsExecuted.length, ...(_turnArtifacts.length ? { artifacts: _turnArtifacts } : {}), ...(_answerTag || {}) } });
+  sess.messages.push({ role: "assistant", content: (finalReply = visibleChatReply(finalReply, prompt)), ts: nowISO(), meta: { llmUsed, semanticUsed, mode, code: _aiUnavailable?.code, relevant: relevant.map(d=>d.id), qualityPipeline: _qpMeta, dtuCount: _pipelineDtuCount, toolCalls: _toolCallsExecuted.length > 0 ? _toolCallsExecuted.map(_persistToolCall) : undefined, toolCallCount: _toolCallsExecuted.length, ...(_turnArtifacts.length ? { artifacts: _turnArtifacts } : {}), ...(_answerTag || {}), ...(_byoFallback ? { byoFallback: _byoFallback } : {}) } });
   if (llmUsed && !_aiUnavailable) _recordChatPersonality(finalReply, currentLens || mode);
   ctx.log("chat", "Chat response generated", { sessionId, mode, llmUsed, semanticUsed, relevant: relevant.map(d=>d.id), qualityPipeline: _qpMeta, pipelineDtuCount: _pipelineDtuCount });
 
@@ -32626,6 +32668,7 @@ ${_operatorV6Block}` : "";
   return {
     ok: !_aiUnavailable, reply: finalReply, sessionId, mode, llmUsed, semanticUsed,
     ...(_answerTag || {}),
+    ...(_byoFallback ? { byoFallback: _byoFallback } : {}),
     ...(_selfContMeta ? { selfContinuation: _selfContMeta } : {}),
     ...(_dtuRefsRemoved.length ? { dtuRefsRemoved: _dtuRefsRemoved } : {}),
     ...(_untracedNumbers.length ? { untracedNumbers: _untracedNumbers } : {}),
@@ -52806,12 +52849,16 @@ try {
   const { makeExec: _cockpitMakeExec } = await import("./lib/cockpit/executor.js");
   const { verifyStep: _cockpitVerify } = await import("./lib/cockpit/verifier.js");
   const { publishRun: _cockpitPublish } = await import("./lib/cockpit/events.js");
+  // Concord Code (CC-PL-07): a code_ticket run is held to its tier's tool menu and path deny list.
+  // Without this the executor refuses every step of a lane run ("no tier policy"). Other runs get none.
+  const { tierGateForRun: _ccTierGateForRun } = await import("./lib/concord-code/tier-policy.js");
   // One factory for the routes and the pump, so a run behaves the same however it is driven.
   globalThis.__cockpitMakeDeps = (run) => ({
     exec: _cockpitMakeExec({ db, userId: run.userId, sessionId: run.chatSessionId, runMacro, lensActions: LENS_ACTIONS, surface: run.surface, runId: run.id }),
     lensActions: LENS_ACTIONS,
     verify: _cockpitVerify,
     emit: (e) => _cockpitPublish(e.runId, e),
+    tierGate: _ccTierGateForRun(run),
   });
   mountCockpitRoutes({ app, db, makeDeps: globalThis.__cockpitMakeDeps, lensActions: LENS_ACTIONS });
 } catch (e) { console.warn("[cockpit] routes not mounted:", e?.message || e); }
@@ -60719,7 +60766,8 @@ function initChatSocketHandlers(io) {
                   // the same field name regardless of which branch produced it.
                   const _byoVisible = visibleChatReply(_streamByo.text, _streamUserText);
                   if (_byoVisible) socket.emit("chat:token", { token: _byoVisible, sessionId, seq: _streamSeq++ });
-                  return { ok: true, content: _byoVisible, model: _streamByo.model || "byo", source: "byo" };
+                  const _streamNotice = byoFallbackNotice(_streamByo.byoFallback);
+                  return { ok: true, content: _byoVisible, model: _streamByo.model || "byo", source: _streamNotice ? "ollama" : "byo", ...(_streamNotice ? { byoFallback: _streamNotice } : {}) };
                 })()
               : _streamPlatform
               ? (() => {
@@ -60829,6 +60877,7 @@ function initChatSocketHandlers(io) {
                 dtuId: null,
                 streamed: true,
                 ...(answerConfidence({ source: "ollama-stream", model: streamResult.model }) || {}),
+                ...(streamResult.byoFallback ? { byoFallback: streamResult.byoFallback } : {}),
               });
 
               saveStateDebounced();
@@ -73846,12 +73895,15 @@ app.get("/api/reproduction/compatible-pairs", asyncHandler(async (_req, res) => 
   } catch (e) { res.json({ ok: false, error: String(e?.message || e), moduleUnavailable: true, pairs: [] }); }
 }));
 
+// Goes through emergent.reproduce so the route has the same citizen-creation
+// gate, parent lookup and creation logging as the macro. It used to call
+// attemptReproduction(parentA, parentB) directly: no gate, and id strings in
+// place of the parent records, STATE, runMacro and makeCtx it needs.
 app.post("/api/reproduction/initiate", asyncHandler(async (req, res) => {
   try {
     const { parentA, parentB } = req.body || {};
-    const reproMod = await import("./emergent/reproduction.js");
-    const result = await reproMod.attemptReproduction(parentA, parentB);
-    res.json({ ok: true, ...result });
+    const result = await runMacro("emergent", "reproduce", { parentA, parentB }, makeCtx(req));
+    res.json(result);
   } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 }));
 
@@ -80333,6 +80385,17 @@ const server = SHOULD_LISTEN ? app.listen(PORT, () => {
       structuredLog("warn", "receipt_signing_key_warm_failed", { error: String(err?.message || err) });
       signalReady();
     });
+  // Saved bring-your-own keys that no longer open (the master key changed
+  // with no keyring) otherwise show up only as those users' calls quietly
+  // falling back to the free brain. Check once, off the startup path, and
+  // warn with counts (lib/byo-key-rotation.js). Never a key or a user id.
+  const byoKeyCheckDelayMs = Math.max(0, Number(process.env.CONCORD_BYO_KEY_CHECK_DELAY_MS) || 15_000);
+  const byoKeyCheck = setTimeout(() => {
+    import("./lib/byo-key-rotation.js")
+      .then((m) => m.warnOnUndecryptableByoKeys(db, structuredLog))
+      .catch((err) => structuredLog("warn", "byo_key_check_failed", { error: String(err?.message || err) }));
+  }, byoKeyCheckDelayMs);
+  byoKeyCheck.unref?.();
 }) : null;
 
 // HTTP keep-alive timeouts. Node defaults (keepAliveTimeout=5s,
