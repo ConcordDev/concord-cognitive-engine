@@ -591,9 +591,38 @@ export function mountConcordCodeRoutes({ app, db, env = process.env, jobs = crea
     res.json({ ok: true, tickets: plan.tickets.map((t) => ({ id: t.id, key: t.key, title: t.title, tier: t.tier, suspected_area: t.suspected_area, pin: t.pin })), dropped: plan.dropped, order: plan.order });
   });
 
+  // A request planned straight from the GitHub repo picker names the repo as
+  // "owner/name@ref tree:sha" (githubRepoRef in the board's githubSource.ts).
+  const githubSourceOf = (ref) => {
+    const m = /^([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)@([^\s]+)(?:\s+tree:\S+)?$/.exec(String(ref || "").trim());
+    return m ? { repo: m[1], ref: m[2] } : null;
+  };
+  // Pull a GitHub repo into a new Concord project through the member's connected
+  // account (code.github-import: their own token, the pulled files as the
+  // project's first commit). Lanes, pins, apply and push all work on that project.
+  async function importForRequest(userId, src) {
+    const imp = lensAction("code.github-import");
+    if (typeof imp !== "function") return { ok: false, reason: "import_unavailable" };
+    const ctx = { actor: { userId }, userId, db };
+    ctx.runMacro = async (domain, name, params, c) => {
+      const h = lensAction(`${domain}.${name}`);
+      if (typeof h !== "function") return { ok: false, error: `${domain}.${name}_unavailable` };
+      return h(c || ctx, { id: null, data: {}, meta: {} }, params);
+    };
+    let out;
+    try { out = await imp(ctx, { id: null, data: {}, meta: {} }, { repo: src.repo, ref: src.ref }); }
+    catch (e) { return { ok: false, reason: "import_failed", message: String(e?.message || e).slice(0, 300) }; }
+    if (!out?.ok || !out.result?.project?.id) return { ok: false, reason: out?.error || "import_failed", message: out?.message ?? null };
+    const p = out.result.project;
+    return { ok: true, project: { id: String(p.id), name: p.name ?? null, number: p.number ?? null }, repo: src.repo, ref: out.result.ref ?? src.ref, imported: out.result.imported ?? 0, skipped: out.result.skipped ?? [], commit: out.result.commit ?? null };
+  }
+
   // Start the tickets the member kept from the last plan. Body: { tickets: [{ id, title }] }.
   // Only ids from the server's own plan are accepted; the member may only retitle them.
-  app.post("/api/concord-code/requests/:id/start", (req, res) => {
+  // Tickets planned from a GitHub repo are started on a Concord project: the repo
+  // is imported first, the request is re-pointed at that project, and a failed
+  // import starts nothing and says why.
+  app.post("/api/concord-code/requests/:id/start", async (req, res) => {
     const userId = member(req, res);
     if (!userId || !pipelineOn(res, userId) || !ledgerReady(res)) return;
     const r = reqRow(String(req.params.id), userId);
@@ -611,6 +640,18 @@ export function mountConcordCodeRoutes({ app, db, env = process.env, jobs = crea
       chosen.push({ ...t, title });
     }
     if (!chosen.length) return res.status(400).json({ ok: false, error: "no_tickets" });
+    let repoKind = r.repo_kind, repoId = r.repo_ref, imported = null;
+    if (r.repo_kind === "github") {
+      const src = githubSourceOf(r.repo_ref);
+      if (!src) return res.status(409).json({ ok: false, error: "bad_repo_ref" });
+      const imp = await importForRequest(userId, src);
+      if (!imp.ok) return res.status(409).json({ ok: false, error: "import_failed", reason: imp.reason, message: imp.message ?? null });
+      // The plan may have been dropped meanwhile (another start for the same request).
+      if (plans.get(r.id) !== p) return res.status(409).json({ ok: false, error: "plan_expired" });
+      db.prepare("UPDATE cc_requests SET repo_kind = 'concord', repo_ref = ?, updated_at = unixepoch() WHERE id = ? AND user_id = ?").run(imp.project.id, r.id, userId);
+      repoKind = "concord"; repoId = imp.project.id;
+      imported = { from: `${imp.repo}@${imp.ref}`, project: imp.project, files: imp.imported, skipped: imp.skipped, commit: imp.commit };
+    }
     const kept = new Set(chosen.map((t) => t.id));
     const opened = [];
     const failed = [];
@@ -618,11 +659,11 @@ export function mountConcordCodeRoutes({ app, db, env = process.env, jobs = crea
       // A dependency on a ticket the member dropped is kept visible, never silently cut.
       const depends_on = t.depends_on.filter((d) => kept.has(d));
       const dropped_after = t.depends_on.filter((d) => !kept.has(d));
-      const o = openTicket(db, { userId, ticket: { ...t, depends_on, dropped_after, request_id: r.id, repo_id: r.repo_ref, repo_kind: r.repo_kind } });
+      const o = openTicket(db, { userId, ticket: { ...t, depends_on, dropped_after, request_id: r.id, repo_id: repoId, repo_kind: repoKind, ...(imported ? { imported_from: imported.from } : {}) } });
       if (o.ok) opened.push(t.id); else failed.push({ id: t.id, reason: o.reason });
     }
     plans.delete(r.id);
-    res.json({ ok: opened.length > 0, opened, failed });
+    res.json({ ok: opened.length > 0, opened, failed, ...(imported ? { imported } : {}) });
   });
 
   app.get("/api/concord-code/requests/:id/tickets", (req, res) => {

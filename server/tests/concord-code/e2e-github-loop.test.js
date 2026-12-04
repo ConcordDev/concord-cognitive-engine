@@ -7,6 +7,8 @@
 //   → the pin runs on the device (the device report is supplied, as the browser sends it)
 //   → VERIFIED with a signed receipt
 //   → push proposal with a pull request → approve → branch, commit, PR opened.
+// And the repo-picker path: a request planned straight from a GitHub repo is
+// imported into a Concord project when its tickets start, so lanes take it.
 //
 // What is fake: the GitHub API and its token endpoint (a recorded in-process
 // GitHub, reached through globalThis.fetch), DNS for api.github.com (answers a
@@ -318,5 +320,51 @@ describe("Concord Code end to end against a mocked GitHub", () => {
     assert.notEqual(twice.status, 200);
     assert.equal(gh.pulls.length, 1);
     assert.equal(gh.commits.length, 1);
+  });
+
+  test("9. repo picker: tickets planned from a GitHub repo start on a project imported from it, and a lane takes them", async () => {
+    const projectsBefore = globalThis._concordSTATE.codeLens.projects.get(USER).length;
+    const rq = await call("POST", "/api/concord-code/requests", { repoKind: "github", repoRef: `${REPO}@main tree:tree1`, request: "The cart total ignores quantity" });
+    assert.equal(rq.status, 200, JSON.stringify(rq.body));
+    const plan = await call("POST", `/api/concord-code/requests/${rq.body.request.id}/plan`, { files: Object.keys(gh.files).map((p) => ({ path: p })) });
+    assert.equal(plan.body.ok, true, JSON.stringify(plan.body));
+    const st = await call("POST", `/api/concord-code/requests/${rq.body.request.id}/start`, { tickets: [{ id: plan.body.tickets[0].id, title: "Total ignores qty (from GitHub)" }] });
+    assert.equal(st.status, 200, JSON.stringify(st.body));
+    // API: the response names the project the repo was imported into.
+    const imp = st.body.imported;
+    assert.equal(imp.from, `${REPO}@main`);
+    assert.equal(imp.files, 3);
+    assert.notEqual(imp.project.id, pid, "a new project, not the one from step 2");
+    assert.equal(globalThis._concordSTATE.codeLens.projects.get(USER).length, projectsBefore + 1);
+    // The project holds GitHub's files as its first commit, through the member's own token.
+    const log = (await lens("code", "git-log", { projectId: imp.project.id })).result.log;
+    assert.deepEqual(log.map((c) => c.message), [`Imported ${REPO} @ main`]);
+    assert.deepEqual(log[0].tree, { ...gh.files, "src/total.js": BUGGY });
+    assert.deepEqual([...gh.authHeaders], ["bearer gho_test_only"]);
+    // DB: the request and the ticket point at the Concord project, not the GitHub ref.
+    assert.deepEqual({ ...db.prepare("SELECT repo_kind, repo_ref FROM cc_requests WHERE id = ?").get(rq.body.request.id) }, { repo_kind: "concord", repo_ref: imp.project.id });
+    const t2 = st.body.opened[0];
+    const data = JSON.parse(db.prepare("SELECT data_json FROM cc_tickets WHERE id = ?").get(t2).data_json);
+    assert.equal(data.repo_kind, "concord");
+    assert.equal(data.repo_id, imp.project.id);
+    assert.equal(data.imported_from, `${REPO}@main`);
+    // A lane claims it (a GitHub-kind ticket would be queued as concord_projects_only).
+    const tick = laneTick(db, { createRun, env: LANE_ENV, now: 1_800_000_100 });
+    assert.ok(tick.started.find((x) => x.ticketId === t2), JSON.stringify(tick));
+    assert.ok(!(tick.queued || []).find((x) => x.ticketId === t2 && x.reason === "concord_projects_only"));
+  });
+
+  test("10. repo picker: a failed import starts nothing and says why", async () => {
+    const rq = await call("POST", "/api/concord-code/requests", { repoKind: "github", repoRef: "acme/gone@main tree:x", request: "Fix it" });
+    const plan = await call("POST", `/api/concord-code/requests/${rq.body.request.id}/plan`, { files: Object.keys(gh.files).map((p) => ({ path: p })) });
+    assert.equal(plan.body.ok, true, JSON.stringify(plan.body));
+    const ticketsBefore = db.prepare("SELECT COUNT(*) AS n FROM cc_tickets").get().n;
+    const st = await call("POST", `/api/concord-code/requests/${rq.body.request.id}/start`, { tickets: [{ id: plan.body.tickets[0].id, title: "x" }] });
+    assert.equal(st.status, 409);
+    assert.equal(st.body.error, "import_failed");
+    assert.equal(typeof st.body.reason, "string");
+    assert.notEqual(st.body.reason, "import_failed", `the GitHub reason is passed through: ${JSON.stringify(st.body)}`);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM cc_tickets").get().n, ticketsBefore);
+    assert.equal(db.prepare("SELECT repo_kind FROM cc_requests WHERE id = ?").get(rq.body.request.id).repo_kind, "github");
   });
 });
