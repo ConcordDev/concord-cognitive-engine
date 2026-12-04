@@ -1,8 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, Hammer, Users } from 'lucide-react';
+import { AlertTriangle, Globe, Hammer, Users } from 'lucide-react';
 import { WarCampaignSession } from '@/components/kingdoms/WarCampaignSession';
+import { api } from '@/lib/api/client';
+import { withContentLicense } from '@/components/dtu/ContentClassLicenseFields';
 import type { Decree, DecreeKindMeta, Kingdom, Resident } from './types';
 
 export function KingdomDetailPanel({ kingdomId }: { kingdomId: string }) {
@@ -12,6 +14,8 @@ export function KingdomDetailPanel({ kingdomId }: { kingdomId: string }) {
   const [decreeKind, setDecreeKind] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [contestKind, setContestKind] = useState<'siege' | 'subversion' | 'annexation'>('siege');
+  const [publishingId, setPublishingId] = useState<string | null>(null);
+  const [publishedIds, setPublishedIds] = useState<Record<string, string>>({});
   // Lifecycle controls (FIX-kingdoms-001): rename / leave / abdicate / dissolve.
   const [editingName, setEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState('');
@@ -112,6 +116,34 @@ export function KingdomDetailPanel({ kingdomId }: { kingdomId: string }) {
     onRefresh();
   };
 
+  // Pair 4 (kingdoms-001 F3): Detail had no publish path at all — the
+  // ruler can now publish an enacted decree from here as a public DTU,
+  // the same flow the Realm panel's Publish decree tile runs.
+  const publishDecree = async (d: Decree) => {
+    setPublishingId(d.id);
+    setNotice(null);
+    try {
+      const r = await api.post('/api/lens/run', {
+        domain: 'dtu', name: 'create',
+        input: withContentLicense({
+          title: `Public decree — ${kingdom.name}: ${d.decree_kind}`,
+          tags: ['kingdoms', 'decree', 'public', d.decree_kind],
+          source: 'kingdoms:decree:publish',
+          meta: { visibility: 'public', consent: { allowCitations: true }, decree: { kingdomId: kingdom.id, decreeId: d.id, kind: d.decree_kind, activationState: d.activation_state } },
+        }, 'world_asset', ['private', 'public_view', 'social_post']),
+      });
+      const dtu = r.data?.result?.dtu ?? r.data?.dtu ?? r.data?.result;
+      const newId = dtu?.id ?? dtu?.dtuId;
+      if (!newId) { setNotice('Publish failed: no DTU id returned.'); return; }
+      const pub = await api.post(`/api/dtus/${encodeURIComponent(newId)}/publish`);
+      if (pub.data?.ok === false) { setNotice('Publish failed.'); return; }
+      setPublishedIds((prev) => ({ ...prev, [d.id]: newId }));
+      setNotice(`Decree published as DTU ${newId}.`);
+    } catch {
+      setNotice('Publish failed.');
+    } finally { setPublishingId(null); }
+  };
+
   const join = async () => {
     setNotice(null);
     const r = await fetch(`/api/kingdoms/${kingdom.id}/join`, { method: 'POST', credentials: 'same-origin' });
@@ -132,6 +164,7 @@ export function KingdomDetailPanel({ kingdomId }: { kingdomId: string }) {
             <p className="mt-1 text-xs text-slate-400">
               {kingdom.world_id} · founded {new Date(kingdom.founded_at * 1000).toISOString().split('T')[0]}
             </p>
+            <p className="mt-1 font-mono text-[11px] text-slate-500">ID: {kingdom.id}</p>
             <p className="mt-1 text-xs text-slate-400">
               Ruler: <span>{kingdom.ruler_display_name || kingdom.ruler_faction_id || '—'}</span> ·
               Region: {kingdom.region_polygon?.length ?? 0} vertices ·
@@ -252,6 +285,19 @@ export function KingdomDetailPanel({ kingdomId }: { kingdomId: string }) {
                   <div className="mt-1 text-[10px] text-slate-400">
                     Alignment: {Math.round(d.alignment_score * 100)}%
                   </div>
+                  {viewer?.role === 'ruler' && (
+                    publishedIds[d.id] ? (
+                      <div className="mt-1 font-mono text-[10px] text-emerald-300">Published · DTU {publishedIds[d.id]}</div>
+                    ) : (
+                      <button
+                        onClick={() => void publishDecree(d)}
+                        disabled={publishingId === d.id}
+                        className="mt-1.5 flex items-center gap-1 rounded bg-emerald-800 px-2 py-1 text-[10px] font-medium text-emerald-100 hover:bg-emerald-700 disabled:opacity-50"
+                      >
+                        <Globe className="h-3 w-3" /> {publishingId === d.id ? 'Publishing…' : 'Publish decree'}
+                      </button>
+                    )
+                  )}
                 </li>
               ))}
             </ul>
