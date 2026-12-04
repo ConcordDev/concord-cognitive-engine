@@ -2698,6 +2698,33 @@ Rules:
       stars: meta?.stargazers_count || 0,
       pulledAt: isoC(),
     };
+    // A baseline commit of what GitHub had, so the project has a "before" to
+    // diff, review and pin against (pulled files are not "modified", so they
+    // could never be staged and committed by hand). Skipped when the project
+    // already holds uncommitted work, so that work is not folded in silently.
+    let baselineCommit = null;
+    let baselineSkipped = null;
+    if (!pulled.length) baselineSkipped = "nothing_pulled";
+    else if (git.modified.size || git.staged.size) baselineSkipped = "uncommitted_changes";
+    else {
+      const seq = ensureSeqC(s, userId);
+      const commit = {
+        id: shortIdC("c"),
+        message: `Pulled ${owner}/${repo} @ ${git.remoteBaseRef}`,
+        paths: pulled.slice(),
+        author: userId,
+        branch: git.branch,
+        committedAt: isoC(),
+        parent: git.head,
+        number: `C-${String(seq.commit).padStart(5, "0")}`,
+        tree: snapshotTree(s, userId, projectId),
+      };
+      seq.commit++;
+      git.log.unshift(commit);
+      git.head = commit.id;
+      git.branchHeads[git.branch] = commit.id;
+      baselineCommit = { id: commit.id, number: commit.number, message: commit.message };
+    }
     saveWS();
     return {
       ok: true,
@@ -2706,43 +2733,28 @@ Rules:
         pulledFiles: pulled.length,
         skipped: textBlobs.length - pulled.length,
         files: pulled,
+        baselineCommit,
+        baselineSkipped,
       },
     };
   });
 
+  // github-push used to answer ok:true and log a "push" that never reached
+  // GitHub (delivered:false). Nothing is pushed from here. Real pushes go
+  // through the governed paths: code.proof-push (a green proof) and the Fix
+  // pipeline's verified tickets, both as proposals a person approves, onto a
+  // new branch, with the member's own GitHub connection.
   registerLensAction("code", "github-push", (ctx, _a, params = {}) => {
   try {
     const s = getWorkspaceState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const userId = aidC(ctx);
     const projectId = String(params.projectId || "");
     if (!projectId) return { ok: false, error: "projectId required" };
-    const git = ensureGit(s, userId, projectId);
+    const git = ensureGit(s, aidC(ctx), projectId);
     if (!git.remote?.provider) return { ok: false, error: "no remote configured — pull a repo first" };
-    const message = String(params.message || "").trim();
-    if (!message) return { ok: false, error: "commit message required" };
-    const files = ensureFiles(s, userId, projectId);
-    if (files.size === 0) return { ok: false, error: "no files to push" };
-    if (!Array.isArray(git.pushLog)) git.pushLog = [];
-    const entry = {
-      id: shortIdC("push"),
-      message,
-      branch: String(params.branch || git.branch),
-      fileCount: files.size,
-      bytes: Array.from(files.values()).reduce((sum, f) => sum + f.content.length, 0),
-      remote: { owner: git.remote.owner, repo: git.remote.repo },
-      pushedAt: isoC(),
-      // GitHub write needs an OAuth token supplied via the BYO key
-      // drawer; without one, the push is staged locally as a manifest.
-      delivered: false,
-    };
-    git.pushLog.unshift(entry);
-    saveWS();
     return {
-      ok: true,
-      result: {
-        push: entry,
-        note: "Push staged locally. Connect a GitHub OAuth token in BYO keys to deliver.",
-      },
+      ok: false,
+      error: "push_not_available",
+      message: "Nothing was sent to GitHub. Push a proven change from Proof, or a verified fix from the Fix pipeline, as a proposal you approve.",
     };
     } catch (e) { return handlerFailure(e); }
 });
