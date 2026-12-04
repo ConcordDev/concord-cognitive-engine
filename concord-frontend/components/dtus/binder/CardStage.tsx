@@ -24,6 +24,8 @@ export function CardStage({ id, onFuse }: { id: string; onFuse: (card: Card) => 
   const [conns, setConns] = useState<Connection[] | null>(null);
   const [designing, setDesigning] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [remixing, setRemixing] = useState(false);
+  const [remixTitle, setRemixTitle] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -54,13 +56,16 @@ export function CardStage({ id, onFuse }: { id: string; onFuse: (card: Card) => 
   if (!card || !back) return <div className="grid gap-6 md:grid-cols-[360px_minmax(0,1fr)]" role="status" aria-label="Opening the card"><div className="bd-skeleton" /><div className="bd-skeleton !aspect-auto h-64" /></div>;
 
   const shelf = SHELF[card.shelf];
+  // Inline title form, not a native prompt: native dialogs are suppressed
+  // in embedded surfaces, which left Build on it firing no request at
+  // all (the FIX-ml-011 class, fork-009 re-review observation).
   const remix = async () => {
-    const title = window.prompt('Name the new card that builds on this one', `${card.title} (remix)`);
+    const title = remixTitle.trim();
     if (!title) return;
     setBusy('remix');
     const r = await bd<{ card: Card }>('card-remix', { id, title });
     setBusy(null);
-    if (r.ok && r.result) { changed(); writeAddress({ card: r.result.card.id }); } else setMsg({ ok: false, text: says(r) });
+    if (r.ok && r.result) { setRemixing(false); changed(); writeAddress({ card: r.result.card.id }); } else setMsg({ ok: false, text: says(r) });
   };
   // Two-step inline confirm (the platform pattern): the old window.confirm
   // gate silently no-opped wherever native dialogs are suppressed, leaving
@@ -105,10 +110,25 @@ export function CardStage({ id, onFuse }: { id: string; onFuse: (card: Card) => 
             {card.isMine && card.needsCheck && <button type="button" className="bd-btn" disabled={busy !== null} onClick={() => void act('card-check', {}, (r) => { const x = r as { outcome: string; claims: { result: string }[] }; return `Checked: ${x.outcome.toLowerCase()}. ${x.claims.filter((c) => c.result === 'verified').length} of ${x.claims.filter((c) => c.result !== 'n/a').length} checkable claims verified.`; }).then(() => setFlipped(true))} data-testid="bd-check"><ShieldCheck className="h-4 w-4" /> {busy === 'card-check' ? 'Checking…' : 'Check its claims'}</button>}
             {card.isMine && !card.published && <button type="button" className="bd-btn bd-btn-go" disabled={busy !== null} onClick={() => void act('card-publish', {}, (r) => ((r as { foil: boolean }).foil ? 'Published, with its verified foil.' : 'Published.'))} data-testid="bd-publish"><Upload className="h-4 w-4" /> {busy === 'card-publish' ? 'Publishing…' : 'Publish'}</button>}
             {card.isMine && card.published && <button type="button" className="bd-btn" disabled={busy !== null} onClick={() => void act('card-unpublish', {}, () => 'Taken down: private again.')}>Unpublish</button>}
-            <button type="button" className="bd-btn" disabled={busy !== null || card.shelf === 'records' || card.shelf === 'system'} onClick={() => void remix()}><Layers className="h-4 w-4" /> Build on it</button>
+            <button type="button" className="bd-btn" disabled={busy !== null || card.shelf === 'records' || card.shelf === 'system'} aria-expanded={remixing} onClick={() => { setRemixTitle(`${card.title} (remix)`); setRemixing((v) => !v); }}><Layers className="h-4 w-4" /> Build on it</button>
             <button type="button" className="bd-btn" disabled={card.shelf === 'records' || card.shelf === 'system'} onClick={() => onFuse(card)} data-testid="bd-to-fuse"><Sparkles className="h-4 w-4" /> To the fusion table</button>
             {card.isMine && <StickyDeleteConfirm onConfirm={() => void del()} className="bd-btn" armLabel={<Trash2 className="h-4 w-4" />} armAriaLabel={`Delete ${card.title}`} confirmLabel={`Delete “${card.title}”?`} confirmAriaLabel={`Confirm delete ${card.title}`} />}
           </div>
+          {remixing && (
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="bd-label" htmlFor="bd-remix-title">Name the new card</label>
+              <input
+                id="bd-remix-title"
+                className="bd-input min-h-[44px] flex-1"
+                value={remixTitle}
+                onChange={(e) => setRemixTitle(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') void remix(); }}
+                maxLength={160}
+              />
+              <button type="button" className="bd-btn bd-btn-go" disabled={busy !== null || !remixTitle.trim()} onClick={() => void remix()}>{busy === 'remix' ? 'Building…' : 'Create the card'}</button>
+              <button type="button" className="bd-btn" onClick={() => setRemixing(false)}>Cancel</button>
+            </div>
+          )}
           {card.isMine && !card.published && back.publishBlock && <p className="text-[13px] text-[color:var(--bd-ink-2)]"><span className="bd-label mr-2">Before publishing</span>{says(back.publishBlock)}</p>}
           {msg && <p className={msg.ok ? 'bd-ok' : 'bd-error'} role={msg.ok ? 'status' : 'alert'}>{msg.text}</p>}
 
