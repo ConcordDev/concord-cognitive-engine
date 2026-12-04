@@ -156,3 +156,31 @@ describe('PersistentChatRail — failed BYO key notice', () => {
     expect(screen.queryByText(/key didn't work/)).not.toBeInTheDocument();
   });
 });
+
+describe('PersistentChatRail — the user\'s own limit stopped the call', () => {
+  afterEach(() => { vi.clearAllMocks(); });
+  const MSG = "You're over your cap: the $5.00 monthly budget you set for your OpenAI key ($5.12 spent this month, estimated). Nothing was sent to OpenAI and no other model answered. Raise or clear the budget, or wait for next month.";
+  const LIMIT = { provider: 'openai', error: 'byo_budget_exceeded', message: MSG, action: { label: 'Change your limits', href: '/lenses/byo-keys' } };
+
+  it('shows the reason as the reply and one link to change the limit', () => {
+    render(<PersistentChatRail currentLens="chat" />);
+    act(() => { emitSocket('chat:complete', { sessionId: 'test-session', response: MSG, byoLimit: LIMIT }); });
+    expect(screen.getByText(MSG)).toBeInTheDocument();
+    const link = screen.getByTestId('byo-limit-action');
+    expect(link).toHaveTextContent('Change your limits');
+    expect(link).toHaveAttribute('href', '/lenses/byo-keys');
+    expect(screen.queryByText(/free brain answered/)).not.toBeInTheDocument();
+  });
+
+  it('ignores a limit whose link is not a same-site path', () => {
+    render(<PersistentChatRail currentLens="chat" />);
+    act(() => {
+      emitSocket('chat:complete', {
+        sessionId: 'test-session', response: 'Odd limit.',
+        byoLimit: { ...LIMIT, action: { label: 'Change your limits', href: '//evil.example/x' } },
+      });
+    });
+    expect(screen.getByText('Odd limit.')).toBeInTheDocument();
+    expect(screen.queryByTestId('byo-limit-action')).not.toBeInTheDocument();
+  });
+});
