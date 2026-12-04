@@ -247,8 +247,8 @@ export function WebhooksPanel({ showCreate, setShowCreate }: { showCreate: boole
           <motion.div key={wh.id as string} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * 0.05 }} className="panel p-4">
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="font-semibold">{String(wh.name)}</h3>
-                <p className="text-xs text-gray-400 truncate max-w-md">{String(wh.url)}</p>
+                <h3 className="font-semibold">{String(wh.name || wh.url)}</h3>
+                {!!wh.name && <p className="text-xs text-gray-400 truncate max-w-md">{String(wh.url)}</p>}
                 <div className="flex gap-2 mt-1">
                   {(wh.events as string[])?.map((e: string) => (
                     <span key={e} className="text-xs bg-lattice-surface px-2 py-0.5 rounded">{e}</span>
