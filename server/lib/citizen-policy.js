@@ -46,6 +46,25 @@ export function admitCitizenCreation(db, ctx, ts = Date.now()) {
   return { ok: true, logAs: String(userId) };
 }
 
+/**
+ * May this caller deactivate this citizen? Internal callers and admins may
+ * deactivate any; a member only one they created (citizen_creation_log).
+ * Fails closed: if the log cannot be read, a member is refused.
+ * @returns {{ ok: true } | { ok: false, error: string }}
+ */
+export function admitCitizenDeactivation(db, ctx, emergentId) {
+  if (isInternalCaller(ctx) || isPrivilegedActor(ctx)) return { ok: true };
+  const userId = ctx?.actor?.userId;
+  if (!userId || userId === "anon") return { ok: false, error: "citizen_deactivate_requires_account" };
+  try {
+    const row = db.prepare("SELECT 1 FROM citizen_creation_log WHERE emergent_id = ? AND user_id = ? LIMIT 1")
+      .get(String(emergentId ?? ""), String(userId));
+    return row ? { ok: true } : { ok: false, error: "citizen_deactivate_forbidden" };
+  } catch {
+    return { ok: false, error: "citizen_deactivate_forbidden" };
+  }
+}
+
 /** Count a human-created citizen against the quotas. */
 export function recordCitizenCreation(db, emergentId, userId, ts = Date.now()) {
   if (!db || !emergentId || !userId) return;
