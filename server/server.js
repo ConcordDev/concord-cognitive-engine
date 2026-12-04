@@ -72603,7 +72603,7 @@ app.get("/api/webhooks/:id", (req, res) => {
 });
 
 app.post("/api/webhooks/:id/deactivate", (req, res) => {
-  try { res.json(deactivateWebhook(STATE, req.params.id)); } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+  try { res.json(deactivateWebhook(STATE, req.params.id, makeCtx(req)?.actor?.userId || req.user?.id || null)); } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 });
 
 app.get("/api/webhooks/:id/deliveries", (req, res) => {
