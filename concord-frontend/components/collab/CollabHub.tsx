@@ -219,7 +219,7 @@ export function CollabHub() {
         session={activeSession}
         currentUserId={myUserId}
         currentUserName={myName}
-        onLeave={() => setActiveSession(null)}
+        onLeave={() => { setActiveSession(null); void refetch(); }}
       />
     );
   }
