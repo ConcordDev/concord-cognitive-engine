@@ -24,7 +24,9 @@ async function settle<T>(run: () => ReturnType<typeof lensRun<T>>): Promise<Enve
     const d = r.data;
     if (!d?.ok) {
       const error = String(d?.error || 'failed');
-      const byoLimit = d?.byoLimit && typeof d.byoLimit === 'object' ? (d.byoLimit as { message?: string; action?: unknown }) : undefined;
+      // The server's over-cap error carries { message, action } (Chat's shape).
+      const raw = (d as { byoLimit?: unknown } | undefined)?.byoLimit;
+      const byoLimit = raw && typeof raw === 'object' ? (raw as { message?: string; action?: unknown }) : undefined;
       return { ok: false, error, message: friendly(error, d?.message || null), ...(byoLimit ? { byoLimit } : {}) };
     }
     return { ok: true, result: (d.result ?? ({} as T)) as T };

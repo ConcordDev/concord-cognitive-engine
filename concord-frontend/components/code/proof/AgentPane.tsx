@@ -119,6 +119,7 @@ export function AgentPane({ ps, projectId, agent, onOpenProposal }: { ps: Projec
   const [tasks, setTasks] = useState<Task[]>([]);
   const [error, setError] = useState<string | null>(null);
   const askAbort = useRef<AbortController | null>(null);
+  const [asking, setAsking] = useState(false);
   useEffect(() => () => askAbort.current?.abort(), []);
   const active = ps.active;
   const needsFile = mode === 'edit' || mode === 'refactor' || mode === 'tests';
@@ -148,12 +149,14 @@ export function AgentPane({ ps, projectId, agent, onOpenProposal }: { ps: Projec
         setChat((c) => [...c, { role: 'assistant', text: '', streaming: true }]);
         const ac = new AbortController();
         askAbort.current = ac;
+        setAsking(true);
         const s = await askStream(input, {
           signal: ac.signal,
           onContext: ({ contextFiles }) => setLast((t) => ({ ...t, files: contextFiles })),
           onDelta: (d) => setLast((t) => ({ ...t, text: t.text + d })),
         });
         askAbort.current = null;
+        setAsking(false);
         if (s.streamed) {
           const d = s.done;
           setLast((t) => d.ok
@@ -281,10 +284,10 @@ export function AgentPane({ ps, projectId, agent, onOpenProposal }: { ps: Projec
             {busy && !chat[chat.length - 1]?.text && (
               <li className="flex items-center gap-2 text-[12px] pf-faint" role="status">
                 Reading the project…
-                {askAbort.current && <button type="button" className="underline" onClick={() => askAbort.current?.abort()} data-testid="pf-ask-stop">Stop</button>}
+                {asking && <button type="button" className="underline" onClick={() => askAbort.current?.abort()} data-testid="pf-ask-stop">Stop</button>}
               </li>
             )}
-            {busy && chat[chat.length - 1]?.text && askAbort.current && (
+            {busy && chat[chat.length - 1]?.text && asking && (
               <li><button type="button" className="text-[11px] underline pf-faint" onClick={() => askAbort.current?.abort()} data-testid="pf-ask-stop">Stop</button></li>
             )}
           </ol>
