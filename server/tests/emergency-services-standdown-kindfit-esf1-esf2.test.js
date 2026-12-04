@@ -116,8 +116,13 @@ describe("ES-F2 — nearest-unit is kind-aware", () => {
     assert.equal(r.ok, true, JSON.stringify(r));
     assert.deepEqual(r.result.wantedKinds, ["ambulance"]);
     assert.deepEqual(r.result.wantedUnpositioned.map((u) => u.id), [amb.id]);
-    assert.equal(r.result.recommended.kind, "fire_engine");
-    assert.equal(r.result.recommended.kindMatch, false);
+    // Ranking half (re-walk): with no positioned ambulance, there is
+    // no recommendation — the positioned fire_engine stays listed
+    // as a nearest-of-any-type candidate, kindMatch false, but it
+    // must not lead as the recommended unit for a medical incident.
+    assert.equal(r.result.recommended, null);
+    assert.equal(r.result.ranked[0].kind, "fire_engine");
+    assert.equal(r.result.ranked[0].kindMatch, false);
   });
 
   it("within the wanted kinds, distance still decides (guard)", async () => {
