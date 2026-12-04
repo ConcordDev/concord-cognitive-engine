@@ -29000,7 +29000,7 @@ register("music", "browse", (ctx, input = {}) => {
     const rows = db.prepare(`
       SELECT id, owner_user_id, title, body_json, tags_json, created_at
       FROM dtus
-      WHERE tags_json LIKE ? AND visibility != 'private'
+      WHERE tags_json LIKE ? AND visibility IN ('public', 'internal', 'marketplace')
       ORDER BY created_at DESC
       LIMIT ?
     `).all(like, limit);
