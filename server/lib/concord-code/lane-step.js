@@ -42,8 +42,33 @@ export function earlierNoPatch(events) {
   return said;
 }
 
+/**
+ * Earlier fixes on this ticket that the project's test suite rejected on the
+ * member's device, since a person last reopened it: the suite's reason, the
+ * failing tests the device named, and the patch that failed (the lane's last
+ * patch before that kickback). Oldest first.
+ */
+export function earlierSuiteFailures(events) {
+  const out = [];
+  let lastPatch = new Map();
+  for (const e of events) {
+    const d = e.data || {};
+    if (e.kind === "status" && d.to === "OPEN") { out.length = 0; lastPatch = new Map(); continue; }
+    if (e.kind === "lane_patch" && d.lane_patch && typeof d.lane_patch.path === "string") lastPatch.set(d.lane_patch.path, d.lane_patch);
+    else if (e.kind === "kickback" && d.by === "batch-suite") {
+      out.push({
+        reason: typeof d.reason === "string" ? d.reason : "suite_failed",
+        failures: Array.isArray(d.failures) ? d.failures : [],
+        patches: [...lastPatch.values()].map((p) => ({ path: p.path, content: typeof p.content === "string" ? p.content : "" })),
+      });
+      lastPatch = new Map();
+    }
+  }
+  return out;
+}
+
 /** The ticket and file text the model sees. Files over budget are named, not sent. */
-export function lanePrompt(ticket, files, { earlier = [] } = {}) {
+export function lanePrompt(ticket, files, { earlier = [], suiteFailures = [] } = {}) {
   const lines = [`Ticket ${ticket.id}: ${ticket.title}`];
   for (const k of ["description", "repro", "expected", "actual"]) if (typeof ticket[k] === "string" && ticket[k]) lines.push(`${k}: ${ticket[k].slice(0, 2000)}`);
   if (Array.isArray(ticket.repro_steps) && ticket.repro_steps.length) lines.push(`repro steps: ${ticket.repro_steps.slice(0, 10).join(" / ").slice(0, 2000)}`);
@@ -53,6 +78,22 @@ export function lanePrompt(ticket, files, { earlier = [] } = {}) {
     const block = `\n--- FILE ${f.path} ---\n${f.content}\n--- END ${f.path} ---`;
     if (used + block.length > PROMPT_BYTES) { lines.push(`\n(${f.path} is not shown: over the size budget)`); continue; }
     lines.push(block); used += block.length; shown.push(f.path);
+  }
+  const sf = suiteFailures.at(-1);
+  if (sf) {
+    lines.push("", `Your earlier fix for this ticket was run against the project's tests on the member's device, and they failed (${sf.reason.replace(/^suite_failed: /, "")}).`);
+    if (sf.failures.length) {
+      lines.push("The failing tests, as the device reported them:");
+      for (const f of sf.failures.slice(0, 10)) lines.push(`- ${String(f.name || "(unnamed test)").slice(0, 200)}: ${String(f.error || "").slice(0, 600)}`);
+    } else {
+      lines.push("The device did not name the failing tests.");
+    }
+    for (const p of sf.patches.slice(0, 3)) {
+      const block = `\n--- YOUR EARLIER ${p.path} (failed the tests) ---\n${p.content}\n--- END ---`;
+      if (used + block.length > PROMPT_BYTES) { lines.push(`(Your earlier ${p.path} is not shown: over the size budget.)`); continue; }
+      lines.push(block); used += block.length;
+    }
+    lines.push(`This is try ${suiteFailures.length + 1}. Write a fix that makes these tests pass without breaking the ticket's fix. Do not edit test files. If you cannot, answer {"no_patch": "<why>"}.`);
   }
   if (earlier.length) {
     lines.push("", "An earlier attempt on this ticket gave no patch. It said:");
@@ -90,8 +131,13 @@ export async function laneStepCall(a) {
   if (!readable.length) return { ok: true, call: { tool: "done", args: { summary: "no_patch: none of the ticket's files are in the project" } }, ...acc };
 
   let earlier = [];
-  try { earlier = earlierNoPatch(listEvents(a.db, c.ticket.id, a.userId)); } catch { earlier = []; }
-  const { text, shown } = lanePrompt(c.ticket, readable, { earlier });
+  let suiteFailures = [];
+  try {
+    const evs = listEvents(a.db, c.ticket.id, a.userId);
+    earlier = earlierNoPatch(evs);
+    suiteFailures = earlierSuiteFailures(evs);
+  } catch { earlier = []; suiteFailures = []; }
+  const { text, shown } = lanePrompt(c.ticket, readable, { earlier, suiteFailures });
   const messages = [
     { role: "system", content: SYSTEM },
     { role: "user", content: a.reask ? `${text}\n\nYour last answer could not be used: ${String(a.reask).slice(0, 300)}. Answer again with one JSON object.` : text },
