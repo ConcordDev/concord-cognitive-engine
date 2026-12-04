@@ -86,7 +86,8 @@ describe('PipelinePane with GitHub', () => {
     const { send } = fake({ repos: { status: 200, body: { ok: true, result: { ok: false, reason: 'no_token' } } } });
     render(<PipelinePane send={send} />);
     fireEvent.click(await screen.findByText('Load my GitHub repos'));
-    expect((await screen.findByTestId('pf-github-error')).textContent).toBe('Connect GitHub first.');
+    expect((await screen.findByTestId('pf-github-error')).textContent).toContain('GitHub is not connected to your account.');
+    expect(screen.getByText('Connect GitHub')).toBeTruthy();
     expect(screen.queryByLabelText('GitHub repo')).toBeNull();
     expect((screen.getByText('Plan tickets') as HTMLButtonElement).disabled).toBe(true);
   });

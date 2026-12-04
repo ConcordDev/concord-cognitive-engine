@@ -9,7 +9,8 @@
 
 import { useState } from 'react';
 import type { Send } from './pipelineApi';
-import { listRepos, repoTree, openIssues, githubErrorText, requestFromIssue, type GithubRepo, type GithubIssue, type GithubTree } from './githubSource';
+import { GithubErrorNote } from './GithubErrorNote';
+import { listRepos, repoTree, openIssues, requestFromIssue, type GithubRepo, type GithubIssue, type GithubTree } from './githubSource';
 
 export type RepoSource =
   | { kind: 'concord' }
@@ -28,7 +29,9 @@ export function RepoPicker({ hasProject, source, onSource, onIssue, send }: {
   const [issues, setIssues] = useState<GithubIssue[] | null>(null);
   const [repo, setRepo] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // A GitHub refusal keeps its code, so the note can offer the one next step;
+  // anything else is plain text.
+  const [error, setError] = useState<{ code: string; prefix?: string; retry?: () => void } | { text: string } | null>(null);
 
   const pickMode = (m: 'concord' | 'github') => {
     setMode(m); setError(null);
@@ -38,7 +41,7 @@ export function RepoPicker({ hasProject, source, onSource, onIssue, send }: {
     setBusy(true); setError(null);
     const r = await listRepos(send);
     setBusy(false);
-    if (r.ok) setRepos(r.value); else setError(githubErrorText(r.error));
+    if (r.ok) setRepos(r.value); else setError({ code: r.error, retry: () => void loadRepos() });
   };
   const pickRepo = async (name: string) => {
     setRepo(name); setIssues(null); setError(null); onSource(null);
@@ -46,10 +49,10 @@ export function RepoPicker({ hasProject, source, onSource, onIssue, send }: {
     setBusy(true);
     const [t, i] = await Promise.all([repoTree(name, send), openIssues(name, send)]);
     setBusy(false);
-    if (!t.ok) { setError(githubErrorText(t.error)); return; }
-    if (!t.value.paths.length) { setError('That repo has no files at its default branch.'); return; }
+    if (!t.ok) { setError({ code: t.error, retry: () => void pickRepo(name) }); return; }
+    if (!t.value.paths.length) { setError({ text: 'That repo has no files at its default branch. Pick another repo.' }); return; }
     onSource({ kind: 'github', repo: name, tree: t.value });
-    if (i.ok) setIssues(i.value); else setError(`Issues could not be read: ${githubErrorText(i.error)}`);
+    if (i.ok) setIssues(i.value); else setError({ code: i.error, prefix: 'Issues could not be read:', retry: () => void pickRepo(name) });
   };
 
   return (
@@ -96,7 +99,9 @@ export function RepoPicker({ hasProject, source, onSource, onIssue, send }: {
           )}
         </div>
       )}
-      {error && <p role="alert" data-testid="pf-github-error">{error}</p>}
+      {error && ('code' in error
+        ? <GithubErrorNote error={error.code} prefix={error.prefix} onRetry={error.retry} send={send} />
+        : <p role="alert" data-testid="pf-github-error">{error.text}</p>)}
     </div>
   );
 }
