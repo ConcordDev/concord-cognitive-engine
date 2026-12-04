@@ -106,12 +106,28 @@ export async function runFrontierMacro<T = unknown>(
   try {
     const res = await api.post('/api/lens/run', { domain, action: name, input });
     const payload: unknown = res?.data?.result;
+    // FIX-frontier-003: record each completed run in the caller's
+    // frontier run log so the lens export carries the run results.
+    // Fire-and-forget — a recording failure never masks the run's own
+    // outcome. Transport failures (no payload) record nothing: no run
+    // happened.
+    const recordRun = (result: unknown) => {
+      void api
+        .post('/api/lens/run', {
+          domain: 'frontier',
+          action: 'recordRun',
+          input: { engineDomain: domain, macro: name, input, result },
+        })
+        .catch(() => undefined);
+    };
     if (isRefusalEnvelope(payload)) {
+      recordRun(payload);
       return { ok: false, result: null, error: payload.error, refusal: payload };
     }
     if (res?.data?.ok === false) {
       return { ok: false, result: null, error: String(res?.data?.error || 'request failed'), refusal: null };
     }
+    recordRun(payload ?? null);
     return { ok: true, result: (payload ?? null) as T, error: null, refusal: null };
   } catch (e) {
     return { ok: false, result: null, error: e instanceof Error ? e.message : String(e), refusal: null };
