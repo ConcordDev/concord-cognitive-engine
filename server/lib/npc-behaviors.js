@@ -46,7 +46,7 @@ export async function buildStructure(npc, structureType, location, db) {
       // unhinted, SQLite plans this count on idx_dtus_type_world and
       // walks all ~1.1M concordia_creation rows — 0.80s synchronous per
       // completion, paid by every over-cap NPC on every completion.
-      // On idx_dtus_creator (migration 530) it measures 0.04s.
+      // On idx_dtus_creator (migration 531) it measures 0.04s.
       const { n } = db.prepare(`
         SELECT COUNT(*) AS n FROM dtus INDEXED BY idx_dtus_creator WHERE creator_id = ? AND type = 'concordia_creation'
       `).get(npc.id);

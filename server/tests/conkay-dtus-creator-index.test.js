@@ -4,9 +4,9 @@
 // the migration does not exist and this suite fails at import.
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { up } from "../migrations/530_dtus_creator_index.js";
+import { up } from "../migrations/531_dtus_creator_index.js";
 
-describe("migration 530 — idx_dtus_creator", () => {
+describe("migration 531 — idx_dtus_creator", () => {
   it("creates the index idempotently, creator_id leading, on dtus", () => {
     const sql = [];
     up({ exec: (s) => sql.push(s) });
