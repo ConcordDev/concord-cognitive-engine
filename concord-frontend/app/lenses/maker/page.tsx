@@ -424,6 +424,13 @@ export default function MakerPage() {
               </label>
               {actionError ? <p role="alert" className="mt-3 text-[14px] text-zinc-300">{actionError}</p> : null}
               {busy ? <p role="status" className="mt-3 text-[14px] text-lattice-muted">Saving the make.</p> : null}
+              <button
+                type="submit"
+                disabled={busy}
+                className="mt-4 rounded-full bg-teal-400 px-5 py-2 text-[14px] font-medium text-black transition-colors hover:bg-teal-300 disabled:opacity-60"
+              >
+                {editingId ? 'Save changes' : 'Create make'}
+              </button>
             </form>
           )}
         </section>
@@ -434,7 +441,7 @@ export default function MakerPage() {
           disabled={phase !== 'ready' || busy}
           className="fixed bottom-8 right-8 z-30 rounded-full bg-teal-400 px-6 py-3.5 text-[15px] font-medium text-black shadow-[0_8px_32px_rgba(45,212,191,0.25)] transition-colors hover:bg-teal-300 disabled:opacity-60"
         >
-          {open && editingId ? 'Save the name' : '+ New make'}
+          {open ? (editingId ? 'Save changes' : 'Create make') : '+ New make'}
         </button>
       </div>
     </LensShell>
