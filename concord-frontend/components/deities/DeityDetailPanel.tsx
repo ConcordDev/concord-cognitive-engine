@@ -155,11 +155,24 @@ export function DeityDetailPanel({
     setCommuning(false);
   };
 
+  const [claimStatus, setClaimStatus] = useState<string | null>(null);
+
   const claimBlessing = async (tierId: string) => {
-    const r = await lensRun('deity', 'bless', { deityId, tierId });
-    if (r.data.ok) { await load(); onChanged(); }
+    // Pair 4 (deities F2): Claim returned no receipt — the bless result
+    // was ignored and the panel silently reloaded. Receipt the claim in
+    // the Blessings section, from the returned blessing itself.
+    const r = await lensRun<{ blessing: { tierLabel: string; effect: { magnitude: number; stat: string } } }>('deity', 'bless', { deityId, tierId });
+    if (r.data.ok) {
+      const b = r.data.result?.blessing;
+      const receipt = b ? `Blessing claimed: ${b.tierLabel} (+${b.effect.magnitude} ${b.effect.stat}).` : 'Blessing claimed.';
+      await load();
+      setClaimStatus(receipt);
+      onChanged();
+    }
     else setError(r.data.error || 'Blessing could not be claimed');
   };
+
+  useEffect(() => { setClaimStatus(null); }, [deityId]);
 
   const startEdit = () => {
     if (!detail) return;
@@ -409,6 +422,7 @@ export function DeityDetailPanel({
           <p className="mb-3 text-[10px] text-zinc-400">
             Devotion {blessings.devotion.score} · Alignment {blessings.devotion.alignment}
           </p>
+          {claimStatus && <p role="status" className="mb-3 text-xs italic text-emerald-300">{claimStatus}</p>}
           <ul className="space-y-2">
             {blessings.tiers.map((t) => (
               <li
