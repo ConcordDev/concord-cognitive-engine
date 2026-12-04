@@ -9,7 +9,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { lensRun } from '@/lib/api/client';
-import { Plus, Trash2, Droplets, MapPin, Search } from 'lucide-react';
+import { Plus, Trash2, Droplets, MapPin, Search, Pencil } from 'lucide-react';
+import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 
 // Desert-scoped map with an offline tile cache for no-signal fieldwork
 // (see lib/desert/tile-cache.ts) — NOT the shared components/common/MapView,
@@ -65,6 +66,7 @@ export function ResourceNodeMap() {
   const [nearLng, setNearLng] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const r = await lensRun<{ nodes: Node[]; byKind: Record<string, number> }>('desert', 'nodeList', {
@@ -90,6 +92,9 @@ export function ResourceNodeMap() {
     }
     setBusy(true);
     const r = await lensRun('desert', 'nodeSave', {
+      // nodeSave is create-or-update-by-id: carrying the editing id
+      // updates the standing node instead of minting a duplicate.
+      id: editingId || undefined,
       name: name || `${kind} node`,
       kind,
       lat: la,
@@ -104,11 +109,32 @@ export function ResourceNodeMap() {
       setLat('');
       setLng('');
       setNotes('');
+      setEditingId(null);
       load();
     } else {
       setErr(r.data?.error || 'Save failed');
     }
-  }, [name, kind, lat, lng, reliability, severity, notes, load]);
+  }, [name, kind, lat, lng, reliability, severity, notes, load, editingId]);
+
+  const startEdit = useCallback((n: Node) => {
+    setEditingId(n.id);
+    setName(n.name);
+    setKind(n.kind);
+    setLat(String(n.lat));
+    setLng(String(n.lng));
+    setReliability(n.reliability);
+    setSeverity(n.severity || '');
+    setNotes(n.notes || '');
+    setErr(null);
+  }, []);
+
+  const cancelEdit = useCallback(() => {
+    setEditingId(null);
+    setName('');
+    setLat('');
+    setLng('');
+    setNotes('');
+  }, []);
 
   const remove = useCallback(
     async (id: string) => {
@@ -212,8 +238,16 @@ export function ResourceNodeMap() {
             disabled={busy}
             className="flex items-center gap-1 rounded bg-amber-700 hover:bg-amber-500 disabled:opacity-50 px-2.5 py-1.5 text-xs text-white"
           >
-            <Plus className="h-3.5 w-3.5" /> Add node
+            <Plus className="h-3.5 w-3.5" /> {editingId ? 'Save changes' : 'Add node'}
           </button>
+          {editingId && (
+            <button
+              onClick={cancelEdit}
+              className="rounded bg-zinc-800 hover:bg-zinc-700 px-2.5 py-1.5 text-xs text-white"
+            >
+              Cancel edit
+            </button>
+          )}
         </div>
         {err && <p className="text-xs text-red-400">{err}</p>}
         <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -288,9 +322,22 @@ export function ResourceNodeMap() {
                 {n.severity ? ` · ${n.severity}` : ''}
               </span>
             </div>
-            <button onClick={() => remove(n.id)} className="p-1 text-zinc-400 hover:text-red-400" aria-label="Delete node">
-              <Trash2 className="h-3.5 w-3.5" />
-            </button>
+            <span className="inline-flex items-center gap-1">
+              <button
+                onClick={() => startEdit(n)}
+                className="inline-flex items-center gap-1 rounded px-1.5 py-1 text-xs text-zinc-300 hover:text-amber-300"
+                aria-label={`Edit node ${n.name}`}
+              >
+                <Pencil className="h-3.5 w-3.5" /> Edit
+              </button>
+              <StickyDeleteConfirm
+                onConfirm={() => remove(n.id)}
+                armLabel={<Trash2 className="h-3.5 w-3.5" />}
+                armAriaLabel={`Delete node ${n.name}`}
+                confirmAriaLabel={`Confirm delete node ${n.name}`}
+                className="p-1 text-zinc-400 hover:text-red-400"
+              />
+            </span>
           </div>
         ))}
         {nodes.length === 0 && <p className="text-center text-sm text-zinc-400 py-6">No resource nodes mapped.</p>}

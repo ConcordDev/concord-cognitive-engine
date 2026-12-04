@@ -31,6 +31,29 @@ export default function registerDesertActions(registerLensAction) {
         incidentReports: new Map(),   // userId -> Map<incidentId, incidentReport>
       };
     }
+    // Store-carry: a snapshot hydrated from before a field existed
+    // (wildlifeSightings and incidentReports both arrived after the
+    // first desert stores) leaves that field undefined on an
+    // otherwise-live desertLens, and every macro in the family then
+    // throws on userMap(undefined). Backfill any missing store so an
+    // older carried store gains the newer families instead of
+    // silently refusing their writes and reads.
+    for (const field of ["routes", "nodes", "tracked", "kits", "wildlifeSightings", "incidentReports"]) {
+      const cur = STATE.desertLens[field];
+      if (cur instanceof Map) continue;
+      if (cur && typeof cur === "object") {
+        // Plain-object carry (a snapshot shape that lost its Map
+        // envelopes): rebuild the userId -> Map<id, record> nesting
+        // instead of discarding the records it holds.
+        const rebuilt = new Map();
+        for (const [userId, perUser] of Object.entries(cur)) {
+          rebuilt.set(userId, perUser instanceof Map ? perUser : new Map(Object.entries(perUser || {})));
+        }
+        STATE.desertLens[field] = rebuilt;
+      } else {
+        STATE.desertLens[field] = new Map();
+      }
+    }
     return STATE.desertLens;
   }
   function saveDesertState() {
