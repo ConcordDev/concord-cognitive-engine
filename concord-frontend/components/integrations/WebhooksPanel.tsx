@@ -165,7 +165,11 @@ export function WebhooksPanel({ showCreate, setShowCreate }: { showCreate: boole
   });
 
   const deleteWebhookMutation = useMutation({
-    mutationFn: (id: string) => apiHelpers.webhooks.deactivate(id),
+    mutationFn: async (id: string) => {
+      const r = await apiHelpers.webhooks.delete(id);
+      if (r.data?.ok === false) throw new Error(r.data.error || 'Delete failed');
+      return r;
+    },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['webhooks'] }),
     onError: () => {
       useUIStore.getState().addToast({ type: 'error', message: 'Operation failed. Please try again.' });
@@ -173,13 +177,10 @@ export function WebhooksPanel({ showCreate, setShowCreate }: { showCreate: boole
   });
 
   const toggleWebhookMutation = useMutation({
-    mutationFn: async ({ id, enabled }: { id: string; enabled: boolean }) => {
-      if (enabled) {
-        await apiHelpers.webhooks.deactivate(id);
-      } else {
-        const r = await lensRun('integrations', 'webhookActivate', { webhookId: id, enabled: true });
-        if (r.data.ok === false) throw new Error(r.data.error || 'Activate failed');
-      }
+    mutationFn: async (id: string) => {
+      const r = await apiHelpers.webhooks.toggle(id);
+      if (r.data?.ok === false) throw new Error(r.data.error || 'Toggle failed');
+      return r;
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['webhooks'] }),
     onError: () => {
@@ -283,11 +284,12 @@ export function WebhooksPanel({ showCreate, setShowCreate }: { showCreate: boole
                   Verify
                 </button>
                 <button
-                  onClick={() => toggleWebhookMutation.mutate({ id: wh.id as string, enabled: !(wh.enabled as boolean) })}
+                  onClick={() => toggleWebhookMutation.mutate(wh.id as string)}
                   disabled={toggleWebhookMutation.isPending}
                   className="text-gray-400 hover:text-white disabled:opacity-50 disabled:cursor-not-allowed"
+                  aria-label={wh.active ? 'Deactivate webhook' : 'Activate webhook'}
                 >
-                  {wh.enabled ? <ToggleRight className="w-6 h-6 text-green-500" /> : <ToggleLeft className="w-6 h-6" />}
+                  {wh.active ? <ToggleRight className="w-6 h-6 text-green-500" /> : <ToggleLeft className="w-6 h-6" />}
                 </button>
                 <button
                   onClick={() => deleteWebhookMutation.mutate(wh.id as string)}
