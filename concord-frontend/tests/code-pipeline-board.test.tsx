@@ -1,9 +1,8 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
-import { foldBoard, columns, verificationLabel, releaseState, type TicketEvent } from '@/components/code/pipeline/board';
+import { foldBoard, columns, verificationLabel, type TicketEvent } from '@/components/code/pipeline/board';
 import { TicketBoard } from '@/components/code/pipeline/TicketBoard';
 import { ChangeCard } from '@/components/code/pipeline/ChangeCard';
-import { BatchBar } from '@/components/code/pipeline/BatchBar';
 
 /** CC-UI-03/05/06 pins. A fixture event stream, not a server: these are component checks only. */
 afterEach(cleanup);
@@ -67,23 +66,5 @@ describe('verification label (server field only)', () => {
     expect(screen.getByText('Ran on your device')).toBeTruthy();
     fireEvent.click(screen.getByText(/Receipt rcpt_abcdef1/));
     expect(screen.getByTestId('pf-receipt').textContent).toContain('DEVICE_EXECUTED');
-  });
-});
-
-describe('BatchBar', () => {
-  it('release is disabled while any ticket in the batch is not fixed or verified', () => {
-    const tickets = foldBoard(STREAM).filter((t) => t.batchId === 'b1');
-    expect(releaseState(tickets).blocking.map((t) => t.id)).toEqual(['FIX-a-002']);
-    const onRelease = vi.fn();
-    render(<BatchBar batchId="b1" tickets={tickets} held onHold={() => {}} onRelease={onRelease} />);
-    const btn = screen.getByTestId('pf-release') as HTMLButtonElement;
-    expect(btn.disabled).toBe(true);
-    expect(btn.title).toContain('FIX-a-002 (Open)');
-    cleanup();
-    const ready = tickets.map((t) => ({ ...t, status: 'FIXED_PENDING_VERIFY' as const }));
-    render(<BatchBar batchId="b1" tickets={ready} held onHold={() => {}} onRelease={onRelease} />);
-    fireEvent.click(screen.getByTestId('pf-release'));
-    expect(onRelease).toHaveBeenCalledOnce();
-    expect(releaseState([]).canRelease).toBe(false);
   });
 });

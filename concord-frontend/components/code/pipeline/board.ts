@@ -140,9 +140,3 @@ export function verificationLabel(change: { verification?: unknown; receiptId?: 
   return { label: 'NOT_EXECUTED', text: 'Not executed', receiptId };
 }
 
-/** CC-UI-06: a batch can be released only when every ticket in it is fixed (FPV) or verified. */
-export const RELEASABLE: readonly Status[] = ['FIXED_PENDING_VERIFY', 'VERIFIED'];
-export function releaseState(batch: BoardTicket[]): { canRelease: boolean; blocking: BoardTicket[] } {
-  const blocking = batch.filter((t) => !RELEASABLE.includes(t.status));
-  return { canRelease: batch.length > 0 && blocking.length === 0, blocking };
-}
