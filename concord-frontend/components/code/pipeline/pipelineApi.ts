@@ -95,6 +95,13 @@ export type PinOutcome =
  * The server refuses if the file changed since the lane read it; the ticket stays
  * "Fixed, not verified" until a pin holds on this device.
  */
+/** Hand a ticket that waits for a person back to the lanes (POST /tickets/:id/reopen). */
+export async function reopenTicket(ticketId: string, send: Send = sendViaApi): Promise<{ ok: true } | { ok: false; error: string }> {
+  const r = await send('POST', `/api/concord-code/tickets/${encodeURIComponent(ticketId)}/reopen`, {});
+  if (r.status !== 200 || r.body?.ok !== true) return { ok: false, error: r.status === 0 ? 'unreachable' : err(r.body, `http_${r.status}`) };
+  return { ok: true };
+}
+
 export async function takeLaneFix(
   a: { ticketId: string; projectId: string },
   send: Send = sendViaApi,

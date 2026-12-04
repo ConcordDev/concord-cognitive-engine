@@ -29,6 +29,8 @@ export interface BoardTicket {
   laneFix?: LaneFix | null;
   /** The lane's own words when its run ended without a patch ("failure" with run_reason done_without_patch). */
   laneNoPatch?: string | null;
+  /** Set when the lanes gave up and handed the ticket to a person ("status" NEEDS_HUMAN with no_patch). */
+  noPatch?: { reason: string; tries: number } | null;
   /** From "applied" / "push_proposed" / "pushed" / "push_failed" events. */
   applied?: { commitId: string | null; paths: string[] } | null;
   push?: BoardPush | null;
@@ -97,6 +99,11 @@ export function foldBoard(events: TicketEvent[]): BoardTicket[] {
     }
     if (e.kind === 'lane_fix_taken' && t.laneFix && d.lane_fix_taken && typeof d.lane_fix_taken === 'object'
       && str((d.lane_fix_taken as Record<string, unknown>).run_id) === t.laneFix.runId) t.laneFix = { ...t.laneFix, taken: true };
+    if (e.kind === 'status' && d.no_patch && typeof d.no_patch === 'object') {
+      const np = d.no_patch as Record<string, unknown>;
+      t.noPatch = { reason: str(np.reason) ?? 'The lane finished without proposing a fix.', tries: typeof np.tries === 'number' ? np.tries : 0 };
+    }
+    if (e.kind === 'status' && d.to === 'OPEN') { t.noPatch = null; t.laneNoPatch = null; }
     if (e.kind === 'failure' && d.run_reason === 'done_without_patch') t.laneNoPatch = str(d.lane_said) ?? 'The lane finished without proposing a fix.';
     if (e.kind === 'receipt') { t.verification = str(d.verification); t.receiptId = str(d.receipt_id); }
     if (e.kind === 'kickback') t.kickback = { by: typeof d.by === 'string' ? d.by : undefined, reason: typeof d.reason === 'string' ? d.reason : undefined };

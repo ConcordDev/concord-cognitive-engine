@@ -432,6 +432,21 @@ export function mountConcordCodeRoutes({ app, db, env = process.env, jobs = crea
     res.json({ ok: true, taken, ticket: w.ok ? { id: w.ticket.id, status: w.ticket.status } : null });
   });
 
+  // ── Hand a ticket back to the lanes ──────────────────────────────────────
+  // A ticket a lane could not fix (no patch twice, or escalated past STRONG) waits
+  // for a person. The member can send it back: it reopens at its current tier and
+  // the lanes get their tries afresh. Nothing else leaves NEEDS_HUMAN.
+  app.post("/api/concord-code/tickets/:id/reopen", (req, res) => {
+    const userId = member(req, res);
+    if (!userId || !pipelineOn(res, userId) || !ledgerReady(res)) return;
+    const t = getTicket(db, String(req.params.id), userId);
+    if (!t) return res.status(404).json({ ok: false, error: "no_ticket" });
+    if (t.status !== "NEEDS_HUMAN") return res.status(409).json({ ok: false, error: "not_waiting_for_a_person", status: t.status });
+    const w = appendEvent(db, { ticketId: t.id, userId, kind: "status", data: { status: "OPEN", to: "OPEN", reopened_by: "member" } });
+    if (!w.ok) return res.status(409).json({ ok: false, error: w.reason || "not_recorded" });
+    res.json({ ok: true, ticket: { id: w.ticket.id, status: w.ticket.status } });
+  });
+
   // ── Batch suite on the member's device (CC-RV-02, browser half) ──────────
   // What the server issued per suite job: the batch, the hash of the edits it
   // handed out and (optionally) the diff hash. One report per job.

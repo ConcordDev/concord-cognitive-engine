@@ -4,7 +4,8 @@
 //   - the lane sees the ticket's whole files and proposes a fix through propose_patch;
 //   - the fix is held on the ticket (FIXED_PENDING_VERIFY), the project is not changed,
 //     and nothing here makes a ticket VERIFIED (only a device receipt does);
-//   - "no patch" is recorded with the lane's reason, then retried and escalated;
+//   - "no patch" is recorded with the lane's reason, retried once with that reason fed back,
+//     then the ticket goes to a person with the reason; nothing loops;
 //   - a lane that never answers usefully fails its run instead of waiting for a person.
 import { test, describe, before, after } from "node:test";
 import assert from "node:assert/strict";
@@ -101,18 +102,46 @@ describe("a lane writes the fix", () => {
     assert.ok(!listEvents(d, tid, "u1").some((e) => e.kind === "receipt" || e.data?.status === "VERIFIED"), "a lane never verifies");
   });
 
-  test("no patch: the lane's reason is recorded, the ticket is retried, then escalated to a stronger tier", async () => {
+  test("no patch: retried once with its reason fed back, then an honest no-patch for a person; never again on its own", async () => {
     const { d, tid } = await world();
-    const b = brain(JSON.stringify({ no_patch: "the qty field is not in the data I can see" }));
+    const b = brain(JSON.stringify({ no_patch: "the qty field is not in the data I can see" }), JSON.stringify({ no_patch: "still no qty field anywhere" }));
     let now = 1_800_000_000;
-    for (let i = 0; i < 3; i++) { await pump(d, b.chat, now); now += 10; }
-    assert.deepEqual(b.calls.map((c) => c.slot), ["utility", "utility", "subconscious"], "two misses at CHEAP move the ticket to MID");
+    for (let i = 0; i < 6; i++) { await pump(d, b.chat, now); now += 10; }
+    assert.equal(b.calls.length, 2, "the first try and one retry; nothing after");
+    assert.deepEqual(b.calls.map((c) => c.slot), ["utility", "utility"], "the retry is at the same tier");
+    assert.doesNotMatch(b.calls[0].user, /earlier attempt/);
+    assert.match(b.calls[1].user, /An earlier attempt on this ticket gave no patch\. It said:\n- the qty field is not in the data I can see/);
     const fails = listEvents(d, tid, "u1").filter((e) => e.kind === "failure").map((e) => e.data);
-    assert.equal(fails.length, 3);
-    assert.ok(fails.every((f) => f.run_reason === "done_without_patch" && f.lane_said === "the qty field is not in the data I can see"));
+    assert.deepEqual(fails.map((f) => f.lane_said), ["the qty field is not in the data I can see", "still no qty field anywhere"]);
     const t = getTicket(d, tid, "u1");
-    assert.notEqual(t.status, "FIXED_PENDING_VERIFY");
-    assert.equal(t.tier, "MID");
+    assert.equal(t.status, "NEEDS_HUMAN");
+    const last = listEvents(d, tid, "u1").filter((e) => e.kind === "status").at(-1).data;
+    assert.deepEqual(last.no_patch, { reason: "still no qty field anywhere", tries: 2 });
+    assert.equal(d.prepare("SELECT COUNT(*) AS n FROM cc_claims").get().n, 0, "no claim left behind");
+    assert.equal(runStatuses(d).length, 2, "two runs, no more");
+  });
+
+  test("a ticket naming no file in the project stops at once with that reason; it is not re-dispatched every tick", async () => {
+    const d = await ccDb();
+    (await import(path.join(here, "..", "..", "migrations", "501_cockpit_runs.js"))).up(d);
+    const pid = code("projects-create", { name: `empty-${++n}` }).project.id;
+    assert.equal(openTicket(d, { userId: "u1", ticket: { id: "E-1", title: "Something", repo_kind: "concord", repo_id: pid, suspected_area: [], tier: "CHEAP" } }).ok, true);
+    const b = brain("{}");
+    for (let i = 0; i < 4; i++) await pump(d, b.chat, 1_800_000_000 + i * 10);
+    assert.equal(b.calls.length, 0);
+    assert.equal(getTicket(d, "E-1", "u1").status, "NEEDS_HUMAN");
+    assert.equal(listEvents(d, "E-1", "u1").filter((e) => e.kind === "status").at(-1).data.no_patch.reason, "The ticket names no file in the project for a lane to read.");
+    assert.ok(runStatuses(d).length <= 1, `runs: ${runStatuses(d).length}`);
+  });
+
+  test("a plan that cannot be saved is counted, so it ends with a person instead of making a run every tick", async () => {
+    const { d, tid } = await world();
+    // A cockpit_steps table that refuses every insert stands in for a plan that will not save.
+    d.exec("CREATE TRIGGER no_steps BEFORE INSERT ON cockpit_steps BEGIN SELECT RAISE(ABORT, 'nope'); END;");
+    for (let i = 0; i < 12; i++) laneTick(d, { createRun, env: ON, now: 1_800_000_000 + i * 10 });
+    assert.equal(getTicket(d, tid, "u1").status, "NEEDS_HUMAN");
+    assert.equal(listEvents(d, tid, "u1").filter((e) => e.kind === "failure" && e.data.run_reason === "plan_not_saved").length, 6, "two at each tier, then a person");
+    assert.equal(runStatuses(d).length, 6, "no run after the ticket reached a person");
   });
 
   test("answers it cannot use are re-asked; a lane that never answers usefully fails its run, it does not wait for a person", async () => {
