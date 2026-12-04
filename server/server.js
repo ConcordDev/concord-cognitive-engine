@@ -13624,6 +13624,28 @@ function _normalizeSettingsDefaults() {
   }
 }
 
+// GB-1727: read a state file's savedAt WITHOUT parsing the whole
+// snapshot. The serializer writes savedAt as the second key of the
+// snapshot object, so it sits inside the first bytes of the file; a
+// bounded prefix read plus a targeted match returns it. Any failure
+// returns "" and the caller falls back to the file mtime, exactly as
+// the old full-parse peek did when its parse threw.
+function _peekStateSavedAt(filePath) {
+  let fd = null;
+  try {
+    fd = fs.openSync(filePath, "r");
+    const buf = Buffer.alloc(4096);
+    const read = fs.readSync(fd, buf, 0, buf.length, 0);
+    const head = buf.toString("utf-8", 0, read);
+    const m = head.match(/"savedAt"\s*:\s*"([^"]+)"/);
+    return m ? m[1] : "";
+  } catch {
+    return "";
+  } finally {
+    if (fd !== null) { try { fs.closeSync(fd); } catch { /* already closed */ } }
+  }
+}
+
 function _loadStateFromDiskOnce() {
   // INC-100: debounced saves durable-write JSON (yielding I/O) and skip the
   // sync SQLite blob upsert by default. Prefer the newer of SQLite vs JSON by
@@ -13632,12 +13654,14 @@ function _loadStateFromDiskOnce() {
 
   if (USE_SQLITE_STATE) {
     try {
-      const row = db.prepare("SELECT data, saved_at FROM state_snapshots WHERE id = 1").get();
-      if (row?.data) {
+      const row = db.prepare("SELECT saved_at FROM state_snapshots WHERE id = 1").get();
+      if (row) {
+        // GB-1727: the blob itself is fetched only if this candidate
+        // wins the savedAt ordering (see the load loop) — the losing
+        // snapshot is never read into memory at all.
         candidates.push({
           source: "sqlite",
           savedAt: row.saved_at || "",
-          raw: row.data,
         });
       } else {
         structuredLog("info", "state_migration_check", { source: "json" });
@@ -13649,16 +13673,14 @@ function _loadStateFromDiskOnce() {
 
   try {
     if (fs.existsSync(STATE_PATH)) {
-      const raw = fs.readFileSync(STATE_PATH, "utf-8");
-      let savedAt = "";
-      try {
-        const peek = JSON.parse(raw);
-        savedAt = peek?.savedAt || "";
-      } catch { /* use mtime below */ }
+      // GB-1727: savedAt comes from the bounded prefix peek, not a
+      // full parse of the snapshot, and the file's bytes are read
+      // only if this candidate wins (see the load loop).
+      let savedAt = _peekStateSavedAt(STATE_PATH);
       if (!savedAt) {
         try { savedAt = fs.statSync(STATE_PATH).mtime.toISOString(); } catch { savedAt = ""; }
       }
-      candidates.push({ source: "json", savedAt, raw, path: STATE_PATH });
+      candidates.push({ source: "json", savedAt, path: STATE_PATH });
     }
   } catch (e) {
     structuredLog("error", "state_json_stat_failed", { error: e.message, path: STATE_PATH });
@@ -13673,6 +13695,18 @@ function _loadStateFromDiskOnce() {
   let lastErr = null;
   for (const c of candidates) {
     try {
+      // GB-1727: materialize the candidate's bytes only now — the
+      // winner first; a losing candidate is fetched only if every
+      // newer one failed to parse, and never otherwise.
+      if (c.raw == null) {
+        if (c.source === "sqlite") {
+          const row = db.prepare("SELECT data FROM state_snapshots WHERE id = 1").get();
+          if (!row?.data) throw new Error("sqlite state row vanished before load");
+          c.raw = row.data;
+        } else {
+          c.raw = fs.readFileSync(c.path || STATE_PATH, "utf-8");
+        }
+      }
       const obj = JSON.parse(c.raw);
       _hydrateState(obj);
       _normalizeSettingsDefaults();
