@@ -75,7 +75,7 @@ import { ChatArtifacts, type ChatArtifact } from '@/components/chat/ChatArtifact
 import { isReadAloudRequest, speakText, stopSpeaking, useSpeakingId, canSpeak } from '@/lib/chat/read-aloud';
 import ComputeBadge from '@/components/chat/ComputeBadge';
 import LowConfidenceTag from '@/components/chat/LowConfidenceTag';
-import ByoFallbackNotice, { readByoFallback, type ByoFallback } from '@/components/chat/ByoFallbackNotice';
+import ByoFallbackNotice, { readByoNotice, type ByoFallback } from '@/components/chat/ByoFallbackNotice';
 import CitationChips from '@/components/chat/CitationChips';
 import AnonNudge from '@/components/chat/AnonNudge';
 import BYOKeyDrawer from '@/components/chat/BYOKeyDrawer';
@@ -826,7 +826,7 @@ export function ChatWorkspacePanel(_props: ChatWorkspacePanelProps = {}) {
             webAugmented: !!meta.webAugmented,
             confidence: meta.answerConfidence === 'low' ? 'low' : undefined,
             confidenceReason: typeof meta.answerConfidenceReason === 'string' ? meta.answerConfidenceReason : undefined,
-            byoFallback: readByoFallback(meta.byoFallback),
+            byoFallback: readByoNotice(meta.byoFallback, meta.byoLimit),
           };
         });
         setLocalMessages((prev) => mergeHydratedThread(hydrated, prev.filter((m) => !saved.some((x) => x.id === m.id)), baseIds));
@@ -1351,6 +1351,7 @@ export function ChatWorkspacePanel(_props: ChatWorkspacePanelProps = {}) {
             answerConfidence: meta.answerConfidence,
             answerConfidenceReason: meta.answerConfidenceReason,
             byoFallback: meta.byoFallback,
+            byoLimit: meta.byoLimit,
             ...(meta.cockpit ? { meta: { cockpit: meta.cockpit } } : {}),
             recovered: true,
           };
@@ -1613,7 +1614,7 @@ export function ChatWorkspacePanel(_props: ChatWorkspacePanelProps = {}) {
         confidenceReason: typeof (data.answerConfidenceReason ?? data.meta?.answerConfidenceReason) === 'string'
           ? String(data.answerConfidenceReason ?? data.meta?.answerConfidenceReason)
           : undefined,
-        byoFallback: readByoFallback(data.byoFallback ?? data.meta?.byoFallback),
+        byoFallback: readByoNotice(data.byoFallback ?? data.meta?.byoFallback, data.byoLimit ?? data.meta?.byoLimit),
         wasSynthesized: !!data.wasSynthesized,
         shadowsUsed: typeof data.shadowsUsed === 'number' ? data.shadowsUsed : undefined,
         // Which brain/source produced this.
