@@ -13,7 +13,8 @@
 // checked them for consistency at issuedAt." It does NOT mean Concord ran the
 // code; the receipt says so in `serverStatement`, and `device.attestedBy` is
 // always "client". No new crypto here; attest.js does the signing.
-import { attestReceipt, verifyAttestation, canonicalJson, sha256Hex } from "../receipts/attest.js";
+import { verifyAttestation, canonicalJson, sha256Hex } from "../receipts/attest.js";
+import { registerAttestationDeclaration, signAttestation } from "../receipts/declarations.js";
 import { patchHashOf } from "./edits-hash.js";
 
 export const CHANGE_RECEIPT_SCHEMA = "concord-code-change-receipt/1";
@@ -121,7 +122,10 @@ export function composeChangeReceipt(a) {
     steps: (a.stepReceipts || []).map((r) => stepSummary(r, a.keys ?? null)).filter(Boolean),
     serverStatement: SERVER_STATEMENT,
   };
-  return attestReceipt(body, a.now ? { now: a.now } : {});
+  // Signed only through the declaration gate (CHANGE_RECEIPT_SCHEMA below): a body that breaks the rules is refused.
+  const out = signAttestation(body, a.now ? { now: a.now } : {});
+  if (!out.signed) throw new Error(`composeChangeReceipt: refused to sign (${out.reason})`);
+  return out.receipt;
 }
 
 /**
@@ -131,16 +135,24 @@ export function composeChangeReceipt(a) {
 export function verifyChangeReceipt(receipt, keys = null) {
   const v = verifyAttestation(receipt, keys);
   if (!v.valid) return { valid: false, reason: v.reason || "bad_signature" };
-  if (receipt.receiptSchema !== CHANGE_RECEIPT_SCHEMA) return { valid: false, reason: "wrong_schema" };
-  if (!Object.values(EXECUTION).includes(receipt.execution)) return { valid: false, reason: "bad_execution" };
+  const bad = changeReceiptRuleViolation(receipt);
+  return bad ? { valid: false, reason: bad } : { valid: true, reason: null };
+}
+
+/** The rules every change receipt keeps, signed or verified: null, or the first one it breaks. */
+export function changeReceiptRuleViolation(receipt) {
+  if (receipt.receiptSchema !== CHANGE_RECEIPT_SCHEMA) return "wrong_schema";
+  if (!Object.values(EXECUTION).includes(receipt.execution)) return "bad_execution";
   if (receipt.execution === EXECUTION.DEVICE_EXECUTED) {
     if (!receipt.device || receipt.device.attestedBy !== "client" || receipt.device.execution !== EXECUTION.DEVICE_EXECUTED) {
-      return { valid: false, reason: "device_claim_not_client_attested" };
+      return "device_claim_not_client_attested";
     }
-    if (!receipt.gate?.ok) return { valid: false, reason: "executed_without_gate" };
+    if (!receipt.gate?.ok) return "executed_without_gate";
   } else if (receipt.device) {
-    return { valid: false, reason: "device_block_without_execution" };
+    return "device_block_without_execution";
   }
-  if (receipt.serverStatement !== SERVER_STATEMENT) return { valid: false, reason: "statement_changed" };
-  return { valid: true, reason: null };
+  if (receipt.serverStatement !== SERVER_STATEMENT) return "statement_changed";
+  return null;
 }
+
+registerAttestationDeclaration(CHANGE_RECEIPT_SCHEMA, { statement: SERVER_STATEMENT, check: changeReceiptRuleViolation });

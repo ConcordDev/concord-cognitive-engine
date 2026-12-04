@@ -418,6 +418,36 @@ function applyReceiptDeclarationCore({ domain, action, inputs, raw, db, store, n
   }
 }
 
+// ─── attestation declarations ──────────────────────────────────────────────
+// Some receipts are not calc results. A Concord Code change receipt attests that Concord received a set of
+// claims and checked them for consistency; its signature never means "checked against a cited reference".
+// Those are signed here too, through the same gate: only a registered schema, and only when the body keeps
+// that schema's rules. A body that breaks them is refused, never signed.
+const ATTESTATIONS = new Map();
+
+/** decl: { statement: string (what the signature means), check(body) -> null | reason }. */
+export function registerAttestationDeclaration(schema, decl) {
+  if (!nonEmpty(schema) || !decl || !nonEmpty(decl.statement) || typeof decl.check !== "function") {
+    throw new TypeError("registerAttestationDeclaration: schema, statement and check(body) are required");
+  }
+  ATTESTATIONS.set(schema, decl);
+  return decl;
+}
+
+/**
+ * Sign an attestation body whose `receiptSchema` is registered and whose rule check passes.
+ * @returns {{ signed: true, receipt: object } | { signed: false, reason: string }}
+ */
+export function signAttestation(body, { now } = {}) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return { signed: false, reason: "malformed" };
+  const decl = ATTESTATIONS.get(body.receiptSchema);
+  if (!decl) return { signed: false, reason: "missing_declaration" };
+  let bad;
+  try { bad = decl.check(body); } catch (e) { bad = `check_failed:${e instanceof Error ? e.message : String(e)}`; }
+  if (bad) return { signed: false, reason: `rule_violation:${bad}` };
+  return { signed: true, receipt: attestReceipt(body, now ? { now } : {}) };
+}
+
 // ─── seeded declarations ────────────────────────────────────────────────────
 
 // The seeds below were drafted and checked by the same LLM agent, with no git/doc record of a
