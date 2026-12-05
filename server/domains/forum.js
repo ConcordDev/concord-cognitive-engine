@@ -1,4 +1,6 @@
 // server/domains/forum.js
+import { lookupUserIdentity } from "../lib/user-identity.js";
+
 export default function registerForumActions(registerLensAction) {
   // ── Field-alignment + fail-closed helpers for the analytical surface ──
   // THE DEAD-SURFACE CONTRACT (board pattern): these four calculators read
@@ -116,6 +118,23 @@ export default function registerForumActions(registerLensAction) {
     if (gate) return gate;
     if (!fmIsMod(ctx)) return { ok: false, error: "moderator role required" };
     return null;
+  };
+  // FIX-forum-002: the stored author label must be a stable name or
+  // handle, never the viewer-relative word "Me". Prefer the caller's
+  // supplied name, then the account's display name/username from the
+  // identity store, then any name the actor carries; "Member" only
+  // when no stable name exists anywhere.
+  const fmAuthorName = (ctx, params) => {
+    const supplied = fmClean(params?.author, 60);
+    if (supplied && supplied !== "Me") return supplied;
+    const uid = fmUser(ctx);
+    const db = ctx?.db || globalThis._concordSTATE?.db || null;
+    const identity = lookupUserIdentity(db, uid);
+    const fromStore = fmClean(identity.displayName || identity.username, 60);
+    if (fromStore) return fromStore;
+    const fromActor = fmClean(ctx?.actor?.displayName || ctx?.actor?.username || ctx?.actor?.name, 60);
+    if (fromActor) return fromActor;
+    return "Member";
   };
   const fmShared = (map) => fmListB(map, FM_SHARED);
   const fmTags = (item) => (Array.isArray(item?.tags) ? item.tags : []);
@@ -324,7 +343,7 @@ export default function registerForumActions(registerLensAction) {
       images,
       tags: Array.isArray(params.tags)
         ? [...new Set(params.tags.map((t) => fmClean(t, 30).toLowerCase()).filter(Boolean))].slice(0, 8) : [],
-      author: fmClean(params.author, 60) || "Me",
+      author: fmAuthorName(ctx, params),
       authorId,
       pinned: false, locked: false,
       voters: {}, score: 0, awards: [],
@@ -472,7 +491,7 @@ export default function registerForumActions(registerLensAction) {
       id: fmId("pst"), topicId: topic.id, parentId, body,
       format: params.format === "markdown" ? "markdown" : "plain",
       images,
-      author: fmClean(params.author, 60) || "Me",
+      author: fmAuthorName(ctx, params),
       authorId,
       voters: {}, score: 0, awards: [],
       createdAt: fmNow(),
@@ -690,7 +709,7 @@ export default function registerForumActions(registerLensAction) {
       icon: fmClean(params.icon, 8) || "💬",
       rules: Array.isArray(params.rules)
         ? params.rules.map((r) => fmClean(r, 200)).filter(Boolean).slice(0, 12) : [],
-      moderators: [fmClean(params.author, 60) || "Me"],
+      moderators: [fmAuthorName(ctx, params)],
       authorId,
       visibility: fmVisibility(params),
       memberIds: fmMemberIds(params, authorId),
@@ -848,7 +867,7 @@ export default function registerForumActions(registerLensAction) {
     const def = FM_AWARDS[kind];
     item.awards.push({
       id: fmId("awd"), kind, icon: def.icon, name: def.name,
-      by: fmClean(params.author, 60) || "Me", createdAt: fmNow(),
+      by: fmAuthorName(ctx, params), createdAt: fmNow(),
     });
     saveFmState();
     return { ok: true, result: { targetType, targetId: item.id, awards: item.awards } };
@@ -947,7 +966,7 @@ export default function registerForumActions(registerLensAction) {
     return {
       ok: true,
       result: {
-        author: author || "Me",
+        author: fmAuthorName(ctx, params),
         topics: topics.length,
         replies: posts.length,
         karma,
