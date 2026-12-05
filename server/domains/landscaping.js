@@ -615,8 +615,11 @@ export default function registerLandscapingActions(registerLensAction) {
 
   // ─── Feature 5 — Climate / hardiness-zone plant matching ────────────
   // Open-Meteo (free, no key) for local climate; derives an approximate
-  // USDA-style hardiness zone from coldest expected temperature and
-  // returns zone-suitable plant recommendations.
+  // USDA-style hardiness zone from the average annual extreme minimum
+  // temperature over the last 30 complete years (the USDA definition)
+  // and returns zone-suitable plant recommendations. Deriving the
+  // zone from a 16-day forecast window instead printed Zone 9 for
+  // Poughkeepsie (zone 6) whenever the forecast ran mild.
   function zoneFromMinTempC(minC) {
     // USDA zones: each zone spans 5°F (~2.8°C); zone 1 min ≈ -51°C.
     const minF = minC * 9 / 5 + 32;
@@ -656,7 +659,27 @@ export default function registerLandscapingActions(registerLensAction) {
       const coldest = Math.min(...mins);
       const hottest = Math.max(...maxs);
       const avgMin = mins.reduce((a, b) => a + b, 0) / mins.length;
-      const zone = zoneFromMinTempC(coldest);
+      // Zone basis: average annual extreme minimum over the last 30
+      // complete years of archive data. Without it there is no honest
+      // zone to print, so an archive failure is unavailable, never a
+      // forecast-derived guess.
+      const endYear = new Date().getUTCFullYear() - 1;
+      const startYear = endYear - 29;
+      const archive = await getForecast({ kind: "archive", lat, lon, params: { start_date: `${startYear}-01-01`, end_date: `${endYear}-12-31`, daily: "temperature_2m_min", timezone: "auto" } });
+      if (!archive.ok) return { ok: false, error: `open-meteo ${archive.reason}`, status: "unavailable", reason: archive.reason, lastOkAt: archive.lastOkAt };
+      const times = archive.data?.daily?.time || [];
+      const archiveMins = archive.data?.daily?.temperature_2m_min || [];
+      const annualMin = new Map();
+      for (let i = 0; i < times.length; i++) {
+        const v = archiveMins[i];
+        if (typeof v !== "number" || !Number.isFinite(v)) continue;
+        const year = String(times[i]).slice(0, 4);
+        if (!annualMin.has(year) || v < annualMin.get(year)) annualMin.set(year, v);
+      }
+      const annualMins = [...annualMin.values()];
+      if (annualMins.length < 5) return { ok: false, error: "insufficient climate history for location", status: "unavailable", reason: "insufficient_climate_history", lastOkAt: null };
+      const avgAnnualExtremeMin = annualMins.reduce((a, b) => a + b, 0) / annualMins.length;
+      const zone = zoneFromMinTempC(avgAnnualExtremeMin);
       const recommendations = ZONE_PLANTS
         .filter((p) => zone >= p.zones[0] && zone <= p.zones[1])
         .map((p) => ({ name: p.name, type: p.type, zoneRange: `${p.zones[0]}-${p.zones[1]}` }));
@@ -664,6 +687,8 @@ export default function registerLandscapingActions(registerLensAction) {
         ok: true,
         result: {
           lat, lon, hardinessZone: zone,
+          avgAnnualExtremeMinC: Math.round(avgAnnualExtremeMin * 10) / 10,
+          climateBasisYears: [startYear, endYear],
           coldestForecastC: Math.round(coldest * 10) / 10,
           hottestForecastC: Math.round(hottest * 10) / 10,
           avgMinC: Math.round(avgMin * 10) / 10,

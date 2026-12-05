@@ -7,7 +7,7 @@
 import { describe, it, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import registerLandscapingActions from "../domains/landscaping.js";
-import { _resetWeatherFeedForTests } from "../lib/weather-feed-sources.js";
+import { _resetWeatherFeedForTests, setWeatherTransportForTests } from "../lib/weather-feed-sources.js";
 
 const ACTIONS = new Map();
 function register(domain, name, fn) {
@@ -217,20 +217,32 @@ describe("landscaping — climate match", () => {
     assert.equal((await call("climate-match", ctxA, { lat: 200, lon: 0 })).ok, false);
   });
 
-  it("derives a hardiness zone + zone-suitable plants from forecast data", async () => {
-    globalThis.fetch = async () => ({
+  it("derives a hardiness zone + zone-suitable plants from climate history", async () => {
+    // Archive: 30 years whose annual extreme minimum averages -20°C
+    // (zone 6), while the 16-day forecast runs mild (-3.2°C) — the
+    // zone must come from the history, not the forecast window.
+    const time = [];
+    const archiveMins = [];
+    for (let y = 1996; y <= 2025; y++) {
+      time.push(`${y}-01-15`, `${y}-07-15`);
+      archiveMins.push(-20, 18);
+    }
+    setWeatherTransportForTests(async (url) => ({
       ok: true,
-      json: async () => ({
-        daily: {
-          temperature_2m_min: [-5, -8, -3, -10, -6],
-          temperature_2m_max: [12, 15, 11, 9, 14],
-        },
-      }),
-    });
-    const r = await call("climate-match", ctxA, { lat: 41.5, lon: -93.5 });
+      json: async () => (String(url).includes("archive")
+        ? { daily: { time, temperature_2m_min: archiveMins } }
+        : {
+          daily: {
+            temperature_2m_min: [-3.2, -5, -2],
+            temperature_2m_max: [12, 15, 11],
+          },
+        }),
+    }));
+    const r = await call("climate-match", ctxA, { lat: 41.7, lon: -73.9 });
     assert.equal(r.ok, true);
-    assert.equal(typeof r.result.hardinessZone, "number");
+    assert.equal(r.result.hardinessZone, 6);
     assert.equal(Array.isArray(r.result.recommendations), true);
+    assert.equal(r.result.recommendations.some((p) => p.name === "Bougainvillea" || p.name === "Citrus Tree"), false);
     assert.equal(r.result.source, "open-meteo");
   });
 
