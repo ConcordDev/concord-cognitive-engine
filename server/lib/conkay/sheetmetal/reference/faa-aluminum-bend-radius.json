@@ -1,0 +1,3093 @@
+{
+  "schemaVersion": 1,
+  "kind": "conkay.sheetmetal.reference.bendRadius",
+  "material": "aluminum",
+  "role": "REFERENCE ONLY - aircraft practice; never a shop value; shop-entered charts are primary",
+  "excluded": [
+    "15 U.S.C. 206 (1893 uncoated sheet-iron gauge) - intentionally not included"
+  ],
+  "tables": [
+    {
+      "id": "faa-ac43.13-1b-table-4-6",
+      "source": {
+        "doc": "FAA Advisory Circular AC 43.13-1B, Acceptable Methods, Techniques, and Practices - Aircraft Inspection and Repair",
+        "edition": "AC 43.13-1B dated 9/8/98, with Change 1 (PDF: AC_43.13-1B_w-chg1.pdf)",
+        "chapter": "Chapter 4, Metal Structure, Welding, and Brazing; Section 4 (par. 4-55 Bending Metal)",
+        "table": "Table 4-6. Recommended radii for 90-degree bends in aluminum alloys.",
+        "page": "Printed page 4-14 (PDF page 154)",
+        "url": "https://www.faa.gov/documentLibrary/media/Advisory_Circular/AC_43.13-1B_w-chg1.pdf",
+        "license": "US Government work, public domain"
+      },
+      "units": {
+        "thicknessIn": "inch (approximate sheet thickness t, per table header)",
+        "radiusAsMultipleOfT": "recommended inside bend radius range as a multiple of t",
+        "minBendRadiusIn": "derived = multiple x thicknessIn (inch); NOT printed in source, computed here for convenience"
+      },
+      "bend": "90-degree bend; radius is the inside radius (par. 4-55)",
+      "notes": "Temper '-0' in the source is the annealed temper O; normalised to 'O' here. A cell of '0' means a zero (sharp) bend radius is listed. Worked example in par. 4-55c: 0.016 thick 2024-T6 -> 2t-4t = 0.032 to 0.064 in.",
+      "rows": [
+        {
+          "alloy": "2024",
+          "temper": "O",
+          "thicknessIn": 0.016,
+          "radiusAsMultipleOfT": {
+            "min": 0.0,
+            "max": 0.0
+          },
+          "sourceCell": "0",
+          "minBendRadiusIn": {
+            "min": 0.0,
+            "max": 0.0
+          },
+          "notes": "Footnote 1: Alclad sheet may be bent over slightly smaller radii than the corresponding tempers of uncoated alloy."
+        },
+        {
+          "alloy": "2024",
+          "temper": "O",
+          "thicknessIn": 0.032,
+          "radiusAsMultipleOfT": {
+            "min": 0.0,
+            "max": 1.0
+          },
+          "sourceCell": "0-1t",
+          "minBendRadiusIn": {
+            "min": 0.0,
+            "max": 0.032
+          },
+          "notes": "Footnote 1: Alclad sheet may be bent over slightly smaller radii than the corresponding tempers of uncoated alloy."
+        },
+        {
+          "alloy": "2024",
+          "temper": "O",
+          "thicknessIn": 0.064,
+          "radiusAsMultipleOfT": {
+            "min": 0.0,
+            "max": 1.0
+          },
+          "sourceCell": "0-1t",
+          "minBendRadiusIn": {
+            "min": 0.0,
+            "max": 0.064
+          },
+          "notes": "Footnote 1: Alclad sheet may be bent over slightly smaller radii than the corresponding tempers of uncoated alloy."
+        },
+        {
+          "alloy": "2024",
+          "temper": "O",
+          "thicknessIn": 0.128,
+          "radiusAsMultipleOfT": {
+            "min": 0.0,
+            "max": 1.0
+          },
+          "sourceCell": "0-1t",
+          "minBendRadiusIn": {
+            "min": 0.0,
+            "max": 0.128
+          },
+          "notes": "Footnote 1: Alclad sheet may be bent over slightly smaller radii than the corresponding tempers of uncoated alloy."
+        },
+        {
+          "alloy": "2024",
+          "temper": "O",
+          "thicknessIn": 0.182,
+          "radiusAsMultipleOfT": {
+            "min": 0.0,
+            "max": 1.0
+          },
+          "sourceCell": "0-1t",
+          "minBendRadiusIn": {
+            "min": 0.0,
+            "max": 0.182
+          },
+          "notes": "Source PDF prints this cell as '0-1t0-1t' (apparent duplication typo); recorded as 0-1t. Footnote 1: Alclad sheet may be bent over slightly smaller radii than the corresponding tempers of uncoated alloy."
+        },
+        {
+          "alloy": "2024",
+          "temper": "O",
+          "thicknessIn": 0.258,
+          "radiusAsMultipleOfT": {
+            "min": 0.0,
+            "max": 1.0
+          },
+          "sourceCell": "0-1t",
+          "minBendRadiusIn": {
+            "min": 0.0,
+            "max": 0.258
+          },
+          "notes": "Footnote 1: Alclad sheet may be bent over slightly smaller radii than the corresponding tempers of uncoated alloy."
+        },
+        {
+          "alloy": "2024",
+          "temper": "T3",
+          "thicknessIn": 0.016,
+          "radiusAsMultipleOfT": {
+            "min": 1.5,
+            "max": 3.0
+          },
+          "sourceCell": "1½t-3t",
+          "minBendRadiusIn": {
+            "min": 0.024,
+            "max": 0.048
+          },
+          "notes": "Footnote 1: Alclad sheet may be bent over slightly smaller radii than the corresponding tempers of uncoated alloy. Footnote 2: Immediately after quenching, this alloy may be formed over appreciably smaller radii."
+        },
+        {
+          "alloy": "2024",
+          "temper": "T3",
+          "thicknessIn": 0.032,
+          "radiusAsMultipleOfT": {
+            "min": 2.0,
+            "max": 4.0
+          },
+          "sourceCell": "2t-4t",
+          "minBendRadiusIn": {
+            "min": 0.064,
+            "max": 0.128
+          },
+          "notes": "Footnote 1: Alclad sheet may be bent over slightly smaller radii than the corresponding tempers of uncoated alloy. Footnote 2: Immediately after quenching, this alloy may be formed over appreciably smaller radii."
+        },
+        {
+          "alloy": "2024",
+          "temper": "T3",
+          "thicknessIn": 0.064,
+          "radiusAsMultipleOfT": {
+            "min": 3.0,
+            "max": 5.0
+          },
+          "sourceCell": "3t-5t",
+          "minBendRadiusIn": {
+            "min": 0.192,
+            "max": 0.32
+          },
+          "notes": "Footnote 1: Alclad sheet may be bent over slightly smaller radii than the corresponding tempers of uncoated alloy. Footnote 2: Immediately after quenching, this alloy may be formed over appreciably smaller radii."
+        },
+        {
+          "alloy": "2024",
+          "temper": "T3",
+          "thicknessIn": 0.128,
+          "radiusAsMultipleOfT": {
+            "min": 4.0,
+            "max": 6.0
+          },
+          "sourceCell": "4t-6t",
+          "minBendRadiusIn": {
+            "min": 0.512,
+            "max": 0.768
+          },
+          "notes": "Footnote 1: Alclad sheet may be bent over slightly smaller radii than the corresponding tempers of uncoated alloy. Footnote 2: Immediately after quenching, this alloy may be formed over appreciably smaller radii."
+        },
+        {
+          "alloy": "2024",
+          "temper": "T3",
+          "thicknessIn": 0.182,
+          "radiusAsMultipleOfT": {
+            "min": 4.0,
+            "max": 6.0
+          },
+          "sourceCell": "4t-6t",
+          "minBendRadiusIn": {
+            "min": 0.728,
+            "max": 1.092
+          },
+          "notes": "Footnote 1: Alclad sheet may be bent over slightly smaller radii than the corresponding tempers of uncoated alloy. Footnote 2: Immediately after quenching, this alloy may be formed over appreciably smaller radii."
+        },
+        {
+          "alloy": "2024",
+          "temper": "T3",
+          "thicknessIn": 0.258,
+          "radiusAsMultipleOfT": {
+            "min": 5.0,
+            "max": 7.0
+          },
+          "sourceCell": "5t-7t",
+          "minBendRadiusIn": {
+            "min": 1.29,
+            "max": 1.806
+          },
+          "notes": "Footnote 1: Alclad sheet may be bent over slightly smaller radii than the corresponding tempers of uncoated alloy. Footnote 2: Immediately after quenching, this alloy may be formed over appreciably smaller radii."
+        },
+        {
+          "alloy": "2024",
+          "temper": "T6",
+          "thicknessIn": 0.016,
+          "radiusAsMultipleOfT": {
+            "min": 2.0,
+            "max": 4.0
+          },
+          "sourceCell": "2t-4t",
+          "minBendRadiusIn": {
+            "min": 0.032,
+            "max": 0.064
+          },
+          "notes": "Footnote 1: Alclad sheet may be bent over slightly smaller radii than the corresponding tempers of uncoated alloy."
+        },
+        {
+          "alloy": "2024",
+          "temper": "T6",
+          "thicknessIn": 0.032,
+          "radiusAsMultipleOfT": {
+            "min": 3.0,
+            "max": 5.0
+          },
+          "sourceCell": "3t-5t",
+          "minBendRadiusIn": {
+            "min": 0.096,
+            "max": 0.16
+          },
+          "notes": "Footnote 1: Alclad sheet may be bent over slightly smaller radii than the corresponding tempers of uncoated alloy."
+        },
+        {
+          "alloy": "2024",
+          "temper": "T6",
+          "thicknessIn": 0.064,
+          "radiusAsMultipleOfT": {
+            "min": 3.0,
+            "max": 5.0
+          },
+          "sourceCell": "3t-5t",
+          "minBendRadiusIn": {
+            "min": 0.192,
+            "max": 0.32
+          },
+          "notes": "Footnote 1: Alclad sheet may be bent over slightly smaller radii than the corresponding tempers of uncoated alloy."
+        },
+        {
+          "alloy": "2024",
+          "temper": "T6",
+          "thicknessIn": 0.128,
+          "radiusAsMultipleOfT": {
+            "min": 4.0,
+            "max": 6.0
+          },
+          "sourceCell": "4t-6t",
+          "minBendRadiusIn": {
+            "min": 0.512,
+            "max": 0.768
+          },
+          "notes": "Footnote 1: Alclad sheet may be bent over slightly smaller radii than the corresponding tempers of uncoated alloy."
+        },
+        {
+          "alloy": "2024",
+          "temper": "T6",
+          "thicknessIn": 0.182,
+          "radiusAsMultipleOfT": {
+            "min": 5.0,
+            "max": 7.0
+          },
+          "sourceCell": "5t-7t",
+          "minBendRadiusIn": {
+            "min": 0.91,
+            "max": 1.274
+          },
+          "notes": "Footnote 1: Alclad sheet may be bent over slightly smaller radii than the corresponding tempers of uncoated alloy."
+        },
+        {
+          "alloy": "2024",
+          "temper": "T6",
+          "thicknessIn": 0.258,
+          "radiusAsMultipleOfT": {
+            "min": 6.0,
+            "max": 10.0
+          },
+          "sourceCell": "6t-10t",
+          "minBendRadiusIn": {
+            "min": 1.548,
+            "max": 2.58
+          },
+          "notes": "Footnote 1: Alclad sheet may be bent over slightly smaller radii than the corresponding tempers of uncoated alloy."
+        },
+        {
+          "alloy": "5052",
+          "temper": "O",
+          "thicknessIn": 0.016,
+          "radiusAsMultipleOfT": {
+            "min": 0.0,
+            "max": 0.0
+          },
+          "sourceCell": "0",
+          "minBendRadiusIn": {
+            "min": 0.0,
+            "max": 0.0
+          },
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "O",
+          "thicknessIn": 0.032,
+          "radiusAsMultipleOfT": {
+            "min": 0.0,
+            "max": 0.0
+          },
+          "sourceCell": "0",
+          "minBendRadiusIn": {
+            "min": 0.0,
+            "max": 0.0
+          },
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "O",
+          "thicknessIn": 0.064,
+          "radiusAsMultipleOfT": {
+            "min": 0.0,
+            "max": 1.0
+          },
+          "sourceCell": "0-1t",
+          "minBendRadiusIn": {
+            "min": 0.0,
+            "max": 0.064
+          },
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "O",
+          "thicknessIn": 0.128,
+          "radiusAsMultipleOfT": {
+            "min": 0.0,
+            "max": 1.0
+          },
+          "sourceCell": "0-1t",
+          "minBendRadiusIn": {
+            "min": 0.0,
+            "max": 0.128
+          },
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "O",
+          "thicknessIn": 0.182,
+          "radiusAsMultipleOfT": {
+            "min": 0.0,
+            "max": 1.0
+          },
+          "sourceCell": "0-1t",
+          "minBendRadiusIn": {
+            "min": 0.0,
+            "max": 0.182
+          },
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "O",
+          "thicknessIn": 0.258,
+          "radiusAsMultipleOfT": {
+            "min": 0.0,
+            "max": 1.0
+          },
+          "sourceCell": "0-1t",
+          "minBendRadiusIn": {
+            "min": 0.0,
+            "max": 0.258
+          },
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H32",
+          "thicknessIn": 0.016,
+          "radiusAsMultipleOfT": {
+            "min": 0.0,
+            "max": 0.0
+          },
+          "sourceCell": "0",
+          "minBendRadiusIn": {
+            "min": 0.0,
+            "max": 0.0
+          },
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H32",
+          "thicknessIn": 0.032,
+          "radiusAsMultipleOfT": {
+            "min": 0.0,
+            "max": 0.0
+          },
+          "sourceCell": "0",
+          "minBendRadiusIn": {
+            "min": 0.0,
+            "max": 0.0
+          },
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H32",
+          "thicknessIn": 0.064,
+          "radiusAsMultipleOfT": {
+            "min": 0.5,
+            "max": 1.0
+          },
+          "sourceCell": "½t-1t",
+          "minBendRadiusIn": {
+            "min": 0.032,
+            "max": 0.064
+          },
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H32",
+          "thicknessIn": 0.128,
+          "radiusAsMultipleOfT": {
+            "min": 0.5,
+            "max": 1.5
+          },
+          "sourceCell": "½t-1½t",
+          "minBendRadiusIn": {
+            "min": 0.064,
+            "max": 0.192
+          },
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H32",
+          "thicknessIn": 0.182,
+          "radiusAsMultipleOfT": {
+            "min": 0.5,
+            "max": 1.5
+          },
+          "sourceCell": "½t-1½t",
+          "minBendRadiusIn": {
+            "min": 0.091,
+            "max": 0.273
+          },
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H32",
+          "thicknessIn": 0.258,
+          "radiusAsMultipleOfT": {
+            "min": 0.5,
+            "max": 1.5
+          },
+          "sourceCell": "½t-1½t",
+          "minBendRadiusIn": {
+            "min": 0.129,
+            "max": 0.387
+          },
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H34",
+          "thicknessIn": 0.016,
+          "radiusAsMultipleOfT": {
+            "min": 0.0,
+            "max": 0.0
+          },
+          "sourceCell": "0",
+          "minBendRadiusIn": {
+            "min": 0.0,
+            "max": 0.0
+          },
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H34",
+          "thicknessIn": 0.032,
+          "radiusAsMultipleOfT": {
+            "min": 0.0,
+            "max": 0.0
+          },
+          "sourceCell": "0",
+          "minBendRadiusIn": {
+            "min": 0.0,
+            "max": 0.0
+          },
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H34",
+          "thicknessIn": 0.064,
+          "radiusAsMultipleOfT": {
+            "min": 0.5,
+            "max": 1.5
+          },
+          "sourceCell": "½t-1½t",
+          "minBendRadiusIn": {
+            "min": 0.032,
+            "max": 0.096
+          },
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H34",
+          "thicknessIn": 0.128,
+          "radiusAsMultipleOfT": {
+            "min": 1.5,
+            "max": 2.5
+          },
+          "sourceCell": "1½t-2½t",
+          "minBendRadiusIn": {
+            "min": 0.192,
+            "max": 0.32
+          },
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H34",
+          "thicknessIn": 0.182,
+          "radiusAsMultipleOfT": {
+            "min": 1.5,
+            "max": 2.5
+          },
+          "sourceCell": "1½t-2½t",
+          "minBendRadiusIn": {
+            "min": 0.273,
+            "max": 0.455
+          },
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H34",
+          "thicknessIn": 0.258,
+          "radiusAsMultipleOfT": {
+            "min": 2.0,
+            "max": 3.0
+          },
+          "sourceCell": "2t-3t",
+          "minBendRadiusIn": {
+            "min": 0.516,
+            "max": 0.774
+          },
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H36",
+          "thicknessIn": 0.016,
+          "radiusAsMultipleOfT": {
+            "min": 0.0,
+            "max": 1.0
+          },
+          "sourceCell": "0-1t",
+          "minBendRadiusIn": {
+            "min": 0.0,
+            "max": 0.016
+          },
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H36",
+          "thicknessIn": 0.032,
+          "radiusAsMultipleOfT": {
+            "min": 0.5,
+            "max": 1.5
+          },
+          "sourceCell": "½t-1½t",
+          "minBendRadiusIn": {
+            "min": 0.016,
+            "max": 0.048
+          },
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H36",
+          "thicknessIn": 0.064,
+          "radiusAsMultipleOfT": {
+            "min": 1.0,
+            "max": 2.0
+          },
+          "sourceCell": "1t-2t",
+          "minBendRadiusIn": {
+            "min": 0.064,
+            "max": 0.128
+          },
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H36",
+          "thicknessIn": 0.128,
+          "radiusAsMultipleOfT": {
+            "min": 1.5,
+            "max": 3.0
+          },
+          "sourceCell": "1½t-3t",
+          "minBendRadiusIn": {
+            "min": 0.192,
+            "max": 0.384
+          },
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H36",
+          "thicknessIn": 0.182,
+          "radiusAsMultipleOfT": {
+            "min": 2.0,
+            "max": 4.0
+          },
+          "sourceCell": "2t-4t",
+          "minBendRadiusIn": {
+            "min": 0.364,
+            "max": 0.728
+          },
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H36",
+          "thicknessIn": 0.258,
+          "radiusAsMultipleOfT": {
+            "min": 2.0,
+            "max": 4.0
+          },
+          "sourceCell": "2t-4t",
+          "minBendRadiusIn": {
+            "min": 0.516,
+            "max": 1.032
+          },
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H38",
+          "thicknessIn": 0.016,
+          "radiusAsMultipleOfT": {
+            "min": 0.5,
+            "max": 1.5
+          },
+          "sourceCell": "½t-1½t",
+          "minBendRadiusIn": {
+            "min": 0.008,
+            "max": 0.024
+          },
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H38",
+          "thicknessIn": 0.032,
+          "radiusAsMultipleOfT": {
+            "min": 1.0,
+            "max": 2.0
+          },
+          "sourceCell": "1t-2t",
+          "minBendRadiusIn": {
+            "min": 0.032,
+            "max": 0.064
+          },
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H38",
+          "thicknessIn": 0.064,
+          "radiusAsMultipleOfT": {
+            "min": 1.5,
+            "max": 3.0
+          },
+          "sourceCell": "1½t-3t",
+          "minBendRadiusIn": {
+            "min": 0.096,
+            "max": 0.192
+          },
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H38",
+          "thicknessIn": 0.128,
+          "radiusAsMultipleOfT": {
+            "min": 2.0,
+            "max": 4.0
+          },
+          "sourceCell": "2t-4t",
+          "minBendRadiusIn": {
+            "min": 0.256,
+            "max": 0.512
+          },
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H38",
+          "thicknessIn": 0.182,
+          "radiusAsMultipleOfT": {
+            "min": 3.0,
+            "max": 5.0
+          },
+          "sourceCell": "3t-5t",
+          "minBendRadiusIn": {
+            "min": 0.546,
+            "max": 0.91
+          },
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H38",
+          "thicknessIn": 0.258,
+          "radiusAsMultipleOfT": {
+            "min": 4.0,
+            "max": 6.0
+          },
+          "sourceCell": "4t-6t",
+          "minBendRadiusIn": {
+            "min": 1.032,
+            "max": 1.548
+          },
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "O",
+          "thicknessIn": 0.016,
+          "radiusAsMultipleOfT": {
+            "min": 0.0,
+            "max": 0.0
+          },
+          "sourceCell": "0",
+          "minBendRadiusIn": {
+            "min": 0.0,
+            "max": 0.0
+          },
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "O",
+          "thicknessIn": 0.032,
+          "radiusAsMultipleOfT": {
+            "min": 0.0,
+            "max": 1.0
+          },
+          "sourceCell": "0-1t",
+          "minBendRadiusIn": {
+            "min": 0.0,
+            "max": 0.032
+          },
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "O",
+          "thicknessIn": 0.064,
+          "radiusAsMultipleOfT": {
+            "min": 0.0,
+            "max": 1.0
+          },
+          "sourceCell": "0-1t",
+          "minBendRadiusIn": {
+            "min": 0.0,
+            "max": 0.064
+          },
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "O",
+          "thicknessIn": 0.128,
+          "radiusAsMultipleOfT": {
+            "min": 0.0,
+            "max": 1.0
+          },
+          "sourceCell": "0-1t",
+          "minBendRadiusIn": {
+            "min": 0.0,
+            "max": 0.128
+          },
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "O",
+          "thicknessIn": 0.182,
+          "radiusAsMultipleOfT": {
+            "min": 0.0,
+            "max": 1.0
+          },
+          "sourceCell": "0-1t",
+          "minBendRadiusIn": {
+            "min": 0.0,
+            "max": 0.182
+          },
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "O",
+          "thicknessIn": 0.258,
+          "radiusAsMultipleOfT": {
+            "min": 0.0,
+            "max": 1.0
+          },
+          "sourceCell": "0-1t",
+          "minBendRadiusIn": {
+            "min": 0.0,
+            "max": 0.258
+          },
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "T4",
+          "thicknessIn": 0.016,
+          "radiusAsMultipleOfT": {
+            "min": 0.0,
+            "max": 1.0
+          },
+          "sourceCell": "0-1t",
+          "minBendRadiusIn": {
+            "min": 0.0,
+            "max": 0.016
+          },
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "T4",
+          "thicknessIn": 0.032,
+          "radiusAsMultipleOfT": {
+            "min": 0.0,
+            "max": 1.0
+          },
+          "sourceCell": "0-1t",
+          "minBendRadiusIn": {
+            "min": 0.0,
+            "max": 0.032
+          },
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "T4",
+          "thicknessIn": 0.064,
+          "radiusAsMultipleOfT": {
+            "min": 0.5,
+            "max": 1.5
+          },
+          "sourceCell": "½t-1½t",
+          "minBendRadiusIn": {
+            "min": 0.032,
+            "max": 0.096
+          },
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "T4",
+          "thicknessIn": 0.128,
+          "radiusAsMultipleOfT": {
+            "min": 1.0,
+            "max": 2.0
+          },
+          "sourceCell": "1t-2t",
+          "minBendRadiusIn": {
+            "min": 0.128,
+            "max": 0.256
+          },
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "T4",
+          "thicknessIn": 0.182,
+          "radiusAsMultipleOfT": {
+            "min": 1.5,
+            "max": 3.0
+          },
+          "sourceCell": "1½t-3t",
+          "minBendRadiusIn": {
+            "min": 0.273,
+            "max": 0.546
+          },
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "T4",
+          "thicknessIn": 0.258,
+          "radiusAsMultipleOfT": {
+            "min": 2.5,
+            "max": 4.0
+          },
+          "sourceCell": "2½t-4t",
+          "minBendRadiusIn": {
+            "min": 0.645,
+            "max": 1.032
+          },
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "T6",
+          "thicknessIn": 0.016,
+          "radiusAsMultipleOfT": {
+            "min": 0.0,
+            "max": 1.0
+          },
+          "sourceCell": "0-1t",
+          "minBendRadiusIn": {
+            "min": 0.0,
+            "max": 0.016
+          },
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "T6",
+          "thicknessIn": 0.032,
+          "radiusAsMultipleOfT": {
+            "min": 0.5,
+            "max": 1.5
+          },
+          "sourceCell": "½t-1½t",
+          "minBendRadiusIn": {
+            "min": 0.016,
+            "max": 0.048
+          },
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "T6",
+          "thicknessIn": 0.064,
+          "radiusAsMultipleOfT": {
+            "min": 1.0,
+            "max": 2.0
+          },
+          "sourceCell": "1t-2t",
+          "minBendRadiusIn": {
+            "min": 0.064,
+            "max": 0.128
+          },
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "T6",
+          "thicknessIn": 0.128,
+          "radiusAsMultipleOfT": {
+            "min": 1.5,
+            "max": 3.0
+          },
+          "sourceCell": "1½t-3t",
+          "minBendRadiusIn": {
+            "min": 0.192,
+            "max": 0.384
+          },
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "T6",
+          "thicknessIn": 0.182,
+          "radiusAsMultipleOfT": {
+            "min": 2.0,
+            "max": 4.0
+          },
+          "sourceCell": "2t-4t",
+          "minBendRadiusIn": {
+            "min": 0.364,
+            "max": 0.728
+          },
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "T6",
+          "thicknessIn": 0.258,
+          "radiusAsMultipleOfT": {
+            "min": 3.0,
+            "max": 4.0
+          },
+          "sourceCell": "3t-4t",
+          "minBendRadiusIn": {
+            "min": 0.774,
+            "max": 1.032
+          },
+          "notes": null
+        },
+        {
+          "alloy": "7075",
+          "temper": "O",
+          "thicknessIn": 0.016,
+          "radiusAsMultipleOfT": {
+            "min": 0.0,
+            "max": 0.0
+          },
+          "sourceCell": "0",
+          "minBendRadiusIn": {
+            "min": 0.0,
+            "max": 0.0
+          },
+          "notes": null
+        },
+        {
+          "alloy": "7075",
+          "temper": "O",
+          "thicknessIn": 0.032,
+          "radiusAsMultipleOfT": {
+            "min": 0.0,
+            "max": 1.0
+          },
+          "sourceCell": "0-1t",
+          "minBendRadiusIn": {
+            "min": 0.0,
+            "max": 0.032
+          },
+          "notes": null
+        },
+        {
+          "alloy": "7075",
+          "temper": "O",
+          "thicknessIn": 0.064,
+          "radiusAsMultipleOfT": {
+            "min": 0.0,
+            "max": 1.0
+          },
+          "sourceCell": "0-1t",
+          "minBendRadiusIn": {
+            "min": 0.0,
+            "max": 0.064
+          },
+          "notes": null
+        },
+        {
+          "alloy": "7075",
+          "temper": "O",
+          "thicknessIn": 0.128,
+          "radiusAsMultipleOfT": {
+            "min": 0.5,
+            "max": 1.5
+          },
+          "sourceCell": "½t-1½t",
+          "minBendRadiusIn": {
+            "min": 0.064,
+            "max": 0.192
+          },
+          "notes": null
+        },
+        {
+          "alloy": "7075",
+          "temper": "O",
+          "thicknessIn": 0.182,
+          "radiusAsMultipleOfT": {
+            "min": 1.0,
+            "max": 2.0
+          },
+          "sourceCell": "1t-2t",
+          "minBendRadiusIn": {
+            "min": 0.182,
+            "max": 0.364
+          },
+          "notes": null
+        },
+        {
+          "alloy": "7075",
+          "temper": "O",
+          "thicknessIn": 0.258,
+          "radiusAsMultipleOfT": {
+            "min": 1.5,
+            "max": 3.0
+          },
+          "sourceCell": "1½t-3t",
+          "minBendRadiusIn": {
+            "min": 0.387,
+            "max": 0.774
+          },
+          "notes": null
+        },
+        {
+          "alloy": "7075",
+          "temper": "T6",
+          "thicknessIn": 0.016,
+          "radiusAsMultipleOfT": {
+            "min": 2.0,
+            "max": 4.0
+          },
+          "sourceCell": "2t-4t",
+          "minBendRadiusIn": {
+            "min": 0.032,
+            "max": 0.064
+          },
+          "notes": "Footnote 1: Alclad sheet may be bent over slightly smaller radii than the corresponding tempers of uncoated alloy."
+        },
+        {
+          "alloy": "7075",
+          "temper": "T6",
+          "thicknessIn": 0.032,
+          "radiusAsMultipleOfT": {
+            "min": 3.0,
+            "max": 5.0
+          },
+          "sourceCell": "3t-5t",
+          "minBendRadiusIn": {
+            "min": 0.096,
+            "max": 0.16
+          },
+          "notes": "Footnote 1: Alclad sheet may be bent over slightly smaller radii than the corresponding tempers of uncoated alloy."
+        },
+        {
+          "alloy": "7075",
+          "temper": "T6",
+          "thicknessIn": 0.064,
+          "radiusAsMultipleOfT": {
+            "min": 4.0,
+            "max": 6.0
+          },
+          "sourceCell": "4t-6t",
+          "minBendRadiusIn": {
+            "min": 0.256,
+            "max": 0.384
+          },
+          "notes": "Footnote 1: Alclad sheet may be bent over slightly smaller radii than the corresponding tempers of uncoated alloy."
+        },
+        {
+          "alloy": "7075",
+          "temper": "T6",
+          "thicknessIn": 0.128,
+          "radiusAsMultipleOfT": {
+            "min": 5.0,
+            "max": 7.0
+          },
+          "sourceCell": "5t-7t",
+          "minBendRadiusIn": {
+            "min": 0.64,
+            "max": 0.896
+          },
+          "notes": "Footnote 1: Alclad sheet may be bent over slightly smaller radii than the corresponding tempers of uncoated alloy."
+        },
+        {
+          "alloy": "7075",
+          "temper": "T6",
+          "thicknessIn": 0.182,
+          "radiusAsMultipleOfT": {
+            "min": 5.0,
+            "max": 7.0
+          },
+          "sourceCell": "5t-7t",
+          "minBendRadiusIn": {
+            "min": 0.91,
+            "max": 1.274
+          },
+          "notes": "Footnote 1: Alclad sheet may be bent over slightly smaller radii than the corresponding tempers of uncoated alloy."
+        },
+        {
+          "alloy": "7075",
+          "temper": "T6",
+          "thicknessIn": 0.258,
+          "radiusAsMultipleOfT": {
+            "min": 6.0,
+            "max": 10.0
+          },
+          "sourceCell": "6t-10t",
+          "minBendRadiusIn": {
+            "min": 1.548,
+            "max": 2.58
+          },
+          "notes": "Footnote 1: Alclad sheet may be bent over slightly smaller radii than the corresponding tempers of uncoated alloy."
+        }
+      ]
+    },
+    {
+      "id": "faa-h-8083-31b-figure-4-124",
+      "source": {
+        "doc": "FAA-H-8083-31B, Aviation Maintenance Technician Handbook - Airframe",
+        "edition": "FAA-H-8083-31B (2023; PDF created 2023-07-18)",
+        "chapter": "Chapter 4, Aircraft Metal Structural Repair (Bending a U-Channel, Step 1)",
+        "table": "Figure 4-124. Minimum bend radius ('CHART 204 MINIMUM BEND RADIUS FOR ALUMINUM ALLOYS'), reproduced in the handbook from the Raytheon Aircraft Structural Inspection and Repair Manual",
+        "page": "Printed page 4-61 (PDF page 223)",
+        "url": "https://www.faa.gov/sites/faa.gov/files/FAA-H-8083-31B_Aviation_Maintenance_Technician_Handbook.pdf",
+        "license": "US Government work, public domain"
+      },
+      "units": {
+        "thicknessIn": "inch",
+        "minBendRadiusIn": "inch, inside of the bend (per chart footnote)"
+      },
+      "notes": "Chart columns group several alloy/tempers; each is expanded to its own row with identical values. Source prints annealed temper as '-0'; normalised to 'O'. Handbook attributes the chart to the Raytheon Aircraft Structural Inspection and Repair Manual; the handbook text says to use the aircraft manufacturer's chart when available. Worked example in text: 0.040 2024-T3 -> 0.16 in.",
+      "rows": [
+        {
+          "alloy": "5052",
+          "temper": "O",
+          "thicknessIn": 0.012,
+          "minBendRadiusIn": 0.03,
+          "sourceCell": ".03",
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "O",
+          "thicknessIn": 0.012,
+          "minBendRadiusIn": 0.03,
+          "sourceCell": ".03",
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H32",
+          "thicknessIn": 0.012,
+          "minBendRadiusIn": 0.03,
+          "sourceCell": ".03",
+          "notes": null
+        },
+        {
+          "alloy": "7178",
+          "temper": "O",
+          "thicknessIn": 0.012,
+          "minBendRadiusIn": 0.03,
+          "sourceCell": ".03",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "O",
+          "thicknessIn": 0.012,
+          "minBendRadiusIn": 0.03,
+          "sourceCell": ".03",
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H34",
+          "thicknessIn": 0.012,
+          "minBendRadiusIn": 0.03,
+          "sourceCell": ".03",
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "T4",
+          "thicknessIn": 0.012,
+          "minBendRadiusIn": 0.03,
+          "sourceCell": ".03",
+          "notes": null
+        },
+        {
+          "alloy": "7075",
+          "temper": "O",
+          "thicknessIn": 0.012,
+          "minBendRadiusIn": 0.03,
+          "sourceCell": ".03",
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "T6",
+          "thicknessIn": 0.012,
+          "minBendRadiusIn": 0.03,
+          "sourceCell": ".03",
+          "notes": null
+        },
+        {
+          "alloy": "7075",
+          "temper": "T6",
+          "thicknessIn": 0.012,
+          "minBendRadiusIn": 0.03,
+          "sourceCell": ".03",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "T3",
+          "thicknessIn": 0.012,
+          "minBendRadiusIn": 0.06,
+          "sourceCell": ".06",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "T4",
+          "thicknessIn": 0.012,
+          "minBendRadiusIn": 0.06,
+          "sourceCell": ".06",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "T6",
+          "thicknessIn": 0.012,
+          "minBendRadiusIn": 0.06,
+          "sourceCell": ".06",
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "O",
+          "thicknessIn": 0.016,
+          "minBendRadiusIn": 0.03,
+          "sourceCell": ".03",
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "O",
+          "thicknessIn": 0.016,
+          "minBendRadiusIn": 0.03,
+          "sourceCell": ".03",
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H32",
+          "thicknessIn": 0.016,
+          "minBendRadiusIn": 0.03,
+          "sourceCell": ".03",
+          "notes": null
+        },
+        {
+          "alloy": "7178",
+          "temper": "O",
+          "thicknessIn": 0.016,
+          "minBendRadiusIn": 0.03,
+          "sourceCell": ".03",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "O",
+          "thicknessIn": 0.016,
+          "minBendRadiusIn": 0.03,
+          "sourceCell": ".03",
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H34",
+          "thicknessIn": 0.016,
+          "minBendRadiusIn": 0.03,
+          "sourceCell": ".03",
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "T4",
+          "thicknessIn": 0.016,
+          "minBendRadiusIn": 0.03,
+          "sourceCell": ".03",
+          "notes": null
+        },
+        {
+          "alloy": "7075",
+          "temper": "O",
+          "thicknessIn": 0.016,
+          "minBendRadiusIn": 0.03,
+          "sourceCell": ".03",
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "T6",
+          "thicknessIn": 0.016,
+          "minBendRadiusIn": 0.03,
+          "sourceCell": ".03",
+          "notes": null
+        },
+        {
+          "alloy": "7075",
+          "temper": "T6",
+          "thicknessIn": 0.016,
+          "minBendRadiusIn": 0.03,
+          "sourceCell": ".03",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "T3",
+          "thicknessIn": 0.016,
+          "minBendRadiusIn": 0.09,
+          "sourceCell": ".09",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "T4",
+          "thicknessIn": 0.016,
+          "minBendRadiusIn": 0.09,
+          "sourceCell": ".09",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "T6",
+          "thicknessIn": 0.016,
+          "minBendRadiusIn": 0.09,
+          "sourceCell": ".09",
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "O",
+          "thicknessIn": 0.02,
+          "minBendRadiusIn": 0.03,
+          "sourceCell": ".03",
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "O",
+          "thicknessIn": 0.02,
+          "minBendRadiusIn": 0.03,
+          "sourceCell": ".03",
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H32",
+          "thicknessIn": 0.02,
+          "minBendRadiusIn": 0.03,
+          "sourceCell": ".03",
+          "notes": null
+        },
+        {
+          "alloy": "7178",
+          "temper": "O",
+          "thicknessIn": 0.02,
+          "minBendRadiusIn": 0.03,
+          "sourceCell": ".03",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "O",
+          "thicknessIn": 0.02,
+          "minBendRadiusIn": 0.03,
+          "sourceCell": ".03",
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H34",
+          "thicknessIn": 0.02,
+          "minBendRadiusIn": 0.03,
+          "sourceCell": ".03",
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "T4",
+          "thicknessIn": 0.02,
+          "minBendRadiusIn": 0.03,
+          "sourceCell": ".03",
+          "notes": null
+        },
+        {
+          "alloy": "7075",
+          "temper": "O",
+          "thicknessIn": 0.02,
+          "minBendRadiusIn": 0.03,
+          "sourceCell": ".03",
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "T6",
+          "thicknessIn": 0.02,
+          "minBendRadiusIn": 0.03,
+          "sourceCell": ".03",
+          "notes": null
+        },
+        {
+          "alloy": "7075",
+          "temper": "T6",
+          "thicknessIn": 0.02,
+          "minBendRadiusIn": 0.12,
+          "sourceCell": ".12",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "T3",
+          "thicknessIn": 0.02,
+          "minBendRadiusIn": 0.09,
+          "sourceCell": ".09",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "T4",
+          "thicknessIn": 0.02,
+          "minBendRadiusIn": 0.09,
+          "sourceCell": ".09",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "T6",
+          "thicknessIn": 0.02,
+          "minBendRadiusIn": 0.09,
+          "sourceCell": ".09",
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "O",
+          "thicknessIn": 0.025,
+          "minBendRadiusIn": 0.03,
+          "sourceCell": ".03",
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "O",
+          "thicknessIn": 0.025,
+          "minBendRadiusIn": 0.03,
+          "sourceCell": ".03",
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H32",
+          "thicknessIn": 0.025,
+          "minBendRadiusIn": 0.03,
+          "sourceCell": ".03",
+          "notes": null
+        },
+        {
+          "alloy": "7178",
+          "temper": "O",
+          "thicknessIn": 0.025,
+          "minBendRadiusIn": 0.03,
+          "sourceCell": ".03",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "O",
+          "thicknessIn": 0.025,
+          "minBendRadiusIn": 0.03,
+          "sourceCell": ".03",
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H34",
+          "thicknessIn": 0.025,
+          "minBendRadiusIn": 0.03,
+          "sourceCell": ".03",
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "T4",
+          "thicknessIn": 0.025,
+          "minBendRadiusIn": 0.03,
+          "sourceCell": ".03",
+          "notes": null
+        },
+        {
+          "alloy": "7075",
+          "temper": "O",
+          "thicknessIn": 0.025,
+          "minBendRadiusIn": 0.03,
+          "sourceCell": ".03",
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "T6",
+          "thicknessIn": 0.025,
+          "minBendRadiusIn": 0.06,
+          "sourceCell": ".06",
+          "notes": null
+        },
+        {
+          "alloy": "7075",
+          "temper": "T6",
+          "thicknessIn": 0.025,
+          "minBendRadiusIn": 0.16,
+          "sourceCell": ".16",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "T3",
+          "thicknessIn": 0.025,
+          "minBendRadiusIn": 0.12,
+          "sourceCell": ".12",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "T4",
+          "thicknessIn": 0.025,
+          "minBendRadiusIn": 0.12,
+          "sourceCell": ".12",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "T6",
+          "thicknessIn": 0.025,
+          "minBendRadiusIn": 0.09,
+          "sourceCell": ".09",
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "O",
+          "thicknessIn": 0.032,
+          "minBendRadiusIn": 0.03,
+          "sourceCell": ".03",
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "O",
+          "thicknessIn": 0.032,
+          "minBendRadiusIn": 0.03,
+          "sourceCell": ".03",
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H32",
+          "thicknessIn": 0.032,
+          "minBendRadiusIn": 0.03,
+          "sourceCell": ".03",
+          "notes": null
+        },
+        {
+          "alloy": "7178",
+          "temper": "O",
+          "thicknessIn": 0.032,
+          "minBendRadiusIn": 0.03,
+          "sourceCell": ".03",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "O",
+          "thicknessIn": 0.032,
+          "minBendRadiusIn": 0.03,
+          "sourceCell": ".03",
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H34",
+          "thicknessIn": 0.032,
+          "minBendRadiusIn": 0.03,
+          "sourceCell": ".03",
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "T4",
+          "thicknessIn": 0.032,
+          "minBendRadiusIn": 0.03,
+          "sourceCell": ".03",
+          "notes": null
+        },
+        {
+          "alloy": "7075",
+          "temper": "O",
+          "thicknessIn": 0.032,
+          "minBendRadiusIn": 0.03,
+          "sourceCell": ".03",
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "T6",
+          "thicknessIn": 0.032,
+          "minBendRadiusIn": 0.06,
+          "sourceCell": ".06",
+          "notes": null
+        },
+        {
+          "alloy": "7075",
+          "temper": "T6",
+          "thicknessIn": 0.032,
+          "minBendRadiusIn": 0.19,
+          "sourceCell": ".19",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "T3",
+          "thicknessIn": 0.032,
+          "minBendRadiusIn": 0.12,
+          "sourceCell": ".12",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "T4",
+          "thicknessIn": 0.032,
+          "minBendRadiusIn": 0.12,
+          "sourceCell": ".12",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "T6",
+          "thicknessIn": 0.032,
+          "minBendRadiusIn": 0.12,
+          "sourceCell": ".12",
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "O",
+          "thicknessIn": 0.04,
+          "minBendRadiusIn": 0.06,
+          "sourceCell": ".06",
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "O",
+          "thicknessIn": 0.04,
+          "minBendRadiusIn": 0.06,
+          "sourceCell": ".06",
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H32",
+          "thicknessIn": 0.04,
+          "minBendRadiusIn": 0.06,
+          "sourceCell": ".06",
+          "notes": null
+        },
+        {
+          "alloy": "7178",
+          "temper": "O",
+          "thicknessIn": 0.04,
+          "minBendRadiusIn": 0.06,
+          "sourceCell": ".06",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "O",
+          "thicknessIn": 0.04,
+          "minBendRadiusIn": 0.06,
+          "sourceCell": ".06",
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H34",
+          "thicknessIn": 0.04,
+          "minBendRadiusIn": 0.06,
+          "sourceCell": ".06",
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "T4",
+          "thicknessIn": 0.04,
+          "minBendRadiusIn": 0.06,
+          "sourceCell": ".06",
+          "notes": null
+        },
+        {
+          "alloy": "7075",
+          "temper": "O",
+          "thicknessIn": 0.04,
+          "minBendRadiusIn": 0.06,
+          "sourceCell": ".06",
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "T6",
+          "thicknessIn": 0.04,
+          "minBendRadiusIn": 0.09,
+          "sourceCell": ".09",
+          "notes": null
+        },
+        {
+          "alloy": "7075",
+          "temper": "T6",
+          "thicknessIn": 0.04,
+          "minBendRadiusIn": 0.22,
+          "sourceCell": ".22",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "T3",
+          "thicknessIn": 0.04,
+          "minBendRadiusIn": 0.16,
+          "sourceCell": ".16",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "T4",
+          "thicknessIn": 0.04,
+          "minBendRadiusIn": 0.16,
+          "sourceCell": ".16",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "T6",
+          "thicknessIn": 0.04,
+          "minBendRadiusIn": 0.16,
+          "sourceCell": ".16",
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "O",
+          "thicknessIn": 0.05,
+          "minBendRadiusIn": 0.06,
+          "sourceCell": ".06",
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "O",
+          "thicknessIn": 0.05,
+          "minBendRadiusIn": 0.06,
+          "sourceCell": ".06",
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H32",
+          "thicknessIn": 0.05,
+          "minBendRadiusIn": 0.06,
+          "sourceCell": ".06",
+          "notes": null
+        },
+        {
+          "alloy": "7178",
+          "temper": "O",
+          "thicknessIn": 0.05,
+          "minBendRadiusIn": 0.06,
+          "sourceCell": ".06",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "O",
+          "thicknessIn": 0.05,
+          "minBendRadiusIn": 0.06,
+          "sourceCell": ".06",
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H34",
+          "thicknessIn": 0.05,
+          "minBendRadiusIn": 0.06,
+          "sourceCell": ".06",
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "T4",
+          "thicknessIn": 0.05,
+          "minBendRadiusIn": 0.06,
+          "sourceCell": ".06",
+          "notes": null
+        },
+        {
+          "alloy": "7075",
+          "temper": "O",
+          "thicknessIn": 0.05,
+          "minBendRadiusIn": 0.06,
+          "sourceCell": ".06",
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "T6",
+          "thicknessIn": 0.05,
+          "minBendRadiusIn": 0.12,
+          "sourceCell": ".12",
+          "notes": null
+        },
+        {
+          "alloy": "7075",
+          "temper": "T6",
+          "thicknessIn": 0.05,
+          "minBendRadiusIn": 0.25,
+          "sourceCell": ".25",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "T3",
+          "thicknessIn": 0.05,
+          "minBendRadiusIn": 0.19,
+          "sourceCell": ".19",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "T4",
+          "thicknessIn": 0.05,
+          "minBendRadiusIn": 0.19,
+          "sourceCell": ".19",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "T6",
+          "thicknessIn": 0.05,
+          "minBendRadiusIn": 0.19,
+          "sourceCell": ".19",
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "O",
+          "thicknessIn": 0.063,
+          "minBendRadiusIn": 0.06,
+          "sourceCell": ".06",
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "O",
+          "thicknessIn": 0.063,
+          "minBendRadiusIn": 0.06,
+          "sourceCell": ".06",
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H32",
+          "thicknessIn": 0.063,
+          "minBendRadiusIn": 0.06,
+          "sourceCell": ".06",
+          "notes": null
+        },
+        {
+          "alloy": "7178",
+          "temper": "O",
+          "thicknessIn": 0.063,
+          "minBendRadiusIn": 0.09,
+          "sourceCell": ".09",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "O",
+          "thicknessIn": 0.063,
+          "minBendRadiusIn": 0.09,
+          "sourceCell": ".09",
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H34",
+          "thicknessIn": 0.063,
+          "minBendRadiusIn": 0.09,
+          "sourceCell": ".09",
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "T4",
+          "thicknessIn": 0.063,
+          "minBendRadiusIn": 0.09,
+          "sourceCell": ".09",
+          "notes": null
+        },
+        {
+          "alloy": "7075",
+          "temper": "O",
+          "thicknessIn": 0.063,
+          "minBendRadiusIn": 0.09,
+          "sourceCell": ".09",
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "T6",
+          "thicknessIn": 0.063,
+          "minBendRadiusIn": 0.16,
+          "sourceCell": ".16",
+          "notes": null
+        },
+        {
+          "alloy": "7075",
+          "temper": "T6",
+          "thicknessIn": 0.063,
+          "minBendRadiusIn": 0.31,
+          "sourceCell": ".31",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "T3",
+          "thicknessIn": 0.063,
+          "minBendRadiusIn": 0.22,
+          "sourceCell": ".22",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "T4",
+          "thicknessIn": 0.063,
+          "minBendRadiusIn": 0.22,
+          "sourceCell": ".22",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "T6",
+          "thicknessIn": 0.063,
+          "minBendRadiusIn": 0.25,
+          "sourceCell": ".25",
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "O",
+          "thicknessIn": 0.071,
+          "minBendRadiusIn": 0.09,
+          "sourceCell": ".09",
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "O",
+          "thicknessIn": 0.071,
+          "minBendRadiusIn": 0.09,
+          "sourceCell": ".09",
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H32",
+          "thicknessIn": 0.071,
+          "minBendRadiusIn": 0.09,
+          "sourceCell": ".09",
+          "notes": null
+        },
+        {
+          "alloy": "7178",
+          "temper": "O",
+          "thicknessIn": 0.071,
+          "minBendRadiusIn": 0.12,
+          "sourceCell": ".12",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "O",
+          "thicknessIn": 0.071,
+          "minBendRadiusIn": 0.12,
+          "sourceCell": ".12",
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H34",
+          "thicknessIn": 0.071,
+          "minBendRadiusIn": 0.12,
+          "sourceCell": ".12",
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "T4",
+          "thicknessIn": 0.071,
+          "minBendRadiusIn": 0.12,
+          "sourceCell": ".12",
+          "notes": null
+        },
+        {
+          "alloy": "7075",
+          "temper": "O",
+          "thicknessIn": 0.071,
+          "minBendRadiusIn": 0.12,
+          "sourceCell": ".12",
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "T6",
+          "thicknessIn": 0.071,
+          "minBendRadiusIn": 0.16,
+          "sourceCell": ".16",
+          "notes": null
+        },
+        {
+          "alloy": "7075",
+          "temper": "T6",
+          "thicknessIn": 0.071,
+          "minBendRadiusIn": 0.38,
+          "sourceCell": ".38",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "T3",
+          "thicknessIn": 0.071,
+          "minBendRadiusIn": 0.25,
+          "sourceCell": ".25",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "T4",
+          "thicknessIn": 0.071,
+          "minBendRadiusIn": 0.25,
+          "sourceCell": ".25",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "T6",
+          "thicknessIn": 0.071,
+          "minBendRadiusIn": 0.31,
+          "sourceCell": ".31",
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "O",
+          "thicknessIn": 0.08,
+          "minBendRadiusIn": 0.09,
+          "sourceCell": ".09",
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "O",
+          "thicknessIn": 0.08,
+          "minBendRadiusIn": 0.09,
+          "sourceCell": ".09",
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H32",
+          "thicknessIn": 0.08,
+          "minBendRadiusIn": 0.09,
+          "sourceCell": ".09",
+          "notes": null
+        },
+        {
+          "alloy": "7178",
+          "temper": "O",
+          "thicknessIn": 0.08,
+          "minBendRadiusIn": 0.16,
+          "sourceCell": ".16",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "O",
+          "thicknessIn": 0.08,
+          "minBendRadiusIn": 0.16,
+          "sourceCell": ".16",
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H34",
+          "thicknessIn": 0.08,
+          "minBendRadiusIn": 0.16,
+          "sourceCell": ".16",
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "T4",
+          "thicknessIn": 0.08,
+          "minBendRadiusIn": 0.16,
+          "sourceCell": ".16",
+          "notes": null
+        },
+        {
+          "alloy": "7075",
+          "temper": "O",
+          "thicknessIn": 0.08,
+          "minBendRadiusIn": 0.16,
+          "sourceCell": ".16",
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "T6",
+          "thicknessIn": 0.08,
+          "minBendRadiusIn": 0.19,
+          "sourceCell": ".19",
+          "notes": null
+        },
+        {
+          "alloy": "7075",
+          "temper": "T6",
+          "thicknessIn": 0.08,
+          "minBendRadiusIn": 0.44,
+          "sourceCell": ".44",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "T3",
+          "thicknessIn": 0.08,
+          "minBendRadiusIn": 0.31,
+          "sourceCell": ".31",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "T4",
+          "thicknessIn": 0.08,
+          "minBendRadiusIn": 0.31,
+          "sourceCell": ".31",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "T6",
+          "thicknessIn": 0.08,
+          "minBendRadiusIn": 0.38,
+          "sourceCell": ".38",
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "O",
+          "thicknessIn": 0.09,
+          "minBendRadiusIn": 0.09,
+          "sourceCell": ".09",
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "O",
+          "thicknessIn": 0.09,
+          "minBendRadiusIn": 0.09,
+          "sourceCell": ".09",
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H32",
+          "thicknessIn": 0.09,
+          "minBendRadiusIn": 0.09,
+          "sourceCell": ".09",
+          "notes": null
+        },
+        {
+          "alloy": "7178",
+          "temper": "O",
+          "thicknessIn": 0.09,
+          "minBendRadiusIn": 0.19,
+          "sourceCell": ".19",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "O",
+          "thicknessIn": 0.09,
+          "minBendRadiusIn": 0.19,
+          "sourceCell": ".19",
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H34",
+          "thicknessIn": 0.09,
+          "minBendRadiusIn": 0.19,
+          "sourceCell": ".19",
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "T4",
+          "thicknessIn": 0.09,
+          "minBendRadiusIn": 0.19,
+          "sourceCell": ".19",
+          "notes": null
+        },
+        {
+          "alloy": "7075",
+          "temper": "O",
+          "thicknessIn": 0.09,
+          "minBendRadiusIn": 0.19,
+          "sourceCell": ".19",
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "T6",
+          "thicknessIn": 0.09,
+          "minBendRadiusIn": 0.22,
+          "sourceCell": ".22",
+          "notes": null
+        },
+        {
+          "alloy": "7075",
+          "temper": "T6",
+          "thicknessIn": 0.09,
+          "minBendRadiusIn": 0.5,
+          "sourceCell": ".50",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "T3",
+          "thicknessIn": 0.09,
+          "minBendRadiusIn": 0.38,
+          "sourceCell": ".38",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "T4",
+          "thicknessIn": 0.09,
+          "minBendRadiusIn": 0.38,
+          "sourceCell": ".38",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "T6",
+          "thicknessIn": 0.09,
+          "minBendRadiusIn": 0.44,
+          "sourceCell": ".44",
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "O",
+          "thicknessIn": 0.1,
+          "minBendRadiusIn": 0.12,
+          "sourceCell": ".12",
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "O",
+          "thicknessIn": 0.1,
+          "minBendRadiusIn": 0.12,
+          "sourceCell": ".12",
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H32",
+          "thicknessIn": 0.1,
+          "minBendRadiusIn": 0.12,
+          "sourceCell": ".12",
+          "notes": null
+        },
+        {
+          "alloy": "7178",
+          "temper": "O",
+          "thicknessIn": 0.1,
+          "minBendRadiusIn": 0.22,
+          "sourceCell": ".22",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "O",
+          "thicknessIn": 0.1,
+          "minBendRadiusIn": 0.22,
+          "sourceCell": ".22",
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H34",
+          "thicknessIn": 0.1,
+          "minBendRadiusIn": 0.22,
+          "sourceCell": ".22",
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "T4",
+          "thicknessIn": 0.1,
+          "minBendRadiusIn": 0.22,
+          "sourceCell": ".22",
+          "notes": null
+        },
+        {
+          "alloy": "7075",
+          "temper": "O",
+          "thicknessIn": 0.1,
+          "minBendRadiusIn": 0.22,
+          "sourceCell": ".22",
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "T6",
+          "thicknessIn": 0.1,
+          "minBendRadiusIn": 0.25,
+          "sourceCell": ".25",
+          "notes": null
+        },
+        {
+          "alloy": "7075",
+          "temper": "T6",
+          "thicknessIn": 0.1,
+          "minBendRadiusIn": 0.62,
+          "sourceCell": ".62",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "T3",
+          "thicknessIn": 0.1,
+          "minBendRadiusIn": 0.44,
+          "sourceCell": ".44",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "T4",
+          "thicknessIn": 0.1,
+          "minBendRadiusIn": 0.44,
+          "sourceCell": ".44",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "T6",
+          "thicknessIn": 0.1,
+          "minBendRadiusIn": 0.5,
+          "sourceCell": ".50",
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "O",
+          "thicknessIn": 0.125,
+          "minBendRadiusIn": 0.12,
+          "sourceCell": ".12",
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "O",
+          "thicknessIn": 0.125,
+          "minBendRadiusIn": 0.12,
+          "sourceCell": ".12",
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H32",
+          "thicknessIn": 0.125,
+          "minBendRadiusIn": 0.12,
+          "sourceCell": ".12",
+          "notes": null
+        },
+        {
+          "alloy": "7178",
+          "temper": "O",
+          "thicknessIn": 0.125,
+          "minBendRadiusIn": 0.25,
+          "sourceCell": ".25",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "O",
+          "thicknessIn": 0.125,
+          "minBendRadiusIn": 0.25,
+          "sourceCell": ".25",
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H34",
+          "thicknessIn": 0.125,
+          "minBendRadiusIn": 0.25,
+          "sourceCell": ".25",
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "T4",
+          "thicknessIn": 0.125,
+          "minBendRadiusIn": 0.25,
+          "sourceCell": ".25",
+          "notes": null
+        },
+        {
+          "alloy": "7075",
+          "temper": "O",
+          "thicknessIn": 0.125,
+          "minBendRadiusIn": 0.25,
+          "sourceCell": ".25",
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "T6",
+          "thicknessIn": 0.125,
+          "minBendRadiusIn": 0.31,
+          "sourceCell": ".31",
+          "notes": null
+        },
+        {
+          "alloy": "7075",
+          "temper": "T6",
+          "thicknessIn": 0.125,
+          "minBendRadiusIn": 0.88,
+          "sourceCell": ".88",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "T3",
+          "thicknessIn": 0.125,
+          "minBendRadiusIn": 0.5,
+          "sourceCell": ".50",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "T4",
+          "thicknessIn": 0.125,
+          "minBendRadiusIn": 0.5,
+          "sourceCell": ".50",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "T6",
+          "thicknessIn": 0.125,
+          "minBendRadiusIn": 0.62,
+          "sourceCell": ".62",
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "O",
+          "thicknessIn": 0.16,
+          "minBendRadiusIn": 0.16,
+          "sourceCell": ".16",
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "O",
+          "thicknessIn": 0.16,
+          "minBendRadiusIn": 0.16,
+          "sourceCell": ".16",
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H32",
+          "thicknessIn": 0.16,
+          "minBendRadiusIn": 0.16,
+          "sourceCell": ".16",
+          "notes": null
+        },
+        {
+          "alloy": "7178",
+          "temper": "O",
+          "thicknessIn": 0.16,
+          "minBendRadiusIn": 0.31,
+          "sourceCell": ".31",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "O",
+          "thicknessIn": 0.16,
+          "minBendRadiusIn": 0.31,
+          "sourceCell": ".31",
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H34",
+          "thicknessIn": 0.16,
+          "minBendRadiusIn": 0.31,
+          "sourceCell": ".31",
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "T4",
+          "thicknessIn": 0.16,
+          "minBendRadiusIn": 0.31,
+          "sourceCell": ".31",
+          "notes": null
+        },
+        {
+          "alloy": "7075",
+          "temper": "O",
+          "thicknessIn": 0.16,
+          "minBendRadiusIn": 0.31,
+          "sourceCell": ".31",
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "T6",
+          "thicknessIn": 0.16,
+          "minBendRadiusIn": 0.44,
+          "sourceCell": ".44",
+          "notes": null
+        },
+        {
+          "alloy": "7075",
+          "temper": "T6",
+          "thicknessIn": 0.16,
+          "minBendRadiusIn": 1.25,
+          "sourceCell": "1.25",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "T3",
+          "thicknessIn": 0.16,
+          "minBendRadiusIn": 0.75,
+          "sourceCell": ".75",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "T4",
+          "thicknessIn": 0.16,
+          "minBendRadiusIn": 0.75,
+          "sourceCell": ".75",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "T6",
+          "thicknessIn": 0.16,
+          "minBendRadiusIn": 0.75,
+          "sourceCell": ".75",
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "O",
+          "thicknessIn": 0.19,
+          "minBendRadiusIn": 0.19,
+          "sourceCell": ".19",
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "O",
+          "thicknessIn": 0.19,
+          "minBendRadiusIn": 0.19,
+          "sourceCell": ".19",
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H32",
+          "thicknessIn": 0.19,
+          "minBendRadiusIn": 0.19,
+          "sourceCell": ".19",
+          "notes": null
+        },
+        {
+          "alloy": "7178",
+          "temper": "O",
+          "thicknessIn": 0.19,
+          "minBendRadiusIn": 0.38,
+          "sourceCell": ".38",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "O",
+          "thicknessIn": 0.19,
+          "minBendRadiusIn": 0.38,
+          "sourceCell": ".38",
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H34",
+          "thicknessIn": 0.19,
+          "minBendRadiusIn": 0.38,
+          "sourceCell": ".38",
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "T4",
+          "thicknessIn": 0.19,
+          "minBendRadiusIn": 0.38,
+          "sourceCell": ".38",
+          "notes": null
+        },
+        {
+          "alloy": "7075",
+          "temper": "O",
+          "thicknessIn": 0.19,
+          "minBendRadiusIn": 0.38,
+          "sourceCell": ".38",
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "T6",
+          "thicknessIn": 0.19,
+          "minBendRadiusIn": 0.56,
+          "sourceCell": ".56",
+          "notes": null
+        },
+        {
+          "alloy": "7075",
+          "temper": "T6",
+          "thicknessIn": 0.19,
+          "minBendRadiusIn": 1.38,
+          "sourceCell": "1.38",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "T3",
+          "thicknessIn": 0.19,
+          "minBendRadiusIn": 1.0,
+          "sourceCell": "1.00",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "T4",
+          "thicknessIn": 0.19,
+          "minBendRadiusIn": 1.0,
+          "sourceCell": "1.00",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "T6",
+          "thicknessIn": 0.19,
+          "minBendRadiusIn": 1.0,
+          "sourceCell": "1.00",
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "O",
+          "thicknessIn": 0.25,
+          "minBendRadiusIn": 0.31,
+          "sourceCell": ".31",
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "O",
+          "thicknessIn": 0.25,
+          "minBendRadiusIn": 0.31,
+          "sourceCell": ".31",
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H32",
+          "thicknessIn": 0.25,
+          "minBendRadiusIn": 0.31,
+          "sourceCell": ".31",
+          "notes": null
+        },
+        {
+          "alloy": "7178",
+          "temper": "O",
+          "thicknessIn": 0.25,
+          "minBendRadiusIn": 0.62,
+          "sourceCell": ".62",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "O",
+          "thicknessIn": 0.25,
+          "minBendRadiusIn": 0.62,
+          "sourceCell": ".62",
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H34",
+          "thicknessIn": 0.25,
+          "minBendRadiusIn": 0.62,
+          "sourceCell": ".62",
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "T4",
+          "thicknessIn": 0.25,
+          "minBendRadiusIn": 0.62,
+          "sourceCell": ".62",
+          "notes": null
+        },
+        {
+          "alloy": "7075",
+          "temper": "O",
+          "thicknessIn": 0.25,
+          "minBendRadiusIn": 0.62,
+          "sourceCell": ".62",
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "T6",
+          "thicknessIn": 0.25,
+          "minBendRadiusIn": 0.75,
+          "sourceCell": ".75",
+          "notes": null
+        },
+        {
+          "alloy": "7075",
+          "temper": "T6",
+          "thicknessIn": 0.25,
+          "minBendRadiusIn": 2.0,
+          "sourceCell": "2.00",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "T3",
+          "thicknessIn": 0.25,
+          "minBendRadiusIn": 1.25,
+          "sourceCell": "1.25",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "T4",
+          "thicknessIn": 0.25,
+          "minBendRadiusIn": 1.25,
+          "sourceCell": "1.25",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "T6",
+          "thicknessIn": 0.25,
+          "minBendRadiusIn": 1.25,
+          "sourceCell": "1.25",
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "O",
+          "thicknessIn": 0.312,
+          "minBendRadiusIn": 0.44,
+          "sourceCell": ".44",
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "O",
+          "thicknessIn": 0.312,
+          "minBendRadiusIn": 0.44,
+          "sourceCell": ".44",
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H32",
+          "thicknessIn": 0.312,
+          "minBendRadiusIn": 0.44,
+          "sourceCell": ".44",
+          "notes": null
+        },
+        {
+          "alloy": "7178",
+          "temper": "O",
+          "thicknessIn": 0.312,
+          "minBendRadiusIn": 1.25,
+          "sourceCell": "1.25",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "O",
+          "thicknessIn": 0.312,
+          "minBendRadiusIn": 1.25,
+          "sourceCell": "1.25",
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H34",
+          "thicknessIn": 0.312,
+          "minBendRadiusIn": 1.25,
+          "sourceCell": "1.25",
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "T4",
+          "thicknessIn": 0.312,
+          "minBendRadiusIn": 1.25,
+          "sourceCell": "1.25",
+          "notes": null
+        },
+        {
+          "alloy": "7075",
+          "temper": "O",
+          "thicknessIn": 0.312,
+          "minBendRadiusIn": 1.25,
+          "sourceCell": "1.25",
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "T6",
+          "thicknessIn": 0.312,
+          "minBendRadiusIn": 1.38,
+          "sourceCell": "1.38",
+          "notes": null
+        },
+        {
+          "alloy": "7075",
+          "temper": "T6",
+          "thicknessIn": 0.312,
+          "minBendRadiusIn": 2.5,
+          "sourceCell": "2.50",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "T3",
+          "thicknessIn": 0.312,
+          "minBendRadiusIn": 1.5,
+          "sourceCell": "1.50",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "T4",
+          "thicknessIn": 0.312,
+          "minBendRadiusIn": 1.5,
+          "sourceCell": "1.50",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "T6",
+          "thicknessIn": 0.312,
+          "minBendRadiusIn": 1.5,
+          "sourceCell": "1.50",
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "O",
+          "thicknessIn": 0.375,
+          "minBendRadiusIn": 0.44,
+          "sourceCell": ".44",
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "O",
+          "thicknessIn": 0.375,
+          "minBendRadiusIn": 0.44,
+          "sourceCell": ".44",
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H32",
+          "thicknessIn": 0.375,
+          "minBendRadiusIn": 0.44,
+          "sourceCell": ".44",
+          "notes": null
+        },
+        {
+          "alloy": "7178",
+          "temper": "O",
+          "thicknessIn": 0.375,
+          "minBendRadiusIn": 1.38,
+          "sourceCell": "1.38",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "O",
+          "thicknessIn": 0.375,
+          "minBendRadiusIn": 1.38,
+          "sourceCell": "1.38",
+          "notes": null
+        },
+        {
+          "alloy": "5052",
+          "temper": "H34",
+          "thicknessIn": 0.375,
+          "minBendRadiusIn": 1.38,
+          "sourceCell": "1.38",
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "T4",
+          "thicknessIn": 0.375,
+          "minBendRadiusIn": 1.38,
+          "sourceCell": "1.38",
+          "notes": null
+        },
+        {
+          "alloy": "7075",
+          "temper": "O",
+          "thicknessIn": 0.375,
+          "minBendRadiusIn": 1.38,
+          "sourceCell": "1.38",
+          "notes": null
+        },
+        {
+          "alloy": "6061",
+          "temper": "T6",
+          "thicknessIn": 0.375,
+          "minBendRadiusIn": 1.5,
+          "sourceCell": "1.50",
+          "notes": null
+        },
+        {
+          "alloy": "7075",
+          "temper": "T6",
+          "thicknessIn": 0.375,
+          "minBendRadiusIn": 2.5,
+          "sourceCell": "2.50",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "T3",
+          "thicknessIn": 0.375,
+          "minBendRadiusIn": 1.88,
+          "sourceCell": "1.88",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "T4",
+          "thicknessIn": 0.375,
+          "minBendRadiusIn": 1.88,
+          "sourceCell": "1.88",
+          "notes": null
+        },
+        {
+          "alloy": "2024",
+          "temper": "T6",
+          "thicknessIn": 0.375,
+          "minBendRadiusIn": 1.88,
+          "sourceCell": "1.88",
+          "notes": null
+        }
+      ]
+    }
+  ]
+}
