@@ -334,7 +334,7 @@ Available tools (with one working example each):
 - conkay_build_edit: Change values on the person's open build (only the ids listed for it) and re-run every check. Params: {"buildId": "bld_...", "edits": [{"id": "<value id>", "value": "<value in any unit>"}]}
 - conkay_build_uncertainty: How sure the open build's checks are: re-runs every solver over sampled material scatter (cited), load scatter and size tolerance; returns per check the 5–95 % utilization range and the probability it is not met, as written and with safety factors at 1. Read-only. Params: {"buildId": "bld_...", "loadCoV"?: 0.1, "dimensionCoV"?: 0.01, "samples"?: 1000}
 - conkay_build_size: Let ConKay's solvers size the open build: the lightest design where every check passes, varying only the size ids you name within bounds (or stock sizes). Params: {"buildId": "bld_...", "variables": [{"id": "<size id>", "min": "3 mm", "max": "25 mm"} | {"id": "<size id>", "stock": ["1/4 in", "3/8 in", "1/2 in"]}]}
-- conkay_design: Size or check a structural part (beam, cantilever, I-beam, bracket, shaft, column) from a plain-language spec. For a car or other road vehicle it returns ConKay's vehicle concept assembly (body and tyres in 3D). For a robot (base, torso, arms, head...) or an everyday CAD object (phone stand, truss, gearbox, shelf, table, chair, enclosure) it returns a concept 3D assembly with its parts list instead. This is the tool for "make a 3D/CAD model of X", STL and printable-part asks. Runs the deterministic hand calc and FEA and checks the stated safety factor (pass/fail with margin). If the user asked for one sub-assembly (torso, arm, head, leg, hand, or a single part), set "scope" to that part so only that sub-assembly is built. Params: {"text": "the design in words, with span, load, material, supports and safety factor", "scope": "torso"}
+- conkay_design: Size or check a structural part (beam, cantilever, I-beam, bracket, shaft, column) from a plain-language spec. For a car or other road vehicle it returns ConKay's vehicle concept assembly (body and tyres in 3D). For an HVAC sheet-metal duct ("a 24x12 duct with a 90 and a transition to 18 round") it runs the duct takeoff on the user's saved shop chart and returns the job sheet and what to confirm, or what is still needed: pass the user's words with every value they gave (sizes, lengths, elbow style, pressure class, seam, connector, stock sheet). For a robot (base, torso, arms, head...) or an everyday CAD object (phone stand, truss, gearbox, shelf, table, chair, enclosure) it returns a concept 3D assembly with its parts list instead. This is the tool for "make a 3D/CAD model of X", STL and printable-part asks. Runs the deterministic hand calc and FEA and checks the stated safety factor (pass/fail with margin). If the user asked for one sub-assembly (torso, arm, head, leg, hand, or a single part), set "scope" to that part so only that sub-assembly is built. Params: {"text": "the design in words, with span, load, material, supports and safety factor", "scope": "torso"}
   Example: [TOOL_CALL: {"tool": "conkay_design", "params": {"text": "steel cantilever beam 2 m long, 10 kN at the tip, safety factor of 2"}}]
 - conkay_ir_schema: Worked Design IR example + contract hints before conkay_solve. Params: {}
   Example: [TOOL_CALL: {"tool": "conkay_ir_schema", "params": {}}]
@@ -1380,6 +1380,30 @@ async function _executeToolCallImpl(ctx, runMacro, lensActions, call) {
             ? { tool: call.tool, ok: false, terminal: true, reason: "not_a_substitute", error: THREE_D_UNAVAILABLE_REPLY }
             : null
         );
+        // A sheet-metal duct ("make me a 24x12 duct with a 90 and a transition to 18 round"): the duct
+        // takeoff and shop output on the user's own saved chart, or exactly what is still needed. The user's
+        // own words decide when they are a duct ask; a follow-up that only adds values comes through text.
+        {
+          const { detectDuctRequest, ductChatTurn } = await import("./conkay/sheetmetal/duct-chat.js");
+          const ductAsk = detectDuctRequest(userAsk) ? userAsk : (detectDuctRequest(text) ? text : null);
+          if (ductAsk) {
+            const { shopOutput, NO_GALVANIZED_CHART } = await import("../domains/conkay-sheetmetal-duct.js");
+            const { listMyTables } = await import("../domains/conkay-sheetmetal-gauge.js");
+            // Nested macro calls (dtu.list / dtu.get of the user's charts) run as this user.
+            const smCtx = { ...ctx, macro: { run: (d, n, i) => runMacro(d, n, i, ctx) } };
+            let turn;
+            try {
+              turn = await ductChatTurn({ text: ductAsk, runOutput: (params) => shopOutput(smCtx, params), listCharts: () => listMyTables(smCtx, "galvanized"), noChartMessage: NO_GALVANIZED_CHART });
+            } catch (err) {
+              return { tool: call.tool, ok: false, terminal: true, key: "conkay_sheetmetal.duct-takeoff", input: { text: ductAsk },
+                error: `ConKay could not run that duct takeoff: ${String(err?.message || err).slice(0, 300)}` };
+            }
+            const instruction = turn.status === "complete"
+              ? `Say the duct takeoff ran on the shop chart "${turn.evidence.chart.name}" (${turn.evidence.chart.source.citation}). List the pieces with their gauge and reinforcement, the totals (sheets, scrap, weight) and the cleats, quoting only figures in this result. Then list every item in toConfirm. Say plainly it is an estimating takeoff from the shop's chart, not a check against any construction standard and not a certification. Offer to save the cut list, flat patterns (SVG and DXF) and job sheet: run_lens_action conkay_sheetmetal.save-duct-output with request.job and request.pieces.`
+              : "Do not run anything else and do not invent values. Say what was understood (understood, with the words it came from), then ask for each item in needs in plain words. If the shop chart is missing, say plainly that the shop's galvanized chart has to be saved first (conkay_sheetmetal.save-table) and that ConKay does not use a made-up or built-in table.";
+            return { tool: call.tool, ok: true, key: "conkay_sheetmetal.duct-takeoff", input: { text: ductAsk }, result: { ...turn, instruction } };
+          }
+        }
         // A robot / multi-part machine: a concept assembly the UI can show in 3D.
         const { ROBOT_RE, buildRobotAssembly } = await import("./conkay/robot-assembly.js");
         if (ROBOT_RE.test(text) || ROBOT_RE.test(ctx?.userPrompt || "")) {
