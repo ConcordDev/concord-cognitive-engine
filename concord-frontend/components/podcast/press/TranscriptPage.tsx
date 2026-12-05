@@ -7,8 +7,9 @@
  * address (?room=&show=&ep=) is the state, so links, back and reload work.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
+import { onRovingTabsKeyDown, rovingTabIndex } from '@/lib/a11y/roving-tabs';
 import { useLensCommand } from '@/hooks/useLensCommand';
 import { useLensNav } from '@/hooks/useLensNav';
 import LensAgentFab from '@/components/lens/LensAgentFab';
@@ -33,6 +34,27 @@ export function TranscriptPage() {
   useEffect(() => { document.getElementById('tp-top')?.scrollIntoView({ block: 'start' }); }, [addr.room, addr.show, addr.ep]);
 
   const go = useCallback((room: Room) => writeAddress({ room, show: null, ep: null }), []);
+  // Section rail: one Tab stop with arrow-key movement (FIX-podcast-004),
+  // and the phone scroll cue — hide the native bar, fade the right edge
+  // while sections sit off-screen, keep the current section in view
+  // (FIX-podcast-005).
+  const navRef = useRef<HTMLElement | null>(null);
+  const [fadeRight, setFadeRight] = useState(false);
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    const active = nav.querySelector<HTMLElement>('[aria-current="page"]');
+    active?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }, [addr.room, addr.ep]);
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    const update = () => setFadeRight(nav.scrollWidth - nav.clientWidth - nav.scrollLeft > 4);
+    update();
+    nav.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', update);
+    return () => { nav.removeEventListener('scroll', update); window.removeEventListener('resize', update); };
+  }, []);
   useLensCommand(
     ROOMS.map((r) => ({ id: `tp-${r.id}`, keys: r.key, description: `Podcasts: ${r.label}`, category: 'navigation' as const, action: () => go(r.id) })),
     { lensId: 'podcast' },
@@ -49,9 +71,19 @@ export function TranscriptPage() {
               <h1 className="tp-display text-[40px] leading-none sm:text-[56px]">Podcasts</h1>
               <p className="tp-label mb-1 hidden sm:block">{today}</p>
             </div>
-            <nav className="mt-3 flex gap-5 overflow-x-auto" aria-label="Sections">
-              {ROOMS.map((r) => (
-                <button key={r.id} type="button" className="tp-section" aria-current={addr.room === r.id && !addr.ep ? 'page' : undefined} onClick={() => go(r.id)}>
+            <nav
+              ref={navRef}
+              className="no-scrollbar mt-3 flex gap-5 overflow-x-auto"
+              aria-label="Sections"
+              onKeyDown={onRovingTabsKeyDown}
+              data-fade-right={fadeRight ? 'true' : undefined}
+              style={fadeRight ? {
+                maskImage: 'linear-gradient(to right, black calc(100% - 28px), transparent)',
+                WebkitMaskImage: 'linear-gradient(to right, black calc(100% - 28px), transparent)',
+              } : undefined}
+            >
+              {ROOMS.map((r, i) => (
+                <button key={r.id} type="button" className="tp-section" aria-current={addr.room === r.id && !addr.ep ? 'page' : undefined} tabIndex={rovingTabIndex(addr.room === r.id && !addr.ep, i, !addr.ep)} onClick={() => go(r.id)}>
                   {r.label} <kbd className="tp-mono ml-1 hidden text-[10px] text-[color:var(--tp-faint)] sm:inline">{r.key}</kbd>
                 </button>
               ))}
