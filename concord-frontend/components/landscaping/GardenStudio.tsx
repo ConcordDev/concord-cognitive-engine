@@ -26,6 +26,7 @@ import { lensRun } from '@/lib/api/client';
 import { TimelineView, type TimelineEvent } from '@/components/viz';
 import { ClientAutocomplete, type LandscapingClientRecord } from '@/components/landscaping/ClientAutocomplete';
 import { CHEMICAL_LIMITATION_COPY, APPLICATOR_LICENCE_COPY } from '@/components/landscaping/chemicalCopy';
+import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import {
   LayoutGrid,
   ImageIcon,
@@ -1498,6 +1499,14 @@ function InvoiceTracker() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [statusFilter]);
 
+  const deleteInvoice = async (id: string) => {
+    const r = await lensRun('landscaping', 'invoice-delete', { id });
+    if (r.data.ok) {
+      setExpandedId(null);
+      await load(statusFilter);
+    } else setErr(r.data.error || 'invoice-delete failed');
+  };
+
   const transition = async (name: 'invoice-send' | 'invoice-accept', id: string) => {
     setErr(null);
     const r = await lensRun('landscaping', name, { id });
@@ -1617,6 +1626,14 @@ function InvoiceTracker() {
                     <button onClick={() => copyInvoice(inv)} className={btnCls} title="Copy a plain-text invoice to paste into your email">
                       <ClipboardCheck className="h-3.5 w-3.5" /> {copiedId === inv.id ? 'Copied' : 'Copy invoice'}
                     </button>
+                    <StickyDeleteConfirm
+                      onConfirm={() => deleteInvoice(inv.id)}
+                      armLabel="Delete"
+                      confirmLabel={`Delete invoice ${inv.number}?`}
+                      armAriaLabel={`Delete invoice ${inv.number}`}
+                      confirmAriaLabel={`Confirm delete invoice ${inv.number}`}
+                      className="inline-flex items-center gap-1.5 rounded-md border border-red-500/30 bg-red-500/10 px-3 py-1.5 text-xs text-red-200 hover:bg-red-500/20"
+                    />
                     {inv.status === 'draft' && (
                       <button
                         onClick={() => transition('invoice-send', inv.id)}
@@ -2116,6 +2133,12 @@ function InspectionsTab() {
     } else setErr(r.data.error || 'Could not schedule the inspection — check the job, inspector, and date.');
   };
 
+  const deleteInspection = async (id: string) => {
+    const r = await lensRun('landscaping', 'inspection-delete', { id });
+    if (r.data.ok) await load();
+    else setErr(r.data.error || 'inspection-delete failed');
+  };
+
   const openResult = (i: Inspection) => {
     setResultForId(i.id);
     setResultChoice(i.result === 'fail' ? 'fail' : 'pass');
@@ -2279,9 +2302,19 @@ function InspectionsTab() {
                   </div>
                 </div>
               ) : (
-                <button onClick={() => openResult(i)} className="mt-1.5 inline-flex items-center gap-1.5 text-[11px] text-emerald-300 hover:text-emerald-200">
-                  <CheckCircle2 className="h-3 w-3" /> Record result
-                </button>
+                <div className="mt-1.5 flex items-center gap-3">
+                  <button onClick={() => openResult(i)} className="inline-flex items-center gap-1.5 text-[11px] text-emerald-300 hover:text-emerald-200">
+                    <CheckCircle2 className="h-3 w-3" /> Record result
+                  </button>
+                  <StickyDeleteConfirm
+                    onConfirm={() => deleteInspection(i.id)}
+                    armLabel="Delete"
+                    confirmLabel={`Delete this ${inspectionTypeLabel(i.inspectionType)} inspection?`}
+                    armAriaLabel="Delete inspection"
+                    confirmAriaLabel="Confirm delete inspection"
+                    className="inline-flex items-center gap-1.5 text-[11px] text-red-300 hover:text-red-200"
+                  />
+                </div>
               )}
             </div>
           ))}

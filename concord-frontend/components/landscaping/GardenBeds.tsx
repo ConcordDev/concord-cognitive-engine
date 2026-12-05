@@ -11,6 +11,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { lensRun } from '@/lib/api/client';
 import { ChartKit } from '@/components/viz';
 import { CHEMICAL_LIMITATION_COPY } from '@/components/landscaping/chemicalCopy';
+import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import { Flower2, Plus, Trash2, Loader2, Sprout, Droplets } from 'lucide-react';
 
 interface Planting {
@@ -257,6 +258,16 @@ function BedRow({
     await onChanged();
   };
 
+  const deletePlanting = async (plantingId: string) => {
+    await lensRun('landscaping', 'planting-delete', { bedId: bed.id, plantingId });
+    await onChanged();
+  };
+
+  const deleteCare = async (careId: string) => {
+    await lensRun('landscaping', 'care-delete', { bedId: bed.id, careId });
+    await onChanged();
+  };
+
   const logCare = async () => {
     setBusy(true);
     await lensRun('landscaping', 'care-log', {
@@ -281,9 +292,13 @@ function BedRow({
             {bed.plantingCount ?? bed.plantings.length}🌱 · {bed.careCount ?? bed.careLog.length}💧
           </span>
         </button>
-        <button onClick={onDelete} aria-label="Delete bed">
-          <Trash2 className="h-3.5 w-3.5 text-red-400" />
-        </button>
+        <StickyDeleteConfirm
+          onConfirm={onDelete}
+          armLabel={<Trash2 className="h-3.5 w-3.5 text-red-400" />}
+          confirmLabel={`Delete “${bed.name}” and its ${bed.plantings.length} plantings and ${bed.careLog.length} care entries?`}
+          armAriaLabel={`Delete bed ${bed.name}`}
+          confirmAriaLabel={`Confirm delete bed ${bed.name}`}
+        />
       </div>
 
       {expanded && (
@@ -325,10 +340,18 @@ function BedRow({
               {bed.plantings.map((p) => (
                 <span
                   key={p.id}
-                  className="rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 text-[11px] text-zinc-300"
+                  className="inline-flex items-center gap-1.5 rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 text-[11px] text-zinc-300"
                 >
                   {p.plant} ×{p.quantity}{' '}
                   <span className="text-lattice-muted">{p.status}</span>
+                  <StickyDeleteConfirm
+                    onConfirm={() => deletePlanting(p.id)}
+                    armLabel="Delete"
+                    confirmLabel={`Delete ${p.plant}?`}
+                    armAriaLabel={`Delete planting ${p.plant}`}
+                    confirmAriaLabel={`Confirm delete planting ${p.plant}`}
+                    className="text-[10px] text-red-300 hover:text-red-200"
+                  />
                 </span>
               ))}
               {bed.plantings.length === 0 && (
@@ -378,10 +401,18 @@ function BedRow({
                 .reverse()
                 .slice(0, 8)
                 .map((c) => (
-                  <div key={c.id} className="flex gap-2 text-[11px] text-zinc-400">
+                  <div key={c.id} className="flex items-center gap-2 text-[11px] text-zinc-400">
                     <span className="text-sky-300 capitalize">{c.kind.replace('_', ' ')}</span>
                     <span className="text-lattice-muted">{c.date}</span>
                     {c.notes && <span className="truncate">{c.notes}</span>}
+                    <StickyDeleteConfirm
+                      onConfirm={() => deleteCare(c.id)}
+                      armLabel="Delete"
+                      confirmLabel={`Delete this ${c.kind.replace('_', ' ')} entry?`}
+                      armAriaLabel={`Delete care entry ${c.kind}`}
+                      confirmAriaLabel="Confirm delete care entry"
+                      className="text-[10px] text-red-300 hover:text-red-200"
+                    />
                   </div>
                 ))}
               {bed.careLog.length === 0 && (
