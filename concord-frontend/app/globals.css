@@ -1495,10 +1495,10 @@ html.a11y-reduce-motion .social-reveal-items > * {
    text shades across the ramp midpoint like the neutrals; the bg-black
    island keeps its pale ramp for inputs authored on black. */
 [data-theme="light"] .text-rose-100, .light .text-rose-100 { color: #881337; }
-[data-theme="light"] .text-rose-200, .light .text-rose-200 { color: #9f1239; }
-[data-theme="light"] .text-rose-300, .light .text-rose-300 { color: #881337; }
-[data-theme="light"] .text-rose-300\/70, .light .text-rose-300\/70 { color: #9f1239; }
-[data-theme="light"] .text-rose-400, .light .text-rose-400 { color: #881337; }
+[data-theme="light"] .text-rose-200, .light .text-rose-200 { color: #881337; }
+[data-theme="light"] .text-rose-300, .light .text-rose-300 { color: #4c0519; }
+[data-theme="light"] .text-rose-300\/70, .light .text-rose-300\/70 { color: #881337; }
+[data-theme="light"] .text-rose-400, .light .text-rose-400 { color: #4c0519; }
 [data-theme="light"] .text-rose-500, .light .text-rose-500 { color: #9f1239; }
 [data-theme="light"] .text-rose-600, .light .text-rose-600 { color: #9f1239; }
 [data-theme="light"] .text-red-300, .light .text-red-300 { color: #991b1b; }
