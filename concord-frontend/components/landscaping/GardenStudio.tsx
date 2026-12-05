@@ -987,6 +987,7 @@ function CareReminders() {
 // ─── Feature 5 — Climate / hardiness-zone matching ──────────────────
 interface ClimateResult {
   hardinessZone: number;
+  avgAnnualExtremeMinC?: number;
   coldestForecastC: number;
   hottestForecastC: number;
   avgMinC: number;
@@ -1055,7 +1056,7 @@ function ClimateMatch() {
         <div className="space-y-3">
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             <Stat label="Hardiness zone" value={`Zone ${result.hardinessZone}`} />
-            <Stat label="Coldest" value={`${result.coldestForecastC}°C`} />
+            <Stat label="Avg annual coldest" value={`${result.avgAnnualExtremeMinC ?? result.coldestForecastC}°C`} />
             <Stat label="Hottest" value={`${result.hottestForecastC}°C`} />
             <Stat label="Avg min" value={`${result.avgMinC}°C`} />
           </div>
