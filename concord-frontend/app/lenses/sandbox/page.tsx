@@ -163,18 +163,32 @@ function CombatSandboxInner() {
   // alone therefore never delivered the hit that moves HP / the hit log;
   // the arena socket has to join its own world room after enterArena.
   const arenaRoomRef = useRef<string | null>(null);
+  // FIX-sandbox-001 residue: while a sync is in flight the server is
+  // mid-respawn (Reset / preset apply / count change all re-run
+  // enterArena), and an attack emitted into that window resolves
+  // against a dummy that is being recreated — it dies with no hit and
+  // no ack. Hold the newest such attack and emit it once the sync
+  // lands; re-join the world room on every successful sync so the
+  // post-reset path gets the same room-join treatment as entry.
+  const syncingRef = useRef(false);
+  const pendingAttackRef = useRef<Record<string, unknown> | null>(null);
   const syncArena = useCallback(async (count: number, hp: number, opts: { reset?: boolean } = {}) => {
     const seq = ++syncSeqRef.current;
+    syncingRef.current = true;
     try {
       const r = await lensRun('sandbox', 'enterArena', { count, hp, reset: !!opts.reset });
       if (seq !== syncSeqRef.current) return; // superseded by a newer sync
+      syncingRef.current = false;
       if (r.data?.ok && r.data.result) {
         const info = r.data.result as { cityId: string; dummies: { index: number; npcId: string; hp: number }[] };
         const room = `world:${info.cityId}`;
-        if (arenaRoomRef.current !== room) {
-          if (arenaRoomRef.current) leaveRoom(arenaRoomRef.current);
-          joinRoom(room);
-          arenaRoomRef.current = room;
+        if (arenaRoomRef.current !== room && arenaRoomRef.current) leaveRoom(arenaRoomRef.current);
+        joinRoom(room);
+        arenaRoomRef.current = room;
+        if (pendingAttackRef.current) {
+          const payload = pendingAttackRef.current;
+          pendingAttackRef.current = null;
+          getSocket().emit('combat:attack', payload);
         }
         setDummies(
           info.dummies
@@ -187,13 +201,26 @@ function CombatSandboxInner() {
       } else {
         // A resolved-but-refused sync is a failure too (FIX-sandbox-001).
         setArenaSyncFailed(true);
+        if (pendingAttackRef.current) {
+          pendingAttackRef.current = null;
+          setHitLog((prev) =>
+            [...prev, { id: `hl-${Date.now()}-${Math.random()}`, text: 'Arena failed to sync — held attack not sent. Change the dummy count or reset to retry the sync.', t: Date.now() }].slice(-12),
+          );
+        }
       }
     } catch {
       if (seq !== syncSeqRef.current) return; // superseded by a newer sync
+      syncingRef.current = false;
       // The sync may recover on the next user-triggered change, but until
       // it does, clicks report the failure in the hit log (FIX-sandbox-001)
       // instead of dying silently.
       setArenaSyncFailed(true);
+      if (pendingAttackRef.current) {
+        pendingAttackRef.current = null;
+        setHitLog((prev) =>
+          [...prev, { id: `hl-${Date.now()}-${Math.random()}`, text: 'Arena failed to sync — held attack not sent. Change the dummy count or reset to retry the sync.', t: Date.now() }].slice(-12),
+        );
+      }
     }
   }, []);
 
@@ -283,8 +310,7 @@ function CombatSandboxInner() {
         );
         return;
       }
-      const sock = getSocket();
-      sock.emit('combat:attack', {
+      const payload = {
         targetId,
         baseDamage: heavy ? loadout.heavyDamage : loadout.lightDamage,
         range: 3,
@@ -296,7 +322,14 @@ function CombatSandboxInner() {
         skill: loadout.skillId,
         behavior: behaviorId,
         worldId: SANDBOX_WORLD_ID,
-      });
+      };
+      // FIX-sandbox-001 residue: never emit into a mid-respawn arena;
+      // the sync's success path flushes the held attack.
+      if (syncingRef.current) {
+        pendingAttackRef.current = payload;
+        return;
+      }
+      getSocket().emit('combat:attack', payload);
     },
     [loadout, behaviorId, arenaReady, arenaSyncFailed],
   );
