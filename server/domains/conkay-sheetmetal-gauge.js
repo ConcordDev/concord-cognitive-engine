@@ -16,6 +16,17 @@ import { BUILT_IN_TABLES, BUILT_IN_STATUS, PILOT_MATERIALS, materialKey, validat
 const DOMAIN = "conkay_sheetmetal";
 const TABLE_TAG = "conkay-sheetmetal-table";
 
+/**
+ * How these actions call another macro as the caller: the lens ctx's macro.run, or, where the
+ * ctx has none (the MCP execution bridge, chat's run_lens_action), ctx.runMacro with this ctx,
+ * so the call still runs as ctx.actor. Null when neither is there.
+ */
+export function macroRunner(ctx) {
+  if (typeof ctx?.macro?.run === "function") return (d, n, i) => ctx.macro.run(d, n, i);
+  if (typeof ctx?.runMacro === "function") return (d, n, i) => ctx.runMacro(d, n, i, ctx);
+  return null;
+}
+
 const refuse = (e) => (e instanceof GaugeInputError ? { ok: false, error: e.code, message: e.message } : { ok: false, error: "sheetmetal_failed", message: String(e?.message || e) });
 
 /** The table from params: inline, or a saved one the caller may read. */
@@ -23,8 +34,9 @@ async function tableFrom(ctx, params) {
   if (params.table) return params.table;
   const id = String(params.tableId || "");
   if (!id) throw new GaugeInputError("table_required", "give a table, or the tableId of one you saved with save-table");
-  if (typeof ctx?.macro?.run !== "function") throw new GaugeInputError("table_store_unavailable", "saved tables cannot be read here; pass the table inline");
-  const got = await ctx.macro.run("dtu", "get", { id });
+  const run = macroRunner(ctx);
+  if (!run) throw new GaugeInputError("table_store_unavailable", "saved tables cannot be read here; pass the table inline");
+  const got = await run("dtu", "get", { id });
   const dtu = got?.dtu || got?.result?.dtu;
   const table = dtu?.meta?.conkaySheetmetalTable;
   if (!got?.ok || !table) throw new GaugeInputError("table_not_found", `no saved gauge table ${id} that you can read`);
@@ -36,7 +48,7 @@ async function tableFrom(ctx, params) {
  * each with its validated table (the duct takeoff reads the newest galvanized one).
  */
 export async function listMyTables(ctx, material) {
-  const out = await ctx.macro.run("dtu", "list", { tags: TABLE_TAG, mine: true, limit: 200 });
+  const out = await macroRunner(ctx)("dtu", "list", { tags: TABLE_TAG, mine: true, limit: 200 });
   const rows = out?.dtus || out?.result?.dtus || [];
   const want = material ? materialKey(material) || String(material).toLowerCase() : null;
   return (Array.isArray(rows) ? rows : [])
@@ -60,7 +72,7 @@ export default function registerConkaySheetmetalGaugeActions(registerLensAction)
   });
 
   registerLensAction(DOMAIN, "my-tables", async (ctx, _artifact, params = {}) => {
-    if (typeof ctx?.macro?.run !== "function") return { ok: false, error: "table_store_unavailable", message: "saved tables cannot be listed here" };
+    if (!macroRunner(ctx)) return { ok: false, error: "table_store_unavailable", message: "saved tables cannot be listed here" };
     const tables = (await listMyTables(ctx, params.material)).map(({ table: _t, ...summary }) => summary);
     const missing = PILOT_MATERIALS.filter((m) => !tables.some((t) => t.materialKey === m.key)).map((m) => ({ ...m }));
     return { ok: true, result: { tables, missing, loadOrder: PILOT_MATERIALS } };
@@ -69,8 +81,9 @@ export default function registerConkaySheetmetalGaugeActions(registerLensAction)
   registerLensAction(DOMAIN, "save-table", async (ctx, _artifact, params = {}) => {
     let table;
     try { table = validateTable(params.table); } catch (e) { return refuse(e); }
-    if (typeof ctx?.macro?.run !== "function") return { ok: false, error: "table_store_unavailable", message: "tables cannot be saved here" };
-    const res = await ctx.macro.run("dtu", "create", {
+    const run = macroRunner(ctx);
+    if (!run) return { ok: false, error: "table_store_unavailable", message: "tables cannot be saved here" };
+    const res = await run("dtu", "create", {
       title: `Gauge table: ${table.name}`,
       creti: `${table.name}\nMaterial: ${table.material}\nSource: ${table.source.citation}\nGauges: ${table.rows.map((r) => `${r.gauge}=${r.thickness} ${table.units.thickness}`).join(", ")}`,
       tags: ["conkay", "sheet-metal", TABLE_TAG],

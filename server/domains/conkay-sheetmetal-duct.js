@@ -18,7 +18,7 @@
 import { ductTakeoff, DuctInputError } from "../lib/conkay/sheetmetal/duct.js";
 import { validateTable, GaugeInputError } from "../lib/conkay/sheetmetal/gauge.js";
 import { cutList, flatPatternDrawing, jobSheet, toConfirm, ShopOutputError } from "../lib/conkay/sheetmetal/shop-output.js";
-import { listMyTables } from "./conkay-sheetmetal-gauge.js";
+import { listMyTables, macroRunner } from "./conkay-sheetmetal-gauge.js";
 
 const DOMAIN = "conkay_sheetmetal";
 export const NO_GALVANIZED_CHART =
@@ -30,10 +30,11 @@ const refuse = (e) => (e instanceof DuctInputError || e instanceof GaugeInputErr
 
 /** The shop chart for the takeoff: { table, chartRef } or { table: null, why }. */
 async function chartFor(ctx, params) {
-  if (typeof ctx?.macro?.run !== "function") throw new GaugeInputError("table_store_unavailable", "saved charts cannot be read here");
+  const run = macroRunner(ctx);
+  if (!run) throw new GaugeInputError("table_store_unavailable", "saved charts cannot be read here");
   if (params.tableId) {
     const id = String(params.tableId);
-    const got = await ctx.macro.run("dtu", "get", { id });
+    const got = await run("dtu", "get", { id });
     const t = (got?.dtu || got?.result?.dtu)?.meta?.conkaySheetmetalTable;
     if (!got?.ok || !t) throw new GaugeInputError("table_not_found", `no saved gauge table ${id} that you can read`);
     return { table: validateTable(t), chartRef: { tableId: id, from: "tableId" } };
@@ -63,7 +64,7 @@ function partsPayload(takeoff) {
 }
 
 async function saveOutput(ctx, { kind, title, tags, creti, format, content, takeoff, forSale }) {
-  const res = await ctx.macro.run("dtu", "create", {
+  const res = await macroRunner(ctx)("dtu", "create", {
     title, creti,
     tags: ["conkay", "sheet-metal", OUTPUT_TAG, ...tags],
     source: "user",
