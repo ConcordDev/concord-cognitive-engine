@@ -95707,8 +95707,9 @@ register("inheritance", "open_listing", (ctx, input = {}) => {
   // Fail CLOSED on a poisoned heir-slot price BEFORE the INSERT — a
   // finite-but-absurd 1e308 (or Infinity/NaN) would persist into the CC
   // value column of inheritance_market_listings as a poisoned obligation.
+  // A zero price is refused too: a free heir-slot listing is not a listing.
   const _hp = Number(heirSlotPriceCc);
-  if (!Number.isFinite(_hp) || _hp < 0 || _hp > 1e6) {
+  if (!Number.isFinite(_hp) || _hp <= 0 || _hp > 1e6) {
     return { ok: false, reason: "invalid_numeric:heirSlotPriceCc" };
   }
   try {
