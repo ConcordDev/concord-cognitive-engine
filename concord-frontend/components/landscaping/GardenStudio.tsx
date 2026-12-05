@@ -194,6 +194,15 @@ function YardDesigner({ designRequest = 0 }: { designRequest?: number }) {
 
   useEffect(() => {
     if (!designRequest) return;
+    // landscaping-008: "New design" must visibly start a fresh design,
+    // not only focus the name field over the open layout. Clear the
+    // active layout and draft fields, then focus the name input.
+    setActiveId(null);
+    setElements([]);
+    setDirty(false);
+    setNewName('');
+    setNewW('');
+    setNewH('');
     nameRef.current?.focus();
     nameRef.current?.scrollIntoView({ block: 'center' });
   }, [designRequest]);
