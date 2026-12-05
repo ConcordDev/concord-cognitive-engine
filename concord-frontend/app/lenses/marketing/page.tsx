@@ -143,7 +143,7 @@ export default function MarketingLensPage() {
         <MarketingDashboardSection />
 
         {/* Execution Studio — the HubSpot-parity action surfaces */}
-        <section id="marketing-studio" className="scroll-mt-6 overflow-hidden rounded-2xl border border-white/10 bg-[#111]">
+        <section id="marketing-studio" className="scroll-mt-6 overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950">
           <header className="flex items-center gap-2 px-4 py-3 border-b border-zinc-800 bg-gradient-to-r from-pink-600/15 to-transparent">
             <Sparkles className="w-5 h-5 text-pink-400" />
             <h2 className="text-sm font-bold text-zinc-100">Execution Studio</h2>

@@ -38,7 +38,7 @@ export function MarketResearchSection() {
     { lensId: 'marketing' },
   );
   return (
-    <section id="market-research" className="scroll-mt-6 overflow-hidden rounded-2xl border border-white/10 bg-[#111]" data-testid="market-research">
+    <section id="market-research" className="scroll-mt-6 overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950" data-testid="market-research">
       <header className="flex flex-wrap items-center gap-2 border-b border-zinc-800 bg-gradient-to-r from-pink-600/15 to-transparent px-4 py-3">
         <Telescope className="h-5 w-5 text-pink-400" />
         <h2 className="text-sm font-bold text-zinc-100">Market research</h2>
@@ -65,7 +65,7 @@ export function MarketResearchSection() {
             <SectorHeatmap quotes={(latestData as { quotes?: SectorHeatmapQuote[] } | null)?.quotes} isLive={isLive} lastUpdated={lastUpdated} />
             <MarketHeatmap />
             <Watchlist />
-            <div className="rounded-2xl border border-white/10 bg-[#111] p-4"><SectorHeatmapPanel /></div>
+            <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-4"><SectorHeatmapPanel /></div>
           </div>
         )}
       </div>
