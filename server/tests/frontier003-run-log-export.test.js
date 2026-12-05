@@ -12,7 +12,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
@@ -108,4 +108,28 @@ test("frontier is no longer a no-store domain, and the wiring stands", () => {
   const shell = readFileSync(path.join(REPO, "concord-frontend/components/frontier/FrontierEngineShell.tsx"), "utf8");
   assert.match(shell, /action: 'recordRun'/);
   assert.match(shell, /domain: 'frontier'/);
+});
+
+test("every frontier panel records its user runs (reopened proof)", () => {
+  // The GB-1787 proof found lensRun panels' runs missing from the
+  // export: only runFrontierMacro recorded. Every panel that calls a
+  // macro must record — via runFrontierMacro or recordFrontierRun —
+  // and mount-time fetches must not record as user runs.
+  const shell = readFileSync(path.join(REPO, "concord-frontend/components/frontier/FrontierEngineShell.tsx"), "utf8");
+  assert.match(shell, /export function recordFrontierRun/);
+  const panelsDir = path.join(REPO, "concord-frontend/components/frontier/panels");
+  for (const file of readdirSync(panelsDir)) {
+    if (!file.endsWith(".tsx") || file.endsWith(".test.tsx")) continue;
+    const src = readFileSync(path.join(panelsDir, file), "utf8");
+    if (!/lensRun</.test(src) && !/runFrontierMacro</.test(src)) continue;
+    assert.ok(
+      /runFrontierMacro</.test(src) || /recordFrontierRun\(/.test(src),
+      `${file} calls a macro without recording the run`,
+    );
+    if (/lensRun</.test(src)) {
+      assert.match(src, /recordFrontierRun\(/, `${file} uses lensRun without recording`);
+    }
+  }
+  const materials = readFileSync(path.join(panelsDir, "MaterialsDegradationPanel.tsx"), "utf8");
+  assert.match(materials, /'degradationConstants', \{\}, \{ record: false \}/);
 });
