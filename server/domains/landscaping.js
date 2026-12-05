@@ -703,8 +703,12 @@ export default function registerLandscapingActions(registerLensAction) {
 
   // ─── Feature 6 — Cost estimate → proposal ───────────────────────────
   // Builds a structured contractor proposal from line items: computes
-  // labor + materials, applies overhead + margin, returns a renderable
-  // proposal document object (markdown body + totals).
+  // labor + materials, applies overhead + markup, returns a renderable
+  // proposal document object (markdown body + totals). The percentage
+  // is a markup on cost-plus (subtotal + overhead), not a gross
+  // margin; the margin/marginPct field names are kept for
+  // stored-record compatibility, but every user-facing label says
+  // Markup.
   //
   // computeProposal is extracted so the invoice-from-proposal macro
   // (Feature 10, below) can derive the same server-trusted totals from
@@ -782,7 +786,7 @@ export default function registerLandscapingActions(registerLensAction) {
       `|---|---:|`,
       `| Subtotal | $${subtotal.toFixed(2)} |`,
       `| Overhead (${overheadPct}%) | $${overhead.toFixed(2)} |`,
-      `| Margin (${marginPct}%) | $${margin.toFixed(2)} |`,
+      `| Markup (${marginPct}%) | $${margin.toFixed(2)} |`,
       `| Tax (${taxPct}%) | $${tax.toFixed(2)} |`,
       `| **Total** | **$${total.toFixed(2)}** |`,
       ``,

@@ -1314,7 +1314,7 @@ function ProposalBuilder({ onConverted }: { onConverted?: (invoiceNumber: string
           />
         </div>
         <div className="w-24">
-          <label className="text-[10px] uppercase tracking-wider text-zinc-400">Margin %</label>
+          <label className="text-[10px] uppercase tracking-wider text-zinc-400">Markup %</label>
           <input
             type="number"
             className={inputCls}
@@ -1341,7 +1341,7 @@ function ProposalBuilder({ onConverted }: { onConverted?: (invoiceNumber: string
           <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-5">
             <Stat label="Subtotal" value={`$${result.subtotal.toLocaleString()}`} />
             <Stat label="Overhead" value={`$${result.overhead.toLocaleString()}`} />
-            <Stat label="Margin" value={`$${result.margin.toLocaleString()}`} />
+            <Stat label="Markup" value={`$${result.margin.toLocaleString()}`} />
             <Stat label="Tax" value={`$${result.tax.toLocaleString()}`} />
             <Stat label="Total" value={`$${result.total.toLocaleString()}`} accent />
           </div>
@@ -1447,7 +1447,7 @@ function invoiceText(inv: Invoice): string {
     '',
     `Subtotal: $${inv.subtotal.toFixed(2)}`,
     inv.overhead ? `Overhead: $${inv.overhead.toFixed(2)}` : '',
-    inv.margin ? `Margin: $${inv.margin.toFixed(2)}` : '',
+    inv.margin ? `Markup: $${inv.margin.toFixed(2)}` : '',
     inv.tax ? `Tax: $${inv.tax.toFixed(2)}` : '',
     `Total: $${inv.total.toFixed(2)}`,
     inv.amountPaid ? `Paid: $${inv.amountPaid.toFixed(2)}  Balance due: $${(inv.total - inv.amountPaid).toFixed(2)}` : '',
@@ -1598,7 +1598,7 @@ function InvoiceTracker() {
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                     <Stat label="Subtotal" value={`$${inv.subtotal.toLocaleString()}`} />
                     <Stat label="Overhead" value={`$${inv.overhead.toLocaleString()}`} />
-                    <Stat label="Margin" value={`$${inv.margin.toLocaleString()}`} />
+                    <Stat label="Markup" value={`$${inv.margin.toLocaleString()}`} />
                     <Stat label="Total" value={`$${inv.total.toLocaleString()}`} accent />
                   </div>
 
