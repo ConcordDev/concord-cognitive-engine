@@ -170,7 +170,15 @@ export function PaymentsPanel() {
         <div className="p-3 space-y-3">
           {!stripeConfigured && (
             <div className="rounded border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-100" role="status">
-              Online payment is not configured. Card charges are unavailable, and this screen will not issue a receipt.
+              <p>Online payment is not configured. Card charges are unavailable, and this screen will not issue a receipt.</p>
+              {/* FIX-government-021: the unconfigured state must show an
+                  honest disabled control, not banner text alone. */}
+              <div className="mt-2 flex items-center gap-2">
+                <button type="button" disabled title="Online payment is not configured" className="px-3 py-1.5 text-xs rounded bg-emerald-500/20 text-emerald-300 opacity-40 cursor-not-allowed inline-flex items-center gap-1">
+                  <CreditCard className="w-3 h-3" />Pay
+                </button>
+                <span className="text-[11px] text-amber-100/80">Card payment is unavailable until online payment is configured.</span>
+              </div>
             </div>
           )}
           {payError && <p className="text-xs text-rose-300" role="alert">{payError}</p>}
@@ -186,9 +194,7 @@ export function PaymentsPanel() {
                     <FileText className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
                     <span className="text-xs text-white flex-1 truncate">{p.recordNumber} — {p.kind}</span>
                     <span className="text-xs text-amber-300 font-mono">{money(p.feeUsd)}</span>
-                    {stripeConfigured && (
-                      <button onClick={() => startCheckout('permit', p.id)} disabled={busy || !stripeConfigured} title={stripeConfigured ? undefined : 'Online payment is not configured'} className="px-2 py-1 text-[10px] rounded bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 disabled:opacity-40">Pay</button>
-                    )}
+                    <button onClick={() => startCheckout('permit', p.id)} disabled={busy || !stripeConfigured} title={stripeConfigured ? undefined : 'Online payment is not configured'} className="px-2 py-1 text-[10px] rounded bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 disabled:opacity-40">Pay</button>
                   </li>
                 ))}
                 {unpaidFines.map(f => (
@@ -197,9 +203,7 @@ export function PaymentsPanel() {
                     <span className="text-xs text-white flex-1 truncate">{f.reason} — {f.payerName}</span>
                     <span className="text-xs text-amber-300 font-mono">{money(f.amountUsd)}</span>
                     <button type="button" className="text-[10px] text-rose-300" onClick={async () => { await lensRun({ domain: 'government', action: 'fines-delete', input: { id: f.id } }); await refresh(); }}>Remove</button>
-                    {stripeConfigured && (
-                      <button onClick={() => startCheckout('fine', f.id)} disabled={busy || !stripeConfigured} title={stripeConfigured ? undefined : 'Online payment is not configured'} className="px-2 py-1 text-[10px] rounded bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 disabled:opacity-40">Pay</button>
-                    )}
+                    <button onClick={() => startCheckout('fine', f.id)} disabled={busy || !stripeConfigured} title={stripeConfigured ? undefined : 'Online payment is not configured'} className="px-2 py-1 text-[10px] rounded bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 disabled:opacity-40">Pay</button>
                   </li>
                 ))}
               </ul>
