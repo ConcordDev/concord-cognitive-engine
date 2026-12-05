@@ -5,13 +5,34 @@
 import { useCallback, useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { code, type Problem } from './proofApi';
+import { code, type Problem, type RunCheck } from './proofApi';
+import { trimPyodideFrames } from '../pythonTraceback';
 import type { TestRunReport } from './proofRunner';
 
 export type DockTab = 'problems' | 'output' | 'tests' | 'refs' | 'blame';
-export interface RunOutput { path: string; stdout: string; stderr: string; exitCode: number | null; timedOut: boolean; elapsedMs: number; where: 'browser' | 'sandbox'; note?: string }
+export interface RunOutput { path: string; stdout: string; stderr: string; exitCode: number | null; timedOut: boolean; elapsedMs: number | null; where: 'browser' | 'sandbox'; note?: string }
 export interface Refs { symbol: string | null; source: string; references: { path: string; line: number; snippet?: string; preview?: string; text?: string }[] }
 export interface Blame { path: string; blame: { lineNo: number; commitId: string | null; author?: string | null; message?: string | null; committedAt?: string | null; text: string }[] }
+
+/** code.proof-attest keeps the last 4,000 characters of each stream (server/domains/code-proof.js MAX_TEXT). */
+const RECEIPT_TAIL_CHARS = 4000;
+
+/**
+ * The last run as the proof recorded it, for the Output tab after a reload (the live
+ * output is only in memory). Only what the receipt holds: the file, exit code, timing
+ * and the kept tail of each stream, labelled as such; nothing when no run was recorded.
+ */
+export function outputFromRunCheck(run: RunCheck | null | undefined): RunOutput | null {
+  if (!run || !run.at || !run.path || typeof run.exitCode !== 'number') return null;
+  const py = /\.py$/i.test(run.path);
+  const stdout = run.stdoutTail || '';
+  const stderr = py ? trimPyodideFrames(run.stderrTail || '') : run.stderrTail || '';
+  const when = new Date(run.at);
+  const notes = [`recorded in the proof ${Number.isNaN(when.getTime()) ? run.at : when.toLocaleString()}`];
+  if (run.status === 'stale') notes.push('the code changed since');
+  if (stdout.length >= RECEIPT_TAIL_CHARS || (run.stderrTail || '').length >= RECEIPT_TAIL_CHARS) notes.push('the receipt keeps the last 4,000 characters of each stream');
+  return { path: run.path, stdout, stderr, exitCode: run.exitCode, timedOut: run.timedOut === true, elapsedMs: typeof run.durationMs === 'number' ? run.durationMs : null, where: 'browser', note: notes.join('; ') };
+}
 
 export function Dock({ projectId, tab, setTab, onClose, onReveal, fingerprint, output, tests, refs, blame }: {
   projectId: string; tab: DockTab; setTab: (t: DockTab) => void; onClose: () => void;
@@ -66,7 +87,7 @@ export function Dock({ projectId, tab, setTab, onClose, onReveal, fingerprint, o
             {!output && <p className="text-[12px] pf-faint">Run a file with ⌘↵. It runs in your browser, and the result goes into the proof.</p>}
             {output && (
               <>
-                <p className="pf-num mb-2 text-[11px] pf-muted"><span className="pf-mono pf-text-2">{output.path}</span> · {output.where === 'browser' ? 'your browser' : 'server sandbox'} · {output.timedOut ? <span className="pf-fail">timed out</span> : output.exitCode === null ? <span className="pf-muted">did not run</span> : <span className={output.exitCode === 0 ? 'pf-ok' : 'pf-fail'}>exit {output.exitCode}</span>}{output.exitCode !== null || output.timedOut ? ` · ${output.elapsedMs} ms` : ''}{output.note ? ` · ${output.note}` : ''}</p>
+                <p className="pf-num mb-2 text-[11px] pf-muted"><span className="pf-mono pf-text-2">{output.path}</span> · {output.where === 'browser' ? 'your browser' : 'server sandbox'} · {output.timedOut ? <span className="pf-fail">timed out</span> : output.exitCode === null ? <span className="pf-muted">did not run</span> : <span className={output.exitCode === 0 ? 'pf-ok' : 'pf-fail'}>exit {output.exitCode}</span>}{(output.exitCode !== null || output.timedOut) && output.elapsedMs !== null ? ` · ${output.elapsedMs} ms` : ''}{output.note ? ` · ${output.note}` : ''}</p>
                 <pre className="pf-mono whitespace-pre-wrap break-words text-[12px] pf-text-2">{output.stdout || (output.stderr ? '' : '(no output)')}</pre>
                 {output.stderr && <pre className="pf-mono mt-1 whitespace-pre-wrap break-words text-[12px] pf-fail">{output.stderr}</pre>}
               </>
