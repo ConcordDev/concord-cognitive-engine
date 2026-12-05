@@ -70,6 +70,51 @@ function speciesOf(row) {
   return a.startsWith("creature:") ? a.slice("creature:".length) : a;
 }
 
+// ── Lineage persistence + lookup hardening (Pair-4 return) ─────────────
+// generateHybrid persists the lineage row best-effort; a fresh breed
+// whose row never landed reads as "No lineage record" in the browser
+// even though the breed receipt names the creature. The breed macro
+// verifies the row and repairs it from the hybrid result when absent.
+export function persistLineageRow(db, { hybrid, parents, generation, stability, crossWorld }) {
+  if (!db || !hybrid?.id || !Array.isArray(parents) || parents.length < 2) return false;
+  try {
+    ensureCrossbreedingTables(db);
+    const existing = db.prepare(`SELECT child_id FROM creature_lineage WHERE child_id = ?`).get(hybrid.id);
+    if (existing) return true;
+    db.prepare(`
+      INSERT INTO creature_lineage (child_id, parent_a, parent_b, generation, stability, cross_world, blueprint, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, unixepoch())
+    `).run(hybrid.id, parents[0], parents[1], generation ?? 1, stability ?? 0.5, crossWorld ? 1 : 0, JSON.stringify(hybrid));
+    return !!db.prepare(`SELECT child_id FROM creature_lineage WHERE child_id = ?`).get(hybrid.id);
+  } catch {
+    return false;
+  }
+}
+
+// When the direct child_id lookup misses, the record may still stand
+// under the blueprint's own id (child_id divergence) or in a blueprint
+// DTU whose body names this creature and its parents. Both are real
+// records — surface them instead of reporting no lineage.
+export function lineageFallback(db, creatureId) {
+  if (!db || !creatureId) return null;
+  try {
+    // Bounded prefilter: escaped LIKE over the small creature_lineage
+    // table, capped rows, exact id match after parse. No scan of the
+    // dtus table — lineage surfaces only from lineage rows.
+    const escaped = String(creatureId).replace(/[\\%_]/g, (c) => `\\${c}`);
+    const rows = db.prepare(
+      `SELECT * FROM creature_lineage WHERE blueprint LIKE ? ESCAPE '\\' LIMIT 50`
+    ).all(`%${escaped}%`);
+    for (const row of rows || []) {
+      try {
+        const bp = JSON.parse(row.blueprint);
+        if (bp?.id === creatureId) return row;
+      } catch { /* skip unparseable blueprint */ }
+    }
+  } catch { /* lineage table absent */ }
+  return null;
+}
+
 // ── Asset Studio — creature authoring / lineage helpers ────────────────
 // Mirrors the proven building-publish / asset-fuse pattern in
 // server/domains/gamedesign.js (Increment 1 + 5): mint real creator-
@@ -366,7 +411,12 @@ export default function registerCreatureMacros(register) {
     if (!db) return { ok: false, reason: "no_db" };
     const creatureId = input.creatureId || input.creature_id;
     if (!creatureId) return { ok: false, reason: "missing_creature_id" };
-    return { ok: true, lineage: getLineage(db, creatureId) || { self: null, descendants: [] } };
+    const lineage = getLineage(db, creatureId) || { self: null, descendants: [] };
+    if (!lineage.self) {
+      const fallback = lineageFallback(db, creatureId);
+      if (fallback) lineage.self = fallback;
+    }
+    return { ok: true, lineage };
   }, { note: "lineage (self + descendants) for a creature id" });
 
   /**
@@ -432,6 +482,15 @@ export default function registerCreatureMacros(register) {
       const environment = biome ? { kind: biome } : null;
       const result = generateHybrid(db, { a: pa, b: pb, environment });
       if (!result.ok) return result;
+      // The lineage row is the breed's record of itself — verify it
+      // landed and repair it from the result when it did not.
+      const lineagePersisted = persistLineageRow(db, {
+        hybrid: result.hybrid,
+        parents: result.parents,
+        generation: result.generation,
+        stability: result.stability,
+        crossWorld: result.crossWorld,
+      });
       try { announceCreatureBorn(result, worldId); } catch { /* presentation optional */ }
 
       // ── Creatures-C — the composition flywheel ────────────────────────
@@ -509,6 +568,7 @@ export default function registerCreatureMacros(register) {
         generation: result.generation,
         parents: result.parents,
         sameEnvironmentBonus: sameEnv,
+        lineagePersisted,
         // Creatures-C additive fields (null / [] when no owned parents).
         offspringDtuId,
         citations,
@@ -686,6 +746,7 @@ export default function registerCreatureMacros(register) {
       } catch { spawns = []; }
       creatures.push({
         dtuId: row.id,
+        creatureId: body.meta.creatureId ?? null,
         name: row.title,
         species_id: body.meta.species_id ?? null,
         kind: body.meta.kind ?? null,
