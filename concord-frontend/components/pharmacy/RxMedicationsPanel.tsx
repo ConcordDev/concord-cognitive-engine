@@ -72,6 +72,21 @@ export function RxMedicationsPanel({ onChange }: { onChange: () => void }) {
 
   useEffect(() => { void refresh(); }, [refresh]);
 
+  // pharmacy-001: Escape closes the unsaved Add-medication form and
+  // resets it, discarding the draft.
+  useEffect(() => {
+    if (!showAdd) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowAdd(false);
+        setForm({ name: '', strength: '', form: 'tablet', quantity: '', refillsRemaining: '' });
+        setError(null);
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [showAdd]);
+
   const addMed = async () => {
     if (!form.name.trim()) { setError('Medication name is required.'); return; }
     const r = await lensRun('pharmacy', 'med-add', {
@@ -228,7 +243,9 @@ export function RxMedicationsPanel({ onChange }: { onChange: () => void }) {
             <input placeholder="Refills left" inputMode="numeric" value={form.refillsRemaining} onChange={(e) => setForm({ ...form, refillsRemaining: e.target.value })}
               className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
             <button type="button" onClick={addMed}
-              className="col-span-3 bg-amber-700 hover:bg-amber-500 text-white text-xs font-medium rounded-lg px-2 py-1.5">Save medication</button>
+              className="col-span-2 bg-amber-700 hover:bg-amber-500 text-white text-xs font-medium rounded-lg px-2 py-1.5">Save medication</button>
+            <button type="button" onClick={() => { setShowAdd(false); setForm({ name: '', strength: '', form: 'tablet', quantity: '', refillsRemaining: '' }); setError(null); }}
+              className="bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium rounded-lg px-2 py-1.5">Cancel</button>
           </div>
         )}
 
