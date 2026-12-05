@@ -31,11 +31,11 @@ describe("conkay_sheetmetal duct-shop-output and save-duct-output", () => {
     assert.equal(saved.ok, true, JSON.stringify(saved));
   });
 
-  it("saves the cut list, flat patterns and job sheet as DTUs the owner reads back and can list for sale", async () => {
+  it("saves the cut list, flat patterns and job sheet as DTUs the owner reads back and, when asked to, can list for sale", async () => {
     const computed = await lensRun("conkay_sheetmetal", "duct-shop-output", { params: { job: JOB, pieces: PIECES, title: "Fixture job" } }, owner);
     assert.equal(computed.ok, true, JSON.stringify(computed).slice(0, 500));
     assert.equal(computed.result.saved, undefined); // computes only
-    const r = await lensRun("conkay_sheetmetal", "save-duct-output", { params: { job: JOB, pieces: PIECES, title: "Fixture job" } }, owner);
+    const r = await lensRun("conkay_sheetmetal", "save-duct-output", { params: { job: JOB, pieces: PIECES, title: "Fixture job", forSale: true } }, owner);
     assert.equal(r.ok, true, JSON.stringify(r).slice(0, 500));
     const out = r.result;
     assert.equal(out.status, "complete");
@@ -64,11 +64,16 @@ describe("conkay_sheetmetal duct-shop-output and save-duct-output", () => {
     assert.equal(listed.ok, true, JSON.stringify(listed).slice(0, 400));
   });
 
-  it("forSale false leaves the sale scope off; a user with no chart gets the needs, and nothing is saved", async () => {
-    const r = await lensRun("conkay_sheetmetal", "save-duct-output", { params: { job: JOB, pieces: PIECES, forSale: false } }, owner);
-    assert.equal(r.ok, true, JSON.stringify(r).slice(0, 300));
-    const listed = await run("marketplace", "list", { dtuId: r.result.saved[0].dtuId, price: 25 }, owner);
-    assert.equal(listed.error, "license_scope_denied");
+  it("not listable unless asked: forSale left out, false or not exactly true leaves the sale scope off; a user with no chart gets the needs, and nothing is saved", async () => {
+    for (const params of [{ job: JOB, pieces: PIECES }, { job: JOB, pieces: PIECES, forSale: false }, { job: JOB, pieces: PIECES, forSale: "true" }]) {
+      const r = await lensRun("conkay_sheetmetal", "save-duct-output", { params }, owner);
+      assert.equal(r.ok, true, JSON.stringify(r).slice(0, 300));
+      assert.equal(r.result.saved.length, 3);
+      for (const s of r.result.saved) {
+        const listed = await run("marketplace", "list", { dtuId: s.dtuId, price: 25 }, owner);
+        assert.equal(listed.error, "license_scope_denied", `${s.kind} with forSale ${JSON.stringify(params.forSale)}`);
+      }
+    }
 
     const none = await lensRun("conkay_sheetmetal", "save-duct-output", { params: { job: JOB, pieces: PIECES } }, stranger);
     assert.equal(none.ok, true);
