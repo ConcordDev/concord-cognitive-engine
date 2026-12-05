@@ -15,7 +15,7 @@
  * Every value rendered comes from a real macro response — no mock data.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   TrendingUp, Plus, Loader2, X, Trophy, BarChart3, Tag, Search, Clock,
   Flame, ListOrdered, LogOut, Gavel, ShieldCheck,
@@ -312,6 +312,28 @@ function CreateMarketForm({
   const [seedSparks, setSeed] = useState('10');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const formRef = useRef<HTMLDivElement>(null);
+
+  // FIX-markets-008: Tab and Shift+Tab wrap inside the dialog instead
+  // of leaving for the page controls behind it.
+  const trapTab = (e: React.KeyboardEvent) => {
+    if (e.key !== 'Tab') return;
+    const root = formRef.current;
+    if (!root) return;
+    const focusables = Array.from(
+      root.querySelectorAll<HTMLElement>('button, input, textarea, select, [tabindex]:not([tabindex="-1"])'),
+    ).filter((el) => !el.hasAttribute('disabled'));
+    if (focusables.length === 0) return;
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  };
 
   const submit = async () => {
     setBusy(true);
@@ -331,7 +353,7 @@ function CreateMarketForm({
   };
 
   return (
-    <div className="mb-3 rounded-lg border border-indigo-500/30 bg-indigo-950/40 p-3">
+    <div ref={formRef} role="dialog" aria-label="Propose a new market" onKeyDown={trapTab} className="mb-3 rounded-lg border border-indigo-500/30 bg-indigo-950/40 p-3">
       <div className="mb-2 flex items-center justify-between">
         <span className="text-xs font-semibold text-indigo-200">Propose a new market</span>
         <button type="button" onClick={onClose} className="text-gray-400 hover:text-gray-300" aria-label="Close">
