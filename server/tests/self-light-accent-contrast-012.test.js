@@ -11,8 +11,16 @@ const css = fs.readFileSync(path.join(__dirname, '..', '..', 'concord-frontend',
 
 test('light theme flips rose text shades to dark, legible values', () => {
   assert.match(css, /\[data-theme="light"\] \.text-rose-200[^{]*\{ color: #9f1239; \}/);
-  assert.match(css, /\[data-theme="light"\] \.text-rose-400[^{]*\{ color: #be123c; \}/);
+  assert.match(css, /\[data-theme="light"\] \.text-rose-400[^{]*\{ color: #881337; \}/);
+  assert.match(css, /\[data-theme="light"\] \.text-rose-500[^{]*\{ color: #9f1239; \}/);
   assert.match(css, /\[data-theme="light"\] \.text-emerald-400[^{]*\{ color: #047857; \}/);
+});
+
+test('return leg: orange/red/emerald-100 accent gaps flip too', () => {
+  assert.match(css, /\[data-theme="light"\] \.text-orange-300[^{]*\{ color: #9a3412; \}/);
+  assert.match(css, /\[data-theme="light"\] \.text-orange-400[^{]*\{ color: #9a3412; \}/);
+  assert.match(css, /\[data-theme="light"\] \.text-red-400[^{]*\{ color: #991b1b; \}/);
+  assert.match(css, /\[data-theme="light"\] \.text-emerald-100[^{]*\{ color: #065f46; \}/);
 });
 
 test('bg-black island keeps pale rose text for inputs authored on black', () => {
