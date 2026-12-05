@@ -316,6 +316,7 @@ function ProposalsTab() {
   const [rendered, setRendered] = useState<{ number: string; document: string } | null>(null);
   const [renderError, setRenderError] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const invalidateStats = useInvalidateStats();
 
   const load = useCallback(async () => {
@@ -334,6 +335,28 @@ function ProposalsTab() {
     });
     setBusy(false);
     if (r) { setClient(''); setTitle(''); setScope(''); setLines([newLine()]); await load(); invalidateStats(); }
+  };
+  // masonry-001: draft rows carry an Edit control that loads the draft
+  // into the form; saving writes through proposal-update.
+  const startEdit = (p: Proposal) => {
+    setEditingId(p.id);
+    setClient(p.client || '');
+    setTitle(p.projectTitle || '');
+    setScope(p.scopeOfWork || '');
+    setMargin(p.marginPct ?? 15);
+    setTax(p.taxPct ?? 0);
+    setLines((p.lines && p.lines.length ? p.lines : [newLine()]).map((l) => ({ id: l.id || `l${++liSeq}`, description: l.description || '', unit: l.unit || 'each', quantity: l.quantity ?? 1, unitCost: l.unitCost ?? 0 })));
+  };
+  const cancelEdit = () => { setEditingId(null); setClient(''); setTitle(''); setScope(''); setLines([newLine()]); };
+  const saveEdit = async () => {
+    if (!editingId) return;
+    setBusy(true);
+    const r = await run<Proposal>('proposal-update', {
+      id: editingId, client, projectTitle: title, scopeOfWork: scope, marginPct: margin, taxPct: tax,
+      lineItems: lines.filter((l) => l.description.trim()),
+    });
+    setBusy(false);
+    if (r) { cancelEdit(); await load(); invalidateStats(); }
   };
   const setStatus = async (id: string, status: string) => { await run('proposal-update-status', { id, status }); await load(); invalidateStats(); };
   const del = async (id: string) => { await run('proposal-delete', { id }); await load(); invalidateStats(); };
@@ -357,7 +380,7 @@ function ProposalsTab() {
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_1fr]">
       <div className={card}>
-        <h4 className="mb-3 text-sm font-semibold text-white">New proposal</h4>
+        <h4 className="mb-3 text-sm font-semibold text-white">{editingId ? 'Edit proposal' : 'New proposal'}</h4>
         <div className="grid grid-cols-2 gap-3">
           <div><label className={lbl}>Client</label><input className={inp} value={client} onChange={(e) => setClient(e.target.value)} /></div>
           <div><label className={lbl}>Project</label><input className={inp} value={title} onChange={(e) => setTitle(e.target.value)} /></div>
@@ -381,9 +404,18 @@ function ProposalsTab() {
           <div><label className={lbl}>Overhead/profit %</label><input type="number" className={inp} value={margin} onChange={(e) => setMargin(Number(e.target.value) || 0)} /></div>
           <div><label className={lbl}>Tax %</label><input type="number" className={inp} value={tax} onChange={(e) => setTax(Number(e.target.value) || 0)} /></div>
         </div>
-        <button className={`${btnP} mt-4`} onClick={create} disabled={busy || !client.trim()}>
-          {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileText className="h-3.5 w-3.5" />}Create proposal
-        </button>
+        {editingId ? (
+          <div className="mt-4 flex gap-2">
+            <button className={btnP} onClick={saveEdit} disabled={busy || !client.trim()}>
+              {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileText className="h-3.5 w-3.5" />}Save changes
+            </button>
+            <button className={btnS} onClick={cancelEdit} disabled={busy}>Cancel</button>
+          </div>
+        ) : (
+          <button className={`${btnP} mt-4`} onClick={create} disabled={busy || !client.trim()}>
+            {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileText className="h-3.5 w-3.5" />}Create proposal
+          </button>
+        )}
       </div>
 
       <div className={card}>
@@ -400,6 +432,9 @@ function ProposalsTab() {
               <span className="rounded bg-zinc-800 px-2 py-0.5 text-[10px] uppercase text-amber-300">{p.status}</span>
             </div>
             <div className="mt-2 flex flex-wrap gap-1.5">
+              {p.status === 'draft' && (
+                <button className={btnS} onClick={() => startEdit(p)} aria-label={`Edit proposal ${p.number}`}>Edit</button>
+              )}
               {(['sent', 'accepted', 'declined'] as const).map((st) => (
                 <button key={st} className={btnS} onClick={() => setStatus(p.id, st)}>{st}</button>
               ))}
