@@ -354,6 +354,13 @@ export default function registerNonprofitActions(registerLensAction) {
       const arr = npList(npMap(s, "donors"), npActor(ctx));
       const i = arr.findIndex((x) => x.id === params.id);
       if (i < 0) return { ok: false, error: "donor not found" };
+      // FIX-nonprofit-007: the delete cascade must reach campaign
+      // aggregates — the donor's campaign donations leave with the
+      // donor, so raised/donor counts recompute from what remains.
+      for (const campaign of npCampaigns(s, npActor(ctx))) {
+        campaign.donations = (campaign.donations || []).filter((d) => d.donorId !== params.id);
+        campaign.raised = campaign.donations.reduce((n, d) => n + (Number(d.amount) || 0), 0);
+      }
       arr.splice(i, 1); saveNonprofit();
       return { ok: true, result: { deleted: params.id } };
     } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
