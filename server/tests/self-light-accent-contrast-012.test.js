@@ -10,8 +10,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const css = fs.readFileSync(path.join(__dirname, '..', '..', 'concord-frontend', 'app', 'globals.css'), 'utf8');
 
 test('light theme flips rose text shades to dark, legible values', () => {
-  assert.match(css, /\[data-theme="light"\] \.text-rose-200[^{]*\{ color: #9f1239; \}/);
-  assert.match(css, /\[data-theme="light"\] \.text-rose-400[^{]*\{ color: #881337; \}/);
+  assert.match(css, /\[data-theme="light"\] \.text-rose-200[^{]*\{ color: #881337; \}/);
+  assert.match(css, /\[data-theme="light"\] \.text-rose-400[^{]*\{ color: #4c0519; \}/);
   assert.match(css, /\[data-theme="light"\] \.text-rose-500[^{]*\{ color: #9f1239; \}/);
   assert.match(css, /\[data-theme="light"\] \.text-emerald-400[^{]*\{ color: #047857; \}/);
 });
