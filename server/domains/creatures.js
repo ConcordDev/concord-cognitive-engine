@@ -98,7 +98,13 @@ export function persistLineageRow(db, { hybrid, parents, generation, stability, 
 export function lineageFallback(db, creatureId) {
   if (!db || !creatureId) return null;
   try {
-    const rows = db.prepare(`SELECT * FROM creature_lineage WHERE blueprint IS NOT NULL`).all();
+    // Bounded prefilter: escaped LIKE over the small creature_lineage
+    // table, capped rows, exact id match after parse. No scan of the
+    // dtus table — lineage surfaces only from lineage rows.
+    const escaped = String(creatureId).replace(/[\\%_]/g, (c) => `\\${c}`);
+    const rows = db.prepare(
+      `SELECT * FROM creature_lineage WHERE blueprint LIKE ? ESCAPE '\\' LIMIT 50`
+    ).all(`%${escaped}%`);
     for (const row of rows || []) {
       try {
         const bp = JSON.parse(row.blueprint);
@@ -106,25 +112,6 @@ export function lineageFallback(db, creatureId) {
       } catch { /* skip unparseable blueprint */ }
     }
   } catch { /* lineage table absent */ }
-  try {
-    const dtus = db.prepare(`SELECT body_json FROM dtus WHERE body_json LIKE ?`).all(`%${creatureId}%`);
-    for (const d of dtus || []) {
-      try {
-        const body = JSON.parse(d.body_json || "{}");
-        if (body?.meta?.creatureId !== creatureId) continue;
-        const parents = Array.isArray(body?.lineage?.parents) ? body.lineage.parents : [];
-        if (parents.length === 0) continue;
-        return {
-          child_id: creatureId,
-          parent_a: parents[0] ?? null,
-          parent_b: parents[1] ?? null,
-          generation: typeof body.meta.generation === "number" ? body.meta.generation : 1,
-          stability: typeof body.meta.stability === "number" ? body.meta.stability : null,
-          created_at: null,
-        };
-      } catch { /* skip unparseable body */ }
-    }
-  } catch { /* dtus absent */ }
   return null;
 }
 

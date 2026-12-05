@@ -9,10 +9,12 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { persistLineageRow, lineageFallback } from "../domains/creatures.js";
 
-function fakeDb({ lineageRows = [], dtus = [] } = {}) {
+function fakeDb({ lineageRows = [] } = {}) {
   const rows = [...lineageRows];
+  const queries = [];
   return {
     rows,
+    queries,
     exec() {},
     prepare(sql) {
       return {
@@ -23,12 +25,10 @@ function fakeDb({ lineageRows = [], dtus = [] } = {}) {
           return undefined;
         },
         all(...args) {
-          if (sql.includes("FROM creature_lineage WHERE blueprint IS NOT NULL")) {
-            return rows.filter((r) => r.blueprint != null);
-          }
-          if (sql.includes("FROM dtus")) {
-            const needle = String(args[0] || "").replaceAll("%", "");
-            return dtus.filter((d) => d.body_json.includes(needle));
+          queries.push({ sql, args });
+          if (sql.includes("FROM creature_lineage WHERE blueprint LIKE")) {
+            const needle = String(args[0] || "").replace(/^%|%$/g, "").replace(/\\(.)/g, "$1");
+            return rows.filter((r) => typeof r.blueprint === "string" && r.blueprint.includes(needle));
           }
           return [];
         },
@@ -84,19 +84,19 @@ describe("creatures lineage return legs", () => {
     assert.equal(found?.child_id, "crt_other");
   });
 
-  it("lineageFallback reads parents from a blueprint DTU naming the creature", () => {
+  it("lineageFallback is bounded: escaped LIKE prefilter with LIMIT, no dtus scan", () => {
     const db = fakeDb({
-      dtus: [{
-        body_json: JSON.stringify({
-          meta: { type: "creature_blueprint", creatureId: "crt_child", generation: 2, stability: 0.7 },
-          lineage: { parents: ["crt_a", "crt_b"] },
-        }),
+      lineageRows: [{
+        child_id: "crt_other", parent_a: "crt_a", parent_b: "crt_b",
+        blueprint: JSON.stringify({ id: "crt_100%_x" }),
       }],
     });
-    const found = lineageFallback(db, "crt_child");
-    assert.equal(found?.child_id, "crt_child");
-    assert.equal(found?.parent_a, "crt_a");
-    assert.equal(found?.parent_b, "crt_b");
+    const found = lineageFallback(db, "crt_100%_x");
+    assert.equal(found?.child_id, "crt_other");
+    assert.equal(db.queries.length, 1);
+    assert.ok(db.queries[0].sql.includes("LIMIT 50"), "blueprint parse is row-bounded");
+    assert.ok(!db.queries[0].sql.includes("FROM dtus"), "no dtus table scan");
+    assert.equal(db.queries[0].args[0], "%crt\\_100\\%\\_x%", "LIKE wildcards escaped");
   });
 
   it("lineageFallback stays honest when no record exists", () => {
