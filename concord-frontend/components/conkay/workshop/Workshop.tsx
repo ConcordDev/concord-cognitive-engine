@@ -9,6 +9,7 @@
  *   wall  — showcase designs, your saved models, your kept DTUs;
  *   hood  — under the hood: the solver's receipt for the study, or a
  *           design's live build stream;
+ *   duct  — the sheet-metal duct takeoff (chart, pieces, flat patterns, job sheet);
  *   guest — the public demo: the same workshop with nothing stored.
  * /lenses/conkay, /conkay/demo, /conkay/designs[/id[/live]] and
  * /conkay/workbench all mount this component.
@@ -25,7 +26,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import {
-  ArrowLeft, Boxes, Eye, EyeOff, Loader2, MessageSquare, PanelLeft, Save, SlidersHorizontal, LayoutGrid, Cpu, Box, ChevronUp, ChevronDown, PanelRightOpen,
+  ArrowLeft, Boxes, Ruler, Eye, EyeOff, Loader2, MessageSquare, PanelLeft, Save, SlidersHorizontal, LayoutGrid, Cpu, Box, ChevronUp, ChevronDown, PanelRightOpen,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { DISPLAY_LABELS, VIEW_LABELS, utilizationColor, type DisplayMode, type ViewPreset } from '@/lib/conkay/beam-view';
@@ -43,6 +44,7 @@ import { KayLog, SweepTable } from './KayLog';
 import { KayHome } from './KayHome';
 import { useWorkshopController, type WorkshopController } from './useWorkshopController';
 import { BuildReportCard } from './BuildReportCard';
+import { DuctTakeoffPanel } from '../sheetmetal/DuctTakeoffPanel';
 import { isBuildReport } from '@/lib/conkay/build-report';
 import './workshop.css';
 import { workshopFontVars } from './workshopFonts';
@@ -60,12 +62,13 @@ function TableLoading({ label }: { label: string }) {
   return <div className="flex h-full items-center justify-center text-sm text-[color:var(--ws-muted)]"><Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden /> {label}</div>;
 }
 
-export type WorkshopView = 'table' | 'wall' | 'hood';
+export type WorkshopView = 'table' | 'wall' | 'hood' | 'duct';
 
 const VIEWS: Array<{ id: WorkshopView; label: string; icon: typeof Box; key: string }> = [
   { id: 'table', label: 'Table', icon: Box, key: 'g t' },
   { id: 'wall', label: 'Wall', icon: LayoutGrid, key: 'g w' },
   { id: 'hood', label: 'Under the hood', icon: Cpu, key: 'g h' },
+  { id: 'duct', label: 'Duct takeoff', icon: Ruler, key: 'g d' },
 ];
 
 export interface WorkshopProps {
@@ -110,7 +113,7 @@ function WorkshopInner({ guest = false, initialView, designId: initialDesign = n
   useEffect(() => {
     const qv = params.get('view');
     const qd = params.get('design');
-    if (qv === 'table' || qv === 'wall' || qv === 'hood') setViewState(qv);
+    if (qv === 'table' || qv === 'wall' || qv === 'hood' || qv === 'duct') setViewState(qv);
     if (qd) setDesignId(qd);
     const qb = params.get('build');
     if (qb) void c.openBuild(qb);
@@ -217,6 +220,7 @@ function WorkshopInner({ guest = false, initialView, designId: initialDesign = n
         <div className={cn(c.mobileTab === 'model' ? 'flex' : 'hidden', 'min-h-0 flex-col gap-2 lg:flex')}>
           {view === 'table' && (designId ? <DesignOnTable id={designId} onBack={closeDesign} /> : <StudyTable c={c} logOpen={logOpen} onOpenLog={() => setLogOpen(true)} />)}
           {view === 'wall' && <Wall c={c} onOpenDesign={openDesign} />}
+          {view === 'duct' && <DuctTakeoffPanel guest={guest} />}
           {view === 'hood' && (designId ? <HoodDesign id={designId} onBack={() => go('table', designId)} /> : <HoodStudy c={c} onTable={() => go('table', null)} />)}
           {(view !== 'table' || !designId) && (
             <VoiceComposer variant="workshop" busy={c.busy || c.status === 'solving'} placeholder={c.build ? 'Ask Kay about this build, or describe something new to build' : undefined} onSend={(t) => { if (view !== 'table' || designId) go('table', null); void c.send(t); }} speakText={c.speak} lastLine={logOpen ? null : lastKayLine(c)} />
