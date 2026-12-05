@@ -1073,6 +1073,59 @@ export default function registerLandscapingActions(registerLensAction) {
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
 
+  // Delete exits for the records that had none (Pair 2 draw-2 F8):
+  // invoices, inspections, plantings and care entries. Each mirrors
+  // job-delete: owner-scoped lookup, splice, save, named receipt.
+  registerLensAction("landscaping", "invoice-delete", (ctx, _a, params = {}) => {
+  try {
+    const s = getLandState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const invoices = lsInvoices(s, lsActor(ctx));
+    const idx = invoices.findIndex((i) => i.id === params.id);
+    if (idx < 0) return { ok: false, error: "invoice not found" };
+    const removed = invoices.splice(idx, 1)[0];
+    saveLand();
+    return { ok: true, result: { deleted: removed.id, number: removed.number } };
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+});
+
+  registerLensAction("landscaping", "inspection-delete", (ctx, _a, params = {}) => {
+  try {
+    const s = getLandState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const list = lsInspections(s, lsActor(ctx));
+    const idx = list.findIndex((i) => i.id === params.id);
+    if (idx < 0) return { ok: false, error: "inspection not found" };
+    const removed = list.splice(idx, 1)[0];
+    saveLand();
+    return { ok: true, result: { deleted: removed.id } };
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+});
+
+  registerLensAction("landscaping", "planting-delete", (ctx, _a, params = {}) => {
+  try {
+    const s = getLandState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const bed = lsBeds(s, lsActor(ctx)).find((b) => b.id === params.bedId);
+    if (!bed) return { ok: false, error: "bed not found" };
+    const idx = bed.plantings.findIndex((p) => p.id === params.plantingId);
+    if (idx < 0) return { ok: false, error: "planting not found" };
+    const removed = bed.plantings.splice(idx, 1)[0];
+    saveLand();
+    return { ok: true, result: { deleted: removed.id, plant: removed.plant } };
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+});
+
+  registerLensAction("landscaping", "care-delete", (ctx, _a, params = {}) => {
+  try {
+    const s = getLandState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const bed = lsBeds(s, lsActor(ctx)).find((b) => b.id === params.bedId);
+    if (!bed) return { ok: false, error: "bed not found" };
+    const idx = bed.careLog.findIndex((c) => c.id === params.careId);
+    if (idx < 0) return { ok: false, error: "care entry not found" };
+    const removed = bed.careLog.splice(idx, 1)[0];
+    saveLand();
+    return { ok: true, result: { deleted: removed.id, kind: removed.kind } };
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+});
+
   // ─── Feature 10 — Proposal → invoice status machine ──────────────────
   // `proposal-build` (Feature 6) stops at a renderable document — there was
   // no way to turn a built proposal into a tracked, payable invoice. This
