@@ -164,6 +164,14 @@ export default function PersonasPage() {
 
   const startPersona = () => { goTab('create'); setCreating(true); };
 
+  // personas-006: Escape closes the Author form like Cancel does.
+  useEffect(() => {
+    if (!creating) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setCreating(false); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [creating]);
+
   return (
     <LensShell lensId="personas" asMain={false}>
 
