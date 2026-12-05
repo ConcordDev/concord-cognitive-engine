@@ -114,7 +114,7 @@ const BOND_BADGE: Record<BondStatus, string> = {
   forfeited: 'bg-red-500/20 text-red-300 border border-red-500/30',
 };
 
-const inputCls = 'px-2 py-1.5 bg-zinc-950 border border-zinc-800 rounded text-zinc-200 text-xs w-full';
+const inputCls = 'px-2 py-1.5 bg-zinc-950 border border-zinc-800 rounded text-zinc-200 text-xs w-full placeholder:text-lattice-text/70';
 const btnPrimary = 'px-3 py-1.5 rounded bg-amber-700 hover:bg-amber-500 text-white text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1.5';
 
 const EMPTY_FORM = {
