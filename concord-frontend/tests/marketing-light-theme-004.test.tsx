@@ -26,4 +26,14 @@ describe('FIX-marketing-004 light theme panels', () => {
     }
     expect(offenders).toEqual([]);
   });
+
+  it('no literal-hex panel backgrounds escape the override', () => {
+    const offenders: string[] = [];
+    for (const file of files) {
+      const src = readFileSync(file, 'utf8');
+      const hits = src.match(/bg-\[#[0-9a-fA-F]+\]|border-white\/\d+/g);
+      if (hits) offenders.push(`${file}: ${hits.join(', ')}`);
+    }
+    expect(offenders).toEqual([]);
+  });
 });
