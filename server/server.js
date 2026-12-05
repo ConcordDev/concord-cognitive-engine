@@ -3720,21 +3720,23 @@ async function gracefulShutdown(signal) {
   // CB-1507 item 3: a non-owner under the save guard skips the flush too.
   if (!SAVE_OWNER.isOwner()) {
     structuredLog("warn", "shutdown_save_skipped_not_owner", {});
-  } else try {
-    clearTimeout(_saveTimer); // Cancel any pending debounced save
-    const data = JSON.stringify(_serializeState(), null, USE_SQLITE_STATE ? 0 : 2);
-    if (USE_SQLITE_STATE && db) {
-      const stmt = db.prepare("INSERT OR REPLACE INTO state_snapshots (id, data, version, saved_at) VALUES (1, ?, ?, ?)");
-      stmt.run(data, VERSION, new Date().toISOString());
-    } else if (typeof STATE_PATH === "string") {
-      const seq = _stateMutationSeq;
-      writeFileAtomicSync(STATE_PATH, data);
-      _stateSnapshotOrder.committed(seq);
+  } else {
+    try {
+      clearTimeout(_saveTimer); // Cancel any pending debounced save
+      const data = JSON.stringify(_serializeState(), null, USE_SQLITE_STATE ? 0 : 2);
+      if (USE_SQLITE_STATE && db) {
+        const stmt = db.prepare("INSERT OR REPLACE INTO state_snapshots (id, data, version, saved_at) VALUES (1, ?, ?, ?)");
+        stmt.run(data, VERSION, new Date().toISOString());
+      } else if (typeof STATE_PATH === "string") {
+        const seq = _stateMutationSeq;
+        writeFileAtomicSync(STATE_PATH, data);
+        _stateSnapshotOrder.committed(seq);
+      }
+      structuredLog("info", "shutdown_state_saved", {});
+      _syncLensRecords();
+    } catch (e) {
+      console.error("[Shutdown] State save failed:", e.message);
     }
-    structuredLog("info", "shutdown_state_saved", {});
-    _syncLensRecords();
-  } catch (e) {
-    console.error("[Shutdown] State save failed:", e.message);
   }
   // Embedding vectors are written in batches (embeddings.js); land the last batch before db.close.
   try { flushEmbeddingWrites(); } catch { /* recomputable */ }
@@ -19868,7 +19870,9 @@ function makeCtx(req=null) {
         // the queued item then returns at once when it reaches a slot.
         return await Promise.race([
           _queued,
-          new Promise((resolve) => signal.addEventListener("abort", () => resolve({ ok: false, error: "aborted", aborted: true, brain: _useBrainName, source: "ollama" }), { once: true })),
+          new Promise((resolve) => {
+            signal.addEventListener("abort", () => resolve({ ok: false, error: "aborted", aborted: true, brain: _useBrainName, source: "ollama" }), { once: true });
+          }),
         ]);
       }
     }
