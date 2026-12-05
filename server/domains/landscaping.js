@@ -190,14 +190,21 @@ export default function registerLandscapingActions(registerLensAction) {
       const m = p.main_species || {};
       const growth = m.growth || {};
       const spec = m.specifications || {};
+      // The detail endpoint returns genus (and sometimes family) as a
+      // taxonomy OBJECT ({id, name, common_name, slug, links}), unlike
+      // the search endpoint's plain strings. Passing it through raw
+      // crashed the detail view (React #31: object rendered as a
+      // child) and the crash recovery lost the search results.
+      // Normalize to the name string the surface renders.
+      const nameOf = (v) => (typeof v === "string" ? v : v?.name ?? undefined);
       return {
         ok: true,
         result: {
           id: p.id,
           commonName: p.common_name,
           scientificName: p.scientific_name,
-          family: p.family,
-          genus: p.genus,
+          family: nameOf(p.family),
+          genus: nameOf(p.genus),
           edible: m.edible,
           ediblePart: m.edible_part,
           vegetable: m.vegetable,
