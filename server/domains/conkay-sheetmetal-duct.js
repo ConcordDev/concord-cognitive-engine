@@ -8,8 +8,8 @@
 //                job sheet with what to confirm. Computes only; nothing is saved.
 //   save-duct-output { job, pieces, tableId?, title?, forSale? }
 //                → the same, each output saved as a private DTU the caller owns (tagged bom / drawing / spec, the
-//                takeoff's machine-readable parts in meta). Its license carries marketplace_sale unless forSale is
-//                false, so the owner can price it with marketplace.list; publishing goes through the usual public
+//                takeoff's machine-readable parts in meta). Its license carries marketplace_sale only when forSale is
+//                true (default off: listing is a choice), so the owner can then price it with marketplace.list; publishing goes through the usual public
 //                gates, not around them. A separate action so the write is classified as one (mcp bridge risk).
 // The chart is the shop's own: tableId when given (one the caller may read), otherwise the newest
 // galvanized chart the caller saved that has duct construction rows (from the list my-tables shows). With none, the result says so
@@ -145,7 +145,7 @@ export default function registerConkaySheetmetalDuctActions(registerLensAction) 
         { kind: "job_sheet", title: `Duct job sheet: ${title}`, tags: ["spec"], creti: `${title}: job sheet\n${summary}\nTo confirm: ${sheet.toConfirm.map((c) => c.item).join(", ")}`, format: "text/html", content: sheet.html },
       ];
       for (const item of items) {
-        try { saved.push(await saveOutput(ctx, { ...item, takeoff, forSale: params.forSale !== false })); } catch (e) {
+        try { saved.push(await saveOutput(ctx, { ...item, takeoff, forSale: params.forSale === true })); } catch (e) {
           // Say what was saved before the failure, so nothing is saved twice on a retry.
           return { ok: false, error: e.code || "output_not_saved", message: String(e.message || e), saved };
         }
