@@ -20,6 +20,7 @@ import { pipelineEnabled, checkPipeline } from '../pipeline/pipelineFlag';
 import { ProofStrip, type Busy } from './ProofStrip';
 import { FilesPane, SearchPane, ChangesPane } from './SidePanes';
 import { AgentPane, useProposals } from './AgentPane';
+import { PaneResizer, usePaneWidth } from './PaneResizer';
 import { LibraryPane } from './LibraryPane';
 import { Dock, type Blame, type DockTab, type Refs, type RunOutput } from './Dock';
 import { ReviewView } from './ReviewView';
@@ -75,6 +76,8 @@ export function Workbench({ projectId, onExit }: { projectId: string; onExit: ()
   const agent = useProposals(ps, projectId);
   const narrow = useNarrow();
   const [pane, setPane] = useState<Pane | null>('files');
+  // The Agent pane's width is the member's to set (answers and code read better wide).
+  const [agentWidth, setAgentWidth] = usePaneWidth('pf.agentPaneWidth', 320);
   const [mobileTab, setMobileTab] = useState<'files' | 'code' | 'proof'>('code');
   const [center, setCenter] = useState<Center>({ kind: 'edit' });
   const [dock, setDock] = useState<DockTab | null>(null);
@@ -360,7 +363,7 @@ export function Workbench({ projectId, onExit }: { projectId: string; onExit: ()
   );
 
   const paneEl = pane && (
-    <div className={cn('pf-panel min-h-0 border-r pf-rule', narrow ? 'h-full w-full border-r-0' : 'w-64 flex-shrink-0 xl:w-72')}>
+    <div className={cn('pf-panel min-h-0 border-r pf-rule', narrow ? 'h-full w-full border-r-0' : pane === 'agent' ? 'flex-shrink-0' : 'w-64 flex-shrink-0 xl:w-72')} style={!narrow && pane === 'agent' ? { width: agentWidth } : undefined}>
       {pane === 'files' && <FilesPane ps={ps} projectId={projectId} onReveal={reveal} changed={changedMarks} />}
       {pane === 'search' && <SearchPane ps={ps} projectId={projectId} onReveal={reveal} />}
       {pane === 'changes' && <ChangesPane ps={ps} projectId={projectId} onOpenDiff={(path, hunks) => setCenter({ kind: 'diff', path, hunks })} />}
@@ -481,6 +484,7 @@ export function Workbench({ projectId, onExit }: { projectId: string; onExit: ()
             ))}
           </nav>
           {paneEl}
+          {pane === 'agent' && <PaneResizer width={agentWidth} onChange={setAgentWidth} label="Agent pane width" />}
           {centerEl}
           {strip}
         </div>
