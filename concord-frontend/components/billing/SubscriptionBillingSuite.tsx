@@ -736,6 +736,10 @@ function DunningPanel({ onError }: { onError: (e: string) => void }) {
   // never offered it.
   const [subs, setSubs] = useState<MacroJSON[]>([]);
   const [openSubId, setOpenSubId] = useState('');
+  // FIX-billing-010 (SPLIT leg): opening a case requires the subscription
+  // link and an armed confirmation — it never executes on first click.
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [openErr, setOpenErr] = useState<string | null>(null);
   // FIX-billing-008: case deletion state.
   const [confirmDeleteCaseId, setConfirmDeleteCaseId] = useState<string | null>(null);
 
@@ -751,9 +755,16 @@ function DunningPanel({ onError }: { onError: (e: string) => void }) {
   useEffect(() => { reload(); }, []);
 
   const open = async () => {
+    if (!openSubId) {
+      setConfirmOpen(false);
+      setOpenErr('Pick the subscription whose payment failed — a dunning case needs its subscription link.');
+      return;
+    }
+    if (!confirmOpen) { setOpenErr(null); setConfirmOpen(true); return; }
+    setConfirmOpen(false);
     setBusy(true);
     try {
-      await run('dunning-open', { amount: Number(amount), reason, ...(openSubId ? { subscriptionId: openSubId } : {}) });
+      await run('dunning-open', { amount: Number(amount), reason, subscriptionId: openSubId });
       await reload();
     } catch (e) { onError(e instanceof Error ? e.message : 'open failed'); }
     setBusy(false);
@@ -792,9 +803,9 @@ function DunningPanel({ onError }: { onError: (e: string) => void }) {
       <Card>
         <div className="mb-2 text-xs font-semibold text-zinc-200">Open dunning case for a failed payment</div>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <Field label="Amount"><input className={inputCls} type="number" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
+          <Field label="Amount"><input className={inputCls} type="number" value={amount} onChange={(e) => { setAmount(e.target.value); setConfirmOpen(false); }} /></Field>
           <Field label="Reason">
-            <select className={inputCls} value={reason} onChange={(e) => setReason(e.target.value)}>
+            <select className={inputCls} value={reason} onChange={(e) => { setReason(e.target.value); setConfirmOpen(false); }}>
               <option value="card_declined">card_declined</option>
               <option value="insufficient_funds">insufficient_funds</option>
               <option value="expired_card">expired_card</option>
@@ -802,13 +813,20 @@ function DunningPanel({ onError }: { onError: (e: string) => void }) {
             </select>
           </Field>
           <Field label="Subscription (whose payment failed)">
-            <select className={inputCls} value={openSubId} onChange={(e) => setOpenSubId(e.target.value)}>
-              <option value="">— unlinked —</option>
+            <select className={inputCls} value={openSubId} onChange={(e) => { setOpenSubId(e.target.value); setConfirmOpen(false); setOpenErr(null); }}>
+              <option value="">Pick a subscription</option>
               {subs.map((su) => <option key={su.id} value={su.id}>{su.customerName}</option>)}
             </select>
           </Field>
-          <div className="flex items-end"><Btn onClick={open} busy={busy}><Plus className="h-3.5 w-3.5" />Open case</Btn></div>
+          <div className="flex items-end"><Btn onClick={open} busy={busy}><Plus className="h-3.5 w-3.5" />{confirmOpen ? 'Confirm open case' : 'Open case'}</Btn></div>
         </div>
+        {openErr && <p role="alert" className="mt-2 text-[11px] text-rose-300">{openErr}</p>}
+        {confirmOpen && (
+          <p className="mt-2 text-[11px] text-amber-200">
+            Open a dunning case for {subs.find((s) => s.id === openSubId)?.customerName || openSubId} — {amount} · {reason}? This starts the retry schedule.{' '}
+            <button onClick={() => setConfirmOpen(false)} className="text-zinc-400 underline hover:text-zinc-200">Cancel</button>
+          </p>
+        )}
       </Card>
 
       {cases.map((d) => (
