@@ -8,7 +8,7 @@
  *
  *   • Single hero panel: [Symbol] [Last] [Δ abs] [Δ%] above a
  *     lightweight-charts line series, faded pre/after-hours second row
- *     when active (text-amber-400/70).
+ *     when active (text-amber-400/70 [.light_&]:text-amber-700 [.light_&]:text-amber-700).
  *   • Timeframe pills (1D · 5D · 1M · 3M · 6M · YTD · 1Y · 5Y) below the
  *     price + a chart-type toggle (line/area) and Compare `+` button
  *     in a thin top-right control cluster.
@@ -171,8 +171,8 @@ export function MarketsQuoteDetail() {
       <header className="flex items-center justify-between gap-3 border-b border-cyan-500/15 pb-3">
         <div className="flex items-center gap-2">
           <BarChart3 className="h-5 w-5 text-cyan-400" />
-          <h2 className="text-sm font-semibold text-white">Quote Research</h2>
-          <span className="rounded bg-lattice-elevated px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-gray-400">
+          <h2 className="text-sm font-semibold text-lattice-text">Quote Research</h2>
+          <span className="rounded bg-lattice-elevated px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-lattice-text/70">
             yahoo finance · OHLCV
           </span>
         </div>
@@ -180,7 +180,7 @@ export function MarketsQuoteDetail() {
           <button
             type="button"
             onClick={reset}
-            className="rounded-md px-2 py-1 text-xs text-gray-400 transition-colors hover:bg-lattice-elevated hover:text-gray-200"
+            className="rounded-md px-2 py-1 text-xs text-lattice-text/70 transition-colors hover:bg-lattice-elevated hover:text-lattice-text"
           >
             New lookup
           </button>
@@ -189,13 +189,13 @@ export function MarketsQuoteDetail() {
 
       <form onSubmit={submitSearch} className="flex items-center gap-2">
         <div className="relative flex-1">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-400" />
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-lattice-text/70" />
           <input
             type="text"
             value={inputValue}
             onChange={(e) => setInputValue(e.target.value.toUpperCase())}
             placeholder="Ticker — AAPL, SPY, MSFT, BTC-USD, EURUSD=X, ^GSPC…"
-            className="w-full rounded-md border border-lattice-border bg-lattice-void py-1.5 pl-8 pr-3 text-sm font-mono text-white placeholder-gray-600 focus:border-cyan-500/40 focus:outline-none"
+            className="w-full rounded-md border border-lattice-border bg-lattice-void py-1.5 pl-8 pr-3 text-sm font-mono text-lattice-text placeholder-gray-600 focus:border-cyan-500/40 focus:outline-none"
           />
         </div>
         <button
@@ -215,7 +215,7 @@ export function MarketsQuoteDetail() {
       )}
 
       {!primarySymbol && !errorMsg && (
-        <div className="rounded-md border border-dashed border-lattice-border bg-lattice-void/50 px-3 py-8 text-center text-xs text-gray-400">
+        <div className="rounded-md border border-dashed border-lattice-border bg-lattice-void/50 px-3 py-8 text-center text-xs text-lattice-text/70">
           Pull a real-time quote, price chart, and side-by-side comparison for any Yahoo-listed ticker —
           equities, ETFs, indices (^GSPC), futures (ES=F), forex (EURUSD=X), or crypto (BTC-USD).
         </div>
@@ -243,7 +243,7 @@ export function MarketsQuoteDetail() {
 
           {comparisons.length > 0 && (
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[10px] uppercase tracking-wider text-gray-400">Comparing:</span>
+              <span className="text-[10px] uppercase tracking-wider text-lattice-text/70">Comparing:</span>
               {[primarySymbol, ...comparisons].map((sym, i) => (
                 <span
                   key={sym}
@@ -291,7 +291,7 @@ function QuoteHero({ symbol, quote, history }: { symbol: string; quote: Quote | 
   const deltaPct = quote?.pctChange1d ?? (delta != null && prevClose ? (delta / prevClose) * 100 : null);
   const isUp = (deltaPct ?? 0) > 0;
   const isDown = (deltaPct ?? 0) < 0;
-  const trendColor = isUp ? 'text-emerald-400' : isDown ? 'text-rose-400' : 'text-gray-400';
+  const trendColor = isUp ? 'text-emerald-400 [.light_&]:text-emerald-700' : isDown ? 'text-rose-400 [.light_&]:text-rose-700' : 'text-lattice-text/70';
   const TrendIcon = isUp ? TrendingUp : isDown ? TrendingDown : Minus;
 
   return (
@@ -305,13 +305,13 @@ function QuoteHero({ symbol, quote, history }: { symbol: string; quote: Quote | 
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline gap-3">
-            <h3 className="font-mono text-2xl font-bold tracking-tight text-white">{symbol}</h3>
+            <h3 className="font-mono text-2xl font-bold tracking-tight text-lattice-text">{symbol}</h3>
             {quote?.name && (
-              <span className="truncate text-xs text-gray-400">{quote.name}</span>
+              <span className="truncate text-xs text-lattice-text/70">{quote.name}</span>
             )}
           </div>
           <div className="mt-2 flex items-end gap-3">
-            <span className="font-mono tabular-nums text-3xl font-semibold text-white">
+            <span className="font-mono tabular-nums text-3xl font-semibold text-lattice-text">
               {price != null ? price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 4 }) : '—'}
             </span>
             <div className={`flex items-center gap-1.5 ${trendColor}`}>
@@ -324,13 +324,13 @@ function QuoteHero({ symbol, quote, history }: { symbol: string; quote: Quote | 
               </span>
             </div>
             {history?.currency && history.currency !== 'USD' && (
-              <span className="text-[10px] uppercase tracking-wider text-gray-400">
+              <span className="text-[10px] uppercase tracking-wider text-lattice-text/70">
                 {history.currency}
               </span>
             )}
           </div>
           {history?.exchangeName && (
-            <p className="mt-1 text-[11px] text-gray-400">
+            <p className="mt-1 text-[11px] text-lattice-text/70">
               {history.exchangeName}
             </p>
           )}
@@ -364,15 +364,15 @@ function QuoteFundamentals({ quote }: { quote: Quote }) {
     { label: 'Volume', value: quote.volume != null ? formatCompact(quote.volume) : null },
     { label: 'P/E (TTM)', value: quote.pe != null ? Number(quote.pe).toFixed(2) : null },
     { label: 'EPS (TTM)', value: quote.eps != null ? Number(quote.eps).toFixed(2) : null },
-    { label: '1Y Change', value: quote.pctChange1y != null ? (Number(quote.pctChange1y) >= 0 ? '+' : '') + Number(quote.pctChange1y).toFixed(2) + '%' : null, color: (Number(quote.pctChange1y) || 0) >= 0 ? 'text-emerald-400' : 'text-rose-400' },
+    { label: '1Y Change', value: quote.pctChange1y != null ? (Number(quote.pctChange1y) >= 0 ? '+' : '') + Number(quote.pctChange1y).toFixed(2) + '%' : null, color: (Number(quote.pctChange1y) || 0) >= 0 ? 'text-emerald-400 [.light_&]:text-emerald-700' : 'text-rose-400 [.light_&]:text-rose-700' },
   ];
 
   return (
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
       {cells.map((c) => (
         <div key={c.label} className="rounded-md border border-lattice-border bg-lattice-void/40 px-3 py-2">
-          <div className="text-[10px] uppercase tracking-wider text-gray-400">{c.label}</div>
-          <div className={`font-mono tabular-nums text-sm font-medium ${c.color ?? 'text-white'}`}>{c.value ?? '—'}</div>
+          <div className="text-[10px] uppercase tracking-wider text-lattice-text/70">{c.label}</div>
+          <div className={`font-mono tabular-nums text-sm font-medium ${c.color ?? 'text-lattice-text'}`}>{c.value ?? '—'}</div>
         </div>
       ))}
     </div>
@@ -402,7 +402,7 @@ function ChartControls({
             className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors ${
               activeRange === p.label
                 ? 'bg-cyan-500/15 text-cyan-300 ring-1 ring-cyan-500/30'
-                : 'text-gray-400 hover:bg-lattice-elevated hover:text-gray-200'
+                : 'text-lattice-text/70 hover:bg-lattice-elevated hover:text-lattice-text'
             }`}
           >
             {p.label}
@@ -418,7 +418,7 @@ function ChartControls({
               type="button"
               onClick={() => setChartType(t)}
               className={`flex items-center gap-1 rounded px-2 py-1 text-[10px] font-medium uppercase tracking-wider transition-colors ${
-                chartType === t ? 'bg-cyan-500/15 text-cyan-300' : 'text-gray-400 hover:text-gray-300'
+                chartType === t ? 'bg-cyan-500/15 text-cyan-300' : 'text-lattice-text/70 hover:text-lattice-text'
               }`}
             >
               <Activity className="h-3 w-3" />
@@ -428,7 +428,7 @@ function ChartControls({
         </div>
 
         <div className="flex items-center gap-1.5 rounded-md border border-lattice-border bg-lattice-void p-1">
-          <Plus className="h-3 w-3 text-gray-400" />
+          <Plus className="h-3 w-3 text-lattice-text/70" />
           <input
             type="text"
             value={comparisonInput}
@@ -436,7 +436,7 @@ function ChartControls({
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); onAddCompare(); } }}
             placeholder={comparing ? 'add ticker' : 'compare with…'}
             disabled={!canAdd}
-            className="w-24 bg-transparent text-[11px] font-mono text-white placeholder-gray-600 focus:outline-none disabled:opacity-50"
+            className="w-24 bg-transparent text-[11px] font-mono text-lattice-text placeholder-gray-600 focus:outline-none disabled:opacity-50"
           />
           <button
             type="button"
@@ -561,7 +561,7 @@ function LightChart({ symbols, series, comparing, chartType, isLoading }: {
         </div>
       )}
       {!isLoading && !hasAnyData && (
-        <div className="absolute inset-0 z-10 flex items-center justify-center text-xs text-gray-400">
+        <div className="absolute inset-0 z-10 flex items-center justify-center text-xs text-lattice-text/70">
           No chart data for the selected range
         </div>
       )}
