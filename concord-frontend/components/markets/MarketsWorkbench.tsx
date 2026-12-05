@@ -68,7 +68,7 @@ export function MarketsWorkbench({ open, onClose }: Props) {
 
   return (
     <div className="fixed inset-y-0 right-0 w-[680px] max-w-[100vw] z-40 bg-lattice-deep border-l border-cyan-500/20 shadow-2xl overflow-hidden flex flex-col">
-      <header className="px-4 py-3 border-b border-white/10 flex items-center justify-between bg-gradient-to-r from-cyan-950/40 to-transparent">
+      <header className="px-4 py-3 border-b border-lattice-border flex items-center justify-between bg-gradient-to-r from-cyan-950/40 to-transparent">
         <div className="flex items-center gap-2">
           <Activity className="w-4 h-4 text-cyan-400" />
           <span className="text-sm font-semibold text-lattice-text">Markets Workbench</span>
@@ -80,7 +80,7 @@ export function MarketsWorkbench({ open, onClose }: Props) {
         </button>
       </header>
 
-      <nav className="px-3 py-2 border-b border-white/10 flex items-center gap-1 overflow-x-auto">
+      <nav className="px-3 py-2 border-b border-lattice-border flex items-center gap-1 overflow-x-auto">
         {([
           { id: 'options', label: 'Options',  icon: TrendingUp },
           { id: 'futures', label: 'Futures',  icon: BarChart3 },
@@ -141,13 +141,13 @@ function OptionsTab() {
     <div className="p-3 space-y-3">
       <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
         <input type="text" value={symbol} onChange={(e) => setSymbol(e.target.value.toUpperCase())}
-          placeholder="Symbol" className="px-2 py-1.5 text-xs bg-black/40 border border-white/10 rounded text-lattice-text font-mono" />
+          placeholder="Symbol" className="px-2 py-1.5 text-xs bg-lattice-void border border-lattice-border rounded text-lattice-text font-mono" />
         <input type="number" value={spot} onChange={(e) => setSpot(e.target.value)}
-          placeholder="Spot" className="px-2 py-1.5 text-xs bg-black/40 border border-white/10 rounded text-lattice-text font-mono" />
+          placeholder="Spot" className="px-2 py-1.5 text-xs bg-lattice-void border border-lattice-border rounded text-lattice-text font-mono" />
         <input type="number" step="0.01" value={iv} onChange={(e) => setIv(e.target.value)}
-          placeholder="IV" className="px-2 py-1.5 text-xs bg-black/40 border border-white/10 rounded text-lattice-text font-mono" />
+          placeholder="IV" className="px-2 py-1.5 text-xs bg-lattice-void border border-lattice-border rounded text-lattice-text font-mono" />
         <input type="number" value={dte} onChange={(e) => setDte(e.target.value)}
-          placeholder="DTE" className="px-2 py-1.5 text-xs bg-black/40 border border-white/10 rounded text-lattice-text font-mono" />
+          placeholder="DTE" className="px-2 py-1.5 text-xs bg-lattice-void border border-lattice-border rounded text-lattice-text font-mono" />
       </div>
       <button type="button" onClick={load} disabled={loading}
         className="px-3 py-1 rounded-md border border-cyan-500/40 bg-cyan-500/15 text-xs text-cyan-100 disabled:opacity-40">
@@ -155,9 +155,9 @@ function OptionsTab() {
       </button>
 
       {chain.length > 0 && (
-        <div className="border border-white/10 rounded overflow-x-auto">
+        <div className="border border-lattice-border rounded overflow-x-auto">
           <table className="w-full text-[11px] font-mono tabular-nums">
-            <thead className="bg-black/40 text-lattice-text/70 uppercase">
+            <thead className="bg-lattice-void text-lattice-text/70 uppercase">
               <tr>
                 <th className="text-right px-2 py-1 text-emerald-400 [.light_&]:text-emerald-700">Call Δ</th>
                 <th className="text-right px-2 py-1 text-emerald-400 [.light_&]:text-emerald-700">Call</th>
@@ -170,7 +170,7 @@ function OptionsTab() {
             </thead>
             <tbody>
               {chain.map((row) => (
-                <tr key={row.strike} className="border-t border-white/5">
+                <tr key={row.strike} className="border-t border-lattice-border">
                   <td className="text-right px-2 py-1 text-emerald-300 [.light_&]:text-emerald-700">{row.call.delta}</td>
                   <td className="text-right px-2 py-1 text-emerald-300 [.light_&]:text-emerald-700">{row.call.mark}</td>
                   <td className="text-center px-2 py-1 text-lattice-text">{row.strike}</td>
@@ -206,7 +206,7 @@ function FuturesTab() {
 
   if (loading) return (
     <div className="p-3">
-      <div className="border border-white/10 rounded overflow-hidden">
+      <div className="border border-lattice-border rounded overflow-hidden">
         <SkeletonTableRows rows={6} columns={6} />
       </div>
     </div>
@@ -215,9 +215,9 @@ function FuturesTab() {
   return (
     <div className="p-3">
       <p className="text-[10px] text-lattice-text/70 mb-2">CME continuous front-month via Yahoo Finance (live, server-side fetch, no key). 15-minute delay during market hours per Yahoo&apos;s ToS.</p>
-      <div className="border border-white/10 rounded overflow-x-auto">
+      <div className="border border-lattice-border rounded overflow-x-auto">
         <table className="w-full text-xs">
-          <thead className="bg-black/40 text-lattice-text/70 uppercase text-[10px]">
+          <thead className="bg-lattice-void text-lattice-text/70 uppercase text-[10px]">
             <tr>
               <th className="text-left px-2 py-1">Symbol</th>
               <th className="text-left px-2 py-1">Contract</th>
@@ -229,7 +229,7 @@ function FuturesTab() {
           </thead>
           <tbody>
             {contracts.map((c) => (
-              <tr key={c.symbol} className="border-t border-white/5">
+              <tr key={c.symbol} className="border-t border-lattice-border">
                 <td className="px-2 py-1 font-mono text-cyan-300">{c.symbol}</td>
                 <td className="px-2 py-1 font-mono text-lattice-text/70">{c.frontContract}</td>
                 <td className="px-2 py-1 text-lattice-text">{c.name}</td>
@@ -266,7 +266,7 @@ function ForexTab() {
 
   if (loading) return (
     <div className="p-3">
-      <div className="border border-white/10 rounded overflow-hidden">
+      <div className="border border-lattice-border rounded overflow-hidden">
         <SkeletonTableRows rows={6} columns={6} />
       </div>
     </div>
@@ -274,14 +274,14 @@ function ForexTab() {
 
   return (
     <div className="p-3">
-      <div className="border border-white/10 rounded overflow-hidden">
+      <div className="border border-lattice-border rounded overflow-hidden">
         <table className="w-full text-xs">
-          <thead className="bg-black/40 text-lattice-text/70 uppercase text-[10px]">
+          <thead className="bg-lattice-void text-lattice-text/70 uppercase text-[10px]">
             <tr><th className="text-left px-2 py-1">Pair</th><th className="text-right px-2 py-1">Mid</th><th className="text-right px-2 py-1">Bid</th><th className="text-right px-2 py-1">Ask</th><th className="text-right px-2 py-1">Spread</th><th className="text-right px-2 py-1">Pip value</th></tr>
           </thead>
           <tbody>
             {quotes.map((q) => (
-              <tr key={q.pair} className="border-t border-white/5">
+              <tr key={q.pair} className="border-t border-lattice-border">
                 <td className="px-2 py-1 font-mono text-cyan-300">{q.pair}<p className="text-[9px] text-lattice-text/70 font-sans">{q.name}</p></td>
                 <td className="px-2 py-1 text-right font-mono tabular-nums text-lattice-text">{q.mid ?? '—'}</td>
                 <td className="px-2 py-1 text-right font-mono tabular-nums text-lattice-text" title={q.bid == null ? `No quoted bid; mid ${q.mid ?? '—'}` : undefined}>{q.bid ?? '—'}</td>
@@ -296,7 +296,7 @@ function ForexTab() {
       <div className="mt-2 flex items-center gap-2 flex-wrap">
         <span className="text-[10px] text-lattice-text/70">
           ECB reference rate{fxMeta.asOf ? `, as of ${fxMeta.asOf}` : ''} — mid only, no quoted bid/ask.
-          {fxMeta.stale && <span className="text-amber-400/80 [.light_&]:text-amber-700 [.light_&]:text-amber-700"> Cached copy — live source unavailable.</span>}
+          {fxMeta.stale && <span className="text-amber-400/80 [.light_&]:text-amber-700"> Cached copy — live source unavailable.</span>}
         </span>
         <DataAttribution provider="frankfurter" />
       </div>
@@ -325,20 +325,20 @@ function DepthTab() {
     <div className="p-3 space-y-3">
       <div className="flex gap-2">
         <input type="text" value={symbol} onChange={(e) => setSymbol(e.target.value.toUpperCase())}
-          className="flex-1 px-2 py-1.5 text-xs bg-black/40 border border-white/10 rounded text-lattice-text font-mono" />
+          className="flex-1 px-2 py-1.5 text-xs bg-lattice-void border border-lattice-border rounded text-lattice-text font-mono" />
         <input type="number" value={last} onChange={(e) => setLast(e.target.value)}
-          placeholder="Last" className="w-24 px-2 py-1.5 text-xs bg-black/40 border border-white/10 rounded text-lattice-text font-mono" />
+          placeholder="Last" className="w-24 px-2 py-1.5 text-xs bg-lattice-void border border-lattice-border rounded text-lattice-text font-mono" />
         <button type="button" onClick={load}
           className="px-3 py-1 rounded-md border border-cyan-500/40 bg-cyan-500/15 text-xs text-cyan-100">Load</button>
       </div>
-      <p className="text-[10px] text-amber-300 [.light_&]:text-amber-700 [.light_&]:text-amber-700"><AlertTriangle className="w-3 h-3 inline mr-1" />Real inside quote only (Yahoo Finance — single level). Full L2 depth requires a licensed feed (IEX TOPS, NASDAQ TotalView, or Polygon L2).</p>
+      <p className="text-[10px] text-amber-300 [.light_&]:text-amber-700"><AlertTriangle className="w-3 h-3 inline mr-1" />Real inside quote only (Yahoo Finance — single level). Full L2 depth requires a licensed feed (IEX TOPS, NASDAQ TotalView, or Polygon L2).</p>
 
       {book && (
         <div className="grid grid-cols-2 gap-2">
           <div className="border border-emerald-500/20 rounded overflow-hidden">
             <p className="px-2 py-1 text-[10px] uppercase text-emerald-400 [.light_&]:text-emerald-700 bg-emerald-500/10">Bids</p>
             {book.bids.map((b, i) => (
-              <div key={i} className="flex justify-between px-2 py-1 text-[11px] font-mono tabular-nums border-t border-white/5">
+              <div key={i} className="flex justify-between px-2 py-1 text-[11px] font-mono tabular-nums border-t border-lattice-border">
                 <span className="text-emerald-300 [.light_&]:text-emerald-700">{b.price}</span>
                 <span className="text-lattice-text/70">{b.size}</span>
               </div>
@@ -347,7 +347,7 @@ function DepthTab() {
           <div className="border border-rose-500/20 rounded overflow-hidden">
             <p className="px-2 py-1 text-[10px] uppercase text-rose-400 [.light_&]:text-rose-700 bg-rose-500/10">Asks</p>
             {book.asks.map((a, i) => (
-              <div key={i} className="flex justify-between px-2 py-1 text-[11px] font-mono tabular-nums border-t border-white/5">
+              <div key={i} className="flex justify-between px-2 py-1 text-[11px] font-mono tabular-nums border-t border-lattice-border">
                 <span className="text-rose-300 [.light_&]:text-rose-700">{a.price}</span>
                 <span className="text-lattice-text/70">{a.size}</span>
               </div>
@@ -360,7 +360,7 @@ function DepthTab() {
         <p className="text-center text-[11px] text-lattice-text/70">Spread: <span className="font-mono text-lattice-text">{book.spread}</span></p>
       )}
 
-      <div className="pt-3 border-t border-white/10">
+      <div className="pt-3 border-t border-lattice-border">
         <p className="text-[10px] uppercase tracking-wider text-lattice-text/70 mb-1">Prediction-market depth (real resting orders)</p>
         <PredictionDepthPanel />
       </div>
@@ -413,9 +413,9 @@ function AlertsTab() {
             <input type="text" value={draft.symbol}
               onChange={(e) => setDraft({ ...draft, symbol: e.target.value.toUpperCase() })}
               placeholder="Symbol"
-              className="px-2 py-1.5 text-xs bg-black/40 border border-white/10 rounded text-lattice-text font-mono" />
+              className="px-2 py-1.5 text-xs bg-lattice-void border border-lattice-border rounded text-lattice-text font-mono" />
             <select value={draft.condition} onChange={(e) => setDraft({ ...draft, condition: e.target.value })}
-              className="px-2 py-1.5 text-xs bg-black/40 border border-white/10 rounded text-lattice-text">
+              className="px-2 py-1.5 text-xs bg-lattice-void border border-lattice-border rounded text-lattice-text">
               <option value="price_above">Price &gt;</option>
               <option value="price_below">Price &lt;</option>
               <option value="iv_above">IV &gt;</option>
@@ -424,7 +424,7 @@ function AlertsTab() {
             <input type="number" value={draft.threshold}
               onChange={(e) => setDraft({ ...draft, threshold: Number(e.target.value) })}
               placeholder="Threshold"
-              className="px-2 py-1.5 text-xs bg-black/40 border border-white/10 rounded text-lattice-text font-mono" />
+              className="px-2 py-1.5 text-xs bg-lattice-void border border-lattice-border rounded text-lattice-text font-mono" />
           </div>
           <button type="button" onClick={save}
             className="px-3 py-1 rounded-md border border-cyan-500/40 bg-cyan-500/15 text-xs text-cyan-100">Save</button>
@@ -434,7 +434,7 @@ function AlertsTab() {
       {loading ? <div className="text-center py-8 text-xs text-lattice-text/70"><Loader2 className="w-4 h-4 animate-spin inline mr-2" />Loading…</div> :
         alerts.length === 0 ? <p className="text-center text-xs text-lattice-text/70 py-8">No alerts.</p> :
         alerts.map((a) => (
-          <div key={a.id} className="rounded border border-white/10 bg-black/20 p-3 group">
+          <div key={a.id} className="rounded border border-lattice-border bg-lattice-elevated p-3 group">
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm font-mono text-lattice-text">{a.symbol} {a.condition.replace('_', ' ')} <span className="text-cyan-300">{a.threshold}</span></p>

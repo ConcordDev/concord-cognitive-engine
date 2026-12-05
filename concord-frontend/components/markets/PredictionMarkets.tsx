@@ -376,35 +376,35 @@ function CreateMarketForm({
         <input
           type="text" value={question} onChange={(e) => setQuestion(e.target.value)}
           placeholder="Question (e.g. Will the raid succeed tonight?)" maxLength={240}
-          className="w-full rounded border border-white/10 bg-black/40 px-2 py-1.5 text-xs text-lattice-text"
+          className="w-full rounded border border-lattice-border bg-lattice-void px-2 py-1.5 text-xs text-lattice-text"
         />
         <textarea
           value={resolutionCriteria} onChange={(e) => setCriteria(e.target.value)}
           placeholder="Resolution criteria — exactly how this resolves YES vs NO" rows={2}
-          className="w-full rounded border border-white/10 bg-black/40 px-2 py-1.5 text-xs text-lattice-text"
+          className="w-full rounded border border-lattice-border bg-lattice-void px-2 py-1.5 text-xs text-lattice-text"
         />
         <textarea
           value={description} onChange={(e) => setDescription(e.target.value)}
           placeholder="Description / context (optional)" rows={2}
-          className="w-full rounded border border-white/10 bg-black/40 px-2 py-1.5 text-xs text-lattice-text"
+          className="w-full rounded border border-lattice-border bg-lattice-void px-2 py-1.5 text-xs text-lattice-text"
         />
         <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
           <select
             value={category} onChange={(e) => setCategory(e.target.value)}
-            className="rounded border border-white/10 bg-black/40 px-2 py-1.5 text-xs text-lattice-text"
+            className="rounded border border-lattice-border bg-lattice-void px-2 py-1.5 text-xs text-lattice-text"
           >
             {categories.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
           <input
             type="number" min={0} value={closesIn} onChange={(e) => setClosesIn(e.target.value)}
             placeholder="Closes in (days)"
-            className="rounded border border-white/10 bg-black/40 px-2 py-1.5 text-xs text-lattice-text"
+            className="rounded border border-lattice-border bg-lattice-void px-2 py-1.5 text-xs text-lattice-text"
             title="Days until the market closes (0 = no close)"
           />
           <input
             type="number" min={2} max={200} value={seedSparks} onChange={(e) => setSeed(e.target.value)}
             placeholder="Seed ⚡"
-            className="rounded border border-white/10 bg-black/40 px-2 py-1.5 text-xs text-lattice-text"
+            className="rounded border border-lattice-border bg-lattice-void px-2 py-1.5 text-xs text-lattice-text"
             title="Creator-funded seed liquidity (SPARKS)"
           />
         </div>
@@ -448,12 +448,12 @@ function BrowseTab({
             type="text" value={search} onChange={(e) => setSearch(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') onApply(); }}
             placeholder="Search markets…"
-            className="w-full rounded border border-white/10 bg-black/40 py-1.5 pl-7 pr-2 text-xs text-lattice-text"
+            className="w-full rounded border border-lattice-border bg-lattice-void py-1.5 pl-7 pr-2 text-xs text-lattice-text"
           />
         </div>
         <select
           value={sort} onChange={(e) => setSort(e.target.value)}
-          className="rounded border border-white/10 bg-black/40 px-2 py-1.5 text-xs text-lattice-text"
+          className="rounded border border-lattice-border bg-lattice-void px-2 py-1.5 text-xs text-lattice-text"
         >
           <option value="newest">Newest</option>
           <option value="trending">Trending</option>
@@ -794,7 +794,7 @@ function MarketDetail({
                       <div className="mt-2 space-y-1">
                         <p className="text-[10px] uppercase text-lattice-text/70">My resting orders</p>
                         {book.myOrders.filter((o) => o.status === 'open').map((o) => (
-                          <div key={o.id} className="flex items-center justify-between rounded border border-white/5 bg-black/30 px-2 py-1 text-[11px]">
+                          <div key={o.id} className="flex items-center justify-between rounded border border-lattice-border bg-lattice-void px-2 py-1 text-[11px]">
                             <span className="font-mono text-lattice-text">
                               {o.side.toUpperCase()} {o.stakeSparks} ⚡ @ {o.limitPrice}
                             </span>
@@ -822,7 +822,7 @@ function MarketDetail({
                         value={editDescription}
                         onChange={(e) => setEditDescription(e.target.value)}
                         rows={2}
-                        className="mt-1 w-full rounded border border-white/10 bg-black/30 px-2 py-1 text-xs normal-case text-lattice-text"
+                        className="mt-1 w-full rounded border border-lattice-border bg-lattice-void px-2 py-1 text-xs normal-case text-lattice-text"
                       />
                     </label>
                     <div className="mt-2 flex gap-2">
@@ -863,12 +863,12 @@ function MarketDetail({
                     <textarea
                       value={evidence} onChange={(e) => setEvidence(e.target.value)}
                       placeholder="Evidence — how was this verified? (>= 8 chars)" rows={2}
-                      className="w-full rounded border border-white/10 bg-black/40 px-2 py-1.5 text-xs text-lattice-text"
+                      className="w-full rounded border border-lattice-border bg-lattice-void px-2 py-1.5 text-xs text-lattice-text"
                     />
                     <input
                       type="text" value={evidenceUrl} onChange={(e) => setEvidenceUrl(e.target.value)}
                       placeholder="Evidence URL (optional)"
-                      className="w-full rounded border border-white/10 bg-black/40 px-2 py-1.5 text-xs text-lattice-text"
+                      className="w-full rounded border border-lattice-border bg-lattice-void px-2 py-1.5 text-xs text-lattice-text"
                     />
                     <button
                       type="button" onClick={resolve} disabled={busy}
@@ -1011,7 +1011,7 @@ function LeaderboardTab({ rows }: { rows: PMLeaderRow[] }) {
   return (
     <div className="overflow-hidden rounded-lg border border-lattice-border">
       <table className="w-full text-xs">
-        <thead className="bg-black/40 text-[10px] uppercase text-lattice-text/70">
+        <thead className="bg-lattice-void text-[10px] uppercase text-lattice-text/70">
           <tr>
             <th className="px-2 py-1.5 text-left">#</th>
             <th className="px-2 py-1.5 text-left">Forecaster</th>
@@ -1023,7 +1023,7 @@ function LeaderboardTab({ rows }: { rows: PMLeaderRow[] }) {
         </thead>
         <tbody>
           {rows.map((r) => (
-            <tr key={r.userId} className="border-t border-white/5">
+            <tr key={r.userId} className="border-t border-lattice-border">
               <td className="px-2 py-1.5 font-mono tabular-nums text-lattice-text/70">{r.rank}</td>
               <td className="px-2 py-1.5 font-mono tabular-nums text-lattice-text">{r.userId}</td>
               <td className={`px-2 py-1.5 text-right font-mono tabular-nums ${r.realizedPnl >= 0 ? 'text-emerald-400 [.light_&]:text-emerald-700' : 'text-rose-400 [.light_&]:text-rose-700'}`}>
