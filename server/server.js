@@ -2049,6 +2049,7 @@ import { getCurrentLagMs as getEventLoopLagMs } from "./lib/event-loop-pressure.
 import { createLoadSheddingMiddleware } from "./lib/request-admission.js";
 import { shouldPauseHeavyBackground, shouldRunConsolidation, shouldPauseBackgroundOrchestration } from "./lib/host-profile.js";
 import * as goSidecar from "./lib/sidecars/go-sidecar-client.js"; // Concurrency Refactor Phase 1 — Whisper/Piper/sandbox off the event loop
+import { isCodeFileContentRequest, oversizeString, fileTooLargeBody, CODE_FILE_MAX_CHARS } from "./lib/code-file-content.js"; // code lens file contents keep their whitespace; 1 MB refusal, never a cut
 import * as dtuSidecar from "./lib/sidecars/dtu-sidecar-client.js"; // Concurrency Refactor Phase 3 — DTU get/list off the event loop (on by default; CONCORD_DTU_SIDECAR=0 turns it off)
 import { detectContentInjection } from "./lib/dtu-content-injection.js";
 import { noteDtuWrite, shouldFallbackFromSidecarList, sidecarListTotal, sidecarCandidatePageIsComplete, resolveListLimit, dtuListedOwner, tagFilterTerms, dtuMatchesTagFilter, dtuExcludedFromUserList, mergeSidecarListBodies, MAX_LIST_LIMIT } from "./lib/dtu-list-source.js";
@@ -3292,8 +3293,8 @@ function sanitizeString(str, options = {}) {
   // Remove null bytes
   result = result.replace(/\0/g, "");
 
-  // Trim excessive whitespace
-  result = result.replace(/\s{10,}/g, " ".repeat(10));
+  // Trim excessive whitespace (not in source code: indentation is meaning)
+  if (!options.keepWhitespace) result = result.replace(/\s{10,}/g, " ".repeat(10));
 
   // Limit length
   const maxLength = options.maxLength || 10000;
@@ -3371,8 +3372,14 @@ const SANITIZE_MAXLEN_OVERRIDES = [
 ];
 
 function sanitizationMiddleware(req, res, next) {
-  // Sanitize body
-  if (req.body && typeof req.body === "object") {
+  // Code lens file contents (lib/code-file-content.js): source files are data.
+  // Whitespace is kept, and a file over the code lens's 1 MB limit is refused
+  // with its size named, never cut to fit.
+  if (req.body && typeof req.body === "object" && isCodeFileContentRequest(req)) {
+    const tooLong = oversizeString(req.body);
+    if (tooLong) return res.status(413).json(fileTooLargeBody(tooLong));
+    req.body = sanitizeObject(req.body, { maxLength: CODE_FILE_MAX_CHARS, keepWhitespace: true });
+  } else if (req.body && typeof req.body === "object") {
     const reqPath = req.path || req.originalUrl || "";
     const override = SANITIZE_MAXLEN_OVERRIDES.find((o) => reqPath.startsWith(o.prefix));
     let maxLength = override ? override.maxLength : undefined;
@@ -3439,10 +3446,13 @@ function inputLimitsMiddleware(req, res, next) {
   if (!req.body || typeof req.body !== 'object') return next();
 
   const violations = [];
+  // A code file's content has the code lens's 1 MB limit (checked by the sanitizer).
+  const codeFile = isCodeFileContentRequest(req);
   function checkObj(obj, path) {
     for (const [key, val] of Object.entries(obj)) {
-      if (typeof val === 'string' && INPUT_LIMITS[key] && val.length > INPUT_LIMITS[key]) {
-        violations.push({ field: path ? `${path}.${key}` : key, max: INPUT_LIMITS[key], actual: val.length });
+      const max = codeFile && key === 'content' ? CODE_FILE_MAX_CHARS : INPUT_LIMITS[key];
+      if (typeof val === 'string' && max && val.length > max) {
+        violations.push({ field: path ? `${path}.${key}` : key, max, actual: val.length });
       }
       if (val && typeof val === 'object' && !Array.isArray(val)) {
         checkObj(val, path ? `${path}.${key}` : key);
