@@ -25,6 +25,7 @@ import Image from 'next/image';
 import { lensRun } from '@/lib/api/client';
 import { TimelineView, type TimelineEvent } from '@/components/viz';
 import { ClientAutocomplete, type LandscapingClientRecord } from '@/components/landscaping/ClientAutocomplete';
+import { CHEMICAL_LIMITATION_COPY, APPLICATOR_LICENCE_COPY } from '@/components/landscaping/chemicalCopy';
 import {
   LayoutGrid,
   ImageIcon,
@@ -1758,6 +1759,7 @@ function MaintenanceCalendar() {
         {busy && <Loader2 className="h-4 w-4 animate-spin text-emerald-400" />}
       </div>
       <p className="text-xs font-medium text-emerald-300">{title}</p>
+      <p className="text-[11px] italic leading-relaxed text-zinc-400">{CHEMICAL_LIMITATION_COPY}</p>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
         {months.map((m) => (
           <div key={m.monthIndex} className="rounded-lg border border-zinc-800 bg-zinc-950 p-2.5">
@@ -2450,6 +2452,9 @@ function CertsTab() {
                   value={customType}
                   onChange={(e) => setCustomType(e.target.value)}
                 />
+              )}
+              {category === 'State Pesticide / Herbicide Applicator License' && (
+                <p className="mt-1.5 text-[11px] italic leading-relaxed text-zinc-400">{APPLICATOR_LICENCE_COPY}</p>
               )}
             </div>
             <div className="grid grid-cols-2 gap-2">
