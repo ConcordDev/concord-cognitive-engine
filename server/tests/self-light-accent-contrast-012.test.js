@@ -27,9 +27,11 @@ test('bg-black island keeps pale rose text for inputs authored on black', () => 
   assert.match(css, /\.bg-black\.text-rose-100[^{]*\{ color: #ffe4e6; \}/);
 });
 
-test('GB-1809 narrowed leg: StreaksPanel card labels carry 11px bold glyphs', () => {
+test('GB-1811 leg: StreaksPanel card labels carry the dedicated Light ink class', () => {
   const streaks = fs.readFileSync(path.join(__dirname, '..', '..', 'concord-frontend', 'components', 'self', 'StreaksPanel.tsx'), 'utf8');
   assert.doesNotMatch(streaks, /text-\[10px\] uppercase tracking-wider font-semibold text-rose-400/);
-  const labels = streaks.match(/text-\[11px\] uppercase tracking-wider font-bold text-rose-400/g) || [];
+  const labels = streaks.match(/text-\[11px\] uppercase tracking-wider font-bold self-streak-label/g) || [];
   assert.strictEqual(labels.length, 4);
+  assert.match(css, /\.self-streak-label \{ color: #fb7185; \}/);
+  assert.match(css, /\[data-theme="light"\] \.self-streak-label[^{]*\{ color: #4c0519 !important; \}/);
 });
