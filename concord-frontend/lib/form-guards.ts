@@ -90,3 +90,11 @@ export function dependencyPctError(raw: string): string | null {
   }
   return null;
 }
+
+/** Optional revenue: blank is fine, a negative value is not. */
+export function revenueError(raw: string): string | null {
+  if (!raw.trim()) return null;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 0) return 'Revenue cannot be negative.';
+  return null;
+}
