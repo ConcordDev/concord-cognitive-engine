@@ -21,6 +21,7 @@ import { ExpensesPanel } from './ExpensesPanel';
 import { EstimatesPanel } from './EstimatesPanel';
 import { RecurringInvoicesPanel } from './RecurringInvoicesPanel';
 import { PLStatement } from './PLStatement';
+import { BalanceSheetTab } from './AccountingWorkbench';
 import { CashFlowStatement } from './CashFlowStatement';
 import { RunwayForecast } from './RunwayForecast';
 import { APAgingPanel } from './APAgingPanel';
@@ -87,6 +88,7 @@ export function BooksSection({ nav: controlledNav, onNavChange }: BooksSectionPr
       {nav === 'expenses'  && <ExpensesPanel />}
       {nav === 'vendors'   && <VendorsPanel />}
       {nav === 'pl'        && <PLStatement />}
+      {nav === 'balance'   && <BalanceSheetTab />}
       {nav === 'cashflow'  && <CashFlowStatement />}
       {nav === 'runway'    && <RunwayForecast />}
       {nav === 'aging-ar'  && <ARAgingPlaceholder />}
