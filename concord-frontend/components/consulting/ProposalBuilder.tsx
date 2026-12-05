@@ -73,6 +73,23 @@ export function ProposalBuilder() {
     await lensRun('consulting', 'proposal-update-section', { id, sectionKey, content });
     await refetch();
   }
+  // FIX-consulting-013: Generate assembles the proposal into a
+  // downloadable document via consulting.proposal-generate.
+  async function generate(p: Proposal) {
+    const r = await lensRun('consulting', 'proposal-generate', { id: p.id });
+    const doc = (r.data?.result as { document?: string; filename?: string } | null)?.document;
+    if (!r.data?.ok || !doc) return;
+    const filename = (r.data.result as { filename?: string }).filename || 'proposal.md';
+    const blob = new Blob([doc], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
   async function sign() {
     if (!signFor || !signerName.trim()) return;
     await lensRun('consulting', 'proposal-sign', { id: signFor, signerName: signerName.trim() });
@@ -104,6 +121,10 @@ export function ProposalBuilder() {
                 {p.signature && (
                   <p className="text-[10px] text-emerald-400">Signed by {p.signature.signerName} on {new Date(p.signature.signedAt).toLocaleDateString()}</p>
                 )}
+              </button>
+              <button onClick={() => { void generate(p); }} aria-label={`Generate proposal ${p.title}`}
+                className="text-[10px] px-1.5 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 inline-flex items-center gap-1">
+                Generate
               </button>
               {p.signature ? (
                 <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 font-semibold">SIGNED</span>
