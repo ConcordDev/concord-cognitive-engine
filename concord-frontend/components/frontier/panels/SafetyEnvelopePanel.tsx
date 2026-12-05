@@ -20,7 +20,7 @@ import { ds } from '@/lib/design-system';
 import { cn } from '@/lib/utils';
 import { lensRun } from '@/lib/api/client';
 import { useLensCommand } from '@/hooks/useLensCommand';
-import { ComputeCell, VerifyCell, BoundaryCell, type VerifyStatus } from '@/components/frontier/FrontierEngineShell';
+import { ComputeCell, VerifyCell, BoundaryCell, recordFrontierRun, type VerifyStatus } from '@/components/frontier/FrontierEngineShell';
 import type { FrontierEngineDef } from '@/lib/frontier-engines';
 
 type PresetId = 'damped-oscillator' | 'double-integrator' | 'unstable-pole';
@@ -104,6 +104,7 @@ export function SafetyEnvelopePanel({ engine }: { engine: FrontierEngineDef }) {
       if (declaredLipschitz.trim() !== '') input.declaredLipschitz = Number(declaredLipschitz);
 
       const compileRes = await lensRun<CompileSummary>('robotics', 'safetyEnvelopeCompile', input);
+      if (compileRes.data?.ok) recordFrontierRun('robotics', 'safetyEnvelopeCompile', input, compileRes.data.result ?? null);
       setRunCount((r) => r + 1);
       if (!compileRes.data?.ok || !compileRes.data.result) {
         setReason(compileRes.data?.error || 'Unknown refusal.');

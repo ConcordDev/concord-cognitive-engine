@@ -97,7 +97,7 @@ export function MaterialsDegradationPanel({ engine }: { engine: FrontierEngineDe
     let cancelled = false;
     (async () => {
       try {
-        const res = await runFrontierMacro<DegradationConstantsResult>('materials', 'degradationConstants', {});
+        const res = await runFrontierMacro<DegradationConstantsResult>('materials', 'degradationConstants', {}, { record: false });
         if (cancelled) return;
         if (res.ok && res.result) {
           setConstants(res.result);
