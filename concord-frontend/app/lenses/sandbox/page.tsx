@@ -43,7 +43,7 @@ import { useLensCommand } from '@/hooks/useLensCommand';
 import { useSearchParams } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import { Swords, RotateCcw, Plus, Minus, Gauge, StepForward, Play, Pause, GitBranch } from 'lucide-react';
-import { connectSocket, getSocket, subscribe } from '@/lib/realtime/socket';
+import { connectSocket, getSocket, subscribe, joinRoom, leaveRoom } from '@/lib/realtime/socket';
 
 const BodyLanguageOverlay = dynamic(
   () =>
@@ -158,6 +158,11 @@ function CombatSandboxInner() {
   // dummy count (the arena showed 1 vs 3 dummies between identical
   // tries). Only the newest sync may apply its response.
   const syncSeqRef = useRef(0);
+  // FIX-sandbox-001: combat:hit is emitted to the attacker's world room
+  // (`world:sandbox_<uid>`), not broadcast to every socket. Subscribing
+  // alone therefore never delivered the hit that moves HP / the hit log;
+  // the arena socket has to join its own world room after enterArena.
+  const arenaRoomRef = useRef<string | null>(null);
   const syncArena = useCallback(async (count: number, hp: number, opts: { reset?: boolean } = {}) => {
     const seq = ++syncSeqRef.current;
     try {
@@ -165,6 +170,12 @@ function CombatSandboxInner() {
       if (seq !== syncSeqRef.current) return; // superseded by a newer sync
       if (r.data?.ok && r.data.result) {
         const info = r.data.result as { cityId: string; dummies: { index: number; npcId: string; hp: number }[] };
+        const room = `world:${info.cityId}`;
+        if (arenaRoomRef.current !== room) {
+          if (arenaRoomRef.current) leaveRoom(arenaRoomRef.current);
+          joinRoom(room);
+          arenaRoomRef.current = room;
+        }
         setDummies(
           info.dummies
             .slice()
@@ -246,7 +257,14 @@ function CombatSandboxInner() {
         );
       },
     );
-    return () => { off(); offAck(); };
+    return () => {
+      off();
+      offAck();
+      if (arenaRoomRef.current) {
+        leaveRoom(arenaRoomRef.current);
+        arenaRoomRef.current = null;
+      }
+    };
   }, []);
 
   const fireAttack = useCallback(
