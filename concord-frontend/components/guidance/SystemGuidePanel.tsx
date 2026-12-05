@@ -131,6 +131,8 @@ function SystemGuidePanel() {
 
   return (
     <div
+      role="dialog"
+      aria-label="Guide"
       style={{ zIndex: Z_INDEX.GUIDE_PASSIVE }}
       className="fixed top-16 right-0 w-72 h-[calc(100vh-4rem)] bg-lattice-surface border-l border-lattice-border overflow-y-auto"
       /* This expanded rail genuinely covers the top-right corner
@@ -150,6 +152,7 @@ function SystemGuidePanel() {
           onClick={() => setCollapsed(true)}
           className="text-gray-400 hover:text-white"
           aria-label="Collapse guide panel"
+          data-overlay-close
         >
           <Minimize2 className="w-3.5 h-3.5" />
         </button>
