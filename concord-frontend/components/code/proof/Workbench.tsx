@@ -102,8 +102,14 @@ export function Workbench({ projectId, onExit }: { projectId: string; onExit: ()
   const allPaths = useMemo(() => (ps.tree || []).map((t) => t.path), [ps.tree]);
   const changedMarks = useMemo(() => new Map((ps.ledger?.changes || []).filter((c) => c.status !== 'deleted').map((c) => [c.path, c.status === 'added' ? 'A' : 'M'])), [ps.ledger]);
 
-  useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), 3200); return () => clearTimeout(t); }, [toast]);
-  useEffect(() => { if (ps.error) { setToast(ps.error); ps.setError(null); } }, [ps.error, ps]);
+  // A project error (load, save, ledger) shows in the toast ahead of any other message; both clear together.
+  const shownToast = ps.error ?? toast;
+  const clearProjectError = ps.setError;
+  useEffect(() => {
+    if (!shownToast) return;
+    const t = setTimeout(() => { setToast(null); clearProjectError(null); }, 3200);
+    return () => clearTimeout(t);
+  }, [shownToast, clearProjectError]);
   useEffect(() => {
     void (async () => {
       const r = await code<{ wasm: { enabled: boolean; allowed: boolean; languages: string[] } }>('exec-status');
@@ -274,7 +280,7 @@ export function Workbench({ projectId, onExit }: { projectId: string; onExit: ()
     { id: 'projects', label: 'Back to projects', run: onExit },
   ];
   const commandsRef = useRef(commands);
-  commandsRef.current = commands;
+  useEffect(() => { commandsRef.current = commands; });
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -491,7 +497,7 @@ export function Workbench({ projectId, onExit }: { projectId: string; onExit: ()
       )}
 
       {palette && <Palette mode={palette} files={allPaths} commands={commands} onOpenFile={(p) => reveal(p, null)} onClose={() => setPalette(null)} />}
-      {toast && <div className="pf-palette fixed bottom-16 left-1/2 z-50 -translate-x-1/2 px-3 py-2 text-[12px] shadow-none" role="status" data-testid="pf-toast">{toast}</div>}
+      {shownToast && <div className="pf-palette fixed bottom-16 left-1/2 z-50 -translate-x-1/2 px-3 py-2 text-[12px] shadow-none" role="status" data-testid="pf-toast">{shownToast}</div>}
     </div>
   );
 }

@@ -2,7 +2,7 @@
 
 /** The bottom dock: project-wide problems, the last run's output, the last test run, references and blame. */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { code, type Problem, type RunCheck } from './proofApi';
@@ -40,11 +40,17 @@ export function Dock({ projectId, tab, setTab, onClose, onReveal, fingerprint, o
   output: RunOutput | null; tests: TestRunReport | null; refs: Refs | null; blame: Blame | null;
 }) {
   const [problems, setProblems] = useState<{ problems: Problem[]; engine: string; filesScanned: number } | null>(null);
-  const loadProblems = useCallback(async () => {
-    const r = await code<{ problems: Problem[]; engine: string; filesScanned: number }>('diagnostics', { projectId });
-    if (r.ok) setProblems(r.result);
-  }, [projectId]);
-  useEffect(() => { if (tab === 'problems') void loadProblems(); }, [tab, loadProblems, fingerprint]);
+  // Load the project's problems when the tab opens and whenever the code changes. A reply
+  // that lands after the project or code has moved on is dropped, so an older scan never
+  // replaces the current one.
+  useEffect(() => {
+    if (tab !== 'problems') return;
+    let current = true;
+    void code<{ problems: Problem[]; engine: string; filesScanned: number }>('diagnostics', { projectId }).then((r) => {
+      if (current && r.ok) setProblems(r.result);
+    });
+    return () => { current = false; };
+  }, [tab, projectId, fingerprint]);
 
   const tabs: { id: DockTab; label: string; count?: number }[] = [
     { id: 'problems', label: 'Problems', count: problems?.problems.filter((p) => p.severity !== 'info').length },
