@@ -386,25 +386,37 @@ export function MailFolderPanel({
             compact
             icon={<Inbox className="h-5 w-5" aria-hidden="true" />}
             title={
-              folderRows.length > 0
+              query.trim()
                 ? 'No matches'
-                : folder === 'inbox' && statusFilter !== 'all'
-                  ? `No ${statusFilter} mail`
-                  : folder === 'inbox'
-                    ? 'No mail yet'
-                    : 'Nothing sent yet'
+                : folder === 'inbox' && inboxView === 'starred'
+                  ? 'No starred mail'
+                  : folder === 'inbox' && inboxView === 'archived'
+                    ? 'No archived mail'
+                    : folderRows.length > 0
+                      ? 'No matches'
+                      : folder === 'inbox' && statusFilter !== 'all'
+                        ? `No ${statusFilter} mail`
+                        : folder === 'inbox'
+                          ? 'No mail yet'
+                          : 'Nothing sent yet'
             }
             description={
-              folderRows.length > 0
-                ? 'No mail matches this filter or search.'
-                : folder === 'inbox' && statusFilter !== 'all'
-                  ? `Nothing with the ${statusFilter} status — try another filter.` /* FIX-mail-006: the empty state names the active status filter instead of claiming no mail exists */
-                  : folder === 'inbox'
-                    ? 'Friends can send you mail from the friends panel.'
-                    : 'Mail you send will appear here.'
+              query.trim()
+                ? `No mail matches "${query.trim()}" — try another search.`
+                : folder === 'inbox' && inboxView === 'starred'
+                  ? 'Star a message and it will appear here.'
+                  : folder === 'inbox' && inboxView === 'archived'
+                    ? 'Archived mail will appear here.'
+                    : folderRows.length > 0
+                      ? 'No mail matches this filter or search.'
+                      : folder === 'inbox' && statusFilter !== 'all'
+                        ? `Nothing with the ${statusFilter} status — try another filter.` /* FIX-mail-006: the empty state names the active status filter instead of claiming no mail exists */
+                        : folder === 'inbox'
+                          ? 'Friends can send you mail from the friends panel.'
+                          : 'Mail you send will appear here.'
             }
             action={
-              folderRows.length > 0
+              folderRows.length > 0 || query.trim()
                 ? { label: 'Clear filters', onClick: () => { setQuery(''); setStatusFilter('all'); } }
                 : folder === 'inbox'
                   ? undefined
