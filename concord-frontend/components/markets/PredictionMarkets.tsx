@@ -197,6 +197,18 @@ export default function PredictionMarkets() {
     if (selected) document.getElementById('market-detail')?.scrollIntoView({ block: 'start' });
   }, [selected]);
 
+  // Escape closes the market detail, matching the Share dialog
+  // (FIX-markets-007: the detail previously closed only via its
+  // Close button).
+  useEffect(() => {
+    if (!selected) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSelected(null);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [selected]);
+
   useEffect(() => {
     if (tab === 'positions') void loadPositions();
     if (tab === 'leaderboard') void loadLeaderboard();
