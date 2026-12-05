@@ -323,6 +323,10 @@ function ChartView({ aliases, country, indicator, onCountryChange, onIndicatorCh
   const [kind, setKind] = useState<'line' | 'bar' | 'area'>('line');
   const [perCapita, setPerCapita] = useState(false);
   const [inflationAdjust, setInflationAdjust] = useState(false);
+  // FIX-society-008: the population series can be selected by alias
+  // ('population') or by its World Bank code (SP.POP.TOTL) — both
+  // spellings are the same headcount series neither transform fits.
+  const isPopulation = indicator === 'population' || indicator === 'SP.POP.TOTL' || aliases[indicator] === 'SP.POP.TOTL';
   const [rawData, setRawData] = useState<ChartSeriesResult | null>(null);
   const [data, setData] = useState<ChartSeriesResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -344,8 +348,8 @@ function ChartView({ aliases, country, indicator, onCountryChange, onIndicatorCh
     if (!rawData) { setData(null); return; }
     // FIX-society-008: transforms never apply to the population series,
     // even when a toggle was left on from another indicator.
-    const effPerCapita = perCapita && indicator !== 'population';
-    const effInflation = inflationAdjust && indicator !== 'population';
+    const effPerCapita = perCapita && !isPopulation;
+    const effInflation = inflationAdjust && !isPopulation;
     if (!effPerCapita && !effInflation) { setData(rawData); return; }
     let cancelled = false;
     (async () => {
@@ -386,7 +390,7 @@ function ChartView({ aliases, country, indicator, onCountryChange, onIndicatorCh
       }
     })();
     return () => { cancelled = true; };
-  }, [rawData, perCapita, inflationAdjust, country, indicator]);
+  }, [rawData, perCapita, inflationAdjust, country, indicator, isPopulation]);
 
   const exportCsv = useCallback(async () => {
     if (!data) return;
@@ -429,11 +433,11 @@ function ChartView({ aliases, country, indicator, onCountryChange, onIndicatorCh
         {/* FIX-society-008: neither transform applies to the population
             series itself — per-capita divides it by itself (a flat 1)
             and a price deflator on a headcount is meaningless. */}
-        <label className={`flex items-center gap-1 ${indicator === 'population' ? 'text-lattice-muted' : 'text-zinc-400'}`} title={indicator === 'population' ? 'Not applicable to the population series' : undefined}>
-          <input type="checkbox" checked={perCapita && indicator !== 'population'} disabled={indicator === 'population'} onChange={(e) => setPerCapita(e.target.checked)} /> per-capita
+        <label className={`flex items-center gap-1 ${isPopulation ? 'text-lattice-muted' : 'text-zinc-400'}`} title={isPopulation ? 'Not applicable to the population series' : undefined}>
+          <input type="checkbox" checked={perCapita && !isPopulation} disabled={isPopulation} onChange={(e) => setPerCapita(e.target.checked)} /> per-capita
         </label>
-        <label className={`flex items-center gap-1 ${indicator === 'population' ? 'text-lattice-muted' : 'text-zinc-400'}`} title={indicator === 'population' ? 'Not applicable to the population series' : undefined}>
-          <input type="checkbox" checked={inflationAdjust && indicator !== 'population'} disabled={indicator === 'population'} onChange={(e) => setInflationAdjust(e.target.checked)} /> inflation-adjusted (USD 2024)
+        <label className={`flex items-center gap-1 ${isPopulation ? 'text-lattice-muted' : 'text-zinc-400'}`} title={isPopulation ? 'Not applicable to the population series' : undefined}>
+          <input type="checkbox" checked={inflationAdjust && !isPopulation} disabled={isPopulation} onChange={(e) => setInflationAdjust(e.target.checked)} /> inflation-adjusted (USD 2024)
         </label>
         <button onClick={run} disabled={loading}
           className="inline-flex items-center gap-1.5 rounded border border-cyan-500/30 bg-cyan-500/10 px-3 py-1 text-cyan-200 hover:bg-cyan-500/20 disabled:opacity-50">
