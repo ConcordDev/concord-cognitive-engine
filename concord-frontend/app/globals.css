@@ -1496,12 +1496,20 @@ html.a11y-reduce-motion .social-reveal-items > * {
    island keeps its pale ramp for inputs authored on black. */
 [data-theme="light"] .text-rose-100, .light .text-rose-100 { color: #881337; }
 [data-theme="light"] .text-rose-200, .light .text-rose-200 { color: #9f1239; }
-[data-theme="light"] .text-rose-300, .light .text-rose-300 { color: #be123c; }
-[data-theme="light"] .text-rose-400, .light .text-rose-400 { color: #be123c; }
+[data-theme="light"] .text-rose-300, .light .text-rose-300 { color: #881337; }
+[data-theme="light"] .text-rose-300\/70, .light .text-rose-300\/70 { color: #9f1239; }
+[data-theme="light"] .text-rose-400, .light .text-rose-400 { color: #881337; }
+[data-theme="light"] .text-rose-500, .light .text-rose-500 { color: #9f1239; }
 [data-theme="light"] .text-rose-600, .light .text-rose-600 { color: #9f1239; }
+[data-theme="light"] .text-red-300, .light .text-red-300 { color: #991b1b; }
+[data-theme="light"] .text-red-400, .light .text-red-400 { color: #991b1b; }
+[data-theme="light"] .text-emerald-100, .light .text-emerald-100 { color: #065f46; }
+[data-theme="light"] .text-emerald-200, .light .text-emerald-200 { color: #065f46; }
 [data-theme="light"] .text-emerald-300, .light .text-emerald-300 { color: #047857; }
 [data-theme="light"] .text-emerald-400, .light .text-emerald-400 { color: #047857; }
 [data-theme="light"] .text-amber-400, .light .text-amber-400 { color: #b45309; }
+[data-theme="light"] .text-orange-300, .light .text-orange-300 { color: #9a3412; }
+[data-theme="light"] .text-orange-400, .light .text-orange-400 { color: #9a3412; }
 [data-theme="light"] .bg-black .text-rose-100, [data-theme="light"] .bg-black.text-rose-100,
 .light .bg-black .text-rose-100, .light .bg-black.text-rose-100 { color: #ffe4e6; }
 [data-theme="light"] .bg-black .text-rose-200, [data-theme="light"] .bg-black.text-rose-200,
