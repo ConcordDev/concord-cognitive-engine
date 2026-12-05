@@ -93,9 +93,17 @@ export default function registerDesertActions(registerLensAction) {
     const evaporation = parseFloat(data.evaporationMm) || 2000;
     const areaHectares = parseFloat(data.areaHectares) || 100;
     const waterInflow = rainfall * areaHectares * 10; // cubic meters
-    const waterLoss = Math.min(evaporation, rainfall * 1.5) * areaHectares * 10;
+    // Effective evaporation is capped at 1.5x rainfall: potential
+    // evaporation beyond what the rainfall can supply cannot leave
+    // the budget. The cap is surfaced (effectiveEvaporation +
+    // lossBasis) so the loss figure derives from displayed inputs.
+    const effectiveEvaporation = Math.min(evaporation, rainfall * 1.5);
+    const waterLoss = effectiveEvaporation * areaHectares * 10;
     const netBalance = waterInflow - waterLoss;
-    return { ok: true, result: { annualRainfall: `${rainfall} mm`, evaporationRate: `${evaporation} mm`, area: `${areaHectares} hectares`, waterInflow: `${Math.round(waterInflow)} m³/year`, waterLoss: `${Math.round(waterLoss)} m³/year`, netBalance: `${Math.round(netBalance)} m³/year`, deficit: netBalance < 0, aridity: rainfall < 100 ? "hyper-arid" : rainfall < 250 ? "arid" : rainfall < 500 ? "semi-arid" : "sub-humid", irrigationNeeded: netBalance < 0 ? `${Math.abs(Math.round(netBalance))} m³/year supplemental water required` : "Natural water balance sufficient" } };
+    const lossBasis = effectiveEvaporation < evaporation
+      ? `Loss uses effective evaporation ${effectiveEvaporation} mm, capped at 1.5× rainfall (${rainfall} mm); potential evaporation ${evaporation} mm exceeds what the rainfall can supply.`
+      : `Loss uses evaporation ${evaporation} mm, below the 1.5× rainfall cap.`;
+    return { ok: true, result: { annualRainfall: `${rainfall} mm`, evaporationRate: `${evaporation} mm`, effectiveEvaporation: `${effectiveEvaporation} mm`, lossBasis, area: `${areaHectares} hectares`, waterInflow: `${Math.round(waterInflow)} m³/year`, waterLoss: `${Math.round(waterLoss)} m³/year`, netBalance: `${Math.round(netBalance)} m³/year`, deficit: netBalance < 0, aridity: rainfall < 100 ? "hyper-arid" : rainfall < 250 ? "arid" : rainfall < 500 ? "semi-arid" : "sub-humid", irrigationNeeded: netBalance < 0 ? `${Math.abs(Math.round(netBalance))} m³/year supplemental water required` : "Natural water balance sufficient" } };
   });
 
   registerLensAction("desert", "heatStressIndex", (ctx, artifact, _params) => {

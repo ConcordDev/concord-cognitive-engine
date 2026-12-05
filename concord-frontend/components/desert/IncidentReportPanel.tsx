@@ -20,6 +20,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { lensRun } from '@/lib/api/client';
 import { AlertOctagon, Plus, Trash2, Search, RotateCcw, CheckCircle2, ShieldAlert } from 'lucide-react';
+import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 
 const CATEGORIES = [
   'washed_out_crossing',
@@ -358,17 +359,15 @@ export function IncidentReportPanel() {
               >
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-sm text-white font-medium truncate">{i.description}</p>
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      remove(i.id);
-                    }}
-                    aria-label={`Delete incident ${i.id}`}
-                    disabled={busyId === i.id}
-                    className="inline-flex min-h-11 min-w-11 items-center justify-center p-1 text-zinc-400 hover:text-red-400 shrink-0"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+                  <span onClick={(e) => e.stopPropagation()} className="shrink-0">
+                    <StickyDeleteConfirm
+                      onConfirm={() => remove(i.id)}
+                      armLabel={<Trash2 className="h-3.5 w-3.5" />}
+                      armAriaLabel={`Delete incident ${i.id}`}
+                      confirmAriaLabel={`Confirm delete incident ${i.id}`}
+                      className="inline-flex min-h-11 min-w-11 items-center justify-center p-1 text-zinc-400 hover:text-red-400"
+                    />
+                  </span>
                 </div>
                 <div className="mt-1 flex items-center gap-1.5 flex-wrap">
                   <span className={`text-[9px] uppercase px-1.5 py-0.5 rounded border ${SEVERITY_BADGE[i.severity]}`}>{i.severity}</span>
