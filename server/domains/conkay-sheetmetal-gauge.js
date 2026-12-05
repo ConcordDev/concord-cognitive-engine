@@ -31,6 +31,24 @@ async function tableFrom(ctx, params) {
   return table;
 }
 
+/**
+ * The caller's own saved charts (dtu.list mine:true), newest first, optionally for one material;
+ * each with its validated table (the duct takeoff reads the newest galvanized one).
+ */
+export async function listMyTables(ctx, material) {
+  const out = await ctx.macro.run("dtu", "list", { tags: TABLE_TAG, mine: true, limit: 200 });
+  const rows = out?.dtus || out?.result?.dtus || [];
+  const want = material ? materialKey(material) || String(material).toLowerCase() : null;
+  return (Array.isArray(rows) ? rows : [])
+    .filter((d) => d?.meta?.conkaySheetmetalTable)
+    .map((d) => {
+      const t = d.meta.conkaySheetmetalTable;
+      return { tableId: d.id, name: t.name, material: t.material, materialKey: t.materialKey ?? materialKey(t.material), source: t.source, gauges: t.rows.map((r) => r.gauge), createdAt: d.createdAt ?? null, table: t };
+    })
+    .filter((t) => !want || t.materialKey === want || String(t.material).toLowerCase().includes(want))
+    .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+}
+
 export default function registerConkaySheetmetalGaugeActions(registerLensAction) {
   registerLensAction(DOMAIN, "gauge-tables", () => ({ ok: true, result: { builtIn: BUILT_IN_TABLES, status: BUILT_IN_STATUS, loadOrder: PILOT_MATERIALS, reference: referenceSummary() } }));
 
@@ -41,20 +59,9 @@ export default function registerConkaySheetmetalGaugeActions(registerLensAction)
     return { ok: true, result: r };
   });
 
-  // The caller's own saved charts (dtu.list mine:true), newest first, and which pilot materials have none yet.
   registerLensAction(DOMAIN, "my-tables", async (ctx, _artifact, params = {}) => {
     if (typeof ctx?.macro?.run !== "function") return { ok: false, error: "table_store_unavailable", message: "saved tables cannot be listed here" };
-    const out = await ctx.macro.run("dtu", "list", { tags: TABLE_TAG, mine: true, limit: 200 });
-    const rows = out?.dtus || out?.result?.dtus || [];
-    const want = params.material ? materialKey(params.material) || String(params.material).toLowerCase() : null;
-    const tables = (Array.isArray(rows) ? rows : [])
-      .filter((d) => d?.meta?.conkaySheetmetalTable)
-      .map((d) => {
-        const t = d.meta.conkaySheetmetalTable;
-        return { tableId: d.id, name: t.name, material: t.material, materialKey: t.materialKey ?? materialKey(t.material), source: t.source, gauges: t.rows.map((r) => r.gauge), createdAt: d.createdAt ?? null };
-      })
-      .filter((t) => !want || t.materialKey === want || String(t.material).toLowerCase().includes(want))
-      .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+    const tables = (await listMyTables(ctx, params.material)).map(({ table: _t, ...summary }) => summary);
     const missing = PILOT_MATERIALS.filter((m) => !tables.some((t) => t.materialKey === m.key)).map((m) => ({ ...m }));
     return { ok: true, result: { tables, missing, loadOrder: PILOT_MATERIALS } };
   });

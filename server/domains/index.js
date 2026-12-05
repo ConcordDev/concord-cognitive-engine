@@ -149,6 +149,7 @@ import emergencyservices from './emergencyservices.js';
 import energy from './energy.js';
 import engineering from './engineering.js';
 import conkaySheetmetalGauge from './conkay-sheetmetal-gauge.js';
+import conkaySheetmetalDuct from './conkay-sheetmetal-duct.js';
 import conkayDesign from './conkay-design.js';
 import conkayKnowledge from './conkay-knowledge.js';
 import conkayNorthstar from './conkay-northstar.js';
@@ -485,6 +486,7 @@ export default [
   energy,
   engineering,
   conkaySheetmetalGauge,
+  conkaySheetmetalDuct,
   conkayDesign,
   conkayKnowledge,
   conkayNorthstar,
