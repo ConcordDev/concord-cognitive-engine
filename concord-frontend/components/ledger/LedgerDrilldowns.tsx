@@ -61,6 +61,8 @@ export function FactionDossier({
 
   useEffect(() => { void load(); }, [load]);
 
+  const isFunder = (dossier?.funds?.length ?? 0) > 0;
+
   return (
     <section className="mb-6 rounded border border-emerald-700/40 bg-emerald-950/10 p-3" data-testid="faction-dossier">
       <div className="mb-2 flex items-center justify-between">
@@ -83,7 +85,7 @@ export function FactionDossier({
           <div>
             <div className="text-zinc-500">Funded by</div>
             {(dossier.fundedBy?.length ?? 0) === 0 ? (
-              <div className="text-zinc-600">none on record</div>
+              <div className="text-zinc-600">{isFunder ? `top of chain — funds ${dossier.funds!.join(', ')}` : 'none on record'}</div>
             ) : (
               <ul>{dossier.fundedBy!.map((f) => <li key={f} className="text-zinc-100">{f}</li>)}</ul>
             )}
@@ -91,7 +93,7 @@ export function FactionDossier({
           <div>
             <div className="text-zinc-500">Liens against</div>
             {(dossier.liensAgainst?.length ?? 0) === 0 ? (
-              <div className="text-zinc-600">none on record</div>
+              <div className="text-zinc-600">{(dossier.liensHeld?.length ?? 0) > 0 ? 'none against it — see Liens held' : isFunder ? 'none against it' : 'none on record'}</div>
             ) : (
               <ul>{dossier.liensAgainst!.map((l, i) => (
                 <li key={i} className="text-zinc-100">{l.creditor_id}{typeof l.amount === 'number' ? ` — ${l.amount}` : ''}</li>
@@ -187,3 +189,4 @@ export function GlobalFlowPulse({ worldId }: { worldId: string }) {
     </section>
   );
 }
+
