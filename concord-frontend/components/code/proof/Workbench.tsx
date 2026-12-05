@@ -21,7 +21,7 @@ import { ProofStrip, type Busy } from './ProofStrip';
 import { FilesPane, SearchPane, ChangesPane } from './SidePanes';
 import { AgentPane, useProposals } from './AgentPane';
 import { LibraryPane } from './LibraryPane';
-import { Dock, type Blame, type DockTab, type Refs, type RunOutput } from './Dock';
+import { Dock, outputFromRunCheck, type Blame, type DockTab, type Refs, type RunOutput } from './Dock';
 import { ReviewView } from './ReviewView';
 import { ProposalView } from './ProposalView';
 import { Palette, type Command } from './Palette';
@@ -420,7 +420,7 @@ export function Workbench({ projectId, onExit }: { projectId: string; onExit: ()
           </div>
           {dock && (
             <div className={cn('flex-shrink-0', narrow ? 'h-48' : 'h-56')}>
-              <Dock projectId={projectId} tab={dock} setTab={setDock} onClose={() => setDock(null)} onReveal={reveal} fingerprint={ps.ledger?.codeFingerprint} output={output} tests={tests} refs={refs} blame={blame} />
+              <Dock projectId={projectId} tab={dock} setTab={setDock} onClose={() => setDock(null)} onReveal={reveal} fingerprint={ps.ledger?.codeFingerprint} output={output ?? outputFromRunCheck(ps.ledger?.checks.run)} tests={tests} refs={refs} blame={blame} />
             </div>
           )}
         </>

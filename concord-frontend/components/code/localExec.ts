@@ -21,6 +21,7 @@
 
 import type { CodeExecResult } from './codeRunReport';
 import { createIsolatedWorker, isolatedRunnerEnabled } from './isolatedRunner';
+import { trimPyodideFrames } from './pythonTraceback';
 
 export const LOCAL_RUN_DEFAULT_TIMEOUT_MS = 10_000;
 export const LOCAL_RUN_MAX_TIMEOUT_MS = 30_000;
@@ -486,7 +487,7 @@ function runPythonOnce(
         ), true);
       } else if (msg.type === 'done') {
         finish(outcome({
-          supported: true, stdout, stderr,
+          supported: true, stdout, stderr: trimPyodideFrames(stderr),
           exitCode: Number.isFinite(msg.exitCode) ? Number(msg.exitCode) : 0,
         }));
       }
