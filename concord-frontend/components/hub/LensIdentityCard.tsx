@@ -3,6 +3,7 @@
 /**
  * LensIdentityCard — the one renderer for a lens wherever it appears.
  * Variants: card (large art), tile (explorer / search), row, chip.
+ * LensIdentityMark is the same identity at icon size (sidebar, top bar).
  * Reads the lens's identity metadata (lib/lens-world.ts); with no artwork, or
  * if it fails to load, shows the lens's generated atmosphere instead.
  */
@@ -106,4 +107,65 @@ export function LensIdentityCard({ lens, variant = 'tile', line, index = 0, prio
       </span>
     </Link>
   );
+}
+
+/**
+ * LensIdentityMark — the lens's artwork (or its generated atmosphere) at icon
+ * size, for app chrome: sidebar items, the top bar title, the lens header.
+ * Not a link; the caller owns the control. Same metadata, same fallback.
+ */
+export function LensIdentityMark({
+  lens,
+  size = 28,
+  className,
+}: {
+  lens: LensEntry;
+  size?: number;
+  className?: string;
+}) {
+  const world = getLensWorld(lens);
+  const [broken, setBroken] = useState(false);
+  const Icon = lens.icon;
+  const showArt = !!world.art && !broken;
+  const vars = {
+    '--p': world.palette.primary,
+    '--s': world.palette.secondary,
+    '--g': world.palette.glow,
+    width: size,
+    height: size,
+  } as CSSProperties;
+  return (
+    <span
+      className={className ? `${styles.mark} ${className}` : styles.mark}
+      style={vars}
+      aria-hidden="true"
+      data-lens-mark={world.id}
+      data-art={showArt ? 'image' : 'generated'}
+    >
+      {showArt ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={world.art}
+          alt=""
+          width={size}
+          height={size}
+          loading="lazy"
+          decoding="async"
+          className={styles.markArt}
+          onError={() => setBroken(true)}
+        />
+      ) : (
+        <>
+          <span className={styles.atmo} data-atmosphere={world.atmosphere} />
+          <Icon className={styles.markIcon} />
+        </>
+      )}
+    </span>
+  );
+}
+
+/** The lens's identity colours as CSS custom properties (--p / --s / --g). */
+export function lensIdentityVars(lens: LensEntry): CSSProperties {
+  const world = getLensWorld(lens);
+  return { '--p': world.palette.primary, '--s': world.palette.secondary, '--g': world.palette.glow } as CSSProperties;
 }

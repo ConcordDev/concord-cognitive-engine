@@ -22,6 +22,7 @@ import { SkeletonCard } from '@/components/common/Skeleton';
 import { LensStateProvider } from '@/components/lens/LensStateProvider';
 import { useLensIdentity } from '@/hooks/useLensIdentity';
 import { useDiegetic } from '@/hooks/useDiegetic';
+import { LensIdentityMark, lensIdentityVars } from '@/components/hub/LensIdentityCard';
 import {
   isCoreLens,
   getParentCoreLens,
@@ -71,6 +72,35 @@ function CoreLensNavWrapper() {
 }
 
 /**
+ * The lens's name in its header row, with its identity mark (artwork /
+ * atmosphere from lib/lens-world). Below sm the Topbar already shows it.
+ */
+function LensHeaderTitle({ slug, label, alwaysShow = false }: { slug: string; label: string; alwaysShow?: boolean }) {
+  const entry = getLensById(slug);
+  return (
+    <span
+      className={`${alwaysShow ? 'inline-flex' : 'hidden sm:inline-flex'} flex-shrink-0 items-center gap-2 text-[13px] font-semibold tracking-[-0.005em] text-zinc-100`}
+      data-testid="lens-header-title"
+    >
+      {entry && <LensIdentityMark lens={entry} size={22} className="rounded-md" />}
+      {label}
+    </span>
+  );
+}
+
+/** A hairline under the lens header, lit in the lens's own colour. */
+function LensHeaderGlow({ slug }: { slug: string }) {
+  const entry = getLensById(slug);
+  return (
+    <span
+      aria-hidden="true"
+      style={entry ? lensIdentityVars(entry) : undefined}
+      className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-[linear-gradient(90deg,transparent,var(--g,rgba(167,139,250,0.6))_18%,rgba(255,255,255,0.06)_55%,transparent)] opacity-70"
+    />
+  );
+}
+
+/**
  * Derives domain slug and human-readable label from the current pathname.
  */
 function useLensMeta() {
@@ -106,14 +136,15 @@ function UniversalLensFeatures({ children }: { children: React.ReactNode }) {
     <div className="flex flex-col h-full min-h-0">
       {/* One quiet header row (lens north stars): lens label + data tier +
           workspace tabs on the left; share / export / ⋯ tools on the right. */}
-      <div className="flex h-11 flex-shrink-0 items-center gap-2 px-3 sm:h-12 sm:gap-3 sm:px-4">
+      <div className="relative flex h-11 flex-shrink-0 items-center gap-2 px-3 sm:h-12 sm:gap-3 sm:px-4" data-testid="lens-header">
         {/* Below sm the Topbar already shows the lens name: one compact row. */}
-        <span className="hidden flex-shrink-0 text-[13px] text-zinc-500 sm:inline">{label}</span>
+        <LensHeaderTitle slug={slug} label={label} />
         <DepthBadge lensId={slug} size="sm" inToolbar />
         <div className="min-w-0 flex-1">
           <CoreLensNavWrapper />
         </div>
         <LensToolbar domain={slug} domainLabel={label} />
+        <LensHeaderGlow slug={slug} />
       </div>
 
       {/* Visible tier banner bar: the pill above shows the tier label;
@@ -205,8 +236,9 @@ function FullBleedLensLayout({ children }: { children: React.ReactNode }) {
       <RepairBoundary lens={slug || 'unknown'}>
         <DepthBadgeHostContext.Provider value={true}>
           <div className="flex flex-col h-full min-h-0">
-            <div className="flex h-12 flex-shrink-0 items-center gap-3 px-4">
-              <span className="flex-shrink-0 text-[13px] text-zinc-500">{label}</span>
+            <div className="relative flex h-12 flex-shrink-0 items-center gap-3 px-4" data-testid="lens-header">
+              <LensHeaderTitle slug={slug} label={label} alwaysShow />
+              <LensHeaderGlow slug={slug} />
               <DepthBadge lensId={slug} size="sm" inToolbar />
             </div>
             <DepthTierBanner lensId={slug} />

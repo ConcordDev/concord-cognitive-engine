@@ -58,7 +58,7 @@ vi.mock('@/lib/lens-registry', () => ({
     },
   ],
   getLensById: (id: string) => {
-    if (id === 'ext1') return { id: 'ext1', name: 'Extension 1', path: '/lenses/ext1', category: 'tools', description: 'First extension', keywords: ['tool'] };
+    if (id === 'ext1') return { id: 'ext1', name: 'Extension 1', path: '/lenses/ext1', category: 'tools', description: 'First extension', keywords: ['tool'], icon: () => <span>E1</span> };
     return undefined;
   },
   isLensVisible: () => true,
@@ -90,17 +90,39 @@ describe('Sidebar', () => {
 
   it('renders the Concord logo', () => {
     const { container } = render(<Sidebar />);
-    // The logo is a decorative <img> (alt="" aria-hidden) inside the
-    // "Go to dashboard" brand link; the brand wordmark renders as
-    // uppercase "CONCORD" when labels are shown.
-    const logo = container.querySelector('img[src="/logo-cosmic.svg"]');
+    // The orb is a decorative <img> (alt="" aria-hidden) inside the
+    // "Concord home" brand link; the wordmark renders as uppercase
+    // "CONCORD" when labels are shown.
+    const logo = container.querySelector('a[aria-label="Concord home"] img');
     expect(logo).toBeInTheDocument();
     expect(screen.getByText('CONCORD')).toBeInTheDocument();
   });
 
-  it('renders Dashboard link', () => {
+  it('renders one Hub link (the old Dashboard row duplicated it) and no Dashboard row', () => {
     render(<Sidebar />);
-    expect(screen.getByText('Dashboard')).toBeInTheDocument();
+    expect(screen.getByText('Hub').closest('a')?.getAttribute('href')).toBe('/hub');
+    expect(screen.queryByText('Dashboard')).not.toBeInTheDocument();
+    expect(screen.queryByText('Lens Hub')).not.toBeInTheDocument();
+  });
+
+  it('puts search at the top and opens the command palette', () => {
+    const open = vi.fn();
+    (mockUIStore as Record<string, unknown>).setCommandPaletteOpen = open;
+    render(<Sidebar />);
+    fireEvent.click(screen.getByTestId('sidebar-search'));
+    expect(open).toHaveBeenCalledWith(true);
+  });
+
+  it('records the visited lens and lists recent lenses with their identity mark', () => {
+    window.localStorage.setItem('concord:recent-lenses', JSON.stringify(['ext1']));
+    mockPathname.mockReturnValue('/lenses/ext1');
+    render(<Sidebar />);
+    const recent = screen.getByTestId('sidebar-recent');
+    const link = recent.querySelector('a[href="/lenses/ext1"]');
+    expect(link).toBeTruthy();
+    expect(link?.getAttribute('aria-current')).toBe('page');
+    expect(link?.querySelector('[data-lens-mark]')).toBeTruthy();
+    window.localStorage.removeItem('concord:recent-lenses');
   });
 
   it('renders all 5 core workspace links', () => {
@@ -110,11 +132,6 @@ describe('Sidebar', () => {
     expect(screen.getByText('Graph')).toBeInTheDocument();
     expect(screen.getByText('Code')).toBeInTheDocument();
     expect(screen.getByText('Studio')).toBeInTheDocument();
-  });
-
-  it('renders Lens Hub link', () => {
-    render(<Sidebar />);
-    expect(screen.getByText('Lens Hub')).toBeInTheDocument();
   });
 
   it('renders Workspaces section label', () => {
@@ -132,11 +149,11 @@ describe('Sidebar', () => {
     expect(screen.getByRole('navigation', { name: /lens navigation/i })).toBeInTheDocument();
   });
 
-  it('highlights Dashboard when on / route', () => {
-    mockPathname.mockReturnValue('/');
+  it('marks Hub as the current page on /hub', () => {
+    mockPathname.mockReturnValue('/hub');
     render(<Sidebar />);
-    const dashLink = screen.getByText('Dashboard').closest('a');
-    expect(dashLink?.className).toContain('bg-neon-blue/20');
+    const hubLink = screen.getByText('Hub').closest('a');
+    expect(hubLink?.getAttribute('aria-current')).toBe('page');
   });
 
   it('highlights Chat when on /lenses/chat route', () => {
@@ -237,7 +254,7 @@ describe('Sidebar', () => {
       mockUIStore.sidebarCollapsed = true;
       render(<Sidebar />);
       // Label text should not be rendered when collapsed
-      expect(screen.queryByText('Dashboard')).not.toBeInTheDocument();
+      expect(screen.queryByText('Workspaces')).not.toBeInTheDocument();
     });
   });
 
