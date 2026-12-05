@@ -22,7 +22,12 @@
 //   { name, material, units: { thickness: "in" | "mm", weightPerArea?: "lb/ft²" | "kg/m²" },
 //     source: { kind: "shop" | "published", citation },
 //     density?: number,  // weight per area per unit thickness, in the table's units (lets weight be computed)
-//     rows: [{ gauge, thickness, weightPerArea?, minInsideRadius?, kFactor? }] }
+//     rows: [{ gauge, thickness, weightPerArea?, minInsideRadius?, kFactor? }],
+//     ductConstruction?: { pressureUnits, rows: [{ shape, pressureClass, maxSize, gauge, reinforcement? }] } }
+//   (ductConstruction: the shop's gauge and reinforcement by duct size and
+//   pressure class, read by the duct takeoff; see duct-chart.js)
+
+import { validateDuctConstruction, DuctChartError } from "./duct-chart.js";
 
 export class GaugeInputError extends Error {
   constructor(code, message) {
@@ -95,6 +100,8 @@ export function validateTable(table) {
     return out;
   });
   if (rows.some((r) => r.weightPerArea !== undefined) && !units.weightPerArea) fail("table_units", "rows give weightPerArea: say its units in units.weightPerArea");
+  let ductConstruction = null;
+  try { ductConstruction = validateDuctConstruction(table.ductConstruction, seen); } catch (e) { if (e instanceof DuctChartError) fail(e.code, e.message); throw e; }
   return {
     name,
     material,
@@ -103,6 +110,7 @@ export function validateTable(table) {
     source: { kind: source.kind, citation },
     ...(density !== null ? { density } : {}),
     rows,
+    ...(ductConstruction ? { ductConstruction } : {}),
   };
 }
 
