@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { lensRun } from '@/lib/api/client';
 import { ChartKit } from '@/components/viz';
+import { CHEMICAL_LIMITATION_COPY } from '@/components/landscaping/chemicalCopy';
 import { Flower2, Plus, Trash2, Loader2, Sprout, Droplets } from 'lucide-react';
 
 interface Planting {
@@ -368,6 +369,9 @@ function BedRow({
                 <Plus className="h-3.5 w-3.5" /> Log
               </button>
             </div>
+            {(careKind === 'pest_treat' || careKind === 'fertilize') && (
+              <p className="mb-2 text-[11px] italic leading-relaxed text-zinc-400">{CHEMICAL_LIMITATION_COPY}</p>
+            )}
             <div className="space-y-1">
               {bed.careLog
                 .slice()
