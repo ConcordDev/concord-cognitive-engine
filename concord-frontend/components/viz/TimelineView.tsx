@@ -95,7 +95,7 @@ export function TimelineView({
     const lastRight: Record<'above' | 'below', number> = { above: -Infinity, below: -Infinity };
     return sorted.map((e, i) => {
       const center = ((ms(e.time) - min) / span) * W;
-      const w = e.label.length * 5.6 + 6;
+      const w = Math.min(e.label.length * 5.6 + 6, W);
       const clamped = w >= W ? W / 2 : Math.min(Math.max(center, w / 2), W - w / 2);
       const shift = Math.round(clamped - center);
       const side = i % 2 === 0 ? 'above' : 'below';
@@ -144,10 +144,10 @@ export function TimelineView({
               />
               {labelLayout[i].shown && (
                 <span
-                  className={`absolute left-1/2 whitespace-nowrap text-[10px] text-zinc-400 group-hover:text-zinc-100 ${
+                  className={`absolute left-1/2 whitespace-normal break-words text-center text-[10px] text-zinc-400 group-hover:text-zinc-100 ${
                     above ? 'bottom-3' : 'top-3'
                   }`}
-                  style={{ transform: `translateX(calc(-50% + ${labelLayout[i].shift}px))` }}
+                  style={{ transform: `translateX(calc(-50% + ${labelLayout[i].shift}px))`, maxWidth: plotW > 0 ? `${plotW}px` : '100%', width: 'max-content' }}
                 >
                   {e.label}
                 </span>
