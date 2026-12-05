@@ -48,7 +48,7 @@ describe("reference duct chart on the server", () => {
     assert.equal(t.result.label, LABEL);
     assert.equal(t.result.chart.referenceChart, REF);
     // rect 18 × 10 at 1/2 in w.g.: Table 603.4 band "17 to 18", printed minimum 0.019 in → 27 ga (derived)
-    assert.equal(t.result.pieces[0].gauge.gauge, "27");
+    assert.equal(t.result.pieces[0].gauge.gauge, "26"); // one heavier than 27, the lightest meeting 0.019 in
     assert.equal(t.result.pieces[0].gauge.chartRow.minThickness, 0.019);
     const saved = await lensRun("conkay_sheetmetal", "save-duct-output", { params: { job: JOB, pieces: PIECES, referenceChart: REF, title: "Ref demo" } }, ctx);
     assert.equal(saved.ok, true, JSON.stringify(saved).slice(0, 300));

@@ -21,9 +21,11 @@
 // One chart per (duct table, material). Each printed size band at each printed pressure is one
 // duct row: the band's bounds as printed (inclusive lower bound, inclusive or exclusive upper
 // bound), the printed minimum thickness (minThickness), and the gauge used for the takeoff:
-//   galvanized: the file's derived lightest nominal gauge, which must be marked mappingDerived and
-//     is re-checked here against the gauge file (it must exist, meet the minimum, and be the
-//     lightest gauge that does); the gauge row gives its nominal thickness and weight.
+//   galvanized: one gauge heavier than the file's derived lightest nominal gauge (rolling tolerance
+//     can put the lightest one under the printed minimum; a shop's own chart overrides this). The
+//     derived gauge must be marked mappingDerived and is re-checked here against the gauge file (it
+//     must exist, meet the minimum, and be the lightest gauge that does); the next heavier gauge
+//     row gives the thickness and weight used, and the row keeps the derived one as lightestGauge.
 //   anything else (aluminum): no gauge; a row at exactly the printed minimum thickness, no weight.
 // Lookups never extrapolate or interpolate: a size above the table, between two printed bands, at a
 // pressure it does not print, or needing reinforcement is not covered (duct-chart.js#constructionFor).
@@ -121,7 +123,7 @@ export function parseDuctReference(docs) {
           for (const p of r.staticPressure) {
             const m = p?.[mat];
             if (!pos(p?.staticPressureInWg) || p.staticPressureInWg > sc.pressureLimitInWg + TOL || !pos(m?.thicknessIn)) return bad(`${at}: a pressure column is malformed or beyond ${sc.pressureLimitInWg} in.wg, or has no ${mat} thickness`);
-            let gauge;
+            let gauge, lightestGauge;
             if (m.lightestNominalGalvanizedGauge !== undefined) {
               if (m.mappingDerived !== true) return bad(`${at}: a gauge mapping must be marked mappingDerived (it is not printed in the code table)`);
               if (!gt) return bad(`${at}: ${mat} names gauge ${m.lightestNominalGalvanizedGauge} but no ${mat} gauge file is loaded`);
@@ -133,14 +135,18 @@ export function parseDuctReference(docs) {
               if (String(lightest.gauge).trim() !== gauge) return bad(`${at}: gauge ${gauge} is not the lightest gauge in ${gt.id} meeting ${m.thicknessIn} in (gauge ${lightest.gauge} is)`);
               if (m.lightestNominalGalvanizedThicknessIn !== undefined && Math.abs(m.lightestNominalGalvanizedThicknessIn - g.thicknessIn) > TOL) return bad(`${at}: gauge ${gauge} thickness ${m.lightestNominalGalvanizedThicknessIn} in does not match ${gt.id} (${g.thicknessIn} in)`);
               derived = true;
-              gaugeRows.set(gauge, { gauge, thickness: g.thicknessIn, ...(g.weightLbPerFt2 !== undefined ? { weightPerArea: g.weightLbPerFt2 } : {}), from: gt.id });
+              const h = gt.rows.filter((x) => x.thicknessIn > g.thicknessIn + TOL).sort((a, b) => a.thicknessIn - b.thicknessIn)[0];
+              if (!h) return bad(`${at}: no gauge in ${gt.id} is heavier than gauge ${gauge}`);
+              lightestGauge = gauge;
+              gauge = String(h.gauge).trim();
+              gaugeRows.set(gauge, { gauge, thickness: h.thicknessIn, ...(h.weightLbPerFt2 !== undefined ? { weightPerArea: h.weightLbPerFt2 } : {}), from: gt.id });
             } else {
               gauge = `${m.thicknessIn} in`;
               gaugeRows.set(gauge, { gauge, thickness: m.thicknessIn, from: `${d.id} printed minimum thickness` });
             }
             ductRows.push({
               shape, pressureClass: p.staticPressureInWg, maxSize, ...(pos(excl) ? { maxExclusive: true } : {}), ...(pos(r.sizeMinIn) ? { minSize: r.sizeMinIn } : {}),
-              gauge, minThickness: m.thicknessIn, sourceCell: r.sourceCell,
+              gauge, minThickness: m.thicknessIn, sourceCell: r.sourceCell, ...(lightestGauge ? { lightestGauge } : {}),
             });
           }
         }
@@ -158,9 +164,9 @@ export function parseDuctReference(docs) {
           ...(str(sc.occupancy) ? [`scope: ${str(sc.occupancy)}`] : []),
           "each piece shows the minimum thickness the table prints for its size band and pressure",
           ...(derived
-            ? [`the gauge is not printed in ${names.cite}: it is the lightest gauge in "${gt.id}" whose nominal thickness meets the printed minimum (derived), and the weight is that gauge's nominal weight`,
+            ? [`the gauge is not printed in ${names.cite}: it is one gauge heavier than the lightest gauge in "${gt.id}" whose nominal thickness meets the printed minimum (derived), because rolling tolerance can put that lightest gauge under the minimum; the weight is the nominal weight of the gauge used, and a shop's own chart overrides this`,
               ...(str(gt.scope.nominalVsMinimum) ? [`nominal is not a delivered minimum: ${str(gt.scope.nominalVsMinimum)}`] : []),
-              "confirm the actual or ordered-to thickness of the sheet meets each piece's printed minimum; a heavier gauge may be needed"]
+              "confirm the actual or ordered-to thickness of the sheet meets each piece's printed minimum"]
             : [`${mat}: the table prints only a minimum thickness; the takeoff uses exactly that thickness, and there is no ${mat} gauge or weight in the reference`]),
         ];
         const table = {

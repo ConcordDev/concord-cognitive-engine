@@ -258,7 +258,8 @@ const isReference = (table) => table?.source?.kind === "reference";
 function chartAssumptions(table) {
   if (!isReference(table)) return ["gauge and reinforcement come only from the shop's chart, by the duct's longest side (or diameter) at exactly the job's pressure class"];
   return [
-    "gauge comes only from the reference chart, by the duct's diameter (round) or longest side (rect) in a size band it prints, at exactly a pressure it prints; nothing beyond or between its printed sizes or pressures is extrapolated or interpolated",
+    "gauge comes only from the reference chart, by the duct's diameter (round) or longest side (rect) in a size band it prints, at a pressure it prints; nothing beyond its largest printed size or highest printed pressure is extrapolated",
+    "toward the heavier spec, never lighter: a size between two printed bands takes the next band up, and a pressure under the lowest printed pressure takes that pressure's column; each piece says when this happened",
     "the reference chart covers only duct that needs no reinforcement; reinforcement and anything it does not print need the shop's own chart",
     ...(Array.isArray(table.source.notes) ? table.source.notes : []),
   ];
@@ -324,7 +325,8 @@ export function ductTakeoff({ table = null, chartRef = null, job = {}, pieces = 
   const pu = table.ductConstruction.pressureUnits;
   const rowFor = ps.map((p) => {
     const key = chartKey(p);
-    return { key, r: constructionFor(table, { shape: key.shape, pressureClass: pc, size: key.size }) };
+    const toHeavier = isReference(table) ? { roundUpBetweenBands: true, lowestPressureBelow: true } : {};
+    return { key, r: constructionFor(table, { shape: key.shape, pressureClass: pc, size: key.size }, toHeavier) };
   });
   rowFor.forEach(({ key, r }, i) => {
     const at = `piece ${i + 1} (${ps[i].kind}, ${key.shape} ${round(key.size, 4)} ${units})`;
@@ -363,7 +365,7 @@ export function ductTakeoff({ table = null, chartRef = null, job = {}, pieces = 
   const env = { seam, e: conn.endAllowance, driveExtra: conn.driveExtra ?? null, construction, sizeBasis, units, kRoll, goreAllowance: job.goreAllowance ?? 0, vaneSpacing: job.vaneSpacing ?? null };
 
   const outPieces = ps.map((p, i) => {
-    const row = rowFor[i].r.row;
+    const { row, roundedUp, pressureUsed } = rowFor[i].r;
     const gi = gaugeInfo.get(row.gauge);
     let built;
     try { built = buildPiece(p, { ...env, T: gi.T, R: gi.R, K: gi.K }); } catch (e) {
@@ -377,7 +379,9 @@ export function ductTakeoff({ table = null, chartRef = null, job = {}, pieces = 
       : { none: true, from: isReference(table) ? "reference chart (covers only duct that needs no reinforcement)" : "shop chart (no reinforcement listed for this row)" };
     return {
       piece: i + 1, kind: p.kind, ...(p.style ? { style: p.style } : {}), label: p.label, qty: p.qty, inputs: p,
-      gauge: { gauge: row.gauge, thickness: gi.T, insideRadius: gi.R, kFactor: gi.K, radiusFrom: gi.rFrom, kFactorFrom: gi.kFrom, chartRow: { shape: row.shape, pressureClass: row.pressureClass, maxSize: row.maxSize, pressureUnits: pu, band: bandLabel(row), ...(row.minThickness !== undefined ? { minThickness: row.minThickness } : {}) } },
+      gauge: { gauge: row.gauge, thickness: gi.T, insideRadius: gi.R, kFactor: gi.K, radiusFrom: gi.rFrom, kFactorFrom: gi.kFrom, chartRow: { shape: row.shape, pressureClass: row.pressureClass, maxSize: row.maxSize, pressureUnits: pu, band: bandLabel(row), ...(row.minThickness !== undefined ? { minThickness: row.minThickness } : {}), ...(row.lightestGauge ? { lightestGauge: row.lightestGauge } : {}),
+        ...(roundedUp ? { roundedUp: `${round(roundedUp.size, 4)} ${units} is between printed bands; rounded up to the "${roundedUp.band}" band (heavier)` } : {}),
+        ...(pressureUsed !== undefined ? { pressureRoundedUp: `${pc} ${pu} is under the lowest printed pressure; used the ${pressureUsed} ${pu} column (heavier)` } : {}) } },
       reinforcement,
       parts: built.parts.map((part) => ({ ...part, qtyTotal: part.qty * p.qty })),
       ...(built.vanes ? { vanes: built.vanes } : {}),

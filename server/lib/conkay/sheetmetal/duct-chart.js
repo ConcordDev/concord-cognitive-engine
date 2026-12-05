@@ -10,20 +10,27 @@
 //     pressureUnits: "in.wg" | "Pa",
 //     rows: [{ shape: "rect" | "round", pressureClass, maxSize, gauge,
 //              reinforcement?: { class?, spacing?, note? },
-//              minSize?, maxExclusive?, minThickness?, sourceCell? }] }
+//              minSize?, maxExclusive?, minThickness?, sourceCell?, lightestGauge? }] }
 // maxSize is the largest duct the row covers: the longest side of a
 // rectangular duct, the diameter of a round one, in the table's thickness
 // units. A row's gauge must be one of the table's gauge rows.
 // A printed size band: minSize is its inclusive lower bound, and maxExclusive
 // makes maxSize exclusive (a "< 12" row). minThickness is a minimum thickness
-// the source prints for the row, and sourceCell the size as printed.
+// the source prints for the row, sourceCell the size as printed, and lightestGauge the lightest
+// gauge meeting minThickness when the row uses a heavier one.
 //
 // Lookup (constructionFor): the rows for the shape at exactly the asked
 // pressure class; of those, the smallest maxSize that covers the size (and,
 // for a band, whose minSize is at most the size). Nothing is interpolated: a
 // size between two printed bands is not stood in for by either, and a class
 // the chart does not list is not stood in for by another one; the result says
-// which bands or classes the chart has.
+// which bands or classes the chart has. Two opt-in rules, both toward the
+// heavier spec, used for reference charts (owner decision, 2026-12-05):
+//   roundUpBetweenBands: a size between two printed bands takes the next band
+//     up (result.roundedUp names it);
+//   lowestPressureBelow: a pressure under the lowest printed class takes the
+//     lowest class's rows (result.pressureUsed).
+// Neither reaches past the largest size or the highest class printed.
 
 export class DuctChartError extends Error {
   constructor(code, message) { super(message); this.code = code; }
@@ -64,6 +71,7 @@ export function validateDuctConstruction(dc, gauges) {
     if (r.maxExclusive === true) out.maxExclusive = true;
     if (r.minThickness !== undefined) out.minThickness = r.minThickness;
     if (r.sourceCell !== undefined) { const c = text(r.sourceCell, 40); if (c) out.sourceCell = c; }
+    if (r.lightestGauge !== undefined) { const c = text(String(r.lightestGauge), 20); if (c) out.lightestGauge = c; }
     if (r.reinforcement !== undefined && r.reinforcement !== null) {
       const rf = r.reinforcement;
       if (typeof rf !== "object") fail("duct_chart", `${at}: reinforcement must be { class?, spacing?, note? }`);
@@ -82,12 +90,15 @@ export function validateDuctConstruction(dc, gauges) {
  * The chart row for a duct: { status: "ok", row } or
  * { status: "no_chart" | "no_rows_for_shape" | "pressure_class_not_in_chart" | "size_beyond_chart", ... }.
  */
-export function constructionFor(table, { shape, pressureClass, size }) {
+export function constructionFor(table, { shape, pressureClass, size }, { roundUpBetweenBands = false, lowestPressureBelow = false } = {}) {
   const dc = table?.ductConstruction;
   if (!dc) return { status: "no_chart" };
   const forShape = dc.rows.filter((r) => r.shape === shape);
   if (forShape.length === 0) return { status: "no_rows_for_shape", shape };
-  const atClass = forShape.filter((r) => Math.abs(r.pressureClass - pressureClass) <= TOL);
+  const classes = [...new Set(forShape.map((r) => r.pressureClass))].sort((a, b) => a - b);
+  const usedClass = lowestPressureBelow && pressureClass < classes[0] - TOL ? classes[0] : pressureClass;
+  const atClass = forShape.filter((r) => Math.abs(r.pressureClass - usedClass) <= TOL);
+  const via = usedClass !== pressureClass ? { pressureUsed: usedClass } : {};
   if (atClass.length === 0) {
     return { status: "pressure_class_not_in_chart", shape, pressureClass, available: [...new Set(forShape.map((r) => r.pressureClass))].sort((a, b) => a - b) };
   }
@@ -96,10 +107,15 @@ export function constructionFor(table, { shape, pressureClass, size }) {
     .filter((r) => (r.maxExclusive ? size < r.maxSize - TOL : size <= r.maxSize + TOL) && (r.minSize === undefined || size >= r.minSize - TOL))
     .sort((a, b) => a.maxSize - b.maxSize);
   if (covering.length === 0) {
-    if (size <= largest + TOL) return { status: "size_between_bands", shape, pressureClass, size, bands: atClass.slice().sort((a, b) => a.maxSize - b.maxSize).map(bandLabel) };
+    if (size <= largest + TOL) {
+      const sorted = atClass.slice().sort((a, b) => a.maxSize - b.maxSize);
+      const up = roundUpBetweenBands ? sorted.find((r) => (r.minSize ?? 0) > size + TOL) : null;
+      if (up) return { status: "ok", row: up, ...via, roundedUp: { size, band: bandLabel(up) } };
+      return { status: "size_between_bands", shape, pressureClass, size, bands: sorted.map(bandLabel) };
+    }
     return { status: "size_beyond_chart", shape, pressureClass, size, largest };
   }
-  return { status: "ok", row: covering[0] };
+  return { status: "ok", row: covering[0], ...via };
 }
 
 /** A row's size band as text: its printed label when it has one, else from its bounds. */

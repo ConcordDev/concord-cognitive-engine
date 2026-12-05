@@ -2,7 +2,10 @@
 // IMC 2021 Table 603.4 (docs/conkay/reference/imc-603-4-duct-thickness.json) and the galvanized
 // Manufacturers' Standard Gauge table (galvanized-sheet-gauge.json). Loaded as labelled reference
 // charts, matched only inside printed size bands and pressures, labelled on every output, and never
-// accepted from a user as reference data. Expected values below are read from the printed table.
+// accepted from a user as reference data. Expected values below are read from the printed table and
+// the gauge table. Owner decisions (2026-12-05), reference charts only: the gauge is one heavier than
+// the lightest meeting the printed minimum; a size between printed bands takes the next band up; a
+// pressure under the lowest printed one takes that column. Each is said on the piece.
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -38,11 +41,13 @@ describe("reference duct charts: loading the shipped tables", () => {
     assert.deepEqual(loaded.charts.map((c) => c.id), ["imc-2021-table-603-4:galvanized", "imc-2021-table-603-4:aluminum"]);
     const cover = { round: { maxSizeIn: 20, pressureClasses: [0.5, 1] }, rect: { maxSizeIn: 20, pressureClasses: [0.5, 1] } };
     for (const c of loaded.charts) { assert.equal(c.label, LABEL); assert.deepEqual(c.coverage, cover); }
-    // galvanized: the derived gauges (30, 29, 27, 25) at their nominal thickness and NBS weight
+    // galvanized: one gauge heavier than each derived lightest gauge (30→29, 29→28, 27→26, 25→24),
+    // at its nominal thickness and NBS weight
     assert.deepEqual(galv.table.rows, [
-      { gauge: "30", thickness: 0.0157, weightPerArea: 0.656 }, { gauge: "29", thickness: 0.0172, weightPerArea: 0.719 },
-      { gauge: "27", thickness: 0.0202, weightPerArea: 0.844 }, { gauge: "25", thickness: 0.0247, weightPerArea: 1.031 },
+      { gauge: "29", thickness: 0.0172, weightPerArea: 0.719 }, { gauge: "28", thickness: 0.0187, weightPerArea: 0.781 },
+      { gauge: "26", thickness: 0.0217, weightPerArea: 0.906 }, { gauge: "24", thickness: 0.0276, weightPerArea: 1.156 },
     ]);
+    assert.deepEqual([...new Set(galv.table.ductConstruction.rows.map((x) => `${x.lightestGauge}>${x.gauge}`))].sort(), ["25>24", "27>26", "29>28", "30>29"]);
     assert.equal(galv.sources.length, 2);
     // aluminum: only the printed minimum thicknesses, no gauge and no weight
     assert.deepEqual(alum.table.rows.map((r) => r.thickness), [0.018, 0.023, 0.027, 0.034]);
@@ -93,34 +98,70 @@ describe("reference duct charts: loading the shipped tables", () => {
 describe("reference duct charts: lookups stay inside the printed table", () => {
   it("each size lands in the printed band that contains it, by diameter or longest side, at the printed pressure", () => {
     const cases = [
-      // [table, pressure, piece, gauge, printed band, printed minimum]
-      [galv, 0.5, { kind: "rect_straight", width: 18, height: 10, length: 60 }, "27", "17 to 18", 0.019],
-      [galv, 0.5, { kind: "rect_straight", width: 10, height: 18, length: 60 }, "27", "17 to 18", 0.019], // longest side, not width
-      [galv, 1, { kind: "round_straight", diameter: 12, length: 60 }, "29", "12 to14", 0.016], // 12 is not "< 12"
-      [galv, 1, { kind: "round_straight", diameter: 11.5, length: 60 }, "30", "< 12", 0.013],
-      [galv, 1, { kind: "rect_straight", width: 20, height: 10, length: 60 }, "25", "19 to 20", 0.024],
-      [galv, 0.5, { kind: "rect_straight", width: 8, height: 6, length: 60 }, "30", "≤ 8", 0.013],
-      [alum, 0.5, { kind: "rect_straight", width: 18, height: 10, length: 60 }, "0.027 in", "17 to 18", 0.027],
+      // [table, pressure, piece, gauge used, lightest gauge meeting the minimum, printed band, printed minimum]
+      [galv, 0.5, { kind: "rect_straight", width: 18, height: 10, length: 60 }, "26", "27", "17 to 18", 0.019],
+      [galv, 0.5, { kind: "rect_straight", width: 10, height: 18, length: 60 }, "26", "27", "17 to 18", 0.019], // longest side, not width
+      [galv, 1, { kind: "round_straight", diameter: 12, length: 60 }, "28", "29", "12 to14", 0.016], // 12 is not "< 12"
+      [galv, 1, { kind: "round_straight", diameter: 11.5, length: 60 }, "29", "30", "< 12", 0.013],
+      [galv, 1, { kind: "rect_straight", width: 20, height: 10, length: 60 }, "24", "25", "19 to 20", 0.024],
+      [galv, 0.5, { kind: "rect_straight", width: 8, height: 6, length: 60 }, "29", "30", "≤ 8", 0.013],
+      [alum, 0.5, { kind: "rect_straight", width: 18, height: 10, length: 60 }, "0.027 in", undefined, "17 to 18", 0.027],
     ];
-    for (const [table, pc, piece, gauge, band, min] of cases) {
+    for (const [table, pc, piece, gauge, lightest, band, min] of cases) {
       const r = take(table, pc, piece);
       assert.equal(r.status, "complete", JSON.stringify(r.needs));
       assert.equal(r.pieces[0].gauge.gauge, gauge, JSON.stringify(piece));
+      assert.equal(r.pieces[0].gauge.chartRow.lightestGauge, lightest);
       assert.equal(r.pieces[0].gauge.chartRow.band, band);
       assert.equal(r.pieces[0].gauge.chartRow.minThickness, min);
       assert.ok(r.pieces[0].gauge.thickness >= min);
+      assert.equal(r.pieces[0].gauge.chartRow.roundedUp, undefined);
+      assert.equal(r.pieces[0].gauge.chartRow.pressureRoundedUp, undefined);
     }
     assert.equal(take(alum, 0.5, cases[6][2]).totals.weight.unavailable, true);
   });
 
-  it("over 20 in, between printed bands, at another pressure, or needing reinforcement: needs the shop's chart, never extrapolated", () => {
+  it("between printed bands: the next band up (heavier), and the piece says it rounded up", () => {
+    const cases = [
+      // [table, pressure, piece, printed band used, gauge used, printed minimum]
+      [galv, 0.5, { kind: "round_straight", diameter: 14.5, length: 60 }, "15 to 17", "28", 0.016],
+      [galv, 0.5, { kind: "rect_straight", width: 8.5, height: 6, length: 60 }, "9 to 10", "29", 0.013],
+      [alum, 0.5, { kind: "round_straight", diameter: 14.5, length: 60 }, "15 to 17", "0.023 in", 0.023],
+    ];
+    for (const [table, pc, piece, band, gauge, min] of cases) {
+      const r = take(table, pc, piece);
+      assert.equal(r.status, "complete", JSON.stringify(r.needs));
+      const row = r.pieces[0].gauge.chartRow;
+      assert.equal(row.band, band);
+      assert.equal(r.pieces[0].gauge.gauge, gauge);
+      assert.equal(row.minThickness, min);
+      const size = piece.diameter ?? piece.width;
+      assert.equal(row.roundedUp, `${size} in is between printed bands; rounded up to the "${band}" band (heavier)`);
+    }
+  });
+
+  it("under the lowest printed pressure: that pressure's column (heavier), and the piece says so", () => {
+    const r = take(galv, 0.25, { kind: "rect_straight", width: 18, height: 10, length: 60 });
+    assert.equal(r.status, "complete", JSON.stringify(r.needs));
+    const row = r.pieces[0].gauge.chartRow;
+    assert.equal(row.pressureClass, 0.5);
+    assert.equal(r.pieces[0].gauge.gauge, "26");
+    assert.equal(row.pressureRoundedUp, "0.25 in.wg is under the lowest printed pressure; used the 0.5 in.wg column (heavier)");
+  });
+
+  it("a shop's own chart is matched strictly: a size between its bands still needs input", () => {
+    const shop = validateTable({ ...clone(galv.table), name: "same rows as a shop chart", source: { kind: "shop", citation: "fixture" } });
+    const r = ductTakeoff({ table: shop, job: JOB, pieces: [{ kind: "round_straight", diameter: 14.5, length: 60 }] });
+    assert.equal(r.status, "needs_input");
+    const low = ductTakeoff({ table: shop, job: { ...JOB, pressureClass: 0.25 }, pieces: [{ kind: "rect_straight", width: 18, height: 10, length: 60 }] });
+    assert.equal(low.status, "needs_input");
+  });
+
+  it("over 20 in, over 1 in w.g., between printed pressures, or needing reinforcement: needs the shop's chart, never extrapolated", () => {
     const rect18 = { kind: "rect_straight", width: 18, height: 10, length: 60 };
     const cases = [
       [galv, JOB, { kind: "rect_straight", width: 22, height: 10, length: 60 }, /covers rect duct only up to 20 in at 0\.5 in\.wg/],
       [galv, JOB, { kind: "round_straight", diameter: 24, length: 60 }, /covers round duct only up to 20 in/],
-      [galv, JOB, { kind: "round_straight", diameter: 14.5, length: 60 }, /size bands < 12, 12 to14, 15 to 17, 18, 19 to 20 \(in\); 14\.5 in is between them/],
-      [galv, JOB, { kind: "rect_straight", width: 8.5, height: 6, length: 60 }, /8\.5 in is between them/],
-      [alum, JOB, { kind: "round_straight", diameter: 14.5, length: 60 }, /14\.5 in is between them/],
       [galv, { ...JOB, pressureClass: 2 }, rect18, /prints rect duct only at 0\.5 and 1 in\.wg, not 2 in\.wg/],
       [galv, { ...JOB, pressureClass: 0.75 }, rect18, /only at 0\.5 and 1 in\.wg, not 0\.75/],
       [galv, { ...JOB, reinforcement: true }, rect18, /asks for reinforcement/],
@@ -167,6 +208,19 @@ describe("reference duct charts: outputs are labelled and show the printed minim
     assert.equal(items.find((c) => c.item === "shop chart").value, LABEL);
     const min = items.find((c) => c.item === "sheet thickness against the printed minimum");
     assert.equal(min.kind, "confirm");
-    assert.equal(min.value, "gauge 27 (0.0202 in nominal) for a printed minimum of 0.019 in");
+    assert.equal(min.value, "gauge 26 (0.0217 in nominal) for a printed minimum of 0.019 in (one gauge heavier than 27, the lightest meeting it)");
+    assert.equal(items.find((c) => c.item === "rounded up to a printed row"), undefined);
+  });
+
+  it("a rounded-up piece says so on the job sheet and in what-to-confirm", () => {
+    const t = ductTakeoff({ table: galv.table, chartRef: { referenceChart: galv.id }, job: { ...JOB, pressureClass: 0.25 }, pieces: [{ kind: "round_straight", diameter: 14.5, length: 60 }] });
+    assert.equal(t.status, "complete", JSON.stringify(t.needs));
+    const plain = jobSheet(t, { enteredJob: { ...JOB, pressureClass: 0.25 } }).html.replace(/&#39;/g, "'").replace(/&quot;/g, '"');
+    assert.ok(plain.includes('14.5 in is between printed bands; rounded up to the "15 to 17" band (heavier)'), "band round-up on the sheet");
+    assert.ok(plain.includes("0.25 in.wg is under the lowest printed pressure; used the 0.5 in.wg column (heavier)"), "pressure round-up on the sheet");
+    const item = toConfirm(t, { ...JOB, pressureClass: 0.25 }).find((c) => c.item === "rounded up to a printed row");
+    assert.ok(item, "to-confirm item");
+    assert.match(item.value, /piece 1: .*rounded up to the "15 to 17" band/);
+    assert.match(item.value, /used the 0\.5 in\.wg column/);
   });
 });
