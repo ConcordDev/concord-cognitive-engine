@@ -92,7 +92,7 @@ export function VulnManager() {
     <div className="rounded-2xl border border-zinc-800 bg-zinc-950/60 p-4">
       <div className="flex items-center gap-2 mb-3">
         <ShieldAlert className="w-4 h-4 text-rose-400" />
-        <h3 className="text-sm font-bold text-zinc-100">Vulnerability Manager</h3>
+        <h2 className="text-sm font-bold text-zinc-100">Vulnerability Manager</h2>
       </div>
 
       {dash && (
@@ -123,7 +123,7 @@ export function VulnManager() {
               className="flex-1 bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-200" />
             <input aria-label="vendor" value={assetForm.vendor} onChange={e => setAssetForm({ ...assetForm, vendor: e.target.value })} placeholder="vendor"
               className="w-20 bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-200" />
-            <button aria-label="Add" onClick={addAsset} className="px-2 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300"><Plus className="w-3 h-3" /></button>
+            <button aria-label="Add asset" onClick={addAsset} className="px-2 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300"><Plus className="w-3 h-3" /></button>
           </div>
           <input aria-label="Search assets" value={assetQuery} onChange={e => setAssetQuery(e.target.value)} placeholder="Search assets…"
             className="w-full mb-1.5 bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-200" />
@@ -171,7 +171,7 @@ export function VulnManager() {
               className="flex-1 bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-200" />
             <input aria-label="CVSS" value={vulnForm.cvss} onChange={e => setVulnForm({ ...vulnForm, cvss: e.target.value })} placeholder="CVSS"
               className="w-12 bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-200" />
-            <button aria-label="Add" onClick={addVuln} className="px-2 rounded bg-rose-600 hover:bg-rose-500 text-white"><Plus className="w-3 h-3" /></button>
+            <button aria-label="Add vulnerability" onClick={addVuln} className="px-2 rounded bg-rose-600 hover:bg-rose-500 text-white"><Plus className="w-3 h-3" /></button>
           </div>
           <ul className="space-y-1 max-h-48 overflow-y-auto">
             {visibleVulns.map(v => (
