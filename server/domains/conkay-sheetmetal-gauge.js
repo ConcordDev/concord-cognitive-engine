@@ -57,7 +57,10 @@ export default function registerConkaySheetmetalGaugeActions(registerLensAction)
       title: `Gauge table: ${table.name}`,
       creti: `${table.name}\nMaterial: ${table.material}\nSource: ${table.source.citation}\nGauges: ${table.rows.map((r) => `${r.gauge}=${r.thickness} ${table.units.thickness}`).join(", ")}`,
       tags: ["conkay", "sheet-metal", TABLE_TAG],
-      source: "conkay-sheetmetal",
+      // "user": the shop entered this chart. dtu.create's title dedupe applies
+      // only to system-generated sources and is global, so any other source
+      // would refuse a second shop's chart (or a revision) with the same name.
+      source: "user",
       visibility: "private",
       meta: { conkaySheetmetalTable: table },
     });
