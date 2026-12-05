@@ -100,7 +100,7 @@ export function MarketingContactsPanel() {
       </div>
 
       {/* Upsert form */}
-      <div className="bg-zinc-900/70 border border-zinc-800 rounded-xl p-3 space-y-2">
+      <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-3 space-y-2">
         <div className="grid grid-cols-2 gap-2">
           <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email" type="email"
             className="bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-1.5 text-xs text-zinc-100" />
@@ -136,7 +136,7 @@ export function MarketingContactsPanel() {
       ) : (
         <ul className="space-y-1.5">
           {contacts.map((c) => (
-            <li key={c.id} className="flex items-center justify-between bg-zinc-900/70 border border-zinc-800 rounded-lg px-3 py-2">
+            <li key={c.id} className="flex items-center justify-between bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-2">
               <div className="min-w-0">
                 <p className="text-xs text-zinc-100 truncate">{c.name || c.email}</p>
                 <p className="text-[10px] text-zinc-400 truncate">

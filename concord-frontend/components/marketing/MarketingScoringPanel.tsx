@@ -162,7 +162,7 @@ export function MarketingScoringPanel() {
       ) : (
         <ul className="space-y-2">
           {models.map((m) => (
-            <li key={m.id} className="bg-zinc-900/70 border border-zinc-800 rounded-xl p-3">
+            <li key={m.id} className="bg-zinc-900 border border-zinc-800 rounded-xl p-3">
               <div className="flex items-center justify-between">
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-zinc-100 truncate">{m.name}</p>

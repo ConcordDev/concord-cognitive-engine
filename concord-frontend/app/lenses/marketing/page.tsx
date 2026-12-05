@@ -107,7 +107,7 @@ export default function MarketingLensPage() {
         // a matching case, this keeps the user looking at an honest
         // message instead of a blank screen.
         return (
-          <div className="rounded-xl border border-zinc-800 bg-zinc-950/40 p-6 text-center text-sm text-zinc-400">
+          <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-6 text-center text-sm text-zinc-400">
             No panel is wired for this view yet.
           </div>
         );
@@ -177,7 +177,7 @@ export default function MarketingLensPage() {
         </section>
 
         <CommunityRedditSlot>
-          <section className="rounded-xl border border-zinc-800 bg-zinc-950/40 p-4">
+          <section className="rounded-xl border border-zinc-800 bg-zinc-950 p-4">
             <MarketingFeed />
           </section>
         </CommunityRedditSlot>
