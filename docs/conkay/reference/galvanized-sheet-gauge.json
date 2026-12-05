@@ -1,0 +1,532 @@
+{
+  "schemaVersion": 1,
+  "kind": "conkay.sheetmetal.reference.galvanizedGauge",
+  "material": "galvanized steel sheet",
+  "role": "REFERENCE ONLY - customary Manufacturers' Standard Gauge (galvanized sheet) values; never a shop's chart; shop-entered charts are primary and always win",
+  "excluded": [
+    "15 U.S.C. §206 (1893 United States standard gage for uncoated sheet and plate iron and steel) — that table is for uncoated iron/steel, not galvanized sheet, and is intentionally not used for these rows",
+    "SMACNA HVAC Duct Construction Standards tables (copyright; not transcribed)",
+    "ASTM A653 coating-class thickness adders (G60, G90, etc.) — coating class changes zinc weight; confirm the supplier specification when thickness or weight matters"
+  ],
+  "accessed": "2026-12-04",
+  "tables": [
+    {
+      "id": "manufacturers-standard-gauge-galvanized-sheet",
+      "source": {
+        "citation": "U.S. Bureau of Standards Circular No. 391, Standard Thicknesses, Weights, and Tolerances of Sheet Metal (Customary Practice) (March 24, 1931), Table 7, “Galvanized sheet gage, weights for all classes,” printed page 11, plus customary nominal thicknesses from steel-supplier charts (see crossChecks).",
+        "doc": "Circular of the Bureau of Standards no. 391: Standard thicknesses, weights, and tolerances of sheet metal (customary practice)",
+        "edition": "March 24, 1931",
+        "table": "Table 7.—Galvanized sheet gage, weights for all classes",
+        "page": "Printed page 11 (PDF page 15 of the NIST scan)",
+        "url": "https://nvlpubs.nist.gov/nistpubs/Legacy/circ/nbscircular391.pdf",
+        "license": "US Government work, public domain",
+        "accessed": "2026-12-04",
+        "notes": "Table 7 is a weight gage for finished galvanized sheet, regardless of coating weight: 2.5 ounces per square foot is added to the United States standard gage weight of the same gage number (black/uncoated sheet). NBS does not print a thickness column. Nominal thicknesses here are the customary values published on supplier charts, which equal weightLbPerFt2Exact divided by 41.82 lb/ft^2 per inch of thickness (steel density applied to the coated weight), rounded to 4 decimal inches. Using the 3-decimal printed weight instead would round 12 ga to 0.1083 in; the charts and the exact-weight conversion both give 0.1084 in."
+      },
+      "crossChecks": [
+        {
+          "id": "csq-sheet-gauge-chart",
+          "citation": "CSquare Steel LLC, Sheet Gauge Chart, Galvanized columns (Weight lb/sf and Thickness Inch (mm)), Version 202509.",
+          "url": "https://www.csqsteel.com/toolbox/Sheet_Gauge_chart.pdf",
+          "accessed": "2026-12-04",
+          "coverage": "Gauges 8–30 (weight and thickness). Chart note: all weights are theoretical and should be used for estimating purposes only."
+        },
+        {
+          "id": "borrmann-galv-sheet",
+          "citation": "Borrmann Metal Corporation, Sheet and Plate catalog page, section “GALV SHEET” (gauge, equivalent thickness, tolerance range, #/sq ft).",
+          "url": "https://www.borrmannmetals.com/wp-content/uploads/2015/05/Sheet-and-Plate.pdf",
+          "accessed": "2026-12-04",
+          "coverage": "Gauges 10–14, 16, 18, 20, 22, 24, 26, 28, 30 only (no odd gauges 8–9, 15, 17, 19, 21, 23, 25, 27, 29)."
+        },
+        {
+          "id": "continental-gauge-weight",
+          "citation": "Continental Steel & Tube Co., Gauge and weight Chart (© 2016), Galvanized Steel columns.",
+          "url": "https://www.continentalsteel.com/wp-content/uploads/continental-steel-gauge-and-weight-chart-tabloid-1.pdf",
+          "accessed": "2026-12-04",
+          "coverage": "Gauges 8–12, 14, 16, 18, 20, 22, 24, 26, 30 (no 13, 15, 17, 19, 21, 23, 25, 27–29). Used only as a rounding cross-check, not as the stored thickness."
+        }
+      ],
+      "scope": {
+        "system": "Manufacturers' Standard Gauge for galvanized sheet (customary US practice)",
+        "gauges": "8 through 30 inclusive",
+        "notIncluded": "Gauge 7 has no galvanized weight or thickness on the CSquare chart and is below the start of NBS Table 7; gauges 31–34 appear in NBS Table 7 by weight only and are outside the 8–30 scope of this file",
+        "nominalVsMinimum": "Nominal thickness is a chart equivalent, not a guaranteed delivered minimum. Rolling and coating tolerances mean an ordered gauge can come in thinner than the nominal value (see publishedToleranceIn, from Borrmann, where available). Code minimum thicknesses (for example IMC Table 603.4) are not the same as these nominals and must be compared against actual or ordered-to-thickness material, not gauge number alone."
+      },
+      "units": {
+        "gauge": "Manufacturers' Standard Gauge number for galvanized sheet (dimensionless)",
+        "thicknessIn": "nominal (equivalent) thickness, inch, 4 decimal places as printed on supplier charts",
+        "thicknessMm": "nominal thickness, millimetre, 2 decimal places as printed by CSquare (thicknessIn x 25.4, rounded to 2 decimals)",
+        "weightLbPerFt2": "nominal weight, pounds per square foot, 3 decimal places as printed in NBS Table 7",
+        "weightLbPerFt2Exact": "exact weight, pounds per square foot = United States standard gage weight + 0.15625 (2.5 oz/ft^2); Borrmann prints this fifth decimal for the gauges it lists",
+        "publishedToleranceIn": "supplier-published thickness tolerance range, inch (Borrmann); not a code minimum"
+      },
+      "disagreements": [
+        "NBS Table 7 and CSquare print weight to 3 decimals (for example 5.781, 0.656). Borrmann prints the unrounded fifth decimal (5.78125, 0.65625). The values agree after rounding. This file stores both.",
+        "CSquare and Borrmann agree exactly on thickness (4 decimals) and on weight after rounding, for every gauge Borrmann lists.",
+        "Continental Steel rounds galvanized thickness to 3 decimals (0.016 in vs 0.0157 in for 30 ga, 0.022 vs 0.0217 for 26 ga, and similarly for 8–12, 14, 16, 18, 20, 22, 24). Weights still match NBS/CSquare. The 4-decimal CSquare/Borrmann thickness is stored.",
+        "Some web charts (not used here) disagree: MEP Academy lists 21 ga galvanized thickness as 0.0336 in (same as 22 ga; CSquare has 0.0366 in) and 8 ga weight as 6.875 lb/ft^2 (the uncoated USS/MSG steel weight, not the galvanized 7.031). BendTab keeps the same inch thicknesses but computes weight from steel density on the full thickness (8 ga 6.865 lb/ft^2 vs 7.031). Those computed or typo'd weights were not used."
+      ],
+      "rows": [
+        {
+          "gauge": 8,
+          "thicknessIn": 0.1681,
+          "thicknessMm": 4.27,
+          "weightLbPerFt2": 7.031,
+          "weightLbPerFt2Exact": 7.03125,
+          "sourceFields": {
+            "weightLbPerFt2": "NBS Circular 391 (1931) Table 7, printed pounds (3 decimal). Exact value is United States standard gage weight + 2.5 oz/ft^2 (0.15625 lb/ft^2), stored in weightLbPerFt2Exact.",
+            "thicknessIn": "CSquare Steel Sheet Gauge Chart, Galvanized Thickness (Inch). Agrees with Borrmann 'EQUIVALENT' where Borrmann lists the gauge. Also equals weightLbPerFt2Exact / 41.82 lb/ft^2/in, rounded to 4 decimals (steel-density conversion of the coated weight, customary on these charts).",
+            "thicknessMm": "CSquare printed mm; equals thicknessIn x 25.4, rounded to 2 decimals."
+          },
+          "attestedBy": [
+            "nbs-c391-table-7",
+            "csq-sheet-gauge-chart"
+          ],
+          "crossCheckNotes": "Continental Steel & Tube (2016) lists galvanized thickness 0.168 in (3-decimal rounding) and the same weight 7.031 lb/ft^2. The 4-decimal CSquare/Borrmann value is used here."
+        },
+        {
+          "gauge": 9,
+          "thicknessIn": 0.1532,
+          "thicknessMm": 3.89,
+          "weightLbPerFt2": 6.406,
+          "weightLbPerFt2Exact": 6.40625,
+          "sourceFields": {
+            "weightLbPerFt2": "NBS Circular 391 (1931) Table 7, printed pounds (3 decimal). Exact value is United States standard gage weight + 2.5 oz/ft^2 (0.15625 lb/ft^2), stored in weightLbPerFt2Exact.",
+            "thicknessIn": "CSquare Steel Sheet Gauge Chart, Galvanized Thickness (Inch). Agrees with Borrmann 'EQUIVALENT' where Borrmann lists the gauge. Also equals weightLbPerFt2Exact / 41.82 lb/ft^2/in, rounded to 4 decimals (steel-density conversion of the coated weight, customary on these charts).",
+            "thicknessMm": "CSquare printed mm; equals thicknessIn x 25.4, rounded to 2 decimals."
+          },
+          "attestedBy": [
+            "nbs-c391-table-7",
+            "csq-sheet-gauge-chart"
+          ],
+          "crossCheckNotes": "Continental Steel & Tube (2016) lists galvanized thickness 0.153 in (3-decimal rounding) and the same weight 6.406 lb/ft^2. The 4-decimal CSquare/Borrmann value is used here."
+        },
+        {
+          "gauge": 10,
+          "thicknessIn": 0.1382,
+          "thicknessMm": 3.51,
+          "weightLbPerFt2": 5.781,
+          "weightLbPerFt2Exact": 5.78125,
+          "sourceFields": {
+            "weightLbPerFt2": "NBS Circular 391 (1931) Table 7, printed pounds (3 decimal). Exact value is United States standard gage weight + 2.5 oz/ft^2 (0.15625 lb/ft^2), stored in weightLbPerFt2Exact.",
+            "thicknessIn": "CSquare Steel Sheet Gauge Chart, Galvanized Thickness (Inch). Agrees with Borrmann 'EQUIVALENT' where Borrmann lists the gauge. Also equals weightLbPerFt2Exact / 41.82 lb/ft^2/in, rounded to 4 decimals (steel-density conversion of the coated weight, customary on these charts).",
+            "thicknessMm": "CSquare printed mm; equals thicknessIn x 25.4, rounded to 2 decimals."
+          },
+          "attestedBy": [
+            "nbs-c391-table-7",
+            "csq-sheet-gauge-chart",
+            "borrmann-galv-sheet"
+          ],
+          "publishedToleranceIn": {
+            "min": 0.1292,
+            "max": 0.1472,
+            "source": "Borrmann Metals GALV SHEET 'TOLERANCE RANGE' (accessed 2026-12-04)"
+          },
+          "crossCheckNotes": "Continental Steel & Tube (2016) lists galvanized thickness 0.138 in (3-decimal rounding) and the same weight 5.781 lb/ft^2. The 4-decimal CSquare/Borrmann value is used here."
+        },
+        {
+          "gauge": 11,
+          "thicknessIn": 0.1233,
+          "thicknessMm": 3.13,
+          "weightLbPerFt2": 5.156,
+          "weightLbPerFt2Exact": 5.15625,
+          "sourceFields": {
+            "weightLbPerFt2": "NBS Circular 391 (1931) Table 7, printed pounds (3 decimal). Exact value is United States standard gage weight + 2.5 oz/ft^2 (0.15625 lb/ft^2), stored in weightLbPerFt2Exact.",
+            "thicknessIn": "CSquare Steel Sheet Gauge Chart, Galvanized Thickness (Inch). Agrees with Borrmann 'EQUIVALENT' where Borrmann lists the gauge. Also equals weightLbPerFt2Exact / 41.82 lb/ft^2/in, rounded to 4 decimals (steel-density conversion of the coated weight, customary on these charts).",
+            "thicknessMm": "CSquare printed mm; equals thicknessIn x 25.4, rounded to 2 decimals."
+          },
+          "attestedBy": [
+            "nbs-c391-table-7",
+            "csq-sheet-gauge-chart",
+            "borrmann-galv-sheet"
+          ],
+          "publishedToleranceIn": {
+            "min": 0.1143,
+            "max": 0.1323,
+            "source": "Borrmann Metals GALV SHEET 'TOLERANCE RANGE' (accessed 2026-12-04)"
+          },
+          "crossCheckNotes": "Continental Steel & Tube (2016) lists galvanized thickness 0.123 in (3-decimal rounding) and the same weight 5.156 lb/ft^2. The 4-decimal CSquare/Borrmann value is used here."
+        },
+        {
+          "gauge": 12,
+          "thicknessIn": 0.1084,
+          "thicknessMm": 2.75,
+          "weightLbPerFt2": 4.531,
+          "weightLbPerFt2Exact": 4.53125,
+          "sourceFields": {
+            "weightLbPerFt2": "NBS Circular 391 (1931) Table 7, printed pounds (3 decimal). Exact value is United States standard gage weight + 2.5 oz/ft^2 (0.15625 lb/ft^2), stored in weightLbPerFt2Exact.",
+            "thicknessIn": "CSquare Steel Sheet Gauge Chart, Galvanized Thickness (Inch). Agrees with Borrmann 'EQUIVALENT' where Borrmann lists the gauge. Also equals weightLbPerFt2Exact / 41.82 lb/ft^2/in, rounded to 4 decimals (steel-density conversion of the coated weight, customary on these charts).",
+            "thicknessMm": "CSquare printed mm; equals thicknessIn x 25.4, rounded to 2 decimals."
+          },
+          "attestedBy": [
+            "nbs-c391-table-7",
+            "csq-sheet-gauge-chart",
+            "borrmann-galv-sheet"
+          ],
+          "publishedToleranceIn": {
+            "min": 0.0994,
+            "max": 0.1174,
+            "source": "Borrmann Metals GALV SHEET 'TOLERANCE RANGE' (accessed 2026-12-04)"
+          },
+          "crossCheckNotes": "Continental Steel & Tube (2016) lists galvanized thickness 0.108 in (3-decimal rounding) and the same weight 4.531 lb/ft^2. The 4-decimal CSquare/Borrmann value is used here."
+        },
+        {
+          "gauge": 13,
+          "thicknessIn": 0.0934,
+          "thicknessMm": 2.37,
+          "weightLbPerFt2": 3.906,
+          "weightLbPerFt2Exact": 3.90625,
+          "sourceFields": {
+            "weightLbPerFt2": "NBS Circular 391 (1931) Table 7, printed pounds (3 decimal). Exact value is United States standard gage weight + 2.5 oz/ft^2 (0.15625 lb/ft^2), stored in weightLbPerFt2Exact.",
+            "thicknessIn": "CSquare Steel Sheet Gauge Chart, Galvanized Thickness (Inch). Agrees with Borrmann 'EQUIVALENT' where Borrmann lists the gauge. Also equals weightLbPerFt2Exact / 41.82 lb/ft^2/in, rounded to 4 decimals (steel-density conversion of the coated weight, customary on these charts).",
+            "thicknessMm": "CSquare printed mm; equals thicknessIn x 25.4, rounded to 2 decimals."
+          },
+          "attestedBy": [
+            "nbs-c391-table-7",
+            "csq-sheet-gauge-chart",
+            "borrmann-galv-sheet"
+          ],
+          "publishedToleranceIn": {
+            "min": 0.0854,
+            "max": 0.1014,
+            "source": "Borrmann Metals GALV SHEET 'TOLERANCE RANGE' (accessed 2026-12-04)"
+          }
+        },
+        {
+          "gauge": 14,
+          "thicknessIn": 0.0785,
+          "thicknessMm": 1.99,
+          "weightLbPerFt2": 3.281,
+          "weightLbPerFt2Exact": 3.28125,
+          "sourceFields": {
+            "weightLbPerFt2": "NBS Circular 391 (1931) Table 7, printed pounds (3 decimal). Exact value is United States standard gage weight + 2.5 oz/ft^2 (0.15625 lb/ft^2), stored in weightLbPerFt2Exact.",
+            "thicknessIn": "CSquare Steel Sheet Gauge Chart, Galvanized Thickness (Inch). Agrees with Borrmann 'EQUIVALENT' where Borrmann lists the gauge. Also equals weightLbPerFt2Exact / 41.82 lb/ft^2/in, rounded to 4 decimals (steel-density conversion of the coated weight, customary on these charts).",
+            "thicknessMm": "CSquare printed mm; equals thicknessIn x 25.4, rounded to 2 decimals."
+          },
+          "attestedBy": [
+            "nbs-c391-table-7",
+            "csq-sheet-gauge-chart",
+            "borrmann-galv-sheet"
+          ],
+          "publishedToleranceIn": {
+            "min": 0.0705,
+            "max": 0.0865,
+            "source": "Borrmann Metals GALV SHEET 'TOLERANCE RANGE' (accessed 2026-12-04)"
+          },
+          "crossCheckNotes": "Continental Steel & Tube (2016) lists galvanized thickness 0.079 in (3-decimal rounding) and the same weight 3.281 lb/ft^2. The 4-decimal CSquare/Borrmann value is used here."
+        },
+        {
+          "gauge": 15,
+          "thicknessIn": 0.071,
+          "thicknessMm": 1.8,
+          "weightLbPerFt2": 2.969,
+          "weightLbPerFt2Exact": 2.96875,
+          "sourceFields": {
+            "weightLbPerFt2": "NBS Circular 391 (1931) Table 7, printed pounds (3 decimal). Exact value is United States standard gage weight + 2.5 oz/ft^2 (0.15625 lb/ft^2), stored in weightLbPerFt2Exact.",
+            "thicknessIn": "CSquare Steel Sheet Gauge Chart, Galvanized Thickness (Inch). Agrees with Borrmann 'EQUIVALENT' where Borrmann lists the gauge. Also equals weightLbPerFt2Exact / 41.82 lb/ft^2/in, rounded to 4 decimals (steel-density conversion of the coated weight, customary on these charts).",
+            "thicknessMm": "CSquare printed mm; equals thicknessIn x 25.4, rounded to 2 decimals."
+          },
+          "attestedBy": [
+            "nbs-c391-table-7",
+            "csq-sheet-gauge-chart"
+          ]
+        },
+        {
+          "gauge": 16,
+          "thicknessIn": 0.0635,
+          "thicknessMm": 1.61,
+          "weightLbPerFt2": 2.656,
+          "weightLbPerFt2Exact": 2.65625,
+          "sourceFields": {
+            "weightLbPerFt2": "NBS Circular 391 (1931) Table 7, printed pounds (3 decimal). Exact value is United States standard gage weight + 2.5 oz/ft^2 (0.15625 lb/ft^2), stored in weightLbPerFt2Exact.",
+            "thicknessIn": "CSquare Steel Sheet Gauge Chart, Galvanized Thickness (Inch). Agrees with Borrmann 'EQUIVALENT' where Borrmann lists the gauge. Also equals weightLbPerFt2Exact / 41.82 lb/ft^2/in, rounded to 4 decimals (steel-density conversion of the coated weight, customary on these charts).",
+            "thicknessMm": "CSquare printed mm; equals thicknessIn x 25.4, rounded to 2 decimals."
+          },
+          "attestedBy": [
+            "nbs-c391-table-7",
+            "csq-sheet-gauge-chart",
+            "borrmann-galv-sheet"
+          ],
+          "publishedToleranceIn": {
+            "min": 0.0575,
+            "max": 0.0695,
+            "source": "Borrmann Metals GALV SHEET 'TOLERANCE RANGE' (accessed 2026-12-04)"
+          },
+          "crossCheckNotes": "Continental Steel & Tube (2016) lists galvanized thickness 0.064 in (3-decimal rounding) and the same weight 2.656 lb/ft^2. The 4-decimal CSquare/Borrmann value is used here."
+        },
+        {
+          "gauge": 17,
+          "thicknessIn": 0.0575,
+          "thicknessMm": 1.46,
+          "weightLbPerFt2": 2.406,
+          "weightLbPerFt2Exact": 2.40625,
+          "sourceFields": {
+            "weightLbPerFt2": "NBS Circular 391 (1931) Table 7, printed pounds (3 decimal). Exact value is United States standard gage weight + 2.5 oz/ft^2 (0.15625 lb/ft^2), stored in weightLbPerFt2Exact.",
+            "thicknessIn": "CSquare Steel Sheet Gauge Chart, Galvanized Thickness (Inch). Agrees with Borrmann 'EQUIVALENT' where Borrmann lists the gauge. Also equals weightLbPerFt2Exact / 41.82 lb/ft^2/in, rounded to 4 decimals (steel-density conversion of the coated weight, customary on these charts).",
+            "thicknessMm": "CSquare printed mm; equals thicknessIn x 25.4, rounded to 2 decimals."
+          },
+          "attestedBy": [
+            "nbs-c391-table-7",
+            "csq-sheet-gauge-chart"
+          ]
+        },
+        {
+          "gauge": 18,
+          "thicknessIn": 0.0516,
+          "thicknessMm": 1.31,
+          "weightLbPerFt2": 2.156,
+          "weightLbPerFt2Exact": 2.15625,
+          "sourceFields": {
+            "weightLbPerFt2": "NBS Circular 391 (1931) Table 7, printed pounds (3 decimal). Exact value is United States standard gage weight + 2.5 oz/ft^2 (0.15625 lb/ft^2), stored in weightLbPerFt2Exact.",
+            "thicknessIn": "CSquare Steel Sheet Gauge Chart, Galvanized Thickness (Inch). Agrees with Borrmann 'EQUIVALENT' where Borrmann lists the gauge. Also equals weightLbPerFt2Exact / 41.82 lb/ft^2/in, rounded to 4 decimals (steel-density conversion of the coated weight, customary on these charts).",
+            "thicknessMm": "CSquare printed mm; equals thicknessIn x 25.4, rounded to 2 decimals."
+          },
+          "attestedBy": [
+            "nbs-c391-table-7",
+            "csq-sheet-gauge-chart",
+            "borrmann-galv-sheet"
+          ],
+          "publishedToleranceIn": {
+            "min": 0.0466,
+            "max": 0.0566,
+            "source": "Borrmann Metals GALV SHEET 'TOLERANCE RANGE' (accessed 2026-12-04)"
+          },
+          "crossCheckNotes": "Continental Steel & Tube (2016) lists galvanized thickness 0.052 in (3-decimal rounding) and the same weight 2.156 lb/ft^2. The 4-decimal CSquare/Borrmann value is used here."
+        },
+        {
+          "gauge": 19,
+          "thicknessIn": 0.0456,
+          "thicknessMm": 1.16,
+          "weightLbPerFt2": 1.906,
+          "weightLbPerFt2Exact": 1.90625,
+          "sourceFields": {
+            "weightLbPerFt2": "NBS Circular 391 (1931) Table 7, printed pounds (3 decimal). Exact value is United States standard gage weight + 2.5 oz/ft^2 (0.15625 lb/ft^2), stored in weightLbPerFt2Exact.",
+            "thicknessIn": "CSquare Steel Sheet Gauge Chart, Galvanized Thickness (Inch). Agrees with Borrmann 'EQUIVALENT' where Borrmann lists the gauge. Also equals weightLbPerFt2Exact / 41.82 lb/ft^2/in, rounded to 4 decimals (steel-density conversion of the coated weight, customary on these charts).",
+            "thicknessMm": "CSquare printed mm; equals thicknessIn x 25.4, rounded to 2 decimals."
+          },
+          "attestedBy": [
+            "nbs-c391-table-7",
+            "csq-sheet-gauge-chart"
+          ]
+        },
+        {
+          "gauge": 20,
+          "thicknessIn": 0.0396,
+          "thicknessMm": 1.01,
+          "weightLbPerFt2": 1.656,
+          "weightLbPerFt2Exact": 1.65625,
+          "sourceFields": {
+            "weightLbPerFt2": "NBS Circular 391 (1931) Table 7, printed pounds (3 decimal). Exact value is United States standard gage weight + 2.5 oz/ft^2 (0.15625 lb/ft^2), stored in weightLbPerFt2Exact.",
+            "thicknessIn": "CSquare Steel Sheet Gauge Chart, Galvanized Thickness (Inch). Agrees with Borrmann 'EQUIVALENT' where Borrmann lists the gauge. Also equals weightLbPerFt2Exact / 41.82 lb/ft^2/in, rounded to 4 decimals (steel-density conversion of the coated weight, customary on these charts).",
+            "thicknessMm": "CSquare printed mm; equals thicknessIn x 25.4, rounded to 2 decimals."
+          },
+          "attestedBy": [
+            "nbs-c391-table-7",
+            "csq-sheet-gauge-chart",
+            "borrmann-galv-sheet"
+          ],
+          "publishedToleranceIn": {
+            "min": 0.0356,
+            "max": 0.0436,
+            "source": "Borrmann Metals GALV SHEET 'TOLERANCE RANGE' (accessed 2026-12-04)"
+          },
+          "crossCheckNotes": "Continental Steel & Tube (2016) lists galvanized thickness 0.04 in (3-decimal rounding) and the same weight 1.656 lb/ft^2. The 4-decimal CSquare/Borrmann value is used here."
+        },
+        {
+          "gauge": 21,
+          "thicknessIn": 0.0366,
+          "thicknessMm": 0.93,
+          "weightLbPerFt2": 1.531,
+          "weightLbPerFt2Exact": 1.53125,
+          "sourceFields": {
+            "weightLbPerFt2": "NBS Circular 391 (1931) Table 7, printed pounds (3 decimal). Exact value is United States standard gage weight + 2.5 oz/ft^2 (0.15625 lb/ft^2), stored in weightLbPerFt2Exact.",
+            "thicknessIn": "CSquare Steel Sheet Gauge Chart, Galvanized Thickness (Inch). Agrees with Borrmann 'EQUIVALENT' where Borrmann lists the gauge. Also equals weightLbPerFt2Exact / 41.82 lb/ft^2/in, rounded to 4 decimals (steel-density conversion of the coated weight, customary on these charts).",
+            "thicknessMm": "CSquare printed mm; equals thicknessIn x 25.4, rounded to 2 decimals."
+          },
+          "attestedBy": [
+            "nbs-c391-table-7",
+            "csq-sheet-gauge-chart"
+          ]
+        },
+        {
+          "gauge": 22,
+          "thicknessIn": 0.0336,
+          "thicknessMm": 0.85,
+          "weightLbPerFt2": 1.406,
+          "weightLbPerFt2Exact": 1.40625,
+          "sourceFields": {
+            "weightLbPerFt2": "NBS Circular 391 (1931) Table 7, printed pounds (3 decimal). Exact value is United States standard gage weight + 2.5 oz/ft^2 (0.15625 lb/ft^2), stored in weightLbPerFt2Exact.",
+            "thicknessIn": "CSquare Steel Sheet Gauge Chart, Galvanized Thickness (Inch). Agrees with Borrmann 'EQUIVALENT' where Borrmann lists the gauge. Also equals weightLbPerFt2Exact / 41.82 lb/ft^2/in, rounded to 4 decimals (steel-density conversion of the coated weight, customary on these charts).",
+            "thicknessMm": "CSquare printed mm; equals thicknessIn x 25.4, rounded to 2 decimals."
+          },
+          "attestedBy": [
+            "nbs-c391-table-7",
+            "csq-sheet-gauge-chart",
+            "borrmann-galv-sheet"
+          ],
+          "publishedToleranceIn": {
+            "min": 0.0296,
+            "max": 0.0376,
+            "source": "Borrmann Metals GALV SHEET 'TOLERANCE RANGE' (accessed 2026-12-04)"
+          },
+          "crossCheckNotes": "Continental Steel & Tube (2016) lists galvanized thickness 0.034 in (3-decimal rounding) and the same weight 1.406 lb/ft^2. The 4-decimal CSquare/Borrmann value is used here."
+        },
+        {
+          "gauge": 23,
+          "thicknessIn": 0.0306,
+          "thicknessMm": 0.78,
+          "weightLbPerFt2": 1.281,
+          "weightLbPerFt2Exact": 1.28125,
+          "sourceFields": {
+            "weightLbPerFt2": "NBS Circular 391 (1931) Table 7, printed pounds (3 decimal). Exact value is United States standard gage weight + 2.5 oz/ft^2 (0.15625 lb/ft^2), stored in weightLbPerFt2Exact.",
+            "thicknessIn": "CSquare Steel Sheet Gauge Chart, Galvanized Thickness (Inch). Agrees with Borrmann 'EQUIVALENT' where Borrmann lists the gauge. Also equals weightLbPerFt2Exact / 41.82 lb/ft^2/in, rounded to 4 decimals (steel-density conversion of the coated weight, customary on these charts).",
+            "thicknessMm": "CSquare printed mm; equals thicknessIn x 25.4, rounded to 2 decimals."
+          },
+          "attestedBy": [
+            "nbs-c391-table-7",
+            "csq-sheet-gauge-chart"
+          ]
+        },
+        {
+          "gauge": 24,
+          "thicknessIn": 0.0276,
+          "thicknessMm": 0.7,
+          "weightLbPerFt2": 1.156,
+          "weightLbPerFt2Exact": 1.15625,
+          "sourceFields": {
+            "weightLbPerFt2": "NBS Circular 391 (1931) Table 7, printed pounds (3 decimal). Exact value is United States standard gage weight + 2.5 oz/ft^2 (0.15625 lb/ft^2), stored in weightLbPerFt2Exact.",
+            "thicknessIn": "CSquare Steel Sheet Gauge Chart, Galvanized Thickness (Inch). Agrees with Borrmann 'EQUIVALENT' where Borrmann lists the gauge. Also equals weightLbPerFt2Exact / 41.82 lb/ft^2/in, rounded to 4 decimals (steel-density conversion of the coated weight, customary on these charts).",
+            "thicknessMm": "CSquare printed mm; equals thicknessIn x 25.4, rounded to 2 decimals."
+          },
+          "attestedBy": [
+            "nbs-c391-table-7",
+            "csq-sheet-gauge-chart",
+            "borrmann-galv-sheet"
+          ],
+          "publishedToleranceIn": {
+            "min": 0.0236,
+            "max": 0.0316,
+            "source": "Borrmann Metals GALV SHEET 'TOLERANCE RANGE' (accessed 2026-12-04)"
+          },
+          "crossCheckNotes": "Continental Steel & Tube (2016) lists galvanized thickness 0.028 in (3-decimal rounding) and the same weight 1.156 lb/ft^2. The 4-decimal CSquare/Borrmann value is used here."
+        },
+        {
+          "gauge": 25,
+          "thicknessIn": 0.0247,
+          "thicknessMm": 0.63,
+          "weightLbPerFt2": 1.031,
+          "weightLbPerFt2Exact": 1.03125,
+          "sourceFields": {
+            "weightLbPerFt2": "NBS Circular 391 (1931) Table 7, printed pounds (3 decimal). Exact value is United States standard gage weight + 2.5 oz/ft^2 (0.15625 lb/ft^2), stored in weightLbPerFt2Exact.",
+            "thicknessIn": "CSquare Steel Sheet Gauge Chart, Galvanized Thickness (Inch). Agrees with Borrmann 'EQUIVALENT' where Borrmann lists the gauge. Also equals weightLbPerFt2Exact / 41.82 lb/ft^2/in, rounded to 4 decimals (steel-density conversion of the coated weight, customary on these charts).",
+            "thicknessMm": "CSquare printed mm; equals thicknessIn x 25.4, rounded to 2 decimals."
+          },
+          "attestedBy": [
+            "nbs-c391-table-7",
+            "csq-sheet-gauge-chart"
+          ]
+        },
+        {
+          "gauge": 26,
+          "thicknessIn": 0.0217,
+          "thicknessMm": 0.55,
+          "weightLbPerFt2": 0.906,
+          "weightLbPerFt2Exact": 0.90625,
+          "sourceFields": {
+            "weightLbPerFt2": "NBS Circular 391 (1931) Table 7, printed pounds (3 decimal). Exact value is United States standard gage weight + 2.5 oz/ft^2 (0.15625 lb/ft^2), stored in weightLbPerFt2Exact.",
+            "thicknessIn": "CSquare Steel Sheet Gauge Chart, Galvanized Thickness (Inch). Agrees with Borrmann 'EQUIVALENT' where Borrmann lists the gauge. Also equals weightLbPerFt2Exact / 41.82 lb/ft^2/in, rounded to 4 decimals (steel-density conversion of the coated weight, customary on these charts).",
+            "thicknessMm": "CSquare printed mm; equals thicknessIn x 25.4, rounded to 2 decimals."
+          },
+          "attestedBy": [
+            "nbs-c391-table-7",
+            "csq-sheet-gauge-chart",
+            "borrmann-galv-sheet"
+          ],
+          "publishedToleranceIn": {
+            "min": 0.0187,
+            "max": 0.0247,
+            "source": "Borrmann Metals GALV SHEET 'TOLERANCE RANGE' (accessed 2026-12-04)"
+          },
+          "crossCheckNotes": "Continental Steel & Tube (2016) lists galvanized thickness 0.022 in (3-decimal rounding) and the same weight 0.906 lb/ft^2. The 4-decimal CSquare/Borrmann value is used here."
+        },
+        {
+          "gauge": 27,
+          "thicknessIn": 0.0202,
+          "thicknessMm": 0.51,
+          "weightLbPerFt2": 0.844,
+          "weightLbPerFt2Exact": 0.84375,
+          "sourceFields": {
+            "weightLbPerFt2": "NBS Circular 391 (1931) Table 7, printed pounds (3 decimal). Exact value is United States standard gage weight + 2.5 oz/ft^2 (0.15625 lb/ft^2), stored in weightLbPerFt2Exact.",
+            "thicknessIn": "CSquare Steel Sheet Gauge Chart, Galvanized Thickness (Inch). Agrees with Borrmann 'EQUIVALENT' where Borrmann lists the gauge. Also equals weightLbPerFt2Exact / 41.82 lb/ft^2/in, rounded to 4 decimals (steel-density conversion of the coated weight, customary on these charts).",
+            "thicknessMm": "CSquare printed mm; equals thicknessIn x 25.4, rounded to 2 decimals."
+          },
+          "attestedBy": [
+            "nbs-c391-table-7",
+            "csq-sheet-gauge-chart"
+          ]
+        },
+        {
+          "gauge": 28,
+          "thicknessIn": 0.0187,
+          "thicknessMm": 0.47,
+          "weightLbPerFt2": 0.781,
+          "weightLbPerFt2Exact": 0.78125,
+          "sourceFields": {
+            "weightLbPerFt2": "NBS Circular 391 (1931) Table 7, printed pounds (3 decimal). Exact value is United States standard gage weight + 2.5 oz/ft^2 (0.15625 lb/ft^2), stored in weightLbPerFt2Exact.",
+            "thicknessIn": "CSquare Steel Sheet Gauge Chart, Galvanized Thickness (Inch). Agrees with Borrmann 'EQUIVALENT' where Borrmann lists the gauge. Also equals weightLbPerFt2Exact / 41.82 lb/ft^2/in, rounded to 4 decimals (steel-density conversion of the coated weight, customary on these charts).",
+            "thicknessMm": "CSquare printed mm; equals thicknessIn x 25.4, rounded to 2 decimals."
+          },
+          "attestedBy": [
+            "nbs-c391-table-7",
+            "csq-sheet-gauge-chart",
+            "borrmann-galv-sheet"
+          ],
+          "publishedToleranceIn": {
+            "min": 0.0157,
+            "max": 0.0217,
+            "source": "Borrmann Metals GALV SHEET 'TOLERANCE RANGE' (accessed 2026-12-04)"
+          }
+        },
+        {
+          "gauge": 29,
+          "thicknessIn": 0.0172,
+          "thicknessMm": 0.44,
+          "weightLbPerFt2": 0.719,
+          "weightLbPerFt2Exact": 0.71875,
+          "sourceFields": {
+            "weightLbPerFt2": "NBS Circular 391 (1931) Table 7, printed pounds (3 decimal). Exact value is United States standard gage weight + 2.5 oz/ft^2 (0.15625 lb/ft^2), stored in weightLbPerFt2Exact.",
+            "thicknessIn": "CSquare Steel Sheet Gauge Chart, Galvanized Thickness (Inch). Agrees with Borrmann 'EQUIVALENT' where Borrmann lists the gauge. Also equals weightLbPerFt2Exact / 41.82 lb/ft^2/in, rounded to 4 decimals (steel-density conversion of the coated weight, customary on these charts).",
+            "thicknessMm": "CSquare printed mm; equals thicknessIn x 25.4, rounded to 2 decimals."
+          },
+          "attestedBy": [
+            "nbs-c391-table-7",
+            "csq-sheet-gauge-chart"
+          ]
+        },
+        {
+          "gauge": 30,
+          "thicknessIn": 0.0157,
+          "thicknessMm": 0.4,
+          "weightLbPerFt2": 0.656,
+          "weightLbPerFt2Exact": 0.65625,
+          "sourceFields": {
+            "weightLbPerFt2": "NBS Circular 391 (1931) Table 7, printed pounds (3 decimal). Exact value is United States standard gage weight + 2.5 oz/ft^2 (0.15625 lb/ft^2), stored in weightLbPerFt2Exact.",
+            "thicknessIn": "CSquare Steel Sheet Gauge Chart, Galvanized Thickness (Inch). Agrees with Borrmann 'EQUIVALENT' where Borrmann lists the gauge. Also equals weightLbPerFt2Exact / 41.82 lb/ft^2/in, rounded to 4 decimals (steel-density conversion of the coated weight, customary on these charts).",
+            "thicknessMm": "CSquare printed mm; equals thicknessIn x 25.4, rounded to 2 decimals."
+          },
+          "attestedBy": [
+            "nbs-c391-table-7",
+            "csq-sheet-gauge-chart",
+            "borrmann-galv-sheet"
+          ],
+          "publishedToleranceIn": {
+            "min": 0.0127,
+            "max": 0.0187,
+            "source": "Borrmann Metals GALV SHEET 'TOLERANCE RANGE' (accessed 2026-12-04)"
+          },
+          "crossCheckNotes": "Continental Steel & Tube (2016) lists galvanized thickness 0.016 in (3-decimal rounding) and the same weight 0.656 lb/ft^2. The 4-decimal CSquare/Borrmann value is used here."
+        }
+      ]
+    }
+  ]
+}

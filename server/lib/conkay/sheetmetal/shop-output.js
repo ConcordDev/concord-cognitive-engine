@@ -163,6 +163,8 @@ export function toConfirm(takeoff, enteredJob = {}) {
   const fromChart = [...new Set(takeoff.pieces.filter((p) => p.gauge.radiusFrom !== "job.bend.insideRadius" || p.gauge.kFactorFrom !== "job.bend.kFactor").map((p) => p.gauge.gauge))];
   if (fromChart.length) items.push({ item: "brake radius and K-factor", kind: "confirm", value: `from the chart for gauge ${fromChart.join(", ")}`, why: "confirm they match the brake tooling the job runs on" });
   if (takeoff.pieces.some((p) => p.vanes)) items.push({ item: "turning vanes", kind: "confirm", value: "count = ⌊diagonal ÷ spacing⌋", why: "confirm the vane count and spacing convention with the shop" });
+  const minima = [...new Map(takeoff.pieces.filter((p) => p.gauge.chartRow?.minThickness !== undefined).map((p) => [`${p.gauge.gauge}|${p.gauge.chartRow.minThickness}`, p])).values()];
+  if (minima.length) items.push({ item: "sheet thickness against the printed minimum", kind: "confirm", value: minima.map((p) => `gauge ${p.gauge.gauge} (${p.gauge.thickness} ${u} nominal) for a printed minimum of ${p.gauge.chartRow.minThickness} ${u}`).join("; "), why: "nominal gauge thickness is not a delivered minimum: rolling tolerance can put a sheet under it; confirm the actual or ordered-to thickness meets the minimum" });
   if (takeoff.totals.weight?.unavailable) items.push({ item: "weight", kind: "missing", value: "unavailable", why: takeoff.totals.weight.reason });
   if (takeoff.totals.doesNotFit?.length) items.push({ item: "parts larger than the stock sheet", kind: "missing", value: takeoff.totals.doesNotFit.join(", "), why: "they are not in the sheet count; use a larger sheet or split the part" });
   return items;
@@ -212,7 +214,7 @@ ${takeoff.label ? `<p class="reference-label" style="border:2px solid #a00;paddi
     p.piece, `${p.label ? `${p.label}: ` : ""}${p.kind}${p.style ? ` (${p.style})` : ""}`, p.qty, p.gauge.gauge, `${p.gauge.thickness} ${u}`,
     `R ${p.gauge.insideRadius} ${u} (${p.gauge.radiusFrom}), K ${p.gauge.kFactor} (${p.gauge.kFactorFrom})`,
     p.reinforcement.none ? "none listed" : [p.reinforcement.class, p.reinforcement.spacing ? `every ${p.reinforcement.spacing} ${u}` : null, p.reinforcement.intermediateMembers !== undefined ? `${p.reinforcement.intermediateMembers} intermediate` : null, p.reinforcement.note].filter(Boolean).join(", "),
-    `${p.gauge.chartRow.shape} at ${p.gauge.chartRow.pressureClass} ${p.gauge.chartRow.pressureUnits}, up to ${p.gauge.chartRow.maxSize} ${u}`,
+    `${p.gauge.chartRow.shape} at ${p.gauge.chartRow.pressureClass} ${p.gauge.chartRow.pressureUnits}, ${p.gauge.chartRow.band ?? `up to ${p.gauge.chartRow.maxSize}`} ${u}${p.gauge.chartRow.minThickness !== undefined ? `; printed minimum ${p.gauge.chartRow.minThickness} ${u}` : ""}`,
   ])).join("")}</table>
 ${takeoff.pieces.filter((p) => p.solution).map((p) => `<p class="note">Piece ${p.piece}: elbow angle ${p.solution.elbowAngleDeg}°, straight between elbows ${p.solution.straightLength} ${u}.</p>`).join("")}
 <h2>Cut list</h2>

@@ -1,18 +1,14 @@
 // Behavioral: a reference duct chart on the real server. A user with no shop chart sees it
 // listed and named in the no-chart message, picks it, and gets a takeoff and saved outputs that
 // carry the reference label. A shop chart of the same material always wins over it, and only
-// for that shop. The server reads the made-up fixture (tests/fixtures/conkay-duct-reference)
-// through the NODE_ENV=test-only folder seam; nothing here is IMC data.
+// for that shop. The server reads the shipped reference tables (IMC 2021 Table 603.4 and the
+// galvanized gauge table, lib/conkay/sheetmetal/reference/); the shop chart is a made-up fixture.
 import { describe, it, before } from "node:test";
 import assert from "node:assert/strict";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-
-process.env.CONCORD_TEST_DUCT_REFERENCE_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "fixtures", "conkay-duct-reference");
-const { load, lensRun } = await import("./_harness.js");
+import { load, lensRun } from "./_harness.js";
 
 const LABEL = "reference values (IMC Table 603.4, single dwelling units), not your shop's chart, confirm before fabrication";
-const REF = "fixture-603.4:galvanized";
+const REF = "imc-2021-table-603-4:galvanized";
 const JOB = {
   units: "in", pressureClass: 0.5,
   seam: { type: "pittsburgh", pocket: 0.75, flange: 0.25 },
@@ -37,11 +33,11 @@ describe("reference duct chart on the server", () => {
     const list = await lensRun("conkay_sheetmetal", "duct-charts", { params: {} }, as("sm-ref-a"));
     assert.equal(list.ok, true, JSON.stringify(list));
     assert.deepEqual(list.result.shop, []);
-    assert.deepEqual(list.result.reference.charts.map((c) => [c.id, c.label]), [[REF, LABEL], ["fixture-603.4:aluminum", LABEL]]);
+    assert.deepEqual(list.result.reference.charts.map((c) => [c.id, c.label]), [[REF, LABEL], ["imc-2021-table-603-4:aluminum", LABEL]]);
     const none = await lensRun("conkay_sheetmetal", "duct-takeoff", { params: { job: JOB, pieces: PIECES } }, as("sm-ref-a"));
     assert.equal(none.result.status, "needs_input");
     assert.match(none.result.message, /^No galvanized steel chart is saved for your shop\./);
-    assert.match(none.result.message, /referenceChart: "fixture-603\.4:galvanized"/);
+    assert.match(none.result.message, /referenceChart: "imc-2021-table-603-4:galvanized"/);
   });
 
   it("picked: the takeoff and the three saved outputs carry the label", async () => {
@@ -51,6 +47,9 @@ describe("reference duct chart on the server", () => {
     assert.equal(t.result.status, "complete", JSON.stringify(t.result.needs));
     assert.equal(t.result.label, LABEL);
     assert.equal(t.result.chart.referenceChart, REF);
+    // rect 18 × 10 at 1/2 in w.g.: Table 603.4 band "17 to 18", printed minimum 0.019 in → 27 ga (derived)
+    assert.equal(t.result.pieces[0].gauge.gauge, "27");
+    assert.equal(t.result.pieces[0].gauge.chartRow.minThickness, 0.019);
     const saved = await lensRun("conkay_sheetmetal", "save-duct-output", { params: { job: JOB, pieces: PIECES, referenceChart: REF, title: "Ref demo" } }, ctx);
     assert.equal(saved.ok, true, JSON.stringify(saved).slice(0, 300));
     assert.equal(saved.result.saved.length, 3);

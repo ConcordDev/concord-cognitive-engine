@@ -32,7 +32,7 @@
 
 import { bendGeometry, flatPattern, BendInputError } from "./bend.js";
 import { lookupGauge } from "./gauge.js";
-import { constructionFor } from "./duct-chart.js";
+import { constructionFor, bandLabel } from "./duct-chart.js";
 
 export class DuctInputError extends Error {
   constructor(code, message) { super(message); this.code = code; }
@@ -258,8 +258,9 @@ const isReference = (table) => table?.source?.kind === "reference";
 function chartAssumptions(table) {
   if (!isReference(table)) return ["gauge and reinforcement come only from the shop's chart, by the duct's longest side (or diameter) at exactly the job's pressure class"];
   return [
-    "gauge comes only from the reference chart, by the duct's diameter (round) or width (rect) at exactly a pressure it prints; nothing beyond its printed sizes or pressures is extrapolated",
+    "gauge comes only from the reference chart, by the duct's diameter (round) or longest side (rect) in a size band it prints, at exactly a pressure it prints; nothing beyond or between its printed sizes or pressures is extrapolated or interpolated",
     "the reference chart covers only duct that needs no reinforcement; reinforcement and anything it does not print need the shop's own chart",
+    ...(Array.isArray(table.source.notes) ? table.source.notes : []),
   ];
 }
 
@@ -331,13 +332,15 @@ export function ductTakeoff({ table = null, chartRef = null, job = {}, pieces = 
       // Beyond what the reference prints: never extrapolated; this job needs the shop's own chart.
       const covers = r.status === "no_rows_for_shape" ? `has no ${key.shape} rows`
         : r.status === "pressure_class_not_in_chart" ? `prints ${key.shape} duct only at ${r.available.join(" and ")} ${pu}, not ${pc} ${pu}`
-          : `covers ${key.shape} duct only up to ${r.largest} ${units} at ${pc} ${pu}`;
+          : r.status === "size_between_bands" ? `prints ${key.shape} duct at ${pc} ${pu} only in the size bands ${r.bands.join(", ")} (${units}); ${round(key.size, 4)} ${units} is between them`
+            : `covers ${key.shape} duct only up to ${r.largest} ${units} at ${pc} ${pu}`;
       needs.push({ field: "chart", why: `${at}: "${table.name}" ${covers}, without reinforcement. Nothing beyond it is extrapolated: save your shop's own chart with save-table and run the takeoff on that` });
       return;
     }
     if (r.status === "no_rows_for_shape") needs.push({ field: `chart.ductConstruction.${key.shape}`, why: `${at}: the shop chart has no ${key.shape} rows` });
     if (r.status === "pressure_class_not_in_chart") needs.push({ field: "job.pressureClass", why: `${at}: the shop chart has no ${key.shape} rows at ${pc} ${pu}; it lists ${r.available.join(", ")} ${pu}` });
     if (r.status === "size_beyond_chart") needs.push({ field: `chart.ductConstruction.${key.shape}`, why: `${at}: the shop chart at ${pc} ${pu} covers ${key.shape} up to ${r.largest} ${units}` });
+    if (r.status === "size_between_bands") needs.push({ field: `chart.ductConstruction.${key.shape}`, why: `${at}: the shop chart at ${pc} ${pu} has ${key.shape} bands ${r.bands.join(", ")} (${units}); this size is between them` });
   });
   if (needs.length) return needsResult({ needs: dedupe(needs), job, pieces: ps, chart, table });
 
@@ -374,7 +377,7 @@ export function ductTakeoff({ table = null, chartRef = null, job = {}, pieces = 
       : { none: true, from: isReference(table) ? "reference chart (covers only duct that needs no reinforcement)" : "shop chart (no reinforcement listed for this row)" };
     return {
       piece: i + 1, kind: p.kind, ...(p.style ? { style: p.style } : {}), label: p.label, qty: p.qty, inputs: p,
-      gauge: { gauge: row.gauge, thickness: gi.T, insideRadius: gi.R, kFactor: gi.K, radiusFrom: gi.rFrom, kFactorFrom: gi.kFrom, chartRow: { shape: row.shape, pressureClass: row.pressureClass, maxSize: row.maxSize, pressureUnits: pu } },
+      gauge: { gauge: row.gauge, thickness: gi.T, insideRadius: gi.R, kFactor: gi.K, radiusFrom: gi.rFrom, kFactorFrom: gi.kFrom, chartRow: { shape: row.shape, pressureClass: row.pressureClass, maxSize: row.maxSize, pressureUnits: pu, band: bandLabel(row), ...(row.minThickness !== undefined ? { minThickness: row.minThickness } : {}) } },
       reinforcement,
       parts: built.parts.map((part) => ({ ...part, qtyTotal: part.qty * p.qty })),
       ...(built.vanes ? { vanes: built.vanes } : {}),
