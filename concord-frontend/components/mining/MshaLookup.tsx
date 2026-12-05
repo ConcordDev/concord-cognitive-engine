@@ -55,7 +55,7 @@ export function MshaLookup() {
         </div>
       </header>
       <div className="flex items-center gap-2">
-        <input type="text" maxLength={7} value={mineId} onChange={(e) => setMineId(e.target.value.replace(/\D/g, ''))} placeholder="7-digit Mine ID" className="w-32 rounded border border-zinc-800 bg-zinc-950 px-2 py-1 font-mono text-xs text-white" />
+        <input type="text" maxLength={7} value={mineId} onChange={(e) => setMineId(e.target.value.replace(/\D/g, ''))} placeholder="7-digit Mine ID" className="w-32 rounded border border-zinc-800 bg-zinc-950 px-2 py-1 font-mono text-xs text-white placeholder:text-lattice-text/70" />
         <button type="button" onClick={() => load.mutate()} disabled={mineId.length !== 7 || load.isPending} className="inline-flex items-center gap-1.5 rounded-md border border-cyan-500/30 bg-cyan-500/10 px-3 py-1.5 text-xs text-cyan-200 hover:bg-cyan-500/20 disabled:opacity-50">
           {load.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Pickaxe className="h-3.5 w-3.5" />}
           Lookup
