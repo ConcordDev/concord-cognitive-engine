@@ -958,7 +958,7 @@ function DunningPanel({ onError }: { onError: (e: string) => void }) {
               </div>
             ))}
           </div>
-          {editCase?.id === d.id && (
+          {editCase && editCase.id === d.id && (
             <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
               <Field label="Amount"><input className={inputCls} type="number" value={String(editCase.amount ?? '')} onChange={(e) => setEditCase({ ...editCase, amount: e.target.value })} /></Field>
               <Field label="Reason">
