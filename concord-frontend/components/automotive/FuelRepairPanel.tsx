@@ -55,11 +55,17 @@ function restoredStaged(): { fillups: FillUp[]; repairs: Repair[]; shopRate: num
 }
 
 export function FuelRepairPanel() {
-  // S3 persistence half: the staged rows live on the lens-state store
+  // S3 persistence: the staged rows live on the lens-state store
   // so a view switch (which unmounts this panel) or a reload restores
-  // them instead of evaporating the user's staged inputs. Computed
-  // outputs are derived and re-run on Analyze.
+  // them instead of evaporating the user's staged inputs. The
+  // outputs half: when the restored rows are analyzable, CalcPanel
+  // re-runs Analyze on mount so the computed outputs re-derive from
+  // the restored inputs instead of resetting.
   const [initial] = useState(restoredStaged);
+  const [restoredAnalyzable] = useState(
+    () => initial.fillups.filter((f) => f.mileage && f.gallons).length >= 2
+      || initial.repairs.some((r) => r.name.trim()),
+  );
   const [fillups, setFillups] = useState<FillUp[]>(initial.fillups);
   const [repairs, setRepairs] = useState<Repair[]>(initial.repairs);
   const [shopRate, setShopRate] = useState(initial.shopRate);
@@ -86,6 +92,7 @@ export function FuelRepairPanel() {
       icon={<Car className="h-5 w-5 text-blue-400" />}
       macroBadge="automotive.fuelEfficiency + repairEstimate"
       accent="blue"
+      autoAnalyzeOnMount={restoredAnalyzable}
       left={{
         macro: 'fuelEfficiency',
         buildArtifact: () => ({ data: { fillups: fillups.filter((f) => f.mileage && f.gallons) } }),

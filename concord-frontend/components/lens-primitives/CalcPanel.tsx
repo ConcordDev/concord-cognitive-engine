@@ -21,7 +21,7 @@
  * which is the universal macro caller per `concord-frontend/lib/api/client.ts`.
  */
 
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { Loader2, Wand2 } from 'lucide-react';
 import { apiHelpers } from '@/lib/api/client';
@@ -81,6 +81,13 @@ export interface CalcPanelProps<LR, RR> {
   disabled?: boolean;
   /** Disabled reason tooltip. */
   disabledHint?: string;
+  /**
+   * Run Analyze once on mount. For panels whose inputs are restored
+   * from persisted state: the computed outputs re-derive from the
+   * restored inputs instead of resetting to "Analyze to compute."
+   * Opt-in; default behaviour is unchanged.
+   */
+  autoAnalyzeOnMount?: boolean;
 }
 
 interface MacroSide<T> {
@@ -157,6 +164,7 @@ export function CalcPanel<LR, RR>({
   errorLabel = 'Analysis failed.',
   disabled = false,
   disabledHint,
+  autoAnalyzeOnMount = false,
 }: CalcPanelProps<LR, RR>) {
   const [leftResult, setLeftResult] = useState<LR | null>(null);
   const [rightResult, setRightResult] = useState<RR | null>(null);
@@ -176,6 +184,15 @@ export function CalcPanel<LR, RR>({
       return { l, r };
     },
   });
+
+  const autoRan = useRef(false);
+  useEffect(() => {
+    if (!autoAnalyzeOnMount || autoRan.current) return;
+    autoRan.current = true;
+    analyze.mutate();
+    // Mount-only: re-derive outputs from restored inputs once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const canSave = leftResult !== null && rightResult !== null;
 
