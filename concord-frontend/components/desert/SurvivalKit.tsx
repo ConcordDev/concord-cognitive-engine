@@ -9,6 +9,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { lensRun } from '@/lib/api/client';
 import { Plus, Trash2, Backpack, CheckCircle2, Circle, AlertTriangle } from 'lucide-react';
+import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 
 interface KitItem {
   id: string;
@@ -167,9 +168,13 @@ export function SurvivalKit() {
             <span className="text-sm font-semibold text-white">
               {active.name} · {active.teamSize} pax · {active.days} d
             </span>
-            <button onClick={() => remove(active.id)} className="p-1 text-zinc-400 hover:text-red-400" aria-label="Delete kit">
-              <Trash2 className="h-3.5 w-3.5" />
-            </button>
+            <StickyDeleteConfirm
+              onConfirm={() => remove(active.id)}
+              armLabel={<Trash2 className="h-3.5 w-3.5" />}
+              armAriaLabel="Delete kit"
+              confirmAriaLabel="Confirm delete kit"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center p-1 text-zinc-400 hover:text-red-400"
+            />
           </div>
           <div className="flex items-center gap-3 text-xs">
             <div className="flex-1 h-2 rounded-full bg-zinc-800 overflow-hidden">

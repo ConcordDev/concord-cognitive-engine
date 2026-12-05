@@ -23,6 +23,7 @@ interface HeatStressInput { temperatureCelsius: number; humidityPercent: number;
 interface WaterBudgetResult {
   annualRainfall?: string; evaporationRate?: string; area?: string;
   waterInflow?: string; waterLoss?: string; netBalance?: string;
+  effectiveEvaporation?: string; lossBasis?: string;
   deficit?: boolean; aridity?: string; irrigationNeeded?: string;
 }
 interface HeatStressResult {
@@ -103,6 +104,7 @@ function WaterHeatPanel() {
               <div className="space-y-1.5 text-[11px]">
                 <div className={`font-mono text-lg ${w.deficit ? 'text-rose-200' : 'text-emerald-200'}`}>{w.netBalance}</div>
                 <div className="text-zinc-400">{w.aridity} · inflow {w.waterInflow} · loss {w.waterLoss}</div>
+                {w.lossBasis && <div className="text-[10px] text-zinc-500">{w.lossBasis}</div>}
                 <div className="rounded border border-sky-500/15 bg-zinc-950/40 px-2 py-1 text-[10px] text-zinc-300">{w.irrigationNeeded}</div>
               </div>
             )}
