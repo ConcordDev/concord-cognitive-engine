@@ -134,7 +134,7 @@ export default function MarketsPage() {
       >
       <div className="mx-auto max-w-5xl space-y-5">
         {/* Live Yahoo Finance ticker list — CNBC mobile style */}
-        <div className="rounded-2xl border border-white/10 bg-[#111] p-4">
+        <div className="rounded-2xl border border-lattice-border bg-lattice-surface p-4">
           <QuoteCardList
             quotes={(realtimeData as { quotes?: QuoteCardItem[] } | null)?.quotes}
             isLive={isLive}
@@ -143,29 +143,29 @@ export default function MarketsPage() {
         </div>
 
         {/* Bespoke quote research — lightweight-charts + percent-rebase compare + Save-as-DTU */}
-        <div className="rounded-2xl border border-white/10 bg-[#111] p-4">
+        <div className="rounded-2xl border border-lattice-border bg-lattice-surface p-4">
           <MarketsQuoteDetail />
         </div>
 
         {/* Polymarket / Kalshi parity — user-created event markets, live odds,
             price-history charts, limit orders, cash-out, resolution, leaderboard */}
-        <div className="rounded-2xl border border-white/10 bg-[#111] p-4">
+        <div className="rounded-2xl border border-lattice-border bg-lattice-surface p-4">
           <PredictionMarkets />
         </div>
 
-        <section className="rounded-2xl border border-white/10 bg-[#111] p-4">
+        <section className="rounded-2xl border border-lattice-border bg-lattice-surface p-4">
         {status && (
-          <div className="bg-amber-950/50 border border-amber-700/50 text-amber-200 [.light_&]:text-amber-800 [.light_&]:text-amber-800 px-3 py-2 rounded-lg text-sm">{status}</div>
+          <div className="bg-amber-950/50 border border-amber-700/50 text-amber-200 [.light_&]:text-amber-800 px-3 py-2 rounded-lg text-sm">{status}</div>
         )}
 
-        <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-black/30 px-3 py-2">
+        <div className="flex items-center gap-3 rounded-xl border border-lattice-border bg-lattice-void px-3 py-2">
           <label className="text-xs text-lattice-text/70">Stake per bet:</label>
           <input
             type="number" min={1} max={1000}
             value={stake} onChange={(e) => setStake(Math.max(1, Number(e.target.value) || 1))}
             className="w-20 bg-lattice-void border border-lattice-border rounded px-2 py-1 text-sm text-lattice-text font-mono tabular-nums text-right"
           />
-          <span className="text-xs text-amber-300 [.light_&]:text-amber-700 [.light_&]:text-amber-700">⚡ sparks</span>
+          <span className="text-xs text-amber-300 [.light_&]:text-amber-700">⚡ sparks</span>
         </div>
 
         <h2 className="text-sm font-bold text-lattice-text uppercase tracking-wider mb-2">Open Markets</h2>
@@ -250,7 +250,7 @@ export default function MarketsPage() {
                 {p.status === 'resolved' && (
                   <p className="mt-1 text-[10px] font-mono tabular-nums">
                     Resolved {p.resolved_outcome?.toUpperCase()} ·{' '}
-                    {p.payout_sparks ? <span className="text-amber-400 [.light_&]:text-amber-700 [.light_&]:text-amber-700">paid {p.payout_sparks} ⚡</span> : <span className="text-lattice-text/70">lost</span>}
+                    {p.payout_sparks ? <span className="text-amber-400 [.light_&]:text-amber-700">paid {p.payout_sparks} ⚡</span> : <span className="text-lattice-text/70">lost</span>}
                   </p>
                 )}
               </li>
