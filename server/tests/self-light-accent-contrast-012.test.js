@@ -26,3 +26,10 @@ test('return leg: orange/red/emerald-100 accent gaps flip too', () => {
 test('bg-black island keeps pale rose text for inputs authored on black', () => {
   assert.match(css, /\.bg-black\.text-rose-100[^{]*\{ color: #ffe4e6; \}/);
 });
+
+test('GB-1809 narrowed leg: StreaksPanel card labels carry 11px bold glyphs', () => {
+  const streaks = fs.readFileSync(path.join(__dirname, '..', '..', 'concord-frontend', 'components', 'self', 'StreaksPanel.tsx'), 'utf8');
+  assert.doesNotMatch(streaks, /text-\[10px\] uppercase tracking-wider font-semibold text-rose-400/);
+  const labels = streaks.match(/text-\[11px\] uppercase tracking-wider font-bold text-rose-400/g) || [];
+  assert.strictEqual(labels.length, 4);
+});
