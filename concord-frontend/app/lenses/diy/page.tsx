@@ -10,9 +10,7 @@
 
 import { useMemo, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import {
-  BarChart3, BookOpen, Camera, Hammer, Lightbulb, Package, Wrench, LayoutGrid,
-} from 'lucide-react';
+import { Hammer } from 'lucide-react';
 import { LensShell } from '@/components/lens/LensShell';
 import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
 import { LiveIndicator } from '@/components/lens/LiveIndicator';
@@ -26,35 +24,14 @@ import { DiyLibraryPanel } from '@/components/diy/DiyLibraryPanel';
 import { ProjectWorkshop } from '@/components/diy/ProjectWorkshop';
 import { DiyShowcase } from '@/components/diy/DiyShowcase';
 import { omitCommunityRedditViews } from '@/lib/community/reddit-flag';
-import { type DiyView, type ModeTab } from '@/components/diy/diy-shared';
+import { type DiyView, type ModeTab, diyTabsWithCounts } from '@/components/diy/diy-shared';
 import { useLensData } from '@/lib/hooks/use-lens-data';
 import { useQuery } from '@tanstack/react-query';
 import { lensRun } from '@/lib/api/client';
 
-const VIEWS: { id: DiyView; label: string; keys: string; hint: string; icon: typeof Wrench }[] = [
-  { id: 'projects', label: 'Projects', keys: '1', hint: 'Project notebook', icon: Hammer },
-  { id: 'tools', label: 'Tools', keys: '2', hint: 'Tool inventory', icon: Wrench },
-  { id: 'materials', label: 'Materials', keys: '3', hint: 'Materials stock', icon: Package },
-  { id: 'instructions', label: 'Instructions', keys: '4', hint: 'Step notes', icon: BookOpen },
-  { id: 'ideas', label: 'Ideas', keys: '5', hint: 'Idea board', icon: Lightbulb },
-  { id: 'gallery', label: 'Gallery', keys: '6', hint: 'Photo gallery', icon: Camera },
-  { id: 'dashboard', label: 'Dashboard', keys: 'd', hint: 'Status overview', icon: BarChart3 },
-  { id: 'workshop', label: 'Workshop', keys: 'w', hint: 'Project workshop', icon: LayoutGrid },
-  { id: 'showcase', label: 'Showcase', keys: 's', hint: 'Published gallery', icon: Camera },
-];
-
 const DESK_MODES = new Set<DiyView>([
   'projects', 'tools', 'materials', 'instructions', 'ideas', 'gallery', 'dashboard',
 ]);
-
-/**
- * Tab definitions carrying live per-view counts. The shortcut glyphs
- * (1–6/d/w) never change; the count pill is what moves when an item
- * is created, so the tab strip reflects the notebook's contents.
- */
-export function diyTabsWithCounts(counts: Partial<Record<DiyView, number>>) {
-  return VIEWS.map((v) => ({ ...v, badge: counts[v.id] }));
-}
 
 export default function DIYLensPage() {
   useLensNav('diy');

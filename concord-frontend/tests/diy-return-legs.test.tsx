@@ -40,7 +40,7 @@ vi.mock('framer-motion', () => ({
 import { DiyLibraryPanel, diyItemCost } from '@/components/diy/DiyLibraryPanel';
 import { ProjectWorkshop } from '@/components/diy/ProjectWorkshop';
 import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
-import { diyTabsWithCounts } from '@/app/lenses/diy/page';
+import { diyTabsWithCounts } from '@/components/diy/diy-shared';
 
 function lensDataResult(items: unknown[]) {
   return {
