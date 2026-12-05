@@ -774,6 +774,17 @@ const LENS_DEPTH_OVERRIDE: Record<string, Pick<DepthBadgeInfo, 'label' | 'captio
     label: 'Real',
     caption: 'Your shop-floor workspace: machines, work orders and readings you enter, saved to your account.',
   },
+  /**
+   * Landscaping (Pair 2 draw 2): the lens declared Simulated over a
+   * probe-live substrate — per-user beds/jobs/invoices persist, and
+   * plant/climate data is fetched live. The caption names the two
+   * plant-data providers separately (Trefle search, GBIF feed) so
+   * the surfaces stop crediting one for the other.
+   */
+  landscaping: {
+    label: 'Live',
+    caption: 'Your beds, jobs and business records are your own, saved to your account. Plant data is fetched live: species search from Trefle, the species feed from GBIF, climate from Open-Meteo.',
+  },
 };
 
 export function useDepthBadge(lensId: string): DepthBadgeInfo | null {
