@@ -3,12 +3,14 @@
 // ConKay HVAC duct takeoff (domain "conkay_sheetmetal").
 //   duct-takeoff { job, pieces, tableId? } → flat patterns, gauge and reinforcement, cleats, sheets, weight, scrap;
 //                or status "needs_input" with what to supply.
-//   duct-shop-output { job, pieces, tableId?, title?, save?, forSale? }
+//   duct-shop-output { job, pieces, tableId?, title? }
 //                → the takeoff's cut list (rows + CSV), flat patterns on their sheets (SVG + DXF) and a printable
-//                job sheet with what to confirm; with save, each is saved as a private DTU the caller owns
-//                (tagged drawing / bom / spec, the takeoff's machine-readable parts in meta). Its license carries
-//                marketplace_sale unless forSale is false, so the owner can price it with marketplace.list;
-//                publishing it goes through the usual public gates, not around them.
+//                job sheet with what to confirm. Computes only; nothing is saved.
+//   save-duct-output { job, pieces, tableId?, title?, forSale? }
+//                → the same, each output saved as a private DTU the caller owns (tagged bom / drawing / spec, the
+//                takeoff's machine-readable parts in meta). Its license carries marketplace_sale unless forSale is
+//                false, so the owner can price it with marketplace.list; publishing goes through the usual public
+//                gates, not around them. A separate action so the write is classified as one (mcp bridge risk).
 // The chart is the shop's own: tableId when given (one the caller may read), otherwise the newest
 // galvanized chart the caller saved that has duct construction rows (from the list my-tables shows). With none, the result says so
 // plainly and asks for it; no built-in or made-up table stands in.
@@ -80,21 +82,29 @@ async function saveOutput(ctx, { kind, title, tags, creti, format, content, take
   return { kind, dtuId: res.dtu.id, title };
 }
 
+/** The takeoff and its shop output (cut list, drawing, job sheet), or the takeoff's needs. */
+export async function shopOutput(ctx, params = {}) {
+  const takeoff = await runDuctTakeoff(ctx, params);
+  if (takeoff.status !== "complete") return { status: takeoff.status, needs: takeoff.needs, message: takeoff.message, toConfirm: toConfirm(takeoff, params.job) };
+  const title = typeof params.title === "string" && params.title.trim() ? params.title.trim().slice(0, 120) : "Duct job";
+  const sheet = jobSheet(takeoff, { title: `${title}: job sheet`, enteredJob: params.job });
+  return { status: "complete", title, takeoff, cutList: cutList(takeoff), drawing: flatPatternDrawing(takeoff, { title: `${title}: flat patterns` }), jobSheet: sheet, toConfirm: sheet.toConfirm };
+}
+
 export default function registerConkaySheetmetalDuctActions(registerLensAction) {
   registerLensAction(DOMAIN, "duct-takeoff", async (ctx, _artifact, params = {}) => {
     try { return { ok: true, result: await runDuctTakeoff(ctx, params) }; } catch (e) { return refuse(e); }
   });
 
   registerLensAction(DOMAIN, "duct-shop-output", async (ctx, _artifact, params = {}) => {
+    try { return { ok: true, result: await shopOutput(ctx, params) }; } catch (e) { return refuse(e); }
+  });
+
+  registerLensAction(DOMAIN, "save-duct-output", async (ctx, _artifact, params = {}) => {
     try {
-      const takeoff = await runDuctTakeoff(ctx, params);
-      if (takeoff.status !== "complete") return { ok: true, result: { status: takeoff.status, needs: takeoff.needs, message: takeoff.message, toConfirm: toConfirm(takeoff, params.job) } };
-      const title = typeof params.title === "string" && params.title.trim() ? params.title.trim().slice(0, 120) : "Duct job";
-      const cuts = cutList(takeoff);
-      const drawing = flatPatternDrawing(takeoff, { title: `${title}: flat patterns` });
-      const sheet = jobSheet(takeoff, { title: `${title}: job sheet`, enteredJob: params.job });
-      const out = { status: "complete", title, takeoff, cutList: cuts, drawing, jobSheet: sheet, toConfirm: sheet.toConfirm };
-      if (!params.save) return { ok: true, result: { ...out, saved: [] } };
+      const out = await shopOutput(ctx, params);
+      if (out.status !== "complete") return { ok: true, result: { ...out, saved: [] } };
+      const { takeoff, title, cutList: cuts, drawing, jobSheet: sheet } = out;
       const u = takeoff.units.length;
       const summary = `${takeoff.pieces.length} pieces, ${takeoff.totals.sheets} sheets of ${takeoff.inputs.job.stock.width} × ${takeoff.inputs.job.stock.length} ${u}, chart ${takeoff.chart.name}`;
       const saved = [];

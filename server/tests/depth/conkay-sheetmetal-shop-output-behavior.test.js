@@ -1,6 +1,6 @@
 // Behavioral: duct shop output through the real server (lens.run →
-// conkay_sheetmetal.duct-shop-output). On the owner's saved chart it returns
-// the cut list, flat patterns (SVG + DXF) and job sheet; with save, each is a
+// conkay_sheetmetal.duct-shop-output / save-duct-output). On the owner's saved
+// chart it returns the cut list, flat patterns (SVG + DXF) and job sheet; saved, each is a
 // private DTU the owner can read back with the same content, a stranger cannot
 // read, and marketplace.list can price (its license carries marketplace_sale).
 // The chart is a fixture with made-up numbers, not reference data.
@@ -19,7 +19,7 @@ const CHART = {
 const JOB = { pressureClass: 2, seam: { type: "snap_lock", pocket: 0.5, flange: 0.25 }, connector: { type: "slip_drive", endAllowance: 0.5 }, stock: { width: 48, length: 120 } };
 const PIECES = [{ kind: "rect_straight", width: 24, height: 12, length: 60 }];
 
-describe("conkay_sheetmetal duct-shop-output", () => {
+describe("conkay_sheetmetal duct-shop-output and save-duct-output", () => {
   let owner, stranger, run;
   before(async () => {
     const { makeCtx, runMacro } = await load();
@@ -32,7 +32,10 @@ describe("conkay_sheetmetal duct-shop-output", () => {
   });
 
   it("saves the cut list, flat patterns and job sheet as DTUs the owner reads back and can list for sale", async () => {
-    const r = await lensRun("conkay_sheetmetal", "duct-shop-output", { params: { job: JOB, pieces: PIECES, title: "Fixture job", save: true } }, owner);
+    const computed = await lensRun("conkay_sheetmetal", "duct-shop-output", { params: { job: JOB, pieces: PIECES, title: "Fixture job" } }, owner);
+    assert.equal(computed.ok, true, JSON.stringify(computed).slice(0, 500));
+    assert.equal(computed.result.saved, undefined); // computes only
+    const r = await lensRun("conkay_sheetmetal", "save-duct-output", { params: { job: JOB, pieces: PIECES, title: "Fixture job" } }, owner);
     assert.equal(r.ok, true, JSON.stringify(r).slice(0, 500));
     const out = r.result;
     assert.equal(out.status, "complete");
@@ -62,16 +65,24 @@ describe("conkay_sheetmetal duct-shop-output", () => {
   });
 
   it("forSale false leaves the sale scope off; a user with no chart gets the needs, and nothing is saved", async () => {
-    const r = await lensRun("conkay_sheetmetal", "duct-shop-output", { params: { job: JOB, pieces: PIECES, save: true, forSale: false } }, owner);
+    const r = await lensRun("conkay_sheetmetal", "save-duct-output", { params: { job: JOB, pieces: PIECES, forSale: false } }, owner);
     assert.equal(r.ok, true, JSON.stringify(r).slice(0, 300));
     const listed = await run("marketplace", "list", { dtuId: r.result.saved[0].dtuId, price: 25 }, owner);
     assert.equal(listed.error, "license_scope_denied");
 
-    const none = await lensRun("conkay_sheetmetal", "duct-shop-output", { params: { job: JOB, pieces: PIECES, save: true } }, stranger);
+    const none = await lensRun("conkay_sheetmetal", "save-duct-output", { params: { job: JOB, pieces: PIECES } }, stranger);
     assert.equal(none.ok, true);
     assert.equal(none.result.status, "needs_input");
     assert.match(none.result.message, /^No galvanized steel chart is saved for your shop\./);
     assert.deepEqual(none.result.toConfirm.map((c) => c.item), ["chart"]);
-    assert.equal(none.result.saved, undefined);
+    assert.deepEqual(none.result.saved, []);
+  });
+});
+
+describe("the bridge classifies saving as a write", () => {
+  it("duct-shop-output computes; save-duct-output writes", async () => {
+    const { classifyLensActionRisk } = await import("../../lib/mcp-hermes-identity.js");
+    assert.equal(classifyLensActionRisk("conkay_sheetmetal", "duct-shop-output"), "compute");
+    assert.equal(classifyLensActionRisk("conkay_sheetmetal", "save-duct-output"), "write");
   });
 });
