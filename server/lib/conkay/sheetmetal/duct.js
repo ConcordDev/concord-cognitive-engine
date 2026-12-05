@@ -74,7 +74,6 @@ export const DUCT_FORMULAS = Object.freeze({
 
 const BASE_ASSUMPTIONS = Object.freeze([
   "a takeoff for estimating and cutting: it is not a check that the duct meets any construction standard, and nothing here certifies a design",
-  "gauge and reinforcement come only from the shop's chart, by the duct's longest side (or diameter) at exactly the job's pressure class",
   "seam and connector allowances are the shop's values as entered; they are added to the flat patterns, not checked against tooling",
   "panels, cheeks and gores are developed on the airway (inside) surface; brake bends and rolled arcs use the bend engine's neutral fibre",
 ]);
@@ -254,14 +253,25 @@ function chartKey(p) {
 
 // ── the takeoff ──────────────────────────────────────────────────────
 
-function needsResult({ needs, job, pieces, chart, assumptions = [] }) {
+// What the chart is: the shop's own, or a labelled reference chart (duct-reference.js) a user picked.
+const isReference = (table) => table?.source?.kind === "reference";
+function chartAssumptions(table) {
+  if (!isReference(table)) return ["gauge and reinforcement come only from the shop's chart, by the duct's longest side (or diameter) at exactly the job's pressure class"];
+  return [
+    "gauge comes only from the reference chart, by the duct's diameter (round) or width (rect) at exactly a pressure it prints; nothing beyond its printed sizes or pressures is extrapolated",
+    "the reference chart covers only duct that needs no reinforcement; reinforcement and anything it does not print need the shop's own chart",
+  ];
+}
+
+function needsResult({ needs, job, pieces, chart, assumptions = [], table = null }) {
   return {
     status: "needs_input",
+    ...(isReference(table) ? { label: table.source.label } : {}),
     needs,
     message: `The takeoff needs ${needs.length} more input${needs.length === 1 ? "" : "s"} before it can compute anything: ${needs.map((n) => n.field).join(", ")}. Nothing was estimated in their place.`,
     inputs: { job, pieces },
     chart,
-    assumptions: [...BASE_ASSUMPTIONS, ...assumptions],
+    assumptions: [...(isReference(table) ? [table.source.label] : []), ...BASE_ASSUMPTIONS, ...(table ? chartAssumptions(table) : []), ...assumptions],
   };
 }
 
@@ -275,7 +285,7 @@ export function ductTakeoff({ table = null, chartRef = null, job = {}, pieces = 
   if (pieces.length > MAX_PIECES) fail("pieces_required", `at most ${MAX_PIECES} pieces`);
   const ps = pieces.map(checkPiece);
   job = job && typeof job === "object" ? job : {};
-  const chart = table ? { ...(chartRef || {}), name: table.name, material: table.material, source: table.source, units: table.units } : null;
+  const chart = table ? { ...(chartRef || {}), name: table.name, material: table.material, source: table.source, units: table.units, role: isReference(table) ? "reference" : "shop", ...(isReference(table) ? { label: table.source.label } : {}) } : null;
   const units = table?.units?.thickness ?? null;
   if (table && job.units !== undefined && job.units !== units) fail("units_mismatch", `the shop chart is in ${units}; give the duct sizes in ${units} (job.units)`);
   const sizeBasis = job.sizeBasis === undefined ? "inside" : job.sizeBasis;
@@ -303,7 +313,10 @@ export function ductTakeoff({ table = null, chartRef = null, job = {}, pieces = 
   if (ps.some((p) => p.kind === "round_elbow" || p.kind === "round_offset") && !nonNeg(job.goreAllowance)) {
     needs.push({ field: "job.goreAllowance", why: "the allowance added at each gore-to-gore joint edge of a round elbow (the shop's adjustable-elbow lock)" });
   }
-  if (needs.length) return needsResult({ needs, job, pieces: ps, chart });
+  if (isReference(table) && job.reinforcement !== undefined && job.reinforcement !== null && job.reinforcement !== false) {
+    needs.push({ field: "chart", why: `this job asks for reinforcement; "${table.name}" covers only duct that needs none. Save your shop's own chart (gauge and reinforcement by size and pressure class) with save-table and run it on that` });
+  }
+  if (needs.length) return needsResult({ needs, job, pieces: ps, chart, table });
 
   // Chart rows for every piece; a class or size the chart does not cover is a need.
   const pc = job.pressureClass;
@@ -314,11 +327,19 @@ export function ductTakeoff({ table = null, chartRef = null, job = {}, pieces = 
   });
   rowFor.forEach(({ key, r }, i) => {
     const at = `piece ${i + 1} (${ps[i].kind}, ${key.shape} ${round(key.size, 4)} ${units})`;
+    if (isReference(table) && r.status !== "ok") {
+      // Beyond what the reference prints: never extrapolated; this job needs the shop's own chart.
+      const covers = r.status === "no_rows_for_shape" ? `has no ${key.shape} rows`
+        : r.status === "pressure_class_not_in_chart" ? `prints ${key.shape} duct only at ${r.available.join(" and ")} ${pu}, not ${pc} ${pu}`
+          : `covers ${key.shape} duct only up to ${r.largest} ${units} at ${pc} ${pu}`;
+      needs.push({ field: "chart", why: `${at}: "${table.name}" ${covers}, without reinforcement. Nothing beyond it is extrapolated: save your shop's own chart with save-table and run the takeoff on that` });
+      return;
+    }
     if (r.status === "no_rows_for_shape") needs.push({ field: `chart.ductConstruction.${key.shape}`, why: `${at}: the shop chart has no ${key.shape} rows` });
     if (r.status === "pressure_class_not_in_chart") needs.push({ field: "job.pressureClass", why: `${at}: the shop chart has no ${key.shape} rows at ${pc} ${pu}; it lists ${r.available.join(", ")} ${pu}` });
     if (r.status === "size_beyond_chart") needs.push({ field: `chart.ductConstruction.${key.shape}`, why: `${at}: the shop chart at ${pc} ${pu} covers ${key.shape} up to ${r.largest} ${units}` });
   });
-  if (needs.length) return needsResult({ needs: dedupe(needs), job, pieces: ps, chart });
+  if (needs.length) return needsResult({ needs: dedupe(needs), job, pieces: ps, chart, table });
 
   // Gauge rows: thickness, weight, and the bend radius / K-factor (job values first, then the chart).
   const gaugeInfo = new Map();
@@ -332,7 +353,7 @@ export function ductTakeoff({ table = null, chartRef = null, job = {}, pieces = 
     if (!nonNeg(R)) needs.push({ field: "job.bend.insideRadius", why: `gauge ${g}: the chart gives no minimum inside radius; enter the radius your brake forms` });
     if (!(pos(K) && K <= 0.5)) needs.push({ field: "job.bend.kFactor", why: `gauge ${g}: the chart gives no K-factor; enter your shop's (calibrate-k finds it from a test bend)` });
   }
-  if (needs.length) return needsResult({ needs: dedupe(needs), job, pieces: ps, chart });
+  if (needs.length) return needsResult({ needs: dedupe(needs), job, pieces: ps, chart, table });
 
   const kRoll = job.bend?.rollKFactor ?? 0.5;
   if (!(pos(kRoll) && kRoll <= 0.5)) fail("job_input", "job.bend.rollKFactor must be in (0, 0.5]");
@@ -350,7 +371,7 @@ export function ductTakeoff({ table = null, chartRef = null, job = {}, pieces = 
     const runLength = p.kind === "rect_straight" || p.kind === "round_straight" ? p.length : null;
     const reinforcement = rf
       ? { ...rf, ...(rf.spacing && runLength ? { intermediateMembers: Math.max(0, Math.ceil(runLength / rf.spacing - TOL) - 1), formula: DUCT_FORMULAS.reinforcement } : {}), from: "shop chart" }
-      : { none: true, from: "shop chart (no reinforcement listed for this row)" };
+      : { none: true, from: isReference(table) ? "reference chart (covers only duct that needs no reinforcement)" : "shop chart (no reinforcement listed for this row)" };
     return {
       piece: i + 1, kind: p.kind, ...(p.style ? { style: p.style } : {}), label: p.label, qty: p.qty, inputs: p,
       gauge: { gauge: row.gauge, thickness: gi.T, insideRadius: gi.R, kFactor: gi.K, radiusFrom: gi.rFrom, kFactorFrom: gi.kFrom, chartRow: { shape: row.shape, pressureClass: row.pressureClass, maxSize: row.maxSize, pressureUnits: pu } },
@@ -419,6 +440,7 @@ export function ductTakeoff({ table = null, chartRef = null, job = {}, pieces = 
 
   return {
     status: "complete",
+    ...(isReference(table) ? { label: table.source.label } : {}),
     chart,
     inputs: { job: { ...job, sizeBasis, construction, bend: { ...(job.bend || {}), rollKFactor: kRoll } }, pieces: ps },
     pieces: outPieces,
@@ -434,7 +456,9 @@ export function ductTakeoff({ table = null, chartRef = null, job = {}, pieces = 
     units: { length: units, area: `${units}²`, pressure: pu },
     formulas: { nesting: DUCT_FORMULAS.nesting, weight: DUCT_FORMULAS.weight },
     assumptions: [
+      ...(isReference(table) ? [table.source.label] : []),
       ...BASE_ASSUMPTIONS,
+      ...chartAssumptions(table),
       `sizes are ${sizeBasis} dimensions${sizeBasis === "outside" ? " (converted to inside by subtracting 2·T)" : " (the airway)"}`,
       `straight rectangular duct is built as ${construction === "two_L" ? "two L-shaped halves, each with a pocket edge and a flange edge" : "one piece with three bends and one seam"}`,
       `rolled arcs (round duct, elbow wrappers, gores) use K_roll = ${kRoll}${job.bend?.rollKFactor === undefined ? " (mid-thickness, for a rolled radius much larger than the thickness)" : " (entered)"}`,
@@ -443,7 +467,9 @@ export function ductTakeoff({ table = null, chartRef = null, job = {}, pieces = 
     validation: {
       mathematical: { status: "checked", by: "server/tests/conkay-sheetmetal-duct.test.js", what: "hand-worked straight, round, elbow, gore, transition, offset and nesting cases; developed transitions keep their 3D true lengths and areas" },
       publishedReference: { status: "not_yet", reason: "no published worked takeoff has been read from its source and added to the benchmark suite" },
-      shop: table.source.kind === "shop" ? { status: "shop_chart", citation: table.source.citation } : { status: "not_confirmed", note: "the chart is not marked as the shop's own" },
+      shop: table.source.kind === "shop" ? { status: "shop_chart", citation: table.source.citation }
+        : isReference(table) ? { status: "reference_values", citation: table.source.citation, note: table.source.label }
+          : { status: "not_confirmed", note: "the chart is not marked as the shop's own" },
     },
   };
 }
