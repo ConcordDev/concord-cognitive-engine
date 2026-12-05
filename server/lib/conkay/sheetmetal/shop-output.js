@@ -43,7 +43,9 @@ export function cutList(takeoff) {
   lines.push(`cleat,S-slip,${takeoff.cleats.sSlip.count},total length (${u}),${takeoff.cleats.sSlip.totalLength}`);
   lines.push(`cleat,drive,${takeoff.cleats.drive.count},total length (${u}),${takeoff.cleats.drive.totalLength}`);
   for (const v of vanes) lines.push(`vanes,piece ${v.piece},${v.count},each (${u}),${v.length},rails,${v.rails.count},each (${u}),${v.rails.length}`);
-  return { rows, cleats: takeoff.cleats, vanes, units: takeoff.units, csv: `${lines.join("\n")}\n` };
+  // On a reference chart the label is the first line of the CSV, so it travels with the file.
+  if (takeoff.label) lines.unshift(csvCell(takeoff.label));
+  return { rows, cleats: takeoff.cleats, vanes, units: takeoff.units, ...(takeoff.label ? { label: takeoff.label } : {}), csv: `${lines.join("\n")}\n` };
 }
 
 // ── flat patterns on their sheets ────────────────────────────────────
@@ -105,6 +107,7 @@ export function flatPatternDrawing(takeoff, { title = "Duct flat patterns" } = {
   const svg = [
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-textH} ${-textH} ${round(maxL + 2 * textH)} ${round(H + 2 * textH)}" width="${round(maxL + 2 * textH)}${u}" height="${round(H + 2 * textH)}${u}" data-units="${esc(u)}">`,
     `<title>${esc(title)}</title>`,
+    ...(takeoff.label ? [`<text class="reference-label" x="0" y="${round(-textH / 4)}" font-size="${round(textH)}" fill="#a00">${esc(takeoff.label)}</text>`] : []),
     ...sheetRects.map((s) => `<g data-sheet="${esc(s.gauge)}:${s.sheet}"><path d="${path(s.pts)}" fill="none" stroke="#999" stroke-width="${round(textH / 10)}"/><text x="${round(textH)}" y="${fy(s.oy + s.width) + round(textH * 1.5)}" font-size="${round(textH)}">gauge ${esc(s.gauge)} sheet ${s.sheet} (${num(s.width)} × ${num(s.length)} ${esc(u)})</text></g>`),
     ...parts.map((p) => [
       `<g data-part="${esc(p.ref)}">`,
@@ -125,6 +128,7 @@ export function flatPatternDrawing(takeoff, { title = "Duct flat patterns" } = {
     out.push("0", "SEQEND", "8", layer);
   };
   const dxfText = (x, y, s) => out.push("0", "TEXT", "8", "TEXT", "10", f(x), "20", f(y), "30", "0", "40", f(textH), "1", String(s).replace(/[\r\n]/g, " "));
+  if (takeoff.label) dxfText(0, H + textH * 1.5, takeoff.label);
   for (const s of sheetRects) { poly("SHEET", s.pts); dxfText(0, s.oy - textH * 1.5, `gauge ${s.gauge} sheet ${s.sheet}`); }
   for (const p of parts) {
     poly("CUT", p.outline);
@@ -133,7 +137,7 @@ export function flatPatternDrawing(takeoff, { title = "Duct flat patterns" } = {
   }
   out.push("0", "ENDSEC", "0", "EOF");
 
-  return { svg, dxf: `${out.join("\n")}\n`, sheets: sheets.length, parts: placed.length, units: u, layers: { SHEET: "stock sheet outlines", CUT: "part cut outlines", BEND: "bend lines", TEXT: "labels" } };
+  return { svg, dxf: `${out.join("\n")}\n`, sheets: sheets.length, parts: placed.length, units: u, ...(takeoff.label ? { label: takeoff.label } : {}), layers: { SHEET: "stock sheet outlines", CUT: "part cut outlines", BEND: "bend lines", TEXT: "labels" } };
 }
 
 // ── what to confirm ──────────────────────────────────────────────────
@@ -148,10 +152,10 @@ export function toConfirm(takeoff, enteredJob = {}) {
   if (!takeoff || takeoff.status !== "complete") return [];
   const pu = takeoff.units.pressure, u = takeoff.units.length;
   const items = [
-    { item: "pressure class", kind: "confirm", value: `${j.pressureClass} ${pu}`, why: "it picks the gauge and reinforcement row in the shop chart; confirm it against the job's duct specification" },
+    { item: "pressure class", kind: "confirm", value: `${j.pressureClass} ${pu}`, why: `it picks the gauge${takeoff.label ? "" : " and reinforcement"} row in the ${takeoff.label ? "reference" : "shop"} chart; confirm it against the job's duct specification` },
     { item: "seam type", kind: "confirm", value: `${j.seam?.type}, pocket ${j.seam?.pocket} ${u}, flange ${j.seam?.flange} ${u}`, why: "the allowances are the values entered; confirm them against the shop's seam machine" },
     { item: "connector", kind: "confirm", value: `${j.connector?.type}, end allowance ${j.connector?.endAllowance} ${u}${j.connector?.driveExtra === undefined ? ", no drive turn-over" : `, drive extra ${j.connector.driveExtra} ${u}`}`, why: "added at every piece end and to every drive" },
-    { item: "shop chart", kind: takeoff.validation?.shop?.status === "shop_chart" ? "confirm" : "missing", value: `${takeoff.chart?.name} (${takeoff.chart?.source?.citation})`, why: takeoff.validation?.shop?.status === "shop_chart" ? "the gauge, weight and reinforcement come only from this chart; confirm it is the current one" : "the chart is not marked as the shop's own; load the shop's chart" },
+    takeoff.label ? { item: "shop chart", kind: "missing", value: takeoff.label, why: `the gauges are from "${takeoff.chart?.name}" (${takeoff.chart?.source?.citation}), not the shop's chart; confirm them against the shop's own chart before fabrication` } : { item: "shop chart", kind: takeoff.validation?.shop?.status === "shop_chart" ? "confirm" : "missing", value: `${takeoff.chart?.name} (${takeoff.chart?.source?.citation})`, why: takeoff.validation?.shop?.status === "shop_chart" ? "the gauge, weight and reinforcement come only from this chart; confirm it is the current one" : "the chart is not marked as the shop's own; load the shop's chart" },
   ];
   if (j.sizeBasis === undefined) items.push({ item: "size basis", kind: "default", value: "inside (airway) dimensions", why: "sizes were read as inside dimensions; say sizeBasis \"outside\" if they are outside" });
   if (j.construction === undefined && takeoff.pieces.some((p) => p.kind === "rect_straight")) items.push({ item: "straight duct construction", kind: "default", value: "two L-shaped halves", why: "say construction \"one_piece\" if the shop wraps it in one piece" });
@@ -185,7 +189,7 @@ th{background:#eee}.note{font-size:9.5pt;color:#333}code{font-size:9.5pt}
 @media print{body{margin:0}h2{break-after:avoid}table{break-inside:auto}tr{break-inside:avoid}}
 </style></head><body>
 <h1>${esc(title)}</h1>
-<p class="note">An estimating takeoff from the shop's own chart. It is not a check that the duct meets any construction standard, and it does not certify a design.</p>
+${takeoff.label ? `<p class="reference-label" style="border:2px solid #a00;padding:6px;font-weight:600">${esc(takeoff.label)}.</p>\n` : ""}<p class="note">An estimating takeoff from ${takeoff.label ? "a reference chart, not the shop's own chart" : "the shop's own chart"}. It is not a check that the duct meets any construction standard, and it does not certify a design.</p>
 <h2>To confirm</h2>
 <table>${row(["item", "status", "value", "why"], "th")}${confirm.map((c) => row([c.item, c.kind, c.value ?? "", c.why])).join("")}</table>
 <h2>Job inputs</h2>
@@ -201,8 +205,8 @@ th{background:#eee}.note{font-size:9.5pt;color:#333}code{font-size:9.5pt}
     ...(job.vaneSpacing !== undefined ? [["vane spacing", `${job.vaneSpacing} ${u}`]] : []),
     ...(job.goreAllowance !== undefined ? [["gore allowance", `${job.goreAllowance} ${u}`]] : []),
   ].map((r) => row(r)).join("")}</table>
-<h2>Shop chart</h2>
-<p>${esc(takeoff.chart.name)} (${esc(takeoff.chart.material)}). Source: ${esc(takeoff.chart.source.kind)}, ${esc(takeoff.chart.source.citation)}.${takeoff.chart.tableId ? ` Saved chart ${esc(takeoff.chart.tableId)}.` : ""}</p>
+<h2>${takeoff.label ? "Reference chart (not the shop's chart)" : "Shop chart"}</h2>
+<p>${takeoff.label ? `${esc(takeoff.label)}. ` : ""}${esc(takeoff.chart.name)} (${esc(takeoff.chart.material)}). Source: ${esc(takeoff.chart.source.kind)}, ${esc(takeoff.chart.source.citation)}.${takeoff.chart.tableId ? ` Saved chart ${esc(takeoff.chart.tableId)}.` : ""}</p>
 <h2>Pieces</h2>
 <table>${row(["#", "piece", "qty", "gauge", "thickness", "radius / K", "reinforcement", "chart row"], "th")}${takeoff.pieces.map((p) => row([
     p.piece, `${p.label ? `${p.label}: ` : ""}${p.kind}${p.style ? ` (${p.style})` : ""}`, p.qty, p.gauge.gauge, `${p.gauge.thickness} ${u}`,

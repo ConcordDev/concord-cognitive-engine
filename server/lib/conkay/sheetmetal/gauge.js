@@ -40,6 +40,13 @@ const fail = (code, message) => { throw new GaugeInputError(code, message); };
 const MAX_ROWS = 200;
 const THICKNESS_UNITS = ["in", "mm"];
 const SOURCE_KINDS = ["shop", "published"];
+// Reference charts (duct-reference.js) carry source.kind "reference". Only a table that loader
+// built and marked here may: a table a user saves or passes inline cannot claim to be reference data.
+const LOADED_REFERENCE_TABLES = new WeakSet();
+/** Mark a table the reference loader built (and froze) so validateTable accepts its "reference" source. */
+export function markReferenceTable(table) { LOADED_REFERENCE_TABLES.add(table); return table; }
+/** True for a reference table the loader built. */
+export const isReferenceTable = (table) => LOADED_REFERENCE_TABLES.has(table);
 const round = (x, d = 6) => Math.round(x * 10 ** d) / 10 ** d;
 const pos = (v) => typeof v === "number" && Number.isFinite(v) && v > 0;
 const text = (v, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : "");
@@ -73,7 +80,7 @@ export function validateTable(table) {
   const units = table.units || {};
   if (!THICKNESS_UNITS.includes(units.thickness)) fail("table_units", `units.thickness must be one of ${THICKNESS_UNITS.join(", ")}`);
   const source = table.source || {};
-  if (!SOURCE_KINDS.includes(source.kind)) fail("table_source", 'source.kind must be "shop" (your own chart) or "published"');
+  if (!SOURCE_KINDS.includes(source.kind) && !(source.kind === "reference" && isReferenceTable(table))) fail("table_source", 'source.kind must be "shop" (your own chart) or "published"');
   const citation = text(source.citation, 300);
   if (!citation) fail("table_source", "source.citation must say where the numbers came from (a shop chart, a mill sheet, a standard and its edition)");
   const density = table.density === undefined ? null : table.density;
@@ -107,7 +114,7 @@ export function validateTable(table) {
     material,
     materialKey: materialKey(material),
     units: { thickness: units.thickness, ...(units.weightPerArea ? { weightPerArea: text(units.weightPerArea, 20) } : {}) },
-    source: { kind: source.kind, citation },
+    source: { kind: source.kind, citation, ...(source.kind === "reference" ? { label: text(source.label, 200), id: text(source.id, 80) } : {}) },
     ...(density !== null ? { density } : {}),
     rows,
     ...(ductConstruction ? { ductConstruction } : {}),
