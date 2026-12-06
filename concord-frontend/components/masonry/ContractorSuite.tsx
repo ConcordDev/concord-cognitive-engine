@@ -1441,12 +1441,18 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
 export function ContractorSuite() {
   const [tab, setTab] = useState<SuiteTab>('takeoff');
   return (
-    <div className="rounded-xl border border-amber-700/30 bg-gradient-to-br from-zinc-950 via-amber-950/10 to-zinc-950 p-4">
-      <h3 className="mb-3 text-sm font-bold uppercase tracking-wider text-amber-300">Contractor Suite</h3>
+    // FIX-masonry-009: the suite canvas sits on bg-zinc-950, a utility
+    // the light-theme cascade flips; the old gradient stops compiled to
+    // literal dark rgb and stayed dark under Light. The heading uses
+    // text-amber-400, the shade the cascade flips to a light-safe ink,
+    // and the active nav tab uses text-lattice-text so its label stays
+    // at 4.5:1 or better on the amber tint in both themes.
+    <div className="rounded-xl border border-amber-700/30 bg-zinc-950 p-4">
+      <h3 className="mb-3 text-sm font-bold uppercase tracking-wider text-amber-400">Contractor Suite</h3>
       <nav className="mb-4 flex flex-wrap gap-1.5 border-b border-zinc-800 pb-3">
         {TABS.map((t) => (
           <button key={t.id} onClick={() => setTab(t.id)}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs transition-colors ${tab === t.id ? 'bg-amber-500/20 text-amber-200' : 'text-zinc-400 hover:bg-zinc-800/60 hover:text-white'}`}>
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs transition-colors ${tab === t.id ? 'bg-amber-500/20 font-semibold text-lattice-text' : 'text-zinc-400 hover:bg-zinc-800/60 hover:text-white'}`}>
             <t.icon className="h-3.5 w-3.5" />{t.label}
           </button>
         ))}
