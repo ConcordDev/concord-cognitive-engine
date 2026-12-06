@@ -147,7 +147,7 @@ export function SupplyChainOverview({ onJump }: { onJump: (destination: 'tower' 
         </span>
         <button type="button" onClick={refresh} disabled={refreshing}
           title="Refresh (r)"
-          className="flex items-center gap-1.5 text-[11px] text-zinc-400 hover:text-teal-300 disabled:opacity-50 transition-colors">
+          className="flex min-h-6 items-center gap-1.5 text-[11px] text-zinc-400 hover:text-teal-300 disabled:opacity-50 transition-colors">
           <RefreshCw className={cn('w-3 h-3', refreshing && 'animate-spin')} /> Refresh
         </button>
       </div>
@@ -188,7 +188,7 @@ export function SupplyChainOverview({ onJump }: { onJump: (destination: 'tower' 
           <div className="flex items-center gap-2 text-sm font-semibold text-white">
             <AlertTriangle className="w-4 h-4 text-amber-400" /> Exceptions
           </div>
-          <button onClick={() => onJump('tower')} className="flex items-center gap-1 text-[11px] text-teal-300 hover:text-teal-200">
+          <button onClick={() => onJump('tower')} className="flex min-h-6 items-center gap-1 text-[11px] text-teal-300 hover:text-teal-200">
             Manage in Control Tower <ArrowRight className="w-3 h-3" />
           </button>
         </div>
