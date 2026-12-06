@@ -136,6 +136,7 @@ export function DailyTodayPanel() {
   const [reminderDue, setReminderDue] = useState('');
   const [reminderError, setReminderError] = useState<string | null>(null);
   const [armDeleteReminder, setArmDeleteReminder] = useState<string | null>(null);
+  const [armDeleteEntry, setArmDeleteEntry] = useState(false);
   const [selectedMood, setSelectedMood] = useState<number | null>(null);
   const [journalNotes, setJournalNotes] = useState('');
   const [workedOn, setWorkedOn] = useState('');
@@ -170,7 +171,7 @@ export function DailyTodayPanel() {
   const [actionResult, setActionResult] = useState<Record<string, unknown> | null>(null);
   const [isRunningAction, setIsRunningAction] = useState(false);
 
-  const { isLoading, isError: isError, error: error, refetch: refetch, items: entryItems, create: createEntry, update: updateEntry } = useLensData('daily', 'entry', {
+  const { isLoading, isError: isError, error: error, refetch: refetch, items: entryItems, create: createEntry, update: updateEntry, remove: removeEntry } = useLensData('daily', 'entry', {
     seed: [],
   });
   const { isError: isError2, error: error2, refetch: refetch2, items: sessionItems, create: createSession } = useLensData('daily', 'session', {
@@ -534,6 +535,18 @@ export function DailyTodayPanel() {
     if (aid) void removeReminder(aid);
     setArmDeleteReminder(null);
   };
+  // FIX-daily-004: the saved Today journal entry carries a working
+  // delete control (two-step, like reminders).
+  const handleDeleteEntry = () => {
+    if (!entryForDate) return;
+    void removeEntry(entryForDate.id);
+    setArmDeleteEntry(false);
+    setSelectedMood(null);
+    setJournalNotes('');
+    setWorkedOn('');
+    setLearned('');
+    setGoals('');
+  };
   const handleAddReminder = () => {
     if (!reminderTitle.trim() || !reminderDue) return;
     // D5/F7: a reminder set for a time that has already passed is
@@ -736,6 +749,16 @@ export function DailyTodayPanel() {
             >
               Save Entry
             </button>
+            {entryForDate && (
+              armDeleteEntry ? (
+                <div className="flex items-center gap-2">
+                  <button onClick={handleDeleteEntry} className="flex-1 text-sm rounded bg-rose-500/20 text-rose-300 py-2 hover:bg-rose-500/30">Delete this entry?</button>
+                  <button onClick={() => setArmDeleteEntry(false)} className="text-sm rounded bg-white/[0.06] text-gray-300 px-3 py-2 hover:bg-white/[0.12]">Cancel</button>
+                </div>
+              ) : (
+                <button onClick={() => setArmDeleteEntry(true)} className="w-full text-sm rounded bg-white/[0.04] text-rose-300 py-2 hover:bg-rose-500/15">Delete entry</button>
+              )
+            )}
           </motion.div>
 
           {/* Session log */}
