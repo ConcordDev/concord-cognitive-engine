@@ -346,6 +346,9 @@ export default function ProjectDeskPanel() {
           id: String(j.id),
           title: `${String(j.number || '')} ${String(j.description || '')}`.trim(),
           createdAt: String(j.scheduledFor || new Date().toISOString()),
+          updatedAt: String(j.scheduledFor || new Date().toISOString()),
+          version: 1,
+          meta: { tags: [], status: statusMap[String(j.status)] || 'quoted', visibility: 'private' },
           data: {
             name: `${String(j.number || '')} ${String(j.description || '')}`.trim(),
             type: 'Job' as ArtifactType,
