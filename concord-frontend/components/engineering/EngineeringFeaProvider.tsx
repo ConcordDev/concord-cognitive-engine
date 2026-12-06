@@ -97,7 +97,7 @@ export function modelSignature(m: FEAModel): string {
   return JSON.stringify({
     nodes: m.nodes.map((n) => [n.id, n.x, n.y, n.z ?? 0]),
     members: m.members.map((x) => [
-      x.id, x.nodeI, x.nodeJ, x.area, x.momentI, x.elasticModulus, x.allowableStress ?? null, x.material || '',
+      x.id, x.nodeI, x.nodeJ, x.area, x.momentI, x.depthIn ?? null, x.elasticModulus, x.allowableStress ?? null, x.material || '',
     ]),
     loads: m.loads.map((l) => [l.nodeId, l.Fx ?? null, l.Fy ?? null, l.Fz ?? null, l.Mx ?? null, l.My ?? null, l.Mz ?? null]),
     supports: m.supports.map((s) => [s.nodeId, s.type, [...(s.fixedDOF || [])].sort().join(',')]),
@@ -450,6 +450,10 @@ export function EngineeringFeaProvider({ children }: { children: ReactNode }) {
           nodeJ: m.nodes[1]?.id || 'N2',
           area: 8.25,
           momentI: 82.8,
+          // W8-class depth for the default A = 8.25 in² section, so the
+          // solver's c is the real extreme-fiber distance (depth / 2),
+          // not the rectangular identity sqrt(3I/A) ≈ 5.49 in.
+          depthIn: 8.06,
           elasticModulus: 29e6,
           allowableStress: 21600,
           material: 'A36 Steel',
@@ -460,7 +464,7 @@ export function EngineeringFeaProvider({ children }: { children: ReactNode }) {
   const updateMember = (idx: number, field: keyof Member, val: string) => {
     setModel((m) => {
       const members = [...m.members];
-      const numFields: (keyof Member)[] = ['area', 'momentI', 'elasticModulus', 'allowableStress'];
+      const numFields: (keyof Member)[] = ['area', 'momentI', 'depthIn', 'elasticModulus', 'allowableStress'];
       members[idx] = {
         ...members[idx],
         [field]: numFields.includes(field) ? parseFloat(val) || 0 : val,
@@ -522,15 +526,38 @@ export function EngineeringFeaProvider({ children }: { children: ReactNode }) {
 
   const feaMembers = useMemo(() => {
     if (!feaResult) return [];
+    const stressById = new Map(
+      ((feaResult as { stresses?: { id: string; cIn?: number; cBasis?: string }[] }).stresses ?? []).map((s) => [
+        s.id,
+        s,
+      ]),
+    );
     return (
       (feaResult as { utilization?: { id: string; utilization: number; combinedStress: number }[] }).utilization
         ?.map((u) => {
           const m = model.members.find((m) => m.id === u.id);
+          const s = stressById.get(u.id);
           return m
-            ? { id: u.id, nodeI: m.nodeI, nodeJ: m.nodeJ, utilization: u.utilization, stress: u.combinedStress }
+            ? {
+                id: u.id,
+                nodeI: m.nodeI,
+                nodeJ: m.nodeJ,
+                utilization: u.utilization,
+                stress: u.combinedStress,
+                cIn: s?.cIn,
+                cBasis: s?.cBasis,
+              }
             : null;
         })
-        .filter(Boolean) as { id: string; nodeI: string; nodeJ: string; utilization: number; stress: number }[]
+        .filter(Boolean) as {
+        id: string;
+        nodeI: string;
+        nodeJ: string;
+        utilization: number;
+        stress: number;
+        cIn?: number;
+        cBasis?: string;
+      }[]
     ) ?? [];
   }, [feaResult, model.members]);
 

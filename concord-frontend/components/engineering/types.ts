@@ -12,6 +12,10 @@ export interface Member {
   nodeJ: string;
   area: number;
   momentI: number;
+  /** Real section depth (in). The solver takes the extreme-fiber
+   * distance c = depthIn / 2 when given; absent, it falls back to the
+   * rectangular identity from A and I and says so in cBasis. */
+  depthIn?: number;
   elasticModulus: number;
   allowableStress?: number;
   material?: string;
