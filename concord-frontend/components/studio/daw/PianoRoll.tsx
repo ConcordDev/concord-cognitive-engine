@@ -245,6 +245,7 @@ export function PianoRoll({ track, clip, onChange, onClipChange, onAudition, son
               <button
                 key={pitch}
                 onPointerDown={() => onAudition(pitch, 100)}
+                aria-label={drums ? DRUM_LANES.find((l) => l.pitch === pitch)?.name : nameOf(pitch)}
                 data-scale={inScale(pitch) ? 'in' : 'out'}
                 className={cn('block w-full border-b border-black/40 pr-1 text-right text-[9px]', drums ? 'bg-[var(--bo-panel-hi)] text-zinc-300' : isBlack(pitch) ? 'bg-zinc-800 text-zinc-500' : 'bg-zinc-200 text-zinc-600', !inScale(pitch) && 'opacity-35')}
                 style={{ height: rowH }}
