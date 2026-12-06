@@ -796,6 +796,10 @@ function PqrSection() {
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const outcomeCls = (v?: string) => v === 'pass' ? 'bg-emerald-500/20 text-emerald-200' : v === 'fail' ? 'bg-rose-500/20 text-rose-200' : 'bg-zinc-700 text-zinc-300';
 
+  // The number the server assigns when the field is left blank — shown in
+  // the field so "(auto)" is a visible value, not an empty promise.
+  const nextAutoPqrNumber = `PQR-${String(list.length + 1).padStart(3, '0')}`;
+
   const pqrNeedle = pqrQuery.trim().toLowerCase();
   const visiblePqr = list.filter((p) =>
     !pqrNeedle
@@ -805,7 +809,7 @@ function PqrSection() {
     <div className="space-y-3 border-t border-zinc-800 pt-3">
       <div className="text-[10px] uppercase tracking-wider text-zinc-400">Procedure Qualification Records (PQR)</div>
       <div className="grid gap-2 rounded-lg border border-zinc-800 bg-zinc-950/40 p-3 sm:grid-cols-4">
-        <input className={inputCls} placeholder="PQR number (auto)" value={form.pqrNumber} onChange={set('pqrNumber')} />
+        <input className={inputCls} placeholder="PQR number (auto)" aria-label="PQR number" value={form.pqrNumber || nextAutoPqrNumber} onChange={set('pqrNumber')} />
         <input className={inputCls} placeholder="Supports WPS #" value={form.wpsNumber} onChange={set('wpsNumber')} />
         <select className={inputCls} value={form.process} onChange={set('process')}>{['SMAW', 'GMAW', 'GTAW', 'FCAW', 'SAW'].map((p) => <option key={p}>{p}</option>)}</select>
         <input className={inputCls} placeholder="Base metal" value={form.baseMetal} onChange={set('baseMetal')} />
