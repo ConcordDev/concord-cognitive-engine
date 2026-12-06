@@ -97,10 +97,18 @@ export function LensToolbar({ domain, domainLabel }: { domain: string; domainLab
 
   const onMenuKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Tab') {
-      // Close without preventDefault: focus continues to the next (or
-      // previous, with Shift) page control with the menu gone — never
-      // into the page behind an open menu.
+      // FIX-plugins-002: closing on keydown unmounts the focused item,
+      // so the browser's default Tab restarts from the first page
+      // control (the skip link). Close and move focus to the next
+      // (or previous, with Shift) control after the trigger instead.
+      e.preventDefault();
       setOpen(false);
+      const focusables = Array.from(document.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')).filter((el) => !menuRef.current?.contains(el));
+      const idx = buttonRef.current ? focusables.indexOf(buttonRef.current) : -1;
+      const ordered = e.shiftKey ? focusables.slice(0, idx).reverse() : focusables.slice(idx + 1);
+      let landed = false;
+      for (const el of ordered) { el.focus(); if (document.activeElement === el) { landed = true; break; } }
+      if (!landed) buttonRef.current?.focus();
       return;
     }
     if (e.key === 'Escape') {
