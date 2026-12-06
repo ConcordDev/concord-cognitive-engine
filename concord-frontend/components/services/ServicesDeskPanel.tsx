@@ -860,7 +860,7 @@ export function ServicesDeskPanel() {
 
       {/* AI Actions */}
 
-      {/* Quick Stats Row */}
+      {/* Quick Stats Row — FIX-services-007: business labels for business numbers (was Healthy / Avg Uptime / Endpoints). */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0 * 0.05 }} className={ds.panel + ' flex items-center gap-3'}>
           <Scissors className="w-5 h-5 text-pink-400" />
@@ -873,21 +873,21 @@ export function ServicesDeskPanel() {
           <Activity className="w-5 h-5 text-green-400" />
           <div>
             <p className="text-lg font-bold text-white">{appointments.filter(a => a.meta.status !== 'cancelled' && a.meta.status !== 'no_show').length}</p>
-            <p className="text-xs text-gray-400">Healthy</p>
+            <p className="text-xs text-gray-400">Active bookings</p>
           </div>
         </motion.div>
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 2 * 0.05 }} className={ds.panel + ' flex items-center gap-3'}>
           <TrendingUp className="w-5 h-5 text-blue-400" />
           <div>
             <p className="text-lg font-bold text-white">{dashboardStats.noShowRate > 0 ? `${(100 - dashboardStats.noShowRate).toFixed(0)}%` : '100%'}</p>
-            <p className="text-xs text-gray-400">Avg Uptime</p>
+            <p className="text-xs text-gray-400">Show-up rate</p>
           </div>
         </motion.div>
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 3 * 0.05 }} className={ds.panel + ' flex items-center gap-3'}>
           <BarChart3 className="w-5 h-5 text-purple-400" />
           <div>
             <p className="text-lg font-bold text-white">{appointments.length + staff.length}</p>
-            <p className="text-xs text-gray-400">Endpoints</p>
+            <p className="text-xs text-gray-400">Appointments + staff</p>
           </div>
         </motion.div>
       </div>
