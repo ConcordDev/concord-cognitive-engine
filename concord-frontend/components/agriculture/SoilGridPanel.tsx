@@ -90,7 +90,9 @@ export function SoilGridPanel({
   const [loading, setLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [importing, setImporting] = useState(false);
-  const [acresPerSample, setAcresPerSample] = useState(2.5);
+  // FIX-agriculture-012: keep the raw text so a typed minus sign
+  // survives to validation instead of being stripped by numeric state.
+  const [acresPerSample, setAcresPerSample] = useState('2.5');
   const [raw, setRaw] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
@@ -125,7 +127,8 @@ export function SoilGridPanel({
     if (!fieldId) return;
     // FIX-agriculture-012: state the range before sending (the server
     // refuses outside it by name as well).
-    if (!Number.isFinite(acresPerSample) || acresPerSample < 0.5 || acresPerSample > 40) {
+    const parsedAcres = Number(acresPerSample);
+    if (!Number.isFinite(parsedAcres) || parsedAcres < 0.5 || parsedAcres > 40) {
       setError('Acres per sample must be between 0.5 and 40.');
       return;
     }
@@ -135,7 +138,7 @@ export function SoilGridPanel({
     try {
       const r = await lensRun('agriculture', 'soil-grid-generate', {
         fieldId,
-        acresPerSample,
+        acresPerSample: parsedAcres,
       });
       if (r.data?.ok) {
         const g = (r.data.result as { grid?: SoilGrid } | null)?.grid;
@@ -243,13 +246,11 @@ export function SoilGridPanel({
           ))}
         </select>
         <input
-          type="number"
-          step="0.5"
-          min={0.5}
-          max={40}
+          type="text"
+          inputMode="decimal"
           aria-label="Acres per sample"
           value={acresPerSample}
-          onChange={(e) => setAcresPerSample(Number(e.target.value))}
+          onChange={(e) => setAcresPerSample(e.target.value)}
           placeholder="Acres / sample"
           className="px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white"
         />
