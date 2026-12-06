@@ -111,4 +111,19 @@ describe('research lens page — ManifestActionBar removed + Workbench shortcut'
     fireEvent.keyDown(document.body, { key: 'n', code: 'KeyN' });
     expect(await screen.findByTestId('research-workbench')).toBeInTheDocument();
   });
+
+  it('FIX-research-004: ArrowRight moves between the Research view tabs', async () => {
+    renderPage();
+    await screen.findAllByText('Research');
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs.length).toBeGreaterThan(1);
+    const selected = tabs.find((t) => t.getAttribute('aria-selected') === 'true');
+    expect(selected).toBeTruthy();
+    selected!.focus();
+    fireEvent.keyDown(selected!, { key: 'ArrowRight' });
+    const idx = tabs.indexOf(selected!);
+    const next = screen.getAllByRole('tab')[(idx + 1) % tabs.length];
+    expect(next.getAttribute('aria-selected')).toBe('true');
+    expect(document.activeElement).toBe(next);
+  });
 });
