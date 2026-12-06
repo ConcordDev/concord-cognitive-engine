@@ -176,7 +176,7 @@ export function MattersPanel() {
           </header>
 
           {creating && (
-            <div className="px-4 py-3 border-b border-white/10 grid grid-cols-12 gap-2">
+            <div className="px-4 py-3 border-b border-white/10 grid grid-cols-12 gap-2" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setCreating(false); } }}>
               <input value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })} placeholder="Matter name *" className="col-span-6 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
               <input value={draft.clientName} onChange={e => setDraft({ ...draft, clientName: e.target.value })} placeholder="Client name" className="col-span-6 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
               <select value={draft.matterType} onChange={e => setDraft({ ...draft, matterType: e.target.value })} className="col-span-3 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white">
