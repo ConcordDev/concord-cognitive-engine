@@ -32,6 +32,7 @@ import { useRealtimeLens } from '@/hooks/useRealtimeLens';
 import { LiveIndicator } from '@/components/lens/LiveIndicator';
 import { DTUExportButton } from '@/components/lens/DTUExportButton';
 import { RealtimeDataPanel } from '@/components/lens/RealtimeDataPanel';
+import { rememberOverlayOpener } from '@/lib/a11y/overlay-keyboard';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -1536,6 +1537,9 @@ export default function GameApp() {
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.9, opacity: 0 }}
               onClick={(e) => e.stopPropagation()}
+              role="dialog"
+              aria-modal="true"
+              aria-label="Create Challenge"
               className="panel w-full max-w-lg p-6 space-y-4"
             >
               <div className="flex items-center justify-between">
@@ -1632,7 +1636,7 @@ export default function GameApp() {
       )}      <CrossLensRecentsPanel lensId="game" sinceDays={7} limit={6} hideWhenEmpty className="mt-3" />
       <button
         type="button"
-        onClick={() => { setActiveTab('quests'); setShowCreateChallenge(true); }}
+        onClick={(e) => { rememberOverlayOpener(e.currentTarget); setActiveTab('quests'); setShowCreateChallenge(true); }}
         title="Create a challenge (N)"
         className="fixed bottom-8 right-8 z-30 inline-flex items-center gap-2 rounded-full bg-teal-400 px-6 py-3.5 text-[15px] font-medium text-black shadow-[0_8px_32px_rgba(45,212,191,0.25)] transition-colors hover:bg-teal-300"
       >
