@@ -114,9 +114,20 @@ export default function registerPharmacyLiveMacros(register) {
     const startStr = thirtyDaysAgo.toISOString().slice(0, 10).replace(/-/g, "");
     const endStr = today.toISOString().slice(0, 10).replace(/-/g, "");
     const search = encodeURIComponent(`recall_initiation_date:[${startStr}+TO+${endStr}]`);
-    const url = `${OPENFDA_BASE}/drug/enforcement.json?search=${search}&limit=${limit}&sort=recall_initiation_date:desc`;
+    // pharmacy-004: openFDA answers HTTP 500 for the date-range search
+    // combined with sort=recall_initiation_date:desc (measured live),
+    // which left the Recalls panel degraded with no entries even after
+    // Retry. Query without the server-side sort, sort locally, and
+    // retry once on a transient failure.
+    const url = `${OPENFDA_BASE}/drug/enforcement.json?search=${search}&limit=${limit}`;
     try {
-      const data = await fetchJsonWithTimeout(url);
+      let data;
+      try {
+        data = await fetchJsonWithTimeout(url);
+      } catch (firstErr) {
+        if (String(firstErr?.message || firstErr).includes("404")) throw firstErr;
+        data = await fetchJsonWithTimeout(url, FETCH_TIMEOUT_MS * 2);
+      }
       const recalls = (data.results || []).map(r => ({
         recallNumber: r.recall_number,
         initiationDate: r.recall_initiation_date,
@@ -128,7 +139,7 @@ export default function registerPharmacyLiveMacros(register) {
         state: r.state || null,
         country: r.country || null,
         distributionPattern: (r.distribution_pattern || "").slice(0, 200),
-      }));
+      })).sort((a, b) => String(b.initiationDate || "").localeCompare(String(a.initiationDate || "")));
       return {
         ok: true,
         source: "FDA OpenFDA — Drug Enforcement",
