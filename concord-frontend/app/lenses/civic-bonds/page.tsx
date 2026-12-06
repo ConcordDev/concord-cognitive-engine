@@ -70,6 +70,11 @@ function badAmount(n: number, denomination: number): boolean {
   return !Number.isFinite(n) || n <= 0 || n > 1e9 || n % denomination !== 0;
 }
 
+// FIX-civic-bonds-006 — the civic_bonds.create macro caps title at 200 chars;
+// mirror that cap on the field (maxlength + counter) so an over-long title is
+// truncated visibly instead of returning the raw server error text.
+const TITLE_MAX = 200;
+
 export default function CivicBondsLens() {
   const [worldId] = useState(activeWorldId);
   const [bonds, setBonds] = useState<Bond[]>([]);
@@ -283,12 +288,16 @@ export default function CivicBondsLens() {
                 id="civic-bond-title"
                 type="text"
                 value={draftTitle}
-                onChange={(e) => setDraftTitle(e.target.value)}
+                onChange={(e) => setDraftTitle(e.target.value.slice(0, TITLE_MAX))}
                 placeholder="Community project title"
-                maxLength={500}
+                maxLength={TITLE_MAX}
                 className="w-full px-2 py-1.5 rounded bg-black/30 border border-white/10 text-sm"
                 aria-label="Bond title"
+                aria-describedby="civic-bond-title-counter"
               />
+              <div id="civic-bond-title-counter" data-testid="civic-bonds-title-counter" className="mt-1 text-right text-xs text-gray-400" aria-live="polite">
+                {draftTitle.length}/{TITLE_MAX}
+              </div>
             </div>
             <div className="w-full sm:w-28">
               <label htmlFor="civic-bond-target" className="block text-xs text-gray-400 mb-1">Target (sparks)</label>
