@@ -199,6 +199,18 @@ export default function NarrativeWalkLensPage() {
   const cta = atEnd ? 'Walk it again' : open ? 'The next step' : 'Begin the walk';
   const primaryAction = atEnd ? restart : beginOrAdvance;
 
+  // FIX-creative-writing-008: ArrowRight/ArrowLeft move the trail beat.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+      if (e.key === 'ArrowRight') { e.preventDefault(); beginOrAdvance(); }
+      else if (e.key === 'ArrowLeft') { e.preventDefault(); goBack(); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [beginOrAdvance, goBack]);
+
   // The completed walk, keepable as a private DTU through the
   // platform's record-keep handoff — the record of a walk belongs to
   // the walker. Built only at the ending, from the real catalog.
