@@ -31,5 +31,12 @@ describe('welding PQR auto number', () => {
     if (wpsTab) await act(async () => { fireEvent.click(wpsTab); await new Promise((r) => setTimeout(r, 25)); });
     const field = await screen.findByLabelText('PQR number');
     expect((field as HTMLInputElement).value).toBe('PQR-002');
+    // GB-1831: clearing the field stays empty, and a custom number types clean.
+    fireEvent.change(field, { target: { value: '' } });
+    await settle();
+    expect((field as HTMLInputElement).value).toBe('');
+    fireEvent.change(field, { target: { value: 'PQR-CUSTOM' } });
+    await settle();
+    expect((field as HTMLInputElement).value).toBe('PQR-CUSTOM');
   });
 });

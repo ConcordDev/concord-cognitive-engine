@@ -18,7 +18,7 @@
  * Every value rendered comes from a real macro call. No mock data.
  */
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { formatCalendarDate } from '@/lib/calendar-date';
 import {
   CalendarDays, FileText, Receipt, BookOpen, Award, Camera,
@@ -766,6 +766,9 @@ function PqrSection() {
     pqrNumber: '', wpsNumber: '', process: 'SMAW', baseMetal: '', couponThickness: '',
     welder: '', testDate: '', tensileResult: 'not_recorded', bendResult: 'not_recorded', qualifiedRange: '',
   });
+  // GB-1831: seed the auto number into the field itself, once — an
+  // untouched field tracks the list, a touched one stays as typed.
+  const pqrNumberTouched = useRef(false);
 
   const reload = useCallback(async () => {
     setBusy(true);
@@ -786,6 +789,7 @@ function PqrSection() {
     setBusy(true);
     const r = await run('pqr-create', { ...form });
     if (!r) { setBusy(false); return; }
+    pqrNumberTouched.current = false;
     setForm({ pqrNumber: '', wpsNumber: '', process: 'SMAW', baseMetal: '', couponThickness: '', welder: '', testDate: '', tensileResult: 'not_recorded', bendResult: 'not_recorded', qualifiedRange: '' });
     await reload();
   };
@@ -799,6 +803,11 @@ function PqrSection() {
   // The number the server assigns when the field is left blank — shown in
   // the field so "(auto)" is a visible value, not an empty promise.
   const nextAutoPqrNumber = `PQR-${String(list.length + 1).padStart(3, '0')}`;
+  useEffect(() => {
+    if (!pqrNumberTouched.current && form.pqrNumber !== nextAutoPqrNumber) {
+      setForm((f) => ({ ...f, pqrNumber: nextAutoPqrNumber }));
+    }
+  }, [nextAutoPqrNumber, form.pqrNumber]);
 
   const pqrNeedle = pqrQuery.trim().toLowerCase();
   const visiblePqr = list.filter((p) =>
@@ -809,7 +818,7 @@ function PqrSection() {
     <div className="space-y-3 border-t border-zinc-800 pt-3">
       <div className="text-[10px] uppercase tracking-wider text-zinc-400">Procedure Qualification Records (PQR)</div>
       <div className="grid gap-2 rounded-lg border border-zinc-800 bg-zinc-950/40 p-3 sm:grid-cols-4">
-        <input className={inputCls} placeholder="PQR number (auto)" aria-label="PQR number" value={form.pqrNumber || nextAutoPqrNumber} onChange={set('pqrNumber')} />
+        <input className={inputCls} placeholder="PQR number (auto)" aria-label="PQR number" value={form.pqrNumber} onChange={(e) => { pqrNumberTouched.current = true; set('pqrNumber')(e); }} />
         <input className={inputCls} placeholder="Supports WPS #" value={form.wpsNumber} onChange={set('wpsNumber')} />
         <select className={inputCls} value={form.process} onChange={set('process')}>{['SMAW', 'GMAW', 'GTAW', 'FCAW', 'SAW'].map((p) => <option key={p}>{p}</option>)}</select>
         <input className={inputCls} placeholder="Base metal" value={form.baseMetal} onChange={set('baseMetal')} />
