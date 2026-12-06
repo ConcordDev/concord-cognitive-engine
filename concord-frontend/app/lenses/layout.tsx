@@ -101,14 +101,23 @@ function UniversalLensFeatures({ children }: { children: React.ReactNode }) {
 
   if (!slug) return <>{children}</>;
 
+  const hasWorkspaceNav =
+    isCoreLens(slug) ||
+    getParentCoreLens(slug) != null ||
+    getHostChildren(slug).length > 0 ||
+    getHostForLens(slug) != null ||
+    getDestinationForLens(slug) != null;
+
   return (
     <DepthBadgeHostContext.Provider value={true}>
     <div className="flex flex-col h-full min-h-0">
       {/* One quiet header row (lens north stars): lens label + data tier +
           workspace tabs on the left; share / export / ⋯ tools on the right. */}
       <div className="flex h-11 flex-shrink-0 items-center gap-2 px-3 sm:h-12 sm:gap-3 sm:px-4">
-        {/* Below sm the Topbar already shows the lens name: one compact row. */}
-        <span className="hidden flex-shrink-0 text-[13px] text-zinc-500 sm:inline">{label}</span>
+        {/* Below sm the Topbar already shows the lens name: one compact row.
+            When a workspace pill renders, it already lists the current lens
+            once, so the standalone label would duplicate it. */}
+        {!hasWorkspaceNav && <span className="hidden flex-shrink-0 text-[13px] text-zinc-500 sm:inline">{label}</span>}
         <DepthBadge lensId={slug} size="sm" inToolbar />
         <div className="min-w-0 flex-1">
           <CoreLensNavWrapper />
@@ -294,3 +303,4 @@ export default function LensLayout({ children }: { children: React.ReactNode }) 
     </>
   );
 }
+
