@@ -534,8 +534,14 @@ function ScenarioPanel({ notify }: { notify: (f: Feedback) => void }) {
       await load(); notify({ kind: 'ok', text: 'Scenario simulated.' });
     } catch (e) { notify({ kind: 'err', text: (e as Error).message }); } finally { setBusy(false); }
   };
-  const del = async (id: string) => {
-    try { await run('scenarioDelete', { scenarioId: id }); await load(); }
+  const del = async (id: string, name: string) => {
+    try {
+      await run('scenarioDelete', { scenarioId: id }); await load();
+      // FIX-supplychain-001: a confirmed delete gave no feedback — the
+      // card vanished silently. Name the deleted scenario, like the
+      // simulate path names its outcome.
+      notify({ kind: 'ok', text: `Scenario "${name}" deleted.` });
+    }
     catch (e) { notify({ kind: 'err', text: (e as Error).message }); }
   };
 
@@ -583,7 +589,7 @@ function ScenarioPanel({ notify }: { notify: (f: Feedback) => void }) {
                   {s.resilient ? 'resilient' : 'at risk'}
                 </span>
               </div>
-              <ScenarioDelete name={s.name} onConfirm={() => del(s.id)} />
+              <ScenarioDelete name={s.name} onConfirm={() => del(s.id, s.name)} />
             </div>
             <div className="text-[10px] text-emerald-300 mt-0.5">Recommendation: {s.recommendation}</div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2 mt-1.5">
