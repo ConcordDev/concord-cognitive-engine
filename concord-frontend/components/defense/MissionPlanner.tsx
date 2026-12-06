@@ -6,7 +6,7 @@
  * mission-task-delete / mission-plan macros.
  */
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { TimelineView, type TimelineEvent } from '@/components/viz';
 import { lensRun } from '@/lib/api/client';
 import { Plus, Loader2, ListChecks, AlertTriangle, Activity, Pencil } from 'lucide-react';
@@ -107,6 +107,13 @@ export function MissionPlanner() {
   // duration) through the existing mission-task-update verb.
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editForm, setEditForm] = useState({ name: '', phase: 'shaping' as typeof PHASES[number], duration: '24' });
+  // FIX-defense-007: Escape dismisses the task edit and returns focus to
+  // its Edit button, matching Cancel.
+  const editBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const cancelEdit = useCallback((id: string) => {
+    setEditingId(null);
+    requestAnimationFrame(() => editBtnRefs.current[id]?.focus());
+  }, []);
   const saveEdit = useCallback(async (task: MissionTask) => {
     if (!editForm.name.trim()) return;
     setBusy(true);
@@ -265,6 +272,7 @@ export function MissionPlanner() {
                 </div>
                 <span className="flex items-center gap-1.5">
                   <button
+                    ref={(el) => { editBtnRefs.current[t.id] = el; }}
                     onClick={() => {
                       setEditingId(editingId === t.id ? null : t.id);
                       setEditForm({ name: t.name, phase: t.phase, duration: String(t.durationHours) });
@@ -284,7 +292,12 @@ export function MissionPlanner() {
                 </span>
               </div>
               {editingId === t.id && (
-                <div className="flex flex-wrap gap-2 mt-2 border-t border-zinc-800 pt-2">
+                <div
+                  className="flex flex-wrap gap-2 mt-2 border-t border-zinc-800 pt-2"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') { e.preventDefault(); cancelEdit(t.id); }
+                  }}
+                >
                   <input value={editForm.name} onChange={(e) => setEditForm((f) => ({ ...f, name: e.target.value }))}
                     aria-label="Edit task name" placeholder="Task name"
                     className="flex-1 min-w-32 rounded bg-zinc-900 border border-zinc-700 px-2 py-1 text-xs text-white" />
@@ -298,7 +311,7 @@ export function MissionPlanner() {
                     className="w-20 rounded bg-zinc-900 border border-zinc-700 px-2 py-1 text-xs text-white" />
                   <button onClick={() => saveEdit(t)} disabled={!editForm.name.trim() || busy}
                     className="rounded bg-amber-700 hover:bg-amber-500 px-2.5 py-1 text-xs font-medium text-white disabled:opacity-50">Save</button>
-                  <button onClick={() => setEditingId(null)} className="text-xs text-zinc-400 px-1.5">Cancel</button>
+                  <button onClick={() => cancelEdit(t.id)} className="text-xs text-zinc-400 px-1.5">Cancel</button>
                 </div>
               )}
               </div>
