@@ -146,6 +146,13 @@ export function GeometryEditor({
   const [mesh, setMesh] = useState<MeshData | null>(null);
   const [computing, setComputing] = useState(false);
   const [parts, setParts] = useState<SavedPart[]>([]);
+  // FIX-engineering-006: search saved parts by name or kind.
+  const [partQuery, setPartQuery] = useState('');
+  const filteredParts = useMemo(() => {
+    const q = partQuery.trim().toLowerCase();
+    if (!q) return parts;
+    return parts.filter((p) => p.name.toLowerCase().includes(q) || p.kind.toLowerCase().includes(q));
+  }, [parts, partQuery]);
   const [status, setStatus] = useState('');
 
   const loadParts = useCallback(async () => {
@@ -390,8 +397,21 @@ export function GeometryEditor({
             No saved parts. Define geometry and click Save Part.
           </p>
         )}
+        {parts.length > 0 && (
+          <input
+            value={partQuery}
+            onChange={(e) => setPartQuery(e.target.value)}
+            placeholder="Search saved parts"
+            aria-label="Search saved parts"
+            data-testid="engineering-part-search"
+            className="w-full rounded bg-black/20 px-2 py-1.5 text-sm"
+          />
+        )}
+        {parts.length > 0 && filteredParts.length === 0 && (
+          <p className="text-xs text-gray-400 py-4 text-center">No saved parts match your search.</p>
+        )}
         <div className="space-y-1.5 max-h-80 overflow-y-auto">
-          {parts.map((p) => (
+          {filteredParts.map((p) => (
             <div
               key={p.id}
               className="flex items-center justify-between bg-black/20 rounded px-2 py-1.5"
