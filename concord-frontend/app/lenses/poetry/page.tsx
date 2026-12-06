@@ -503,6 +503,7 @@ export default function PoetryPage() {
                             className="mt-1 w-full border-b border-white/15 bg-transparent pb-2 font-vault text-[1.25rem] text-zinc-100 outline-none"
                             autoFocus
                           />
+                          <span data-testid="po-edit-title-count" className="mt-1 block text-right text-[12px] text-zinc-500">{editTitle.length}/200</span>
                         </label>
                         <label className="block text-[14px] text-zinc-400">
                           Lines
@@ -610,6 +611,7 @@ export default function PoetryPage() {
                   className="mt-1 w-full border-b border-white/15 bg-transparent pb-2 font-vault text-[1.25rem] text-zinc-100 outline-none"
                   autoFocus
                 />
+                <span data-testid="po-title-count" className="mt-1 block text-right text-[12px] text-zinc-500">{title.length}/200</span>
               </label>
               <label className="block text-[14px] text-zinc-400">
                 Lines
