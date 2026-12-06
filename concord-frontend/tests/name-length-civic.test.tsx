@@ -1,7 +1,10 @@
 /**
  * CB-0496 Part A — civic-bonds-006: the drive Title field carries the
- * createBond storage cap (server/lib/civic-bonds.js slices title to 500)
- * as maxLength, so an over-long title can no longer be silently cut.
+ * civic_bonds.create macro cap (200, the limit the lens-run input spec
+ * enforces — a 251-char title returned "Input too long ... (max 200)")
+ * as maxLength, so an over-long title can no longer be silently cut
+ * or refused with raw server error text. The createBond storage slice
+ * (500) sits behind the macro cap and never governs the field.
  * (Separate file: the page needs the shell/auth mocks from the CB-0492
  * page suite, which would disturb the panel mounts in the main suite.)
  */
@@ -49,10 +52,10 @@ function wrap(ui: React.ReactElement) {
 beforeEach(() => { h.calls.length = 0; });
 
 describe('CB-0496 Part A — civic-bonds title cap', () => {
-  it('the drive Title input carries maxLength 500 (the createBond slice)', async () => {
+  it('the drive Title input carries maxLength 200 (the macro cap)', async () => {
     const view = wrap(<CivicBondsPage />);
     const input = await screen.findByPlaceholderText('Community project title');
-    expect((input as HTMLInputElement).maxLength).toBe(500);
+    expect((input as HTMLInputElement).maxLength).toBe(200);
     expect(view.container.querySelector('#civic-bond-title')).toBeTruthy();
   });
 });
