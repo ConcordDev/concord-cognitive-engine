@@ -1,5 +1,6 @@
 // server/domains/forum.js
 import { lookupUserIdentity } from "../lib/user-identity.js";
+import { registerLensExportProvider } from "../lib/lens-export.js";
 
 export default function registerForumActions(registerLensAction) {
   // ── Field-alignment + fail-closed helpers for the analytical surface ──
@@ -198,6 +199,80 @@ export default function registerForumActions(registerLensAction) {
     if (topic && !fmTopicVisible(s, topic, ctx)) return null;
     return post;
   }
+  // Shared-export provider: the board's records live in "_shared"
+  // buckets, which the generic state exporter cannot read as a
+  // caller's bucket — without this provider the shared Export as JSON
+  // reported nothing over a populated board. Rows stay caller-scoped:
+  // only records the caller authored, and only where the caller can
+  // see the containing topic/category/community.
+  function fmExportRows(ctx) {
+    const s = getFmState();
+    const userId = fmUser(ctx);
+    if (!s || !userId) return [];
+    const rows = [];
+    for (const c of fmShared(s.categories)) {
+      if (c.authorId !== userId || !fmCanSeeContainer(c, ctx)) continue;
+      rows.push({
+        id: c.id, type: "forum-category", title: c.name || "Category",
+        createdAt: c.createdAt ?? null, updatedAt: c.createdAt ?? null,
+        data: {
+          id: c.id, name: c.name, description: c.description ?? null,
+          color: c.color ?? null, visibility: c.visibility || "public",
+          createdAt: c.createdAt ?? null,
+        },
+      });
+    }
+    for (const f of fmShared(s.subforums)) {
+      if (f.authorId !== userId || !fmCanSeeContainer(f, ctx)) continue;
+      rows.push({
+        id: f.id, type: "forum-community", title: f.name || "Community",
+        createdAt: f.createdAt ?? null, updatedAt: f.createdAt ?? null,
+        data: {
+          id: f.id, slug: f.slug, name: f.name,
+          description: f.description ?? null, icon: f.icon ?? null,
+          rules: Array.isArray(f.rules) ? f.rules : [],
+          visibility: f.visibility || "public",
+          createdAt: f.createdAt ?? null,
+        },
+      });
+    }
+    const visibleTopics = fmVisibleTopics(s, ctx);
+    const visibleTopicById = new Map(visibleTopics.map((t) => [t.id, t]));
+    for (const t of visibleTopics) {
+      if (t.authorId !== userId) continue;
+      rows.push({
+        id: t.id, type: "forum-topic", title: t.title || "Topic",
+        createdAt: t.createdAt ?? null, updatedAt: t.updatedAt ?? t.createdAt ?? null,
+        data: {
+          id: t.id, title: t.title, body: t.body, format: t.format || "plain",
+          images: Array.isArray(t.images) ? t.images : [],
+          tags: Array.isArray(t.tags) ? t.tags : [],
+          categoryId: t.categoryId ?? null, subforumId: t.subforumId ?? null,
+          score: t.score ?? 0, pinned: Boolean(t.pinned), locked: Boolean(t.locked),
+          createdAt: t.createdAt ?? null, updatedAt: t.updatedAt ?? null,
+        },
+      });
+    }
+    for (const p of fmShared(s.posts)) {
+      if (p.authorId !== userId) continue;
+      const topic = visibleTopicById.get(p.topicId);
+      if (!topic) continue;
+      rows.push({
+        id: p.id, type: "forum-reply", title: topic.title || "Reply",
+        createdAt: p.createdAt ?? null, updatedAt: p.editedAt ?? p.createdAt ?? null,
+        data: {
+          id: p.id, topicId: p.topicId, parentId: p.parentId ?? null,
+          body: p.body, format: p.format || "plain",
+          images: Array.isArray(p.images) ? p.images : [],
+          score: p.score ?? 0,
+          createdAt: p.createdAt ?? null, editedAt: p.editedAt ?? null,
+        },
+      });
+    }
+    return rows;
+  }
+  registerLensExportProvider("forum", fmExportRows);
+
   function fmCopyItem(item, authorId, membership) {
     const copy = { ...item, authorId: item.authorId || authorId };
     if (item.voters && typeof item.voters === "object" && !Array.isArray(item.voters)) {
