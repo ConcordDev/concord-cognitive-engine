@@ -218,6 +218,17 @@ export function ExportMenu({ domain }: ExportMenuProps) {
       buttonRef.current?.focus();
       return;
     }
+    // FIX-plugins-002: this surface is a modal dialog (aria-modal), so
+    // Tab cycles inside it instead of escaping to the page behind it.
+    if (e.key === 'Tab') {
+      const items = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('button:not([disabled])')].filter((b) => !b.classList.contains('sr-only'));
+      if (!items.length) return;
+      e.preventDefault();
+      const idx = items.indexOf(document.activeElement as HTMLButtonElement);
+      const next = e.shiftKey ? items[(idx - 1 + items.length) % items.length] : items[(idx + 1) % items.length];
+      next?.focus();
+      return;
+    }
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
     const items = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('button:not([disabled])')]
       .filter((b) => !b.classList.contains('sr-only'));
