@@ -174,8 +174,18 @@ async function fetchAnalyticsFacts(): Promise<LensFactsResult> {
             overview?: { totalReach?: number; engagementRate?: number };
             totalReach?: number;
             engagementRate?: number;
+            totalPosts?: number;
           }
         | undefined;
+      // FIX-analytics-005: the Overview "Posts" card reads totalPosts
+      // flat off this same endpoint (AnalyticsDeskPanel) — ground it
+      // too, or the analyst answers the posts question from elsewhere.
+      const posts = num(data?.totalPosts) ?? 0;
+      facts.push({
+        label: 'Posts',
+        value: formatNumber(posts),
+        source: 'Analytics Overview "Posts" card — GET /api/social/analytics/creator',
+      });
       // CreatorAnalytics renders this endpoint nested under `overview`;
       // the flat read is kept as a fallback for the endpoint's other shape.
       const reach = num(data?.overview?.totalReach) ?? num(data?.totalReach);
@@ -199,11 +209,13 @@ async function fetchAnalyticsFacts(): Promise<LensFactsResult> {
         unreadable.push('Engagement Rate (GET /api/social/analytics/creator)');
       }
     } catch {
+      unreadable.push('Posts (GET /api/social/analytics/creator)');
       unreadable.push('Total Reach (GET /api/social/analytics/creator)');
       unreadable.push('Engagement Rate (GET /api/social/analytics/creator)');
     }
   } else {
     unreadable.push('Followers (needs the signed-in profile)');
+    unreadable.push('Posts (needs the signed-in profile)');
     unreadable.push('Total Reach (needs the signed-in profile)');
     unreadable.push('Engagement Rate (needs the signed-in profile)');
   }
