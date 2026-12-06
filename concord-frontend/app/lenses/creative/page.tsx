@@ -28,7 +28,7 @@
  * the same list macros ProductionSuite uses.
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { LensShell } from '@/components/lens/LensShell';
 import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
 import { DepthBadge } from '@/components/lens/DepthBadge';
@@ -68,6 +68,15 @@ export default function CreativeLensPage() {
   useLensNav('creative');
   const { latestData: realtimeData, alerts: realtimeAlerts, insights: realtimeInsights, isLive, lastUpdated } = useRealtimeLens('creative');
   const [view, setView] = useState<CreativeView>('studio');
+  const [uploaderOpen, setUploaderOpen] = useState(true);
+
+  // FIX-creative-009: Escape closes the library uploader.
+  useEffect(() => {
+    if (view !== 'library' || !uploaderOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setUploaderOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [view, uploaderOpen]);
   const navViews = omitCommunityRedditViews(VIEWS, ['community']);
 
   useLensCommand(
@@ -120,7 +129,7 @@ export default function CreativeLensPage() {
         activeTab={view}
         onTab={(id) => setView(id as CreativeView)}
         tabsLabel="Creative views"
-        cta={{ label: 'Upload an asset', icon: Upload, onClick: () => setView('library'), title: 'Open the library uploader' }}
+        cta={{ label: 'Upload an asset', icon: Upload, onClick: () => { setView('library'); setUploaderOpen(true); }, title: 'Open the library uploader' }}
       >
         <div className="space-y-6">
           <FeedBanner domain="creative" />
@@ -166,7 +175,7 @@ export default function CreativeLensPage() {
                     </div>
                   </div>
                 )}
-                <ArtifactUploader lens="creative" acceptTypes="image/*,video/*,audio/*" multi onUploadComplete={() => refetchDTUs()} />
+                {uploaderOpen && <ArtifactUploader lens="creative" acceptTypes="image/*,video/*,audio/*" multi onUploadComplete={() => refetchDTUs()} />}
               </div>
               <div>
                 <LensContextPanel
