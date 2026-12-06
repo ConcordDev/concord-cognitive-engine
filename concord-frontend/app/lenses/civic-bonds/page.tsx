@@ -77,7 +77,7 @@ export default function CivicBondsLens() {
   const [disabled, setDisabled] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const [amounts, setAmounts] = useState<Record<string, number>>({});
+  const [amounts, setAmounts] = useState<Record<string, string>>({});
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [ledgers, setLedgers] = useState<Record<string, Ledger>>({});
   const [ledgerLoading, setLedgerLoading] = useState<Record<string, boolean>>({});
@@ -403,7 +403,9 @@ export default function CivicBondsLens() {
           const pct = Math.min(100, Math.round((b.current_pledged / b.target_amount) * 100));
           const gatePct = Math.round(b.funding_gate_pct * 100);
           const cleared = b.current_pledged >= b.target_amount * b.funding_gate_pct;
-          const amount = amounts[b.id] ?? b.denomination;
+          const rawAmount = amounts[b.id] ?? String(b.denomination);
+          const amount = Number(rawAmount);
+          const amountBad = rawAmount.trim() === '' || badAmount(amount, b.denomination);
           return (
             <li key={b.id} className="rounded-2xl border border-white/10 bg-[#111] p-4">
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
@@ -424,11 +426,15 @@ export default function CivicBondsLens() {
 
               <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 mt-3">
                 <input
-                  type="number" min={b.denomination} step={b.denomination} value={amount}
-                  onChange={(e) => setAmounts((m) => ({ ...m, [b.id]: Number(e.target.value) }))}
+                  type="number" min={b.denomination} step={b.denomination} value={rawAmount}
+                  onChange={(e) => setAmounts((m) => ({ ...m, [b.id]: e.target.value }))}
                   className="w-full sm:w-24 px-2 py-1 rounded bg-black/30 border border-white/10 text-sm"
                   aria-label="Pledge amount (sparks)"
+                  aria-invalid={rawAmount.trim() !== '' && amountBad}
                 />
+                {rawAmount.trim() !== '' && amountBad && (
+                  <span role="alert" className="text-xs text-rose-300">Pledge must be a positive multiple of {b.denomination} sparks.</span>
+                )}
                 {b.status === 'proposed' && (
                   <button
                     onClick={() => void act('open', { bondId: b.id })}
@@ -451,14 +457,14 @@ export default function CivicBondsLens() {
                 )}
                 <button
                   onClick={() => {
-                    if (badAmount(amount, b.denomination)) {
+                    if (amountBad) {
                       setNote(`pledge: amount must be a positive multiple of ${b.denomination}`);
                       addToast({ type: 'error', message: `Pledge must be a positive multiple of ${b.denomination}` });
                       return;
                     }
                     void act('pledge', { bondId: b.id, amount });
                   }}
-                  disabled={badAmount(amount, b.denomination)}
+                  disabled={amountBad}
                   className="px-3 py-1 rounded bg-amber-500/20 text-amber-200 text-sm hover:bg-amber-500/30 disabled:opacity-40 disabled:cursor-not-allowed"
                   aria-label={`Pledge to ${b.title}`}
                 >Pledge</button>
