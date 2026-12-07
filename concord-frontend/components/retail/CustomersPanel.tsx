@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import { Users, Plus, Trash2, Star, Mail, Pencil, Eye, Search } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
@@ -15,6 +15,7 @@ interface Customer {
 interface Segments { new: number; repeat: number; vip: number; atRisk: number; dormant: number; marketingOptIn: number }
 
 export function CustomersPanel() {
+  const newCustomerRef = useRef<HTMLButtonElement>(null);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [segments, setSegments] = useState<Segments | null>(null);
   const [loading, setLoading] = useState(true);
@@ -101,7 +102,7 @@ export function CustomersPanel() {
         <Users className="w-4 h-4 text-emerald-400" />
         <span className="text-xs uppercase font-semibold text-gray-300 tracking-wider">Customers</span>
         <span className="ml-auto text-[10px] text-gray-400">{customers.length} total</span>
-        <button onClick={() => setCreating(v => !v)} aria-label="New customer" className="p-1 text-gray-400 hover:text-white"><Plus className="w-4 h-4" /></button>
+        <button ref={newCustomerRef} onClick={() => setCreating(v => !v)} aria-label="New customer" className="p-1 text-gray-400 hover:text-white"><Plus className="w-4 h-4" /></button>
       </header>
 
       {segments && (
@@ -129,7 +130,8 @@ export function CustomersPanel() {
       )}
 
       {creating && (
-        <div className="p-3 border-b border-white/10 grid grid-cols-5 gap-2">
+        <div className="p-3 border-b border-white/10 grid grid-cols-5 gap-2"
+          onKeyDown={(e) => { if (e.key === 'Escape') { setCreating(false); newCustomerRef.current?.focus(); } }}>
           {addError && <div className="col-span-5 rounded border border-rose-500/30 bg-rose-500/10 px-2 py-1.5 text-[11px] text-rose-300" role="alert">{addError}</div>}
           <input id="retail-name" name="name" aria-label="Name" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="Name" className="px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
           <input id="retail-email-required" name="email-required" aria-label="Email (required)" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} placeholder="Email (required)" className="col-span-2 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
