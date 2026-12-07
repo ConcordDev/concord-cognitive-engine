@@ -37,7 +37,7 @@ export default function registerScholarlyApiMacros(register) {
     if (!q) return { ok: false, reason: "missing_query" };
     if (q.length > 300) return { ok: false, reason: "query_too_long" };
     const rows = Math.min(Math.max(Number(input.limit) || 12, 1), 25);
-    const url = `https://api.crossref.org/works?query=${encodeURIComponent(q)}&rows=${rows}&sort=relevance&select=DOI,title,author,published-print,published-online,container-title,publisher,abstract,type,subject,is-referenced-by-count,URL`;
+    const url = `https://api.crossref.org/works?query=${encodeURIComponent(q)}&rows=${rows}&sort=relevance&select=DOI,title,author,published-print,published-online,container-title,publisher,abstract,type,subject,is-referenced-by-count,URL,volume,issue,page`;
     try {
       const data = await fetchJsonWithTimeout(url, {
         headers: { "User-Agent": "ConcordOS/5.0 (+https://concord-os.org; mailto:hello@concord-os.org)" },
@@ -53,6 +53,11 @@ export default function registerScholarlyApiMacros(register) {
           w["published-print"]?.["date-parts"]?.[0]?.[0] ||
           w["published-online"]?.["date-parts"]?.[0]?.[0] || null,
         containerTitle: (w["container-title"] || [])[0] || null,
+        // FIX-research-007: carry the bibliographic locator through —
+        // without it imported references cite with no volume/issue/pages.
+        volume: w.volume ? String(w.volume) : null,
+        issue: w.issue ? String(w.issue) : null,
+        pages: w.page ? String(w.page) : null,
         publisher: w.publisher || null,
         type: w.type || null,
         subjects: (w.subject || []).slice(0, 6),
