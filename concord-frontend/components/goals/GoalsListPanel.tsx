@@ -10,7 +10,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { useLensData } from '@/lib/hooks/use-lens-data';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, CheckCircle2, Pencil, Trash2, Target } from 'lucide-react';
+import { CheckCircle2, Pencil, Trash2, Target } from 'lucide-react';
 import { ErrorState } from '@/components/common/EmptyState';
 import { DraftedTextarea } from '@/components/lens/DraftedTextarea';
 import { KeepRecordActions } from '@/components/lens/KeepRecordActions';
@@ -20,7 +20,10 @@ import { type Goal, GOALS_FALLBACK, daysUntil, completionRecord } from '@/compon
 /** Dispatched by the Goals page chips; detail { weekly?: boolean }. */
 export const GOALS_NEW_EVENT = 'concord:goals-new';
 
-export function GoalsListPanel() {
+/** Opens the create form when this changes; the page bumps it on every
+    New goal click, including after switching to this view. 0 at first
+    mount means the form stays closed on load. */
+export function GoalsListPanel({ openCreateNonce = 0 }: { openCreateNonce?: number }) {
   const [goalFilter, setGoalFilter] = useState('All');
   const [showCreate, setShowCreate] = useState(false);
   const [expandedGoal, setExpandedGoal] = useState<string | null>(null);
@@ -78,6 +81,19 @@ export function GoalsListPanel() {
     if (goalFilter === 'Completed') return goals.filter((g) => g.status === 'completed');
     return goals;
   }, [goals, goalFilter]);
+
+  // FIX-goals-009 leg 1: the New goal action lives on the page now (first
+  // in page content), and it signals this panel through the nonce — the
+  // page chips keep using GOALS_NEW_EVENT below. The nonce is an event,
+  // not state to derive from: it is consumed here during render (the
+  // documented prop-to-state adjustment), so the form opens on the same
+  // commit the panel mounts after a view switch, with no effect and no
+  // timer. 0 at first mount means the form stays closed on load.
+  const [createNonceSeen, setCreateNonceSeen] = useState(0);
+  if (openCreateNonce !== createNonceSeen) {
+    setCreateNonceSeen(openCreateNonce);
+    if (openCreateNonce > 0) setShowCreate(true);
+  }
 
   // Page chips ("Set a weekly focus") open the create form via this event.
   useEffect(() => {
@@ -252,29 +268,11 @@ export function GoalsListPanel() {
 
   return (
     <div className="max-w-2xl space-y-3 pb-24">
-      {/* FIX-goals-009: the New goal action is position:fixed, so its
-          DOM position is free — it mounts FIRST in the panel so a
-          keyboard user reaches it in a couple of Tabs instead of
-          tabbing through every goal card's controls (~40 stops). */}
-      {/* FIX-goals-004: this button kept the desktop fixed placement
-          (bottom-8 right-8) at phone width, where the MobileNav
-          (fixed bottom-0, z-50) covers its lower strip and the Help
-          launcher crowds its right edge — the nav intercepted the
-          pointer events. It now takes the NorthStarFrame CTA's
-          mobile geometry: on the nav's own line (bottom 4rem +
-          safe-area), left of the Help launcher (right 4.75rem),
-          icon-collapsed below sm with the label kept as the
-          accessible name; from md (nav hidden) the desktop
-          placement returns. */}
-      <button
-        type="button"
-        onClick={() => setShowCreate(true)}
-        className="fixed bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] right-[4.75rem] z-30 inline-flex min-h-[44px] items-center gap-2 rounded-full bg-teal-400 px-4 py-2.5 text-[15px] font-medium text-black shadow-[0_8px_32px_rgba(45,212,191,0.25)] transition-colors hover:bg-teal-300 sm:px-6 sm:py-3.5 md:bottom-8 lg:right-8"
-        aria-label="New goal"
-      >
-        <Plus className="h-4 w-4" />
-        <span className="hidden sm:inline">New goal</span>
-      </button>
+      {/* FIX-goals-009 leg 1: the New goal action used to mount here, first
+          in this panel — but the panel sits after the page header, so it
+          was still the ~31st Tab stop. It now mounts first in the page
+          content (app/lenses/goals/page.tsx) and signals this panel
+          through openCreateNonce. */}
       {showFocusPicker && (
         <div className="rounded-2xl border border-violet-400/20 bg-violet-400/[0.04] px-5 py-4">
           <div className="flex items-center justify-between">
