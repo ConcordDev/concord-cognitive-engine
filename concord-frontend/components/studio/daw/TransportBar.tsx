@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import {
   Play, Square, Circle, Repeat, Undo2, Redo2, Timer, Upload, Wand2, ChevronLeft, Check, CloudOff, Loader2, AlertTriangle, History, Store,
 } from 'lucide-react';
@@ -82,6 +82,10 @@ export function TransportBar(p: TransportBarProps) {
     if (timeRef.current) timeRef.current.textContent = formatClock(secondsFromBeat(projectTempoPoints(p.project), beat));
   });
   const playing = p.transport !== 'stopped';
+  // FIX-music-005: the tempo input silently dropped out-of-range values —
+  // typing 0 left the field at 92 with no explanation. An out-of-range
+  // entry now shows the allowed range and leaves the applied tempo alone.
+  const [tempoError, setTempoError] = useState<string | null>(null);
   const btn = 'h-8 w-8 flex items-center justify-center rounded-md transition-colors';
   return (
     // FIX-music-002: below lg the bar wraps into stacked rows — as one
@@ -123,11 +127,18 @@ export function TransportBar(p: TransportBarProps) {
             min={TEMPO_MIN}
             max={TEMPO_MAX}
             value={p.project.bpm}
-            onChange={(e) => { const v = Number(e.target.value); if (v >= TEMPO_MIN && v <= TEMPO_MAX) p.onBpm(v); }}
+            onChange={(e) => {
+              const raw = e.target.value;
+              if (raw === '') { setTempoError(null); return; }
+              const v = Number(raw);
+              if (Number.isFinite(v) && v >= TEMPO_MIN && v <= TEMPO_MAX) { setTempoError(null); p.onBpm(v); }
+              else { setTempoError(`Tempo must be between ${TEMPO_MIN} and ${TEMPO_MAX} BPM.`); }
+            }}
             className="w-14 rounded bg-white/5 px-1 py-0.5 text-right text-sm text-zinc-100 outline-none"
             aria-label="Tempo (BPM)"
           />
           BPM
+          {tempoError ? <span role="alert" className="text-red-400">{tempoError}</span> : null}
         </label>
         <label className="flex items-center gap-0.5 text-[11px] text-zinc-400">
           <input aria-label="Beats per bar" type="number" min={1} max={16} value={sigBeats} onChange={(e) => p.onTimeSignature(Number(e.target.value), sigUnit)} className="w-8 rounded bg-white/5 px-0.5 py-0.5 text-right text-sm text-zinc-100 outline-none" />
