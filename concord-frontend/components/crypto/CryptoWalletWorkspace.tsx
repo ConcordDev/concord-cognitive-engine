@@ -294,6 +294,15 @@ export function CryptoWalletWorkspace() {
   const [txFilter, setTxFilter] = useState<'all' | 'earn' | 'spend' | 'transfer'>('all');
   const [showSendModal, setShowSendModal] = useState(false);
   const [showAddWallet, setShowAddWallet] = useState(false);
+  // FIX-crypto-004: Escape closes the Add Wallet dialog. Focus stays on the
+  // trigger after a click, so a handler on the modal alone never sees the
+  // key — listen on the document while the dialog is open.
+  useEffect(() => {
+    if (!showAddWallet) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setShowAddWallet(false); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [showAddWallet]);
   const [showAddChain, setShowAddChain] = useState(false);
 
   // ── Backend action state ───────────────────────────────────────────────────
