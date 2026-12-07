@@ -227,7 +227,7 @@ function ShipmentsPanel({ notify }: { notify: (f: Feedback) => void }) {
         </div>
       )}
 
-      {(data?.shipments?.length ?? 0) > 1 && (
+      {(
         <input
           type="search" value={shipQuery} onChange={(e) => setShipQuery(e.target.value)}
           placeholder="Search shipments by reference, carrier, origin, or destination…"
@@ -565,7 +565,7 @@ function ScenarioPanel({ notify }: { notify: (f: Feedback) => void }) {
         </button>
       </div>
 
-      {scenarios.length > 1 && (
+      {(
         <input
           type="search" value={scenarioQuery} onChange={(e) => setScenarioQuery(e.target.value)}
           placeholder="Search scenarios by name or disruption…"
@@ -855,7 +855,7 @@ function WorkOrdersPanel({ notify }: { notify: (f: Feedback) => void }) {
             <Stat label="Ordered" value={data.byStage.ordered || 0} />
             <Stat label="Received" value={data.byStage.received || 0} tone="text-emerald-300" />
           </div>
-          {data.workOrders.length > 1 && (
+          {(
             <input
               type="search" value={poQuery} onChange={(e) => setPoQuery(e.target.value)}
               placeholder="Search purchase orders by number, item, or supplier…"
