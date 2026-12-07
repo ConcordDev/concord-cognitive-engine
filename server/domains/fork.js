@@ -20,6 +20,7 @@ import {
   instantiateForkSandbox,
   loadForkObject,
   ensureForkAgentDisclosure,
+  resolveDtuRow,
   MAX_FORK_DTUS,
 } from "../lib/lattice-fork.js";
 
@@ -1179,18 +1180,17 @@ export default function registerForkActions(registerLensAction) {
       }
       // INC-SWEEP agents F16 — bound check first (same as createForkObject), then
       // missing DTU ids refuse; never mint a draft whose dtuCount disagrees with
-      // the readable preview array. Sandbox reads `dtus` (lattice-fork.js#readDtu).
+      // the readable preview array. FIX-agents-015 leg 2: resolveDtuRow consults
+      // the canonical dtu_store as well as the legacy dtus table — a DTU minted
+      // through dtu.create lives only in dtu_store, and the old dtus-only check
+      // refused it as dtu_not_found even though the id is real.
       const ids = [...new Set(dtuIds.map((x) => String(x || "").trim()).filter(Boolean))];
       if (ids.length > MAX_FORK_DTUS) {
         return { ok: false, error: "fork_bound_exceeded", reason: `dtuIds exceeds bounded cap ${MAX_FORK_DTUS}`, maxForkDtus: MAX_FORK_DTUS };
       }
       const missing = [];
       for (const id of ids) {
-        let row = null;
-        try {
-          row = db.prepare("SELECT id FROM dtus WHERE id = ?").get(id);
-        } catch { row = null; }
-        if (!row) missing.push(id);
+        if (!resolveDtuRow(db, id)) missing.push(id);
       }
       if (missing.length) {
         return { ok: false, error: "dtu_not_found", reason: "one or more dtuIds do not exist", missing };

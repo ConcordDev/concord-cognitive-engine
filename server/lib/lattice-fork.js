@@ -284,6 +284,66 @@ export function loadForkObject(db, forkObjectId) {
  * @returns {{ok:boolean, ctx?:object, readDtu?:Function, listDtuIds?:Function,
  *            dtuIds?:string[], agentUserId?:string, confined?:object, error?:string}}
  */
+// ── Canonical DTU resolution (FIX-agents-015 leg 2) ──────────────────────────
+//
+// The platform's canonical DTU store is `dtu_store` (STATE.dtus write-through,
+// lib/dtu-store.js): dtu.create commits there via pipelineCommitDTU/upsertDTU
+// and dtu.list reads there. The legacy `dtus` table only holds rows written by
+// the guided-create path, skills, and starter content — dtu.create never writes
+// it. A fork that reads `dtus` alone therefore refuses every canonically-minted
+// DTU as dtu_not_found, even though the id is real and listed by /api/dtus.
+// resolveDtuRow reads the legacy table first (preserving its rows' precedence),
+// then falls back to the canonical store, normalizing the dtu_store row (whose
+// payload lives in the `data` JSON blob) into the dtus-row shape the fork
+// preview + merge-back readers already consume (body_json/tags_json).
+// Returns null when the id exists in neither table. SELECT-only; every failure
+// mode degrades to null so callers keep their honest not_found.
+function normalizeDtuStoreRow(srow) {
+  if (!srow) return null;
+  let d = {};
+  try { d = JSON.parse(srow.data || "{}"); } catch { d = {}; }
+  const summary = typeof d?.human?.summary === "string" ? d.human.summary : "";
+  // Merge-back hydrate reads body.content: canonical DTUs store their
+  // substance in core/human, not a flat content string, so most canonical
+  // rows honestly hydrate with content "" — carry a flat content string
+  // only when the DTU object actually has one (dtu.body/dtu.content).
+  const content =
+    typeof d?.content === "string"
+      ? d.content
+      : typeof d?.body?.content === "string"
+        ? d.body.content
+        : "";
+  return {
+    id: srow.id,
+    owner_user_id: srow.owner_user_id || d.ownerId || null,
+    title: srow.title || d.title || "",
+    body_json: JSON.stringify({ summary, content }),
+    tags_json: JSON.stringify(Array.isArray(d.tags) ? d.tags : []),
+    visibility: srow.visibility || d.visibility || "private",
+    tier: srow.tier || d.tier || "regular",
+    created_at: srow.created_at || d.createdAt || null,
+    updated_at: srow.updated_at || d.updatedAt || null,
+  };
+}
+
+export function resolveDtuRow(db, id) {
+  const cleanId = String(id || "").trim();
+  if (!cleanId || !db) return null;
+  try {
+    const row = db.prepare("SELECT * FROM dtus WHERE id = ?").get(cleanId);
+    if (row) return row;
+  } catch { /* legacy table missing/unreadable — fall through to the canonical store */ }
+  try {
+    const srow = db.prepare(
+      "SELECT id, title, tier, owner_user_id, visibility, created_at, updated_at, data FROM dtu_store WHERE id = ?",
+    ).get(cleanId);
+    if (!srow) return null;
+    return normalizeDtuStoreRow(srow);
+  } catch {
+    return null;
+  }
+}
+
 export function instantiateForkSandbox(forkObjectId, db) {
   const fork = loadForkObject(db, forkObjectId);
   if (!fork) return { ok: false, error: "fork_not_found" };
@@ -306,13 +366,15 @@ export function instantiateForkSandbox(forkObjectId, db) {
   // Bounded, read-only DTU accessor: ONLY the fork's dtuIds, SELECT-only. `db` is
   // captured in this closure but never exposed on the returned surface, and this is
   // the ONLY thing that touches the shared DB — and it can only ever read.
+  // resolveDtuRow consults the canonical dtu_store as well as the legacy dtus
+  // table (FIX-agents-015 leg 2) — a canonically-minted DTU is a real DTU.
   const readDtu = (dtuId) => {
     const id = String(dtuId);
     if (!dtuIdSet.has(id)) {
       return { ok: false, error: "out_of_bounds", reason: "DTU not in fork clone set" };
     }
     try {
-      const row = db.prepare("SELECT * FROM dtus WHERE id = ?").get(id);
+      const row = resolveDtuRow(db, id);
       return row ? { ok: true, dtu: row } : { ok: false, error: "not_found" };
     } catch {
       return { ok: false, error: "read_failed" };
@@ -413,6 +475,24 @@ export function mergeBackDryRun(forkObjectId, edits, db) {
     } catch {
       // Leave rowById empty on a query failure — every id then honestly
       // reports dtu_not_found below, matching the prior per-row try/catch.
+    }
+    // FIX-agents-015 leg 2: canonical DTUs live in dtu_store, not dtus —
+    // resolve the ids the legacy table missed from the canonical store in one
+    // second round-trip, normalized into the same row shape.
+    const stillMissing = inBoundsIds.filter((x) => !rowById.has(String(x)));
+    if (stillMissing.length > 0) {
+      try {
+        const placeholders = stillMissing.map(() => "?").join(",");
+        const srows = db.prepare(
+          `SELECT id, title, tier, owner_user_id, visibility, created_at, updated_at, data FROM dtu_store WHERE id IN (${placeholders})`,
+        ).all(...stillMissing);
+        for (const srow of srows) {
+          const row = normalizeDtuStoreRow(srow);
+          if (row) rowById.set(String(row.id), row);
+        }
+      } catch {
+        // Ids stay missing and report dtu_not_found below.
+      }
     }
   }
 
