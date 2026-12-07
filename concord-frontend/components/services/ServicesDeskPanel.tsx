@@ -99,6 +99,14 @@ export function ServicesDeskPanel() {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [showEditor, setShowEditor] = useState(false);
+
+  // FIX-services-003: Escape dismisses the service editor while it is open.
+  useEffect(() => {
+    if (!showEditor) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setShowEditor(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showEditor]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [actionResult, setActionResult] = useState<Record<string, unknown> | null>(null);
   const [dockAppointmentId, setDockAppointmentId] = useState<string | null>(null);
