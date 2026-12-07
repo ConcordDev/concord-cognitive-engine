@@ -5,7 +5,7 @@
  * Owns CRUD via useLensData. Extracted from the fat science page (no behavior invented).
  */
 
-import { useMemo, useState, useRef } from 'react';
+import { useMemo, useState, useRef, useCallback, useEffect } from 'react';
 import {
   FlaskConical,
   Plus,
@@ -44,7 +44,6 @@ import {
   REPRODUCIBILITY,
   getStatusesForArtifact,
 } from '@/components/science/science-types';
-import { activateOnEnterOrSpace } from '@/lib/a11y/editable-target';
 
 function statusBadge(status: string) {
   const color = STATUS_COLORS[status] || 'gray-400';
@@ -1180,7 +1179,32 @@ export function ArtifactsPanel({ artifactType }: { artifactType: ArtifactType })
     return list;
   }, [items, searchQuery, statusFilter, pendingDelete]);
 
+  // FIX-science-008: the editor modal had no dialog semantics and Escape
+  // did not close it. Remember the trigger so closing returns focus.
+  const editorReturnFocusRef = useRef<HTMLElement | null>(null);
+  const rememberEditorTrigger = () => {
+    editorReturnFocusRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  };
+  const closeEditor = useCallback(() => {
+    setShowEditor(false);
+    const target = editorReturnFocusRef.current;
+    if (target && document.contains(target)) target.focus();
+  }, []);
+  useEffect(() => {
+    if (!showEditor) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeEditor();
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [showEditor, closeEditor]);
+
   const openNew = () => {
+    rememberEditorTrigger();
     setEditingId(null);
     setFormTitle('');
     setFormStatus(getStatusesForArtifact(currentType)[0] || 'planned');
@@ -1189,6 +1213,7 @@ export function ArtifactsPanel({ artifactType }: { artifactType: ArtifactType })
   };
 
   const openEdit = (item: LensItem<ArtifactDataUnion>) => {
+    rememberEditorTrigger();
     setEditingId(item.id);
     setFormTitle(item.title);
     setFormStatus((item.meta.status as string) || 'planned');
@@ -1204,7 +1229,7 @@ export function ArtifactsPanel({ artifactType }: { artifactType: ArtifactType })
     } else {
       await create(payload);
     }
-    setShowEditor(false);
+    closeEditor();
   };
 
   // FIX-science-009 (delete leg): artifact deletes were one-click with no
@@ -1335,27 +1360,21 @@ export function ArtifactsPanel({ artifactType }: { artifactType: ArtifactType })
       )}
 
       {showEditor && (
-        <div
-          className={ds.modalBackdrop}
-          onClick={() => setShowEditor(false)}
-          role="button"
-          tabIndex={0}
-          onKeyDown={activateOnEnterOrSpace}
-        >
+        <div className={ds.modalBackdrop} onClick={closeEditor}>
           <div className={ds.modalContainer}>
             <div
               className={cn(ds.modalPanel, 'max-w-2xl max-h-[85vh] overflow-hidden flex flex-col')}
               onClick={(e) => e.stopPropagation()}
-              role="button"
-              tabIndex={0}
-              onKeyDown={activateOnEnterOrSpace}
+              role="dialog"
+              aria-modal="true"
+              aria-label={`${editingId ? 'Edit' : 'New'} ${currentType}`}
             >
               <div className="p-6 border-b border-lattice-border">
                 <div className={ds.sectionHeader}>
                   <h2 className={ds.heading2}>
                     {editingId ? 'Edit' : 'New'} {currentType}
                   </h2>
-                  <button type="button" className={ds.btnGhost} onClick={() => setShowEditor(false)} aria-label="Close">
+                  <button type="button" className={ds.btnGhost} onClick={closeEditor} aria-label="Close">
                     <X className="w-5 h-5" />
                   </button>
                 </div>
@@ -1388,7 +1407,7 @@ export function ArtifactsPanel({ artifactType }: { artifactType: ArtifactType })
                 <p role="alert" className="px-6 pt-3 text-xs text-red-400">End Date is before Start Date — fix the dates to save.</p>
               )}
               <div className="p-6 border-t border-lattice-border flex items-center justify-end gap-3">
-                <button type="button" className={ds.btnSecondary} onClick={() => setShowEditor(false)}>
+                <button type="button" className={ds.btnSecondary} onClick={closeEditor}>
                   Cancel
                 </button>
                 <button type="button" className={ds.btnPrimary} onClick={handleSave} disabled={!formTitle.trim() || dateOrderInvalid}>
