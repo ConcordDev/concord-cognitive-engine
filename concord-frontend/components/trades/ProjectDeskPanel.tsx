@@ -1707,6 +1707,7 @@ export default function ProjectDeskPanel() {
         <select
           value={filterStatus}
           onChange={e => setFilterStatus(e.target.value as Status | 'all')}
+          aria-label="Filter by status"
           className={cn(ds.select, 'w-44')}
         >
           <option value="all">All statuses</option>
