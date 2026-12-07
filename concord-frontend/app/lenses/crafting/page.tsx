@@ -44,7 +44,7 @@
  * are other stores. They are not on this screen.
  */
 
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { LensShell } from '@/components/lens/LensShell';
 import { useLensCommand } from '@/hooks/useLensCommand';
 import { useLensDraft } from '@/hooks/useLensDraft';
@@ -373,8 +373,23 @@ export default function CraftingPage() {
     void putOnBench();
   }, [open, start, putOnBench, editingId, saveEdit]);
 
+  // FIX-crafting-007: the bench's pieces are palette commands too —
+  // typing a standing piece's exact name in Ctrl+K must find it. A
+  // piece command carries no hotkey (keys omitted); it exists to be
+  // found by the command palette, and Enter opens the piece's editor.
+  const pieceCommands = useMemo(
+    () =>
+      recipes.map((p) => ({
+        id: `open-piece-${p.id}`,
+        description: p.title,
+        category: 'actions' as const,
+        action: () => startEdit(p),
+      })),
+    [recipes, startEdit],
+  );
+
   useLensCommand(
-    [{ id: 'start-piece', keys: 'n', description: 'Start a piece', category: 'actions' as const, action: start }],
+    [{ id: 'start-piece', keys: 'n', description: 'Start a piece', category: 'actions' as const, action: start }, ...pieceCommands],
     { lensId: 'crafting' },
   );
 

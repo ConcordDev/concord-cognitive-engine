@@ -31,6 +31,9 @@ import { useHUDContext } from '@/components/world/concordia-hud/HUDContextProvid
 import { allPanels } from '@/lib/panel-registry';
 import { openPanel } from '@/lib/panel-dispatcher';
 import { cn } from '@/lib/utils';
+// FIX-crafting-007: the palette renders the current lens's registered
+// commands as findable actions (see lensActions below).
+import { useKeyboardOptional, type Shortcut } from '@/lib/keyboard';
 
 // ── Fuzzy matching ──────────────────────────────────────────────
 
@@ -395,9 +398,48 @@ export function CommandPalette({ isOpen: isOpenProp, onClose }: CommandPalettePr
     return [conkay, ...getCommandPaletteLenses(expertiseLevel, userRole), ...panelEntries, ...modeEntries, ...systemEntries, ...hudEntries];
   }, [expertiseLevel, userRole]);
 
+  // FIX-crafting-007: the current lens's registered commands are
+  // palette actions. A lens registers data items as keyless commands
+  // (useLensCommand, keys omitted) so typing an item's exact name
+  // finds it here; Enter invokes the command's action instead of
+  // navigating. Outside a KeyboardProvider (bare palette tests) there
+  // are no lens actions and the palette behaves exactly as before.
+  // The lens is read from window.location (same precedent as
+  // navigateToLens's system: branch below); it is a plain render-time
+  // read, so it tracks the route the palette opened on without a
+  // memo dependency.
+  const keyboard = useKeyboardOptional();
+  const lensId = (() => {
+    if (typeof window === 'undefined') return undefined;
+    const segments = window.location.pathname.split('/');
+    return segments[1] === 'lenses' ? segments[2] : undefined;
+  })();
+  // The current lens's commands, scored the same way as lenses so the
+  // best match — a piece's exact name scores 0 — sorts first across
+  // both kinds (see flatItems below).
+  const scoredActions = useMemo(() => {
+    if (!lensId) return [] as { shortcut: Shortcut; score: number }[];
+    const q = query.trim();
+    const prefix = `lens:${lensId}:`;
+    const scored: { shortcut: Shortcut; score: number }[] = [];
+    for (const shortcut of keyboard?.shortcuts ?? []) {
+      if (!shortcut.id.startsWith(prefix)) continue;
+      const s = q ? fuzzyScore(q, shortcut.description) : 0;
+      if (s !== -1) scored.push({ shortcut, score: s });
+    }
+    scored.sort((a, b) => a.score - b.score);
+    return scored;
+  }, [keyboard, lensId, query]);
+  const lensActions = useMemo(
+    () => scoredActions.map((s) => s.shortcut),
+    [scoredActions],
+  );
+
   // Filtered + scored results
-  const results = useMemo(() => {
-    if (!query.trim()) return allLenses;
+  // FIX-crafting-007: keep the scores — flatItems merges lenses and
+  // lens actions by score so an exact piece-name match sorts first.
+  const scoredResults = useMemo(() => {
+    if (!query.trim()) return allLenses.map((lens) => ({ lens, score: 0 }));
 
     const scored: { lens: LensEntry; score: number }[] = [];
     for (const lens of allLenses) {
@@ -408,8 +450,12 @@ export function CommandPalette({ isOpen: isOpenProp, onClose }: CommandPalettePr
     }
 
     scored.sort((a, b) => a.score - b.score);
-    return scored.map((s) => s.lens);
+    return scored;
   }, [query, allLenses]);
+  const results = useMemo(
+    () => scoredResults.map((s) => s.lens),
+    [scoredResults],
+  );
 
   // Group results by category for display
   const groupedResults = useMemo(() => {
@@ -438,14 +484,27 @@ export function CommandPalette({ isOpen: isOpenProp, onClose }: CommandPalettePr
     return groups;
   }, [results]);
 
-  // Flat list for keyboard navigation indexing
-  const flatResults = useMemo(() => {
-    const flat: LensEntry[] = [];
-    for (const group of groupedResults) {
-      flat.push(...group.lenses);
-    }
-    return flat;
-  }, [groupedResults]);
+  // FIX-crafting-007: one flat list drives selection — lenses and the
+  // current lens's actions merged by score, so ArrowUp/Down and Enter
+  // work across both kinds and the best match (an exact piece name
+  // scores 0) is selected first. Ties keep lenses before actions.
+  type PaletteItem =
+    | { kind: 'lens'; lens: LensEntry }
+    | { kind: 'action'; shortcut: Shortcut };
+  const flatItems = useMemo<PaletteItem[]>(() => {
+    const merged: { item: PaletteItem; score: number }[] = [
+      ...scoredResults.map(({ lens, score }) => ({
+        item: { kind: 'lens', lens } as PaletteItem,
+        score,
+      })),
+      ...scoredActions.map(({ shortcut, score }) => ({
+        item: { kind: 'action', shortcut } as PaletteItem,
+        score,
+      })),
+    ];
+    merged.sort((a, b) => a.score - b.score);
+    return merged.map((m) => m.item);
+  }, [scoredResults, scoredActions]);
 
   // ── Global Cmd/Ctrl+K listener ──────────────────────────────
 
@@ -598,6 +657,21 @@ export function CommandPalette({ isOpen: isOpenProp, onClose }: CommandPalettePr
     [setOpen, router],
   );
 
+  // FIX-crafting-007: invoke a palette item — a lens action runs its
+  // command and closes; a lens entry navigates as before.
+  const runPaletteItem = useCallback(
+    (item: PaletteItem | undefined) => {
+      if (!item) return;
+      if (item.kind === 'action') {
+        setOpen(false);
+        item.shortcut.action();
+        return;
+      }
+      navigateToLens(item.lens);
+    },
+    [navigateToLens, setOpen],
+  );
+
   // ── Keyboard navigation within palette ──────────────────────
 
   const handleKeyDown = useCallback(
@@ -606,21 +680,21 @@ export function CommandPalette({ isOpen: isOpenProp, onClose }: CommandPalettePr
         case 'ArrowDown':
           e.preventDefault();
           setSelectedIndex((prev) =>
-            prev < flatResults.length - 1 ? prev + 1 : 0,
+            prev < flatItems.length - 1 ? prev + 1 : 0,
           );
           break;
 
         case 'ArrowUp':
           e.preventDefault();
           setSelectedIndex((prev) =>
-            prev > 0 ? prev - 1 : flatResults.length - 1,
+            prev > 0 ? prev - 1 : flatItems.length - 1,
           );
           break;
 
         case 'Enter':
           e.preventDefault();
-          if (flatResults[selectedIndex]) {
-            navigateToLens(flatResults[selectedIndex]);
+          if (flatItems[selectedIndex]) {
+            runPaletteItem(flatItems[selectedIndex]);
           }
           break;
 
@@ -630,8 +704,14 @@ export function CommandPalette({ isOpen: isOpenProp, onClose }: CommandPalettePr
           break;
       }
     },
-    [flatResults, selectedIndex, navigateToLens, setOpen],
+    [flatItems, selectedIndex, runPaletteItem, setOpen],
   );
+
+  // Item currently highlighted by keyboard/mouse, for the combobox.
+  const selectedItem = flatItems[selectedIndex];
+  const selectedItemId = selectedItem
+    ? `palette-item-${selectedItem.kind === 'lens' ? selectedItem.lens.id : selectedItem.shortcut.id}`
+    : undefined;
 
   // ── Render ──────────────────────────────────────────────────
 
@@ -682,11 +762,7 @@ export function CommandPalette({ isOpen: isOpenProp, onClose }: CommandPalettePr
                   placeholder="Search lenses..."
                   className="flex-1 bg-transparent text-white text-sm placeholder:text-gray-400 outline-none"
                   aria-label="Search lenses"
-                  aria-activedescendant={
-                    flatResults[selectedIndex]
-                      ? `palette-item-${flatResults[selectedIndex].id}`
-                      : undefined
-                  }
+                  aria-activedescendant={selectedItemId}
                   role="combobox"
                   aria-expanded="true"
                   aria-controls="command-palette-list"
@@ -705,7 +781,7 @@ export function CommandPalette({ isOpen: isOpenProp, onClose }: CommandPalettePr
                 role="listbox"
                 className="max-h-[50vh] overflow-y-auto overscroll-contain"
               >
-                {flatResults.length === 0 ? (
+                {flatItems.length === 0 ? (
                   <div className="px-4 py-8 text-center">
                     <p className="text-sm text-gray-400">
                       No lenses matching &ldquo;{query}&rdquo;
@@ -728,7 +804,9 @@ export function CommandPalette({ isOpen: isOpenProp, onClose }: CommandPalettePr
 
                       {/* Lens items */}
                       {group.lenses.map((lens) => {
-                        const globalIndex = flatResults.indexOf(lens);
+                        const globalIndex = flatItems.findIndex(
+                          (it) => it.kind === 'lens' && it.lens === lens,
+                        );
                         const isSelected = globalIndex === selectedIndex;
                         const Icon = lens.icon;
 
@@ -779,6 +857,62 @@ export function CommandPalette({ isOpen: isOpenProp, onClose }: CommandPalettePr
                       })}
                     </div>
                   ))
+                )}
+                {/* FIX-crafting-007: the current lens's actions — a
+                    standing piece, found by its exact name. */}
+                {lensActions.length > 0 && (
+                  <div>
+                    <div className="px-4 pt-3 pb-1">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-neon-cyan">
+                        Lens actions
+                      </span>
+                    </div>
+                    {lensActions.map((shortcut) => {
+                      const globalIndex = flatItems.findIndex(
+                        (it) => it.kind === 'action' && it.shortcut === shortcut,
+                      );
+                      const isSelected = globalIndex === selectedIndex;
+                      return (
+                        <button
+                          key={shortcut.id}
+                          id={`palette-item-${shortcut.id}`}
+                          data-palette-item
+                          role="option"
+                          aria-selected={isSelected}
+                          className={cn(
+                            'flex items-center gap-3 w-full px-4 py-2.5 text-left transition-colors',
+                            isSelected
+                              ? 'bg-neon-cyan/10 text-white'
+                              : 'text-gray-300 hover:bg-lattice-elevated hover:text-white',
+                          )}
+                          onClick={() => runPaletteItem({ kind: 'action', shortcut })}
+                          onMouseEnter={() => setSelectedIndex(globalIndex)}
+                        >
+                          <div
+                            className={cn(
+                              'flex items-center justify-center w-8 h-8 rounded-lg shrink-0',
+                              isSelected
+                                ? 'bg-neon-cyan/20 text-neon-cyan'
+                                : 'bg-lattice-elevated text-gray-400',
+                            )}
+                          >
+                            <Zap className="w-4 h-4" />
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <div className="text-sm font-medium truncate">
+                              {shortcut.description}
+                            </div>
+                            <div className="text-xs text-gray-400 truncate">
+                              Lens action
+                            </div>
+                          </div>
+                          {isSelected && (
+                            <CornerDownLeft className="w-4 h-4 text-neon-cyan shrink-0" />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
                 )}
               </div>
 

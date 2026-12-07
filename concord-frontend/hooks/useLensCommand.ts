@@ -18,8 +18,13 @@ import { useKeyboard, type Shortcut } from '@/lib/keyboard';
 export interface LensCommand {
   /** Local id, namespaced internally by lensId (e.g. "send" → "lens:chat:send"). */
   id: string;
-  /** react-hotkeys-hook key string, e.g. "mod+enter", "?", "g h". */
-  keys: string;
+  /**
+   * react-hotkeys-hook key string, e.g. "mod+enter", "?", "g h".
+   * FIX-crafting-007: optional — a palette-only command (a standing
+   * piece's name, found by typing it in Ctrl+K) carries no hotkey and
+   * exists to be found by the command palette, not pressed.
+   */
+  keys?: string;
   /** Human-readable label shown in the help modal + command palette. */
   description: string;
   /** Command palette grouping. Defaults to 'actions'. */
@@ -89,7 +94,10 @@ export function useLensCommand(commands: LensCommand[], options: UseLensCommandO
       liveMap.set(cmd.namespacedId, cmd.action);
       register({
         id: cmd.namespacedId,
-        keys: cmd.keys,
+        // FIX-crafting-007: a keyless (palette-only) command stores an
+        // empty key string — the Shortcut type keeps keys required, and
+        // the help modal filters empty keys out (see keyboard.tsx).
+        keys: cmd.keys ?? '',
         description: cmd.description,
         category: cmd.category ?? 'actions',
         enabled: cmd.enabled ?? true,
@@ -126,14 +134,16 @@ export function useLensCommand(commands: LensCommand[], options: UseLensCommandO
   // '>' sequence form; the registered/displayed keys stay 'g o', and
   // single keys — including the ' ' spacebar binding — pass through
   // untouched.
-  const bindKeys = (keys: string) => {
+  // FIX-crafting-007: a keyless (palette-only) command binds nothing.
+  const bindKeys = (keys?: string) => {
+    if (!keys) return '';
     // The library's key name for the spacebar is 'space'; a literal
     // ' ' registration never matches an event either.
     if (keys === ' ') return 'space';
     const m = /^(\S) (\S)$/.exec(keys.trim());
     return m ? `${m[1]}>${m[2]}` : keys;
   };
-  const allKeys = namespacedCommands.map((c) => bindKeys(c.keys)).join(',');
+  const allKeys = namespacedCommands.map((c) => bindKeys(c.keys)).filter(Boolean).join(',');
   useHotkeys(
     allKeys || 'f24', // dummy when empty so hook is stable
     (event, handler) => {
@@ -148,7 +158,7 @@ export function useLensCommand(commands: LensCommand[], options: UseLensCommandO
         c.keys === fired
         || bindKeys(c.keys) === fired
         || (fired != null && c.keys === fired.replace(/>/g, ' '))
-        || c.keys.replace(/\s+/g, '') === fired
+        || (c.keys ?? '').replace(/\s+/g, '') === fired
       );
       if (!matched || !(matched.enabled ?? true)) return;
       // Per-command form-tag discipline (Q82 / RCA-form-hotkey-steal):
