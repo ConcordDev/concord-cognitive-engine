@@ -30,7 +30,8 @@ interface El {
   // edges (smooth: false) and an optional outline colour.
   closed?: boolean; smooth?: boolean; lineColor?: string;
 }
-interface Layer { id: string; name: string; visible: boolean; opacity: number; blendMode: string; locked?: boolean; clipped?: boolean; strokes: El[] }
+interface LayerImage { url: string; width: number; height: number; x: number; y: number }
+interface Layer { id: string; name: string; visible: boolean; opacity: number; blendMode: string; locked?: boolean; clipped?: boolean; strokes: El[]; image?: LayerImage }
 interface Artwork { id: string; title: string; width: number; height: number; background: string; layers: Layer[] }
 interface BrushPreset { id: string; name: string; tool: string; size: number; opacity: number; custom?: boolean }
 
@@ -144,12 +145,14 @@ export type SideTab = 'layers' | 'refs' | 'colour' | 'pro' | 'notes';
  * sell action and the reference / colour / notes panels for the side
  * column, plus a way to take a colour from those panels into the brush.
  */
-export function ArtCanvas({ artworkId, onExit, onSell, side, colourIn }: {
+export function ArtCanvas({ artworkId, onExit, onSell, side, colourIn, refreshSeq }: {
   artworkId: string;
   onExit: () => void;
   onSell?: (canvas: HTMLCanvasElement | null, artwork: { id: string; title: string }) => void;
   side?: Partial<Record<'refs' | 'colour' | 'notes', React.ReactNode>>;
   colourIn?: { color: string; seq: number } | null;
+  /** Bumps when a generated image lands on this canvas as a layer — reloads the artwork so the new layer shows. */
+  refreshSeq?: number;
 }) {
   const [artwork, setArtwork] = useState<Artwork | null>(null);
   // FIX-art-009: stroke commits are fire-and-forget async — a layer-clear
@@ -250,6 +253,25 @@ export function ArtCanvas({ artworkId, onExit, onSell, side, colourIn }: {
     try { await lensRun('art', 'brush-preset-delete', { id }); } catch { void reloadBrushes(); }
   }, [reloadBrushes]);
 
+  // Image layers (generation-audit item 2): a generated image lands on the
+  // canvas as a layer. Images load async, so they are cached here and the
+  // render re-runs when one arrives. crossOrigin is anonymous so a
+  // third-party image that serves CORS does not taint the canvas for
+  // export; a data URL (the local-GPU path) is unaffected by it.
+  const imageCacheRef = useRef(new Map<string, HTMLImageElement>());
+  const [imgTick, setImgTick] = useState(0);
+  const imageFor = useCallback((url: string): HTMLImageElement | null => {
+    let img = imageCacheRef.current.get(url);
+    if (!img) {
+      img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => setImgTick((t) => t + 1);
+      img.src = url;
+      imageCacheRef.current.set(url, img);
+    }
+    return img.complete && img.naturalWidth > 0 ? img : null;
+  }, []);
+
   const render = useCallback(() => {
     const cv = canvasRef.current;
     if (!cv || !artwork) return;
@@ -268,8 +290,12 @@ export function ArtCanvas({ artworkId, onExit, onSell, side, colourIn }: {
     const offCtx = off.getContext('2d');
     if (!offCtx) return;
     for (const layer of artwork.layers) {
-      if (!layer.visible || !layer.strokes.length) continue;
+      if (!layer.visible || (!layer.strokes.length && !layer.image)) continue;
       offCtx.clearRect(0, 0, off.width, off.height);
+      if (layer.image) {
+        const img = imageFor(layer.image.url);
+        if (img) offCtx.drawImage(img, layer.image.x, layer.image.y, layer.image.width, layer.image.height);
+      }
       for (const el of layer.strokes) drawElement(offCtx, el, cv.width, cv.height);
       ctx.save();
       ctx.globalAlpha = layer.opacity;
@@ -291,7 +317,7 @@ export function ArtCanvas({ artworkId, onExit, onSell, side, colourIn }: {
       }
       ctx.restore();
     }
-  }, [artwork, selectedIds, activeLayer]);
+  }, [artwork, selectedIds, activeLayer, imgTick, imageFor]);
 
   useEffect(() => { render(); }, [render]);
 
@@ -304,6 +330,13 @@ export function ArtCanvas({ artworkId, onExit, onSell, side, colourIn }: {
     const r = await lensRun('art', 'artwork-get', { id: artworkId });
     setArtwork((r.data?.result?.artwork as Artwork) || null);
   }, [artworkId]);
+
+  // A generated image landing on this canvas as a layer bumps refreshSeq
+  // (from the Atelier, via the generate panel's onPlaced). Re-fetch so the
+  // new layer shows; the canvas itself does not otherwise know.
+  useEffect(() => {
+    if (refreshSeq) void reload();
+  }, [refreshSeq, reload]);
 
   const toPoint = (e: React.PointerEvent): number[] => {
     const cv = canvasRef.current!;

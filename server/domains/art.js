@@ -48,12 +48,81 @@ export default function registerArtActions(registerLensAction) {
   // panel called domain:'art', action:'generate' — never registered,
   // guaranteed unknown_macro. Wired to the same real Pollinations
   // text-to-image capability chat.image-generate already uses.
-  registerLensAction("art", "generate", async (_ctx, _artifact, params = {}) => {
-    const prompt = params.prompt || params.text || params.description || "";
+  // Generation-audit item (2): art.generate inputs.
+  // Styles are the Art lens's own style names — the same ten styleClassify
+  // recognises. Neither the local FLUX /concept endpoint nor Pollinations
+  // takes a style parameter, so a style steers through the prompt: the
+  // style name is appended as ", in the style of <Name>". An unknown style
+  // falls back to no style instead of failing the generate.
+  const ART_GENERATE_STYLES = [
+    "Impressionism", "Realism", "Abstract Expressionism", "Minimalism",
+    "Pop Art", "Baroque", "Art Nouveau", "Cubism", "Surrealism", "Watercolor",
+  ];
+  const ART_GENERATE_SIZES = { small: 512, medium: 768, large: 1024 };
+  function resolveArtGenerateStyle(value) {
+    if (typeof value !== "string") return null;
+    const want = value.trim().toLowerCase();
+    if (!want) return null;
+    return ART_GENERATE_STYLES.find((s) => s.toLowerCase() === want) || null;
+  }
+  function resolveArtGenerateAspect(value) {
+    // "W:H" ratio; anything unparseable falls back to square.
+    const m = /^(\d+(?:\.\d+)?)\s*:\s*(\d+(?:\.\d+)?)$/.exec(String(value == null ? "" : value).trim());
+    if (!m) return { w: 1, h: 1, aspect: "1:1" };
+    const w = Number(m[1]), h = Number(m[2]);
+    if (!(w > 0) || !(h > 0) || !Number.isFinite(w) || !Number.isFinite(h)) return { w: 1, h: 1, aspect: "1:1" };
+    return { w, h, aspect: `${m[1]}:${m[2]}` };
+  }
+  function resolveArtGenerateSize(value) {
+    // A number is the long edge in pixels; a name resolves to its long edge.
+    if (typeof value === "string") {
+      const named = ART_GENERATE_SIZES[value.trim().toLowerCase()];
+      if (named) return named;
+    }
+    const n = Number(value);
+    if (Number.isFinite(n) && n > 0) return Math.round(Math.max(256, Math.min(1024, n)));
+    return 768;
+  }
+  function resolveArtGenerateParams(params = {}) {
+    const style = resolveArtGenerateStyle(params.style);
+    const prompt = String(params.prompt || params.text || params.description || "").trim();
+    const effectivePrompt = style ? `${prompt}, in the style of ${style}` : prompt;
+    const aspect = resolveArtGenerateAspect(params.aspect);
+    const size = resolveArtGenerateSize(params.size);
+    // Explicit width/height win (the existing UI sends 768/768); otherwise
+    // aspect + size decide. The long edge is `size`; the short edge follows
+    // the ratio, then each side is clamped to the 256–1024 the image
+    // service accepts (a very wide ratio can nudge the aspect slightly).
+    const explicitW = Number(params.width), explicitH = Number(params.height);
+    let width, height;
+    if (Number.isFinite(explicitW) && Number.isFinite(explicitH) && explicitW > 0 && explicitH > 0) {
+      width = Math.round(Math.max(256, Math.min(1024, explicitW)));
+      height = Math.round(Math.max(256, Math.min(1024, explicitH)));
+    } else {
+      const long = size;
+      const short = Math.round(long * Math.min(aspect.w, aspect.h) / Math.max(aspect.w, aspect.h));
+      const w = aspect.w >= aspect.h ? long : short;
+      const h = aspect.w >= aspect.h ? short : long;
+      width = Math.max(256, Math.min(1024, w));
+      height = Math.max(256, Math.min(1024, h));
+    }
+    return { prompt, effectivePrompt, style, aspect: aspect.aspect, size, width, height };
+  }
+  // Fit an image inside an artwork, preserving aspect, centred, never
+  // upscaled past its natural size.
+  function fitImageOnArtwork(art, imgW, imgH) {
+    const scale = Math.min(art.width / imgW, art.height / imgH, 1);
+    const width = Math.max(1, Math.round(imgW * scale));
+    const height = Math.max(1, Math.round(imgH * scale));
+    return { width, height, x: Math.round((art.width - width) / 2), y: Math.round((art.height - height) / 2) };
+  }
+
+  registerLensAction("art", "generate", async (ctx, _artifact, params = {}) => {
+    const resolved = resolveArtGenerateParams(params);
     const gen = await generatePollinationsImage({
-      prompt,
-      width: params.width,
-      height: params.height,
+      prompt: resolved.effectivePrompt,
+      width: resolved.width,
+      height: resolved.height,
       seed: params.seed,
     });
     if (!gen.ok) return gen;
@@ -67,7 +136,48 @@ export default function registerArtActions(registerLensAction) {
       if (m) result.image_b64 = m[1];
     }
     result.kind = result.kind || "image";
-    result.prompt = prompt;
+    result.prompt = resolved.prompt;
+    result.style = resolved.style;
+    result.effectivePrompt = resolved.effectivePrompt;
+    result.aspect = resolved.aspect;
+    result.size = resolved.size;
+    // Edit-back (generation-audit item 2): when an artworkId is given, the
+    // image lands on that canvas as a new image layer so it can be drawn
+    // on, transformed and layered — not download-only. The image is stored
+    // as a loadable URL (a data URL from the local GPU, an https URL from
+    // Pollinations); there is no route serving the saved gpu-art files, so
+    // a file path would not display. A placement failure never loses the
+    // image: the generate still succeeds and the result carries layerError.
+    if (params.artworkId) {
+      result.artworkId = params.artworkId;
+      let layer = null, layerError = null;
+      const s = getArtState();
+      if (!s) layerError = "STATE unavailable";
+      else {
+        const art = findArt(s, atAid(ctx), params.artworkId);
+        if (!art) layerError = "artwork not found";
+        else if (art.layers.length >= ART_MAX_LAYERS) layerError = `layer limit (${ART_MAX_LAYERS}) reached`;
+        else {
+          const imageUrl = typeof result.url === "string" && /^(data:image\/|https?:\/\/)/.test(result.url) ? result.url : null;
+          if (!imageUrl) layerError = "generated image has no displayable URL";
+          else {
+            const placed = fitImageOnArtwork(art, result.width, result.height);
+            const name = atClean(params.layerName, 60) || (resolved.prompt ? `Generated: ${atClean(resolved.prompt, 40)}` : "Generated image");
+            const newLayer = {
+              id: atId("lyr"), name, visible: true, opacity: 1, blendMode: "normal",
+              strokes: [],
+              image: { url: imageUrl, width: placed.width, height: placed.height, x: placed.x, y: placed.y },
+            };
+            art.layers.push(newLayer);
+            art.updatedAt = atNow();
+            saveArtState();
+            layer = { id: newLayer.id, name: newLayer.name, artworkId: art.id };
+          }
+        }
+      }
+      result.layer = layer;
+      if (layerError) result.layerError = layerError;
+    }
     return { ok, result };
   });
 
