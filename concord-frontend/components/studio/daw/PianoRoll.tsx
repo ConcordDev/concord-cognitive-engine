@@ -268,9 +268,20 @@ export function PianoRoll({ track, clip, onChange, onClipChange, onAudition, son
               const n = display(n0);
               const r = rowOf(n.pitch);
               if (r < 0) return null;
+              // FIX-music-009 return leg: a note cell is a grid cell, so it
+              // carries an accessible name with its note AND its grid step
+              // (1-based column in the current grid). PR #3045 named only
+              // the row buttons; B3's re-review found the cells exposed
+              // only as 'E5 vel 92' with no step/time.
+              const cellName = drums ? DRUM_LANES.find((l) => l.pitch === n.pitch)?.name : nameOf(n.pitch);
+              const cellStep = Math.round(n.startBeat / grid) + 1;
               return (
                 <div
                   key={n.id}
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`${cellName}, step ${cellStep}`}
+                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSel(new Set([n.id])); } }}
                   onPointerDown={(e) => startNoteDrag(e, n0, 'move')}
                   onDoubleClick={(e) => { e.stopPropagation(); onChange(notes.filter((x) => x.id !== n.id)); }}
                   onContextMenu={(e) => { e.preventDefault(); onChange(notes.filter((x) => x.id !== n.id)); }}
