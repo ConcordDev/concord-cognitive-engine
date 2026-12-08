@@ -60,7 +60,7 @@ providers when scrolled to the bottom), `horizontal-overflow` (page must
 not scroll sideways at 390px; no primary control may be clipped beyond
 the viewport without a scrollable container — an internally-scrolling
 tab strip is contained overflow, a pass, not a defect; a closed
-off-canvas drawer and hidden UI are excluded, not counted as clipped). "Tappable" is proven by geometry —
+off-canvas drawer and hidden UI are excluded, not counted as clipped), `fixed-nav-overlap` (fixed bottom nav and floating buttons must be tappable at their centre, intercept no interactive element, and clear the bottom nav; overlap with non-interactive text is recorded, not failed). "Tappable" is proven by geometry —
 the centre point must hit the control itself via `elementFromPoint` — not
 by clicking. The script never clicks, types, submits, or writes anything
 to the site: scrolling and measuring only.
@@ -115,6 +115,8 @@ repo files — they live under `~/.zuko/lens-northstar/proof/390px/`.
 
 ## History
 
+- **v1.4.3 (2026-12-08):** debate-006 registry entry (same fixed-nav-overlap legs as council-005; the lens-row leg is graded by horizontal-overflow, the FAB legs by fixed-nav-overlap; the Floor is empty in the signed-out repro, so the signed-out run grades the empty Floor — a populated Floor needs a signed-in run).
+- **v1.4.2 (2026-12-08):** council-005 registry entry + fixed-nav-overlap check (B9). Fixed bottom nav and floating buttons must be tappable at their centre, intercept no interactive element, and clear the bottom nav.
 - **v1.4.1 (2026-12-08):** scroll fix. The shell is 100dvh — the window
   never scrolls, `#main-content` is the scroll container — so the
   footer-overlap and fab-overlap checks' `window.scrollTo` calls were

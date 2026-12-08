@@ -69,7 +69,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 
-const SCRIPT_VERSION = '1.4.1';
+const SCRIPT_VERSION = '1.4.3';
 const DEFAULT_BASE = 'https://concord-os.org';
 const DEFAULT_WIDTH = 390;
 const DEFAULT_HEIGHT = 844;
@@ -175,6 +175,45 @@ const TICKETS = {
       'legs by fab-overlap. The Intestacy table renders only after a state ' +
       'lookup, so the table watch needs a signed-in run with lookup state ' +
       '(Tester, California result) — signed-out it blocks.',
+  },
+  'FIX-council-005': {
+    lens: 'council',
+    path: '/lenses/council',
+    title: 'Council: horizontal overflow; fixed bottom nav and floating buttons overlap content and intercept taps at 390px',
+    checks: ['viewport', 'horizontal-overflow', 'fixed-nav-overlap'],
+    notes:
+      'Premise (fix-list row 219, FPV bdd52fb6e, RCA-mobile-clip-fab): 390x844 ' +
+      'Council, open a proposal detail — horizontal overflow, fixed bottom ' +
+      'nav and floating buttons overlap content and intercept taps. Expected: ' +
+      'no overflow; content clear of fixed nav. Fix: fixed corner actions ' +
+      'sit above the bottom nav (safe-area offset) and tablists scroll ' +
+      'instead of clipping. B4 declared-basis split (dossier 4292, 2026-12-03) ' +
+      'graded the desktop legs live and NAMED-OWED the live 390px leg. The ' +
+      'proposal-detail leg needs a click into a proposal, which the harness ' +
+      'never does — it is not graded here; the list view is. footer-overlap ' +
+      'is not listed — it is the settings-002 shared-shell leg, not this premise.',
+  },
+  'FIX-debate-006': {
+    lens: 'debate',
+    path: '/lenses/debate',
+    title: 'Debate: lens row clipped; floating Open the floor overlaps content and bottom nav at 390px',
+    checks: ['viewport', 'horizontal-overflow', 'fixed-nav-overlap'],
+    notes:
+      'Premise (fix-list row 1766, FPV bdd52fb6e, RCA-mobile-clip-fab): 390x844 ' +
+      'Debate Floor empty — lens row clipped, floating Open the floor ' +
+      'overlaps content and the bottom nav. Expected: lens row reachable ' +
+      'with cue; FAB clear of metrics and bottom nav. Fix: fixed corner ' +
+      'actions sit above the bottom nav (safe-area offset) and tablists ' +
+      'scroll instead of clipping. B4 declared-basis split (dossier 4260, ' +
+      '2026-12-03) graded the desktop legs live and NAMED-OWED the live ' +
+      '390px leg. The lens-row leg is graded by horizontal-overflow ' +
+      '(contained scroll = reachable, clip/hidden = unreachable); the FAB ' +
+      'legs by fixed-nav-overlap (tappable, intercepts nothing, clear of ' +
+      'the nav). Overlap with non-interactive metrics text is recorded, ' +
+      'not failed, per the harness convention. The walker vision ' +
+      'MATCHES_EXPECTED conf 1.00 does not govern. The Floor is empty in ' +
+      'the repro, so the signed-out run grades the empty Floor; a ' +
+      'populated Floor needs a signed-in run.',
   },
 };
 
@@ -630,6 +669,135 @@ const CHECKS = {
       status: fail ? 'fail' : 'pass',
       detail,
       evidence: m,
+    };
+  },
+
+  // Council-005: the fixed bottom nav and the floating corner actions must
+  // not overlap page content or intercept its taps at 390px, and the
+  // floating actions must sit above the bottom nav (safe-area offset).
+  // The proposal-detail leg needs a click into a proposal, which the
+  // harness never does — it is not graded here; the list view is.
+  // The shell's own fixed controls (Help button, Review CTA) are reported
+  // but excluded from the fail condition: they are the settings-002 shell
+  // leg, not this premise. Overlap with non-interactive text is recorded,
+  // not failed: a fixed control legitimately scrolls over page text; the
+  // defect is covering something tappable (or being covered itself).
+  async 'fixed-nav-overlap'(page) {
+    const vw = await page.evaluate(() => window.innerWidth);
+    const vh = await page.evaluate(() => window.innerHeight);
+    const zoneTop = vh - 160;
+    const fixed = await page.evaluate((zoneTop) => {
+      const vh = window.innerHeight;
+      const vw = window.innerWidth;
+      const isShell = (el) => {
+        if (el.getAttribute('data-testid') === 'north-star-cta') return true;
+        const label = `${el.getAttribute('aria-label') || ''} ${(el.textContent || '').trim()}`;
+        return /help and feedback/i.test(label);
+      };
+      const isVisible = (el) => {
+        const r = el.getBoundingClientRect();
+        const cs = getComputedStyle(el);
+        return r.width > 0 && r.height > 0 && cs.display !== 'none' && cs.visibility !== 'hidden';
+      };
+      const out = [];
+      for (const el of document.querySelectorAll('body *')) {
+        const cs = getComputedStyle(el);
+        if (cs.position !== 'fixed') continue;
+        if (!isVisible(el)) continue;
+        const r = el.getBoundingClientRect();
+        if (r.bottom < zoneTop) continue; // not a bottom-zone control
+        // Report the innermost fixed element, not a fixed wrapper around
+        // another fixed element.
+        let hasFixedDescendant = false;
+        for (const d of el.querySelectorAll('*')) {
+          if (getComputedStyle(d).position === 'fixed' && d.getBoundingClientRect().width > 0) { hasFixedDescendant = true; break; }
+        }
+        if (hasFixedDescendant) continue;
+        const label = (el.getAttribute('aria-label') || el.getAttribute('title') || (el.textContent || '').trim().slice(0, 40) || el.tagName.toLowerCase()).slice(0, 60);
+        out.push({
+          tag: el.tagName.toLowerCase(),
+          label,
+          rect: { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) },
+          shell: isShell(el),
+          isNav: r.bottom >= vh - 1 && r.width >= vw * 0.5,
+        });
+      }
+      return out;
+    }, zoneTop);
+    const graded = fixed.filter((f) => !f.shell);
+    if (graded.length === 0) {
+      return {
+        name: 'fixed-nav-overlap',
+        status: 'blocked',
+        detail: `no lens fixed bottom nav or floating actions rendered in this view (${fixed.length} fixed bottom-zone element(s), all shell controls)`,
+        evidence: { fixed, graded: [] },
+      };
+    }
+    const probe = await page.evaluate((args) => {
+      const gradedRects = args.rects;
+      const inFixed = (el) => {
+        if (getComputedStyle(el).position === 'fixed') return true;
+        let n = el.parentElement;
+        while (n && n !== document.body) {
+          if (getComputedStyle(n).position === 'fixed') return true;
+          n = n.parentElement;
+        }
+        return false;
+      };
+      const insideRect = (el, fr) => {
+        let n = el;
+        while (n && n !== document.body) {
+          const r = n.getBoundingClientRect();
+          if (Math.abs(r.x - fr.x) < 1 && Math.abs(r.y - fr.y) < 1 && Math.abs(r.width - fr.width) < 1 && Math.abs(r.height - fr.height) < 1) return true;
+          n = n.parentElement;
+        }
+        return false;
+      };
+      const results = [];
+      for (const fr of gradedRects) {
+        const cx = fr.x + fr.width / 2;
+        const cy = fr.y + fr.height / 2;
+        const top = document.elementFromPoint(cx, cy);
+        const selfHit = !!top && insideRect(top, fr);
+        const intercepted = [];
+        for (const el of document.querySelectorAll('a, button, input, select, textarea, [role="button"], [role="tab"]')) {
+          if (inFixed(el)) continue; // a fixed control's own content
+          const r = el.getBoundingClientRect();
+          if (r.width === 0 || r.height === 0) continue;
+          const ccx = r.x + r.width / 2;
+          const ccy = r.y + r.height / 2;
+          if (ccx < fr.x || ccx > fr.x + fr.width || ccy < fr.y || ccy > fr.y + fr.height) continue;
+          const t = document.elementFromPoint(ccx, ccy);
+          if (t && insideRect(t, fr)) {
+            intercepted.push({ tag: el.tagName.toLowerCase(), label: (el.getAttribute('aria-label') || el.textContent || '').trim().slice(0, 40) });
+          }
+        }
+        results.push({ rect: fr, selfHit, intercepted, centreHit: top ? { tag: top.tagName.toLowerCase(), label: (top.getAttribute('aria-label') || top.getAttribute('title') || top.textContent || '').trim().slice(0, 50) } : null });
+      }
+      return results;
+    }, { rects: graded.map((g) => g.rect) });
+    probe.forEach((p, i) => { p.label = graded[i].label; p.isNav = graded[i].isNav; });
+    const nav = graded.find((g) => g.isNav);
+    const navOverlap = [];
+    if (nav) {
+      for (const g of graded) {
+        if (g.isNav) continue;
+        const inter = intersectRect(g.rect, nav.rect);
+        if (inter) navOverlap.push({ floating: g.label, nav: nav.label, overlap: inter });
+      }
+    }
+    const notTappable = probe.filter((p) => !p.selfHit);
+    const intercepting = probe.filter((p) => p.intercepted.length > 0);
+    const status = notTappable.length === 0 && intercepting.length === 0 && navOverlap.length === 0 ? 'pass' : 'fail';
+    const detail =
+      `${graded.length} lens fixed bottom-zone control(s) (${fixed.filter((f) => f.shell).length} shell control(s) excluded): ` +
+      probe.map((p) => `${p.isNav ? 'nav' : 'floating'} "${p.label}" ${p.rect.width}x${p.rect.height} at y=${p.rect.y} — ${p.selfHit ? 'tappable' : 'COVERED at centre'}; intercepts ${p.intercepted.length === 0 ? 'nothing' : p.intercepted.map((c) => `<${c.tag}> "${c.label}"`).join(', ')}`).join(' | ') +
+      (nav ? `; floating-vs-nav: ${navOverlap.length === 0 ? 'all clear above the nav' : navOverlap.map((o) => `"${o.floating}" OVERLAPS nav "${o.nav}"`).join('; ')}` : '; no bottom nav rendered (floating-vs-nav leg N/A)');
+    return {
+      name: 'fixed-nav-overlap',
+      status,
+      detail,
+      evidence: { fixed, graded, probe, nav: nav ? nav.label : null, navOverlap },
     };
   },
 
