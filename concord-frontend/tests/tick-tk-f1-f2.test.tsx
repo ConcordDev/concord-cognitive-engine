@@ -20,11 +20,19 @@ import React from 'react';
 
 const ER_MODULE = { id: 'gov-x', frequency: 4, periodMs: 60000, periodHuman: '1m', lastRunAt: Date.now(), sinceRunMs: 1000, errorCount: 3, recentErrors: 3, enabled: true, status: 'erroring' as const };
 
+// TK-F2 remainder leg control: the live shape (Review 5 re-walk
+// 2026-12-08) — rw-tick004-hb, STALE, last run ~6.5 days ago, with
+// recorded errors the Alerts tab denied.
+const STALE_ER_MODULE = { id: 'rw-tick004-hb', frequency: 5000, periodMs: 75000000, periodHuman: '1250m', lastRunAt: Date.now() - 9358800000, sinceRunMs: 9358800000, errorCount: 2, recentErrors: 2, enabled: true, status: 'stale' as const };
+
 // TK-F1 remainder leg control: the stream payload the mock serves.
 let streamResult: Record<string, unknown> = {
   samples: [{ at: Date.now(), tickDelta: 1, rateHz: 6.9, tickDurationMs: 42, skipDelta: 0, errorCount: 0 }],
   count: 1,
 };
+
+// TK-F2 leg control: the module list the mock serves for heartbeatList.
+let listModules: Array<Record<string, unknown>> = [ER_MODULE];
 
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { id: 'me-1', role: 'member' } }) }));
 vi.mock('@/components/viz', () => ({ ChartKit: () => null }));
@@ -40,7 +48,7 @@ vi.mock('@/lib/api/client', () => ({
   lensRun: async (_domain: string, action: string) => {
     switch (action) {
       case 'stream': return { data: { ok: true, result: streamResult } };
-      case 'heartbeatList': return { data: { ok: true, result: { modules: [ER_MODULE] } } };
+      case 'heartbeatList': return { data: { ok: true, result: { modules: listModules } } };
       case 'heartbeatRegistry': return { data: { ok: true, result: { modules: [] } } };
       case 'skipReport': return { data: { ok: true, result: { series: [], totals: { overrunRatio: 0, ticks: 0, skipped: 0 }, peakSkipInterval: 0 } } };
       case 'alerts': return { data: { ok: true, result: { alerts: [], config: { notifyOnStop: true, notifyOnError: true, notifyOnOverrun: true } } } };
@@ -63,6 +71,7 @@ beforeEach(() => {
     samples: [{ at: Date.now(), tickDelta: 1, rateHz: 6.9, tickDurationMs: 42, skipDelta: 0, errorCount: 0 }],
     count: 1,
   };
+  listModules = [ER_MODULE];
 });
 afterEach(() => { cleanup(); });
 
@@ -97,5 +106,24 @@ describe('TK-F2 — the Alerts all-clear cannot contradict the module table', ()
     fireEvent.click(tab);
     expect(await screen.findByText(/currently erroring/)).toBeInTheDocument();
     expect(screen.queryByText(/no heartbeat module has errored/)).not.toBeInTheDocument();
+  });
+
+  it('with alerts empty but a stale module carrying recorded errors, the banner says so instead of all-clear', async () => {
+    // TK-F2 remainder: the live module is STALE, not erroring, so the
+    // erroring-only gate let the all-clear deny its 2 recorded errors.
+    listModules = [STALE_ER_MODULE];
+    wrap(<MonitorPanel />);
+    const tab = await screen.findByRole('button', { name: /^alerts$/i });
+    fireEvent.click(tab);
+    expect(await screen.findByText(/recorded errors/)).toBeInTheDocument();
+    expect(screen.queryByText(/no heartbeat module has errored/)).not.toBeInTheDocument();
+  });
+
+  it('with alerts empty and no module carrying recent errors, the all-clear still shows', async () => {
+    listModules = [{ ...STALE_ER_MODULE, errorCount: 0, recentErrors: 0 }];
+    wrap(<MonitorPanel />);
+    const tab = await screen.findByRole('button', { name: /^alerts$/i });
+    fireEvent.click(tab);
+    expect(await screen.findByText(/no heartbeat module has errored/)).toBeInTheDocument();
   });
 });

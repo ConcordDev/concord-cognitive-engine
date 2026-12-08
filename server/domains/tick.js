@@ -844,7 +844,10 @@ export default function registerTickActions(registerLensAction) {
       // populated. Surface the latest REAL duration: the last
       // in-window sample with a positive duration, else the
       // heartbeat registry's most recent per-module block timing
-      // (the same pooled source latencyHistogram falls back to).
+      // (the same pooled source latencyHistogram falls back to),
+      // else the governor tick dispatch duration itself — recorded
+      // on every tick, so it is present even when no module has
+      // run since restart and the per-module pool is empty.
       let latestTickDurationMs = null;
       let tickDurationSource = null;
       for (let i = win.length - 1; i >= 0; i--) {
@@ -857,6 +860,10 @@ export default function registerTickActions(registerLensAction) {
           if (st.lastMs > 0 && (!best || st.lastAt > best.lastAt)) best = st;
         }
         if (best) { latestTickDurationMs = best.lastMs; tickDurationSource = "heartbeat-timing"; }
+      }
+      if (latestTickDurationMs == null) {
+        const dispatch = heartbeatRegistry?.getLastTickDispatch?.();
+        if (dispatch && dispatch.ms > 0) { latestTickDurationMs = dispatch.ms; tickDurationSource = "governor-tick"; }
       }
       return {
         ok: true,
