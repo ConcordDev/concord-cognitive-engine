@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Play, Square, Circle, Repeat, Undo2, Redo2, Timer, Upload, Wand2, ChevronLeft, Check, CloudOff, Loader2, AlertTriangle, History, Store,
 } from 'lucide-react';
@@ -81,6 +81,44 @@ export function TransportBar(p: TransportBarProps) {
     if (posRef.current) posRef.current.textContent = formatPosition(beat, bpb);
     if (timeRef.current) timeRef.current.textContent = formatClock(secondsFromBeat(projectTempoPoints(p.project), beat));
   });
+  // FIX-music-005: the tempo field used to silently drop out-of-range
+  // typed values (9999 reverted to 120, 0 reverted to the project tempo)
+  // with no visible error and no invalid marking. The typed text is now
+  // kept in local state so it never reverts silently; an out-of-range or
+  // non-numeric entry marks the field invalid and shows the range error,
+  // and blur restores the last accepted tempo.
+  const [tempoText, setTempoText] = useState(String(p.project.bpm));
+  const [tempoError, setTempoError] = useState<string | null>(null);
+  useEffect(() => {
+    setTempoText(String(p.project.bpm));
+    setTempoError(null);
+  }, [p.project.bpm]);
+  const tempoRangeError = `Tempo must be between ${TEMPO_MIN} and ${TEMPO_MAX} BPM.`;
+  const handleTempoChange = (text: string) => {
+    setTempoText(text);
+    if (text.trim() === '') {
+      setTempoError(tempoRangeError);
+      return;
+    }
+    const v = Number(text);
+    if (!Number.isFinite(v)) {
+      setTempoError(tempoRangeError);
+      return;
+    }
+    if (v < TEMPO_MIN || v > TEMPO_MAX) {
+      // A one-digit prefix (e.g. "1" while typing "120") is not yet an
+      // entry, so it is flagged only on blur; anything longer, and 0, is
+      // flagged as soon as it is typed.
+      if (text.trim().length >= 2 || v === 0) setTempoError(tempoRangeError);
+      else setTempoError(null);
+      return;
+    }
+    setTempoError(null);
+    p.onBpm(v);
+  };
+  const handleTempoBlur = () => {
+    if (tempoError) setTempoText(String(p.project.bpm));
+  };
   const playing = p.transport !== 'stopped';
   const btn = 'h-8 w-8 flex items-center justify-center rounded-md transition-colors';
   return (
@@ -122,13 +160,17 @@ export function TransportBar(p: TransportBarProps) {
             type="number"
             min={TEMPO_MIN}
             max={TEMPO_MAX}
-            value={p.project.bpm}
-            onChange={(e) => { const v = Number(e.target.value); if (v >= TEMPO_MIN && v <= TEMPO_MAX) p.onBpm(v); }}
-            className="w-14 rounded bg-white/5 px-1 py-0.5 text-right text-sm text-zinc-100 outline-none"
+            value={tempoText}
+            onChange={(e) => handleTempoChange(e.target.value)}
+            onBlur={handleTempoBlur}
+            aria-invalid={tempoError !== null}
+            aria-describedby={tempoError ? 'tempo-range-error' : undefined}
+            className="w-14 rounded bg-white/5 px-1 py-0.5 text-right text-sm text-zinc-100 outline-none aria-[invalid=true]:ring-1 aria-[invalid=true]:ring-rose-400"
             aria-label="Tempo (BPM)"
           />
           BPM
         </label>
+        {tempoError && <p id="tempo-range-error" role="alert" className="text-[11px] text-rose-400">{tempoError}</p>}
         <label className="flex items-center gap-0.5 text-[11px] text-zinc-400">
           <input aria-label="Beats per bar" type="number" min={1} max={16} value={sigBeats} onChange={(e) => p.onTimeSignature(Number(e.target.value), sigUnit)} className="w-8 rounded bg-white/5 px-0.5 py-0.5 text-right text-sm text-zinc-100 outline-none" />
           /
