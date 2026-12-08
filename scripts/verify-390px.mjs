@@ -69,7 +69,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 
-const SCRIPT_VERSION = '1.4.0';
+const SCRIPT_VERSION = '1.4.1';
 const DEFAULT_BASE = 'https://concord-os.org';
 const DEFAULT_WIDTH = 390;
 const DEFAULT_HEIGHT = 844;
@@ -423,7 +423,14 @@ const CHECKS = {
     // Help button overlap page content that lives at the bottom of the
     // document (footer links, "Linked sign-in providers" row), and which
     // element is on top at the overlap point.
-    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    // The shell is 100dvh: the window never scrolls; #main-content is the
+    // scroll container. window.scrollTo is a no-op here (fixed 2026-12-08:
+    // the footer-overlap check measured the viewport top, not the bottom).
+    await page.evaluate(() => {
+      const m = document.querySelector('#main-content');
+      if (m) m.scrollTo(0, m.scrollHeight);
+      else window.scrollTo(0, document.body.scrollHeight);
+    });
     await page.waitForTimeout(800);
     const vh = await page.evaluate(() => window.innerHeight);
 
@@ -441,7 +448,11 @@ const CHECKS = {
     // Bottom-of-document content: the Linked providers heading and any
     // footer/nav links whose rects fall in the document's last 200px.
     const bottomContent = await page.evaluate(() => {
-      const docBottom = document.body.scrollHeight;
+      // Same 100dvh-shell note as the scroll above: positions are relative
+      // to #main-content's scroll, not the window's (window.scrollY is 0).
+      const scroller = document.querySelector('#main-content');
+      const scrollTop = scroller ? scroller.scrollTop : window.scrollY;
+      const docBottom = scroller ? scroller.scrollHeight : document.body.scrollHeight;
       const items = [];
       // Fixed-position elements do not move with scroll: their viewport
       // rects must NOT be shifted by scrollY, and they are controls, not
@@ -460,7 +471,7 @@ const CHECKS = {
       );
       if (linked) {
         const r = linked.getBoundingClientRect();
-        items.push({ kind: 'linked-providers-heading', text: (linked.textContent || '').trim().slice(0, 60), rect: { x: r.x, y: r.y + window.scrollY, width: r.width, height: r.height } });
+        items.push({ kind: 'linked-providers-heading', text: (linked.textContent || '').trim().slice(0, 60), rect: { x: r.x, y: r.y + scrollTop, width: r.width, height: r.height } });
       }
       const footer = document.querySelector('footer');
       if (footer && !isFixed(footer)) {
@@ -468,7 +479,7 @@ const CHECKS = {
           if (isFixed(a)) continue;
           const r = a.getBoundingClientRect();
           if (r.height === 0) continue;
-          items.push({ kind: 'footer-link', text: (a.textContent || '').trim().slice(0, 60), rect: { x: r.x, y: r.y + window.scrollY, width: r.width, height: r.height } });
+          items.push({ kind: 'footer-link', text: (a.textContent || '').trim().slice(0, 60), rect: { x: r.x, y: r.y + scrollTop, width: r.width, height: r.height } });
         }
       }
       // Any other visible link/text in the document's last 200px.
@@ -476,7 +487,7 @@ const CHECKS = {
         if (isFixed(a)) continue;
         const r = a.getBoundingClientRect();
         if (r.height === 0) continue;
-        const absTop = r.y + window.scrollY;
+        const absTop = r.y + scrollTop;
         if (absTop + r.height > docBottom - 200 && absTop < docBottom) {
           const text = (a.textContent || '').trim().slice(0, 60);
           if (text && !items.some((i) => i.text === text && i.kind === (a.tagName === 'A' ? 'footer-link' : 'bottom-button'))) {
@@ -484,7 +495,7 @@ const CHECKS = {
           }
         }
       }
-      return { docBottom, viewportHeight: window.innerHeight, scrollY: window.scrollY, items };
+      return { docBottom, viewportHeight: window.innerHeight, scrollY: scrollTop, items };
     });
 
     // Fixed controls are positioned relative to the viewport; convert the
@@ -835,10 +846,16 @@ const CHECKS = {
           const intersects = !!fabRect && r.left < fabRect.right && r.right > fabRect.left && r.top < fabRect.bottom && r.bottom > fabRect.top;
           return { rect: { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) }, centreCovered, intersects, centreHit: top ? top.tagName.toLowerCase() : null };
         };
+        // 100dvh shell: scroll #main-content, not the window (no-op here).
+        const scroller = document.querySelector('#main-content');
+        const scrollTo = (top) => {
+          if (scroller) scroller.scrollTo({ top, behavior: 'instant' });
+          else window.scrollTo({ top, behavior: 'instant' });
+        };
         const positions = [];
-        window.scrollTo({ top: document.body.scrollHeight, behavior: 'instant' });
+        scrollTo(scroller ? scroller.scrollHeight : document.body.scrollHeight);
         positions.push({ pos: 'bottom', ...measure() });
-        window.scrollTo({ top: 0, behavior: 'instant' });
+        scrollTo(0);
         positions.push({ pos: 'top', ...measure() });
         target.scrollIntoView({ block: 'center', behavior: 'instant' });
         positions.push({ pos: 'centred', ...measure() });
@@ -977,7 +994,12 @@ async function main() {
 
     // Let the lens settle, then scroll to the bottom for the footer checks.
     await page.waitForTimeout(1500);
-    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    // 100dvh shell: scroll #main-content, not the window (no-op here).
+    await page.evaluate(() => {
+      const m = document.querySelector('#main-content');
+      if (m) m.scrollTo(0, m.scrollHeight);
+      else window.scrollTo(0, document.body.scrollHeight);
+    });
     await page.waitForTimeout(800);
 
     for (const name of ticket.checks) {

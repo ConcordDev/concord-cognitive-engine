@@ -112,3 +112,20 @@ Do not commit, push, or open a PR from a check run. The script + this
 README land through the normal route (builder PR, desk ships under
 Option B). Run artifacts (`report.json`, screenshots) are evidence, not
 repo files — they live under `~/.zuko/lens-northstar/proof/390px/`.
+
+## History
+
+- **v1.4.1 (2026-12-08):** scroll fix. The shell is 100dvh — the window
+  never scrolls, `#main-content` is the scroll container — so the
+  footer-overlap and fab-overlap checks' `window.scrollTo` calls were
+  no-ops and measured the viewport top instead of the page bottom. All
+  scrolls now target `#main-content` (falling back to the window when
+  it is absent), and the footer-overlap position math reads
+  `#main-content`'s `scrollTop`/`scrollHeight`. The settings-002
+  overlap finding itself stands (confirmed by screenshot), but
+  bottom-of-page measurements on longer pages were unreliable before
+  this fix.
+- **v1.4.0:** generic fab-overlap check + housing-008/inheritance-009
+  registry entries (Review 3).
+- **v1.3.1:** mining-010 entry + horizontal-overflow check.
+- **v1.2.0:** first run (FIX-settings-002, signed-out, true 390x844).
