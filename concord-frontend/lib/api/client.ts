@@ -744,12 +744,36 @@ api.interceptors.response.use(
       const isExpectedAuthRead = (requestStatus === 401 || requestStatus === 403) && requestMethod === 'GET';
       const isExpectedError = isExpected404 || isExpectedAuthRead;
 
+      // NU-F3: an answered lens business refusal is not a request error.
+      // /api/lens/run answers a refused macro at 4xx with { ok:false,
+      // error } — e.g. Neuro Epoch on a recording with no event markers:
+      // "Recording has no event markers to epoch around." The server
+      // answered correctly, so recording it inflates the "Issues"
+      // counter (OperatorErrorBanner counts requestErrorTotal raw) for
+      // a non-error. Handler defects are the exception: a server
+      // handler TypeError rewritten as invalid_input (reason type_error /
+      // not_a_function / invalid_time) is a genuine server defect and
+      // stays recorded, stamped reason 'handler_defect' so System
+      // Status keeps counting it. 408 timeouts and 429 rate limits are
+      // not business refusals and still record; 5xx and network
+      // failures never reach this branch as 4xx and are untouched.
+      const isLensRun = requestPath.includes('/api/lens/run');
+      const isLens4xx =
+        isLensRun &&
+        requestStatus != null &&
+        requestStatus >= 400 &&
+        requestStatus < 500 &&
+        requestStatus !== 408 &&
+        requestStatus !== 429;
+      const isLensHandlerDefect = isLens4xx && isHandlerDefectRefusal(data?.error, data?.reason);
+      const isLensBusinessRefusal = isLens4xx && data?.ok === false && !isLensHandlerDefect;
+
       // Restart windows: a shutting-down 503 is not an issue (and opens the
       // window); 502/503/504 or a no-response network failure inside the window
       // is held until the backend is known to be back or still down at the end.
       if (isShuttingDownResponse(error)) {
         restartWindow.open();
-      } else if (!isExpectedError) {
+      } else if (!isExpectedError && !isLensBusinessRefusal) {
         const entry = {
           path: error.config?.url,
           method: error.config?.method?.toUpperCase(),
@@ -757,7 +781,7 @@ api.interceptors.response.use(
           code: data?.code,
           requestId,
           message: data?.error || error.message,
-          reason,
+          reason: isLensHandlerDefect ? 'handler_defect' : reason,
         };
         if (!axios.isCancel(error) && isRestartFailure(error.response?.status, Boolean(error.response))) {
           restartWindow.hold(entry);
