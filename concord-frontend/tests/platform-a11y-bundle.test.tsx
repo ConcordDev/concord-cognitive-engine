@@ -39,6 +39,43 @@ function openingTag(src: string, start: number): string {
   return src.slice(start);
 }
 
+describe('FIX-platform-008 — touch-target leg (R5, 2026-12-06)', () => {
+  it('PlatformConsole: the Console sub-tabs carry the 44px floor', () => {
+    const src = read('components/platform/PlatformConsole.tsx');
+    const mapAt = src.indexOf('CONSOLE_TABS.map');
+    expect(mapAt).toBeGreaterThan(-1);
+    const btnAt = src.indexOf('<button', mapAt);
+    const tag = openingTag(src, btnAt);
+    expect(tag).toContain('min-h-11');
+  });
+
+  it('DTUExportButton: the compact .dtu button carries the 44px floor', () => {
+    const src = read('components/lens/DTUExportButton.tsx');
+    const compactAt = src.indexOf('if (compact)');
+    expect(compactAt).toBeGreaterThan(-1);
+    const btnAt = src.indexOf('<button', compactAt);
+    const tag = openingTag(src, btnAt);
+    expect(tag).toContain('min-h-11');
+  });
+
+  it('header controls: share, lens-tools, export and workspace tabs carry the 44px floor', () => {
+    const toolbar = read('components/lens/LensToolbar.tsx');
+    // Share is forced through a class override on ContentPublisher's button.
+    expect(toolbar).toContain('[&>button]:h-11');
+    expect(toolbar).toContain('[&>button]:w-11');
+    expect(toolbar).not.toContain('[&>button]:h-7');
+    // The lens-tools button must not shrink back to 28px on desktop.
+    expect(toolbar).not.toContain('md:h-7');
+    expect(toolbar).not.toContain('md:w-7');
+    const exportMenu = read('components/common/ExportMenu.tsx');
+    // The Export trigger must not drop its floor on desktop.
+    expect(exportMenu).not.toContain('md:min-h-0');
+    expect(exportMenu).toContain('min-h-11');
+    const tabs = read('components/common/WorkspaceTabs.tsx');
+    expect(tabs).toContain("'flex h-11 items-center");
+  });
+});
+
 describe('FIX-platform-008 — platform a11y bundle', () => {
   it('PlatformRepos: the topic select is named and floored', async () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });

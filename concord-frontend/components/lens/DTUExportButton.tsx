@@ -135,7 +135,7 @@ export function DTUExportButton({
       <button
         onClick={handleExport}
         disabled={exporting}
-        className={`text-xs px-2 py-1 rounded bg-zinc-700 hover:bg-zinc-600 transition-colors disabled:opacity-50 ${className}`}
+        className={`inline-flex min-h-11 items-center justify-center text-xs px-2 py-1 rounded bg-zinc-700 hover:bg-zinc-600 transition-colors disabled:opacity-50 ${className}`}
         title="Export as .dtu"
         aria-label={`Export ${domain} data as .dtu`}
       >
@@ -148,7 +148,7 @@ export function DTUExportButton({
     <button
       onClick={handleExport}
       disabled={exporting}
-      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm
+      className={`inline-flex min-h-11 items-center gap-1.5 px-3 py-1.5 rounded-md text-sm
         bg-zinc-700 hover:bg-zinc-600 text-zinc-200 transition-colors
         disabled:opacity-50 disabled:cursor-not-allowed ${className}`}
     >

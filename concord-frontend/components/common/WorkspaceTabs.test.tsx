@@ -42,4 +42,11 @@ describe('WorkspaceTabs scroll cue (FIX-finance-011)', () => {
     fireEvent.scroll(nav);
     expect(nav).not.toHaveAttribute('data-fade-right');
   });
+
+  it('FIX-platform-008: every workspace tab carries the 44px touch-target floor', () => {
+    render(<WorkspaceTabs tabs={TABS} activePath="/lenses/finance" label="Finance workspace navigation" />);
+    for (const tab of TABS) {
+      expect(screen.getByRole('link', { name: tab.label }).className).toContain('h-11');
+    }
+  });
 });
