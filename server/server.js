@@ -196,7 +196,7 @@ import { fileURLToPath as __serverFileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
 import { initAll as initLoaf } from "./loaf/index.js";
 import { init as initEmergent } from "./emergent/index.js";
-import { tickAllRegistered, registerHeartbeat, getRegistryScheduleSummary, getRegistrySkipStats } from "./emergent/heartbeat-registry.js";
+import { tickAllRegistered, registerHeartbeat, getRegistryScheduleSummary, getRegistrySkipStats, runEssentialLivenessIfDue } from "./emergent/heartbeat-registry.js";
 import * as presenceIdle from "./lib/presence-idle.js";
 import * as loopJobs from "./lib/loop-job-tracker.js";
 import { createLoopBlockSampler } from "./lib/loop-block-attribution.js";
@@ -45935,6 +45935,19 @@ async function governorTick(reason="heartbeat") {
   // so "is the 15s interval alive" is observable separately from "did heavy
   // maintenance run this tick". Consumed by /api/system/health's heartbeat.
   STATE.__governorTickAt = Date.now();
+
+  // FIX-world-observatory-001 — essential liveness must not starve on a
+  // paused host (idle room or low-memory profile): the early returns below
+  // fire before the tick counter advances and before the registry
+  // dispatches, so the homeostasis monitor and faction-strategy cycle
+  // would never run and faction schedulers freeze. Run them here, on
+  // wall-clock cadence, on every tick attempt; the full dispatch below is
+  // untouched and both modules are idempotent. Never blocks the tick.
+  try {
+    if ((STATE.settings || {}).heartbeatEnabled !== false) {
+      await runEssentialLivenessIfDue({ state: STATE, db, now: Date.now() });
+    }
+  } catch { /* essential liveness never blocks the tick */ }
 
   // Sprint 60+ — idle gate on governor heartbeat. autogen/dream/evolution/synth
   // plus jobs/queue/ingest all do real CPU work (macros, embeddings,

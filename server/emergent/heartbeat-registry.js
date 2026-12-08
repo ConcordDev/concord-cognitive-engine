@@ -474,6 +474,45 @@ export async function runHeartbeatModuleNow(id, { state, db, reason = "manual-tr
   return { ok: true };
 }
 
+// FIX-world-observatory-001 — essential liveness (B6).
+//
+// On a paused host the governor returns early on every non-boot tick
+// (idle room, or the low-memory profile on a ≤16 GiB box) BEFORE the tick
+// counter advances and BEFORE tickAllRegistered dispatches — so the
+// counter sits at the boot tick's 1 and no module with frequency > 1 is
+// ever due. world-health-monitor (freq 960, ~4h) and faction-strategy-cycle
+// (freq 200, ~50min) starve forever: faction next_move_at froze ~901h ago
+// live and the monitor never heals the stuck rows. The lens faithfully
+// reports the frozen state; the defect is the starved dispatch, not the
+// display.
+//
+// These two modules are cheap, bounded, and the only writers that heal
+// stuck schedulers / advance faction clocks, so they run here on
+// wall-clock cadence whenever a tick is attempted — including paused
+// ticks. The registry's full dispatch (when it runs) is untouched and
+// both modules are idempotent, so a double-run is harmless. Never throws.
+export const ESSENTIAL_LIVENESS_MODULES = [
+  { id: "world-health-monitor", cadenceMs: 4 * 3600_000 },
+  { id: "faction-strategy-cycle", cadenceMs: 50 * 60_000 },
+];
+
+const _essentialLastRun = new Map();
+
+export async function runEssentialLivenessIfDue({ state, db, now = Date.now() } = {}) {
+  const ran = [];
+  for (const m of ESSENTIAL_LIVENESS_MODULES) {
+    const last = _essentialLastRun.get(m.id) ?? 0;
+    if (now - last < m.cadenceMs) continue;
+    _essentialLastRun.set(m.id, now);
+    const r = await runHeartbeatModuleNow(m.id, { state, db, reason: "essential-liveness" });
+    ran.push({ id: m.id, ok: r.ok, error: r.error ?? null });
+  }
+  return ran;
+}
+
+/** Test-only helper: clear the wall-clock last-run map between tests. */
+export function _resetEssentialLivenessForTest() { _essentialLastRun.clear(); }
+
 /** Test-only helper: clear the registry between tests. */
 export function _resetHeartbeatRegistry() {
   REGISTRY.clear();
