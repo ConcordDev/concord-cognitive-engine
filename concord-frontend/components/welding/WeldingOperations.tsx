@@ -998,6 +998,9 @@ function PhotosTab() {
   const [stage, setStage] = useState('after');
   const [caption, setCaption] = useState('');
   const [weldId, setWeldId] = useState('');
+  // FIX-welding-012: camera/file upload for field photos.
+  const [uploadErr, setUploadErr] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
 
   const loadJobs = useCallback(async () => {
     const cal = await run<{ days: CalendarDay[] }>('calendar', { rangeDays: 60 });
@@ -1035,6 +1038,36 @@ function PhotosTab() {
     await run('photo-remove', { jobId, photoId });
     await loadPhotos(jobId);
   };
+  const uploadPhoto = async (file: File) => {
+    if (!jobId || !file) return;
+    setUploading(true);
+    setUploadErr(null);
+    try {
+      // Existing upload path: raw file bytes, one DTU per file.
+      const res = await fetch('/api/artifact/upload', {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': file.type || 'application/octet-stream',
+          'X-Filename': encodeURIComponent(file.name),
+          'X-Title': encodeURIComponent(file.name),
+          'X-Domain': 'welding',
+        },
+        body: file,
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.dtuId) throw new Error(data?.error || `Upload failed (${res.status})`);
+      // The stored DTU streams back over http(s), which photo-attach accepts.
+      const streamUrl = `${window.location.origin}/api/artifact/${data.dtuId}/stream`;
+      await run('photo-attach', { jobId, url: streamUrl, stage, caption, weldId });
+      setCaption(''); setWeldId('');
+      await loadPhotos(jobId);
+    } catch (e) {
+      setUploadErr(String((e as Error)?.message || e));
+    } finally {
+      setUploading(false);
+    }
+  };
 
   return (
     <div className="space-y-3">
@@ -1053,6 +1086,11 @@ function PhotosTab() {
           <input className={`${inputCls} sm:col-span-3`} placeholder="Caption" value={caption} onChange={(e) => setCaption(e.target.value)} />
           <button type="button" className={btnCls} onClick={attach} disabled={busy || !url.trim() || !!urlProblem}><Camera className="h-3.5 w-3.5" /> Attach photo</button>
           {urlProblem && <p className="sm:col-span-4 text-[11px] text-rose-300">{urlProblem}</p>}
+          <label className={`${ghostBtn} sm:col-span-4 justify-center`}>
+            <Camera className="h-3 w-3" /> {uploading ? 'Uploading…' : 'Upload a field photo'}
+            <input type="file" accept="image/*" capture="environment" aria-label="Upload a field photo" className="hidden" disabled={uploading} onChange={(e) => { const f = e.target.files?.[0]; if (f) void uploadPhoto(f); e.target.value = ''; }} />
+          </label>
+          {uploadErr && <p className="sm:col-span-4 text-[11px] text-rose-300">{uploadErr}</p>}
         </div>
       )}
 
