@@ -167,6 +167,22 @@ export function SyncDashboard() {
     try { localStorage.setItem(PENDING_KEY, JSON.stringify(pending)); } catch { /* private mode */ }
   }, [pending]);
 
+  // FIX-sync-005: Escape closes the selective-sync menu and the inline
+  // conflict form — both are toggle-only today, with no Close button and
+  // no Escape path, so a keyboard user cannot dismiss them. One document
+  // listener (the established Escape-close idiom in this tree) closes
+  // whichever is open; it never touches scope, form values, or the
+  // device list — it only hides the open panel.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setScopeEditor(null);
+      setShowConflictForm(false);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, []);
+
   const queuePending = useCallback((op: PendingSetting) => {
     setPending((q) => [...q.filter((p) => !(p.kind === op.kind && p.deviceId === op.deviceId)), op]);
   }, []);
