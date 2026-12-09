@@ -283,6 +283,11 @@ const QUIET_LENS_ERRORS = new Set([
   // Voice TTS is gated behind an explicit session opt-in. A 422 here just means
   // the user has not turned voice on; it is not an action failure to toast.
   'session voice opt-in required',
+  // FIX-agents-015 leg 2: the fork panel (ForkPreviewPanel) renders the
+  // friendly inline copy for dtu_not_found itself ('One or more of those DTU
+  // ids do not exist — check the ids and try again.'). The global toast
+  // would only duplicate the raw code ('dtu not found') on top of it.
+  'dtu_not_found',
   // The GitHub trending feed is a read-only discovery card; when GitHub is in
   // backoff the card itself says so, so a global toast only repeats it.
   'github unavailable',
