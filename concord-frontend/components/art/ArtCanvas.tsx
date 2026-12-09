@@ -191,6 +191,14 @@ export function ArtCanvas({ artworkId, onExit, onSell, side, colourIn, refreshSe
   const [guides, setGuides] = useState<Guides | null>(null);
   const [clipboard, setClipboard] = useState<El[]>([]);
   const [toolsError, setToolsError] = useState<string | null>(null);
+  // FIX-art-002: the artwork's auto-save was silent — a stroke committed
+  // fine but nothing ever said so. The header shows the save state:
+  // "Saving…" while a stroke commit is in flight, "Saved · just now" once
+  // it lands, and a "Couldn't save" notice when the commit is rejected.
+  // The "just now" label is fixed at the moment the save lands; it does
+  // not age into minutes — the next stroke re-sets it.
+  type SaveState = 'idle' | 'saving' | 'saved' | 'error';
+  const [saveState, setSaveState] = useState<SaveState>('idle');
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const offRef = useRef<HTMLCanvasElement | null>(null);
@@ -368,14 +376,17 @@ export function ArtCanvas({ artworkId, onExit, onSell, side, colourIn, refreshSe
     // go through the pressure-ribbon macro so the committed stroke actually
     // tapers; everything else (mouse/touch, constant 0.5) uses plain commit.
     const macro = el.pressure ? 'stroke-commit-pressure' : 'stroke-commit';
+    setSaveState('saving');
     const r = await enqueueMutation(() => lensRun('art', macro, { artworkId: artwork.id, layerId: activeLayer, stroke: el }));
     if (r.data?.ok === false) {
       // roll back on rejection (e.g. locked layer)
       setArtwork((prev) => prev && ({
         ...prev, layers: prev.layers.map((l) => (l.id === activeLayer ? { ...l, strokes: l.strokes.filter((x) => x.id !== withId.id) } : l)),
       }));
+      setSaveState('error');
       return;
     }
+    setSaveState('saved');
     // Live symmetry: when a mirror-shaped guide (vertical / horizontal /
     // quadrant / radial — never the perspective guides, which the backend
     // rejects for this macro) is active, ask the backend to mirror the
@@ -850,6 +861,11 @@ export function ArtCanvas({ artworkId, onExit, onSell, side, colourIn, refreshSe
           </button>
         )}
         <span className="at-label at-num hidden sm:inline">{artwork.width}×{artwork.height} · {artwork.layers.length} layers · {strokes} marks</span>
+        {saveState !== 'idle' && (
+          <span className="at-label at-num" role="status" data-testid="at-save-state">
+            {saveState === 'saving' ? 'Saving…' : saveState === 'saved' ? 'Saved · just now' : 'Couldn’t save — try again'}
+          </span>
+        )}
         <span className="flex-1" />
         <button type="button" onClick={undo} className="at-btn at-btn-quiet" title="Undo (⌘Z)"><Undo2 className="h-3.5 w-3.5" /> Undo</button>
         <button type="button" onClick={redo} className="at-btn at-btn-quiet" title="Redo (⇧⌘Z)"><Redo2 className="h-3.5 w-3.5" /> Redo</button>
