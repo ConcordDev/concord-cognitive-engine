@@ -1811,10 +1811,18 @@ export default function ProjectDeskPanel() {
 
   const renderEditor = () => {
     if (!editorOpen) return null;
+    // FIX-trades-009: the backdrop and panel used to be role="button" tab
+    // stops with onKeyDown={activateOnEnterOrSpace} — the backdrop was the
+    // FIRST tab stop in the dialog, so a keyboard user pressing Enter on it
+    // closed the dialog silently, bypassing handleSave's 'A job needs a
+    // name.' validation. Neither is a control: the backdrop keeps mouse
+    // click-to-close only, the panel keeps its click stopPropagation, and
+    // Tab now runs Close -> Title -> ... -> Cancel -> Create, where Enter
+    // on Create runs the validation.
     return (
-      <div className={ds.modalBackdrop} onClick={() => setEditorOpen(false)} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
+      <div className={ds.modalBackdrop} onClick={() => setEditorOpen(false)}>
         <div className={ds.modalContainer}>
-          <div className={cn(ds.modalPanel, 'max-w-2xl max-h-[85vh] overflow-y-auto')} onClick={e => e.stopPropagation()} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
+          <div className={cn(ds.modalPanel, 'max-w-2xl max-h-[85vh] overflow-y-auto')} onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between p-6 border-b border-lattice-border">
               <h2 className={ds.heading2}>
                 {editingItem ? `Edit ${activeArtifactType}` : `New ${activeArtifactType}`}

@@ -456,6 +456,18 @@ export function ComponentWorkbench() {
 {JSON.stringify(preview.props, null, 2)}
                         </pre>
                       )}
+                      {Array.isArray(preview?.related) && (preview.related as Array<{ name: string }>).length > 0 && (
+                        <div className="mt-3 text-left">
+                          <p className="text-[10px] uppercase tracking-wider text-zinc-400">Related connections</p>
+                          <div className="mt-1 flex flex-wrap gap-1">
+                            {(preview.related as Array<{ name: string }>).map((r) => (
+                              <button key={r.name} type="button" onClick={() => loadComponent(r.name, 'default')} className="rounded border border-zinc-800 px-2 py-0.5 text-[10px] text-zinc-300 hover:border-fuchsia-500/50">
+                                {r.name}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                       {(preview?.sandbox as { note?: string })?.note && (
                         <p className="mt-2 text-[10px] text-zinc-400">{(preview!.sandbox as { note: string }).note}</p>
                       )}

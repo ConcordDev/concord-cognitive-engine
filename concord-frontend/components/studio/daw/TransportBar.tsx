@@ -117,7 +117,27 @@ export function TransportBar(p: TransportBarProps) {
     p.onBpm(v);
   };
   const handleTempoBlur = () => {
-    if (tempoError) setTempoText(String(p.project.bpm));
+    // FIX-music-005 (return leg): blur restored the field but left the
+    // error text visible next to the valid restored value — a stale false
+    // error. The restore clears the error with the field.
+    if (tempoError) {
+      setTempoText(String(p.project.bpm));
+      setTempoError(null);
+    }
+  };
+  const handleTempoKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== 'Enter') return;
+    // FIX-music-005 (return leg): Enter left the invalid value in the
+    // field — the restore leg requires the field to return to the last
+    // accepted tempo, the same as blur. The saved tempo is never written
+    // here: an invalid entry never reaches onBpm, and a valid entry is
+    // already live (onBpm fires on change), so Enter just restores (when
+    // invalid) and moves on.
+    if (tempoError) {
+      setTempoText(String(p.project.bpm));
+      setTempoError(null);
+    }
+    e.currentTarget.blur();
   };
   const playing = p.transport !== 'stopped';
   const btn = 'h-8 w-8 flex items-center justify-center rounded-md transition-colors';
@@ -163,6 +183,7 @@ export function TransportBar(p: TransportBarProps) {
             value={tempoText}
             onChange={(e) => handleTempoChange(e.target.value)}
             onBlur={handleTempoBlur}
+            onKeyDown={handleTempoKeyDown}
             aria-invalid={tempoError !== null}
             aria-describedby={tempoError ? 'tempo-range-error' : undefined}
             className="w-14 rounded bg-white/5 px-1 py-0.5 text-right text-sm text-zinc-100 outline-none aria-[invalid=true]:ring-1 aria-[invalid=true]:ring-rose-400"

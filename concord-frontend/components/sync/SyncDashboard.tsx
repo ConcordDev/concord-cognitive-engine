@@ -531,7 +531,7 @@ export function SyncDashboard() {
             type="button" onClick={registerDevice} disabled={!newLabel.trim() || busy === 'register'}
             className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-600 disabled:opacity-50"
           >
-            {busy === 'register' ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Add'}
+            {busy === 'register' ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Save'}
           </button>
         </div>
       </section>
