@@ -1367,12 +1367,18 @@ html.a11y-reduce-motion .social-reveal-items > * {
 [data-theme="light"] .ring-zinc-500, .light .ring-zinc-500 { --tw-ring-color: #71717a; }
 [data-theme="light"] .divide-zinc-500 > :not([hidden]) ~ :not([hidden]), .light .divide-zinc-500 > :not([hidden]) ~ :not([hidden]) { border-color: #71717a; }
 [data-theme="light"] .placeholder-zinc-500::placeholder, .light .placeholder-zinc-500::placeholder { color: #71717a; }
-[data-theme="light"] .text-zinc-600, .light .text-zinc-600 { color: #a1a1aa; }
+/* FIX-defense-008: the neutral flip above maps zinc-600 -> zinc-400, which
+   renders secondary text #a1a1aa on the #fafafa light page = 2.46:1
+   (the "No brief open." paragraph, live-measured). The literal zinc-600
+   shade #52525b clears AA at 7.41:1 on #fafafa. The dark-theme CB-1280
+   lift above is untouched; the bg-black island guard below keeps #a1a1aa
+   for zinc-600 text on dark islands. */
+[data-theme="light"] .text-zinc-600, .light .text-zinc-600 { color: #52525b; }
 [data-theme="light"] .bg-zinc-600, .light .bg-zinc-600 { background-color: #a1a1aa; }
 [data-theme="light"] .border-zinc-600, .light .border-zinc-600 { border-color: #a1a1aa; }
 [data-theme="light"] .ring-zinc-600, .light .ring-zinc-600 { --tw-ring-color: #a1a1aa; }
 [data-theme="light"] .divide-zinc-600 > :not([hidden]) ~ :not([hidden]), .light .divide-zinc-600 > :not([hidden]) ~ :not([hidden]) { border-color: #a1a1aa; }
-[data-theme="light"] .placeholder-zinc-600::placeholder, .light .placeholder-zinc-600::placeholder { color: #a1a1aa; }
+[data-theme="light"] .placeholder-zinc-600::placeholder, .light .placeholder-zinc-600::placeholder { color: #52525b; }
 [data-theme="light"] .text-zinc-700, .light .text-zinc-700 { color: #d4d4d8; }
 [data-theme="light"] .bg-zinc-700, .light .bg-zinc-700 { background-color: #d4d4d8; }
 [data-theme="light"] .border-zinc-700, .light .border-zinc-700 { border-color: #d4d4d8; }
@@ -1488,6 +1494,11 @@ html.a11y-reduce-motion .social-reveal-items > * {
 .light .bg-black .text-zinc-300, .light .bg-black.text-zinc-300 { color: #d4d4d8; }
 [data-theme="light"] .bg-black .text-zinc-400, [data-theme="light"] .bg-black.text-zinc-400,
 .light .bg-black .text-zinc-400, .light .bg-black.text-zinc-400 { color: #a1a1aa; }
+/* FIX-defense-008: the light zinc-600 rule above is #52525b for light
+   surfaces; on a bg-black island it would read 2.9:1, so the island keeps
+   the pale #a1a1aa it had before the fix (7.3:1 on #18181b). */
+[data-theme="light"] .bg-black .text-zinc-600, [data-theme="light"] .bg-black.text-zinc-600,
+.light .bg-black .text-zinc-600, .light .bg-black.text-zinc-600 { color: #a1a1aa; }
 
 /* FIX-self-012: accent text ramps (rose/emerald/amber) were never flipped
    by the neutral retrofit above, so dark-authored pale accent text stayed
@@ -1508,6 +1519,13 @@ html.a11y-reduce-motion .social-reveal-items > * {
 [data-theme="light"] .text-red-300, .light .text-red-300 { color: #991b1b; }
 [data-theme="light"] .text-red-400, .light .text-red-400 { color: #991b1b; }
 [data-theme="light"] .text-emerald-100, .light .text-emerald-100 { color: #065f46; }
+/* FIX-defense-008: the live data-tier banner's text is text-emerald-100,
+   which the rule above renders #065f46 — 3.09:1 on the banner's unflipped
+   bg-emerald-950/40 sage (#97a8a4, live-measured). Emerald-950 ink clears
+   AA at 6.10:1 on that sage. Scoped to the banner's live tone only (the
+   .depth-tier-banner.text-emerald-100 selector, 0,3,0, beats the 0,2,0
+   global rule); other tones keep their values, dark theme untouched. */
+[data-theme="light"] .depth-tier-banner.text-emerald-100, .light .depth-tier-banner.text-emerald-100 { color: #022c22; }
 [data-theme="light"] .text-emerald-200, .light .text-emerald-200 { color: #065f46; }
 [data-theme="light"] .text-emerald-300, .light .text-emerald-300 { color: #047857; }
 [data-theme="light"] .text-emerald-400, .light .text-emerald-400 { color: #047857; }
