@@ -49,6 +49,7 @@ import { LensShell } from '@/components/lens/LensShell';
 import { useLensCommand } from '@/hooks/useLensCommand';
 import { useLensDraft } from '@/hooks/useLensDraft';
 import { api } from '@/lib/api/client';
+import { CraftingWorkbench } from '@/components/crafting/CraftingWorkbench';
 import {
   artifactNameLag,
   artifactsFromList,
@@ -757,6 +758,10 @@ export default function CraftingPage() {
             </form>
           )}
         </section>
+
+        <div className="mt-6" data-testid="crafting-workbench">
+          <CraftingWorkbench />
+        </div>
 
         <button
           type="button"
