@@ -551,6 +551,29 @@ export default function registerWeldingActions(registerLensAction) {
         if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return { ok: false, error: "Due date must be YYYY-MM-DD." };
         inv.dueDate = d;
       }
+      // FIX-welding-011: invoice lines are editable — same sanitisation as
+      // estimate-create — and totals recompute from the new lines. Tax scales
+      // with the subtotal (invoices store tax, not a rate); balance re-derives
+      // from amount minus what is already paid, and status follows.
+      if (Array.isArray(params.lineItems)) {
+        const lineItems = params.lineItems.map((li) => ({
+          description: wClean(li.description, 240),
+          quantity: Math.max(0, wNum(li.quantity)),
+          unitPrice: Math.max(0, wNum(li.unitPrice)),
+          kind: ["labor", "material", "equipment"].includes(li.kind) ? li.kind : "material",
+        })).filter((li) => li.description);
+        if (lineItems.length === 0) return { ok: false, error: "At least one invoice line is required." };
+        const oldSubtotal = wNum(inv.subtotal);
+        const subtotal = Math.round(lineItems.reduce((t, li) => t + li.quantity * li.unitPrice, 0) * 100) / 100;
+        const tax = oldSubtotal > 0 ? Math.round(wNum(inv.tax) * subtotal / oldSubtotal * 100) / 100 : 0;
+        const amount = Math.round((subtotal + tax) * 100) / 100;
+        inv.lineItems = lineItems;
+        inv.subtotal = subtotal;
+        inv.tax = tax;
+        inv.amount = amount;
+        inv.balance = Math.round(Math.max(0, amount - wNum(inv.amountPaid)) * 100) / 100;
+        inv.status = inv.balance <= 0 ? "paid" : wNum(inv.amountPaid) > 0 ? "partial" : "unpaid";
+      }
       saveWeld();
       return { ok: true, result: { invoice: inv } };
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
