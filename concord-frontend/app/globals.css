@@ -1434,6 +1434,14 @@ html.a11y-reduce-motion .social-reveal-items > * {
 [data-theme="light"] .ring-gray-400, .light .ring-gray-400 { --tw-ring-color: #4b5563; }
 [data-theme="light"] .divide-gray-400 > :not([hidden]) ~ :not([hidden]), .light .divide-gray-400 > :not([hidden]) ~ :not([hidden]) { border-color: #4b5563; }
 [data-theme="light"] .placeholder-gray-400::placeholder, .light .placeholder-gray-400::placeholder { color: #4b5563; }
+/* FIX-metalearning-009: modern-variant form of the rule above — the
+   StrategiesDeskPanel inputs use placeholder:text-gray-400 (Tailwind
+   compiles it to .placeholder\:text-gray-400::placeholder, which the
+   old-syntax rule does not match). Same #4b5563 value (6.94:1 on the
+   light input background). Duplicates the rule open PR #3117
+   (mining-004) adds for the same variant; the desk may dedupe when
+   that PR lands. */
+[data-theme="light"] .placeholder\:text-gray-400::placeholder, .light .placeholder\:text-gray-400::placeholder { color: #4b5563; }
 [data-theme="light"] .text-gray-500, .light .text-gray-500 { color: #6b7280; }
 [data-theme="light"] .bg-gray-500, .light .bg-gray-500 { background-color: #6b7280; }
 [data-theme="light"] .border-gray-500, .light .border-gray-500 { border-color: #6b7280; }
