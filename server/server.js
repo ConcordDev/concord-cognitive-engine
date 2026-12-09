@@ -55673,10 +55673,20 @@ registerLensAction("game", "complete", (ctx, artifact, _params) => {
 });
 registerLensAction("game", "claim", (ctx, artifact, params) => {
   const reward = params.reward || { xp: 100, type: "quest_complete" };
-  artifact.data = { ...artifact.data, claimed: true, reward, claimedAt: nowISO() };
+  const rewardXp = Number(reward?.xp) || 0;
+  if (rewardXp < 0) return { ok: false, error: "Reward XP must be 0 or more." };
+  // FIX-game-003: the reward XP was recorded but never added to the
+  // session — Claim reported finished while XP stayed put. Grant it once:
+  // a repeat Claim on an already-claimed session pays nothing, so the
+  // two-method walk still reads 20 -> 120, not 220.
+  if (artifact.data?.claimed) {
+    return { ok: true, alreadyClaimed: true, reward: artifact.data.reward, xp: artifact.data?.xp || 0, message: "Reward already claimed for this session." };
+  }
+  const xp = (artifact.data?.xp || 0) + rewardXp;
+  artifact.data = { ...artifact.data, claimed: true, reward, claimedAt: nowISO(), xp };
   artifact.updatedAt = nowISO();
   saveStateDebounced();
-  return { ok: true, reward };
+  return { ok: true, reward, xp, message: `Claimed ${rewardXp} XP. Session XP is now ${xp}.` };
 });
 registerLensAction("game", "levelup", (ctx, artifact, _params) => {
   const currentLevel = artifact.data?.level || 1;
