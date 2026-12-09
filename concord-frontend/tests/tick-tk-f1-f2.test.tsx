@@ -119,6 +119,19 @@ describe('TK-F2 — the Alerts all-clear cannot contradict the module table', ()
     expect(screen.queryByText(/no heartbeat module has errored/)).not.toBeInTheDocument();
   });
 
+  it('the recorded-errors banner names the module — the id appears in the banner text', async () => {
+    // FIX-tick-003 return leg (Review 5 re-walk 2026-12-08, dossier
+    // 8583): the banner acknowledged the recorded errors but did NOT
+    // name the module — 'rw-tick004-hb appears nowhere in the banner'.
+    // A count without a name sends the operator hunting through 150
+    // modules to find which one errored.
+    listModules = [STALE_ER_MODULE];
+    wrap(<MonitorPanel />);
+    const tab = await screen.findByRole('button', { name: /^alerts$/i });
+    fireEvent.click(tab);
+    expect(await screen.findByText(/rw-tick004-hb/)).toBeInTheDocument();
+  });
+
   it('with alerts empty and no module carrying recent errors, the all-clear still shows', async () => {
     listModules = [{ ...STALE_ER_MODULE, errorCount: 0, recentErrors: 0 }];
     wrap(<MonitorPanel />);
