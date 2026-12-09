@@ -45,7 +45,7 @@ function PublisherForLens({ domain }: { domain: string }) {
       artifactId={saved?.id}
       title={saved?.title || ''}
       compact
-      className="[&>button]:h-7 [&>button]:w-7 [&>button]:justify-center [&>button]:px-0"
+      className="[&>button]:h-11 [&>button]:w-11 [&>button]:justify-center [&>button]:px-0"
     />
   );
 }
@@ -136,7 +136,7 @@ export function LensToolbar({ domain, domainLabel }: { domain: string; domainLab
           ref={buttonRef}
           type="button"
           onClick={() => setOpen((o) => !o)}
-          className="relative flex h-11 w-11 items-center justify-center rounded-md text-zinc-400 md:h-7 md:w-7 transition-colors hover:bg-white/[0.06] hover:text-zinc-100"
+          className="relative flex h-11 w-11 items-center justify-center rounded-md text-zinc-400 transition-colors hover:bg-white/[0.06] hover:text-zinc-100"
           aria-label="Lens tools"
           aria-expanded={open}
           aria-haspopup="menu"
