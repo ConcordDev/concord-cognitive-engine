@@ -24,6 +24,7 @@ import { useLensCommand } from '@/hooks/useLensCommand';
 import { useLensNav } from '@/hooks/useLensNav';
 import { api, lensRun } from '@/lib/api/client';
 import { rawPhotoUploadQuery, describePhotoUploadError } from '@/lib/photography/upload';
+import { EditingPanel } from '@/components/photography/EditingPanel';
 
 interface Frame {
   id: string;
@@ -438,6 +439,8 @@ export default function PhotographyPage() {
             </div>
           )}
         </section>
+
+        <EditingPanel />
 
         {actionError ? (
           <p role="alert" className="mt-4 text-[14px] text-zinc-300">{actionError}</p>
