@@ -179,6 +179,11 @@ export function ArtCanvas({ artworkId, onExit, onSell, side, colourIn, refreshSe
   const [fontSize, setFontSize] = useState(36);
   const [shapeFilled, setShapeFilled] = useState(true);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  // FIX-art-009 (remainder): the Clear gate was a native window.confirm,
+  // which never surfaces in the exercised browsers — Clear returned
+  // before the optimistic update and before layer-clear was ever sent.
+  // The confirm is now in-lens: first click arms, second click clears.
+  const [confirmClearLayerId, setConfirmClearLayerId] = useState<string | null>(null);
   const [sideTab, setSideTab] = useState<SideTab>('layers');
   const [publishOpen, setPublishOpen] = useState(false);
   const [conceptOpen, setConceptOpen] = useState(false);
@@ -708,13 +713,21 @@ export function ArtCanvas({ artworkId, onExit, onSell, side, colourIn, refreshSe
   };
 
   // ── clear layer (remove all strokes, keep the layer itself) ──
+  // Two-step in-lens confirm: first click arms ("Confirm clear?"),
+  // second click clears. No native dialog — the old window.confirm never
+  // surfaced in the exercised browsers, so Clear returned before the
+  // optimistic update and before layer-clear was ever sent.
   const clearLayer = async (layerId: string) => {
     if (!artwork) return;
-    if (!window.confirm('Clear all strokes on this layer? This cannot be undone.')) return;
+    setConfirmClearLayerId(null);
     setArtwork((prev) => prev && ({
       ...prev, layers: prev.layers.map((l) => (l.id === layerId ? { ...l, strokes: [] } : l)),
     }));
     await enqueueMutation(() => lensRun('art', 'layer-clear', { artworkId: artwork.id, layerId }));
+  };
+  const requestClearLayer = (layerId: string) => {
+    if (confirmClearLayerId === layerId) void clearLayer(layerId);
+    else setConfirmClearLayerId(layerId);
   };
 
   // ── AI vision critique — snapshots the live canvas and asks the vision
@@ -1015,7 +1028,7 @@ export function ArtCanvas({ artworkId, onExit, onSell, side, colourIn, refreshSe
                         <button type="button" onClick={() => updateLayer(l.id, { visible: !l.visible })} aria-label={l.visible ? `Hide layer ${l.name}` : `Show layer ${l.name}`} className="text-[color:var(--at-muted)]">
                           {l.visible ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
                         </button>
-                        <button type="button" onClick={() => { setActiveLayer(l.id); setSelectedIds(new Set()); }} className="flex-1 truncate text-left text-[12.5px]">
+                        <button type="button" onClick={() => { setActiveLayer(l.id); setSelectedIds(new Set()); setConfirmClearLayerId(null); }} className="flex-1 truncate text-left text-[12.5px]">
                           {l.name} <span className="text-[10.5px] text-[color:var(--at-faint)] at-num">{l.strokes.length}</span>
                         </button>
                         <button type="button" onClick={() => updateLayer(l.id, { locked: !l.locked })} aria-label={l.locked ? `Unlock layer ${l.name}` : `Lock layer ${l.name}`} className="text-[color:var(--at-muted)]">
@@ -1038,7 +1051,10 @@ export function ArtCanvas({ artworkId, onExit, onSell, side, colourIn, refreshSe
                             <button type="button" onClick={() => duplicateLayer(l.id)} className="at-btn h-7 px-2 text-[11.5px]"><Copy className="h-3 w-3" /> Dup</button>
                             <button type="button" onClick={() => mergeDown(l.id)} className="at-btn h-7 px-2 text-[11.5px]"><LayersIcon className="h-3 w-3" /> Merge</button>
                             <button type="button" onClick={() => updateLayer(l.id, { clipped: !l.clipped })} aria-pressed={!!l.clipped} className={cn('at-btn h-7 px-2 text-[11.5px]', l.clipped && 'at-btn-paint')}>Clip</button>
-                            <button type="button" onClick={() => clearLayer(l.id)} disabled={!l.strokes.length} className="at-btn h-7 px-2 text-[11.5px]" title="Erase every mark on this layer">Clear</button>
+                            <button type="button" onClick={() => requestClearLayer(l.id)} disabled={!l.strokes.length} className="at-btn h-7 px-2 text-[11.5px]" title="Erase every mark on this layer">{confirmClearLayerId === l.id ? 'Confirm clear?' : 'Clear'}</button>
+                            {confirmClearLayerId === l.id && (
+                              <button type="button" onClick={() => setConfirmClearLayerId(null)} aria-label={`Cancel clearing layer ${l.name}`} className="at-btn h-7 px-2 text-[11.5px]">Cancel</button>
+                            )}
                           </div>
                         </div>
                       )}
