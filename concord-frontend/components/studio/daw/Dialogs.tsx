@@ -411,12 +411,25 @@ const GENRES = ['lofi', 'pop', 'hiphop', 'edm', 'rock', 'jazz', 'ambient'];
 export function AskProducerDialog({ project, onAddTracks, onClose }: { project: DAWProject; onAddTracks: (tracks: DAWTrack[], presets: DAWProject['synthPresets']) => void; onClose: () => void }) {
   const [genre, setGenre] = useState(project.genre && GENRES.includes(project.genre) ? project.genre : 'lofi');
   const [bars, setBars] = useState(8);
+  const [prompt, setPrompt] = useState('');
+  const [seed, setSeed] = useState('');
   const [busy, setBusy] = useState(false);
   const go = async () => {
     setBusy(true);
     let tmpId: string | null = null;
     try {
-      const r = await lensRun<{ project: { id: string } }>('studio', 'compose', { genre, title: `${project.title} idea`, key: project.key, scale: project.scale === 'major' ? 'major' : 'minor', bpm: project.bpm, bars });
+      const promptText = prompt.trim();
+      const seedNum = seed.trim() === '' ? undefined : Number(seed);
+      const r = await lensRun<{ project: { id: string } }>('studio', 'compose', {
+        genre,
+        title: (promptText || `${project.title} idea`).slice(0, 80),
+        key: project.key,
+        scale: project.scale === 'major' ? 'major' : 'minor',
+        bpm: project.bpm,
+        bars,
+        ...(promptText ? { prompt: promptText } : {}),
+        ...(seedNum !== undefined && Number.isFinite(seedNum) ? { seed: seedNum } : {}),
+      });
       tmpId = r.data.result?.project?.id || null;
       if (!r.data.ok || !tmpId) throw new Error(r.data.error || 'The producer could not write an idea');
       const rec = await studioTransport.get(tmpId);
@@ -438,10 +451,14 @@ export function AskProducerDialog({ project, onAddTracks, onClose }: { project: 
   };
   return (
     <Modal title="Ask Producer" icon={<Sparkles className="h-4 w-4 text-amber-300" />} onClose={onClose}>
-      <p className="text-xs text-zinc-400">Get a starting idea (chords, bass, melody, drums) in {project.key} {project.scale} at {project.bpm} BPM, added as new tracks you can edit or delete.</p>
+      <p className="text-xs text-zinc-400">Get a starting idea (chords, bass, melody, drums) in {project.key} {project.scale} at {project.bpm} BPM, added as new tracks you can edit or delete. Describe it in your own words; leave the seed blank for a fresh variation, or pin one to reproduce the same idea.</p>
+      <div className="mt-3 text-xs">
+        <label>Prompt<input value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="e.g. dark lofi for studying" maxLength={200} className="mt-1 w-full rounded bg-black/40 px-2 py-1" /></label>
+      </div>
       <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
         <label>Style<select value={genre} onChange={(e) => setGenre(e.target.value)} className="mt-1 w-full rounded bg-black/40 px-2 py-1">{GENRES.map((g) => <option key={g} value={g}>{g}</option>)}</select></label>
         <label>Length<select value={bars} onChange={(e) => setBars(Number(e.target.value))} className="mt-1 w-full rounded bg-black/40 px-2 py-1">{[4, 8, 16].map((b) => <option key={b} value={b}>{b} bars</option>)}</select></label>
+        <label>Seed<input value={seed} onChange={(e) => setSeed(e.target.value)} placeholder="Random" inputMode="numeric" className="mt-1 w-full rounded bg-black/40 px-2 py-1" /></label>
       </div>
       <button onClick={() => void go()} disabled={busy} className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg bg-amber-500/80 py-2 text-sm font-medium text-black disabled:opacity-60">{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />} Write an idea</button>
     </Modal>
