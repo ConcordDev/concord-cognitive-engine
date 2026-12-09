@@ -253,6 +253,15 @@ async function _runOne(entry, moduleCtx) {
   if (_onMain) { try { _loopJobToken = loopJobs.beginJob(`heartbeat:${entry.id}`); } catch { /* attribution best-effort */ } }
   let timedOut = false;
   let timeoutHandle = null;
+  let result;
+  // FIX-world-observatory-001 return (B6): _runOne must report its real
+  // outcome. It used to return nothing while runHeartbeatModuleNow
+  // reported ok:true unconditionally — so a failed module read as a
+  // success to every caller (the liveness loop stamped a full cadence
+  // window for a run that never healed, and repair-remediation stamped
+  // a failed apply as "applied"). The catch still swallows the throw
+  // (a module must never stop the tick); the outcome is returned.
+  let failure = null;
   try {
     const timeoutPromise = new Promise((_resolve, reject) => {
       timeoutHandle = setTimeout(() => {
@@ -268,8 +277,9 @@ async function _runOne(entry, moduleCtx) {
       workPromise = Promise.resolve().then(() => entry.handler(moduleCtx));
     }
 
-    await Promise.race([workPromise, timeoutPromise]);
+    result = await Promise.race([workPromise, timeoutPromise]);
   } catch (err) {
+    failure = err;
     const tag = timedOut ? "module_timeout" : "module_failed";
     try {
       logger.warn("heartbeat-registry", `${tag}:${entry.id}`, {
@@ -293,6 +303,8 @@ async function _runOne(entry, moduleCtx) {
     try { globalThis._concordPromMetrics?.heartbeatBlockMs?.observe({ module: entry.id }, elapsedMs); } catch { /* prom best-effort */ }
     try { _recordTiming(entry.id, elapsedMs); } catch { /* timing best-effort */ }
   }
+  if (failure) return { ok: false, error: failure?.message ?? String(failure), timedOut };
+  return { ok: true, result };
 }
 
 // ── In-process rolling timing ring (last N samples per module) ──────────────
@@ -470,8 +482,12 @@ export function getRegistryScheduleSummary({ tickMs, now = Date.now() }) {
 export async function runHeartbeatModuleNow(id, { state, db, reason = "manual-trigger" } = {}) {
   const entry = REGISTRY.get(id);
   if (!entry) return { ok: false, error: `unknown_heartbeat_module:${id}` };
-  await _runOne(entry, { state, db, tickCount: -1, reason });
-  return { ok: true };
+  // FIX-world-observatory-001 return (B6): return _runOne's real outcome.
+  // This used to return { ok: true } unconditionally, so a failed module
+  // read as a success to the liveness loop (which then stamped a full
+  // cadence window for a run that never healed) and to repair-remediation
+  // (which stamped a failed apply as "applied").
+  return _runOne(entry, { state, db, tickCount: -1, reason });
 }
 
 // FIX-world-observatory-001 — essential liveness (B6).
@@ -498,14 +514,32 @@ export const ESSENTIAL_LIVENESS_MODULES = [
 
 const _essentialLastRun = new Map();
 
+// FIX-world-observatory-001 return (B6): a failed liveness attempt must
+// not consume the cadence window. The first cure stamped _essentialLastRun
+// BEFORE the run, so the boot attempt's silent failure locked the monitor
+// out for 4h and the cycle for 50min while B9's walk still showed 93 stuck
+// schedulers. Retry a failed module on a short backoff instead.
+const ESSENTIAL_LIVENESS_RETRY_MS = 60_000;
+
 export async function runEssentialLivenessIfDue({ state, db, now = Date.now() } = {}) {
   const ran = [];
   for (const m of ESSENTIAL_LIVENESS_MODULES) {
     const last = _essentialLastRun.get(m.id) ?? 0;
     if (now - last < m.cadenceMs) continue;
-    _essentialLastRun.set(m.id, now);
     const r = await runHeartbeatModuleNow(m.id, { state, db, reason: "essential-liveness" });
-    ran.push({ id: m.id, ok: r.ok, error: r.error ?? null });
+    if (r.ok) {
+      // Stamp only a run that really happened — a success consumes the
+      // cadence; a failure retries on the next tick instead of locking
+      // the module out for hours.
+      _essentialLastRun.set(m.id, now);
+    } else {
+      _essentialLastRun.set(m.id, now - m.cadenceMs + ESSENTIAL_LIVENESS_RETRY_MS);
+    }
+    const entry = { id: m.id, ok: r.ok, error: r.error ?? null };
+    // Carry the monitor's healed count so the caller (and the desk's
+    // verification) can see the heal happened, not just that the module ran.
+    if (r.ok && r.result && typeof r.result.healed === "number") entry.healed = r.result.healed;
+    ran.push(entry);
   }
   return ran;
 }

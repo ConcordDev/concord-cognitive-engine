@@ -188,7 +188,13 @@ function plainRecord(rec) {
 function rowFromRecord(rec, type) {
   const data = plainRecord(rec);
   return {
-    id: rec.id ?? null,
+    // FIX-sub-worlds-008: records keyed by world_id (sub-worlds store
+    // worlds) carry no `id` — without the fallback the state leg exported
+    // them with id null, which collectLensExport's dedup cannot match
+    // against the provider's rows, so the same world rode twice. The
+    // fallback gives the row its real id, and the dedup then drops the
+    // state-leg copy when the provider already carries the world.
+    id: rec.id ?? rec.world_id ?? null,
     type: typeof type === "string" && type ? type : "record",
     title: (typeof rec.title === "string" && rec.title)
       || (typeof rec.name === "string" && rec.name)

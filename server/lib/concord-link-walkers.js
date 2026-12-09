@@ -70,9 +70,14 @@ export function seedWalkersFromAuthored(db, authoredNPCs) {
  *                  status:string, reputation:number}>}
  */
 export function listAvailableWalkers(db, { homeWorld = null, limit = 50 } = {}) {
+  // bridge-009: carry each walker's observed contract rate (mean
+  // fee_sparks over their contracts) so the panel reads a value
+  // instead of "not reported" wherever contracts exist.
+  const rateCols = `, (SELECT AVG(fee_sparks) FROM concord_link_contracts WHERE walker_id = concord_link_walkers.id) AS avg_fee_sparks,
+       (SELECT COUNT(*) FROM concord_link_contracts WHERE walker_id = concord_link_walkers.id) AS contract_count`;
   if (homeWorld) {
     return db.prepare(`
-      SELECT id, npc_id, home_world, current_world, status, reputation
+      SELECT id, npc_id, home_world, current_world, status, reputation${rateCols}
         FROM concord_link_walkers
        WHERE status = 'available' AND home_world = ?
        ORDER BY reputation DESC
@@ -80,7 +85,7 @@ export function listAvailableWalkers(db, { homeWorld = null, limit = 50 } = {}) 
     `).all(homeWorld, limit);
   }
   return db.prepare(`
-    SELECT id, npc_id, home_world, current_world, status, reputation
+    SELECT id, npc_id, home_world, current_world, status, reputation${rateCols}
       FROM concord_link_walkers
      WHERE status = 'available'
      ORDER BY reputation DESC

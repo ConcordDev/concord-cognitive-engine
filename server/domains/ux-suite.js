@@ -259,6 +259,7 @@ const BREAKPOINTS = [
 ];
 
 import { guardAnonWrites } from "../lib/lens-authz.js";
+import { registerLensExportProvider } from "../lib/lens-export.js";
 export default function registerUxSuiteActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
   // ── Per-user persistent state ──────────────────────────────────────
@@ -279,6 +280,21 @@ export default function registerUxSuiteActions(registerLensAction) {
     }
   }
   function actorId(ctx) { return ctx?.actor?.userId || ctx?.userId || "anon"; }
+
+  // NT-ux-suite-export: the caller's favourites and prop overrides live
+  // in STATE.uxSuite Maps the generic export cannot see; register a
+  // provider so Export reports the caller's items.
+  registerLensExportProvider("ux-suite", (ctx) => {
+    const userId = actorId(ctx);
+    const s = getState();
+    if (!s || !userId || userId === "anon") return [];
+    const rows = [];
+    const favs = s.favourites.get(userId);
+    if (favs) for (const name of favs) rows.push({ id: `ux-fav-${name}`, name, kind: "favourite", ownerId: userId });
+    const overrides = s.propOverrides.get(userId);
+    if (overrides) for (const [name, props] of overrides) rows.push({ id: `ux-props-${name}`, name, kind: "prop-overrides", data: props, ownerId: userId });
+    return rows;
+  });
   function findComponent(name) {
     if (!name) return null;
     const lc = String(name).toLowerCase();
@@ -380,6 +396,10 @@ export default function registerUxSuiteActions(registerLensAction) {
           // The real homePath is where the component runs against live
           // backend state; the sandbox preview is a contained render.
           liveMount: comp.homePath,
+          // FIX-ux-suite-006: connections shown for a component are its
+          // same-group catalog peers — related by construction.
+          related: CATALOG.filter((c) => c.group === comp.group && c.name !== comp.name)
+            .map((c) => ({ name: c.name, group: c.group, homePath: c.homePath })),
           sandbox: {
             isolated: true,
             background: "#0a0a0f",
