@@ -43422,7 +43422,7 @@ import createBlueprintsRouter from "./routes/blueprints.js";
 import createWagersRouter from "./routes/wagers.js";
 import createNPCShopRouter from "./routes/npc-shop.js";
 app.use("/api/tools", createToolsRouter({ requireAuth, db }));
-app.use("/api/blueprints", createBlueprintsRouter({ requireAuth, db }));
+app.use("/api/blueprints", createBlueprintsRouter({ requireAuth, db, getLockerKey }));
 
 // No-login ConKay demo — compute-only beam FEA for visitors without an
 // account (GET only; see routes/conkay-demo.js and the authMiddleware
