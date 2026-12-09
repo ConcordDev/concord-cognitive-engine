@@ -922,6 +922,21 @@ export default function registerTickActions(registerLensAction) {
         }
       }
       if (durations.length === 0) {
+        // GB-1852 (desk reply 2026-12-08 20:58 ET, CB-1651): P95
+        // still returned sampleCount 0 / "—" — the pooled timings
+        // are empty until a module runs after restart, but the
+        // governor tick itself is a real measured duration recorded
+        // on every pass. Same third leg as the stream macro: one
+        // real sample, never synthetic, and the source field says so.
+        // The dispatch is the latest measured pass, not a windowed
+        // sample — P95 reads that measured ms, sampleCount is 1.
+        const dispatch = heartbeatRegistry?.getLastTickDispatch?.();
+        if (dispatch && dispatch.ms > 0) {
+          durations = [dispatch.ms];
+          source = "governor-tick";
+        }
+      }
+      if (durations.length === 0) {
         return { ok: true, result: { message: "No latency samples in window.", buckets: [], percentiles: {}, sampleCount: 0, source } };
       }
       // Fixed buckets relative to the 15s governor budget.

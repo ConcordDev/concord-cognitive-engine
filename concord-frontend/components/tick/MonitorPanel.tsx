@@ -665,9 +665,19 @@ export function MonitorPanel() {
             // rather than erroring — its recorded errors are real
             // even though nothing is currently erroring, so the
             // all-clear below would deny them.
+            // FIX-tick-003 return leg (Review 5 re-walk 2026-12-08,
+            // dossier 8583): the banner counted the errors but did NOT
+            // name the module — 'rw-tick004-hb appears nowhere in the
+            // banner'. A count without a name sends the operator
+            // hunting through 150 modules. Name the module(s): the one
+            // id inline, or the first three plus a count.
             <div className="rounded-lg border border-amber-500/20 bg-amber-500/5 px-4 py-6 text-center text-xs text-amber-300">
               <AlertTriangle className="mx-auto mb-1.5 h-5 w-5" />
-              No monitor alerts raised — but {recordedErrorModules.length} heartbeat module{recordedErrorModules.length === 1 ? ' has' : 's have'} {recordedErrorTotal} recorded error{recordedErrorTotal === 1 ? '' : 's'}. See the Heartbeats tab.
+              No monitor alerts raised — but {recordedErrorModules.length === 1
+                ? `${recordedErrorModules[0].id} has`
+                : `${recordedErrorModules.length} heartbeat modules have`} {recordedErrorTotal} recorded error{recordedErrorTotal === 1 ? '' : 's'}{recordedErrorModules.length > 1
+                ? ` (${recordedErrorModules.slice(0, 3).map((m) => m.id).join(', ')}${recordedErrorModules.length > 3 ? `, +${recordedErrorModules.length - 3} more` : ''})`
+                : ''}. See the Heartbeats tab.
             </div>
           ) : alerts.length === 0 ? (
             <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/5 px-4 py-6 text-center text-xs text-emerald-300">
