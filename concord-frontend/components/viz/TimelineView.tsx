@@ -127,6 +127,34 @@ export function TimelineView({
     });
   }, [sorted, min, span, plotW]);
 
+  // FIX-inheritance-009 residual (Review 3 re-walk 2026-12-08, dossier
+  // 8573, superseding governing SPLIT 8458): two events 4 seconds apart
+  // on a 35-day axis plot at the same pixel, so the later dot button
+  // covers the earlier one exactly and mouse clicks on the occluded
+  // event are refused as "covered" (keyboard Tab + Enter still reaches
+  // it). Dots whose centres fall within one dot diameter (12px) of each
+  // other form a cluster; the cluster's dots stagger vertically by 0,
+  // -14, +14, -28, +28px ... — each dot keeps its exact x (its time),
+  // only its y moves, so no dot can cover another. The 14px step
+  // clears the 12px dot with a 2px gap. Labels are untouched (they
+  // already thin by collision); the staggered dots keep the keyboard
+  // path and the title tooltip.
+  const dotOffsets = useMemo(() => {
+    const W = plotW > 0 ? plotW : 900;
+    const xs = sorted.map((e) => ((ms(e.time) - min) / span) * W);
+    const offsets = new Array<number>(sorted.length).fill(0);
+    let j = 0; // index within the current collision cluster
+    for (let i = 1; i < sorted.length; i++) {
+      if (xs[i] - xs[i - 1] < 12) {
+        j++;
+      } else {
+        j = 0;
+      }
+      offsets[i] = j === 0 ? 0 : j % 2 === 1 ? -14 * Math.ceil(j / 2) : 14 * (j / 2);
+    }
+    return offsets;
+  }, [sorted, min, span, plotW]);
+
   if (sorted.length === 0) {
     return (
       <div
@@ -151,7 +179,10 @@ export function TimelineView({
               <button
                 onClick={select}
                 className="absolute -translate-x-1/2"
-                style={{ left: `${pct}%`, top: '50%' }}
+                style={{
+                  left: `${pct}%`,
+                  top: dotOffsets[i] === 0 ? '50%' : `calc(50% + ${dotOffsets[i]}px)`,
+                }}
                 title={e.label}
               >
                 <span
