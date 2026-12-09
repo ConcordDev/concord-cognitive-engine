@@ -16,9 +16,11 @@ const MATERIAL_IDS = [
 // getLockerKey is injected by server.js (the same key source the personal
 // locker router uses). When it is absent — or the locker is locked — the
 // route falls back to the title-only prompt rather than failing.
-// selectBrain is an optional test seam: a function (name, opts) => brain
-// handle. When absent, the route dynamically imports the real inference
-// router, as before.
+// selectBrain is an optional test seam: a function (role, opts) => the
+// inference router's selectBrain, which is async and returns
+// { handle, fallbacksUsed } — the handle is the brain, with .generate()
+// and .chat(). When absent, the route dynamically imports the real
+// inference router, as before.
 export default function createBlueprintsRouter({ requireAuth, db, getLockerKey, selectBrain: injectedSelectBrain }) {
   const router = Router();
   const auth = requireAuth;
@@ -88,12 +90,16 @@ export default function createBlueprintsRouter({ requireAuth, db, getLockerKey, 
       }
 
       const selectBrain = await resolveSelectBrain();
-      const brain = selectBrain("subconscious", { callerId: "concordia:blueprint-gen" });
+      // selectBrain is async and returns { handle, fallbacksUsed } — the
+      // handle is the brain. (Correcting the main-route call, which awaited
+      // neither and called a non-existent .complete() on the result, so
+      // from-dtu could never reach the AI. The handle's call is
+      // .generate(prompt), returning model text or null.)
+      const { handle: brain } = await selectBrain("subconscious", { callerId: "concordia:blueprint-gen" });
 
       const prompt = TASK_PROMPTS.blueprintCraftingRecipe({ designTitle, materialIds: MATERIAL_IDS, spec });
 
-      const aiRes = await brain.complete([{ role: "user", content: prompt }]);
-      const raw = aiRes?.content?.[0]?.text ?? "";
+      const raw = (await brain.generate(prompt)) ?? "";
       const jsonMatch = raw.match(/\{[\s\S]*\}/);
       if (!jsonMatch) return res.status(500).json({ ok: false, error: "AI did not return valid JSON" });
 

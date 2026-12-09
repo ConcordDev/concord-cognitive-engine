@@ -51,7 +51,12 @@ function makeApp({ brain, getLockerKey }) {
     db,
     requireAuth: (_req, _res, next) => next(),
     getLockerKey,
-    selectBrain: () => brain,
+    // The injected selectBrain must match the real router's shape: async,
+    // returning { handle, fallbacksUsed }, where the handle's call is
+    // .generate(prompt) -> model text. (The old fake returned a brain with
+    // a non-existent .complete(), matching the broken call rather than the
+    // real handle — so the test passed while the production call could not.)
+    selectBrain: async () => ({ handle: brain }),
   }));
   return { app, db };
 }
@@ -68,9 +73,9 @@ function fakeBrain(canned) {
   let lastPrompt = null;
   return {
     get lastPrompt() { return lastPrompt; },
-    complete: async (messages) => {
-      lastPrompt = messages?.[0]?.content ?? "";
-      return { content: [{ text: JSON.stringify(canned) }] };
+    generate: async (prompt) => {
+      lastPrompt = typeof prompt === "string" ? prompt : "";
+      return JSON.stringify(canned);
     },
   };
 }
