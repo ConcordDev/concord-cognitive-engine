@@ -95,3 +95,20 @@ test("guard: stream with no timings anywhere reports a null duration, not a fabr
   assert.equal(r.ok, true);
   assert.equal(r.result.latestTickDurationMs, null);
 });
+
+test("TK-F1 remainder: stream surfaces the governor tick dispatch duration when no module timing exists", async () => {
+  // Live shape (Review 5 re-walk 2026-12-08): recorded samples carry
+  // duration 0 and no heartbeat module has run since restart, so the
+  // per-module timing pool is empty — yet the governor ticks every
+  // 15s. The tick dispatch itself is a real measured duration; the
+  // stream surfaces it as the third fallback leg.
+  registerHeartbeat("rare-module", {
+    frequency: 5000,
+    handler: async () => {},
+  });
+  await tickAllRegistered({ state: {}, db: null, tickCount: 1 });
+  const r = call(MACROS, "stream", ctxA, { windowMs: 900000 });
+  assert.equal(r.ok, true);
+  assert.ok(r.result.latestTickDurationMs > 0, "the tick dispatch duration, not a dash");
+  assert.equal(r.result.tickDurationSource, "governor-tick");
+});
