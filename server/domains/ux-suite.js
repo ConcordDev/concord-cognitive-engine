@@ -38,7 +38,7 @@ const CATALOG = [
     name: "SettingsPanel", group: "settings",
     description: "Master settings surface (incl. accessibility tab).",
     homePath: "/settings", homeLabel: "Settings",
-    importPath: "@/components/code/SettingsPanel", icon: "Settings",
+    importPath: "@/components/world-lens/SettingsPanel", icon: "Settings",
     states: ["default", "loading", "error"],
     a11y: { interactive: true, keyboard: true, landmark: "region", minTapTargetPx: 44, ariaRequired: ["aria-label"] },
     propSchema: [
@@ -403,7 +403,10 @@ export default function registerUxSuiteActions(registerLensAction) {
           sandbox: {
             isolated: true,
             background: "#0a0a0f",
-            note: "Inspector: the component shell with the chosen state + props. The component itself runs at its live mount, linked above.",
+            // FIX-ux-suite-002: the component itself mounts in the
+            // Preview tab with the chosen state + props; the note no
+            // longer claims it only runs at its live mount.
+            note: "Mounted live in this sandbox with the chosen state + props. The component's real home is linked below.",
           },
         },
       };

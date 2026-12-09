@@ -290,7 +290,7 @@ export function ExportMenu({ domain }: ExportMenuProps) {
             setIsOpen(false);
           }
         }}
-        className="flex min-h-11 items-center gap-1.5 px-2.5 py-1.5 md:min-h-0 rounded-lg text-gray-400 hover:text-white hover:bg-lattice-surface transition-colors text-sm"
+        className="flex min-h-11 items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-lattice-surface transition-colors text-sm"
         title="Export (Ctrl+E)"
       >
         <Download className="w-4 h-4" />

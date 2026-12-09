@@ -143,6 +143,7 @@ export function registerHeartbeat(id, { frequency, handler, neverDisable = false
  * @param {{ state: object, db: object, tickCount: number, reason?: string, scope?: 'global'|'world'|'all' }} ctx
  */
 export async function tickAllRegistered(ctx) {
+  const dispatchStartNs = process.hrtime.bigint();
   const tickCount = Number.isInteger(ctx?.tickCount) ? ctx.tickCount : 0;
   const reason = ctx?.reason ?? "heartbeat";
   const filterScope = ctx?.scope ?? "all";
@@ -198,6 +199,15 @@ export async function tickAllRegistered(ctx) {
     await _runOne(entry, moduleCtx);
     await _yieldToEventLoop();
   }
+
+  // TK-F1 remainder: record the dispatch itself as a real measured
+  // duration (see getLastTickDispatch above). Runs on every pass —
+  // even when no module was due — so the tick lens always has a
+  // fresh duration to show.
+  try {
+    const dispatchMs = Number(process.hrtime.bigint() - dispatchStartNs) / 1e6;
+    if (dispatchMs > 0) _lastTickDispatch = { ms: dispatchMs, at: Date.now() };
+  } catch { /* timing best-effort */ }
 }
 
 /**
@@ -316,6 +326,10 @@ const TIMING_HISTORY_LIMIT = Number(process.env.CONCORD_HEARTBEAT_TIMING_HISTORY
 const _timingHistory = new Map();
 /** @type {Map<string, { lastMs: number, lastAt: number, totalRuns: number, totalErrors: number }>} */
 const _timingMeta = new Map();
+/** Latest governor-tick dispatch duration ({ ms, at } | null) — see
+ * getLastTickDispatch below. Declared with the timing state it sits
+ * beside; reset alongside it in _resetHeartbeatRegistry. */
+let _lastTickDispatch = null;
 
 // Module-level skip accounting for optional cost/id filtering (PR-5 remote orchestration).
 const _skipStats = { byReason: new Map(), lastSkipped: [] };
@@ -350,6 +364,17 @@ function _recordError(moduleId) {
   let meta = _timingMeta.get(moduleId);
   if (!meta) { meta = { lastMs: 0, lastAt: 0, totalRuns: 0, totalErrors: 0 }; _timingMeta.set(moduleId, meta); }
   meta.totalErrors += 1;
+}
+
+/** Latest governor-tick dispatch duration ({ ms, at } | null).
+ * TK-F1 remainder: the tick dispatch itself is a real measured
+ * duration, recorded on every tickAllRegistered pass. The
+ * per-module timing pool is empty in a real deployment when no
+ * module has run since restart (modules run rarely — hours to
+ * days per run) — the dispatch runs every tick, so this is the
+ * duration source that is actually present when the lens asks. */
+export function getLastTickDispatch() {
+  return _lastTickDispatch ? { ..._lastTickDispatch } : null;
 }
 
 /** Pooled raw timing samples across every registered module. */
@@ -552,4 +577,5 @@ export function _resetHeartbeatRegistry() {
   REGISTRY.clear();
   _timingHistory.clear();
   _timingMeta.clear();
+  _lastTickDispatch = null;
 }

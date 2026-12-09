@@ -42,42 +42,13 @@ export function WorkspaceTabs({
     setFadeRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 1);
   }, []);
 
-  // Lab strip (Review 4 finding: Telecom clipped to 'Te' at desktop width):
-  // the fade must reflect the strip's overflow whenever layout settles, not
-  // only at mount. The 21-tab Lab strip fits in the fallback font at mount
-  // and overflows once DM Sans swaps in, and the sidebar margin transition
-  // re-sizes the strip after the mount measure — neither fires resize or
-  // scroll, so re-measure on font load, window load, and nav resizes too.
   useEffect(() => {
     measure();
     window.addEventListener('resize', measure);
-    window.addEventListener('load', measure);
-    let cancelled = false;
-    let ro: ResizeObserver | null = null;
-    if (typeof ResizeObserver !== 'undefined' && navRef.current) {
-      ro = new ResizeObserver(() => { if (!cancelled) measure(); });
-      ro.observe(navRef.current);
-    }
-    if (typeof document !== 'undefined' && document.fonts?.ready) {
-      document.fonts.ready.then(() => { if (!cancelled) measure(); }).catch(() => {});
-    }
-    return () => {
-      cancelled = true;
-      window.removeEventListener('resize', measure);
-      window.removeEventListener('load', measure);
-      ro?.disconnect();
-    };
+    return () => window.removeEventListener('resize', measure);
   }, [measure, tabs]);
 
-  // FIX-staking-001 — the workspace pill listed the current lens once AND
-  // the page heading named it again, so the top bar showed the lens name
-  // twice (Review 3, live 47484886bd; PR #3022 removed only the standalone
-  // label). The pill is navigation to sibling lenses; the current lens is
-  // named once by the page heading, so the active tab is omitted from the
-  // strip. No tab is active after the filter, so the first visible tab is
-  // the single Tab stop (roving-tabs: first when none is active).
-  const visibleTabs = tabs.filter((tab) => tab.path !== activePath);
-
+  const anyActive = tabs.some((tab) => activePath === tab.path);
   return (
     <nav
       ref={navRef}
@@ -97,16 +68,20 @@ export function WorkspaceTabs({
           : undefined
       }
     >
-      {visibleTabs.map((tab, i) => {
+      {tabs.map((tab, i) => {
+        const isActive = activePath === tab.path;
         return (
           <Link
             key={tab.id}
             href={tab.path}
-            tabIndex={rovingTabIndex(false, i, false)}
+            tabIndex={rovingTabIndex(isActive, i, anyActive)}
             className={cn(
-              'flex h-10 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-[13px] transition-colors', // FIX-staking-012: 40px tab target at every width (md:h-7 shrank the pill to 28px on desktop)
-              'text-zinc-500 hover:text-zinc-200',
+              'flex h-11 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-[13px] transition-colors', // FIX-platform-008: 44px tab target at every width (FIX-staking-012 set 40px after md:h-7 shrank the pill to 28px on desktop; the 44px standard raises the floor)
+              isActive
+                ? 'bg-white/[0.09] text-zinc-50'
+                : 'text-zinc-500 hover:text-zinc-200',
             )}
+            aria-current={isActive ? 'page' : undefined}
           >
             {tab.label}
           </Link>

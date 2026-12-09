@@ -38,6 +38,7 @@ import { DTUExportButton } from '@/components/lens/DTUExportButton';
 import { useLensCommand } from '@/hooks/useLensCommand';
 import { useLensNav } from '@/hooks/useLensNav';
 import { lensRun } from '@/lib/api/client';
+import { PoetryWorkshop } from '@/components/poetry/PoetryWorkshop';
 
 interface Poem {
   id: string;
@@ -640,6 +641,10 @@ export default function PoetryPage() {
             </div>
           )}
         </section>
+
+        <div className="mt-6" data-testid="poetry-workshop">
+          <PoetryWorkshop />
+        </div>
 
         {actionError ? (
           <p role="alert" className="mt-4 text-[14px] text-zinc-300">{actionError}</p>
