@@ -6,7 +6,7 @@
  * cognitive-replay, project milestones, audit trails, etc.).
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, Fragment } from 'react';
 
 export interface TimelineEvent {
   id: string;
@@ -75,10 +75,9 @@ export function TimelineView({
   // the plot (clamped center = min(max(center, w/2), W − w/2)),
   // and the collision test runs on the CLAMPED box — a label
   // shows only when its clamped box clears the previously shown
-  // label on its side. The selected event's label always shows.
-  // Every dot still plots, still carries its title, and still
-  // opens the detail line on click — thinning costs no event its
-  // reachability.
+  // label on its side. Every dot still plots, still carries its
+  // title, and still opens the detail line on click — thinning
+  // costs no event its reachability.
   //
   // CL-F7 density remainder (Review 5 re-walk, 2026-12-04): the
   // two passes used to run separately — thinning on unclamped
@@ -90,6 +89,27 @@ export function TimelineView({
   // exactly the dense strips. The estimate now uses the full
   // rendered label length, and thinning sees the boxes as they
   // will actually paint.
+  //
+  // FIX-inheritance-009 (Review 3 re-walk 2026-12-08; B8 live
+  // premise 2026-12-08): two more defects in the same pass.
+  //  (a) A shown label used to be a CHILD of its dot button, so a
+  //      later (hidden-label) button at the same clustered
+  //      position painted above the earlier button's label and
+  //      intercepted clicks meant for it — three of four visible
+  //      labels were unclickable ("covered"), while the hidden
+  //      buttons' clicks landed. Labels are now SIBLINGS of the
+  //      dot buttons, positioned on the plot above the dots
+  //      (zIndex 10) with their own click handler, so clicking a
+  //      visible label selects its own event and no later button
+  //      can cover it. The dot buttons keep the keyboard path
+  //      (Tab to the dot, Enter selects) and the title tooltip.
+  //  (b) The selected event's label used to force-show even when
+  //      it collided with the shown label on its side, overprinting
+  //      it into garbled doubled text. A selected label now shows
+  //      on the axis only when it clears the collision test like
+  //      any other — otherwise it appears in the detail line below
+  //      the plot only, which already renders the full label +
+  //      time cleanly. Selection never reshuffles the axis labels.
   const labelLayout = useMemo(() => {
     const W = plotW > 0 ? plotW : 900;
     const lastRight: Record<'above' | 'below', number> = { above: -Infinity, below: -Infinity };
@@ -99,17 +119,13 @@ export function TimelineView({
       const clamped = w >= W ? W / 2 : Math.min(Math.max(center, w / 2), W - w / 2);
       const shift = Math.round(clamped - center);
       const side = i % 2 === 0 ? 'above' : 'below';
-      if (e.id === active) {
-        lastRight[side] = clamped + w / 2;
-        return { shown: true, shift };
-      }
       if (clamped - w / 2 >= lastRight[side] + 8) {
         lastRight[side] = clamped + w / 2;
         return { shown: true, shift };
       }
       return { shown: false, shift };
     });
-  }, [sorted, min, span, plotW, active]);
+  }, [sorted, min, span, plotW]);
 
   if (sorted.length === 0) {
     return (
@@ -129,30 +145,40 @@ export function TimelineView({
         {sorted.map((e, i) => {
           const pct = ((ms(e.time) - min) / span) * 100;
           const above = i % 2 === 0;
+          const select = () => { setActive(e.id); onSelect?.(e); };
           return (
-            <button
-              key={e.id}
-              onClick={() => { setActive(e.id); onSelect?.(e); }}
-              className="absolute -translate-x-1/2 group"
-              style={{ left: `${pct}%`, top: '50%' }}
-              title={e.label}
-            >
-              <span
-                className={`block w-3 h-3 rounded-full border-2 ${TONE[e.tone || 'default']} ${
-                  active === e.id ? 'ring-2 ring-white/50 scale-125' : ''
-                } transition-transform -translate-y-1/2`}
-              />
+            <Fragment key={e.id}>
+              <button
+                onClick={select}
+                className="absolute -translate-x-1/2"
+                style={{ left: `${pct}%`, top: '50%' }}
+                title={e.label}
+              >
+                <span
+                  className={`block w-3 h-3 rounded-full border-2 ${TONE[e.tone || 'default']} ${
+                    active === e.id ? 'ring-2 ring-white/50 scale-125' : ''
+                  } transition-transform -translate-y-1/2`}
+                />
+              </button>
               {labelLayout[i].shown && (
                 <span
-                  className={`absolute left-1/2 whitespace-normal break-words text-center text-[10px] text-zinc-400 group-hover:text-zinc-100 ${
-                    above ? 'bottom-3' : 'top-3'
-                  }`}
-                  style={{ transform: `translateX(calc(-50% + ${labelLayout[i].shift}px))`, maxWidth: plotW > 0 ? `${plotW}px` : '100%', width: 'max-content' }}
+                  onClick={select}
+                  className="absolute whitespace-normal break-words text-center text-[10px] text-zinc-400 hover:text-zinc-100 cursor-pointer"
+                  style={{
+                    left: `${pct}%`,
+                    top: above ? '50%' : 'calc(50% + 12px)',
+                    transform: above
+                      ? `translate(calc(-50% + ${labelLayout[i].shift}px), -100%)`
+                      : `translateX(calc(-50% + ${labelLayout[i].shift}px))`,
+                    maxWidth: plotW > 0 ? `${plotW}px` : '100%',
+                    width: 'max-content',
+                    zIndex: 10,
+                  }}
                 >
                   {e.label}
                 </span>
               )}
-            </button>
+            </Fragment>
           );
         })}
       </div>
