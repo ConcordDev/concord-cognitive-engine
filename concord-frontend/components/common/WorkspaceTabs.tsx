@@ -76,7 +76,7 @@ export function WorkspaceTabs({
             href={tab.path}
             tabIndex={rovingTabIndex(isActive, i, anyActive)}
             className={cn(
-              'flex h-10 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-[13px] transition-colors', // FIX-staking-012: 40px tab target at every width (md:h-7 shrank the pill to 28px on desktop)
+              'flex h-11 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-[13px] transition-colors', // FIX-platform-008: 44px tab target at every width (FIX-staking-012 set 40px after md:h-7 shrank the pill to 28px on desktop; the 44px standard raises the floor)
               isActive
                 ? 'bg-white/[0.09] text-zinc-50'
                 : 'text-zinc-500 hover:text-zinc-200',
