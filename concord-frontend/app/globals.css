@@ -1434,6 +1434,21 @@ html.a11y-reduce-motion .social-reveal-items > * {
 [data-theme="light"] .ring-gray-400, .light .ring-gray-400 { --tw-ring-color: #4b5563; }
 [data-theme="light"] .divide-gray-400 > :not([hidden]) ~ :not([hidden]), .light .divide-gray-400 > :not([hidden]) ~ :not([hidden]) { border-color: #4b5563; }
 [data-theme="light"] .placeholder-gray-400::placeholder, .light .placeholder-gray-400::placeholder { color: #4b5563; }
+/* FIX-mining-004: the modern `placeholder:text-*` variant syntax compiles
+   to `.placeholder\:text-<color>::placeholder`, which NONE of the light
+   rules above cover — the variants keep their literal dark-theme values
+   on the light page (gray-400 #9ca3af = 2.54:1 on #ffffff, the Cmd-K
+   "Search lenses..." placeholder, live-measured). Each variant below
+   takes the same light value as its old-syntax sibling (gray-400 ->
+   #4b5563; zinc-400 -> #52525b; slate-400 -> slate-600 #475569;
+   rose-400 -> rose-800 #991b1b, the FIX-self-012 accent pattern).
+   Variants that already pass, theme tokens (lattice-*) and dark-island
+   whites are untouched; the bg-black island guard below keeps the
+   literals on dark islands. */
+[data-theme="light"] .placeholder\:text-gray-400::placeholder, .light .placeholder\:text-gray-400::placeholder { color: #4b5563; }
+[data-theme="light"] .placeholder\:text-zinc-400::placeholder, .light .placeholder\:text-zinc-400::placeholder { color: #52525b; }
+[data-theme="light"] .placeholder\:text-slate-400::placeholder, .light .placeholder\:text-slate-400::placeholder { color: #475569; }
+[data-theme="light"] .placeholder\:text-rose-400::placeholder, .light .placeholder\:text-rose-400::placeholder { color: #991b1b; }
 [data-theme="light"] .text-gray-500, .light .text-gray-500 { color: #6b7280; }
 [data-theme="light"] .bg-gray-500, .light .bg-gray-500 { background-color: #6b7280; }
 [data-theme="light"] .border-gray-500, .light .border-gray-500 { border-color: #6b7280; }
@@ -1499,6 +1514,17 @@ html.a11y-reduce-motion .social-reveal-items > * {
    the pale #a1a1aa it had before the fix (7.3:1 on #18181b). */
 [data-theme="light"] .bg-black .text-zinc-600, [data-theme="light"] .bg-black.text-zinc-600,
 .light .bg-black .text-zinc-600, .light .bg-black.text-zinc-600 { color: #a1a1aa; }
+/* FIX-mining-004: the placeholder-variant rules above are darkened for
+   light surfaces; on a bg-black island they would read ~2.9:1, so the
+   island keeps the literal pale value each variant had before the fix. */
+[data-theme="light"] .bg-black .placeholder\:text-gray-400::placeholder, [data-theme="light"] .bg-black.placeholder\:text-gray-400::placeholder,
+.light .bg-black .placeholder\:text-gray-400::placeholder, .light .bg-black.placeholder\:text-gray-400::placeholder { color: #9ca3af; }
+[data-theme="light"] .bg-black .placeholder\:text-zinc-400::placeholder, [data-theme="light"] .bg-black.placeholder\:text-zinc-400::placeholder,
+.light .bg-black .placeholder\:text-zinc-400::placeholder, .light .bg-black.placeholder\:text-zinc-400::placeholder { color: #a1a1aa; }
+[data-theme="light"] .bg-black .placeholder\:text-slate-400::placeholder, [data-theme="light"] .bg-black.placeholder\:text-slate-400::placeholder,
+.light .bg-black .placeholder\:text-slate-400::placeholder, .light .bg-black.placeholder\:text-slate-400::placeholder { color: #94a3b8; }
+[data-theme="light"] .bg-black .placeholder\:text-rose-400::placeholder, [data-theme="light"] .bg-black.placeholder\:text-rose-400::placeholder,
+.light .bg-black .placeholder\:text-rose-400::placeholder, .light .bg-black.placeholder\:text-rose-400::placeholder { color: #fb7185; }
 
 /* FIX-self-012: accent text ramps (rose/emerald/amber) were never flipped
    by the neutral retrofit above, so dark-authored pale accent text stayed
