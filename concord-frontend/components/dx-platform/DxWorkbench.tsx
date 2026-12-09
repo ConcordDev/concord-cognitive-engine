@@ -239,6 +239,7 @@ function CodebasesTab({
   const [renameName, setRenameName] = useState('');
   const [chatLoading, setChatLoading] = useState(false);
   const [answer, setAnswer] = useState<{ answer: string; grounded: boolean; citations: Citation[]; totalMatches: number } | null>(null);
+  const [chatErr, setChatErr] = useState<string | null>(null);
 
   const addFile = () => {
     if (!path.trim() || !content.trim()) return;
@@ -264,12 +265,18 @@ function CodebasesTab({
 
   const ask = async () => {
     if (!activeCb || !question.trim()) return;
-    setChatLoading(true); setAnswer(null);
+    setChatLoading(true); setAnswer(null); setChatErr(null);
     try {
       const r = await lensRun('dx-platform', 'chatWithCodebase', { codebaseId: activeCb, question: question.trim() });
       if (r.data?.ok && r.data.result) {
         setAnswer(r.data.result as { answer: string; grounded: boolean; citations: Citation[]; totalMatches: number });
+      } else {
+        // Finding 9: a failed Ask must say so in the lens, not fail
+        // silently while the user sees nothing.
+        setChatErr(dxErrorWords(r.data?.error) || 'The question did not get an answer. Please try again.');
       }
+    } catch {
+      setChatErr('The question did not get an answer — the request did not complete. Please try again.');
     } finally {
       setChatLoading(false);
     }
@@ -379,6 +386,7 @@ function CodebasesTab({
               </button>
             </div>
             {chatLoading && <Spinner />}
+            {chatErr && <p className="text-xs text-red-300">{chatErr}</p>}
             {answer && (
               <div className="space-y-2">
                 <p className="text-xs text-zinc-300">{answer.answer}</p>

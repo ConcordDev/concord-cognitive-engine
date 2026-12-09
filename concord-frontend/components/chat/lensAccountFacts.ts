@@ -516,6 +516,60 @@ async function fetchAttentionFacts(): Promise<LensFactsResult> {
 }
 
 /**
+ * Grounding facts (finding 9, FIX-grounding-005) — the Ask from Grounding
+ * answered about the wrong lens because the analyst had a label and none
+ * of the lens's live state: no provider existed for grounding, so the
+ * facts block was empty and the model answered from general knowledge.
+ * The read mirrors the surface's own call: the Fact Grounding Workbench
+ * reads auditTrail with { limit: 100 } for its verification audit trail.
+ */
+async function fetchGroundingFacts(): Promise<LensFactsResult> {
+  const facts: AccountFact[] = [];
+  const unreadable: string[] = [];
+
+  const trailR = await lensRun('grounding', 'auditTrail', { limit: 100 }).catch(() => null);
+  const trail = trailR?.data?.ok ? (trailR.data.result as Record<string, unknown> | undefined) : undefined;
+  if (trail && typeof trail === 'object') {
+    const totalChecks = num(trail.totalChecks);
+    const stats = trail.stats as Record<string, unknown> | undefined;
+    const distribution = stats?.verdictDistribution as Record<string, number> | undefined;
+    const avgProb = num(stats?.avgProbabilityTrue);
+    const distText = distribution
+      ? Object.entries(distribution).map(([v, n]) => `${v}: ${formatNumber(n)}`).join(', ')
+      : undefined;
+    if (totalChecks !== undefined || distText) {
+      facts.push({
+        label: 'Grounding checks',
+        value: `${formatNumber(totalChecks ?? 0)} checks recorded${distText ? ` — verdicts: ${distText}` : ''}${avgProb !== undefined ? ` — average probability true: ${avgProb}` : ''}`,
+        source: 'Grounding audit trail — grounding.auditTrail',
+      });
+    }
+    const checks = Array.isArray(trail.checks) ? trail.checks : [];
+    const latest = checks[0] as Record<string, unknown> | undefined;
+    const latestClaim = typeof latest?.claim === 'string' ? latest.claim : undefined;
+    const latestVerdict = typeof latest?.verdict === 'string' ? latest.verdict : undefined;
+    if (latestClaim) {
+      facts.push({
+        label: 'Most recent check',
+        value: `"${latestClaim}" — verdict: ${latestVerdict ?? 'unrecorded'}`,
+        source: 'Grounding audit trail — grounding.auditTrail',
+      });
+    }
+  }
+  if (facts.length === 0) unreadable.push('the grounding audit trail');
+
+  return {
+    facts,
+    unreadable,
+    lensLabel: 'Grounding',
+    rule:
+      'Rule: answer questions about the Grounding lens ONLY from the facts above, and name the source you used. ' +
+      'You are answering about the Grounding lens — never ask which lens the user means when the facts above are ' +
+      'present, and never answer about another lens. If a value is not listed above, say the Grounding surface doesn\'t give you that right now.',
+  };
+}
+
+/**
  * Feed facts (FIX-feed-009, answer leg) — the Ask from Feed answered
  * about another lens because a reused thread's history was the only
  * context the analyst had: the facts block is built for the launch's
@@ -815,6 +869,7 @@ const PROVIDERS: Record<string, () => Promise<LensFactsResult>> = {
   dtus: fetchDtusFacts,
   goals: fetchGoalsFacts,
   physics: fetchPhysicsFacts,
+  grounding: fetchGroundingFacts,
 };
 
 const DECLINE_RULE =

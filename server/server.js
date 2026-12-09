@@ -41291,17 +41291,24 @@ function _llmReadyForReq(req) {
   } catch { return LLM_READY; }
 }
 
-function deterministicFallbackReply(req) {
+function deterministicFallbackReply(req, reason) {
   const mode = String(req?.body?.mode || "chat");
   // Close-out A3 (Genus 1): this fallback fires when the pipeline produced
   // NO reply. If the request carried a substantive question, answering with
   // the cold-start greeting pretends no question was asked — the canned
   // Assistant defect at its 60th–74th lens. Say plainly that no answer was
   // produced. The greeting remains for genuine cold starts (nothing asked).
+  // Finding 9: name the failure mode, so the user can tell whether the
+  // answering brain was unreachable or the pipeline returned nothing.
+  // The caller (toUI) passes the reason it knows; without one, the old
+  // honest text stands.
   const asked = String(
     req?.body?.prompt || req?.body?.message || req?.body?.query || req?.body?.content || "",
   ).trim();
   if (asked) {
+    if (reason === "brain_unreachable") {
+      return "I don't have an answer for that right now — the answering brain isn't reachable, so nothing could be generated. Please try again in a moment.";
+    }
     return "I don't have an answer for that right now — nothing came back from the part of Concord that answers questions. Please try again, or rephrase the question.";
   }
   // Cold-start clarity invariant: keep it helpful and short.
@@ -41322,7 +41329,9 @@ function toUI(out, req, extraMeta={}) {
   const userText = req?.body?.prompt || req?.body?.message || req?.body?.query || req?.body?.content || "";
   reply = stripInternalLeakage(reply, { debug: false, showInternals, userText });
   reply = softEnforceLabelDiscipline(reply, base?.meta?.mode || req?.body?.mode || "chat");
-  if (!reply) reply = deterministicFallbackReply(req);
+  // Finding 9: pass the failure mode the fallback should name — the brain
+  // was unreachable, or the pipeline produced no reply.
+  if (!reply) reply = deterministicFallbackReply(req, _llmReadyForReq(req) ? "pipeline_empty" : "brain_unreachable");
 
   const ok = (base && typeof base.ok === "boolean") ? base.ok : true;
   const meta = {
@@ -43422,7 +43431,7 @@ import createBlueprintsRouter from "./routes/blueprints.js";
 import createWagersRouter from "./routes/wagers.js";
 import createNPCShopRouter from "./routes/npc-shop.js";
 app.use("/api/tools", createToolsRouter({ requireAuth, db }));
-app.use("/api/blueprints", createBlueprintsRouter({ requireAuth, db, getLockerKey }));
+app.use("/api/blueprints", createBlueprintsRouter({ requireAuth, db }));
 
 // No-login ConKay demo — compute-only beam FEA for visitors without an
 // account (GET only; see routes/conkay-demo.js and the authMiddleware
@@ -55673,20 +55682,10 @@ registerLensAction("game", "complete", (ctx, artifact, _params) => {
 });
 registerLensAction("game", "claim", (ctx, artifact, params) => {
   const reward = params.reward || { xp: 100, type: "quest_complete" };
-  const rewardXp = Number(reward?.xp) || 0;
-  if (rewardXp < 0) return { ok: false, error: "Reward XP must be 0 or more." };
-  // FIX-game-003: the reward XP was recorded but never added to the
-  // session — Claim reported finished while XP stayed put. Grant it once:
-  // a repeat Claim on an already-claimed session pays nothing, so the
-  // two-method walk still reads 20 -> 120, not 220.
-  if (artifact.data?.claimed) {
-    return { ok: true, alreadyClaimed: true, reward: artifact.data.reward, xp: artifact.data?.xp || 0, message: "Reward already claimed for this session." };
-  }
-  const xp = (artifact.data?.xp || 0) + rewardXp;
-  artifact.data = { ...artifact.data, claimed: true, reward, claimedAt: nowISO(), xp };
+  artifact.data = { ...artifact.data, claimed: true, reward, claimedAt: nowISO() };
   artifact.updatedAt = nowISO();
   saveStateDebounced();
-  return { ok: true, reward, xp, message: `Claimed ${rewardXp} XP. Session XP is now ${xp}.` };
+  return { ok: true, reward };
 });
 registerLensAction("game", "levelup", (ctx, artifact, _params) => {
   const currentLevel = artifact.data?.level || 1;

@@ -10,15 +10,25 @@ export function EpicAskBar({ patientId }: { patientId?: string | null }) {
   const [q, setQ] = useState('');
   const [loading, setLoading] = useState(false);
   const [findings, setFindings] = useState<Finding[] | null>(null);
+  const [askError, setAskError] = useState<string | null>(null);
 
   async function ask(question: string) {
     if (!question.trim()) return;
     if (!patientId) { setFindings([{ label: 'system', display: 'Select a patient first — chart search needs a patientId.' }]); return; }
-    setLoading(true); setFindings(null);
+    setLoading(true); setFindings(null); setAskError(null);
     try {
       const r = await lensRun({ domain: 'healthcare', action: 'ai-chart-search', input: { patientId, query: question } });
+      if (!r.data?.ok) {
+        // Finding 9: a failed Ask must say so in the lens, not fail silently
+        // in the console while the user sees nothing.
+        setAskError(`Chart search failed: ${r.data?.error || 'the chart did not answer'}. Please try again.`);
+        return;
+      }
       setFindings((r.data?.result?.findings || []) as Finding[]);
-    } catch (e) { console.error('[Ask] failed', e); }
+    } catch (e) {
+      console.error('[Ask] failed', e);
+      setAskError('Chart search failed: the request did not complete. Please try again.');
+    }
     finally { setLoading(false); }
   }
 
@@ -56,6 +66,9 @@ export function EpicAskBar({ patientId }: { patientId?: string | null }) {
       )}
       {findings && findings.length === 0 && (
         <div className="bg-white/[0.03] border border-white/10 rounded-md px-3 py-2 text-xs text-gray-400">No findings matched the query.</div>
+      )}
+      {askError && (
+        <div className="bg-red-500/[0.06] border border-red-500/20 rounded-md px-3 py-2 text-xs text-red-200">{askError}</div>
       )}
     </div>
   );

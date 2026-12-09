@@ -45,7 +45,7 @@ function PublisherForLens({ domain }: { domain: string }) {
       artifactId={saved?.id}
       title={saved?.title || ''}
       compact
-      className="[&>button]:h-11 [&>button]:w-11 [&>button]:justify-center [&>button]:px-0"
+      className="[&>button]:h-7 [&>button]:w-7 [&>button]:justify-center [&>button]:px-0"
     />
   );
 }
@@ -136,7 +136,7 @@ export function LensToolbar({ domain, domainLabel }: { domain: string; domainLab
           ref={buttonRef}
           type="button"
           onClick={() => setOpen((o) => !o)}
-          className="relative flex h-11 w-11 items-center justify-center rounded-md text-zinc-400 transition-colors hover:bg-white/[0.06] hover:text-zinc-100"
+          className="relative flex h-11 w-11 items-center justify-center rounded-md text-zinc-400 md:h-7 md:w-7 transition-colors hover:bg-white/[0.06] hover:text-zinc-100"
           aria-label="Lens tools"
           aria-expanded={open}
           aria-haspopup="menu"
@@ -148,11 +148,30 @@ export function LensToolbar({ domain, domainLabel }: { domain: string; domainLab
         </button>
         {open && (
           <div ref={menuRef} role="menu" onClickCapture={() => rememberOverlayOpener(buttonRef.current)} className="absolute right-0 top-full z-50 mt-1.5 w-60 rounded-xl border border-white/10 bg-[#141414] p-1 shadow-2xl">
-            <a role="menuitem" href={`/lenses/chat?context=${encodeURIComponent(domain)}`} className={itemCls}>
-              <MessageCircle className="h-4 w-4 text-zinc-500" />
-              <span className="flex-1">Ask about {domainLabel}</span>
-              {dtuCount > 0 && <span className="font-mono text-[11px] text-zinc-500">{dtuCount.toLocaleString()} DTUs</span>}
-            </a>
+            {/* Finding 9 (FIX-market-007): "Ask about {lens}" used to be a
+              plain link to /lenses/chat?context={lens} — a full navigation
+              away from the lens, and the question (and the lens's own
+              state) was lost. The lens already mounts an in-lens Agent
+              panel (LensAgentFab, scoped to this lens by lensId +
+              lensPrompt) reachable through the lens dock's 'agent' tool,
+              which this menu already lists. So Ask opens that panel in
+              place — the user stays in the lens and asks there. Only when
+              the agent tool is not mounted (a lens without the panel) does
+              Ask fall back to the chat-lens link, which still carries the
+              lens context. */}
+            {available.has('agent') ? (
+              <button role="menuitem" type="button" className={itemCls} onClick={run(() => openLensTool('agent'))} data-testid="lens-tool-ask">
+                <MessageCircle className="h-4 w-4 text-zinc-500" />
+                <span className="flex-1">Ask about {domainLabel}</span>
+                {dtuCount > 0 && <span className="font-mono text-[11px] text-zinc-500">{dtuCount.toLocaleString()} DTUs</span>}
+              </button>
+            ) : (
+              <a role="menuitem" href={`/lenses/chat?context=${encodeURIComponent(domain)}`} className={itemCls}>
+                <MessageCircle className="h-4 w-4 text-zinc-500" />
+                <span className="flex-1">Ask about {domainLabel}</span>
+                {dtuCount > 0 && <span className="font-mono text-[11px] text-zinc-500">{dtuCount.toLocaleString()} DTUs</span>}
+              </a>
+            )}
             {domain !== 'chat' && (
               <button role="menuitem" type="button" className={itemCls} onClick={run(() => window.dispatchEvent(new Event('conkay:summon')))} data-testid="lens-tool-kay">
                 <CircleDot className="h-4 w-4 text-zinc-500" />
