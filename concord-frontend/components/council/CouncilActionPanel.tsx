@@ -14,7 +14,7 @@ import {
   Loader2, Check, AlertTriangle,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { api, apiHelpers, councilRejectSentence } from '@/lib/api/client';
+import { api, apiHelpers, councilRejectSentence, lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import { usePipe, useRecallableAction, RecallSlot } from '@/components/panel-polish';
 import { withContentLicense } from '@/components/dtu/ContentClassLicenseFields';
@@ -32,6 +32,16 @@ async function callMacro<T>(action: string, input: Record<string, unknown>): Pro
 
 type Feedback = { kind: 'ok' | 'err'; text: string } | null;
 type ActionId = 'deliberate' | 'vote' | 'minutes' | 'resolve' | 'mint' | 'dm' | 'publish' | 'agent';
+
+/** Plain words for a publish-gate refusal (server/lib/dtu-publish-gate.js).
+ * The server's own message wins when it sends one; this is the fallback. */
+const PUBLISH_GATE_WORDS: Record<string, string> = {
+  check_required: 'Knowledge is checked before it is published. Run the check on its current text first.',
+  refuted: 'A claim in it was shown false. Fix it and check again.',
+  check_pending: 'A checker is unavailable right now; the check has not finished.',
+  no_outside_source: 'An empirical claim needs at least one outside source (a link), not only other DTUs.',
+  private_shelf: 'Personal context and system rows are not published.',
+};
 
 function pickMessage(e: unknown): string {
   const ax = e as { response?: { data?: { error?: string; reason?: string; score?: number; minScore?: number } }; message?: string };
@@ -69,6 +79,11 @@ export function CouncilActionPanel() {
   const [resolveResult, setResolveResult] = useState<ResolveResult | null>(null);
   const [mintedDtuId, setMintedDtuId] = useState<string | null>(null);
   const [publishedDtuId, setPublishedDtuId] = useState<string | null>(null);
+  // The minutes DTU a Publish attempt already saved, with the exact body it
+  // was saved from. A retry reuses it instead of minting a second copy with
+  // the same title (the pipeline dedup would refuse that as duplicate_blocked).
+  const [minutesDtuId, setMinutesDtuId] = useState<string | null>(null);
+  const [minutesDtuBody, setMinutesDtuBody] = useState<string | null>(null);
   const [agentReply, setAgentReply] = useState<string | null>(null);
 
   const ok = (t: string) => setFeedback({ kind: 'ok', text: t });
@@ -169,24 +184,48 @@ export function CouncilActionPanel() {
     const claims = decisions.length ? decisions : (motion ? [motion] : []);
     try {
       const id = await publishRecall.run(async () => {
-        const r = await api.post('/api/lens/run', { domain: 'dtu', name: 'create', input: withContentLicense({
-          title: `Public minutes — ${motion.slice(0, 60) || 'meeting'}`,
-          content: body,
-          visibility: 'public',
-          human: { summary: body.slice(0, 320) },
-          core: { claims, nextActions: actions },
-          tags: ['council', 'minutes', 'public'],
-          source: 'council:minutes:publish',
-          meta: { visibility: 'public', consent: { allowCitations: true }, minutes: { motion, decisions: minutesResult.decisions, actionItems: minutesResult.actionItems, voteOutcome: voteResult?.passed ? 'passed' : 'failed' } },
-        }, 'knowledge', ['private', 'public_view', 'social_post']) });
-        const newId = r.data?.result?.dtu?.id ?? r.data?.dtu?.id ?? r.data?.result?.id;
+        // Reuse the minutes DTU a previous Publish attempt in this session
+        // already saved, when the minutes are unchanged. Minting again with
+        // the same title is refused by the pipeline dedup (duplicate_blocked).
+        let newId = (minutesDtuBody === body && minutesDtuId) ? minutesDtuId : null;
         if (!newId) {
-          const data = r.data as { error?: string; reason?: string; score?: number; minScore?: number } | undefined;
-          const why = councilRejectSentence(data?.reason, data?.score, data?.minScore);
-          throw new Error(data?.error && why ? `${data.error}. ${why}` : (data?.error || 'No DTU id.'));
+          const r = await api.post('/api/lens/run', { domain: 'dtu', name: 'create', input: withContentLicense({
+            title: `Public minutes — ${motion.slice(0, 60) || 'meeting'}`,
+            content: body,
+            visibility: 'public',
+            human: { summary: body.slice(0, 320) },
+            core: { claims, nextActions: actions },
+            tags: ['council', 'minutes', 'public'],
+            source: 'council:minutes:publish',
+            meta: { visibility: 'public', consent: { allowCitations: true }, minutes: { motion, decisions: minutesResult.decisions, actionItems: minutesResult.actionItems, voteOutcome: voteResult?.passed ? 'passed' : 'failed' } },
+          }, 'knowledge', ['private', 'public_view', 'social_post']) });
+          newId = r.data?.result?.dtu?.id ?? r.data?.dtu?.id ?? r.data?.result?.id;
+          if (!newId) {
+            const data = r.data as { error?: string; reason?: string; score?: number; minScore?: number } | undefined;
+            if (data?.error === 'duplicate_blocked') {
+              throw new Error('These minutes are already saved under this title — publish the saved copy instead of saving them again.');
+            }
+            const why = councilRejectSentence(data?.reason, data?.score, data?.minScore);
+            throw new Error(data?.error && why ? `${data.error}. ${why}` : (data?.error || 'No DTU id.'));
+          }
+          setMinutesDtuId(newId);
+          setMinutesDtuBody(body);
+        }
+        // Knowledge is checked before it is published
+        // (server/lib/dtu-publish-gate.js): run the check on the minutes as
+        // they stand, and publish only when the gate clears. A refusal names
+        // the reason in plain words instead of a raw code.
+        const check = await lensRun<{ outcome?: string; publishBlock?: { error?: string; message?: string } | null }>('dtus', 'card-check', { id: newId });
+        const checkData = check.data as { ok?: boolean; result?: { outcome?: string; publishBlock?: { error?: string; message?: string } | null }; error?: string; message?: string } | undefined;
+        if (!checkData?.ok) {
+          throw new Error(checkData?.message || checkData?.error || 'The check could not run.');
+        }
+        const block = checkData.result?.publishBlock;
+        if (block) {
+          throw new Error(block.message || PUBLISH_GATE_WORDS[block.error] || block.error);
         }
         const pub = await api.post(`/api/dtus/${encodeURIComponent(newId)}/publish`);
-        if (pub.data?.ok === false) throw new Error(pub.data?.error ?? 'publish failed');
+        if (pub.data?.ok === false) throw new Error(pub.data?.message || pub.data?.error || 'publish failed');
         return newId as string;
       });
       if (id) { setPublishedDtuId(id); pipe.publish('council.publishedDtuId', id, { label: `Public minutes ${id.slice(0, 8)}…` }); ok(`Minutes published ${id.slice(0, 8)}… · 30s to recall.`); }

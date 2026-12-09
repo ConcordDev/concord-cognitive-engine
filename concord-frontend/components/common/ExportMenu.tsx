@@ -257,7 +257,22 @@ export function ExportMenu({ domain }: ExportMenuProps) {
           { id: 'json', label: 'Export as JSON', icon: FileJson, desc: 'Saved lens items only — DTU vault records are not included' },
           { id: 'csv', label: 'Export as CSV', icon: FileSpreadsheet, desc: 'Saved lens items only — DTU vault records are not included' },
         ]
-      : [
+      : domain === 'forum'
+        ? [
+            // FIX-NT-forum-export_nothing-006 (return leg): the generic
+            // 'Full DTU bundle' promise was false for this lens — the
+            // shared export is caller-scoped by design (lens-export.js:
+            // a provider MUST scope rows to its caller), so the forum
+            // export carries only the caller's own records while the lens
+            // shows other people's records too. State the scope in the
+            // menu itself, before the click, following the FIX-dtus-001
+            // precedent. The forum provider itself is correct and
+            // unchanged; other lenses keep the generic descriptions
+            // (export-menu-dtus-scope-001 locks that in).
+            { id: 'json', label: 'Export as JSON', icon: FileJson, desc: 'Your own records only — records by other people are not included' },
+            { id: 'csv', label: 'Export as CSV', icon: FileSpreadsheet, desc: 'Tabular data' },
+          ]
+        : [
           { id: 'json', label: 'Export as JSON', icon: FileJson, desc: 'Full DTU bundle' },
           { id: 'csv', label: 'Export as CSV', icon: FileSpreadsheet, desc: 'Tabular data' },
         ];

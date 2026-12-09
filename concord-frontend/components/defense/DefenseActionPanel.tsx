@@ -72,6 +72,17 @@ export function DefenseActionPanel() {
       err('Threat name, likelihood, and impact are required.');
       return;
     }
+    // FIX-defense-010: the server refuses threat names over 100 chars
+    // (threat-add); refuse here with a visible error before assessing,
+    // instead of accepting a name that can never be saved. No maxLength:
+    // a cap on the field would silently truncate a paste, and this panel
+    // has no save — the refusal is the honest shape. (The ThreatBoard
+    // name field carries the same cap as maxLength + a live counter
+    // because its form saves; this panel assesses, so it refuses.)
+    if (threatName.trim().length > 100) {
+      err('Threat name is too long (max 100 characters).');
+      return;
+    }
     try {
       setBusy('threat');
       setFeedback(null);

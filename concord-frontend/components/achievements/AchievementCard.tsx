@@ -9,6 +9,10 @@
  * player can tell achievements apart by silhouette/icon even before
  * earning them, instead of every locked card rendering an identical
  * generic padlock glyph.
+ * Hidden and unearned (FIX-achievements-005): a mystery placeholder —
+ * the page swaps in a generic Lock icon, 'Hidden achievement' title,
+ * and 'Keep playing to reveal it.' description, with no reward chips,
+ * so the secret is never revealed by the card itself.
  */
 
 import { Lock, Sparkles, Star, Zap } from 'lucide-react';
@@ -70,7 +74,7 @@ export function AchievementCard({ achievement: a, earned, earnedAt, highlighted,
           )}
         </div>
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-slate-400">
+          <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-slate-300">
             <SvgIcon
               name={a.rarity === 'legendary' ? 'medal-star' : 'medal'}
               size={11}
@@ -82,7 +86,7 @@ export function AchievementCard({ achievement: a, earned, earnedAt, highlighted,
             <span>{a.category}</span>
           </div>
           <div className="truncate text-sm font-semibold text-slate-100">{a.title}</div>
-          <p className="mt-0.5 text-[11px] text-slate-400">{a.description}</p>
+          <p className="mt-0.5 text-[11px] text-slate-300">{a.description}</p>
           <div className="mt-2 flex flex-wrap items-center gap-1 text-[10px]">
             {!!a.rewardSparks && a.rewardSparks > 0 && (
               <span className="flex items-center gap-1 rounded bg-amber-500/20 px-1.5 py-0.5 text-amber-200">

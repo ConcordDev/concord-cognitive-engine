@@ -115,8 +115,8 @@ function UniversalLensFeatures({ children }: { children: React.ReactNode }) {
           workspace tabs on the left; share / export / ⋯ tools on the right. */}
       <div className="flex h-11 flex-shrink-0 items-center gap-2 px-3 sm:h-12 sm:gap-3 sm:px-4">
         {/* Below sm the Topbar already shows the lens name: one compact row.
-            When a workspace pill renders, it already lists the current lens
-            once, so the standalone label would duplicate it. */}
+            When a workspace pill renders, the page heading already names the
+            current lens, so the standalone label would duplicate it. */}
         {!hasWorkspaceNav && <span className="hidden flex-shrink-0 text-[13px] text-zinc-500 sm:inline">{label}</span>}
         <DepthBadge lensId={slug} size="sm" inToolbar />
         <div className="min-w-0 flex-1">
