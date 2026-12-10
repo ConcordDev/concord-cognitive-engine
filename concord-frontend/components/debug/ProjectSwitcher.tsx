@@ -12,7 +12,7 @@
  * offering a button that would only fail.
  */
 
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { FolderGit2, Loader2, Pencil, Plus, Trash2 } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { useDebugProject, type DebugProject } from './ProjectContext';
@@ -49,6 +49,19 @@ export function ProjectSwitcher() {
     setRename(project?.name || '');
     setMode((m) => (m === 'manage' ? 'none' : 'manage'));
   }, [project]);
+
+  // FIX-debug-009: the Manage panel stayed open on Escape while Export and
+  // Share close (AppShell overlay contract covers dialogs, not this plain
+  // inline panel). Panel-scoped Escape closes it; reopening Manage resets
+  // the delete-confirm state via openManage, as before.
+  useEffect(() => {
+    if (mode !== 'manage') return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMode('none');
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [mode]);
 
   const create = useCallback(async () => {
     if (!createForm.name.trim()) return;

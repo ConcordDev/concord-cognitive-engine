@@ -22,7 +22,7 @@ import { publishGateDenial, currentReceipt, bodyHashOf } from "../lib/dtu-publis
 import { verifyCandidate } from "../lib/verify-gate/gate.js";
 import { candidateOf } from "../lib/verify-gate/service.js";
 import { collectWebSources } from "../lib/dtu-grounding.js";
-import { dtuListedOwner } from "../lib/dtu-list-source.js";
+import { dtuListedOwner, dtuExcludedFromUserList } from "../lib/dtu-list-source.js";
 
 const STATE = () => globalThis._concordSTATE;
 const persist = (d) => { try { globalThis._concordUpsertDTU?.(d); } catch { /* in-memory copy still serves */ } };
@@ -43,7 +43,14 @@ const STOP = new Set("about above after again against also among another because
 
 function visibleTo(viewer) {
   const f = globalThis._concordUserVisibleDTUs;
-  const base = typeof f === "function" ? (f(viewer) || []) : [...(STATE()?.dtus?.values?.() || [])].filter((d) => (d.visibility || "public") === "public");
+  const raw = typeof f === "function" ? (f(viewer) || []) : [...(STATE()?.dtus?.values?.() || [])].filter((d) => (d.visibility || "public") === "public");
+  // FIX-science-003: lens-exhaust rows are bookkeeping, not something a
+  // person saved — the exclusion already exists in lib/dtu-list-source.js
+  // (lens_exhaust in LIST_HIDDEN_KINDS) but nothing called it, so one
+  // artifact create read as one more vault record (101 -> 102). The
+  // exhaust stays in the store, linked from its artifact and reachable
+  // via dtu.search; it just stops counting here, in the Binder vault.
+  const base = raw.filter((d) => !dtuExcludedFromUserList(d));
   // Published cards are public by the owner's explicit choice (the public
   // lattice serves them to anyone), even when the DTU's federation tier is
   // still "local". Add them; never anything else.

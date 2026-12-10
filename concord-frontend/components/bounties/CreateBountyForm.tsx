@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { lensRun } from '@/lib/api/client';
+import { numericValueOrNull } from '@/lib/form-guards';
 import { useUIStore } from '@/store/ui';
 import { Plus, X, Coins, Loader2, Milestone as MilestoneIcon } from 'lucide-react';
 import type { PlatformBounty } from './types';
@@ -9,7 +10,11 @@ import type { PlatformBounty } from './types';
 const CATEGORIES = ['security', 'feature', 'bug', 'design', 'docs', 'research', 'infra', 'other'];
 const DIFFICULTIES = ['beginner', 'intermediate', 'advanced', 'expert'];
 
-interface DraftMilestone { title: string; rewardCc: number }
+// F6 (bounties-002): reward fields hold the RAW input string, not a number.
+// A numeric state + Number(e.target.value) silently drops the minus sign
+// (the "-" keystroke parses to NaN and React clears it), so "-5" arrived at
+// the server as 5. Parse only at validation/submit via numericValueOrNull.
+interface DraftMilestone { title: string; rewardCc: string }
 
 export interface BountyPrefill {
   title?: string;
@@ -30,10 +35,10 @@ export function CreateBountyForm({ onCreated, prefill, onConsumePrefill }: {
   const [category, setCategory] = useState('feature');
   const [difficulty, setDifficulty] = useState('intermediate');
   const [tags, setTags] = useState('');
-  const [rewardCc, setRewardCc] = useState(100);
+  const [rewardCc, setRewardCc] = useState('100');
   const [deadline, setDeadline] = useState('');
   const [useMilestones, setUseMilestones] = useState(false);
-  const [milestones, setMilestones] = useState<DraftMilestone[]>([{ title: '', rewardCc: 50 }]);
+  const [milestones, setMilestones] = useState<DraftMilestone[]>([{ title: '', rewardCc: '50' }]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const addToast = useUIStore((state) => state.addToast);
@@ -50,9 +55,24 @@ export function CreateBountyForm({ onCreated, prefill, onConsumePrefill }: {
   }, [prefill]);
 
   const reset = () => {
-    setTitle(''); setDescription(''); setTags(''); setRewardCc(100); setDeadline('');
-    setUseMilestones(false); setMilestones([{ title: '', rewardCc: 50 }]); setErr(null);
+    setTitle(''); setDescription(''); setTags(''); setRewardCc('100'); setDeadline('');
+    setUseMilestones(false); setMilestones([{ title: '', rewardCc: '50' }]); setErr(null);
   };
+
+  // FIX-bounties-003: the field had no max, so a huge reward sailed
+  // through and died at the server as 'invalid numeric field:
+  // rewardCc'. The domain cap (REWARD_MAX, 1,000,000 CC) is stated
+  // at the field and enforced here in the same words. (Component scope
+  // so the live entry check below shares the exact predicate.)
+  const rewardOk = (n: number | null) => n !== null && Number.isFinite(n) && n >= 1 && n <= 1000000 && n === Math.floor(n);
+  // Live entry check (F6 bounties-002): the raw string is validated as
+  // typed, so "-5" shows the range message inline instead of silently
+  // becoming 5. Blank is not an error here — submit still owns that.
+  const rewardNum = numericValueOrNull(rewardCc);
+  const rewardError = !useMilestones && rewardCc.trim() !== '' && !rewardOk(rewardNum)
+    ? 'Reward must be a whole number between 1 and 1,000,000 CC.' : null;
+  const milestoneError = useMilestones && milestones.some((m) => m.title.trim() && !rewardOk(numericValueOrNull(m.rewardCc)))
+    ? 'Each milestone reward must be a whole number between 1 and 1,000,000 CC.' : null;
 
   const submit = async () => {
     setErr(null);
@@ -62,16 +82,11 @@ export function CreateBountyForm({ onCreated, prefill, onConsumePrefill }: {
       setErr('Deadline must be today or later.');
       return;
     }
-    // FIX-bounties-003: the field had no max, so a huge reward sailed
-    // through and died at the server as 'invalid numeric field:
-    // rewardCc'. The domain cap (REWARD_MAX, 1,000,000 CC) is stated
-    // at the field and enforced here in the same words.
-    const rewardOk = (n: number) => Number.isFinite(n) && n >= 1 && n <= 1000000 && n === Math.floor(n);
     if (!useMilestones) {
-      if (!rewardOk(rewardCc)) { setErr('Reward must be a whole number between 1 and 1,000,000 CC.'); return; }
+      if (!rewardOk(rewardNum)) { setErr('Reward must be a whole number between 1 and 1,000,000 CC.'); return; }
     } else {
       const priced = milestones.filter((m) => m.title.trim());
-      if (priced.some((m) => !rewardOk(m.rewardCc))) { setErr('Each milestone reward must be a whole number between 1 and 1,000,000 CC.'); return; }
+      if (priced.some((m) => !rewardOk(numericValueOrNull(m.rewardCc)))) { setErr('Each milestone reward must be a whole number between 1 and 1,000,000 CC.'); return; }
     }
     setBusy(true);
     const params: Record<string, unknown> = {
@@ -80,9 +95,9 @@ export function CreateBountyForm({ onCreated, prefill, onConsumePrefill }: {
     if (useMilestones) {
       params.milestones = milestones
         .filter((m) => m.title.trim())
-        .map((m) => ({ title: m.title, rewardCc: m.rewardCc }));
+        .map((m) => ({ title: m.title, rewardCc: numericValueOrNull(m.rewardCc) }));
     } else {
-      params.rewardCc = rewardCc;
+      params.rewardCc = rewardNum;
     }
     const r = await lensRun<{ bounty: PlatformBounty }>('bounties', 'create', params);
     setBusy(false);
@@ -182,8 +197,8 @@ export function CreateBountyForm({ onCreated, prefill, onConsumePrefill }: {
           <label className="flex items-center gap-2 text-xs text-zinc-400">
             <Coins className="w-4 h-4 text-amber-400" /> Total reward CC
             <input
-              type="number" min={1} max={1000000} value={rewardCc}
-              onChange={(e) => setRewardCc(e.target.value === '' ? 0 : Number(e.target.value))}
+              type="text" inputMode="decimal" value={rewardCc}
+              onChange={(e) => setRewardCc(e.target.value)}
               className="w-24 bg-zinc-950 border border-zinc-700 rounded px-2 py-1 text-sm text-zinc-100 focus:ring-2 focus:ring-amber-500 focus:outline-none"
             />
             <span className="text-[10px] text-lattice-muted">Minimum 1 CC — the amount you enter is the amount posted.</span>
@@ -200,8 +215,8 @@ export function CreateBountyForm({ onCreated, prefill, onConsumePrefill }: {
                   className="flex-1 bg-zinc-950 border border-zinc-700 rounded px-2 py-1 text-xs text-zinc-100 focus:ring-2 focus:ring-amber-500 focus:outline-none"
                 />
                 <input
-                  type="number" min={1} max={1000000} value={m.rewardCc}
-                  onChange={(e) => setMilestones((ms) => ms.map((x, j) => j === i ? { ...x, rewardCc: e.target.value === '' ? 0 : Number(e.target.value) } : x))}
+                  type="text" inputMode="decimal" value={m.rewardCc}
+                  onChange={(e) => setMilestones((ms) => ms.map((x, j) => j === i ? { ...x, rewardCc: e.target.value } : x))}
                   className="w-20 bg-zinc-950 border border-zinc-700 rounded px-2 py-1 text-xs text-zinc-100 focus:ring-2 focus:ring-amber-500 focus:outline-none"
                 />
                 {milestones.length > 1 && (
@@ -212,16 +227,18 @@ export function CreateBountyForm({ onCreated, prefill, onConsumePrefill }: {
               </div>
             ))}
             <button
-              onClick={() => setMilestones((ms) => [...ms, { title: '', rewardCc: 50 }])}
+              onClick={() => setMilestones((ms) => [...ms, { title: '', rewardCc: '50' }])}
               className="text-[11px] text-amber-400 hover:text-amber-300 flex items-center gap-1"
             >
               <Plus className="w-3 h-3" /> Add milestone
             </button>
             <p className="text-[10px] text-zinc-400">
-              Total pool: {milestones.reduce((s, m) => s + (m.rewardCc || 0), 0)} CC · each milestone minimum 1 CC
+              Total pool: {milestones.reduce((s, m) => s + (numericValueOrNull(m.rewardCc) || 0), 0)} CC · each milestone minimum 1 CC
             </p>
           </div>
         )}
+
+        {(rewardError || milestoneError) && <p className="text-xs text-red-400" role="alert">{rewardError || milestoneError}</p>}
 
         {err && <p className="text-xs text-red-400" role="alert">{err}</p>}
 

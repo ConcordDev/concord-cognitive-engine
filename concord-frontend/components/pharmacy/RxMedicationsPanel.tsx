@@ -40,6 +40,7 @@ export function RxMedicationsPanel({ onChange }: { onChange: () => void }) {
   const [schedFor, setSchedFor] = useState<string | null>(null);
   const [schedTimes, setSchedTimes] = useState('08:00, 20:00');
   const [query, setQuery] = useState('');
+  const [undoArmed, setUndoArmed] = useState<string | null>(null);
 
   // Details expand — pharmacy.med-detail + pharmacy.dose-history.
   const [detailFor, setDetailFor] = useState<string | null>(null);
@@ -195,10 +196,17 @@ export function RxMedicationsPanel({ onChange }: { onChange: () => void }) {
                 ) : (
                   <div className="flex items-center gap-2">
                     <span className={cn('text-[10px] capitalize', d.status === 'taken' ? 'text-emerald-400' : 'text-zinc-400')}>{d.status}</span>
-                    {d.status === 'taken' && (
-                      <button type="button" onClick={() => { void lensRun('pharmacy', 'dose-undo', { medId: d.medId, scheduledTime: d.time }).then(() => refresh()); }}
+                    {d.status === 'taken' && (undoArmed === `${d.medId}-${d.time}` ? (
+                      <span className="flex items-center gap-1">
+                        <button type="button" onClick={() => { setUndoArmed(null); void lensRun('pharmacy', 'dose-undo', { medId: d.medId, scheduledTime: d.time }).then(() => refresh()); }}
+                          className="text-[10px] text-amber-300 hover:text-white">Confirm undo</button>
+                        <button type="button" onClick={() => setUndoArmed(null)}
+                          className="text-[10px] text-zinc-400 hover:text-white">Cancel</button>
+                      </span>
+                    ) : (
+                      <button type="button" onClick={() => setUndoArmed(`${d.medId}-${d.time}`)}
                         className="text-[10px] text-zinc-400 hover:text-white">Undo</button>
-                    )}
+                    ))}
                   </div>
                 )}
               </li>

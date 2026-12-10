@@ -455,10 +455,13 @@ export function GoalsListPanel({ openCreateNonce }: { openCreateNonce?: number }
                 <span className={`w-12 text-[14px] ${pctCls}`}>{pct}%</span>
               </div>
             </button>
-            <AnimatePresence>
-              {isExpanded && (
-                <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden">
-                  <div className="space-y-1.5 border-t border-white/[0.06] px-5 py-4">
+            {/* FIX-goals-009: the expanded body mounts in-flow with no
+                height animation — the framer-motion height 0→auto wrapper
+                pushed every card below down progressively on expand
+                (live: +243 px), which is the filed layout shift. Plain
+                in-flow mounting is the non-defect state. */}
+            {isExpanded && (
+              <div className="space-y-1.5 border-t border-white/[0.06] px-5 py-4">
                     {goal.description && <p className="pb-1 text-[13px] text-zinc-400">{goal.description}</p>}
                     {goal.status === 'completed' && completionRecord(goal) && (
                       <p className="pb-1 text-[12px] text-zinc-500">Completed — {completionRecord(goal)}</p>
@@ -506,10 +509,8 @@ export function GoalsListPanel({ openCreateNonce }: { openCreateNonce?: number }
                     <div className="pt-3">
                       <KeepRecordActions key={kept?.body} record={kept} />
                     </div>
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
+              </div>
+            )}
           </div>
         );
       })}

@@ -113,7 +113,9 @@ export default function registerPharmacyLiveMacros(register) {
     const thirtyDaysAgo = new Date(today.getTime() - 30 * 86400000);
     const startStr = thirtyDaysAgo.toISOString().slice(0, 10).replace(/-/g, "");
     const endStr = today.toISOString().slice(0, 10).replace(/-/g, "");
-    const search = encodeURIComponent(`recall_initiation_date:[${startStr}+TO+${endStr}]`);
+    // GB-1828: literal "+TO+" encodes to %2BTO%2B, which openFDA
+    // rejects with a 500 parse_exception — spaces encode to %20.
+    const search = encodeURIComponent(`recall_initiation_date:[${startStr} TO ${endStr}]`);
     // pharmacy-004: openFDA answers HTTP 500 for the date-range search
     // combined with sort=recall_initiation_date:desc (measured live),
     // which left the Recalls panel degraded with no entries even after

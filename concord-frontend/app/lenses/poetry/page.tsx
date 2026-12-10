@@ -213,6 +213,17 @@ export default function PoetryPage() {
     writeDraft(title, body);
   }, [composing, title, body]);
 
+  // poetry-004: Escape dismisses the New poem form. The draft
+  // mirror above keeps the in-progress text, so nothing is lost.
+  useEffect(() => {
+    if (!composing) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setComposing(false);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [composing]);
+
   // FIX-poetry-001: the page's own search — re-queries poem-list
   // server-side with the typed query (the CollectionPanel contract),
   // debounced. Re-runs when the underlying list changes so a mutation

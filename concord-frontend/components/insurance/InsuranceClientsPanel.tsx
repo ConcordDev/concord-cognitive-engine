@@ -9,7 +9,7 @@
  * Backed by the real `insurance.client-add`/`client-list` macros.
  */
 
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Loader2, Plus, Search, Phone, Mail, MapPin, FileText, ClipboardList, DollarSign, Trash2 } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
@@ -33,6 +33,18 @@ export function InsuranceClientsPanel({ clients, loading, query, onQueryChange, 
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [confirmId, setConfirmId] = useState<string | null>(null);
+
+  // FIX-insurance-005: Escape closes the open dialog. Focus stays on the
+  // trigger after a click, so a handler on the dialog alone never sees the
+  // key — listen on the document while a dialog is open.
+  useEffect(() => {
+    if (!showAdd && confirmId == null) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { setShowAdd(false); setConfirmId(null); }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [showAdd, confirmId]);
 
   // Governed exit (F6): two-step confirm; the server detaches the client's
   // policies/claims (their stamped names survive) rather than orphaning them.

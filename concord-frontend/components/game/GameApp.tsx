@@ -292,6 +292,7 @@ export default function GameApp() {
   const [mgCombo, setMgCombo] = useState(0);
   const [mgBestCombo, setMgBestCombo] = useState(0);
   const [mgXpAwarded, setMgXpAwarded] = useState(0);
+  const [mgTargets, setMgTargets] = useState<Array<{ id: number; x: number; y: number; radius: number; points: number; color: string }>>([]);
 
   // Simulation refs -- mutated directly inside requestAnimationFrame
   const simRef = useRef({
@@ -320,7 +321,24 @@ export default function GameApp() {
     setMgMisses(s.misses);
     setMgCombo(s.combo);
     setMgBestCombo(s.bestCombo);
+    setMgTargets(s.targets.map((t) => ({ id: t.id, x: t.x, y: t.y, radius: t.radius, points: t.points, color: t.color })));
   }, []);
+
+  // Operable DOM target controls: canvas targets are mirrored as buttons so
+  // keyboard and assistive users can register hits, not only pointer clicks.
+  const registerTargetHit = useCallback((targetId: number) => {
+    const s = simRef.current;
+    const hitIndex = s.targets.findIndex((t) => t.id === targetId);
+    if (hitIndex < 0) return;
+    const target = s.targets[hitIndex];
+    s.combo++;
+    s.hits++;
+    if (s.combo > s.bestCombo) s.bestCombo = s.combo;
+    const comboMultiplier = 1 + (s.combo - 1) * 0.25;
+    s.score += Math.round(target.points * comboMultiplier);
+    s.targets.splice(hitIndex, 1);
+    syncStateFromSim();
+  }, [syncStateFromSim]);
 
   const startMiniGame = useCallback(() => {
     // Reset React state
@@ -1482,17 +1500,39 @@ export default function GameApp() {
                 </motion.div>
               </div>
             )}
-            <canvas
-              ref={canvasRef}
-              width={800}
-              height={450}
-              onClick={handleCanvasClick}
-              className={cn(
-                'w-full rounded-lg',
-                mgState === 'playing' ? 'cursor-crosshair' : 'cursor-default',
-              )}
-              style={{ aspectRatio: '16/9', imageRendering: 'auto' }}
-            />
+            <div className="relative">
+              <canvas
+                ref={canvasRef}
+                width={800}
+                height={450}
+                onClick={handleCanvasClick}
+                className={cn(
+                  'w-full rounded-lg',
+                  mgState === 'playing' ? 'cursor-crosshair' : 'cursor-default',
+                )}
+                style={{ aspectRatio: '16/9', imageRendering: 'auto' }}
+              />
+              {mgState === 'playing' && mgTargets.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  data-testid="mg-target-button"
+                  aria-label={`Hit target worth ${t.points} points`}
+                  onClick={() => registerTargetHit(t.id)}
+                  className="absolute rounded-full focus:outline-none focus:ring-2 focus:ring-amber-400"
+                  style={{
+                    left: `${(t.x / 800) * 100}%`,
+                    top: `${(t.y / 450) * 100}%`,
+                    width: `${Math.max(40, (t.radius * 2 / 800) * 100)}%`,
+                    minWidth: 40,
+                    minHeight: 40,
+                    aspectRatio: '1',
+                    transform: 'translate(-50%, -50%)',
+                    background: 'transparent',
+                  }}
+                />
+              ))}
+            </div>
           </div>
 
           {/* How to play */}

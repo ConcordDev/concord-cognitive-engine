@@ -261,10 +261,19 @@
   }
 
   /* Input Field */
+  /* FIX-input-lattice (F0, grouped build plan): was `text-white` on
+     `bg-lattice-deep`, which flips with the theme (#0d0d14 dark /
+     #f5f5f7 light) while the text did not — white on near-white in
+     light theme measured 1.09:1. `text-lattice-text` flips with the
+     same variables (#e4e4e7 dark / #18181b light), so the pairing is
+     self-contained in both themes. Note the light-theme retrofit
+     below ([data-theme="light"] .text-white) cannot rescue this
+     token: it targets elements carrying the literal `text-white`
+     class, while @apply inlines the color into `.input-lattice`. */
   .input-lattice {
     @apply w-full px-4 py-2 rounded-lg;
     @apply bg-lattice-deep border border-lattice-border;
-    @apply text-white placeholder:text-gray-500;
+    @apply text-lattice-text placeholder:text-gray-500;
     @apply focus:outline-none focus:border-neon-blue/50 focus:ring-1 focus:ring-neon-blue/30;
     @apply transition-all duration-150;
   }
@@ -820,11 +829,15 @@ button, a, input, textarea, select {
 /* INC-129: mobile viewport height + nav-safe bottom padding.
    100vh fallback for legacy browsers; 100dvh matches the dynamic visible
    viewport on iOS Safari / Android Chrome so the shell doesn't extend under
-   the browser toolbar. mobile-nav-pad reserves the MobileNav height (h-14 =
-   56px ≈ 3.5rem) plus the home indicator safe-area inset; 4rem gives the
-   same 64px Tailwind pb-16 baseline on devices without an inset. */
+   the browser toolbar. mobile-nav-pad reserves the fixed bottom chrome:
+   the MobileNav (h-14 = 56px) plus the NorthStar CTA / HelpButton band,
+   which sits at bottom 4rem + safe-area and is 44px tall, so its top edge
+   is 4rem + 44px = 108px above the viewport bottom (FIX-settings-002).
+   7rem (112px) clears that band with the same small margin the old 4rem
+   gave the nav alone; 4rem (64px) cleared the nav but left footer links
+   under the CTA/help controls at full scroll. */
 .app-viewport-h { height: 100vh; height: 100dvh; }
-.mobile-nav-pad { padding-bottom: calc(4rem + env(safe-area-inset-bottom, 0px)); }
+.mobile-nav-pad { padding-bottom: calc(7rem + env(safe-area-inset-bottom, 0px)); }
 @media (min-width: 768px) { .mobile-nav-pad { padding-bottom: 0; } }
 
 /* Phones (390px audit width): corner FABs using Tailwind bottom-4..12 sit

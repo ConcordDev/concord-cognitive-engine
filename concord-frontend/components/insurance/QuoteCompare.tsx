@@ -69,11 +69,13 @@ export function QuoteCompare() {
       </header>
       <p className="px-4 pt-3 text-xs text-zinc-300">Live carrier quotes need a broker key. Concord does not invent premiums. Compare names that requirement instead of showing made-up prices.</p>
       <div className="p-3 border-b border-white/10 grid grid-cols-4 gap-2 text-xs">
-        <select value={kind} onChange={e => setKind(e.target.value as 'auto' | 'home' | 'renters' | 'life' | 'umbrella')} className="px-2 py-1.5 bg-lattice-deep border border-lattice-border rounded text-white">
+        {/* FIX-insurance-010: the Quote Shopping selects were unnamed
+            comboboxes — a screen reader announced no purpose. */}
+        <select aria-label="Coverage type" value={kind} onChange={e => setKind(e.target.value as 'auto' | 'home' | 'renters' | 'life' | 'umbrella')} className="px-2 py-1.5 bg-lattice-deep border border-lattice-border rounded text-white">
           <option value="auto">Auto</option><option value="home">Home</option><option value="renters">Renters</option><option value="life">Life</option><option value="umbrella">Umbrella</option>
         </select>
         <input value={zip} onChange={e => setZip(e.target.value)} placeholder="ZIP code" className="px-2 py-1.5 bg-lattice-deep border border-lattice-border rounded text-white" />
-        <select value={coverage} onChange={e => setCoverage(e.target.value as 'minimum' | 'standard' | 'premium')} className="px-2 py-1.5 bg-lattice-deep border border-lattice-border rounded text-white">
+        <select aria-label="Coverage level" value={coverage} onChange={e => setCoverage(e.target.value as 'minimum' | 'standard' | 'premium')} className="px-2 py-1.5 bg-lattice-deep border border-lattice-border rounded text-white">
           <option value="minimum">Minimum (state min)</option>
           <option value="standard">Standard (100/300/100)</option>
           <option value="premium">Premium (500/500/500)</option>

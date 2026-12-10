@@ -37,6 +37,7 @@ import { FallbackChainPanel } from '@/components/byo-keys/FallbackChainPanel';
 import { KeyHealthPanel } from '@/components/byo-keys/KeyHealthPanel';
 import { OrgKeysPanel } from '@/components/byo-keys/OrgKeysPanel';
 import { ModelPickerModal } from '@/components/byo-keys/ModelPickerModal';
+import { topOverlay } from '@/lib/a11y/overlay-keyboard';
 import { brainRecordForSlot, slotRouteCopy, type PodBrain } from '@/components/byo-keys/slotRouteCopy';
 import { buildSaveRequest, saveFailureMessage } from '@/components/byo-keys/byoSaveRequest';
 
@@ -165,11 +166,29 @@ export default function ByoKeysLens() {
     setTestResult(null);
   };
 
-  const cancelEdit = () => {
+  // Stable so the FIX-byo-keys-014 Escape effect below does not re-subscribe
+  // on every render.
+  const cancelEdit = useCallback(() => {
     setSaveError(null);
     setEditing(null);
     setForm({ provider: 'anthropic', modelId: '', apiKey: '', baseUrl: '' });
-  };
+  }, []);
+
+  // FIX-byo-keys-014 (Path C): the add/edit form is inline, not an overlay,
+  // so the shared overlay-keyboard layer never sees it — Escape closes the
+  // form directly. If a dialog overlay is open (e.g. the model picker),
+  // the shared layer owns Escape for it and the form stays open.
+  useEffect(() => {
+    if (editing === null) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (topOverlay()) return;
+      e.preventDefault();
+      cancelEdit();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [editing, cancelEdit]);
 
   const save = async (slot: string) => {
     const req = buildSaveRequest(slot, form, providers.find(p => p.id === form.provider), overridesBySlot.get(slot));

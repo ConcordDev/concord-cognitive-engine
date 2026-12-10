@@ -253,6 +253,9 @@ export function AdvisoryActionMenu({ advisory, onClose }: { advisory: AdvisoryLi
       <motion.div
         initial={{ y: 30, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 30, opacity: 0 }}
         className="w-full max-w-2xl bg-zinc-950 border border-rose-500/30 rounded-t-2xl md:rounded-xl overflow-hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Advisory actions"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="p-4 border-b border-rose-500/20 flex items-start gap-3">

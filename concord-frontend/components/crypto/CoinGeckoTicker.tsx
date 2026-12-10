@@ -39,13 +39,26 @@ export function CoinGeckoTicker() {
   const coins = useQuery({
     queryKey: ['coingecko-markets', vs],
     queryFn: async () => {
-      const r = await lensRun<{ coins?: Coin[]; stale?: boolean; fetchedAt?: number }>('crypto', 'coingecko-markets', { vs, perPage: 30, changes: true });
-      const out = r.data?.result;
-      if (!r.data?.ok || !out) throw new Error(r.data?.error || 'coingecko unavailable');
-      return { items: out.coins || [], stale: !!out.stale, fetchedAt: out.fetchedAt ?? null };
+      // FIX-crypto-007: the ticker used to wait on the 120s axios default
+      // with unbounded retries, so a cold/slow upstream held "Pulling live
+      // ticker…" long past any walker's patience. Bound the wait: 15s covers
+      // a cold feed-cache fetch (10s server timeout) plus overhead; past that
+      // the query fails honestly into the error state below, and the Retry
+      // button re-runs it.
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 15_000);
+      try {
+        const r = await lensRun<{ coins?: Coin[]; stale?: boolean; fetchedAt?: number }>({ domain: 'crypto', action: 'coingecko-markets', input: { vs, perPage: 30, changes: true }, signal: ctrl.signal });
+        const out = r.data?.result;
+        if (!r.data?.ok || !out) throw new Error(r.data?.error || 'coingecko unavailable');
+        return { items: out.coins || [], stale: !!out.stale, fetchedAt: out.fetchedAt ?? null };
+      } finally {
+        clearTimeout(timer);
+      }
     },
     staleTime: 60_000,
     refetchInterval: 60_000,
+    retry: 1,
   });
 
   const list = coins.data?.items || [];
@@ -81,7 +94,7 @@ export function CoinGeckoTicker() {
           )}
         </div>
       </header>
-      {coins.isError && <div className="rounded border border-red-500/20 bg-red-500/5 px-3 py-2 text-xs text-red-300">CoinGecko is unavailable right now — nothing is being shown in its place.</div>}
+      {coins.isError && <div className="rounded border border-red-500/20 bg-red-500/5 px-3 py-2 text-xs text-red-300 flex items-center justify-between gap-3"><span>CoinGecko is unavailable right now — nothing is being shown in its place.</span><button type="button" onClick={() => coins.refetch()} className="shrink-0 px-2 py-1 text-[11px] rounded bg-cyan-500 text-black font-bold hover:bg-cyan-400">Retry</button></div>}
       {meta?.stale && <div className="rounded border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-xs text-amber-300">Showing cached CoinGecko data{meta.fetchedAt ? ` from ${new Date(meta.fetchedAt).toLocaleString()}` : ''} — live source unavailable.</div>}
       {coins.isPending && <div className="flex items-center gap-2 text-xs text-gray-400"><Loader2 className="h-4 w-4 animate-spin" /> Pulling live ticker…</div>}
       <div className="space-y-1 max-h-[500px] overflow-y-auto">

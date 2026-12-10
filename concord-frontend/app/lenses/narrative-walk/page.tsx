@@ -206,6 +206,9 @@ export default function NarrativeWalkLensPage() {
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
       if (e.key === 'ArrowRight') { e.preventDefault(); beginOrAdvance(); }
       else if (e.key === 'ArrowLeft') { e.preventDefault(); goBack(); }
+      // narrative-walk-002: Enter advances too, unless focus sits on
+      // an interactive control (its native activation already fires).
+      else if (e.key === 'Enter' && !(t && t.closest('button, a, [role="button"]'))) { e.preventDefault(); beginOrAdvance(); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

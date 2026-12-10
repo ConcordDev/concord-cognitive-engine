@@ -775,14 +775,18 @@ export function ChatWorkspacePanel(_props: ChatWorkspacePanelProps = {}) {
   // never as other content standing in for the transcript.
   const [threadLoading, setThreadLoading] = useState(false);
   useEffect(() => {
-    if (!selectedConversation) { setThreadLoading(false); return; }
+    if (!selectedConversation) { setLocalMessages([]); setThreadLoading(false); return; }
     if (locallyCreatedSessionRef.current === selectedConversation) {
       locallyCreatedSessionRef.current = null;
       return;
     }
     const saved = loadMessagesForSession<Message>(selectedConversation);
+    // FIX-black-market-006: a thread switch must not leave the previous
+    // thread's messages standing in the pane while this one loads (or,
+    // for a fresh Ask thread, at all). Paint this thread's saved
+    // messages — empty included — before any server hydration.
+    setLocalMessages(saved);
     if (saved.length > 0) {
-      setLocalMessages(saved);
       setThreadLoading(false);
       // Signed out, this device is the record. Signed in, the cache only
       // paints first; the server's copy below is the one that counts.
@@ -1272,7 +1276,7 @@ export function ChatWorkspacePanel(_props: ChatWorkspacePanelProps = {}) {
           (systemPrompt ? '\n\n' : '') +
           `Current domain context: ${domainContext}. Use domain-specific knowledge and terminology.`;
         if (domainContext === 'black-market') {
-          systemPrompt += ' Prices in this lens are Sparks only, never real money, dollars, or fiat.';
+          systemPrompt += ' Prices in this lens are Sparks only, never real money, dollars, or fiat. If asked what the prices are denominated in, identify them as Sparks — the lens copy states Sparks only, so do not say the lens data leaves the currency unidentified.';
         }
       }
 
