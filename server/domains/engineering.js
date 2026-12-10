@@ -961,7 +961,7 @@ export default function registerEngineeringActions(registerLensAction) {
       })),
       members: arr(m.members, MODEL_LIMITS.members).map((x) => ({
         id: egClean(x?.id, 40), nodeI: egClean(x?.nodeI, 40), nodeJ: egClean(x?.nodeJ, 40),
-        area: num(x?.area), momentI: num(x?.momentI), elasticModulus: num(x?.elasticModulus),
+        area: num(x?.area), momentI: num(x?.momentI), depthIn: num(x?.depthIn), elasticModulus: num(x?.elasticModulus),
         allowableStress: num(x?.allowableStress), material: egClean(x?.material, 60),
       })),
       loads: arr(m.loads, MODEL_LIMITS.loads).map((l) => {
@@ -1180,6 +1180,7 @@ export default function registerEngineeringActions(registerLensAction) {
             nodeJ: nodeId,
             area: m.area,
             momentI: m.momentI,
+            depthIn: m.depthIn,
             elasticModulus: m.elasticModulus,
             allowableStress: m.allowableStress,
             material: m.material,
@@ -1828,6 +1829,8 @@ export default function registerEngineeringActions(registerLensAction) {
           combinedStress: stress ? stress.combinedStress : 0,
           axialStress: stress ? stress.axialStress : 0,
           bendingStress: stress ? stress.bendingStress : 0,
+          cIn: stress ? stress.cIn : null,
+          cBasis: stress ? stress.cBasis : null,
           allowableStress: util ? util.allowableStress : null,
         };
       });

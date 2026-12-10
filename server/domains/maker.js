@@ -19,6 +19,7 @@
 
 import crypto from "node:crypto";
 import { actorId as authzActorId } from "../lib/lens-authz.js";
+import { registerLensExportProvider } from "../lib/lens-export.js";
 
 function actorId(ctx) {
   return authzActorId(ctx);
@@ -48,6 +49,32 @@ function projectRow(row) {
 }
 
 export default function registerMakerMacros(register) {
+  // NT-maker-export_nothing-127: makes live in the `maker_pieces` table,
+  // which no export leg reached — the bench showed the probe make while
+  // Export reported nothing to export in both formats. Register a
+  // caller-scoped provider reading the same table maker.list reads, in
+  // the same order.
+  registerLensExportProvider("maker", (ctx) => {
+    // Legacy App Maker records stay out: they belong to App Maker, not
+    // the bench — the F5 reclaim path imports them into maker_pieces at
+    // the owner's act, and only then do they export.
+    const db = ctx?.db;
+    const userId = ctx?.actor?.userId || ctx?.actor?.id || null;
+    if (!db || !userId) return [];
+    let rows = [];
+    try {
+      rows = db.prepare(`SELECT * FROM maker_pieces WHERE user_id = ? ORDER BY updated_at DESC LIMIT 500`).all(userId);
+    } catch { return []; }
+    return rows.map((r) => ({
+      id: r.id,
+      type: "make",
+      title: r.name || "Untitled make",
+      createdAt: r.created_at ?? null,
+      updatedAt: r.updated_at ?? r.created_at ?? null,
+      data: { name: r.name, spec: r.spec || "" },
+    }));
+  });
+
   /**
    * maker.create — start a new make. input: { name, spec? }
    */

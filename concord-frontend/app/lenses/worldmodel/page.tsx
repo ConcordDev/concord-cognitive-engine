@@ -18,6 +18,7 @@ import { LensShell } from '@/components/lens/LensShell';
 import { DepthBadge } from '@/components/lens/DepthBadge';
 import { CrossLensRecentsPanel } from '@/components/lens/CrossLensRecentsPanel';
 import { cn } from '@/lib/utils';
+import { onRovingTabsKeyDown, rovingTabIndex } from '@/lib/a11y/roving-tabs';
 import { useLensNav } from '@/hooks/useLensNav';
 import { useLensCommand } from '@/hooks/useLensCommand';
 import { GraphPanel } from '@/components/worldmodel/GraphPanel';
@@ -166,13 +167,14 @@ export default function WorldmodelLensPage() {
           </div>
         </div>
 
-        <nav className="mb-6 inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-white/10 bg-white/[0.03] p-1" aria-label="Worldmodel sections">
-          {VIEWS.map(({ id, label, icon: Icon, keys, countKey }) => {
+        <nav className="mb-6 inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-white/10 bg-white/[0.03] p-1" aria-label="Worldmodel sections" onKeyDown={onRovingTabsKeyDown}>
+          {VIEWS.map(({ id, label, icon: Icon, keys, countKey }, i) => {
             const on = active === id;
             return (
               <button
                 key={id}
                 type="button"
+                tabIndex={rovingTabIndex(on, i, true)}
                 onClick={() => setActive(id)}
                 aria-current={on ? 'page' : undefined}
                 title={`${label} (${keys})`}

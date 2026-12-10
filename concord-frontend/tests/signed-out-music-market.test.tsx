@@ -3,13 +3,32 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react';
 
 const { apiGet, openAuth } = vi.hoisted(() => ({ apiGet: vi.fn(), openAuth: vi.fn() }));
+// The mounted MusicLibraryPanel / MusicRadioPanel call lensRun on mount
+// (track-list + playlist-list; genre-hub + audio-settings-get +
+// radio-status + sleep-timer-get). A bare vi.fn() would return undefined
+// and both panels' loads would throw on r.data. Dispatch on action so the
+// panels always get a well-formed response.
+const lensRunCalls: Array<{ action: string; input: Record<string, unknown> }> = [];
+const lensRun = vi.fn(async (_d: string, action: string, input: Record<string, unknown> = {}) => {
+  lensRunCalls.push({ action, input });
+  switch (action) {
+    case 'track-list': return { data: { ok: true, result: { tracks: [] }, error: null } };
+    case 'playlist-list': return { data: { ok: true, result: { playlists: [] }, error: null } };
+    case 'genre-hub': return { data: { ok: true, result: { genres: [] }, error: null } };
+    case 'audio-settings-get': return { data: { ok: true, result: { settings: null }, error: null } };
+    case 'radio-status': return { data: { ok: true, result: { station: null }, error: null } };
+    case 'sleep-timer-get': return { data: { ok: true, result: { active: false }, error: null } };
+    case 'smart-shuffle': return { data: { ok: true, result: { tracks: [], dj: 'A mix for you.' }, error: null } };
+    default: return { data: { ok: true, result: {}, error: null } };
+  }
+});
 // GB-1536: a visitor's write control opens the ONE signup modal in place (useGuestAuth) instead of
 // linking away to /login. Spy on openAuth; the rest of lib/guest stays real.
 vi.mock('@/lib/guest', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/guest')>()),
   useGuestAuth: () => ({ openAuth }),
 }));
-vi.mock('@/lib/api/client', () => ({ api: { get: (...a: unknown[]) => apiGet(...a) } }));
+vi.mock('@/lib/api/client', () => ({ api: { get: (...a: unknown[]) => apiGet(...a) }, lensRun: (...a: unknown[]) => lensRun(...a) }));
 vi.mock('next/link', () => ({ default: ({ children, href, ...rest }: { children: React.ReactNode; href: string }) => <a href={href} {...rest}>{children}</a> }));
 vi.mock('@/components/music/liner/LinerNotesApp', () => ({ LinerNotesApp: () => <div data-testid="member-music-workspace" /> }));
 vi.mock('@/components/market/MarketListingsPanel', () => ({ MarketListingsPanel: () => null }));
@@ -28,6 +47,7 @@ beforeEach(() => {
   window.history.replaceState(null, '', '/lenses/music');
   apiGet.mockReset();
   openAuth.mockReset();
+  lensRunCalls.length = 0;
   vi.stubGlobal('fetch', vi.fn(async () => ({ status: 206, headers: new Headers(SIGNED_OUT_PREVIEW) }) as unknown as Response));
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.history.replaceState(null, '', '/'); });
@@ -125,5 +145,23 @@ describe('/lenses/music entry', () => {
     render(<MusicLensEntry />);
     expect(screen.getByTestId('member-music-workspace')).toBeTruthy();
     expect(apiGet).not.toHaveBeenCalled();
+  });
+
+  it('MOUNT: the Music Library and Radio panels are mounted on the member view (pin — fails unmounted, passes mounted)', async () => {
+    render(<AnonBrowseProvider value={false}><MusicLensEntry /></AnonBrowseProvider>);
+    expect(screen.getByTestId('member-music-workspace')).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Playlists' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'AI DJ — Smart Shuffle' })).toBeTruthy();
+    expect(screen.getByTestId('music-library')).toBeTruthy();
+    expect(screen.getByTestId('music-radio')).toBeTruthy();
+  });
+
+  it('RADIO: Start a DJ session calls smart-shuffle', async () => {
+    render(<AnonBrowseProvider value={false}><MusicLensEntry /></AnonBrowseProvider>);
+    const button = await screen.findByRole('button', { name: 'Start a DJ session' });
+    fireEvent.click(button);
+    await waitFor(() => expect(lensRunCalls.some((c) => c.action === 'smart-shuffle')).toBe(true));
+    // The panel renders the DJ line inside curly quotes, so match by substring.
+    expect(await screen.findByText(/A mix for you/)).toBeTruthy();
   });
 });

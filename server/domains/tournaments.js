@@ -28,8 +28,34 @@
 
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { acceptTournamentTitle } from "../lib/bounded-text.js";
+import { registerLensExportProvider } from "../lib/lens-export.js";
 export default function registerTournamentsActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
+
+  // NT-tournaments-export_nothing-140: tournaments live in the
+  // `bracket_tournaments` table (or the in-memory fallback Map when the
+  // table is absent), which no export leg reached — the panel listed 9
+  // tournaments while Export reported nothing to export in both formats.
+  // The generic panel-state leg reads only the raw STATE Map, which is
+  // empty when the store is DB-backed. Register a caller-scoped provider
+  // reading the domain's own store selector, so it follows whichever
+  // backing the live store uses.
+  registerLensExportProvider("tournaments", (ctx) => {
+    const userId = ctx?.actor?.userId || ctx?.actor?.id || null;
+    if (!userId) return [];
+    const st = store(ctx);
+    return st.listForUser(userId).map((t) => {
+      const v = publicView(t);
+      return {
+        id: v.id,
+        type: "tournament",
+        title: v.title || "Untitled tournament",
+        createdAt: v.createdAt ?? null,
+        updatedAt: v.createdAt ?? null,
+        data: v,
+      };
+    });
+  });
   // ─── in-memory fallback state ──────────────────────────────────────
   function getMemState() {
     const STATE = globalThis._concordSTATE || (globalThis._concordSTATE = {});

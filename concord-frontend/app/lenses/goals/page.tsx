@@ -11,7 +11,7 @@
 import { useMemo, useState, type ComponentType } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
-  Target, Swords, TrendingUp, Flag, Zap, Users, Sparkles,
+  Target, Swords, TrendingUp, Flag, Zap, Users, Sparkles, Plus,
 } from 'lucide-react';
 import { LensShell } from '@/components/lens/LensShell';
 import { CrossLensRecentsPanel } from '@/components/lens/CrossLensRecentsPanel';
@@ -58,6 +58,11 @@ export default function GoalsLensPage() {
   const { latestData: realtimeData, insights: realtimeInsights, isLive, lastUpdated } = useRealtimeLens('goals');
   const reduceMotion = useReducedMotion();
   const [active, setActive] = useState<GoalTab>('goals');
+  // FIX-goals-009 leg 1: the New goal action lives on this page, not in the
+  // list panel. Each click bumps this nonce; the goals panel opens its
+  // create form whenever the nonce changes (including on mount after a
+  // view switch), so the action works from every view, not just the list.
+  const [newGoalNonce, setNewGoalNonce] = useState(0);
   const navViews = omitCommunityRedditViews(VIEWS, ['feed']);
 
   useLensCommand(
@@ -89,6 +94,31 @@ export default function GoalsLensPage() {
     <LensShell lensId="goals" asMain={false}>
       <DepthBadge lensId="goals" size="sm" className="ml-2" />
       <div data-lens-theme="goals" className="px-8 pt-4 pb-6">
+        {/* FIX-goals-009 leg 1: the New goal action is position:fixed, so
+            its DOM position is free — it mounts FIRST in the page content
+            so a keyboard user reaches it first inside <main>, instead of
+            tabbing through the header chips, GoalSearch and the six
+            view-nav buttons first (31 Tabs live). It used to mount first
+            in the list panel, which sits after all of that. */}
+        {/* FIX-goals-004: this button kept the desktop fixed placement
+            (bottom-8 right-8) at phone width, where the MobileNav
+            (fixed bottom-0, z-50) covers its lower strip and the Help
+            launcher crowds its right edge — the nav intercepted the
+            pointer events. It now takes the NorthStarFrame CTA's
+            mobile geometry: on the nav's own line (bottom 4rem +
+            safe-area), left of the Help launcher (right 4.75rem),
+            icon-collapsed below sm with the label kept as the
+            accessible name; from md (nav hidden) the desktop
+            placement returns. */}
+        <button
+          type="button"
+          onClick={() => { setActive('goals'); setNewGoalNonce((n) => n + 1); }}
+          className="fixed bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] right-[4.75rem] z-30 inline-flex min-h-[44px] items-center gap-2 rounded-full bg-teal-400 px-4 py-2.5 text-[15px] font-medium text-black shadow-[0_8px_32px_rgba(45,212,191,0.25)] transition-colors hover:bg-teal-300 sm:px-6 sm:py-3.5 md:bottom-8 lg:right-8"
+          aria-label="New goal"
+        >
+          <Plus className="h-4 w-4" />
+          <span className="hidden sm:inline">New goal</span>
+        </button>
         {/* North star (docs/lens-northstar/07-goals): name header, two
             starter chips, quiet view links; the list follows. */}
         <h1 className="font-vault text-[2.75rem] leading-tight text-zinc-100">Goals</h1>
@@ -125,7 +155,7 @@ export default function GoalsLensPage() {
 
         <AnimatePresence mode="wait">
           <motion.div key={active} {...motionProps} className="pt-4">
-            <Panel />
+            {active === 'goals' ? <GoalsListPanel openCreateNonce={newGoalNonce} /> : <Panel />}
           </motion.div>
         </AnimatePresence>
 

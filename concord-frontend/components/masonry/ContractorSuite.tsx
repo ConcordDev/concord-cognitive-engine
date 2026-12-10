@@ -34,6 +34,7 @@ import {
 } from 'lucide-react';
 import Image from 'next/image';
 import { lensRun } from '@/lib/api/client';
+import { numericValueOrNull } from '@/lib/form-guards';
 import { ChartKit } from '@/components/viz';
 import { TimelineView, type TimelineEvent } from '@/components/viz';
 
@@ -122,8 +123,15 @@ const btnS = 'inline-flex items-center gap-1 rounded border border-zinc-700 bg-z
 const money = (n: number | undefined) => `$${(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 // ───────────────────────── 1. Visual takeoff ─────────────────────────
-interface Segment { id: string; label: string; lengthFeet: number; heightFeet: number; }
-interface Opening { id: string; label: string; widthFeet: number; heightFeet: number; }
+// F6 (masonry-002): dimension fields hold the RAW input string, not a
+// number. A numeric state + Number(e.target.value) silently drops the minus
+// sign (the "-" keystroke parses to NaN and React clears it), so a length
+// of -2 was computed and saved as 2 and the takeoffError range check below
+// could never fire for a negative. Parse only at validation/save via
+// numericValueOrNull. (Server Takeoff rows keep numeric dimensions; the
+// form draft is the only string shape — see beginEdit's String() calls.)
+interface Segment { id: string; label: string; lengthFeet: string; heightFeet: string; }
+interface Opening { id: string; label: string; widthFeet: string; heightFeet: string; }
 interface Takeoff {
   id: string; name: string; material: string; materialLabel: string;
   segments: Array<Segment & { areaSqFt: number }>;
@@ -133,8 +141,8 @@ interface Takeoff {
   mortarBags80lb: number; materialCost: number; mortarCost: number; totalMaterialCost: number;
 }
 let segSeq = 0;
-const newSeg = (): Segment => ({ id: `s${++segSeq}`, label: 'Wall', lengthFeet: 0, heightFeet: 0 });
-const newOpen = (): Opening => ({ id: `o${++segSeq}`, label: 'Window', widthFeet: 0, heightFeet: 0 });
+const newSeg = (): Segment => ({ id: `s${++segSeq}`, label: 'Wall', lengthFeet: '0', heightFeet: '0' });
+const newOpen = (): Opening => ({ id: `o${++segSeq}`, label: 'Window', widthFeet: '0', heightFeet: '0' });
 
 function TakeoffTab() {
   const [name, setName] = useState('');
@@ -148,12 +156,12 @@ function TakeoffTab() {
   const [preview, setPreview] = useState<Takeoff | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
-  const dims = [...segments.map((s) => [s.lengthFeet, s.heightFeet]), ...openings.map((o) => [o.widthFeet, o.heightFeet])].flat();
+  const dims = [...segments.map((s) => [numericValueOrNull(s.lengthFeet), numericValueOrNull(s.heightFeet)]), ...openings.map((o) => [numericValueOrNull(o.widthFeet), numericValueOrNull(o.heightFeet)])].flat();
   const takeoffError = !name.trim()
     ? 'A takeoff name is required.'
     : name.trim().length > 120
       ? 'Name must be at most 120 characters.'
-      : dims.some((n) => !Number.isFinite(n) || n < 0 || n > 1000)
+      : dims.some((n) => n === null || !Number.isFinite(n) || n < 0 || n > 1000)
         ? 'Each length and height must be a number from 0 to 1000 feet.'
         : null;
 
@@ -179,8 +187,8 @@ function TakeoffTab() {
     setName(t.name);
     setMaterial(t.material);
     setWaste(t.wastePct);
-    setSegments(t.segments.map((s) => ({ id: s.id, label: s.label, lengthFeet: s.lengthFeet, heightFeet: s.heightFeet })));
-    setOpenings((t.openings || []).map((o) => ({ id: o.id, label: o.label, widthFeet: o.widthFeet, heightFeet: o.heightFeet })));
+    setSegments(t.segments.map((s) => ({ id: s.id, label: s.label, lengthFeet: String(s.lengthFeet), heightFeet: String(s.heightFeet) })));
+    setOpenings((t.openings || []).map((o) => ({ id: o.id, label: o.label, widthFeet: String(o.widthFeet), heightFeet: String(o.heightFeet) })));
     setPreview(t);
     setFormError(null);
   };
@@ -219,8 +227,8 @@ function TakeoffTab() {
         {segments.map((sg, i) => (
           <div key={sg.id} className="mt-2 grid grid-cols-[1fr_60px_60px_28px] gap-1.5">
             <input className={inp} value={sg.label} onChange={(e) => setSegments((s) => s.map((x, idx) => idx === i ? { ...x, label: e.target.value } : x))} />
-            <input type="number" className={inp} placeholder="L ft" value={sg.lengthFeet} onChange={(e) => setSegments((s) => s.map((x, idx) => idx === i ? { ...x, lengthFeet: e.target.value === '' ? 0 : Number(e.target.value) } : x))} />
-            <input type="number" className={inp} placeholder="H ft" value={sg.heightFeet} onChange={(e) => setSegments((s) => s.map((x, idx) => idx === i ? { ...x, heightFeet: e.target.value === '' ? 0 : Number(e.target.value) } : x))} />
+            <input type="text" inputMode="decimal" className={inp} placeholder="L ft" value={sg.lengthFeet} onChange={(e) => setSegments((s) => s.map((x, idx) => idx === i ? { ...x, lengthFeet: e.target.value } : x))} />
+            <input type="text" inputMode="decimal" className={inp} placeholder="H ft" value={sg.heightFeet} onChange={(e) => setSegments((s) => s.map((x, idx) => idx === i ? { ...x, heightFeet: e.target.value } : x))} />
             <button className="rounded border border-zinc-800 text-zinc-400 hover:text-rose-300" onClick={() => setSegments((s) => s.filter((_, idx) => idx !== i))} aria-label="Remove segment"><Trash2 className="mx-auto h-3 w-3" /></button>
           </div>
         ))}
@@ -232,8 +240,8 @@ function TakeoffTab() {
         {openings.map((op, i) => (
           <div key={op.id} className="mt-2 grid grid-cols-[1fr_60px_60px_28px] gap-1.5">
             <input className={inp} value={op.label} onChange={(e) => setOpenings((s) => s.map((x, idx) => idx === i ? { ...x, label: e.target.value } : x))} />
-            <input type="number" className={inp} placeholder="W ft" value={op.widthFeet} onChange={(e) => setOpenings((s) => s.map((x, idx) => idx === i ? { ...x, widthFeet: e.target.value === '' ? 0 : Number(e.target.value) } : x))} />
-            <input type="number" className={inp} placeholder="H ft" value={op.heightFeet} onChange={(e) => setOpenings((s) => s.map((x, idx) => idx === i ? { ...x, heightFeet: e.target.value === '' ? 0 : Number(e.target.value) } : x))} />
+            <input type="text" inputMode="decimal" className={inp} placeholder="W ft" value={op.widthFeet} onChange={(e) => setOpenings((s) => s.map((x, idx) => idx === i ? { ...x, widthFeet: e.target.value } : x))} />
+            <input type="text" inputMode="decimal" className={inp} placeholder="H ft" value={op.heightFeet} onChange={(e) => setOpenings((s) => s.map((x, idx) => idx === i ? { ...x, heightFeet: e.target.value } : x))} />
             <button className="rounded border border-zinc-800 text-zinc-400 hover:text-rose-300" onClick={() => setOpenings((s) => s.filter((_, idx) => idx !== i))} aria-label="Remove opening"><Trash2 className="mx-auto h-3 w-3" /></button>
           </div>
         ))}
@@ -1441,12 +1449,18 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
 export function ContractorSuite() {
   const [tab, setTab] = useState<SuiteTab>('takeoff');
   return (
-    <div className="rounded-xl border border-amber-700/30 bg-gradient-to-br from-zinc-950 via-amber-950/10 to-zinc-950 p-4">
-      <h3 className="mb-3 text-sm font-bold uppercase tracking-wider text-amber-300">Contractor Suite</h3>
+    // FIX-masonry-009: the suite canvas sits on bg-zinc-950, a utility
+    // the light-theme cascade flips; the old gradient stops compiled to
+    // literal dark rgb and stayed dark under Light. The heading uses
+    // text-amber-400, the shade the cascade flips to a light-safe ink,
+    // and the active nav tab uses text-lattice-text so its label stays
+    // at 4.5:1 or better on the amber tint in both themes.
+    <div className="rounded-xl border border-amber-700/30 bg-zinc-950 p-4">
+      <h3 className="mb-3 text-sm font-bold uppercase tracking-wider text-amber-400">Contractor Suite</h3>
       <nav className="mb-4 flex flex-wrap gap-1.5 border-b border-zinc-800 pb-3">
         {TABS.map((t) => (
           <button key={t.id} onClick={() => setTab(t.id)}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs transition-colors ${tab === t.id ? 'bg-amber-500/20 text-amber-200' : 'text-zinc-400 hover:bg-zinc-800/60 hover:text-white'}`}>
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs transition-colors ${tab === t.id ? 'bg-amber-500/20 font-semibold text-lattice-text' : 'text-zinc-400 hover:bg-zinc-800/60 hover:text-white'}`}>
             <t.icon className="h-3.5 w-3.5" />{t.label}
           </button>
         ))}

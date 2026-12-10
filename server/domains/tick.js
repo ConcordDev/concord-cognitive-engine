@@ -844,7 +844,10 @@ export default function registerTickActions(registerLensAction) {
       // populated. Surface the latest REAL duration: the last
       // in-window sample with a positive duration, else the
       // heartbeat registry's most recent per-module block timing
-      // (the same pooled source latencyHistogram falls back to).
+      // (the same pooled source latencyHistogram falls back to),
+      // else the governor tick dispatch duration itself — recorded
+      // on every tick, so it is present even when no module has
+      // run since restart and the per-module pool is empty.
       let latestTickDurationMs = null;
       let tickDurationSource = null;
       for (let i = win.length - 1; i >= 0; i--) {
@@ -857,6 +860,10 @@ export default function registerTickActions(registerLensAction) {
           if (st.lastMs > 0 && (!best || st.lastAt > best.lastAt)) best = st;
         }
         if (best) { latestTickDurationMs = best.lastMs; tickDurationSource = "heartbeat-timing"; }
+      }
+      if (latestTickDurationMs == null) {
+        const dispatch = heartbeatRegistry?.getLastTickDispatch?.();
+        if (dispatch && dispatch.ms > 0) { latestTickDurationMs = dispatch.ms; tickDurationSource = "governor-tick"; }
       }
       return {
         ok: true,
@@ -912,6 +919,21 @@ export default function registerTickActions(registerLensAction) {
         if (pooled.length > 0) {
           durations = pooled;
           source = "heartbeat-timing";
+        }
+      }
+      if (durations.length === 0) {
+        // GB-1852 (desk reply 2026-12-08 20:58 ET, CB-1651): P95
+        // still returned sampleCount 0 / "—" — the pooled timings
+        // are empty until a module runs after restart, but the
+        // governor tick itself is a real measured duration recorded
+        // on every pass. Same third leg as the stream macro: one
+        // real sample, never synthetic, and the source field says so.
+        // The dispatch is the latest measured pass, not a windowed
+        // sample — P95 reads that measured ms, sampleCount is 1.
+        const dispatch = heartbeatRegistry?.getLastTickDispatch?.();
+        if (dispatch && dispatch.ms > 0) {
+          durations = [dispatch.ms];
+          source = "governor-tick";
         }
       }
       if (durations.length === 0) {

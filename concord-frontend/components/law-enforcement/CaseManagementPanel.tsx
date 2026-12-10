@@ -27,7 +27,7 @@
  * round-trip against migration 362's `le_cases` table. No seed data.
  */
 
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { lensRun } from '@/lib/api/client';
 import { BOUNDS } from '@/lib/bounds';
 import {
@@ -144,6 +144,14 @@ export function CaseManagementPanel() {
   const [loading, setLoading] = useState(true);
 
   // Create form
+  // FIX-law-enforcement-003: Escape dismisses the Open Case form and
+  // returns focus to its toggle, matching the lens's other dismissals.
+  const [formOpen, setFormOpen] = useState(true);
+  const formToggleRef = useRef<HTMLButtonElement | null>(null);
+  const dismissForm = useCallback(() => {
+    setFormOpen(false);
+    requestAnimationFrame(() => formToggleRef.current?.focus());
+  }, []);
   const [title, setTitle] = useState('');
   const [caseNumber, setCaseNumber] = useState('');
   const [synopsis, setSynopsis] = useState('');
@@ -263,6 +271,19 @@ export function CaseManagementPanel() {
 
       <div className="rounded-lg border border-zinc-800 bg-zinc-950/40 p-3 space-y-2">
         <h4 className="text-xs font-semibold text-white flex items-center gap-1.5"><Plus className="w-3.5 h-3.5 text-blue-400" /> Open Case</h4>
+        {!formOpen ? (
+          <button
+            ref={formToggleRef}
+            onClick={() => setFormOpen(true)}
+            className="flex items-center justify-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold transition-colors bg-blue-600 hover:bg-blue-500 text-white"
+          ><Plus className="w-3.5 h-3.5" /> Open Case</button>
+        ) : (
+        <div
+          className="space-y-2"
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') { e.preventDefault(); dismissForm(); }
+          }}
+        >
         <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
           <Field label="Title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Oak St burglary series" className="md:col-span-2" />
           <Field label="Case number (optional)" value={caseNumber} onChange={(e) => setCaseNumber(e.target.value)} placeholder="auto-generated if blank" />
@@ -271,6 +292,8 @@ export function CaseManagementPanel() {
         {title.trim().length > BOUNDS.TITLE && <p role="note" className="text-[11px] text-rose-300">{`Case title must be at most ${BOUNDS.TITLE} characters.`}</p>}
         <Field label="Synopsis" value={synopsis} onChange={(e) => setSynopsis(e.target.value)} placeholder="3 linked break-ins on the same block, same MO" />
         <Btn busy={busy === 'create'} onClick={create}><Plus className="w-3.5 h-3.5" /> Open Case</Btn>
+        </div>
+        )}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] gap-3">

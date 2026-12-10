@@ -15,7 +15,7 @@
  * the world — missing WebGL export is an honest unbuilt state.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { LensShell } from '@/components/lens/LensShell';
@@ -120,6 +120,8 @@ export default function WorldUnityShell() {
     searchParams?.get('advanced') === '1';
 
   const [panel, setPanel] = useState<ShellPanel>(wantAdvanced ? 'advanced' : null);
+  const settingsBtnRef = useRef<HTMLButtonElement>(null);
+  const prevPanelRef = useRef<ShellPanel>(null);
   const [status, setStatus] = useState<UnityStatus>('checking');
   const [iframeSrc, setIframeSrc] = useState<string | null>(null);
   const worldId = 'concordia-hub';
@@ -179,6 +181,18 @@ export default function WorldUnityShell() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
+  }, [panel]);
+
+  // FIX-sub-worlds-006: Escape closes the settings panel back to the
+  // menu, but focus stayed on the unmounted panel — return it to the
+  // "Settings & accessibility" button that opened it. Only the
+  // settings→menu transition refocuses; opening the menu fresh from
+  // the Menu chip leaves focus where the player put it.
+  useEffect(() => {
+    if (panel === 'menu' && prevPanelRef.current === 'settings') {
+      settingsBtnRef.current?.focus();
+    }
+    prevPanelRef.current = panel;
   }, [panel]);
 
   const leaveLens = useCallback(() => {
@@ -311,20 +325,39 @@ export default function WorldUnityShell() {
               </div>
               <ul className="flex flex-col gap-1.5">
                 <li>
+                  {/* FIX-sub-worlds-007: the menu always read "Resume play"
+                      even after a play-resume, with no Pause/Active/Resumed
+                      label — and the button never called resume() at all.
+                      The item is state-aware now: while the world is
+                      released (background teardown) it reads "Resume play"
+                      and actually resumes; while live it reads "Back to
+                      world" with an Active badge. No pause action is
+                      invented — none exists in the shell. */}
                   <button
                     type="button"
                     onClick={() => {
+                      if (released) resume();
                       setPanel(null);
                       // Refocus game iframe for pointer lock space
                       document.getElementById(UNITY_IFRAME_ID)?.focus();
                     }}
                     className="w-full rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2.5 text-left text-sm text-emerald-100 hover:bg-emerald-500/20"
                   >
-                    Resume play
+                    {released ? (
+                      'Resume play'
+                    ) : (
+                      <>
+                        Back to world
+                        <span className="ml-2 rounded bg-emerald-500/25 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-emerald-100">
+                          Active
+                        </span>
+                      </>
+                    )}
                   </button>
                 </li>
                 <li>
                   <button
+                    ref={settingsBtnRef}
                     type="button"
                     onClick={() => setPanel('settings')}
                     className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2.5 text-left text-sm text-zinc-100 hover:bg-white/10"

@@ -590,8 +590,12 @@ describe("insurance.esign-* + binder (#7 e-signature + binder)", () => {
     assert.equal(e.ok, true);
     assert.equal(e.result.envelope.status, "awaiting_signatures");
     assert.equal(e.result.envelope.delivered, false);
-    call("esign-sign", ctxA, { id: e.result.envelope.id, signerName: "Insured One" });
-    const final = call("esign-sign", ctxA, { id: e.result.envelope.id, signerName: "Agent Two" });
+    // FIX-insurance-011 (contract change, disclosed): signing requires
+    // each signer's own token from the create response — the displayed
+    // name alone no longer signs.
+    const tok = (name) => e.result.envelope.signers.find((s) => s.name === name).signToken;
+    call("esign-sign", ctxA, { id: e.result.envelope.id, signerName: "Insured One", token: tok("Insured One") });
+    const final = call("esign-sign", ctxA, { id: e.result.envelope.id, signerName: "Agent Two", token: tok("Agent Two") });
     assert.equal(final.result.status, "completed");
     assert.equal(call("esign-list", ctxA, {}).result.envelopes.length, 1);
   });
@@ -601,7 +605,9 @@ describe("insurance.esign-* + binder (#7 e-signature + binder)", () => {
       signers: [{ name: "Solo Signer", role: "applicant" }],
     }).result.envelope;
     assert.equal(call("binder-issue", ctxA, { envelopeId: e.id }).ok, false);
-    call("esign-sign", ctxA, { id: e.id, signerName: "Solo Signer" });
+    // FIX-insurance-011 (contract change, disclosed): signing requires
+    // the signer's own token from the create response.
+    call("esign-sign", ctxA, { id: e.id, signerName: "Solo Signer", token: e.signers[0].signToken });
     const b = call("binder-issue", ctxA, { envelopeId: e.id, termDays: 30, carrier: "Acme Mutual" });
     assert.equal(b.ok, true);
     assert.equal(b.result.binder.termDays, 30);

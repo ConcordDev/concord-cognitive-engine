@@ -261,10 +261,19 @@
   }
 
   /* Input Field */
+  /* FIX-input-lattice (F0, grouped build plan): was `text-white` on
+     `bg-lattice-deep`, which flips with the theme (#0d0d14 dark /
+     #f5f5f7 light) while the text did not — white on near-white in
+     light theme measured 1.09:1. `text-lattice-text` flips with the
+     same variables (#e4e4e7 dark / #18181b light), so the pairing is
+     self-contained in both themes. Note the light-theme retrofit
+     below ([data-theme="light"] .text-white) cannot rescue this
+     token: it targets elements carrying the literal `text-white`
+     class, while @apply inlines the color into `.input-lattice`. */
   .input-lattice {
     @apply w-full px-4 py-2 rounded-lg;
     @apply bg-lattice-deep border border-lattice-border;
-    @apply text-white placeholder:text-gray-500;
+    @apply text-lattice-text placeholder:text-gray-500;
     @apply focus:outline-none focus:border-neon-blue/50 focus:ring-1 focus:ring-neon-blue/30;
     @apply transition-all duration-150;
   }
@@ -820,11 +829,15 @@ button, a, input, textarea, select {
 /* INC-129: mobile viewport height + nav-safe bottom padding.
    100vh fallback for legacy browsers; 100dvh matches the dynamic visible
    viewport on iOS Safari / Android Chrome so the shell doesn't extend under
-   the browser toolbar. mobile-nav-pad reserves the MobileNav height (h-14 =
-   56px ≈ 3.5rem) plus the home indicator safe-area inset; 4rem gives the
-   same 64px Tailwind pb-16 baseline on devices without an inset. */
+   the browser toolbar. mobile-nav-pad reserves the fixed bottom chrome:
+   the MobileNav (h-14 = 56px) plus the NorthStar CTA / HelpButton band,
+   which sits at bottom 4rem + safe-area and is 44px tall, so its top edge
+   is 4rem + 44px = 108px above the viewport bottom (FIX-settings-002).
+   7rem (112px) clears that band with the same small margin the old 4rem
+   gave the nav alone; 4rem (64px) cleared the nav but left footer links
+   under the CTA/help controls at full scroll. */
 .app-viewport-h { height: 100vh; height: 100dvh; }
-.mobile-nav-pad { padding-bottom: calc(4rem + env(safe-area-inset-bottom, 0px)); }
+.mobile-nav-pad { padding-bottom: calc(7rem + env(safe-area-inset-bottom, 0px)); }
 @media (min-width: 768px) { .mobile-nav-pad { padding-bottom: 0; } }
 
 /* Phones (390px audit width): corner FABs using Tailwind bottom-4..12 sit
@@ -1367,12 +1380,18 @@ html.a11y-reduce-motion .social-reveal-items > * {
 [data-theme="light"] .ring-zinc-500, .light .ring-zinc-500 { --tw-ring-color: #71717a; }
 [data-theme="light"] .divide-zinc-500 > :not([hidden]) ~ :not([hidden]), .light .divide-zinc-500 > :not([hidden]) ~ :not([hidden]) { border-color: #71717a; }
 [data-theme="light"] .placeholder-zinc-500::placeholder, .light .placeholder-zinc-500::placeholder { color: #71717a; }
-[data-theme="light"] .text-zinc-600, .light .text-zinc-600 { color: #a1a1aa; }
+/* FIX-defense-008: the neutral flip above maps zinc-600 -> zinc-400, which
+   renders secondary text #a1a1aa on the #fafafa light page = 2.46:1
+   (the "No brief open." paragraph, live-measured). The literal zinc-600
+   shade #52525b clears AA at 7.41:1 on #fafafa. The dark-theme CB-1280
+   lift above is untouched; the bg-black island guard below keeps #a1a1aa
+   for zinc-600 text on dark islands. */
+[data-theme="light"] .text-zinc-600, .light .text-zinc-600 { color: #52525b; }
 [data-theme="light"] .bg-zinc-600, .light .bg-zinc-600 { background-color: #a1a1aa; }
 [data-theme="light"] .border-zinc-600, .light .border-zinc-600 { border-color: #a1a1aa; }
 [data-theme="light"] .ring-zinc-600, .light .ring-zinc-600 { --tw-ring-color: #a1a1aa; }
 [data-theme="light"] .divide-zinc-600 > :not([hidden]) ~ :not([hidden]), .light .divide-zinc-600 > :not([hidden]) ~ :not([hidden]) { border-color: #a1a1aa; }
-[data-theme="light"] .placeholder-zinc-600::placeholder, .light .placeholder-zinc-600::placeholder { color: #a1a1aa; }
+[data-theme="light"] .placeholder-zinc-600::placeholder, .light .placeholder-zinc-600::placeholder { color: #52525b; }
 [data-theme="light"] .text-zinc-700, .light .text-zinc-700 { color: #d4d4d8; }
 [data-theme="light"] .bg-zinc-700, .light .bg-zinc-700 { background-color: #d4d4d8; }
 [data-theme="light"] .border-zinc-700, .light .border-zinc-700 { border-color: #d4d4d8; }
@@ -1428,6 +1447,29 @@ html.a11y-reduce-motion .social-reveal-items > * {
 [data-theme="light"] .ring-gray-400, .light .ring-gray-400 { --tw-ring-color: #4b5563; }
 [data-theme="light"] .divide-gray-400 > :not([hidden]) ~ :not([hidden]), .light .divide-gray-400 > :not([hidden]) ~ :not([hidden]) { border-color: #4b5563; }
 [data-theme="light"] .placeholder-gray-400::placeholder, .light .placeholder-gray-400::placeholder { color: #4b5563; }
+/* FIX-metalearning-009: modern-variant form of the rule above — the
+   StrategiesDeskPanel inputs use placeholder:text-gray-400 (Tailwind
+   compiles it to .placeholder\:text-gray-400::placeholder, which the
+   old-syntax rule does not match). Same #4b5563 value (6.94:1 on the
+   light input background). Duplicates the rule open PR #3117
+   (mining-004) adds for the same variant; the desk may dedupe when
+   that PR lands. */
+[data-theme="light"] .placeholder\:text-gray-400::placeholder, .light .placeholder\:text-gray-400::placeholder { color: #4b5563; }
+/* FIX-mining-004: the modern `placeholder:text-*` variant syntax compiles
+   to `.placeholder\:text-<color>::placeholder`, which NONE of the light
+   rules above cover — the variants keep their literal dark-theme values
+   on the light page (zinc-400 #a1a1aa = 2.46:1, slate-400 #94a3b8
+   ~2.9:1, rose-400 #fb7185 ~2.6:1). Each variant below takes the same
+   light value as its old-syntax sibling (zinc-400 -> #52525b;
+   slate-400 -> slate-600 #475569; rose-400 -> rose-800 #991b1b, the
+   FIX-self-012 accent pattern). Gray-400 is already covered by the
+   FIX-metalearning-009 rule above (same #4b5563), so it is not repeated
+   here. Variants that already pass, theme tokens (lattice-*) and
+   dark-island whites are untouched; the bg-black island guard below
+   keeps the literals on dark islands. */
+[data-theme="light"] .placeholder\:text-zinc-400::placeholder, .light .placeholder\:text-zinc-400::placeholder { color: #52525b; }
+[data-theme="light"] .placeholder\:text-slate-400::placeholder, .light .placeholder\:text-slate-400::placeholder { color: #475569; }
+[data-theme="light"] .placeholder\:text-rose-400::placeholder, .light .placeholder\:text-rose-400::placeholder { color: #991b1b; }
 [data-theme="light"] .text-gray-500, .light .text-gray-500 { color: #6b7280; }
 [data-theme="light"] .bg-gray-500, .light .bg-gray-500 { background-color: #6b7280; }
 [data-theme="light"] .border-gray-500, .light .border-gray-500 { border-color: #6b7280; }
@@ -1488,6 +1530,22 @@ html.a11y-reduce-motion .social-reveal-items > * {
 .light .bg-black .text-zinc-300, .light .bg-black.text-zinc-300 { color: #d4d4d8; }
 [data-theme="light"] .bg-black .text-zinc-400, [data-theme="light"] .bg-black.text-zinc-400,
 .light .bg-black .text-zinc-400, .light .bg-black.text-zinc-400 { color: #a1a1aa; }
+/* FIX-defense-008: the light zinc-600 rule above is #52525b for light
+   surfaces; on a bg-black island it would read 2.9:1, so the island keeps
+   the pale #a1a1aa it had before the fix (7.3:1 on #18181b). */
+[data-theme="light"] .bg-black .text-zinc-600, [data-theme="light"] .bg-black.text-zinc-600,
+.light .bg-black .text-zinc-600, .light .bg-black.text-zinc-600 { color: #a1a1aa; }
+/* FIX-mining-004: the placeholder-variant rules above are darkened for
+   light surfaces; on a bg-black island they would read ~2.9:1, so the
+   island keeps the literal pale value each variant had before the fix. */
+[data-theme="light"] .bg-black .placeholder\:text-gray-400::placeholder, [data-theme="light"] .bg-black.placeholder\:text-gray-400::placeholder,
+.light .bg-black .placeholder\:text-gray-400::placeholder, .light .bg-black.placeholder\:text-gray-400::placeholder { color: #9ca3af; }
+[data-theme="light"] .bg-black .placeholder\:text-zinc-400::placeholder, [data-theme="light"] .bg-black.placeholder\:text-zinc-400::placeholder,
+.light .bg-black .placeholder\:text-zinc-400::placeholder, .light .bg-black.placeholder\:text-zinc-400::placeholder { color: #a1a1aa; }
+[data-theme="light"] .bg-black .placeholder\:text-slate-400::placeholder, [data-theme="light"] .bg-black.placeholder\:text-slate-400::placeholder,
+.light .bg-black .placeholder\:text-slate-400::placeholder, .light .bg-black.placeholder\:text-slate-400::placeholder { color: #94a3b8; }
+[data-theme="light"] .bg-black .placeholder\:text-rose-400::placeholder, [data-theme="light"] .bg-black.placeholder\:text-rose-400::placeholder,
+.light .bg-black .placeholder\:text-rose-400::placeholder, .light .bg-black.placeholder\:text-rose-400::placeholder { color: #fb7185; }
 
 /* FIX-self-012: accent text ramps (rose/emerald/amber) were never flipped
    by the neutral retrofit above, so dark-authored pale accent text stayed
@@ -1508,6 +1566,13 @@ html.a11y-reduce-motion .social-reveal-items > * {
 [data-theme="light"] .text-red-300, .light .text-red-300 { color: #991b1b; }
 [data-theme="light"] .text-red-400, .light .text-red-400 { color: #991b1b; }
 [data-theme="light"] .text-emerald-100, .light .text-emerald-100 { color: #065f46; }
+/* FIX-defense-008: the live data-tier banner's text is text-emerald-100,
+   which the rule above renders #065f46 — 3.09:1 on the banner's unflipped
+   bg-emerald-950/40 sage (#97a8a4, live-measured). Emerald-950 ink clears
+   AA at 6.10:1 on that sage. Scoped to the banner's live tone only (the
+   .depth-tier-banner.text-emerald-100 selector, 0,3,0, beats the 0,2,0
+   global rule); other tones keep their values, dark theme untouched. */
+[data-theme="light"] .depth-tier-banner.text-emerald-100, .light .depth-tier-banner.text-emerald-100 { color: #022c22; }
 [data-theme="light"] .text-emerald-200, .light .text-emerald-200 { color: #065f46; }
 [data-theme="light"] .text-emerald-300, .light .text-emerald-300 { color: #047857; }
 [data-theme="light"] .text-emerald-400, .light .text-emerald-400 { color: #047857; }

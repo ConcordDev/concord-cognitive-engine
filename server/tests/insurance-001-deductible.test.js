@@ -1,0 +1,45 @@
+import { describe, it, before, beforeEach } from "node:test";
+import assert from "node:assert/strict";
+import registerInsuranceActions from "../domains/insurance.js";
+
+const ACTIONS = new Map();
+function register(domain, name, fn) { ACTIONS.set(`${domain}.${name}`, fn); }
+function call(name, ctx, params = {}) {
+  const fn = ACTIONS.get(`insurance.${name}`);
+  assert.ok(fn, `insurance.${name} not registered`);
+  return fn(ctx, params);
+}
+
+before(() => { registerInsuranceActions(register); });
+beforeEach(() => {
+  globalThis._concordSTATE = { dtus: new Map() };
+  globalThis._concordSaveStateDebounced = () => {};
+});
+
+const ctx = { actor: { userId: "user_a" }, userId: "user_a" };
+
+describe("insurance.claim-update deductible (FIX-insurance-001)", () => {
+  it("marking a $2,000 claim paid on a $500-deductible policy pays $1,500", () => {
+    const policy = call("policy-add", ctx, { carrier: "Geico", policyNumber: "ABC123", kind: "auto", annualPremium: 1800, deductible: 500 });
+    assert.equal(policy.ok, true);
+    const filed = call("claim-file", ctx, { carrier: "Geico", description: "Rear-ended in parking lot", claimAmount: 2000, kind: "collision", policyId: policy.result.policy.id });
+    assert.equal(filed.ok, true);
+    const paid = call("claim-update", ctx, { id: filed.result.claim.id, status: "paid" });
+    assert.equal(paid.ok, true);
+    assert.equal(paid.result.claim.status, "paid");
+    assert.equal(paid.result.claim.payoutAmount, 1500);
+  });
+
+  it("a claim below the deductible pays $0, never a negative payout", () => {
+    const policy = call("policy-add", ctx, { carrier: "Geico", policyNumber: "ABC124", kind: "auto", annualPremium: 1800, deductible: 500 });
+    const filed = call("claim-file", ctx, { carrier: "Geico", description: "Cracked mirror", claimAmount: 300, kind: "collision", policyId: policy.result.policy.id });
+    const paid = call("claim-update", ctx, { id: filed.result.claim.id, status: "paid" });
+    assert.equal(paid.result.claim.payoutAmount, 0);
+  });
+
+  it("a claim with no linked policy pays in full (no deductible known)", () => {
+    const filed = call("claim-file", ctx, { carrier: "Geico", description: "No policy linked", claimAmount: 2000, kind: "collision" });
+    const paid = call("claim-update", ctx, { id: filed.result.claim.id, status: "paid" });
+    assert.equal(paid.result.claim.payoutAmount, 2000);
+  });
+});

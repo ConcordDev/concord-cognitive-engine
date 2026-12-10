@@ -885,10 +885,23 @@ export default function registerInsuranceActions(register) {
     const arr = s.claims.get(insAid(ctx)) || [];
     const i = arr.findIndex((c) => c.id === params.id);
     if (i < 0) return { ok: false, error: "claim not found" };
-    arr.splice(i, 1);
+    const [claim] = arr.splice(i, 1);
     s.documents.delete(params.id);
+    // FIX-insurance-004 (mirror leg): a claim filed from an FNOL intake
+    // carries fnolId, so deleting the claim must delete that FNOL too —
+    // otherwise the FNOL survives as an orphan pointing at a deleted claim.
+    let deletedFnol = null;
+    const ams = getAmsState();
+    if (ams && claim?.fnolId) {
+      const fnols = ams.fnol.get(insAid(ctx)) || [];
+      const fi = fnols.findIndex((f) => f.id === claim.fnolId);
+      if (fi >= 0) {
+        fnols.splice(fi, 1);
+        deletedFnol = claim.fnolId;
+      }
+    }
     saveInsState();
-    return { ok: true, result: { deleted: params.id } };
+    return { ok: true, result: { deleted: params.id, deletedFnol } };
   });
 
   // ── Agents / contacts ───────────────────────────────────────────────
@@ -2108,9 +2121,24 @@ export default function registerInsuranceActions(register) {
     const arr = s.fnol.get(insAid(ctx)) || [];
     const i = arr.findIndex((f) => f.id === params.id);
     if (i < 0) return { ok: false, error: "fnol not found" };
-    arr.splice(i, 1);
+    const [fnol] = arr.splice(i, 1);
+    // FIX-insurance-004: an FNOL intake files a linked book claim
+    // (fnol.claimId), so deleting the FNOL must delete that claim too —
+    // otherwise the claim survives as an orphan, still counted and listed
+    // with its fnolId pointing at a deleted FNOL.
+    let deletedClaim = null;
+    const ins = getInsState();
+    if (ins && fnol?.claimId) {
+      const claims = ins.claims.get(insAid(ctx)) || [];
+      const ci = claims.findIndex((c) => c.id === fnol.claimId);
+      if (ci >= 0) {
+        claims.splice(ci, 1);
+        ins.documents.delete(fnol.claimId);
+        deletedClaim = fnol.claimId;
+      }
+    }
     saveInsState();
-    return { ok: true, result: { deleted: params.id } };
+    return { ok: true, result: { deleted: params.id, deletedClaim } };
   });
 
   // ── #4 Commission reconciliation against carrier statements ─────────
@@ -2412,6 +2440,14 @@ export default function registerInsuranceActions(register) {
         name: insClean(sg.name, 120),
         email: insClean(sg.email, 160) || null,
         role: insClean(sg.role, 40).toLowerCase() || "signer",
+        // FIX-insurance-011: each signer gets a one-time signing token —
+        // the signer-owned link. The displayed name is not authentication:
+        // the creator's session used to complete signing for another signer
+        // by typing the name shown on the envelope. The token is returned
+        // only in the create response (the creator shares it with the
+        // signer out of band); esign-list never returns it, and esign-sign
+        // refuses without it.
+        signToken: insId("sgn"),
         signed: false, signedAt: null,
       }))
       .filter((sg) => sg.name);
@@ -2438,9 +2474,15 @@ export default function registerInsuranceActions(register) {
 
   registerLensAction("insurance", "esign-list", (ctx, _a, _params = {}) => {
     const s = getAmsState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    // FIX-insurance-011: signing tokens are never listed — a session that
+    // did not capture them at creation cannot sign for a signer.
+    const envelopes = (s.envelopes.get(insAid(ctx)) || []).slice().reverse().map((e) => ({
+      ...e,
+      signers: e.signers.map(({ signToken: _t, ...sg }) => sg),
+    }));
     return {
       ok: true,
-      result: { envelopes: (s.envelopes.get(insAid(ctx)) || []).slice().reverse() },
+      result: { envelopes },
     };
   });
 
@@ -2453,6 +2495,12 @@ export default function registerInsuranceActions(register) {
     const signer = env.signers.find((sg) => sg.name === signerName);
     if (!signer) return { ok: false, error: "signer not found on envelope" };
     if (signer.signed) return { ok: false, error: "signer has already signed" };
+    // FIX-insurance-011: the typed name is not authentication — signing
+    // requires the signer's own token, shared with them at creation.
+    // Without it the creator's session cannot sign for another signer.
+    const token = String(params.token || "");
+    if (!token) return { ok: false, error: "signing_token_required" };
+    if (token !== signer.signToken) return { ok: false, error: "invalid_signing_token" };
     signer.signed = true;
     signer.signedAt = insNow();
     env.audit.push({ at: insNow(), event: `${signer.name} signed` });

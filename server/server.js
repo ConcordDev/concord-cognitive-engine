@@ -196,7 +196,7 @@ import { fileURLToPath as __serverFileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
 import { initAll as initLoaf } from "./loaf/index.js";
 import { init as initEmergent } from "./emergent/index.js";
-import { tickAllRegistered, registerHeartbeat, getRegistryScheduleSummary, getRegistrySkipStats } from "./emergent/heartbeat-registry.js";
+import { tickAllRegistered, registerHeartbeat, getRegistryScheduleSummary, getRegistrySkipStats, runEssentialLivenessIfDue } from "./emergent/heartbeat-registry.js";
 import * as presenceIdle from "./lib/presence-idle.js";
 import * as loopJobs from "./lib/loop-job-tracker.js";
 import { createLoopBlockSampler } from "./lib/loop-block-attribution.js";
@@ -43422,7 +43422,7 @@ import createBlueprintsRouter from "./routes/blueprints.js";
 import createWagersRouter from "./routes/wagers.js";
 import createNPCShopRouter from "./routes/npc-shop.js";
 app.use("/api/tools", createToolsRouter({ requireAuth, db }));
-app.use("/api/blueprints", createBlueprintsRouter({ requireAuth, db }));
+app.use("/api/blueprints", createBlueprintsRouter({ requireAuth, db, getLockerKey }));
 
 // No-login ConKay demo — compute-only beam FEA for visitors without an
 // account (GET only; see routes/conkay-demo.js and the authMiddleware
@@ -45935,6 +45935,19 @@ async function governorTick(reason="heartbeat") {
   // so "is the 15s interval alive" is observable separately from "did heavy
   // maintenance run this tick". Consumed by /api/system/health's heartbeat.
   STATE.__governorTickAt = Date.now();
+
+  // FIX-world-observatory-001 — essential liveness must not starve on a
+  // paused host (idle room or low-memory profile): the early returns below
+  // fire before the tick counter advances and before the registry
+  // dispatches, so the homeostasis monitor and faction-strategy cycle
+  // would never run and faction schedulers freeze. Run them here, on
+  // wall-clock cadence, on every tick attempt; the full dispatch below is
+  // untouched and both modules are idempotent. Never blocks the tick.
+  try {
+    if ((STATE.settings || {}).heartbeatEnabled !== false) {
+      await runEssentialLivenessIfDue({ state: STATE, db, now: Date.now() });
+    }
+  } catch { /* essential liveness never blocks the tick */ }
 
   // Sprint 60+ — idle gate on governor heartbeat. autogen/dream/evolution/synth
   // plus jobs/queue/ingest all do real CPU work (macros, embeddings,
@@ -55660,10 +55673,20 @@ registerLensAction("game", "complete", (ctx, artifact, _params) => {
 });
 registerLensAction("game", "claim", (ctx, artifact, params) => {
   const reward = params.reward || { xp: 100, type: "quest_complete" };
-  artifact.data = { ...artifact.data, claimed: true, reward, claimedAt: nowISO() };
+  const rewardXp = Number(reward?.xp) || 0;
+  if (rewardXp < 0) return { ok: false, error: "Reward XP must be 0 or more." };
+  // FIX-game-003: the reward XP was recorded but never added to the
+  // session — Claim reported finished while XP stayed put. Grant it once:
+  // a repeat Claim on an already-claimed session pays nothing, so the
+  // two-method walk still reads 20 -> 120, not 220.
+  if (artifact.data?.claimed) {
+    return { ok: true, alreadyClaimed: true, reward: artifact.data.reward, xp: artifact.data?.xp || 0, message: "Reward already claimed for this session." };
+  }
+  const xp = (artifact.data?.xp || 0) + rewardXp;
+  artifact.data = { ...artifact.data, claimed: true, reward, claimedAt: nowISO(), xp };
   artifact.updatedAt = nowISO();
   saveStateDebounced();
-  return { ok: true, reward };
+  return { ok: true, reward, xp, message: `Claimed ${rewardXp} XP. Session XP is now ${xp}.` };
 });
 registerLensAction("game", "levelup", (ctx, artifact, _params) => {
   const currentLevel = artifact.data?.level || 1;
@@ -55930,10 +55953,15 @@ registerUniversalLensActions();
     const p = { ...artifact?.data, ...params };
     return chemMod.molecularAnalysis({ formula: p.formula || '' });
   });
-  registerLensAction('chem', 'balanceReaction', async (_ctx, artifact, params) => {
-    const p = { ...artifact?.data, ...params };
-    return chemMod.balanceReaction({ equation: p.equation || p.formula || '' });
-  });
+  // FIX-chem-002: the inline balanceReaction registration below was REMOVED.
+  // It shadowed server/domains/chem.js, whose balanceReaction is the handler
+  // the Chem panel and the MCP/ask contract read (nested { ok, result } with
+  // result.equation and result.balanced). The inline chemMod handler returned
+  // a flat { ok, balanced: '...' } with no result, so the panel fell through
+  // to its 'balance failed' fallback on every equation. The substrate oracle
+  // (server/lib/runtime/substrate-oracles.js) tolerates both shapes, so the
+  // domain handler stays green there. Do not re-register chem.balanceReaction
+  // here; the domain handler owns it.
   registerLensAction('chem', 'solutionChemistry', async (_ctx, artifact, params) => {
     const p = { ...artifact?.data, ...params };
     return chemMod.solutionChemistry(p);

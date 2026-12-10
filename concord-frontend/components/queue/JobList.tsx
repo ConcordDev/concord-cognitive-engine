@@ -63,6 +63,8 @@ export function JobList({
   // Search button is the global DTU search). Search filters the held
   // jobs on a render copy; the delivered order is never mutated.
   const [jobQuery, setJobQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [sortKey, setSortKey] = useState<'newest' | 'oldest' | 'name' | 'priority'>('newest');
   if (jobs.length === 0) {
     return (
       <p className="rounded-lg border border-dashed border-zinc-800 py-8 text-center text-sm text-zinc-400">
@@ -71,11 +73,31 @@ export function JobList({
     );
   }
   const q = jobQuery.trim().toLowerCase();
-  const visibleJobs = q
-    ? jobs.filter((j) => [j.name, j.queue, j.status].some((f) => f.toLowerCase().includes(q)))
-    : jobs;
+  const PRIO = { high: 0, normal: 1, low: 2 } as const;
+  const visibleJobs = jobs
+    .filter((j) => statusFilter === 'all' || j.status === statusFilter)
+    .filter((j) => !q || [j.name, j.queue, j.status].some((f) => f.toLowerCase().includes(q)))
+    .slice()
+    .sort((a, b) => sortKey === 'name' ? a.name.localeCompare(b.name)
+      : sortKey === 'priority' ? PRIO[a.priority] - PRIO[b.priority]
+      : sortKey === 'oldest' ? a.createdAt.localeCompare(b.createdAt)
+      : b.createdAt.localeCompare(a.createdAt));
   return (
     <div className="space-y-2">
+      {jobs.length > 1 && (
+        <div className="flex flex-wrap gap-2">
+          <select aria-label="Filter jobs by status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="rounded-lg border border-zinc-800 bg-black/30 px-2 py-2 text-sm text-zinc-100">
+            <option value="all">All statuses</option>
+            {Object.keys(STATUS_STYLE).map((st) => <option key={st} value={st}>{st}</option>)}
+          </select>
+          <select aria-label="Sort jobs" value={sortKey} onChange={(e) => setSortKey(e.target.value as typeof sortKey)} className="rounded-lg border border-zinc-800 bg-black/30 px-2 py-2 text-sm text-zinc-100">
+            <option value="newest">Newest first</option>
+            <option value="oldest">Oldest first</option>
+            <option value="name">Name</option>
+            <option value="priority">Priority</option>
+          </select>
+        </div>
+      )}
       {jobs.length > 1 && (
         <input
           type="search"

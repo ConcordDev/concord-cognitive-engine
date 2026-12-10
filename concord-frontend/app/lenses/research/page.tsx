@@ -97,6 +97,32 @@ export default function ResearchLensPage() {
   );
 
   const Panel = PANELS[active];
+
+  // FIX-research-004: the Research view tablist answers arrow keys —
+  // ArrowRight/ArrowLeft/Home/End move focus and selection between views.
+  // FIX-research-004 (double-step): AppShell installs a document-level
+  // capture listener (lib/a11y/overlay-keyboard) that already moves focus
+  // AND clicks the next tab on ArrowRight/ArrowLeft for any
+  // role="tablist" — adding the tablist roles switched it on for this
+  // strip. Its click flushes setActive synchronously, so this
+  // bubble-phase handler used to read the already-advanced view and step
+  // a second time (Library -> CrossRef -> arXiv on one press). When the
+  // app-wide handler already moved (it preventDefaults), stand down;
+  // this handler is the fallback for surfaces without it, and still owns
+  // Home/End, which the overlay does not handle.
+  const onNavKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
+    if (e.defaultPrevented) return;
+    const i = VIEWS.findIndex((v) => v.id === active);
+    let next: number | null = null;
+    if (e.key === 'ArrowRight') next = (i + 1) % VIEWS.length;
+    else if (e.key === 'ArrowLeft') next = (i - 1 + VIEWS.length) % VIEWS.length;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = VIEWS.length - 1;
+    if (next === null) return;
+    e.preventDefault();
+    setActive(VIEWS[next].id);
+    e.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus();
+  };
   const motionProps = useMemo(
     () => (reduceMotion
       ? { initial: false as const, animate: { opacity: 1 }, exit: { opacity: 1 }, transition: { duration: 0 } }
@@ -126,7 +152,7 @@ export default function ResearchLensPage() {
           )}
         </div>
 
-        <nav className="mb-6 inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-white/10 bg-white/[0.03] p-1" aria-label="Research views">
+        <nav role="tablist" onKeyDown={onNavKeyDown} className="mb-6 inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-white/10 bg-white/[0.03] p-1" aria-label="Research views">
           {VIEWS.map((v) => {
             const Icon = v.icon;
             const on = active === v.id;
@@ -134,6 +160,9 @@ export default function ResearchLensPage() {
               <button
                 key={v.id}
                 type="button"
+                role="tab"
+                aria-selected={on}
+                tabIndex={on ? 0 : -1}
                 onClick={() => setActive(v.id)}
                 aria-current={on ? 'page' : undefined}
                 title={`${v.hint} (${v.keys})`}

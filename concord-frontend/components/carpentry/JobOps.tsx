@@ -159,7 +159,9 @@ function CutListOptimizer() {
 
 interface TakeoffRow { name: string; quantity: string; unit: string; unitCost: string }
 interface TakeoffResult {
+  id?: string; estimateId?: string; savedAt?: string;
   projectName: string; materialSubtotal: number; materialWithWaste: number;
+  laborHours?: number; laborRate?: number;
   laborCost: number; overhead: number; margin: number; total: number;
   wastePct: number; overheadPct: number; marginPct: number;
   items: { name: string; quantity: number; unit: string; unitCost: number; lineTotal: number }[];
@@ -174,16 +176,38 @@ function MaterialTakeoff({ onEstimate }: { onEstimate: (e: TakeoffResult) => voi
   const [overheadPct, setOverheadPct] = useState('12');
   const [marginPct, setMarginPct] = useState('20');
   const [result, setResult] = useState<TakeoffResult | null>(null);
+  const [savedEstimates, setSavedEstimates] = useState<TakeoffResult[]>([]);
+
+  const hydrateEstimate = useCallback((e: TakeoffResult) => {
+    setProjectName(e.projectName || '');
+    setItems((e.items || []).length > 0
+      ? e.items.map((it) => ({ name: it.name, quantity: String(it.quantity), unit: it.unit, unitCost: String(it.unitCost) }))
+      : [{ name: '', quantity: '', unit: 'ea', unitCost: '' }]);
+    setLaborHours(e.laborHours != null ? String(e.laborHours) : '');
+    setLaborRate(e.laborRate != null ? String(e.laborRate) : '65');
+    setWastePct(String(e.wastePct ?? 10));
+    setOverheadPct(String(e.overheadPct ?? 12));
+    setMarginPct(String(e.marginPct ?? 20));
+    setResult(e);
+    onEstimate(e);
+  }, [onEstimate]);
+
+  const refreshSavedEstimates = useCallback(async () => {
+    const r = await run<{ estimates?: TakeoffResult[] }>('estimate-list', {});
+    const list = r.result?.estimates || [];
+    setSavedEstimates(list);
+    return list;
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const r = await run<{ estimates?: TakeoffResult[] }>('estimate-list', {});
-      const latest = r.result?.estimates?.[0];
-      if (!cancelled && latest) setResult(latest);
+      const list = await refreshSavedEstimates();
+      const latest = list[0];
+      if (!cancelled && latest) hydrateEstimate(latest);
     })();
     return () => { cancelled = true; };
-  }, []);
+  }, [hydrateEstimate, refreshSavedEstimates]);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -207,7 +231,7 @@ function MaterialTakeoff({ onEstimate }: { onEstimate: (e: TakeoffResult) => voi
         name: it.name, quantity: parseFloat(it.quantity), unit: it.unit, unitCost: parseFloat(it.unitCost) || 0,
       })),
     });
-    if (r.ok) { setResult(r.result); if (r.result) onEstimate(r.result); } else { setErr((r as { message?: string }).message || r.error || 'takeoff failed'); setResult(null); }
+    if (r.ok) { setResult(r.result); if (r.result) onEstimate(r.result); await refreshSavedEstimates(); } else { setErr((r as { message?: string }).message || r.error || 'takeoff failed'); setResult(null); }
     setBusy(false);
   };
 
@@ -271,6 +295,22 @@ function MaterialTakeoff({ onEstimate }: { onEstimate: (e: TakeoffResult) => voi
                 { part: 'Margin', amount: result.margin },
               ]}
               series={[{ key: 'amount', label: 'USD', color: '#f59e0b' }]} />
+          </div>
+        )}
+        {savedEstimates.length > 0 && (
+          <div className="space-y-1 pt-1">
+            <div className="text-[10px] uppercase tracking-wider text-zinc-400">Saved estimates</div>
+            {savedEstimates.map((e) => (
+              <button
+                key={e.id || e.estimateId || `${e.projectName}-${e.savedAt || e.total}`}
+                type="button"
+                className="flex w-full items-center justify-between rounded border border-zinc-800 bg-zinc-900/40 px-2 py-1.5 text-left text-[11px] text-zinc-200 hover:border-amber-500/40"
+                onClick={() => hydrateEstimate(e)}
+              >
+                <span>{e.projectName || 'Untitled Project'}</span>
+                <span className="font-mono text-zinc-400">${e.total.toFixed(2)}{e.savedAt ? ` · ${new Date(e.savedAt).toLocaleDateString()}` : ''}</span>
+              </button>
+            ))}
           </div>
         )}
       </div>

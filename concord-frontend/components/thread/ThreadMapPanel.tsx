@@ -20,6 +20,7 @@ import {
   MoreHorizontal,
   Trash2,
   Copy,
+  Pencil,
   Pin,
   ArrowUp,
   ArrowDown,
@@ -197,6 +198,7 @@ export function ThreadMapPanel({ onOpenComposer }: { onOpenComposer?: () => void
     items: threadItems,
     isLoading, isError, error, refetch,
     create: createThread,
+    update: updateThread,
     remove: removeThread,
   } = useLensData<ThreadArtifactData>('thread', 'conversation');
   const runThreadAction = useRunArtifact('thread');
@@ -211,6 +213,13 @@ export function ThreadMapPanel({ onOpenComposer }: { onOpenComposer?: () => void
   const [newThreadOpen, setNewThreadOpen] = useState(false);
   const [newThreadTitle, setNewThreadTitle] = useState('');
   const [creatingThread, setCreatingThread] = useState(false);
+
+  // FIX-thread-001: own threads had no rename control — rows showed title +
+  // Delete only. Renaming rides the useLensData update mutation (PUT
+  // /api/lens/thread/:id with { title }); the list refetches on success.
+  const [renamingThreadId, setRenamingThreadId] = useState<string | null>(null);
+  const [renameTitle, setRenameTitle] = useState('');
+  const [renamingBusy, setRenamingBusy] = useState(false);
 
   const [replyTarget, setReplyTarget] = useState<string | null>(null); // null = reply-to-root
   const [replyOpen, setReplyOpen] = useState(false);
@@ -359,6 +368,22 @@ export function ThreadMapPanel({ onOpenComposer }: { onOpenComposer?: () => void
       useUIStore.getState().addToast({ type: 'success', message: 'Thread deleted' });
     } catch {
       useUIStore.getState().addToast({ type: 'error', message: 'Could not delete thread' });
+    }
+  }
+
+  async function handleRenameThread(id: string) {
+    const title = renameTitle.trim();
+    const current = threadItems.find((t) => t.id === id)?.title;
+    if (!title || title === current) { setRenamingThreadId(null); return; }
+    setRenamingBusy(true);
+    try {
+      await updateThread(id, { title });
+      useUIStore.getState().addToast({ type: 'success', message: 'Thread renamed' });
+      setRenamingThreadId(null);
+    } catch {
+      useUIStore.getState().addToast({ type: 'error', message: 'Could not rename thread' });
+    } finally {
+      setRenamingBusy(false);
     }
   }
 
@@ -657,24 +682,59 @@ export function ThreadMapPanel({ onOpenComposer }: { onOpenComposer?: () => void
                 )}
                 {filteredThreads.map((thread) => {
                   const nodeCount = (thread.data?.nodes || []).length;
+                  const isRenaming = renamingThreadId === thread.id;
                   return (
                     <div key={thread.id} className="group relative">
-                      <button
-                        onClick={() => { setSelectedThreadId(thread.id); setSelectedNodeId(null); }}
-                        className={`w-full text-left p-3 rounded-lg transition-colors ${
-                          selectedThreadId === thread.id ? 'bg-neon-purple/20 border border-neon-purple/30' : 'hover:bg-lattice-elevated'
-                        }`}
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <span className="font-medium text-sm truncate">{thread.title}</span>
-                          <span className="text-xs text-gray-400 flex-shrink-0">{formatTime(new Date(thread.updatedAt))}</span>
-                        </div>
-                        <div className="flex items-center gap-3 mt-1 text-xs text-gray-400">
-                          <span className="flex items-center gap-1">
-                            <MessageSquare className="w-3 h-3" />{nodeCount}
-                          </span>
-                        </div>
-                      </button>
+                      {isRenaming ? (
+                        <form
+                          onSubmit={(e) => { e.preventDefault(); void handleRenameThread(thread.id); }}
+                          className="w-full p-3 rounded-lg bg-neon-purple/20 border border-neon-purple/30"
+                        >
+                          <label htmlFor={`rename-thread-${thread.id}`} className="sr-only">Rename thread</label>
+                          <input
+                            id={`rename-thread-${thread.id}`}
+                            value={renameTitle}
+                            onChange={(e) => setRenameTitle(e.target.value)}
+                            onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setRenamingThreadId(null); } }}
+                            autoFocus
+                            maxLength={200}
+                            disabled={renamingBusy}
+                            className="w-full bg-transparent text-sm font-medium outline-none"
+                            aria-label="Rename thread"
+                          />
+                          <div className="flex gap-2 mt-2">
+                            <button type="submit" disabled={renamingBusy || !renameTitle.trim()} className="px-2 py-1 text-xs rounded bg-neon-purple text-white disabled:opacity-40 disabled:cursor-not-allowed">Save</button>
+                            <button type="button" onClick={() => setRenamingThreadId(null)} className="px-2 py-1 text-xs rounded border border-lattice-border">Cancel</button>
+                          </div>
+                        </form>
+                      ) : (
+                        <button
+                          onClick={() => { setSelectedThreadId(thread.id); setSelectedNodeId(null); }}
+                          className={`w-full text-left p-3 rounded-lg transition-colors ${
+                            selectedThreadId === thread.id ? 'bg-neon-purple/20 border border-neon-purple/30' : 'hover:bg-lattice-elevated'
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="font-medium text-sm truncate">{thread.title}</span>
+                            <span className="text-xs text-gray-400 flex-shrink-0">{formatTime(new Date(thread.updatedAt))}</span>
+                          </div>
+                          <div className="flex items-center gap-3 mt-1 text-xs text-gray-400">
+                            <span className="flex items-center gap-1">
+                              <MessageSquare className="w-3 h-3" />{nodeCount}
+                            </span>
+                          </div>
+                        </button>
+                      )}
+                      {!isRenaming && (
+                        <button
+                          onClick={(e) => { e.stopPropagation(); setRenameTitle(thread.title || ''); setRenamingThreadId(thread.id); }}
+                          className="absolute right-9 top-2 p-1 rounded opacity-0 group-hover:opacity-100 focus-visible:opacity-100 text-gray-400 hover:text-white"
+                          aria-label="Rename thread"
+                          title="Rename thread"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                       <button
                         onClick={(e) => { e.stopPropagation(); void handleDeleteThread(thread.id); }}
                         className="absolute right-2 top-2 p-1 rounded opacity-0 group-hover:opacity-100 text-gray-400 hover:text-red-400"

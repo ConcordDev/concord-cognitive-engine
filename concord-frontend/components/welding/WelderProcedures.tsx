@@ -21,7 +21,7 @@ import {
   Wrench, Flame, ClipboardCheck, Plus, Trash2, Loader2,
   AlertTriangle, ShieldCheck, Cpu,
 } from 'lucide-react';
-import { apiHelpers } from '@/lib/api/client';
+import { apiHelpers, lensRun } from '@/lib/api/client';
 import { SaveAsDtuButton } from '@/components/dtu/SaveAsDtuButton';
 
 async function callWeld<T>(action: string, data: Record<string, unknown>): Promise<T | null> {
@@ -56,6 +56,21 @@ interface HeatInputResult {
   distortionRisk?: string; recommendations?: string[];
 }
 interface ChecklistItem { item: string; category: string; required: boolean; status: 'pass' | 'fail' | 'pending' }
+interface PreheatResult {
+  carbonEquivalent?: number; thickness?: string; hydrogen?: string;
+  recommendedPreheatC?: number; interpassMaxC?: number; band?: string; basis?: string;
+}
+interface ConsumableResult {
+  jointType?: string; process?: string; thickness?: string; length?: string;
+  crossSectionMm2?: number; weldMetalKg?: number; efficiency?: number;
+  fillerKg?: number; fillerRatePerKg?: number; fillerCost?: number;
+}
+interface CostResult {
+  laborHours?: number; laborRate?: number; laborCost?: number; fillerKg?: number;
+  fillerRatePerKg?: number; fillerCost?: number; gasCost?: number; subtotal?: number;
+  overheadPct?: number; overhead?: number; total?: number;
+}
+interface InspectionRecord { id: string; jobId: string; item: string; status: string; inspector?: string; notes?: string; createdAt?: string }
 interface InspectionResult {
   weldType?: string; code?: string; totalItems?: number; passed?: number;
   failed?: number; pending?: number; passRate?: number;
@@ -429,13 +444,289 @@ function WeldInspection() {
   );
 }
 
+
+function PreheatCalc() {
+  const [carbon, setCarbon] = useState(0.18);
+  const [manganese, setManganese] = useState(1.4);
+  const [chromium, setChromium] = useState(0.2);
+  const [molybdenum, setMolybdenum] = useState(0.05);
+  const [vanadium, setVanadium] = useState(0);
+  const [nickel, setNickel] = useState(0.3);
+  const [copper, setCopper] = useState(0.2);
+  const [thickness, setThickness] = useState(25);
+  const [hydrogen, setHydrogen] = useState('low');
+  const [result, setResult] = useState<PreheatResult | null>(null);
+  const compute = useMutation({
+    mutationFn: async () => {
+      const r = await callWeld<PreheatResult>('preheatCalculator', { carbon, manganese, chromium, molybdenum, vanadium, nickel, copper, thickness, hydrogen });
+      setResult(r);
+      return r;
+    },
+  });
+  const num = (label: string, value: number, set: (n: number) => void, step = 0.01) => (
+    <label className="block"><span className="block text-[10px] uppercase tracking-wider text-zinc-400">{label} (%)</span>
+      <input type="number" step={step} min={0} value={value || ''} onChange={(e) => set(Number(e.target.value) || 0)} className="mt-1 w-full rounded border border-zinc-800 bg-zinc-950 px-2 py-1.5 text-xs text-white font-mono" />
+    </label>
+  );
+  return (
+    <div className="overflow-hidden rounded-xl border border-sky-500/20 bg-gradient-to-br from-zinc-950 via-sky-950/10 to-zinc-950">
+      <header className="flex items-center gap-2 border-b border-sky-500/20 bg-zinc-900/40 px-4 py-2">
+        <Flame className="h-4 w-4 text-sky-400" />
+        <span className="text-sm font-semibold text-white">Preheat calculator</span>
+        <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">welding.preheatCalculator</span>
+      </header>
+      <div className="grid gap-3 p-4 md:grid-cols-[220px_1fr]">
+        <div className="space-y-2">
+          {num('Carbon', carbon, setCarbon)}
+          {num('Manganese', manganese, setManganese)}
+          {num('Chromium', chromium, setChromium)}
+          {num('Molybdenum', molybdenum, setMolybdenum)}
+          {num('Vanadium', vanadium, setVanadium)}
+          {num('Nickel', nickel, setNickel)}
+          {num('Copper', copper, setCopper)}
+          <label className="block"><span className="block text-[10px] uppercase tracking-wider text-zinc-400">Thickness (mm)</span>
+            <input type="number" min={0} value={thickness || ''} onChange={(e) => setThickness(Number(e.target.value) || 0)} className="mt-1 w-full rounded border border-zinc-800 bg-zinc-950 px-2 py-1.5 text-xs text-white font-mono" />
+          </label>
+          <label className="block"><span className="block text-[10px] uppercase tracking-wider text-zinc-400">Hydrogen level</span>
+            <select value={hydrogen} onChange={(e) => setHydrogen(e.target.value)} className="mt-1 w-full rounded border border-zinc-800 bg-zinc-950 px-2 py-1.5 text-xs text-white">
+              {['low', 'medium', 'high'].map((h) => <option key={h} value={h}>{h}</option>)}
+            </select>
+          </label>
+          <button type="button" onClick={() => compute.mutate()} disabled={compute.isPending} className="w-full rounded bg-sky-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-400 disabled:opacity-50">
+            {compute.isPending ? <Loader2 className="mx-auto h-3.5 w-3.5 animate-spin" /> : 'Compute preheat'}
+          </button>
+        </div>
+        <div className="space-y-2">
+          {!result && <div className="rounded border border-dashed border-zinc-800 p-4 text-center text-[11px] text-zinc-400">Enter the steel composition and thickness.</div>}
+          {result && (
+            <>
+              <div className="rounded-lg border-2 border-sky-500/40 bg-sky-500/10 p-3">
+                <div className="text-[10px] uppercase tracking-wider text-sky-300">Recommended preheat</div>
+                <div className="mt-1 font-mono text-3xl text-sky-100">{result.recommendedPreheatC}°C</div>
+                <div className="text-[10px] text-zinc-400">{result.band}</div>
+              </div>
+              <div className="grid grid-cols-2 gap-2 text-[11px]">
+                <div className="rounded border border-zinc-800 bg-zinc-950/40 px-2 py-1.5"><div className="text-[9px] text-zinc-400">Carbon equivalent (IIW)</div><div className="font-mono text-sky-200">{result.carbonEquivalent}</div></div>
+                <div className="rounded border border-zinc-800 bg-zinc-950/40 px-2 py-1.5"><div className="text-[9px] text-zinc-400">Max interpass</div><div className="font-mono text-sky-200">{result.interpassMaxC}°C</div></div>
+              </div>
+              <div className="text-[10px] text-zinc-400">{result.basis}</div>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ConsumableCalc() {
+  const [jointType, setJointType] = useState('fillet');
+  const [thickness, setThickness] = useState(6);
+  const [length, setLength] = useState(1000);
+  const [process, setProcess] = useState('MIG');
+  const [fillerRatePerKg, setFillerRatePerKg] = useState(12);
+  const [result, setResult] = useState<ConsumableResult | null>(null);
+  const compute = useMutation({
+    mutationFn: async () => {
+      const r = await callWeld<ConsumableResult>('consumableEstimate', { jointType, thickness, length, process, fillerRatePerKg });
+      setResult(r);
+      return r;
+    },
+  });
+  return (
+    <div className="overflow-hidden rounded-xl border border-amber-500/20 bg-gradient-to-br from-zinc-950 via-amber-950/10 to-zinc-950">
+      <header className="flex items-center gap-2 border-b border-amber-500/20 bg-zinc-900/40 px-4 py-2">
+        <Cpu className="h-4 w-4 text-amber-400" />
+        <span className="text-sm font-semibold text-white">Filler &amp; consumable estimator</span>
+        <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">welding.consumableEstimate</span>
+      </header>
+      <div className="grid gap-3 p-4 md:grid-cols-[220px_1fr]">
+        <div className="space-y-2">
+          <label className="block"><span className="block text-[10px] uppercase tracking-wider text-zinc-400">Joint type</span>
+            <select value={jointType} onChange={(e) => setJointType(e.target.value)} className="mt-1 w-full rounded border border-zinc-800 bg-zinc-950 px-2 py-1.5 text-xs text-white">
+              {['fillet', 'butt', 'groove'].map((t) => <option key={t} value={t}>{t}</option>)}
+            </select>
+          </label>
+          <label className="block"><span className="block text-[10px] uppercase tracking-wider text-zinc-400">Thickness (mm)</span>
+            <input type="number" min={0} value={thickness || ''} onChange={(e) => setThickness(Number(e.target.value) || 0)} className="mt-1 w-full rounded border border-zinc-800 bg-zinc-950 px-2 py-1.5 text-xs text-white font-mono" />
+          </label>
+          <label className="block"><span className="block text-[10px] uppercase tracking-wider text-zinc-400">Weld length (mm)</span>
+            <input type="number" min={0} value={length || ''} onChange={(e) => setLength(Number(e.target.value) || 0)} className="mt-1 w-full rounded border border-zinc-800 bg-zinc-950 px-2 py-1.5 text-xs text-white font-mono" />
+          </label>
+          <label className="block"><span className="block text-[10px] uppercase tracking-wider text-zinc-400">Process</span>
+            <select value={process} onChange={(e) => setProcess(e.target.value)} className="mt-1 w-full rounded border border-zinc-800 bg-zinc-950 px-2 py-1.5 text-xs text-white">
+              {['MIG', 'SMAW', 'TIG', 'FCAW'].map((p) => <option key={p} value={p}>{p}</option>)}
+            </select>
+          </label>
+          <label className="block"><span className="block text-[10px] uppercase tracking-wider text-zinc-400">Filler rate ($/kg)</span>
+            <input type="number" min={0} step="0.5" value={fillerRatePerKg || ''} onChange={(e) => setFillerRatePerKg(Number(e.target.value) || 0)} className="mt-1 w-full rounded border border-zinc-800 bg-zinc-950 px-2 py-1.5 text-xs text-white font-mono" />
+          </label>
+          <button type="button" onClick={() => compute.mutate()} disabled={compute.isPending || thickness <= 0 || length <= 0} className="w-full rounded bg-amber-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-400 disabled:opacity-50">
+            {compute.isPending ? <Loader2 className="mx-auto h-3.5 w-3.5 animate-spin" /> : 'Estimate consumables'}
+          </button>
+        </div>
+        <div className="space-y-2">
+          {!result && <div className="rounded border border-dashed border-zinc-800 p-4 text-center text-[11px] text-zinc-400">Enter joint geometry and process.</div>}
+          {result && (
+            <>
+              <div className="rounded-lg border-2 border-amber-500/40 bg-amber-500/10 p-3">
+                <div className="text-[10px] uppercase tracking-wider text-amber-300">Filler needed</div>
+                <div className="mt-1 font-mono text-3xl text-amber-100">{result.fillerKg} kg</div>
+                <div className="text-[10px] text-zinc-400">≈ ${result.fillerCost} at ${result.fillerRatePerKg}/kg</div>
+              </div>
+              <div className="grid grid-cols-2 gap-2 text-[11px]">
+                <div className="rounded border border-zinc-800 bg-zinc-950/40 px-2 py-1.5"><div className="text-[9px] text-zinc-400">Weld metal</div><div className="font-mono text-amber-200">{result.weldMetalKg} kg</div></div>
+                <div className="rounded border border-zinc-800 bg-zinc-950/40 px-2 py-1.5"><div className="text-[9px] text-zinc-400">Deposition efficiency</div><div className="font-mono text-amber-200">{result.efficiency}</div></div>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function CostCalc() {
+  const [laborHours, setLaborHours] = useState(4);
+  const [laborRate, setLaborRate] = useState(45);
+  const [fillerKg, setFillerKg] = useState(2);
+  const [fillerRatePerKg, setFillerRatePerKg] = useState(12);
+  const [gasCost, setGasCost] = useState(15);
+  const [overheadPct, setOverheadPct] = useState(10);
+  const [result, setResult] = useState<CostResult | null>(null);
+  const compute = useMutation({
+    mutationFn: async () => {
+      const r = await callWeld<CostResult>('costEstimate', { laborHours, laborRate, fillerKg, fillerRatePerKg, gasCost, overheadPct });
+      setResult(r);
+      return r;
+    },
+  });
+  const num = (label: string, value: number, set: (n: number) => void, step = 1) => (
+    <label className="block"><span className="block text-[10px] uppercase tracking-wider text-zinc-400">{label}</span>
+      <input type="number" min={0} step={step} value={value || ''} onChange={(e) => set(Number(e.target.value) || 0)} className="mt-1 w-full rounded border border-zinc-800 bg-zinc-950 px-2 py-1.5 text-xs text-white font-mono" />
+    </label>
+  );
+  return (
+    <div className="overflow-hidden rounded-xl border border-violet-500/20 bg-gradient-to-br from-zinc-950 via-violet-950/10 to-zinc-950">
+      <header className="flex items-center gap-2 border-b border-violet-500/20 bg-zinc-900/40 px-4 py-2">
+        <Wrench className="h-4 w-4 text-violet-400" />
+        <span className="text-sm font-semibold text-white">Cost estimator</span>
+        <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">welding.costEstimate</span>
+      </header>
+      <div className="grid gap-3 p-4 md:grid-cols-[220px_1fr]">
+        <div className="space-y-2">
+          {num('Labour hours', laborHours, setLaborHours, 0.5)}
+          {num('Labour rate ($/h)', laborRate, setLaborRate)}
+          {num('Filler (kg)', fillerKg, setFillerKg, 0.1)}
+          {num('Filler rate ($/kg)', fillerRatePerKg, setFillerRatePerKg, 0.5)}
+          {num('Shielding gas ($)', gasCost, setGasCost)}
+          {num('Overhead (%)', overheadPct, setOverheadPct)}
+          <button type="button" onClick={() => compute.mutate()} disabled={compute.isPending} className="w-full rounded bg-violet-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-violet-400 disabled:opacity-50">
+            {compute.isPending ? <Loader2 className="mx-auto h-3.5 w-3.5 animate-spin" /> : 'Estimate cost'}
+          </button>
+        </div>
+        <div className="space-y-2">
+          {!result && <div className="rounded border border-dashed border-zinc-800 p-4 text-center text-[11px] text-zinc-400">Enter labour, filler, gas and overhead.</div>}
+          {result && (
+            <>
+              <div className="rounded-lg border-2 border-violet-500/40 bg-violet-500/10 p-3">
+                <div className="text-[10px] uppercase tracking-wider text-violet-300">Estimated total</div>
+                <div className="mt-1 font-mono text-3xl text-violet-100">${result.total}</div>
+                <div className="text-[10px] text-zinc-400">Subtotal ${result.subtotal} + overhead ${result.overhead} ({result.overheadPct}%)</div>
+              </div>
+              <div className="grid grid-cols-3 gap-2 text-[11px]">
+                <div className="rounded border border-zinc-800 bg-zinc-950/40 px-2 py-1.5"><div className="text-[9px] text-zinc-400">Labour</div><div className="font-mono text-violet-200">${result.laborCost}</div></div>
+                <div className="rounded border border-zinc-800 bg-zinc-950/40 px-2 py-1.5"><div className="text-[9px] text-zinc-400">Filler</div><div className="font-mono text-violet-200">${result.fillerCost}</div></div>
+                <div className="rounded border border-zinc-800 bg-zinc-950/40 px-2 py-1.5"><div className="text-[9px] text-zinc-400">Gas</div><div className="font-mono text-violet-200">${result.gasCost}</div></div>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function InspectionRecords() {
+  const [jobId, setJobId] = useState('');
+  const [item, setItem] = useState('');
+  const [passed, setPassed] = useState(true);
+  const [inspector, setInspector] = useState('');
+  const [records, setRecords] = useState<InspectionRecord[]>([]);
+  const [saved, setSaved] = useState(false);
+  const save = useMutation({
+    mutationFn: async () => {
+      const r = await lensRun('welding', 'inspectionRecordAdd', { jobId, item, passed, inspector });
+      const env = (r as { data?: { ok: boolean; result?: { record?: InspectionRecord } } }).data;
+      if (env?.ok && env.result?.record) { setRecords((rs) => [...rs, env.result!.record!]); setSaved(true); }
+      return env;
+    },
+  });
+  const load = useMutation({
+    mutationFn: async () => {
+      const r = await lensRun('welding', 'inspectionRecordList', { jobId });
+      const env = (r as { data?: { ok: boolean; result?: { records?: InspectionRecord[] } } }).data;
+      if (env?.ok) setRecords(env.result?.records || []);
+      return env;
+    },
+  });
+  return (
+    <div className="overflow-hidden rounded-xl border border-teal-500/20 bg-gradient-to-br from-zinc-950 via-teal-950/10 to-zinc-950">
+      <header className="flex items-center gap-2 border-b border-teal-500/20 bg-zinc-900/40 px-4 py-2">
+        <ClipboardCheck className="h-4 w-4 text-teal-400" />
+        <span className="text-sm font-semibold text-white">Inspection records</span>
+        <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">welding.inspectionRecordAdd / inspectionRecordList</span>
+      </header>
+      <div className="space-y-3 p-4">
+        <div className="grid gap-2 sm:grid-cols-2">
+          <label className="block"><span className="block text-[10px] uppercase tracking-wider text-zinc-400">Job ID</span>
+            <input value={jobId} onChange={(e) => setJobId(e.target.value)} placeholder="job_…" className="mt-1 w-full rounded border border-zinc-800 bg-zinc-950 px-2 py-1.5 text-xs text-white font-mono" />
+          </label>
+          <label className="block"><span className="block text-[10px] uppercase tracking-wider text-zinc-400">Inspector</span>
+            <input value={inspector} onChange={(e) => setInspector(e.target.value)} placeholder="Name" className="mt-1 w-full rounded border border-zinc-800 bg-zinc-950 px-2 py-1.5 text-xs text-white" />
+          </label>
+        </div>
+        <label className="block"><span className="block text-[10px] uppercase tracking-wider text-zinc-400">Inspection item</span>
+          <input value={item} onChange={(e) => setItem(e.target.value)} placeholder="e.g. Visual inspection — surface cracks" className="mt-1 w-full rounded border border-zinc-800 bg-zinc-950 px-2 py-1.5 text-xs text-white" />
+        </label>
+        <div className="flex items-center gap-2">
+          <label className="flex items-center gap-1 rounded border border-zinc-800 bg-zinc-950 px-2 py-1.5 text-[11px] text-zinc-300">
+            <input type="checkbox" checked={passed} onChange={(e) => setPassed(e.target.checked)} />Pass
+          </label>
+          <button type="button" onClick={() => save.mutate()} disabled={save.isPending || !jobId.trim() || !item.trim()} className="rounded bg-teal-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-400 disabled:opacity-50">
+            {save.isPending ? <Loader2 className="mx-auto h-3.5 w-3.5 animate-spin" /> : 'Save record'}
+          </button>
+          <button type="button" onClick={() => load.mutate()} disabled={load.isPending || !jobId.trim()} className="rounded border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-300 hover:border-teal-500/40 disabled:opacity-50">
+            Load records
+          </button>
+          {saved && <span className="text-[11px] text-teal-300">Record saved — it persists per job.</span>}
+        </div>
+        {records.length > 0 && (
+          <div className="space-y-1">
+            <div className="text-[10px] uppercase tracking-wider text-zinc-400">Saved records for this job</div>
+            {records.map((r) => (
+              <div key={r.id} className={`flex items-center justify-between rounded border px-2 py-1 text-[11px] ${r.status === 'pass' ? 'border-teal-500/15 bg-teal-500/5' : 'border-rose-500/30 bg-rose-500/10'}`}>
+                <span className="text-zinc-100">{r.status === 'pass' ? '✓' : '✗'} {r.item}</span>
+                <span className="text-zinc-400">{r.inspector || '—'}{r.createdAt ? ` · ${new Date(r.createdAt).toLocaleDateString()}` : ''}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function WelderProcedures() {
   return (
     <div className="space-y-4">
       <JointStrengthCalc />
       <RodSelector />
       <HeatInputCalc />
+      <PreheatCalc />
+      <ConsumableCalc />
+      <CostCalc />
       <WeldInspection />
+      <InspectionRecords />
     </div>
   );
 }

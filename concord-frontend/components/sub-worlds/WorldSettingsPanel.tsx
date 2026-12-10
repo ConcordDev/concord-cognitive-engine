@@ -5,6 +5,7 @@
 import { useState } from 'react';
 import { X, Trash2, Archive, UserPlus, Pause, Play } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
+import { numericValueOrNull } from '@/lib/form-guards';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import type { SubWorld } from './WorldCard';
 
@@ -25,7 +26,11 @@ export function WorldSettingsPanel({
   const [thumbnail, setThumbnail] = useState(world.thumbnail);
   const [privacy, setPrivacy] = useState(world.privacy);
   const [kind, setKind] = useState(world.kind);
-  const [capacity, setCapacity] = useState(world.capacity);
+  // F6 (sub-worlds-003, same defect as the Spawn panel): capacity holds the
+  // RAW input string, not a number — a numeric state + Number(e.target.value)
+  // silently drops the minus sign, so "-5" saved as 5 and the 1–200 check
+  // below could never fire for a negative. Parse only at save.
+  const [capacity, setCapacity] = useState(String(world.capacity));
   const [editors, setEditors] = useState<string[]>(world.editors || []);
   const [inviteId, setInviteId] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
@@ -37,8 +42,8 @@ export function WorldSettingsPanel({
   };
 
   const saveSettings = async () => {
-    const cap = Number(capacity);
-    if (!Number.isInteger(cap) || cap < 1 || cap > 200) {
+    const cap = numericValueOrNull(capacity);
+    if (cap === null || !Number.isInteger(cap) || cap < 1 || cap > 200) {
       flash('Capacity must be a whole number from 1 to 200.');
       return;
     }
@@ -50,7 +55,7 @@ export function WorldSettingsPanel({
       thumbnail,
       privacy,
       kind,
-      capacity,
+      capacity: cap,
     });
     setBusy(false);
     if (r.data?.ok) {
@@ -183,11 +188,10 @@ export function WorldSettingsPanel({
           <div>
             <label className="block text-[11px] uppercase tracking-wider text-zinc-400 mb-1">Capacity</label>
             <input
-              type="number"
-              min={1}
-              max={200}
+              type="text"
+              inputMode="decimal"
               value={capacity}
-              onChange={(e) => setCapacity(Number(e.target.value))}
+              onChange={(e) => setCapacity(e.target.value)}
               className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-2 py-2 text-sm text-zinc-100"
             />
           </div>

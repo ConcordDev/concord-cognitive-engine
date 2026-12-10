@@ -23,11 +23,13 @@ import {
   deletePost as deleteLayerPost,
   sendMessage as layerSendMessage,
   getConversations,
+  getUserPosts,
   getMessages,
   markMessagesRead,
   createNotification,
 } from "../emergent/social-layer.js";
 import { scheduleSocialFlush } from "../lib/social-persist.js";
+import { registerLensExportProvider } from "../lib/lens-export.js";
 import { submitReport } from "../lib/content-moderation.js";
 import { assertSocialRate, duplicatePost, linkHeavyNewAccount, textHitsKeywordMute } from "../lib/social-safety.js";
 
@@ -161,6 +163,27 @@ export default function registerSocialActions(registerLensAction) {
   // ctx.userId is never honoured — no production ctx builder sets one
   // (SB-10), and honouring it let a hand-built ctx assume any identity.
   const actor = (ctx) => ctx?.actor?.userId || "anon";
+
+  // FIX-social-002: posts live in STATE._social.posts, a Map keyed by
+  // postId — exportCallerLensState reads Map values only via
+  // value.get(userId), so the caller's posts never rode the lens
+  // export ("nothing to export" beside a 46-post account). Register
+  // the caller-scoped provider on the lens's own read (getUserPosts
+  // with the caller as viewer: own posts at any visibility, nobody
+  // else's).
+  registerLensExportProvider("social", (ctx) => {
+    const userId = actor(ctx);
+    if (!userId || userId === "anon") return [];
+    const out = getUserPosts(globalThis._concordSTATE, userId, { limit: 1000, viewerId: userId });
+    return (out?.posts || []).map((p) => ({
+      id: p.id,
+      type: "post",
+      title: String(p.content || "").slice(0, 80) || "Post",
+      createdAt: p.createdAt || null,
+      updatedAt: p.updatedAt || p.createdAt || null,
+      data: p,
+    }));
+  });
   const clip = (v, max) => String(v == null ? "" : v).trim().slice(0, max);
 
   // Extract #hashtags from arbitrary text, lowercased + deduped.

@@ -60,8 +60,9 @@ beforeEach(() => {
 
 describe('line-structured input keeps its lines (F2)', () => {
   it('four step lines become four stored steps with exact labels', async () => {
-    renderWithClient(<GoalsListPanel />);
-    fireEvent.click(screen.getByRole('button', { name: 'New goal' }));
+    // FIX-goals-009 leg 1: the New goal action moved to the page, so the
+    // panel opens its form through the nonce prop in standalone renders.
+    renderWithClient(<GoalsListPanel openCreateNonce={1} />);
     fireEvent.change(await screen.findByPlaceholderText('What do you want to achieve?'), { target: { value: 'Line test' } });
     const steps = await screen.findByPlaceholderText(/Steps, one per line/);
     fireEvent.change(steps, { target: { value: 'Step one\nStep two\nStep three\nStep four' } });
