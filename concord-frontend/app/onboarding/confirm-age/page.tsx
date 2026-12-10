@@ -1,5 +1,6 @@
 'use client';
 
+import { serverErrorCode, serverErrorMessage } from '@/lib/errors';
 import { useState, FormEvent, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Brain, ShieldCheck } from 'lucide-react';
@@ -63,13 +64,12 @@ function ConfirmAgeInner() {
         setError(res.data?.error || 'Could not confirm your age. Please try again.');
       }
     } catch (err: unknown) {
-      const axErr = err as { response?: { status?: number; data?: { error?: string; code?: string } } };
-      if (axErr?.response?.data?.code === 'AGE_RESTRICTED') {
+      if (serverErrorCode(err) === 'AGE_RESTRICTED') {
         // Account was deactivated server-side. Send them out.
-        setError(axErr.response.data.error || 'You must be at least 18 years old to use Concord.');
+        setError(serverErrorMessage(err, 'You must be at least 18 years old to use Concord.'));
         setTimeout(() => router.push('/login?reason=age'), 2500);
       } else {
-        setError(axErr?.response?.data?.error || 'Could not confirm your age. Please try again.');
+        setError(serverErrorMessage(err, 'Could not confirm your age. Please try again.'));
       }
     } finally {
       setLoading(false);

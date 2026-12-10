@@ -8,6 +8,7 @@
 // success. Nothing about the account is revealed here: a bad or
 // expired challenge gets one honest message and a way back to sign-in.
 
+import { serverErrorMessage } from '@/lib/errors';
 import { useState, FormEvent, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
@@ -43,8 +44,7 @@ function TwoFactorForm() {
         if (/expired/i.test(message)) setExpired(true);
       }
     } catch (err: unknown) {
-      const axErr = err as { response?: { data?: { error?: string } } };
-      const message = axErr?.response?.data?.error || 'That code didn\'t match.';
+      const message = serverErrorMessage(err, 'That code didn\'t match.');
       setError(message);
       if (/expired/i.test(message)) setExpired(true);
     } finally {

@@ -1,142 +1,95 @@
 import { test, expect } from '@playwright/test';
 import { blockUnmockedApi, corsFulfill, mockAuthSuccess } from './_helpers';
+import { binderCard, mockBinder } from './_binder';
 
 /**
- * New DTU is a visible button. Creating adds a row. Delete confirms,
- * sends DELETE, and the row stays gone after reload. A 403 leaves the row.
+ * The DTUs lens is the Binder. New card opens the create dialog and the new
+ * card lands in the pockets. Delete is a two-step confirm on the open card,
+ * sends DELETE, and the card stays gone after reload. Someone else's card
+ * offers no delete. A refused delete says so and leaves the card.
  */
-test.describe('DTU browser create and delete', () => {
-  test('New DTU creates a row and Delete removes it across reload', async ({ page }) => {
-    const rows: Array<Record<string, unknown>> = [];
-
+test.describe('Binder create and delete', () => {
+  test.beforeEach(async ({ page }) => {
     await blockUnmockedApi(page);
     await mockAuthSuccess(page);
     await page.addInitScript(() => {
       try { localStorage.setItem('concord:first-run-tour:dtus', '1'); } catch { /* private mode */ }
     });
+  });
 
-    await page.route('**/api/dtus/paginated**', (route) =>
-      corsFulfill(route, {
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          ok: true,
-          items: rows,
-          dtus: rows,
-          total: rows.length,
-          pagination: { total: rows.length, hasNext: false },
-        }),
-      }),
-    );
+  test('New card creates a card and Delete removes it across reload', async ({ page }) => {
+    const cards: Array<ReturnType<typeof binderCard>> = [];
+    await mockBinder(page, cards);
     await page.route('**/api/dtus', async (route) => {
       if (route.request().method() === 'OPTIONS') return corsFulfill(route, { status: 204 });
       if (route.request().method() !== 'POST') return route.fallback();
-      const body = route.request().postDataJSON() as { title?: string; content?: string };
-      const dtu = {
-        id: 'dtu-e2e-1',
-        title: body.title || 'Untitled',
-        content: body.content || '',
-        summary: body.content || '',
-        tier: 'regular',
-        tags: [],
-        createdAt: '2020-01-02T03:04:05.000Z',
-        ownerId: 'usr_testuser',
-      };
-      rows.push(dtu);
-      return corsFulfill(route, {
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ ok: true, dtu }),
-      });
+      const body = route.request().postDataJSON() as { title?: string };
+      cards.push(binderCard('dtu-e2e-1', body.title || 'Untitled', true));
+      return corsFulfill(route, { status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, dtu: { id: 'dtu-e2e-1', title: body.title } }) });
     });
     await page.route('**/api/dtus/dtu-e2e-1', async (route) => {
       if (route.request().method() === 'OPTIONS') return corsFulfill(route, { status: 204 });
       if (route.request().method() !== 'DELETE') return route.fallback();
-      rows.splice(0, rows.length);
-      return corsFulfill(route, {
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ ok: true }),
-      });
+      cards.splice(0, cards.length);
+      return corsFulfill(route, { status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true }) });
     });
-
-    page.on('dialog', (dialog) => dialog.accept());
 
     await page.goto('/lenses/dtus', { waitUntil: 'domcontentloaded' });
     await expect(page).not.toHaveURL(/\/login/);
 
-    await page.getByRole('button', { name: 'Views' }).click();
-    await expect(page.getByRole('navigation', { name: 'DTU views' })).toBeVisible();
-    await expect(page.getByRole('button', { name: /Workbench/ })).toBeVisible();
-
-    await page.getByRole('button', { name: 'New DTU' }).click();
+    const create = page.getByTestId('bd-new');
+    await expect(create).toBeVisible({ timeout: 60_000 });
     const dialog = page.getByRole('dialog', { name: 'Create New DTU' });
-    await expect(dialog).toBeVisible();
+    await expect(async () => {
+      await create.click();
+      await expect(dialog).toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 30_000 });
     await dialog.getByPlaceholder('A descriptive title for this thought...').fill('Reload note');
     await dialog.getByPlaceholder('The thought content...').fill('created from the button');
     await dialog.getByRole('button', { name: 'Create DTU' }).click();
+    await expect(dialog).toHaveCount(0);
 
-    await expect(page.getByText('Reload note')).toBeVisible();
-    // The count renders in both the header strip and the footer pager.
-    await expect(page.getByText('Showing 1–1 of 1').first()).toBeVisible();
+    const open = page.getByRole('button', { name: 'Open Reload note' });
+    await expect(open).toBeVisible();
+    await open.click();
+    await expect(page.getByTestId('bd-card-title')).toHaveText('Reload note');
 
-    await page.getByRole('button', { name: 'More options' }).click();
     const deleted = page.waitForRequest((req) => req.method() === 'DELETE' && req.url().includes('/api/dtus/dtu-e2e-1'));
-    await page.getByText('Delete', { exact: true }).click();
+    await page.getByRole('button', { name: 'Delete Reload note' }).click();
+    await page.getByRole('button', { name: 'Confirm delete Reload note' }).click();
     await deleted;
-    await expect(page.getByText('Reload note')).toHaveCount(0);
+    await expect(page.getByTestId('bd-stage')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Open Reload note' })).toHaveCount(0);
 
     await page.reload({ waitUntil: 'domcontentloaded' });
-    await expect(page.getByText('Reload note')).toHaveCount(0);
-    // The count renders in both the header and the list summary.
-    await expect(page.getByText('0 DTUs').first()).toBeVisible();
+    await expect(page.getByTestId('bd-new')).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByRole('button', { name: 'Open Reload note' })).toHaveCount(0);
   });
 
-  test('another account delete returns 403 and the row stays', async ({ page }) => {
-    const row = {
-      id: 'dtu-other',
-      title: 'Not mine',
-      content: 'owned elsewhere',
-      summary: 'owned elsewhere',
-      tier: 'regular',
-      tags: [],
-      createdAt: '2020-01-02T03:04:05.000Z',
-      ownerId: 'someone-else',
-    };
+  test("someone else's card offers no delete", async ({ page }) => {
+    await mockBinder(page, [binderCard('dtu-other', 'Not mine', false)]);
+    let deletes = 0;
+    page.on('request', (req) => { if (req.method() === 'DELETE') deletes += 1; });
 
-    await blockUnmockedApi(page);
-    await mockAuthSuccess(page);
-    await page.addInitScript(() => {
-      try { localStorage.setItem('concord:first-run-tour:dtus', '1'); } catch { /* private mode */ }
-    });
-    await page.route('**/api/dtus/paginated**', (route) =>
-      corsFulfill(route, {
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          ok: true,
-          items: [row],
-          total: 1,
-          pagination: { total: 1, hasNext: false },
-        }),
-      }),
-    );
-    await page.route('**/api/dtus/dtu-other', (route) => {
+    await page.goto('/lenses/dtus?card=dtu-other', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByTestId('bd-card-title')).toHaveText('Not mine', { timeout: 60_000 });
+    await expect(page.getByRole('button', { name: 'Delete Not mine' })).toHaveCount(0);
+    expect(deletes).toBe(0);
+  });
+
+  test('a refused delete says so and the card stays', async ({ page }) => {
+    await mockBinder(page, [binderCard('dtu-mine', 'Kept note', true)]);
+    await page.route('**/api/dtus/dtu-mine', (route) => {
       if (route.request().method() === 'OPTIONS') return corsFulfill(route, { status: 204 });
-      return corsFulfill(route, {
-        status: 403,
-        contentType: 'application/json',
-        body: JSON.stringify({ ok: false, error: 'unauthorized: you can only delete your own DTUs' }),
-      });
+      if (route.request().method() !== 'DELETE') return route.fallback();
+      return corsFulfill(route, { status: 403, contentType: 'application/json', body: JSON.stringify({ ok: false, error: 'unauthorized: you can only delete your own DTUs' }) });
     });
 
-    page.on('dialog', (dialog) => dialog.accept());
-    await page.goto('/lenses/dtus', { waitUntil: 'domcontentloaded' });
-    await expect(page.getByText('Not mine')).toBeVisible();
-    await page.getByRole('button', { name: 'More options' }).click();
-    await page.getByText('Delete', { exact: true }).click();
-    // Next's route announcer is also role=alert (empty); pick the alert that carries the message.
-    await expect(page.getByRole('alert').filter({ hasText: /only delete your own/i })).toBeVisible();
-    await expect(page.getByText('Not mine')).toBeVisible();
+    await page.goto('/lenses/dtus?card=dtu-mine', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByTestId('bd-card-title')).toHaveText('Kept note', { timeout: 60_000 });
+    await page.getByRole('button', { name: 'Delete Kept note' }).click();
+    await page.getByRole('button', { name: 'Confirm delete Kept note' }).click();
+    await expect(page.getByText('It could not be deleted.')).toBeVisible();
+    await expect(page.getByTestId('bd-card-title')).toHaveText('Kept note');
   });
 });
