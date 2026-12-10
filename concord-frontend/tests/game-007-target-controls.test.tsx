@@ -1,15 +1,20 @@
+// game-007 pin, converted to vitest in place (GB-1857): this file was a
+// node:test file under concord-frontend/tests/, which vitest picked up and
+// crashed on ("URL must be of scheme file"). The read now uses the repo's
+// vitest idiom (process.cwd()), because new URL(..., import.meta.url) is
+// not a file URL under vitest in this repo. Assertions unchanged.
 import { readFileSync } from 'node:fs';
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
+import path from 'node:path';
+import { expect, test } from 'vitest';
 
-const src = readFileSync(new URL('../components/game/GameApp.tsx', import.meta.url), 'utf8');
+const src = readFileSync(path.join(process.cwd(), 'components/game/GameApp.tsx'), 'utf8');
 
 test('Target Blitz exposes operable target controls that register hits', () => {
-  assert.match(src, /data-testid="mg-target-button"/, 'targets render as operable buttons');
-  assert.match(src, /aria-label=\{`Hit target worth/, 'target buttons carry an accessible label');
-  assert.match(src, /onClick=\{\(\) => registerTargetHit\(t\.id\)\}/, 'target button click registers the hit');
-  assert.match(src, /const registerTargetHit = useCallback/, 'registerTargetHit handler exists');
-  assert.match(src, /s\.hits\+\+;/, 'registering a hit increments the Hits count');
-  assert.match(src, /setMgTargets\(s\.targets\.map/, 'active targets sync into React state for the controls');
-  assert.match(src, /syncStateFromSim\(\);\s*\}, \[syncStateFromSim\]\)/, 'a registered hit syncs the HUD immediately');
+  expect(src).toMatch(/data-testid="mg-target-button"/);
+  expect(src).toMatch(/aria-label=\{`Hit target worth/);
+  expect(src).toMatch(/onClick=\{\(\) => registerTargetHit\(t\.id\)\}/);
+  expect(src).toMatch(/const registerTargetHit = useCallback/);
+  expect(src).toMatch(/s\.hits\+\+;/);
+  expect(src).toMatch(/setMgTargets\(s\.targets\.map/);
+  expect(src).toMatch(/syncStateFromSim\(\);\s*\}, \[syncStateFromSim\]\)/);
 });
