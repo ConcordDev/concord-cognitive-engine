@@ -222,7 +222,7 @@ export function CouncilActionPanel() {
         }
         const block = checkData.result?.publishBlock;
         if (block) {
-          throw new Error(block.message || PUBLISH_GATE_WORDS[block.error] || block.error);
+          throw new Error(block.message || (block.error ? PUBLISH_GATE_WORDS[block.error] : undefined) || block.error);
         }
         const pub = await api.post(`/api/dtus/${encodeURIComponent(newId)}/publish`);
         if (pub.data?.ok === false) throw new Error(pub.data?.message || pub.data?.error || 'publish failed');
