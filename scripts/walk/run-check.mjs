@@ -271,9 +271,28 @@ async function importPlaywright() {
 }
 
 /**
+ * Preinstalled Chromium-family browsers tried, in order, when Playwright's pinned build is
+ * missing: the cloud-session browser, then the system Chrome / Chromium that CI images (e.g.
+ * GitHub's ubuntu runners) ship without a `playwright install` step.
+ */
+export const FALLBACK_BROWSERS = [
+  "/opt/pw-browsers/chromium",
+  "/usr/bin/google-chrome",
+  "/usr/bin/google-chrome-stable",
+  "/opt/google/chrome/chrome",
+  "/usr/bin/chromium",
+  "/usr/bin/chromium-browser",
+];
+
+/** The first fallback browser that exists, or null. */
+export function findFallbackBrowser(exists = fs.existsSync, candidates = FALLBACK_BROWSERS) {
+  return candidates.find((p) => exists(p)) ?? null;
+}
+
+/**
  * Launch Chromium. CONCORD_WALK_CHROMIUM names a browser binary when the Playwright a
  * project pins differs from the installed browsers; with none set and the pinned build
- * missing, the common preinstalled path is tried before giving up.
+ * missing, the preinstalled browsers above are tried before giving up.
  */
 export async function launchBrowser({ headless = true, env = process.env } = {}) {
   const { chromium } = await importPlaywright();
@@ -281,8 +300,8 @@ export async function launchBrowser({ headless = true, env = process.env } = {})
   if (explicit) return chromium.launch({ headless, executablePath: explicit });
   try { return await chromium.launch({ headless }); }
   catch (e) {
-    const fallback = "/opt/pw-browsers/chromium";
-    if (/Executable doesn't exist/.test(String(e?.message)) && fs.existsSync(fallback)) return chromium.launch({ headless, executablePath: fallback });
+    const fallback = /Executable doesn't exist/.test(String(e?.message)) ? findFallbackBrowser() : null;
+    if (fallback) return chromium.launch({ headless, executablePath: fallback });
     throw e;
   }
 }
