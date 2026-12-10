@@ -134,4 +134,32 @@ describe("art undo history inverts a selection-delete (FIX-art-008)", () => {
     assert.equal(strokes[0].id, a);
     assert.equal(e === strokes[0].id, false);
   });
+
+  it("batch: one undo removes only the last stroke of the batch (GB-1858)", () => {
+    // GB-1858: the first art-008 cure recorded a batch as ONE add entry, so
+    // one undo wiped all three strokes (parity test expected 2, got 0).
+    // A batch records one undo entry per stroke; undo is stroke-granular.
+    const art = makeArtwork();
+    const layerId = art.layers[0].id;
+    const batch = call("stroke-batch", {
+      artworkId: art.id, layerId,
+      strokes: [
+        { points: [[1, 1], [5, 5]], color: "#000000", size: 2, tool: "brush" },
+        { points: [[10, 10], [20, 20]], color: "#000000", size: 2, tool: "brush" },
+        { points: [[30, 30], [40, 40]], color: "#000000", size: 2, tool: "brush" },
+      ],
+    });
+    assert.equal(batch.ok, true);
+    assert.equal(batch.result.added, 3);
+    const ids = strokesOf(art.id).map((s) => s.id);
+
+    assert.equal(call("stroke-undo", { artworkId: art.id, layerId }).ok, true);
+    assert.deepEqual(strokesOf(art.id).map((s) => s.id), ids.slice(0, 2));
+
+    assert.equal(call("stroke-undo", { artworkId: art.id, layerId }).ok, true);
+    assert.deepEqual(strokesOf(art.id).map((s) => s.id), ids.slice(0, 1));
+
+    assert.equal(call("stroke-redo", { artworkId: art.id, layerId }).ok, true);
+    assert.deepEqual(strokesOf(art.id).map((s) => s.id), ids.slice(0, 2));
+  });
 });

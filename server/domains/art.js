@@ -1565,13 +1565,16 @@ export default function registerArtActions(registerLensAction) {
     if (!layer) return { ok: false, error: "layer not found" };
     const incoming = Array.isArray(params.strokes) ? params.strokes : [];
     let added = 0;
-    const items = [];
     for (const raw of incoming) {
       if (layer.strokes.length >= ART_MAX_STROKES_PER_LAYER) break;
       const stroke = sanitizeStroke(raw, art);
-      if (stroke) { layer.strokes.push(stroke); items.push({ el: stroke, index: layer.strokes.length - 1 }); added += 1; }
+      // FIX-art-008 (GB-1858): one undo entry per stroke, not one for the
+      // whole batch — the parity contract is that one undo removes the
+      // LAST stroke of a batch (art-domain-parity.test.js:104), and a
+      // whole-batch entry made one undo wipe all three (expected 2, got 0).
+      if (stroke) { layer.strokes.push(stroke); pushUndo(layer, { op: "add", items: [{ el: stroke, index: layer.strokes.length - 1 }] }); added += 1; }
     }
-    if (added) { layer.redo = []; pushUndo(layer, { op: "add", items }); }
+    if (added) { layer.redo = []; }
     art.updatedAt = atNow();
     saveArtState();
     return { ok: true, result: { added, strokeCount: layer.strokes.length } };
