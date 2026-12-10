@@ -4,7 +4,8 @@
  * verbatim. Pins: the refusal keeps its code and gains the helpful
  * message; with unbilled time logged the generate succeeds.
  */
-import { describe, it, expect } from "vitest";
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
 import registerConsultingActions from "../domains/consulting.js";
 
 const actions = new Map();
@@ -16,15 +17,15 @@ const run = (a, p = {}) => actions.get(`consulting:${a}`)(ctx, null, p);
 describe("invoice-create refusal message", () => {
   it("empty engagement refuses with code + helpful message; logged time generates", () => {
     const eng = run("engagement-create", { name: "Advisory", client: "Acme", rate: 200 });
-    expect(eng.ok).toBe(true);
+    assert.equal(eng.ok, true);
     const id = eng.result.engagement.id;
     const refused = run("invoice-create", { engagementId: id });
-    expect(refused.ok).toBe(false);
-    expect(refused.error).toBe("no unbilled time entries");
-    expect(refused.message).toMatch(/Log time on this engagement first/);
-    expect(run("time-log", { engagementId: id, hours: 2 }).ok).toBe(true);
+    assert.equal(refused.ok, false);
+    assert.equal(refused.error, "no unbilled time entries");
+    assert.match(refused.message, /Log time on this engagement first/);
+    assert.equal(run("time-log", { engagementId: id, hours: 2 }).ok, true);
     const made = run("invoice-create", { engagementId: id });
-    expect(made.ok).toBe(true);
-    expect(made.result.invoice.total).toBe(400);
+    assert.equal(made.ok, true);
+    assert.equal(made.result.invoice.total, 400);
   });
 });

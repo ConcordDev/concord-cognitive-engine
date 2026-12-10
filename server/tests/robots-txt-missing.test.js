@@ -1,11 +1,12 @@
 // checkRobotsTxt: a missing robots.txt (404 / 410) means "no rules" under RFC 9309 and is
 // allowed (feeds.npr.org has none, so NPR was skipped). 5xx, 401/403/429 and network
-// errors stay conservative (skip). Parsed rules are still honoured. No network: fetch is stubbed.
+// errors stay conservative (skip). Parsed rules are still honoured. No network: robots.txt
+// goes through the SSRF-guarded fetchPublicUrl (SB-07), so the transport is stubbed via its test seam.
 import { describe, it, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { checkRobotsTxt } from "../emergent/entity-web-exploration.js";
+import { __setPublicFetchTestTransport } from "../lib/public-fetch.js";
 
-const realFetch = globalThis.fetch;
 const calls = [];
 const byHost = {
   "missing404.test": () => new Response("Not found", { status: 404 }),
@@ -19,13 +20,13 @@ const byHost = {
 };
 
 before(() => {
-  globalThis.fetch = async (url) => {
+  __setPublicFetchTestTransport(async (url) => {
     const u = new URL(String(url)); calls.push(u.href);
     const h = byHost[u.hostname]; if (!h) throw new Error("unexpected host " + u.hostname);
     return h();
-  };
+  });
 });
-after(() => { globalThis.fetch = realFetch; });
+after(() => { __setPublicFetchTestTransport(null); });
 
 describe("checkRobotsTxt missing-file handling", () => {
   it("404 robots.txt => allowed, and cached (asked once)", async () => {

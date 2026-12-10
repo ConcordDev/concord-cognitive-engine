@@ -105,10 +105,13 @@ beforeEach(() => {
   ).run("aid_source", "u_source", "Sourcey", JSON.stringify(["curiosity", "honesty"]), JSON.stringify({ seeking: 0.8 }), 0.1);
 
   const insDtu = db.prepare(
-    "INSERT INTO dtus (id, owner_user_id, title, body_json, tags_json) VALUES (?,?,?,?,?)",
+    "INSERT INTO dtus (id, owner_user_id, title, body_json, tags_json, visibility) VALUES (?,?,?,?,?,?)",
   );
-  insDtu.run("dtu_1", "u_source", "First", JSON.stringify({ content: "hello", summary: "s1" }), JSON.stringify(["a"]));
-  insDtu.run("dtu_2", "u_source", "Second", JSON.stringify({ content: "world", summary: "s2" }), JSON.stringify(["b"]));
+  // #3095: a caller may fork only DTUs they own or that are public. The source's
+  // corpus here is public; dtu_private is the source's private DTU (must refuse).
+  insDtu.run("dtu_1", "u_source", "First", JSON.stringify({ content: "hello", summary: "s1" }), JSON.stringify(["a"]), "public");
+  insDtu.run("dtu_2", "u_source", "Second", JSON.stringify({ content: "world", summary: "s2" }), JSON.stringify(["b"]), "public");
+  insDtu.run("dtu_private", "u_source", "Hidden", JSON.stringify({ content: "secret", summary: "s3" }), JSON.stringify(["c"]), "private");
 });
 
 afterEach(() => { try { db?.close(); } catch { /* intentional */ } });
@@ -158,6 +161,14 @@ describe("fork.instantiate_preview — (a) real preview + honest disclosure", ()
 });
 
 describe("fork.instantiate_preview — (b)/(c)/(d) honest failures", () => {
+  it("refuses another user's private DTU as dtu_not_found and persists nothing (#3095)", async () => {
+    const r = await call("fork.instantiate_preview", ctxFor("u_owner"), { sourceUserId: "u_source", dtuIds: ["dtu_1", "dtu_private"] });
+    assert.equal(r.ok, false);
+    assert.equal(r.error, "dtu_not_found");
+    assert.deepEqual(r.missing, ["dtu_private"]);
+    assert.equal(db.prepare("SELECT COUNT(*) n FROM fork_objects").get().n, 0, "nothing persisted on rejection");
+  });
+
   it("REJECTS an over-cap dtuIds set with fork_bound_exceeded (not truncated)", async () => {
     const tooMany = Array.from({ length: MAX_FORK_DTUS + 1 }, (_, i) => `d${i}`);
     const r = await call("fork.instantiate_preview", ctxFor("u_owner"), { dtuIds: tooMany });

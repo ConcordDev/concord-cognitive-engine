@@ -56,7 +56,9 @@ describe("mail.* domain macros (real migrated DB)", () => {
     // sender-side removal of their own sent copy. "draft-get"/"draft-save"
     // join with FIX-mail-002 (compose draft autosave). "decline" joins
     // with FIX-mail-014 (the recipient's return-to-sender answer to COD).
-    assert.deepEqual(reg.names.sort(), ["claim", "decline", "delete", "draft-get", "draft-save", "get", "list", "read", "send", "sent"]);
+    // "trash"/"star"/"archive"/"unread" join with the mailbox-triage macros
+    // (domains/mail.js) — per-recipient flags on the inbox copy.
+    assert.deepEqual(reg.names.sort(), ["archive", "claim", "decline", "delete", "draft-get", "draft-save", "get", "list", "read", "send", "sent", "star", "trash", "unread"]);
   });
 
   it("send → list → claim full envelope upholds the contract invariants", async () => {

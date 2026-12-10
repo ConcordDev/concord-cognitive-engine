@@ -4,12 +4,14 @@
 // contains the height / the capital, never reached the prompt.
 // Egress is mocked. These tests must not fetch the network.
 
-import { describe, it, before, beforeEach, afterEach } from "node:test";
+import { describe, it, before, after, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
+import { __setPublicFetchTestTransport } from "../lib/public-fetch.js";
 import Database from "better-sqlite3";
 
 import registerExpertModeMacros from "../domains/expert-mode.js";
 import { up as upMig170 } from "../migrations/170_byo_brain_overrides.js";
+import { up as upMig525 } from "../migrations/525_ai_cost_controls.js"; // free-brain daily budget tables
 
 const ACTIONS = new Map();
 function register(domain, name, fn) {
@@ -34,6 +36,7 @@ function setupDb() {
     );
   `);
   upMig170(db);
+  upMig525(db);
   db.prepare(
     `INSERT INTO dtus (id, title, content, creator_id, scope) VALUES (?, ?, ?, ?, ?)`,
   ).run(
@@ -106,6 +109,16 @@ function installFetch({ search = [], extracts = {}, brainText = null }) {
     prompt: () => prompt,
   };
 }
+
+// Page + robots.txt fetches go through the SSRF-guarded fetchPublicUrl (SB-07), not
+// globalThis.fetch. Route that test seam to the same per-test stub so the mocked
+// network still serves them.
+before(() => {
+  __setPublicFetchTestTransport((url, init) => globalThis.fetch(url, init));
+});
+after(() => {
+  __setPublicFetchTestTransport(null);
+});
 
 before(() => {
   registerExpertModeMacros(register);

@@ -1,4 +1,3 @@
-'use strict';
 /**
  * FIX-personas-010 — Personas lens tap targets measured 33px (tabs),
  * 27px (reference chips) and 28px (sort select), and the Create form's
@@ -6,10 +5,13 @@
  * named control groups and id+name on every editor field. All assertions
  * fail on the pristine sources.
  */
-const { test } = require('node:test');
-const assert = require('node:assert');
-const fs = require('node:fs');
-const path = require('node:path');
+import { test } from 'node:test';
+import assert from 'node:assert';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const read = (rel) => fs.readFileSync(path.join(__dirname, '..', '..', rel), 'utf8');
 const PAGE = read('concord-frontend/app/lenses/personas/page.tsx');

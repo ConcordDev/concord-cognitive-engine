@@ -37,7 +37,11 @@ function actorId(ctx, input) {
 function mailDraftStore() {
   const S = globalThis._concordSTATE || (globalThis._concordSTATE = {});
   if (!S.mailLens) S.mailLens = {};
-  if (!(S.mailLens.drafts instanceof Map)) S.mailLens.drafts = new Map();
+  if (!(S.mailLens.drafts instanceof Map)) {
+    // The snapshot revives a persisted Map as a plain object ({ userId: draft }); re-wrap so drafts survive a restart.
+    const revived = S.mailLens.drafts && typeof S.mailLens.drafts === "object" ? S.mailLens.drafts : {};
+    S.mailLens.drafts = new Map(Object.entries(revived));
+  }
   return S.mailLens.drafts;
 }
 

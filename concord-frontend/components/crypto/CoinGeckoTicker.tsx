@@ -42,7 +42,7 @@ export function CoinGeckoTicker() {
       // FIX-crypto-007: the ticker used to wait on the 120s axios default
       // with unbounded retries, so a cold/slow upstream held "Pulling live
       // ticker…" long past any walker's patience. Bound the wait: 15s covers
-      // a cold feed-cache fetch (10s server timeout) plus overhead; past that
+      // a cold feed-cache load (10s server timeout) plus overhead; past that
       // the query fails honestly into the error state below, and the Retry
       // button re-runs it.
       const ctrl = new AbortController();

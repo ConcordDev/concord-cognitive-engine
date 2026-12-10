@@ -47,12 +47,19 @@ test("privacy doc has a public commitments section", () => {
 // uses a structured logger; the scrubbing is in the logger itself, but
 // the per-call payload still needs to be hygienic.
 
+// A "log-emit site" is an actual call: a log-ish identifier (log, Log,
+// logger.x, structuredLog, console.x) immediately followed by "(". The
+// forbidden field must appear as an object KEY ({ password: x, ... })
+// -- not as prose inside a message string ("Error in forgot-password: ...")
+// or a comment ("... when no second factor stands in the way, ..."), which
+// the older bare /log.../ pattern matched and counted as violations.
+const LOG_CALL = String.raw`(?:\b\w*[Ll]og\w*(?:\.\w+)?|\bconsole\.\w+)\(`;
+const KEY_START = String.raw`[{,]\s*`;
 const FORBIDDEN_LOG_PAYLOADS = [
-  /log[^)]{0,200}\bpassword\s*[:=]\s*[^,)}_]/i,         // log(...{ password: x ... })
-  /log[^)]{0,200}\bpassword_hash\s*[:=]\s*[^,)}_]/i,    // log(...{ password_hash: x })
-  /console\.\w+[^)]{0,200}password\s*[:=]\s*[^,)}_]/i,
-  /(log|console\.\w+)[^)]{0,200}jwt(Token|_token)?\s*[:=]\s*[^,)}_]/i,
-  /(log|console\.\w+)[^)]{0,200}stripe_secret\s*[:=]\s*[^,)}_]/i,
+  new RegExp(LOG_CALL + String.raw`[^)]{0,200}` + KEY_START + String.raw`password\s*[:=]\s*[^,)}_]`, "i"),       // log(...{ password: x ... })
+  new RegExp(LOG_CALL + String.raw`[^)]{0,200}` + KEY_START + String.raw`password_hash\s*[:=]\s*[^,)}_]`, "i"),  // log(...{ password_hash: x })
+  new RegExp(LOG_CALL + String.raw`[^)]{0,200}` + KEY_START + String.raw`jwt(Token|_token)?\s*[:=]\s*[^,)}_]`, "i"),
+  new RegExp(LOG_CALL + String.raw`[^)]{0,200}` + KEY_START + String.raw`stripe_secret\s*[:=]\s*[^,)}_]`, "i"),
 ];
 
 function listSourceFiles(dir, acc = []) {

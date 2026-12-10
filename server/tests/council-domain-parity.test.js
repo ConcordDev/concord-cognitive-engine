@@ -319,6 +319,8 @@ describe("council — decision archive + search", () => {
 
 describe("council — shared proposals, votes, quorum, audit", () => {
   it("A proposes, B sees and votes, quorum updates, audit shows A's name", () => {
+    // Authoring requires explicit membership (FIX-council-008 rider).
+    assert.equal(call("member-join", ctxA, { authorName: "Ada" }).ok, true);
     const created = call("proposal-create", ctxA, {
       title: "Adopt the shared charter",
       description: "One council, real members.",
@@ -332,6 +334,11 @@ describe("council — shared proposals, votes, quorum, audit", () => {
     assert.equal(created.result.proposal.eligible, 1);
     assert.equal(created.result.proposal.quorumRequired, 1);
     assert.equal(created.result.proposal.quorumMet, false);
+
+    // A fresh proposal is an author-only draft (FIX-council-001); the author
+    // moves it on to voting before the rest of the council can see it.
+    assert.equal(call("proposal-list", ctxB).result.total, 0);
+    assert.equal(call("proposal-update", ctxA, { id, status: "voting" }).ok, true);
 
     const seen = call("proposal-list", ctxB);
     assert.equal(seen.result.total, 1);
@@ -388,10 +395,13 @@ describe("council — shared proposals, votes, quorum, audit", () => {
   });
 
   it("rejects the Council Chair label and records the account instead", () => {
-    const created = call("proposal-create", {
+    const chairCtx = {
       actor: { userId: "user_a", displayName: "Council Chair" },
       userId: "user_a",
-    }, { title: "No ceremonial actor", authorName: "Council Chair" });
+    };
+    // Authoring requires explicit membership (FIX-council-008 rider).
+    assert.equal(call("member-join", chairCtx, { authorName: "Council Chair" }).ok, true);
+    const created = call("proposal-create", chairCtx, { title: "No ceremonial actor", authorName: "Council Chair" });
     assert.equal(created.ok, true);
     assert.equal(created.result.proposal.authorName, "user_a");
     const audit = call("audit-list", ctxA);

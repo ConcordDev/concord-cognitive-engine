@@ -21,6 +21,7 @@ import { up as upBosses } from "../../migrations/240_world_bosses.js";
 import { up as upDifficulty } from "../../migrations/241_difficulty_tiers.js";
 import { up as upCascades } from "../../migrations/242_event_cascades.js";
 import { up as upPhotos } from "../../migrations/243_photo_gallery.js";
+import { up as upPhotoMetadata } from "../../migrations/496_photo_metadata.js"; // savePhoto stores width/height/size_bytes/original_filename
 
 // Libraries.
 import { claimHouse, placeFurniture, setLockTier, setVisibility } from "../../lib/player-housing.js";
@@ -63,6 +64,7 @@ function bootDb() {
   upDifficulty(db);
   upCascades(db);
   upPhotos(db);
+  upPhotoMetadata(db);
   // Override photo dir for hermetic test.
   process.env.CONCORD_PHOTO_DIR = "/tmp/concord-photos-e2e";
   return db;
@@ -158,8 +160,11 @@ describe("Phase BA-BE — belonging sprint end-to-end", () => {
     const tinyPng = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkAAIAAAoAAv/lxKUAAAAASUVORK5CYII=";
     const photo = await savePhoto(db, "u1", { worldId: "tunya", dataUrl: tinyPng, caption: "Decorated my cottage." });
     assert.equal(photo.ok, true);
-    const shared = sharePhoto(db, photo.id);
+    // sharePhoto is async and mints into the live DTU substrate (STATE.dtus).
+    const STATE = { dtus: new Map() };
+    const shared = await sharePhoto(db, photo.id, { STATE });
     assert.equal(shared.ok, true, shared.error);
+    assert.ok(STATE.dtus.has(shared.dtuId), "the shared photo is minted into the DTU substrate");
     const feed = listPublicPhotosInWorld(db, "tunya");
     assert.equal(feed.length, 1);
   });

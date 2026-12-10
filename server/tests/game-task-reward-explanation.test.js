@@ -6,7 +6,8 @@
  * activity log kept only the total. Pins: taskComplete returns the
  * reward breakdown and the XP log entry carries it.
  */
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, beforeEach } from "node:test";
+import assert from "node:assert/strict";
 import registerGameActions from "../domains/game.js";
 
 const actions = new Map();
@@ -29,19 +30,23 @@ describe("taskComplete reward explanation", () => {
   it("a capped streak pays double the base — and the result explains why", () => {
     seedTask(19);
     const r = run("taskComplete", { id: "t1" });
-    expect(r.ok).toBe(true);
-    expect(r.result.xpDelta).toBe(20);
-    expect(r.result.reward).toMatchObject({ baseXp: 10, difficulty: "easy", streak: 20, streakBonus: 2, xpDelta: 20 });
+    assert.equal(r.ok, true);
+    assert.equal(r.result.xpDelta, 20);
+    assert.deepEqual(
+      Object.fromEntries(Object.keys({ baseXp: 0, difficulty: 0, streak: 0, streakBonus: 0, xpDelta: 0 }).map((k) => [k, r.result.reward[k]])),
+      { baseXp: 10, difficulty: "easy", streak: 20, streakBonus: 2, xpDelta: 20 });
     const log = run("xpLogList", {});
     const entry = log.result.entries.find((e) => e.refId === "t1");
-    expect(entry.baseXp).toBe(10);
-    expect(entry.streakBonus).toBe(2);
+    assert.equal(entry.baseXp, 10);
+    assert.equal(entry.streakBonus, 2);
   });
 
   it("a first completion pays the base (rounded) with its small bonus named", () => {
     seedTask(0);
     const r = run("taskComplete", { id: "t1" });
-    expect(r.result.reward).toMatchObject({ baseXp: 10, streak: 1, streakBonus: 1.05 });
-    expect(r.result.xpDelta).toBe(Math.round(10 * 1.05));
+    assert.equal(r.result.reward.baseXp, 10);
+    assert.equal(r.result.reward.streak, 1);
+    assert.equal(r.result.reward.streakBonus, 1.05);
+    assert.equal(r.result.xpDelta, Math.round(10 * 1.05));
   });
 });

@@ -300,12 +300,15 @@ describe("SB-11 message lens actions", () => {
 // ── Export surface ──────────────────────────────────────────────────────────
 
 describe("SB-11 export: DM content has no export surface", () => {
-  it("E1 no provider is registered for social or message; a lens export carries no DM body", async () => {
+  it("E1 no provider is registered for message (social exports posts only); a lens export carries no DM body", async () => {
     const STATE = freshSTATE();
     captureActions(registerSocialActions);
     captureActions(registerMessageActions);
     seedPair(STATE);
-    assert.equal(hasLensExportProvider("social"), false);
+    // FIX-social-002: social registers a caller-scoped provider that exports
+    // the caller's own posts only (getUserPosts) — never conversations. DMs
+    // live in conversations/messages, so message has no provider at all.
+    assert.equal(hasLensExportProvider("social"), true);
     assert.equal(hasLensExportProvider("message"), false);
     const runMacro = async () => ({ ok: true, artifacts: [] });
     for (const domain of ["social", "message"]) {

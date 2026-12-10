@@ -330,7 +330,9 @@ describe("crisis — fail-CLOSED numeric guards (assassin V2 parity)", () => {
     // resource_upsert.quantity
     const q = await call("resource_upsert", ctx, { name: "x", quantity: Infinity });
     assert.equal(q.ok, false);
-    assert.equal(q.error, "bad_numeric_field");
+    // Quantity is validated as a whole number 1..1,000,000 (invalid_input),
+    // not through the generic bad_numeric_field guard.
+    assert.equal(q.error, "invalid_input");
     assert.equal(q.field, "quantity");
 
     // resource_deploy.amount (magnitude over cap)

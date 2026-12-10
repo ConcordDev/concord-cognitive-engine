@@ -232,7 +232,10 @@ describe("materials.mp-structure", () => {
     delete process.env.MATERIALS_PROJECT_API_KEY;
     const r = await call("mp-structure", ctxA, { materialId: "mp-149" });
     assert.equal(r.ok, false);
-    assert.match(r.error, /MATERIALS_PROJECT_API_KEY/);
+    // FIX-materials-006: key-gated platform shape, not a plain error string.
+    assert.equal(r.reason, "missing_api_key");
+    assert.equal(r.envVar, "MATERIALS_PROJECT_API_KEY");
+    assert.match(r.message, /MATERIALS_PROJECT_API_KEY/);
   });
 });
 

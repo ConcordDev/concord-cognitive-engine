@@ -130,15 +130,19 @@ describe("S1 — per-user bucket objects (FIX-math-007)", () => {
   });
 });
 
-describe("S2 — no-store honesty signal (lattice · narrative-walk · frontier)", () => {
+describe("S2 — no-store honesty signal (lattice · narrative-walk · ledger)", () => {
   test("the three verified no-store lenses report stateBacked on an empty export", async () => {
     globalThis._concordSTATE = {};
-    for (const domain of ["lattice", "narrative-walk", "frontier"]) {
+    for (const domain of ["lattice", "narrative-walk", "ledger"]) {
       assert.equal(isNoStoreDomain(domain), true);
       const out = await collect(domain);
       assert.equal(out.artifacts.length, 0);
       assert.equal(out.stateBacked, true, `${domain} must not claim panel records were excluded`);
     }
+  });
+
+  test("frontier left the no-store set (FIX-frontier-003: it keeps a per-user run log)", () => {
+    assert.equal(isNoStoreDomain("frontier"), false);
   });
 
   test("an unlisted no-bag domain keeps the old signal (conservative invariant)", async () => {

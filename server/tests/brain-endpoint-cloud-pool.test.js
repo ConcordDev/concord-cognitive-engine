@@ -83,8 +83,17 @@ describe("pickBrainEndpoint — includeCloud opt-in (concurrency item b)", () =>
     assert.equal(r, "http://cloud-pool-u:11434");
   });
 
+  it("a platform key NOT declared free tier never joins the pool (fails closed, 2026-12-03)", () => {
+    process.env.CONCORD_PLATFORM_GROQ_API_KEY = "test-key";
+    process.env.CONCORD_PLATFORM_PROVIDER_UTILITY = "groq";
+    const local = pickBrainEndpoint("utility", { includeCloud: true });
+    for (let i = 0; i < 25; i++) noteEndpointStart(local);
+    assert.equal(pickBrainEndpoint("utility", { includeCloud: true }), "http://cloud-pool-u:11434");
+  });
+
   it("saturating the local endpoint's inflight flips the pick to the cloud sentinel", () => {
     process.env.CONCORD_PLATFORM_GROQ_API_KEY = "test-key";
+    process.env.CONCORD_PLATFORM_FREE_TIER_PROVIDERS = "groq";
     process.env.CONCORD_PLATFORM_PROVIDER_UTILITY = "groq";
     const local = pickBrainEndpoint("utility", { includeCloud: true });
     assert.equal(local, "http://cloud-pool-u:11434");
@@ -96,6 +105,7 @@ describe("pickBrainEndpoint — includeCloud opt-in (concurrency item b)", () =>
 
   it("the cloud sentinel carries the actual configured provider id, not a hardcoded default", () => {
     process.env.CONCORD_PLATFORM_MISTRAL_API_KEY = "test-key";
+    process.env.CONCORD_PLATFORM_FREE_TIER_PROVIDERS = "mistral";
     process.env.CONCORD_PLATFORM_PROVIDER_UTILITY = "mistral";
     const local = pickBrainEndpoint("utility", { includeCloud: true });
     for (let i = 0; i < 25; i++) noteEndpointStart(local);
@@ -105,6 +115,7 @@ describe("pickBrainEndpoint — includeCloud opt-in (concurrency item b)", () =>
 
   it("a failure-penalized local endpoint is starved in favor of cloud, same as it would be vs. another local endpoint", () => {
     process.env.CONCORD_PLATFORM_GROQ_API_KEY = "test-key";
+    process.env.CONCORD_PLATFORM_FREE_TIER_PROVIDERS = "groq";
     process.env.CONCORD_PLATFORM_PROVIDER_UTILITY = "groq";
     const local = pickBrainEndpoint("utility", { includeCloud: true });
     // 3 consecutive failures triggers the existing >=3 heavy penalty.
@@ -117,6 +128,7 @@ describe("pickBrainEndpoint — includeCloud opt-in (concurrency item b)", () =>
 
   it("noteEndpointStart/Finish work transparently on a cloud sentinel key", () => {
     process.env.CONCORD_PLATFORM_GROQ_API_KEY = "test-key";
+    process.env.CONCORD_PLATFORM_FREE_TIER_PROVIDERS = "groq";
     process.env.CONCORD_PLATFORM_PROVIDER_UTILITY = "groq";
     const local = pickBrainEndpoint("utility", { includeCloud: true });
     for (let i = 0; i < 25; i++) noteEndpointStart(local);

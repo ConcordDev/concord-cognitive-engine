@@ -1211,8 +1211,10 @@ describe("lens state persistence — Bucket 2 Gap A", () => {
 // assignment operator is required.
 function stateStoreKeysIn(src) {
   const aliases = new Set(["STATE"]);
-  const bindDirect = /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*\(?\s*(?:globalThis\.)?_concordSTATE\b/g;
-  const bindMember = /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*[A-Za-z_$][\w$]*\._concordSTATE\b/g;
+  // An alias bound to a SUB-bag (`const s = globalThis._concordSTATE?.healthLens`) is not STATE itself:
+  // its `s.x = new Map()` assignments are fields of an already-persisted lens bag, not root stores.
+  const bindDirect = /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*\(?\s*(?:globalThis\.)?_concordSTATE\b(?!\s*\??\.\s*[A-Za-z_])/g;
+  const bindMember = /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*[A-Za-z_$][\w$]*\._concordSTATE\b(?!\s*\??\.\s*[A-Za-z_])/g;
   for (const m of src.matchAll(bindDirect)) aliases.add(m[1]);
   for (const m of src.matchAll(bindMember)) aliases.add(m[1]);
   const keys = new Set();

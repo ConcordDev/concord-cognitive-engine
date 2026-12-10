@@ -22,15 +22,16 @@ describe("art.generate — real Pollinations text-to-image wiring", () => {
   });
 
   it("returns a real image URL shape for a prompt (network blocked under test, degrades honestly)", async () => {
-    const r = await call("art", "generate", {}, { prompt: "a red fox in snow" });
+    const r = await call("art", "generate", { actor: { userId: "u_art" }, userId: "u_art" }, { prompt: "a red fox in snow" });
     assert.equal(r.ok, true);
     assert.match(r.result.url, /^https:\/\/image\.pollinations\.ai\/prompt\//);
     assert.equal(r.result.reachable, false); // no-egress test guard blocks the HEAD check
   });
 
   it("rejects an empty prompt", async () => {
-    const r = await call("art", "generate", {}, { prompt: "" });
+    const r = await call("art", "generate", { actor: { userId: "u_art" }, userId: "u_art" }, { prompt: "" });
     assert.equal(r.ok, false);
+    assert.notEqual(r.error, "auth_required"); // refused for the empty prompt, not for being anonymous
   });
 });
 

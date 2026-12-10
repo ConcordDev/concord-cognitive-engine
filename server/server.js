@@ -13,9 +13,9 @@
 
 // Must stay the first import: it wraps node:fs's sync calls before the later modules bind them,
 // so a blocking syscall that stalls the event loop is named (slow_sync_io / event_loop_block.syncIo).
+import { installSlowSyncIoOnce, installSlowNativeOnce, setSlowSyncIoReporter, slowSyncIoSince, sqlProfileTop, resetSqlProfile } from "./lib/slow-sync-io.js";
 import { publishGateDenial } from "./lib/dtu-publish-gate.js";
 import { mountPodcastPublicRoutes } from "./domains/podcast-studio.js";
-import { installSlowSyncIoOnce, installSlowNativeOnce, setSlowSyncIoReporter, slowSyncIoSince, sqlProfileTop, resetSqlProfile } from "./lib/slow-sync-io.js";
 import { persistToolCall as _persistToolCall } from "./lib/chat/tool-call-normalize.js";
 import { getBalance as ledgerBalanceOf } from "./economy/balances.js";
 installSlowSyncIoOnce();
@@ -45924,7 +45924,23 @@ const _remoteOrchSkips = {};
 // Causal-closure per-tick capture — remembers the prior tick's levels so the
 // capture can log real deltas (see the tick tail + lib/causal-closure.js).
 let _causalTickPrev = null;
-async function governorTick(reason="heartbeat") {
+// One tick at a time for the WHOLE tick. The essential-liveness await at the
+// top of the tick body runs before _governorTickRunning is set (it has to run
+// even when the body returns early), so a second tick could pass the body's
+// check during that await and both ran at once. This outer guard is claimed
+// before anything awaits and released when the body finishes, however it ends.
+let _governorTickInFlight = false;
+async function governorTick(reason = "heartbeat") {
+  if (_governorTickInFlight) {
+    try { METRICS?.counters?.heartbeatSkipped?.inc(); } catch { /* metrics best-effort */ }
+    return { ok: false, reason: "tick_already_running" };
+  }
+  _governorTickInFlight = true;
+  try { return await _governorTickBody(reason); }
+  finally { _governorTickInFlight = false; }
+}
+
+async function _governorTickBody(reason="heartbeat") {
   if (_governorTickRunning) {
     // Heartbeat overrun — a prior tick is still in flight. Bump the
     // observability counter so Prom can alert on sustained overrun.

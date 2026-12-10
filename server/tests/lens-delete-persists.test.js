@@ -85,7 +85,7 @@ describe("lens deletes remove from the persisted map and save", () => {
     it(`electrical ${del}`, async () => {
       await createDeleteReload({
         file: "electrical.js", stateKey: "electricalLens",
-        create: `electrical.${create}`, createParams: { name: `${kind} A`, title: `${kind} A` },
+        create: `electrical.${create}`, createParams: { name: `${kind} A`, title: `${kind} A`, client: "Test Client" }, // estimateCreate refuses a blank client (FIX-electrical-002)
         getId: (r) => r.id,
         del: `electrical.${del}`, delParams: (id) => ({ [paramKey]: id }),
       });
