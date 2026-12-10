@@ -7,6 +7,7 @@ import { listProtocols, listSpecialties } from "../lib/healthcare-protocols.js";
 import { handlerFailure } from "../lib/lens-action-dispatch.js";
 import { requireList } from "../lib/lens-inputs.js";
 import { registerLensExportProvider } from "../lib/lens-export.js";
+import { fetchPublicUrl } from "../lib/public-fetch.js";
 
 export default function registerHealthcareActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
@@ -1053,7 +1054,7 @@ export default function registerHealthcareActions(registerLensAction) {
     if (q.length < 2) return { ok: false, error: "query too short" };
     try {
       const url = `https://clinicaltables.nlm.nih.gov/api/hcpcs/v3/search?terms=${encodeURIComponent(q)}&maxList=20`;
-      const r = await fetch(url, { headers: { Accept: 'application/json' } });
+      const r = await fetchPublicUrl(url, { headers: { Accept: 'application/json' } });
       if (!r.ok) return { ok: false, error: `ClinicalTables ${r.status}` };
       const data = await r.json();
       const codes = Array.isArray(data?.[1]) ? data[1] : [];
