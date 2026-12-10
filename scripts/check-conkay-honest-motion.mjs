@@ -63,6 +63,12 @@ const SCAN_DIRS = [
 // ---------------------------------------------------------------------------
 export const ALLOWLIST = [
   {
+    file: "concord-frontend/lib/conkay/duct-api.ts",
+    snippet: "setTimeout(() => URL.revokeObjectURL(url), 0);",
+    reason:
+      "download cleanup, not animation: frees the object URL of a file the server produced on the tick after the click starts the browser download (revoking synchronously can cancel it in some browsers); nothing is rendered on this clock.",
+  },
+  {
     file: "concord-frontend/lib/conkay/demo-api.ts",
     snippet: "const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));",
     reason:
