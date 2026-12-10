@@ -1,3 +1,4 @@
+import { isPublicPagePath } from '@/lib/public-pages';
 import axios, { AxiosInstance, AxiosError, InternalAxiosRequestConfig } from 'axios';
 import { updateClockOffset } from '../offline/db';
 import { useUIStore } from '@/store/ui';
@@ -692,15 +693,7 @@ api.interceptors.response.use(
           return Promise.reject(error);
         }
         // Don't redirect on public pages that don't require auth.
-        const path = window.location.pathname;
-        const isPublicPage =
-          path.startsWith('/legal/') ||
-          path === '/' ||
-          path === '/login' ||
-          path === '/login/2fa' ||
-          path === '/register' ||
-          path === '/forgot-password';
-        if (!isPublicPage) {
+        if (!isPublicPagePath(window.location.pathname)) {
           // Clear entered flag to prevent redirect loop on next visit.
           // GB-1536: carry where the user was — /login?from=<here> —
           // instead of the old bare /login that stranded them at '/'.

@@ -19,6 +19,8 @@ export const SPLASH_ENTER_HREF = '/register';
  * client-side <Link> would keep the landing's non-guest layout.
  */
 export const SPLASH_TRY_LENSES = TRY_LENSES;
+/** The public ConKay results wall — real solver runs, viewable logged out. */
+export const SPLASH_SHOWCASE_HREF = '/conkay/designs';
 
 interface SplashHomeProps {
   quote: DailyQuote;
@@ -108,6 +110,15 @@ export function SplashHome({ quote }: SplashHomeProps) {
           <li>When selling is switched on, you keep what you earn. Concord takes a small fee only when something sells.</li>
           <li>That market isn&apos;t on yet. We&apos;re finishing the tools first.</li>
         </ul>
+        <h3 className={styles.tryTitle}>See it work</h3>
+        <a href={SPLASH_SHOWCASE_HREF} className={styles.tryItem} data-testid="splash-showcase">
+          <span className={styles.tryName}>What ConKay built</span>
+          <span className={styles.tryBlurb}>
+            A car, a robot, a fuel blend, a chemical mixture and a reactor-site check, each run through
+            ConKay&apos;s real solvers. Every number shows where it came from, and what still needs a
+            physical test. No account needed.
+          </span>
+        </a>
         <h3 id="try-these" className={styles.tryTitle}>Try these</h3>
         <ul className={styles.tryList}>
           {SPLASH_TRY_LENSES.map((l) => (
