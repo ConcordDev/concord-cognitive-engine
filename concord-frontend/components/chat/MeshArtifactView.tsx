@@ -31,6 +31,12 @@ export interface MeshArtifact extends MeshSize {
   engineering?: { massKg?: number | null; massNote?: string | null };
   /** A ConKay build: each part's worst check (by node id) colours it, and parts can be picked. */
   partStatus?: Record<string, PartCheckStatus>;
+  /**
+   * The build is planned and its solvers are still running: parts with no
+   * status yet draw as a wireframe blueprint, and each part takes its colour
+   * when its check arrives (a real `checked` stage, never a timer).
+   */
+  blueprint?: boolean;
   selectedPart?: string | null;
   onPickPart?: (id: string | null) => void;
   /** Container classes; defaults to the chat card size. */
@@ -52,9 +58,11 @@ function sizeText(size: number[] | { x?: number; y?: number; z?: number } | unde
   return '';
 }
 
-function Part({ positions, indices, color, scale, clip, selected, onPick, testId }: {
+function Part({ positions, indices, color, scale, clip, selected, onPick, testId, wire }: {
   positions: number[]; indices: number[]; color?: string | null; scale: number; clip: Plane[];
   selected?: boolean; onPick?: () => void; testId?: string;
+  /** Blueprint: planned but not yet checked, drawn as a wireframe. */
+  wire?: boolean;
 }) {
   const geometry = useMemo(() => {
     const src = scale === 1 ? positions : positions.map((n) => n * scale);
@@ -67,9 +75,13 @@ function Part({ positions, indices, color, scale, clip, selected, onPick, testId
   return (
     <mesh geometry={geometry} name={testId}
       onClick={onPick ? (e) => { e.stopPropagation(); onPick(); } : undefined}>
+      {wire ? (
+        <meshBasicMaterial color="#7dd3fc" wireframe transparent opacity={0.55} clippingPlanes={clip} />
+      ) : (
       <meshStandardMaterial color={color || '#94a3b8'} metalness={0.3} roughness={0.5} clippingPlanes={clip}
         emissive={selected ? '#38bdf8' : '#000000'} emissiveIntensity={selected ? 0.35 : 0} />
-      <Edges threshold={20} color={selected ? '#e0f2fe' : '#0f172a'} />
+      )}
+      {!wire && <Edges threshold={20} color={selected ? '#e0f2fe' : '#0f172a'} />}
     </mesh>
   );
 }
@@ -189,7 +201,7 @@ function downloadBytes(bytes: ArrayBuffer | Uint8Array, filename: string, mime: 
 export default function MeshArtifactView({
   positions, indices, url, color, className, testId,
   units, geometryUnits, bbox_mm, scaleNote, extents_mm, partList, partRanges, engineering,
-  partStatus, selectedPart, onPickPart, partsPanel = true, partsHeader,
+  partStatus, selectedPart, onPickPart, partsPanel = true, partsHeader, blueprint = false,
 }: MeshArtifact) {
   const hasPositions = Array.isArray(positions) && positions.length >= 9 && Array.isArray(indices) && indices.length >= 3;
   const mediaUrl = typeof url === 'string' && MEDIA_URL.test(url) ? url : '';
@@ -282,7 +294,7 @@ export default function MeshArtifactView({
           <SectionApplier planes={planes} />
           <MeasureProbe enabled={measuring} onPoint={onPoint} />
           <Bounds fit clip observe margin={1.3}>
-            {showPositions && partStatus && partRanges?.length ? (
+            {showPositions && (partStatus || blueprint) && partRanges?.length ? (
               // A build: one mesh per part, coloured by its worst check; click to inspect it.
               partRanges.map((r, i) => {
                 const pid = r.id || r.nodeName || r.name || String(i);
@@ -290,7 +302,8 @@ export default function MeshArtifactView({
                 if (!Number.isFinite(r.i0) || !Number.isFinite(r.i1) || (r.i1 as number) - (r.i0 as number) < 3) return null;
                 return (
                   <Part key={pid} positions={positions!} indices={indices!.slice(r.i0, r.i1)} scale={scale} clip={planes}
-                    color={PART_STATUS_COLOR[partStatus[pid] || 'unchecked']} selected={selectedPart === pid}
+                    color={PART_STATUS_COLOR[partStatus?.[pid] || 'unchecked']} selected={selectedPart === pid}
+                    wire={!!blueprint && !partStatus?.[pid]}
                     onPick={onPickPart && !measuring ? () => onPickPart(selectedPart === pid ? null : pid) : undefined} testId={`part-mesh-${pid}`} />
                 );
               })

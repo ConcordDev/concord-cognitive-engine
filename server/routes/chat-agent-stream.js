@@ -210,6 +210,7 @@ export function mountChatAgentStream({ app, auth, runMacro, lensActions, retriev
         onEvent: (type, payload) => {
           if (type === "turn_start") send("status", { phase: "turn_start", turn: payload.turn });
           else if (type === "tool_call") send("tool_call", payload);
+          else if (type === "tool_progress") send("tool_progress", payload);
           else if (type === "turn_end") send("status", { phase: "turn_end", turn: payload.turn, willCallTools: payload.willCallTools });
         },
       });

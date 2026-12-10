@@ -119,6 +119,33 @@ test("a mechanism is a failure the report shows, not a pass", async () => {
   assert.notEqual(r.report.verdict, "passes_checked");
 });
 
+test("a build reports its real stages in order: planning, planned, shape, checked", async () => {
+  // K3: the Workshop shows the parts as soon as they are planned and colours
+  // them when the solvers report. Each stage fires when its step finishes.
+  const plan = { summary: "s", ir: shelfIr(["y", "z"]), lookups: [], questions: [], assumptions: [] };
+  const stages = [];
+  const r = await buildFromBrief({
+    brief: "a 3 ft shelf", chat: async () => ({ ok: true, text: JSON.stringify(plan) }), lookup: null, settle: false,
+    onStage: (name, payload) => stages.push({ name, payload }),
+  });
+  assert.equal(r.ok, true);
+  assert.deepEqual(stages.map((s) => s.name), ["planning", "planned", "shape", "checked"]);
+  assert.equal(stages[1].payload.parts, plan.ir.nodes.length);
+  // The shape is the same model the final result carries.
+  assert.deepEqual(stages[2].payload.artifact.partRanges, r.artifact.partRanges);
+  // The colours are the report's own part statuses, not a guess.
+  assert.deepEqual(stages[3].payload.partStatus, r.report.partStatus);
+});
+
+test("a listener that throws never breaks the build", async () => {
+  const plan = { summary: "s", ir: shelfIr(["y", "z"]), lookups: [], questions: [], assumptions: [] };
+  const r = await buildFromBrief({
+    brief: "a 3 ft shelf", chat: async () => ({ ok: true, text: JSON.stringify(plan) }), lookup: null, settle: false,
+    onStage: () => { throw new Error("listener down"); },
+  });
+  assert.equal(r.ok, true);
+});
+
 // ── Step 1: a build you can work on ──────────────────────────────────────────
 import Database from "better-sqlite3";
 import { up as migrate518 } from "../migrations/518_conkay_builds.js";

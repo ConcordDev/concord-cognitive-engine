@@ -1355,7 +1355,13 @@ async function _executeToolCallImpl(ctx, runMacro, lensActions, call) {
         const { buildFromBrief, saveBuild, buildToolSummary } = await import("./conkay/build/index.js");
         const answers = (Array.isArray(call.params.answers) ? call.params.answers : []).filter((a) => a?.answer).slice(0, 12)
           .map((a) => ({ ask: String(a.ask || "").slice(0, 400), answer: String(a.answer).slice(0, 1000) }));
-        const result = await buildFromBrief({ brief, answers, db: ctx?.db || null, userId: ctx?.userId || null });
+        // Live stages (planning → planned → shape → checked), each fired by the
+        // real step finishing, so the Workshop can show the parts as they're
+        // planned and colour them as the solvers report.
+        const onStage = typeof ctx?.onToolProgress === "function"
+          ? (stage, payload) => ctx.onToolProgress({ tool: "conkay_build", stage, ...payload })
+          : null;
+        const result = await buildFromBrief({ brief, answers, db: ctx?.db || null, userId: ctx?.userId || null, onStage });
         const id = saveBuild(ctx?.db || null, { userId: ctx?.userId || null, brief, answers, result });
         if (!result.ok) {
           return { tool: call.tool, ok: false, terminal: result.error === "no_model", error: result.message || result.error,
@@ -2738,6 +2744,8 @@ export async function runAgentLoop({ db, userId, message, runMacro, lensActions,
   }
   const ctx = {
     db,
+    // Mid-tool progress from a long tool (conkay_build stages) to the stream.
+    onToolProgress: (payload) => emit("tool_progress", payload),
     // Tests inject a fixed OpenStax lookup; production uses openstax-lookup.js.
     ...(typeof opts.textbookLookup === "function" ? { textbookLookup: opts.textbookLookup } : {}),
     // Original user sentence — create_dtu reads this to keep an explicit

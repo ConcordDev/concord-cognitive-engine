@@ -42,7 +42,7 @@ import { LiveBuild } from '../designs/LiveBuild';
 import type { BeamCallouts } from '../workspace/BeamViewport';
 import { KayLog, SweepTable } from './KayLog';
 import { KayHome } from './KayHome';
-import { useWorkshopController, type WorkshopController } from './useWorkshopController';
+import { useWorkshopController, type LiveBuild as LiveBuildState, type WorkshopController } from './useWorkshopController';
 import { BuildReportCard } from './BuildReportCard';
 import { DuctTakeoffPanel } from '../sheetmetal/DuctTakeoffPanel';
 import { isBuildReport } from '@/lib/conkay/build-report';
@@ -330,6 +330,7 @@ function StudyTable({ c, logOpen, onOpenLog }: { c: WorkshopController; logOpen:
         {c.buildError ? <p role="alert" className="absolute inset-x-3 top-11 z-20 rounded-md border border-[color:var(--ws-line-strong)] bg-[color:var(--ws-deep)] px-3 py-2 text-[12px] text-[color:var(--ws-amber)]">{c.buildError}</p> : null}
 
         {design && <DesignPane design={design} onClose={() => c.setDesign(null)} />}
+        {!report && c.liveBuild ? <LiveBuildStrip live={c.liveBuild} parts={viewMesh?.partRanges?.length ?? c.liveBuild.parts ?? 0} /> : null}
         {!design && !viewMesh && !report && ws.fresh && status !== 'loading' && (
           <StartScreen busy={busy} onPick={(t) => void c.send(t)} onBeam={ws.startBeam} />
         )}
@@ -339,7 +340,8 @@ function StudyTable({ c, logOpen, onOpenLog }: { c: WorkshopController; logOpen:
               positions={viewMesh.positions} indices={viewMesh.indices} url={viewMesh.url} color={viewMesh.color} title={viewMesh.title}
               units={viewMesh.units} geometryUnits={viewMesh.geometryUnits} bbox_mm={viewMesh.bbox_mm} scaleNote={viewMesh.scaleNote}
               extents_mm={viewMesh.extents_mm} partList={viewMesh.partList} partRanges={viewMesh.partRanges} engineering={viewMesh.engineering}
-              partStatus={report?.partStatus} selectedPart={report ? c.selectedPart : undefined} onPickPart={report ? c.setSelectedPart : undefined}
+              partStatus={report?.partStatus ?? c.liveBuild?.partStatus} selectedPart={report ? c.selectedPart : undefined} onPickPart={report ? c.setSelectedPart : undefined}
+              blueprint={!report && !!c.liveBuild}
               className="absolute inset-x-0 bottom-0 top-10" testId="viewport-model"
               partsPanel={!report}
               partsHeader={<button type="button" data-testid="viewport-back" onClick={() => c.setViewMesh(null)} className="shrink-0 rounded px-1.5 py-0.5 text-[11px] text-[color:var(--ws-arc)] hover:bg-[color:var(--ws-arc-soft)]">Back to study</button>}
@@ -617,3 +619,28 @@ function List({ title, items, tone }: { title?: string; items: string[]; tone?: 
 }
 
 export default Workshop;
+
+/**
+ * What the build is doing right now, one line, from its real stages only:
+ * no timer moves it. Planning → planned → checking (blueprint on the table)
+ * → checked (each part coloured), then the report replaces it.
+ */
+function LiveBuildStrip({ live, parts }: { live: LiveBuildState; parts: number }) {
+  const n = (k: number, one: string) => `${k} ${one}${k === 1 ? '' : 's'}`;
+  let text: string;
+  if (live.stage === 'planning') text = 'Kay is planning the parts…';
+  else if (live.stage === 'planned') text = `Planned ${n(live.parts ?? 0, 'part')}${live.name ? ` for ${live.name}` : ''}. Opening the model…`;
+  else if (live.stage === 'shape') text = `Checking ${n(parts, 'part')} with the solvers…`;
+  else {
+    const counts = { pass: 0, warn: 0, fail: 0, unchecked: 0 };
+    for (const s of Object.values(live.partStatus || {})) counts[s] += 1;
+    text = [`Checked: ${counts.pass} pass`, counts.warn ? `${counts.warn} warn` : '', counts.fail ? `${counts.fail} fail` : '', counts.unchecked ? `${counts.unchecked} not checked` : '']
+      .filter(Boolean).join(' · ');
+  }
+  return (
+    <p role="status" aria-live="polite" data-testid="live-build-strip" data-stage={live.stage}
+      className="absolute left-1/2 top-12 z-20 max-w-[calc(100%-1.5rem)] -translate-x-1/2 truncate rounded-full border border-[color:var(--ws-line-strong)] bg-[color:var(--ws-glass-strong)] px-3 py-1 text-[12px] text-[color:var(--ws-text)] backdrop-blur">
+      {text}
+    </p>
+  );
+}
