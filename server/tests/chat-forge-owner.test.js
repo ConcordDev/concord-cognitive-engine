@@ -24,6 +24,7 @@ function extractHandler(name) {
   assert.ok(descAt > start, `handler ${name} registration closes with a description`);
   const end = serverSrc.indexOf("});", descAt);
   const span = serverSrc.slice(start, end + 3);
+  // eslint-disable-next-line no-new-func -- compiles a slice of server.js to test one handler in isolation
   const factory = new Function(
     "register", "STATE", "saveForgedDTU", "deleteForgedDTU", "saveAndList",
     "recordForgeMetric", "saveStateDebounced", "dtuMutationDenial", "AUTH_MODE",

@@ -326,12 +326,12 @@ export default function registerEthicsActions(registerLensAction) {
     // p carried df=2's value whatever the table (a 2×2 gender table
     // printed 0.1889 where df=1 gives ≈0.068).
     const gammln = (xx) => {
-      const cof = [76.18009172947146, -86.50532032941677, 24.01409824083091, -1.231739572450155, 0.001208650973866179, -0.0005395239384953];
+      const cof = [76.18009172947146, -86.50532032941678, 24.01409824083091, -1.231739572450155, 0.001208650973866179, -0.0005395239384953];
       let y = xx, tmp = xx + 5.5;
       tmp -= (xx + 0.5) * Math.log(tmp);
       let ser = 1.000000000190015;
       for (let j = 0; j < 6; j++) ser += cof[j] / ++y;
-      return -tmp + Math.log(2.5066282746310005 * ser / xx);
+      return -tmp + Math.log(2.5066282746310007 * ser / xx);
     };
     const chiSquareP = (chi2, df) => {
       if (!(chi2 > 0) || !(df > 0)) return 1;

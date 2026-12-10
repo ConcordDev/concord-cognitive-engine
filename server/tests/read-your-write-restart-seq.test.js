@@ -51,7 +51,7 @@ describe("the restart scenario, both shapes", () => {
       "a snapshot below the inherited stamp's seq is refused, however fresh its clock");
     // And its first critical save would stamp seq 4 over the sidecar:
     // the floor would move backward from 5000 to 4.
-    assert.ok(4 < stamp.seq, "the unseeded stamp regresses the floor");
+    assert.ok(stamp.seq > 4, "the unseeded stamp regresses the floor");
   });
 
   it("FIXED shape: the seeded counter's next snapshot satisfies the inherited floor", () => {
