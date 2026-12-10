@@ -1,5 +1,18 @@
 import { test, expect } from '@playwright/test';
 
+/** Fill the one signup form (CB-1595); typing before hydration loses keystrokes, so retry until it holds. */
+async function fillSignup(page: import('@playwright/test').Page, values: { username: string; email: string; password: string }) {
+  const fields: Array<[string, string]> = [
+    ['#username', values.username], ['#email', values.email],
+    ['#date-of-birth', '1990-01-01'], ['#password', values.password],
+  ];
+  await expect(async () => {
+    for (const [sel, value] of fields) await page.locator(sel).fill(value);
+    for (const [sel, value] of fields) await expect(page.locator(sel)).toHaveValue(value, { timeout: 1000 });
+  }).toPass({ timeout: 30000 });
+  await page.locator('input[type="checkbox"]').check();
+}
+
 // ── Auth Page with OAuth ──────────────────────────────────────────
 
 test.describe('Auth Page OAuth Buttons', () => {
@@ -187,73 +200,25 @@ test.describe('Email/Password Form Validation', () => {
   });
 
   test('register form validates password length', async ({ page }) => {
-    await page.route('**/api/auth/csrf-token', (route) =>
-      route.fulfill({ status: 200, body: JSON.stringify({ token: 'mock' }) })
-    );
-
+    const registerCalls: string[] = [];
+    page.on('request', (req) => { if (req.url().includes('/api/auth/register')) registerCalls.push(req.url()); });
     const response = await page.goto('/register');
     expect(response?.status()).toBeLessThan(500);
 
-    const usernameInput = page.locator('#username');
-    const emailInput = page.locator('#email');
-    const passwordInput = page.locator('#password');
-    const confirmInput = page.locator('#confirm-password');
-    const submitButton = page.locator('button[type="submit"]');
+    await fillSignup(page, { username: 'testuser', email: 'test@example.com', password: 'short' });
+    await page.locator('button[type="submit"]').click({ timeout: 15000 });
 
-    const formVisible = await usernameInput.isVisible().catch(() => false);
-    if (formVisible) {
-      await usernameInput.fill('testuser').catch(() => {});
-      await emailInput.fill('test@example.com').catch(() => {});
-      await passwordInput.fill('short').catch(() => {});
-      await confirmInput.fill('short').catch(() => {});
-
-      const submitVisible = await submitButton.first().isVisible().catch(() => false);
-      if (submitVisible) {
-        await submitButton.first().click().catch(() => {});
-
-        // Should show password length validation error
-        const errorMsg = page.locator('text=/at least 12 characters|Password must be/i');
-        const errorVisible = await errorMsg.first().isVisible().catch(() => false);
-        if (errorVisible) {
-          expect(errorVisible).toBe(true);
-        }
-      }
-    }
+    // Under 12 characters never reaches the server.
+    expect(await page.locator('#password').evaluate((el) => (el as HTMLInputElement).validity.tooShort)).toBe(true);
+    await expect(page).toHaveURL(/\/register/);
+    expect(registerCalls).toEqual([]);
   });
 
-  test('register form validates password match', async ({ page }) => {
-    await page.route('**/api/auth/csrf-token', (route) =>
-      route.fulfill({ status: 200, body: JSON.stringify({ token: 'mock' }) })
-    );
-
+  test('register form asks for the password once (no confirm box)', async ({ page }) => {
     const response = await page.goto('/register');
     expect(response?.status()).toBeLessThan(500);
-
-    const usernameInput = page.locator('#username');
-    const emailInput = page.locator('#email');
-    const passwordInput = page.locator('#password');
-    const confirmInput = page.locator('#confirm-password');
-    const submitButton = page.locator('button[type="submit"]');
-
-    const formVisible = await usernameInput.isVisible().catch(() => false);
-    if (formVisible) {
-      await usernameInput.fill('testuser').catch(() => {});
-      await emailInput.fill('test@example.com').catch(() => {});
-      await passwordInput.fill('securepassword12').catch(() => {});
-      await confirmInput.fill('differentpassword').catch(() => {});
-
-      const submitVisible = await submitButton.first().isVisible().catch(() => false);
-      if (submitVisible) {
-        await submitButton.first().click().catch(() => {});
-
-        // Should show password mismatch error
-        const errorMsg = page.locator('text=Passwords do not match');
-        const errorVisible = await errorMsg.first().isVisible().catch(() => false);
-        if (errorVisible) {
-          expect(errorVisible).toBe(true);
-        }
-      }
-    }
+    await expect(page.locator('#password')).toBeVisible();
+    await expect(page.locator('#confirm-password')).toHaveCount(0);
   });
 
   test('register form validates email format', async ({ page }) => {
@@ -355,7 +320,7 @@ test.describe('Error State Display', () => {
 
   test('register shows error for duplicate username', async ({ page }) => {
     await page.route('**/api/auth/csrf-token', (route) =>
-      route.fulfill({ status: 200, body: JSON.stringify({ token: 'mock' }) })
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ token: 'mock' }) })
     );
     await page.route('**/api/auth/register', (route) =>
       route.fulfill({
@@ -368,30 +333,10 @@ test.describe('Error State Display', () => {
     const response = await page.goto('/register');
     expect(response?.status()).toBeLessThan(500);
 
-    const usernameInput = page.locator('#username');
-    const emailInput = page.locator('#email');
-    const passwordInput = page.locator('#password');
-    const confirmInput = page.locator('#confirm-password');
-    const submitButton = page.locator('button[type="submit"]');
+    await fillSignup(page, { username: 'existinguser', email: 'new@example.com', password: 'securepassword12' });
+    await page.locator('button[type="submit"]').click({ timeout: 15000 });
 
-    const formVisible = await usernameInput.isVisible().catch(() => false);
-    if (formVisible) {
-      await usernameInput.fill('existinguser').catch(() => {});
-      await emailInput.fill('new@example.com').catch(() => {});
-      await passwordInput.fill('securepassword12').catch(() => {});
-      await confirmInput.fill('securepassword12').catch(() => {});
-
-      const submitVisible = await submitButton.first().isVisible().catch(() => false);
-      if (submitVisible) {
-        await submitButton.first().click().catch(() => {});
-
-        // Should show duplicate error
-        const errorMsg = page.locator('text=/already taken|already exists/i');
-        const errorVisible = await errorMsg.first().isVisible().catch(() => false);
-        if (errorVisible) {
-          expect(errorVisible).toBe(true);
-        }
-      }
-    }
+    await expect(page.locator('#register-error')).toHaveText(/already taken/i);
+    await expect(page).toHaveURL(/\/register/);
   });
 });

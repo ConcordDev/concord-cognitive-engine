@@ -1,5 +1,6 @@
 'use client';
 
+import { serverErrorMessage } from '@/lib/errors';
 import { useState, FormEvent, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
@@ -53,8 +54,7 @@ function LoginForm() {
         setError(res.data?.error || 'Login failed');
       }
     } catch (err: unknown) {
-      const axErr = err as { response?: { data?: { error?: string } } };
-      setError(axErr?.response?.data?.error || 'Invalid credentials');
+      setError(serverErrorMessage(err, 'Invalid credentials'));
     } finally {
       setLoading(false);
     }

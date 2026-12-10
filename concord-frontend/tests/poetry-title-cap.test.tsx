@@ -40,7 +40,7 @@ beforeEach(() => {
 describe('poetry-007 — page title caps', () => {
   it('the compose title input carries maxLength 200', async () => {
     const view = render(<PoetryLens />);
-    await view.findByText('Opening Image');
+    await view.findByRole('heading', { name: 'Opening Image' });
     fireEvent.click(view.getByText('+ New poem'));
     const input = await view.findByTestId('po-title');
     expect((input as HTMLInputElement).maxLength).toBe(200);
@@ -48,7 +48,7 @@ describe('poetry-007 — page title caps', () => {
 
   it('the inline edit title input carries maxLength 200', async () => {
     const view = render(<PoetryLens />);
-    await view.findByText('Opening Image');
+    await view.findByRole('heading', { name: 'Opening Image' });
     fireEvent.click(view.getByText('Edit'));
     const input = await view.findByTestId('po-edit-title');
     expect((input as HTMLInputElement).maxLength).toBe(200);

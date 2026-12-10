@@ -246,11 +246,17 @@ const REVIEWED = {
   "lib/combat/flow-recorder.js": 2,
   "lib/combat/loadout.js": 4,
   "lib/companions-mount-evo.js": 1,
+  // lib/concord-link-walkers.js (2, 2026-12-10): listAvailableWalkers appends `rateCols`, a fixed literal pair of
+  // correlated subqueries (bridge-009 observed rate); homeWorld and limit are bound '?'.
+  "lib/concord-link-walkers.js": 2,
   // lib/creator-dashboard.js 1 -> 3 (2026-12-03, widened scanner): CREDIT_ROW_PREDICATE (module constant; userId bound) + `-${HOLD_HOURS} hours` inside a datetime() modifier — HOLD_HOURS is a numeric module constant, not data; userId bound.
   "lib/creator-dashboard.js": 3,
   "lib/cross-lens-discovery.js": 3,
   "lib/detectors/dtu-lineage-detector.js": 4,
-  "lib/detectors/predictive-growth-detector.js": 1,
+  // lib/detectors/predictive-growth-detector.js 1 -> 3 (2026-12-10): countTableRowsChunked interpolates `t`, which is the
+  // caller's table name stripped to [a-zA-Z0-9_]; every caller iterates the SAMPLE_TABLES module constant. The rowid
+  // slice bounds are bound '?'.
+  "lib/detectors/predictive-growth-detector.js": 3,
   // lib/dila-recall.js (1) — `kinds` = config.skipMemoryKinds.map(() =>
   // '?').join(',') — placeholder-count string only; the actual kind values
   // are spread into .all(...config.skipMemoryKinds) and bound normally.
@@ -284,7 +290,9 @@ const REVIEWED = {
   "lib/inference/context-assembler.js": 1,
   "lib/inference/thread-manager.js": 2,
   // lib/lattice-fork.js 1 -> 2 (2026-12-03, widened scanner): the INSERT column list is the row's keys intersected with the table's real columns (cols.includes); values bound positionally.
-  "lib/lattice-fork.js": 2,
+  // lib/lattice-fork.js 2 -> 3 (2026-12-10): `PRAGMA table_info(${table})` — `table` comes from columnsOf, whose only caller
+  // passes the literal "users"; a pragma takes no bound parameters.
+  "lib/lattice-fork.js": 3,
   "lib/lattice-quest-composer.js": 1,
   // lib/lattice-seed.js (1) — listPages' `clauses` = ["user_id = ?"] plus an
   // optional literal "source_id = ?" / "status = ?"; values are Number()/

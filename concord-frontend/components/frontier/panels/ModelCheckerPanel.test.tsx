@@ -76,7 +76,7 @@ describe('ModelCheckerPanel', () => {
     expect(screen.getByText(/Step 2:/).closest('li')).toHaveTextContent('transfer(alice->bob,100)');
     expect(screen.getByText(/reproduced the same violating state/)).toBeInTheDocument();
 
-    const [, body] = post.mock.calls.at(-1)!;
+    const [, body] = post.mock.calls.filter(([, b]) => (b as { action?: string })?.action !== 'recordRun').at(-1)!; // last engine call; recordRun is the fire-and-forget run-log post (FIX-frontier-003)
     expect(body).toMatchObject({
       domain: 'audit',
       action: 'modelCheckLedgerConservation',
@@ -143,7 +143,7 @@ describe('ModelCheckerPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: /Run bounded check/ }));
 
     await waitFor(() => expect(screen.getByText(/royalty payout 310 exceeds 30%/)).toBeInTheDocument());
-    const [, body] = post.mock.calls.at(-1)!;
+    const [, body] = post.mock.calls.filter(([, b]) => (b as { action?: string })?.action !== 'recordRun').at(-1)!; // last engine call; recordRun is the fire-and-forget run-log post (FIX-frontier-003)
     expect(body).toMatchObject({ domain: 'audit', action: 'modelCheckRoyaltyCascade', input: { enforceCap: false } });
   });
 

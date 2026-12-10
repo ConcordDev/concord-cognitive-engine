@@ -135,7 +135,7 @@ function AssemblyGridPanel() {
   const load = useCallback(async () => {
     setLoading(true);
     const r = await lensRun('crafting', 'grid_list', {});
-    if (r.data?.ok) setGrids((r.data.result as { grids: SavedGrid[] }).grids);
+    if (r.data?.ok) setGrids((r.data.result as { grids?: SavedGrid[] } | undefined)?.grids ?? []);
     setLoading(false);
   }, []);
   useEffect(() => { void load(); }, [load]);

@@ -34,9 +34,11 @@ describe('lfg-004 — the note cap is named', () => {
 
 describe('saved-003 — a blank collection name speaks', () => {
   const src = read('components/saved/FoldersSidebar.tsx');
-  it('shows the missing-precondition hint while the name is blank', () => {
+  it('refuses a blank name at the attempt with a named alert (FIX-saved-003 B10 completion)', () => {
     expect(src).toContain('Name the collection to create it.');
-    expect(src).toContain('creating && !newName.trim()');
+    expect(src).toContain("if (!name) { setCreateError('Name the collection to create it.'); return; }");
+    expect(src).toContain('creating && createError');
+    expect(src).toContain('role="alert">{createError}');
   });
 });
 

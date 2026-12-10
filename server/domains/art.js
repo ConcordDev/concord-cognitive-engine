@@ -1606,7 +1606,9 @@ export default function registerArtActions(registerLensAction) {
       redoStackOf(layer).push(entry);
       art.updatedAt = atNow();
       saveArtState();
-      return { ok: true, result: { undone: entry.op, strokeCount: layer.strokes.length } };
+      // An undone add names the stroke(s) it took away, like the legacy path.
+      const removedIds = entry.op === "add" ? entry.items.map((i) => i.el.id) : [];
+      return { ok: true, result: { undone: entry.op, removed: removedIds[0] || null, removedIds, strokeCount: layer.strokes.length } };
     }
     const removed = layer.strokes.pop() || null;
     if (removed) layer.redo.push(removed);
@@ -1640,7 +1642,8 @@ export default function registerArtActions(registerLensAction) {
       undoStackOf(layer).push(entry);
       art.updatedAt = atNow();
       saveArtState();
-      return { ok: true, result: { redone: entry.op, strokeCount: layer.strokes.length } };
+      const restoredIds = entry.op === "add" ? entry.items.map((i) => i.el.id) : [];
+      return { ok: true, result: { redone: entry.op, restored: restoredIds[0] || null, restoredIds, strokeCount: layer.strokes.length } };
     }
     if (!layer.redo.length) {
       return { ok: true, result: { restored: null, strokeCount: layer.strokes.length } };

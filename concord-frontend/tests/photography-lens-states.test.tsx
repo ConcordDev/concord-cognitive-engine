@@ -52,6 +52,9 @@ beforeEach(() => {
   authUser.current = null;
 });
 
+// A synthetic upload carries no EXIF; the page forwards the all-null read.
+const NO_EXIF = { aperture: null, camera: null, focalLength: null, iso: null, lens: null, shutter: null, takenAt: null };
+
 describe('photography card', () => {
   it('EMPTY: says no roll is loaded and offers Import a roll', async () => {
     lensRun.mockResolvedValue(listed([]));
@@ -154,7 +157,7 @@ describe('photography card', () => {
 
     const save = lensRun.mock.calls.find((call) => call[1] === 'shoot-create');
     expect(save?.[0]).toBe('photography');
-    expect(save?.[2]).toEqual({ name: 'Door roll', frames: [{ mediaId: 'media_1' }] });
+    expect(save?.[2]).toEqual({ name: 'Door roll', frames: [{ mediaId: 'media_1', exif: NO_EXIF }] });
   });
 
   it('ROLL: an upload failure never calls shoot-create', async () => {
@@ -278,7 +281,7 @@ describe('photography card', () => {
     fireEvent.change(addInput as HTMLInputElement, { target: { files: [makeImageFile('door-2.jpg')] } });
     await waitFor(() => expect(view.getAllByTestId('ph-frame')).toHaveLength(2));
     const added = lensRun.mock.calls.find((call) => call[1] === 'shoot-add-frame');
-    expect(added?.[2]).toEqual({ rollId: 'sht_1', mediaId: 'media_2' });
+    expect(added?.[2]).toEqual({ rollId: 'sht_1', mediaId: 'media_2', exif: NO_EXIF });
   });
 
   it('REMOVE FRAME: the \u00d7 calls shoot-remove-frame and the frame drops out', async () => {

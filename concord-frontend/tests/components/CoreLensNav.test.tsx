@@ -73,9 +73,14 @@ describe('CoreLensNav', () => {
     expect(nav).toBeInTheDocument();
   });
 
+  // WorkspaceTabs omits the active lens from the strip (the page heading names
+  // it once — FIX-staking-001), so the core lens shows as the first tab whenever
+  // the user is on an absorbed lens.
   it('renders the core lens as the first tab', () => {
+    mockPathname.mockReturnValue('/lenses/finance');
     render(<CoreLensNav coreLensId={'chat' as CoreLensId} />);
     expect(screen.getByText('Chat')).toBeInTheDocument();
+    expect(screen.getAllByRole('link')[0]).toHaveTextContent('Chat');
   });
 
   it('renders absorbed lenses with tabLabel or name', () => {
@@ -86,6 +91,7 @@ describe('CoreLensNav', () => {
   });
 
   it('renders links with correct href', () => {
+    mockPathname.mockReturnValue('/lenses/health');
     render(<CoreLensNav coreLensId={'chat' as CoreLensId} />);
     const chatLink = screen.getByText('Chat').closest('a');
     expect(chatLink).toHaveAttribute('href', '/lenses/chat');
@@ -94,12 +100,11 @@ describe('CoreLensNav', () => {
     expect(financeLink).toHaveAttribute('href', '/lenses/finance');
   });
 
-  it('marks the active tab with aria-current="page"', () => {
+  it('omits the active tab from the strip; the remaining tabs are not marked current', () => {
     mockPathname.mockReturnValue('/lenses/chat');
     render(<CoreLensNav coreLensId={'chat' as CoreLensId} />);
 
-    const chatLink = screen.getByText('Chat').closest('a');
-    expect(chatLink).toHaveAttribute('aria-current', 'page');
+    expect(screen.queryByText('Chat')).not.toBeInTheDocument();
 
     const financeLink = screen.getByText('Finance').closest('a');
     expect(financeLink).not.toHaveAttribute('aria-current');
@@ -108,16 +113,15 @@ describe('CoreLensNav', () => {
   it('renders text-only pill tabs (lens north stars: no per-tab icons)', () => {
     render(<CoreLensNav coreLensId={'chat' as CoreLensId} />);
     expect(screen.queryAllByTestId('mock-icon')).toHaveLength(0);
-    // 3 tabs: chat, finance, health
-    expect(screen.getAllByRole('link')).toHaveLength(3);
+    // 3 tabs (chat, finance, health) minus the active one (chat)
+    expect(screen.getAllByRole('link')).toHaveLength(2);
   });
 
-  it('highlights absorbed lens when it is the active path', () => {
+  it('omits an absorbed lens from the strip when it is the active path', () => {
     mockPathname.mockReturnValue('/lenses/finance');
     render(<CoreLensNav coreLensId={'chat' as CoreLensId} />);
 
-    const financeLink = screen.getByText('Finance').closest('a');
-    expect(financeLink).toHaveAttribute('aria-current', 'page');
+    expect(screen.queryByText('Finance')).not.toBeInTheDocument();
 
     const chatLink = screen.getByText('Chat').closest('a');
     expect(chatLink).not.toHaveAttribute('aria-current');

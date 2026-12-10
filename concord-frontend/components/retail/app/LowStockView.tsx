@@ -23,7 +23,7 @@ export function LowStockView({ onEditCatalog }: { onEditCatalog: () => void }) {
       <div className="flex flex-wrap items-center gap-3">
         <label className="flex items-center gap-2 text-[13px] text-[color:var(--stall-chalk-dim)]">
           Reorder point
-          <input type="number" min={1} max={999} value={threshold} onChange={(e) => setThreshold(Math.max(1, Math.min(999, Math.floor(Number(e.target.value) || 1))))}
+          <input name="reorder-point" aria-label="Reorder point" type="number" min={1} max={999} value={threshold} onChange={(e) => setThreshold(Math.max(1, Math.min(999, Math.floor(Number(e.target.value) || 1))))}
             className="h-8 w-20 rounded-md border border-[color:var(--stall-line)] bg-transparent px-2 font-mono text-[13px] text-[color:var(--stall-chalk)] focus:border-[color:var(--stall-brass)] focus:outline-none" />
         </label>
         <span className="text-[12px] text-[color:var(--stall-chalk-faint)]">{items ? `${items.length} product${items.length === 1 ? '' : 's'} at or below` : ''}</span>

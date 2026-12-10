@@ -74,7 +74,7 @@ export function ShipmentsPanel({ onSelect, createSignal, onDataChanged }: { onSe
   }
 
   async function create() {
-    if (!form.origin.trim() || !form.destination.trim()) return;
+    if (!form.origin.trim() || !form.destination.trim()) { setFormError('Origin and destination are required.'); return; }
     // FIX-logistics-006 (load legs): the form silently substituted 0 for a
     // blank weight and passed any delivery date through, so blank-weight
     // shipments saved with no message, a negative weight drew only a
@@ -91,7 +91,7 @@ export function ShipmentsPanel({ onSelect, createSignal, onDataChanged }: { onSe
     }
     setFormError('');
     try {
-      await lensRun({
+      const res = await lensRun({
         domain: 'logistics', action: 'shipments-create',
         input: {
           origin: form.origin, destination: form.destination, mode: form.mode, weightLbs: Number(form.weightLbs) || 0, poNumber: form.poNumber, consignee: form.consignee, trackingNumber: form.trackingNumber, estimatedDelivery: form.estimatedDelivery || null,
@@ -100,6 +100,7 @@ export function ShipmentsPanel({ onSelect, createSignal, onDataChanged }: { onSe
             .filter(it => it.description && it.quantity > 0),
         },
       });
+      if (res.data?.ok === false) { setFormError(res.data?.message || res.data?.error || 'Could not create that shipment.'); return; }
       setForm({ origin: '', destination: '', mode: 'parcel', weightLbs: '', poNumber: '', consignee: '', trackingNumber: '', estimatedDelivery: '' });
       setItems([]);
       setCreating(false);

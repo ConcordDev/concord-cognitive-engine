@@ -48,6 +48,7 @@ function loadHelper() {
   const start = serverSrc.indexOf("function _lensVisibilityFilter");
   const end = serverSrc.indexOf("\n}\n", start);
   const fnSrc = serverSrc.slice(start, end + 3);
+  // eslint-disable-next-line no-new-func -- compiles a slice of server.js to test one helper in isolation
   const factory = new Function(
     "_lensActorIsAnon",
     "_lensAnonVisible",
