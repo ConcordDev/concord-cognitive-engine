@@ -60,7 +60,9 @@ describe("admission: the connection-banner health poll is never shed", () => {
     assert.equal(classifyRequest({ path: "/api/system/health" }), PRIORITY.CRITICAL);
     assert.equal(decideAdmission(PRIORITY.CRITICAL, 20000, { strikes: 9, strikesRequired: 3 }).admit, true);
     assert.equal(classifyRequest({ path: "/api/system/healthy-looking" }), PRIORITY.SHEDDABLE);
-    assert.equal(classifyRequest({ path: "/api/events/paginated", user: { id: "u" } }), PRIORITY.PROTECTED);
+    // The shell's event poll is background traffic now (request-admission.js _BACKGROUND_POLL_RE): it goes first.
+    assert.equal(classifyRequest({ path: "/api/events/paginated", user: { id: "u" } }), PRIORITY.BACKGROUND);
+    assert.equal(decideAdmission(PRIORITY.BACKGROUND, 20000, { strikes: 9, strikesRequired: 3, shedLagMsBackground: 150 }).admit, false);
     assert.equal(decideAdmission(PRIORITY.PROTECTED, 20000, { strikes: 9, strikesRequired: 3, shedLagMsProtected: 900 }).admit, false);
   });
 });

@@ -91,10 +91,17 @@ describe("ConKay envelope refusal — in-envelope regressions", () => {
       assert.ok(uncomputed.every((f) => /CAD body/.test(f)), "and they are all CAD-body checks");
     }
     const byId = Object.fromEntries(r.report.requirements.map((x) => [x.id, x.status]));
-    assert.equal(byId.REQ_mass, "PASS");
-    assert.equal(byId.REQ_topSpeed, "PASS");
+    if (uncomputed.length === 0) {
+      assert.equal(byId.REQ_mass, "PASS");
+      assert.equal(byId.REQ_topSpeed, "PASS");
+    } else {
+      // The body shell's mass comes from the CAD solid, so without the kernel the mass (and the top
+      // speed, which needs the mass) are honestly not computed. They may never be a FAIL.
+      assert.ok(["PASS", "NOT_COMPUTED"].includes(byId.REQ_mass), `REQ_mass is ${byId.REQ_mass}`);
+      assert.ok(["PASS", "NOT_COMPUTED"].includes(byId.REQ_topSpeed), `REQ_topSpeed is ${byId.REQ_topSpeed}`);
+    }
     assert.equal(byId.REQ_seats, "PASS");
-    assert.equal(r.report.topSpeed.kmh, 295);
+    if (byId.REQ_topSpeed === "PASS") assert.equal(r.report.topSpeed.kmh, 295);
   });
 
   it("mass-only impossible variant still fails REQ_mass at acceptance (others PASS)", () => {
