@@ -25,12 +25,17 @@ describe('InstallPrompt', () => {
   beforeEach(() => {
     nav.pathname = '/lenses/chat';
     localStorage.removeItem('concord_pwa_dismissed');
+    // A returning visitor who answered the cookie notice (lib/first-run.ts).
+    localStorage.setItem('concord_cookie_consent', 'accepted');
+    localStorage.setItem('concord_first_seen_at', String(Date.now() - 2 * 24 * 60 * 60 * 1000));
     useUIStore.setState({ installBannerFootprint: 0 });
   });
 
   afterEach(() => {
     cleanup();
     localStorage.removeItem('concord_pwa_dismissed');
+    localStorage.removeItem('concord_cookie_consent');
+    localStorage.removeItem('concord_first_seen_at');
     useUIStore.setState({ installBannerFootprint: 0 });
     vi.restoreAllMocks();
   });
@@ -42,6 +47,21 @@ describe('InstallPrompt', () => {
     expect(screen.getByText('Install Concord')).toBeInTheDocument();
     expect(screen.getByText('Install Concord as an app')).toBeInTheDocument();
     expect(screen.queryByText(/offline as a desktop app/i)).toBeNull();
+  });
+
+  it('waits on the visitor\'s first day', () => {
+    localStorage.removeItem('concord_first_seen_at');
+    render(<InstallPrompt />);
+    fireInstallable();
+    expect(screen.queryByText('Install Concord')).toBeNull();
+    expect(localStorage.getItem('concord_first_seen_at')).not.toBeNull();
+  });
+
+  it('never shows over the cookie notice', () => {
+    localStorage.removeItem('concord_cookie_consent');
+    render(<InstallPrompt />);
+    fireInstallable();
+    expect(screen.queryByText('Install Concord')).toBeNull();
   });
 
   it('does not cover the Studio workspace', () => {

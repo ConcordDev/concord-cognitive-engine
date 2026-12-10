@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { Download, X } from 'lucide-react';
 import { Z_INDEX } from '@/lib/ui/z-index';
 import { useUIStore } from '@/store/ui';
+import { pastFirstDay, useCookieConsentVisible } from '@/lib/first-run';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -27,6 +28,9 @@ interface BeforeInstallPromptEvent extends Event {
  * banner's X close button) and AppShell's <main> reserves matching
  * bottom padding so page content + the footer scroll fully into view.
  * The footprint is cleared to 0 whenever the banner hides or unmounts.
+ *
+ * Never on the visitor's first day and never over the cookie notice: on day
+ * one the cookie notice is the only ask (lib/first-run.ts).
  */
 export function InstallPrompt() {
   const pathname = usePathname();
@@ -35,7 +39,9 @@ export function InstallPrompt() {
   const [dismissed, setDismissed] = useState(false);
   const bannerRef = useRef<HTMLDivElement | null>(null);
   const setInstallBannerFootprint = useUIStore((s) => s.setInstallBannerFootprint);
-  const showing = !studioWorkspace && !!deferredPrompt && !dismissed;
+  const cookieVisible = useCookieConsentVisible();
+  const [laterVisit] = useState(() => typeof window !== 'undefined' && pastFirstDay());
+  const showing = laterVisit && !cookieVisible && !studioWorkspace && !!deferredPrompt && !dismissed;
 
   useEffect(() => {
     // Don't capture the one-shot beforeinstallprompt on Studio: preventDefault

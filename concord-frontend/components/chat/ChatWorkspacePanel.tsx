@@ -850,7 +850,7 @@ export function ChatWorkspacePanel(_props: ChatWorkspacePanelProps = {}) {
     }
   }, [localMessages, selectedConversation]);
 
-  // Feed the server-side thread search index (chat.thread-index) so ⌘K /
+  // Feed the server-side thread search index (chat.thread-index) so ⇧⌘K /
   // "Search chats" (ThreadSearchOverlay -> chat.threads-search) actually has
   // something to search. Previously nothing ever called thread-index, so the
   // overlay always reported "0 threads indexed" no matter how many real
@@ -2070,7 +2070,7 @@ export function ChatWorkspacePanel(_props: ChatWorkspacePanelProps = {}) {
       { id: 'tool-palette', keys: 'mod+.', description: 'Open tool palette', category: 'actions', action: () => setToolPaletteOpen(true), global: true },
       { id: 'toggle-pause', keys: 'mod+shift+p', description: 'Pause / resume Concord initiatives', category: 'actions', action: toggleInitiativesPaused, global: true },
       { id: 'global-search', keys: 'mod+shift+f', description: 'Search across all conversations', category: 'navigation', action: openGlobalSearch, global: true },
-      { id: 'thread-search', keys: 'mod+k', description: 'Open thread search overlay', category: 'navigation', action: () => setThreadSearchOpen(true), global: true },
+      { id: 'thread-search', keys: 'mod+shift+k', description: 'Open thread search overlay', category: 'navigation', action: () => setThreadSearchOpen(true), global: true },
       { id: 'projects-panel', keys: 'mod+shift+o', description: 'Open Projects panel', category: 'navigation', action: () => setProjectsPanelOpen(true), global: true },
     ],
     { lensId: 'chat' }
