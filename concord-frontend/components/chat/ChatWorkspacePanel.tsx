@@ -8,6 +8,7 @@
  * The Notebook (Chat lens). Page.tsx is a thin shell; this panel is the app.
  */
 
+import { useGuest, useGuestAction, useRestoredDraft } from '@/lib/guest';
 import { useState, useRef, useMemo, useCallback, useEffect } from 'react';
 import Image from 'next/image';
 import { useLensCommand } from '@/hooks/useLensCommand';
@@ -333,6 +334,17 @@ export function ChatWorkspacePanel(_props: ChatWorkspacePanelProps = {}) {
 
   // Existing state
   const [input, setInput] = useState('');
+  // GB-1536: a guest can read Chat; sending goes to signup with the message kept, and the
+  // message comes back in the box after they sign up (the same stash the chat rail uses).
+  const guest = useGuest();
+  const guestAction = useGuestAction();
+  const restoredDraft = useRestoredDraft();
+  const restoredChat = restoredDraft?.chat;
+  const [restoredFor, setRestoredFor] = useState<string | undefined>(undefined);
+  if (!guest && restoredChat && restoredFor !== restoredChat) {
+    setRestoredFor(restoredChat);
+    setInput((prev) => (prev ? prev : restoredChat));
+  }
   const [selectedConversation, setSelectedConversation] = useState<string | null>(() =>
     loadSessionId()
   );
@@ -2029,6 +2041,10 @@ export function ChatWorkspacePanel(_props: ChatWorkspacePanelProps = {}) {
 
   const handleSend = useCallback(() => {
     if (!input.trim() || sendMutation.isPending) return;
+    if (guest) {
+      guestAction(() => {}, { draft: { chat: input } });
+      return;
+    }
 
     // "Read your last answer out loud": speak it here, inside the tap, since
     // iOS Safari only allows speech from a user gesture and the server has no TTS.
@@ -2058,7 +2074,7 @@ export function ChatWorkspacePanel(_props: ChatWorkspacePanelProps = {}) {
 
     forbiddenRetriedRef.current = false;
     sendMutation.mutate(input);
-  }, [input, sendMutation, executeSlashCommand, localMessages]);
+  }, [input, sendMutation, executeSlashCommand, localMessages, guest, guestAction]);
 
   // Lens-scoped keyboard commands. Send via mod+enter is the power-user
   // shortcut (Enter still sends from inside the textarea); slash focuses

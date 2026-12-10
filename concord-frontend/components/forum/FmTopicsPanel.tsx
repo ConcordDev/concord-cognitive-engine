@@ -505,9 +505,9 @@ export function FmTopicsPanel({
         <section className="bg-zinc-900/70 border border-zinc-800 rounded-xl p-3 space-y-2">
           <input aria-label="Topic title" placeholder="Topic title" value={form.title} maxLength={TOPIC_TITLE_MAX} onChange={(e) => setForm({ ...form, title: e.target.value })}
             className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
-          <p className="text-[11px] text-zinc-500 text-right">{form.title.length}/{TOPIC_TITLE_MAX}</p>
+          <p className="text-[11px] text-zinc-400 text-right">{form.title.length}/{TOPIC_TITLE_MAX}</p>
           <FmRichEditor value={draft} onChange={setDraft} rows={4} placeholder="Body — supports markdown and image embeds" />
-          <p className="text-[11px] text-zinc-500 text-right">{draft.body.length}/{TOPIC_BODY_MAX}</p>
+          <p className="text-[11px] text-zinc-400 text-right">{draft.body.length}/{TOPIC_BODY_MAX}</p>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             <select aria-label="Topic category" value={form.categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value })}
               className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100">

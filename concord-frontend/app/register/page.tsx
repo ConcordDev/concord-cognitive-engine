@@ -1,5 +1,6 @@
 'use client';
 
+import { serverErrorMessage } from '@/lib/errors';
 import { Suspense, useState, useRef, FormEvent } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
@@ -88,8 +89,7 @@ function RegisterForm() {
         setError(res.data?.error || 'Registration failed');
       }
     } catch (err: unknown) {
-      const axErr = err as { response?: { data?: { error?: string } } };
-      setError(axErr?.response?.data?.error || 'Registration failed. Please try again.');
+      setError(serverErrorMessage(err, 'Registration failed. Please try again.'));
     } finally {
       setLoading(false);
     }

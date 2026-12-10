@@ -6,7 +6,8 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-const FAB_PAGES = ['affect', 'cri', 'docs', 'inference', 'message', 'commonsense', 'dtus', 'metalearning', 'attention', 'daily', 'feed', 'hypothesis', 'metacognition', 'reflection', 'thread'];
+// 'dtus' left this list: its page is now the Binder shell (no hand-rolled FAB; fixed-bottom tray is its own surface).
+const FAB_PAGES = ['affect', 'cri', 'docs', 'inference', 'message', 'commonsense', 'metalearning', 'attention', 'daily', 'feed', 'hypothesis', 'metacognition', 'reflection', 'thread'];
 const STRIP_PAGES = ['affect', 'cri', 'docs', 'inference', 'metalearning', 'attention', 'daily', 'feed', 'hypothesis', 'metacognition', 'reflection', 'thread'];
 const src = (l: string) => readFileSync(resolve(__dirname, `../app/lenses/${l}/page.tsx`), 'utf8');
 

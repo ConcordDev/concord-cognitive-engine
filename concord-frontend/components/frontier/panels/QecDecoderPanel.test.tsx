@@ -61,7 +61,7 @@ describe('QecDecoderPanel', () => {
 
     await waitFor(() => expect(screen.getByText('9')).toBeInTheDocument());
     expect(screen.getByText('18')).toBeInTheDocument();
-    const [, body] = post.mock.calls.at(-1)!;
+    const [, body] = post.mock.calls.filter(([, b]) => (b as { action?: string })?.action !== 'recordRun').at(-1)!; // last engine call; recordRun is the fire-and-forget run-log post (FIX-frontier-003)
     expect(body).toMatchObject({ domain: 'quantum', action: 'qecLatticeInfo', input: { d: 3 } });
   });
 
@@ -92,15 +92,22 @@ describe('QecDecoderPanel', () => {
     render(<QecDecoderPanel engine={engine} />);
     fireEvent.change(screen.getByLabelText('Action'), { target: { value: 'trial' } });
 
-    post
-      .mockImplementationOnce(() => Promise.resolve(httpResponse({
+    // Engine responses are consumed in order; the fire-and-forget `recordRun`
+    // run-log post (FIX-frontier-003) must not eat one of them.
+    const trialResponses = [
+      {
         d: 5, p: 0.08, channel: 'bitflip', success: true, logicalFailure: false, rounds: 2,
         errorWeight: 3, syndromeSize: 4, residualSyndromeClosed: true, honestBoundary: engine.boundary,
-      })))
-      .mockImplementationOnce(() => Promise.resolve(httpResponse({
+      },
+      {
         d: 5, p: 0.08, channel: 'bitflip', success: false, logicalFailure: true, rounds: 3,
         errorWeight: 5, syndromeSize: 6, residualSyndromeClosed: true, honestBoundary: engine.boundary,
-      })));
+      },
+    ];
+    post.mockImplementation(((_url: string, body: { action: string }) => {
+      if (body.action === 'recordRun') return Promise.resolve(httpResponse({ recorded: true }));
+      return Promise.resolve(httpResponse(trialResponses.shift()));
+    }) as unknown as typeof api.post);
 
     fireEvent.click(screen.getByRole('button', { name: 'Run' }));
     await waitFor(() => expect(screen.getByText('Trials run this session')).toBeInTheDocument());

@@ -138,8 +138,8 @@ describe('World Observatory lens page', () => {
     expect(stuckBadges.length).toBeGreaterThan(0);
 
     // F1: header uses distinct count, not the dishonest per-world sum
-    expect(screen.getByText(/1 stuck scheduler$/)).toBeInTheDocument();
-    expect(screen.queryByText(/2 stuck schedulers/)).not.toBeInTheDocument();
+    expect(screen.getByText(/1 distinct stuck scheduler$/)).toBeInTheDocument();
+    expect(screen.queryByText(/2 distinct stuck schedulers/)).not.toBeInTheDocument();
   });
 
   it('drills into worldstate.world_detail on click and renders real faction/realm/district sections', async () => {

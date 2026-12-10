@@ -5,16 +5,17 @@ import { blockUnmockedApi, corsFulfill } from './_helpers';
  * GB-1536 §6d (e2e half) — "Enter means Enter", driven in a real
  * browser against the built app:
  *
- *   - Enter lands on /hub as a guest: normal shell, guest banner,
- *     Log in / Sign up in the topbar.
+ *   - Enter lands on /hub as a guest: normal shell, Log in / Sign up
+ *     in the topbar (CB-1593 retired the separate guest banner). The
+ *     click on Enter is not an action on the hub.
  *   - The removed screens (/explore, /onboarding, location) 308
  *     to /hub; brain-mode STAYS (founder ruling) as the one kept
  *     post-signup step, carrying the return-to.
  *   - On a lens, a guest who tries to ACT (sending a chat message)
- *     gets the signup modal with the draft stashed — the message is
- *     never sent; Esc closes the modal and focus returns.
- *   - Completing signup inside the modal navigates back to exactly
- *     the page the guest was on (the return-to).
+ *     goes to the one signup form at /register (CB-1595) with the
+ *     draft stashed — the message is never sent.
+ *   - Completing signup navigates back to exactly the page the guest
+ *     was on (the return-to), once through brain-mode.
  *
  * The post-auth draft RESTORE is covered at unit level
  * (tests/guest-return-to.test.ts + the rail's useRestoredDraft wiring);
@@ -22,19 +23,28 @@ import { blockUnmockedApi, corsFulfill } from './_helpers';
  */
 
 const LENS_PATH = '/lenses/chem';
+const CHAT_PATH = '/lenses/chat';
 
 test.describe('GB-1536 guest entry', () => {
   test.beforeEach(async ({ page }) => {
     await blockUnmockedApi(page);
   });
 
-  test('Enter lands on /hub as a guest with banner + topbar auth actions', async ({ page }) => {
+  test('Enter goes to signup; "Look around first" lands on /hub as a guest and stays there', async ({ page }) => {
     await page.goto('/');
-    await page.getByRole('link', { name: /enter/i }).first().click();
-    await expect(page).toHaveURL(/\/hub$/);
-    await expect(page.getByTestId('guest-banner')).toBeVisible();
+    // CB-1593: the landing's Enter goes to the one signup form.
+    await expect(page.getByRole('link', { name: /enter/i }).first()).toHaveAttribute('href', '/register');
+    await page.goto('/register');
+    // The guest door: a click followed by a client-side navigation. That click must not count
+    // as an action on the hub (it used to bounce every guest straight back to /register).
+    await Promise.all([
+      page.waitForURL(/\/hub$/, { waitUntil: 'domcontentloaded' }),
+      page.getByRole('link', { name: 'Look around first' }).click({ noWaitAfter: true }),
+    ]);
     await expect(page.getByRole('button', { name: 'Sign up' }).first()).toBeVisible();
     await expect(page.getByRole('button', { name: 'Log in' }).first()).toBeVisible();
+    await page.waitForTimeout(3000);
+    await expect(page).toHaveURL(/\/hub$/);
   });
 
   test('the removed post-Enter screens redirect to /hub (brain-mode is NOT one of them)', async ({ page }) => {
@@ -44,42 +54,39 @@ test.describe('GB-1536 guest entry', () => {
     }
   });
 
-  test('a guest acting on a lens gets the modal, the draft stashed, nothing sent', async ({ page }) => {
-    const chatPosts: string[] = [];
+  test('a guest acting on a lens goes to signup with the draft stashed, nothing sent', async ({ page }) => {
+    const draft = 'size a beam for a 4 metre span';
+    // Guest-read lens actions may still go out (the server rules on them); the message must not.
+    const leaked: string[] = [];
     page.on('request', (req) => {
-      if (req.method() !== 'GET' && req.url().includes('/api/')) chatPosts.push(req.url());
+      if (req.method() === 'GET' || !req.url().includes('/api/')) return;
+      if (/\/api\/chat/.test(req.url()) || (req.postData() || '').includes(draft)) leaked.push(req.url());
     });
 
-    await page.goto(LENS_PATH);
-    await expect(page.getByTestId('guest-banner')).toBeVisible();
+    await page.goto(CHAT_PATH);
+    // Browsing is allowed: the lens renders for the guest, with sign-up in the topbar.
+    await expect(page).toHaveURL(/\/lenses\/chat$/);
+    await expect(page.getByRole('button', { name: 'Sign up' }).first()).toBeVisible();
 
-    const draft = 'size a beam for a 4 metre span';
     const box = page.locator('textarea').first();
     await box.fill(draft);
     await page.getByRole('button', { name: 'Send message' }).click();
 
-    // The signup modal opens in place…
-    const dialog = page.getByRole('dialog');
-    await expect(dialog).toBeVisible();
-    await expect(dialog.getAttribute('aria-modal')).toBe('true');
+    // CB-1595: acting goes to the one signup form, carrying the return-to…
+    await expect(page).toHaveURL(/\/register\?from=%2Flenses%2Fchat$/);
 
-    // …the intent draft is stashed under this page's returnTo…
+    // …the intent draft is stashed under the lens's returnTo…
     const stashKeys = await page.evaluate(() =>
       Object.keys(sessionStorage).filter((k) => k.startsWith('concord_guest_draft:')),
     );
     expect(stashKeys.length).toBe(1);
-    expect(stashKeys[0]).toContain('/lenses/chem');
+    expect(stashKeys[0]).toContain('/lenses/chat');
 
     // …and nothing was sent anywhere.
-    expect(chatPosts).toEqual([]);
-
-    // Esc closes the modal and the guest is still exactly here.
-    await page.keyboard.press('Escape');
-    await expect(dialog).toBeHidden();
-    await expect(page).toHaveURL(/\/lenses\/chem$/);
+    expect(leaked).toEqual([]);
   });
 
-  test('signup inside the modal navigates back to the return-to', async ({ page }) => {
+  test('signup from a lens navigates back to the return-to', async ({ page }) => {
     await page.route('**/api/auth/register', (route) =>
       corsFulfill(route, {
         status: 200,
@@ -104,19 +111,24 @@ test.describe('GB-1536 guest entry', () => {
 
     await page.goto(`${LENS_PATH}?study=beam-1`);
     await page.getByRole('button', { name: 'Sign up' }).first().click();
-    const dialog = page.getByRole('dialog');
-    await expect(dialog).toBeVisible();
+    // CB-1595: the one signup form at /register, carrying the return-to.
+    await expect(page).toHaveURL(/\/register\?from=%2Flenses%2Fchem%3Fstudy%3Dbeam-1$/);
 
-    // AuthPage's signup form, inside the modal. (needsOnboarding:true
-    // on /me must NOT reroute — GB-1536 removed the chain.)
-    await dialog.locator('input[name="username"], input#username, input[type="text"]').first().fill('guest-turned-member');
-    await dialog.locator('input[type="email"]').first().fill('g@example.com');
-    await dialog.locator('input[type="password"]').first().fill('a-strong-password-1');
-    await dialog.getByRole('button', { name: /create account|sign up/i }).last().click();
+    // Typing before the form hydrates loses keystrokes, so fill until every field holds its value.
+    const fields: Array<[string, string]> = [
+      ['#username', 'guest-turned-member'], ['#email', 'g@example.com'],
+      ['#date-of-birth', '1990-01-01'], ['#password', 'a-strong-password-1'],
+    ];
+    await expect(async () => {
+      for (const [sel, value] of fields) await page.locator(sel).fill(value);
+      for (const [sel, value] of fields) await expect(page.locator(sel)).toHaveValue(value, { timeout: 1000 });
+    }).toPass({ timeout: 30000 });
+    await page.getByRole('checkbox').check();
+    await page.getByRole('button', { name: /create account/i }).click();
 
     // Founder ruling on the GB-1536 flag: a NEW account routes once
     // through the kept brain-mode screen, carrying the return-to…
-    await expect(page).toHaveURL(/\/onboarding\/brain-mode\?from=/);
+    await expect(page).toHaveURL(/\/onboarding\/brain-mode\?from=/, { timeout: 30000 });
     // …and after the choice it hard-lands back exactly where the
     // guest was.
     await page.getByRole('button', { name: /stay private|continue/i }).first().click();

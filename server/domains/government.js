@@ -1208,7 +1208,7 @@ export default function registerGovernmentActions(registerLensAction) {
           const msg = e instanceof Error ? e.message : "";
           const transient = /^HTTP (502|503|504)\b/.test(msg) || /abort|ECONNRESET|ETIMEDOUT|fetch failed|network/i.test(msg);
           if (!transient || attempt === 1) break;
-          await new Promise((r) => setTimeout(r, 1000));
+          await new Promise((r) => { setTimeout(r, 1000); });
         }
       }
       if (lastErr) throw lastErr;

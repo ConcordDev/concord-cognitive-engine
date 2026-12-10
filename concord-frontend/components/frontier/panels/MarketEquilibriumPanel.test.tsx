@@ -97,7 +97,7 @@ describe('MarketEquilibriumPanel', () => {
     const table = screen.getByRole('table');
     expect(within(table).getAllByRole('row')).toHaveLength(4); // header + 3 equilibria
 
-    const [, body] = post.mock.calls.at(-1)!;
+    const [, body] = post.mock.calls.filter(([, b]) => (b as { action?: string })?.action !== 'recordRun').at(-1)!; // last engine call; recordRun is the fire-and-forget run-log post (FIX-frontier-003)
     expect(body).toMatchObject({
       domain: 'markets',
       action: 'mixedNash',
@@ -119,7 +119,7 @@ describe('MarketEquilibriumPanel', () => {
     expect(screen.getByText('support_enumeration_exhausted')).toBeInTheDocument();
     expect(screen.queryByText(/reads a `reason` field the client only handles as `error`/)).not.toBeInTheDocument();
 
-    const [, body] = post.mock.calls.at(-1)!;
+    const [, body] = post.mock.calls.filter(([, b]) => (b as { action?: string })?.action !== 'recordRun').at(-1)!; // last engine call; recordRun is the fire-and-forget run-log post (FIX-frontier-003)
     expect(body).toMatchObject({ domain: 'markets', action: 'mixedNash', input: { maxCandidates: 10 } });
   });
 
@@ -144,7 +144,7 @@ describe('MarketEquilibriumPanel', () => {
     expect(within(stepsStat).getByText('1200')).toBeInTheDocument();
     expect(screen.getByRole('img', { name: /Population share vs time per strategy/ })).toBeInTheDocument();
 
-    const [, body] = post.mock.calls.at(-1)!;
+    const [, body] = post.mock.calls.filter(([, b]) => (b as { action?: string })?.action !== 'recordRun').at(-1)!; // last engine call; recordRun is the fire-and-forget run-log post (FIX-frontier-003)
     expect(body).toMatchObject({
       domain: 'markets',
       action: 'replicatorDynamics',
@@ -178,7 +178,7 @@ describe('MarketEquilibriumPanel', () => {
     // No fabricated chart when the trajectory itself was never fetched.
     expect(screen.queryByRole('img', { name: /Population share vs time per strategy/ })).not.toBeInTheDocument();
 
-    const [, body] = post.mock.calls.at(-1)!;
+    const [, body] = post.mock.calls.filter(([, b]) => (b as { action?: string })?.action !== 'recordRun').at(-1)!; // last engine call; recordRun is the fire-and-forget run-log post (FIX-frontier-003)
     expect(body).toMatchObject({
       domain: 'markets',
       action: 'replicatorDynamics',
@@ -212,7 +212,7 @@ describe('MarketEquilibriumPanel', () => {
     expect(screen.getByText('user-1 ↔ user-2')).toBeInTheDocument();
     expect(screen.getByText(LIVE_MARKET_DISCLAIMER)).toBeInTheDocument();
 
-    const [, body] = post.mock.calls.at(-1)!;
+    const [, body] = post.mock.calls.filter(([, b]) => (b as { action?: string })?.action !== 'recordRun').at(-1)!; // last engine call; recordRun is the fire-and-forget run-log post (FIX-frontier-003)
     expect(body).toMatchObject({
       domain: 'markets',
       action: 'equilibriumAnalysis',

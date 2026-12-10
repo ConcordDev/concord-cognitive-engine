@@ -205,7 +205,7 @@ export function WhiteboardStudio({
     (((trashData?.result?.boards as Array<{ id: string }> | undefined) ?? []).map((b) => b.id)),
   );
 
-  const { data: selectedWb, refetch: refetch3,} = useQuery({
+  const { data: selectedWb, refetch: refetch3, isError: boardLoadFailed, error: boardLoadError } = useQuery({
     queryKey: ['whiteboard', selectedWbId],
     queryFn: async () => {
       try {
@@ -1490,6 +1490,20 @@ export function WhiteboardStudio({
   // the DTU list) failed. A per-board GET failure degrades to an empty canvas
   // (its 404 is already absorbed in the query above), and the DTU-library
   // query's failure must never take the lens down with it.
+  // A board that exists but would not load (a 500, or a 403 on someone else's board) is an
+  // error, not an empty canvas: an empty canvas there reads as lost work. Only a 404 is
+  // absorbed above (the board is gone; the studio stays on its list).
+  if (boardLoadFailed && selectedWbId) {
+    const status = axiosStatus(boardLoadError);
+    return (
+      <div className="flex items-center justify-center h-full p-8">
+        <ErrorState
+          error={status === 403 ? 'This board belongs to someone else, so it can\u2019t be opened here.' : 'This board could not be loaded.'}
+          onRetry={() => { refetch3(); }}
+        />
+      </div>
+    );
+  }
   if (isError && isError2) {
     return (
       <div className="flex items-center justify-center h-full p-8">

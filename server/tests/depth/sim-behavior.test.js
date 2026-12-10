@@ -209,9 +209,16 @@ describe("sim — agentBased (seeded ABM: SIR / Schelling / predator-prey)", () 
     });
     assert.equal(r.result.kind, "predator-prey");
     assert.deepEqual(r.result.series[0], { t: 0, prey: 80, predators: 20 });
-    assert.equal(r.result.peakPrey, 178672);
-    assert.equal(r.result.peakPredators, 28);
-    assert.deepEqual(r.result.finalState, { t: 30, prey: 178672, predators: 28 });
+    // FIX-sim-005: the 20x20 grid is the carrying capacity (400 agents),
+    // so prey can no longer grow without bound once predators starve.
+    assert.equal(r.result.peakPrey, 394);
+    assert.equal(r.result.peakPredators, 20);
+    assert.deepEqual(r.result.finalState, { t: 30, prey: 393, predators: 7 });
+    for (const row of r.result.series) assert.ok(row.prey + row.predators <= 400);
+    const again = await lensRun("sim", "agentBased", {
+      params: { kind: "predator-prey", steps: 30, gridSize: 20, prey: 80, predators: 20, seed: 333 },
+    });
+    assert.deepEqual(again.result.series, r.result.series);
   });
 
   it("rejects an unknown agent model kind", async () => {

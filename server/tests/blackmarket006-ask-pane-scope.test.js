@@ -6,5 +6,5 @@ const src = readFileSync(new URL('../../concord-frontend/components/chat/ChatWor
 
 test('Ask pane does not carry the previous thread into a lens-scoped thread', () => {
   assert.match(src, /if \(!selectedConversation\) \{ setLocalMessages\(\[\]\); setThreadLoading\(false\); return; \}/);
-  assert.match(src, /setLocalMessages\(saved\);\n    if \(saved\.length > 0\) \{/);
+  assert.match(src, /setLocalMessages\(saved\);\n {4}if \(saved\.length > 0\) \{/);
 });

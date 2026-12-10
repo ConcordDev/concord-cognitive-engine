@@ -458,7 +458,7 @@ export default function PhotographyPage() {
                   className="mt-1 w-full border-b border-white/15 bg-transparent pb-2 font-vault text-[1.25rem] text-zinc-100 outline-none"
                   autoFocus
                 />
-               <span className="mt-1 block text-right text-[11px] text-zinc-500">{name.length}/120</span>
+               <span className="mt-1 block text-right text-[11px] text-zinc-400">{name.length}/120</span>
               </label>
               <label className="block text-[14px] text-zinc-400">
                 Photo

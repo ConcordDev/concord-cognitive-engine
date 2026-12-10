@@ -44,14 +44,54 @@ export function openGuestAuth(returnTo?: string): void {
 }
 
 /**
- * CB-1594: the API backstop must not pop the signup modal for a request
- * nobody asked for (a background write fired on mount). Only open it when
- * the page has transient user activation (a click / key press just now).
- * Browsers without the User Activation API keep the old behaviour.
+ * CB-1594: the API backstop must not open signup for a request nobody asked
+ * for (a background write or a not-yet-mirrored read fired on mount). It
+ * opens only for a gesture made ON THIS PAGE: the click on "Enter" that
+ * brought a guest to /hub still counts as transient activation for a few
+ * seconds after the client-side navigation, and treating it as an action
+ * sent every guest straight to /register before they saw anything.
+ * Where the browser has the User Activation API, the gesture must also
+ * still be active (recent).
  */
+let lastGestureAt = 0;
+let routeKey = '';
+let routeAt = 0;
+let tracking = false;
+
+function syncRoute(now: number): void {
+  if (typeof window === 'undefined') return;
+  const key = window.location.pathname + window.location.search;
+  if (key !== routeKey) {
+    routeKey = key;
+    routeAt = now;
+  }
+}
+
+function markGesture(): void {
+  const now = Date.now();
+  // A gesture belongs to the page it was made on: settle the route first.
+  syncRoute(now - 1);
+  lastGestureAt = now;
+}
+
+function ensureGestureTracking(): void {
+  if (tracking || typeof window === 'undefined') return;
+  tracking = true;
+  syncRoute(Date.now());
+  window.addEventListener('pointerdown', markGesture, true);
+  window.addEventListener('keydown', markGesture, true);
+}
+
+ensureGestureTracking();
+
 export function hasUserActivation(): boolean {
-  if (typeof navigator === 'undefined') return true;
-  const ua = (navigator as Navigator & { userActivation?: { isActive?: boolean } }).userActivation;
+  if (typeof window === 'undefined') return true;
+  ensureGestureTracking();
+  syncRoute(Date.now());
+  if (lastGestureAt === 0 || lastGestureAt < routeAt) return false;
+  const ua = typeof navigator === 'undefined'
+    ? undefined
+    : (navigator as Navigator & { userActivation?: { isActive?: boolean } }).userActivation;
   if (!ua || typeof ua.isActive !== 'boolean') return true;
   return ua.isActive;
 }

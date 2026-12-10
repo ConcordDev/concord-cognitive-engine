@@ -2,7 +2,7 @@
  * poem-list server-side (the CollectionPanel contract). The panel that
  * already had the search is not mounted on the page. */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, fireEvent, waitFor } from '@testing-library/react';
+import { render, fireEvent, waitFor, within } from '@testing-library/react';
 import React from 'react';
 
 const { lensRun } = vi.hoisted(() => ({ lensRun: vi.fn() }));
@@ -45,11 +45,11 @@ beforeEach(() => {
 describe('poetry-001 — page search', () => {
   it('typing re-queries poem-list with the query and narrows; nonsense shows the no-match note', async () => {
     const view = render(<PoetryLens />);
-    await view.findByText('Opening Image');
+    await view.findByRole('heading', { name: 'Opening Image' });
     const search = view.getByLabelText('Search poems');
     fireEvent.change(search, { target: { value: 'midpoint' } });
-    await waitFor(() => expect(view.queryByText('Opening Image')).toBeNull(), { timeout: 3000 });
-    expect(view.getByText('Midpoint Twist')).toBeTruthy();
+    await waitFor(() => expect(within(view.getByTestId('po-poems')).queryByRole('heading', { name: 'Opening Image' })).toBeNull(), { timeout: 3000 });
+    expect(within(view.getByTestId('po-poems')).getByRole('heading', { name: 'Midpoint Twist' })).toBeTruthy();
     const listCalls = lensRun.mock.calls.filter((c) => c[1] === 'poem-list');
     expect(listCalls.some((c) => (c[2] as { query?: string })?.query === 'midpoint')).toBe(true);
     fireEvent.change(search, { target: { value: 'zzzqqq' } });

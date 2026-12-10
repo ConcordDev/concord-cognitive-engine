@@ -23,7 +23,10 @@ describe('FIX-staking-012 return — workspace tab height', () => {
         ]}
       />,
     );
-    const link = screen.getByRole('link', { name: 'Staking' });
+    // FIX-staking-001: the active tab (Staking) is omitted from the strip; the
+    // visible sibling tab is the one whose target height is pinned.
+    expect(screen.queryByRole('link', { name: 'Staking' })).toBeNull();
+    const link = screen.getByRole('link', { name: 'Markets' });
     expect(link.className).toContain('h-11');
     expect(link.className).not.toContain('md:h-7');
     expect(link.className).not.toMatch(/\bh-7\b/);

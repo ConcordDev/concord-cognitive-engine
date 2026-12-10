@@ -16,6 +16,7 @@
 // instead of fetching keyless and failing obscurely.
 
 import { documentEvidence, liveGetter, withHostAllowlist } from "./fetcher.js";
+import { fetchPublicUrl } from "../../../public-fetch.js";
 
 export const MP_VERSION = "1.0.0";
 export const MP_HOSTS = Object.freeze(["api.materialsproject.org"]);
@@ -35,7 +36,7 @@ export const mpUrls = {
 export function defaultMpGetter({ store = null, env = process.env } = {}) {
   const key = env.MATERIALS_PROJECT_API_KEY;
   if (!key) return null;
-  const keyed = (u, init = {}) => fetch(u, { ...init, headers: { ...(init.headers || {}), "X-API-KEY": key, Accept: "application/json" } });
+  const keyed = (u, init = {}) => fetchPublicUrl(u, { ...init, headers: { ...(init.headers || {}), "X-API-KEY": key, Accept: "application/json" } });
   return mpGetter(liveGetter({ fetch: keyed, store }));
 }
 

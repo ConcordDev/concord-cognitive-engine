@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { blockUnmockedApi, mockAuthSuccess } from './_helpers';
+import { mockBinder } from './_binder';
 
 /**
  * Create New DTU used to grow past the viewport (visibility + license fields).
@@ -27,6 +28,7 @@ test.describe('DTU quick-create submit stays in the viewport', () => {
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
       await blockUnmockedApi(page);
       await mockAuthSuccess(page);
+      await mockBinder(page, []);
       await page.addInitScript(() => {
         try {
           localStorage.setItem('concord:first-run-tour:dtus', '1');
@@ -36,15 +38,15 @@ test.describe('DTU quick-create submit stays in the viewport', () => {
       await page.goto('/lenses/dtus', { waitUntil: 'domcontentloaded' });
       await expect(page).not.toHaveURL(/\/login/);
 
-      const open = page.getByRole('button', { name: 'New DTU' }).first();
+      // The DTUs lens is the Binder; its New card opens the same dialog.
+      const open = page.getByTestId('bd-new');
       await expect(open).toBeVisible({ timeout: 60_000 });
-      // data-hydrated flips in useEffect, after React has attached onClick.
-      // One actionability-checked click. No retry loop.
-      await expect(open).toHaveAttribute('data-hydrated', 'true');
-      await open.click();
-
       const dialog = page.getByRole('dialog', { name: 'Create New DTU' });
-      await expect(dialog).toBeVisible();
+      // A click before hydration does nothing; retry until the dialog opens.
+      await expect(async () => {
+        await open.click();
+        await expect(dialog).toBeVisible({ timeout: 2_000 });
+      }).toPass({ timeout: 30_000 });
 
       await dialog.getByPlaceholder('The thought content...').fill('Usability note for the quick-create dialog');
       await dialog.getByPlaceholder('research, science, hypothesis').fill('usability, test');
