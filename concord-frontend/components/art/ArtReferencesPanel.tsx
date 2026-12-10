@@ -106,7 +106,7 @@ export function ArtReferencesPanel() {
               {b.refs.length === 0 ? (
                 <p className="text-[10px] text-[color:var(--at-muted)] italic">No references on this board.</p>
               ) : (
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   {b.refs.map((r) => (
                     <div key={r.id} className="group relative">
                       {/* eslint-disable-next-line @next/next/no-img-element */}

@@ -378,7 +378,7 @@ export function PreviewMount({ name, state, props, liveMount, descriptorProps, s
           model, the live-mount link, and the sandbox note. */}
       {mounted && (
         <div className="mt-3 border-t border-zinc-900 pt-3 text-left">
-          <p className="text-[10px] uppercase tracking-wider text-zinc-500">Inspector detail</p>
+          <p className="text-[10px] uppercase tracking-wider text-zinc-400">Inspector detail</p>
           {typeof liveMount === 'string' && (
             <p className="mt-1 text-[11px]">
               <a href={liveMount} className="text-fuchsia-300 underline">

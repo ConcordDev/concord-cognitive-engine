@@ -18,7 +18,9 @@ describe('H12 long text', () => {
   });
   it.each([
     // Items mirror fsClean(params.name, 200) = BOUNDS.TITLE; outfits/capsules stay at 120.
-    ['components/fashion/FashionClosetPanel.tsx', 'placeholder="Item name" maxLength={BOUNDS.TITLE}'],
+    // Closet items no longer hard-cap the input: an over-long name is refused by name
+    // (note + create-time error) at the same BOUNDS.TITLE bound instead of truncating typing.
+    ['components/fashion/FashionClosetPanel.tsx', 'form.name.trim().length > BOUNDS.TITLE'],
     ['components/fashion/FashionOutfitsPanel.tsx', 'placeholder="Outfit name" maxLength={120}'],
     ['components/fashion/FashionCapsulePanel.tsx', 'placeholder="Capsule name" maxLength={120}'],
   ])('%s caps the name at the server bound', (f, needle) => {

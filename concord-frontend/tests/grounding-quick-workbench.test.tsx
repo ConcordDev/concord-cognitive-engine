@@ -72,6 +72,7 @@ describe('grounding full build — Quick panel (S5 record + labels, S1 IDs)', ()
   it('a completed fact check is recorded into the audit trail and the score is named as evidence', async () => {
     render(<ClaimVerificationPanel />);
     fireEvent.change(screen.getByLabelText('Claim'), { target: { value: 'The fastest land animal is the cheetah.' } });
+    fireEvent.change(screen.getByPlaceholderText('Evidence text…'), { target: { value: 'Cheetahs reach about 100 km/h.' } });
     fireEvent.click(screen.getByRole('button', { name: /Fact check/ }));
     await screen.findByText(/Verdict: likely true · evidence score 24%/);
     await waitFor(() => {

@@ -601,7 +601,7 @@ export function AnonMessenger() {
                   aria-label="Delete conversation"
                   title="Delete conversation"
                   onClick={() => setConfirmDeleteId(c.conversationId)}
-                  className="flex items-center pr-2 text-gray-500 hover:text-rose-300"
+                  className="flex items-center pr-2 text-gray-400 hover:text-rose-300"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>

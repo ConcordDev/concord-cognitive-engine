@@ -45,7 +45,9 @@ describe('WorkspaceTabs scroll cue (FIX-finance-011)', () => {
 
   it('FIX-platform-008: every workspace tab carries the 44px touch-target floor', () => {
     render(<WorkspaceTabs tabs={TABS} activePath="/lenses/finance" label="Finance workspace navigation" />);
-    for (const tab of TABS) {
+    // FIX-staking-001: the active tab (Finance) is named by the page heading, not the strip.
+    expect(screen.queryByRole('link', { name: 'Finance' })).toBeNull();
+    for (const tab of TABS.filter((t) => t.path !== '/lenses/finance')) {
       expect(screen.getByRole('link', { name: tab.label }).className).toContain('h-11');
     }
   });

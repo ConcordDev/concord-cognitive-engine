@@ -541,7 +541,7 @@ function Crate({ p, qty, onAdd, onPhoto }: { p: Product; qty: number; onAdd: () 
         aria-label={`${p.imageDtuId ? 'Change' : 'Add'} photo for ${p.name}`} title={p.imageDtuId ? 'Change photo' : 'Add a photo'}>
         {uploading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Camera className="h-3.5 w-3.5" />}
       </button>
-      <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" aria-hidden tabIndex={-1}
+      <input ref={fileRef} name="product-photo" type="file" accept="image/png,image/jpeg,image/webp" className="hidden" aria-hidden tabIndex={-1}
         onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; setUploading(true); await onPhoto(f); setUploading(false); }} />
     </div>
   );

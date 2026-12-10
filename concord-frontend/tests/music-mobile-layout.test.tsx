@@ -54,7 +54,7 @@ describe('FIX-music-002 — transport at 390px', () => {
     const { container } = render(<TransportBar {...props} />);
     const bar = container.firstElementChild as HTMLElement;
     expect(bar.className).toContain('flex-wrap');
-    expect(bar.className).toContain('lg:flex-nowrap');
+    expect(bar.className).toContain('2xl:flex-nowrap');
     const tempo = screen.getByLabelText('Tempo (BPM)') as HTMLInputElement;
     expect(tempo.value).toBe('120');
     fireEvent.change(tempo, { target: { value: '128' } });

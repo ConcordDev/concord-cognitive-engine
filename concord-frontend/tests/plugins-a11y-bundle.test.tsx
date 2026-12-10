@@ -60,6 +60,6 @@ describe('FIX-plugins-003 — plugins a11y bundle', () => {
     const list = read('components/plugins/PluginGalleryList.tsx');
     expect(list).toContain('<h2 className="truncate text-[13px] font-semibold text-slate-100">');
     expect(list).toContain('min-h-11 items-center gap-0.5 rounded px-2 py-0.5');
-    expect(list).toContain('inline-flex min-h-11 items-center rounded-md bg-cyan-600');
+    expect(list).toContain('inline-flex min-h-11 items-center rounded-md bg-cyan-700');
   });
 });
