@@ -44,7 +44,7 @@ const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 30
 const sent = () => lensRunMock.mock.calls.map((c) => actionOf(c));
 const TABS = ['Sites', 'RF Coverage', 'Interference', 'Capacity Plan', 'Topology', 'Spectrum', 'Outages / SLA', 'Drive Test'];
 const tabRe = /^(Sites|RF Coverage|Interference|Capacity Plan|Topology|Spectrum|Outages \/ SLA|Drive Test)$/;
-const goTab = async (name: string) => { const b = screen.getAllByRole('button').find((x) => (x.textContent || '').trim() === name); if (b) await act(async () => { fireEvent.click(b); await new Promise((r) => setTimeout(r, 20)); }); };
+const goTab = async (name: string) => { const b = screen.getAllByRole('tab') /* FIX-telecommunications-001: roving-tabindex tablist */.find((x) => (x.textContent || '').trim() === name); if (b) await act(async () => { fireEvent.click(b); await new Promise((r) => setTimeout(r, 20)); }); };
 const mount = async (props: Record<string, unknown> = {}) => { const { RFPlanner } = await import('../RFPlanner'); const v = render(<RFPlanner {...props} />); await settle(); return v; };
 afterEach(() => cleanup());
 beforeEach(() => {

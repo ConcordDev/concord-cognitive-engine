@@ -1,7 +1,7 @@
 /**
  * CB-0496 Part A — civic-bonds-006: the drive Title field carries the
- * createBond storage cap (server/lib/civic-bonds.js slices title to 500)
- * as maxLength, so an over-long title can no longer be silently cut.
+ * createBond title cap (the page mirrors its 200-char TITLE_MAX counter cap
+ * as maxLength, FIX-civic-bonds-006), so an over-long title can no longer be silently cut.
  * (Separate file: the page needs the shell/auth mocks from the CB-0492
  * page suite, which would disturb the panel mounts in the main suite.)
  */
@@ -49,10 +49,10 @@ function wrap(ui: React.ReactElement) {
 beforeEach(() => { h.calls.length = 0; });
 
 describe('CB-0496 Part A — civic-bonds title cap', () => {
-  it('the drive Title input carries maxLength 500 (the createBond slice)', async () => {
+  it('the drive Title input carries maxLength 200 (the page TITLE_MAX counter cap)', async () => {
     const view = wrap(<CivicBondsPage />);
     const input = await screen.findByPlaceholderText('Community project title');
-    expect((input as HTMLInputElement).maxLength).toBe(500);
+    expect((input as HTMLInputElement).maxLength).toBe(200);
     expect(view.container.querySelector('#civic-bond-title')).toBeTruthy();
   });
 });

@@ -212,14 +212,14 @@ function OrderDetail({ order, onChanged, onOpenReturns }: { order: Order; onChan
       {refundOpen && (
         <form onSubmit={(e) => { e.preventDefault(); refund(); }} className="mt-3 grid max-w-md gap-3 rounded-lg border border-[color:var(--stall-line)] p-4">
           <label className="grid gap-1 text-[12px] text-[color:var(--stall-chalk-dim)]">Amount (up to {money(refundable)})
-            <input type="number" min={0.01} step="0.01" max={refundable} value={amount} onChange={(e) => setAmount(e.target.value)} className="h-9 rounded-md border border-[color:var(--stall-line)] bg-transparent px-2.5 font-mono text-[14px] text-[color:var(--stall-chalk)] focus:border-[color:var(--stall-brass)] focus:outline-none" />
+            <input name="refund-amount" aria-label="Refund amount" type="number" min={0.01} step="0.01" max={refundable} value={amount} onChange={(e) => setAmount(e.target.value)} className="h-9 rounded-md border border-[color:var(--stall-line)] bg-transparent px-2.5 font-mono text-[14px] text-[color:var(--stall-chalk)] focus:border-[color:var(--stall-brass)] focus:outline-none" />
           </label>
           <label className="grid gap-1 text-[12px] text-[color:var(--stall-chalk-dim)]">Reason
-            <select value={reason} onChange={(e) => setReason(e.target.value)} className="h-9 rounded-md border border-[color:var(--stall-line)] bg-[color:var(--stall-board)] px-2 text-[13px] text-[color:var(--stall-chalk)]">
+            <select name="refund-reason" aria-label="Refund reason" value={reason} onChange={(e) => setReason(e.target.value)} className="h-9 rounded-md border border-[color:var(--stall-line)] bg-[color:var(--stall-board)] px-2 text-[13px] text-[color:var(--stall-chalk)]">
               {REFUND_REASONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
           </label>
-          <label className="flex items-center gap-2 text-[13px] text-[color:var(--stall-chalk-dim)]"><input type="checkbox" checked={restock} onChange={(e) => setRestock(e.target.checked)} /> Put items back in stock</label>
+          <label className="flex items-center gap-2 text-[13px] text-[color:var(--stall-chalk-dim)]"><input name="restock" type="checkbox" checked={restock} onChange={(e) => setRestock(e.target.checked)} /> Put items back in stock</label>
           <button type="submit" disabled={busy !== null} className="h-9 rounded-lg bg-[color:var(--stall-chalk)] text-[13px] font-semibold text-[color:var(--stall-ink)] hover:brightness-105 disabled:opacity-40">
             {busy === 'refund' ? <Loader2 className="mx-auto h-4 w-4 animate-spin" /> : `Refund ${money(Number(amount) || 0)}`}
           </button>

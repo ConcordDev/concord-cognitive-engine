@@ -58,7 +58,16 @@ function badNumericField(input, keys) {
 import { writeGitHubCommitStatus } from "../lib/connector-client.js";
 import { lookupUserIdentity } from "../lib/user-identity.js";
 
-export default function registerDxPlatformActions(register) {
+export default function registerDxPlatformActions(register, { selectBrain: injectedSelectBrain } = {}) {
+  // Test seam (same shape as the blueprints route): an injected
+  // selectBrain is used when provided; production dynamically imports the
+  // real inference router. The resolved value is awaited and its `.handle`
+  // is the brain — selectBrain is async and returns { handle, fallbacksUsed }.
+  async function resolveSelectBrain() {
+    if (typeof injectedSelectBrain === "function") return injectedSelectBrain;
+    const mod = await import("../lib/inference/router.js");
+    return mod.selectBrain;
+  }
   // Legacy-convention shim: adapt canonical register(ctx, input) → the
   // verified (ctx, _artifact, params) handler bodies below, unchanged.
   //
@@ -397,7 +406,18 @@ export default function registerDxPlatformActions(register) {
   // Deterministic, fully grounded retrieval — never invents content. It
   // ranks indexed files/lines by token overlap with the question and
   // returns the matching excerpts as the answer's evidence.
-  registerLensAction("dx-platform", "chatWithCodebase", (ctx, _a, params = {}) => {
+  // ── 1. Chat with codebase ─────────────────────────────────────────
+  // params: { codebaseId, question } — answer a question grounded ONLY
+  // in indexed content. Finding 9 (FIX-dx-platform-014): the old shape
+  // tokenized the question, grepped the indexed files, and returned the
+  // grep summary ("Found N matching line(s)...") as if it were an answer
+  // — a keyword-grep answer, never an explanation. The fix keeps the
+  // grounding guarantee (the answer may use ONLY the retrieved lines)
+  // and generates the answer with the brain from those lines, with
+  // citations. When the brain cannot answer, the reply says so honestly
+  // and shows the matching lines instead of pretending the grep was
+  // the answer.
+  registerLensAction("dx-platform", "chatWithCodebase", async (ctx, _a, params = {}) => {
   try {
     const userId = actor(ctx);
     if (!userId) return { ok: false, error: "auth_required" };
@@ -408,14 +428,14 @@ export default function registerDxPlatformActions(register) {
     const cb = mine.get(String(params.codebaseId || ""));
     if (!cb) return { ok: false, error: "codebase_not_found" };
     if (cb.files.length === 0) {
-      return { ok: true, result: { answer: "No indexed files yet.", citations: [], grounded: false } };
+      return { ok: true, result: { answer: "No indexed files yet.", citations: [], grounded: false, generated: false } };
     }
     const stop = new Set(["the", "a", "an", "is", "are", "of", "to", "in", "and", "or",
       "how", "what", "where", "why", "does", "do", "i", "this", "that", "for", "with", "on", "file"]);
     const qTokens = question.toLowerCase().match(/[a-z0-9_$]{2,}/g) || [];
     const keyTokens = [...new Set(qTokens.filter((t) => !stop.has(t)))];
     if (keyTokens.length === 0) {
-      return { ok: true, result: { answer: "Ask a more specific question about the codebase.", citations: [], grounded: false } };
+      return { ok: true, result: { answer: "Ask a more specific question about the codebase.", citations: [], grounded: false, generated: false } };
     }
     const hits = [];
     for (const file of cb.files) {
@@ -448,16 +468,79 @@ export default function registerDxPlatformActions(register) {
     const top = hits.slice(0, 12);
     const grounded = top.length > 0;
     const matchedFiles = [...new Set(top.map((h) => h.path))];
-    const answer = !grounded
-      ? `No lines in the indexed codebase reference: ${keyTokens.join(", ")}.`
-      : fromPath
-        ? `These are the opening lines of the indexed file that matches ${keyTokens.join(", ")}. This is the stored text, not a generated explanation.`
-        : `Found ${hits.length} matching line(s) across ${matchedFiles.length} file(s) for: ${keyTokens.join(", ")}. The most relevant references are cited below.`;
+    if (!grounded) {
+      return {
+        ok: true,
+        result: {
+          answer: `No lines in the indexed codebase reference: ${keyTokens.join(", ")}.`,
+          grounded: false,
+          generated: false,
+          keyTokens,
+          totalMatches: 0,
+          citations: [],
+        },
+      };
+    }
+    // Generate the answer with the brain, grounded ONLY in the retrieved
+    // lines. The grep summary is the fallback, never the answer.
+    const groundedContext = top.map((h) => `${h.path}:${h.line}: ${h.text}`).join("\n");
+    const prompt = [
+      "You are answering a question about a codebase. Answer ONLY from the indexed lines below.",
+      "Do not invent anything that is not in them. If the lines do not answer the question, say so.",
+      `Question: ${question}`,
+      "Indexed lines:",
+      groundedContext,
+      "Answer in plain language, then name the files the answer came from.",
+    ].join("\n");
+    let generated = null;
+    try {
+      const select = await resolveSelectBrain();
+      // The brain may be slow or unreachable (Ollama down, network hung)
+      // — a question must not hang the lens. Bound the whole attempt
+      // (select + generate) and fall back to the honest grep summary.
+      const attempt = (async () => {
+        const { handle: brain } = await select("subconscious", { callerId: "dx-platform:chat-with-codebase" });
+        return brain.generate(prompt, { maxTokens: 600 });
+      })();
+      const text = await Promise.race([
+        attempt,
+        new Promise((resolve) => { setTimeout(() => resolve(null), 15000); }),
+      ]);
+      if (typeof text === "string" && text.trim()) {
+        // The brain may answer as JSON {"answer": "..."} or as plain text.
+        const jsonMatch = text.match(/\{[\s\S]*\}/);
+        if (jsonMatch) {
+          try {
+            const parsed = JSON.parse(jsonMatch[0]);
+            if (typeof parsed.answer === "string" && parsed.answer.trim()) generated = parsed.answer.trim();
+          } catch { /* not JSON — fall through to the raw text */ }
+        }
+        if (!generated) generated = text.trim();
+      }
+    } catch { generated = null; }
+    if (generated) {
+      return {
+        ok: true,
+        result: {
+          answer: generated,
+          grounded,
+          generated: true,
+          keyTokens,
+          totalMatches: hits.length,
+          citations: top,
+        },
+      };
+    }
+    // The brain could not answer — say so honestly and show the matching
+    // lines instead of pretending the grep was the answer.
     return {
       ok: true,
       result: {
-        answer,
+        answer: fromPath
+          ? `The AI couldn't generate an answer just now — these are the opening lines of the indexed file that matches ${keyTokens.join(", ")}. This is the stored text, not a generated explanation.`
+          : `The AI couldn't generate an answer just now — found ${hits.length} matching line(s) across ${matchedFiles.length} file(s) for: ${keyTokens.join(", ")}. The most relevant references are cited below.`,
         grounded,
+        generated: false,
         keyTokens,
         totalMatches: hits.length,
         citations: top,

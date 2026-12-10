@@ -146,8 +146,11 @@ export function WallBoard({ board, role, members, filter, onOpen, onMoved, onCha
             </ol>
             {edit && (adding === col.id ? (
               <form className="mt-3 space-y-2" onSubmit={(e) => { e.preventDefault(); void addCard(col.id); }}>
-                <textarea autoFocus className="cw-input min-h-[64px]" value={newTitle} onChange={(e) => setNewTitle(e.target.value)} placeholder="What needs doing?" maxLength={240} aria-label={`New card in ${col.name}`}
-                  onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void addCard(col.id); } if (e.key === 'Escape') setAdding(null); }} data-testid="cw-new-card" />
+                <span className="relative block">
+                  <textarea autoFocus className="cw-input min-h-[64px] pr-12" value={newTitle} onChange={(e) => setNewTitle(e.target.value)} placeholder="What needs doing?" maxLength={200} aria-label={`New card in ${col.name}`}
+                    onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void addCard(col.id); } if (e.key === 'Escape') setAdding(null); }} data-testid="cw-new-card" />
+                  {newTitle.length > 0 && <span className="cw-mono pointer-events-none absolute right-2 top-2 text-[10px] text-[var(--cw-muted)]">{newTitle.length}/200</span>}
+                </span>
                 <div className="flex flex-wrap gap-2">
                   <button type="submit" className="cw-btn cw-btn-pin" disabled={!newTitle.trim()}>Pin it</button>
                   {(board.templates || []).length > 0 && (

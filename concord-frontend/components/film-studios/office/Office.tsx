@@ -492,8 +492,8 @@ export default function Office() {
             </div>
             <div className="flex items-center gap-3">
               <div className="flex rounded-md border border-[#4a4b50] p-0.5" role="group" aria-label="Office or cinema">
-                <button type="button" aria-pressed={mode === 'office'} onClick={() => setMode('office')} className={`fo-slate rounded px-3 py-1.5 text-[14px] ${mode === 'office' ? 'bg-[var(--fo-paper)] text-[var(--fo-ink)]' : 'text-[#bdb8ac] hover:text-[var(--fo-paper)]'}`}>Office</button>
-                <button type="button" aria-pressed={mode === 'cinema'} onClick={() => setMode('cinema')} className={`fo-slate rounded px-3 py-1.5 text-[14px] ${mode === 'cinema' ? 'bg-[var(--fo-paper)] text-[var(--fo-ink)]' : 'text-[#bdb8ac] hover:text-[var(--fo-paper)]'}`} data-testid="fo-mode-cinema">Cinema</button>
+                <button type="button" aria-pressed={mode === 'office'} onClick={() => setMode('office')} className={`fo-slate rounded min-h-[44px] px-3 py-1.5 text-[14px] ${mode === 'office' ? 'bg-[var(--fo-paper)] text-[var(--fo-ink)]' : 'text-[#bdb8ac] hover:text-[var(--fo-paper)]'}`}>Office</button>
+                <button type="button" aria-pressed={mode === 'cinema'} onClick={() => setMode('cinema')} className={`fo-slate rounded min-h-[44px] px-3 py-1.5 text-[14px] ${mode === 'cinema' ? 'bg-[var(--fo-paper)] text-[var(--fo-ink)]' : 'text-[#bdb8ac] hover:text-[var(--fo-paper)]'}`} data-testid="fo-mode-cinema">Cinema</button>
               </div>
               {mode === 'office' && openProductionRow && (
                 <DTUExportButton domain="film-studios" data={{ production: openProductionRow, scenes }} title={`${openProductionRow.title} — script`} tags={['film-studios', 'production']} compact />
@@ -524,7 +524,7 @@ export default function Office() {
                   <div className="fo-sheet p-4">
                     <div className="flex items-center justify-between gap-2">
                       <h2 className="fo-label">Productions</h2>
-                      <button type="button" onClick={() => { void openNew(); }} disabled={phase !== 'ready' || busy} className="fo-btn fo-btn-tape !min-h-[34px] !px-3 text-[13px]">
+                      <button type="button" onClick={() => { void openNew(); }} disabled={phase !== 'ready' || busy} className="fo-btn fo-btn-tape !min-h-[44px] !px-3 text-[13px]">
                         + New production
                       </button>
                     </div>
@@ -564,7 +564,7 @@ export default function Office() {
                             </label>
                             <div className="flex gap-2">
                               <button type="button" onClick={() => { void saveRenameProduction(); }} disabled={busy} className="fo-btn">Save</button>
-                              <button type="button" onClick={() => setRenamingProduction(false)} className="fo-btn fo-btn-quiet">Cancel</button>
+                              <button type="button" onClick={() => setRenamingProduction(false)} className="fo-btn">Cancel</button>
                             </div>
                           </div>
                         ) : (

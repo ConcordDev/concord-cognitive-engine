@@ -48,7 +48,7 @@ describe('Sprint 10D — BYO keys lens', () => {
   });
 
   test('warns user about non-recoverability after save', () => {
-    expect(BYO_SRC).toMatch(/never returned to the frontend after save/i);
+    expect(BYO_SRC).toMatch(/never returned to\s+your browser after save/i);
   });
 
   test('describes the revolving door mechanic in the footer copy', () => {

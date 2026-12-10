@@ -41291,17 +41291,24 @@ function _llmReadyForReq(req) {
   } catch { return LLM_READY; }
 }
 
-function deterministicFallbackReply(req) {
+function deterministicFallbackReply(req, reason) {
   const mode = String(req?.body?.mode || "chat");
   // Close-out A3 (Genus 1): this fallback fires when the pipeline produced
   // NO reply. If the request carried a substantive question, answering with
   // the cold-start greeting pretends no question was asked — the canned
   // Assistant defect at its 60th–74th lens. Say plainly that no answer was
   // produced. The greeting remains for genuine cold starts (nothing asked).
+  // Finding 9: name the failure mode, so the user can tell whether the
+  // answering brain was unreachable or the pipeline returned nothing.
+  // The caller (toUI) passes the reason it knows; without one, the old
+  // honest text stands.
   const asked = String(
     req?.body?.prompt || req?.body?.message || req?.body?.query || req?.body?.content || "",
   ).trim();
   if (asked) {
+    if (reason === "brain_unreachable") {
+      return "I don't have an answer for that right now — the answering brain isn't reachable, so nothing could be generated. Please try again in a moment.";
+    }
     return "I don't have an answer for that right now — nothing came back from the part of Concord that answers questions. Please try again, or rephrase the question.";
   }
   // Cold-start clarity invariant: keep it helpful and short.
@@ -41322,7 +41329,9 @@ function toUI(out, req, extraMeta={}) {
   const userText = req?.body?.prompt || req?.body?.message || req?.body?.query || req?.body?.content || "";
   reply = stripInternalLeakage(reply, { debug: false, showInternals, userText });
   reply = softEnforceLabelDiscipline(reply, base?.meta?.mode || req?.body?.mode || "chat");
-  if (!reply) reply = deterministicFallbackReply(req);
+  // Finding 9: pass the failure mode the fallback should name — the brain
+  // was unreachable, or the pipeline produced no reply.
+  if (!reply) reply = deterministicFallbackReply(req, _llmReadyForReq(req) ? "pipeline_empty" : "brain_unreachable");
 
   const ok = (base && typeof base.ok === "boolean") ? base.ok : true;
   const meta = {

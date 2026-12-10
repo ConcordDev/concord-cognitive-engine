@@ -200,6 +200,9 @@ describe('IncidentReportPanel', () => {
     await screen.findByText('Culvert washed out after flash flood.');
 
     fireEvent.click(screen.getByLabelText('Delete incident incident_1'));
+    // two-step delete: arming the control must not call the macro yet
+    expect(lensRun).not.toHaveBeenCalledWith('desert', 'incidentDelete', expect.anything());
+    fireEvent.click(screen.getByLabelText('Confirm delete incident incident_1'));
 
     await waitFor(() => expect(lensRun).toHaveBeenCalledWith('desert', 'incidentDelete', { id: 'incident_1' }));
     await waitFor(() => expect(screen.getByText(/No incidents on file/)).toBeInTheDocument());

@@ -1567,8 +1567,37 @@ Use only facts present in the input — never invent. If a section has no data, 
     const vitals = filter(bucketH(s.vitals, userId));
     const labs = filter(bucketH(s.labs, userId));
     const encs = filter(bucketH(s.encounters, userId));
+    // Finding 9 (FIX-healthcare-005): a natural question must match the
+    // chart. Matching the WHOLE question as one substring of a chart item
+    // can never work — "What allergies does the patient have?" is not a
+    // substring of "Penicillin rash (severe)" — so the lens answered "No
+    // findings matched" while the chart showed Allergies (1). Match the
+    // question's significant words instead, and match section names
+    // ("allergies", "medications") to their sections.
+    const STOP = new Set(["the", "a", "an", "is", "are", "was", "were", "do", "does", "did", "what", "which", "who", "whom", "whose", "when", "where", "why", "how", "any", "some", "of", "to", "in", "on", "for", "with", "about", "have", "has", "had", "my", "me", "i", "patient", "patients", "please", "show", "list", "tell"]);
+    const tokens = [...new Set((query.match(/[a-z0-9]+/g) || []).filter((t) => t.length >= 2 && !STOP.has(t)))];
+    // Section names a question can name: singular and plural forms.
+    const SECTION_WORDS = {
+      problem: ["problem", "problems", "condition", "conditions", "diagnosis", "diagnoses"],
+      allergy: ["allergy", "allergies", "allergic", "allergen"],
+      medication: ["medication", "medications", "medicine", "medicines", "med", "meds", "drug", "drugs", "prescription", "prescriptions", "pill", "pills"],
+      vital: ["vital", "vitals", "blood", "pressure", "bp", "heart", "rate", "temperature", "temp"],
+      lab: ["lab", "labs", "test", "tests", "result", "results", "bloodwork"],
+      encounter: ["encounter", "encounters", "visit", "visits", "appointment", "appointments"],
+    };
+    const sectionHit = (label) => tokens.some((t) => SECTION_WORDS[label]?.includes(t));
     function hits(label, items, formatter) {
-      return items.filter(item => formatter(item).toLowerCase().includes(query)).slice(0, 5).map(item => ({ label, item, display: formatter(item) }));
+      const section = sectionHit(label);
+      return items.filter((item) => {
+        const text = formatter(item).toLowerCase();
+        // The whole question as one phrase still counts (single-word
+        // queries and exact phrases keep their old behaviour).
+        if (text.includes(query)) return true;
+        // A section name in the question returns that section's items.
+        if (section) return true;
+        // Any significant word of the question in the item text.
+        return tokens.some((t) => text.includes(t));
+      }).slice(0, 5).map(item => ({ label, item, display: formatter(item) }));
     }
     const findings = [
       ...hits('problem', problems, p => `${p.name} ${p.icd10 || ''} ${p.notes || ''}`),

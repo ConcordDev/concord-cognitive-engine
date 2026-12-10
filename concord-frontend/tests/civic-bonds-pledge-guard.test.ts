@@ -21,11 +21,13 @@ describe('FIX-civic-bonds-005 — negative pledge is blocked at both layers', ()
     expect(page).toContain('return !Number.isFinite(n) || n <= 0 || n > 1e9 || n % denomination !== 0;');
   });
   it('Pledge button is disabled while the amount is bad', () => {
-    expect(page).toContain('disabled={badAmount(amount, b.denomination)}');
+    // amountBad = blank OR badAmount(...) — the raw text is kept so a blank field is also blocked.
+    expect(page).toContain("const amountBad = rawAmount.trim() === '' || badAmount(amount, b.denomination);");
+    expect(page).toContain('disabled={amountBad}');
   });
   it('click handler re-checks and words the refusal before any pledge call', () => {
     expect(page).toContain('Pledge must be a positive multiple of');
-    const guardAt = page.indexOf('if (badAmount(amount, b.denomination))');
+    const guardAt = page.indexOf('if (amountBad) {');
     const callAt = page.indexOf("void act('pledge'");
     expect(guardAt).toBeGreaterThan(-1);
     expect(callAt).toBeGreaterThan(guardAt);

@@ -14,7 +14,19 @@ function call(name, ctx, params = {}) {
   return fn(ctx, { id: null, data: {}, meta: {} }, params);
 }
 
-before(() => { registerDxPlatformActions(register); });
+before(() => {
+  // Finding 9: chatWithCodebase generates with the brain. Inject a fake
+  // brain so the contract tests stay deterministic and never reach a
+  // real Ollama (the real call is covered by dx-platform-ask-generate).
+  registerDxPlatformActions(register, {
+    selectBrain: async () => ({
+      handle: {
+        name: "test-brain",
+        generate: async () => "Login is defined in src/auth.js and logs a debug message.",
+      },
+    }),
+  });
+});
 beforeEach(() => {
   // Stands in for users-table lookupUserIdentity (PRAGMA + SELECT).
   const people = [
@@ -89,24 +101,25 @@ describe("dx-platform.indexCodebase + listCodebases (chat-with-codebase index)",
 });
 
 describe("dx-platform.chatWithCodebase", () => {
-  it("answers grounded in indexed file content with citations", () => {
+  it("answers grounded in indexed file content with citations", async () => {
     indexSample(ctxA);
-    const r = call("chatWithCodebase", ctxA, { codebaseId: "cb1", question: "where is login defined?" });
+    const r = await call("chatWithCodebase", ctxA, { codebaseId: "cb1", question: "where is login defined?" });
     assert.equal(r.ok, true);
     assert.equal(r.result.grounded, true);
+    assert.equal(r.result.generated, true);
     assert.ok(r.result.citations.length > 0);
     assert.ok(r.result.citations.some((c) => c.path === "src/auth.js"));
   });
-  it("returns not-grounded for terms absent from the codebase", () => {
+  it("returns not-grounded for terms absent from the codebase", async () => {
     indexSample(ctxA);
-    const r = call("chatWithCodebase", ctxA, { codebaseId: "cb1", question: "kubernetes helm chart" });
+    const r = await call("chatWithCodebase", ctxA, { codebaseId: "cb1", question: "kubernetes helm chart" });
     assert.equal(r.result.grounded, false);
     assert.equal(r.result.citations.length, 0);
   });
-  it("rejects missing question or unknown codebase", () => {
+  it("rejects missing question or unknown codebase", async () => {
     indexSample(ctxA);
-    assert.equal(call("chatWithCodebase", ctxA, { codebaseId: "cb1" }).ok, false);
-    assert.equal(call("chatWithCodebase", ctxA, { codebaseId: "nope", question: "x" }).ok, false);
+    assert.equal((await call("chatWithCodebase", ctxA, { codebaseId: "cb1" })).ok, false);
+    assert.equal((await call("chatWithCodebase", ctxA, { codebaseId: "nope", question: "x" })).ok, false);
   });
 });
 

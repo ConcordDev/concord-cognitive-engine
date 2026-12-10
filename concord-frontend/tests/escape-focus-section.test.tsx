@@ -165,7 +165,7 @@ describe('the genuine gaps, fixed', () => {
   it('ingest schedule form carries a Cancel and an Escape reset (ingest-004, source pin)', () => {
     const src = readFileSync(resolve(__dirname, '../components/ingest/PipelinePanel.tsx'), 'utf8');
     expect(src).toContain('resetScheduleForm');
-    expect(src).toMatch(/onClick=\{resetScheduleForm\}[\s\S]{0,300}Cancel/);
+    expect(src).toMatch(/onClick=\{closeScheduleForm\}[\s\S]{0,300}Cancel/);
   });
 
   it('label Add explains its disabled state when the name is empty (message-007, source pin)', () => {

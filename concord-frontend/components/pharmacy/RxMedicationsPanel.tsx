@@ -13,7 +13,7 @@ import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import { cn } from '@/lib/utils';
 import { ErrorState } from '@/components/ui';
 
-interface Medication { id: string; name: string; strength: string | null; form: string; quantity: number; refillsRemaining: number; hasSchedule: boolean }
+interface Medication { id: string; name: string; strength: string | null; form: string; quantity: number; refillsRemaining: number; hasSchedule: boolean; archived: boolean }
 interface TodayDose { medId: string; medName: string; time: string; doseAmount: string; status: string }
 interface AdherenceRow { medId: string; name: string; pct: number | null }
 interface MedDetailSchedule { times: string[]; doseAmount: string; daysOfWeek: number[] }
@@ -55,7 +55,7 @@ export function RxMedicationsPanel({ onChange }: { onChange: () => void }) {
   const refresh = useCallback(async () => {
     setLoading(true);
     const [m, t, a] = await Promise.all([
-      lensRun('pharmacy', 'med-list', {}),
+      lensRun('pharmacy', 'med-list', { includeArchived: true }),
       lensRun('pharmacy', 'today-doses', {}),
       lensRun('pharmacy', 'adherence-report', { days: 30 }),
     ]);
@@ -113,6 +113,7 @@ export function RxMedicationsPanel({ onChange }: { onChange: () => void }) {
     await refresh(); onChange();
   };
   const archive = async (id: string) => { await lensRun('pharmacy', 'med-archive', { id }); await refresh(); onChange(); };
+  const restore = async (id: string) => { await lensRun('pharmacy', 'med-archive', { id, unarchive: true }); await refresh(); onChange(); };
 
   const loadDetail = async (medId: string) => {
     setDetailLoading(true);
@@ -149,9 +150,13 @@ export function RxMedicationsPanel({ onChange }: { onChange: () => void }) {
     if (detailFor === medId) await loadDetail(medId);
   };
 
-  const visibleMeds = query.trim()
-    ? meds.filter((m) => m.name.toLowerCase().includes(query.trim().toLowerCase()))
-    : meds;
+  // pharmacy-002: med-list is fetched with includeArchived, so the list
+  // carries both active and archived medications. The search filters both.
+  const activeMeds = meds.filter((m) => !m.archived);
+  const archivedMeds = meds.filter((m) => m.archived);
+  const matchesQuery = (m: Medication) => !query.trim() || m.name.toLowerCase().includes(query.trim().toLowerCase());
+  const visibleMeds = activeMeds.filter(matchesQuery);
+  const visibleArchived = archivedMeds.filter(matchesQuery);
 
   if (loading) {
     return <div className="flex items-center justify-center py-10 text-zinc-400"><Loader2 className="w-5 h-5 animate-spin" /></div>;
@@ -377,6 +382,39 @@ export function RxMedicationsPanel({ onChange }: { onChange: () => void }) {
           </ul>
         )}
       </section>
+
+      {/* pharmacy-002: archived medications stay findable and restorable. */}
+      {archivedMeds.length > 0 && (
+        <section data-testid="rx-archived">
+          <h3 className="flex items-center gap-1 text-xs font-semibold text-zinc-300 mb-2">
+            <Archive className="w-3.5 h-3.5 text-amber-400" /> Archived
+          </h3>
+          {visibleArchived.length === 0 ? (
+            <p className="text-[11px] text-zinc-400 italic">No archived medications match &quot;{query}&quot;.</p>
+          ) : (
+            <ul className="space-y-2">
+              {visibleArchived.map((m) => (
+                <li key={m.id} className="bg-zinc-900/70 border border-zinc-800 rounded-xl p-3">
+                  <div className="flex items-start justify-between">
+                    <div>
+                      <p className="text-sm font-semibold text-zinc-100">
+                        {m.name} {m.strength && <span className="text-zinc-400 font-normal">{m.strength}</span>}
+                      </p>
+                      <p className="text-[11px] text-zinc-400">
+                        {m.quantity} {m.form}s on hand · {m.refillsRemaining} refills
+                      </p>
+                    </div>
+                    <button type="button" onClick={() => restore(m.id)} aria-label={`Restore ${m.name}`}
+                      className="px-2.5 py-1 text-[11px] bg-amber-700 hover:bg-amber-500 text-white rounded-lg">
+                      Restore
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
     </div>
   );
 }
