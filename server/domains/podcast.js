@@ -209,6 +209,9 @@ export default function registerPodcastActions(registerLensAction) {
     const s = getPodState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = pcaid(ctx);
     let shows = [...s.shows.values()].map((sh) => showView(s, userId, sh));
+    // A show with nothing anyone else can play yet stays out of other people's
+    // directory: it is still listed for its owner and for anyone subscribed.
+    shows = shows.filter((sh) => sh.episodeCount > 0 || sh.addedBy === userId || sh.subscribed);
     if (params.subscribed) shows = shows.filter((sh) => sh.subscribed);
     if (params.category) shows = shows.filter((sh) => sh.category === String(params.category).toLowerCase());
     if (params.mine) shows = shows.filter((sh) => sh.addedBy === userId);
@@ -1107,7 +1110,10 @@ export default function registerPodcastActions(registerLensAction) {
       const show = s.shows.get(showId);
       if (show) affinity.set(show.category, (affinity.get(show.category) || 0) + 2);
     }
-    const candidates = [...s.shows.values()].filter((sh) => !subs.includes(sh.id));
+    // Recommend only shows with an episode this viewer can play: an empty
+    // show is not something to listen to.
+    const candidates = [...s.shows.values()].filter((sh) => !subs.includes(sh.id)
+      && (s.episodes.get(sh.id) || []).some((e) => canSeeEpisode(e, userId)));
     const ranked = candidates
       .map((sh) => {
         const catScore = affinity.get(sh.category) || 0;
