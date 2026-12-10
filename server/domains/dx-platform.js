@@ -504,7 +504,7 @@ export default function registerDxPlatformActions(register, { selectBrain: injec
       })();
       const text = await Promise.race([
         attempt,
-        new Promise((resolve) => setTimeout(() => resolve(null), 15000)),
+        new Promise((resolve) => { setTimeout(() => resolve(null), 15000); }),
       ]);
       if (typeof text === "string" && text.trim()) {
         // The brain may answer as JSON {"answer": "..."} or as plain text.
