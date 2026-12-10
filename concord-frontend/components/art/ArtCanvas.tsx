@@ -387,13 +387,27 @@ export function ArtCanvas({ artworkId, onExit, onSell, side, colourIn, refreshSe
       return;
     }
     setSaveState('saved');
+    // FIX-art-008: the server mints the stroke's real id (sanitizeStroke)
+    // and returns it as strokeId, but the optimistic stroke kept its tmp_
+    // id forever — so every later operation that matches local ids against
+    // server ids broke (the move hit test for lasso-selected strokes, and
+    // Select-delete, which sent tmp_ ids that delete nothing). Write the
+    // server id back onto the local stroke the moment the commit lands.
+    const strokeId = (r.data?.result as { strokeId?: string } | undefined)?.strokeId;
+    if (strokeId && strokeId !== withId.id) {
+      setArtwork((prev) => prev && ({
+        ...prev,
+        layers: prev.layers.map((l) => (l.id === activeLayer
+          ? { ...l, strokes: l.strokes.map((x) => (x.id === withId.id ? { ...x, id: strokeId } : x)) }
+          : l)),
+      }));
+    }
     // Live symmetry: when a mirror-shaped guide (vertical / horizontal /
     // quadrant / radial — never the perspective guides, which the backend
     // rejects for this macro) is active, ask the backend to mirror the
     // just-committed stroke for real and persist the copies into the same
     // layer, then reload so they render. A full-canvas fill has no geometry
     // to mirror, so it's skipped rather than wasting a duplicate-fill call.
-    const strokeId = (r.data?.result as { strokeId?: string } | undefined)?.strokeId;
     if (strokeId && el.kind !== 'fill' && guides && MIRROR_GUIDE_KINDS.has(guides.kind)) {
       const m = await lensRun('art', 'symmetry-mirror-stroke', { artworkId: artwork.id, layerId: activeLayer, strokeId });
       if (m.data?.ok) await reload();
@@ -449,14 +463,19 @@ export function ArtCanvas({ artworkId, onExit, onSell, side, colourIn, refreshSe
       return;
     }
     drawingRef.current = true;
-    if (tool === 'select' && selectedIds.size) {
-      // Grabbing a selected mark starts a move drag, not a new marquee.
+    if ((tool === 'select' || tool === 'lasso') && selectedIds.size) {
+      // Grabbing a selected mark starts a move drag, not a new selection.
+      // FIX-art-008: the lasso tool had no move path at all — a lasso drag
+      // always started a new lasso. Both tools share the move drag now.
+      // The bbox is padded by a few px: a hairline stroke's box is ~0px
+      // tall, so an exact-pixel hit test misses a human drag by a pixel.
       const cv = canvasRef.current;
       const layer = artwork.layers.find((l) => l.id === activeLayer);
       const onSelected = !!cv && !!layer && layer.strokes.some((el) => {
         if (!el.id || !selectedIds.has(el.id)) return false;
         const [bx, by, bw, bh] = elBBox(el, cv.width, cv.height);
-        return p[0] >= bx && p[0] <= bx + bw && p[1] >= by && p[1] <= by + bh;
+        const pad = 4;
+        return p[0] >= bx - pad && p[0] <= bx + bw + pad && p[1] >= by - pad && p[1] <= by + bh + pad;
       });
       if (onSelected) {
         moveDragRef.current = { startX: p[0], startY: p[1], dx: 0, dy: 0 };
@@ -474,7 +493,7 @@ export function ArtCanvas({ artworkId, onExit, onSell, side, colourIn, refreshSe
   const onPointerMove = (e: React.PointerEvent) => {
     if (!drawingRef.current) return;
     const p = toPoint(e);
-    if (tool === 'select' && moveDragRef.current) {
+    if ((tool === 'select' || tool === 'lasso') && moveDragRef.current) {
       const md = moveDragRef.current;
       md.dx = p[0] - md.startX;
       md.dy = p[1] - md.startY;
@@ -543,7 +562,7 @@ export function ArtCanvas({ artworkId, onExit, onSell, side, colourIn, refreshSe
     const end = toPoint(e);
     const start = startRef.current;
     startRef.current = null;
-    if (tool === 'select' && moveDragRef.current) {
+    if ((tool === 'select' || tool === 'lasso') && moveDragRef.current) {
       const md = moveDragRef.current;
       moveDragRef.current = null;
       const dx = Math.round(md.dx); const dy = Math.round(md.dy);
@@ -605,12 +624,16 @@ export function ArtCanvas({ artworkId, onExit, onSell, side, colourIn, refreshSe
   };
 
   // ── history ──
+  // FIX-art-008: undo used to slice the last local stroke off optimistically
+  // and never re-fetch — after a selection-delete that removed a different
+  // pre-existing mark instead of restoring the deleted one (the server's
+  // stroke-undo was a blind pop too). The server now keeps a typed
+  // undo/redo history, so undo is server-driven: call stroke-undo and
+  // reload, exactly as redo already does.
   const undo = async () => {
     if (!artwork) return;
-    setArtwork((prev) => prev && ({
-      ...prev, layers: prev.layers.map((l) => (l.id === activeLayer ? { ...l, strokes: l.strokes.slice(0, -1) } : l)),
-    }));
     await enqueueMutation(() => lensRun('art', 'stroke-undo', { artworkId: artwork.id, layerId: activeLayer }));
+    await reload();
   };
   const redo = async () => {
     if (!artwork) return;
@@ -901,32 +924,6 @@ export function ArtCanvas({ artworkId, onExit, onSell, side, colourIn, refreshSe
       )}
       {toolsError && <ErrorState variant="inline" message={toolsError} onRetry={() => void reloadBrushes()} />}
 
-      {/* Selection */}
-      {selectedIds.size > 0 && (
-        <div className="at-tray at-rise flex flex-wrap items-center gap-2 px-3 py-1.5">
-          <span className="text-[12px] font-medium">{selectedIds.size} selected</span>
-          <span className="flex flex-wrap items-center gap-1">
-            {(artwork.layers.find((l) => l.id === activeLayer)?.strokes || [])
-              .filter((el) => el.id && selectedIds.has(el.id))
-              .map((el) => {
-                const label = el.kind === 'text' ? `text “${(el.content || '').slice(0, 16)}”` : (el.tool || el.kind || 'mark');
-                return (
-                  <span key={el.id} className="flex items-center gap-1 rounded bg-[var(--at-accent-soft)] px-1.5 py-0.5 text-[11px]">
-                    {label}
-                    <button type="button" aria-label={`Remove ${label} from selection`}
-                      onClick={() => setSelectedIds((prev) => { const next = new Set(prev); next.delete(el.id!); return next; })}
-                      className="text-[color:var(--at-accent-text)]">×</button>
-                  </span>
-                );
-              })}
-          </span>
-          <button type="button" onClick={copySelection} className="at-btn h-7 px-2"><ClipboardCopy className="h-3 w-3" /> Copy</button>
-          <button type="button" onClick={deleteSelection} className="at-btn h-7 px-2">Delete</button>
-          <span className="text-[11px] text-[color:var(--at-muted)]">Drag selected marks on the canvas to move them.</span>
-          <button type="button" onClick={() => setSelectedIds(new Set())} className="ml-auto text-[12px] text-[color:var(--at-muted)]">Clear</button>
-        </div>
-      )}
-
       <div className="grid gap-3 lg:grid-cols-[208px_minmax(0,1fr)_300px]">
         {/* The brush tray and the mixing slab */}
         <aside className="order-2 min-w-0 space-y-3 lg:order-none" aria-label="Brushes and colour">
@@ -1130,6 +1127,36 @@ export function ArtCanvas({ artworkId, onExit, onSell, side, colourIn, refreshSe
           </div>
         </aside>
       </div>
+
+      {/* Selection — FIX-art-008: the tray used to render above the grid,
+          so its appearance shifted the canvas ~52px down under the cursor
+          and a drag from the stroke's draw-time position started ~52px
+          above the stroke. It now renders below the grid, so the canvas
+          never moves when a selection appears. Contents unchanged. */}
+      {selectedIds.size > 0 && (
+        <div className="at-tray at-rise flex flex-wrap items-center gap-2 px-3 py-1.5">
+          <span className="text-[12px] font-medium">{selectedIds.size} selected</span>
+          <span className="flex flex-wrap items-center gap-1">
+            {(artwork.layers.find((l) => l.id === activeLayer)?.strokes || [])
+              .filter((el) => el.id && selectedIds.has(el.id))
+              .map((el) => {
+                const label = el.kind === 'text' ? `text “${(el.content || '').slice(0, 16)}”` : (el.tool || el.kind || 'mark');
+                return (
+                  <span key={el.id} className="flex items-center gap-1 rounded bg-[var(--at-accent-soft)] px-1.5 py-0.5 text-[11px]">
+                    {label}
+                    <button type="button" aria-label={`Remove ${label} from selection`}
+                      onClick={() => setSelectedIds((prev) => { const next = new Set(prev); next.delete(el.id!); return next; })}
+                      className="text-[color:var(--at-accent-text)]">×</button>
+                  </span>
+                );
+              })}
+          </span>
+          <button type="button" onClick={copySelection} className="at-btn h-7 px-2"><ClipboardCopy className="h-3 w-3" /> Copy</button>
+          <button type="button" onClick={deleteSelection} className="at-btn h-7 px-2">Delete</button>
+          <span className="text-[11px] text-[color:var(--at-muted)]">Drag selected marks on the canvas to move them.</span>
+          <button type="button" onClick={() => setSelectedIds(new Set())} className="ml-auto text-[12px] text-[color:var(--at-muted)]">Clear</button>
+        </div>
+      )}
 
       {publishOpen && <PublishAsTextureDialog canvas={canvasRef.current} artworkId={artwork?.id} onClose={() => setPublishOpen(false)} />}
       {conceptOpen && <PublishAsConceptDialog canvas={canvasRef.current} artworkId={artwork?.id} artworkTitle={artwork?.title} onClose={() => setConceptOpen(false)} />}
