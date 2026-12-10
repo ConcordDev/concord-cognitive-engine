@@ -21,6 +21,15 @@ describe('CB-0463 silent-validation genus', () => {
     expect(src).toContain('{newBoard.length}/120');
   });
 
+  it('FIX-board-011: add-task title caps at the platform title limit (200) with a counter', () => {
+    // The add-task field's cap was 240 while server.js INPUT_LIMITS rejects
+    // title fields over 200, so an overlong title was silently truncated
+    // and then rejected on submit with no visible feedback.
+    const src = read('components/board/wall/WallBoard.tsx');
+    expect(src).toContain('maxLength={200}');
+    expect(src).toContain('{newTitle.length}/200');
+  });
+
   it('FIX-events-011: event create name caps at the platform name limit (200)', () => {
     const src = read('components/events/EventOps.tsx');
     expect(src).toContain('value={newEvtName} maxLength={200}');
