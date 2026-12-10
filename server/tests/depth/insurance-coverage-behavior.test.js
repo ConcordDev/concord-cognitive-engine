@@ -147,7 +147,13 @@ describe("insurance — policy lifecycle against the untested macros", () => {
     const early = await lensRun("insurance", "binder-issue", { params: { envelopeId: envId } }, ctx);
     assert.equal(early.ok, false);
     assert.equal(early.error, "all signers must sign before a binder can issue");
-    const signed = await lensRun("insurance", "esign-sign", { params: { id: envId, signerName: "Acme" } }, ctx);
+    // FIX-insurance-011: the typed name alone cannot sign; the signer's
+    // one-time token (returned only at creation) is required.
+    const noToken = await lensRun("insurance", "esign-sign", { params: { id: envId, signerName: "Acme" } }, ctx);
+    assert.equal(noToken.ok, false);
+    assert.equal(noToken.error, "signing_token_required");
+    const token = env.result.envelope.signers[0].signToken;
+    const signed = await lensRun("insurance", "esign-sign", { params: { id: envId, signerName: "Acme", token } }, ctx);
     assert.equal(signed.ok, true);
     const issued = await lensRun("insurance", "binder-issue", { params: { envelopeId: envId } }, ctx);
     assert.equal(issued.ok, true);
