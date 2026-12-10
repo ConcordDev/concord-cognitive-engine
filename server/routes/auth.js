@@ -2,6 +2,7 @@
  * Auth routes — extracted from server.js
  * Mounted at /api/auth
  */
+import { registerFillElapsedMs, isTooFastFill } from "../lib/register-fill-timing.js";
 import express from "express";
 import crypto from "crypto";
 import logger from '../logger.js';
@@ -195,17 +196,11 @@ export default function createAuthRouter({
     }
 
     // ── Bot prevention: timing check ────────────────────────────────
-    // Legitimate users take ≥2 seconds to fill a 4-field form.
-    // `_t` is the CLIENT's clock, compared against the SERVER's clock. A real
-    // user whose device clock runs ahead of ours produces a NEGATIVE elapsed
-    // time, which the old `< 2000` check silently rejected as a bot (real
-    // signups failed with "Registration could not be completed"). Only a
-    // non-negative elapsed under 2 s is treated as a too-fast bot submit;
-    // skewed clocks fall through to the other defenses (honeypot, IP cap).
-    const formLoadedAt = Number(req.body._t) || 0;
-    const _fillElapsedMs = formLoadedAt > 0 ? Date.now() - formLoadedAt : null;
-    if (_fillElapsedMs !== null && _fillElapsedMs >= 0 && _fillElapsedMs < 2000) {
-      try { console.warn("[auth] register_silent_reject reason=too_fast elapsedMs=" + _fillElapsedMs + " ip=" + (req.ip || "unknown")); } catch (_) { /* noop */ }
+    // Legitimate users take ≥2 seconds to fill a 4-field form. The fill time
+    // is measured on ONE clock where possible — see lib/register-fill-timing.js.
+    const _fillElapsedMs = registerFillElapsedMs(req.body);
+    if (isTooFastFill(_fillElapsedMs)) {
+      try { console.warn("[auth] register_silent_reject reason=too_fast elapsedMs=" + Math.round(_fillElapsedMs) + " ip=" + (req.ip || "unknown")); } catch (_) { /* noop */ }
       return res.status(201).json({ ok: true, user: { id: "ok", username } });
     }
 

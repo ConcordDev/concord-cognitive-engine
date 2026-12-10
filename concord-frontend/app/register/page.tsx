@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useState, useRef, FormEvent } from 'react';
+import { Suspense, useState, useRef, useEffect, FormEvent } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { api } from '@/lib/api/client';
@@ -25,7 +25,14 @@ function RegisterForm() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [agreedToTerms, setAgreedToTerms] = useState(false);
-  const pageLoadTime = useRef(Date.now());
+  // Form-shown marks, set once on mount (not during render). `pageLoadMark` is
+  // monotonic, so the server can time the fill on one clock.
+  const pageLoadTime = useRef(0);
+  const pageLoadMark = useRef(0);
+  useEffect(() => {
+    pageLoadTime.current = Date.now();
+    pageLoadMark.current = performance.now();
+  }, []);
   const [honeypot, setHoneypot] = useState('');
 
   async function handleSubmit(e: FormEvent) {
@@ -64,6 +71,7 @@ function RegisterForm() {
       const res = await api.post('/api/auth/register', {
         username, email, password, dateOfBirth,
         _t: pageLoadTime.current,
+        _elapsed: Math.round(performance.now() - pageLoadMark.current),
         ...(honeypot && { website: honeypot }),
       });
       // A REAL registration returns a `token` (and auto-sets the auth cookies). The
