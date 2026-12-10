@@ -16,7 +16,7 @@ export async function defaultChat({ db, userId }) {
   const { brainChat } = await import("../../byo-router.js");
   return async (messages) => {
     try {
-      const r = await brainChat({ db, userId, slot: "conscious", messages, opts: { temperature: 0.2, maxTokens: 3500, timeoutMs: 120000 } });
+      const r = await brainChat({ db, userId, slot: "conscious", messages, opts: { temperature: 0.2, maxTokens: 12000, timeoutMs: 180000 } });
       return r?.ok ? { ok: true, text: r.text } : { ok: false, error: r?.error || "model unavailable" };
     } catch (e) { return { ok: false, error: e.message }; }
   };

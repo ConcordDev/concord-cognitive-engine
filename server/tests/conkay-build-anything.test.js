@@ -208,3 +208,49 @@ test("a saved build reopens with its report and its 3D parts; only its owner can
   assert.equal(o.artifact.partRanges[0].id, "BOARD");
   assert.equal(openBuild(db, id, "someone-else"), null);
 });
+
+// ── Reading the model's plan (live failure 2026-12-10: every attempt came back
+// "reply was not JSON", so Kay never built anything). ──────────────────────────
+import { extractJson, looksTruncated } from "../lib/conkay/build/planner.js";
+
+const goodPlan = () => ({ summary: "a pine wall shelf", ir: shelfIr(["x", "y", "z", "rx"]), lookups: [], questions: [], assumptions: [] });
+
+test("planner reads the plan after a thinking block and prose that contain braces", async () => {
+  const text = `<think>The load is {25 kg} on {two brackets}; maybe {"x": 1}.</think>\nHere is the plan {as asked}:\n\`\`\`json\n${JSON.stringify(goodPlan())}\n\`\`\``;
+  assert.equal(extractJson(text).summary, "a pine wall shelf");
+  const r = await planBuild({ brief: "a pine shelf", chat: async () => ({ ok: true, text }), lookup: null });
+  assert.equal(r.ok, true, JSON.stringify(r.errors));
+  assert.equal(r.attempts, 1);
+});
+
+test("planner prefers the object that carries the design over a stray object before it", () => {
+  const text = `Units: {"length": "mm"}\n${JSON.stringify(goodPlan())}`;
+  assert.ok(extractJson(text).ir);
+});
+
+test("a reply cut off mid-plan is continued, not restarted", async () => {
+  const full = JSON.stringify(goodPlan());
+  const cut = Math.floor(full.length / 2);
+  const calls = [];
+  const chat = async (messages) => {
+    calls.push(messages[messages.length - 1].content);
+    return calls.length === 1 ? { ok: true, text: "```json\n" + full.slice(0, cut) } : { ok: true, text: full.slice(cut) + "\n```" };
+  };
+  assert.equal(looksTruncated("```json\n" + full.slice(0, cut)), true);
+  const r = await planBuild({ brief: "a pine shelf", chat, lookup: null });
+  assert.equal(r.ok, true, JSON.stringify(r.errors));
+  assert.equal(calls.length, 2);
+  assert.match(calls[1], /cut off\. Continue exactly where it stopped/);
+});
+
+test("a reply that never becomes JSON fails honestly and names a cut-off", async () => {
+  const r = await planBuild({ brief: "a pine shelf", chat: async () => ({ ok: true, text: '{"summary": "a shelf", "ir": {"nodes": [' }), lookup: null });
+  assert.equal(r.ok, false);
+  assert.equal(r.error, "plan_invalid");
+  assert.deepEqual(r.errors, ["reply was cut off before the JSON closed"]);
+});
+
+test("an unmatched brace in prose doesn't hide the plan after it", () => {
+  const text = `Sure { here it is:\n${JSON.stringify(goodPlan())}`;
+  assert.ok(extractJson(text).ir);
+});

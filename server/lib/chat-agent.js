@@ -1517,6 +1517,15 @@ async function _executeToolCallImpl(ctx, runMacro, lensActions, call) {
             if (asm) {
               const refused = refuseSubstitute(`${asm.kind} ${asm.mesh?.kind || ""}`);
               if (refused) return refused;
+              const { layoutIgnoresSizes } = await import("./chat/route-3d-ask.js");
+              if (layoutIgnoresSizes(userAsk || text, asm.bbox_mm)) {
+                const b = asm.bbox_mm;
+                return {
+                  tool: call.tool, ok: false, reason: "layout_ignores_sizes",
+                  error: `The stock ${asm.kind.replace(/-/g, " ")} layout is ${b.length} x ${b.height} x ${b.width} mm, which is not the size asked for, so it was not shown.`,
+                  retryHint: "Call conkay_build with the person's request in their own words and units: it plans the real parts at their sizes and runs the solvers.",
+                };
+              }
               const { mesh, ...rest } = asm;
               return {
                 tool: call.tool, ok: true, key: `conkay_design.concept-${asm.kind}`,
@@ -2825,6 +2834,16 @@ export async function runAgentLoop({ db, userId, message, runMacro, lensActions,
     // Tool use is the default for asks that need one (ConKay: web search,
     // design/FEA, music). When the model answers the first turn from memory
     // instead, run the caller's planned call and continue from its result.
+    // A forced call (ConKay: a physical brief the router has classified as a
+    // build) runs on the first turn whatever the model chose. Live 2026-12-10:
+    // the model skipped conkay_build for a shelf brief, reached for a
+    // single-part sizer, and the person got a stock bookcase instead of
+    // their 900 mm shelf. The brief is the person's own words, so the
+    // planned call is the faithful one.
+    if (turn === 0 && allToolCalls.length === 0 && opts.fallbackCall?.tool && opts.fallbackCall.force
+      && !calls.some((c) => c?.tool === opts.fallbackCall.tool)) {
+      calls.length = 0;
+    }
     if (calls.length === 0 && turn === 0 && allToolCalls.length === 0 && opts.fallbackCall?.tool) {
       calls.push({ tool: String(opts.fallbackCall.tool), params: opts.fallbackCall.params || {} });
       r = { ...r, text: `[TOOL_CALL: ${JSON.stringify({ tool: opts.fallbackCall.tool, params: opts.fallbackCall.params || {} })}]` };

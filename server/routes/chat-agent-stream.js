@@ -31,7 +31,7 @@ import { runAgentLoop } from "../lib/chat-agent.js";
 import { brainChat } from "../lib/byo-router.js";
 import { notesDirectEligible, answerFromNotes } from "../lib/conkay/notes-answer.js";
 import { startSSE } from "../lib/sse.js";
-import { conkayTurnPlan, conkayToolPolicy } from "../lib/conkay/agent-turn.js";
+import { conkayTurnPlan, conkayToolPolicy, forcedPlanCall } from "../lib/conkay/agent-turn.js";
 import { sourcesFromToolCalls, withSourceLinks, writeReceipt, answerLongTaskRoute } from "../lib/chat/agent-route.js";
 import { takePendingLongTaskNotices } from "../lib/long-task.js";
 import { resolveAgentMaxTurns } from "../lib/chat-reply-policy.js";
@@ -204,7 +204,7 @@ export function mountChatAgentStream({ app, auth, runMacro, lensActions, retriev
         lensActions,
         // Style note last (newest), so the history caps never drop it.
         history: [...(Array.isArray(history) ? history : []), ...(personaNote ? [personaNote] : []), ...(dtuNote ? [dtuNote] : [])],
-        opts: { maxTurns: resolveAgentMaxTurns({ requested: maxTurns }), slot: isConKay ? "conkay" : slot, extraSystemBlock, surface, ...(plan?.fallbackCall ? { fallbackCall: plan.fallbackCall } : {}) },
+        opts: { maxTurns: resolveAgentMaxTurns({ requested: maxTurns }), slot: isConKay ? "conkay" : slot, extraSystemBlock, surface, ...(plan?.fallbackCall ? { fallbackCall: forcedPlanCall(plan) } : {}) },
         // Real-time bridge — fires as each turn/tool call actually
         // completes inside the loop, not after the whole thing finishes.
         onEvent: (type, payload) => {
