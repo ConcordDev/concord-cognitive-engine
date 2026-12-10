@@ -110,8 +110,14 @@ function parseInvItems(text: string): { items: Array<Record<string, unknown>>; e
 function parseSuppliers(text: string): { suppliers: Array<Record<string, unknown>>; error?: string } {
   const suppliers: Array<Record<string, unknown>> = [];
   for (const l of text.split('\n').map((line) => line.trim()).filter(Boolean)) {
-    const [name, q, ot, price, resp] = l.split('|').map((x) => x.trim());
+    const parts = l.split('|').map((x) => x.trim());
+    const [name, q, ot, price, resp] = parts;
     const who = name || 'Supplier';
+    // FIX-supplychain-003: a line with no pipe separator is not a supplier
+    // line at all — the documented shape is name | quality | on-time | ...
+    // Without this, junk like '{bad' sailed through as a supplier name with
+    // no metrics and rendered as a 'not scored' row under TOP: NONE SCORED.
+    if (parts.length < 2) return { suppliers: [], error: `${who} must be a supplier line: name | quality | on-time.` };
     const fields = [
       scoreField(q, `${who} quality`),
       scoreField(ot, `${who} on-time`),

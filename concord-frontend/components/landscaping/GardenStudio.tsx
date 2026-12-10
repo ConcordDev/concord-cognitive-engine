@@ -25,6 +25,8 @@ import Image from 'next/image';
 import { lensRun } from '@/lib/api/client';
 import { TimelineView, type TimelineEvent } from '@/components/viz';
 import { ClientAutocomplete, type LandscapingClientRecord } from '@/components/landscaping/ClientAutocomplete';
+import { CHEMICAL_LIMITATION_COPY, APPLICATOR_LICENCE_COPY } from '@/components/landscaping/chemicalCopy';
+import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import {
   LayoutGrid,
   ImageIcon,
@@ -192,6 +194,15 @@ function YardDesigner({ designRequest = 0 }: { designRequest?: number }) {
 
   useEffect(() => {
     if (!designRequest) return;
+    // landscaping-008: "New design" must visibly start a fresh design,
+    // not only focus the name field over the open layout. Clear the
+    // active layout and draft fields, then focus the name input.
+    setActiveId(null);
+    setElements([]);
+    setDirty(false);
+    setNewName('');
+    setNewW('');
+    setNewH('');
     nameRef.current?.focus();
     nameRef.current?.scrollIntoView({ block: 'center' });
   }, [designRequest]);
@@ -987,6 +998,7 @@ function CareReminders() {
 // ─── Feature 5 — Climate / hardiness-zone matching ──────────────────
 interface ClimateResult {
   hardinessZone: number;
+  avgAnnualExtremeMinC?: number;
   coldestForecastC: number;
   hottestForecastC: number;
   avgMinC: number;
@@ -1055,7 +1067,7 @@ function ClimateMatch() {
         <div className="space-y-3">
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             <Stat label="Hardiness zone" value={`Zone ${result.hardinessZone}`} />
-            <Stat label="Coldest" value={`${result.coldestForecastC}°C`} />
+            <Stat label="Avg annual coldest" value={`${result.avgAnnualExtremeMinC ?? result.coldestForecastC}°C`} />
             <Stat label="Hottest" value={`${result.hottestForecastC}°C`} />
             <Stat label="Avg min" value={`${result.avgMinC}°C`} />
           </div>
@@ -1313,7 +1325,7 @@ function ProposalBuilder({ onConverted }: { onConverted?: (invoiceNumber: string
           />
         </div>
         <div className="w-24">
-          <label className="text-[10px] uppercase tracking-wider text-zinc-400">Margin %</label>
+          <label className="text-[10px] uppercase tracking-wider text-zinc-400">Markup %</label>
           <input
             type="number"
             className={inputCls}
@@ -1340,7 +1352,7 @@ function ProposalBuilder({ onConverted }: { onConverted?: (invoiceNumber: string
           <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-5">
             <Stat label="Subtotal" value={`$${result.subtotal.toLocaleString()}`} />
             <Stat label="Overhead" value={`$${result.overhead.toLocaleString()}`} />
-            <Stat label="Margin" value={`$${result.margin.toLocaleString()}`} />
+            <Stat label="Markup" value={`$${result.margin.toLocaleString()}`} />
             <Stat label="Tax" value={`$${result.tax.toLocaleString()}`} />
             <Stat label="Total" value={`$${result.total.toLocaleString()}`} accent />
           </div>
@@ -1446,7 +1458,7 @@ function invoiceText(inv: Invoice): string {
     '',
     `Subtotal: $${inv.subtotal.toFixed(2)}`,
     inv.overhead ? `Overhead: $${inv.overhead.toFixed(2)}` : '',
-    inv.margin ? `Margin: $${inv.margin.toFixed(2)}` : '',
+    inv.margin ? `Markup: $${inv.margin.toFixed(2)}` : '',
     inv.tax ? `Tax: $${inv.tax.toFixed(2)}` : '',
     `Total: $${inv.total.toFixed(2)}`,
     inv.amountPaid ? `Paid: $${inv.amountPaid.toFixed(2)}  Balance due: $${(inv.total - inv.amountPaid).toFixed(2)}` : '',
@@ -1495,6 +1507,14 @@ function InvoiceTracker() {
     load(statusFilter);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [statusFilter]);
+
+  const deleteInvoice = async (id: string) => {
+    const r = await lensRun('landscaping', 'invoice-delete', { id });
+    if (r.data.ok) {
+      setExpandedId(null);
+      await load(statusFilter);
+    } else setErr(r.data.error || 'invoice-delete failed');
+  };
 
   const transition = async (name: 'invoice-send' | 'invoice-accept', id: string) => {
     setErr(null);
@@ -1597,7 +1617,7 @@ function InvoiceTracker() {
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                     <Stat label="Subtotal" value={`$${inv.subtotal.toLocaleString()}`} />
                     <Stat label="Overhead" value={`$${inv.overhead.toLocaleString()}`} />
-                    <Stat label="Margin" value={`$${inv.margin.toLocaleString()}`} />
+                    <Stat label="Markup" value={`$${inv.margin.toLocaleString()}`} />
                     <Stat label="Total" value={`$${inv.total.toLocaleString()}`} accent />
                   </div>
 
@@ -1615,6 +1635,14 @@ function InvoiceTracker() {
                     <button onClick={() => copyInvoice(inv)} className={btnCls} title="Copy a plain-text invoice to paste into your email">
                       <ClipboardCheck className="h-3.5 w-3.5" /> {copiedId === inv.id ? 'Copied' : 'Copy invoice'}
                     </button>
+                    <StickyDeleteConfirm
+                      onConfirm={() => deleteInvoice(inv.id)}
+                      armLabel="Delete"
+                      confirmLabel={`Delete invoice ${inv.number}?`}
+                      armAriaLabel={`Delete invoice ${inv.number}`}
+                      confirmAriaLabel={`Confirm delete invoice ${inv.number}`}
+                      className="inline-flex items-center gap-1.5 rounded-md border border-red-500/30 bg-red-500/10 px-3 py-1.5 text-xs text-red-200 hover:bg-red-500/20"
+                    />
                     {inv.status === 'draft' && (
                       <button
                         onClick={() => transition('invoice-send', inv.id)}
@@ -1757,6 +1785,7 @@ function MaintenanceCalendar() {
         {busy && <Loader2 className="h-4 w-4 animate-spin text-emerald-400" />}
       </div>
       <p className="text-xs font-medium text-emerald-300">{title}</p>
+      <p className="text-[11px] italic leading-relaxed text-zinc-400">{CHEMICAL_LIMITATION_COPY}</p>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
         {months.map((m) => (
           <div key={m.monthIndex} className="rounded-lg border border-zinc-800 bg-zinc-950 p-2.5">
@@ -2113,6 +2142,12 @@ function InspectionsTab() {
     } else setErr(r.data.error || 'Could not schedule the inspection — check the job, inspector, and date.');
   };
 
+  const deleteInspection = async (id: string) => {
+    const r = await lensRun('landscaping', 'inspection-delete', { id });
+    if (r.data.ok) await load();
+    else setErr(r.data.error || 'inspection-delete failed');
+  };
+
   const openResult = (i: Inspection) => {
     setResultForId(i.id);
     setResultChoice(i.result === 'fail' ? 'fail' : 'pass');
@@ -2276,9 +2311,19 @@ function InspectionsTab() {
                   </div>
                 </div>
               ) : (
-                <button onClick={() => openResult(i)} className="mt-1.5 inline-flex items-center gap-1.5 text-[11px] text-emerald-300 hover:text-emerald-200">
-                  <CheckCircle2 className="h-3 w-3" /> Record result
-                </button>
+                <div className="mt-1.5 flex items-center gap-3">
+                  <button onClick={() => openResult(i)} className="inline-flex items-center gap-1.5 text-[11px] text-emerald-300 hover:text-emerald-200">
+                    <CheckCircle2 className="h-3 w-3" /> Record result
+                  </button>
+                  <StickyDeleteConfirm
+                    onConfirm={() => deleteInspection(i.id)}
+                    armLabel="Delete"
+                    confirmLabel={`Delete this ${inspectionTypeLabel(i.inspectionType)} inspection?`}
+                    armAriaLabel="Delete inspection"
+                    confirmAriaLabel="Confirm delete inspection"
+                    className="inline-flex items-center gap-1.5 text-[11px] text-red-300 hover:text-red-200"
+                  />
+                </div>
               )}
             </div>
           ))}
@@ -2449,6 +2494,9 @@ function CertsTab() {
                   value={customType}
                   onChange={(e) => setCustomType(e.target.value)}
                 />
+              )}
+              {category === 'State Pesticide / Herbicide Applicator License' && (
+                <p className="mt-1.5 text-[11px] italic leading-relaxed text-zinc-400">{APPLICATOR_LICENCE_COPY}</p>
               )}
             </div>
             <div className="grid grid-cols-2 gap-2">

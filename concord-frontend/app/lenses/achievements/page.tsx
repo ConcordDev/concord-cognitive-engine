@@ -175,8 +175,26 @@ function AchievementsLensInner() {
     return ['all', ...Array.from(set).sort()];
   }, [catalog]);
 
+  // FIX-achievements-005: the list showed 41 cards while the header
+  // advertised 44 in the catalog — hidden achievements the player had
+  // not earned were dropped entirely. All 44 list now; an unearned
+  // hidden one renders as a locked mystery placeholder (no title,
+  // description, or reward revealed), so the count is honest and the
+  // secret stays secret.
   const visibleAll = useMemo(
-    () => catalog.filter((a) => earnedIds.has(a.id) || !a.hidden),
+    () =>
+      catalog.map((a) =>
+        earnedIds.has(a.id) || !a.hidden
+          ? a
+          : {
+              ...a,
+              title: 'Hidden achievement',
+              description: 'Keep playing to reveal it.',
+              icon: 'Lock',
+              rewardSparks: 0,
+              rewardTitle: null,
+            },
+      ),
     [catalog, earnedIds],
   );
 

@@ -82,7 +82,7 @@ export function LogMetricForm({ onLogged }: { onLogged: () => void }) {
 
   return (
     <div className="rounded-lg border border-rose-900/40 bg-rose-950/10 p-3">
-      <div className="mb-2 text-[11px] uppercase tracking-wider text-rose-400">Log a reading</div>
+      <div className="mb-2 text-[11px] uppercase tracking-wider font-semibold text-rose-400">Log a reading</div>
       <div className="flex flex-wrap items-center gap-2">
         <label className="text-[11px] text-rose-200">
           Metric
@@ -123,7 +123,7 @@ export function LogMetricForm({ onLogged }: { onLogged: () => void }) {
       {recent.length > 0 && (
         <div className="mt-3">
           <div className="mb-1.5 flex flex-wrap items-center gap-2">
-            <span className="text-[11px] uppercase tracking-wider text-rose-400">Reading history</span>
+            <span className="text-[11px] uppercase tracking-wider font-semibold text-rose-400">Reading history</span>
             <select aria-label="Filter history by metric" value={historyMetric} onChange={(e) => setHistoryMetric(e.target.value)}
               className="rounded border border-rose-900/40 bg-black px-1.5 py-1 text-[11px] text-rose-100">
               <option value="">All metrics</option>

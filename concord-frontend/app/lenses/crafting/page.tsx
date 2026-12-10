@@ -44,14 +44,17 @@
  * are other stores. They are not on this screen.
  */
 
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { LensShell } from '@/components/lens/LensShell';
 import { useLensCommand } from '@/hooks/useLensCommand';
 import { useLensDraft } from '@/hooks/useLensDraft';
 import { api } from '@/lib/api/client';
+import { CraftingWorkbench } from '@/components/crafting/CraftingWorkbench';
 import {
   artifactNameLag,
   artifactsFromList,
+  CRAFTING_ENCHANTMENTS,
+  CRAFTING_OUTPUT_SUBTYPES,
   emptyProject,
   isDuplicateName,
   joinPieces,
@@ -80,6 +83,13 @@ export default function CraftingPage() {
   const { value: name, setValue: setName, clear: clearDraft } = useLensDraft<string>('crafting', 'benchPieceName', { initial: '' });
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
+  // Generation audit item 4: the create form collects the piece's full
+  // spec — kind, enchantments, constraints — instead of a name alone,
+  // so the recipe DTU holds a real design. Defaults to 'piece' (no set
+  // kind), which keeps the no-skill-gate path for a new bench.
+  const [specSubtype, setSpecSubtype] = useState('piece');
+  const [specEnchantments, setSpecEnchantments] = useState<string[]>([]);
+  const [specConstraints, setSpecConstraints] = useState('');
   // FIX-crafting-004: the piece's project record, edited with the name.
   const [projectDraft, setProjectDraft] = useState<PieceProject>(() => emptyProject());
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
@@ -218,7 +228,13 @@ export default function CraftingPage() {
     setSaving(true);
     setSaveError('');
     try {
-      const design = pieceDesignBody(title);
+      // Generation audit item 4: the spec sent is the piece's full spec
+      // (kind, enchantments, constraints), not the name alone.
+      const design = pieceDesignBody(title, {
+        outputSubtype: specSubtype,
+        enchantments: specEnchantments,
+        constraints: specConstraints,
+      });
       const res = await api.post('/api/crafting/design', design);
       const body = res.data as { ok?: boolean; error?: unknown; recipe?: { id?: unknown } };
       const id = typeof body?.recipe?.id === 'string' ? body.recipe.id : '';
@@ -246,13 +262,16 @@ export default function CraftingPage() {
         setNotice('Saved to the bench. Its platform record could not be created yet — it will be completed when the bench reloads.');
       }
       void clearDraft();
+      setSpecSubtype('piece');
+      setSpecEnchantments([]);
+      setSpecConstraints('');
       setOpen(false);
     } catch (err) {
       setSaveError(saveErrorFrom(err, 'The bench did not keep that piece.'));
     } finally {
       setSaving(false);
     }
-  }, [name, saving, registerPiece, recipes, clearDraft]);
+  }, [name, saving, registerPiece, recipes, clearDraft, specSubtype, specEnchantments, specConstraints]);
 
   const [publishingId, setPublishingId] = useState<string | null>(null);
   const [confirmPublishId, setConfirmPublishId] = useState<string | null>(null);
@@ -373,8 +392,23 @@ export default function CraftingPage() {
     void putOnBench();
   }, [open, start, putOnBench, editingId, saveEdit]);
 
+  // FIX-crafting-007: the bench's pieces are palette commands too —
+  // typing a standing piece's exact name in Ctrl+K must find it. A
+  // piece command carries no hotkey (keys omitted); it exists to be
+  // found by the command palette, and Enter opens the piece's editor.
+  const pieceCommands = useMemo(
+    () =>
+      recipes.map((p) => ({
+        id: `open-piece-${p.id}`,
+        description: p.title,
+        category: 'actions' as const,
+        action: () => startEdit(p),
+      })),
+    [recipes, startEdit],
+  );
+
   useLensCommand(
-    [{ id: 'start-piece', keys: 'n', description: 'Start a piece', category: 'actions' as const, action: start }],
+    [{ id: 'start-piece', keys: 'n', description: 'Start a piece', category: 'actions' as const, action: start }, ...pieceCommands],
     { lensId: 'crafting' },
   );
 
@@ -539,6 +573,55 @@ export default function CraftingPage() {
               {!editingId && !(editingId ? editName : name).trim() ? (
                 <p className="mt-2 text-[13px] text-lattice-muted">Give the piece a name to put it on the bench.</p>
               ) : null}
+              {!editingId ? (
+                <div className="mt-6 space-y-5 text-left">
+                  <div>
+                    <label htmlFor="crafting-spec-kind" className="block text-[13px] text-zinc-400">Kind</label>
+                    <select
+                      id="crafting-spec-kind"
+                      value={specSubtype}
+                      onChange={(e) => setSpecSubtype(e.target.value)}
+                      className="mt-2 w-full rounded-lg border border-white/10 bg-zinc-900 px-3 py-2 text-sm text-zinc-100"
+                    >
+                      <option value="piece">A piece — no set kind</option>
+                      {CRAFTING_OUTPUT_SUBTYPES.map((s) => (
+                        <option key={s} value={s}>{s.replace('_', ' ')}</option>
+                      ))}
+                    </select>
+                    <p className="mt-2 text-[13px] text-lattice-muted">
+                      A kind gives the piece real materials and requirements. A piece with no set kind has none.
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[13px] text-zinc-400">Enchantments</p>
+                    <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2">
+                      {CRAFTING_ENCHANTMENTS.map((e) => (
+                        <label key={e} className="flex items-center gap-2 text-sm text-zinc-100">
+                          <input
+                            type="checkbox"
+                            checked={specEnchantments.includes(e)}
+                            onChange={(event) => setSpecEnchantments((prev) => event.target.checked
+                              ? [...prev, e]
+                              : prev.filter((x) => x !== e))}
+                            className="h-4 w-4 shrink-0"
+                          />
+                          {e}
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                  <div>
+                    <label htmlFor="crafting-spec-constraints" className="block text-[13px] text-zinc-400">Constraints</label>
+                    <input
+                      id="crafting-spec-constraints"
+                      value={specConstraints}
+                      onChange={(e) => setSpecConstraints(e.target.value)}
+                      placeholder="e.g. must be one-handed"
+                      className="mt-2 w-full rounded-lg border border-white/10 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 placeholder:text-lattice-muted"
+                    />
+                  </div>
+                </div>
+              ) : null}
               {editingId ? (
                 <div className="mt-6 space-y-5 text-left">
                   <div>
@@ -675,6 +758,10 @@ export default function CraftingPage() {
             </form>
           )}
         </section>
+
+        <div className="mt-6" data-testid="crafting-workbench">
+          <CraftingWorkbench />
+        </div>
 
         <button
           type="button"

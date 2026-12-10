@@ -194,7 +194,7 @@ export function WhiteboardStudio({
 
   // S2: trashed board ids (domain store) — the Studio's REST list hides
   // a board the moment it is deleted, before the DTU commit lands.
-  const { data: trashData } = useQuery({
+  const { data: trashData, isPending: trashPending } = useQuery({
     queryKey: ['whiteboard-trash'],
     queryFn: async () => {
       const r = await lensRun({ domain: 'whiteboard', action: 'boards-trash-list', input: {} });
@@ -243,12 +243,30 @@ export function WhiteboardStudio({
   // capture run 20261117-080754). An empty server list picks nothing —
   // the studio opens on its empty state and the create flow.
   const restBoards: Record<string, unknown>[] = whiteboards?.whiteboards ?? [];
-  if (!autoPicked && !selectedWbId && !isLoading && restBoards.length > 0) {
+  // FIX-whiteboard-004: auto-pick draws only from boards the trash list has
+  // not claimed. restBoards is the raw DTU list: a board whose DTU survives
+  // (its 12 s delete-commit timer died on reload) but whose board-store
+  // record is trashed still appears there, while the visible list filters it
+  // out — picking from restBoards re-selected the just-deleted board on every
+  // load and its board-load 404'd with a 'not found' toast. Wait for the
+  // trash query to settle first: picking before it lands re-introduces the
+  // same race (on error it settles with an empty trash set, best-effort as
+  // before). An empty pickable list picks nothing — the studio opens on its
+  // empty state and the create flow.
+  const pickableBoards: Record<string, unknown>[] = restBoards.filter(
+    (b) => !trashedBoardIds.has(String(b.id)),
+  );
+  if (!autoPicked && !selectedWbId && !isLoading && !trashPending && pickableBoards.length > 0) {
     setAutoPicked(true);
     let last: string | null = null;
     try { last = window.localStorage.getItem(LAST_BOARD_KEY); } catch { /* storage unavailable */ }
-    const remembered = last && restBoards.find((b) => b.id === last);
-    setSelectedWbId(String(remembered ? remembered.id : restBoards[0].id));
+    const remembered = last && pickableBoards.find((b) => b.id === last);
+    if (last && !remembered) {
+      // A remembered id that is trashed (or gone) is stale: drop it so the
+      // next load stops re-offering a board that no longer opens.
+      try { window.localStorage.removeItem(LAST_BOARD_KEY); } catch { /* storage unavailable */ }
+    }
+    setSelectedWbId(String(remembered ? remembered.id : pickableBoards[0].id));
   }
   useEffect(() => {
     if (!selectedWbId) return;
@@ -450,6 +468,10 @@ export function WhiteboardStudio({
     const title = boardName(boardListItems.find((b) => b.id === id)?.title ?? selectedWb?.whiteboard?.title);
     setShowModeMenu(false);
     setSelectedWbId(null);
+    // FIX-whiteboard-004: the remembered id outlived the board — on the next
+    // load auto-pick re-selected the just-deleted board. Clear it with the
+    // delete (Undo restores the selection through the write effect).
+    try { window.localStorage.removeItem(LAST_BOARD_KEY); } catch { /* storage unavailable */ }
     try {
       await lensRun({ domain: 'whiteboard', action: 'board-delete', input: { id } });
     } catch { /* a never-mirrored board has no record to trash; the DTU commit still runs */ }

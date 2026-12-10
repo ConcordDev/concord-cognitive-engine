@@ -17,8 +17,9 @@ import { ollamaChat } from "./inference/ollama-client.js";
 import { providerChat, BYO_PROVIDERS } from "./byo-providers.js";
 import { decryptKey } from "./byo-crypto.js";
 import { KEY_OPTIONAL_PROVIDERS } from "./byo-compat-adapters.js";
-import { safeProviderError } from "./byo-keys.js";
+import { safeProviderError, byoLimitNotice } from "./byo-keys.js";
 import { consumeRateLimitToken, recordByoHealth } from "./byo-rate-limit.js";
+import { checkByoBudget, recordByoUsage } from "./byo-limits.js";
 import { platformProviderChat, platformProviderConfigured, platformSlotPinnedLocal } from "./platform-providers.js";
 import { freeCloudProviderChat } from "./free-cloud-router-extended.js";
 import { admitFreeBrainCall, recordFreeBrainTokens, refusalAsChatResult } from "./free-brain-budget.js";
@@ -186,7 +187,7 @@ async function _brainChatDispatch({ db, userId, slot, messages, opts = {}, brain
     // network, both to actually protect the user's provider account from
     // a runaway loop and to avoid burning an unnecessary decrypt cycle.
     // Fail-open when no limit is configured for this (user, slot).
-    const rl = consumeRateLimitToken(userId, slot);
+    const rl = consumeRateLimitToken(userId, slot, Date.now(), db);
     if (!rl.allowed) {
       return {
         ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0,
@@ -194,6 +195,29 @@ async function _brainChatDispatch({ db, userId, slot, messages, opts = {}, brain
         model: override.model_id || BYO_PROVIDERS.defaultModels[override.provider]?.[slot] || override.provider,
         error: "rate_limited",
         retryAfterMs: rl.retryAfterMs,
+        // The user's own limit stopped this call: callers show this message
+        // and must not answer with another model in its place.
+        limitNotice: byoLimitNotice({ provider: override.provider, error: "rate_limited", retryAfterMs: rl.retryAfterMs, maxPerMinute: rl.maxPerMinute }),
+      };
+    }
+    // Monthly budget cap the user set for this slot (byo_keys.set_budget),
+    // measured against this month's recorded usage. Checked before the key is
+    // decrypted; a call over the cap never reaches the provider, and no other
+    // model answers in its place. The refusal says so, with the cap, this
+    // month's spend and the next step (limitNotice). The key is not marked
+    // unhealthy: nothing is wrong with it.
+    const budget = checkByoBudget(db, userId, slot);
+    if (!budget.allowed) {
+      return {
+        ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0,
+        provider: override.provider,
+        model: override.model_id || BYO_PROVIDERS.defaultModels[override.provider]?.[slot] || override.provider,
+        error: "byo_budget_exceeded",
+        budgetReason: budget.reason,
+        limitNotice: byoLimitNotice({
+          provider: override.provider, error: "byo_budget_exceeded", budgetReason: budget.reason,
+          spentUsd: budget.spentUsd, spentTokens: budget.spentTokens, budget: budget.budget,
+        }),
       };
     }
     let apiKey = null;
@@ -218,6 +242,9 @@ async function _brainChatDispatch({ db, userId, slot, messages, opts = {}, brain
       touchOverride(db, userId, slot);
       if (r.ok) {
         recordByoHealth(userId, slot, true);
+        try {
+          recordByoUsage(db, { userId, slot, provider: override.provider, tokensIn: r.tokensIn, tokensOut: r.tokensOut });
+        } catch { /* usage accounting never blocks the reply */ }
         return {
           ...r,
           provider: override.provider,

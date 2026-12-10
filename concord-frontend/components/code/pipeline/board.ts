@@ -74,7 +74,8 @@ export function foldBoard(events: TicketEvent[]): BoardTicket[] {
     if (st) t.status = st;
     if (typeof d.tier === 'string') t.tier = d.tier;
     if (typeof d.root_cause_group === 'string') t.rootCauseGroup = d.root_cause_group;
-    if (typeof d.batch_id === 'string') t.batchId = d.batch_id;
+    // A kickback writes batch_id: null (the ticket left its batch); a missing key changes nothing.
+    if ('batch_id' in d) t.batchId = typeof d.batch_id === 'string' && d.batch_id ? d.batch_id : null;
     if (typeof d.held === 'boolean') t.held = d.held;
     if (e.kind === 'pin' && d.pin && typeof d.pin === 'object') {
       const p = d.pin as Record<string, unknown>;

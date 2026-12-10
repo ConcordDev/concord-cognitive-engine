@@ -22,6 +22,10 @@ import {
 import { BYO_PROVIDERS } from "../lib/byo-providers.js";
 import { cachedFetchJson } from "../lib/external-fetch.js";
 import { setRateLimit, getRateLimitStatus, ensureByoKeysLensState } from "../lib/byo-rate-limit.js";
+import {
+  PRICE_TABLE, estimateByoCost, byoMonthKey, byoLimitsAvailable, getByoBudget, saveByoBudget,
+  recordByoUsage, byoMonthUsage, checkByoBudget, listByoLimits,
+} from "../lib/byo-limits.js";
 import { isHighPowerModeAllowed } from "../lib/high-power-allowlist.js";
 import { lookupUserIdentity } from "../lib/user-identity.js";
 
@@ -51,30 +55,13 @@ function userMap(branch, userId) {
   return root[branch].get(userId);
 }
 
-// Estimated per-million-token costs (USD) for the default models of
-// each provider. These are published list prices, not invented — used
-// only to render an *estimate*; the authoritative bill is the
-// provider's own dashboard.
-const PRICE_TABLE = Object.freeze({
-  openai:    { inUsdPerM: 2.50,  outUsdPerM: 10.00 },
-  anthropic: { inUsdPerM: 3.00,  outUsdPerM: 15.00 },
-  xai:       { inUsdPerM: 2.00,  outUsdPerM: 10.00 },
-  google:    { inUsdPerM: 1.25,  outUsdPerM: 5.00 },
-});
-
-function monthKey(unixSeconds) {
-  const d = new Date((unixSeconds || Math.floor(Date.now() / 1000)) * 1000);
-  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
-}
-
-function estimateCost(provider, tokensIn, tokensOut) {
-  const p = PRICE_TABLE[provider];
-  if (!p) return 0;
-  return (
-    (Number(tokensIn) || 0) / 1e6 * p.inUsdPerM +
-    (Number(tokensOut) || 0) / 1e6 * p.outUsdPerM
-  );
-}
+// The list-price table, the cost estimate and the month key live in
+// lib/byo-limits.js, shared with the router that records real usage.
+// Budgets, rate limits and monthly usage are saved there (migration 529)
+// whenever the database has the tables; the in-memory maps below are the
+// fallback for a database without them.
+const monthKey = byoMonthKey;
+const estimateCost = estimateByoCost;
 
 export default function registerByoKeysMacros(register) {
   // ── Original six macros (SQLite, migration 170) ────────────────
@@ -192,6 +179,7 @@ export default function registerByoKeysMacros(register) {
     rec.totals.costUsd += cost;
     rec.totals.calls += 1;
     um.set(slot, rec);
+    try { recordByoUsage(ctx?.db, { userId, slot, provider, tokensIn: tIn, tokensOut: tOut, at }); } catch { /* memory copy still recorded */ }
     return { ok: true, result: { slot, recorded: { tokensIn: tIn, tokensOut: tOut, costUsd: cost } } };
   }, { note: "Record one inference call's token usage; computes a list-price cost estimate." });
 
@@ -262,6 +250,11 @@ export default function registerByoKeysMacros(register) {
     }
     const usd = usdGiven ? Number(monthlyUsdCap) : null;
     const tok = tokGiven ? Math.floor(Number(monthlyTokenCap)) : null;
+    if (byoLimitsAvailable(ctx?.db)) {
+      try { saveByoBudget(ctx.db, userId, slot, usd, tok); } catch {
+        return { ok: false, reason: "write_failed" };
+      }
+    }
     if (usd == null && tok == null) {
       bm.delete(slot);
       return { ok: true, result: { slot, budget: null } };
@@ -278,13 +271,23 @@ export default function registerByoKeysMacros(register) {
     const um = userMap("usage", userId);
     if (!bm || !um) return { ok: false, reason: "state_unavailable" };
     const thisMonth = monthKey();
+    const saved = byoLimitsAvailable(ctx?.db);
     const slots = [];
     for (const slot of VALID_SLOTS) {
-      const budget = bm.get(slot);
-      const rec = um.get(slot);
-      const month = (rec?.events || []).filter((e) => monthKey(e.at) === thisMonth);
-      const spentUsd = month.reduce((a, e) => a + e.costUsd, 0);
-      const spentTokens = month.reduce((a, e) => a + e.tokensIn + e.tokensOut, 0);
+      let budget, rec, spentUsd, spentTokens;
+      if (saved) {
+        budget = getByoBudget(ctx.db, userId, slot);
+        const use = byoMonthUsage(ctx.db, userId, slot, thisMonth);
+        rec = use.calls > 0 ? use : null;
+        spentUsd = use.costUsd;
+        spentTokens = use.tokens;
+      } else {
+        budget = bm.get(slot);
+        rec = um.get(slot);
+        const month = (rec?.events || []).filter((e) => monthKey(e.at) === thisMonth);
+        spentUsd = month.reduce((a, e) => a + e.costUsd, 0);
+        spentTokens = month.reduce((a, e) => a + e.tokensIn + e.tokensOut, 0);
+      }
       if (!budget && !rec) continue;
       const usdPct = budget?.monthlyUsdCap ? spentUsd / budget.monthlyUsdCap : null;
       const tokPct = budget?.monthlyTokenCap ? spentTokens / budget.monthlyTokenCap : null;
@@ -308,6 +311,10 @@ export default function registerByoKeysMacros(register) {
     if (!userId) return { ok: false, reason: "no_actor" };
     const { slot } = input || {};
     if (!VALID_SLOTS.has(slot)) return { ok: false, reason: "invalid_slot" };
+    if (byoLimitsAvailable(ctx?.db)) {
+      const c = checkByoBudget(ctx.db, userId, slot);
+      return { ok: true, result: { slot, allowed: c.allowed, reason: c.reason, spentUsd: c.spentUsd ?? 0, spentTokens: c.spentTokens ?? 0 } };
+    }
     const bm = userMap("budgets", userId);
     const um = userMap("usage", userId);
     if (!bm || !um) return { ok: false, reason: "state_unavailable" };
@@ -352,13 +359,13 @@ export default function registerByoKeysMacros(register) {
   register("byo_keys", "rate_limit_set", async (ctx, input = {}) => {
     const userId = ctx?.actor?.userId;
     if (!userId) return { ok: false, reason: "no_actor" };
-    return setRateLimit(userId, input?.slot, input?.maxPerMinute);
+    return setRateLimit(userId, input?.slot, input?.maxPerMinute, ctx?.db);
   }, { note: "Set or clear a per-slot requests-per-minute cap. Enforced token-bucket style by the BYO router (server/lib/byo-router.js#brainChat) on every outbound call through that slot's override, BEFORE the key is decrypted or the provider is contacted." });
 
   register("byo_keys", "rate_limit_status", async (ctx) => {
     const userId = ctx?.actor?.userId;
     if (!userId) return { ok: false, reason: "no_actor" };
-    return getRateLimitStatus(userId);
+    return getRateLimitStatus(userId, Date.now(), ctx?.db);
   }, { note: "Current token-bucket state per rate-limited slot: requests remaining in the rolling 1-minute window + time until the next token refills. Read-only — does not consume a token." });
 
   // ── [M] Model picker per slot from the provider's live model list ──
@@ -742,50 +749,73 @@ export default function registerByoKeysMacros(register) {
 
 export const SPEND_ALERT_THRESHOLDS = Object.freeze([1.0, 0.8]); // checked highest-first
 
-export function checkSpendAlerts() {
+// With a db that has migration 529's tables, the saved budgets and the
+// recorded monthly usage are swept instead of the in-memory maps. The
+// "already alerted" record stays in memory, so after a restart a threshold
+// already crossed this month can alert once more.
+function* budgetEntries(root, db, thisMonth) {
+  if (byoLimitsAvailable(db)) {
+    for (const row of listByoLimits(db)) {
+      if (row.monthly_usd_cap == null && row.monthly_token_cap == null) continue;
+      const use = byoMonthUsage(db, row.user_id, row.brain_slot, thisMonth);
+      yield {
+        userId: row.user_id, slot: row.brain_slot,
+        budget: { monthlyUsdCap: row.monthly_usd_cap, monthlyTokenCap: row.monthly_token_cap },
+        spentUsd: use.costUsd, spentTokens: use.tokens,
+      };
+    }
+    return;
+  }
+  for (const [userId, bm] of root.budgets.entries()) {
+    const um = root.usage.get(userId);
+    for (const [slot, budget] of bm.entries()) {
+      if (!budget) continue;
+      const events = (um?.get(slot)?.events || []).filter((e) => monthKey(e.at) === thisMonth);
+      yield {
+        userId, slot, budget,
+        spentUsd: events.reduce((a, e) => a + e.costUsd, 0),
+        spentTokens: events.reduce((a, e) => a + e.tokensIn + e.tokensOut, 0),
+      };
+    }
+  }
+}
+
+export function checkSpendAlerts(db = null) {
   const root = stateRoot();
   if (!root) return { ok: false, reason: "state_unavailable", fired: [] };
   if (!root.alerts) root.alerts = new Map();
   const thisMonth = monthKey();
   const fired = [];
 
-  for (const [userId, bm] of root.budgets.entries()) {
-    const um = root.usage.get(userId);
-    for (const [slot, budget] of bm.entries()) {
-      if (!budget) continue;
-      const rec = um?.get(slot);
-      const events = (rec?.events || []).filter((e) => monthKey(e.at) === thisMonth);
-      const spentUsd = events.reduce((a, e) => a + e.costUsd, 0);
-      const spentTokens = events.reduce((a, e) => a + e.tokensIn + e.tokensOut, 0);
-      const usdPct = budget.monthlyUsdCap ? spentUsd / budget.monthlyUsdCap : null;
-      const tokenPct = budget.monthlyTokenCap ? spentTokens / budget.monthlyTokenCap : null;
-      const maxPct = Math.max(usdPct ?? -Infinity, tokenPct ?? -Infinity);
-      if (!Number.isFinite(maxPct)) continue; // no cap actually set on this slot
+  for (const { userId, slot, budget, spentUsd, spentTokens } of budgetEntries(root, db, thisMonth)) {
+    const usdPct = budget.monthlyUsdCap ? spentUsd / budget.monthlyUsdCap : null;
+    const tokenPct = budget.monthlyTokenCap ? spentTokens / budget.monthlyTokenCap : null;
+    const maxPct = Math.max(usdPct ?? -Infinity, tokenPct ?? -Infinity);
+    if (!Number.isFinite(maxPct)) continue; // no cap actually set on this slot
 
-      let crossed = null;
-      for (const t of SPEND_ALERT_THRESHOLDS) {
-        if (maxPct >= t) { crossed = t; break; }
-      }
-      if (crossed == null) continue; // under the lowest threshold — nothing to alert
-
-      let alertUserMap = root.alerts.get(userId);
-      if (!alertUserMap) { alertUserMap = new Map(); root.alerts.set(userId, alertUserMap); }
-      const prev = alertUserMap.get(slot);
-      const alreadyAlerted = !!prev && prev.month === thisMonth && prev.threshold >= crossed;
-      if (alreadyAlerted) continue;
-
-      alertUserMap.set(slot, { month: thisMonth, threshold: crossed });
-      fired.push({
-        userId,
-        slot,
-        threshold: crossed,
-        usdPct: usdPct == null ? null : Number(usdPct.toFixed(3)),
-        tokenPct: tokenPct == null ? null : Number(tokenPct.toFixed(3)),
-        spentUsd: Number(spentUsd.toFixed(4)),
-        spentTokens,
-        budget,
-      });
+    let crossed = null;
+    for (const t of SPEND_ALERT_THRESHOLDS) {
+      if (maxPct >= t) { crossed = t; break; }
     }
+    if (crossed == null) continue; // under the lowest threshold — nothing to alert
+
+    let alertUserMap = root.alerts.get(userId);
+    if (!alertUserMap) { alertUserMap = new Map(); root.alerts.set(userId, alertUserMap); }
+    const prev = alertUserMap.get(slot);
+    const alreadyAlerted = !!prev && prev.month === thisMonth && prev.threshold >= crossed;
+    if (alreadyAlerted) continue;
+
+    alertUserMap.set(slot, { month: thisMonth, threshold: crossed });
+    fired.push({
+      userId,
+      slot,
+      threshold: crossed,
+      usdPct: usdPct == null ? null : Number(usdPct.toFixed(3)),
+      tokenPct: tokenPct == null ? null : Number(tokenPct.toFixed(3)),
+      spentUsd: Number(spentUsd.toFixed(4)),
+      spentTokens,
+      budget,
+    });
   }
   return { ok: true, fired };
 }

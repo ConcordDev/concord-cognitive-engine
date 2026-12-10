@@ -1083,8 +1083,11 @@ Rules:
     const maxRetries = Math.min(Math.max(Number.isFinite(rawMaxRetries) ? rawMaxRetries : 2, 0), 3);
     const totalAttemptsAllowed = maxRetries + 1;
 
-    const runMacro = ctx?.runMacro || globalThis.__concordRunMacro;
-    if (typeof runMacro !== "function") return { ok: false, error: "runMacro unavailable" };
+    // multi-file-plan and multi-file-apply are lens actions: runMacro alone
+    // throws "macro not found", so every attempt failed in ms.
+    if (typeof (ctx?.runMacro || globalThis.__concordRunMacro) !== "function" && typeof globalThis.__concordLensActions?.get !== "function") {
+      return { ok: false, error: "runMacro unavailable" };
+    }
 
     const attempts = [];
     let feedback = null;
@@ -1101,7 +1104,7 @@ Rules:
 
       let planRes;
       try {
-        planRes = await runMacro("code", "multi-file-plan", planParams, ctx);
+        planRes = await runLensOrMacro(ctx, "code", "multi-file-plan", planParams);
       } catch (e) {
         planRes = { ok: false, error: `multi-file-plan threw: ${e?.message || e}` };
       }
@@ -1126,7 +1129,7 @@ Rules:
       let applyResult;
       if (!isThirdPartyRepo) {
         try {
-          const applyRes = await runMacro("code", "multi-file-apply", { edits }, ctx);
+          const applyRes = await runLensOrMacro(ctx, "code", "multi-file-apply", { edits });
           applyResult = {
             ok: !!applyRes?.ok,
             attempted: true,
@@ -1201,15 +1204,16 @@ Rules:
     if (!patch) {
       const taskQuery = String(params.taskQuery || params.prompt || "").trim();
       if (!taskQuery) return { ok: false, error: "patch (a propose-verified-patch result) or taskQuery required" };
-      const runMacro = ctx?.runMacro || globalThis.__concordRunMacro;
-      if (typeof runMacro !== "function") return { ok: false, error: "runMacro unavailable to derive a verified patch" };
+      if (typeof (ctx?.runMacro || globalThis.__concordRunMacro) !== "function" && typeof globalThis.__concordLensActions?.get !== "function") {
+        return { ok: false, error: "runMacro unavailable to derive a verified patch" };
+      }
       const deriveParams = { taskQuery, repo: params.repo, ref: params.ref };
       if (params.projectId) deriveParams.projectId = params.projectId;
       if (params.maxEdits) deriveParams.maxEdits = params.maxEdits;
       if (params.retrievalLimit) deriveParams.retrievalLimit = params.retrievalLimit;
       if (params.maxRetries !== undefined) deriveParams.maxRetries = params.maxRetries;
       try {
-        patch = await runMacro("code", "propose-verified-patch", deriveParams, ctx);
+        patch = await runLensOrMacro(ctx, "code", "propose-verified-patch", deriveParams);
       } catch (e) {
         return { ok: false, error: `propose-verified-patch threw: ${e?.message || e}` };
       }

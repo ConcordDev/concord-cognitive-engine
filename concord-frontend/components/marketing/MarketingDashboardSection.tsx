@@ -41,7 +41,7 @@ export function MarketingDashboardSection() {
   useEffect(() => { void refreshDash(); }, [refreshDash]);
 
   return (
-    <div className="rounded-2xl border border-zinc-800 bg-zinc-950/60 overflow-hidden">
+    <div className="rounded-2xl border border-zinc-800 bg-zinc-950 overflow-hidden">
       <header className="flex items-center gap-2 px-4 py-3 border-b border-zinc-800 bg-gradient-to-r from-orange-600/15 to-transparent">
         <Megaphone className="w-5 h-5 text-orange-400" />
         <h2 className="text-sm font-bold text-zinc-100">Marketing Hub</h2>

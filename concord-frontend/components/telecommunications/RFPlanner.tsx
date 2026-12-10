@@ -16,7 +16,7 @@
  * Every rendered value comes from a real macro call. No mock/seed data.
  */
 
-import { useState, useCallback, useEffect, useMemo } from 'react';
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import {
   Antenna, Radar, Radio, TrendingUp, Network, Wifi, AlertTriangle,
@@ -197,6 +197,9 @@ export function RFPlanner({ tab: controlledTab, onTabChange, onDataChanged }: {
   onDataChanged?: () => void;
 } = {}) {
   const [internalTab, setInternalTab] = useState<SubTab>('sites');
+  // FIX-telecommunications-001: button refs for the roving-tabindex tab
+  // strip — the arrow-key handler moves focus to the newly selected tab.
+  const tabButtonRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const tab = controlledTab ?? internalTab;
   const setTab = onTabChange ?? setInternalTab;
   const [busy, setBusy] = useState<string | null>(null);
@@ -282,11 +285,32 @@ export function RFPlanner({ tab: controlledTab, onTabChange, onDataChanged }: {
         </span>
       </header>
 
-      <div className="flex gap-1 bg-zinc-900 rounded-lg p-1 flex-wrap">
-        {TABS.map(({ key, label, icon: Icon }) => (
+      {/* FIX-telecommunications-001: the tab strip was plain buttons with
+          only onClick, so ArrowRight did nothing to focus or selection.
+          It is now a roving-tabindex tablist: ArrowRight/ArrowLeft move
+          focus AND selection (automatic activation, wrapping at the ends),
+          Home/End jump to the first/last tab. */}
+      <div className="flex gap-1 bg-zinc-900 rounded-lg p-1 flex-wrap" role="tablist" aria-label="RF Network Planner tabs">
+        {TABS.map(({ key, label, icon: Icon }, index) => (
           <button
             key={key}
+            ref={(el) => { tabButtonRefs.current[index] = el; }}
+            role="tab"
+            aria-selected={tab === key}
+            tabIndex={tab === key ? 0 : -1}
             onClick={() => { setTab(key); setError(null); }}
+            onKeyDown={(e) => {
+              let next: number | null = null;
+              if (e.key === 'ArrowRight') next = (index + 1) % TABS.length;
+              else if (e.key === 'ArrowLeft') next = (index - 1 + TABS.length) % TABS.length;
+              else if (e.key === 'Home') next = 0;
+              else if (e.key === 'End') next = TABS.length - 1;
+              if (next === null) return;
+              e.preventDefault();
+              setTab(TABS[next].key);
+              setError(null);
+              tabButtonRefs.current[next]?.focus();
+            }}
             className={cn(
               'flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[12px] font-medium transition-colors',
               tab === key ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-zinc-300',

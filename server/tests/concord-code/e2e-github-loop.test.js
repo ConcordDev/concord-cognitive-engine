@@ -278,6 +278,19 @@ describe("Concord Code end to end against a mocked GitHub", () => {
     assert.equal(db.prepare("SELECT COUNT(*) AS n FROM cc_ticket_events WHERE ticket_id = ? AND kind = 'receipt'").get(tid).n, 1);
   });
 
+  test("6b. the project's tests on the device: no push until the batch suite passed, then the batch is ready", async () => {
+    const refused = await call("POST", `/api/concord-code/tickets/${tid}/push-proposal`, { projectId: pid, openPullRequest: true });
+    assert.deepEqual([refused.status, refused.body.error, refused.body.batch_status], [409, "suite_not_passed", "held"]);
+    const batchId = db.prepare("SELECT batch_id FROM cc_tickets WHERE id = ?").get(tid).batch_id;
+    const j = await call("POST", `/api/concord-code/batches/${batchId}/suite-job`, { edits: [{ path: "src/total.js", content: FIXED }], context: [{ path: PIN, content: PIN_SRC }], testFiles: [PIN], language: "javascript" });
+    assert.equal(j.status, 200, JSON.stringify(j.body));
+    const device = { execution: "DEVICE_EXECUTED", runner: "browser", batchId, patchHash: j.body.patchHash, total: 1, passed: 1, failed: 0, elapsedMs: 5 };
+    const r = await call("POST", `/api/concord-code/batches/${batchId}/suite-report`, { jobId: j.body.job.id, report: device });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.deepEqual([r.body.status, r.body.verdict], ["ready", "passed"], "a ticket already VERIFIED by its pin still lets the suite settle");
+    assert.equal(db.prepare("SELECT status FROM cc_tickets WHERE id = ?").get(tid).status, "VERIFIED");
+  });
+
   test("7. push proposal with a pull request: nothing reaches GitHub until it is approved", async () => {
     const before = gh.calls.length;
     const r = await call("POST", `/api/concord-code/tickets/${tid}/push-proposal`, { projectId: pid, openPullRequest: true });

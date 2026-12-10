@@ -290,6 +290,11 @@ const PUBLIC_PREFIXES = [
   // .wasm/.zip/.js under it are not covered by STATIC_ASSET_RE, so without this prefix an
   // unauthenticated request 307s to /login (the file is a static runtime asset, not a page).
   '/pyodide/',
+  // Vendored MapLibre GL worker (public/maplibre/maplibre-gl-worker.mjs, wired by
+  // lib/maplibre/worker.ts). Map views are guest-passed, but the worker script itself is a
+  // .mjs static asset STATIC_ASSET_RE does not cover; without this prefix a signed-out
+  // visitor's worker fetch 307s to /login and the map never loads its worker (GB-1775).
+  '/maplibre/',
   // CC-SBX-03: the isolated runner frame and its two generated worker bundles
   // (public/runner/). Static, no secrets; the frame gets its own CSP below.
   '/runner/',

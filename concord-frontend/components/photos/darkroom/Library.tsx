@@ -98,6 +98,7 @@ export function Library({ onDevelop, onChanged, onToast, selectedId, setSelected
   const [imports, setImports] = useState<{ total: number; done: number; errors: string[] } | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmPhotoDelete, setConfirmPhotoDelete] = useState<string | null>(null);
   const [kw, setKw] = useState('');
   const fileInput = useRef<HTMLInputElement>(null);
   const anchor = useRef<string | null>(null);
@@ -296,7 +297,28 @@ export function Library({ onDevelop, onChanged, onToast, selectedId, setSelected
           )}
           <ul className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2" role="listbox" aria-label="Photos" aria-multiselectable data-testid="dr-grid">
             {photos.map((p) => (
-              <li key={p.id} role="option" aria-selected={p.id === selectedId || sel.has(p.id)}>
+              <li key={p.id} role="option" aria-selected={p.id === selectedId || sel.has(p.id)} className="relative">
+                {/* NT-104: every photo carries its own delete control —
+                    before this the only delete path was the selection
+                    toolbar's bulk delete. Mirrors the album pattern:
+                    a naming trash control at rest, an inline
+                    Delete/Keep confirm, the same delete route and
+                    error wording as the bulk path. */}
+                {confirmPhotoDelete === p.id ? (
+                  <span className="absolute right-1 top-1 z-10 flex items-center gap-1 rounded bg-[var(--dr-panel)] px-1 py-0.5 text-[11px]">
+                    <button type="button" className="dr-btn h-6 border-[var(--dr-bad)] text-[var(--dr-bad)]" data-testid="dr-photo-delete-confirm" onClick={async () => {
+                      const r = await api.post(`/api/photos/${p.id}/delete`, {}, { validateStatus: () => true });
+                      setConfirmPhotoDelete(null);
+                      if (!r.data?.ok) { onToast(r.data?.error === 'release_live' ? 'A released photo must be withdrawn before it can be deleted.' : r.data?.error === 'release_owned' ? 'Someone bought a photo you chose, so it stays to keep their copy.' : r.data?.error || 'not deleted'); return; }
+                      setSel((s) => { const n = new Set(s); n.delete(p.id); return n; });
+                      if (selectedId === p.id) setSelectedId(null);
+                      await load(); onToast('Deleted.');
+                    }}>Delete</button>
+                    <button type="button" className="dr-btn h-6" onClick={() => setConfirmPhotoDelete(null)}>Keep</button>
+                  </span>
+                ) : (
+                  <button type="button" className="dr-icon absolute right-1 top-1 z-10" aria-label={`Delete photo ${photoName(p)}`} onClick={() => setConfirmPhotoDelete(p.id)}><Trash2 className="h-3.5 w-3.5" /></button>
+                )}
                 <button type="button" className="dr-thumb w-full text-left" aria-selected={p.id === selectedId || sel.has(p.id)} data-rejected={p.flag === 'reject'}
                   onClick={(e) => click(p, e)} onDoubleClick={() => onDevelop(p, photos)} aria-label={`${photoName(p)}, ${p.rating} stars${p.flag !== 'none' ? `, ${FLAG_NAMES[p.flag]}` : ''}`} data-testid="dr-thumb">
                   <div className="flex aspect-[4/3] items-center justify-center bg-[var(--dr-well)]">

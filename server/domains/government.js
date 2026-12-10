@@ -1191,7 +1191,27 @@ export default function registerGovernmentActions(registerLensAction) {
     }
     try {
       const url = `${DATAGOV_API_BASE}/package_search?q=${encodeURIComponent(query)}&rows=20`;
-      const data = await fetchJsonGov(url, { "X-Api-Key": apiKey });
+      // FIX-government-008: a transient gateway refusal (502/503/504) or a
+      // dropped connection is retried once after a short pause — the 503
+      // "no healthy upstream" the walk hit clears on its own, and one retry
+      // is what turns it into results instead of a dead end. A 4xx (bad
+      // key, bad query) is not retried: it will not clear.
+      let data;
+      let lastErr = null;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          data = await fetchJsonGov(url, { "X-Api-Key": apiKey });
+          lastErr = null;
+          break;
+        } catch (e) {
+          lastErr = e;
+          const msg = e instanceof Error ? e.message : "";
+          const transient = /^HTTP (502|503|504)\b/.test(msg) || /abort|ECONNRESET|ETIMEDOUT|fetch failed|network/i.test(msg);
+          if (!transient || attempt === 1) break;
+          await new Promise((r) => setTimeout(r, 1000));
+        }
+      }
+      if (lastErr) throw lastErr;
       const results = (data?.result?.results || []).map(r => ({
         id: r.id, name: r.name, title: r.title,
         organization: r.organization?.title || "",

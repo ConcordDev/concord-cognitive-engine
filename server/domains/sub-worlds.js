@@ -18,6 +18,7 @@
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { badNumber, readingOrNull } from "../lib/finite-input.js";
 import { seedSubWorldStarterContent } from "../lib/sub-world-starter-content.js";
+import { registerLensExportProvider } from "../lib/lens-export.js";
 
 export default function registerSubWorldsActions(registerLensActionRaw) {
   registerLensActionRaw = guardAnonWrites(registerLensActionRaw); // anonymous callers can read, not write (lib/lens-authz.js)
@@ -398,6 +399,62 @@ export default function registerSubWorldsActions(registerLensActionRaw) {
   // own records), and their worlds-table rows not backed by a store
   // world or claimed as a draft's mint. Store rows come first in the
   // shipped order; bridged rows follow, newest first.
+  // FIX-sub-worlds-008 + NT-sub-worlds-export_nothing-280: the generic
+  // panel-state leg reads only the STATE Map bucket, which was empty for
+  // the caller, so Export reported nothing over 5 visible worlds. This
+  // provider returns the same union the list action returns, through the
+  // same view functions and the same dedup. It registers under
+  // "sub-worlds" (hyphen): the lenses layout passes the route slug as the
+  // export domain, and the domain module's "sub_worlds" is the action-bus
+  // name, not the export domain.
+  registerLensExportProvider("sub-worlds", (ctx) => {
+    const s = getState();
+    if (!s) return [];
+    const me = actor(ctx);
+    if (!me || me === "anon") return [];
+    const rows = [];
+    for (const w of userWorlds(s, me)) {
+      const v = publicView(w, me);
+      rows.push({
+        id: v.world_id,
+        type: "world",
+        title: v.name || "Untitled world",
+        createdAt: v.spawned_at ? new Date(v.spawned_at).toISOString() : null,
+        updatedAt: v.updated_at ? new Date(v.updated_at).toISOString() : null,
+        data: v,
+      });
+    }
+    const storeIds = new Set();
+    for (const l of s.worlds.values()) for (const w of l) storeIds.add(w.world_id);
+    const claimedMints = new Set();
+    for (const { creatorId, draft } of creatorDrafts()) {
+      if (draft.publishedWorldId) claimedMints.add(draft.publishedWorldId);
+      if (creatorId !== me) continue;
+      const v = draftView(s, creatorId, draft, me);
+      rows.push({
+        id: v.world_id,
+        type: "world-draft",
+        title: v.name || "Untitled draft",
+        createdAt: v.spawned_at ? new Date(v.spawned_at).toISOString() : null,
+        updatedAt: v.updated_at ? new Date(v.updated_at).toISOString() : null,
+        data: v,
+      });
+    }
+    for (const row of tableWorldRows(ctx)) {
+      if (storeIds.has(row.id) || claimedMints.has(row.id)) continue;
+      if (row.created_by !== me) continue;
+      const v = tableView(s, row, me);
+      rows.push({
+        id: v.world_id,
+        type: "world",
+        title: v.name || "Untitled world",
+        createdAt: v.spawned_at ? new Date(v.spawned_at).toISOString() : null,
+        updatedAt: v.updated_at ? new Date(v.updated_at).toISOString() : null,
+        data: v,
+      });
+    }
+    return rows;
+  });
   registerLensAction("sub_worlds", "list", (ctx, _a, params = {}) => {
   try {
     const s = getState(); if (!s) return { ok: false, error: "STATE unavailable" };

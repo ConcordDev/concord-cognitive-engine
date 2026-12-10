@@ -28,8 +28,12 @@ const UNREPORTED_RATE = new Set(['', '?', '—', '-', 'n/a', 'na', 'null', 'unde
  * current_world, status, reputation. There is no per-kilometre rate on
  * that row. A missing rate used to render as "?/km".
  */
-export function walkerRateLabel(walker: { costPerKm?: unknown; cost_per_km?: unknown }): string {
+export function walkerRateLabel(walker: { costPerKm?: unknown; cost_per_km?: unknown; avg_fee_sparks?: unknown; avgFeeSparks?: unknown }): string {
   const raw = walker.costPerKm ?? walker.cost_per_km;
+  const avgFee = walker.avg_fee_sparks ?? walker.avgFeeSparks;
+  if (raw == null && typeof avgFee === 'number' && Number.isFinite(avgFee)) {
+    return `${Math.round(avgFee)} sparks avg fee`;
+  }
   if (typeof raw === 'number' && Number.isFinite(raw)) return `${raw}/km`;
   if (typeof raw === 'string') {
     const trimmed = raw.trim();

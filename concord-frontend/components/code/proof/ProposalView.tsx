@@ -12,7 +12,7 @@ import type { AgentApi, AiProposal } from './AgentPane';
 
 const MonacoDiffViewer = dynamic(() => import('../MonacoDiffViewer'), { ssr: false });
 
-const ORIGIN: Record<AiProposal['origin'], string> = { change: 'Project change', edit: 'File edit', refactor: 'Refactor', tests: 'Tests', draft: 'New file (built)', generate: 'New file (template)' };
+const ORIGIN: Record<AiProposal['origin'], string> = { change: 'Project change', edit: 'File edit', refactor: 'Refactor', tests: 'Tests', draft: 'New file (built)', generate: 'New file (template)', ask: 'From Ask' };
 
 export function ProposalView({ proposal, agent, onBack, narrow }: { proposal: AiProposal; agent: AgentApi; onBack: () => void; narrow: boolean }) {
   const [file, setFile] = useState(proposal.edits[0]?.path || '');

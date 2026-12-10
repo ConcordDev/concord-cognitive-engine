@@ -279,7 +279,7 @@ const PROVIDER_INFO = Object.freeze({
  * What the chat shows when the user's own key failed and Concord's free brain
  * answered instead. Built from the provider id and the already-safe
  * "<provider>_<status>" error only, so no key or provider body can reach it.
- * @param {{provider?:string, error?:string}|null|undefined} fb  brainChat's byoFallback
+ * @param {{provider?:string, error?:string, budgetReason?:string}|null|undefined} fb  brainChat's byoFallback
  * @returns {{provider:string, error:string, message:string}|null}
  */
 /** A provider's display name ("Anthropic Claude"), or its id when unknown. */
@@ -302,6 +302,48 @@ export function byoFallbackNotice(fb) {
     provider,
     error,
     message: `Your ${name} key didn't work: ${why} (${error}). Concord's free brain answered instead.`,
+  };
+}
+
+/** The errors that mean "a limit the user set stopped this call". */
+export const BYO_LIMIT_ERRORS = Object.freeze(["rate_limited", "byo_budget_exceeded"]);
+
+const _usd = (n) => "$" + Number(n || 0).toFixed(2);
+
+/**
+ * The message for a call the user's OWN limit stopped: their per-minute rate
+ * limit or their monthly budget cap. Nothing is sent to the provider and no
+ * other model answers in its place, so the message says that, gives the real
+ * numbers, and names one next step (the keys page, where the limit is set).
+ * Built only from the provider id and numbers, never from a key or a body.
+ *
+ * @param {{provider?:string, error?:string, budgetReason?:string, spentUsd?:number,
+ *   spentTokens?:number, budget?:{monthlyUsdCap?:number|null, monthlyTokenCap?:number|null},
+ *   retryAfterMs?:number, maxPerMinute?:number}|null|undefined} r  the router's refusal
+ * @returns {{provider:string, error:string, message:string, action:{label:string, href:string}}|null}
+ */
+export function byoLimitNotice(r) {
+  if (!r || !r.provider || !BYO_LIMIT_ERRORS.includes(r.error)) return null;
+  const provider = String(r.provider);
+  const name = PROVIDER_INFO[provider]?.name || provider;
+  const action = { label: "Change your limits", href: "/lenses/byo-keys" };
+  if (r.error === "rate_limited") {
+    const secs = Math.max(1, Math.ceil(Number(r.retryAfterMs || 0) / 1000));
+    const per = Number(r.maxPerMinute) > 0 ? `${Number(r.maxPerMinute)} request${Number(r.maxPerMinute) === 1 ? "" : "s"} a minute` : "the requests-a-minute limit";
+    return {
+      provider, error: r.error, action,
+      message: `You're over the ${per} you set for your ${name} key. Nothing was sent to ${name} and no other model answered. Try again in ${secs}s, or raise the limit.`,
+    };
+  }
+  const b = r.budget || {};
+  const over = r.budgetReason === "usd_cap_exceeded" && b.monthlyUsdCap != null
+    ? `the ${_usd(b.monthlyUsdCap)} monthly budget you set for your ${name} key (${_usd(r.spentUsd)} spent this month, estimated)`
+    : r.budgetReason === "token_cap_exceeded" && b.monthlyTokenCap != null
+      ? `the ${Number(b.monthlyTokenCap).toLocaleString("en-US")}-token monthly budget you set for your ${name} key (${Number(r.spentTokens || 0).toLocaleString("en-US")} used this month)`
+      : `the monthly budget you set for your ${name} key`;
+  return {
+    provider, error: r.error, action,
+    message: `You're over your cap: ${over}. Nothing was sent to ${name} and no other model answered. Raise or clear the budget, or wait for next month.`,
   };
 }
 

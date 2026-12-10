@@ -34,14 +34,15 @@ const SCAFFOLDING_TYPES = new Set(["domain_action"]);
 /**
  * Lenses verified to keep NO caller store anywhere (GB-1538 premise,
  * 2026-11-14): lattice presents brain/corpus data and has no domain
- * store or panel bag; narrative-walk's beats are an authored catalog;
- * frontier is an engine shell whose engines live in other domains.
+ * store or panel bag; narrative-walk's beats are an authored catalog.
+ * (frontier left this set under FIX-frontier-003: the engine shell
+ * now keeps a per-user run log — server/domains/frontier.js.)
  * For these lenses an empty export means the caller has nothing here —
  * the export must not claim panel records were excluded (the menu's
  * state-backed notice is the honest one). The set is named and closed:
  * a domain joins it only on a verified no-store premise.
  */
-const NO_STORE_DOMAINS = new Set(["lattice", "narrative-walk", "frontier", "ledger"]);
+const NO_STORE_DOMAINS = new Set(["lattice", "narrative-walk", "ledger"]);
 
 export function isNoStoreDomain(domain) {
   return NO_STORE_DOMAINS.has(domain);
@@ -187,7 +188,13 @@ function plainRecord(rec) {
 function rowFromRecord(rec, type) {
   const data = plainRecord(rec);
   return {
-    id: rec.id ?? null,
+    // FIX-sub-worlds-008: records keyed by world_id (sub-worlds store
+    // worlds) carry no `id` — without the fallback the state leg exported
+    // them with id null, which collectLensExport's dedup cannot match
+    // against the provider's rows, so the same world rode twice. The
+    // fallback gives the row its real id, and the dedup then drops the
+    // state-leg copy when the provider already carries the world.
+    id: rec.id ?? rec.world_id ?? null,
     type: typeof type === "string" && type ? type : "record",
     title: (typeof rec.title === "string" && rec.title)
       || (typeof rec.name === "string" && rec.name)

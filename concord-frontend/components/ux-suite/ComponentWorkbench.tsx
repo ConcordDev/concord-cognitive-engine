@@ -22,6 +22,7 @@
 
 import { useCallback, useEffect, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { lensRun } from '@/lib/api/client';
+import { PreviewMount } from './PreviewMount';
 import {
   Search, Loader2, Star, Code2, Eye, SlidersHorizontal, ShieldCheck,
   Layers3, RotateCcw, ExternalLink, Check, X, AlertTriangle, Info,
@@ -418,7 +419,11 @@ export function ComponentWorkbench() {
                 ))}
               </div>
 
-              {/* ── PREVIEW ── */}
+              {/* ── PREVIEW ──
+                  FIX-ux-suite-002: the tab mounts the component itself
+                  (PreviewMount), interactive — not only the inspector
+                  shell. The inspector detail (props JSON, live-mount
+                  link, sandbox note) stays below the mount. */}
               {tab === 'preview' && (
                 <div>
                   <div className="mb-2 flex flex-wrap gap-1">
@@ -432,35 +437,26 @@ export function ComponentWorkbench() {
                       </button>
                     ))}
                   </div>
-                  <div className="rounded-lg border border-zinc-800 bg-[#0a0a0f] p-4">
-                    <div className="mb-3 flex items-center gap-2 text-[10px] uppercase tracking-wider text-zinc-400">
-                      <span className="h-2 w-2 rounded-full bg-rose-500/60" />
-                      <span className="h-2 w-2 rounded-full bg-amber-500/60" />
-                      <span className="h-2 w-2 rounded-full bg-emerald-500/60" />
-                      <span className="ml-1">component inspector · {selComp.name} [{previewState}] — shell + props; the component itself runs at its live mount</span>
-                    </div>
-                    <div className="rounded-md border border-dashed border-zinc-800 bg-zinc-950/60 p-5 text-center">
-                      <p className="font-mono text-sm text-zinc-200">&lt;{selComp.name} /&gt;</p>
-                      <p className="mt-1 text-[11px] text-zinc-400">
-                        State: <span className="text-fuchsia-300">{previewState}</span>
-                      </p>
-                      {typeof preview?.liveMount === 'string' && (
-                        <p className="mb-2 text-[11px]">
-                          <a href={preview.liveMount as string} className="text-fuchsia-300 underline">
-                            See {selComp.name} running at its live mount →
-                          </a>
-                        </p>
-                      )}
-                      {preview?.props != null && (
-                        <pre className="mt-3 overflow-x-auto rounded bg-black/40 p-2 text-left text-[10px] text-zinc-400">
-{JSON.stringify(preview.props, null, 2)}
-                        </pre>
-                      )}
-                      {(preview?.sandbox as { note?: string })?.note && (
-                        <p className="mt-2 text-[10px] text-zinc-400">{(preview!.sandbox as { note: string }).note}</p>
-                      )}
-                    </div>
-                  </div>
+                  <PreviewMount
+                    name={selComp.name}
+                    state={previewState}
+                    props={propValues}
+                    liveMount={typeof preview?.liveMount === 'string' ? preview.liveMount : undefined}
+                    descriptorProps={preview?.props as Record<string, unknown> | undefined}
+                    sandboxNote={(preview?.sandbox as { note?: string })?.note}
+                  />
+                    {Array.isArray(preview?.related) && (preview.related as Array<{ name: string }>).length > 0 && (
+                      <div className="mt-3 text-left">
+                        <p className="text-[10px] uppercase tracking-wider text-zinc-400">Related connections</p>
+                        <div className="mt-1 flex flex-wrap gap-1">
+                          {(preview.related as Array<{ name: string }>).map((r) => (
+                            <button key={r.name} type="button" onClick={() => loadComponent(r.name, 'default')} className="rounded border border-zinc-800 px-2 py-0.5 text-[10px] text-zinc-300 hover:border-fuchsia-500/50">
+                              {r.name}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                 </div>
               )}
 

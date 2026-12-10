@@ -99,6 +99,14 @@ export function ServicesDeskPanel() {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [showEditor, setShowEditor] = useState(false);
+
+  // FIX-services-003: Escape dismisses the service editor while it is open.
+  useEffect(() => {
+    if (!showEditor) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setShowEditor(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showEditor]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [actionResult, setActionResult] = useState<Record<string, unknown> | null>(null);
   const [dockAppointmentId, setDockAppointmentId] = useState<string | null>(null);
@@ -860,7 +868,7 @@ export function ServicesDeskPanel() {
 
       {/* AI Actions */}
 
-      {/* Quick Stats Row */}
+      {/* Quick Stats Row — FIX-services-007: business labels for business numbers (was Healthy / Avg Uptime / Endpoints). */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0 * 0.05 }} className={ds.panel + ' flex items-center gap-3'}>
           <Scissors className="w-5 h-5 text-pink-400" />
@@ -873,21 +881,21 @@ export function ServicesDeskPanel() {
           <Activity className="w-5 h-5 text-green-400" />
           <div>
             <p className="text-lg font-bold text-white">{appointments.filter(a => a.meta.status !== 'cancelled' && a.meta.status !== 'no_show').length}</p>
-            <p className="text-xs text-gray-400">Healthy</p>
+            <p className="text-xs text-gray-400">Active bookings</p>
           </div>
         </motion.div>
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 2 * 0.05 }} className={ds.panel + ' flex items-center gap-3'}>
           <TrendingUp className="w-5 h-5 text-blue-400" />
           <div>
             <p className="text-lg font-bold text-white">{dashboardStats.noShowRate > 0 ? `${(100 - dashboardStats.noShowRate).toFixed(0)}%` : '100%'}</p>
-            <p className="text-xs text-gray-400">Avg Uptime</p>
+            <p className="text-xs text-gray-400">Show-up rate</p>
           </div>
         </motion.div>
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 3 * 0.05 }} className={ds.panel + ' flex items-center gap-3'}>
           <BarChart3 className="w-5 h-5 text-purple-400" />
           <div>
             <p className="text-lg font-bold text-white">{appointments.length + staff.length}</p>
-            <p className="text-xs text-gray-400">Endpoints</p>
+            <p className="text-xs text-gray-400">Appointments + staff</p>
           </div>
         </motion.div>
       </div>
@@ -1047,13 +1055,19 @@ export function ServicesDeskPanel() {
                 ))}
               </div>
             )}
-            {/* reminderGenerate */}
+            {/* reminderGenerate — services-007: the server returns both
+              count (appointments matched in the window) and created
+              (records actually written, deduped against the auto-reminder).
+              The headline must be created, not count: a self-booking whose
+              auto-reminder already covers it matches 1 but creates 0, and
+              reporting 1 claims a creation that never happened (B3, L7730;
+              reproduced live by B8, 2026-12-09). */}
             {actionResult.reminders !== undefined && Array.isArray(actionResult.reminders) && (
               <div className="space-y-2">
                 <div className="p-2 bg-lattice-surface rounded text-center">
-                  <p className="text-sm font-bold text-neon-cyan">{String(actionResult.count)}</p>
+                  <p className="text-sm font-bold text-neon-cyan">{String(Number(actionResult.created ?? actionResult.count))}</p>
                   <p className="text-[10px] text-gray-400">Reminders Generated</p>
-                  <p className="text-[10px] text-gray-500">Booked &amp; confirmed appointments in the next 24 hours{Number(actionResult.count) === 0 ? ' — none are due in that window' : ''}</p>
+                  <p className="text-[10px] text-gray-500">Booked &amp; confirmed appointments in the next 24 hours{Number(actionResult.count) === 0 ? ' — none are due in that window' : Number(actionResult.created ?? actionResult.count) < Number(actionResult.count) ? ` — ${Number(actionResult.count) - Number(actionResult.created ?? actionResult.count)} already scheduled` : ''}</p>
                 </div>
                 {(actionResult.reminders as {client:string;service:string;date:string}[]).slice(0,4).map((r, i) => (
                   <div key={i} className="px-2 py-1 bg-lattice-surface rounded text-xs">

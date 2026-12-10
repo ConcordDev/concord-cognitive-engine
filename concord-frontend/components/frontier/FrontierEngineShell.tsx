@@ -98,20 +98,50 @@ function isRefusalEnvelope(payload: unknown): payload is { ok: false; error: str
   );
 }
 
+// FIX-frontier-003: record a completed run in the caller's frontier
+// run log so the lens export carries the run results. Fire-and-forget
+// — a recording failure never masks the run's own outcome. Every
+// frontier panel records through here: panels on runFrontierMacro get
+// it built in, panels on the generic lensRun call it after a
+// successful run (the reopened proof found lensRun panels' runs
+// missing from the export while runFrontierMacro panels' recorded).
+export function recordFrontierRun(
+  domain: string,
+  name: string,
+  input: Record<string, unknown>,
+  result: unknown,
+): void {
+  void api
+    .post('/api/lens/run', {
+      domain: 'frontier',
+      action: 'recordRun',
+      input: { engineDomain: domain, macro: name, input, result },
+    })
+    .catch(() => undefined);
+}
+
 export async function runFrontierMacro<T = unknown>(
   domain: string,
   name: string,
   input: Record<string, unknown>,
+  opts?: { record?: boolean },
 ): Promise<FrontierMacroResult<T>> {
   try {
     const res = await api.post('/api/lens/run', { domain, action: name, input });
     const payload: unknown = res?.data?.result;
+    // Transport failures (no payload) record nothing: no run happened.
+    // Mount-time fetches pass { record: false }: they are not user runs.
+    const recordRun = (result: unknown) => {
+      if (opts?.record !== false) recordFrontierRun(domain, name, input, result);
+    };
     if (isRefusalEnvelope(payload)) {
+      recordRun(payload);
       return { ok: false, result: null, error: payload.error, refusal: payload };
     }
     if (res?.data?.ok === false) {
       return { ok: false, result: null, error: String(res?.data?.error || 'request failed'), refusal: null };
     }
+    recordRun(payload ?? null);
     return { ok: true, result: (payload ?? null) as T, error: null, refusal: null };
   } catch (e) {
     return { ok: false, result: null, error: e instanceof Error ? e.message : String(e), refusal: null };

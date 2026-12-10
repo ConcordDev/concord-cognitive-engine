@@ -224,7 +224,7 @@ function useEstateValue(onNavigate?: (tab: string) => void) {
   const openListing = async () => {
     if (!olNpc.trim()) return flash('Enter the dying NPC id to list.');
     const price = heirSlotPriceCc(olPrice);
-    if (price == null) return flash('Price has to be a number from 0 to 1,000,000. 0 is allowed.');
+    if (price == null) return flash('Slot price must be above 0 CC, up to 1,000,000.');
     setOlBusy(true);
     const r = (await run('open_listing', {
       dyingNpcId: olNpc.trim(), heirSlotPriceCc: price,

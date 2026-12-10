@@ -1721,7 +1721,9 @@ export default function registerAutomotiveActions(registerLensAction) {
     const userId = aidAu(ctx);
     const r = listAu(s.renewals, userId).find(x => x.id === String(params.id || ""));
     if (!r) return { ok: false, error: "renewal not found" };
-    for (const k of ['title', 'provider', 'policyNumber', 'renewalDate', 'note']) if (typeof params[k] === 'string') r[k] = params[k];
+    // FIX-automotive-005: a cleared title refuses on update too, matching create.
+    if (typeof params.title === 'string' && !params.title.trim()) return { ok: false, error: "title required" };
+    for (const k of ['title', 'provider', 'policyNumber', 'renewalDate', 'note']) if (typeof params[k] === 'string') r[k] = k === 'title' ? params[k].trim() : params[k];
     if (Number.isFinite(Number(params.premium))) r.premium = Number(params.premium);
     if (Number.isFinite(Number(params.coverageLimitMiles))) r.coverageLimitMiles = Number(params.coverageLimitMiles);
     if (Number.isFinite(Number(params.reminderDays))) r.reminderDays = Math.max(1, Number(params.reminderDays));

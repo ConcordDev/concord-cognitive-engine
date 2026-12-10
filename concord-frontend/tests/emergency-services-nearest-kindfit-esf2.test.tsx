@@ -29,7 +29,9 @@ const INCIDENT = {
   location: '', status: 'open', assignedUnitId: null, lat: 40.0, lng: -73.0,
 };
 const NEAREST = {
-  recommended: { id: 'unit_1', name: 'Engine Plotted', kind: 'fire_engine', station: 'ST-1', distanceKm: 0.56, etaMinutes: 1, kindMatch: false },
+  // Ranking half: no positioned ambulance, so the server recommends
+  // nothing; the fire_engine stays listed unbadged.
+  recommended: null,
   ranked: [
     { id: 'unit_1', name: 'Engine Plotted', kind: 'fire_engine', station: 'ST-1', distanceKm: 0.56, etaMinutes: 1, kindMatch: false },
   ],
@@ -69,5 +71,13 @@ describe('CADConsole — nearest-unit kind fitness (ES-F2)', () => {
     fireEvent.click(getByText('Cardiac arrest'));
     expect(await findByText(/No available ambulance with a map position/)).toBeInTheDocument();
     expect(await findByText(/Medic Unplotted \(ambulance\) is available but has no map position/)).toBeInTheDocument();
+  });
+
+  it('does not badge the wrong-kind unit RECOMMEND when nothing is recommended', async () => {
+    const { getByText, findByText, queryByText } = render(<CADConsole />);
+    await waitFor(() => expect(getByText('Cardiac arrest')).toBeInTheDocument());
+    fireEvent.click(getByText('Cardiac arrest'));
+    expect(await findByText(/Engine Plotted/)).toBeInTheDocument();
+    expect(queryByText('RECOMMEND')).not.toBeInTheDocument();
   });
 });

@@ -302,6 +302,13 @@ function NewExperimentModal({ onClose, onCreated }: { onClose: () => void; onCre
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // FIX-ml-006: Escape dismisses the New Experiment form like the backdrop does.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
   const create = async () => {
     if (!cfg.name.trim()) { setError('Name required'); return; }
     if (cfg.name.trim().length > 200) { setError('Name must be 200 characters or fewer.'); return; }

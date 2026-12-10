@@ -201,8 +201,19 @@ function unavailable(src, key, reason) {
   };
 }
 
-function served(src, e, stale, extra = {}) {
-  return { status: stale ? "stale" : "fresh", data: e.data, fetchedAt: e.fetchedAt, stale, source: src.id, ...extra };
+// FIX-ux-suite-014: a stale serve says when a fresh fetch may be retried —
+// the latest of the source breaker deadline, the per-key backoff deadline,
+// and the entry's TTL expiry, when any of those is still in the future.
+function retryAtFor(src, key, entry, ttlMs) {
+  const now = _cfg.now();
+  const kf = key === undefined ? undefined : src.keyFail.get(key);
+  const candidates = [src.backoff.until, kf?.until, entry ? entry.fetchedAt + ttlMs : 0]
+    .filter((v) => Number.isFinite(v) && v > now);
+  return candidates.length ? Math.max(...candidates) : null;
+}
+
+function served(src, e, stale, extra = {}, key, ttlMs) {
+  return { status: stale ? "stale" : "fresh", data: e.data, fetchedAt: e.fetchedAt, stale, source: src.id, ...extra, ...(stale ? { retryAt: retryAtFor(src, key, e, ttlMs) } : {}) };
 }
 
 function backoffActive(src) {
@@ -298,10 +309,10 @@ async function resolve(src, key, { allowStale = true, force = false, ttlMs, fetc
   const ttl = Number.isFinite(ttlMs) && ttlMs >= 0 ? ttlMs : src.cfg.ttlMs; // 0 = always refetch (legacy cachedFetchJson)
   const entry = src.entries.get(key);
   const age = entry ? _cfg.now() - entry.fetchedAt : Infinity;
-  if (entry && age < ttl && !force) { src.st.hits++; return served(src, entry, false); }
+  if (entry && age < ttl && !force) { src.st.hits++; return served(src, entry, false, {}, key, ttl); }
 
   const staleOk = !!entry && age <= src.cfg.staleMaxMs && allowStale;
-  const useStale = () => { src.st.staleServed++; return served(src, entry, true); };
+  const useStale = () => { src.st.staleServed++; return served(src, entry, true, {}, key, ttl); };
 
   // Someone is already refreshing this key: share it (or serve stale meanwhile).
   const existing = src.inflight.get(key);
@@ -321,11 +332,11 @@ async function resolve(src, key, { allowStale = true, force = false, ttlMs, fetc
   logUpstream(src, key, why || (staleOk && !force ? "swr" : "miss"));
   const p = runUpstream(src, key, fetcher || src.cfg.fetcher).then((r) => {
     src.inflight.delete(key);
-    if (r.ok) return served(src, src.entries.get(key), false);
+    if (r.ok) return served(src, src.entries.get(key), false, {}, key, ttl);
     const e = src.entries.get(key);
     if (e && _cfg.now() - e.fetchedAt <= src.cfg.staleMaxMs && allowStale) {
       src.st.staleServed++;
-      return { ...served(src, e, true), _error: r.error };
+      return { ...served(src, e, true, {}, key, ttl), _error: r.error };
     }
     const u = unavailable(src, key, `upstream_error: ${String(r.error?.message || r.error)}`);
     u._error = r.error;

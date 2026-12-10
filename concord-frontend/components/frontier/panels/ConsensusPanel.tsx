@@ -40,7 +40,7 @@ import { ds } from '@/lib/design-system';
 import { cn } from '@/lib/utils';
 import { lensRun } from '@/lib/api/client';
 import { useLensCommand } from '@/hooks/useLensCommand';
-import { ComputeCell, VerifyCell, BoundaryCell, type VerifyStatus } from '@/components/frontier/FrontierEngineShell';
+import { ComputeCell, VerifyCell, BoundaryCell, recordFrontierRun, type VerifyStatus } from '@/components/frontier/FrontierEngineShell';
 import type { FrontierEngineDef } from '@/lib/frontier-engines';
 
 type ActionId = 'append' | 'merge' | 'state' | 'equivocation';
@@ -145,6 +145,7 @@ export function ConsensusPanel({ engine }: { engine: FrontierEngineDef }) {
         const trimmed = key.trim();
         if (!trimmed) { setReason('A key is required.'); setStatus('refused'); return; }
         const res = await lensRun<AppendResult>('mesh', 'consensusAppend', { key: trimmed, value });
+        if (res.data?.ok) recordFrontierRun('mesh', 'consensusAppend', { key: trimmed, value }, res.data.result ?? null);
         setRunCount((n) => n + 1);
         if (!res.data?.ok || !res.data.result) {
           setReason(res.data?.error || 'Unknown refusal.');
@@ -163,6 +164,7 @@ export function ConsensusPanel({ engine }: { engine: FrontierEngineDef }) {
           ? { ...source, payload: { ...source.payload, value: tamperedValue } }
           : source;
         const res = await lensRun<MergeResult>('mesh', 'consensusMergeRemote', { record });
+        if (res.data?.ok) recordFrontierRun('mesh', 'consensusMergeRemote', { record }, res.data.result ?? null);
         setRunCount((n) => n + 1);
         if (!res.data?.ok || !res.data.result) {
           setReason(res.data?.error || 'Unknown refusal.');
@@ -174,6 +176,7 @@ export function ConsensusPanel({ engine }: { engine: FrontierEngineDef }) {
         void refreshStatus();
       } else if (action === 'state') {
         const res = await lensRun<StateResult>('mesh', 'consensusState', {});
+        if (res.data?.ok) recordFrontierRun('mesh', 'consensusState', {}, res.data.result ?? null);
         setRunCount((n) => n + 1);
         if (!res.data?.ok || !res.data.result) {
           setReason(res.data?.error || 'Unknown refusal.');
@@ -185,6 +188,7 @@ export function ConsensusPanel({ engine }: { engine: FrontierEngineDef }) {
       } else {
         const input: Record<string, unknown> = scopeToSelf && myStatus ? { nodeId: myStatus.nodeId } : {};
         const res = await lensRun<EquivocationResult>('mesh', 'consensusEquivocation', input);
+        if (res.data?.ok) recordFrontierRun('mesh', 'consensusEquivocation', input, res.data.result ?? null);
         setRunCount((n) => n + 1);
         if (!res.data?.ok || !res.data.result) {
           setReason(res.data?.error || 'Unknown refusal.');

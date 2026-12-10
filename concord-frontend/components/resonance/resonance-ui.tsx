@@ -860,8 +860,8 @@ export function HistorySparkline({ readings }: { readings: HistoryPoint[] }) {
 // Export helper
 // ============================================================================
 
-export function exportResonanceData(scan: BoundaryScan | undefined, history: HistoryPoint[], format: 'json' | 'csv') {
-  if (!scan && history.length === 0) return;
+export function exportResonanceData(scan: BoundaryScan | undefined, history: HistoryPoint[], format: 'json' | 'csv'): boolean {
+  if (!scan && history.length === 0) return false;
 
   let content: string;
   let filename: string;
@@ -913,4 +913,5 @@ export function exportResonanceData(scan: BoundaryScan | undefined, history: His
   a.click();
   a.remove();
   URL.revokeObjectURL(url);
+  return true;
 }

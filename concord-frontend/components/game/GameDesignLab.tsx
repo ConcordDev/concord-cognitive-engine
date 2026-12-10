@@ -346,7 +346,7 @@ function PlaytestSessions() {
         const msg = typeof result.message === 'string' ? result.message : null;
         setActNote(msg || (action === 'levelup'
           ? 'Level up finished. The level on this session is shown above.'
-          : 'Claim finished. XP on this session changes only when the reward is recorded.'));
+          : 'Claim finished.'));
       }
       await refetch();
     } catch (e) { setError(e instanceof Error ? e.message : `${action} failed`); }

@@ -219,14 +219,14 @@ export function ProjectsPanel() {
           >
             <h3 className="font-semibold">New Home Project</h3>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <input value={newProject.name} onChange={e => setNewProject(p => ({ ...p, name: e.target.value }))} placeholder="Project name..." className="input-lattice" />
+              <input value={newProject.name} onChange={e => setNewProject(p => ({ ...p, name: e.target.value }))} placeholder="Project name..." className="input-lattice placeholder:text-gray-400" />
               {newProject.name.length > BOUNDS.TITLE && <span role="note" className="col-span-full text-xs text-rose-300">Project name is limited to {BOUNDS.TITLE} characters (got {newProject.name.length}).</span>}
               <select value={newProject.room} onChange={e => setNewProject(p => ({ ...p, room: e.target.value }))} className="input-lattice">
                 {ROOM_OPTIONS.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
               </select>
-              <input type="number" min={0} max={BOUNDS.MONEY_MAX} value={newProject.budget || ''} onChange={e => setNewProject(p => ({ ...p, budget: Number(e.target.value) }))} placeholder="Budget..." className="input-lattice" />
+              <input type="number" min={0} max={BOUNDS.MONEY_MAX} value={newProject.budget || ''} onChange={e => setNewProject(p => ({ ...p, budget: Number(e.target.value) }))} placeholder="Budget..." className="input-lattice placeholder:text-gray-400" />
               {Number(newProject.budget) < 0 ? <span role="note" className="col-span-full text-xs text-rose-300">Budget can&apos;t be negative.</span> : Number(newProject.budget) > MAX_MONEY && <span role="note" className="col-span-full text-xs text-rose-300">Budget must be ${MAX_MONEY.toLocaleString()} or less.</span>}
-              <input value={newProject.notes} onChange={e => setNewProject(p => ({ ...p, notes: e.target.value }))} placeholder="Notes (optional)..." className="input-lattice" />
+              <input value={newProject.notes} onChange={e => setNewProject(p => ({ ...p, notes: e.target.value }))} placeholder="Notes (optional)..." className="input-lattice placeholder:text-gray-400" />
               {newProject.notes.length > BOUNDS.NOTE && <span role="note" className="col-span-full text-xs text-rose-300">Notes are limited to {BOUNDS.NOTE} characters (got {newProject.notes.length}).</span>}
             </div>
             <button onClick={createProject} disabled={busy || !newProject.name.trim() || newProject.name.length > BOUNDS.TITLE || newProject.notes.length > BOUNDS.NOTE || moneyOutOfRange(newProject.budget)} className="btn-neon green w-full focus:outline-none focus:ring-2 focus:ring-amber-500">
@@ -311,14 +311,14 @@ export function ProjectsPanel() {
                   {editingId === p.id && (
                     <div className="border-t border-lattice-border pt-3 space-y-3">
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <input value={editDraft.name} onChange={e => setEditDraft(d => ({ ...d, name: e.target.value }))} placeholder="Project name..." className="input-lattice" aria-label="Project name" />
+                        <input value={editDraft.name} onChange={e => setEditDraft(d => ({ ...d, name: e.target.value }))} placeholder="Project name..." className="input-lattice placeholder:text-gray-400" aria-label="Project name" />
                         {editDraft.name.length > BOUNDS.TITLE && <span role="note" className="col-span-full text-xs text-rose-300">Project name is limited to {BOUNDS.TITLE} characters (got {editDraft.name.length}).</span>}
                         <select value={editDraft.room} onChange={e => setEditDraft(d => ({ ...d, room: e.target.value }))} className="input-lattice" aria-label="Room">
                           {ROOM_OPTIONS.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
                         </select>
-                        <input type="number" min={0} max={BOUNDS.MONEY_MAX} value={editDraft.budget || ''} onChange={e => setEditDraft(d => ({ ...d, budget: Number(e.target.value) }))} placeholder="Budget..." className="input-lattice" aria-label="Budget" />
+                        <input type="number" min={0} max={BOUNDS.MONEY_MAX} value={editDraft.budget || ''} onChange={e => setEditDraft(d => ({ ...d, budget: Number(e.target.value) }))} placeholder="Budget..." className="input-lattice placeholder:text-gray-400" aria-label="Budget" />
                         {Number(editDraft.budget) < 0 ? <span role="note" className="col-span-full text-xs text-rose-300">Budget can&apos;t be negative.</span> : Number(editDraft.budget) > MAX_MONEY && <span role="note" className="col-span-full text-xs text-rose-300">Budget must be ${MAX_MONEY.toLocaleString()} or less.</span>}
-                        <input value={editDraft.notes} onChange={e => setEditDraft(d => ({ ...d, notes: e.target.value }))} placeholder="Notes (optional)..." className="input-lattice" aria-label="Notes" />
+                        <input value={editDraft.notes} onChange={e => setEditDraft(d => ({ ...d, notes: e.target.value }))} placeholder="Notes (optional)..." className="input-lattice placeholder:text-gray-400" aria-label="Notes" />
                         {editDraft.notes.length > BOUNDS.NOTE && <span role="note" className="col-span-full text-xs text-rose-300">Notes are limited to {BOUNDS.NOTE} characters (got {editDraft.notes.length}).</span>}
                       </div>
                       <div className="flex gap-2">
@@ -370,7 +370,7 @@ export function ProjectsPanel() {
                             <input
                               value={taskDraft} onChange={e => setTaskDraft(e.target.value)}
                               onKeyDown={e => { if (e.key === 'Enter') addTask(p.id); }}
-                              placeholder="Add a task..." className="input-lattice text-xs flex-1"
+                              placeholder="Add a task..." className="input-lattice placeholder:text-gray-400 text-xs flex-1"
                             />
                             <button onClick={() => addTask(p.id)} disabled={busy || !taskDraft.trim()} className="btn-neon text-xs px-3 disabled:opacity-50">Add</button>
                             {!taskDraft.trim() && <span role="note" className="text-xs text-gray-400 self-center">Describe the task to add it.</span>}
@@ -389,11 +389,11 @@ export function ProjectsPanel() {
                           <div className="grid grid-cols-4 gap-2 pt-1">
                             <input
                               value={expenseDraft.label} onChange={e => setExpenseDraft(d => ({ ...d, label: e.target.value }))}
-                              placeholder="Item" className="input-lattice text-xs col-span-2"
+                              placeholder="Item" className="input-lattice placeholder:text-gray-400 text-xs col-span-2"
                             />
                             <input
                               value={expenseDraft.amount} onChange={e => setExpenseDraft(d => ({ ...d, amount: e.target.value }))}
-                              type="number" min={0} placeholder="$" className="input-lattice text-xs"
+                              type="number" min={0} placeholder="$" className="input-lattice placeholder:text-gray-400 text-xs"
                             />
                             {Number(expenseDraft.amount) < 0 ? <span role="note" className="col-span-full text-xs text-rose-300">Amount can&apos;t be negative.</span> : Number(expenseDraft.amount) > MAX_MONEY && <span role="note" className="col-span-full text-xs text-rose-300">Amount must be ${MAX_MONEY.toLocaleString()} or less.</span>}
                             <select value={expenseDraft.kind} onChange={e => setExpenseDraft(d => ({ ...d, kind: e.target.value as HiExpense['kind'] }))} className="input-lattice text-xs">

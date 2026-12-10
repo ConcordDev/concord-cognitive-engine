@@ -380,7 +380,7 @@ export function WorkbenchPanel() {
               <span>{chunkCount} chunk{chunkCount !== 1 ? 's' : ''}</span>
               <button
                 onClick={() => setShowConfig(!showConfig)}
-                className={cn('flex items-center gap-1 transition-colors', showConfig ? 'text-neon-cyan' : 'hover:text-gray-300')}
+                className={cn('flex min-h-[44px] items-center gap-1 px-2 transition-colors', showConfig ? 'text-neon-cyan' : 'hover:text-gray-300')}
               >
                 <Settings2 className="w-4 h-4" /> Config
               </button>

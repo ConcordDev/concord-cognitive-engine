@@ -84,8 +84,19 @@ export default function registerFreeApiLiveMacros(register) {
       : minMag >= 2.5 ? "2.5_day.geojson"
       : "all_day.geojson";
     const url = `https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/${file}`;
+    // FIX-geology-004: the summary feed and the FDSN catalog are two
+    // USGS paths to the same 24h window. When the summary feed fails
+    // transiently, fall back to the catalog query (the path the
+    // Recent Earthquakes list uses) instead of reporting the feed
+    // unavailable over live events; only both failing is unreachable.
+    const catalogUrl = `https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&starttime=${new Date(Date.now() - 24 * 3600 * 1000).toISOString()}&minmagnitude=${minMag}&orderby=magnitude&limit=200`;
     try {
-      const data = await fetchJsonWithTimeout(url);
+      let data;
+      try {
+        data = await fetchJsonWithTimeout(url);
+      } catch {
+        data = await fetchJsonWithTimeout(catalogUrl);
+      }
       const features = (data.features || []).filter(f => (f.properties?.mag ?? 0) >= minMag);
       const quakes = features.map(f => ({
         id: f.id,
