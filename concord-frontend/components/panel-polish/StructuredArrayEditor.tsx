@@ -137,7 +137,7 @@ export function StructuredArrayEditor<T extends object>({
             <button
               type="button"
               onClick={() => { if (mode === 'json') commitJson(); setMode(mode === 'rows' ? 'json' : 'rows'); }}
-              className="text-[10px] text-zinc-400 hover:text-zinc-200 px-1.5 py-0.5 rounded border border-zinc-800 flex items-center gap-1"
+              className="text-[10px] text-zinc-400 hover:text-zinc-200 px-1.5 py-0.5 rounded border border-zinc-800 flex items-center gap-1 min-h-[44px]"
               title={mode === 'rows' ? 'Edit as JSON' : 'Edit as rows'}
               disabled={disabled}
             >
@@ -243,7 +243,7 @@ export function StructuredArrayEditor<T extends object>({
             onClick={addRow}
             disabled={disabled || value.length >= maxRows}
             className={cn(
-              'w-full flex items-center justify-center gap-1 text-[10px] py-1 rounded border border-dashed',
+              'w-full flex items-center justify-center gap-1 text-[10px] py-1 rounded border border-dashed min-h-[44px]',
               'border-zinc-700 text-zinc-400 hover:text-zinc-200 hover:border-zinc-500',
               'disabled:opacity-30 disabled:cursor-not-allowed',
             )}

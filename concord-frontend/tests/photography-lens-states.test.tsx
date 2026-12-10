@@ -59,26 +59,44 @@ describe('photography card', () => {
     expect(await view.findByText('No roll loaded.')).toBeInTheDocument();
     expect(view.getByRole('heading', { name: 'Photography' })).toBeInTheDocument();
     expect(view.getByRole('button', { name: 'Import a roll' })).toBeEnabled();
-    expect(view.container.querySelector('input')).toBeNull();
+    expect(view.queryByTestId('ph-name')).toBeNull();
     expect(view.queryByText('Catalog')).toBeNull();
-    expect(view.queryByText('Develop')).toBeNull();
+    expect(view.getByTestId('ph-develop')).toBeInTheDocument();
   });
 
   it('WARMING: a shed shoot-list retries and then shows the empty card', async () => {
-    lensRun
-      .mockResolvedValueOnce({ data: { ok: false, result: null, error: 'service_overloaded' } })
-      .mockResolvedValue(listed([]));
+    let shootCalls = 0;
+    lensRun.mockImplementation(async (_d: string, action: string) => {
+      if (action === 'shoot-list') {
+        shootCalls += 1;
+        if (shootCalls === 1) return { data: { ok: false, result: null, error: 'service_overloaded' } };
+        return listed([]);
+      }
+      if (action === 'photo-list') return { data: { ok: true, result: { photos: [], count: 0 }, error: null } };
+      if (action === 'preset-list') return { data: { ok: true, result: { presets: [], count: 0 }, error: null } };
+      throw new Error(action);
+    });
     const view = render(<PhotographyLens />);
     expect(await view.findByText('No roll loaded.', {}, { timeout: 8000 })).toBeInTheDocument();
     expect(view.queryByRole('alert')).toBeNull();
-    expect(lensRun).toHaveBeenCalledTimes(2);
+    expect(lensRun.mock.calls.filter((call) => call[1] === 'shoot-list')).toHaveLength(2);
   });
 
   it('ERROR: a failed list shows role=alert and Retry reloads', async () => {
-    lensRun.mockResolvedValueOnce({ data: { ok: false, result: null, error: 'state_unavailable' } });
+    lensRun.mockImplementation(async (_d: string, action: string) => {
+      if (action === 'shoot-list') return { data: { ok: false, result: null, error: 'state_unavailable' } };
+      if (action === 'photo-list') return { data: { ok: true, result: { photos: [], count: 0 }, error: null } };
+      if (action === 'preset-list') return { data: { ok: true, result: { presets: [], count: 0 }, error: null } };
+      throw new Error(action);
+    });
     const view = render(<PhotographyLens />);
     expect(await view.findByRole('alert')).toHaveTextContent(/state_unavailable/);
-    lensRun.mockResolvedValue(listed([]));
+    lensRun.mockImplementation(async (_d: string, action: string) => {
+      if (action === 'shoot-list') return listed([]);
+      if (action === 'photo-list') return { data: { ok: true, result: { photos: [], count: 0 }, error: null } };
+      if (action === 'preset-list') return { data: { ok: true, result: { presets: [], count: 0 }, error: null } };
+      throw new Error(action);
+    });
     fireEvent.click(view.getByRole('button', { name: 'Retry' }));
     expect(await view.findByText('No roll loaded.')).toBeInTheDocument();
   });
@@ -278,5 +296,42 @@ describe('photography card', () => {
     fireEvent.click(view.getByRole('button', { name: 'Remove a.jpg' }));
     await waitFor(() => expect(view.getAllByTestId('ph-frame')).toHaveLength(1));
     expect(lensRun.mock.calls.find((call) => call[1] === 'shoot-remove-frame')?.[2]).toEqual({ rollId: 'sht_1', frameId: 'img_1' });
+  });
+
+  it('MOUNT: the Develop panel is mounted (pin — fails unmounted, passes mounted)', async () => {
+    lensRun.mockImplementation(async (_d: string, action: string) => {
+      if (action === 'shoot-list') return listed([]);
+      if (action === 'photo-list') return { data: { ok: true, result: { photos: [], count: 0 }, error: null } };
+      if (action === 'preset-list') return { data: { ok: true, result: { presets: [], count: 0 }, error: null } };
+      if (action === 'mask-list') return { data: { ok: true, result: { masks: [], count: 0 }, error: null } };
+      throw new Error(action);
+    });
+    const view = render(<PhotographyLens />);
+    expect(await view.findByTestId('ph-develop')).toBeInTheDocument();
+    expect(view.getByRole('heading', { name: 'Develop' })).toBeInTheDocument();
+    expect(view.getByText('No photos to develop yet.')).toBeInTheDocument();
+  });
+
+  it('DEVELOP: changing Exposure and applying calls develop-set with the photo id and adjustments', async () => {
+    const photo = { id: 'img_1', title: 'Door', filename: 'door.jpg', develop: {} };
+    lensRun.mockImplementation(async (_d: string, action: string, input?: Record<string, unknown>) => {
+      if (action === 'shoot-list') return listed([]);
+      if (action === 'photo-list') return { data: { ok: true, result: { photos: [photo], count: 1 }, error: null } };
+      if (action === 'preset-list') return { data: { ok: true, result: { presets: [], count: 0 }, error: null } };
+      if (action === 'mask-list') return { data: { ok: true, result: { masks: [], count: 0 }, error: null } };
+      if (action === 'develop-set') {
+        return { data: { ok: true, result: { photo: { ...photo, develop: input?.adjustments }, ranges: {} }, error: null } };
+      }
+      throw new Error(action);
+    });
+    const view = render(<PhotographyLens />);
+    expect(await view.findByTestId('ph-develop')).toBeInTheDocument();
+    const slider = view.getByRole('slider', { name: 'Exposure' }) as HTMLInputElement;
+    fireEvent.change(slider, { target: { value: '1' } });
+    fireEvent.click(view.getByRole('button', { name: 'Apply develop' }));
+    await waitFor(() => expect(view.getByRole('status')).toHaveTextContent(/Develop settings applied/));
+    const call = lensRun.mock.calls.find((c) => c[1] === 'develop-set');
+    expect(call?.[0]).toBe('photography');
+    expect(call?.[2]).toEqual({ id: 'img_1', adjustments: { exposure: 1 } });
   });
 });

@@ -595,6 +595,7 @@ function SchedulesPanel({ agents, onChange }: { agents: AgentLite[]; onChange: (
                 </span>
               </div>
               <p className="mt-0.5 font-mono text-[10px] text-zinc-400">{sc.spec} · fired {sc.fireCount}×</p>
+              {sc.goal && <p className="mt-0.5 truncate text-[11px] text-zinc-300">Goal: {sc.goal}</p>}
               <div className="mt-1 flex gap-1">
                 <button onClick={() => fire(sc.id)} disabled={!sc.enabled} className="inline-flex items-center gap-1 rounded border border-cyan-500/30 bg-cyan-500/10 px-1.5 py-0.5 text-[10px] text-cyan-200 hover:bg-cyan-500/20 disabled:opacity-40">
                   <Play className="h-3 w-3" /> fire

@@ -1055,13 +1055,19 @@ export function ServicesDeskPanel() {
                 ))}
               </div>
             )}
-            {/* reminderGenerate */}
+            {/* reminderGenerate — services-007: the server returns both
+              count (appointments matched in the window) and created
+              (records actually written, deduped against the auto-reminder).
+              The headline must be created, not count: a self-booking whose
+              auto-reminder already covers it matches 1 but creates 0, and
+              reporting 1 claims a creation that never happened (B3, L7730;
+              reproduced live by B8, 2026-12-09). */}
             {actionResult.reminders !== undefined && Array.isArray(actionResult.reminders) && (
               <div className="space-y-2">
                 <div className="p-2 bg-lattice-surface rounded text-center">
-                  <p className="text-sm font-bold text-neon-cyan">{String(actionResult.count)}</p>
+                  <p className="text-sm font-bold text-neon-cyan">{String(Number(actionResult.created ?? actionResult.count))}</p>
                   <p className="text-[10px] text-gray-400">Reminders Generated</p>
-                  <p className="text-[10px] text-gray-500">Booked &amp; confirmed appointments in the next 24 hours{Number(actionResult.count) === 0 ? ' — none are due in that window' : ''}</p>
+                  <p className="text-[10px] text-gray-500">Booked &amp; confirmed appointments in the next 24 hours{Number(actionResult.count) === 0 ? ' — none are due in that window' : Number(actionResult.created ?? actionResult.count) < Number(actionResult.count) ? ` — ${Number(actionResult.count) - Number(actionResult.created ?? actionResult.count)} already scheduled` : ''}</p>
                 </div>
                 {(actionResult.reminders as {client:string;service:string;date:string}[]).slice(0,4).map((r, i) => (
                   <div key={i} className="px-2 py-1 bg-lattice-surface rounded text-xs">

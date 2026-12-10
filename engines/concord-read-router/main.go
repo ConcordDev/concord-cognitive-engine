@@ -47,10 +47,14 @@ var danger = mustCompile([]string{
 	`^/api/worlds/[^/]+/buildings/[^/]+/interior/?$`,
 })
 var safe = mustCompile([]string{
-	`^/api/dtus/?$`, `^/api/dtus/stats/?$`, `^/api/dtus/shadow(/pending)?/?$`,
-	`^/api/dtus/promotion/queue/?$`, `^/api/dtus/[^/]+/?$`, `^/api/dtu_view/[^/]+/?$`,
-	`^/api/dtu/[^/]+/(export|verify-container)/?$`, `^/api/megas/?$`, `^/api/hypers/?$`,
-	`^/api/definitions(/[^/]+)?/?$`,
+	// GB-1847: the DTU substrate routes are OUT — the replica skips
+	// initDTUStore, so any read of STATE.dtus is wrong on it (live:
+	// :5050/api/status counts.dtus 1190 vs :5057/:5051 2). They go to the
+	// writer: /api/dtus, /api/dtus/stats, /api/dtus/shadow(/pending),
+	// /api/dtus/promotion/queue, /api/dtus/:id, /api/dtu_view/:id,
+	// /api/dtu/:id/(export|verify-container), /api/megas, /api/hypers,
+	// /api/definitions (its handlers read the DTU store via
+	// userVisibleDTUs -> dtusArray), /api/status (counts.dtus).
 	`^/api/worlds/?$`, `^/api/worlds/current/?$`, `^/api/worlds/[^/]+/?$`,
 	`^/api/worlds/[^/]+/quests(/active)?/?$`,
 	`^/api/worlds/[^/]+/npc-relationships/(gossip-feed|list)/?$`,
@@ -65,9 +69,11 @@ var safe = mustCompile([]string{
 	`^/api/leaderboards(/[^/]+)?/?$`, `^/api/player-inventory/knowledge/?$`,
 	// CB-1507 item 5 widening — kept in sync with the JS allowlist
 	// (same audit basis; see server/lib/read-replica-allowlist.js).
+	// GB-1847: /api/status is OUT — it reads counts.dtus = STATE.dtus?.size
+	// (routes/system.js), wrong on a replica that skips initDTUStore.
 	`^/api/auth/me/?$`, `^/api/auth/2fa/status/?$`,
 	`^/api/health/db/?$`, `^/api/health/ws/?$`, `^/api/health/deep/?$`,
-	`^/api/status/?$`, `^/api/llm/status/?$`, `^/api/time/?$`,
+	`^/api/llm/status/?$`, `^/api/time/?$`,
 })
 
 func isReadSafe(method, path string) bool {
