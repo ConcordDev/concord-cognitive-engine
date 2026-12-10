@@ -644,7 +644,7 @@ export default function PlatformConsole() {
           const active = tab === t.id;
           return (
             <button key={t.id} onClick={() => setTab(t.id)}
-              className={`flex items-center gap-2 px-3 py-2 text-xs font-medium rounded-t-lg border-b-2 transition-colors ${
+              className={`flex min-h-11 items-center gap-2 px-3 py-2 text-xs font-medium rounded-t-lg border-b-2 transition-colors ${
                 active ? 'border-neon-blue text-neon-blue bg-lattice-surface'
                   : 'border-transparent text-gray-400 hover:text-gray-200'}`}>
               <Icon className="w-3.5 h-3.5" /> {t.label}

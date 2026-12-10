@@ -552,7 +552,10 @@ function DailyLogTab() {
             </Field>
           </div>
           <div className="flex justify-end gap-2 mt-4">
-            <button onClick={() => setCreateOpen(false)} className={ds.btnSecondary}>Cancel</button>
+            {/* FIX-construction-003: Cancel discards the draft like the
+                modal's own close does — closing without resetLog left
+                the typed values (e.g. Workers -1) in the reopened form. */}
+            <button onClick={() => { setCreateOpen(false); resetLog(); }} className={ds.btnSecondary}>Cancel</button>
             <button onClick={create} className={ds.btnPrimary} disabled={!f.date}>Save Log</button>
           </div>
         </Modal>

@@ -218,6 +218,17 @@ export function ExportMenu({ domain }: ExportMenuProps) {
       buttonRef.current?.focus();
       return;
     }
+    // FIX-plugins-002: this surface is a modal dialog (aria-modal), so
+    // Tab cycles inside it instead of escaping to the page behind it.
+    if (e.key === 'Tab') {
+      const items = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('button:not([disabled])')].filter((b) => !b.classList.contains('sr-only'));
+      if (!items.length) return;
+      e.preventDefault();
+      const idx = items.indexOf(document.activeElement as HTMLButtonElement);
+      const next = e.shiftKey ? items[(idx - 1 + items.length) % items.length] : items[(idx + 1) % items.length];
+      next?.focus();
+      return;
+    }
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
     const items = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('button:not([disabled])')]
       .filter((b) => !b.classList.contains('sr-only'));
@@ -246,7 +257,22 @@ export function ExportMenu({ domain }: ExportMenuProps) {
           { id: 'json', label: 'Export as JSON', icon: FileJson, desc: 'Saved lens items only — DTU vault records are not included' },
           { id: 'csv', label: 'Export as CSV', icon: FileSpreadsheet, desc: 'Saved lens items only — DTU vault records are not included' },
         ]
-      : [
+      : domain === 'forum'
+        ? [
+            // FIX-NT-forum-export_nothing-006 (return leg): the generic
+            // 'Full DTU bundle' promise was false for this lens — the
+            // shared export is caller-scoped by design (lens-export.js:
+            // a provider MUST scope rows to its caller), so the forum
+            // export carries only the caller's own records while the lens
+            // shows other people's records too. State the scope in the
+            // menu itself, before the click, following the FIX-dtus-001
+            // precedent. The forum provider itself is correct and
+            // unchanged; other lenses keep the generic descriptions
+            // (export-menu-dtus-scope-001 locks that in).
+            { id: 'json', label: 'Export as JSON', icon: FileJson, desc: 'Your own records only — records by other people are not included' },
+            { id: 'csv', label: 'Export as CSV', icon: FileSpreadsheet, desc: 'Tabular data' },
+          ]
+        : [
           { id: 'json', label: 'Export as JSON', icon: FileJson, desc: 'Full DTU bundle' },
           { id: 'csv', label: 'Export as CSV', icon: FileSpreadsheet, desc: 'Tabular data' },
         ];
@@ -264,7 +290,7 @@ export function ExportMenu({ domain }: ExportMenuProps) {
             setIsOpen(false);
           }
         }}
-        className="flex min-h-11 items-center gap-1.5 px-2.5 py-1.5 md:min-h-0 rounded-lg text-gray-400 hover:text-white hover:bg-lattice-surface transition-colors text-sm"
+        className="flex min-h-11 items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-lattice-surface transition-colors text-sm"
         title="Export (Ctrl+E)"
       >
         <Download className="w-4 h-4" />

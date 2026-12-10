@@ -1971,12 +1971,14 @@ export default function registerAccountingActions(registerLensAction) {
     return {
       ok: true,
       result: {
-        cashOnHand: Math.round(cashOnHand),
-        openInvTotal: Math.round(openInvTotal),
-        openBillsTotal: Math.round(openBillsTotal),
-        liquidity: Math.round(liquidity),
-        monthlyNet: Math.round(monthlyNet),
-        monthlyBurn: Math.round(monthlyBurn),
+        // FIX-accounting-012: balances cents-accurate (forecast projections
+        // below stay whole-dollar estimates).
+        cashOnHand: Math.round(cashOnHand * 100) / 100,
+        openInvTotal: Math.round(openInvTotal * 100) / 100,
+        openBillsTotal: Math.round(openBillsTotal * 100) / 100,
+        liquidity: Math.round(liquidity * 100) / 100,
+        monthlyNet: Math.round(monthlyNet * 100) / 100,
+        monthlyBurn: Math.round(monthlyBurn * 100) / 100,
         runwayMonths,
         forecast,
       },
@@ -2862,14 +2864,16 @@ Output the single best account code:`;
     return {
       ok: true,
       result: {
-        cashOnHand: Math.round(cashOnHand),
-        openInvTotal: Math.round(openInvTotal),
+        // FIX-accounting-012: money fields are cents-accurate — whole-dollar
+        // rounding made a $12.34 cash change read as $12.00 on the Dashboard.
+        cashOnHand: Math.round(cashOnHand * 100) / 100,
+        openInvTotal: Math.round(openInvTotal * 100) / 100,
         openInvCount,
-        openBillsTotal: Math.round(openBillsTotal),
+        openBillsTotal: Math.round(openBillsTotal * 100) / 100,
         openBillsCount,
-        ytdRevenue: Math.round(ytdRev),
-        ytdExpense: Math.round(ytdExp),
-        ytdNetIncome: Math.round(ytdRev - ytdExp),
+        ytdRevenue: Math.round(ytdRev * 100) / 100,
+        ytdExpense: Math.round(ytdExp * 100) / 100,
+        ytdNetIncome: Math.round((ytdRev - ytdExp) * 100) / 100,
         uncategorizedTxns: uncatTxns,
         customerCount: ensureList(s.customers, userId).length,
         vendorCount: ensureList(s.vendors, userId).length,

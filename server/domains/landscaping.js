@@ -190,14 +190,21 @@ export default function registerLandscapingActions(registerLensAction) {
       const m = p.main_species || {};
       const growth = m.growth || {};
       const spec = m.specifications || {};
+      // The detail endpoint returns genus (and sometimes family) as a
+      // taxonomy OBJECT ({id, name, common_name, slug, links}), unlike
+      // the search endpoint's plain strings. Passing it through raw
+      // crashed the detail view (React #31: object rendered as a
+      // child) and the crash recovery lost the search results.
+      // Normalize to the name string the surface renders.
+      const nameOf = (v) => (typeof v === "string" ? v : v?.name ?? undefined);
       return {
         ok: true,
         result: {
           id: p.id,
           commonName: p.common_name,
           scientificName: p.scientific_name,
-          family: p.family,
-          genus: p.genus,
+          family: nameOf(p.family),
+          genus: nameOf(p.genus),
           edible: m.edible,
           ediblePart: m.edible_part,
           vegetable: m.vegetable,
@@ -608,8 +615,11 @@ export default function registerLandscapingActions(registerLensAction) {
 
   // ─── Feature 5 — Climate / hardiness-zone plant matching ────────────
   // Open-Meteo (free, no key) for local climate; derives an approximate
-  // USDA-style hardiness zone from coldest expected temperature and
-  // returns zone-suitable plant recommendations.
+  // USDA-style hardiness zone from the average annual extreme minimum
+  // temperature over the last 30 complete years (the USDA definition)
+  // and returns zone-suitable plant recommendations. Deriving the
+  // zone from a 16-day forecast window instead printed Zone 9 for
+  // Poughkeepsie (zone 6) whenever the forecast ran mild.
   function zoneFromMinTempC(minC) {
     // USDA zones: each zone spans 5°F (~2.8°C); zone 1 min ≈ -51°C.
     const minF = minC * 9 / 5 + 32;
@@ -649,7 +659,27 @@ export default function registerLandscapingActions(registerLensAction) {
       const coldest = Math.min(...mins);
       const hottest = Math.max(...maxs);
       const avgMin = mins.reduce((a, b) => a + b, 0) / mins.length;
-      const zone = zoneFromMinTempC(coldest);
+      // Zone basis: average annual extreme minimum over the last 30
+      // complete years of archive data. Without it there is no honest
+      // zone to print, so an archive failure is unavailable, never a
+      // forecast-derived guess.
+      const endYear = new Date().getUTCFullYear() - 1;
+      const startYear = endYear - 29;
+      const archive = await getForecast({ kind: "archive", lat, lon, params: { start_date: `${startYear}-01-01`, end_date: `${endYear}-12-31`, daily: "temperature_2m_min", timezone: "auto" } });
+      if (!archive.ok) return { ok: false, error: `open-meteo ${archive.reason}`, status: "unavailable", reason: archive.reason, lastOkAt: archive.lastOkAt };
+      const times = archive.data?.daily?.time || [];
+      const archiveMins = archive.data?.daily?.temperature_2m_min || [];
+      const annualMin = new Map();
+      for (let i = 0; i < times.length; i++) {
+        const v = archiveMins[i];
+        if (typeof v !== "number" || !Number.isFinite(v)) continue;
+        const year = String(times[i]).slice(0, 4);
+        if (!annualMin.has(year) || v < annualMin.get(year)) annualMin.set(year, v);
+      }
+      const annualMins = [...annualMin.values()];
+      if (annualMins.length < 5) return { ok: false, error: "insufficient climate history for location", status: "unavailable", reason: "insufficient_climate_history", lastOkAt: null };
+      const avgAnnualExtremeMin = annualMins.reduce((a, b) => a + b, 0) / annualMins.length;
+      const zone = zoneFromMinTempC(avgAnnualExtremeMin);
       const recommendations = ZONE_PLANTS
         .filter((p) => zone >= p.zones[0] && zone <= p.zones[1])
         .map((p) => ({ name: p.name, type: p.type, zoneRange: `${p.zones[0]}-${p.zones[1]}` }));
@@ -657,6 +687,8 @@ export default function registerLandscapingActions(registerLensAction) {
         ok: true,
         result: {
           lat, lon, hardinessZone: zone,
+          avgAnnualExtremeMinC: Math.round(avgAnnualExtremeMin * 10) / 10,
+          climateBasisYears: [startYear, endYear],
           coldestForecastC: Math.round(coldest * 10) / 10,
           hottestForecastC: Math.round(hottest * 10) / 10,
           avgMinC: Math.round(avgMin * 10) / 10,
@@ -671,8 +703,12 @@ export default function registerLandscapingActions(registerLensAction) {
 
   // ─── Feature 6 — Cost estimate → proposal ───────────────────────────
   // Builds a structured contractor proposal from line items: computes
-  // labor + materials, applies overhead + margin, returns a renderable
-  // proposal document object (markdown body + totals).
+  // labor + materials, applies overhead + markup, returns a renderable
+  // proposal document object (markdown body + totals). The percentage
+  // is a markup on cost-plus (subtotal + overhead), not a gross
+  // margin; the margin/marginPct field names are kept for
+  // stored-record compatibility, but every user-facing label says
+  // Markup.
   //
   // computeProposal is extracted so the invoice-from-proposal macro
   // (Feature 10, below) can derive the same server-trusted totals from
@@ -750,7 +786,7 @@ export default function registerLandscapingActions(registerLensAction) {
       `|---|---:|`,
       `| Subtotal | $${subtotal.toFixed(2)} |`,
       `| Overhead (${overheadPct}%) | $${overhead.toFixed(2)} |`,
-      `| Margin (${marginPct}%) | $${margin.toFixed(2)} |`,
+      `| Markup (${marginPct}%) | $${margin.toFixed(2)} |`,
       `| Tax (${taxPct}%) | $${tax.toFixed(2)} |`,
       `| **Total** | **$${total.toFixed(2)}** |`,
       ``,
@@ -1034,6 +1070,59 @@ export default function registerLandscapingActions(registerLensAction) {
     const removed = jobs.splice(idx, 1)[0];
     saveLand();
     return { ok: true, result: { deleted: removed.id, title: removed.title } };
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+});
+
+  // Delete exits for the records that had none (Pair 2 draw-2 F8):
+  // invoices, inspections, plantings and care entries. Each mirrors
+  // job-delete: owner-scoped lookup, splice, save, named receipt.
+  registerLensAction("landscaping", "invoice-delete", (ctx, _a, params = {}) => {
+  try {
+    const s = getLandState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const invoices = lsInvoices(s, lsActor(ctx));
+    const idx = invoices.findIndex((i) => i.id === params.id);
+    if (idx < 0) return { ok: false, error: "invoice not found" };
+    const removed = invoices.splice(idx, 1)[0];
+    saveLand();
+    return { ok: true, result: { deleted: removed.id, number: removed.number } };
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+});
+
+  registerLensAction("landscaping", "inspection-delete", (ctx, _a, params = {}) => {
+  try {
+    const s = getLandState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const list = lsInspections(s, lsActor(ctx));
+    const idx = list.findIndex((i) => i.id === params.id);
+    if (idx < 0) return { ok: false, error: "inspection not found" };
+    const removed = list.splice(idx, 1)[0];
+    saveLand();
+    return { ok: true, result: { deleted: removed.id } };
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+});
+
+  registerLensAction("landscaping", "planting-delete", (ctx, _a, params = {}) => {
+  try {
+    const s = getLandState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const bed = lsBeds(s, lsActor(ctx)).find((b) => b.id === params.bedId);
+    if (!bed) return { ok: false, error: "bed not found" };
+    const idx = bed.plantings.findIndex((p) => p.id === params.plantingId);
+    if (idx < 0) return { ok: false, error: "planting not found" };
+    const removed = bed.plantings.splice(idx, 1)[0];
+    saveLand();
+    return { ok: true, result: { deleted: removed.id, plant: removed.plant } };
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+});
+
+  registerLensAction("landscaping", "care-delete", (ctx, _a, params = {}) => {
+  try {
+    const s = getLandState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const bed = lsBeds(s, lsActor(ctx)).find((b) => b.id === params.bedId);
+    if (!bed) return { ok: false, error: "bed not found" };
+    const idx = bed.careLog.findIndex((c) => c.id === params.careId);
+    if (idx < 0) return { ok: false, error: "care entry not found" };
+    const removed = bed.careLog.splice(idx, 1)[0];
+    saveLand();
+    return { ok: true, result: { deleted: removed.id, kind: removed.kind } };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
 

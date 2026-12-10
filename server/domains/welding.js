@@ -124,6 +124,79 @@ export default function registerWeldingActions(registerLensAction) {
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
   });
 
+  // FIX-welding-009: the three missing calculator tools. Pure compute,
+  // same fail-closed wFinite discipline as the other calculators.
+  registerLensAction("welding", "preheatCalculator", (ctx, artifact, _params) => {
+    try {
+    const data = artifact.data || {};
+    const c = wFinite(data.carbon, 0.1);
+    const mn = wFinite(data.manganese, 0.8);
+    const cr = wFinite(data.chromium, 0);
+    const mo = wFinite(data.molybdenum, 0);
+    const v = wFinite(data.vanadium, 0);
+    const ni = wFinite(data.nickel, 0);
+    const cu = wFinite(data.copper, 0);
+    const thickness = Math.max(0, wFinite(data.thickness, 6));
+    const hydrogen = String(data.hydrogen || "low").toLowerCase();
+    // IIW carbon equivalent: CE = C + Mn/6 + (Cr+Mo+V)/5 + (Ni+Cu)/15.
+    const ce = c + mn / 6 + (cr + mo + v) / 5 + (ni + cu) / 15;
+    const carbonEquivalent = Math.round(ce * 1000) / 1000;
+    let preheat = 20;
+    let band = "no preheat — ambient";
+    if (ce >= 0.65) { preheat = 150; band = "high CE — 150°C"; }
+    else if (ce >= 0.55) { preheat = 125; band = "elevated CE — 125°C"; }
+    else if (ce >= 0.45) { preheat = 100; band = "moderate CE — 100°C"; }
+    else if (ce >= 0.40) { preheat = 75; band = "low CE — 75°C"; }
+    if (thickness > 50) { preheat = Math.max(preheat, 125); band = "thick section — 125°C"; }
+    else if (thickness > 38) { preheat = Math.max(preheat, 100); if (preheat === 100) band = "thick section — 100°C"; }
+    if (hydrogen === "high") preheat = Math.min(175, preheat + 25);
+    else if (hydrogen === "medium" && preheat > 20) preheat = Math.min(175, preheat + 10);
+    return { ok: true, result: { carbonEquivalent, thickness: `${thickness}mm`, hydrogen, recommendedPreheatC: preheat, interpassMaxC: 250, band, basis: "AWS D1.1 §3.7 — preheat by IIW carbon equivalent and thickness" } };
+    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+  });
+
+  registerLensAction("welding", "consumableEstimate", (ctx, artifact, _params) => {
+    try {
+    const data = artifact.data || {};
+    const jointType = String(data.jointType || "fillet").toLowerCase();
+    const thickness = Math.max(0, wFinite(data.thickness, 6));
+    const length = Math.max(0, wFinite(data.length, 100));
+    const process = String(data.process || "MIG").toUpperCase();
+    const fillerRatePerKg = Math.max(0, wFinite(data.fillerRatePerKg, 12));
+    const rootGap = Math.max(0, wFinite(data.rootGap, 3));
+    const bevelDeg = Math.max(0, Math.min(90, wFinite(data.bevelAngle, 60)));
+    // Weld-metal cross-section (mm²): fillet 0.5·leg² with leg = thickness;
+    // butt/groove root gap plus the bevel wedge, 0.5·t²·tan(bevel/2).
+    const areaMm2 = jointType === "fillet"
+      ? 0.5 * thickness * thickness
+      : thickness * rootGap + 0.5 * thickness * thickness * Math.tan((bevelDeg / 2) * Math.PI / 180);
+    const volumeCm3 = (areaMm2 * length) / 1000;
+    const weldMetalKg = Math.round(volumeCm3 * 7.85 / 1000 * 100) / 100;
+    const efficiency = { SMAW: 0.65, MIG: 0.95, TIG: 0.9, FCAW: 0.85 }[process] || 0.9;
+    const fillerKg = Math.round(weldMetalKg / efficiency * 100) / 100;
+    const fillerCost = Math.round(fillerKg * fillerRatePerKg * 100) / 100;
+    return { ok: true, result: { jointType, process, thickness: `${thickness}mm`, length: `${length}mm`, crossSectionMm2: Math.round(areaMm2 * 10) / 10, weldMetalKg, efficiency, fillerKg, fillerRatePerKg, fillerCost } };
+    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+  });
+
+  registerLensAction("welding", "costEstimate", (ctx, artifact, _params) => {
+    try {
+    const data = artifact.data || {};
+    const laborHours = Math.max(0, wFinite(data.laborHours, 0));
+    const laborRate = Math.max(0, wFinite(data.laborRate, 45));
+    const fillerKg = Math.max(0, wFinite(data.fillerKg, 0));
+    const fillerRatePerKg = Math.max(0, wFinite(data.fillerRatePerKg, 12));
+    const gasCost = Math.max(0, wFinite(data.gasCost, 0));
+    const overheadPct = Math.max(0, wFinite(data.overheadPct, 10));
+    const laborCost = Math.round(laborHours * laborRate * 100) / 100;
+    const fillerCost = Math.round(fillerKg * fillerRatePerKg * 100) / 100;
+    const subtotal = Math.round((laborCost + fillerCost + gasCost) * 100) / 100;
+    const overhead = Math.round(subtotal * overheadPct / 100 * 100) / 100;
+    const total = Math.round((subtotal + overhead) * 100) / 100;
+    return { ok: true, result: { laborHours, laborRate, laborCost, fillerKg, fillerRatePerKg, fillerCost, gasCost, subtotal, overheadPct, overhead, total } };
+    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+  });
+
   // ─── Field-service operations substrate (per-user, STATE-backed) ──────
   // Powers: scheduling calendar, quote→job→invoice workflow, payments,
   // WPS builder, welder-cert expiry tracking, weld photo docs,
@@ -141,6 +214,7 @@ export default function registerWeldingActions(registerLensAction) {
     if (!(w.pqr instanceof Map)) w.pqr = new Map();           // userId -> Array<pqr>
     if (!(w.certs instanceof Map)) w.certs = new Map();       // userId -> Array<cert>
     if (!(w.portal instanceof Map)) w.portal = new Map();     // token -> { ownerId, kind, refId }
+    if (!(w.inspectionRecords instanceof Map)) w.inspectionRecords = new Map(); // userId -> Array<record>
     return w;
   }
   function saveWeld() {
@@ -215,6 +289,38 @@ export default function registerWeldingActions(registerLensAction) {
       if (params.notes != null) job.notes = wClean(params.notes, 2000);
       saveWeld();
       return { ok: true, result: { job } };
+    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+  });
+
+  // FIX-welding-009: per-job inspection records persist in STATE, so a
+  // run inspection survives reload — the stateless checklist compute above
+  // is the run's output, these are the job's record.
+  registerLensAction("welding", "inspectionRecordAdd", (ctx, _a, params = {}) => {
+    try {
+      const s = getWeldState(); if (!s) return noState;
+      const jobId = wClean(params.jobId, 80);
+      const item = wClean(params.item, 400);
+      if (!jobId || !item) return { ok: false, error: "jobId_and_item_required" };
+      const record = {
+        id: wId("insp"),
+        jobId,
+        item,
+        status: params.passed === false ? "fail" : params.passed === true ? "pass" : wClean(params.status, 20) === "fail" ? "fail" : "pass",
+        inspector: wClean(params.inspector, 120),
+        notes: wClean(params.notes, 2000),
+        createdAt: new Date().toISOString(),
+      };
+      wList(s, "inspectionRecords", wActor(ctx)).push(record); saveWeld();
+      return { ok: true, result: { record } };
+    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+  });
+
+  registerLensAction("welding", "inspectionRecordList", (ctx, _a, params = {}) => {
+    try {
+      const s = getWeldState(); if (!s) return noState;
+      const jobId = wClean(params.jobId, 80);
+      const records = wList(s, "inspectionRecords", wActor(ctx)).filter((r) => !jobId || r.jobId === jobId);
+      return { ok: true, result: { jobId: jobId || null, records } };
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
   });
 
@@ -444,6 +550,29 @@ export default function registerWeldingActions(registerLensAction) {
         const d = wClean(params.dueDate, 40);
         if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return { ok: false, error: "Due date must be YYYY-MM-DD." };
         inv.dueDate = d;
+      }
+      // FIX-welding-011: invoice lines are editable — same sanitisation as
+      // estimate-create — and totals recompute from the new lines. Tax scales
+      // with the subtotal (invoices store tax, not a rate); balance re-derives
+      // from amount minus what is already paid, and status follows.
+      if (Array.isArray(params.lineItems)) {
+        const lineItems = params.lineItems.map((li) => ({
+          description: wClean(li.description, 240),
+          quantity: Math.max(0, wNum(li.quantity)),
+          unitPrice: Math.max(0, wNum(li.unitPrice)),
+          kind: ["labor", "material", "equipment"].includes(li.kind) ? li.kind : "material",
+        })).filter((li) => li.description);
+        if (lineItems.length === 0) return { ok: false, error: "At least one invoice line is required." };
+        const oldSubtotal = wNum(inv.subtotal);
+        const subtotal = Math.round(lineItems.reduce((t, li) => t + li.quantity * li.unitPrice, 0) * 100) / 100;
+        const tax = oldSubtotal > 0 ? Math.round(wNum(inv.tax) * subtotal / oldSubtotal * 100) / 100 : 0;
+        const amount = Math.round((subtotal + tax) * 100) / 100;
+        inv.lineItems = lineItems;
+        inv.subtotal = subtotal;
+        inv.tax = tax;
+        inv.amount = amount;
+        inv.balance = Math.round(Math.max(0, amount - wNum(inv.amountPaid)) * 100) / 100;
+        inv.status = inv.balance <= 0 ? "paid" : wNum(inv.amountPaid) > 0 ? "partial" : "unpaid";
       }
       saveWeld();
       return { ok: true, result: { invoice: inv } };

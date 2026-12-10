@@ -310,6 +310,34 @@ export default function registerConsultingActions(registerLensAction) {
     saveConsulting();
     return { ok: true, result: { proposal: p } };
   });
+  // FIX-consulting-013: proposals could be assembled, filled and signed
+  // but never generated into a document. proposal-generate assembles
+  // the caller's proposal (title, client, value, filled sections in
+  // order) into a plain-text/markdown document the surface can hand
+  // the user. Owner-scoped like every other proposal verb.
+  registerLensAction("consulting", "proposal-generate", (ctx, _a, params = {}) => {
+    const s = getConsultingState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const p = csColl(s, "proposals", csActor(ctx)).find((x) => x.id === params.id);
+    if (!p) return { ok: false, error: "proposal not found" };
+    const lines = [
+      `# ${p.title}`,
+      "",
+      `Client: ${p.client}`,
+      `Estimated value: $${Number(p.value || 0).toLocaleString()}`,
+      `Status: ${p.status}`,
+    ];
+    if (p.signature) lines.push(`Signed by ${p.signature.signerName} on ${p.signature.signedAt}`);
+    for (const sec of p.sections) {
+      lines.push("", `## ${sec.key.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())}`, "");
+      lines.push(sec.content && sec.content.trim() ? sec.content.trim() : "_(not yet written)_");
+    }
+    const filled = p.sections.filter((sec) => sec.content && sec.content.trim()).length;
+    return { ok: true, result: {
+      document: lines.join("\n"),
+      filename: `${p.title.replace(/[^a-z0-9]+/gi, "-").replace(/^-+|-+$/g, "") || "proposal"}.md`,
+      completeness: p.sections.length ? Math.round((filled / p.sections.length) * 100) : 0,
+    } };
+  });
   registerLensAction("consulting", "proposal-sign", (ctx, _a, params = {}) => {
     const s = getConsultingState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const p = csColl(s, "proposals", csActor(ctx)).find((x) => x.id === params.id);

@@ -389,6 +389,14 @@ export default function CollabLensPage() {
   // the first room carrying a note — there was no selection to follow.)
   const selected = activeRooms.find((room) => room.id === selectedId) || activeRooms[0] || null;
 
+  const editButtonRef = useRef<HTMLButtonElement | null>(null);
+
+  const cancelEdit = useCallback(() => {
+    setEditing(false);
+    setEditTitleError('');
+    requestAnimationFrame(() => editButtonRef.current?.focus());
+  }, []);
+
   const startEdit = useCallback(() => {
     if (!selected || busy) return;
     setEditTitle(selected.title);
@@ -587,7 +595,7 @@ export default function CollabLensPage() {
                 {selected && (
                   <div className="mt-5 flex gap-4 text-[14px]">
                     {(!selected.shared || selected.myTier === 'edit') && (
-                      <button type="button" onClick={startEdit} disabled={busy} className="text-zinc-100 underline disabled:opacity-60">
+                      <button type="button" ref={editButtonRef} onClick={startEdit} disabled={busy} className="text-zinc-100 underline disabled:opacity-60">
                         Edit room
                       </button>
                     )}
@@ -618,7 +626,7 @@ export default function CollabLensPage() {
             </>
           )}
           {phase === 'ready' && editing && selected && (
-            <div className="col-span-full space-y-4 px-6 py-5">
+            <div className="col-span-full space-y-4 px-6 py-5" onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); cancelEdit(); } }}>
               <div>
                 <label className="block text-[14px] text-zinc-400" htmlFor="cb-edit-title-field">
                   Title
@@ -655,7 +663,7 @@ export default function CollabLensPage() {
                 <button type="button" onClick={() => { void saveEdit(); }} disabled={busy} className="text-zinc-100 underline disabled:opacity-60">
                   Save changes
                 </button>
-                <button type="button" onClick={() => setEditing(false)} disabled={busy} className="text-zinc-400 underline hover:text-zinc-200">
+                <button type="button" onClick={cancelEdit} disabled={busy} className="text-zinc-400 underline hover:text-zinc-200">
                   Cancel
                 </button>
               </div>

@@ -42,7 +42,7 @@ import { ds } from '@/lib/design-system';
 import { cn } from '@/lib/utils';
 import { lensRun } from '@/lib/api/client';
 import { useLensCommand } from '@/hooks/useLensCommand';
-import { ComputeCell, VerifyCell, BoundaryCell, type VerifyStatus } from '@/components/frontier/FrontierEngineShell';
+import { ComputeCell, VerifyCell, BoundaryCell, recordFrontierRun, type VerifyStatus } from '@/components/frontier/FrontierEngineShell';
 import type { FrontierEngineDef } from '@/lib/frontier-engines';
 
 type ActionId = 'lattice' | 'decode' | 'trial' | 'threshold';
@@ -188,6 +188,7 @@ export function QecDecoderPanel({ engine }: { engine: FrontierEngineDef }) {
     try {
       if (action === 'lattice') {
         const res = await lensRun<LatticeInfoResult>('quantum', 'qecLatticeInfo', { d: latticeD });
+        if (res.data?.ok) recordFrontierRun('quantum', 'qecLatticeInfo', { d: latticeD }, res.data.result ?? null);
         setRunCount((n) => n + 1);
         if (!res.data?.ok || !res.data.result) { setReason(res.data?.error || 'Unknown refusal.'); setStatus('error'); return; }
         setLatticeResult(res.data.result);
@@ -196,6 +197,7 @@ export function QecDecoderPanel({ engine }: { engine: FrontierEngineDef }) {
         const input: Record<string, unknown> = { d: decodeD, p: decodeP };
         if (decodeSeed.trim() !== '') input.seed = Number(decodeSeed);
         const res = await lensRun<DecodeSingleResult>('quantum', 'qecDecodeSingle', input);
+        if (res.data?.ok) recordFrontierRun('quantum', 'qecDecodeSingle', input, res.data.result ?? null);
         setRunCount((n) => n + 1);
         if (!res.data?.ok || !res.data.result) { setReason(res.data?.error || 'Unknown refusal.'); setStatus('error'); return; }
         setDecodeResult(res.data.result);
@@ -204,6 +206,7 @@ export function QecDecoderPanel({ engine }: { engine: FrontierEngineDef }) {
         const input: Record<string, unknown> = { d: trialD, p: trialP, channel: trialChannel };
         if (trialSeed.trim() !== '') input.seed = Number(trialSeed);
         const res = await lensRun<RunTrialResult>('quantum', 'qecRunTrial', input);
+        if (res.data?.ok) recordFrontierRun('quantum', 'qecRunTrial', input, res.data.result ?? null);
         setRunCount((n) => n + 1);
         if (!res.data?.ok || !res.data.result) { setReason(res.data?.error || 'Unknown refusal.'); setStatus('error'); return; }
         setTrialHistory((h) => [...h, res.data.result!]);
@@ -219,6 +222,7 @@ export function QecDecoderPanel({ engine }: { engine: FrontierEngineDef }) {
         };
         if (thresholdSeed.trim() !== '') input.seed = Number(thresholdSeed);
         const res = await lensRun<SimulateThresholdResult>('quantum', 'qecSimulateThreshold', input);
+        if (res.data?.ok) recordFrontierRun('quantum', 'qecSimulateThreshold', input, res.data.result ?? null);
         setRunCount((n) => n + 1);
         if (!res.data?.ok || !res.data.result) { setReason(res.data?.error || 'Unknown refusal.'); setStatus('error'); return; }
         setThresholdResult(res.data.result);

@@ -123,6 +123,7 @@ export function DocsWorkspace() {
   const [showTemplates, setShowTemplates] = useState(false);
   const [openCommentCount, setOpenCommentCount] = useState(0);
   const [titleNotice, setTitleNotice] = useState<string | null>(null);
+  const [exportNotice, setExportNotice] = useState<{ text: string; ok: boolean } | null>(null);
 
   const refreshTree = useCallback(async () => {
     const r = await lensRun('docs', 'page-list', {});
@@ -442,6 +443,9 @@ export function DocsWorkspace() {
               {titleNotice && (
                 <p className="text-[11px] text-amber-300 mb-1">{titleNotice}</p>
               )}
+              {exportNotice && (
+                <p className={`text-[11px] mb-1 ${exportNotice.ok ? 'text-emerald-300' : 'text-rose-300'}`}>{exportNotice.text}</p>
+              )}
 
               {/* page toolbar */}
               <div className="flex flex-wrap items-center gap-1 mb-3 pb-2 border-b border-zinc-800">
@@ -449,7 +453,7 @@ export function DocsWorkspace() {
                   className="px-1.5 py-0.5 text-[10px] rounded border border-zinc-800 text-zinc-400 hover:text-zinc-100 hover:border-zinc-600">
                   Save version
                 </button>
-                <button onClick={() => downloadPageExport(active)} data-testid="docs-export-page"
+                <button onClick={() => { try { const filename = downloadPageExport(active); setExportNotice({ text: `Exported ${filename} — check your downloads.`, ok: true }); } catch { setExportNotice({ text: 'Export failed — the page could not be downloaded.', ok: false }); } }} data-testid="docs-export-page"
                   className="px-1.5 py-0.5 text-[10px] rounded border border-zinc-800 text-zinc-400 hover:text-zinc-100 hover:border-zinc-600">
                   Export page
                 </button>

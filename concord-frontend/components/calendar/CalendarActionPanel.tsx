@@ -38,7 +38,7 @@ type Feedback = { kind: 'ok' | 'err'; text: string } | null;
 type ActionId = 'conf' | 'avail' | 'opt' | 'ical' | 'mint' | 'dm' | 'publish' | 'agent';
 function pickMessage(e: unknown): string { const ax = e as { response?: { data?: { error?: string } }; message?: string }; return ax?.response?.data?.error ?? ax?.message ?? 'request failed'; }
 
-interface RealEvent { id: string; title: string; start: string; end: string; occurrenceStart?: string; occurrenceEnd?: string }
+interface RealEvent { id: string; title: string; start: string; end: string; occurrenceStart?: string; occurrenceEnd?: string; reminders?: number[] }
 interface ConflictPair { a: { title: string; start: string; end: string }; b: { title: string; start: string; end: string }; overlapMinutes: number }
 interface ConfResult { pairs: ConflictPair[]; totalEvents: number }
 interface FreeSlot { start: string; end: string; minutes: number }
@@ -166,6 +166,8 @@ export function CalendarActionPanel() {
         events: events.map((e) => ({
           uid: e.id, summary: e.title,
           start: e.occurrenceStart || e.start, end: e.occurrenceEnd || e.end,
+          // FIX-calendar-015: carry reminders into the .ics VALARMs.
+          reminders: e.reminders || [],
         })),
       });
       if (r.ok && r.result && typeof r.result.ics === 'string') { setIcalResult(r.result); ok(`ICS: ${r.result.eventCount} events.`); }

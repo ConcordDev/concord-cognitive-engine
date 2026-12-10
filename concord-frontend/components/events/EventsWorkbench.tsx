@@ -766,6 +766,14 @@ export function EventsWorkbench({
     setShowEditor(false);
   };
 
+  // FIX-events-005: Escape closes the editor modal, matching the backdrop.
+  useEffect(() => {
+    if (!showEditor) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') resetForm(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showEditor]);
+
   const openCreate = () => {
     resetForm();
     setShowEditor(true);
@@ -2661,6 +2669,10 @@ export function EventsWorkbench({
                   </div>
                 ))}
               </div>
+              {/* FIX-events-009: a past event date warns instead of saving silently. */}
+              {(mode === 'events' || mode === 'dashboard') && formFields.date && formFields.date < new Date().toISOString().slice(0, 10) && (
+                <p role="status" className="px-4 pt-3 text-xs text-amber-300">This date is in the past. The event will be saved with a past date.</p>
+              )}
               {saveError && (
                 <p role="alert" className="px-4 pt-3 text-xs text-rose-300">{saveError}</p>
               )}

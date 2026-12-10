@@ -151,7 +151,7 @@ function ExampleBlock({ lines, onLoad }: { lines: string; onLoad: () => void }) 
     <div className="rounded border border-dashed border-zinc-800 bg-zinc-900/20 px-2 py-1.5">
       <div className="flex items-center justify-between gap-2">
         <span className="text-[9px] uppercase tracking-wider text-zinc-400 font-semibold">Example — not your data</span>
-        <button type="button" onClick={onLoad} className="text-[10px] font-semibold text-teal-300 hover:text-teal-200">Load example</button>
+        <button type="button" onClick={onLoad} className="inline-flex min-h-6 items-center text-[10px] font-semibold text-teal-300 hover:text-teal-200">Load example</button>
       </div>
       <pre className="mt-1 whitespace-pre-wrap font-mono text-[10px] text-zinc-400">{lines}</pre>
     </div>
@@ -227,7 +227,7 @@ function ShipmentsPanel({ notify }: { notify: (f: Feedback) => void }) {
         </div>
       )}
 
-      {(data?.shipments?.length ?? 0) > 1 && (
+      {(
         <input
           type="search" value={shipQuery} onChange={(e) => setShipQuery(e.target.value)}
           placeholder="Search shipments by reference, carrier, origin, or destination…"
@@ -254,7 +254,7 @@ function ShipmentsPanel({ notify }: { notify: (f: Feedback) => void }) {
                       : s.health === 'exception' ? 'bg-rose-500/20 text-rose-300'
                         : 'bg-blue-500/20 text-blue-300')}>{s.status.replace(/_/g, ' ')}</span>
               </div>
-              <button onClick={() => del(s.id)} className="text-zinc-400 hover:text-rose-400" aria-label="Delete shipment"><Trash2 className="w-3.5 h-3.5" /></button>
+              <button onClick={() => del(s.id)} className="inline-flex min-h-6 min-w-6 items-center justify-center text-zinc-400 hover:text-rose-400" aria-label="Delete shipment"><Trash2 className="w-3.5 h-3.5" /></button>
             </div>
             <div className="text-[10px] text-zinc-400 mt-0.5">
               {s.origin || '?'} <ArrowRight className="inline w-2.5 h-2.5" /> {s.destination || '?'}
@@ -276,7 +276,7 @@ function ShipmentsPanel({ notify }: { notify: (f: Feedback) => void }) {
               <div className="flex flex-wrap gap-1 mt-1.5">
                 {STATUSES.map((st) => (
                   <button key={st} onClick={() => checkpoint(s.id, st, st === 'delivered' ? s.destination : 'in transit')}
-                    className="rounded bg-zinc-800 px-1.5 py-0.5 text-[9px] text-zinc-400 hover:bg-zinc-700 hover:text-white">
+                    className="inline-flex min-h-6 items-center rounded bg-zinc-800 px-2 py-0.5 text-[9px] text-zinc-400 hover:bg-zinc-700 hover:text-white">
                     {st.replace(/_/g, ' ')}
                   </button>
                 ))}
@@ -534,8 +534,14 @@ function ScenarioPanel({ notify }: { notify: (f: Feedback) => void }) {
       await load(); notify({ kind: 'ok', text: 'Scenario simulated.' });
     } catch (e) { notify({ kind: 'err', text: (e as Error).message }); } finally { setBusy(false); }
   };
-  const del = async (id: string) => {
-    try { await run('scenarioDelete', { scenarioId: id }); await load(); }
+  const del = async (id: string, name: string) => {
+    try {
+      await run('scenarioDelete', { scenarioId: id }); await load();
+      // FIX-supplychain-001: a confirmed delete gave no feedback — the
+      // card vanished silently. Name the deleted scenario, like the
+      // simulate path names its outcome.
+      notify({ kind: 'ok', text: `Scenario "${name}" deleted.` });
+    }
     catch (e) { notify({ kind: 'err', text: (e as Error).message }); }
   };
 
@@ -559,7 +565,7 @@ function ScenarioPanel({ notify }: { notify: (f: Feedback) => void }) {
         </button>
       </div>
 
-      {scenarios.length > 1 && (
+      {(
         <input
           type="search" value={scenarioQuery} onChange={(e) => setScenarioQuery(e.target.value)}
           placeholder="Search scenarios by name or disruption…"
@@ -583,7 +589,7 @@ function ScenarioPanel({ notify }: { notify: (f: Feedback) => void }) {
                   {s.resilient ? 'resilient' : 'at risk'}
                 </span>
               </div>
-              <ScenarioDelete name={s.name} onConfirm={() => del(s.id)} />
+              <ScenarioDelete name={s.name} onConfirm={() => del(s.id, s.name)} />
             </div>
             <div className="text-[10px] text-emerald-300 mt-0.5">Recommendation: {s.recommendation}</div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2 mt-1.5">
@@ -849,7 +855,7 @@ function WorkOrdersPanel({ notify }: { notify: (f: Feedback) => void }) {
             <Stat label="Ordered" value={data.byStage.ordered || 0} />
             <Stat label="Received" value={data.byStage.received || 0} tone="text-emerald-300" />
           </div>
-          {data.workOrders.length > 1 && (
+          {(
             <input
               type="search" value={poQuery} onChange={(e) => setPoQuery(e.target.value)}
               placeholder="Search purchase orders by number, item, or supplier…"
@@ -873,7 +879,7 @@ function WorkOrdersPanel({ notify }: { notify: (f: Feedback) => void }) {
                   </div>
                   <div className="flex items-center gap-1.5">
                     <span className="text-[10px] text-emerald-300 font-mono">${wo.totalCost.toLocaleString()}</span>
-                    <button onClick={() => del(wo.id)} className="text-zinc-400 hover:text-rose-400" aria-label="Delete work order"><Trash2 className="w-3.5 h-3.5" /></button>
+                    <button onClick={() => del(wo.id)} className="inline-flex min-h-6 min-w-6 items-center justify-center text-zinc-400 hover:text-rose-400" aria-label="Delete work order"><Trash2 className="w-3.5 h-3.5" /></button>
                   </div>
                 </div>
                 <div className="mt-1.5 flex items-center gap-1">
@@ -1075,7 +1081,7 @@ function ScenarioDelete({ name, onConfirm }: { name: string; onConfirm: () => vo
       armLabel={<Trash2 className="w-3.5 h-3.5" />}
       confirmLabel={`Delete scenario “${name}”?`}
       armAriaLabel="Delete scenario"
-      className="text-zinc-400 hover:text-rose-400"
+      className="inline-flex min-h-6 min-w-6 items-center justify-center text-zinc-400 hover:text-rose-400"
     />
   );
 }

@@ -29,6 +29,11 @@
   --pf-del: #ff8073;
   --pf-sel: rgba(182, 240, 60, 0.14);
   --pf-focus: rgba(182, 240, 60, 0.55);
+  /* Syntax: the same quiet palette as the editor theme (proofTheme.ts). */
+  --pf-syn-comment: #5c6370;
+  --pf-syn-keyword: #c7ccd4;
+  --pf-syn-string: #a8c5a0;
+  --pf-syn-number: #d9b88a;
 
   background: var(--pf-ink);
   color: var(--pf-text);
@@ -144,6 +149,32 @@ textarea.pf-input { height: auto; padding: 6px 8px; resize: vertical; }
 .pf-scroll { scrollbar-width: thin; scrollbar-color: var(--pf-line-2) transparent; }
 .pf-scroll::-webkit-scrollbar { width: 8px; height: 8px; }
 .pf-scroll::-webkit-scrollbar-thumb { background: var(--pf-line-2); border-radius: 4px; }
+
+/* ── Ask answers: markdown, highlighted code ──────────────────────────── */
+.pf-md { font-size: 12.5px; color: var(--pf-text); overflow-wrap: anywhere; }
+.pf-md > * + * { margin-top: 0.5em; }
+.pf-md h1, .pf-md h2, .pf-md h3, .pf-md h4 { font-weight: 600; font-size: 12.5px; color: var(--pf-text); }
+.pf-md strong { font-weight: 600; color: var(--pf-text); }
+.pf-md ul { list-style: disc; padding-left: 1.2em; }
+.pf-md ol { list-style: decimal; padding-left: 1.4em; }
+.pf-md li + li { margin-top: 0.15em; }
+.pf-md blockquote { border-left: 2px solid var(--pf-line-2); padding-left: 8px; color: var(--pf-text-2); }
+.pf-md :not(pre) > code { font-family: var(--pf-font-mono), ui-monospace, monospace; font-size: 11.5px; background: var(--pf-ink-3); border: 1px solid var(--pf-line); border-radius: 3px; padding: 0 3px; }
+.pf-md table { border-collapse: collapse; font-size: 11.5px; }
+.pf-md th, .pf-md td { border: 1px solid var(--pf-line-2); padding: 2px 6px; text-align: left; }
+.pf-md-block { background: var(--pf-ink); }
+.pf-md-block pre { font-family: var(--pf-font-mono), ui-monospace, monospace; color: var(--pf-text-2); white-space: pre; }
+.pf-md .hljs-comment, .pf-md .hljs-quote { color: var(--pf-syn-comment); font-style: italic; }
+.pf-md .hljs-keyword, .pf-md .hljs-selector-tag, .pf-md .hljs-built_in, .pf-md .hljs-literal, .pf-md .hljs-type { color: var(--pf-syn-keyword); font-weight: 600; }
+.pf-md .hljs-string, .pf-md .hljs-regexp, .pf-md .hljs-attr, .pf-md .hljs-template-string { color: var(--pf-syn-string); }
+.pf-md .hljs-number, .pf-md .hljs-symbol { color: var(--pf-syn-number); }
+.pf-md .hljs-title, .pf-md .hljs-function .hljs-title, .pf-md .hljs-title.function_ { color: var(--pf-text); }
+.pf-md .hljs-deletion { color: var(--pf-del); }
+.pf-md .hljs-addition { color: var(--pf-add); }
+
+/* ── Side pane width handle (Agent) ───────────────────────────────────── */
+.pf-resize { width: 5px; margin-left: -3px; cursor: col-resize; flex-shrink: 0; position: relative; z-index: 1; }
+.pf-resize:hover, .pf-resize:focus-visible, .pf-resize[data-dragging='true'] { background: var(--pf-line-2); }
 
 @media (prefers-reduced-motion: reduce) {
   .pf-state[data-landed='true'], .pf-state[data-s='running'] { animation: none; }

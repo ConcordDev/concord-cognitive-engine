@@ -81,7 +81,9 @@ export default function NonprofitLensPage() {
                 a second live-claim in the header duplicated it and
                 painted the load flicker. isLive still feeds the
                 RealtimeDataPanel below, which is a data panel. */}
-            <DTUExportButton domain="nonprofit" data={realtimeData || {}} compact />
+            {/* FIX-nonprofit-009: keep the .dtu button above the toolbar
+                Export menu's drop zone so the open menu never covers it. */}
+            <DTUExportButton domain="nonprofit" data={realtimeData || {}} compact className="relative z-[60]" />
           </>
         }
         tabs={MODE_TABS}

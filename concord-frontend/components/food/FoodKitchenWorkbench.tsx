@@ -6,6 +6,7 @@ import CookMode from '@/components/food/CookMode';
 import PantryTracker from '@/components/food/PantryTracker';
 import PlateScan from '@/components/food/PlateScan';
 import MealPlanner from '@/components/food/MealPlanner';
+import { suggestWeeklyMeals } from '@/components/food/mealPlanSuggest';
 import RecipeImporter from '@/components/food/RecipeImporter';
 import RecipeScaler from '@/components/food/RecipeScaler';
 import { useState, useMemo, useCallback, useRef } from 'react';
@@ -301,6 +302,7 @@ export function FoodKitchenWorkbench({ group }: { group: KitchenGroup }) {
   const [formIngredients, setFormIngredients] = useState('');
   const [saveErrors, setSaveErrors] = useState<string[]>([]);
   const [actionResult, setActionResult] = useState<Record<string, unknown> | null>(null);
+  const [planNotice, setPlanNotice] = useState<string | null>(null);
 
   // Labor tracking
   const [revenueTarget, setRevenueTarget] = useState('8000');
@@ -445,6 +447,46 @@ export function FoodKitchenWorkbench({ group }: { group: KitchenGroup }) {
       if (result.ok === false) { setActionResult({ message: `Action failed: ${(result as Record<string, unknown>).error || 'Unknown error'}` }); } else { setActionResult(result.result as Record<string, unknown>); }
     } catch (err) {
       console.error('Action failed:', err);
+    }
+  };
+
+  // FIX-food-002: AI Suggest on the Meal Plan tab used to call the generic
+  // handleAction('suggestMeals'), which silently returned with an empty
+  // corpus (no target item) and — with recipes — ran a macro whose scored
+  // result never rendered on this tab (no 'suggestions' branch, and the
+  // tab early-returns before the Action Result panel). This handler builds
+  // the week client-side from the real recipe library (mealPlanSuggest)
+  // and always answers in words: an honest refusal with no recipes, a
+  // "week already full" notice when there is nothing to fill, or the
+  // added-meal count on success.
+  const handleSuggestMeals = async () => {
+    if (allRecipes.length === 0) {
+      setPlanNotice('No recipes yet — add a recipe first, then AI Suggest can build your week.');
+      return;
+    }
+    const assignments = suggestWeeklyMeals(
+      allRecipes.map((r) => ({ id: r.id, title: r.title, calories: (r.data as unknown as FoodArtifact).calories })),
+      mealPlanItems.map((m) => ({ day: (m.data as unknown as FoodArtifact).day || '', mealType: (m.data as unknown as FoodArtifact).mealType || '' })),
+    );
+    if (assignments.length === 0) {
+      setPlanNotice('Your week is already full — every Breakfast, Lunch and Dinner slot has a meal.');
+      return;
+    }
+    try {
+      for (const a of assignments) {
+        await createMealPlan({
+          title: a.title,
+          data: {
+            name: a.title, type: 'MealPlan', status: 'prep', description: '', category: '',
+            cost: 0, price: 0, notes: '',
+            day: a.day, mealType: a.mealType.toLowerCase(), recipeRef: a.title, calories: a.calories,
+          } as Partial<FoodArtifact>,
+          meta: { status: 'prep', tags: ['MealPlan', a.mealType.toLowerCase()] },
+        });
+      }
+      setPlanNotice(`Added ${assignments.length} meal${assignments.length === 1 ? '' : 's'} to your week.`);
+    } catch {
+      setPlanNotice('Could not add the suggested meals — please try again.');
     }
   };
 
@@ -1398,12 +1440,16 @@ export function FoodKitchenWorkbench({ group }: { group: KitchenGroup }) {
             <CalendarDays className="w-5 h-5 text-neon-cyan" /> Weekly Meal Plan
           </h2>
           <div className="flex items-center gap-2">
-            <button onClick={() => handleAction('suggestMeals')} className={ds.btnSecondary}>
+            <button onClick={handleSuggestMeals} className={ds.btnSecondary}>
               <Zap className="w-4 h-4" /> AI Suggest
             </button>
             <button onClick={openCreate} className={ds.btnPrimary}><Plus className="w-4 h-4" /> Add Meal</button>
           </div>
         </div>
+
+        {planNotice && (
+          <p role="status" className={ds.textMuted}>{planNotice}</p>
+        )}
 
         {/* Weekly Grid */}
         <div className="overflow-x-auto">

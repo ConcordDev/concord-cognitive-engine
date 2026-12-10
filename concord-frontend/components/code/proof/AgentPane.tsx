@@ -7,17 +7,18 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
-import { MessageSquare, Wand2, FlaskConical, FilePlus2, Sparkles, Hammer, ChevronRight, Check, X } from 'lucide-react';
+import { MessageSquare, Wand2, FlaskConical, FilePlus2, Sparkles, Hammer, ChevronRight, Check, X, RotateCcw } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { ago, code, languageOf, readFiles } from './proofApi';
 import type { ProjectState } from './useProject';
 import { validateGeneratedTests } from '../testGenContract';
+import { AskReply } from './AskReply';
 
 export interface ProposalEdit { path: string; before: string | null; after: string }
 export interface AiProposal {
   id: string;
   title: string;
-  origin: 'change' | 'edit' | 'refactor' | 'tests' | 'draft' | 'generate';
+  origin: 'change' | 'edit' | 'refactor' | 'tests' | 'draft' | 'generate' | 'ask';
   note?: string;
   evidence?: string;
   edits: ProposalEdit[];
@@ -107,7 +108,25 @@ export function useProposals(ps: ProjectState, projectId: string): AgentApi {
   return { proposals, add, accept, discard, writeTests };
 }
 
-interface ChatTurn { role: 'user' | 'assistant'; text: string; files?: string[] }
+/** A failed answer keeps the question it was for, so it can be asked again. */
+interface ChatTurn { role: 'user' | 'assistant'; text: string; files?: string[]; failedPrompt?: string }
+
+/**
+ * A code block from an Ask answer, as a proposal for `path`: the block is the proposed
+ * new content of the file, read against what is in the project now. Never written here:
+ * the proposal opens in the diff view, and only Accept writes it.
+ */
+export async function proposeFromAsk(agent: Pick<AgentApi, 'add'>, projectId: string, question: string, path: string, block: string): Promise<AiProposal> {
+  const before = (await readFiles(projectId, [path])).get(path) ?? null;
+  const after = block.endsWith('\n') ? block : `${block}\n`;
+  const shorter = before !== null && after.split('\n').length < before.split('\n').length / 2;
+  return agent.add({
+    title: question ? `From Ask: ${question}` : `From Ask: ${path}`,
+    origin: 'ask',
+    evidence: `A code block from Ask, proposed as the whole new content of ${path}${before === null ? ' (a new file)' : ''}.${shorter ? ' It is much shorter than the file now: if it is only a snippet, the diff shows the rest of the file as removed.' : ''} Not run yet: accept it, then the proof runs it.`,
+    edits: [{ path, before, after }],
+  });
+}
 interface Task { id: string; prompt: string; status: string; startedAt: string }
 
 export function AgentPane({ ps, projectId, agent, onOpenProposal }: { ps: ProjectState; projectId: string; agent: AgentApi; onOpenProposal: (id: string) => void }) {
@@ -126,6 +145,37 @@ export function AgentPane({ ps, projectId, agent, onOpenProposal }: { ps: Projec
   }, []);
   useEffect(() => { void loadTasks(); }, [loadTasks, agent.proposals.length]);
 
+  /** Ask one question; the answer (or the reason there is none, with Retry) is appended to the chat. */
+  const ask = async (prompt: string, before: ChatTurn[]) => {
+    const history = before.filter((t) => !t.failedPrompt).slice(-6).map((t) => ({ role: t.role, content: t.text }));
+    const r = await code<{ reply: string; contextFiles: string[] }>('codebase-chat', { projectId, message: prompt, history, mentionedFiles: active ? [active] : [] });
+    const answered = r.ok && r.result.reply && r.result.reply.trim() !== '(no response)';
+    setChat((c) => [...c, answered
+      ? { role: 'assistant', text: r.result.reply, files: r.result.contextFiles }
+      : { role: 'assistant', failedPrompt: prompt, text: r.ok ? 'No model answered. The agent needs a running language model; nothing was made up in its place.' : `Could not answer: ${r.message}` }]);
+  };
+
+  const retry = async (index: number) => {
+    const turn = chat[index];
+    if (!turn?.failedPrompt || busy) return;
+    const prompt = turn.failedPrompt;
+    const before = chat.slice(0, index);
+    setChat(before);
+    setBusy(true);
+    try { await ask(prompt, before.slice(0, -1)); } finally { setBusy(false); }
+  };
+
+  const applyBlock = async (question: string, path: string, block: string): Promise<string | null> => {
+    try {
+      await ps.saveAll();
+      const p = await proposeFromAsk(agent, projectId, question, path, block);
+      onOpenProposal(p.id);
+      return null;
+    } catch (e) {
+      return `Could not open the diff: ${(e as Error)?.message || 'unknown error'}`;
+    }
+  };
+
   const run = async () => {
     setError(null);
     const prompt = text.trim();
@@ -137,10 +187,7 @@ export function AgentPane({ ps, projectId, agent, onOpenProposal }: { ps: Projec
       if (mode === 'ask') {
         setChat((c) => [...c, { role: 'user', text: prompt }]);
         setText('');
-        const history = chat.slice(-6).map((t) => ({ role: t.role, content: t.text }));
-        const r = await code<{ reply: string; contextFiles: string[] }>('codebase-chat', { projectId, message: prompt, history, mentionedFiles: active ? [active] : [] });
-        const answered = r.ok && r.result.reply && r.result.reply.trim() !== '(no response)';
-        setChat((c) => [...c, answered ? { role: 'assistant', text: r.result.reply, files: r.result.contextFiles } : { role: 'assistant', text: r.ok ? 'No model answered. The agent needs a running language model; nothing was made up in its place.' : `Could not answer: ${r.message}` }]);
+        await ask(prompt, chat);
         return;
       }
       if (mode === 'change') {
@@ -241,7 +288,13 @@ export function AgentPane({ ps, projectId, agent, onOpenProposal }: { ps: Projec
             {chat.length === 0 && <li className="text-[12px] pf-faint">{hint}</li>}
             {chat.map((t, i) => (
               <li key={i} className={cn('text-[12.5px]', t.role === 'user' ? 'pf-text-2' : '')}>
-                {t.role === 'user' ? <p className="pf-mono text-[12px]">› {t.text}</p> : <p className="whitespace-pre-wrap leading-relaxed">{t.text}</p>}
+                {t.role === 'user' ? <p className="pf-mono text-[12px]">› {t.text}</p>
+                  : t.failedPrompt ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="whitespace-pre-wrap leading-relaxed pf-muted">{t.text}</p>
+                      <button type="button" className="pf-btn h-6 px-2 text-[11px]" onClick={() => void retry(i)} disabled={busy} data-testid="pf-ask-retry"><RotateCcw className="h-3 w-3" />Retry</button>
+                    </div>
+                  ) : <AskReply text={t.text} files={t.files || []} active={active} onApply={(path, block) => applyBlock(chat[i - 1]?.role === 'user' ? chat[i - 1].text : '', path, block)} />}
                 {t.files && t.files.length > 0 && <p className="mt-1 text-[10.5px] pf-faint">Read: <span className="pf-mono">{t.files.join(', ')}</span></p>}
               </li>
             ))}

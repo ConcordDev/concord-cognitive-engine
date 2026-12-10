@@ -40,6 +40,7 @@ export function RxMedicationsPanel({ onChange }: { onChange: () => void }) {
   const [schedFor, setSchedFor] = useState<string | null>(null);
   const [schedTimes, setSchedTimes] = useState('08:00, 20:00');
   const [query, setQuery] = useState('');
+  const [undoArmed, setUndoArmed] = useState<string | null>(null);
 
   // Details expand — pharmacy.med-detail + pharmacy.dose-history.
   const [detailFor, setDetailFor] = useState<string | null>(null);
@@ -71,6 +72,21 @@ export function RxMedicationsPanel({ onChange }: { onChange: () => void }) {
   }, []);
 
   useEffect(() => { void refresh(); }, [refresh]);
+
+  // pharmacy-001: Escape closes the unsaved Add-medication form and
+  // resets it, discarding the draft.
+  useEffect(() => {
+    if (!showAdd) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowAdd(false);
+        setForm({ name: '', strength: '', form: 'tablet', quantity: '', refillsRemaining: '' });
+        setError(null);
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [showAdd]);
 
   const addMed = async () => {
     if (!form.name.trim()) { setError('Medication name is required.'); return; }
@@ -180,10 +196,17 @@ export function RxMedicationsPanel({ onChange }: { onChange: () => void }) {
                 ) : (
                   <div className="flex items-center gap-2">
                     <span className={cn('text-[10px] capitalize', d.status === 'taken' ? 'text-emerald-400' : 'text-zinc-400')}>{d.status}</span>
-                    {d.status === 'taken' && (
-                      <button type="button" onClick={() => { void lensRun('pharmacy', 'dose-undo', { medId: d.medId, scheduledTime: d.time }).then(() => refresh()); }}
+                    {d.status === 'taken' && (undoArmed === `${d.medId}-${d.time}` ? (
+                      <span className="flex items-center gap-1">
+                        <button type="button" onClick={() => { setUndoArmed(null); void lensRun('pharmacy', 'dose-undo', { medId: d.medId, scheduledTime: d.time }).then(() => refresh()); }}
+                          className="text-[10px] text-amber-300 hover:text-white">Confirm undo</button>
+                        <button type="button" onClick={() => setUndoArmed(null)}
+                          className="text-[10px] text-zinc-400 hover:text-white">Cancel</button>
+                      </span>
+                    ) : (
+                      <button type="button" onClick={() => setUndoArmed(`${d.medId}-${d.time}`)}
                         className="text-[10px] text-zinc-400 hover:text-white">Undo</button>
-                    )}
+                    ))}
                   </div>
                 )}
               </li>
@@ -228,7 +251,9 @@ export function RxMedicationsPanel({ onChange }: { onChange: () => void }) {
             <input placeholder="Refills left" inputMode="numeric" value={form.refillsRemaining} onChange={(e) => setForm({ ...form, refillsRemaining: e.target.value })}
               className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
             <button type="button" onClick={addMed}
-              className="col-span-3 bg-amber-700 hover:bg-amber-500 text-white text-xs font-medium rounded-lg px-2 py-1.5">Save medication</button>
+              className="col-span-2 bg-amber-700 hover:bg-amber-500 text-white text-xs font-medium rounded-lg px-2 py-1.5">Save medication</button>
+            <button type="button" onClick={() => { setShowAdd(false); setForm({ name: '', strength: '', form: 'tablet', quantity: '', refillsRemaining: '' }); setError(null); }}
+              className="bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium rounded-lg px-2 py-1.5">Cancel</button>
           </div>
         )}
 

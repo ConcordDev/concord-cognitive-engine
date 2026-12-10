@@ -70,6 +70,31 @@ function badAmount(n: number, denomination: number): boolean {
   return !Number.isFinite(n) || n <= 0 || n > 1e9 || n % denomination !== 0;
 }
 
+// FIX-civic-bonds-006 — the civic_bonds.create macro caps title at 200 chars;
+// mirror that cap on the field (maxlength + counter) so an over-long title is
+// truncated visibly instead of returning the raw server error text.
+const TITLE_MAX = 200;
+
+// FIX-civic-bonds-013: the bond list had no search, filter, or sort —
+// pure helpers so the list controls can be tested without rendering.
+function filterCivicBonds(bonds: Bond[], query: string, status: string): Bond[] {
+  const q = query.trim().toLowerCase();
+  return bonds.filter((b) => {
+    if (status && b.status !== status) return false;
+    if (!q) return true;
+    return b.title.toLowerCase().includes(q) || (b.description ?? '').toLowerCase().includes(q);
+  });
+}
+
+function sortCivicBonds(bonds: Bond[], sort: string): Bond[] {
+  const rows = [...bonds];
+  if (sort === 'title') rows.sort((a, b) => a.title.localeCompare(b.title));
+  else if (sort === 'target-desc') rows.sort((a, b) => b.target_amount - a.target_amount);
+  else if (sort === 'target-asc') rows.sort((a, b) => a.target_amount - b.target_amount);
+  else if (sort === 'pledged-desc') rows.sort((a, b) => b.current_pledged - a.current_pledged);
+  return rows;
+}
+
 export default function CivicBondsLens() {
   const [worldId] = useState(activeWorldId);
   const [bonds, setBonds] = useState<Bond[]>([]);
@@ -77,7 +102,11 @@ export default function CivicBondsLens() {
   const [disabled, setDisabled] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const [amounts, setAmounts] = useState<Record<string, number>>({});
+  const [amounts, setAmounts] = useState<Record<string, string>>({});
+  // FIX-civic-bonds-013: bond-list search / filter / sort state.
+  const [bondQuery, setBondQuery] = useState('');
+  const [bondStatus, setBondStatus] = useState('');
+  const [bondSort, setBondSort] = useState('list');
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [ledgers, setLedgers] = useState<Record<string, Ledger>>({});
   const [ledgerLoading, setLedgerLoading] = useState<Record<string, boolean>>({});
@@ -89,10 +118,13 @@ export default function CivicBondsLens() {
   // blocked client-side and again by createBond's missing_inputs.
   const [draftTitle, setDraftTitle] = useState('');
   const [draftDescription, setDraftDescription] = useState('');
-  const [draftTarget, setDraftTarget] = useState(20);
+  const [draftTarget, setDraftTarget] = useState('20');
   const [creating, setCreating] = useState(false);
   const addToast = useUIStore((s) => s.addToast);
   const titleReady = draftTitle.trim().length > 0;
+  // FIX-civic-bonds-013: the visible bond list after search / filter / sort.
+  const visibleBonds = sortCivicBonds(filterCivicBonds(bonds, bondQuery, bondStatus), bondSort);
+  const bondStatuses = Array.from(new Set(bonds.map((b) => b.status)));
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -194,6 +226,14 @@ export default function CivicBondsLens() {
     await act('unpledge', { bondId });
   }, [act]);
 
+  // FIX-civic-bonds-002 — the target field kept numeric state, so typing "-5"
+  // lost the minus sign (Number("-") is NaN, the controlled input re-rendered
+  // empty, and the next keystroke landed as a positive 5) and a 5-spark drive
+  // was created. Keep the raw text like the pledge amount (FIX-civic-bonds-005)
+  // and refuse a non-positive target visibly instead of silently coercing it.
+  const draftTargetNum = Number(draftTarget);
+  const targetBad = draftTarget.trim() === '' || !Number.isFinite(draftTargetNum) || draftTargetNum < 1 || Math.trunc(draftTargetNum) < 1;
+
   const createDrive = useCallback(async () => {
     const title = draftTitle.trim();
     if (!title) {
@@ -232,7 +272,7 @@ export default function CivicBondsLens() {
         addToast({ type: 'success', message: 'create succeeded', duration: 2500 });
         setDraftTitle('');
         setDraftDescription('');
-        setDraftTarget(20);
+        setDraftTarget('20');
       }
       await refresh();
     } catch {
@@ -283,12 +323,16 @@ export default function CivicBondsLens() {
                 id="civic-bond-title"
                 type="text"
                 value={draftTitle}
-                onChange={(e) => setDraftTitle(e.target.value)}
+                onChange={(e) => setDraftTitle(e.target.value.slice(0, TITLE_MAX))}
                 placeholder="Community project title"
-                maxLength={500}
+                maxLength={TITLE_MAX}
                 className="w-full px-2 py-1.5 rounded bg-black/30 border border-white/10 text-sm"
                 aria-label="Bond title"
+                aria-describedby="civic-bond-title-counter"
               />
+              <div id="civic-bond-title-counter" data-testid="civic-bonds-title-counter" className="mt-1 text-right text-xs text-gray-400" aria-live="polite">
+                {draftTitle.length}/{TITLE_MAX}
+              </div>
             </div>
             <div className="w-full sm:w-28">
               <label htmlFor="civic-bond-target" className="block text-xs text-gray-400 mb-1">Target (sparks)</label>
@@ -298,16 +342,20 @@ export default function CivicBondsLens() {
                 min={1}
                 step={1}
                 value={draftTarget}
-                onChange={(e) => setDraftTarget(Number(e.target.value))}
+                onChange={(e) => setDraftTarget(e.target.value)}
                 className="w-full px-2 py-1.5 rounded bg-black/30 border border-white/10 text-sm"
                 aria-label="Target amount in sparks"
+                aria-invalid={targetBad}
               />
+              {targetBad && (
+                <span role="alert" className="text-xs text-rose-300">Target must be a whole number of at least 1 spark.</span>
+              )}
             </div>
             <button
               type="button"
               data-testid="civic-bonds-create-submit"
               onClick={() => void createDrive()}
-              disabled={!titleReady || creating}
+              disabled={!titleReady || targetBad || creating}
               className="px-3 py-1.5 rounded bg-amber-500/20 text-amber-200 text-sm hover:bg-amber-500/30 disabled:opacity-40 disabled:cursor-not-allowed"
               aria-label="Create civic bond"
             >
@@ -398,12 +446,52 @@ export default function CivicBondsLens() {
 
       {/* STATE 4 — data */}
       {!error && !loading && !disabled && bonds.length > 0 && (
+        <>
+          {/* FIX-civic-bonds-013: bond-list search, filter, and sort. */}
+          <div className="flex flex-col sm:flex-row gap-2 mb-3">
+            <input
+              type="search"
+              value={bondQuery}
+              onChange={(e) => setBondQuery(e.target.value)}
+              placeholder="Search bonds"
+              aria-label="Search bonds"
+              className="flex-1 px-2 py-1 rounded bg-black/30 border border-white/10 text-sm"
+            />
+            <select
+              value={bondStatus}
+              onChange={(e) => setBondStatus(e.target.value)}
+              aria-label="Filter bonds by status"
+              className="px-2 py-1 rounded bg-black/30 border border-white/10 text-sm"
+            >
+              <option value="">All statuses</option>
+              {bondStatuses.map((s) => (
+                <option key={s} value={s}>{s}</option>
+              ))}
+            </select>
+            <select
+              value={bondSort}
+              onChange={(e) => setBondSort(e.target.value)}
+              aria-label="Sort bonds"
+              className="px-2 py-1 rounded bg-black/30 border border-white/10 text-sm"
+            >
+              <option value="list">List order</option>
+              <option value="title">Title A–Z</option>
+              <option value="target-desc">Target: high to low</option>
+              <option value="target-asc">Target: low to high</option>
+              <option value="pledged-desc">Pledged: high to low</option>
+            </select>
+          </div>
+          {visibleBonds.length === 0 && (
+            <p role="status" className="text-gray-400 text-sm">No bonds match{bondQuery.trim() ? ` your search for "${bondQuery.trim()}"` : ''}{bondStatus ? ` with status "${bondStatus}"` : ''}. Clear the search or filter to see all bonds.</p>
+          )}
         <ul data-testid="civic-bonds-list" className="grid grid-cols-1 gap-4 xl:grid-cols-2 animate-in fade-in duration-200 motion-reduce:animate-none" aria-label="Active civic bonds">
-          {bonds.map((b) => {
+          {visibleBonds.map((b) => {
           const pct = Math.min(100, Math.round((b.current_pledged / b.target_amount) * 100));
           const gatePct = Math.round(b.funding_gate_pct * 100);
           const cleared = b.current_pledged >= b.target_amount * b.funding_gate_pct;
-          const amount = amounts[b.id] ?? b.denomination;
+          const rawAmount = amounts[b.id] ?? String(b.denomination);
+          const amount = Number(rawAmount);
+          const amountBad = rawAmount.trim() === '' || badAmount(amount, b.denomination);
           return (
             <li key={b.id} className="rounded-2xl border border-white/10 bg-[#111] p-4">
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
@@ -424,11 +512,15 @@ export default function CivicBondsLens() {
 
               <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 mt-3">
                 <input
-                  type="number" min={b.denomination} step={b.denomination} value={amount}
-                  onChange={(e) => setAmounts((m) => ({ ...m, [b.id]: Number(e.target.value) }))}
+                  type="number" min={b.denomination} step={b.denomination} value={rawAmount}
+                  onChange={(e) => setAmounts((m) => ({ ...m, [b.id]: e.target.value }))}
                   className="w-full sm:w-24 px-2 py-1 rounded bg-black/30 border border-white/10 text-sm"
                   aria-label="Pledge amount (sparks)"
+                  aria-invalid={rawAmount.trim() !== '' && amountBad}
                 />
+                {rawAmount.trim() !== '' && amountBad && (
+                  <span role="alert" className="text-xs text-rose-300">Pledge must be a positive multiple of {b.denomination} sparks.</span>
+                )}
                 {b.status === 'proposed' && (
                   <button
                     onClick={() => void act('open', { bondId: b.id })}
@@ -451,14 +543,14 @@ export default function CivicBondsLens() {
                 )}
                 <button
                   onClick={() => {
-                    if (badAmount(amount, b.denomination)) {
+                    if (amountBad) {
                       setNote(`pledge: amount must be a positive multiple of ${b.denomination}`);
                       addToast({ type: 'error', message: `Pledge must be a positive multiple of ${b.denomination}` });
                       return;
                     }
                     void act('pledge', { bondId: b.id, amount });
                   }}
-                  disabled={badAmount(amount, b.denomination)}
+                  disabled={amountBad}
                   className="px-3 py-1 rounded bg-amber-500/20 text-amber-200 text-sm hover:bg-amber-500/30 disabled:opacity-40 disabled:cursor-not-allowed"
                   aria-label={`Pledge to ${b.title}`}
                 >Pledge</button>
@@ -533,6 +625,7 @@ export default function CivicBondsLens() {
           );
         })}
         </ul>
+        </>
       )}
     </div>
       </NorthStarFrame>

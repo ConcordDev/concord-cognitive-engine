@@ -291,6 +291,42 @@ describe('creative writing page', () => {
     expect(await view.findByTestId('creative-writing-export-error')).toHaveTextContent(/project not found/);
     expect(createObjectURL).not.toHaveBeenCalled();
   });
+
+  it('MOUNT: the Binder is mounted when editing a page (pin — fails unmounted, passes mounted)', async () => {
+    lensRun.mockImplementation(async (_d: string, action: string) => {
+      if (action === 'project-list') return listed([{ id: 'man_1', title: 'First page', body: 'Body one.' }]);
+      if (action === 'project-get') {
+        return { data: { ok: true, result: { project: { id: 'man_1', title: 'First page' }, chapters: [], scenes: [], characters: [], threads: [] }, error: null } };
+      }
+      if (action === 'thread-list') return { data: { ok: true, result: { threads: [] }, error: null } };
+      throw new Error(action);
+    });
+    const view = render(<CreativeWritingPage />);
+    expect(await view.findByRole('heading', { name: 'First page' })).toBeInTheDocument();
+    fireEvent.click(view.getByTestId('edit-page-man_1'));
+    expect(await view.findByRole('heading', { name: 'Binder' })).toBeInTheDocument();
+    expect(view.getByTestId('creative-writing-binder')).toBeInTheDocument();
+    expect(view.getByText('Add a chapter to start your binder.')).toBeInTheDocument();
+  });
+
+  it('BINDER: adding a chapter calls chapter-add with the project id', async () => {
+    lensRun.mockImplementation(async (_d: string, action: string) => {
+      if (action === 'project-list') return listed([{ id: 'man_1', title: 'First page', body: 'Body one.' }]);
+      if (action === 'project-get') {
+        return { data: { ok: true, result: { project: { id: 'man_1', title: 'First page' }, chapters: [], scenes: [], characters: [], threads: [] }, error: null } };
+      }
+      if (action === 'thread-list') return { data: { ok: true, result: { threads: [] }, error: null } };
+      if (action === 'chapter-add') return { data: { ok: true, result: { chapter: { id: 'ch_1', title: 'Chapter 1' } }, error: null } };
+      throw new Error(action);
+    });
+    const view = render(<CreativeWritingPage />);
+    expect(await view.findByRole('heading', { name: 'First page' })).toBeInTheDocument();
+    fireEvent.click(view.getByTestId('edit-page-man_1'));
+    expect(await view.findByRole('heading', { name: 'Binder' })).toBeInTheDocument();
+    fireEvent.click(view.getByTitle('Add chapter'));
+    await waitFor(() => expect(lensRun.mock.calls.find((c) => c[1] === 'chapter-add')).toBeTruthy());
+    expect(lensRun.mock.calls.find((c) => c[1] === 'chapter-add')?.[2]).toEqual({ projectId: 'man_1' });
+  });
 });
 
 describe('creative writing CSV export carries the writing (FIX-creative-writing-007)', () => {

@@ -43,7 +43,11 @@ export interface DepthBadgeProps {
 }
 
 const TONE_CLASS: Record<string, string> = {
-  live: 'bg-emerald-950/60 text-emerald-200 border-emerald-500/40',
+  // FIX-defense-008: /70 (was /60) so the white pill text clears AA in light
+  // theme — bg-emerald-950/70 over #fafafa is #4c6a63, white on it 5.67:1
+  // (was #657e78, 4.18:1). Dark-theme look barely moves (/60 vs /70 over
+  // near-black is a shade of the same dark pill).
+  live: 'bg-emerald-950/70 text-emerald-200 border-emerald-500/40',
   free: 'bg-sky-950/60 text-sky-200 border-sky-500/40',
   sim:  'bg-amber-950/60 text-amber-200 border-amber-500/40',
   demo: 'bg-zinc-900/60 text-zinc-300 border-zinc-600/40',
@@ -130,7 +134,7 @@ export function DepthTierBanner({ lensId }: { lensId: string }) {
       data-testid="depth-tier-banner"
       role="note"
       className={cn(
-        'flex flex-shrink-0 items-start gap-2 border-b px-3 py-2 text-sm leading-snug sm:px-4',
+        'depth-tier-banner flex flex-shrink-0 items-start gap-2 border-b px-3 py-2 text-sm leading-snug sm:px-4',
         BANNER_TONE_CLASS[info.tone],
       )}
     >

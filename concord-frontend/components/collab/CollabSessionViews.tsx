@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { useLensData } from '@/lib/hooks/use-lens-data';
-import { apiHelpers, api, lensRun } from '@/lib/api/client';
+import { apiHelpers, lensRun } from '@/lib/api/client';
 import { useUIStore } from '@/store/ui';
 import { cn } from '@/lib/utils';
 import { motion } from 'framer-motion';
@@ -573,13 +573,19 @@ export function ActiveSessionView({
             // session record itself.
             if (isHost) {
               try {
-                await api.put(`/api/lens/collab/${session.id}`, {
-                  // CO-F2: stamp the end so the closed record carries
-                  // its own history facts (end time + how many files
-                  // were shared) — the History view derives from the
-                  // closed record itself.
-                  data: { ...session, status: 'closed', endedAt: Date.now(), filesShared: sharedFiles.length },
+                // CO-F2: close through the collab sessionClose macro —
+                // the same lens-action path sessionJoin/sessionLeave
+                // ride. The raw PUT /api/lens/collab/:id this replaced
+                // was refused 403 CSRF_FAILED live and the record
+                // never closed. The macro stamps the end (end time +
+                // files shared) so History derives from the closed
+                // record itself.
+                const r = await lensRun('collab', 'sessionClose', {
+                  sessionId: session.id,
+                  endedAt: Date.now(),
+                  filesShared: sharedFiles.length,
                 });
+                if (!r.data.ok) throw new Error(r.data.error || 'sessionClose refused');
               } catch (err) {
                 console.error('[Collab] Failed to close session:', err);
                 useUIStore

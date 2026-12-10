@@ -16,6 +16,7 @@
 // differential test that diffs this against the live macro across a
 // privacy-filter scenario matrix. Keep it green.
 
+import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
@@ -57,6 +58,22 @@ function get(pathname, { timeoutMs = 5_000 } = {}) {
   });
 }
 
+// The sidecar reads one SQLite file. A process that names its own DB (DB_PATH:
+// a test, a second server on the box) must not take DTU reads from a sidecar
+// serving a different file: there, a DTU this process just wrote reads as
+// "DTU not found". When DB_PATH is set, use the sidecar only if its health
+// reports the same file (compared after resolving symlinks). With DB_PATH
+// unset nothing changes: the server's default DB is the one the deployed
+// sidecar is configured to read.
+function realFile(p) {
+  try { return fs.realpathSync(p); } catch { return path.resolve(p); }
+}
+export function servesOurDb(served, ours = process.env.DB_PATH) {
+  if (!ours) return true;
+  if (typeof served !== "string" || !served) return false;
+  return realFile(served) === realFile(ours);
+}
+
 let _availAt = 0;
 let _availVal = null;
 export async function isAvailable() {
@@ -65,7 +82,7 @@ export async function isAvailable() {
   if (now - _availAt < AVAIL_TTL_MS && _availVal !== null) return _availVal;
   try {
     const r = await get("/v1/health", { timeoutMs: 1_500 });
-    _availVal = r.status === 200 && r.body?.ok === true;
+    _availVal = r.status === 200 && r.body?.ok === true && servesOurDb(r.body.db);
   } catch {
     _availVal = false;
   }

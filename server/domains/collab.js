@@ -968,6 +968,39 @@ export default function registerCollabActions(registerLensAction) {
     } catch (e) { return { ok: false, error: e.message }; }
   });
 
+  // CO-F2: the host ends the session. The close rides the same
+  // lens-action path as sessionJoin/sessionLeave (POST /api/lens/run)
+  // instead of a raw PUT /api/lens/collab/:id — live, that PUT was
+  // refused 403 CSRF_FAILED and the record never closed, so the
+  // session stood "Open" forever and never reached History. Host-only:
+  // the artifact owner or the recorded host. Idempotent — closing an
+  // already-closed session answers ok with the standing record.
+  registerLensAction("collab", "sessionClose", (ctx, _artifact, params) => {
+    try {
+      const sessionId = cbClean(params?.sessionId, 80);
+      if (!sessionId) return { ok: false, error: "sessionId is required" };
+      const art = getSessionArtifact(sessionId);
+      if (!art) return { ok: false, error: "session not found" };
+      const uid = cbUid(ctx);
+      const hostId = art.data?.host?.id;
+      if (art.ownerId !== uid && hostId !== uid) {
+        return { ok: false, error: "permission denied: only the host can end this session" };
+      }
+      if (art.data?.status !== "closed") {
+        const endedAt = Number.isFinite(Number(params?.endedAt)) && Number(params.endedAt) > 0 ? Number(params.endedAt) : cbNow();
+        const filesShared = Number.isFinite(Number(params?.filesShared)) && Number(params.filesShared) >= 0
+          ? Math.floor(Number(params.filesShared))
+          : (Number.isFinite(Number(art.data?.filesShared)) ? Number(art.data.filesShared) : 0);
+        art.data = { ...art.data, status: "closed", endedAt, filesShared };
+        art.updatedAt = new Date().toISOString();
+        art.version = (art.version || 1) + 1;
+        saveCollabState();
+        emitToSession(sessionId, "collab:session-closed", { sessionId, endedAt });
+      }
+      return { ok: true, result: { sessionId, status: "closed", endedAt: art.data.endedAt ?? null, filesShared: art.data.filesShared ?? 0 } };
+    } catch (e) { return { ok: false, error: e.message }; }
+  });
+
   // ═══════════════════════════════════════════════════════════════════
   //  Targeted (1:1) session invitations — the Discord/Teams-style
   //  "invite a specific person to this session" producer for the frontend's

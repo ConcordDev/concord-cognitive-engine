@@ -76,7 +76,7 @@ import ChatRouteOverlay from './ChatRouteOverlay';
 import ForgeCard from './ForgeCard';
 import { ConfidenceBadge } from '@/components/common/ConfidenceBadge';
 import LowConfidenceTag from '@/components/chat/LowConfidenceTag';
-import ByoFallbackNotice, { readByoFallback, type ByoFallback } from '@/components/chat/ByoFallbackNotice';
+import ByoFallbackNotice, { readByoNotice, type ByoFallback } from '@/components/chat/ByoFallbackNotice';
 import { showToast } from '@/components/common/Toasts';
 
 // ── Types ──────────────────────────────────────────────────────
@@ -496,6 +496,7 @@ export function PersistentChatRail({
         answerConfidence?: string;
         answerConfidenceReason?: string;
         byoFallback?: unknown;
+        byoLimit?: unknown;
       };
       if (d.sessionId === sessionId) {
         const msg: ChatMessage = {
@@ -515,7 +516,7 @@ export function PersistentChatRail({
           confidence: d.confidence || null,
           answerConfidence: d.answerConfidence || null,
           answerConfidenceReason: d.answerConfidenceReason || null,
-          byoFallback: readByoFallback(d.byoFallback),
+          byoFallback: readByoNotice(d.byoFallback, d.byoLimit),
         };
         setMessages(prev => [...prev, msg]);
         setStreamingText('');
@@ -633,7 +634,7 @@ export function PersistentChatRail({
           confidence: data?.confidence || null,
           answerConfidence: data?.answerConfidence || null,
           answerConfidenceReason: data?.answerConfidenceReason || null,
-          byoFallback: readByoFallback(data?.byoFallback),
+          byoFallback: readByoNotice(data?.byoFallback, data?.byoLimit),
         };
         setMessages(prev => [...prev, assistantMsg]);
         if (data?.dtuCount != null) setLastDtuCount(data.dtuCount);

@@ -76,6 +76,18 @@ export function FleetPanel() {
     return () => window.removeEventListener('agents:new', open);
   }, []);
 
+  // Escape closes the Create dialog from anywhere inside it (focus in a
+  // field included) — the overlay click and X button were the only
+  // close paths, so Escape did nothing.
+  useEffect(() => {
+    if (!showCreate) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowCreate(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showCreate]);
+
   // Create form
   const [newName, setNewName] = useState('');
   const [newType, setNewType] = useState('general');

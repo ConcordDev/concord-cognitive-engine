@@ -225,7 +225,7 @@ function IcalExport() {
   const [ics, setIcs] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [census, setCensus] = useState<{ count: number; from: string; to: string } | null>(null);
-  const [sourceEvents, setSourceEvents] = useState<Array<{ id: string; title: string; occurrenceStart: string; occurrenceEnd: string; description?: string; location?: string }>>([]);
+  const [sourceEvents, setSourceEvents] = useState<Array<{ id: string; title: string; occurrenceStart: string; occurrenceEnd: string; description?: string; location?: string; reminders?: number[] }>>([]);
 
   // F14: export means YOUR calendar. The old surface asked for pasted
   // event JSON and failed silently on anything else; this one reads
@@ -254,6 +254,8 @@ function IcalExport() {
         end: e.occurrenceEnd,
         description: e.description || '',
         location: e.location || '',
+        // FIX-calendar-015: carry reminders into the .ics VALARMs.
+        reminders: e.reminders || [],
       }));
       return callMacro<{ ics: string }>('ical-export', { calendarName: title || 'Concord Calendar', calendarTz: browserTimeZone(), events });
     },

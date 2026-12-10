@@ -139,7 +139,7 @@ export function DefenseWorkspace() {
   }
 
   return (
-    <div data-lens-theme="defense" className="relative min-h-full bg-[#07090b] px-4 pb-28 pt-6 sm:px-8">
+    <div data-lens-theme="defense" className="relative min-h-full bg-zinc-950 px-4 pb-28 pt-6 sm:px-8">
       <header>
         <h1 className="font-vault mt-1 text-4xl leading-tight text-zinc-100 sm:text-5xl">Defense</h1>
       </header>

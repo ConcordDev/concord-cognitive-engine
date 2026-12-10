@@ -257,6 +257,8 @@ export function EventActionRail({ event }: { event: EventLite }) {
             // ATTENDEE lines for the guests who are email addresses
             // (ical-export writes them; @handles have no mailbox).
             attendeeEmails: (event.collaborators ?? []).filter((c) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c)),
+            // FIX-calendar-015: carry the reminder into the .ics VALARM.
+            reminders: reminderMinutesOf(event.reminders),
           }],
         },
       });

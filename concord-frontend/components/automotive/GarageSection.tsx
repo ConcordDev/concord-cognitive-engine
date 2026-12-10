@@ -57,6 +57,14 @@ export function GarageSection({ onDataChanged, openAddSignal = 0 }: { onDataChan
   const [vehicleFormError, setVehicleFormError] = useState<string | null>(null);
   const [serviceForm, setServiceForm] = useState<{ mode: 'create' | 'edit'; id?: string; serviceType: string; cost: string; odometer: string; shop: string } | null>(null);
   const [serviceFormError, setServiceFormError] = useState<string | null>(null);
+  // FIX-automotive-007: fuel and trip creates/edits previously funnelled
+  // into window.prompt chains — native dialogs that automation/walker
+  // contexts suppress, so "Log fill-up" and "Log trip" opened no form.
+  // Both now use real inline forms, same pattern as the service form.
+  const [fuelForm, setFuelForm] = useState<{ mode: 'create' | 'edit'; id?: string; volume: string; totalCost: string; odometer: string; station: string } | null>(null);
+  const [fuelFormError, setFuelFormError] = useState<string | null>(null);
+  const [tripForm, setTripForm] = useState<{ mode: 'create' | 'edit'; id?: string; distance: string; purpose: string; from: string; to: string } | null>(null);
+  const [tripFormError, setTripFormError] = useState<string | null>(null);
 
   useEffect(() => {
     if (openAddSignal > 0) {
@@ -157,29 +165,36 @@ export function GarageSection({ onDataChanged, openAddSignal = 0 }: { onDataChan
     catch (e) { console.error('[Garage] delSchedule', e); }
   }
 
-  async function logFuel() {
+  function logFuel() {
     if (!activeId) return;
-    const volume = prompt(`Volume (${activeVehicle?.fuelUnit || 'gal'})?`); if (!volume) return;
-    const totalCost = prompt('Total cost ($)?'); if (!totalCost) return;
-    const odometer = prompt('Odometer reading?', String(activeVehicle?.odometer || '')); if (!odometer) return;
+    setFuelForm({ mode: 'create', volume: '', totalCost: '', odometer: String(activeVehicle?.odometer || ''), station: '' });
+    setFuelFormError(null);
+  }
+  async function submitFuelForm() {
+    if (!fuelForm) return;
+    const volume = Number(fuelForm.volume);
+    const totalCost = Number(fuelForm.totalCost);
+    const odometer = Number(fuelForm.odometer);
+    if (!Number.isFinite(volume) || volume <= 0) { setFuelFormError('Enter a volume greater than 0.'); return; }
+    if (!Number.isFinite(totalCost) || totalCost < 0) { setFuelFormError('Enter a total cost.'); return; }
+    if (!Number.isFinite(odometer) || odometer < 0) { setFuelFormError('Enter the odometer reading.'); return; }
     try {
-      const r = await lensRun({ domain: 'automotive', action: 'fuel-log', input: { vehicleId: activeId, volume: Number(volume), totalCost: Number(totalCost), odometer: Number(odometer) } });
-      if (r.data?.ok === false) { alert(r.data?.error); return; }
+      const r = fuelForm.mode === 'create'
+        ? await lensRun({ domain: 'automotive', action: 'fuel-log', input: { vehicleId: activeId, volume, totalCost, odometer, station: fuelForm.station } })
+        : await lensRun({ domain: 'automotive', action: 'fuel-update', input: { id: fuelForm.id, volume, totalCost, odometer, station: fuelForm.station } });
+      if (r.data?.ok === false) { setFuelFormError(r.data?.message || r.data?.error || 'Could not save that fill-up.'); return; }
+      setFuelForm(null);
+      setFuelFormError(null);
       await reloadAll();
-    } catch (e) { console.error('[Garage] logFuel', e); }
+    } catch (e) { console.error('[Garage] submitFuelForm', e); setFuelFormError('Could not save that fill-up.'); }
   }
   async function delFuel(id: string) {
     try { await lensRun({ domain: 'automotive', action: 'fuel-delete', input: { id } }); await reloadAll(); }
     catch (e) { console.error('[Garage] delFuel', e); }
   }
-  async function editFuel(f: { id: string; volume: number; totalCost: number; odometer: number; station?: string }) {
-    const volume = prompt('Volume?', String(f.volume)); if (volume === null) return;
-    const totalCost = prompt('Total cost ($)?', String(f.totalCost)); if (totalCost === null) return;
-    const odometer = prompt('Odometer?', String(f.odometer)); if (odometer === null) return;
-    const station = prompt('Station?', f.station || '') ?? (f.station || '');
-    const r = await lensRun({ domain: 'automotive', action: 'fuel-update', input: { id: f.id, volume: Number(volume), totalCost: Number(totalCost), odometer: Number(odometer), station } });
-    if (r.data?.ok === false) { alert(r.data?.message || r.data?.error || 'Could not update that fill-up.'); return; }
-    await reloadAll();
+  function editFuel(f: { id: string; volume: number; totalCost: number; odometer: number; station?: string }) {
+    setFuelForm({ mode: 'edit', id: f.id, volume: String(f.volume), totalCost: String(f.totalCost), odometer: String(f.odometer), station: f.station || '' });
+    setFuelFormError(null);
   }
 
   function logService() {
@@ -248,24 +263,28 @@ export function GarageSection({ onDataChanged, openAddSignal = 0 }: { onDataChan
     catch (e) { console.error('[Garage] delExpense', e); }
   }
 
-  async function logTrip() {
+  function logTrip() {
     if (!activeId) return;
-    const distance = prompt('Distance?'); if (!distance) return;
-    const purpose = prompt('Purpose (business/personal/commute/other)?') || 'personal';
-    const from = prompt('From?') || '';
-    const to = prompt('To?') || '';
-    try {
-      await lensRun({ domain: 'automotive', action: 'trips-log', input: { vehicleId: activeId, distance: Number(distance), purpose: purpose.trim(), from, to } });
-      await reloadAll();
-    } catch (e) { console.error('[Garage] logTrip', e); }
+    setTripForm({ mode: 'create', distance: '', purpose: 'personal', from: '', to: '' });
+    setTripFormError(null);
   }
-  async function editTrip(t: { id: string; distance: number; from: string; to: string; purpose: string }) {
-    const distance = prompt('Distance (mi)?', String(t.distance)); if (distance === null) return;
-    const from = prompt('From?', t.from || '') ?? (t.from || '');
-    const to = prompt('To?', t.to || '') ?? (t.to || '');
-    const r = await lensRun({ domain: 'automotive', action: 'trips-update', input: { id: t.id, distance: Number(distance), from, to, purpose: t.purpose } });
-    if (r.data?.ok === false) { alert(r.data?.message || r.data?.error || 'Could not update that trip.'); return; }
-    await reloadAll();
+  async function submitTripForm() {
+    if (!tripForm) return;
+    const distance = Number(tripForm.distance);
+    if (!Number.isFinite(distance) || distance <= 0) { setTripFormError('Enter a distance greater than 0.'); return; }
+    try {
+      const r = tripForm.mode === 'create'
+        ? await lensRun({ domain: 'automotive', action: 'trips-log', input: { vehicleId: activeId, distance, purpose: tripForm.purpose.trim() || 'personal', from: tripForm.from, to: tripForm.to } })
+        : await lensRun({ domain: 'automotive', action: 'trips-update', input: { id: tripForm.id, distance, from: tripForm.from, to: tripForm.to, purpose: tripForm.purpose.trim() || 'personal' } });
+      if (r.data?.ok === false) { setTripFormError(r.data?.message || r.data?.error || 'Could not save that trip.'); return; }
+      setTripForm(null);
+      setTripFormError(null);
+      await reloadAll();
+    } catch (e) { console.error('[Garage] submitTripForm', e); setTripFormError('Could not save that trip.'); }
+  }
+  function editTrip(t: { id: string; distance: number; from: string; to: string; purpose: string }) {
+    setTripForm({ mode: 'edit', id: t.id, distance: String(t.distance), purpose: t.purpose, from: t.from || '', to: t.to || '' });
+    setTripFormError(null);
   }
   async function delTrip(id: string) {
     try { await lensRun({ domain: 'automotive', action: 'trips-delete', input: { id } }); await reloadAll(); }
@@ -475,6 +494,32 @@ export function GarageSection({ onDataChanged, openAddSignal = 0 }: { onDataChan
                     <span className="text-[10px] uppercase tracking-wider text-gray-400 font-semibold">{fuel.length} fill-up(s)</span>
                     <button onClick={logFuel} className="ml-auto px-2.5 py-1 text-xs rounded bg-sky-500 text-white font-semibold hover:bg-sky-400 inline-flex items-center gap-1"><Plus className="w-3 h-3" />Log fill-up</button>
                   </div>
+                  {fuelForm && (
+                    <form
+                      aria-label={fuelForm.mode === 'create' ? 'Log fill-up' : 'Edit fill-up'}
+                      className="max-w-md space-y-3 rounded border border-white/10 p-3"
+                      onSubmit={(e) => { e.preventDefault(); submitFuelForm(); }}
+                    >
+                      <h3 className="text-sm font-semibold text-gray-100">{fuelForm.mode === 'create' ? 'Log fill-up' : 'Edit fill-up'}</h3>
+                      {fuelFormError && <p role="alert" className="text-xs text-rose-300">{fuelFormError}</p>}
+                      <label className="block text-xs text-gray-300">Volume ({activeVehicle?.fuelUnit || 'gal'})
+                        <input aria-label="Volume" inputMode="decimal" value={fuelForm.volume} onChange={(e) => setFuelForm({ ...fuelForm, volume: e.target.value })} className="mt-1 w-full px-2 py-1.5 text-sm bg-black/40 border border-white/10 rounded text-white" />
+                      </label>
+                      <label className="block text-xs text-gray-300">Total cost ($)
+                        <input aria-label="Total cost ($)" inputMode="decimal" value={fuelForm.totalCost} onChange={(e) => setFuelForm({ ...fuelForm, totalCost: e.target.value })} className="mt-1 w-full px-2 py-1.5 text-sm bg-black/40 border border-white/10 rounded text-white" />
+                      </label>
+                      <label className="block text-xs text-gray-300">Odometer
+                        <input aria-label="Odometer" inputMode="numeric" value={fuelForm.odometer} onChange={(e) => setFuelForm({ ...fuelForm, odometer: e.target.value })} className="mt-1 w-full px-2 py-1.5 text-sm bg-black/40 border border-white/10 rounded text-white" />
+                      </label>
+                      <label className="block text-xs text-gray-300">Station
+                        <input aria-label="Station" value={fuelForm.station} onChange={(e) => setFuelForm({ ...fuelForm, station: e.target.value })} className="mt-1 w-full px-2 py-1.5 text-sm bg-black/40 border border-white/10 rounded text-white" />
+                      </label>
+                      <div className="flex gap-2">
+                        <button type="submit" className="px-3 py-1.5 text-xs rounded bg-sky-500 text-white font-semibold hover:bg-sky-400">{fuelForm.mode === 'create' ? 'Save fill-up' : 'Save changes'}</button>
+                        <button type="button" onClick={() => { setFuelForm(null); setFuelFormError(null); }} className="px-3 py-1.5 text-xs rounded border border-white/15 text-gray-300 hover:bg-white/5">Cancel</button>
+                      </div>
+                    </form>
+                  )}
                   {fuel.length === 0 ? <Empty icon={Fuel} label="No fill-ups logged." /> : (
                     <table className="w-full text-xs">
                       <thead className="text-[10px] uppercase text-gray-400 border-b border-white/5">
@@ -583,6 +628,37 @@ export function GarageSection({ onDataChanged, openAddSignal = 0 }: { onDataChan
                     <span className="text-[10px] uppercase tracking-wider text-gray-400 font-semibold">{trips?.totalMiles || 0} mi · {trips?.businessMiles || 0} business</span>
                     <button onClick={logTrip} className="ml-auto px-2.5 py-1 text-xs rounded bg-sky-500 text-white font-semibold hover:bg-sky-400 inline-flex items-center gap-1"><Plus className="w-3 h-3" />Log trip</button>
                   </div>
+                  {tripForm && (
+                    <form
+                      aria-label={tripForm.mode === 'create' ? 'Log trip' : 'Edit trip'}
+                      className="max-w-md space-y-3 rounded border border-white/10 p-3"
+                      onSubmit={(e) => { e.preventDefault(); submitTripForm(); }}
+                    >
+                      <h3 className="text-sm font-semibold text-gray-100">{tripForm.mode === 'create' ? 'Log trip' : 'Edit trip'}</h3>
+                      {tripFormError && <p role="alert" className="text-xs text-rose-300">{tripFormError}</p>}
+                      <label className="block text-xs text-gray-300">Distance (mi)
+                        <input aria-label="Distance (mi)" inputMode="decimal" value={tripForm.distance} onChange={(e) => setTripForm({ ...tripForm, distance: e.target.value })} className="mt-1 w-full px-2 py-1.5 text-sm bg-black/40 border border-white/10 rounded text-white" />
+                      </label>
+                      <label className="block text-xs text-gray-300">Purpose
+                        <select aria-label="Purpose" value={tripForm.purpose} onChange={(e) => setTripForm({ ...tripForm, purpose: e.target.value })} className="mt-1 w-full px-2 py-1.5 text-sm bg-black/40 border border-white/10 rounded text-white">
+                          <option value="personal">personal</option>
+                          <option value="business">business</option>
+                          <option value="commute">commute</option>
+                          <option value="other">other</option>
+                        </select>
+                      </label>
+                      <label className="block text-xs text-gray-300">From
+                        <input aria-label="From" value={tripForm.from} onChange={(e) => setTripForm({ ...tripForm, from: e.target.value })} className="mt-1 w-full px-2 py-1.5 text-sm bg-black/40 border border-white/10 rounded text-white" />
+                      </label>
+                      <label className="block text-xs text-gray-300">To
+                        <input aria-label="To" value={tripForm.to} onChange={(e) => setTripForm({ ...tripForm, to: e.target.value })} className="mt-1 w-full px-2 py-1.5 text-sm bg-black/40 border border-white/10 rounded text-white" />
+                      </label>
+                      <div className="flex gap-2">
+                        <button type="submit" className="px-3 py-1.5 text-xs rounded bg-sky-500 text-white font-semibold hover:bg-sky-400">{tripForm.mode === 'create' ? 'Save trip' : 'Save changes'}</button>
+                        <button type="button" onClick={() => { setTripForm(null); setTripFormError(null); }} className="px-3 py-1.5 text-xs rounded border border-white/15 text-gray-300 hover:bg-white/5">Cancel</button>
+                      </div>
+                    </form>
+                  )}
                   {!trips || trips.trips.length === 0 ? <Empty icon={Route} label="No trips logged." /> : (
                     <ul className="divide-y divide-white/5">
                       {trips.trips.map(t => (

@@ -146,6 +146,12 @@ describe('Auth Middleware', () => {
       }
     });
 
+    it('allows /maplibre/* through (vendored MapLibre worker .mjs is not covered by STATIC_ASSET_RE)', () => {
+      middleware(makeRequest('/maplibre/maplibre-gl-worker.mjs'));
+      expect(mockRedirect).not.toHaveBeenCalled();
+      expect(mockNext).toHaveBeenCalled();
+    });
+
     it('allows /unity-client/* through (Unity WebGL index.html/.js/.wasm are not covered by STATIC_ASSET_RE)', () => {
       middleware(makeRequest('/unity-client/index.html'));
       expect(mockNext).toHaveBeenCalled();

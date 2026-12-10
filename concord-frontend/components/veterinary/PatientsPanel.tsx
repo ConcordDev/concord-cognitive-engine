@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { lensRun } from '@/lib/api/client';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
-import { Heart, Plus, Trash2, Loader2, Stethoscope, Syringe, ChevronRight } from 'lucide-react';
+import { Heart, Plus, Trash2, Loader2, Stethoscope, Syringe, ChevronRight, Download } from 'lucide-react';
+import { downloadFile } from '@/lib/utils';
 import {
   VetPatient,
   VetPrescription,
@@ -249,6 +250,7 @@ function PatientDetail({ patient, onChanged }: { patient: VetPatient; onChanged:
   const [vacEvery, setVacEvery] = useState('');
   const [vacUnit, setVacUnit] = useState<'day' | 'month' | 'year'>('year');
   const [vacError, setVacError] = useState<string | null>(null);
+  const [exportNotice, setExportNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
 
@@ -367,6 +369,34 @@ function PatientDetail({ patient, onChanged }: { patient: VetPatient; onChanged:
     }
   };
 
+  // FIX-veterinary-002: the chart had no per-patient export — the shared
+  // Export menu exports the whole lens only. This downloads this patient's
+  // own record (fields, visits, vaccinations, medications) as one JSON
+  // file, via the lib/utils downloadFile blob path (the in-panel pattern
+  // the DTUExportButton uses), with a visible confirmation so a failed
+  // download is not silent.
+  const exportChart = () => {
+    const record = {
+      id: patient.id,
+      name: patient.name,
+      species: patient.species,
+      breed: patient.breed,
+      owner: patient.owner,
+      ageYears: patient.ageYears,
+      weightLbs: patient.weightLbs,
+      notes: patient.notes,
+      visits: patient.visits,
+      vaccinations: patient.vaccinations,
+      medications: meds ?? [],
+      createdAt: patient.createdAt,
+    };
+    const stamp = new Date().toISOString().slice(0, 10);
+    const slug = patient.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'patient';
+    const filename = `veterinary-patient-${slug}-${stamp}.json`;
+    downloadFile(JSON.stringify(record, null, 2), filename, 'application/json');
+    setExportNotice(`Chart exported as ${filename} — check your downloads.`);
+  };
+
   const removeVisit = async (id: string) => {
     const r = await lensRun('veterinary', 'visit-delete', { patientId: patient.id, id });
     if (r.data?.ok) onChanged();
@@ -442,6 +472,16 @@ function PatientDetail({ patient, onChanged }: { patient: VetPatient; onChanged:
         >
           Save chart
         </button>
+        <button
+          type="button"
+          onClick={exportChart}
+          aria-label={`Export chart for ${patient.name}`}
+          title="Download this patient's chart as JSON"
+          className="col-span-2 md:col-span-4 rounded bg-zinc-800 px-2 py-1 text-xs text-zinc-200 hover:bg-zinc-700"
+        >
+          <Download className="mr-1 inline h-3.5 w-3.5" /> Export chart
+        </button>
+        {exportNotice && <p className="col-span-2 md:col-span-4 text-xs text-emerald-300">{exportNotice}</p>}
         {editError && <p className="col-span-2 md:col-span-4 text-xs text-red-300">{editError}</p>}
       </form>
     <div className="grid gap-3 md:grid-cols-2">
@@ -458,14 +498,15 @@ function PatientDetail({ patient, onChanged }: { patient: VetPatient; onChanged:
                 <span className="text-pink-400">{v.kind}</span> · {v.date} · ${v.cost}
                 {v.diagnosis && <span className="text-zinc-400"> — {v.diagnosis}</span>}
               </span>
-              <button
-                type="button"
-                onClick={() => removeVisit(v.id)}
-                aria-label={`Delete visit ${v.kind} ${v.date}`}
+              {/* FIX-veterinary-001: visit delete used to fire on one click
+                  with no confirmation step. It now uses the same shared
+                  StickyDeleteConfirm two-step control as patient delete. */}
+              <StickyDeleteConfirm
+                onConfirm={() => removeVisit(v.id)}
+                armLabel={<Trash2 className="h-3.5 w-3.5" />}
+                armAriaLabel={`Delete visit ${v.kind} ${v.date}`}
                 className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-red-400"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </button>
+              />
             </div>
           ))}
         </div>
@@ -519,14 +560,14 @@ function PatientDetail({ patient, onChanged }: { patient: VetPatient; onChanged:
                 )}
                 {v.nextDue && <span className="text-zinc-400"> → due {v.nextDue}</span>}
               </span>
-              <button
-                type="button"
-                onClick={() => removeVaccine(v.id)}
-                aria-label={`Delete vaccination ${v.vaccine}`}
+              {/* FIX-veterinary-001: same unconfirmed one-click path as visit
+                  delete — the vaccine delete now uses StickyDeleteConfirm. */}
+              <StickyDeleteConfirm
+                onConfirm={() => removeVaccine(v.id)}
+                armLabel={<Trash2 className="h-3.5 w-3.5" />}
+                armAriaLabel={`Delete vaccination ${v.vaccine}`}
                 className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-red-400"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </button>
+              />
             </div>
           ))}
         </div>

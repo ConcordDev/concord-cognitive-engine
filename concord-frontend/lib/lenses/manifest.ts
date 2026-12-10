@@ -2769,7 +2769,7 @@ export const LENS_MANIFESTS: LensManifest[] = [
   {
     domain: 'command-center',
     label: 'Command Center',
-    artifacts: ['alert', 'status', 'dashboard', 'incident', 'response'],
+    artifacts: ['alert'],
     macros: { list: 'lens.command-center.list', get: 'lens.command-center.get', create: 'lens.command-center.create', update: 'lens.command-center.update', delete: 'lens.command-center.delete', run: 'lens.command-center.run', export: 'lens.command-center.export' },
     exports: ['json', 'csv', 'pdf'],
     actions: ['analyze', 'generate', 'validate', 'export', 'summarize'],
@@ -2777,14 +2777,14 @@ export const LENS_MANIFESTS: LensManifest[] = [
     dataTier: 'REAL_LIVE',
     emptyState: {
       headline: "Command center.",
-      caption: "Alerts, statuses, dashboards, incidents, responses \u2014 analyze, generate, export.",
+      caption: "Alerts \u2014 file an alert, acknowledge it with a note.",
       firstActionLabel: "Open the panel",
     },
     firstRunGuide: {
       steps: [
-        { caption: "Status rolls up from every active heartbeat." },
-        { caption: "Incidents trigger response playbooks automatically." },
-        { caption: "Export a post-mortem-ready timeline." },
+        { caption: "File an alert with a title and a line." },
+        { caption: "Open alerts sit in front until acknowledged." },
+        { caption: "Acknowledge an alert with a note." },
       ],
     },
   },
@@ -3540,7 +3540,7 @@ export const LENS_MANIFESTS: LensManifest[] = [
     exports: ['json', 'csv', 'pdf'],
     actions: ['analyze', 'generate', 'validate', 'export', 'summarize'],
     category: 'trades',
-    dataTier: 'SIM_GRADE_A',
+    dataTier: 'REAL_LIVE',
     emptyState: {
       headline: "Landscape design.",
       caption: "Designs, plants, zones, irrigation, materials \u2014 analyze, generate, validate.",

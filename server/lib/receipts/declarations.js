@@ -38,6 +38,7 @@ import { attestReceipt } from "./attest.js";
 import { issueStoredReceipt } from "./store.js";
 import { solveBeamStudy, listBeamMaterials } from "../../domains/engineering.js";
 import { CHEM_FUELS, CHEM_BOUNDS, CHEM_OXIDIZER, chemReceiptParts } from "./chem-equilibrium.js";
+import { VESSEL_REFERENCE, VESSEL_ASSUMPTIONS, VESSEL_OUT_OF_SCOPE, VESSEL_TOLERANCE_PCT, computeVesselStresses, vesselReceiptParts } from "./vessel-stress.js";
 
 const REGISTRY = new Map();
 
@@ -418,6 +419,36 @@ function applyReceiptDeclarationCore({ domain, action, inputs, raw, db, store, n
   }
 }
 
+// ─── attestation declarations ──────────────────────────────────────────────
+// Some receipts are not calc results. A Concord Code change receipt attests that Concord received a set of
+// claims and checked them for consistency; its signature never means "checked against a cited reference".
+// Those are signed here too, through the same gate: only a registered schema, and only when the body keeps
+// that schema's rules. A body that breaks them is refused, never signed.
+const ATTESTATIONS = new Map();
+
+/** decl: { statement: string (what the signature means), check(body) -> null | reason }. */
+export function registerAttestationDeclaration(schema, decl) {
+  if (!nonEmpty(schema) || !decl || !nonEmpty(decl.statement) || typeof decl.check !== "function") {
+    throw new TypeError("registerAttestationDeclaration: schema, statement and check(body) are required");
+  }
+  ATTESTATIONS.set(schema, decl);
+  return decl;
+}
+
+/**
+ * Sign an attestation body whose `receiptSchema` is registered and whose rule check passes.
+ * @returns {{ signed: true, receipt: object } | { signed: false, reason: string }}
+ */
+export function signAttestation(body, { now } = {}) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return { signed: false, reason: "malformed" };
+  const decl = ATTESTATIONS.get(body.receiptSchema);
+  if (!decl) return { signed: false, reason: "missing_declaration" };
+  let bad;
+  try { bad = decl.check(body); } catch (e) { bad = `check_failed:${e instanceof Error ? e.message : String(e)}`; }
+  if (bad) return { signed: false, reason: `rule_violation:${bad}` };
+  return { signed: true, receipt: attestReceipt(body, now ? { now } : {}) };
+}
+
 // ─── seeded declarations ────────────────────────────────────────────────────
 
 // The seeds below were drafted and checked by the same LLM agent, with no git/doc record of a
@@ -612,4 +643,47 @@ registerDeclaration("engineering", "beamStudy", {
   verify: (_i, r) => (r.calcReceipt && r.calcReceipt.handCheck && r.calcReceipt.handCheck.agrees === false ? "FEA disagrees with the closed-form hand check beyond 2%" : null),
   computed: (r) => (r.calcReceipt ? null : "no calc receipt produced"),
   buildParts: (_i, r) => ({ prebuilt: r.calcReceipt }),
+});
+
+// The no-login vessel demo (GET /api/conkay/demo/vessel): wall stresses of a closed cylinder from the
+// registered solver vessel.hoop-stress, checked against Lamé's exact bore hoop stress (Shigley §3-13)
+// within Hibbeler's §8.1 thin-wall band. ISBN-13 9780073398204 matched in library catalogs.
+const VESSEL_RANGES = {
+  strengthMPa: { min: 1, max: 3000, unit: "MPa" },
+  innerRadiusMm: { min: 1, max: 5000, unit: "mm" },
+  thicknessMm: { min: 0.1, max: 1000, unit: "mm" },
+  nwpMPa: { min: 0.1, max: 200, unit: "MPa" },
+};
+registerDeclaration("conkay_demo", "vessel", {
+  certifiable: true,
+  solver: { id: "vessel.hoop-stress", version: "1.0.0" },
+  reference: VESSEL_REFERENCE,
+  referenceList: [VESSEL_REFERENCE],
+  // Golden-test hook: the solver's hoop stress against Lamé's exact bore value on the reference case, in %.
+  runReference: async (ref) => computeVesselStresses(ref.inputs).percentDiff,
+  review: {
+    kind: "self",
+    author: "Claude Code (LLM agent)",
+    reviewer: "Claude Code (LLM agent)",
+    reviewedAt: "2026-12-04",
+    note: "LLM-drafted declaration checked by the same agent; ISBN matched in library catalogs, section locator not checked against the book; awaiting independent human review.",
+  },
+  // Lamé's solution covers any closed cylinder under internal pressure, so the reference region is the demo's input region.
+  referenceEnvelope: {
+    description: "Closed cylinder under internal pressure only, linear elastic isotropic wall, stresses at the bore",
+    inputRanges: VESSEL_RANGES,
+  },
+  envelope: { inputRanges: VESSEL_RANGES, assumptions: VESSEL_ASSUMPTIONS, outOfScope: VESSEL_OUT_OF_SCOPE },
+  normalizeInputs: (i) => ({
+    strengthMPa: Number(i.strengthMPa), innerRadiusMm: Number(i.innerRadiusMm),
+    thicknessMm: Number(i.thicknessMm), nwpMPa: Number(i.nwpMPa),
+  }),
+  computed: (r) => (r.stresses && Number.isFinite(r.stresses.hoopMPa) && Number.isFinite(r.stresses.axialMPa) ? null : "no stresses computed"),
+  // The signed numbers must be the solver's own on these inputs, and inside the cited band.
+  verify: (i, r) => {
+    const s = computeVesselStresses(i);
+    if (Math.abs(s.hoopMPa - r.stresses.hoopMPa) > 1e-9 * s.hoopMPa || Math.abs(s.axialMPa - r.stresses.axialMPa) > 1e-9 * s.axialMPa) return "stresses differ from the solver on these inputs";
+    return s.percentDiff > VESSEL_TOLERANCE_PCT ? `hoop stress ${s.percentDiff.toFixed(3)} % from Lamé exceeds the ${VESSEL_TOLERANCE_PCT} % band` : null;
+  },
+  buildParts: (i) => vesselReceiptParts(i, computeVesselStresses(i)),
 });

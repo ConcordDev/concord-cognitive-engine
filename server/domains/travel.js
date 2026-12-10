@@ -395,6 +395,11 @@ export default function registerTravelActions(registerLensAction) {
     if (!name) return { ok: false, error: "trip name required" };
     const destination = tvclean(params.destination, 120);
     if (!destination) return { ok: false, error: "destination required" };
+    // travel-003: a junk destination (no real place name in it) is
+    // refused visibly instead of saving and persisting.
+    if ((destination.match(/\p{L}/gu) || []).length < 2) {
+      return { ok: false, error: "Enter a real destination (a place name with letters)" };
+    }
     const startDate = tvday(params.startDate);
     const endDate = tvday(params.endDate) || startDate;
     // Q24: an inverted range is rejected, not clamped into a fake
@@ -455,7 +460,13 @@ export default function registerTravelActions(registerLensAction) {
       }
     }
     if (params.name != null) { const n = tvclean(params.name, 120); if (n) trip.name = n; }
-    if (params.destination != null) { const d = tvclean(params.destination, 120); if (d) trip.destination = d; }
+    if (params.destination != null) {
+      const d = tvclean(params.destination, 120);
+      if (d && (d.match(/\p{L}/gu) || []).length < 2) {
+        return { ok: false, error: "Enter a real destination (a place name with letters)" };
+      }
+      if (d) trip.destination = d;
+    }
     if (params.startDate != null) trip.startDate = tvday(params.startDate) || null;
     if (params.endDate != null) trip.endDate = tvday(params.endDate) || null;
     if (params.travelers != null && params.travelers !== "") trip.travelers = Math.round(Number(params.travelers));

@@ -6,9 +6,29 @@ import { callVision, callVisionUrl, visionPromptForDomain } from "../lib/vision-
 import { listProtocols, listSpecialties } from "../lib/healthcare-protocols.js";
 import { handlerFailure } from "../lib/lens-action-dispatch.js";
 import { requireList } from "../lib/lens-inputs.js";
+import { registerLensExportProvider } from "../lib/lens-export.js";
 
 export default function registerHealthcareActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
+  // NT-healthcare-export: patients live in STATE.healthLens per-user
+  // buckets, which the generic export state leg (keyed healthcareLens)
+  // cannot see — the lens-wide Export as JSON exported nothing with
+  // patient records standing. Register a provider returning the
+  // caller's own patients as export rows.
+  registerLensExportProvider("healthcare", (ctx) => {
+    const userId = ctx?.actor?.userId || ctx?.actor?.id || ctx?.userId || null;
+    if (!userId) return [];
+    const s = globalThis._concordSTATE?.healthLens;
+    const list = s?.patients instanceof Map ? (s.patients.get(String(userId)) || []) : [];
+    return list.map((p) => ({
+      id: p.id,
+      title: `${p.lastName}, ${p.firstName}`,
+      type: "patient",
+      createdAt: p.createdAt || null,
+      updatedAt: p.updatedAt || p.createdAt || null,
+      data: { ...p },
+    }));
+  });
   registerLensAction("healthcare", "vision", async (ctx, artifact, _params) => {
     const { imageB64, imageUrl } = artifact.data || {};
     if (!imageB64 && !imageUrl) return { ok: false, error: "imageB64 or imageUrl required" };

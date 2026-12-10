@@ -87,6 +87,19 @@ describe("Sprint C / D1 — seedKingdomsFromFactions", () => {
     const r = seedKingdomsFromFactions(db, [{ id: "headless", name: "Headless", home_world: "x" }]);
     assert.equal(r.inserted, 0);
   });
+
+  it("seeds a faction whose ruler is its first authored NPC (FIX-ledger-001)", () => {
+    const db = setupDb();
+    const r = seedKingdomsFromFactions(db, [
+      { id: "dovrane", name: "Dovrane", world_id: "sere", npc_ids: ["dreamer_amon_dov"] },
+    ]);
+    assert.equal(r.inserted, 1);
+    const k = db.prepare(`SELECT * FROM realms WHERE faction_id = ?`).get("dovrane");
+    assert.ok(k);
+    assert.equal(k.world_id, "sere");
+    assert.equal(k.ruler_id, "dreamer_amon_dov");
+    assert.equal(k.treasury, 1000);
+  });
 });
 
 describe("Sprint C / D2 — proposeDecree authority gate", () => {
@@ -285,3 +298,4 @@ describe("Sprint C / D — assignRuler / kingdomLoyaltySummary", () => {
     assert.equal(sum.low, 20);
   });
 });
+

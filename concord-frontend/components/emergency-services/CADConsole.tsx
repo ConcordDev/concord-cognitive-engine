@@ -673,12 +673,19 @@ export function CADConsole() {
               <p key={u.id} className="text-[11px] text-amber-300">{u.name} ({u.kind}) is available but has no map position — it cannot be plotted or distance-ranked.</p>
             ))}
             <div className="space-y-1">
-              {nearest?.ranked.slice(0, 4).map((u, i) => (
+              {nearest?.ranked.slice(0, 4).map((u) => {
+                // ES-F2 ranking half: the RECOMMEND badge follows the
+                // server's kind-fit recommendation, not the first
+                // ranked row — when no wanted-kind unit is positioned
+                // there is no recommendation, and the nearest units
+                // of any type render unbadged for the operator.
+                const isRecommended = nearest.recommended != null && u.id === nearest.recommended.id;
+                return (
                 <div key={u.id} className={cn(
                   'flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-xs',
-                  i === 0 ? 'border-emerald-500/40 bg-emerald-500/5' : 'border-zinc-800 bg-zinc-900/60',
+                  isRecommended ? 'border-emerald-500/40 bg-emerald-500/5' : 'border-zinc-800 bg-zinc-900/60',
                 )}>
-                  {i === 0 && <span className="rounded bg-emerald-500/30 px-1.5 py-0.5 text-[9px] font-bold text-emerald-200">RECOMMEND</span>}
+                  {isRecommended && <span className="rounded bg-emerald-500/30 px-1.5 py-0.5 text-[9px] font-bold text-emerald-200">RECOMMEND</span>}
                   <span className="flex-1 text-zinc-200">{u.name} <span className="text-zinc-400">({u.kind})</span></span>
                   <span className="text-[10px] text-zinc-400">{u.distanceKm} km · ETA {u.etaMinutes}m</span>
                   <button
@@ -689,7 +696,8 @@ export function CADConsole() {
                     Dispatch <ArrowRight className="h-3 w-3" />
                   </button>
                 </div>
-              ))}
+                );
+              })}
             </div>
           </div>
 

@@ -123,7 +123,7 @@ export function MarketingGmailSendPanel({ campaignId, campaignName }: { campaign
   }, [campaignId, campaignName, subject, body, parsedRecipients, loadHistory]);
 
   return (
-    <div data-testid="marketing-gmail-send-panel" className="bg-zinc-900/70 border border-zinc-800 rounded-xl p-3 space-y-3">
+    <div data-testid="marketing-gmail-send-panel" className="bg-zinc-900 border border-zinc-800 rounded-xl p-3 space-y-3">
       <h4 className="text-xs font-semibold text-zinc-300 flex items-center gap-1.5">
         <Mail className="w-3.5 h-3.5 text-emerald-400" /> Send via Gmail
       </h4>
@@ -161,7 +161,7 @@ export function MarketingGmailSendPanel({ campaignId, campaignName }: { campaign
       </button>
 
       {notConnected && (
-        <div data-testid="gmail-send-not-connected" className="bg-zinc-950/60 border border-amber-900/50 rounded-xl p-3 space-y-2">
+        <div data-testid="gmail-send-not-connected" className="bg-zinc-950 border border-amber-900/50 rounded-xl p-3 space-y-2">
           <p className="text-[11px] text-amber-300">Connect your Gmail to send this campaign.</p>
           <button type="button" data-testid="gmail-send-connect-btn" onClick={() => void connect()}
             className="flex items-center gap-1.5 px-3 py-1.5 text-xs bg-amber-600/30 text-amber-200 hover:bg-amber-600/40 rounded-lg">
@@ -175,7 +175,7 @@ export function MarketingGmailSendPanel({ campaignId, campaignName }: { campaign
       )}
 
       {result && (
-        <div data-testid="gmail-send-result" className="bg-zinc-950/60 border border-zinc-800 rounded-xl p-3 space-y-2">
+        <div data-testid="gmail-send-result" className="bg-zinc-950 border border-zinc-800 rounded-xl p-3 space-y-2">
           <p className="text-[11px] text-zinc-300">
             <span className="text-emerald-400 font-semibold">{result.sent} sent</span>
             {result.failed > 0 && <span className="text-rose-400 font-semibold"> · {result.failed} failed</span>}

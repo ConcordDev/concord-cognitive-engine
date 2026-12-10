@@ -29,7 +29,8 @@ import { gateChange } from "../lib/concord-code/gates.js";
 import { patchHashOf } from "../lib/concord-code/project-apply.js";
 import { settleBatch } from "../lib/concord-code/lanes.js";
 import { DEVICE_LABEL } from "../lib/concord-code/receipts.js";
-import { lanePatchesOfRun, projectFiles } from "../lib/concord-code/lane-tools.js";
+import { lanePatchesOfRun, projectFiles, MAX_FILE_BYTES } from "../lib/concord-code/lane-tools.js";
+import { isTestPath } from "../domains/code-proof.js";
 
 const MAX_ISSUED = 10_000;
 
@@ -285,6 +286,13 @@ export function mountConcordCodeRoutes({ app, db, env = process.env, jobs = crea
     if (t.repo_kind === "concord" && t.repo_id && String(t.repo_id) !== String(b.projectId ?? "")) { res.status(409).json({ ok: false, error: "wrong_project" }); return null; }
     const v = verifiedPin(t, userId);
     if (v.error) { res.status(409).json({ ok: false, error: v.error, ...(v.status ? { status: v.status } : {}) }); return null; }
+    // A lane's fix ships only after the project's tests passed on it on the
+    // member's device (the batch suite, CC-RV-02): its batch must be `ready`.
+    // The pin proves the ticket's bug is fixed; the suite proves nothing else broke.
+    if (t.batch_id) {
+      const batch = db.prepare("SELECT status FROM cc_batches WHERE id = ? AND user_id = ?").get(String(t.batch_id), String(userId));
+      if (batch?.status !== "ready") { res.status(409).json({ ok: false, error: "suite_not_passed", batch_id: String(t.batch_id), batch_status: batch?.status ?? null }); return null; }
+    }
     const { pin } = v;
     const st = readProjectState(workspace(), { userId, projectId: b.projectId, paths: [pin.path, pin.pin_path] });
     if (!st.ok) { res.status(st.reason === "no_project" ? 404 : 409).json({ ok: false, error: st.reason }); return null; }
@@ -460,7 +468,61 @@ export function mountConcordCodeRoutes({ app, db, env = process.env, jobs = crea
     return out;
   };
 
-  // Body: { edits: [{path, content}], context?: [{path, content}], testFiles: [path], diff?, language? }
+  // The suite from the server's copy of the project, so it runs on the bytes
+  // that apply / push will ship. Edits = every file a batch ticket's fix
+  // touched: the latest lane fix's files, which must be in the project as the
+  // lane wrote them or as a held pin verified them, plus each held pin's
+  // fixed file. Tests = the project's test files (code-proof isTestPath).
+  // Context = the project's other source files.
+  const SUITE_SOURCE_RE = /\.(py|[cm]?[jt]sx?|json)$/i;
+  const SUITE_MAX_BYTES = 5_000_000;
+  function suiteFromProject(userId, batchId, projectId) {
+    const proj = projectFiles(workspace(), userId, projectId);
+    if (!proj) return { status: 404, error: "no_project" };
+    const text = (p) => { const c = proj.get(p)?.content; return typeof c === "string" ? c : null; };
+    const tickets = db.prepare("SELECT id FROM cc_tickets WHERE batch_id = ? AND user_id = ? ORDER BY id").all(batchId, userId).map((r) => r.id);
+    const editPaths = new Set();
+    const notInProject = [];
+    for (const id of tickets) {
+      const t = getTicket(db, id, userId);
+      if (t?.repo_kind !== "concord" || String(t.repo_id) !== projectId) return { status: 409, error: "wrong_project" };
+      const events = listEvents(db, id, userId);
+      const pin = events.filter((e) => e.kind === "pin" && e.data?.pin?.held === true).pop()?.data?.pin;
+      if (pin?.path) editPaths.add(pin.path);
+      const runId = events.filter((e) => e.kind === "status" && e.data?.status === "FIXED_PENDING_VERIFY" && typeof e.data?.run_id === "string").pop()?.data.run_id;
+      for (const lp of runId ? lanePatchesOfRun(db, id, userId, runId) : []) {
+        const now = text(lp.path);
+        const pinned = pin && pin.path === lp.path && now !== null && sha256Hex(now) === pin.fixed_sha;
+        if (now !== lp.content && !pinned) { notInProject.push(lp.path); continue; }
+        editPaths.add(lp.path);
+      }
+    }
+    if (notInProject.length) return { status: 409, error: "lane_fix_not_in_project", paths: [...new Set(notInProject)] };
+    const edits = [];
+    for (const path of [...editPaths].sort()) {
+      const c = text(path);
+      if (c === null) return { status: 409, error: "edit_file_missing", paths: [path] };
+      edits.push({ path, content: c });
+    }
+    if (!edits.length) return { status: 409, error: "no_fix_to_test" };
+    const testFiles = [...proj.keys()].filter((p) => isTestPath(p) && text(p) !== null).sort();
+    if (!testFiles.length) return { status: 409, error: "no_test_files" };
+    const context = [];
+    let bytes = edits.reduce((n, f) => n + f.content.length, 0);
+    for (const path of [...proj.keys()].sort()) {
+      if (editPaths.has(path) || !SUITE_SOURCE_RE.test(path)) continue;
+      const c = text(path);
+      if (c === null || c.length > MAX_FILE_BYTES) continue;
+      bytes += c.length;
+      if (bytes > SUITE_MAX_BYTES) return { status: 413, error: "project_too_large", maxBytes: SUITE_MAX_BYTES };
+      context.push({ path, content: c });
+    }
+    const py = testFiles.every((p) => /\.py$/i.test(p)), js = testFiles.every((p) => !/\.py$/i.test(p));
+    return { edits, context, testFiles, language: py ? "python" : js ? "javascript" : null };
+  }
+
+  // Body: { projectId } (the suite from the server's copy of the project), or
+  // { edits: [{path, content}], context?: [{path, content}], testFiles: [path], diff?, language? }
   // edits = the batch's changed files (hashed); context = unchanged files the suite needs.
   app.post("/api/concord-code/batches/:id/suite-job", (req, res) => {
     const userId = member(req, res);
@@ -470,7 +532,12 @@ export function mountConcordCodeRoutes({ app, db, env = process.env, jobs = crea
     const b = db.prepare("SELECT status FROM cc_batches WHERE id = ? AND user_id = ?").get(batchId, userId);
     if (!b) return res.status(404).json({ ok: false, error: "no_batch" });
     if (b.status !== "held") return res.status(409).json({ ok: false, error: "batch_not_held", status: b.status });
-    const body = req.body || {};
+    let body = req.body || {};
+    if (body.projectId !== undefined) {
+      const built = suiteFromProject(userId, batchId, String(body.projectId));
+      if (built.error) { const { status, ...rest } = built; return res.status(status).json({ ok: false, ...rest }); }
+      body = { ...built, diff: body.diff };
+    }
     const edits = files(body.edits), context = files(body.context);
     if (!edits?.length) return res.status(400).json({ ok: false, error: "edits_required" });
     if (!context) return res.status(400).json({ ok: false, error: "bad_context" });
@@ -486,7 +553,8 @@ export function mountConcordCodeRoutes({ app, db, env = process.env, jobs = crea
     const made = jobs.create({ userId, ticketId: `batch:${batchId}`, blobHash: editsHash, language, payload: { batchId, edits, context, testFiles } });
     if (!made.ok) return res.status(400).json({ ok: false, error: made.reason, at: made.at });
     suites.set(made.job.id, { userId, batchId, editsHash, diffHash, language, expiresAt: made.job.expiresAt, reported: false });
-    res.json({ ok: true, job: { id: made.job.id, expiresAt: made.job.expiresAt }, token: made.token, patchHash: editsHash, diffHash, ttlSec: JOB_TTL_SEC });
+    res.json({ ok: true, job: { id: made.job.id, expiresAt: made.job.expiresAt }, token: made.token, patchHash: editsHash, diffHash, ttlSec: JOB_TTL_SEC,
+      ...(req.body?.projectId !== undefined ? { built: { edits: edits.map((f) => f.path), testFiles, contextFiles: context.length } } : {}) });
   });
 
   // The browser reports its suite run. The judge (batch-suite.js) compares it
