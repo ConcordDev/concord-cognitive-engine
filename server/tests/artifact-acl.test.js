@@ -292,13 +292,18 @@ describe("artifact-acl", () => {
     const dbB = new Database(file);
     try {
       initArtifactAclTable(dbA);
-      const a = createArtifactAcl(dbA, { resolveOwner: resolver, anyGrantsFalseTtlMs: 60 });
-      const b = createArtifactAcl(dbB, { resolveOwner: resolver, anyGrantsFalseTtlMs: 60 });
+      // A fake clock: real time made "still inside the TTL" race a slow CI
+      // runner (the file-db grant alone can take longer than the TTL).
+      let clock = 1_000_000;
+      const now = () => clock;
+      const a = createArtifactAcl(dbA, { resolveOwner: resolver, anyGrantsFalseTtlMs: 60, now });
+      const b = createArtifactAcl(dbB, { resolveOwner: resolver, anyGrantsFalseTtlMs: 60, now });
       assert.equal(a.hasAnyGrants("board"), false); // probed + cached false
       const g = b.grant({ kind: "board", id: "board-1", granteeId: "carol", level: "view", byUserId: "alice" });
       assert.equal(g.ok, true);
+      clock += 59;
       assert.equal(a.hasAnyGrants("board"), false); // still inside the TTL
-      await new Promise((r) => setTimeout(r, 110)); // past the TTL
+      clock += 2; // past the TTL
       assert.equal(a.hasAnyGrants("board"), true); // re-probed, now sticky
       assert.equal(a.levelFor("board", "board-1", "carol"), "view");
       // A revoke through B leaves A's true sticky — but levelFor answers
