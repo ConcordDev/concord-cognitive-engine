@@ -16,6 +16,7 @@ import { installOverlayKeyboard } from '@/lib/a11y/overlay-keyboard';
 import dynamic from 'next/dynamic';
 import { useDiegetic } from '@/hooks/useDiegetic';
 import { useWorldHudHidden } from '@/hooks/useWorldHudHidden';
+import { Rail } from './Rail';
 import { Sidebar } from './Sidebar';
 import { Topbar } from './Topbar';
 import { useUIStore } from '@/store/ui';
@@ -179,7 +180,6 @@ export function AppShell({ children }: AppShellProps) {
   // full "this had zero frontend consumer" history.
   useChannelInboundToast();
 
-  const sidebarCollapsed = useUIStore((s) => s.sidebarCollapsed);
   const commandPaletteOpen = useUIStore((s) => s.commandPaletteOpen);
   const setCommandPaletteOpen = useUIStore((s) => s.setCommandPaletteOpen);
   const fullPageMode = useUIStore((s) => s.fullPageMode);
@@ -363,7 +363,9 @@ export function AppShell({ children }: AppShellProps) {
         Skip to main content
       </a>
 
-      <Sidebar />
+      {/* Desktop: the rail. Phones: the drawer. */}
+      <Rail />
+      <Sidebar mobileOnly />
       {sessionSidebarEverOpened && (
         <SessionSidebar isOpen={sessionSidebarOpen} onClose={() => setSessionSidebarOpen(false)} />
       )}
@@ -401,7 +403,7 @@ export function AppShell({ children }: AppShellProps) {
           role="main"
           tabIndex={-1}
           className={`flex-1 overflow-auto transition-all duration-300 mobile-nav-pad focus-visible:ring-inset focus-visible:ring-offset-0 ${
-            sidebarCollapsed ? 'lg:ml-16' : 'lg:ml-64'
+            'lg:ml-16'
           }`}
           style={installBannerFootprint > 0 ? { paddingBottom: `${installBannerFootprint + 16}px` } : undefined}
         >

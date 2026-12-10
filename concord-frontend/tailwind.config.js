@@ -121,8 +121,15 @@ module.exports = {
         'conkay-indeterminate': 'conkay-indeterminate 1.2s ease-in-out infinite',
         'resonance-wave': 'resonance-wave 3s ease-in-out infinite',
         'sovereignty-lock': 'sovereignty-lock 0.3s ease-out',
+        // The rail gem's slow refraction drift (Crystal Lattice). Decorative,
+        // so it is always paired with motion-reduce:animate-none.
+        'gem-drift': 'gem-drift 14s ease-in-out infinite',
       },
       keyframes: {
+        'gem-drift': {
+          '0%, 100%': { transform: 'rotate(0deg)', filter: 'hue-rotate(0deg) drop-shadow(0 0 6px rgba(167,139,250,0.45))' },
+          '50%': { transform: 'rotate(8deg)', filter: 'hue-rotate(-24deg) drop-shadow(0 0 9px rgba(45,212,191,0.45))' },
+        },
         'conkay-indeterminate': {
           '0%': { transform: 'translateX(-100%)' },
           '100%': { transform: 'translateX(300%)' },

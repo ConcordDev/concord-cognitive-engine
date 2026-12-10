@@ -20,7 +20,6 @@ import { safeGetItem } from '@/lib/safe-storage';
 import { useGuest, useGuestAuth } from '@/lib/guest';
 
 export function Topbar({ trailing }: { trailing?: ReactNode } = {}) {
-  const sidebarCollapsed = useUIStore((s) => s.sidebarCollapsed);
   const setCommandPaletteOpen = useUIStore((s) => s.setCommandPaletteOpen);
   const setSidebarOpen = useUIStore((s) => s.setSidebarOpen);
   const { isOnline } = useOnlineStatus();
@@ -83,9 +82,8 @@ export function Topbar({ trailing }: { trailing?: ReactNode } = {}) {
   return (
     <header
       role="banner"
-      className={`h-14 bg-lattice-surface border-b border-lattice-border flex items-center justify-between gap-3 px-4 sticky top-0 z-30 transition-all duration-300 ${
-        sidebarCollapsed ? 'lg:ml-16' : 'lg:ml-64'
-      }`}
+      // The desktop rail is a fixed 4rem (Rail.tsx).
+      className="h-14 bg-lattice-surface border-b border-lattice-border flex items-center justify-between gap-3 px-4 sticky top-0 z-30 lg:ml-16"
     >
       {/* Left - Mobile menu + Title */}
       <div className="flex min-w-0 flex-1 items-center gap-3 sm:flex-initial">

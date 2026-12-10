@@ -119,6 +119,8 @@ vi.mock('@/lib/music/store', () => ({
 // --- trivial child-component stubs ----------------------------------------
 vi.mock('./Sidebar', () => ({ Sidebar: () => <div data-testid="sidebar" /> }));
 vi.mock('@/components/shell/Sidebar', () => ({ Sidebar: () => <div data-testid="sidebar" /> }));
+vi.mock('./Rail', () => ({ Rail: () => <div data-testid="rail" /> }));
+vi.mock('@/components/shell/Rail', () => ({ Rail: () => <div data-testid="rail" /> }));
 vi.mock('./Topbar', () => ({ Topbar: ({ trailing }: { trailing?: React.ReactNode }) => <div data-testid="topbar">{trailing}</div> }));
 vi.mock('@/components/shell/Topbar', () => ({ Topbar: ({ trailing }: { trailing?: React.ReactNode }) => <div data-testid="topbar">{trailing}</div> }));
 vi.mock('@/components/common/CommandPalette', () => ({

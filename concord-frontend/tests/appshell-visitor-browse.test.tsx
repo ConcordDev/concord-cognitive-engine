@@ -15,6 +15,7 @@ vi.mock('lucide-react', () => ({ PanelRight: () => null }));
 vi.mock('@/lib/full-height-lenses', () => ({ isFullHeightLens: () => false }));
 vi.mock('@/components/shell/RailAccount', () => ({ TOGGLE_SESSIONS_EVENT: 'toggle-sessions' }));
 vi.mock('@/components/shell/Sidebar', () => ({ Sidebar: stub('member-sidebar') }));
+vi.mock('@/components/shell/Rail', () => ({ Rail: stub('member-rail') }));
 vi.mock('@/components/shell/Topbar', () => ({ Topbar: stub('member-topbar') }));
 vi.mock('@/components/shell/MobileNav', () => ({ MobileNav: stub('mobile-nav') }));
 vi.mock('@/components/shell/GuestBanner', () => ({ GuestBanner: stub('guest-banner') }));
@@ -25,6 +26,7 @@ vi.mock('@/components/common/LensErrorBoundary', () => ({ LensErrorBoundary: ({ 
 vi.mock('@/components/pwa/InstallPrompt', () => ({ InstallPrompt: () => null }));
 vi.mock('@/lib/pwa/registration', () => ({ PWA_SERVICE_WORKER_SCOPE: '/', PWA_SERVICE_WORKER_URL: '/sw.js' }));
 vi.mock('@/components/common/CookieConsent', () => ({ CookieConsent: () => null }));
+vi.mock('@/components/common/TrainingConsent', () => ({ TrainingConsentPrompt: () => null }));
 vi.mock('@/components/common/ThemeToggle', () => ({ ThemeToggle: () => null }));
 vi.mock('@/components/ui/OfflineBanner', () => ({ OfflineBanner: () => null }));
 vi.mock('@/components/pwa/SyncIndicator', () => ({ default: () => null }));
