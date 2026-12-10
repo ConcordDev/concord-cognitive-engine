@@ -91,7 +91,9 @@ describe("build(translation) — glossary enforcement (S3)", () => {
 
   it("a violating first attempt is regenerated once and the compliant attempt returned", async () => {
     const h = makeHarness({
-      replies: [{ content: "the quick brown fox" }, { content: "el zorro rápido y marrón" }],
+      // the first attempt renders "fox" as other wording (no source term left to
+      // put back), so it is a genuine miss and earns the corrective re-ask
+      replies: [{ content: "el rápido animal marrón" }, { content: "el zorro rápido y marrón" }],
     });
     const r = await h.call("translate", { text: "the quick brown fox", targetLanguage: "es", glossary });
     assert.equal(r.ok, true);
@@ -105,7 +107,7 @@ describe("build(translation) — glossary enforcement (S3)", () => {
 
   it("a persistent violation is returned with its misses still honestly reported", async () => {
     const h = makeHarness({
-      replies: [{ content: "the quick brown fox" }, { content: "un renard rapide" }],
+      replies: [{ content: "el rápido animal marrón" }, { content: "un renard rapide" }],
     });
     const r = await h.call("translate", { text: "the quick brown fox", targetLanguage: "es", glossary });
     assert.equal(r.ok, true);
@@ -113,6 +115,16 @@ describe("build(translation) — glossary enforcement (S3)", () => {
     assert.equal(r.result.glossaryMisses.length, 1);
     assert.equal(r.result.glossaryMisses[0].target, "zorro");
     assert.equal(h.calls.length, 2, "never a third attempt");
+  });
+
+  it("a source term the model left untranslated is put back deterministically, with no retry", async () => {
+    const h = makeHarness({ replies: [{ content: "the quick brown fox" }] });
+    const r = await h.call("translate", { text: "the quick brown fox", targetLanguage: "es", glossary });
+    assert.equal(r.ok, true);
+    assert.equal(r.result.translated, "the quick brown zorro");
+    assert.deepEqual(r.result.glossaryMisses, []);
+    assert.equal(r.result.glossaryAttempts, 1);
+    assert.equal(h.calls.length, 1);
   });
 
   it("a compliant first attempt is not retried", async () => {
@@ -125,7 +137,7 @@ describe("build(translation) — glossary enforcement (S3)", () => {
 
   it("batch regenerates the same way", async () => {
     const h = makeHarness({
-      replies: [{ content: '["the fox"]' }, { content: '["el zorro"]' }],
+      replies: [{ content: '["el animal"]' }, { content: '["el zorro"]' }],
     });
     const r = await h.call("batch", { items: ["the fox"], targetLanguage: "es", glossary });
     assert.equal(r.ok, true);

@@ -100,17 +100,37 @@ describe("POST /api/chat vision image gate", () => {
     assert.equal(calls.length, 0);
   });
 
-  it("lets a real PNG through to chat.respond", async () => {
-    const { app, calls } = await (async () => makeApp())();
-    const { status, body } = await post(app, {
-      message: "Analyze this image",
-      images: [PNG_1X1],
-      mode: "vision",
-    });
-    assert.equal(status, 200);
-    assert.equal(body.ok, true);
-    assert.equal(calls.length, 1);
-    assert.equal(calls[0].domain, "chat");
-    assert.equal(calls[0].name, "respond");
+  it("lets a real PNG through the gate to the vision model (not chat.respond)", async () => {
+    // Vision mode goes straight to callVision (routes/chat.js) — never to the
+    // chat macro. Stub only the upstream vision-brain request; the test's own
+    // loopback requests keep using the real fetch.
+    const realFetch = globalThis.fetch;
+    const upstream = [];
+    globalThis.fetch = async (url, init) => {
+      if (String(url).startsWith("http://127.0.0.1:")) return realFetch(url, init);
+      const body = JSON.parse(init.body);
+      upstream.push({ url: String(url), body });
+      return new Response(JSON.stringify({ message: { content: "a one-pixel image" } }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    };
+    try {
+      const { app, calls } = makeApp();
+      const { status, body } = await post(app, {
+        message: "Analyze this image",
+        images: [PNG_1X1],
+        mode: "vision",
+      });
+      assert.equal(status, 200);
+      assert.equal(body.ok, true);
+      assert.equal(body.reply, "a one-pixel image");
+      assert.equal(calls.length, 0, "vision mode never invokes the chat macro");
+      assert.equal(upstream.length, 1, "exactly one vision-model request");
+      assert.deepEqual(upstream[0].body.messages[0].images, [PNG_1X1]);
+      assert.equal(upstream[0].body.messages[0].content, "Analyze this image");
+    } finally {
+      globalThis.fetch = realFetch;
+    }
   });
 });

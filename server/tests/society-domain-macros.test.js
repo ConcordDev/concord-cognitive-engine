@@ -43,17 +43,18 @@ const ctxB = { actor: { userId: "user_b" } };
 
 const XSS = "<script>alert(1)</script>";
 
-describe("society — registration (canonical convention, all 16 macros visible)", () => {
+describe("society — registration (canonical convention, all 17 macros visible)", () => {
   it("registers every wb-* macro the lens components call", () => {
     for (const m of [
       "wb-indicator", "wb-country", "wb-compare", "wb-common-indicators",
       "wb-chart-series", "wb-bubble-frames", "wb-choropleth", "wb-indicator-search",
       "wb-country-dashboard", "wb-export-csv", "wb-save-chart", "wb-load-chart",
       "wb-list-charts", "wb-region-rankings", "wb-aggregate-codes", "wb-transform-series",
+      "wb-delete-chart",
     ]) {
       assert.equal(typeof ACTIONS.get(m), "function", `missing society.${m}`);
     }
-    assert.equal(ACTIONS.size, 16);
+    assert.equal(ACTIONS.size, 17);
   });
 
   it("a handler receives the canonical (ctx, input) call and reads input fields", () => {
