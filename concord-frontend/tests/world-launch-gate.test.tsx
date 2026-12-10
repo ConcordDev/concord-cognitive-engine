@@ -1,0 +1,77 @@
+// World lens: the Unity player is a large download, so it starts only when
+// the visitor asks (or chose to load it automatically). Nothing heavy loads
+// behind the visitor's back.
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import React from 'react';
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
+}));
+vi.mock('next/dynamic', () => ({ default: () => () => null }));
+vi.mock('@/components/lens/LensShell', () => ({
+  LensShell: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+}));
+vi.mock('@/lib/unity-build-url', () => ({ unityPlayerCandidates: () => ['/unity-client/index.html'] }));
+vi.mock('@/lib/unity-iframe-config', () => ({
+  buildUnityIframeSearch: () => new URLSearchParams('world=concordia-hub'),
+  showUnityGatewayDevBadge: () => false,
+}));
+vi.mock('@/components/world/UnityFrame', () => ({
+  UnityFrame: ({ src }: { src: string }) => <iframe data-testid="unity-frame" title="Concordia Unity" src={src} />,
+  useReleaseWhenHidden: () => [false, () => {}],
+}));
+
+import WorldUnityShell from '@/components/world/WorldUnityShell';
+import { WORLD_AUTOLOAD_KEY } from '@/components/world/world-launch-pref';
+
+function gzipBody() {
+  const bytes = new Uint8Array(600);
+  bytes[0] = 0x1f; bytes[1] = 0x8b;
+  let done = false;
+  return {
+    getReader: () => ({
+      read: async () => (done ? { value: undefined, done: true } : ((done = true), { value: bytes, done: false })),
+      cancel: async () => undefined,
+    }),
+  };
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  global.fetch = vi.fn(async (url: string) => {
+    const isIndex = String(url).endsWith('index.html');
+    return {
+      ok: true,
+      headers: new Headers({ 'content-type': isIndex ? 'text/html' : 'application/octet-stream' }),
+      text: async () => '<html></html>',
+      body: isIndex ? null : gzipBody(),
+    } as unknown as Response;
+  }) as unknown as typeof fetch;
+});
+
+describe('World launch gate', () => {
+  it('asks before starting the download, then mounts the player on Enter', async () => {
+    render(<WorldUnityShell />);
+    await screen.findByTestId('world-launch-gate');
+    expect(screen.getByText(/hundreds of megabytes/)).toBeInTheDocument();
+    expect(screen.queryByTestId('unity-frame')).toBeNull();
+    fireEvent.click(screen.getByTestId('world-enter'));
+    expect(await screen.findByTestId('unity-frame')).toBeInTheDocument();
+    expect(localStorage.getItem(WORLD_AUTOLOAD_KEY)).toBeNull();
+  });
+
+  it('"load automatically next time" is remembered and skips the question', async () => {
+    const first = render(<WorldUnityShell />);
+    await screen.findByTestId('world-launch-gate');
+    fireEvent.click(screen.getByLabelText('Load automatically next time'));
+    fireEvent.click(screen.getByTestId('world-enter'));
+    expect(localStorage.getItem(WORLD_AUTOLOAD_KEY)).toBe('1');
+    first.unmount();
+
+    render(<WorldUnityShell />);
+    await waitFor(() => expect(screen.getByTestId('unity-frame')).toBeInTheDocument());
+    expect(screen.queryByTestId('world-launch-gate')).toBeNull();
+  });
+});
