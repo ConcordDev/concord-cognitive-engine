@@ -96,3 +96,34 @@ describe('Rail', () => {
     expect(within(screen.getByTestId('rail-flyout-work')).getByTestId('rail-tile-projects').getAttribute('aria-current')).toBeNull();
   });
 });
+
+describe('rail: recent lenses', () => {
+  beforeEach(() => window.localStorage.clear());
+
+  it('records the open lens and shows the others as marks, newest first, without the current one', () => {
+    pathname = '/lenses/music';
+    const { rerender } = render(<Rail />);
+    expect(screen.queryByTestId('rail-recent')).toBeNull(); // only the current lens so far
+    pathname = '/lenses/code';
+    rerender(<Rail />);
+    pathname = '/lenses/finance';
+    rerender(<Rail />);
+    const marks = within(screen.getByTestId('rail-recent')).getAllByRole('link');
+    expect(marks.map((m) => m.getAttribute('href'))).toEqual(['/lenses/code', '/lenses/music']);
+    expect(screen.queryByTestId('rail-recent-finance')).toBeNull();
+  });
+
+  it('shows at most three', () => {
+    window.localStorage.setItem('concord:recent-lenses', JSON.stringify(['music', 'code', 'finance', 'art', 'paper']));
+    pathname = '/';
+    render(<Rail />);
+    expect(within(screen.getByTestId('rail-recent')).getAllByRole('link')).toHaveLength(3);
+  });
+
+  it('skips ids that are not real lenses', () => {
+    window.localStorage.setItem('concord:recent-lenses', JSON.stringify(['not-a-lens', 'music']));
+    pathname = '/';
+    render(<Rail />);
+    expect(within(screen.getByTestId('rail-recent')).getAllByRole('link').map((m) => m.getAttribute('href'))).toEqual(['/lenses/music']);
+  });
+});

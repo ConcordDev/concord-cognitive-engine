@@ -17,8 +17,17 @@ describe('lensIdentity', () => {
     expect(lensIdentity('/lenses/conkay/anything')).toEqual({ color: '#38bdf8', family: 'Build' });
     expect(lensIdentity('/lenses/finance')).toEqual({ color: '#10b981', family: 'Work' });
   });
-  it('falls back to the gem violet with no family', () => {
-    expect(lensIdentity('/lenses/astronomy')).toEqual({ color: GEM_ACCENT, family: null });
+  it('gives a lens off the rail its own lens-world colour, and two such lenses differ', () => {
+    const a = lensIdentity('/lenses/astronomy');
+    const b = lensIdentity('/lenses/agriculture');
+    expect(a.family).toBeNull();
+    expect(a.color).toMatch(/^hsl\(/);
+    expect(a.color).not.toBe(GEM_ACCENT);
+    expect(a.color).not.toBe(b.color);
+  });
+  it('falls back to the gem violet with no family off the lenses', () => {
+    expect(lensIdentity('/hub')).toEqual({ color: GEM_ACCENT, family: null });
+    expect(lensIdentity('/lenses/not-a-real-lens')).toEqual({ color: GEM_ACCENT, family: null });
     expect(lensIdentity(null)).toEqual({ color: GEM_ACCENT, family: null });
     // A prefix that is not a path segment does not match.
     expect(lensIdentity('/lenses/musically')).toEqual({ color: GEM_ACCENT, family: null });

@@ -6,8 +6,9 @@
  *
  * A 64 px glass column. The gem at the top goes Home. Six anchors: Home and
  * Chat go straight there; Create, Build, Work and Library each open a
- * flyout of lens tiles, each in its lens's own colour. "All" opens the
- * Hub. Search, notifications and the account live in the lens bar
+ * flyout of lens tiles, each in its lens's own colour. Below them, up to
+ * three lenses you opened recently (this browser only), each as its own
+ * artwork mark. "All" opens the Hub. Search, notifications and the account live in the lens bar
  * (Topbar.tsx), so the rail is navigation only.
  *
  * Desktop only (lg+). Phones keep the drawer in Sidebar.tsx.
@@ -19,6 +20,9 @@ import { usePathname } from 'next/navigation';
 import { Compass } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { activeAnchor, RAIL_ANCHORS, type RailAnchor } from '@/lib/shell/rail-anchors';
+import { lensIdFromPath, recordLensVisit, useRecentLenses } from '@/lib/recent-lenses';
+import { getLensById } from '@/lib/lens-registry';
+import { LensIdentityMark } from '@/components/hub/LensIdentityCard';
 
 const CAPTION = 'font-mono text-[10px] uppercase tracking-[0.22em]';
 
@@ -100,6 +104,15 @@ export function Rail() {
   // A route change closes the flyout.
   useEffect(() => { setOpen(null); }, [pathname]);
 
+  // Remember lens visits (localStorage only) for the Recent marks.
+  const here = lensIdFromPath(pathname);
+  useEffect(() => { if (here) recordLensVisit(here); }, [here]);
+  const recent = useRecentLenses()
+    .filter((id) => id !== here)
+    .map((id) => getLensById(id))
+    .filter((e): e is NonNullable<typeof e> => !!e)
+    .slice(0, 3);
+
   // Escape closes it and hands focus back to its anchor; a click outside closes it.
   useEffect(() => {
     if (!open) return;
@@ -173,6 +186,24 @@ export function Rail() {
           );
         })}
       </ul>
+
+      {recent.length > 0 && (
+        <div className="mb-2 flex flex-col items-center gap-1.5 border-t border-white/[0.06] pt-2.5" data-testid="rail-recent">
+          <span className="font-mono text-[8.5px] uppercase tracking-[0.2em] text-stone-500">Recent</span>
+          {recent.map((lens) => (
+            <Link
+              key={lens.id}
+              href={`/lenses/${lens.id}`}
+              title={lens.name}
+              aria-label={`Recent: ${lens.name}`}
+              data-testid={`rail-recent-${lens.id}`}
+              className="rounded-lg opacity-80 transition-opacity hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300"
+            >
+              <LensIdentityMark lens={lens} size={30} className="rounded-lg" />
+            </Link>
+          ))}
+        </div>
+      )}
 
       <Link
         href="/hub"

@@ -1,12 +1,14 @@
 /**
  * The open lens's identity for the shell's lens bar: its accent colour and
- * its family (Create / Build / Work / Library), read from the rail's own
- * anchor table so the bar and the rail can never disagree.
- *
- * Lenses the rail does not list get the gem's violet and no family.
+ * its family (Create / Build / Work / Library). Rail lenses read the rail's
+ * own anchor table, so the bar and the rail can never disagree. Every other
+ * lens takes the glow of its own lens-world palette (lib/lens-world.ts), so
+ * no two lenses share a bar; non-lens pages get the gem's violet.
  */
 
 import { RAIL_ANCHORS } from './rail-anchors';
+import { getLensById } from '@/lib/lens-registry';
+import { getLensWorld } from '@/lib/lens-world';
 
 export const GEM_ACCENT = '#a78bfa';
 
@@ -26,5 +28,8 @@ export function lensIdentity(pathname: string | null | undefined): LensIdentity 
       }
     }
   }
+  const slug = /^\/lenses\/([^/?#]+)/.exec(p)?.[1];
+  const entry = slug ? getLensById(slug) : null;
+  if (entry) return { color: getLensWorld(entry).palette.glow, family: null };
   return { color: GEM_ACCENT, family: null };
 }

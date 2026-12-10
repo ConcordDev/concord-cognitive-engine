@@ -57,8 +57,8 @@ vi.mock('@/lib/realtime/socket', () => ({
 const MockLensIcon = ({ className }: { className?: string }) => <span data-testid="lens-icon" className={className}>L</span>;
 vi.mock('@/lib/lens-registry', () => ({
   getLensById: (id: string) => {
-    if (id === 'chat') return { name: 'Chat', icon: MockLensIcon };
-    if (id === 'music') return { name: 'Music', icon: MockLensIcon };
+    if (id === 'chat') return { id: 'chat', name: 'Chat', category: 'core', icon: MockLensIcon };
+    if (id === 'music') return { id: 'music', name: 'Music', category: 'creative', icon: MockLensIcon };
     return null;
   },
 }));

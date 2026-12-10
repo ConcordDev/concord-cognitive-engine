@@ -3,6 +3,7 @@
 import { usePathname } from 'next/navigation';
 import { getLensById } from '@/lib/lens-registry';
 import { lensIdentity } from '@/lib/shell/lens-identity';
+import { LensIdentityMark } from '@/components/hub/LensIdentityCard';
 
 /** Non-lens routes whose first path segment doesn't read well title-cased. */
 const ROUTE_TITLES: Record<string, string> = {
@@ -28,18 +29,17 @@ export function LensTitle() {
     (first ? ROUTE_TITLES[first] ?? first.charAt(0).toUpperCase() + first.slice(1).replace(/-/g, ' ') : 'Dashboard');
 
   const { color, family } = lensIdentity(pathname);
-  const LensIcon = lensEntry?.icon;
 
   return (
     <div className="flex min-w-0 items-center gap-2.5" data-testid="lens-title">
-      {LensIcon && (
+      {lensEntry && (
         <span
-          aria-hidden="true"
           data-testid="lens-title-chip"
-          className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg"
-          style={{ background: `color-mix(in srgb, ${color} 16%, transparent)`, color }}
+          className="flex-shrink-0 rounded-lg"
+          // The lens's artwork (or generated atmosphere), ringed in its accent.
+          style={{ boxShadow: `0 0 0 1px color-mix(in srgb, ${color} 45%, transparent), 0 0 14px -4px ${color}` }}
         >
-          <LensIcon className="h-4 w-4" />
+          <LensIdentityMark lens={lensEntry} size={28} className="rounded-lg" />
         </span>
       )}
       <div className="flex min-w-0 items-baseline gap-2">
