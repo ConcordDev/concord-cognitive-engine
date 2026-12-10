@@ -11,6 +11,7 @@ export function MyRoom({ signedIn, onOpen, onReader, refreshKey, onChanged }: { 
   const [lib, setLib] = useState<Library | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [edit, setEdit] = useState<{ id: string; price: string } | null>(null);
+  const [confirming, setConfirming] = useState<Lot | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   const load = useCallback(async () => {
@@ -27,8 +28,8 @@ export function MyRoom({ signedIn, onOpen, onReader, refreshKey, onChanged }: { 
     if (r.ok) { setMsg({ ok: true, text: `Lot ${lotNo(l.id)} now ${price(r.result.lot)}.` }); setEdit(null); onChanged(); void load(); } else setMsg({ ok: false, text: r.message });
   };
   const withdraw = async (l: Lot) => {
-    if (!window.confirm(`Withdraw “${l.title}” from sale? Buyers who own it keep it.`)) return;
     const r = await house('house-withdraw', { id: l.id });
+    setConfirming(null);
     if (r.ok) { setMsg({ ok: true, text: `Lot ${lotNo(l.id)} withdrawn.` }); onChanged(); void load(); } else setMsg({ ok: false, text: r.message });
   };
   const read = async (args: { lotId?: string; submissionId?: string }) => {
@@ -72,10 +73,16 @@ export function MyRoom({ signedIn, onOpen, onReader, refreshKey, onChanged }: { 
                       <input className="ah-input ah-num w-24" autoFocus inputMode="decimal" value={edit.price} onChange={(e) => setEdit({ id: l.id, price: e.target.value.replace(/[^0-9.]/g, '') })} onKeyDown={(e) => { if (e.key === 'Enter') void reprice(l); if (e.key === 'Escape') setEdit(null); }} aria-label="New price" />
                       <button type="button" className="ah-btn h-8" onClick={() => void reprice(l)}>Save</button>
                     </>
+                  ) : confirming?.id === l.id ? (
+                    <div className="flex flex-wrap items-center justify-end gap-2" role="group" aria-label="Confirm withdraw" onKeyDown={(e) => { if (e.key === 'Escape') setConfirming(null); }}>
+                      <span className="text-[12px]">Withdraw “{l.title}” from sale? Buyers who own it keep it.</span>
+                      <button type="button" className="ah-btn h-8" autoFocus onClick={() => void withdraw(l)}>Confirm withdraw</button>
+                      <button type="button" className="ah-btn ah-btn-ghost h-8" onClick={() => setConfirming(null)}>Keep it</button>
+                    </div>
                   ) : (
                     <>
                       <button type="button" className="ah-btn h-8" onClick={() => setEdit({ id: l.id, price: String(l.price || '') })}>{price(l)} · reprice</button>
-                      <button type="button" className="ah-btn ah-btn-ghost h-8" onClick={() => void withdraw(l)}>Withdraw</button>
+                      <button type="button" className="ah-btn ah-btn-ghost h-8" onClick={() => setConfirming(l)}>Withdraw</button>
                     </>
                   ))}
                 </span>
