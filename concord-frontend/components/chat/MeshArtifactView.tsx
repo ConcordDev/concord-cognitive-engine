@@ -7,11 +7,12 @@
  * A TRELLIS mesh with no requested size stays unitless.
  */
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Boxes, ChevronDown, ChevronUp, Crosshair, Eye, EyeOff } from 'lucide-react';
-import { Canvas, useThree } from '@react-three/fiber';
-import { Bounds, Edges, Grid, OrbitControls } from '@react-three/drei';
-import { BufferAttribute, BufferGeometry, Mesh, MeshStandardMaterial, Plane, Raycaster, Vector2, Vector3, type Group, type Material } from 'three';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { Bounds, ContactShadows, Edges, Environment, Grid, Html, Lightformer, Line, OrbitControls } from '@react-three/drei';
+import { Box3, BufferAttribute, BufferGeometry, Mesh, MeshStandardMaterial, Plane, Raycaster, Vector2, Vector3, type Group, type Material, type MeshBasicMaterial } from 'three';
+import { boundsOf, dimensionCallouts, revealProgress, type Bounds3, type DimensionCallout } from '@/lib/mesh/dimension-callouts';
 import { dimensionLabel, displayScale, gridStep, isUnitless, scaleBarLength, spanMm, type MeshSize } from '@/lib/mesh/scale-readout';
 import {
   applySectionClip, massLabel, measureDistance, partVisibility, pushMeasurePoint, sectionAt, STEP_EXPORT, VIEW_DIRECTION, visibleIndices,
@@ -58,10 +59,15 @@ function sizeText(size: number[] | { x?: number; y?: number; z?: number } | unde
   return '';
 }
 
+function prefersReducedMotion(): boolean {
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
 function Part({ positions, indices, color, scale, clip, selected, onPick, testId, wire }: {
   positions: number[]; indices: number[]; color?: string | null; scale: number; clip: Plane[];
   selected?: boolean; onPick?: () => void; testId?: string;
-  /** Blueprint: planned but not yet checked, drawn as a wireframe. */
+  /** Blueprint: planned but not yet checked, drawn as outline edges over a faint fill. */
   wire?: boolean;
 }) {
   const geometry = useMemo(() => {
@@ -72,17 +78,94 @@ function Part({ positions, indices, color, scale, clip, selected, onPick, testId
     g.computeVertexNormals();
     return g;
   }, [positions, indices, scale]);
+  // Blueprint → solid: the reveal starts only when this part's real check
+  // arrives (wire flips to false). The frame loop just reads revealProgress.
+  const [revealing, setRevealing] = useState(false);
+  const wasWire = useRef(!!wire);
+  const start = useRef<number | null>(null);
+  const solidMat = useRef<MeshStandardMaterial>(null);
+  const wireMat = useRef<MeshBasicMaterial>(null);
+  const wireEdges = useRef<{ material?: { opacity: number } } | null>(null);
+  useEffect(() => {
+    if (wasWire.current && !wire && !prefersReducedMotion()) {
+      start.current = null;
+      setRevealing(true);
+    }
+    wasWire.current = !!wire;
+  }, [wire]);
+  useFrame((state) => {
+    if (!revealing) return;
+    if (start.current == null) start.current = state.clock.elapsedTime;
+    const p = revealProgress(state.clock.elapsedTime - start.current);
+    if (solidMat.current) solidMat.current.opacity = p;
+    if (wireMat.current) wireMat.current.opacity = 0.08 * (1 - p);
+    if (wireEdges.current?.material) wireEdges.current.material.opacity = 0.9 * (1 - p);
+    if (p >= 1) setRevealing(false);
+  });
+  const showWire = !!wire || revealing;
   return (
-    <mesh geometry={geometry} name={testId}
-      onClick={onPick ? (e) => { e.stopPropagation(); onPick(); } : undefined}>
-      {wire ? (
-        <meshBasicMaterial color="#7dd3fc" wireframe transparent opacity={0.55} clippingPlanes={clip} />
-      ) : (
-      <meshStandardMaterial color={color || '#94a3b8'} metalness={0.3} roughness={0.5} clippingPlanes={clip}
-        emissive={selected ? '#38bdf8' : '#000000'} emissiveIntensity={selected ? 0.35 : 0} />
+    <group>
+      {!wire && (
+        <mesh geometry={geometry} name={testId} castShadow
+          onClick={onPick ? (e) => { e.stopPropagation(); onPick(); } : undefined}>
+          <meshStandardMaterial ref={solidMat} color={color || '#94a3b8'} metalness={0.35} roughness={0.42} clippingPlanes={clip}
+            transparent={revealing} opacity={revealing ? 0 : 1}
+            emissive={selected ? '#38bdf8' : '#000000'} emissiveIntensity={selected ? 0.35 : 0} />
+          <Edges threshold={20} color={selected ? '#e0f2fe' : '#0f172a'} />
+        </mesh>
       )}
-      {!wire && <Edges threshold={20} color={selected ? '#e0f2fe' : '#0f172a'} />}
-    </mesh>
+      {showWire && (
+        <mesh geometry={geometry} name={wire ? testId : undefined}
+          onClick={wire && onPick ? (e) => { e.stopPropagation(); onPick(); } : undefined}>
+          {/* Blueprint: a faint fill with the part's feature edges, not every triangle. */}
+          <meshBasicMaterial ref={wireMat} color="#7dd3fc" transparent opacity={0.08} depthWrite={false} clippingPlanes={clip} />
+          <Edges ref={wireEdges} threshold={20} color="#7dd3fc" transparent opacity={0.9} />
+        </mesh>
+      )}
+    </group>
+  );
+}
+
+/** A lit studio stage: local light panels (no HDR download), key and rim lights, and a soft shadow under the model. */
+function StudioStage({ bounds, span }: { bounds: Bounds3 | null; span: number }) {
+  const s = Math.max(span, 1);
+  const floorY = bounds ? bounds.min[1] - s * 0.002 : 0;
+  const cx = bounds ? (bounds.min[0] + bounds.max[0]) / 2 : 0;
+  const cz = bounds ? (bounds.min[2] + bounds.max[2]) / 2 : 0;
+  return (
+    <>
+      <hemisphereLight args={['#e0f2fe', '#0b1220', 0.55]} />
+      <directionalLight position={[s, s * 1.6, s * 1.2]} intensity={1.35} />
+      <directionalLight position={[-s, s * 0.6, -s]} intensity={0.4} color="#a5b4fc" />
+      <Environment resolution={64} frames={1}>
+        <Lightformer form="rect" intensity={2} position={[0, 5, -5]} scale={[10, 5, 1]} />
+        <Lightformer form="rect" intensity={0.8} position={[-5, 1, 1]} rotation-y={Math.PI / 2} scale={[10, 2, 1]} />
+        <Lightformer form="rect" intensity={0.8} position={[5, 1, 1]} rotation-y={-Math.PI / 2} scale={[10, 2, 1]} />
+      </Environment>
+      {bounds ? (
+        <ContactShadows position={[cx, floorY, cz]} scale={s * 2.4} far={s} blur={2.4} opacity={0.5} resolution={512} color="#020617" />
+      ) : null}
+    </>
+  );
+}
+
+/** CAD-style dimension lines with extension lines and a millimetre label on each. */
+function DimensionLines({ callouts }: { callouts: DimensionCallout[] }) {
+  return (
+    <group>
+      {callouts.map((d) => (
+        <group key={d.axis}>
+          <Line points={[d.from, d.to]} color="#fbbf24" lineWidth={1.25} />
+          <Line points={d.extFrom} color="#fbbf24" lineWidth={0.75} transparent opacity={0.6} />
+          <Line points={d.extTo} color="#fbbf24" lineWidth={0.75} transparent opacity={0.6} />
+          <Html position={d.labelAt} center zIndexRange={[5, 0]}>
+            <span data-testid={`mesh-dim-${d.axis}`} className="pointer-events-none whitespace-nowrap rounded bg-black/70 px-1 py-px font-mono text-[10px] tabular-nums text-amber-200 ring-1 ring-amber-300/40">
+              {d.label}
+            </span>
+          </Html>
+        </group>
+      ))}
+    </group>
   );
 }
 
@@ -224,6 +307,7 @@ export default function MeshArtifactView({
   const [hidden, setHidden] = useState<string[]>([]);
   const [isolated, setIsolated] = useState<string | null>(null);
   const [partsOpen, setPartsOpen] = useState(true);
+  const [dimsOn, setDimsOn] = useState(true);
   const hiddenSet = useMemo(() => new Set(hidden), [hidden]);
   const xMax = bbox_mm?.length && bbox_mm.length > 0 ? bbox_mm.length : (extents_mm?.x && extents_mm.x > 0 ? extents_mm.x : span);
   const cut = sectionAt(0, xMax || 1, sectionT);
@@ -238,7 +322,7 @@ export default function MeshArtifactView({
     const hit = partList?.find((q) => (nodeName && q.nodeName === nodeName) || q.name === name);
     return hit ? sizeText(hit.size_mm) : '';
   };
-  const parts: Array<{ id: string; label: string; pick?: string; size?: string }> = partStatus && partRanges?.length
+  const parts: Array<{ id: string; label: string; pick?: string; size?: string }> = (partStatus || blueprint) && partRanges?.length
     ? partRanges.map((r, i) => ({ id: r.nodeName || r.name || String(i), label: r.name || r.id || `part ${i + 1}`, pick: r.id || r.nodeName || r.name || String(i), size: sizeOf(r.name, r.nodeName) }))
     : (partList && partList.length > 0 ? partList : [{ name: 'model' } as { name: string; size_mm?: number[]; nodeName?: string }]).map((p, i) => ({
       id: p.nodeName || partRanges?.[i]?.nodeName || p.name,
@@ -260,6 +344,18 @@ export default function MeshArtifactView({
       VIEW_DIRECTION[view].position[1] * Math.max(span, 1) * 2,
       VIEW_DIRECTION[view].position[2] * Math.max(span, 1) * 2,
     ];
+  // Bounds of what is actually drawn: the inline geometry, or the loaded GLB.
+  const drawnBounds = useMemo<Bounds3 | null>(() => {
+    if (showPositions && positions) return boundsOf(positions, scale);
+    if (scene) {
+      const box = new Box3().setFromObject(scene);
+      if (box.isEmpty()) return null;
+      return { min: [box.min.x, box.min.y, box.min.z], max: [box.max.x, box.max.y, box.max.z] };
+    }
+    return null;
+  }, [showPositions, positions, scale, scene]);
+  // A unitless mesh has no real size, so it gets no dimension lines.
+  const callouts = useMemo(() => (unitless ? [] : dimensionCallouts(drawnBounds)), [unitless, drawnBounds]);
   if (!hasPositions && !mediaUrl) return null;
   return (
     <div className={shell} data-testid={testId ?? 'mesh-artifact'}>
@@ -278,8 +374,7 @@ export default function MeshArtifactView({
           dpr={1}
           gl={{ localClippingEnabled: true }}
         >
-          <ambientLight intensity={0.6} />
-          <directionalLight position={[3, 5, 4]} intensity={1.1} />
+          <StudioStage bounds={drawnBounds} span={span || (drawnBounds ? Math.max(...drawnBounds.max.map((m, i) => m - drawnBounds.min[i])) : 1)} />
           {step > 0 ? (
             <Grid
               args={[span * 2, span * 2]}
@@ -309,6 +404,7 @@ export default function MeshArtifactView({
               })
             ) : showPositions && shownIndices.length >= 3 ? <Part positions={positions!} indices={shownIndices} color={color} scale={scale} clip={planes} /> : scene ? <primitive object={scene} /> : null}
           </Bounds>
+          {dimsOn && callouts.length ? <DimensionLines callouts={callouts} /> : null}
           <OrbitControls makeDefault enableDamping />
         </Canvas>
       )}
@@ -316,6 +412,9 @@ export default function MeshArtifactView({
       <div className="pointer-events-auto absolute inset-x-0 top-0 z-10 flex items-center gap-1 overflow-x-auto border-b border-white/10 bg-black/50 px-2 py-1 text-[11px] backdrop-blur-sm [scrollbar-width:none]">
         <div role="group" aria-label="Tools" className="flex shrink-0 items-center gap-0.5">
           <button type="button" data-testid="mesh-measure" aria-pressed={measuring} className="rounded px-1.5 py-0.5 whitespace-nowrap text-zinc-300 hover:bg-white/10 hover:text-white aria-pressed:bg-sky-400/20 aria-pressed:text-sky-200 disabled:opacity-40" onClick={() => { setMeasuring((v) => !v); setMeasurePts([]); }}>Measure</button>
+          {callouts.length ? (
+            <button type="button" data-testid="mesh-dims-toggle" aria-pressed={dimsOn} title="Dimension lines measured from the model" className="rounded px-1.5 py-0.5 whitespace-nowrap text-zinc-300 hover:bg-white/10 hover:text-white aria-pressed:bg-amber-400/20 aria-pressed:text-amber-200" onClick={() => setDimsOn((v) => !v)}>Dims</button>
+          ) : null}
           <button type="button" data-testid="mesh-section-toggle" aria-pressed={sectionOn} className="rounded px-1.5 py-0.5 whitespace-nowrap text-zinc-300 hover:bg-white/10 hover:text-white aria-pressed:bg-sky-400/20 aria-pressed:text-sky-200 disabled:opacity-40" onClick={() => setSectionOn((v) => !v)}>Section</button>
         </div>
         <span aria-hidden className="mx-1 h-3.5 w-px shrink-0 bg-white/15" />

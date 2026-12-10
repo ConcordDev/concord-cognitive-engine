@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 
 vi.mock('@react-three/fiber', () => ({
   Canvas: () => <div data-testid="webgl" />,
+  useFrame: () => undefined,
   useThree: () => ({ camera: {}, scene: { children: [], traverse() {} }, gl: { domElement: document.createElement('canvas') } }),
 }));
 vi.mock('@react-three/drei', () => ({
@@ -10,6 +11,11 @@ vi.mock('@react-three/drei', () => ({
   Edges: () => null,
   OrbitControls: () => null,
   Grid: () => null,
+  ContactShadows: () => null,
+  Environment: () => null,
+  Lightformer: () => null,
+  Line: () => null,
+  Html: () => null,
 }));
 
 import MeshArtifactView from './MeshArtifactView';
@@ -111,5 +117,18 @@ describe('MeshArtifactView layout (the Workshop screenshot had text stacked over
   it('renders the host control in the parts header', () => {
     render(<MeshArtifactView positions={positions} indices={indices} partList={[{ name: 'board' }]} partsHeader={<button type="button">Back to study</button>} />);
     expect(screen.getByTestId('mesh-part-sizes').textContent).toContain('Back to study');
+  });
+
+  it('offers dimension lines measured from a real-size model, on by default, and toggles them', () => {
+    render(<MeshArtifactView positions={positions} indices={indices} units="mm" geometryUnits="m" />);
+    const dims = screen.getByTestId('mesh-dims-toggle');
+    expect(dims.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(dims);
+    expect(dims.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('gives a unitless model no dimension lines', () => {
+    render(<MeshArtifactView positions={positions} indices={indices} units="unitless" scaleNote="unitless (not to scale)" />);
+    expect(screen.queryByTestId('mesh-dims-toggle')).toBeNull();
   });
 });
