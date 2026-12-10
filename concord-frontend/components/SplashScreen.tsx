@@ -81,38 +81,11 @@ export default function SplashScreen({
       }}
     >
       {showLogo && (
-        <div
-          style={{
-            width: 96,
-            height: 96,
-            position: 'relative',
-            animation: 'concord-splash-spin 14s linear infinite',
-          }}
-        >
-          <svg viewBox="0 0 64 64" width={96} height={96}>
-            <defs>
-              <linearGradient id="splash-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%"  stopColor="#5fbfff" />
-                <stop offset="50%" stopColor="#a78bfa" />
-                <stop offset="100%" stopColor="#ec4899" />
-              </linearGradient>
-            </defs>
-            <circle cx="32" cy="32" r="30" fill="none" stroke="url(#splash-grad)" strokeWidth={2.4} opacity={0.65} />
-            <circle cx="32" cy="32" r="19" fill="none" stroke="url(#splash-grad)" strokeWidth={2}    opacity={0.82} />
-            <circle cx="32" cy="32" r="8.5" fill="url(#splash-grad)" opacity={0.95} />
-            <circle cx="32" cy="32" r="3.4" fill="#fff" />
-            <g opacity={0.75} stroke="url(#splash-grad)" strokeWidth={2} strokeLinecap="round">
-              <line x1="32" y1="2"  x2="32" y2="11" />
-              <line x1="32" y1="53" x2="32" y2="62" />
-              <line x1="2"  y1="32" x2="11" y2="32" />
-              <line x1="53" y1="32" x2="62" y2="32" />
-              <line x1="9"  y1="9"  x2="16" y2="16" />
-              <line x1="48" y1="48" x2="55" y2="55" />
-              <line x1="55" y1="9"  x2="48" y2="16" />
-              <line x1="16" y1="48" x2="9"  y2="55" />
-            </g>
-          </svg>
-        </div>
+        // The brand mark — the same tree-in-a-crystal orb the landing page and
+        // the sidebar use (it was a separate target-ring glyph here, so a new
+        // visitor saw three different logos in their first few seconds).
+        // eslint-disable-next-line @next/next/no-img-element -- tiny static SVG shown before hydration settles
+        <img src="/logo-cosmic.svg" alt="" aria-hidden="true" width={96} height={96} data-testid="splash-mark" />
       )}
       <div
         style={{
@@ -139,12 +112,6 @@ export default function SplashScreen({
       >
         {tagline}
       </div>
-      <style>{`
-        @keyframes concord-splash-spin {
-          0%   { transform: rotate(0deg); }
-          100% { transform: rotate(360deg); }
-        }
-      `}</style>
     </div>
   );
 }

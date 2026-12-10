@@ -4,7 +4,7 @@ import { Suspense, useState, useRef, useEffect, FormEvent } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { api } from '@/lib/api/client';
-import { Brain, UserPlus, Eye, EyeOff } from 'lucide-react';
+import { UserPlus, Eye, EyeOff } from 'lucide-react';
 import { signupDestination } from '@/lib/signup-destination';
 
 export default function RegisterPage() {
@@ -115,9 +115,8 @@ function RegisterForm() {
         {/* Logo */}
         <div className="text-center mb-8">
           <Link href="/" className="inline-flex items-center gap-3">
-            <div className="w-12 h-12 rounded-lg bg-gradient-to-br from-neon-cyan to-neon-blue flex items-center justify-center">
-              <Brain className="w-7 h-7 text-white" />
-            </div>
+            {/* eslint-disable-next-line @next/next/no-img-element -- the shared brand mark, a tiny static SVG */}
+            <img src="/logo-cosmic.svg" alt="" aria-hidden="true" width={48} height={48} />
             <span className="text-3xl font-bold text-white">Concord</span>
           </Link>
           <p className="text-gray-300 mt-3">Create your free account</p>

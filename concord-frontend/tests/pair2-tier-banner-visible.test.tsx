@@ -65,7 +65,7 @@ describe('Pair 2 banner-bar — tier sentence renders as visible banner text', (
     state.pathname = '/lenses/lfg';
     render(<LensLayout><PageWithOwnBadge lens="lfg" /></LensLayout>);
     const banner = screen.getByTestId('depth-tier-banner');
-    expect(banner.textContent).toContain('Data tier: Live.');
+    expect(banner.textContent).toContain('Live.');
     expect(banner.textContent).toContain('Live group requests posted by players');
     expect(banner.textContent).toContain('an empty board means nobody is looking right now');
     // Header position: the banner is not inside the page content, and
@@ -78,18 +78,25 @@ describe('Pair 2 banner-bar — tier sentence renders as visible banner text', (
     state.pathname = '/lenses/sub-worlds';
     render(<LensLayout><PageWithOwnBadge lens="sub-worlds" /></LensLayout>);
     const banner = screen.getByTestId('depth-tier-banner');
-    expect(banner.textContent).toContain('Data tier: Live.');
+    expect(banner.textContent).toContain('Live.');
     expect(banner.textContent).toContain('Worlds here are real records in the platform store');
     expect(screen.queryAllByTestId('depth-tier-banner')).toHaveLength(1);
   });
 
-  it('suffering: banner bar carries the Real tier sentence', () => {
+  it('suffering: generic real-data boilerplate gets no bar; the toolbar chip still discloses it', () => {
     state.pathname = '/lenses/suffering';
     render(<LensLayout><PageWithOwnBadge lens="suffering" /></LensLayout>);
+    expect(screen.queryByTestId('depth-tier-banner')).toBeNull();
+    const chip = screen.getByLabelText(/^Data tier: Real\. Real but static \/ open-access dataset\.$/);
+    expect(chip.textContent).toContain('Real');
+  });
+
+  it('careers: a simulated lens always shows the bar, so nobody mistakes it for real data', () => {
+    state.pathname = '/lenses/careers';
+    render(<LensLayout><PageWithOwnBadge lens="careers" /></LensLayout>);
     const banner = screen.getByTestId('depth-tier-banner');
-    expect(banner.textContent).toContain('Data tier: Real.');
-    expect(banner.textContent).toContain('Real but static / open-access dataset.');
-    expect(screen.queryAllByTestId('depth-tier-banner')).toHaveLength(1);
+    expect(banner.textContent).toContain('Simulated.');
+    expect(banner.textContent).toContain('Not real data.');
   });
 
   it('an unaudited lens (no tier info) renders no banner', () => {

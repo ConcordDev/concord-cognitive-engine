@@ -1797,11 +1797,11 @@ export function ChatWorkspacePanel(_props: ChatWorkspacePanelProps = {}) {
     },
     onSuccess: ({ forged, messageId, content }) => {
       const id = forged?.dtu?.id || forged?.id || '';
-      const title = forged?.dtu?.title || forged?.title || 'New DTU created';
+      const title = forged?.dtu?.title || forged?.title || 'New note';
       const forgeMsg: Message = {
         id: `forge-${Date.now()}`,
         role: 'system',
-        content: `Forged to DTU: ${title}`,
+        content: `Saved to your library: ${title}`,
         timestamp: new Date().toISOString(),
         dtuId: id || undefined,
       };
@@ -2820,11 +2820,11 @@ export function ChatWorkspacePanel(_props: ChatWorkspacePanelProps = {}) {
                       'hover:text-[color:var(--nb-blue,#00fff7)] transition-colors flex items-center gap-1',
                       forgeMutation.isPending && 'opacity-50'
                     )}
-                    title="Forge this response into a DTU"
-                    aria-label="Forge to DTU"
+                    title="Save this reply to your library, where it can be cited and reused"
+                    aria-label="Save to library"
                   >
                     <Zap className="w-3 h-3" />
-                    <span className="hidden sm:inline">Forge DTU</span>
+                    <span className="hidden sm:inline">Save to library</span>
                   </button>
                   <ChatDraftInThreadButton
                     dtuId={forgedDtuByMessage[message.id]?.id || ''}
