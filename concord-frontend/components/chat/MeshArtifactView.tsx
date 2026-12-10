@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Boxes, ChevronDown, ChevronUp, Crosshair, Eye, EyeOff } from 'lucide-react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { Bounds, ContactShadows, Edges, Environment, Grid, Html, Lightformer, Line, OrbitControls } from '@react-three/drei';
+import { Bounds, ContactShadows, Edges, Environment, Grid, Html, Lightformer, Line, OrbitControls, type EdgesRef } from '@react-three/drei';
 import { Box3, BufferAttribute, BufferGeometry, Mesh, MeshStandardMaterial, Plane, Raycaster, Vector2, Vector3, type Group, type Material, type MeshBasicMaterial } from 'three';
 import { boundsOf, dimensionCallouts, revealProgress, type Bounds3, type DimensionCallout } from '@/lib/mesh/dimension-callouts';
 import { dimensionLabel, displayScale, gridStep, isUnitless, scaleBarLength, spanMm, type MeshSize } from '@/lib/mesh/scale-readout';
@@ -85,7 +85,7 @@ function Part({ positions, indices, color, scale, clip, selected, onPick, testId
   const start = useRef<number | null>(null);
   const solidMat = useRef<MeshStandardMaterial>(null);
   const wireMat = useRef<MeshBasicMaterial>(null);
-  const wireEdges = useRef<{ material?: { opacity: number } } | null>(null);
+  const wireEdges = useRef<EdgesRef>(null);
   useEffect(() => {
     if (wasWire.current && !wire && !prefersReducedMotion()) {
       start.current = null;
