@@ -861,6 +861,13 @@ export default function registerPodcastActions(registerLensAction) {
     const channelXml = xml.split(/<item[\s>]/i)[0];
     const chanDesc = rssField(channelXml, "description") || rssField(channelXml, "itunes:summary");
     if (chanDesc && !show.description) show.description = chanDesc.slice(0, 1000);
+    // A show followed by URL with no name given is stored under its address
+    // (Rooms "Any RSS feed"). Once the feed is read, its own channel title is
+    // the honest name — the address is only a placeholder, never kept over it.
+    const chanTitle = pcclean(rssField(channelXml, "title"), 160);
+    if (chanTitle && /^https?:\/\//i.test(String(show.title || ""))) show.title = chanTitle;
+    const chanAuthor = pcclean(rssField(channelXml, "itunes:author"), 120);
+    if (chanAuthor && !show.author) show.author = chanAuthor;
     const itemBlocks = xml.match(/<item\b[\s\S]*?<\/item>/gi) || [];
     const parsed = [];
     const seen = new Set();
