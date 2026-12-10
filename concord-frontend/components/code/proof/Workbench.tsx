@@ -16,12 +16,13 @@ import { ArrowLeft, Files, Search, History, Sparkles, Library, Workflow, X, Comm
 import { cn } from '@/lib/utils';
 import { code, languageOf, type CheckKey, type CheckStatus, type DiffHunk, type Ledger } from './proofApi';
 import { useProject } from './useProject';
-import { pipelineEnabled } from '../pipeline/pipelineFlag';
+import { pipelineEnabled, checkPipeline } from '../pipeline/pipelineFlag';
 import { ProofStrip, type Busy } from './ProofStrip';
 import { FilesPane, SearchPane, ChangesPane } from './SidePanes';
 import { AgentPane, useProposals } from './AgentPane';
+import { PaneResizer, usePaneWidth } from './PaneResizer';
 import { LibraryPane } from './LibraryPane';
-import { Dock, type Blame, type DockTab, type Refs, type RunOutput } from './Dock';
+import { Dock, outputFromRunCheck, type Blame, type DockTab, type Refs, type RunOutput } from './Dock';
 import { ReviewView } from './ReviewView';
 import { ProposalView } from './ProposalView';
 import { Palette, type Command } from './Palette';
@@ -44,7 +45,18 @@ const BASE_PANES: { id: Pane; label: string; icon: typeof Files; key: string }[]
   { id: 'library', label: 'Library', icon: Library, key: '⌥5' },
 ];
 const PIPELINE_PANE = { id: 'pipeline' as Pane, label: 'Fix pipeline', icon: Workflow, key: '⌥6' };
-const PANES = pipelineEnabled() ? [...BASE_PANES, PIPELINE_PANE] : BASE_PANES;
+// The rail item shows when the build flag is on, or when the server says the pipeline is on for
+// THIS user (the owner preview, server flags.js codeFlagFor): one GET of /api/concord-code/status.
+function usePipelineForMe(): boolean {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    if (pipelineEnabled()) return;
+    let live = true;
+    void checkPipeline().then((c) => { if (live && c.state === 'connected') setOn(true); });
+    return () => { live = false; };
+  }, []);
+  return pipelineEnabled() || on;
+}
 
 type Center = { kind: 'edit' } | { kind: 'review'; push?: boolean } | { kind: 'proposal'; id: string } | { kind: 'diff'; path: string; hunks: DiffHunk[] };
 
@@ -64,6 +76,8 @@ export function Workbench({ projectId, onExit }: { projectId: string; onExit: ()
   const agent = useProposals(ps, projectId);
   const narrow = useNarrow();
   const [pane, setPane] = useState<Pane | null>('files');
+  // The Agent pane's width is the member's to set (answers and code read better wide).
+  const [agentWidth, setAgentWidth] = usePaneWidth('pf.agentPaneWidth', 320);
   const [mobileTab, setMobileTab] = useState<'files' | 'code' | 'proof'>('code');
   const [center, setCenter] = useState<Center>({ kind: 'edit' });
   const [dock, setDock] = useState<DockTab | null>(null);
@@ -77,6 +91,10 @@ export function Workbench({ projectId, onExit }: { projectId: string; onExit: ()
   const [runTarget, setRunTarget] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [execStatus, setExecStatus] = useState<{ enabled: boolean; languages: string[] } | null>(null);
+  const pipelineForMe = usePipelineForMe();
+  const PANES = useMemo(() => (pipelineForMe ? [...BASE_PANES, PIPELINE_PANE] : BASE_PANES), [pipelineForMe]);
+  const panesRef = useRef(PANES);
+  useEffect(() => { panesRef.current = PANES; }, [PANES]);
   const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null);
   const pendingReveal = useRef<{ path: string; line: number } | null>(null);
 
@@ -84,8 +102,14 @@ export function Workbench({ projectId, onExit }: { projectId: string; onExit: ()
   const allPaths = useMemo(() => (ps.tree || []).map((t) => t.path), [ps.tree]);
   const changedMarks = useMemo(() => new Map((ps.ledger?.changes || []).filter((c) => c.status !== 'deleted').map((c) => [c.path, c.status === 'added' ? 'A' : 'M'])), [ps.ledger]);
 
-  useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), 3200); return () => clearTimeout(t); }, [toast]);
-  useEffect(() => { if (ps.error) { setToast(ps.error); ps.setError(null); } }, [ps.error, ps]);
+  // A project error (load, save, ledger) shows in the toast ahead of any other message; both clear together.
+  const shownToast = ps.error ?? toast;
+  const clearProjectError = ps.setError;
+  useEffect(() => {
+    if (!shownToast) return;
+    const t = setTimeout(() => { setToast(null); clearProjectError(null); }, 3200);
+    return () => clearTimeout(t);
+  }, [shownToast, clearProjectError]);
   useEffect(() => {
     void (async () => {
       const r = await code<{ wasm: { enabled: boolean; allowed: boolean; languages: string[] } }>('exec-status');
@@ -256,7 +280,7 @@ export function Workbench({ projectId, onExit }: { projectId: string; onExit: ()
     { id: 'projects', label: 'Back to projects', run: onExit },
   ];
   const commandsRef = useRef(commands);
-  commandsRef.current = commands;
+  useEffect(() => { commandsRef.current = commands; });
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -270,7 +294,7 @@ export function Workbench({ projectId, onExit }: { projectId: string; onExit: ()
       if (e.ctrlKey && e.code === 'Backquote') return fire('dock');
       if (e.altKey && !mod && e.shiftKey && e.code === 'KeyF') return fire('format');
       if (e.altKey && !mod && !e.shiftKey && e.code === 'KeyR') return fire('review');
-      if (e.altKey && !mod && /^Digit[1-9]$/.test(e.code) && Number(e.code.slice(5)) <= PANES.length) return fire(`pane-${PANES[Number(e.code.slice(5)) - 1].id}`);
+      if (e.altKey && !mod && /^Digit[1-9]$/.test(e.code) && Number(e.code.slice(5)) <= panesRef.current.length) return fire(`pane-${panesRef.current[Number(e.code.slice(5)) - 1].id}`);
       if (e.key === 'F2' && !mod) return fire('rename');
       if (e.key === 'F12' && e.shiftKey) return fire('refs');
     };
@@ -345,12 +369,12 @@ export function Workbench({ projectId, onExit }: { projectId: string; onExit: ()
   );
 
   const paneEl = pane && (
-    <div className={cn('pf-panel min-h-0 border-r pf-rule', narrow ? 'h-full w-full border-r-0' : 'w-64 flex-shrink-0 xl:w-72')}>
+    <div className={cn('pf-panel min-h-0 border-r pf-rule', narrow ? 'h-full w-full border-r-0' : pane === 'agent' ? 'flex-shrink-0' : 'w-64 flex-shrink-0 xl:w-72')} style={!narrow && pane === 'agent' ? { width: agentWidth } : undefined}>
       {pane === 'files' && <FilesPane ps={ps} projectId={projectId} onReveal={reveal} changed={changedMarks} />}
       {pane === 'search' && <SearchPane ps={ps} projectId={projectId} onReveal={reveal} />}
       {pane === 'changes' && <ChangesPane ps={ps} projectId={projectId} onOpenDiff={(path, hunks) => setCenter({ kind: 'diff', path, hunks })} />}
       {pane === 'agent' && <AgentPane ps={ps} projectId={projectId} agent={agent} onOpenProposal={(id) => { setCenter({ kind: 'proposal', id }); if (narrow) setMobileTab('code'); }} />}
-      {pane === 'pipeline' && <PipelinePane />}
+      {pane === 'pipeline' && <PipelinePane projectId={projectId} paths={allPaths} />}
       {pane === 'library' && <LibraryPane ps={ps} projectId={projectId} agent={agent} selection={selection} onInsert={insertAtCursor} runTarget={runTarget} setRunTarget={setRunTarget} />}
     </div>
   );
@@ -405,7 +429,7 @@ export function Workbench({ projectId, onExit }: { projectId: string; onExit: ()
           </div>
           {dock && (
             <div className={cn('flex-shrink-0', narrow ? 'h-48' : 'h-56')}>
-              <Dock projectId={projectId} tab={dock} setTab={setDock} onClose={() => setDock(null)} onReveal={reveal} fingerprint={ps.ledger?.codeFingerprint} output={output} tests={tests} refs={refs} blame={blame} />
+              <Dock projectId={projectId} tab={dock} setTab={setDock} onClose={() => setDock(null)} onReveal={reveal} fingerprint={ps.ledger?.codeFingerprint} output={output ?? outputFromRunCheck(ps.ledger?.checks.run)} tests={tests} refs={refs} blame={blame} />
             </div>
           )}
         </>
@@ -466,13 +490,14 @@ export function Workbench({ projectId, onExit }: { projectId: string; onExit: ()
             ))}
           </nav>
           {paneEl}
+          {pane === 'agent' && <PaneResizer width={agentWidth} onChange={setAgentWidth} label="Agent pane width" />}
           {centerEl}
           {strip}
         </div>
       )}
 
       {palette && <Palette mode={palette} files={allPaths} commands={commands} onOpenFile={(p) => reveal(p, null)} onClose={() => setPalette(null)} />}
-      {toast && <div className="pf-palette fixed bottom-16 left-1/2 z-50 -translate-x-1/2 px-3 py-2 text-[12px] shadow-none" role="status" data-testid="pf-toast">{toast}</div>}
+      {shownToast && <div className="pf-palette fixed bottom-16 left-1/2 z-50 -translate-x-1/2 px-3 py-2 text-[12px] shadow-none" role="status" data-testid="pf-toast">{shownToast}</div>}
     </div>
   );
 }

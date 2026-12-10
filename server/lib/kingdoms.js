@@ -20,9 +20,9 @@ const DEFAULT_TREASURY = 1000;
  * Seed kingdoms from a list of authored factions. Idempotent. Caller
  * supplies the factions array (typically from content-seeder).
  *
- * Each faction with a leader_npc_id and at least one assigned region
- * becomes a kingdom row. Picks territory by querying procgen_regions
- * WHERE faction_id matches.
+ * Each faction with a ruler pick — leader_npc_id, leader, or its first
+ * authored npc_ids entry — becomes a kingdom row. Picks territory by
+ * querying procgen_regions WHERE faction_id matches.
  */
 export function seedKingdomsFromFactions(db, factions = null) {
   if (!db) return { ok: false, reason: "no_db" };
@@ -48,7 +48,7 @@ function seedSync(db, factions) {
 
   for (const f of factions || []) {
     if (!f?.id) continue;
-    const leaderId = f.leader_npc_id || f.leader || null;
+    const leaderId = f.leader_npc_id || f.leader || (Array.isArray(f.npc_ids) ? f.npc_ids[0] : null) || null;
     if (!leaderId) { skipped++; continue; }
     const worldId = f.home_world || f.world_id || "concordia-hub";
     const id = `kd_${stableHash(f.id)}`;
@@ -244,3 +244,4 @@ export function cascadeOpinionToCitizens(db, kingdomId, delta, reason) {
 }
 
 export { aggregateOpinionsToTarget };
+

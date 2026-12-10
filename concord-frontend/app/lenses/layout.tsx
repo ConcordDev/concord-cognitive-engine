@@ -14,7 +14,7 @@ import { LensErrorBoundary } from '@/components/common/LensErrorBoundary';
 import { RepairBoundary } from '@/components/RepairBoundary';
 import { QuickCapture } from '@/components/common/QuickCapture';
 import { LensToolbar } from '@/components/lens/LensToolbar';
-import { DepthBadge, DepthBadgeHostContext } from '@/components/lens/DepthBadge';
+import { DepthBadge, DepthBadgeHostContext, DepthTierBanner } from '@/components/lens/DepthBadge';
 import { ActivityTimeline } from '@/components/common/ActivityTimeline';
 import DomainAssistant from '@/components/common/DomainAssistant';
 import { CrossDomainConnections } from '@/components/common/CrossDomainConnections';
@@ -131,14 +131,23 @@ function UniversalLensFeatures({ children }: { children: React.ReactNode }) {
 
   if (!slug) return <>{children}</>;
 
+  const hasWorkspaceNav =
+    isCoreLens(slug) ||
+    getParentCoreLens(slug) != null ||
+    getHostChildren(slug).length > 0 ||
+    getHostForLens(slug) != null ||
+    getDestinationForLens(slug) != null;
+
   return (
     <DepthBadgeHostContext.Provider value={true}>
     <div className="flex flex-col h-full min-h-0">
       {/* One quiet header row (lens north stars): lens label + data tier +
           workspace tabs on the left; share / export / ⋯ tools on the right. */}
       <div className="relative flex h-11 flex-shrink-0 items-center gap-2 px-3 sm:h-12 sm:gap-3 sm:px-4" data-testid="lens-header">
-        {/* Below sm the Topbar already shows the lens name: one compact row. */}
-        <LensHeaderTitle slug={slug} label={label} />
+        {/* Below sm the Topbar already shows the lens name: one compact row.
+            When a workspace pill renders, the page heading already names the
+            current lens, so the standalone title would duplicate it. */}
+        {!hasWorkspaceNav && <LensHeaderTitle slug={slug} label={label} />}
         <DepthBadge lensId={slug} size="sm" inToolbar />
         <div className="min-w-0 flex-1">
           <CoreLensNavWrapper />
@@ -146,6 +155,12 @@ function UniversalLensFeatures({ children }: { children: React.ReactNode }) {
         <LensToolbar domain={slug} domainLabel={label} />
         <LensHeaderGlow slug={slug} />
       </div>
+
+      {/* Visible tier banner bar: the pill above shows the tier label;
+          this bar prints the tier sentence itself as visible text
+          (Pair 2 banner-bar build — the sentence previously reached
+          sighted users only as the pill's hover tooltip). */}
+      <DepthTierBanner lensId={slug} />
 
       {/* Main lens content — per-lens Suspense boundary.
           LensStateProvider preserves scroll/filter/draft state across
@@ -235,6 +250,7 @@ function FullBleedLensLayout({ children }: { children: React.ReactNode }) {
               <LensHeaderGlow slug={slug} />
               <DepthBadge lensId={slug} size="sm" inToolbar />
             </div>
+            <DepthTierBanner lensId={slug} />
             <LensStateProvider domain={slug} className="flex-1 min-h-0">
               <Suspense
                 fallback={
@@ -319,3 +335,4 @@ export default function LensLayout({ children }: { children: React.ReactNode }) 
     </>
   );
 }
+

@@ -621,7 +621,7 @@ function ExportTab({ spots }: { spots: Spot[] }) {
         link.download = result.filename;
         document.body.appendChild(link);
         link.click();
-        document.body.removeChild(link);
+        link.remove();
         URL.revokeObjectURL(url);
         setDone(`Exported ${result.count} session${result.count === 1 ? '' : 's'} → ${result.filename}`);
       } else setErr(r.data?.error || 'Export failed.');

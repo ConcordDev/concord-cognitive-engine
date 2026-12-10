@@ -795,6 +795,32 @@ export default function registerBillingActions(registerLensAction) {
     } catch (e) { return { ok: false, error: e.message }; }
   });
 
+  registerLensAction("billing", "subscription-update", (ctx, _artifact, params = {}) => {
+    try {
+      const s = getBillState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const userId = billAid(ctx);
+      const sub = listFor(s.subscriptions, userId).find((x) => x.id === params.subscriptionId);
+      if (!sub) return { ok: false, error: "subscription not found" };
+      if (params.customerName != null) {
+        const customerName = String(params.customerName).trim();
+        if (!customerName) return { ok: false, error: "customerName required" };
+        sub.customerName = customerName;
+      }
+      if (params.quantity != null) {
+        const qtyRaw = billNum(params.quantity, NaN);
+        if (!Number.isFinite(qtyRaw) || Math.round(qtyRaw) < 1) {
+          return { ok: false, error: "quantity (seats) must be at least 1" };
+        }
+        const badQty = checkQuantity("quantity", qtyRaw);
+        if (badQty) return badQty;
+        sub.quantity = Math.round(qtyRaw);
+      }
+      sub.updatedAt = new Date().toISOString();
+      saveBillState();
+      return { ok: true, result: { subscription: sub } };
+    } catch (e) { return { ok: false, error: e.message }; }
+  });
+
   registerLensAction("billing", "subscription-delete", (ctx, _artifact, params = {}) => {
     try {
       const s = getBillState(); if (!s) return { ok: false, error: "STATE unavailable" };
@@ -814,6 +840,24 @@ export default function registerBillingActions(registerLensAction) {
       const userId = billAid(ctx);
       const coupon = listFor(s.coupons, userId).find((c) => c.id === params.couponId);
       if (!coupon) return { ok: false, error: "coupon not found" };
+      if (params.code != null) {
+        const code = String(params.code).trim().toUpperCase();
+        if (!code) return { ok: false, error: "code required" };
+        if (listFor(s.coupons, userId).some((c) => c.id !== coupon.id && c.code === code)) {
+          return { ok: false, error: "coupon code already exists" };
+        }
+        coupon.code = code;
+      }
+      if (params.kind != null || params.value != null) {
+        const kind = params.kind != null ? (params.kind === "fixed" ? "fixed" : "percent") : coupon.kind;
+        const value = params.value != null ? billNum(params.value, NaN) : coupon.value;
+        if (!Number.isFinite(value) || value <= 0) return { ok: false, error: "value must be positive" };
+        if (kind === "percent" && value > 100) return { ok: false, error: "percent coupon value cannot exceed 100" };
+        const badCoupon = kind === "percent" ? checkPercent("value", value) : checkMoney("value", value);
+        if (badCoupon) return badCoupon;
+        coupon.kind = kind;
+        coupon.value = kind === "percent" ? value : round2(value);
+      }
       if (params.active != null) coupon.active = params.active === true;
       if (params.duration != null) {
         if (!["once", "forever", "repeating"].includes(params.duration)) {
@@ -846,6 +890,38 @@ export default function registerBillingActions(registerLensAction) {
       const [removed] = list.splice(idx, 1);
       saveBillState();
       return { ok: true, result: { deleted: true, couponId: removed.id } };
+    } catch (e) { return { ok: false, error: e.message }; }
+  });
+
+  registerLensAction("billing", "dunning-update", (ctx, _artifact, params = {}) => {
+    try {
+      const s = getBillState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const userId = billAid(ctx);
+      const dunning = listFor(s.dunning, userId).find((d) => d.id === params.dunningId);
+      if (!dunning) return { ok: false, error: "dunning case not found" };
+      if (dunning.status !== "in_progress") return { ok: false, error: "dunning case already closed" };
+      if (params.amount != null) {
+        const amount = billNum(params.amount, NaN);
+        if (!Number.isFinite(amount) || amount <= 0) return { ok: false, error: "amount must be positive" };
+        const badAmount = checkMoney("amount", amount);
+        if (badAmount) return badAmount;
+        dunning.amount = round2(amount);
+      }
+      if (params.reason != null) {
+        const reason = String(params.reason).trim();
+        if (!reason) return { ok: false, error: "reason required" };
+        dunning.reason = reason;
+      }
+      if (params.subscriptionId !== undefined) {
+        const subscriptionId = params.subscriptionId ? String(params.subscriptionId) : null;
+        if (subscriptionId && !listFor(s.subscriptions, userId).some((x) => x.id === subscriptionId)) {
+          return { ok: false, error: "subscription not found" };
+        }
+        dunning.subscriptionId = subscriptionId;
+      }
+      dunning.updatedAt = new Date().toISOString();
+      saveBillState();
+      return { ok: true, result: { dunning } };
     } catch (e) { return { ok: false, error: e.message }; }
   });
 

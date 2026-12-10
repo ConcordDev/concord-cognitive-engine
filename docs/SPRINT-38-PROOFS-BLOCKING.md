@@ -5,6 +5,17 @@ obligations, observational). This sprint (a) fixes the 3 regressions Sprint 37
 found in cc-be's in-flight Sprint 36 lock rewrite, and (b) promotes the first
 obligation from observational to blocking.
 
+> **Correction (2026-12-03).** `csl-core.test.js`, `csl-lock.test.js` and
+> `csl-invariant-gates.test.js` were cited below as proof but were never
+> committed. `server/tests/csl-core.test.js` and
+> `server/tests/csl-invariant-gates.test.js` now exist and pin the rules
+> described here against the real code: null-input never throws, sibling
+> same-turn calls, true re-entrance (`macro_reentrance`), different-turn
+> waiting, both timeout env var names, and each invariant check. The
+> csl-lock re-entrance case lives in csl-core.test.js; there is no separate
+> csl-lock file. The envelope check is not "RED" as described further down:
+> it never ran, and now reports `checked: false` instead of a pass.
+
 ---
 
 ## The 3 regressions — and a 4th spec conflict found while fixing them
@@ -15,7 +26,7 @@ documented feature** (`server/docs/SPRINT-36-LOCK-EXPANSION.md`,
 `server/docs/SPRINT-36-LOCK-REGRESSIONS.md` — the latter's own title
 predicted this exact situation and its own escalation path is what this
 sprint follows), with its **own pinned test suite**
-(`server/tests/csl-lock.test.js`, 7 tests) that Sprint 37 hadn't discovered
+(a `csl-lock.test.js` suite, 7 tests, never committed) that Sprint 37 hadn't discovered
 yet. That suite and the original Sprint 33 suite
 (`server/tests/csl-core.test.js`) pin **two different scenarios that look
 identical to a naive same-key check** — reconciling them, not just picking
@@ -231,13 +242,13 @@ For each of the remaining five obligations, promoting it to blocking is:
 node --test server/tests/csl-core.test.js
 ℹ tests 9 / pass 9 / fail 0   (was 6/9 before this sprint)  ~4.5s (was ~65s)
 
-node --test server/tests/csl-lock.test.js
+# csl-lock.test.js was never committed; its case is in csl-core.test.js
 ℹ tests 8 / pass 8 / fail 0   (unchanged — 7 lock tests + 1 wrapper)
 
 node --test server/tests/csl-proofs.test.js
 ℹ tests 21 / pass 21 / fail 0   (18 from Sprint 37 + 3 new blocking tests)
 
-node --test server/tests/csl-core.test.js server/tests/csl-lock.test.js \
+node --test server/tests/csl-core.test.js \
              server/tests/csl-proofs.test.js server/tests/csl-invariant-gates.test.js \
              server/tests/proof-gate.test.js
 ℹ tests 85 / suites 29 / pass 84 / fail 1 / duration_ms ~31000
@@ -268,7 +279,7 @@ whoever picks up that redesign.
 — 0 errors (2 pre-existing `no-promise-executor-return` findings in
 `_lockedRunMacro`'s timeout promises, present since before this sprint,
 fixed opportunistically while already touching those exact lines).
-`server/tests/csl-lock.test.js` still carries 4 pre-existing
+`csl-lock.test.js` (never committed) still carried 4 pre-existing
 `no-prototype-builtins` findings (`hasOwnProperty` calls) — untouched
 cc-be code, out of this sprint's scope.
 

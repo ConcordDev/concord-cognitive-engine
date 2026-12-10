@@ -34,6 +34,15 @@ export function QuotesPanel() {
 
   useEffect(() => { refresh(); }, []);
 
+  // FIX-trades-011: Escape closes the inline Add composer (and resets
+  // it, like Cancel edit) instead of leaving it shown.
+  useEffect(() => {
+    if (!creating) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') cancelEdit(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [creating]);
+
   async function refresh() {
     setLoading(true);
     try {

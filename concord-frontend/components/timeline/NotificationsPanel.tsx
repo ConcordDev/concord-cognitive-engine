@@ -24,7 +24,7 @@ const ICONS: Record<Notification['type'], { icon: typeof Bell; color: string; ve
   share: { icon: Share2, color: 'text-orange-400', verb: 'shared your post' },
 };
 
-export function NotificationsPanel() {
+export function NotificationsPanel({ onOpenPost }: { onOpenPost?: (postId: string) => void }) {
   const qc = useQueryClient();
 
   const { data, isLoading } = useQuery({
@@ -82,7 +82,15 @@ export function NotificationsPanel() {
             return (
               <button
                 key={n.id}
-                onClick={() => !n.read && markRead.mutate([n.id])}
+                onClick={() => {
+                  // TL-F2: the click's only effect used to be
+                  // mark-read-when-unread — for a read notification
+                  // (and after the first click) the row was a dead
+                  // control, inert to clicks. A notification is
+                  // ABOUT a post: the click now also opens it.
+                  if (!n.read) markRead.mutate([n.id]);
+                  if (n.postId && onOpenPost) onOpenPost(n.postId);
+                }}
                 className={cn(
                   'w-full flex items-start gap-3 p-3 text-left hover:bg-[#3a3b3c] transition-colors',
                   !n.read && 'bg-blue-500/5',

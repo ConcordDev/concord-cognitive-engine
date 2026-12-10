@@ -8,28 +8,36 @@
 // This module is deliberately fail-safe: if the DB write throws, the
 // brain call still completes — logging never blocks user-facing flow.
 //
-// What gets stored (CONCORD_BRAIN_LOG_CONTENT):
-//   unset / anything else  metadata only (default). Brain, user, domain,
-//                          latency, token counts, and message/character
-//                          counts. No prompt text, no answer text, no
-//                          prompt hash (a hash of a short prompt can be
-//                          brute-forced back to the text).
-//   "redacted"             explicit operator opt-in: full prompt and answer,
-//                          with credentials and PII patterns replaced by
-//                          [redacted:<kind>] (outbound-content-guard.js).
-// Only rows stored with content can feed the training corpus, so the
-// self-training corpus stays empty until an operator opts in.
+// What gets stored:
+//   default          metadata only, train_consented = 0. Brain, user,
+//                    domain, latency, token counts, and message/character
+//                    counts. No prompt text, no answer text, no prompt hash
+//                    (a hash of a short prompt can be brute-forced back to
+//                    the text).
+//   user said yes    only for a user who answered yes to the current
+//                    consent question (./user-consent.js) AND only for a
+//                    call to the repair brain or coding work: the prompt
+//                    and answer with credentials and PII patterns replaced
+//                    by [redacted:<kind>] (outbound-content-guard.js),
+//                    train_consented = 1.
+// No operator setting stores content without the user's yes.
+// CONCORD_BRAIN_LOG_CONTENT=off turns content storage off for everyone.
 
 import crypto from "crypto";
 import { redactDeep } from "../outbound-content-guard.js";
+import { hasTrainingConsent, inConsentScope } from "./user-consent.js";
 
 export const METADATA_ONLY_HASH = "metadata_only";
 
-/** "redacted" when an operator opted in to storing content, else "metadata". */
-export function brainLogContentMode() {
-  return String(process.env.CONCORD_BRAIN_LOG_CONTENT || "").trim().toLowerCase() === "redacted"
-    ? "redacted"
-    : "metadata";
+/**
+ * "redacted" when this call may be stored: the user said yes, the call is
+ * a repair-brain or coding call, and the operator has not switched content
+ * storage off. Otherwise "metadata".
+ */
+export function brainLogContentMode(db, { brainId, userId, domain } = {}) {
+  if (String(process.env.CONCORD_BRAIN_LOG_CONTENT || "").trim().toLowerCase() === "off") return "metadata";
+  if (!userId || !inConsentScope(brainId, domain)) return "metadata";
+  return hasTrainingConsent(db, userId) ? "redacted" : "metadata";
 }
 
 function _charCount(v) {
@@ -76,7 +84,8 @@ export function logBrainInteraction(db, opts = {}) {
   try {
     const id = `bi_${crypto.randomBytes(8).toString("hex")}`;
     let promptJson; let responseJson; let promptHash;
-    if (brainLogContentMode() === "redacted") {
+    const store = brainLogContentMode(db, opts) === "redacted";
+    if (store) {
       const prompt = redactDeep(opts.prompt ?? null);
       const response = opts.response == null ? null : redactDeep(opts.response);
       promptJson = typeof prompt === "string" ? prompt : JSON.stringify(prompt);
@@ -96,8 +105,8 @@ export function logBrainInteraction(db, opts = {}) {
     db.prepare(
       `INSERT INTO brain_interactions
         (id, brain_id, user_id, prompt_hash, prompt_json, response_json,
-         domain, latency_ms, tokens_in, tokens_out, outcome)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')`,
+         domain, latency_ms, tokens_in, tokens_out, outcome, train_consented)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)`,
     ).run(
       id,
       opts.brainId,
@@ -109,6 +118,7 @@ export function logBrainInteraction(db, opts = {}) {
       Number.isFinite(opts.latencyMs) ? Math.round(opts.latencyMs) : null,
       Number.isFinite(opts.tokensIn) ? Math.round(opts.tokensIn) : null,
       Number.isFinite(opts.tokensOut) ? Math.round(opts.tokensOut) : null,
+      store ? 1 : 0,
     );
     return id;
   } catch (_e) {

@@ -4,6 +4,7 @@ import { MACRO_INPUT_HINTS } from "../macro-input-hints.js";
 import { lensActionSpec } from "../lens-action-dispatch.js";
 import { classifyLensActionRisk } from "../mcp-hermes-identity.js";
 import { getCapabilityDescriptor } from "../runtime/capability-registry.js";
+import { laneToolSpec } from "../concord-code/lane-tool-specs.js";
 
 const READ_NAME_RE = /^(get|list|search|find|show|view|read|status|stats|summary|count|lookup|preview|validate|check|describe|export)\b|[-_.](get|list|search|status|stats|summary)$/i;
 
@@ -78,6 +79,9 @@ export function lensToolSpec(domain, action, ctx = {}) {
 export function getToolSpec(id, ctx = {}) {
   const lens = parseLensToolId(id);
   if (lens) return lensToolSpec(lens.domain, lens.action, ctx);
+  // Concord Code lane tools exist only for a code_ticket run (ctx.surface).
+  const lane = laneToolSpec(id, ctx.surface);
+  if (lane) return lane;
   if (Object.prototype.hasOwnProperty.call(AGENT_TOOL_SPECS, id)) return { id, ...AGENT_TOOL_SPECS[id] };
   return null;
 }

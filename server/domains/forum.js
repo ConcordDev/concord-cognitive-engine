@@ -1,4 +1,7 @@
 // server/domains/forum.js
+import { lookupUserIdentity } from "../lib/user-identity.js";
+import { registerLensExportProvider } from "../lib/lens-export.js";
+
 export default function registerForumActions(registerLensAction) {
   // ── Field-alignment + fail-closed helpers for the analytical surface ──
   // THE DEAD-SURFACE CONTRACT (board pattern): these four calculators read
@@ -117,6 +120,23 @@ export default function registerForumActions(registerLensAction) {
     if (!fmIsMod(ctx)) return { ok: false, error: "moderator role required" };
     return null;
   };
+  // FIX-forum-002: the stored author label must be a stable name or
+  // handle, never the viewer-relative word "Me". Prefer the caller's
+  // supplied name, then the account's display name/username from the
+  // identity store, then any name the actor carries; "Member" only
+  // when no stable name exists anywhere.
+  const fmAuthorName = (ctx, params) => {
+    const supplied = fmClean(params?.author, 60);
+    if (supplied && supplied !== "Me") return supplied;
+    const uid = fmUser(ctx);
+    const db = ctx?.db || globalThis._concordSTATE?.db || null;
+    const identity = lookupUserIdentity(db, uid);
+    const fromStore = fmClean(identity.displayName || identity.username, 60);
+    if (fromStore) return fromStore;
+    const fromActor = fmClean(ctx?.actor?.displayName || ctx?.actor?.username || ctx?.actor?.name, 60);
+    if (fromActor) return fromActor;
+    return "Member";
+  };
   const fmShared = (map) => fmListB(map, FM_SHARED);
   const fmTags = (item) => (Array.isArray(item?.tags) ? item.tags : []);
   const fmIsAuthor = (item, ctx) => !!item && item.authorId === fmUser(ctx);
@@ -179,6 +199,80 @@ export default function registerForumActions(registerLensAction) {
     if (topic && !fmTopicVisible(s, topic, ctx)) return null;
     return post;
   }
+  // Shared-export provider: the board's records live in "_shared"
+  // buckets, which the generic state exporter cannot read as a
+  // caller's bucket — without this provider the shared Export as JSON
+  // reported nothing over a populated board. Rows stay caller-scoped:
+  // only records the caller authored, and only where the caller can
+  // see the containing topic/category/community.
+  function fmExportRows(ctx) {
+    const s = getFmState();
+    const userId = fmUser(ctx);
+    if (!s || !userId) return [];
+    const rows = [];
+    for (const c of fmShared(s.categories)) {
+      if (c.authorId !== userId || !fmCanSeeContainer(c, ctx)) continue;
+      rows.push({
+        id: c.id, type: "forum-category", title: c.name || "Category",
+        createdAt: c.createdAt ?? null, updatedAt: c.createdAt ?? null,
+        data: {
+          id: c.id, name: c.name, description: c.description ?? null,
+          color: c.color ?? null, visibility: c.visibility || "public",
+          createdAt: c.createdAt ?? null,
+        },
+      });
+    }
+    for (const f of fmShared(s.subforums)) {
+      if (f.authorId !== userId || !fmCanSeeContainer(f, ctx)) continue;
+      rows.push({
+        id: f.id, type: "forum-community", title: f.name || "Community",
+        createdAt: f.createdAt ?? null, updatedAt: f.createdAt ?? null,
+        data: {
+          id: f.id, slug: f.slug, name: f.name,
+          description: f.description ?? null, icon: f.icon ?? null,
+          rules: Array.isArray(f.rules) ? f.rules : [],
+          visibility: f.visibility || "public",
+          createdAt: f.createdAt ?? null,
+        },
+      });
+    }
+    const visibleTopics = fmVisibleTopics(s, ctx);
+    const visibleTopicById = new Map(visibleTopics.map((t) => [t.id, t]));
+    for (const t of visibleTopics) {
+      if (t.authorId !== userId) continue;
+      rows.push({
+        id: t.id, type: "forum-topic", title: t.title || "Topic",
+        createdAt: t.createdAt ?? null, updatedAt: t.updatedAt ?? t.createdAt ?? null,
+        data: {
+          id: t.id, title: t.title, body: t.body, format: t.format || "plain",
+          images: Array.isArray(t.images) ? t.images : [],
+          tags: Array.isArray(t.tags) ? t.tags : [],
+          categoryId: t.categoryId ?? null, subforumId: t.subforumId ?? null,
+          score: t.score ?? 0, pinned: Boolean(t.pinned), locked: Boolean(t.locked),
+          createdAt: t.createdAt ?? null, updatedAt: t.updatedAt ?? null,
+        },
+      });
+    }
+    for (const p of fmShared(s.posts)) {
+      if (p.authorId !== userId) continue;
+      const topic = visibleTopicById.get(p.topicId);
+      if (!topic) continue;
+      rows.push({
+        id: p.id, type: "forum-reply", title: topic.title || "Reply",
+        createdAt: p.createdAt ?? null, updatedAt: p.editedAt ?? p.createdAt ?? null,
+        data: {
+          id: p.id, topicId: p.topicId, parentId: p.parentId ?? null,
+          body: p.body, format: p.format || "plain",
+          images: Array.isArray(p.images) ? p.images : [],
+          score: p.score ?? 0,
+          createdAt: p.createdAt ?? null, editedAt: p.editedAt ?? null,
+        },
+      });
+    }
+    return rows;
+  }
+  registerLensExportProvider("forum", fmExportRows);
+
   function fmCopyItem(item, authorId, membership) {
     const copy = { ...item, authorId: item.authorId || authorId };
     if (item.voters && typeof item.voters === "object" && !Array.isArray(item.voters)) {
@@ -324,7 +418,7 @@ export default function registerForumActions(registerLensAction) {
       images,
       tags: Array.isArray(params.tags)
         ? [...new Set(params.tags.map((t) => fmClean(t, 30).toLowerCase()).filter(Boolean))].slice(0, 8) : [],
-      author: fmClean(params.author, 60) || "Me",
+      author: fmAuthorName(ctx, params),
       authorId,
       pinned: false, locked: false,
       voters: {}, score: 0, awards: [],
@@ -472,7 +566,7 @@ export default function registerForumActions(registerLensAction) {
       id: fmId("pst"), topicId: topic.id, parentId, body,
       format: params.format === "markdown" ? "markdown" : "plain",
       images,
-      author: fmClean(params.author, 60) || "Me",
+      author: fmAuthorName(ctx, params),
       authorId,
       voters: {}, score: 0, awards: [],
       createdAt: fmNow(),
@@ -690,7 +784,7 @@ export default function registerForumActions(registerLensAction) {
       icon: fmClean(params.icon, 8) || "💬",
       rules: Array.isArray(params.rules)
         ? params.rules.map((r) => fmClean(r, 200)).filter(Boolean).slice(0, 12) : [],
-      moderators: [fmClean(params.author, 60) || "Me"],
+      moderators: [fmAuthorName(ctx, params)],
       authorId,
       visibility: fmVisibility(params),
       memberIds: fmMemberIds(params, authorId),
@@ -848,7 +942,7 @@ export default function registerForumActions(registerLensAction) {
     const def = FM_AWARDS[kind];
     item.awards.push({
       id: fmId("awd"), kind, icon: def.icon, name: def.name,
-      by: fmClean(params.author, 60) || "Me", createdAt: fmNow(),
+      by: fmAuthorName(ctx, params), createdAt: fmNow(),
     });
     saveFmState();
     return { ok: true, result: { targetType, targetId: item.id, awards: item.awards } };
@@ -947,7 +1041,7 @@ export default function registerForumActions(registerLensAction) {
     return {
       ok: true,
       result: {
-        author: author || "Me",
+        author: fmAuthorName(ctx, params),
         topics: topics.length,
         replies: posts.length,
         karma,

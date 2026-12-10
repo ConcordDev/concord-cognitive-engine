@@ -14,6 +14,7 @@
 
 import { runSelfRepair, DECISION, FIX_CLASS } from "./self-repair-loop.js";
 import { postAutoProposal } from "./governance/auto-proposal.js";
+import { resolveDualRegistry } from "./dual-registry-resolve.js";
 
 /** Default escalate → a Sovereign council proposal (the existing reflex queue). */
 function defaultEscalate(db) {
@@ -55,11 +56,31 @@ export async function orchestrateRepair({ db, fault, generateFix, verifyFix, can
 /**
  * Convenience generateFix adapter that drives the Phase-3 build loop (code.build)
  * to produce a verified logic-bug fix. `runMacro` is the real dispatcher.
+ *
+ * code.build is registered as a lens action (registerLensAction), not a macro,
+ * so runMacro alone throws "macro not found: code.build". The pair is resolved
+ * through both registries (lib/dual-registry-resolve.js, the same order
+ * /api/lens/run uses): a lens action runs with `ctx` (code.build needs ctx.llm),
+ * a macro through runMacro. With neither, the fix is reported unavailable.
  */
-export function buildLoopGenerateFix(runMacro, { userId = "system", projectId = "self-repair" } = {}) {
+export function buildLoopGenerateFix(runMacro, { userId = "system", projectId = "self-repair", ctx = null, lensActions = null } = {}) {
   return async (fault) => {
     const request = `Fix this fault and return a corrected program:\n${fault?.message || fault?.error || JSON.stringify(fault)}`;
-    const res = await runMacro("code", "build", { request, projectId, language: "javascript" }, { actor: { userId }, userId });
+    const input = { request, projectId, language: "javascript" };
+    const callCtx = ctx || { actor: { userId }, userId };
+    const route = resolveDualRegistry("code", "build", {
+      lensActions: lensActions || globalThis.__concordLensActions,
+      runMacro,
+      strict: false,
+    });
+    let res;
+    if (route.via === "lens_action") {
+      res = await route.handler(callCtx, { id: null, domain: "code", title: "", data: {}, meta: {} }, input);
+    } else if (route.via === "macro") {
+      res = await runMacro("code", "build", input, callCtx);
+    } else {
+      return { status: "unavailable", code: null, kind: "code_change", evidence: { reason: route.reason || "code.build is not registered" } };
+    }
     const r = res?.result || res;
     return { status: r?.status || "unverified", code: r?.artifact?.code || null, kind: "code_change", evidence: r?.evidence };
   };

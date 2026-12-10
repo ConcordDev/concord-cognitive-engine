@@ -175,7 +175,7 @@ export default function StakingPage() {
                       value={principalText}
                       placeholder="10"
                       onChange={(e) => setPrincipalText(e.target.value)}
-                      className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+                      className="min-h-[44px] w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
                     />
                   </div>
                   <div className="min-w-[120px] flex-1">
@@ -187,24 +187,24 @@ export default function StakingPage() {
                       max={60}
                       value={monthsText}
                       onChange={(e) => setMonthsText(e.target.value)}
-                      className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+                      className="min-h-[44px] w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
                     />
                   </div>
                 </div>
                 <div className="flex flex-wrap gap-4 text-xs text-zinc-300">
-                  <label className="flex items-center gap-1.5">
-                    <input type="checkbox" checked={autoCompound} onChange={(e) => setAutoCompound(e.target.checked)} className="accent-amber-500" />
+                  <label className="flex min-h-[40px] items-center gap-2 py-2">
+                    <input type="checkbox" checked={autoCompound} onChange={(e) => setAutoCompound(e.target.checked)} className="h-11 w-11 accent-amber-500" />
                     Auto-compound at maturity
                   </label>
-                  <label className="flex items-center gap-1.5">
-                    <input type="checkbox" checked={liquidReceipt} onChange={(e) => setLiquidReceipt(e.target.checked)} className="accent-cyan-500" />
+                  <label className="flex min-h-[40px] items-center gap-2 py-2">
+                    <input type="checkbox" checked={liquidReceipt} onChange={(e) => setLiquidReceipt(e.target.checked)} className="h-11 w-11 accent-cyan-500" />
                     Mint liquid-staking receipt
                   </label>
                 </div>
                 <button
                   type="button"
                   onClick={openStake}
-                  className="w-full rounded-lg bg-amber-700 py-2 text-sm text-white hover:bg-amber-600 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  className="min-h-[44px] w-full rounded-lg bg-amber-700 py-2 text-sm text-white hover:bg-amber-600 focus:outline-none focus:ring-2 focus:ring-amber-500"
                 >
                   Lock {principalText || '…'} CC
                 </button>

@@ -2769,7 +2769,7 @@ export const LENS_MANIFESTS: LensManifest[] = [
   {
     domain: 'command-center',
     label: 'Command Center',
-    artifacts: ['alert', 'status', 'dashboard', 'incident', 'response'],
+    artifacts: ['alert'],
     macros: { list: 'lens.command-center.list', get: 'lens.command-center.get', create: 'lens.command-center.create', update: 'lens.command-center.update', delete: 'lens.command-center.delete', run: 'lens.command-center.run', export: 'lens.command-center.export' },
     exports: ['json', 'csv', 'pdf'],
     actions: ['analyze', 'generate', 'validate', 'export', 'summarize'],
@@ -2777,14 +2777,14 @@ export const LENS_MANIFESTS: LensManifest[] = [
     dataTier: 'REAL_LIVE',
     emptyState: {
       headline: "Command center.",
-      caption: "Alerts, statuses, dashboards, incidents, responses \u2014 analyze, generate, export.",
+      caption: "Alerts \u2014 file an alert, acknowledge it with a note.",
       firstActionLabel: "Open the panel",
     },
     firstRunGuide: {
       steps: [
-        { caption: "Status rolls up from every active heartbeat." },
-        { caption: "Incidents trigger response playbooks automatically." },
-        { caption: "Export a post-mortem-ready timeline." },
+        { caption: "File an alert with a title and a line." },
+        { caption: "Open alerts sit in front until acknowledged." },
+        { caption: "Acknowledge an alert with a note." },
       ],
     },
   },
@@ -3540,7 +3540,7 @@ export const LENS_MANIFESTS: LensManifest[] = [
     exports: ['json', 'csv', 'pdf'],
     actions: ['analyze', 'generate', 'validate', 'export', 'summarize'],
     category: 'trades',
-    dataTier: 'SIM_GRADE_A',
+    dataTier: 'REAL_LIVE',
     emptyState: {
       headline: "Landscape design.",
       caption: "Designs, plants, zones, irrigation, materials \u2014 analyze, generate, validate.",
@@ -5621,7 +5621,7 @@ export const LENS_MANIFESTS: LensManifest[] = [
   { domain: 'spectate',      label: 'Spectate',           artifacts: ['spectacle'],   macros: { list: 'spectate.list',           get: 'spectate.get',         create: 'spectate.watch',   run: 'spectate.bet' },           exports: ['json'], actions: ['watch', 'bet', 'my_positions'], category: 'social' },
   { domain: 'training-room', label: 'Training Room',      artifacts: ['frame_data'],  macros: { list: 'training-room.list_skills', get: 'training-room.frame_data' }, exports: ['json'], actions: ['frame_data', 'kind_frame_data', 'list_kinds', 'list_skills'], category: 'lifestyle' },
   { domain: 'courtship',     label: 'Courtship',          artifacts: ['courtship'],   macros: { list: 'lens.courtship.list',     get: 'lens.courtship.get' },     exports: ['json'], actions: ['interact', 'propose', 'wed', 'conceive'], category: 'lifestyle' },
-  { domain: 'creatures',     label: 'Creatures',          artifacts: ['creature'],    macros: { list: 'creatures.roster',        get: 'creatures.taxonomy',     create: 'creatures.breed' },     exports: ['json'], actions: ['roster', 'species', 'breed', 'lineage', 'taxonomy', 'for_world'], category: 'lifestyle' },
+  { domain: 'creatures',     label: 'Creatures',          artifacts: ['creature'],    macros: { list: 'creatures.roster',        get: 'creatures.taxonomy',     create: 'creatures.breed' },     exports: ['json'], actions: ['roster', 'species', 'breed', 'lineage', 'taxonomy', 'for_world'], category: 'lifestyle', dataTier: 'REAL_LIVE' },
   { domain: 'fishing',       label: 'Fishing',            artifacts: ['catch'],       macros: { list: 'lens.fishing.list',       get: 'lens.fishing.get',       create: 'lens.fishing.create' },       exports: ['json'], actions: ['cast', 'reel'], category: 'lifestyle' },
   // dataTier REAL_LIVE (F1): a real, persistent world_vehicles store (mig 177)
   // — spawn/list/mine/get/despawn all hit the live DB, reconcile exactly, and

@@ -954,4 +954,33 @@ export default function registerObserveActions(registerLensAction) {
       return { ok: true, result: { page } };
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
   });
+
+  // FIX-observe-005: the lens export answered "nothing to export"
+  // over a caller holding telemetry metrics. The metrics store is a
+  // Map of Maps (userId -> metric name -> points) inside
+  // STATE.observeLens — a shape the generic state-export gather does
+  // not extract rows from — and this lens registered no export
+  // provider, so ingested series were invisible to the export. The
+  // provider emits the caller's own series as summary rows (name,
+  // point count, latest value and time); the store is keyed by the
+  // caller, so another user's series can never ride. Read-only.
+  registerLensExportProvider("observe", (ctx) => {
+    const s = getObserveState(); if (!s) return [];
+    const userMetrics = s.metrics.get(actor(ctx));
+    if (!userMetrics) return [];
+    const rows = [];
+    for (const [name, series] of userMetrics.entries()) {
+      const points = Array.isArray(series) ? series : [];
+      const last = points.length ? points[points.length - 1] : null;
+      rows.push({
+        type: "metric",
+        title: name,
+        points: points.length,
+        latest: last ? last.value : null,
+        lastTs: last ? last.ts : null,
+        createdAt: points.length ? points[0].ts : null,
+      });
+    }
+    return rows;
+  });
 }

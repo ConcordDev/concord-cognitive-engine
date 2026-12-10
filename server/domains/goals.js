@@ -645,6 +645,88 @@ export default function registerGoalsActions(registerLensAction) {
     return ctx?.actor?.userId || ctx?.userId || "anon";
   }
 
+  // FIX-goals-001 (tool-path half): the Ask facts provider grounds
+  // the chat prompt in the Goals list's own endpoint, but the
+  // assistant's tool path had no goals list to call — "goals.list"
+  // resolved to nothing (FAILED in the evidence panel) and the
+  // bulk-registered goals.list_mine reads the DTU store, while the
+  // Goals lens saves its goals as generic lens artifacts
+  // (STATE.lensArtifacts via lens.create). A failed or empty-store
+  // tool result then regenerated into a confident "0 goals" while
+  // a goal stood in the list. These actions read the same store
+  // the Goals list renders, under the same visibility rule
+  // lens.list applies (non-social domain: own + ownerless +
+  // published/public; activity mints owner-only; anonymous actors
+  // see published/public only), so whichever path the assistant
+  // takes grounds in the lens's real contents. Registered as lens
+  // actions, they win resolution over the bulk DTU-backed macro.
+  function listGoalsFromLensStore(ctx, params = {}) {
+    const STATE = globalThis._concordSTATE;
+    if (!STATE?.lensArtifacts) return { ok: false, error: "STATE unavailable" };
+    const userId = actId(ctx);
+    const isAnon = !userId || userId === "anon" || userId === "anonymous" || userId === "guest";
+    const isActivityMint = (a) => {
+      const from = a?.meta?.createdFrom;
+      if (from === "dtu-auto-sync" || from === "integrity-repair") return true;
+      if (typeof a?.id === "string" && a.id.startsWith("dtu_lens_")) return true;
+      if (typeof a?.title === "string" && a.title.startsWith("Lens:")) return true;
+      return false;
+    };
+    const visible = [...STATE.lensArtifacts.values()]
+      .filter((a) => a?.domain === "goals" && a?.type === "goal")
+      .filter((a) => {
+        const vis = a.meta?.visibility;
+        if (isAnon) return !isActivityMint(a) && (vis === "published" || vis === "public");
+        if (isActivityMint(a)) {
+          return !!(a.ownerId && a.ownerId !== "system" && a.ownerId !== "anon" && a.ownerId === userId);
+        }
+        if (!a.ownerId || a.ownerId === "anon") return true;
+        if (a.ownerId === userId) return true;
+        return vis === "published" || vis === "public";
+      });
+    const goals = visible
+      .map((a) => ({
+        id: a.id,
+        title: a.data?.title || a.title || "Untitled goal",
+        status: a.data?.status || a.meta?.status || "active",
+        category: a.data?.category || "",
+        targetDate: a.data?.targetDate || "",
+        progress: typeof a.data?.progress === "number" ? a.data.progress : null,
+        createdAt: a.createdAt || null,
+        updatedAt: a.updatedAt || null,
+      }))
+      .sort((x, y) => (y.updatedAt || y.createdAt || "").localeCompare(x.updatedAt || x.createdAt || ""));
+    const limit = Math.max(1, Math.min(200, Number(params.limit) || 100));
+    const items = goals.slice(0, limit);
+    return {
+      ok: true,
+      result: {
+        goals: items,
+        items,
+        total: goals.length,
+        active: goals.filter((g) => g.status === "active").length,
+        completed: goals.filter((g) => g.status === "completed").length,
+        source: "Goals lens store (lens artifacts, domain goals, type goal)",
+      },
+    };
+  }
+
+  registerLensAction("goals", "list_mine", (ctx, _artifact, params = {}) => {
+    try {
+      return listGoalsFromLensStore(ctx, params);
+    } catch (e) {
+      return { ok: false, error: String(e?.message || e) };
+    }
+  });
+
+  registerLensAction("goals", "list", (ctx, _artifact, params = {}) => {
+    try {
+      return listGoalsFromLensStore(ctx, params);
+    } catch (e) {
+      return { ok: false, error: String(e?.message || e) };
+    }
+  });
+
   function ensureList(map, userId) {
     if (!map.has(userId)) map.set(userId, []);
     return map.get(userId);

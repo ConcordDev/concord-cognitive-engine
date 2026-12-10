@@ -127,12 +127,18 @@ export function BoardPanel({ onCheckMarket }: { onCheckMarket?: (itemId: string)
       const j = await r.json().catch(() => ({}));
       if (j.ok) { showFlash('ok', 'Auction posted.'); setShowCreate(false); refresh(); }
       else {
+        // FIX-auction-002: the refusal must render inside the dialog.
+        // The panel flash sits behind the modal backdrop, so a refused
+        // post read as silence (only a transient raw code showed).
         const raw = j.error ?? j.message ?? j.reason;
-        const msg = typeof raw === 'string' ? raw : raw?.message || `Could not post the auction (${r.status}).`;
-        showFlash('err', msg);
+        const code = typeof raw === 'string' ? raw : raw?.message;
+        const msg = code === 'not_authorized'
+          ? "That item isn't yours to list — pick one of your items, or paste an id you own."
+          : code || `Could not post the auction (${r.status}).`;
+        setCreateError(msg);
       }
     } catch {
-      showFlash('err', 'Could not reach the auction house.');
+      setCreateError('Could not reach the auction house.');
     } finally { setBusy(null); }
   }, [createForm, refresh, showFlash]);
 
@@ -259,9 +265,10 @@ export function BoardPanel({ onCheckMarket }: { onCheckMarket?: (itemId: string)
         <div role="button" tabIndex={0} aria-label="Close listing dialog"
           className="fixed inset-0 z-[80] flex items-center justify-center bg-black/60 backdrop-blur"
           onClick={() => setShowCreate(false)}
-          onKeyDown={(e) => { if (e.key === 'Escape' || e.key === 'Enter') setShowCreate(false); }}>
+          onKeyDown={(e) => { if (e.key === 'Escape') setShowCreate(false); }}>
           <div role="dialog" aria-modal="true" tabIndex={-1} aria-label="List an item"
             onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => { if (e.key === 'Enter' && (e.target as HTMLElement).tagName !== 'BUTTON') { e.preventDefault(); void handleCreate(); } }}
             className="w-full max-w-md rounded-xl border border-amber-500/40 bg-slate-950 p-4">
             <header className="mb-3 flex items-center justify-between">
               <h2 className="text-sm font-semibold text-amber-100">List an item</h2>

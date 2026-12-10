@@ -15,6 +15,7 @@ import {
 import { ErrorState } from '@/components/common/EmptyState';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import { activateOnEnterOrSpace } from '@/lib/a11y/editable-target';
+import { onRovingTabsKeyDown, rovingTabIndex } from '@/lib/a11y/roving-tabs';
 
 type ModeTab = 'library' | 'tests' | 'comparisons' | 'suppliers' | 'composites' | 'standards';
 type ArtifactType = 'Material' | 'Test' | 'Comparison' | 'Supplier' | 'Composite' | 'Standard';
@@ -67,6 +68,7 @@ export function MaterialsLibraryPanel({ mode, onModeChange }: { mode: MaterialsC
   const [searchQuery, setSearchQuery] = useState('');
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const [editorOpen, setEditorOpen] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
   const [editingItem, setEditingItem] = useState<LensItem<MaterialArtifact> | null>(null);
 
   const [formName, setFormName] = useState('');
@@ -125,7 +127,7 @@ export function MaterialsLibraryPanel({ mode, onModeChange }: { mode: MaterialsC
     setFormStandardBody(STANDARD_BODIES[0]); setFormStandardId(''); setFormScope('');
   };
 
-  const openCreate = () => { setEditingItem(null); resetForm(); setEditorOpen(true); };
+  const openCreate = () => { setEditingItem(null); resetForm(); setFormError(null); setEditorOpen(true); };
   const openEdit = (item: LensItem<MaterialArtifact>) => {
     const d = item.data as unknown as MaterialArtifact;
     setEditingItem(item); setFormName(d.name || ''); setFormDescription(d.description || '');
@@ -146,10 +148,16 @@ export function MaterialsLibraryPanel({ mode, onModeChange }: { mode: MaterialsC
     setFormProcessMethod(d.processMethod || '');
     setFormStandardBody(d.standardBody || STANDARD_BODIES[0]); setFormStandardId(d.standardId || '');
     setFormScope(d.scope || '');
+    setFormError(null);
     setEditorOpen(true);
   };
 
   const handleSave = async () => {
+    // FIX-materials-004: a server refusal on save was never rendered, so
+    // the editor just sat there. A refusal now surfaces in the editor,
+    // which stays open on failure. (The over-long-name leg is covered by
+    // the Save button's disabled state on current main.)
+    setFormError(null);
     const data: Record<string, unknown> = {
       name: formName, type: activeArtifactType, status: formStatus,
       description: formDescription, notes: formNotes, category: formCategory, grade: formGrade,
@@ -168,8 +176,14 @@ export function MaterialsLibraryPanel({ mode, onModeChange }: { mode: MaterialsC
       components: formComponents, ratio: formRatio, processMethod: formProcessMethod,
       standardBody: formStandardBody, standardId: formStandardId, scope: formScope,
     };
-    if (editingItem) await update(editingItem.id, { title: formName, data, meta: { tags: [], status: formStatus, visibility: 'private' } });
-    else await create({ title: formName, data, meta: { tags: [], status: formStatus, visibility: 'private' } });
+    try {
+      if (editingItem) await update(editingItem.id, { title: formName, data, meta: { tags: [], status: formStatus, visibility: 'private' } });
+      else await create({ title: formName, data, meta: { tags: [], status: formStatus, visibility: 'private' } });
+    } catch (e) {
+      const err = e as { response?: { data?: { error?: string; violations?: string[] } }; message?: string };
+      setFormError(err.response?.data?.violations?.[0] || err.response?.data?.error || err.message || 'Could not save that material.');
+      return;
+    }
     setEditorOpen(false);
   };
 
@@ -194,7 +208,7 @@ export function MaterialsLibraryPanel({ mode, onModeChange }: { mode: MaterialsC
     if (!editorOpen) return null;
     return (
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm" onClick={() => setEditorOpen(false)} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
-        <div className={cn(ds.panel, 'w-full max-w-lg max-h-[85vh] overflow-y-auto')} onClick={e => e.stopPropagation()} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
+        <div className={cn(ds.panel, 'w-full max-w-lg max-h-[85vh] overflow-y-auto')} onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={`${editingItem ? 'Edit' : 'New'} ${activeArtifactType}`}>
           <div className="flex items-center justify-between mb-4"><h3 className={ds.heading3}>{editingItem ? 'Edit' : 'New'} {activeArtifactType}</h3><button onClick={() => setEditorOpen(false)} className={ds.btnGhost} aria-label="Close"><X className="w-4 h-4" /></button></div>
           <div className="space-y-3">
             <div><label className={ds.label}>Name</label><input className={ds.input} value={formName} onChange={e => setFormName(e.target.value)} />
@@ -270,6 +284,7 @@ export function MaterialsLibraryPanel({ mode, onModeChange }: { mode: MaterialsC
 
             <div><label className={ds.label}>Notes</label><DraftedTextarea lensId="materials" draftKey="proj_notes" initial={formNotes} onValueChange={setFormNotes} className={ds.textarea} rows={2} /></div>
           </div>
+          {formError && <p role="alert" className="mt-3 text-xs text-rose-300">{formError}</p>}
           <div className="flex justify-end gap-2 mt-4"><button onClick={() => setEditorOpen(false)} className={ds.btnSecondary}>Cancel</button><button onClick={handleSave} className={ds.btnPrimary} disabled={!formName.trim() || formName.length > 200}>Save</button></div>
         </div>
       </div>
@@ -279,7 +294,7 @@ export function MaterialsLibraryPanel({ mode, onModeChange }: { mode: MaterialsC
   const renderLibrary = () => (
     <div className="space-y-3">
       <div className="flex items-center gap-2">
-        <div className="relative flex-1"><Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" /><input className={cn(ds.input, 'pl-10')} placeholder="Search..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)} /></div>
+        <div className="relative flex-1"><Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" /><input className={cn(ds.input, 'pl-10 placeholder:text-gray-400')} placeholder="Search..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)} /></div>
         <select className={cn(ds.select, 'w-auto')} value={filterStatus} onChange={e => setFilterStatus(e.target.value)}><option value="all">All Status</option>{Object.entries(STATUS_CONFIG).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select>
         <button onClick={openCreate} className={ds.btnPrimary}><Plus className="w-4 h-4" /> New</button>
       </div>
@@ -332,12 +347,12 @@ export function MaterialsLibraryPanel({ mode, onModeChange }: { mode: MaterialsC
         <div className={ds.panel}><Shield className="w-5 h-5 text-green-400 mb-2" /><p className={ds.textMuted}>Approved</p><p className="text-xl font-bold text-white">{allStats.filter(m => m.status === 'approved').length}</p></div>
       </div>
 
-      <nav className="flex items-center gap-2 border-b border-lattice-border pb-4 flex-wrap">
-        <button type="button" onClick={() => onModeChange('overview')} className={cn('flex items-center gap-2 px-4 py-2 rounded-lg transition-colors whitespace-nowrap', mode === 'overview' ? 'bg-zinc-300/20 text-zinc-300' : 'text-gray-400 hover:text-white hover:bg-lattice-elevated')}>
+      <nav className="flex items-center gap-2 border-b border-lattice-border pb-4 flex-wrap" aria-label="Materials catalog modes" onKeyDown={onRovingTabsKeyDown}>
+        <button type="button" tabIndex={rovingTabIndex(mode === 'overview', 0, true)} onClick={() => onModeChange('overview')} className={cn('flex items-center gap-2 px-4 py-2 rounded-lg transition-colors whitespace-nowrap', mode === 'overview' ? 'bg-zinc-300/20 text-zinc-300' : 'text-gray-400 hover:text-white hover:bg-lattice-elevated')}>
           <BarChart3 className="w-4 h-4" /> Overview
         </button>
-        {MODE_TABS.map(tab => (
-          <button key={tab.id} type="button" onClick={() => onModeChange(tab.id)} className={cn('flex items-center gap-2 px-4 py-2 rounded-lg transition-colors whitespace-nowrap', mode === tab.id ? 'bg-zinc-300/20 text-zinc-300' : 'text-gray-400 hover:text-white hover:bg-lattice-elevated')}>
+        {MODE_TABS.map((tab, i) => (
+          <button key={tab.id} type="button" tabIndex={rovingTabIndex(mode === tab.id, i + 1, true)} onClick={() => onModeChange(tab.id)} className={cn('flex items-center gap-2 px-4 py-2 rounded-lg transition-colors whitespace-nowrap', mode === tab.id ? 'bg-zinc-300/20 text-zinc-300' : 'text-gray-400 hover:text-white hover:bg-lattice-elevated')}>
             <tab.icon className="w-4 h-4" />{tab.label}
           </button>
         ))}

@@ -104,7 +104,7 @@ export default function TransferLensPage() {
         cta={{ label: 'Find analogies', icon: Search, onClick: () => { setView('analogies'); setTimeout(() => sourceInputRef.current?.focus(), 0); }, title: 'Jump to the analogy finder (A)' }}
       >
         {isLoading && (
-          <div role="status" aria-live="polite" className="mb-4 rounded-2xl border border-white/10 bg-[#111] p-4 text-sm text-zinc-400">Loading transfer history…</div>
+          <div role="status" aria-live="polite" className="mb-4 rounded-2xl border border-white/10 bg-zinc-900 p-4 text-sm text-zinc-400">Loading transfer history…</div>
         )}
         {isError && (
           <div className="mb-4"><ErrorState error={error?.message} onRetry={refetch} /></div>
@@ -115,22 +115,22 @@ export default function TransferLensPage() {
             <>
       {/* Stats Row */}
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                <div className="rounded-2xl border border-white/10 bg-[#111] p-4">
+                <div className="rounded-2xl border border-white/10 bg-zinc-900 p-4">
                   <SendHorizontal className="w-5 h-5 text-neon-purple mb-2" />
                   <p className="text-2xl font-bold">{transfers.filter((t: Record<string, unknown>) => t.status === 'pending' || !t.status).length}</p>
                   <p className="text-sm text-gray-400">Transfers Pending</p>
                 </div>
-                <div className="rounded-2xl border border-white/10 bg-[#111] p-4">
+                <div className="rounded-2xl border border-white/10 bg-zinc-900 p-4">
                   <CheckCircle2 className="w-5 h-5 text-neon-green mb-2" />
                   <p className="text-2xl font-bold">{transfers.filter((t: Record<string, unknown>) => t.status === 'completed').length || transfers.length}</p>
                   <p className="text-sm text-gray-400">Completed</p>
                 </div>
-                <div className="rounded-2xl border border-white/10 bg-[#111] p-4">
+                <div className="rounded-2xl border border-white/10 bg-zinc-900 p-4">
                   <Shuffle className="w-5 h-5 text-neon-cyan mb-2" />
                   <p className="text-2xl font-bold">{transfers.length}</p>
                   <p className="text-sm text-gray-400">Total Volume</p>
                 </div>
-                <div className="rounded-2xl border border-white/10 bg-[#111] p-4">
+                <div className="rounded-2xl border border-white/10 bg-zinc-900 p-4">
                   <GitCompare className="w-5 h-5 text-yellow-400 mb-2" />
                   <p className="text-2xl font-bold">{[...new Set(transfers.map((t: Record<string, unknown>) => t.domain || t.target).filter(Boolean))].length}</p>
                   <p className="text-sm text-gray-400">Domains</p>
@@ -140,7 +140,7 @@ export default function TransferLensPage() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 <div className="space-y-4">
                   {/* Find Analogies */}
-                  <div className="rounded-2xl border border-white/10 bg-[#111] p-4 space-y-3">
+                  <div className="rounded-2xl border border-white/10 bg-zinc-900 p-4 space-y-3">
                     <h2 className="font-semibold flex items-center gap-2">
                       <Search className="w-4 h-4 text-neon-cyan" /> Find Analogies
                     </h2>
@@ -169,7 +169,7 @@ export default function TransferLensPage() {
                   </div>
 
                   {/* Classify Domain */}
-                  <div className="rounded-2xl border border-white/10 bg-[#111] p-4 space-y-3">
+                  <div className="rounded-2xl border border-white/10 bg-zinc-900 p-4 space-y-3">
                     <h2 className="font-semibold flex items-center gap-2">
                       <Layers className="w-4 h-4 text-neon-green" /> Classify Domain
                     </h2>
@@ -194,7 +194,7 @@ export default function TransferLensPage() {
 
                 {/* Results + History */}
                 <div className="space-y-4">
-                  <div className="rounded-2xl border border-white/10 bg-[#111] p-4">
+                  <div className="rounded-2xl border border-white/10 bg-zinc-900 p-4">
                     <h2 className="font-semibold mb-3 flex items-center gap-2">
                       <ArrowRight className="w-4 h-4 text-neon-purple" /> Results
                     </h2>
@@ -207,13 +207,13 @@ export default function TransferLensPage() {
                     )}
                   </div>
 
-                  <div className="rounded-2xl border border-white/10 bg-[#111] p-4">
+                  <div className="rounded-2xl border border-white/10 bg-zinc-900 p-4">
                     <h2 className="font-semibold mb-3 flex items-center gap-2">
                       <History className="w-4 h-4 text-neon-blue" /> Transfer History
                     </h2>
                     <div className="space-y-2 max-h-64 overflow-y-auto">
                       {transfers.length > 0 ? transfers.map((t: Record<string, unknown>, i: number) => (
-                        <motion.div key={i} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05 }} className="rounded-xl border border-white/10 bg-[#111] p-3 text-xs">
+                        <motion.div key={i} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05 }} className="rounded-xl border border-white/10 bg-zinc-900 p-3 text-xs">
                           <p className="font-medium">{(t.source as string) || (t.pattern as string)}</p>
                           <p className="text-gray-400">{(t.target as string) || (t.domain as string)}</p>
                         </motion.div>
@@ -239,7 +239,7 @@ export default function TransferLensPage() {
           )}
 
           {view === 'etl' && (
-            <section className="rounded-2xl border border-white/10 bg-[#111] p-4">
+            <section className="rounded-2xl border border-white/10 bg-zinc-900 p-4">
               <h2 className="mb-1 flex items-center gap-2 font-semibold">
                 <Network className="h-4 w-4 text-neon-cyan" /> ETL Workbench: connectors, pipelines &amp; sync
               </h2>
@@ -255,7 +255,7 @@ export default function TransferLensPage() {
           {view === 'migration' && <TransferAnalysisPanel />}
 
           {view === 'repos' && (
-            <section className="rounded-2xl border border-white/10 bg-[#111] p-4">
+            <section className="rounded-2xl border border-white/10 bg-zinc-900 p-4">
               <TransferRepos />
             </section>
           )}

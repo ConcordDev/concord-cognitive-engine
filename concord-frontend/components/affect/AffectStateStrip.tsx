@@ -9,6 +9,7 @@ import { motion } from 'framer-motion';
 import { Shield, AlertTriangle, RefreshCw } from 'lucide-react';
 import { useAffectAts } from '@/components/affect/useAffectAts';
 import { dimColor, dimBgColor } from '@/components/affect/affect-model';
+import { ds } from '@/lib/design-system';
 
 export function AffectStateStrip() {
   const {
@@ -38,10 +39,28 @@ export function AffectStateStrip() {
   };
 
   if (isLoading) {
+    // FIX-affect-008: reserve the loaded strip's layout while ATS state is
+    // in flight. The old one-line spinner sat above the view tabs, so the
+    // session row + health banner + seven dimension cards mounted over it
+    // and pushed the tabs/panels down (the CLS leg of the ticket).
     return (
-      <div role="status" aria-busy="true" aria-live="polite" className="flex items-center gap-3 py-4">
-        <div className="w-6 h-6 border-2 border-neon-pink border-t-transparent rounded-full animate-spin" />
-        <p className="text-sm text-gray-400">Loading affect state…</p>
+      <div role="status" aria-busy="true" aria-live="polite" className="space-y-3" data-testid="affect-state-loading">
+        <span className="sr-only">Loading affect state…</span>
+        <div aria-hidden="true" className="flex items-center justify-end gap-3">
+          <div className={`${ds.skeleton} h-10 w-40 rounded-lg`} />
+          <div className={`${ds.skeleton} h-10 w-24 rounded-lg`} />
+          <div className={`${ds.skeleton} h-10 w-28 rounded-lg`} />
+        </div>
+        <div aria-hidden="true" className={`${ds.skeleton} h-12 rounded-lg border border-white/10 p-3`} />
+        <div aria-hidden="true" className="grid grid-cols-2 gap-3 md:grid-cols-4 lg:grid-cols-7">
+          {Array.from({ length: 7 }).map((_, i) => (
+            <div key={i} className="panel min-h-24 p-3">
+              <div className={`${ds.skeleton} mb-2 h-4 w-16 rounded`} />
+              <div className={`${ds.skeleton} h-8 w-20 rounded`} />
+              <div className={`${ds.skeleton} mt-2 h-2 rounded-full`} />
+            </div>
+          ))}
+        </div>
       </div>
     );
   }

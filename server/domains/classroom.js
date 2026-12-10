@@ -8,6 +8,12 @@
 // search/works/subjects endpoints with no auth and a sane public ToS.
 
 const OL_BASE = "https://openlibrary.org";
+// CL-F6: every Open Library fetch is time-bounded. An unbounded fetch
+// against a stalled upstream never settled, so the Library search sat
+// spinning forever with no error and no way out. The abort lands in
+// each handler's catch and returns the named "openlibrary
+// unreachable" refusal instead.
+const OL_TIMEOUT_MS = 10_000;
 
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { badNumber, readingOrNull } from "../lib/finite-input.js";
@@ -30,7 +36,7 @@ export default function registerClassroomActions(registerLensAction) {
     const page = Math.max(1, Number(params.page) || 1);
     if (page > 1) qp.set("page", String(page));
     try {
-      const r = await fetch(`${OL_BASE}/search.json?${qp.toString()}`);
+      const r = await fetch(`${OL_BASE}/search.json?${qp.toString()}`, { signal: AbortSignal.timeout(OL_TIMEOUT_MS) });
       if (!r.ok) throw new Error(`openlibrary ${r.status}`);
       const json = await r.json();
       const works = (json.docs || []).map((d) => ({
@@ -69,7 +75,7 @@ export default function registerClassroomActions(registerLensAction) {
     const raw = String(params.workId || "").trim();
     if (!/^OL\d+W$/.test(raw)) return { ok: false, error: "workId required (e.g. 'OL45883W')" };
     try {
-      const r = await fetch(`${OL_BASE}/works/${raw}.json`);
+      const r = await fetch(`${OL_BASE}/works/${raw}.json`, { signal: AbortSignal.timeout(OL_TIMEOUT_MS) });
       if (r.status === 404) return { ok: false, error: `work not found: ${raw}` };
       if (!r.ok) throw new Error(`openlibrary ${r.status}`);
       const w = await r.json();
@@ -106,7 +112,7 @@ export default function registerClassroomActions(registerLensAction) {
     const qp = new URLSearchParams({ limit: String(limit) });
     if (params.ebooks) qp.set("ebooks", "true");
     try {
-      const r = await fetch(`${OL_BASE}/subjects/${subj}.json?${qp.toString()}`);
+      const r = await fetch(`${OL_BASE}/subjects/${subj}.json?${qp.toString()}`, { signal: AbortSignal.timeout(OL_TIMEOUT_MS) });
       if (r.status === 404) return { ok: false, error: `subject not found: ${subj}` };
       if (!r.ok) throw new Error(`openlibrary ${r.status}`);
       const json = await r.json();
@@ -143,7 +149,7 @@ export default function registerClassroomActions(registerLensAction) {
     const isbn = String(params.isbn || "").replace(/[^0-9X]/gi, "");
     if (!(isbn.length === 10 || isbn.length === 13)) return { ok: false, error: "isbn must be 10 or 13 digits" };
     try {
-      const r = await fetch(`${OL_BASE}/isbn/${isbn}.json`);
+      const r = await fetch(`${OL_BASE}/isbn/${isbn}.json`, { signal: AbortSignal.timeout(OL_TIMEOUT_MS) });
       if (r.status === 404) return { ok: false, error: `book not found: ${isbn}` };
       if (!r.ok) throw new Error(`openlibrary ${r.status}`);
       const e = await r.json();
@@ -193,6 +199,22 @@ export default function registerClassroomActions(registerLensAction) {
     }
   }
   function uid(ctx) { return ctx?.actor?.userId || ctx?.userId || "anon"; }
+  // CL-F5: the caller's own handle is a self-alias. A student who
+  // types their own name into the "Student id" field (the form
+  // invites an id; a name is what a person knows) produced a record
+  // keyed by that literal string, while the to-do lookup keys by the
+  // account id — so the submitted, graded assignment stood as
+  // UPCOMING for the very person who submitted it. Records are
+  // canonicalized to the account id at creation, and the to-do
+  // lookup recognises the caller's own aliases so records keyed
+  // before this cure still classify. Another student's key is never
+  // rewritten or matched.
+  function selfAliases(ctx) {
+    const ids = new Set([uid(ctx)]);
+    const name = ctx?.actor?.username || ctx?.username;
+    if (name) ids.add(String(name));
+    return ids;
+  }
   // A day with no time is the end of that day. A blank due date stays unset.
   // Anything else is refused instead of stored as a string the board cannot read.
   function normalizeDue(raw) {
@@ -304,7 +326,8 @@ export default function registerClassroomActions(registerLensAction) {
       if (!assignmentId) return { ok: false, error: "assignmentId required" };
       const assignments = state.assignments.get(userId) || [];
       if (!assignments.some((a) => a.id === assignmentId)) return { ok: false, error: "assignment not found" };
-      const studentId = String(params.studentId || userId);
+      const rawStudentId = String(params.studentId || userId);
+      const studentId = selfAliases(ctx).has(rawStudentId) ? userId : rawStudentId;
       const submission = {
         id: rid("sub"),
         assignmentId,
@@ -632,6 +655,12 @@ export default function registerClassroomActions(registerLensAction) {
       if (!state) return { ok: false, error: "STATE unavailable" };
       const userId = uid(ctx);
       const studentId = String(params.studentId || userId);
+      // CL-F5: looking up the caller's own to-do also matches records
+      // keyed by the caller's own handle (created before the
+      // submission-create canonicalization, or by any other surface
+      // that recorded the name instead of the id). An explicit lookup
+      // for someone else matches that exact key only.
+      const matchIds = studentId === userId ? selfAliases(ctx) : new Set([studentId]);
       let assignments = state.assignments.get(userId) || [];
       if (params.cohortId !== undefined && params.cohortId !== null && params.cohortId !== "") {
         const c = Number(params.cohortId);
@@ -644,7 +673,7 @@ export default function registerClassroomActions(registerLensAction) {
       const missing = [];
       const done = [];
       for (const a of assignments) {
-        const sub = subs.find((s) => s.assignmentId === a.id && s.studentId === studentId);
+        const sub = subs.find((s) => s.assignmentId === a.id && matchIds.has(s.studentId));
         const grade = sub ? grades.find((g) => g.submissionId === sub.id) : null;
         const dueMs = a.dueAt ? Date.parse(a.dueAt) : NaN;
         const item = {
@@ -880,6 +909,66 @@ export default function registerClassroomActions(registerLensAction) {
           averagePercent: avg,
         },
       };
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : String(e) };
+    }
+  });
+
+  // NT-classroom-delete_ambiguous-261: the selected cohort's detail
+  // showed no delete control tied to it. Every other record in the
+  // lens carries its own tied delete (assignment, submission, stream
+  // entry, material, quiz), and the cohort rows offer only Archive
+  // (teaching) / Leave (studying) — a status change and an enrolment
+  // removal, not a delete of the record. The cohort row lives in the
+  // DB (classroom_cohorts; no cohort-delete macro existed anywhere).
+  // Teacher-only hard delete with a full cascade: the cohort row, its
+  // enrolments, its homework submissions + their peer reviews, and
+  // every workspace record filed under the cohort in every user's
+  // classroomLens bucket. Other cohorts are untouched; a non-teacher
+  // is refused before anything is removed.
+  registerLensAction("classroom", "cohort-delete", (ctx, _artifact, params = {}) => {
+    try {
+      const state = getClassState();
+      if (!state) return { ok: false, error: "STATE unavailable" };
+      const db = ctx?.db || globalThis._concordSTATE?.db || null;
+      if (!db) return { ok: false, error: "no_db" };
+      const userId = uid(ctx);
+      const cohortId = Number(params.cohortId);
+      if (!Number.isFinite(cohortId)) return { ok: false, error: "cohortId required" };
+      const cohort = db.prepare(
+        `SELECT id, teacher_user_id, status FROM classroom_cohorts WHERE id = ?`
+      ).get(cohortId);
+      if (!cohort) return { ok: false, error: "cohort_not_found" };
+      if (cohort.teacher_user_id !== userId) return { ok: false, error: "not_teacher" };
+      const removed = {
+        enrolments: 0, homeworkSubmissions: 0, peerReviews: 0,
+        assignments: 0, submissions: 0, grades: 0, stream: 0,
+        materials: 0, quizzes: 0, quizAttempts: 0,
+      };
+      // DB homework family first: peer reviews reference submissions.
+      const hw = db.prepare(`SELECT id FROM homework_submissions WHERE cohort_id = ?`).all(cohortId);
+      for (const row of hw) {
+        removed.peerReviews += db.prepare(`DELETE FROM peer_reviews WHERE submission_id = ?`).run(row.id).changes || 0;
+      }
+      removed.homeworkSubmissions = db.prepare(`DELETE FROM homework_submissions WHERE cohort_id = ?`).run(cohortId).changes || 0;
+      removed.enrolments = db.prepare(`DELETE FROM classroom_enrolments WHERE cohort_id = ?`).run(cohortId).changes || 0;
+      const del = db.prepare(`DELETE FROM classroom_cohorts WHERE id = ? AND teacher_user_id = ?`).run(cohortId, userId);
+      if (!del || del.changes === 0) return { ok: false, error: "cohort_not_found" };
+      // Workspace family: every user's bucket, records filed under this cohort.
+      for (const key of ["assignments", "submissions", "grades", "stream", "materials", "quizzes", "quizAttempts"]) {
+        const map = state[key];
+        if (!(map instanceof Map)) continue;
+        for (const [owner, rows] of map) {
+          if (!Array.isArray(rows)) continue;
+          const kept = rows.filter((r) => Number(r?.cohortId) !== cohortId);
+          if (kept.length !== rows.length) {
+            removed[key] += rows.length - kept.length;
+            map.set(owner, kept);
+          }
+        }
+      }
+      saveClassState();
+      return { ok: true, result: { deleted: cohortId, removed } };
     } catch (e) {
       return { ok: false, error: e instanceof Error ? e.message : String(e) };
     }

@@ -417,6 +417,22 @@ export default function registerEmergencyServicesActions(registerLensAction) {
   };
   const PRIORITY_LABEL = { 1: "P1 — Critical", 2: "P2 — Emergency", 3: "P3 — Urgent", 4: "P4 — Routine", 5: "P5 — Non-urgent" };
 
+  // ES-F2: which unit kinds answer which incident kind. nearest-unit
+  // ranks these first and the readiness rollup names its coverage
+  // gaps from open demand in these terms — before this map existed
+  // the recommendation was pure distance (a medical incident was
+  // recommended the nearest fire_engine) and the gap warning named
+  // whatever roster kind happened to be committed.
+  const INCIDENT_UNIT_KINDS = {
+    medical: ["ambulance"],
+    fire: ["fire_engine", "ladder"],
+    police: ["patrol"],
+    rescue: ["rescue"],
+    hazmat: ["hazmat"],
+    traffic: ["patrol"],
+    other: [],
+  };
+
   // distance in km between two lat/lon points (haversine)
   function emHaversine(aLat, aLon, bLat, bLon) {
     const R = 6371;
@@ -535,14 +551,34 @@ export default function registerEmergencyServicesActions(registerLensAction) {
       // the detail does not book a failed request on the shell's tracker.
       if (!emHasGeo(incident)) return { ok: true, result: { incidentId: incident.id, recommended: null, ranked: [], candidateCount: 0, noPosition: true } };
       const iLat = incident.lat, iLng = emLngOf(incident);
-      const candidates = emList(s.units, scope.key)
+      // ES-F2: rank by fitness for the incident's kind first, distance
+      // second — a medical incident's recommendation is the nearest
+      // ambulance, not the nearest vehicle of any kind. Available units
+      // of a wanted kind that carry no map position cannot be ranked,
+      // but they are named (wantedUnpositioned) so the surface can say
+      // the right unit exists instead of silently passing over it.
+      const wantedKinds = INCIDENT_UNIT_KINDS[incident.kind] || [];
+      const allUnits = emList(s.units, scope.key);
+      const candidates = allUnits
         .filter((u) => u.status === "available" && emHasGeo(u))
         .map((u) => {
           const distKm = emHaversine(iLat, iLng, u.lat, emLngOf(u));
-          return { id: u.id, name: u.name, kind: u.kind, station: u.station, distanceKm: Math.round(distKm * 100) / 100, etaMinutes: Math.max(1, Math.round((distKm / 50) * 60)) };
+          return { id: u.id, name: u.name, kind: u.kind, station: u.station, distanceKm: Math.round(distKm * 100) / 100, etaMinutes: Math.max(1, Math.round((distKm / 50) * 60)), kindMatch: wantedKinds.length === 0 || wantedKinds.includes(u.kind) };
         })
-        .sort((a, b) => a.distanceKm - b.distanceKm);
-      return { ok: true, result: { incidentId: incident.id, recommended: candidates[0] || null, ranked: candidates, candidateCount: candidates.length } };
+        .sort((a, b) => (Number(b.kindMatch) - Number(a.kindMatch)) || (a.distanceKm - b.distanceKm));
+      const wantedUnpositioned = allUnits
+        .filter((u) => u.status === "available" && wantedKinds.includes(u.kind) && !emHasGeo(u))
+        .map((u) => ({ id: u.id, name: u.name, kind: u.kind }));
+      // ES-F2 ranking half (re-walk, 2026-12-04): when no wanted-kind
+      // unit is positioned, the sole positioned wrong-kind unit still
+      // became the recommendation and led the RECOMMEND line. The
+      // recommendation is now the first kind-matching candidate —
+      // null when none matches — while ranked still lists the
+      // positioned units of any type for the operator to choose.
+      const recommended = wantedKinds.length === 0
+        ? (candidates[0] || null)
+        : (candidates.find((c) => c.kindMatch) || null);
+      return { ok: true, result: { incidentId: incident.id, recommended, ranked: candidates, candidateCount: candidates.length, wantedKinds, wantedUnpositioned } };
     } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
   });
 
@@ -608,6 +644,25 @@ export default function registerEmergencyServicesActions(registerLensAction) {
         // open for another unit; the unit is no longer bound to it.
         unit.assignedIncidentId = null;
         if (next === "clear") unit.status = "available";
+        // ES-F1: a stand-down (available / out_of_service) must move the
+        // incident too. Before this, the unit unassigned but the incident
+        // kept reading "dispatched" forever — its state never followed
+        // the stand-down. When no other unit remains committed to it,
+        // the incident returns to "open" and drops the stale assignee;
+        // when another unit remains, the assignee pointer follows it.
+        if (next !== "clear" && incident && (incident.status === "dispatched" || incident.status === "on_scene")) {
+          const remaining = emList(s.units, scope.key).find(
+            (u) => u.id !== unit.id && u.assignedIncidentId === incident.id
+              && ["dispatched", "en_route", "on_scene", "transporting"].includes(u.status)
+          );
+          if (remaining) {
+            if (incident.assignedUnitId === unit.id) incident.assignedUnitId = remaining.id;
+          } else {
+            incident.status = "open";
+            if (incident.assignedUnitId === unit.id) incident.assignedUnitId = null;
+            emPushEvent(s, scope.key, incident.id, "unit_status", `${unit.name} stood down — incident back to open, awaiting a unit`);
+          }
+        }
       }
       saveEms();
       emitOrgRealtime("ems:unit-status", { unit, incident, transition: { from: prev, to: unit.status } }, scope.orgId);
@@ -697,8 +752,20 @@ export default function registerEmergencyServicesActions(registerLensAction) {
         : readinessPct >= 60 ? "fully-operational"
         : readinessPct >= 30 ? "operational"
         : readinessPct > 0 ? "limited" : "critical";
+      // ES-F2: a coverage gap is unmet DEMAND, not a committed roster.
+      // The old form flagged every roster kind with no unit currently
+      // available — so dispatching the only fire_engine to a medical
+      // incident raised "No available unit of type: fire_engine",
+      // naming the dispatched unit's kind as the requirement. A kind
+      // is a gap only when a live incident wants it and no unit of
+      // that kind is available to answer.
+      const wantedKinds = new Set();
+      for (const i of emList(s.incidents, scope.key)) {
+        if (i.status === "resolved" || i.status === "cancelled") continue;
+        for (const k of INCIDENT_UNIT_KINDS[i.kind] || []) wantedKinds.add(k);
+      }
       const kindGaps = UNIT_KINDS.filter(
-        (k) => (byKind[k] || 0) > 0 && !units.some((u) => u.kind === k && u.status === "available")
+        (k) => wantedKinds.has(k) && !units.some((u) => u.kind === k && u.status === "available")
       );
       return {
         ok: true,

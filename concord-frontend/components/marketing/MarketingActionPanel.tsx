@@ -217,7 +217,7 @@ export function MarketingActionPanel() {
   const GRADE_COLOR: Record<string, string> = { exceptional: 'text-emerald-300', strong: 'text-blue-300', positive: 'text-amber-300', negative: 'text-red-300' };
 
   return (
-    <div className="rounded-lg border border-fuchsia-500/20 bg-zinc-950/60 p-3 space-y-3">
+    <div className="rounded-lg border border-fuchsia-500/20 bg-zinc-950 p-3 space-y-3">
       <header className="flex items-center gap-2 border-b border-fuchsia-500/10 pb-2">
         <Megaphone className="h-4 w-4 text-fuchsia-400" />
         <h3 className="text-sm font-semibold text-white">Marketing bench</h3>
@@ -267,7 +267,7 @@ export function MarketingActionPanel() {
           const Icon = act.icon; const isBusy = busy === act.id;
           return (
             <button key={act.id} type="button" disabled={!!busy} onClick={act.handler}
-              className={cn('flex flex-col items-start gap-1.5 p-2.5 rounded-lg text-left border transition-all', 'bg-zinc-900/40 border-zinc-800 hover:bg-zinc-800/60 hover:border-zinc-700', 'disabled:opacity-40 disabled:cursor-not-allowed')}>
+              className={cn('flex flex-col items-start gap-1.5 p-2.5 rounded-lg text-left border transition-all', 'bg-zinc-900 border-zinc-800 hover:bg-zinc-800 hover:border-zinc-700', 'disabled:opacity-40 disabled:cursor-not-allowed')}>
               <div className="w-7 h-7 rounded-md flex items-center justify-center" style={{ backgroundColor: act.accent + '20', color: act.accent }}>
                 {isBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Icon className="w-3.5 h-3.5" />}
               </div>

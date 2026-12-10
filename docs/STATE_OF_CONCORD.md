@@ -42,14 +42,14 @@ Still reclassifies 10 data-modules (172k lines, e.g. the deprecated 145k-line
 | Lens wiring | **263 WIRED · 0 broken · 2 by-design** | `node scripts/verify-lens-backends.mjs` |
 | Macro domains | **547** | verifier `macroDomains` |
 | Route prefixes | **2,983** | verifier `routePrefixes` |
-| Backend domain files | **442** | `ls server/domains/*.js \| wc -l` |
-| Numbered migrations | **469 files** (highest `471`) | `ls server/migrations/[0-9]*.js \| wc -l` |
-| Route files | **137** | `ls server/routes/*.js \| wc -l` |
-| Lib modules | **811** top (`ls server/lib/*.js \| wc -l`) · **1,353** recursive (`find server/lib -name '*.js' \| wc -l`) | see cell |
-| `server/server.js` | **88,803 lines** | `wc -l server/server.js` |
+| Backend domain files | **464** | `ls server/domains/*.js \| wc -l` |
+| Numbered migrations | **521 files** (highest `526`) | `ls server/migrations/[0-9]*.js \| wc -l` |
+| Route files | **150** | `ls server/routes/*.js \| wc -l` |
+| Lib modules | **1,041** top (`ls server/lib/*.js \| wc -l`) · **2,013** recursive (`find server/lib -name '*.js' \| wc -l`) | see cell |
+| `server/server.js` | **97,090 lines** | `wc -l server/server.js` |
 | DB tables (cartographer) | **765** | `cd server && npm run cartograph:static` |
 | Socket events (cartographer) | **337** | cartographer |
-| Heartbeats (registered, excluding tests) | **146** | `grep -rohE "registerHeartbeat\(['\"][a-z0-9-]+['\"]" server/ --exclude-dir=tests --exclude-dir=node_modules --exclude=*.test.js \| sort -u \| wc -l` |
+| Heartbeats (registered, excluding tests) | **154** | `grep -rohE "registerHeartbeat\(['\"][a-z0-9-]+['\"]" server/ --exclude-dir=tests --exclude-dir=node_modules --exclude=*.test.js \| sort -u \| wc -l` |
 | Macros (graded) | **9,684 pairs** | `npm run grade-macros` |
 
 ## 3. Macro depth — read BOTH numbers (reproduce: `npm run grade-macros[:honest]`)

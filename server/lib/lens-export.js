@@ -34,14 +34,15 @@ const SCAFFOLDING_TYPES = new Set(["domain_action"]);
 /**
  * Lenses verified to keep NO caller store anywhere (GB-1538 premise,
  * 2026-11-14): lattice presents brain/corpus data and has no domain
- * store or panel bag; narrative-walk's beats are an authored catalog;
- * frontier is an engine shell whose engines live in other domains.
+ * store or panel bag; narrative-walk's beats are an authored catalog.
+ * (frontier left this set under FIX-frontier-003: the engine shell
+ * now keeps a per-user run log — server/domains/frontier.js.)
  * For these lenses an empty export means the caller has nothing here —
  * the export must not claim panel records were excluded (the menu's
  * state-backed notice is the honest one). The set is named and closed:
  * a domain joins it only on a verified no-store premise.
  */
-const NO_STORE_DOMAINS = new Set(["lattice", "narrative-walk", "frontier", "ledger"]);
+const NO_STORE_DOMAINS = new Set(["lattice", "narrative-walk", "ledger"]);
 
 export function isNoStoreDomain(domain) {
   return NO_STORE_DOMAINS.has(domain);
@@ -68,6 +69,23 @@ export function dtuBelongsInLensExport(dtu, domain, callerId) {
   if (title.startsWith("Lens:")) return false;
   if (/chat context/i.test(title) && String(domain) !== "chat") return false;
   return true;
+}
+
+/**
+ * Library membership for the dtus lens's export (MST-W1-23): the dtus
+ * lens is the caller's DTU library, so its export is the caller's own
+ * DTUs across every origin lens — real mints tag their ORIGIN lens in
+ * meta.lens, never "dtus", so the domain-matched test above is
+ * structurally empty over a full library. Same owner chain as
+ * dtuBelongsInLensExport (canonical dtuListedOwner plus meta.ownerId);
+ * system rows never ride a personal takeout.
+ */
+export function dtuBelongsInLibraryExport(dtu, callerId) {
+  if (!dtu || typeof dtu !== "object") return false;
+  const owner = dtuListedOwner(dtu) || dtu.meta?.ownerId || null;
+  if (!owner || !callerId) return false;
+  if (owner === "system") return false;
+  return String(owner) === String(callerId);
 }
 
 const providers = new Map(); // domain -> (ctx) => rows[] | Promise<rows[]>
@@ -170,7 +188,13 @@ function plainRecord(rec) {
 function rowFromRecord(rec, type) {
   const data = plainRecord(rec);
   return {
-    id: rec.id ?? null,
+    // FIX-sub-worlds-008: records keyed by world_id (sub-worlds store
+    // worlds) carry no `id` — without the fallback the state leg exported
+    // them with id null, which collectLensExport's dedup cannot match
+    // against the provider's rows, so the same world rode twice. The
+    // fallback gives the row its real id, and the dedup then drops the
+    // state-leg copy when the provider already carries the world.
+    id: rec.id ?? rec.world_id ?? null,
     type: typeof type === "string" && type ? type : "record",
     title: (typeof rec.title === "string" && rec.title)
       || (typeof rec.name === "string" && rec.name)
@@ -191,7 +215,22 @@ function recordsInBucket(bucket) {
   if (Array.isArray(bucket)) return bucket.filter(isExportRecord);
   if (bucket instanceof Map) return [...bucket.values()].filter(isExportRecord);
   if (isExportRecord(bucket)) return [bucket];
+  // Gate 2 exporter family (CB-0808): a Map persisted and revived as a
+  // plain object ({ id: record }) is the same collection in another
+  // shape — its values are the records.
+  if (bucket && typeof bucket === "object") return Object.values(bucket).filter(isExportRecord);
   return [];
+}
+
+/** A plain object whose values are records and which holds no list or
+ * Map fields is a revived id-keyed Map (a caller's bucket persisted as
+ * `{ serviceId: service }`), not a bucket object of named sub-lists. */
+function isRecordCollection(value) {
+  if (!value || typeof value !== "object" || value instanceof Map || Array.isArray(value)) return false;
+  if (isExportRecord(value)) return false;
+  const vals = Object.values(value);
+  return vals.some((v) => isExportRecord(v))
+    && !vals.some((v) => Array.isArray(v) || v instanceof Map);
 }
 
 /**
@@ -223,19 +262,23 @@ export function exportCallerLensState(state, domain, ctx, limit = 1000) {
   // path above (recordsInBucket), and a bucket whose fields hold no
   // record lists (workspace panel state, policy maps) yields nothing.
   const takeBucket = (type, bucket) => {
-    if (!bucket || typeof bucket !== "object" || bucket instanceof Map || Array.isArray(bucket) || isExportRecord(bucket)) {
+    if (!bucket || typeof bucket !== "object" || bucket instanceof Map || Array.isArray(bucket) || isExportRecord(bucket) || isRecordCollection(bucket)) {
       take(type, bucket);
       return;
     }
     for (const [subKey, subVal] of Object.entries(bucket)) {
       if (rows.length >= cap) return;
-      if (!Array.isArray(subVal) && !(subVal instanceof Map)) continue;
+      // A descended field can itself be a revived Map: a plain object
+      // of records where the live shape was Map<id, record>. Its
+      // values are the list.
+      const isPlainCollection = !!subVal && typeof subVal === "object" && !Array.isArray(subVal) && !(subVal instanceof Map);
+      if (!Array.isArray(subVal) && !(subVal instanceof Map) && !isPlainCollection) continue;
       // The descended lists hold the store's own entry shape — math
       // history entries carry no id/title/name, so the record test in
       // recordsInBucket would refuse the very rows this descent exists
       // to reach. Any plain object in a descended list is a row; its
       // fields ride in data, and rowFromRecord shapes the envelope.
-      const items = subVal instanceof Map ? [...subVal.values()] : subVal;
+      const items = subVal instanceof Map ? [...subVal.values()] : Array.isArray(subVal) ? subVal : Object.values(subVal);
       for (const item of items) {
         if (rows.length >= cap) return;
         if (!item || typeof item !== "object" || Array.isArray(item) || item instanceof Map || item instanceof Set) continue;
@@ -264,6 +307,21 @@ export function exportCallerLensState(state, domain, ctx, limit = 1000) {
         if (owner == null || String(owner) !== userId) continue;
         rows.push(rowFromRecord(rec, key));
       }
+      continue;
+    }
+    if (value && typeof value === "object") {
+      // Gate 2 exporter family (CB-0808): a sub-store persisted and
+      // revived as a plain object is a userId-keyed Map in another
+      // shape ({ userId: bucket }) — persistence does not preserve
+      // Maps, and the panel stores (goalsLens, metaLens, ecoLens,
+      // schemaLens, …) revive exactly like this. Read ONLY the
+      // caller's bucket, the same discipline as value.get(userId) on
+      // the live Map; a neighbour's bucket never rides. (The domains
+      // defend their own accessors against this revival — goals.js §9
+      // names it — the exporter read the raw store and skipped every
+      // revived bucket whole, which is why persisted panels exported
+      // nothing.)
+      takeBucket(key, value[userId]);
     }
   }
   return rows;
@@ -363,11 +421,19 @@ export async function collectLensExport({ runMacro, domain, ctx, limit = 1000 })
   let dtuRows = [];
   let dtuError = null;
   try {
-    const mine = await runMacro("dtu", "list", { domain, mine: true, limit }, ctx);
+    // MST-W1-23: the dtus lens is the caller's DTU LIBRARY — its content
+    // is the caller's own DTUs across every origin lens. Real mints tag
+    // their origin lens (meta.lens), never "dtus", so a domain-filtered
+    // list is structurally empty over a full library (the lens-dtus
+    // export ERROR: a library full of DTUs exported nothing). The
+    // library leg lists mine unfiltered and applies the owner-only
+    // membership test; every other lens keeps the domain-matched leg.
+    const isLibrary = domain === "dtus";
+    const mine = await runMacro("dtu", "list", isLibrary ? { mine: true, limit } : { domain, mine: true, limit }, ctx);
     const list = Array.isArray(mine?.dtus) ? mine.dtus : (Array.isArray(mine?.items) ? mine.items : []);
     const seen = new Set([...artifacts, ...providerRows].map((r) => r?.id).filter(Boolean));
     dtuRows = list
-      .filter((d) => d && d.id && !seen.has(d.id) && dtuBelongsInLensExport(d, domain, callerId))
+      .filter((d) => d && d.id && !seen.has(d.id) && (isLibrary ? dtuBelongsInLibraryExport(d, callerId) : dtuBelongsInLensExport(d, domain, callerId)))
       .map((d) => normalizeRow({
         id: d.id,
         type: "dtu",

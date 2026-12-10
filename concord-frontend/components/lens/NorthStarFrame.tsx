@@ -18,6 +18,8 @@ export interface NorthStarTab {
   icon?: ComponentType<{ className?: string }>;
   keys?: string;
   hint?: string;
+  /** Live item count for this view; rendered as a count pill. */
+  badge?: number;
 }
 
 export interface NorthStarCta {
@@ -118,6 +120,14 @@ export function NorthStarFrame({
               >
                 {Icon && <Icon className="h-3.5 w-3.5" />}
                 {t.label}
+                {t.badge != null && (
+                  <span
+                    data-testid={`tab-badge-${t.id}`}
+                    className="rounded-full bg-white/10 px-1.5 py-0.5 font-mono text-[10px] text-white/70"
+                  >
+                    {t.badge}
+                  </span>
+                )}
                 {t.keys && (
                   <kbd aria-hidden="true" className="hidden rounded border border-white/10 bg-white/5 px-1 py-0.5 font-mono text-[10px] text-white/30 sm:inline-block">
                     {t.keys}

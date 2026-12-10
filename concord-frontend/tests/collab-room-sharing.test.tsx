@@ -62,7 +62,7 @@ function installMock(state: MockState) {
         return ok({ invite: { id: input.inviteId, status: input.accept ? 'accepted' : 'declined' }, room: { id: 'r1', title: 'Jam room' } });
       case 'room-members':
         return ok({
-          owner: { displayName: 'Owner', isOwner: false },
+          owner: { ownerDisplayName: 'Owner', isOwner: false },
           members: [{ userId: 'user_member', displayName: 'Member', tier: 'comment', status: 'accepted', isMine: false }],
           myTier: 'edit',
           isOwner: true,

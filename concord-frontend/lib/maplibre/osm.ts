@@ -11,6 +11,10 @@
 // [lat, lng]. The helpers below make the conversion explicit so callers don't transpose.
 
 import type { StyleSpecification } from 'maplibre-gl';
+// Side effect: point MapLibre at the vendored same-origin worker before
+// any map component creates a Map (see worker.ts — the bundled default
+// worker URL resolves to "" and every worker load fails).
+import './worker';
 
 // OpenStreetMap raster basemap. MapLibre drops Leaflet's {s} subdomain token — the
 // canonical single-host tile endpoint is used instead (OSM deprecated subdomains).

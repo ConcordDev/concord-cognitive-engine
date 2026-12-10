@@ -150,9 +150,18 @@ export function useLensDraft<T>(
   const dirtyBeforeHydrateRef = useRef(false);
   const valueRef = useRef<T>(initial);
   const saveSerialRef = useRef(0);
+  // GL-F2: clear() must win against a save already in flight. Without
+  // an epoch, a debounced save that started just before a submit
+  // landed AFTER clear()'s delete and resurrected the draft — the
+  // goals create form then prefilled a deleted goal's text on its
+  // next open. clear() bumps the epoch; a save that notices the bump
+  // when its write returns deletes what it just wrote instead of
+  // leaving the resurrection behind.
+  const clearEpochRef = useRef(0);
 
   const pushSave = useCallback(async (payload: T): Promise<void> => {
     const mySerial = ++saveSerialRef.current;
+    const epochAtStart = clearEpochRef.current;
     setStatus('saving');
     const now = Math.floor(Date.now() / 1000);
     // Mirror immediately — server write may fail; localStorage is the
@@ -164,6 +173,13 @@ export function useLensDraft<T>(
     });
 
     if (!mountedRef.current) return;
+    if (clearEpochRef.current !== epochAtStart) {
+      // Cleared while this save was in flight (GL-F2): undo the write
+      // just landed, locally and on the server, and stay cleared.
+      clearLocal(lensId, draftKey);
+      await runMacro<{ ok: boolean }>('drafts', 'delete', { lensId, draftKey });
+      return;
+    }
     if (mySerial !== saveSerialRef.current) {
       // A newer save started while we awaited; let it set the final status.
       return;
@@ -195,9 +211,20 @@ export function useLensDraft<T>(
     let cancelled = false;
 
     (async () => {
+      const epochAtStart = clearEpochRef.current;
       const localMirror = readLocal<T>(lensId, draftKey);
       const serverRes = await runMacro<ServerLoadResponse>('drafts', 'load', { lensId, draftKey });
       if (cancelled || !mountedRef.current) return;
+      if (clearEpochRef.current !== epochAtStart) {
+        // GL-F2 (description half): a clear() landed while this
+        // hydrate was in flight — the load may carry the pre-clear
+        // draft. Planting it would resurrect the cleared text over
+        // the cleared field (the goals Description prefill that
+        // survived the save-race cure). Stay cleared.
+        setStatus('idle');
+        hydratedRef.current = true;
+        return;
+      }
 
       const serverDraft = serverRes?.ok ? serverRes.draft : null;
 
@@ -263,6 +290,7 @@ export function useLensDraft<T>(
   }, [debounceMs, pushSave]);
 
   const clear = useCallback(async (): Promise<void> => {
+    clearEpochRef.current += 1;
     if (timerRef.current) {
       clearTimeout(timerRef.current);
       timerRef.current = null;

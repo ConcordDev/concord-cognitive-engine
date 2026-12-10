@@ -54,3 +54,39 @@ export async function rewrapByoKeys(db, { dryRun = true } = {}) {
   }
   return out;
 }
+
+/**
+ * Startup check: warn once when saved keys no longer open, so a master-key
+ * change that strands users' keys is visible to the operator instead of
+ * surfacing only as each user's calls quietly falling back to the free brain.
+ * Counts only (never a key, a secret, a user id or a ciphertext). Checks at
+ * most `limit` rows so a huge table can't make startup do unbounded work.
+ *
+ * @param {object} db
+ * @param {(level:string, event:string, data:object) => void} log
+ * @param {{limit?:number}} [opts]
+ * @returns {Promise<object|null>} the counts, or null when there is nothing to check
+ */
+export async function warnOnUndecryptableByoKeys(db, log, { limit = 5000 } = {}) {
+  let total;
+  try {
+    total = db.prepare("SELECT COUNT(*) AS n FROM user_brain_overrides WHERE encrypted_key IS NOT NULL").get().n;
+  } catch { return null; } // migration 170 not applied
+  if (!total) return null;
+  const sample = db.prepare("SELECT user_id, encrypted_key FROM user_brain_overrides WHERE encrypted_key IS NOT NULL LIMIT ?").all(limit);
+  const out = { total, checked: 0, undecryptable: 0, undecryptableByKeyId: {}, activeKeyId: activeByoKeyId() };
+  for (const r of sample) {
+    out.checked++;
+    if (await decryptKey(r.user_id, r.encrypted_key)) continue;
+    const kid = keyIdOf(r.encrypted_key) || "unknown";
+    out.undecryptable++;
+    out.undecryptableByKeyId[kid] = (out.undecryptableByKeyId[kid] || 0) + 1;
+  }
+  if (out.undecryptable > 0) {
+    log("warn", "byo_keys_undecryptable", {
+      ...out,
+      action: "Saved provider keys no longer open; those users fall back to the free brain. See docs/BYOK_KEY_ROTATION.md (node server/scripts/byok-rotate.mjs check).",
+    });
+  }
+  return out;
+}

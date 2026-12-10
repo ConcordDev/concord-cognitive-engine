@@ -82,12 +82,12 @@ export function MarketingCalendarPanel() {
         </p>
       ) : (
         <>
-          <div className="bg-zinc-900/70 border border-zinc-800 rounded-xl p-3">
+          <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-3">
             <TimelineView events={timelineEvents} height={110} />
           </div>
           <div className="space-y-2">
             {days.map((day) => (
-              <div key={day} className="bg-zinc-900/70 border border-zinc-800 rounded-xl p-3">
+              <div key={day} className="bg-zinc-900 border border-zinc-800 rounded-xl p-3">
                 <p className="text-xs font-semibold text-zinc-200 mb-1.5">{day}</p>
                 <ul className="space-y-1">
                   {(byDate[day] || []).map((e) => {

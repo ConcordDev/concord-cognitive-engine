@@ -17,8 +17,16 @@ export const SEVERITIES = Object.freeze(["critical", "high", "medium", "low"]);
 // Event kinds the pipeline writes. `row` is an imported fix-list line, stored as-is.
 export const EVENT_KINDS = Object.freeze([
   "row", "opened", "update", "status", "claimed", "claim_failed", "released", "kickback", "tier", "batched", "receipt", "pin",
+  // The red check: the pin run once against the committed code on the member's device. No status change.
+  "pin_red",
+  // Shipping a verified fix: committed to the project, or a GitHub push proposed / done / failed.
+  "applied", "push_proposed", "pushed", "push_failed",
   // A cockpit run for the ticket ended failed (CC-PL-09). escalate.js counts it.
   "failure",
+  // A lane run's proposed edit to one file (lane-tools.js propose_patch): the new text, held on the ticket.
+  "lane_patch",
+  // The member wrote a lane's fix into the project (routes/concord-code.js take-lane-fix). Not a verification.
+  "lane_fix_taken",
 ]);
 // Transitions the pipeline may make (imported rows are history and are not policed).
 const TRANSITIONS = Object.freeze({

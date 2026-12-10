@@ -98,6 +98,14 @@ describe('HousingLensPage — four UX states', () => {
     expect(screen.getByText(/rot 90/)).toBeTruthy();
   });
 
+  it('FIX-housing-008: page content carries mobile bottom clearance for the fixed CTA', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => jsonResponse({ ok: true, houses: [] })));
+    await mountPage();
+    const clearance = await screen.findByTestId('housing-content-clearance');
+    expect(clearance.className).toContain('pb-24');
+    expect(clearance.className).toContain('sm:pb-0');
+  });
+
   it('VISIT tab surfaces its own loading/error/empty/populated states', async () => {
     const fetchMock = vi.fn((url: string) => {
       if (url === '/api/housing/mine') return jsonResponse({ ok: true, houses: [] });

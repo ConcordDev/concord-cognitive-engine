@@ -159,32 +159,32 @@ describe("household.shared family calendar", () => {
 });
 
 describe("household.meal planning calendar", () => {
-  it("sets a meal slot and lists it", () => {
-    call("meal-plan-set", ctxA, { date: "2026-06-01", slot: "dinner", recipe: "Tacos", ingredients: ["beef", "tortilla"] });
-    assert.equal(call("meal-plan-list", ctxA, {}).result.count, 1);
+  it("sets a meal slot and lists it", async () => {
+    await call("meal-plan-set", ctxA, { date: "2026-06-01", slot: "dinner", recipe: "Tacos", ingredients: ["beef", "tortilla"] });
+    assert.equal((await call("meal-plan-list", ctxA, {})).result.count, 1);
   });
-  it("re-setting the same date+slot replaces it", () => {
-    call("meal-plan-set", ctxA, { date: "2026-06-01", slot: "lunch", recipe: "Salad" });
-    call("meal-plan-set", ctxA, { date: "2026-06-01", slot: "lunch", recipe: "Soup" });
-    const meals = call("meal-plan-list", ctxA, {}).result.meals;
+  it("re-setting the same date+slot replaces it", async () => {
+    await call("meal-plan-set", ctxA, { date: "2026-06-01", slot: "lunch", recipe: "Salad" });
+    await call("meal-plan-set", ctxA, { date: "2026-06-01", slot: "lunch", recipe: "Soup" });
+    const meals = (await call("meal-plan-list", ctxA, {})).result.meals;
     assert.equal(meals.length, 1);
     assert.equal(meals[0].recipe, "Soup");
   });
-  it("rejects invalid slot", () => {
-    assert.equal(call("meal-plan-set", ctxA, { date: "2026-06-01", slot: "brunch", recipe: "X" }).ok, false);
+  it("rejects invalid slot", async () => {
+    assert.equal((await call("meal-plan-set", ctxA, { date: "2026-06-01", slot: "brunch", recipe: "X" })).ok, false);
   });
-  it("meal-grocery-list aggregates ingredients across meals", () => {
-    call("meal-plan-set", ctxA, { date: "2026-06-01", slot: "dinner", recipe: "Tacos", ingredients: ["beef", "cheese"] });
-    call("meal-plan-set", ctxA, { date: "2026-06-02", slot: "dinner", recipe: "Nachos", ingredients: ["beef", "salsa"] });
-    const g = call("meal-grocery-list", ctxA, {}).result;
+  it("meal-grocery-list aggregates ingredients across meals", async () => {
+    await call("meal-plan-set", ctxA, { date: "2026-06-01", slot: "dinner", recipe: "Tacos", ingredients: ["beef", "cheese"] });
+    await call("meal-plan-set", ctxA, { date: "2026-06-02", slot: "dinner", recipe: "Nachos", ingredients: ["beef", "salsa"] });
+    const g = (await call("meal-grocery-list", ctxA, {})).result;
     assert.equal(g.uniqueItems, 3);
     const beef = g.list.find((x) => x.name === "beef");
     assert.equal(beef.count, 2);
   });
-  it("meal-plan-delete removes a meal", () => {
-    const m = call("meal-plan-set", ctxA, { date: "2026-06-03", slot: "breakfast", recipe: "Eggs" }).result.meal;
-    call("meal-plan-delete", ctxA, { id: m.id });
-    assert.equal(call("meal-plan-list", ctxA, {}).result.count, 0);
+  it("meal-plan-delete removes a meal", async () => {
+    const m = (await call("meal-plan-set", ctxA, { date: "2026-06-03", slot: "breakfast", recipe: "Eggs" })).result.meal;
+    await call("meal-plan-delete", ctxA, { id: m.id });
+    assert.equal((await call("meal-plan-list", ctxA, {})).result.count, 0);
   });
 });
 

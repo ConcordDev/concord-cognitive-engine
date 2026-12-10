@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Leaf, Plus, Trash2, Loader2, Factory, Zap, Plane, Calculator } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
+import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 
 interface Activity { id: string; factorKey: string; amount: number; unit: string; scope: 1 | 2 | 3; co2eKg: number; co2eTonnes: number; date: string; facility: string; category: string; source: string }
 interface Factor { key: string; co2e: number; unit: string; scope: 1 | 2 | 3; source: string }
@@ -130,7 +131,16 @@ export function EmissionsActivitiesPanel() {
                   </div>
                   <span className={cn('text-[9px] uppercase px-1.5 py-0.5 rounded', SCOPE_COLOUR[a.scope])}>S{a.scope}</span>
                   <span className="text-sm font-mono tabular-nums text-emerald-300">{a.co2eTonnes.toFixed(2)}t</span>
-                  <button aria-label="Delete" onClick={() => remove(a.id)} className="opacity-0 group-hover:opacity-100 p-1 text-rose-400"><Trash2 className="w-3 h-3" /></button>
+                  {/* EV-F2: two-step confirm, the same StickyDeleteConfirm
+                      the lens's site records use — this delete used to
+                      fire on a single click with no confirmation. */}
+                  <StickyDeleteConfirm
+                    onConfirm={() => remove(a.id)}
+                    armLabel={<Trash2 className="w-3 h-3" />}
+                    armAriaLabel="Delete activity"
+                    confirmAriaLabel="Confirm delete activity"
+                    className="opacity-0 group-hover:opacity-100 p-1 text-rose-400"
+                  />
                 </li>
               );
             })}

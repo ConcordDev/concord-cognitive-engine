@@ -279,8 +279,9 @@ export function AirQualityActionStack() {
       </header>
 
       <div className="flex items-center gap-2">
-        <label className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold">ZIP</label>
+        <label htmlFor="air-quality-zip" className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold">ZIP</label>
         <input
+          id="air-quality-zip"
           type="text" maxLength={5} value={zip} onChange={(e) => setZip(e.target.value.replace(/\D/g, ''))}
           className="w-20 rounded border border-zinc-800 bg-zinc-950 px-2 py-1 font-mono text-xs text-white focus:outline-none focus:ring-2 focus:ring-cyan-400/40"
         />

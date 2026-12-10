@@ -7,8 +7,12 @@
 // Two entry points, both narrow by construction:
 //   applyVerifyAdmins()   — boot-time: for each entry of the committed allowlist
 //                           (server/config/verify-admins.json) whose username AND
-//                           user id BOTH match an existing user, set role="admin"
-//                           (and is_test_account=1 where the column exists).
+//                           user id BOTH match an existing user, set role="admin".
+//                           It never writes a test-account flag: no migration
+//                           creates users.is_test_account, and that flag would
+//                           let the account mint test credit in production
+//                           (economy/wallet-clarity.js) — an owner decision, not
+//                           a side effect of an admin grant.
 //   setUserRole()/route   — owner/founder-only POST /api/admin/users/:id/role to
 //                           grant or revoke without a deploy.
 //
@@ -49,10 +53,6 @@ export function validateEntry(e) {
   return { ok: true, entry: { username, userId, role: "admin" } };
 }
 
-function hasColumn(db, col) {
-  try { return db.prepare("PRAGMA table_info(users)").all().some((c) => c.name === col); } catch { return false; }
-}
-
 /**
  * Apply the allowlist. Idempotent; logs only when something changed.
  * @returns {{granted:string[], unchanged:string[], skipped:{username:string,reason:string}[]}}
@@ -60,10 +60,8 @@ function hasColumn(db, col) {
 export function applyVerifyAdmins({ db, entries = loadVerifyAdminEntries(), log = () => {} } = {}) {
   const out = { granted: [], unchanged: [], skipped: [] };
   if (!db) return out;
-  const testFlag = hasColumn(db, "is_test_account");
-  const find = db.prepare("SELECT id, username, role" + (testFlag ? ", is_test_account" : "") + " FROM users WHERE username = ?");
+  const find = db.prepare("SELECT id, username, role FROM users WHERE username = ?");
   const setRole = db.prepare("UPDATE users SET role = 'admin' WHERE id = ? AND username = ?");
-  const setFlag = testFlag ? db.prepare("UPDATE users SET is_test_account = 1 WHERE id = ? AND username = ?") : null;
 
   for (const raw of entries) {
     const v = validateEntry(raw);
@@ -76,7 +74,6 @@ export function applyVerifyAdmins({ db, entries = loadVerifyAdminEntries(), log 
     if (PROTECTED_ROLES.has(row.role)) { out.unchanged.push(username); continue; } // never touch or downgrade
     let changed = false;
     if (row.role !== "admin") { changed = setRole.run(userId, username).changes > 0 || changed; }
-    if (testFlag && Number(row.is_test_account) !== 1) { changed = setFlag.run(userId, username).changes > 0 || changed; }
     if (changed) { out.granted.push(username); log("info", "verify_admin_granted", { username }); }
     else out.unchanged.push(username);
   }
@@ -84,11 +81,9 @@ export function applyVerifyAdmins({ db, entries = loadVerifyAdminEntries(), log 
 }
 
 /**
- * Grant/revoke a role (admin|member). Protected accounts are refused. When promoting
- * an account that is on the verify allowlist (username AND id match) the test flag
- * is set too, mirroring the boot grant.
+ * Grant/revoke a role (admin|member). Protected accounts are refused.
  */
-export function setUserRole({ db, userId, role, entries = loadVerifyAdminEntries() }) {
+export function setUserRole({ db, userId, role }) {
   if (!db) return { ok: false, status: 503, error: "db_unavailable" };
   if (typeof role !== "string" || !ASSIGNABLE_ROLES.has(role)) {
     return { ok: false, status: 400, error: "role_must_be_admin_or_member" };
@@ -100,12 +95,7 @@ export function setUserRole({ db, userId, role, entries = loadVerifyAdminEntries
   if (PROTECTED_ROLES.has(row.role)) return { ok: false, status: 403, error: "protected_account" };
   const from = row.role;
   if (from !== role) db.prepare("UPDATE users SET role = ? WHERE id = ?").run(role, id);
-  let testFlagSet = false;
-  if (role === "admin" && hasColumn(db, "is_test_account")) {
-    const listed = entries.some((e) => { const v = validateEntry(e); return v.ok && v.entry.userId === id && v.entry.username === row.username; });
-    if (listed) { db.prepare("UPDATE users SET is_test_account = 1 WHERE id = ?").run(id); testFlagSet = true; }
-  }
-  return { ok: true, status: 200, userId: id, username: row.username, from, to: role, changed: from !== role, testFlagSet };
+  return { ok: true, status: 200, userId: id, username: row.username, from, to: role, changed: from !== role };
 }
 
 /**
@@ -120,7 +110,7 @@ export function mountUserRoleRoute(app, { requireRole, getDb, bustUserCache = ()
       if (!r.ok) return res.status(r.status).json({ ok: false, error: r.error });
       bustUserCache(r.userId);
       log("info", "user_role_changed", { actor: req.user?.id || null, actorRole: req.user?.role || null, target: r.userId, username: r.username, from: r.from, to: r.to, changed: r.changed });
-      return res.json({ ok: true, userId: r.userId, username: r.username, role: r.to, changed: r.changed, testFlagSet: r.testFlagSet });
+      return res.json({ ok: true, userId: r.userId, username: r.username, role: r.to, changed: r.changed });
     } catch (e) {
       return res.status(500).json({ ok: false, error: String(e?.message || e) });
     }

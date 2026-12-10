@@ -35,7 +35,7 @@ const REACTIONS: { id: ReactionKind; icon: typeof ThumbsUp; color: string; label
 
 const PRIVACY_ICON = { public: Globe, friends: Users, private: Lock } as const;
 
-export function PostCard({ post, viewerId }: { post: FeedPost; viewerId: string }) {
+export function PostCard({ post, viewerId, highlighted }: { post: FeedPost; viewerId: string; highlighted?: boolean }) {
   const qc = useQueryClient();
   const [showReactionPicker, setShowReactionPicker] = useState(false);
   const [showComments, setShowComments] = useState(false);
@@ -141,7 +141,10 @@ export function PostCard({ post, viewerId }: { post: FeedPost; viewerId: string 
   const isOwner = post.authorId === viewerId;
 
   return (
-    <article className="bg-[#242526] rounded-lg min-w-0 overflow-hidden">
+    <article
+      id={`post-${post.id}`}
+      className={`bg-[#242526] rounded-lg min-w-0 overflow-hidden ${highlighted ? 'ring-2 ring-blue-500/70' : ''}`}
+    >
       {/* Header */}
       <div className="p-4 pb-2 flex items-start justify-between">
         <div className="flex gap-3">

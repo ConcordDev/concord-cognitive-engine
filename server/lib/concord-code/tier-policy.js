@@ -89,3 +89,18 @@ export function tierGate(tier) {
     return { ok: true };
   };
 }
+
+/**
+ * The gate the cockpit executor gets for one run (`deps.tierGate`).
+ * A Concord Code lane run (surface `code_ticket`) carries the tier it was
+ * dispatched at in its lens context (lanes.js dispatch). That tier's gate is
+ * returned; a missing or unknown tier gets a gate that refuses every call.
+ * Any other run gets no gate (undefined), so nothing changes for it.
+ * @param {{ surface?: string, lensContext?: string|null }|null|undefined} run
+ */
+export function tierGateForRun(run) {
+  if (run?.surface !== "code_ticket") return undefined;
+  let tier = null;
+  try { tier = JSON.parse(run.lensContext || "null")?.tier ?? null; } catch { tier = null; }
+  return tierGate(typeof tier === "string" ? tier : null);
+}

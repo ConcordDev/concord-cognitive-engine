@@ -163,14 +163,23 @@ export function GuidePanel() {
   const [searchQuery, setSearchQuery] = useState('');
 
   const filteredSections = useMemo(() => {
-    if (!searchQuery.trim()) return sections;
-    const q = searchQuery.toLowerCase();
-    return sections.filter(
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return sections;
+    // A query that names a section's topic discriminates to that
+    // section. Body mentions are only a fallback: "DTU" appears in
+    // every section's body, so letting body substring matches stand
+    // beside the topical match left all eight sections standing and
+    // the search discriminated nothing. When no section is topical
+    // for the query ("spaced repetition"), body matches still find
+    // the section that covers it.
+    const topical = sections.filter(
       (s) =>
         s.name.toLowerCase().includes(q) ||
         s.id.toLowerCase().includes(q) ||
-        sectionContent[s.id]?.body.toLowerCase().includes(q)
+        sectionContent[s.id]?.title.toLowerCase().includes(q)
     );
+    if (topical.length > 0) return topical;
+    return sections.filter((s) => sectionContent[s.id]?.body.toLowerCase().includes(q));
   }, [searchQuery]);
 
   const currentContent = selectedSection ? sectionContent[selectedSection] : null;

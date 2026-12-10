@@ -78,7 +78,7 @@ function nonNegInt(v) {
 }
 
 export function registerCodeProof(registerLensAction, h) {
-  const { getWorkspaceState, saveWS, aidC, bucketC, ensureFiles, ensureGit, headTree, tsLang, analyzeFile, lineDiff, codePushGovernance, isTextPath, newProject } = h;
+  const { getWorkspaceState, saveWS, aidC, bucketC, ensureFiles, ensureGit, headTree, tsLang, analyzeFile, lineDiff, codePushGovernance, isTextPath, newProject, commitAll } = h;
 
   function ensureProof(git) {
     if (!git.proof || typeof git.proof !== "object") git.proof = {};
@@ -354,7 +354,10 @@ export function registerCodeProof(registerLensAction, h) {
    * Turn a proved change into a governed push proposal (code-push-governance):
    * nothing reaches GitHub until the member approves it with
    * `push-proposal-approve`, which pushes to a NEW branch only.
-   * params: { projectId, branchName, message?, fingerprint }
+   * params: { projectId, branchName, message?, fingerprint, openPullRequest? }
+   * With openPullRequest, a PR into the base branch is opened after every file
+   * is pushed. Its body lists the files and the Proof check states as recorded
+   * here; it claims nothing ran that did not.
    */
   registerLensAction("code", "proof-push", (ctx, _a, params = {}) => {
     try {
@@ -376,8 +379,20 @@ export function registerCodeProof(registerLensAction, h) {
         after: files.get(ch.path).content,
         reason: message || `${ch.status} ${ch.path}`,
       }));
+      const pullRequest = params.openPullRequest === true ? {
+        title: message || `Concord Code: ${edits.length} file${edits.length === 1 ? "" : "s"}`,
+        body: [
+          "Pushed from Concord Code after the member approved it.",
+          "",
+          "Files:",
+          ...ledger.changes.map((ch) => `- ${ch.status} \`${ch.path}\``),
+          "",
+          "Proof check states recorded at push time:",
+          ...ledger.order.map((k) => `- ${k}: ${ledger.checks[k].status}`),
+        ].join("\n"),
+      } : null;
       const proposal = codePushGovernance.createProposal({
-        userId, repo: `${ledger.remote.owner}/${ledger.remote.repo}`, baseRef: ledger.base.ref, branchName, edits,
+        userId, repo: `${ledger.remote.owner}/${ledger.remote.repo}`, baseRef: ledger.base.ref, branchName, edits, pullRequest,
       });
       const proofRecord = {
         proposalId: proposal.id, branchName, at: new Date().toISOString(), codeFingerprint: ledger.codeFingerprint,
@@ -428,8 +443,11 @@ export function registerCodeProof(registerLensAction, h) {
       git.remote = { provider: "github", owner, repo: name, url: `https://github.com/${repo}`, defaultBranch: ref, via: "connected", pulledAt: new Date().toISOString() };
       git.remoteBase = { ...pulled };
       git.remoteBaseRef = ref;
+      // What was pulled is the project's first commit: without it the project has no
+      // "last commit", nothing to stage, and a pin has no old code to fail on.
+      const first = commitAll(s, userId, project.id, `Imported ${repo} @ ${ref}`);
       saveWS();
-      return { ok: true, result: { project, imported: Object.keys(pulled).length, skipped, truncated: !!tree.result?.truncated, ref } };
+      return { ok: true, result: { project, imported: Object.keys(pulled).length, skipped, truncated: !!tree.result?.truncated, ref, commit: { id: first.id, number: first.number } } };
     } catch (e) { return { ok: false, error: "import_failed", message: String(e?.message || e) }; }
   });
 }

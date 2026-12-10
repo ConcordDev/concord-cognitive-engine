@@ -66,6 +66,19 @@ export function ScienceNotebook() {
 
   const close = () => { setEditing(null); setCreating(false); setMsg(null); };
 
+  // FIX-science-008: Escape cancels the entry editor back to the list.
+  useEffect(() => {
+    if (!creating && !editing) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        close();
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [creating, editing]);
+
   const save = async () => {
     if (!title.trim()) { setMsg('Title required'); return; }
     setBusy(true); setMsg(null);

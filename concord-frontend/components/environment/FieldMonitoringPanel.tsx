@@ -91,8 +91,8 @@ export function FieldMonitoringPanel() {
             </div>
             {surveys.map((s, i) => (
               <div key={i} className="grid grid-cols-[1fr_100px_30px] gap-1.5">
-                <input type="date" className="rounded border border-zinc-800 bg-zinc-950 px-1.5 py-1 text-xs text-white" value={s.date} onChange={(e) => updateSurvey(i, 'date', e.target.value)} />
-                <input type="number" min={0} className="rounded border border-zinc-800 bg-zinc-950 px-1.5 py-1 text-xs text-white font-mono" value={s.count} onChange={(e) => updateSurvey(i, 'count', e.target.value)} />
+                <input type="date" aria-label="Survey date" className="rounded border border-zinc-800 bg-zinc-950 px-1.5 py-1 text-xs text-white" value={s.date} onChange={(e) => updateSurvey(i, 'date', e.target.value)} />
+                <input type="number" min={0} aria-label="Survey count" className="rounded border border-zinc-800 bg-zinc-950 px-1.5 py-1 text-xs text-white font-mono" value={s.count} onChange={(e) => updateSurvey(i, 'count', e.target.value)} />
                 <button type="button" onClick={() => removeSurvey(i)} className="rounded border border-zinc-800 text-xs text-zinc-400 hover:text-rose-300" aria-label="Remove"><Trash2 className="mx-auto h-3 w-3" /></button>
               </div>
             ))}

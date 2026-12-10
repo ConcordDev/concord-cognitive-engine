@@ -63,6 +63,21 @@ export function HrPeoplePanel({ onChange }: { onChange: () => void }) {
 
   useEffect(() => { void refresh(); }, [refresh]);
 
+  // hr-005: Escape closes the inline Add form and resets it to its
+  // defaults, discarding the draft (the ingest-004 inline-form shape).
+  useEffect(() => {
+    if (!showAdd) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowAdd(false);
+        setForm({ name: '', title: '', department: '', managerId: '', salary: '' });
+        setError(null);
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [showAdd]);
+
   const openEmp = useCallback(async (emp: Employee) => {
     setSelected(emp);
     setEditing(false);
@@ -336,6 +351,8 @@ export function HrPeoplePanel({ onChange }: { onChange: () => void }) {
           </select>
           <button type="button" onClick={addEmp}
             className="bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-medium rounded-lg px-2 py-1.5">Add employee</button>
+          <button type="button" onClick={() => { setShowAdd(false); setForm({ name: '', title: '', department: '', managerId: '', salary: '' }); setError(null); }}
+            className="bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium rounded-lg px-2 py-1.5">Cancel</button>
         </div>
       )}
 

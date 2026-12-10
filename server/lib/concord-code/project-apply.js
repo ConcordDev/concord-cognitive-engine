@@ -18,7 +18,7 @@
 // The project is passed in as `{ files: Map<path,{content,modifiedAt}>, modified: Set<path> }`
 // so this file does not reach into the code lens state; domains/code.js adapts it.
 import { createHash } from "node:crypto";
-import { codeFlag } from "./flags.js";
+import { codeFlagFor } from "./flags.js";
 import { patchHashOf, hasReleasedHashColumns } from "./edits-hash.js";
 import { verifyChangeReceipt } from "./receipts.js";
 
@@ -69,7 +69,8 @@ function pathProblem(p) {
  * made against; a different current file is reported `stale_base`.
  */
 export function applyBatchToProject(db, { userId, batchId, patchHash, edits, project, receipt = null, now = Math.floor(Date.now() / 1000), env = process.env } = {}) {
-  if (!codeFlag("PIPELINE", env)) return { ok: false, reason: "pipeline_off" };
+  // Per user, like every Concord Code route: on for everyone, or for the owner in preview.
+  if (!codeFlagFor("PIPELINE", userId, env)) return { ok: false, reason: "pipeline_off" };
   if (!project || !(project.files instanceof Map) || !(project.modified instanceof Set)) return { ok: false, reason: "project_not_found" };
   const recorded = hasReleasedHashColumns(db);
   const b = db.prepare(`SELECT id, status${recorded ? ", released_edits_hash, released_diff_hash" : ""} FROM cc_batches WHERE id = ? AND user_id = ?`).get(String(batchId ?? ""), String(userId ?? ""));

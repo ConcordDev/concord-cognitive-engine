@@ -34,8 +34,12 @@ function tierRows(tier: HudTier): HudTierRow[] {
   if (Array.isArray(tier)) return tier;
   const rows: HudTierRow[] = [];
   for (const [k, v] of Object.entries(tier)) {
-    const m = /p(\d+)p/i.exec(k) || /^(\d+)$/.exec(k.trim());
-    if (m && Number.isFinite(v)) rows.push({ householdSize: Number(m[1]), limit: v });
+    // UP-F1: HUD's documented keys are il50_p1..il50_p8 (trailing _pN);
+    // coerce the limit — HUD's structure table types the values as
+    // strings even though its example payload carries numbers.
+    const m = /p(\d+)p/i.exec(k) || /_p(\d+)$/i.exec(k) || /^(\d+)$/.exec(k.trim());
+    const limit = Number(v);
+    if (m && Number.isFinite(limit)) rows.push({ householdSize: Number(m[1]), limit });
   }
   return rows.sort((a, b) => a.householdSize - b.householdSize);
 }

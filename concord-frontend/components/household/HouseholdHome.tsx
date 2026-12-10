@@ -38,6 +38,10 @@ import {
   Salad, Soup, Cake,
 } from 'lucide-react';
 import { ErrorState } from '@/components/common/EmptyState';
+import {
+  aggregateMealGroceries, mealDateKey, mealWeekDates, mealWeekdayName,
+  normalizeMealSlot, projectMealPlans, type MealPlanItemLike,
+} from '@/lib/household-meal-projection';
 import { useRealtimeLens } from '@/hooks/useRealtimeLens';
 import { LiveIndicator } from '@/components/lens/LiveIndicator';
 import { DTUExportButton } from '@/components/lens/DTUExportButton';
@@ -65,6 +69,7 @@ interface MealPlan {
   name: string; day: string; mealType: string; recipe: string;
   servings: number; ingredients: string[]; prepTime: number;
   dietaryTags: string[]; assignedCook: string; notes: string;
+  date?: string; slot?: string; cook?: string;
 }
 interface Chore {
   name: string; assignee: string; frequency: string; room: string;
@@ -130,7 +135,7 @@ const STATUS_COLORS: Record<Status, string> = {
 };
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-const MEAL_TYPES = ['Breakfast', 'Lunch', 'Dinner'];
+const MEAL_TYPES = ['Breakfast', 'Lunch', 'Dinner', 'Snack'];
 const FAMILY_COLORS = ['#3B82F6', '#EF4444', '#10B981', '#F59E0B', '#8B5CF6', '#EC4899', '#06B6D4', '#F97316'];
 const BUDGET_CATEGORIES = [
   'Housing', 'Utilities', 'Groceries', 'Transportation', 'Insurance',
@@ -169,15 +174,8 @@ function getSeasonIcon(season: string) {
   }
 }
 
-function getCurrentWeekDates(): { day: string; date: string }[] {
-  const now = new Date();
-  const monday = new Date(now);
-  monday.setDate(now.getDate() - ((now.getDay() + 6) % 7));
-  return DAYS.map((day, i) => {
-    const d = new Date(monday);
-    d.setDate(monday.getDate() + i);
-    return { day, date: d.toISOString().split('T')[0] };
-  });
+function getCurrentWeekDates(offset = 0): { day: string; date: string }[] {
+  return mealWeekDates(offset);
 }
 
 /* ------------------------------------------------------------------ */
@@ -283,16 +281,16 @@ export function HouseholdHome() {
   }, [items, searchQuery, statusFilter]);
 
   /* ---- derived data ---- */
-  const groceryIngredients = useMemo(() => {
-    const ingredients = new Map<string, number>();
-    mealItems.forEach(i => {
-      const d = i.data as unknown as MealPlan;
-      d.ingredients?.forEach(ing => {
-        ingredients.set(ing, (ingredients.get(ing) || 0) + 1);
-      });
-    });
-    return Array.from(ingredients.entries()).sort((a, b) => a[0].localeCompare(b[0]));
-  }, [mealItems]);
+  // MealPlan DTUs are canonical: the grid, grocery list, and derived
+  // actions all read this one projected set for the displayed week.
+  const mealProjection = useMemo(
+    () => projectMealPlans(mealItems as unknown as MealPlanItemLike[], getCurrentWeekDates(mealWeekOffset)),
+    [mealItems, mealWeekOffset],
+  );
+  const groceryIngredients = useMemo(
+    () => aggregateMealGroceries(mealProjection.projected),
+    [mealProjection],
+  );
 
   const overdueChores = useMemo(() =>
     choreItems.filter(i => i.meta.status === 'overdue'), [choreItems]);
@@ -352,15 +350,19 @@ export function HouseholdHome() {
   }, [familyItems]);
 
   /* ---- editor helpers ---- */
-  const openNew = useCallback((overrideType?: ModeTab) => {
+  const openNew = useCallback((overrideType?: ModeTab, initialData: Record<string, unknown> = {}) => {
     if (overrideType && overrideType !== mode) setMode(overrideType);
     setEditingId(null);
     setFormTitle('');
     setFormStatus('planned');
-    setFormData({});
+    const targetMode = overrideType || mode;
+    const mealDefaults = targetMode === 'Meals'
+      ? { date: getCurrentWeekDates(mealWeekOffset)[0].date, slot: 'dinner', mealType: 'dinner', day: 'Monday' }
+      : {};
+    setFormData({ ...mealDefaults, ...initialData });
     setFormError('');
     setShowEditor(true);
-  }, [mode]);
+  }, [mode, mealWeekOffset]);
 
   const openEdit = useCallback((item: LensItem<ArtifactData>) => {
     setEditingId(item.id);
@@ -387,7 +389,24 @@ export function HouseholdHome() {
       }
     }
     setFormError('');
-    const payload = { title: formTitle, data: formData, meta: { status: formStatus } };
+    let dataToSave: Record<string, unknown> = formData;
+    if (currentType === 'MealPlan') {
+      const slot = normalizeMealSlot(formData.slot ?? formData.mealType);
+      const date = mealDateKey(formData.date);
+      const day = typeof formData.day === 'string' ? formData.day : '';
+      if (!slot || (!date && !day)) {
+        setFormError('Meal plans need a meal slot and a date (or a weekday for a repeating plan) so they appear in the planner.');
+        return;
+      }
+      dataToSave = {
+        ...formData,
+        slot,
+        mealType: slot,
+        ...(date ? { date, day: mealWeekdayName(date) } : {}),
+        name: (formData.name as string) || formTitle,
+      };
+    }
+    const payload = { title: formTitle, data: dataToSave, meta: { status: formStatus } };
     if (editingId) { await update(editingId, payload); }
     else { await create(payload); }
     setShowEditor(false);
@@ -403,13 +422,10 @@ export function HouseholdHome() {
   const deriveActionParams = useCallback((action: string): Record<string, unknown> => {
     if (action === 'generateGroceryList') {
       return {
-        mealPlan: mealItems.map(i => {
-          const d = i.data as unknown as MealPlan;
-          return {
-            day: d.day, meal: d.mealType, recipe: d.recipe,
-            ingredients: (d.ingredients || []).map(name => ({ name, quantity: 1, unit: '' })),
-          };
-        }),
+        mealPlan: mealProjection.projected.map(m => ({
+          day: m.day, date: m.date, meal: m.slot, recipe: m.recipe,
+          ingredients: m.ingredients.map(name => ({ name, quantity: 1, unit: '' })),
+        })),
       };
     }
     if (action === 'rotateChores' || action === 'choreRotation') {
@@ -433,11 +449,11 @@ export function HouseholdHome() {
     if (action === 'weeklySummary') {
       return {
         chores: choreItems.map(i => ({ name: i.title, completedDate: i.meta.status === 'completed' ? (i.data as unknown as Chore).lastCompleted : undefined })),
-        mealPlan: mealItems.map(i => ({ recipe: (i.data as unknown as MealPlan).recipe })),
+        mealPlan: mealProjection.projected.map(m => ({ recipe: m.recipe })),
       };
     }
     return {};
-  }, [mealItems, choreItems, familyItems, maintenanceItems]);
+  }, [mealProjection, choreItems, familyItems, maintenanceItems]);
 
   const handleAction = async (action: string, artifactId?: string) => {
     const targetId = artifactId || editingId || familyItems[0]?.id || filtered[0]?.id;
@@ -668,21 +684,15 @@ export function HouseholdHome() {
   /*  MEAL PLANNER TAB                                                 */
   /* ================================================================ */
   const renderMealPlanner = () => {
-    const weekDates = getCurrentWeekDates();
-    const mealsByDayType: Record<string, Record<string, LensItem<ArtifactData>[]>> = {};
-    DAYS.forEach(day => {
-      mealsByDayType[day] = {};
-      MEAL_TYPES.forEach(mt => { mealsByDayType[day][mt] = []; });
-    });
-    (items as LensItem<ArtifactData>[]).forEach(item => {
-      const d = item.data as unknown as MealPlan;
-      if (d.day && d.mealType && mealsByDayType[d.day]) {
-        const mt = d.mealType.charAt(0).toUpperCase() + d.mealType.slice(1);
-        if (mealsByDayType[d.day][mt]) mealsByDayType[d.day][mt].push(item);
-      }
-    });
+    const weekDates = getCurrentWeekDates(mealWeekOffset);
+    const mealsByCell = new Map<string, typeof mealProjection.projected>();
+    for (const meal of mealProjection.projected) {
+      const key = `${meal.date}|${meal.slot}`;
+      mealsByCell.set(key, [...(mealsByCell.get(key) || []), meal]);
+    }
+    const mealItemById = new Map(mealItems.map(i => [i.id, i]));
 
-    const mealTypeIcons: Record<string, typeof Coffee> = { Breakfast: Coffee, Lunch: Salad, Dinner: Soup };
+    const mealTypeIcons: Record<string, typeof Coffee> = { Breakfast: Coffee, Lunch: Salad, Dinner: Soup, Snack: Cake };
 
     return (
       <div className="space-y-6">
@@ -718,19 +728,17 @@ export function HouseholdHome() {
                     <Icon className="w-4 h-4 text-gray-400" />
                     <span className="text-sm text-gray-400">{mealType}</span>
                   </div>
-                  {DAYS.map(day => {
-                    const meals = mealsByDayType[day]?.[mealType] || [];
+                  {weekDates.map(({ day, date }) => {
+                    const slot = mealType.toLowerCase();
+                    const meals = mealsByCell.get(`${date}|${slot}`) || [];
                     return (
-                      <div key={`${day}-${mealType}`} className={cn(
+                      <div key={`${date}-${mealType}`} className={cn(
                         'p-2 rounded-lg border border-lattice-border bg-lattice-surface min-h-[60px]',
                         'hover:border-neon-cyan/30 transition-colors cursor-pointer'
-                      )} onClick={() => {
-                        setFormData({ day, mealType: mealType.toLowerCase() });
-                        openNew();
-                      }} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
+                      )} onClick={() => openNew(undefined, { date, slot, mealType: slot, day })} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
                         {meals.length > 0 ? meals.map(m => (
-                          <div key={m.id} className="text-xs p-1 rounded bg-neon-cyan/10 text-neon-cyan mb-1 truncate" onClick={e => { e.stopPropagation(); openEdit(m); }} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
-                            {m.title}
+                          <div key={m.id} className="text-xs p-1 rounded bg-neon-cyan/10 text-neon-cyan mb-1 truncate" onClick={e => { e.stopPropagation(); const original = mealItemById.get(m.id); if (original) openEdit(original as unknown as LensItem<ArtifactData>); }} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
+                            {m.recipe}
                           </div>
                         )) : (
                           <Plus className="w-3 h-3 text-gray-600 mx-auto mt-3" />
@@ -743,6 +751,18 @@ export function HouseholdHome() {
             })}
           </div>
         </div>
+
+        {mealProjection.unprojected.length > 0 && (
+          <div className={ds.panel}>
+            <h3 className={cn(ds.heading3, 'mb-2 flex items-center gap-2')}><AlertTriangle className="w-4 h-4 text-amber-400" /> Meal plans not shown in the planner</h3>
+            <p className={ds.textMuted}>These MealPlan records need a date or weekday and a breakfast/lunch/dinner/snack slot before they can project:</p>
+            <div className="mt-2 space-y-1">
+              {mealProjection.unprojected.map(u => (
+                <p key={u.id} className="text-xs text-amber-200">{u.title} — {u.reason.replace(/_/g, ' ')}</p>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Dietary Preferences per member */}
         {familyItems.length > 0 && (
@@ -1567,9 +1587,12 @@ export function HouseholdHome() {
           <>
             <div><label className={ds.label}>Meal Name</label><input className={ds.input} value={(formData.name as string) || ''} onChange={e => setFormData({ ...formData, name: e.target.value })} /></div>
             <div className={ds.grid2}>
-              <div><label className={ds.label}>Day</label><select className={ds.select} value={(formData.day as string) || ''} onChange={e => setFormData({ ...formData, day: e.target.value })}>{DAYS.map(d => <option key={d} value={d}>{d}</option>)}</select></div>
-              <div><label className={ds.label}>Meal Type</label><select className={ds.select} value={(formData.mealType as string) || ''} onChange={e => setFormData({ ...formData, mealType: e.target.value })}><option value="breakfast">Breakfast</option><option value="lunch">Lunch</option><option value="dinner">Dinner</option><option value="snack">Snack</option></select></div>
+              <div><label className={ds.label}>Date</label><input type="date" className={ds.input} value={(formData.date as string) || ''} onChange={e => setFormData({ ...formData, date: e.target.value, day: e.target.value ? mealWeekdayName(e.target.value) : formData.day })} /></div>
+              <div><label className={ds.label}>Meal Slot</label><select className={ds.select} value={(formData.slot as string) || (formData.mealType as string) || 'dinner'} onChange={e => setFormData({ ...formData, slot: e.target.value, mealType: e.target.value })}><option value="breakfast">Breakfast</option><option value="lunch">Lunch</option><option value="dinner">Dinner</option><option value="snack">Snack</option></select></div>
             </div>
+            {!formData.date && (
+              <div><label className={ds.label}>Repeating Weekday</label><select className={ds.select} value={(formData.day as string) || ''} onChange={e => setFormData({ ...formData, day: e.target.value })}><option value="">Select...</option>{DAYS.map(d => <option key={d} value={d}>{d}</option>)}</select><p className={ds.textMuted}>Weekday-only plans project onto that weekday each week until dated.</p></div>
+            )}
             <div className={ds.grid2}>
               <div><label className={ds.label}>Servings</label><input type="number" min={0} className={ds.input} value={(formData.servings as number) || ''} onChange={e => setFormData({ ...formData, servings: parseInt(e.target.value) || 0 })} /></div>
               <div><label className={ds.label}>Prep Time (min)</label><input type="number" min={0} className={ds.input} value={(formData.prepTime as number) || ''} onChange={e => setFormData({ ...formData, prepTime: parseInt(e.target.value) || 0 })} /></div>
@@ -1924,7 +1947,7 @@ export function HouseholdHome() {
             <BarcodeLookup />
           </section>
           <section className="rounded-xl border border-[color:var(--lens-accent)]/20 bg-lattice-deep/40 p-4">
-            <MealPlanner />
+            <MealPlanner refreshKey={mealItems.map(i => `${i.id}:${i.version}:${i.updatedAt}`).join('|')} />
           </section>
           <section className="rounded-xl border border-[color:var(--lens-accent)]/20 bg-lattice-deep/40 p-4">
             <SharedShoppingLists />

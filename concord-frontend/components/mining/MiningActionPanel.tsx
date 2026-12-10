@@ -28,10 +28,18 @@ type Feedback = { kind: 'ok' | 'err'; text: string } | null;
 type ActionId = 'grade' | 'blast' | 'safety' | 'resource' | 'mint' | 'dm' | 'publish' | 'agent';
 function pickMessage(e: unknown): string { const ax = e as { response?: { data?: { error?: string } }; message?: string }; return ax?.response?.data?.error ?? ax?.message ?? 'request failed'; }
 
-interface GradeResult { samples?: number; avgGrade?: number; classification?: string; economicPercent?: number }
-interface BlastResult { tonsPerHole?: number; explosiveKgPerHole?: number; fragmentationExpected?: string }
-interface SafetyResult { trir?: number; ltir?: number; safetyRating?: string; belowIndustry?: boolean }
-interface ResourceResult { totalTonnage?: number; recoverableMetal?: number; grossValue?: number; category?: string }
+interface GradeResult { samples?: number; avgGrade?: number; classification?: string; economicPercent?: number; status?: string; message?: string }
+interface BlastResult { tonsPerHole?: number; explosiveKgPerHole?: number; fragmentationExpected?: string; status?: string; message?: string }
+interface SafetyResult { trir?: number; ltir?: number; safetyRating?: string; belowIndustry?: boolean; status?: string; message?: string }
+interface ResourceResult { totalTonnage?: number; recoverableMetal?: number; grossValue?: number; category?: string; status?: string; message?: string }
+
+// mining-001: the macros answer { status: 'NOT_COMPUTED', message }
+// when required inputs are missing — an honest refusal the panel used
+// to treat as a computed result, rendering "undefined%", "$0" and
+// "$undefined" tiles from the absent fields.
+function notComputedMsg(r: { status?: string; message?: string }): string | null {
+  return r && r.status === 'NOT_COMPUTED' ? (r.message ?? 'Not computed — missing inputs.') : null;
+}
 
 export function MiningActionPanel() {
   const [mineName, setMineName] = useState('');
@@ -41,6 +49,13 @@ export function MiningActionPanel() {
   const [lostTime, setLostTime] = useState('');
   const [volume, setVolume] = useState('');
   const [grade, setGrade] = useState('');
+  // mining-001: oreGradeCalc requires an explicit cut-off grade and
+  // resourceEstimate requires density, recovery and metal price —
+  // the macros refuse to assume them, so the workbench must ask.
+  const [cutoffGrade, setCutoffGrade] = useState('');
+  const [density, setDensity] = useState('');
+  const [recovery, setRecovery] = useState('');
+  const [metalPrice, setMetalPrice] = useState('');
   const [recipient, setRecipient] = useState('');
 
   const [busy, setBusy] = useState<ActionId | null>(null);
@@ -75,22 +90,22 @@ export function MiningActionPanel() {
     const s = samples.split('\n').map(l => { const m = l.trim().match(/^(\S+)\s+([\d.]+)$/); return m ? { id: m[1], grade: parseFloat(m[2]) } : null; }).filter(Boolean);
     if (!s.length) { err('Add ore samples.'); return; }
     setBusy('grade'); setFeedback(null);
-    try { const r = await callMacro<GradeResult>('oreGradeCalc', { samples: s }); if (r.ok && r.result) { setGradeResult(r.result); pipe.publish('mining.grade', r.result, { label: r.result.classification ?? 'grade' }); ok(`${r.result.classification}.`); } else err(r.error ?? 'grade failed'); }
+    try { const r = await callMacro<GradeResult>('oreGradeCalc', { samples: s, cutoffGrade: parseFloat(cutoffGrade) }); if (r.ok && r.result) { const nc = notComputedMsg(r.result); if (nc) { err(nc); return; } setGradeResult(r.result); pipe.publish('mining.grade', r.result, { label: r.result.classification ?? 'grade' }); ok(`${r.result.classification}.`); } else err(r.error ?? 'grade failed'); }
     catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
   async function actBlast() {
     setBusy('blast'); setFeedback(null);
-    try { const r = await callMacro<BlastResult>('blastDesign', {}); if (r.ok && r.result) { setBlastResult(r.result); pipe.publish('mining.blast', r.result, { label: `${r.result.tonsPerHole}t/hole` }); ok(`${r.result.tonsPerHole}t per hole.`); } else err(r.error ?? 'blast failed'); }
+    try { const r = await callMacro<BlastResult>('blastDesign', {}); if (r.ok && r.result) { const nc = notComputedMsg(r.result); if (nc) { err(nc); return; } setBlastResult(r.result); pipe.publish('mining.blast', r.result, { label: `${r.result.tonsPerHole}t/hole` }); ok(`${r.result.tonsPerHole}t per hole.`); } else err(r.error ?? 'blast failed'); }
     catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
   async function actSafety() {
     setBusy('safety'); setFeedback(null);
-    try { const r = await callMacro<SafetyResult>('safetyMetrics', { hoursWorked: parseInt(hoursWorked, 10), incidents: parseInt(incidents, 10), lostTimeIncidents: parseInt(lostTime, 10) }); if (r.ok && r.result) { setSafetyResult(r.result); pipe.publish('mining.safety', r.result, { label: `TRIR ${r.result.trir}` }); ok(`TRIR: ${r.result.trir}.`); } else err(r.error ?? 'safety failed'); }
+    try { const r = await callMacro<SafetyResult>('safetyMetrics', { hoursWorked: parseInt(hoursWorked, 10), incidents: parseInt(incidents, 10), lostTimeIncidents: parseInt(lostTime, 10) }); if (r.ok && r.result) { const nc = notComputedMsg(r.result); if (nc) { err(nc); return; } setSafetyResult(r.result); pipe.publish('mining.safety', r.result, { label: `TRIR ${r.result.trir}` }); ok(`TRIR: ${r.result.trir} · LTIR: ${r.result.ltir}.`); } else err(r.error ?? 'safety failed'); }
     catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
   async function actResource() {
     setBusy('resource'); setFeedback(null);
-    try { const r = await callMacro<ResourceResult>('resourceEstimate', { volumeM3: parseFloat(volume), avgGradePercent: parseFloat(grade) }); if (r.ok && r.result) { setResourceResult(r.result); pipe.publish('mining.resource', r.result, { label: `$${r.result.grossValue?.toLocaleString()}` }); ok(`$${r.result.grossValue?.toLocaleString()}.`); } else err(r.error ?? 'resource failed'); }
+    try { const r = await callMacro<ResourceResult>('resourceEstimate', { volumeM3: parseFloat(volume), avgGradePercent: parseFloat(grade), densityTonM3: parseFloat(density), recoveryPercent: parseFloat(recovery), metalPricePerTon: parseFloat(metalPrice) }); if (r.ok && r.result) { const nc = notComputedMsg(r.result); if (nc) { err(nc); return; } setResourceResult(r.result); pipe.publish('mining.resource', r.result, { label: `$${r.result.grossValue?.toLocaleString()}` }); ok(`$${r.result.grossValue?.toLocaleString()}.`); } else err(r.error ?? 'resource failed'); }
     catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
   async function actMint() {
@@ -159,13 +174,17 @@ export function MiningActionPanel() {
       </header>
 
       <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
-        <input type="text" value={mineName} onChange={(e) => setMineName(e.target.value)} className="md:col-span-2 bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white" placeholder="Mine name" />
-        <input type="text" value={hoursWorked} onChange={(e) => setHoursWorked(e.target.value.replace(/\D/g, ''))} className="bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white font-mono" placeholder="Hours worked" />
-        <input type="text" value={incidents} onChange={(e) => setIncidents(e.target.value.replace(/\D/g, ''))} className="bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white font-mono" placeholder="Incidents" />
-        <input type="text" value={lostTime} onChange={(e) => setLostTime(e.target.value.replace(/\D/g, ''))} className="bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white font-mono" placeholder="LTI" />
-        <input type="text" value={volume} onChange={(e) => setVolume(e.target.value.replace(/\D/g, ''))} className="bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white font-mono" placeholder="Volume m³" />
-        <input type="text" value={grade} onChange={(e) => setGrade(e.target.value.replace(/[^\d.]/g, ''))} className="bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white font-mono" placeholder="Avg grade %" />
-        <input type="text" value={recipient} onChange={(e) => setRecipient(e.target.value)} className="md:col-span-3 bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white" placeholder="DM recipient" />
+        <input type="text" value={mineName} onChange={(e) => setMineName(e.target.value)} className="md:col-span-2 bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white placeholder:text-lattice-text/70" placeholder="Mine name" />
+        <input type="text" value={hoursWorked} onChange={(e) => setHoursWorked(e.target.value.replace(/\D/g, ''))} className="bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white font-mono placeholder:text-lattice-text/70" placeholder="Hours worked" />
+        <input type="text" value={incidents} onChange={(e) => setIncidents(e.target.value.replace(/\D/g, ''))} className="bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white font-mono placeholder:text-lattice-text/70" placeholder="Incidents" />
+        <input type="text" value={lostTime} onChange={(e) => setLostTime(e.target.value.replace(/\D/g, ''))} className="bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white font-mono placeholder:text-lattice-text/70" placeholder="LTI" />
+        <input type="text" value={volume} onChange={(e) => setVolume(e.target.value.replace(/\D/g, ''))} className="bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white font-mono placeholder:text-lattice-text/70" placeholder="Volume m³" />
+        <input type="text" value={grade} onChange={(e) => setGrade(e.target.value.replace(/[^\d.]/g, ''))} className="bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white font-mono placeholder:text-lattice-text/70" placeholder="Avg grade %" />
+        <input type="text" value={cutoffGrade} onChange={(e) => setCutoffGrade(e.target.value.replace(/[^\d.]/g, ''))} className="bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white font-mono placeholder:text-lattice-text/70" placeholder="Cut-off grade %" aria-label="Cut-off grade percent" />
+        <input type="text" value={density} onChange={(e) => setDensity(e.target.value.replace(/[^\d.]/g, ''))} className="bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white font-mono placeholder:text-lattice-text/70" placeholder="Density t/m³" aria-label="Density tonnes per cubic metre" />
+        <input type="text" value={recovery} onChange={(e) => setRecovery(e.target.value.replace(/[^\d.]/g, ''))} className="bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white font-mono placeholder:text-lattice-text/70" placeholder="Recovery %" aria-label="Recovery percent" />
+        <input type="text" value={metalPrice} onChange={(e) => setMetalPrice(e.target.value.replace(/[^\d.]/g, ''))} className="bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white font-mono placeholder:text-lattice-text/70" placeholder="Metal price $/t" aria-label="Metal price dollars per tonne" />
+        <input type="text" value={recipient} onChange={(e) => setRecipient(e.target.value)} className="md:col-span-3 bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white placeholder:text-lattice-text/70" placeholder="DM recipient" />
       </div>
 
       <div className="flex items-center gap-2 flex-wrap">
@@ -194,7 +213,7 @@ export function MiningActionPanel() {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
         {gradeResult && <Tile label="Ore" big={`${gradeResult.avgGrade}%`} sub={`${gradeResult.classification} · ${gradeResult.economicPercent}% econ`} accent="#22c55e" />}
         {blastResult && <Tile label="Blast" big={`${blastResult.tonsPerHole}t`} sub={`${blastResult.explosiveKgPerHole}kg · ${blastResult.fragmentationExpected}`} accent="#ef4444" />}
-        {safetyResult && <Tile label="Safety" big={`TRIR ${safetyResult.trir}`} sub={safetyResult.safetyRating} accent="#eab308" />}
+        {safetyResult && <Tile label="Safety" big={`TRIR ${safetyResult.trir}`} sub={safetyResult.safetyRating ? `LTIR ${safetyResult.ltir} · ${safetyResult.safetyRating}` : `LTIR ${safetyResult.ltir}`} accent="#eab308" />}
         {resourceResult && <Tile label="Resource" big={`$${(resourceResult.grossValue ?? 0).toLocaleString()}`} sub={resourceResult.category} accent="#06b6d4" />}
       </div>
 

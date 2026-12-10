@@ -16,7 +16,8 @@
  * Every rendered value comes from a real macro call. No mock/seed data.
  */
 
-import { useState, useCallback, useEffect, useMemo } from 'react';
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
+import type { Dispatch, SetStateAction } from 'react';
 import {
   Antenna, Radar, Radio, TrendingUp, Network, Wifi, AlertTriangle,
   Route, Plus, Trash2, Loader2, Check, X, RefreshCw, Pencil,
@@ -196,6 +197,9 @@ export function RFPlanner({ tab: controlledTab, onTabChange, onDataChanged }: {
   onDataChanged?: () => void;
 } = {}) {
   const [internalTab, setInternalTab] = useState<SubTab>('sites');
+  // FIX-telecommunications-001: button refs for the roving-tabindex tab
+  // strip — the arrow-key handler moves focus to the newly selected tab.
+  const tabButtonRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const tab = controlledTab ?? internalTab;
   const setTab = onTabChange ?? setInternalTab;
   const [busy, setBusy] = useState<string | null>(null);
@@ -206,6 +210,13 @@ export function RFPlanner({ tab: controlledTab, onTabChange, onDataChanged }: {
   const [towers, setTowers] = useState<Tower[]>([]);
   const [allocations, setAllocations] = useState<Allocation[]>([]);
   const [outages, setOutages] = useState<Outage[]>([]);
+  // TC-F1: the computed SLA report (and its window/target inputs) lives
+  // here, not inside OutagesTab — the tab panels mount conditionally, so
+  // state held in the panel died on every tab switch and the view came
+  // back uncomputed. The planner itself stays mounted across switches.
+  const [sla, setSla] = useState<SlaResult | null>(null);
+  const [slaWindowDays, setSlaWindowDays] = useState('30');
+  const [slaTarget, setSlaTarget] = useState('99.9');
 
   const flash = useCallback((msg: string) => {
     setNotice(msg);
@@ -274,11 +285,32 @@ export function RFPlanner({ tab: controlledTab, onTabChange, onDataChanged }: {
         </span>
       </header>
 
-      <div className="flex gap-1 bg-zinc-900 rounded-lg p-1 flex-wrap">
-        {TABS.map(({ key, label, icon: Icon }) => (
+      {/* FIX-telecommunications-001: the tab strip was plain buttons with
+          only onClick, so ArrowRight did nothing to focus or selection.
+          It is now a roving-tabindex tablist: ArrowRight/ArrowLeft move
+          focus AND selection (automatic activation, wrapping at the ends),
+          Home/End jump to the first/last tab. */}
+      <div className="flex gap-1 bg-zinc-900 rounded-lg p-1 flex-wrap" role="tablist" aria-label="RF Network Planner tabs">
+        {TABS.map(({ key, label, icon: Icon }, index) => (
           <button
             key={key}
+            ref={(el) => { tabButtonRefs.current[index] = el; }}
+            role="tab"
+            aria-selected={tab === key}
+            tabIndex={tab === key ? 0 : -1}
             onClick={() => { setTab(key); setError(null); }}
+            onKeyDown={(e) => {
+              let next: number | null = null;
+              if (e.key === 'ArrowRight') next = (index + 1) % TABS.length;
+              else if (e.key === 'ArrowLeft') next = (index - 1 + TABS.length) % TABS.length;
+              else if (e.key === 'Home') next = 0;
+              else if (e.key === 'End') next = TABS.length - 1;
+              if (next === null) return;
+              e.preventDefault();
+              setTab(TABS[next].key);
+              setError(null);
+              tabButtonRefs.current[next]?.focus();
+            }}
             className={cn(
               'flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[12px] font-medium transition-colors',
               tab === key ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-zinc-300',
@@ -319,7 +351,8 @@ export function RFPlanner({ tab: controlledTab, onTabChange, onDataChanged }: {
         <SpectrumTab allocations={allocations} run={run} busy={busy} refreshSpectrum={refreshSpectrum} flash={flash} onChanged={onDataChanged} />
       )}
       {tab === 'outages' && (
-        <OutagesTab outages={outages} run={run} busy={busy} refreshOutages={refreshOutages} flash={flash} onChanged={onDataChanged} />
+        <OutagesTab outages={outages} run={run} busy={busy} refreshOutages={refreshOutages} flash={flash} onChanged={onDataChanged}
+          sla={sla} setSla={setSla} windowDays={slaWindowDays} setWindowDays={setSlaWindowDays} slaTarget={slaTarget} setSlaTarget={setSlaTarget} />
       )}
       {tab === 'drivetest' && (
         <DriveTestTab towers={towers} run={run} busy={busy} />
@@ -1071,14 +1104,16 @@ function SpectrumTab({ allocations, run, busy, refreshSpectrum, flash, onChanged
 // Outages — fault dashboard + SLA tracking
 // ===========================================================================
 
-function OutagesTab({ outages, run, busy, refreshOutages, flash, onChanged }: {
+function OutagesTab({ outages, run, busy, refreshOutages, flash, onChanged, sla, setSla, windowDays, setWindowDays, slaTarget, setSlaTarget }: {
   outages: Outage[]; run: RunFn; busy: string | null;
   refreshOutages: () => Promise<void>; flash: (m: string) => void;
   onChanged?: () => void;
+  // TC-F1: the SLA compute state is owned by RFPlanner (see there) so it
+  // survives this panel unmounting on a tab switch.
+  sla: SlaResult | null; setSla: Dispatch<SetStateAction<SlaResult | null>>;
+  windowDays: string; setWindowDays: Dispatch<SetStateAction<string>>;
+  slaTarget: string; setSlaTarget: Dispatch<SetStateAction<string>>;
 }) {
-  const [sla, setSla] = useState<SlaResult | null>(null);
-  const [windowDays, setWindowDays] = useState('30');
-  const [slaTarget, setSlaTarget] = useState('99.9');
   const [f, setF] = useState({
     site: '', cause: '', severity: 'minor', affectedSubscribers: '0', startedHoursAgo: '0',
   });

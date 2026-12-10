@@ -19,7 +19,10 @@ import { useLensStatePersistence } from '@/lib/lens-state-persistence';
 import { cn } from '@/lib/utils';
 import { setDocsWorkspaceSnapshot } from './docsSession';
 import { downloadPageExport } from './exportPages';
-import { requestDelete } from './delete-safety-store';
+import {
+  requestDelete, registerDeleteReplayExecutor, DeleteReplayRefused,
+  type DeleteReplayIntent,
+} from './delete-safety-store';
 import { ConfirmDeleteButton, DeleteReceiptToast, useDeleteSafety } from './DeleteSafety';
 import { BlockEditorRow, blockDeleteLabel } from './BlockEditorRow';
 import { TemplatePicker } from './TemplatePicker';
@@ -120,6 +123,7 @@ export function DocsWorkspace() {
   const [showTemplates, setShowTemplates] = useState(false);
   const [openCommentCount, setOpenCommentCount] = useState(0);
   const [titleNotice, setTitleNotice] = useState<string | null>(null);
+  const [exportNotice, setExportNotice] = useState<{ text: string; ok: boolean } | null>(null);
 
   const refreshTree = useCallback(async () => {
     const r = await lensRun('docs', 'page-list', {});
@@ -153,6 +157,25 @@ export function DocsWorkspace() {
       if (r.data?.ok) setActive(r.data.result?.page as Page);
     }
   }, [active]);
+
+  // Reload-survival replay: a delete confirmed before a hard reload
+  // left its intent persisted; replay it now so the item stays gone.
+  // "Not found" means the original commit landed before the page
+  // died — that is done, not a refusal.
+  useEffect(() => {
+    const runReplay = async (intent: DeleteReplayIntent) => {
+      const r = await lensRun('docs', intent.action, intent.params);
+      if (r.data && r.data.ok === false) {
+        const message = String(r.data.error || `${intent.action} failed`);
+        if (!/not found/i.test(message)) throw new DeleteReplayRefused(message);
+      }
+      await refreshTree();
+      if (intent.action === 'block-delete') await reloadActive();
+    };
+    const offPage = registerDeleteReplayExecutor('page-delete', runReplay);
+    const offBlock = registerDeleteReplayExecutor('block-delete', runReplay);
+    return () => { offPage(); offBlock(); };
+  }, [refreshTree, reloadActive]);
 
   // ── Live presence (multi-cursor) ──────────────────────────────────────
   const presence = usePagePresence(active?.id ?? null);
@@ -215,6 +238,7 @@ export function DocsWorkspace() {
     requestDelete({
       key: `page:${id}`,
       label,
+      replay: { action: 'page-delete', params: { id } },
       commit: async () => {
         const r = await lensRun('docs', 'page-delete', { id });
         await refreshTree();
@@ -270,6 +294,7 @@ export function DocsWorkspace() {
     requestDelete({
       key: `block:${pageId}:${blockId}`,
       label: block ? blockDeleteLabel(block) : 'block',
+      replay: { action: 'block-delete', params: { pageId, blockId } },
       commit: async () => {
         const r = await lensRun('docs', 'block-delete', { pageId, blockId });
         await reloadActive();
@@ -418,6 +443,9 @@ export function DocsWorkspace() {
               {titleNotice && (
                 <p className="text-[11px] text-amber-300 mb-1">{titleNotice}</p>
               )}
+              {exportNotice && (
+                <p className={`text-[11px] mb-1 ${exportNotice.ok ? 'text-emerald-300' : 'text-rose-300'}`}>{exportNotice.text}</p>
+              )}
 
               {/* page toolbar */}
               <div className="flex flex-wrap items-center gap-1 mb-3 pb-2 border-b border-zinc-800">
@@ -425,7 +453,7 @@ export function DocsWorkspace() {
                   className="px-1.5 py-0.5 text-[10px] rounded border border-zinc-800 text-zinc-400 hover:text-zinc-100 hover:border-zinc-600">
                   Save version
                 </button>
-                <button onClick={() => downloadPageExport(active)} data-testid="docs-export-page"
+                <button onClick={() => { try { const filename = downloadPageExport(active); setExportNotice({ text: `Exported ${filename} — check your downloads.`, ok: true }); } catch { setExportNotice({ text: 'Export failed — the page could not be downloaded.', ok: false }); } }} data-testid="docs-export-page"
                   className="px-1.5 py-0.5 text-[10px] rounded border border-zinc-800 text-zinc-400 hover:text-zinc-100 hover:border-zinc-600">
                   Export page
                 </button>

@@ -20,6 +20,7 @@ import {
 import {
   prepareRelease, insertRelease, getRelease, releaseView, listReleases, canSee, ownsRelease,
 } from "../lib/darkroom/releases.js";
+import { registerLensExportProvider } from "../lib/lens-export.js";
 
 const STATE = () => globalThis._concordSTATE;
 const persistDtu = (d) => { try { globalThis._concordUpsertDTU?.(d); } catch { /* the in-memory copy still serves */ } };
@@ -35,6 +36,38 @@ export default function registerDarkroomActions(registerLensAction) {
   };
   const wrap = (r, key) => (r?.ok === false ? r : { ok: true, result: key ? { [key]: r } : r });
   const R = (r) => { if (!r || r.ok === false) return r || { ok: false, error: "failed" }; const { ok: _ok, ...rest } = r; return { ok: true, result: rest }; };
+
+  // NT-103: the library's records live in SQLite (user_photos et al.),
+  // outside every collectLensExport source, so the lens-wide export
+  // excluded them. Register the caller-scoped provider on the lens's
+  // own reads: the caller's photos, albums, and presets. Read-only;
+  // a missing store or signed-out caller exports nothing.
+  registerLensExportProvider("photos", (ctx) => {
+    const db = dbOf(ctx); const uid = me(ctx);
+    if (!db || !uid) return [];
+    const rows = [];
+    for (const p of listLibrary(db, uid, {}).photos || []) {
+      rows.push({
+        id: p.id, type: "photo",
+        title: p.caption || p.filename || p.id,
+        createdAt: p.capturedAt || p.takenAt || null,
+        data: {
+          caption: p.caption, altText: p.altText, tags: p.tags,
+          rating: p.rating, flag: p.flag, label: p.label,
+          filename: p.filename, mime: p.mime, width: p.width, height: p.height,
+          camera: p.camera, lens: p.lens, exif: p.exif,
+          edited: p.edited, visibility: p.visibility, source: p.source,
+        },
+      });
+    }
+    for (const a of listAlbumsWithSmart(db, uid) || []) {
+      rows.push({ id: a.id, type: "album", title: a.name || a.id, data: { name: a.name, smart: !!a.smart, count: a.count ?? null } });
+    }
+    for (const pr of listPresets(db, uid) || []) {
+      rows.push({ id: pr.id, type: "preset", title: pr.name || pr.id, data: { name: pr.name, edit: pr.edit ?? null } });
+    }
+    return rows;
+  });
 
   // ── Library and culling ──
   registerLensAction("photos", "library", signedIn((db, uid, p) => wrap(listLibrary(db, uid, { ...(p.filter || {}), sort: p.sort }))));

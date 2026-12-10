@@ -91,6 +91,12 @@ export default function registerCollabActions(registerLensAction) {
   const cbNow = () => Date.now();
   const cbId = (p) => `${p}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
   const cbClean = (v, max = 8000) => String(v == null ? "" : v).trim().slice(0, max);
+  // CO-F1: op text is document content, not a label — whitespace is
+  // data in a text op. cbClean trims, which silently deleted every
+  // space typed as its own keystroke (a " " insert stored as "") and
+  // the edge spaces of any multi-char insert. Op text is capped in
+  // length only, never trimmed.
+  const cbOpText = (v, max = 20_000) => String(v == null ? "" : v).slice(0, max);
   // Deterministic presence color from a user id.
   const PRESENCE_COLORS = ["#3b82f6", "#22c55e", "#f59e0b", "#a855f7", "#06b6d4", "#ec4899", "#ef4444", "#14b8a6"];
   function colorFor(userId) {
@@ -284,6 +290,26 @@ export default function registerCollabActions(registerLensAction) {
     } catch (e) { return { ok: false, error: e.message }; }
   });
 
+  // CO-F3: documents had no delete path anywhere — no macro, no
+  // control — so a document (including test and mistaken ones) could
+  // never be removed. The owner deletes; the document's presence and
+  // comment threads go with it. Anyone else is refused by name.
+  registerLensAction("collab", "docDelete", (ctx, _artifact, params) => {
+    try {
+      const s = getCollabState();
+      const doc = s.documents.get(cbClean(params?.docId, 80));
+      if (!doc) return { ok: false, error: "document not found" };
+      const uid = cbUid(ctx);
+      if (doc.ownerId !== uid) return { ok: false, error: "permission denied: only the owner can delete this document" };
+      s.documents.delete(doc.id);
+      s.presence.delete(doc.id);
+      s.comments.delete(doc.id);
+      saveCollabState();
+      emitToDoc(doc.id, "collab:doc-deleted", { docId: doc.id });
+      return { ok: true, result: { deleted: doc.id } };
+    } catch (e) { return { ok: false, error: e.message }; }
+  });
+
   // List documents the caller can see (owner or has a permission entry).
   registerLensAction("collab", "docList", (ctx, _artifact, _params) => {
     try {
@@ -342,7 +368,7 @@ export default function registerCollabActions(registerLensAction) {
         pos: Math.max(0, parseInt(params?.pos) || 0),
         lamport: doc.lamport, ts: cbNow(),
       };
-      if (type === "insert") op.text = cbClean(params?.text, 20_000);
+      if (type === "insert") op.text = cbOpText(params?.text, 20_000);
       else op.len = Math.max(0, parseInt(params?.len) || 0);
       doc.ops.push(op);
       doc.updatedAt = cbNow();
@@ -939,6 +965,39 @@ export default function registerCollabActions(registerLensAction) {
       const participants = [...roster.values()].sort((a, b) => a.joinedAt - b.joinedAt);
       const uid = cbUid(ctx);
       return { ok: true, result: { sessionId, participants, count: participants.length, amJoined: roster.has(uid) } };
+    } catch (e) { return { ok: false, error: e.message }; }
+  });
+
+  // CO-F2: the host ends the session. The close rides the same
+  // lens-action path as sessionJoin/sessionLeave (POST /api/lens/run)
+  // instead of a raw PUT /api/lens/collab/:id — live, that PUT was
+  // refused 403 CSRF_FAILED and the record never closed, so the
+  // session stood "Open" forever and never reached History. Host-only:
+  // the artifact owner or the recorded host. Idempotent — closing an
+  // already-closed session answers ok with the standing record.
+  registerLensAction("collab", "sessionClose", (ctx, _artifact, params) => {
+    try {
+      const sessionId = cbClean(params?.sessionId, 80);
+      if (!sessionId) return { ok: false, error: "sessionId is required" };
+      const art = getSessionArtifact(sessionId);
+      if (!art) return { ok: false, error: "session not found" };
+      const uid = cbUid(ctx);
+      const hostId = art.data?.host?.id;
+      if (art.ownerId !== uid && hostId !== uid) {
+        return { ok: false, error: "permission denied: only the host can end this session" };
+      }
+      if (art.data?.status !== "closed") {
+        const endedAt = Number.isFinite(Number(params?.endedAt)) && Number(params.endedAt) > 0 ? Number(params.endedAt) : cbNow();
+        const filesShared = Number.isFinite(Number(params?.filesShared)) && Number(params.filesShared) >= 0
+          ? Math.floor(Number(params.filesShared))
+          : (Number.isFinite(Number(art.data?.filesShared)) ? Number(art.data.filesShared) : 0);
+        art.data = { ...art.data, status: "closed", endedAt, filesShared };
+        art.updatedAt = new Date().toISOString();
+        art.version = (art.version || 1) + 1;
+        saveCollabState();
+        emitToSession(sessionId, "collab:session-closed", { sessionId, endedAt });
+      }
+      return { ok: true, result: { sessionId, status: "closed", endedAt: art.data.endedAt ?? null, filesShared: art.data.filesShared ?? 0 } };
     } catch (e) { return { ok: false, error: e.message }; }
   });
 

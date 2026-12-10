@@ -18,7 +18,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Workflow, ArrowRight, CheckCircle2, AlertTriangle, Zap, Loader2, Search,
+  Workflow, ArrowRight, CheckCircle2, AlertTriangle, Zap, Loader2, Search, Trash2,
 } from 'lucide-react';
 import { apiHelpers, lensRun } from '@/lib/api/client';
 import { ds } from '@/lib/design-system';
@@ -31,6 +31,7 @@ type ChainType = 'deductive' | 'inductive' | 'abductive' | 'analogical' | 'causa
 
 interface Chain {
   id: string;
+  ownerId?: string | null;
   question: string;
   type?: string;
   steps?: string[];
@@ -58,6 +59,37 @@ export function ChainProofPanel() {
   const [newConclusionStatement, setNewConclusionStatement] = useState('');
   const [domainActionResult, setDomainActionResult] = useState<Record<string, unknown> | null>(null);
   const [actionRunning, setActionRunning] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingChain, setDeletingChain] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  // FIX-reasoning-005 (chain-delete leg): the Chains surface creates and
+  // lists chains but offered no delete control. The control renders only
+  // on the caller's own chains; the server enforces the same scope.
+  const { data: whoamiData } = useQuery({
+    queryKey: ['auth-whoami'],
+    queryFn: () => lensRun('auth', 'whoami', {}).then((r) => r.data),
+  });
+  const myUserId = (whoamiData?.result as { actor?: { userId?: string } } | undefined)?.actor?.userId || null;
+
+  const handleDeleteChain = useCallback(async (chainId: string) => {
+    setDeletingChain(true); setDeleteError(null);
+    try {
+      const r = await apiHelpers.reasoning.remove(chainId);
+      const out = r.data as { ok?: boolean; error?: string };
+      if (out?.ok) {
+        if (selectedChain === chainId) setSelectedChain(null);
+        setConfirmDeleteId(null);
+        queryClient.invalidateQueries({ queryKey: ['reasoning-chains'] });
+      } else {
+        setDeleteError(`Delete failed: ${out?.error || 'Unknown error'}`);
+      }
+    } catch (e) {
+      setDeleteError(`Delete failed: ${e instanceof Error ? e.message : 'Unknown error'}`);
+    } finally {
+      setDeletingChain(false);
+    }
+  }, [selectedChain, queryClient]);
 
   const { data: chainsData, isError: isError2, error: error2, refetch: refetch2, isLoading: chainsLoading } = useQuery({
     queryKey: ['reasoning-chains'],
@@ -212,26 +244,63 @@ export function ChainProofPanel() {
         </div>
         <div className="rounded border border-zinc-800 bg-zinc-950/40 max-h-[22rem] overflow-y-auto">
           {chainsLoading && <div className="p-3 space-y-2"><Skeleton variant="line" /><Skeleton variant="line" /></div>}
+          {deleteError && <p role="status" className="px-3 py-2 text-[11px] text-red-300">{deleteError}</p>}
           {chains.map((chain) => (
-            <button
+            <div
               key={chain.id}
-              onClick={() => setSelectedChain(chain.id)}
               className={cn(
-                'w-full text-left px-3 py-2 border-b border-zinc-800/80 hover:bg-violet-500/10',
+                'flex items-start gap-2 px-3 py-2 border-b border-zinc-800/80 hover:bg-violet-500/10',
                 selectedChain === chain.id && 'bg-violet-500/15 ring-1 ring-inset ring-violet-400/40',
               )}
             >
-              <p className="text-xs font-medium truncate text-white">{chain.question}</p>
-              <div className="flex items-center gap-2 mt-0.5">
-                <span className="font-mono text-[10px] text-lattice-muted">{chain.type || 'deductive'}</span>
-                <span className={cn(
-                  'text-[10px] px-1.5 py-0.5 rounded',
-                  (chain.status ? chain.status === 'concluded' : !!chain.conclusion) ? 'bg-green-400/20 text-green-400' : 'bg-neon-blue/20 text-neon-blue',
-                )}>
-                  {(chain.status ? chain.status === 'concluded' : !!chain.conclusion) ? 'concluded' : 'open'}
-                </span>
-              </div>
-            </button>
+              <button
+                type="button"
+                onClick={() => setSelectedChain(chain.id)}
+                className="min-w-0 flex-1 text-left"
+              >
+                <p className="text-xs font-medium truncate text-white">{chain.question}</p>
+                <div className="flex items-center gap-2 mt-0.5">
+                  <span className="font-mono text-[10px] text-lattice-muted">{chain.type || 'deductive'}</span>
+                  <span className={cn(
+                    'text-[10px] px-1.5 py-0.5 rounded',
+                    (chain.status ? chain.status === 'concluded' : !!chain.conclusion) ? 'bg-green-400/20 text-green-400' : 'bg-neon-blue/20 text-neon-blue',
+                  )}>
+                    {(chain.status ? chain.status === 'concluded' : !!chain.conclusion) ? 'concluded' : 'open'}
+                  </span>
+                </div>
+              </button>
+              {myUserId && chain.ownerId === myUserId ? (
+                confirmDeleteId === chain.id ? (
+                  <span className="flex shrink-0 items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteChain(chain.id)}
+                      disabled={deletingChain}
+                      className="text-[10px] px-2 py-0.5 rounded bg-red-400/20 text-red-300 hover:bg-red-400/30 disabled:opacity-50"
+                    >
+                      {deletingChain ? 'Deleting…' : 'Confirm delete'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteId(null)}
+                      className="text-[10px] px-2 py-0.5 rounded bg-zinc-500/20 text-zinc-300 hover:bg-zinc-500/30"
+                    >
+                      Keep
+                    </button>
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteId(chain.id)}
+                    aria-label={`Delete chain: ${chain.question}`}
+                    title="Delete this chain"
+                    className="shrink-0 text-zinc-400 hover:text-red-300"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                )
+              ) : null}
+            </div>
           ))}
           {!chainsLoading && chains.length === 0 && (
             <EmptyState compact title="No chains yet" description="Create a chain from a starting question. Each step needs a justification — the engine rejects bare conclusions." />

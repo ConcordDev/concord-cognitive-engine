@@ -737,6 +737,36 @@ export async function createGitHubBranch(db, userId, repo, params = {}, opts = {
   return { ok: true, ref: res.data?.ref || `refs/heads/${params.branchName}`, sha: res.data?.object?.sha || baseSha };
 }
 
+/**
+ * Open a pull request — POST /repos/{repo}/pulls. `head` is the branch with the
+ * change, `base` the branch it merges into. Real two-way write on the member's own
+ * token; a refusal comes back as GitHub's reason (e.g. 422 when a PR already
+ * exists or the branches have no difference), never as a made-up PR.
+ */
+export async function createGitHubPullRequest(db, userId, repo, params = {}, opts = {}) {
+  if (!repo) return { ok: false, reason: "missing_repo" };
+  if (!params.head) return { ok: false, reason: "missing_head" };
+  if (!params.base) return { ok: false, reason: "missing_base" };
+  if (!params.title || !String(params.title).trim()) return { ok: false, reason: "missing_title" };
+  if (params.head === params.base) return { ok: false, reason: "head_is_base" };
+  const body = {
+    title: String(params.title).slice(0, 250),
+    head: String(params.head),
+    base: String(params.base),
+    body: typeof params.body === "string" ? params.body.slice(0, 60000) : "",
+    draft: params.draft === true,
+  };
+  const res = await connectorFetch(
+    db, userId, "github", `${GITHUB_BASE}/repos/${repo}/pulls`,
+    { method: "POST", headers: { ...GITHUB_HEADERS, "Content-Type": "application/json" }, body: JSON.stringify(body) },
+    opts,
+  );
+  if (!res.ok) return res;
+  const n = res.data?.number;
+  if (typeof n !== "number") return { ok: false, reason: "no_pull_number" };
+  return { ok: true, number: n, url: res.data?.html_url || null, state: res.data?.state || null, draft: res.data?.draft === true };
+}
+
 // GitHub's commit-status API only accepts these four literal state values —
 // reject anything else BEFORE any network call rather than letting an
 // unrecognized value reach GitHub as an ad-hoc string.

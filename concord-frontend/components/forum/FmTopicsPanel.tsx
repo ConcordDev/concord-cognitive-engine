@@ -40,6 +40,11 @@ const FLAG_REASONS = [
 
 const EMPTY_DRAFT: RichDraft = { body: '', format: 'plain', images: [] };
 
+// Server topic-create caps (fmClean in server/domains/forum.js): the
+// composer shows the same limits so the caps are visible pre-click.
+const TOPIC_TITLE_MAX = 200;
+const TOPIC_BODY_MAX = 8000;
+
 function timeAgo(iso?: string) {
   if (!iso) return '';
   const diff = Date.now() - new Date(iso).getTime();
@@ -498,9 +503,11 @@ export function FmTopicsPanel({
 
       {composeOpen ? (
         <section className="bg-zinc-900/70 border border-zinc-800 rounded-xl p-3 space-y-2">
-          <input aria-label="Topic title" placeholder="Topic title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })}
+          <input aria-label="Topic title" placeholder="Topic title" value={form.title} maxLength={TOPIC_TITLE_MAX} onChange={(e) => setForm({ ...form, title: e.target.value })}
             className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
+          <p className="text-[11px] text-zinc-500 text-right">{form.title.length}/{TOPIC_TITLE_MAX}</p>
           <FmRichEditor value={draft} onChange={setDraft} rows={4} placeholder="Body — supports markdown and image embeds" />
+          <p className="text-[11px] text-zinc-500 text-right">{draft.body.length}/{TOPIC_BODY_MAX}</p>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             <select aria-label="Topic category" value={form.categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value })}
               className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100">
@@ -514,8 +521,8 @@ export function FmTopicsPanel({
             </select>
             <input aria-label="Tags (comma-separated)" placeholder="Tags (comma-sep)" value={form.tags} onChange={(e) => setForm({ ...form, tags: e.target.value })}
               className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
-            <button type="button" onClick={addTopic}
-              className="flex items-center justify-center gap-1 bg-orange-600 hover:bg-orange-500 text-white text-xs font-medium rounded-lg">
+            <button type="button" onClick={addTopic} disabled={!form.title.trim() || !draft.body.trim()}
+              className="flex items-center justify-center gap-1 bg-orange-600 hover:bg-orange-500 disabled:opacity-40 text-white text-xs font-medium rounded-lg">
               <Plus className="w-3.5 h-3.5" /> Post topic
             </button>
           </div>

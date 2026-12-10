@@ -148,13 +148,13 @@ describe("review object: self vs independent, never implied", () => {
   });
 
   it("the two seeds are kind self and listed as lacking independent review", () => {
-    for (const k of ["chem.equilibrium", "engineering.beamStudy"]) assert.equal(getDeclaration(...k.split(".")).review.kind, "self");
-    assert.deepEqual(pendingReviews().sort(), ["chem.equilibrium", "engineering.beamStudy"]);
+    for (const k of ["chem.equilibrium", "conkay_demo.vessel", "engineering.beamStudy"]) assert.equal(getDeclaration(...k.split(".")).review.kind, "self");
+    assert.deepEqual(pendingReviews().sort(), ["chem.equilibrium", "conkay_demo.vessel", "engineering.beamStudy"]);
   });
 });
 
 describe("golden: every registered declaration's reference case reproduces", () => {
-  for (const key of ["chem.equilibrium", "engineering.beamStudy"]) {
+  for (const key of ["chem.equilibrium", "conkay_demo.vessel", "engineering.beamStudy"]) {
     it(`${key} lands within its declared tolerance of the cited value`, { skip: key.startsWith("chem") && !HAVE_KERNEL ? "Cantera not installed" : false }, async () => {
       const [d, a] = key.split(".");
       const rows = await checkReferences(getDeclaration(d, a));

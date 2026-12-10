@@ -75,6 +75,7 @@ import { ChatArtifacts, type ChatArtifact } from '@/components/chat/ChatArtifact
 import { isReadAloudRequest, speakText, stopSpeaking, useSpeakingId, canSpeak } from '@/lib/chat/read-aloud';
 import ComputeBadge from '@/components/chat/ComputeBadge';
 import LowConfidenceTag from '@/components/chat/LowConfidenceTag';
+import ByoFallbackNotice, { readByoNotice, type ByoFallback } from '@/components/chat/ByoFallbackNotice';
 import CitationChips from '@/components/chat/CitationChips';
 import AnonNudge from '@/components/chat/AnonNudge';
 import BYOKeyDrawer from '@/components/chat/BYOKeyDrawer';
@@ -205,6 +206,8 @@ interface Message {
   // Set by the server when the small local backup model answered (GPU brain offline).
   confidence?: 'low';
   confidenceReason?: string;
+  // Set when the user's own key failed and Concord's free brain answered.
+  byoFallback?: ByoFallback;
   oracleResponse?: OracleResponseData;
   toolCalls?: Array<{
     tool: string;
@@ -772,14 +775,18 @@ export function ChatWorkspacePanel(_props: ChatWorkspacePanelProps = {}) {
   // never as other content standing in for the transcript.
   const [threadLoading, setThreadLoading] = useState(false);
   useEffect(() => {
-    if (!selectedConversation) { setThreadLoading(false); return; }
+    if (!selectedConversation) { setLocalMessages([]); setThreadLoading(false); return; }
     if (locallyCreatedSessionRef.current === selectedConversation) {
       locallyCreatedSessionRef.current = null;
       return;
     }
     const saved = loadMessagesForSession<Message>(selectedConversation);
+    // FIX-black-market-006: a thread switch must not leave the previous
+    // thread's messages standing in the pane while this one loads (or,
+    // for a fresh Ask thread, at all). Paint this thread's saved
+    // messages — empty included — before any server hydration.
+    setLocalMessages(saved);
     if (saved.length > 0) {
-      setLocalMessages(saved);
       setThreadLoading(false);
       // Signed out, this device is the record. Signed in, the cache only
       // paints first; the server's copy below is the one that counts.
@@ -823,6 +830,7 @@ export function ChatWorkspacePanel(_props: ChatWorkspacePanelProps = {}) {
             webAugmented: !!meta.webAugmented,
             confidence: meta.answerConfidence === 'low' ? 'low' : undefined,
             confidenceReason: typeof meta.answerConfidenceReason === 'string' ? meta.answerConfidenceReason : undefined,
+            byoFallback: readByoNotice(meta.byoFallback, meta.byoLimit),
           };
         });
         setLocalMessages((prev) => mergeHydratedThread(hydrated, prev.filter((m) => !saved.some((x) => x.id === m.id)), baseIds));
@@ -1268,7 +1276,7 @@ export function ChatWorkspacePanel(_props: ChatWorkspacePanelProps = {}) {
           (systemPrompt ? '\n\n' : '') +
           `Current domain context: ${domainContext}. Use domain-specific knowledge and terminology.`;
         if (domainContext === 'black-market') {
-          systemPrompt += ' Prices in this lens are Sparks only, never real money, dollars, or fiat.';
+          systemPrompt += ' Prices in this lens are Sparks only, never real money, dollars, or fiat. If asked what the prices are denominated in, identify them as Sparks — the lens copy states Sparks only, so do not say the lens data leaves the currency unidentified.';
         }
       }
 
@@ -1346,6 +1354,8 @@ export function ChatWorkspacePanel(_props: ChatWorkspacePanelProps = {}) {
             artifacts: meta.artifacts,
             answerConfidence: meta.answerConfidence,
             answerConfidenceReason: meta.answerConfidenceReason,
+            byoFallback: meta.byoFallback,
+            byoLimit: meta.byoLimit,
             ...(meta.cockpit ? { meta: { cockpit: meta.cockpit } } : {}),
             recovered: true,
           };
@@ -1608,6 +1618,7 @@ export function ChatWorkspacePanel(_props: ChatWorkspacePanelProps = {}) {
         confidenceReason: typeof (data.answerConfidenceReason ?? data.meta?.answerConfidenceReason) === 'string'
           ? String(data.answerConfidenceReason ?? data.meta?.answerConfidenceReason)
           : undefined,
+        byoFallback: readByoNotice(data.byoFallback ?? data.meta?.byoFallback, data.byoLimit ?? data.meta?.byoLimit),
         wasSynthesized: !!data.wasSynthesized,
         shadowsUsed: typeof data.shadowsUsed === 'number' ? data.shadowsUsed : undefined,
         // Which brain/source produced this.
@@ -2625,6 +2636,7 @@ export function ChatWorkspacePanel(_props: ChatWorkspacePanelProps = {}) {
                 {message.role === 'assistant' && (
                   <LowConfidenceTag confidence={message.confidence} reason={message.confidenceReason} />
                 )}
+                {message.role === 'assistant' && <ByoFallbackNotice fallback={message.byoFallback} />}
 
               </div>
             )}

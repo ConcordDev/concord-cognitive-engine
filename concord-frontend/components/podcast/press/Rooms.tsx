@@ -276,7 +276,14 @@ function ShowPage({ showId }: { showId: string }) {
   const show = detail.data?.result?.show;
   if (detail.data && !detail.data.ok) return <div><p className="tp-error" role="alert">{detail.data.error}</p><button type="button" className="tp-btn mt-3" onClick={() => writeAddress({ show: null })}>All shows</button></div>;
   if (!show) return <div className="space-y-3" role="status" aria-label="Loading the show"><div className="tp-skeleton h-40" /><div className="tp-skeleton h-24" /></div>;
-  const follow = async () => { const r = await pcw('show-subscribe', { id: show.id }); if (!r.ok) setMsg({ ok: false, text: r.error || 'Could not follow.' }); };
+  const follow = async () => {
+    const wasSubscribed = show.subscribed;
+    const r = await pcw('show-subscribe', { id: show.id });
+    // FIX-podcast-008: subscribe and unsubscribe both report feedback.
+    setMsg(r.ok
+      ? { ok: true, text: wasSubscribed ? `Unsubscribed from ${show.title}.` : `Subscribed to ${show.title}.` }
+      : { ok: false, text: r.error || 'Could not follow.' });
+  };
   const refresh = async () => { const r = await pcw<{ ingested: number }>('rss-refresh', { showId: show.id }); setMsg(r.ok && r.result ? { ok: true, text: `${r.result.ingested} episodes in the feed.` } : { ok: false, text: r.error || 'The feed did not load.' }); };
   const review = async () => {
     const r = await pcw('show-rate', { showId: show.id, rating, text });

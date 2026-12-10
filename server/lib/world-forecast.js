@@ -133,13 +133,15 @@ function ensureForecastTable(db) {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       world_id TEXT NOT NULL,
       forecast_json TEXT NOT NULL,
-      composed_at INTEGER NOT NULL DEFAULT (unixepoch())
+      composed_at INTEGER NOT NULL DEFAULT (unixepoch()),
+      composed_by TEXT
     )
   `);
   db.exec(`CREATE INDEX IF NOT EXISTS idx_forecasts_world ON world_forecasts(world_id, composed_at DESC)`);
   // FIX-forecast-002: archived forecasts are owned by their creator
   // (founder ruling, DUTCH-DECISIONS-46 #12). The table predates the
-  // ruling and has no creator column — add it in place. Rows persisted
+  // ruling: a table created before it has no creator column, so add it in
+  // place (a new table is created with it, above). Rows persisted
   // before the stamp carry NULL: they belong to no one, and no owner's
   // export may claim them.
   const cols = db.prepare(`PRAGMA table_info(world_forecasts)`).all();

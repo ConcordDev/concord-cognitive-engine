@@ -1,9 +1,17 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Leaf, Plus, Check, Filter, Loader2, TrendingDown } from 'lucide-react';
+import { Leaf, Plus, Check, Filter, Loader2, TrendingDown, Trash2 } from 'lucide-react';
 import { api } from '@/lib/api/client';
+import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import { cn } from '@/lib/utils';
+
+interface LoggedEntry {
+  id: string;
+  slug: string;
+  kgSaved: number;
+  at: string;
+}
 
 export interface ClimateAction {
   slug: string;
@@ -26,6 +34,7 @@ export function ClimateActions({ onLogged }: ClimateActionsProps) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [logged, setLogged] = useState<Record<string, number>>({});
+  const [entries, setEntries] = useState<LoggedEntry[]>([]);
   const [filter, setFilter] = useState<ClimateAction['category'] | 'all'>('all');
   const [effortMax, setEffortMax] = useState<number>(5);
 
@@ -61,11 +70,25 @@ export function ClimateActions({ onLogged }: ClimateActionsProps) {
         domain: 'eco', action: 'climate-actions-logged', input: { sinceDays: 30 },
       });
       const counts: Record<string, number> = {};
+      const list: LoggedEntry[] = [];
       for (const e of (res.data?.result?.entries || [])) {
         counts[e.slug] = (counts[e.slug] || 0) + 1;
+        list.push({ id: e.id, slug: e.slug, kgSaved: e.kgSaved, at: e.at });
       }
       setLogged(counts);
+      setEntries(list.slice().reverse());
     } catch { /* best effort */ }
+  }
+
+  async function unlog(entryId: string) {
+    try {
+      await api.post('/api/lens/run', {
+        domain: 'eco', action: 'climate-actions-unlog', input: { entryId },
+      });
+    } catch (e) {
+      console.error('[Actions] unlog failed', e);
+    }
+    await refreshLogged();
   }
 
   async function logAction(action: ClimateAction) {
@@ -76,6 +99,7 @@ export function ClimateActions({ onLogged }: ClimateActionsProps) {
         input: { slug: action.slug, kgCo2eSavedThisInstance: action.kgCo2eSavedPerYear / 52 },
       });
       onLogged?.(action.slug, action.kgCo2eSavedPerYear / 52);
+      await refreshLogged();
     } catch (e) {
       console.error('[Actions] log failed', e);
     }
@@ -177,6 +201,29 @@ export function ClimateActions({ onLogged }: ClimateActionsProps) {
           </ul>
         )}
       </div>
+      {entries.length > 0 && (
+        <div className="border-t border-white/10 px-3 py-2">
+          <div className="text-[10px] uppercase tracking-wider text-gray-400 mb-1.5">Your log · last 30 days</div>
+          <ul className="space-y-1">
+            {entries.map(e => {
+              const action = actions.find(a => a.slug === e.slug);
+              return (
+                <li key={e.id} className="flex items-center gap-2 text-[11px]">
+                  <span className="flex-1 min-w-0 truncate text-gray-200">{action?.title || e.slug}</span>
+                  <span className="text-gray-500">{new Date(e.at).toLocaleDateString()}</span>
+                  <span className="text-green-400">{(e.kgSaved || 0).toFixed(1)} kg</span>
+                  <StickyDeleteConfirm
+                    onConfirm={() => unlog(e.id)}
+                    armLabel={<Trash2 className="w-3.5 h-3.5" />}
+                    armAriaLabel={`Remove log entry for ${action?.title || e.slug}`}
+                    className="p-1 rounded hover:bg-red-500/10 text-gray-400 hover:text-red-400"
+                  />
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
     </div>
   );
 }

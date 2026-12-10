@@ -64,7 +64,11 @@ function fileFingerprint(content) {
 
 const SNIPPET_KIND = "code_snippet";
 const SNAPSHOT_KIND = "code_snapshot_bundle";
-const MULTI_FILE_PLAN_TIMEOUT_MS = 25_000;
+// How long Ask and the multi-file plan wait for the model before cancelling
+// the call. CONCORD_CODE_LLM_DEADLINE_MS overrides it (tests use a short one).
+const MULTI_FILE_PLAN_TIMEOUT_MS = Number(process.env.CONCORD_CODE_LLM_DEADLINE_MS) > 0
+  ? Number(process.env.CONCORD_CODE_LLM_DEADLINE_MS)
+  : 25_000;
 const SEARCH_RESULT_CAP = 500;
 
 // GH-3b — verify-and-retry loop helpers (module-scope: pure functions, no
@@ -907,7 +911,7 @@ Rules:
 
     let raw = "";
     try {
-      const llmRes = await withTimeout(ctx.llm.chat({
+      const llmRes = await llmChatWithin(ctx, {
         messages: [
           { role: "system", content: sys },
           { role: "user", content: userMsg },
@@ -915,7 +919,7 @@ Rules:
         temperature: 0.1,
         maxTokens: 4096,
         slot: "conscious",
-      }), MULTI_FILE_PLAN_TIMEOUT_MS);
+      }, MULTI_FILE_PLAN_TIMEOUT_MS);
       raw = String(llmRes?.text || llmRes?.content || llmRes?.message?.content || "");
     } catch (e) {
       return { ok: false, error: `llm error: ${e?.message || "unknown"}` };
@@ -1077,8 +1081,11 @@ Rules:
     const maxRetries = Math.min(Math.max(Number.isFinite(rawMaxRetries) ? rawMaxRetries : 2, 0), 3);
     const totalAttemptsAllowed = maxRetries + 1;
 
-    const runMacro = ctx?.runMacro || globalThis.__concordRunMacro;
-    if (typeof runMacro !== "function") return { ok: false, error: "runMacro unavailable" };
+    // multi-file-plan and multi-file-apply are lens actions: runMacro alone
+    // throws "macro not found", so every attempt failed in ms.
+    if (typeof (ctx?.runMacro || globalThis.__concordRunMacro) !== "function" && typeof globalThis.__concordLensActions?.get !== "function") {
+      return { ok: false, error: "runMacro unavailable" };
+    }
 
     const attempts = [];
     let feedback = null;
@@ -1095,7 +1102,7 @@ Rules:
 
       let planRes;
       try {
-        planRes = await runMacro("code", "multi-file-plan", planParams, ctx);
+        planRes = await runLensOrMacro(ctx, "code", "multi-file-plan", planParams);
       } catch (e) {
         planRes = { ok: false, error: `multi-file-plan threw: ${e?.message || e}` };
       }
@@ -1120,7 +1127,7 @@ Rules:
       let applyResult;
       if (!isThirdPartyRepo) {
         try {
-          const applyRes = await runMacro("code", "multi-file-apply", { edits }, ctx);
+          const applyRes = await runLensOrMacro(ctx, "code", "multi-file-apply", { edits });
           applyResult = {
             ok: !!applyRes?.ok,
             attempted: true,
@@ -1195,15 +1202,16 @@ Rules:
     if (!patch) {
       const taskQuery = String(params.taskQuery || params.prompt || "").trim();
       if (!taskQuery) return { ok: false, error: "patch (a propose-verified-patch result) or taskQuery required" };
-      const runMacro = ctx?.runMacro || globalThis.__concordRunMacro;
-      if (typeof runMacro !== "function") return { ok: false, error: "runMacro unavailable to derive a verified patch" };
+      if (typeof (ctx?.runMacro || globalThis.__concordRunMacro) !== "function" && typeof globalThis.__concordLensActions?.get !== "function") {
+        return { ok: false, error: "runMacro unavailable to derive a verified patch" };
+      }
       const deriveParams = { taskQuery, repo: params.repo, ref: params.ref };
       if (params.projectId) deriveParams.projectId = params.projectId;
       if (params.maxEdits) deriveParams.maxEdits = params.maxEdits;
       if (params.retrievalLimit) deriveParams.retrievalLimit = params.retrievalLimit;
       if (params.maxRetries !== undefined) deriveParams.maxRetries = params.maxRetries;
       try {
-        patch = await runMacro("code", "propose-verified-patch", deriveParams, ctx);
+        patch = await runLensOrMacro(ctx, "code", "propose-verified-patch", deriveParams);
       } catch (e) {
         return { ok: false, error: `propose-verified-patch threw: ${e?.message || e}` };
       }
@@ -1232,6 +1240,8 @@ Rules:
 
     const proposal = codePushGovernance.createProposal({
       userId, repo: params.repo, baseRef: params.ref, branchName: params.branchName, edits,
+      // Opt-in: { title, body? } opens a PR into `ref` once every file is pushed.
+      pullRequest: params.pullRequest || null,
     });
     return { ok: true, result: { proposal } };
   });
@@ -1289,7 +1299,7 @@ Rules:
       : `Language: ${language}\n\nCode so far:\n${trimmedPrefix}\n\nContinue the code.`;
 
     try {
-      const llmRes = await withTimeout(ctx.llm.chat({
+      const llmRes = await llmChatWithin(ctx, {
         messages: [
           { role: "system", content: sys },
           { role: "user", content: user },
@@ -1297,7 +1307,7 @@ Rules:
         temperature: 0.1,
         maxTokens,
         slot: "utility",
-      }), 3500);
+      }, 3500);
       const raw = String(llmRes?.text || llmRes?.content || llmRes?.message?.content || "").trim();
       const stripped = raw.replace(/^```[a-zA-Z]*\n?/, "").replace(/\n?```$/, "").trim();
       return { ok: true, result: { completion: stripped, model: "utility" } };
@@ -2675,20 +2685,26 @@ Rules:
       .filter(t => t.type === "blob" && t.size != null && t.size < 100_000 && isTextPath(t.path))
       .slice(0, 60);
     const files = ensureFiles(s, userId, projectId);
+    const git = ensureGit(s, userId, projectId);
+    // Paths the member has changed and not committed keep the member's copy:
+    // a pull never overwrites uncommitted work.
+    const local = new Set([...git.modified, ...git.staged]);
     const pulled = [];
+    const remoteContent = {};
+    const keptLocal = [];
     for (const blob of textBlobs) {
       try {
         const raw = await fetchRaw(`https://raw.githubusercontent.com/${owner}/${repo}/${ref || meta?.default_branch || "main"}/${blob.path}`);
         if (raw == null) continue;
-        files.set(blob.path, { content: raw, modifiedAt: isoC() });
+        remoteContent[blob.path] = raw;
+        if (local.has(blob.path)) keptLocal.push(blob.path);
+        else files.set(blob.path, { content: raw, modifiedAt: isoC() });
         pulled.push(blob.path);
       } catch { /* skip individual blob failures */ }
     }
-    const git = ensureGit(s, userId, projectId);
     // The content GitHub had at pull time is the base a proof measures
     // against and the `before` a push proposal conflict-checks with.
-    git.remoteBase = {};
-    for (const path of pulled) git.remoteBase[path] = files.get(path).content;
+    git.remoteBase = { ...remoteContent };
     git.remoteBaseRef = ref || meta?.default_branch || "main";
     if (!git.remote || typeof git.remote !== "object") git.remote = {};
     git.remote = {
@@ -2698,6 +2714,42 @@ Rules:
       stars: meta?.stargazers_count || 0,
       pulledAt: isoC(),
     };
+    // A baseline commit of what GitHub had, so the project has a "before" to
+    // diff, review, pin against and push from (pulled files are not "modified",
+    // so they could never be staged and committed by hand). It is made even
+    // when the project holds uncommitted work: that work is left out of the
+    // commit and stays uncommitted, a change on top of what GitHub had.
+    // (Skipping the commit there left pulled files in no commit at all, so a
+    // fix to one could never be pinned, verified or pushed.)
+    let baselineCommit = null;
+    let baselineSkipped = null;
+    if (!pulled.length) baselineSkipped = "nothing_pulled";
+    else {
+      const tree = snapshotTree(s, userId, projectId);
+      const committed = headTree(git);
+      for (const p of local) {
+        if (typeof committed[p] === "string") tree[p] = committed[p];
+        else delete tree[p];
+      }
+      Object.assign(tree, remoteContent);
+      const seq = ensureSeqC(s, userId);
+      const commit = {
+        id: shortIdC("c"),
+        message: `Pulled ${owner}/${repo} @ ${git.remoteBaseRef}`,
+        paths: pulled.slice(),
+        author: userId,
+        branch: git.branch,
+        committedAt: isoC(),
+        parent: git.head,
+        number: `C-${String(seq.commit).padStart(5, "0")}`,
+        tree,
+      };
+      seq.commit++;
+      git.log.unshift(commit);
+      git.head = commit.id;
+      git.branchHeads[git.branch] = commit.id;
+      baselineCommit = { id: commit.id, number: commit.number, message: commit.message };
+    }
     saveWS();
     return {
       ok: true,
@@ -2706,43 +2758,29 @@ Rules:
         pulledFiles: pulled.length,
         skipped: textBlobs.length - pulled.length,
         files: pulled,
+        baselineCommit,
+        baselineSkipped,
+        keptLocal,
       },
     };
   });
 
+  // github-push used to answer ok:true and log a "push" that never reached
+  // GitHub (delivered:false). Nothing is pushed from here. Real pushes go
+  // through the governed paths: code.proof-push (a green proof) and the Fix
+  // pipeline's verified tickets, both as proposals a person approves, onto a
+  // new branch, with the member's own GitHub connection.
   registerLensAction("code", "github-push", (ctx, _a, params = {}) => {
   try {
     const s = getWorkspaceState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const userId = aidC(ctx);
     const projectId = String(params.projectId || "");
     if (!projectId) return { ok: false, error: "projectId required" };
-    const git = ensureGit(s, userId, projectId);
+    const git = ensureGit(s, aidC(ctx), projectId);
     if (!git.remote?.provider) return { ok: false, error: "no remote configured — pull a repo first" };
-    const message = String(params.message || "").trim();
-    if (!message) return { ok: false, error: "commit message required" };
-    const files = ensureFiles(s, userId, projectId);
-    if (files.size === 0) return { ok: false, error: "no files to push" };
-    if (!Array.isArray(git.pushLog)) git.pushLog = [];
-    const entry = {
-      id: shortIdC("push"),
-      message,
-      branch: String(params.branch || git.branch),
-      fileCount: files.size,
-      bytes: Array.from(files.values()).reduce((sum, f) => sum + f.content.length, 0),
-      remote: { owner: git.remote.owner, repo: git.remote.repo },
-      pushedAt: isoC(),
-      // GitHub write needs an OAuth token supplied via the BYO key
-      // drawer; without one, the push is staged locally as a manifest.
-      delivered: false,
-    };
-    git.pushLog.unshift(entry);
-    saveWS();
     return {
-      ok: true,
-      result: {
-        push: entry,
-        note: "Push staged locally. Connect a GitHub OAuth token in BYO keys to deliver.",
-      },
+      ok: false,
+      error: "push_not_available",
+      message: "Nothing was sent to GitHub. Push a proven change from Proof, or a verified fix from the Fix pipeline, as a proposal you approve.",
     };
     } catch (e) { return handlerFailure(e); }
 });
@@ -2925,7 +2963,7 @@ Rules:
     const userMsg = `Attached files:\n\n${ctxBlocks || "(no files in this project yet)"}\n\n---\n\nQuestion: ${message}`;
     let raw = "";
     try {
-      const r = await withTimeout(ctx.llm.chat({
+      const r = await llmChatWithin(ctx, {
         messages: [
           { role: "system", content: sys },
           ...history,
@@ -2934,10 +2972,28 @@ Rules:
         temperature: 0.3,
         maxTokens: 1500,
         slot: "conscious",
-      }), MULTI_FILE_PLAN_TIMEOUT_MS);
+      }, MULTI_FILE_PLAN_TIMEOUT_MS);
+      // No model answered: say why instead of reporting success with a
+      // "(no response)" placeholder. The user's own BYO limit comes back with
+      // its own message and next step (byoLimit).
+      if (r?.ok === false) {
+        return {
+          ok: false,
+          error: r?.byoLimit ? "byo_limit" : String(r?.error || "no_answer"),
+          message: String(r?.message || r?.reason || "No model answered: the model call failed."),
+          ...(r?.byoLimit ? { byoLimit: r.byoLimit } : {}),
+        };
+      }
       raw = String(r?.text || r?.content || r?.message?.content || "").trim();
     } catch (e) {
-      return { ok: false, error: `llm error: ${e?.message || "unknown"}` };
+      const timedOut = e?.message === "timeout";
+      return {
+        ok: false,
+        error: timedOut ? "timeout" : "llm_error",
+        message: timedOut
+          ? `No answer within ${Math.max(1, Math.round(MULTI_FILE_PLAN_TIMEOUT_MS / 1000))}s; the model call was cancelled.`
+          : `The model call failed: ${e?.message || "unknown"}`,
+      };
     }
     return {
       ok: true,
@@ -3216,6 +3272,21 @@ Rules:
   registerCodeProof(registerLensAction, {
     getWorkspaceState, saveWS, aidC, bucketC, ensureFiles, ensureGit, headTree,
     tsLang, analyzeFile, lineDiff, codePushGovernance, isTextPath,
+    // The files a project starts with, as its first commit (the same shape git-commit
+    // writes), so the project has a "last commit" to measure a fix against.
+    commitAll: (s, userId, projectId, message) => {
+      const git = ensureGit(s, userId, projectId);
+      const seq = ensureSeqC(s, userId);
+      const tree = snapshotTree(s, userId, projectId);
+      const commit = { id: shortIdC("c"), message, paths: Object.keys(tree), author: userId, branch: git.branch, committedAt: isoC(), parent: git.head, number: `C-${String(seq.commit).padStart(5, "0")}`, tree };
+      seq.commit++;
+      git.log.unshift(commit);
+      git.head = commit.id;
+      git.branchHeads[git.branch] = commit.id;
+      git.staged.clear();
+      git.modified.clear();
+      return commit;
+    },
     newProject: (s, userId, { name, description }) => {
       const seq = ensureSeqC(s, userId);
       const proj = { id: uidC("proj"), number: `P-${String(seq.proj).padStart(4, "0")}`, name, description: description || "", language: "", createdAt: isoC(), lastOpenedAt: isoC() };
@@ -3285,6 +3356,23 @@ function toSnapshotShape(dtu) {
     committedAt: dtu.machine?.committedAt || dtu.createdAt,
     createdAt: dtu.createdAt,
   };
+}
+
+/**
+ * ctx.llm.chat with a deadline that also CANCELS the model call when it is
+ * hit. withTimeout alone only stopped waiting: the model call kept its slot in
+ * the server's model queue until the model's own 120s timeout, so a burst of
+ * abandoned calls (Ask retries or autocomplete keystrokes against a slow or
+ * unreachable model) filled every slot and stalled all chat on the server.
+ * The signal is aborted on every exit, which is harmless after a reply.
+ */
+async function llmChatWithin(ctx, args, ms) {
+  const ac = new AbortController();
+  try {
+    return await withTimeout(ctx.llm.chat({ ...args, signal: ac.signal }), ms);
+  } finally {
+    ac.abort();
+  }
 }
 
 function withTimeout(promise, ms) {

@@ -368,6 +368,30 @@ describe('(B6) math — never fabricates a number on failure', () => {
     expect(r.spoken).toContain("won't guess");
   });
 
+  it('does not hijack a plumbing code question as CAS prose', () => {
+    expect(skill.match('What is the minimum slope for a 2-inch horizontal drain?')).toBeNull();
+    expect(skill.match('what is 2+2')).toEqual({ query: '2+2' });
+  });
+
+  it('routes a drain-slope question to the plumbing engine and states the slope', async () => {
+    const plumbing = CONKAY_SKILLS.find((s) => s.id === 'plumbing-drain-slope')!;
+    const args = plumbing.match('What is the minimum slope for a 2-inch horizontal drain?');
+    expect(args).not.toBeNull();
+    const r = await plumbing.run(args!, makeCtx({
+      runMacro: vi.fn().mockResolvedValue({
+        ok: true,
+        result: {
+          pipeSize: '2"',
+          slopePerFoot: '0.25" per foot (2.08%)',
+          ipcCode: 'IPC Table 704.1 — 2" pipe requires 0.25"/ft minimum',
+        },
+      }),
+    }));
+    expect(r.spoken).toContain('0.25" per foot');
+    expect(r.spoken).toContain('IPC Table 704.1');
+    expect(r.toolCalls?.[0]?.tool).toBe('plumbing.drainSlope');
+  });
+
   it('reports a real CAS answer when ok:true', async () => {
     const r = await skill.run({ query: '2+2' }, makeCtx({
       runMacro: vi.fn().mockResolvedValue({

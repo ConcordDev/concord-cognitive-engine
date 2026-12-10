@@ -61,21 +61,35 @@ export async function checkInvariants(db, turnState = {}) {
       isValid = false;
     }
 
-    // Check 3: Envelope validation (hard gate — must always run)
+    // Check 3: Envelope validation.
+    // dtu-protocol.js exports no standalone `validate` (only the
+    // DTUProtocol#validate instance method, for a full DTU envelope, which a
+    // macro result is not shaped like), so this check has never actually
+    // run. It keeps its old outcome (does not fail the turn) but now says so
+    // (checked:false) instead of reporting a validation that did not happen.
+    // What a macro result's envelope must satisfy is an open design question.
     let envelopeValid = true;
+    let envelopeChecked = false;
+    let envelopeDetail = 'not_checked: dtu-protocol.js exports no validate() for a macro result';
     try {
       const { validate: validateEnvelope } = await import('./dtu-protocol.js');
-      if (validateEnvelope && turnState.macroResult) {
-        envelopeValid = validateEnvelope(turnState.macroResult);
+      if (typeof validateEnvelope === 'function' && turnState.macroResult) {
+        envelopeValid = !!validateEnvelope(turnState.macroResult);
+        envelopeChecked = true;
+        envelopeDetail = envelopeValid ? 'valid' : 'invalid';
       }
     } catch (e) {
       logger.debug?.('[csl-invariant-gates] envelope validation error: %s', e.message);
       envelopeValid = false;
+      envelopeChecked = true;
+      envelopeDetail = 'validator_error';
     }
 
     checks.push({
       name: 'envelope_valid',
-      pass: envelopeValid
+      pass: envelopeValid,
+      checked: envelopeChecked,
+      detail: envelopeDetail
     });
     if (!checks[checks.length - 1].pass) {
       isValid = false;

@@ -120,7 +120,7 @@ export function MarketingContentPanel({ onChange }: { onChange: () => void }) {
         ) : (
           <ul className="space-y-1">
             {content.map((c) => (
-              <li key={c.id} className="flex items-center justify-between bg-zinc-900/70 border border-zinc-800 rounded-lg px-3 py-2">
+              <li key={c.id} className="flex items-center justify-between bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-2">
                 <div>
                   <p className="text-xs text-zinc-200">{c.title}</p>
                   <p className="text-[10px] text-zinc-400 capitalize">{c.channel} · {c.scheduledDate || 'unscheduled'}</p>
@@ -165,7 +165,7 @@ export function MarketingContentPanel({ onChange }: { onChange: () => void }) {
         ) : (
           <ul className="space-y-2">
             {tests.map((t) => (
-              <li key={t.id} className="bg-zinc-900/70 border border-zinc-800 rounded-xl p-3">
+              <li key={t.id} className="bg-zinc-900 border border-zinc-800 rounded-xl p-3">
                 <div className="flex items-center justify-between mb-1.5">
                   <p className="text-sm font-semibold text-zinc-100">{t.name}</p>
                   <div className="flex items-center gap-2">

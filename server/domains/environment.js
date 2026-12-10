@@ -591,7 +591,17 @@ export default function registerEnvironmentActions(registerLensAction) {
     return { ok: true, result: { offset: off } };
   });
 
-  // ── Real EPA EJScreen API (environmental justice scoring) ───
+  // ── EPA EJScreen (environmental justice scoring) ───────────
+  // EV-F1: EPA removed EJScreen from public access on 2025-02-05 and
+  // discontinued the tool — ejscreen.epa.gov no longer serves the
+  // REST broker (connections die at the transport, which surfaced to
+  // users as the raw "EJScreen unreachable: fetch failed"). There is
+  // no successor EPA endpoint; unofficial mirrors are a product call,
+  // not a repoint a lookup may silently make. The macro still tries
+  // the broker (bounded, so a dead host can't stall the panel) and
+  // every failure answers with the named, honest unavailability
+  // instead of raw transport text.
+  const EJSCREEN_UNAVAILABLE = "EJScreen is unavailable: the EPA discontinued EJScreen in February 2025 and the lookup service no longer exists";
 
   registerLensAction("environment", "epa-ejscreen", async (_ctx, _a, params = {}) => {
     const lat = Number(params.lat);
@@ -600,8 +610,8 @@ export default function registerEnvironmentActions(registerLensAction) {
     if (!Number.isFinite(lat) || !Number.isFinite(lng)) return { ok: false, error: "lat and lng required" };
     try {
       const url = `https://ejscreen.epa.gov/mapper/ejscreenRESTbroker.aspx?namestr=&geometry={"spatialReference":{"wkid":4326},"x":${lng},"y":${lat}}&distance=${radiusMiles}&unit=9035&areatype=&areaid=&f=pjson`;
-      const r = await globalThis.fetch(url);
-      if (!r.ok) return { ok: false, error: `EJScreen ${r.status}` };
+      const r = await globalThis.fetch(url, { signal: AbortSignal.timeout(10_000) });
+      if (!r.ok) return { ok: false, error: EJSCREEN_UNAVAILABLE };
       const data = await r.json();
       return {
         ok: true,
@@ -612,7 +622,7 @@ export default function registerEnvironmentActions(registerLensAction) {
         },
       };
     } catch (e) {
-      return { ok: false, error: `EJScreen unreachable: ${e?.message || "network"}` };
+      return { ok: false, error: EJSCREEN_UNAVAILABLE };
     }
   });
 

@@ -18,6 +18,7 @@ import {
   ensureCrossbreedingTables,
   generateHybrid,
   getLineage,
+  bredSpeciesRecord,
 } from "../lib/creature-crossbreeding.js";
 import { buildCreaturePortraitSvg, summarizePartCounts } from "../lib/creature-portrait.js";
 import { registerCitation } from "../economy/royalty-cascade.js";
@@ -67,6 +68,51 @@ function speciesOf(row) {
   if (row.species_id) return String(row.species_id);
   const a = String(row.archetype || "");
   return a.startsWith("creature:") ? a.slice("creature:".length) : a;
+}
+
+// ── Lineage persistence + lookup hardening (Pair-4 return) ─────────────
+// generateHybrid persists the lineage row best-effort; a fresh breed
+// whose row never landed reads as "No lineage record" in the browser
+// even though the breed receipt names the creature. The breed macro
+// verifies the row and repairs it from the hybrid result when absent.
+export function persistLineageRow(db, { hybrid, parents, generation, stability, crossWorld }) {
+  if (!db || !hybrid?.id || !Array.isArray(parents) || parents.length < 2) return false;
+  try {
+    ensureCrossbreedingTables(db);
+    const existing = db.prepare(`SELECT child_id FROM creature_lineage WHERE child_id = ?`).get(hybrid.id);
+    if (existing) return true;
+    db.prepare(`
+      INSERT INTO creature_lineage (child_id, parent_a, parent_b, generation, stability, cross_world, blueprint, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, unixepoch())
+    `).run(hybrid.id, parents[0], parents[1], generation ?? 1, stability ?? 0.5, crossWorld ? 1 : 0, JSON.stringify(hybrid));
+    return !!db.prepare(`SELECT child_id FROM creature_lineage WHERE child_id = ?`).get(hybrid.id);
+  } catch {
+    return false;
+  }
+}
+
+// When the direct child_id lookup misses, the record may still stand
+// under the blueprint's own id (child_id divergence) or in a blueprint
+// DTU whose body names this creature and its parents. Both are real
+// records — surface them instead of reporting no lineage.
+export function lineageFallback(db, creatureId) {
+  if (!db || !creatureId) return null;
+  try {
+    // Bounded prefilter: escaped LIKE over the small creature_lineage
+    // table, capped rows, exact id match after parse. No scan of the
+    // dtus table — lineage surfaces only from lineage rows.
+    const escaped = String(creatureId).replace(/[\\%_]/g, (c) => `\\${c}`);
+    const rows = db.prepare(
+      `SELECT * FROM creature_lineage WHERE blueprint LIKE ? ESCAPE '\\' LIMIT 50`
+    ).all(`%${escaped}%`);
+    for (const row of rows || []) {
+      try {
+        const bp = JSON.parse(row.blueprint);
+        if (bp?.id === creatureId) return row;
+      } catch { /* skip unparseable blueprint */ }
+    }
+  } catch { /* lineage table absent */ }
+  return null;
 }
 
 // ── Asset Studio — creature authoring / lineage helpers ────────────────
@@ -237,14 +283,19 @@ export default function registerCreatureMacros(register) {
     return { ok: true, creatures, count: creatures.length };
   }, { note: "live creatures in a world with taxonomy + genotype (CreatureSystem render feed)" });
 
-  register("creatures", "taxonomy", async (_ctx, input = {}) => {
+  register("creatures", "taxonomy", async (ctx, input = {}) => {
     // Accept the codebase-standard snake_case species_id as well as the legacy
     // camelCase speciesId (playtest finding #6 — intra-domain consistency).
     const speciesId = input.species_id || input.speciesId;
     if (!speciesId) return { ok: false, reason: "missing_species_id" };
     const taxonomy = authoredTaxonomy(speciesId);
-    if (!taxonomy) return { ok: false, reason: "unknown_species" };
-    return { ok: true, taxonomy };
+    if (taxonomy) return { ok: true, taxonomy };
+    // Pair-4 F2 — bred species are not in the authored catalog; they resolve
+    // from the bred-species registry (the lineage blueprints generateHybrid
+    // stamps with a minted species id + taxonomy record).
+    const bred = bredSpeciesRecord(ctx?.db, String(speciesId));
+    if (bred?.taxonomy) return { ok: true, taxonomy: bred.taxonomy, bred: true, creatureId: bred.childId };
+    return { ok: false, reason: "unknown_species" };
   }, { note: "taxonomy record (clade/topology/diet) for a species id" });
 
   /**
@@ -360,7 +411,12 @@ export default function registerCreatureMacros(register) {
     if (!db) return { ok: false, reason: "no_db" };
     const creatureId = input.creatureId || input.creature_id;
     if (!creatureId) return { ok: false, reason: "missing_creature_id" };
-    return { ok: true, lineage: getLineage(db, creatureId) || { self: null, descendants: [] } };
+    const lineage = getLineage(db, creatureId) || { self: null, descendants: [] };
+    if (!lineage.self) {
+      const fallback = lineageFallback(db, creatureId);
+      if (fallback) lineage.self = fallback;
+    }
+    return { ok: true, lineage };
   }, { note: "lineage (self + descendants) for a creature id" });
 
   /**
@@ -426,6 +482,15 @@ export default function registerCreatureMacros(register) {
       const environment = biome ? { kind: biome } : null;
       const result = generateHybrid(db, { a: pa, b: pb, environment });
       if (!result.ok) return result;
+      // The lineage row is the breed's record of itself — verify it
+      // landed and repair it from the result when it did not.
+      const lineagePersisted = persistLineageRow(db, {
+        hybrid: result.hybrid,
+        parents: result.parents,
+        generation: result.generation,
+        stability: result.stability,
+        crossWorld: result.crossWorld,
+      });
       try { announceCreatureBorn(result, worldId); } catch { /* presentation optional */ }
 
       // ── Creatures-C — the composition flywheel ────────────────────────
@@ -494,6 +559,7 @@ export default function registerCreatureMacros(register) {
           species_id: result.hybrid.species_id || result.hybrid.provenance?.description || "hybrid",
           topology: result.hybrid.topology,
           massKg: result.hybrid.massKg,
+          heightM: result.hybrid.heightM,
           variant: result.hybrid.variant || result.hybrid.genotype?.variant || null,
         },
         stability: result.stability,
@@ -502,6 +568,7 @@ export default function registerCreatureMacros(register) {
         generation: result.generation,
         parents: result.parents,
         sameEnvironmentBonus: sameEnv,
+        lineagePersisted,
         // Creatures-C additive fields (null / [] when no owned parents).
         offspringDtuId,
         citations,
@@ -552,12 +619,21 @@ export default function registerCreatureMacros(register) {
     // Build the REAL, physics-validated blueprint. topology is optional —
     // the generator infers it from the species when omitted.
     const worldId = input.worldId || input.world_id || "concordia-hub";
-    const topology = input.topology || topologyForSpecies(species);
+    // Pair-4 F3 — a bred species publishes THE BREED'S OWN body plan: the
+    // lineage blueprint the pen computed (blended mass / height / parts),
+    // not a fresh name-seeded regeneration that diverges from the breed
+    // receipt. The published record also carries the bred creature's id.
+    const bred = bredSpeciesRecord(db, species);
+    const topology = input.topology || bred?.blueprint?.topology || topologyForSpecies(species);
     let blueprint;
-    try {
-      blueprint = generateCreature({ description: species, worldId, topology, origin: "authored" });
-    } catch (e) {
-      return { ok: false, error: "generate_failed", message: e?.message };
+    if (bred?.blueprint) {
+      blueprint = bred.blueprint;
+    } else {
+      try {
+        blueprint = generateCreature({ description: species, worldId, topology, origin: "authored" });
+      } catch (e) {
+        return { ok: false, error: "generate_failed", message: e?.message };
+      }
     }
 
     // ── Mint the creator-attributed blueprint DTU ──────────────────────
@@ -573,8 +649,9 @@ export default function registerCreatureMacros(register) {
         massKg: blueprint.massKg,
         heightM: blueprint.heightM,
         partCount: Array.isArray(blueprint.parts) ? blueprint.parts.length : 0,
-        clade: taxonomyForSpecies(species).clade,
-        aquatic: isAquaticSpecies(species),
+        clade: bred?.taxonomy?.clade || taxonomyForSpecies(species).clade,
+        aquatic: bred ? ["fish", "eel", "shark", "cephalopod"].includes(blueprint.topology) : isAquaticSpecies(species),
+        ...(bred ? { creatureId: bred.childId, bredSpecies: true } : {}),
       },
       human: { summary: `${name} — an authored ${blueprint.topology} creature blueprint (${species}).` },
     };
@@ -669,6 +746,7 @@ export default function registerCreatureMacros(register) {
       } catch { spawns = []; }
       creatures.push({
         dtuId: row.id,
+        creatureId: body.meta.creatureId ?? null,
         name: row.title,
         species_id: body.meta.species_id ?? null,
         kind: body.meta.kind ?? null,

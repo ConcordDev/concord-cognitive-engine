@@ -5,10 +5,12 @@ import { UserProfile } from '@/components/social/UserProfile';
 
 export function FeedProfilePanel({
   userId,
+  currentUserId,
   loading = false,
   onNavigateToUser,
 }: {
   userId?: string | null;
+  currentUserId?: string | null;
   loading?: boolean;
   onNavigateToUser?: (uid: string) => void;
 }) {
@@ -18,7 +20,7 @@ export function FeedProfilePanel({
       {id ? (
         <UserProfile
           userId={id}
-          currentUserId={id}
+          currentUserId={currentUserId ?? id}
           onNavigateToUser={onNavigateToUser}
         />
       ) : loading ? (

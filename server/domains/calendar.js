@@ -142,6 +142,26 @@ export default function registerCalendarActions(registerLensAction) {
       for (const a of attendees) {
         lines.push(`ATTENDEE;ROLE=REQ-PARTICIPANT;RSVP=TRUE:mailto:${String(a).replace(/[\r\n,;]/g, "")}`);
       }
+      // FIX-calendar-015: the event's reminders (minutes before start,
+      // the shape events-create stores) ride as VALARM components —
+      // without them the exported .ics silently drops the reminder.
+      const reminderMinutes = (Array.isArray(e.reminders) ? e.reminders : [])
+        .map((r) => {
+          if (typeof r === "number") return Math.max(0, Math.round(r));
+          if (r && typeof r === "object") {
+            const unitMin = { minutes: 1, hours: 60, days: 1440, weeks: 10080 }[r.unit] || 1;
+            return Math.max(0, Math.round((Number(r.time) || 0) * unitMin));
+          }
+          return null;
+        })
+        .filter((m) => m != null);
+      for (const m of reminderMinutes) {
+        lines.push("BEGIN:VALARM");
+        lines.push("ACTION:DISPLAY");
+        lines.push(`TRIGGER:-PT${m}M`);
+        lines.push(`DESCRIPTION:${icsEscape(summary)}`);
+        lines.push("END:VALARM");
+      }
       lines.push("END:VEVENT");
       validCount++;
     }

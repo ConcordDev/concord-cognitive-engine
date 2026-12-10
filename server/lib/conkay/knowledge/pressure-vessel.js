@@ -34,7 +34,10 @@ export function wallStress({ p, innerRadius, thickness }) {
   const ratio = thickness / innerRadius;
   if (ratio <= THIN_WALL_LIMIT) {
     const s = thinWall({ p, r: innerRadius + thickness / 2, t: thickness });
-    return { method: "thin wall (t/r ≤ 0.1, mean radius)", ratio, hoop: s.hoop, axial: s.axial, radial: -p };
+    // Axial stress from the closed end's force balance, p·πa² = σz·π(b² − a²): exact for any wall.
+    // The mean-radius thin-wall p·r/(2t) over-states it by about t/r (10 % at the thin-wall limit).
+    const a = innerRadius, b = innerRadius + thickness;
+    return { method: "thin wall (t/r ≤ 0.1, mean radius)", ratio, hoop: s.hoop, axial: (p * a * a) / (b * b - a * a), radial: -p };
   }
   const s = lame({ p, a: innerRadius, b: innerRadius + thickness });
   return { method: "Lamé thick wall (t/r > 0.1)", ratio, hoop: s.hoop, axial: s.axial, radial: s.radial };

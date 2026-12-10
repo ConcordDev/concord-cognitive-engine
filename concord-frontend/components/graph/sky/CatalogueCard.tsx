@@ -33,6 +33,16 @@ export function CatalogueCard({ id, star, onClose, onPoint, onRouteFrom, routing
   }, [id]);
   useEffect(() => { void load(); }, [load]);
 
+  // graph-011: Escape closes the catalogue card (B4 SPLIT: the card
+  // stayed open on Escape; the Close button was the only way out).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
   const addStar = async () => {
     const title = newTitle.trim();
     if (!title) return;

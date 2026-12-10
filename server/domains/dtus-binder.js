@@ -22,7 +22,7 @@ import { publishGateDenial, currentReceipt, bodyHashOf } from "../lib/dtu-publis
 import { verifyCandidate } from "../lib/verify-gate/gate.js";
 import { candidateOf } from "../lib/verify-gate/service.js";
 import { collectWebSources } from "../lib/dtu-grounding.js";
-import { dtuListedOwner } from "../lib/dtu-list-source.js";
+import { dtuListedOwner, dtuExcludedFromUserList } from "../lib/dtu-list-source.js";
 
 const STATE = () => globalThis._concordSTATE;
 const persist = (d) => { try { globalThis._concordUpsertDTU?.(d); } catch { /* in-memory copy still serves */ } };
@@ -43,7 +43,14 @@ const STOP = new Set("about above after again against also among another because
 
 function visibleTo(viewer) {
   const f = globalThis._concordUserVisibleDTUs;
-  const base = typeof f === "function" ? (f(viewer) || []) : [...(STATE()?.dtus?.values?.() || [])].filter((d) => (d.visibility || "public") === "public");
+  const raw = typeof f === "function" ? (f(viewer) || []) : [...(STATE()?.dtus?.values?.() || [])].filter((d) => (d.visibility || "public") === "public");
+  // FIX-science-003: lens-exhaust rows are bookkeeping, not something a
+  // person saved — the exclusion already exists in lib/dtu-list-source.js
+  // (lens_exhaust in LIST_HIDDEN_KINDS) but nothing called it, so one
+  // artifact create read as one more vault record (101 -> 102). The
+  // exhaust stays in the store, linked from its artifact and reachable
+  // via dtu.search; it just stops counting here, in the Binder vault.
+  const base = raw.filter((d) => !dtuExcludedFromUserList(d));
   // Published cards are public by the owner's explicit choice (the public
   // lattice serves them to anyone), even when the DTU's federation tier is
   // still "local". Add them; never anything else.
@@ -369,6 +376,29 @@ export default function registerDtusBinder(registerLensAction) {
     if (!created?.ok || !created.dtu) return { ok: false, error: created?.error || created?.reason || "the new card could not be made" };
     const dtu = STATE()?.dtus?.get?.(created.dtu.id) || created.dtu;
     if (!parentsOf(dtu).length) { dtu.lineage = { ...(dtu.lineage || {}), parents: parents.map((p) => p.id), citationType }; persist(dtu); }
+    // FIX-fork-009 (card-remix leg): a derivative is a fork, so it must
+    // also land in the Fork lens list — lineage alone left the lens at
+    // Total Forks 0. Same record shape the fork routes write; listing
+    // bridge only, never fails the derive.
+    for (const p of parents) {
+      try {
+        await ctx.macro.run("lens", "create", {
+          domain: "fork",
+          type: "fork",
+          title: `f-${Date.now().toString(36)}-${String(p.id).slice(-4)}`,
+          data: {
+            parentId: p.id,
+            entityId: p.id,
+            entityName: p.title || p.id,
+            workspace: "",
+            status: "active",
+            depth: parentsOf(p).length + 1,
+            children: 0,
+            lastActivity: new Date().toISOString(),
+          },
+        });
+      } catch { /* listing bridge only — the derivative stands on its own */ }
+    }
     return { ok: true, result: { card: cardOf(dtu, viewer, null), parents: parents.map((p) => p.id) } };
   }
 

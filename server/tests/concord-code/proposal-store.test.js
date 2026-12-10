@@ -154,9 +154,9 @@ describe("durable batch proposals (CC-PL-13)", () => {
     assert.equal(JSON.parse(row(db).proposal_json).id, third.id);
   });
 
-  test("a proposal without a batch, or with no store, stays in memory only", () => {
+  test("without migration 533 a proposal with no batch, or with no store, stays in memory only, and says so", () => {
     const p = createProposal(base);
-    assert.equal("durable" in p, false);
+    assert.equal(p.durable, false);
     setProposalStore(null);
     const q = createProposal({ ...base, batchId: "ccb_1" });
     assert.equal(q.durable, false);

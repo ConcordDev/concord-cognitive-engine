@@ -39,6 +39,8 @@ export function FishingMinigameOverlay({ open, worldId, position, onClose }: Pro
   // it — real name + real abilities from the catalog, not a decorative row.
   const [biteFish, setBiteFish] = useState<{ fishName?: string; rarity?: string; abilities?: string[] } | null>(null);
   const [evading, setEvading] = useState(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
   const reelStartRef = useRef<number>(0);
   const tensionSamplesRef = useRef<number[]>([]);
 
@@ -177,17 +179,66 @@ export function FishingMinigameOverlay({ open, worldId, position, onClose }: Pro
     };
   }, [phase]);
 
+  // Focus the Close button when the overlay opens, so keyboard users
+  // start inside the dialog.
+  useEffect(() => {
+    if (!open) return;
+    closeRef.current?.focus();
+  }, [open]);
+
+  // FIX-fishing-003: the cast result panel had no dialog semantics, Tab
+  // escaped it, and Escape did not close it. The overlay is a dialog
+  // now: Tab cycles among the panel's focusable elements while open,
+  // and Escape closes the result (caught/missed only — an Escape
+  // mid-fight must never abandon a live cast).
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && (phase === 'caught' || phase === 'missed')) {
+        e.preventDefault();
+        onClose();
+        return;
+      }
+      if (e.key !== 'Tab') return;
+      const root = dialogRef.current;
+      if (!root) return;
+      const focusable = Array.from(
+        root.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((el) => el.offsetParent !== null || el === document.activeElement);
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, phase, onClose]);
+
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-[55] flex items-center justify-center bg-black/40 backdrop-blur-sm">
+    <div
+      ref={dialogRef}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="fishing-overlay-title"
+      className="fixed inset-0 z-[55] flex items-center justify-center bg-black/40 backdrop-blur-sm"
+    >
       <div className="w-96 rounded-lg border border-cyan-500/40 bg-slate-900 p-5 shadow-2xl">
         <div className="mb-3 flex items-center justify-between">
-          <h3 className="flex items-center gap-2 text-base font-semibold text-cyan-100">
+          <h3 id="fishing-overlay-title" className="flex items-center gap-2 text-base font-semibold text-cyan-100">
             <Anchor className="h-5 w-5 text-cyan-300" />
             Fishing
           </h3>
-          <button onClick={onClose} className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-cyan-200" aria-label="Close">
+          <button ref={closeRef} onClick={onClose} className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-cyan-200" aria-label="Close">
             <X className="h-4 w-4" />
           </button>
         </div>

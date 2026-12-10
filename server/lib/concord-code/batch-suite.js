@@ -20,6 +20,22 @@
 // Pure: returns events for the caller (the lane runtime, CC-PL-09) to append.
 
 export const SUITE_KICKBACK_BY = "batch-suite";
+export const MAX_REPORTED_FAILURES = 10;
+
+/**
+ * The failing tests a device report names, cleaned and capped: at most
+ * MAX_REPORTED_FAILURES, name 200 chars, error 1000 chars, control characters
+ * dropped. Client-attested (the member's browser says so); used only to tell
+ * the lane's next try what failed, never to decide pass or fail.
+ */
+export function reportedFailures(report) {
+  const list = Array.isArray(report?.failures) ? report.failures : [];
+  const clean = (v, n) => Array.from(String(v ?? ""), (c) => (c.charCodeAt(0) < 32 && c !== "\n" ? " " : c)).join("").slice(0, n);
+  return list
+    .filter((f) => f && typeof f === "object" && (typeof f.name === "string" || typeof f.error === "string"))
+    .slice(0, MAX_REPORTED_FAILURES)
+    .map((f) => ({ name: clean(f.name, 200), error: clean(f.error, 1000) }));
+}
 
 function suiteRan(report, batch) {
   if (!report || typeof report !== "object") return { ran: false, why: "no_report" };
@@ -51,8 +67,9 @@ export function judgeBatchSuite(batch, report, { now = () => Date.now() } = {}) 
   const at = new Date(now()).toISOString();
   const reason = r.total === 0 ? "suite_failed: the suite ran no tests" : `suite_failed: ${r.failed} of ${r.total} tests failed`;
   const events = [];
+  const failures = reportedFailures(report);
   for (const ticketId of batch.ticketIds) {
-    events.push({ ticketId, kind: "kickback", data: { ticket: ticketId, by: SUITE_KICKBACK_BY, to: null, reason, at, batch_id: batch.id, receipt_id: typeof report.receiptId === "string" ? report.receiptId : null } });
+    events.push({ ticketId, kind: "kickback", data: { ticket: ticketId, by: SUITE_KICKBACK_BY, to: null, reason, at, batch_id: batch.id, receipt_id: typeof report.receiptId === "string" ? report.receiptId : null, ...(failures.length ? { failures, failures_attested_by: "client" } : {}) } });
     events.push({ ticketId, kind: "status", data: { status: "OPEN", batch_id: null, held: false } });
   }
   return { release: false, verdict: "suite_failed", why: reason, events };

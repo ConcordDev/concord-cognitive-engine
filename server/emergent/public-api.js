@@ -73,8 +73,14 @@ export function registerWebhook(STATE, input) {
 
   const webhook = {
     id: `wh_${crypto.randomBytes(8).toString("hex")}`,
+    // FIX-integrations-001 (re-walk leg): the create form sends a name and
+    // the panel renders it as the row heading — registration used to drop
+    // it, so every row headed "undefined". Keep it, and carry the trigger
+    // count the row renders (dispatch increments it).
+    name: typeof input.name === "string" ? input.name.trim().slice(0, 120) : "",
     url: input.url,
     events: input.events,
+    triggerCount: 0,
     secret: input.secret || crypto.randomBytes(32).toString("hex"),
     ownerId: input.ownerId || "system",
     active: true,
@@ -110,18 +116,28 @@ export function listWebhooks(STATE, ownerId) {
   };
 }
 
-export function deactivateWebhook(STATE, webhookId) {
+export function deactivateWebhook(STATE, webhookId, ownerId) {
   const webhooks = getWebhookState(STATE);
   const wh = webhooks.registrations.get(webhookId);
-  if (!wh) return { ok: false, error: "Webhook not found" };
+  if (!wh || !ownerId || wh.ownerId !== ownerId) return { ok: false, error: "Webhook not found" };
   wh.active = false;
   return { ok: true, webhookId, deactivated: true };
 }
 
-export function deleteWebhook(STATE, webhookId) {
+export function deleteWebhook(STATE, webhookId, ownerId) {
   const webhooks = getWebhookState(STATE);
+  const wh = webhooks.registrations.get(webhookId);
+  if (!wh || !ownerId || wh.ownerId !== ownerId) return { ok: false, error: "Webhook not found" };
   webhooks.registrations.delete(webhookId);
   return { ok: true, webhookId, deleted: true };
+}
+
+export function toggleWebhook(STATE, webhookId, ownerId) {
+  const webhooks = getWebhookState(STATE);
+  const wh = webhooks.registrations.get(webhookId);
+  if (!wh || !ownerId || wh.ownerId !== ownerId) return { ok: false, error: "Webhook not found" };
+  wh.active = !wh.active;
+  return { ok: true, webhookId, active: wh.active };
 }
 
 // ── Webhook Dispatch ─────────────────────────────────────────────────────
@@ -166,6 +182,7 @@ export function dispatchWebhookEvent(STATE, eventType, payload) {
       lastAttemptAt: null,
     };
 
+    wh.triggerCount = (wh.triggerCount || 0) + 1;
     webhooks.pendingDeliveries.push(delivery);
   }
 

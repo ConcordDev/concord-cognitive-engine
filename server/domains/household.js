@@ -913,68 +913,332 @@ export default function registerHouseholdActions(registerLensAction) {
   });
 
   // ── Meal-planning calendar ───────────────────────────────────────
-  registerLensAction("household", "meal-plan-set", (ctx, _a, params = {}) => {
+  // MealPlan DTUs are canonical (Lead ruling (a), 2026-12-04): the
+  // planner projects household/MealPlan artifacts by date+slot, and
+  // STATE.householdLens.meals is only a legacy migration queue. Dated
+  // DTUs carry date+slot (weekday derived); weekday-only DTUs project
+  // by weekday onto the displayed Monday-start week.
+  const MEAL_SLOTS = ["breakfast", "lunch", "dinner", "snack"];
+  const MEAL_SLOT_ORDER = { breakfast: 0, lunch: 1, dinner: 2, snack: 3 };
+  const MEAL_WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+  const mealDateKey = (v) => {
+    const s = hmClean(v, 10);
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+    if (!m) return "";
+    const dt = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+    if (dt.getUTCFullYear() !== Number(m[1]) || dt.getUTCMonth() !== Number(m[2]) - 1 || dt.getUTCDate() !== Number(m[3])) return "";
+    return s;
+  };
+  const mealAddDays = (key, n) => {
+    const [y, mo, d] = key.split("-").map(Number);
+    const dt = new Date(Date.UTC(y, mo - 1, d + n));
+    const pad = (x) => String(x).padStart(2, "0");
+    return `${dt.getUTCFullYear()}-${pad(dt.getUTCMonth() + 1)}-${pad(dt.getUTCDate())}`;
+  };
+  const mealWeekdayIndex = (key) => {
+    const [y, mo, d] = key.split("-").map(Number);
+    return (new Date(Date.UTC(y, mo - 1, d)).getUTCDay() + 6) % 7;
+  };
+  const mealWeekdayName = (key) => MEAL_WEEKDAYS[mealWeekdayIndex(key)];
+  const mealMondayOf = (key) => mealAddDays(key, -mealWeekdayIndex(key));
+  const mealTodayKey = () => {
+    const n = new Date();
+    const pad = (x) => String(x).padStart(2, "0");
+    return `${n.getFullYear()}-${pad(n.getMonth() + 1)}-${pad(n.getDate())}`;
+  };
+  const normalizeMealSlot = (v) => {
+    const s = String(v ?? "").trim().toLowerCase();
+    const singular = s === "snacks" ? "snack" : s;
+    return MEAL_SLOTS.includes(singular) ? singular : null;
+  };
+  const normalizeMealDay = (v) => {
+    const s = String(v ?? "").trim().toLowerCase();
+    const idx = MEAL_WEEKDAYS.findIndex((d) => d.toLowerCase() === s || d.slice(0, 3).toLowerCase() === s);
+    return idx >= 0 ? idx : null;
+  };
+  const mealIngredients = (v) => {
+    const raw = Array.isArray(v) ? v : (typeof v === "string" ? v.split(",") : []);
+    return raw.map((x) => hmClean(typeof x === "string" ? x : x?.name, 80)).filter(Boolean).slice(0, 50);
+  };
+  const mealServings = (v, fallback = 1) => Math.max(1, Math.min(50, Math.round(finiteNum(v, fallback)) || fallback));
+
+  function getMealArtifactStore() {
+    const STATE = globalThis._concordSTATE;
+    if (!STATE) return null;
+    if (!(STATE.lensArtifacts instanceof Map)) STATE.lensArtifacts = new Map();
+    if (!(STATE.lensDomainIndex instanceof Map)) STATE.lensDomainIndex = new Map();
+    return STATE;
+  }
+  const mealArtifactOwner = (a) => a?.ownerId || a?.createdBy || a?.createdByUser || null;
+  function mealArtifactsFor(userId) {
+    const STATE = getMealArtifactStore();
+    if (!STATE) return [];
+    return [...STATE.lensArtifacts.values()].filter(
+      (a) => a?.domain === "household" && a?.type === "MealPlan" && mealArtifactOwner(a) === userId,
+    );
+  }
+  function indexMealArtifact(STATE, id) {
+    if (!STATE.lensDomainIndex.has("household")) STATE.lensDomainIndex.set("household", new Set());
+    STATE.lensDomainIndex.get("household").add(id);
+  }
+  function unindexMealArtifact(STATE, id) {
+    const set = STATE.lensDomainIndex.get("household");
+    if (set) { set.delete(id); if (set.size === 0) STATE.lensDomainIndex.delete("household"); }
+  }
+  async function createMealPlanArtifact(ctx, data, title) {
+    if (typeof ctx?.macro?.run === "function") {
+      try {
+        const r = await ctx.macro.run("lens", "create", {
+          domain: "household", type: "MealPlan", title, data,
+          meta: { status: "planned", visibility: "private", tags: ["meal-plan"] },
+        });
+        if (r?.ok && r.artifact) return r.artifact;
+        if (r && r.ok === false) return r;
+      } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+    }
+    const STATE = getMealArtifactStore();
+    if (!STATE) return { ok: false, error: "STATE unavailable" };
+    const id = hmId("lart");
+    const artifact = {
+      id, domain: "household", type: "MealPlan",
+      ownerId: hmActor(ctx), title, data,
+      meta: { tags: ["meal-plan"], status: "planned", visibility: "private", scope: "local" },
+      createdAt: hmNow(), updatedAt: hmNow(), version: 1,
+    };
+    STATE.lensArtifacts.set(id, artifact);
+    indexMealArtifact(STATE, id);
+    saveHome();
+    return artifact;
+  }
+  async function updateMealPlanArtifact(ctx, artifact, data, title) {
+    if (typeof ctx?.macro?.run === "function") {
+      try {
+        const r = await ctx.macro.run("lens", "update", { id: artifact.id, title, data });
+        if (r?.ok) return getMealArtifactStore()?.lensArtifacts.get(artifact.id) || r.artifact || artifact;
+        if (r && r.ok === false) return r;
+      } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+    }
+    const STATE = getMealArtifactStore();
+    if (!STATE) return { ok: false, error: "STATE unavailable" };
+    artifact.title = title;
+    artifact.data = { ...artifact.data, ...data };
+    artifact.updatedAt = hmNow();
+    artifact.version = (artifact.version || 1) + 1;
+    STATE.lensArtifacts.set(artifact.id, artifact);
+    indexMealArtifact(STATE, artifact.id);
+    saveHome();
+    return artifact;
+  }
+  async function deleteMealPlanArtifact(ctx, artifact) {
+    if (typeof ctx?.macro?.run === "function") {
+      try {
+        const r = await ctx.macro.run("lens", "delete", { id: artifact.id });
+        if (r?.ok) return r;
+        if (r && r.ok === false) return r;
+      } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+    }
+    const STATE = getMealArtifactStore();
+    if (!STATE) return { ok: false, error: "STATE unavailable" };
+    STATE.lensArtifacts.delete(artifact.id);
+    unindexMealArtifact(STATE, artifact.id);
+    saveHome();
+    return { ok: true, deleted: artifact.id };
+  }
+
+  function projectMealPlanArtifacts(userId, params = {}) {
+    const from = mealDateKey(params.from);
+    const to = mealDateKey(params.to);
+    const anchorMonday = mealMondayOf(from || to || mealTodayKey());
+    const meals = [];
+    const unprojected = [];
+    for (const artifact of mealArtifactsFor(userId)) {
+      const data = artifact.data || {};
+      const slot = normalizeMealSlot(data.slot ?? data.mealType ?? data.meal);
+      const dated = mealDateKey(data.date);
+      const dayIdx = dated ? mealWeekdayIndex(dated) : normalizeMealDay(data.day);
+      const label = hmClean(data.recipe || data.name || artifact.title, 120) || "MealPlan";
+      if (!slot) {
+        unprojected.push({ id: artifact.id, artifactId: artifact.id, title: label, reason: "invalid_slot" });
+        continue;
+      }
+      if (!dated && dayIdx == null) {
+        unprojected.push({ id: artifact.id, artifactId: artifact.id, title: label, reason: data.date ? "invalid_date" : "missing_date" });
+        continue;
+      }
+      const date = dated || mealAddDays(anchorMonday, dayIdx);
+      if (from && date < from) continue;
+      if (to && date > to) continue;
+      meals.push({
+        id: artifact.id,
+        artifactId: artifact.id,
+        date,
+        slot,
+        day: MEAL_WEEKDAYS[mealWeekdayIndex(date)],
+        recipe: label,
+        ingredients: mealIngredients(data.ingredients),
+        servings: mealServings(data.servings, 1),
+        cook: hmClean(data.assignedCook || data.cook, 60) || null,
+        legacyWeekdayOnly: !dated,
+        source: "MealPlanDTU",
+        createdAt: artifact.createdAt || null,
+        updatedAt: artifact.updatedAt || null,
+      });
+    }
+    meals.sort((a, b) => a.date.localeCompare(b.date) || (MEAL_SLOT_ORDER[a.slot] - MEAL_SLOT_ORDER[b.slot]) || a.recipe.localeCompare(b.recipe) || a.id.localeCompare(b.id));
+    return { meals, unprojected, anchorMonday };
+  }
+
+  // Legacy co-state meals migrate to MealPlan DTUs on planner access.
+  // A meal whose mapping would lose its date/slot, duplicate a legacy
+  // cell, or collide with a dated DTU stays in the legacy queue and is
+  // named in migrationHeld — never silently dropped or overwritten.
+  async function migrateLegacyMeals(ctx) {
+    const s = getCoState();
+    if (!s) return { migrated: 0, held: [] };
+    const userId = hmActor(ctx);
+    if (["anon", "anonymous", "guest"].includes(String(userId).toLowerCase())) return { migrated: 0, held: [] };
+    const legacy = hmList(s.meals, userId);
+    if (!legacy.length) return { migrated: 0, held: [] };
+    const artifacts = mealArtifactsFor(userId);
+    const byLegacyId = new Map(artifacts.filter((a) => a.data?.legacyMealId).map((a) => [String(a.data.legacyMealId), a]));
+    const datedCells = new Map();
+    for (const a of artifacts) {
+      const d = mealDateKey(a.data?.date);
+      const slot = normalizeMealSlot(a.data?.slot ?? a.data?.mealType ?? a.data?.meal);
+      if (d && slot) datedCells.set(`${d}|${slot}`, a);
+    }
+    const groups = new Map();
+    for (const meal of legacy) {
+      const d = mealDateKey(meal.date);
+      const slot = normalizeMealSlot(meal.slot);
+      if (d && slot) {
+        const key = `${d}|${slot}`;
+        groups.set(key, [...(groups.get(key) || []), meal]);
+      }
+    }
+    const remaining = [];
+    const held = [];
+    let migrated = 0;
+    const hold = (meal, reason, extra = {}) => {
+      remaining.push(meal);
+      held.push({ id: meal.id || null, date: meal.date || null, slot: meal.slot || null, recipe: meal.recipe || null, reason, ...extra });
+    };
+    for (const meal of legacy) {
+      const legacyId = meal.id ? String(meal.id) : "";
+      if (legacyId && byLegacyId.has(legacyId)) { migrated += 1; continue; }
+      const date = mealDateKey(meal.date);
+      if (!date) { hold(meal, "invalid_date"); continue; }
+      const slot = normalizeMealSlot(meal.slot);
+      if (!slot) { hold(meal, "invalid_slot"); continue; }
+      const recipe = hmClean(meal.recipe, 120);
+      if (!recipe) { hold(meal, "missing_recipe"); continue; }
+      const key = `${date}|${slot}`;
+      if ((groups.get(key) || []).length > 1) { hold(meal, "duplicate_legacy_cell"); continue; }
+      const collision = datedCells.get(key);
+      if (collision) { hold(meal, "collision", { artifactId: collision.id }); continue; }
+      const cook = hmClean(meal.cook, 60);
+      const created = await createMealPlanArtifact(ctx, {
+        name: recipe, date, slot, day: mealWeekdayName(date), mealType: slot, recipe,
+        ingredients: mealIngredients(meal.ingredients), servings: mealServings(meal.servings, 1),
+        assignedCook: cook, cook: cook || null, prepTime: 0, dietaryTags: [], notes: "",
+        ...(legacyId ? { legacyMealId: legacyId } : {}), migratedFrom: "householdLens.meals",
+      }, recipe);
+      if (created?.ok === false) { hold(meal, "create_failed", { error: created.error || "create failed" }); continue; }
+      migrated += 1;
+      datedCells.set(key, created);
+      if (legacyId) byLegacyId.set(legacyId, created);
+    }
+    s.meals.set(userId, remaining);
+    if (migrated) saveHome();
+    return { migrated, held };
+  }
+
+  registerLensAction("household", "meal-plan-set", async (ctx, _a, params = {}) => {
   try {
     const s = getCoState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const date = hmClean(params.date, 10);
-    if (!date) return { ok: false, error: "meal date required" };
-    const slot = ["breakfast", "lunch", "dinner", "snack"].includes(params.slot) ? params.slot : null;
+    if (!getMealArtifactStore()) return { ok: false, error: "STATE unavailable" };
+    const date = mealDateKey(params.date);
+    if (!date) return { ok: false, error: "meal date must be YYYY-MM-DD" };
+    const slot = normalizeMealSlot(params.slot);
     if (!slot) return { ok: false, error: "slot must be breakfast/lunch/dinner/snack" };
     const recipe = hmClean(params.recipe, 120);
     if (!recipe) return { ok: false, error: "recipe required" };
-    const ingredients = Array.isArray(params.ingredients)
-      ? params.ingredients.map((x) => hmClean(x, 80)).filter(Boolean).slice(0, 50)
-      : [];
+    const migration = await migrateLegacyMeals(ctx);
     const userId = hmActor(ctx);
-    const arr = hmList(s.meals, userId);
-    let meal = arr.find((m) => m.date === date && m.slot === slot);
-    if (meal) {
-      meal.recipe = recipe;
-      meal.ingredients = ingredients;
-      meal.servings = Math.max(1, Math.min(50, Math.round(Number(params.servings) || meal.servings || 1)));
-      meal.cook = hmClean(params.cook, 60) || meal.cook || null;
-      meal.updatedAt = hmNow();
+    const targetId = hmClean(params.artifactId || params.id, 120);
+    let artifact = null;
+    if (targetId) {
+      artifact = mealArtifactsFor(userId).find((a) => a.id === targetId) || null;
+      if (!artifact) return { ok: false, error: "meal not found" };
     } else {
-      meal = {
-        id: hmId("ml"), date, slot, recipe, ingredients,
-        servings: Math.max(1, Math.min(50, Math.round(Number(params.servings) || 1))),
-        cook: hmClean(params.cook, 60) || null,
-        createdAt: hmNow(),
-      };
-      arr.push(meal);
+      const monday = mealMondayOf(date);
+      const projected = projectMealPlanArtifacts(userId, { from: monday, to: mealAddDays(monday, 6) })
+        .meals.filter((m) => m.date === date && m.slot === slot);
+      if (projected.length > 1) {
+        return { ok: false, error: `multiple MealPlan DTUs project to ${date} ${slot}; specify artifactId`, collisions: projected.map((m) => m.id) };
+      }
+      if (projected.length === 1) artifact = mealArtifactsFor(userId).find((a) => a.id === projected[0].id) || null;
     }
-    saveHome();
-    return { ok: true, result: { meal } };
+    const existing = artifact?.data || {};
+    const hasCook = Object.prototype.hasOwnProperty.call(params, "cook") || Object.prototype.hasOwnProperty.call(params, "assignedCook");
+    const cook = hmClean(hasCook ? (params.assignedCook ?? params.cook) : (existing.assignedCook || existing.cook || ""), 60);
+    const data = {
+      ...existing,
+      name: hmClean(params.name, 120) || recipe,
+      date, slot, day: mealWeekdayName(date), mealType: slot, recipe,
+      ingredients: params.ingredients !== undefined ? mealIngredients(params.ingredients) : mealIngredients(existing.ingredients),
+      servings: params.servings !== undefined ? mealServings(params.servings, 1) : mealServings(existing.servings, 1),
+      assignedCook: cook, cook: cook || null,
+      prepTime: Math.max(0, Math.round(finiteNum(params.prepTime !== undefined ? params.prepTime : existing.prepTime, 0))),
+      dietaryTags: params.dietaryTags !== undefined ? mealIngredients(params.dietaryTags) : (Array.isArray(existing.dietaryTags) ? existing.dietaryTags : []),
+      notes: params.notes !== undefined ? hmClean(params.notes, 500) : hmClean(existing.notes, 500),
+    };
+    const saved = artifact
+      ? await updateMealPlanArtifact(ctx, artifact, data, recipe)
+      : await createMealPlanArtifact(ctx, data, recipe);
+    if (saved?.ok === false) return saved;
+    const meal = projectMealPlanArtifacts(userId, { from: date, to: date }).meals.find((m) => m.id === saved.id)
+      || { id: saved.id, artifactId: saved.id, date, slot, recipe, ingredients: data.ingredients, servings: data.servings, cook: cook || null };
+    return { ok: true, result: { meal, migrationHeld: migration.held } };
     } catch (e) { return handlerFailure(e); }
 });
 
-  registerLensAction("household", "meal-plan-list", (ctx, _a, params = {}) => {
+  registerLensAction("household", "meal-plan-list", async (ctx, _a, params = {}) => {
     const s = getCoState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    let meals = hmList(s.meals, hmActor(ctx)).slice();
-    if (params.from) meals = meals.filter((m) => m.date >= params.from);
-    if (params.to) meals = meals.filter((m) => m.date <= params.to);
-    const slotOrder = { breakfast: 0, lunch: 1, dinner: 2, snack: 3 };
-    meals.sort((a, b) => a.date.localeCompare(b.date) || (slotOrder[a.slot] - slotOrder[b.slot]));
-    return { ok: true, result: { meals, count: meals.length } };
+    const migration = await migrateLegacyMeals(ctx);
+    const projected = projectMealPlanArtifacts(hmActor(ctx), params);
+    return { ok: true, result: { meals: projected.meals, count: projected.meals.length, migrationHeld: migration.held, unprojected: projected.unprojected } };
   });
 
-  registerLensAction("household", "meal-plan-delete", (ctx, _a, params = {}) => {
+  registerLensAction("household", "meal-plan-delete", async (ctx, _a, params = {}) => {
     const s = getCoState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const arr = hmList(s.meals, hmActor(ctx));
-    const i = arr.findIndex((m) => m.id === params.id);
-    if (i < 0) return { ok: false, error: "meal not found" };
-    arr.splice(i, 1);
-    saveHome();
-    return { ok: true, result: { deleted: params.id } };
+    const migration = await migrateLegacyMeals(ctx);
+    const userId = hmActor(ctx);
+    const id = hmClean(params.id || params.artifactId, 120);
+    if (!id) return { ok: false, error: "meal id required" };
+    const artifact = mealArtifactsFor(userId).find((a) => a.id === id || String(a.data?.legacyMealId || "") === id);
+    if (artifact) {
+      const r = await deleteMealPlanArtifact(ctx, artifact);
+      if (r?.ok === false) return r;
+      return { ok: true, result: { deleted: artifact.id, migrationHeld: migration.held } };
+    }
+    const legacy = hmList(s.meals, userId);
+    const i = legacy.findIndex((m) => String(m.id || "") === id);
+    if (i >= 0) {
+      legacy.splice(i, 1);
+      saveHome();
+      return { ok: true, result: { deleted: id, migrationHeld: migration.held.filter((h) => h.id !== id) } };
+    }
+    return { ok: false, error: "meal not found" };
   });
 
-  // meal-grocery-list — aggregate ingredients across planned meals into a
-  // consolidated, deduped grocery list (ties meal calendar to shopping).
-  registerLensAction("household", "meal-grocery-list", (ctx, _a, params = {}) => {
+  // meal-grocery-list — aggregate ingredients across the projected
+  // MealPlan DTU set into a consolidated, deduped grocery list.
+  registerLensAction("household", "meal-grocery-list", async (ctx, _a, params = {}) => {
     const s = getCoState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    let meals = hmList(s.meals, hmActor(ctx)).slice();
-    if (params.from) meals = meals.filter((m) => m.date >= params.from);
-    if (params.to) meals = meals.filter((m) => m.date <= params.to);
+    const migration = await migrateLegacyMeals(ctx);
+    const projected = projectMealPlanArtifacts(hmActor(ctx), params);
+    const meals = projected.meals;
     const agg = {};
     for (const m of meals) {
       for (const ing of (m.ingredients || [])) {
@@ -986,7 +1250,7 @@ export default function registerHouseholdActions(registerLensAction) {
       }
     }
     const list = Object.values(agg).sort((a, b) => a.name.localeCompare(b.name));
-    return { ok: true, result: { list, uniqueItems: list.length, mealsCovered: meals.length } };
+    return { ok: true, result: { list, uniqueItems: list.length, mealsCovered: meals.length, migrationHeld: migration.held, unprojected: projected.unprojected } };
   });
 
   // ── Reward points / allowance ────────────────────────────────────

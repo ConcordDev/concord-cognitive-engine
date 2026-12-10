@@ -336,6 +336,50 @@ export default function registerMasonryActions(registerLensAction) {
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
   });
 
+  // masonry-001: draft proposals are editable. proposal-update rewrites
+  // a draft's fields with the same validation + pricing as create;
+  // non-draft proposals refuse (their status history is the record).
+  registerLensAction("masonry", "proposal-update", (ctx, _a, params = {}) => {
+    try {
+      const s = getMasonState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const list = mlist(s.proposals, maid(ctx));
+      const p = list.find((x) => x.id === params.id);
+      if (!p) return { ok: false, error: "Proposal not found" };
+      if (p.status !== "draft") return { ok: false, error: "Only draft proposals can be edited" };
+      const client = mclean(params.client, 120);
+      if (!client) return { ok: false, error: "Client name required" };
+      const lineItems = params.lineItems;
+      if (!Array.isArray(lineItems) || lineItems.length === 0) {
+        return { ok: false, error: "lineItems must be a non-empty array" };
+      }
+      const numericOk = (v) =>
+        (typeof v === "number" && Number.isFinite(v)) ||
+        (typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)));
+      for (const li of lineItems) {
+        if (!li || typeof li !== "object" || Array.isArray(li)) {
+          return { ok: false, error: "lineItems must be a non-empty array" };
+        }
+        const hasDescription = (typeof li.description === "string" && li.description.trim() !== "") ||
+          (typeof li.name === "string" && li.name.trim() !== "");
+        const quantityOk = li.quantity != null && numericOk(li.quantity);
+        const unitCostOk = li.unitCost != null && numericOk(li.unitCost);
+        if (!hasDescription || !quantityOk || !unitCostOk) {
+          return { ok: false, error: "each line item needs a description and numeric quantity/unitCost" };
+        }
+      }
+      const priced = priceProposal(lineItems, params.taxPct, params.marginPct);
+      p.client = client;
+      p.projectTitle = mclean(params.projectTitle, 160) || "Masonry project";
+      p.scopeOfWork = mclean(params.scopeOfWork, 2000);
+      if (params.terms != null) p.terms = mclean(params.terms, 1000) || p.terms;
+      if (params.validDays != null) p.validDays = mnum(params.validDays, 30);
+      Object.assign(p, priced);
+      p.updatedAt = mnow();
+      saveMasonState();
+      return { ok: true, result: p };
+    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+  });
+
   registerLensAction("masonry", "proposal-update-status", (ctx, _a, params = {}) => {
     try {
       const s = getMasonState(); if (!s) return { ok: false, error: "STATE unavailable" };

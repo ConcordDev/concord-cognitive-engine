@@ -48,12 +48,81 @@ export default function registerArtActions(registerLensAction) {
   // panel called domain:'art', action:'generate' — never registered,
   // guaranteed unknown_macro. Wired to the same real Pollinations
   // text-to-image capability chat.image-generate already uses.
-  registerLensAction("art", "generate", async (_ctx, _artifact, params = {}) => {
-    const prompt = params.prompt || params.text || params.description || "";
+  // Generation-audit item (2): art.generate inputs.
+  // Styles are the Art lens's own style names — the same ten styleClassify
+  // recognises. Neither the local FLUX /concept endpoint nor Pollinations
+  // takes a style parameter, so a style steers through the prompt: the
+  // style name is appended as ", in the style of <Name>". An unknown style
+  // falls back to no style instead of failing the generate.
+  const ART_GENERATE_STYLES = [
+    "Impressionism", "Realism", "Abstract Expressionism", "Minimalism",
+    "Pop Art", "Baroque", "Art Nouveau", "Cubism", "Surrealism", "Watercolor",
+  ];
+  const ART_GENERATE_SIZES = { small: 512, medium: 768, large: 1024 };
+  function resolveArtGenerateStyle(value) {
+    if (typeof value !== "string") return null;
+    const want = value.trim().toLowerCase();
+    if (!want) return null;
+    return ART_GENERATE_STYLES.find((s) => s.toLowerCase() === want) || null;
+  }
+  function resolveArtGenerateAspect(value) {
+    // "W:H" ratio; anything unparseable falls back to square.
+    const m = /^(\d+(?:\.\d+)?)\s*:\s*(\d+(?:\.\d+)?)$/.exec(String(value == null ? "" : value).trim());
+    if (!m) return { w: 1, h: 1, aspect: "1:1" };
+    const w = Number(m[1]), h = Number(m[2]);
+    if (!(w > 0) || !(h > 0) || !Number.isFinite(w) || !Number.isFinite(h)) return { w: 1, h: 1, aspect: "1:1" };
+    return { w, h, aspect: `${m[1]}:${m[2]}` };
+  }
+  function resolveArtGenerateSize(value) {
+    // A number is the long edge in pixels; a name resolves to its long edge.
+    if (typeof value === "string") {
+      const named = ART_GENERATE_SIZES[value.trim().toLowerCase()];
+      if (named) return named;
+    }
+    const n = Number(value);
+    if (Number.isFinite(n) && n > 0) return Math.round(Math.max(256, Math.min(1024, n)));
+    return 768;
+  }
+  function resolveArtGenerateParams(params = {}) {
+    const style = resolveArtGenerateStyle(params.style);
+    const prompt = String(params.prompt || params.text || params.description || "").trim();
+    const effectivePrompt = style ? `${prompt}, in the style of ${style}` : prompt;
+    const aspect = resolveArtGenerateAspect(params.aspect);
+    const size = resolveArtGenerateSize(params.size);
+    // Explicit width/height win (the existing UI sends 768/768); otherwise
+    // aspect + size decide. The long edge is `size`; the short edge follows
+    // the ratio, then each side is clamped to the 256–1024 the image
+    // service accepts (a very wide ratio can nudge the aspect slightly).
+    const explicitW = Number(params.width), explicitH = Number(params.height);
+    let width, height;
+    if (Number.isFinite(explicitW) && Number.isFinite(explicitH) && explicitW > 0 && explicitH > 0) {
+      width = Math.round(Math.max(256, Math.min(1024, explicitW)));
+      height = Math.round(Math.max(256, Math.min(1024, explicitH)));
+    } else {
+      const long = size;
+      const short = Math.round(long * Math.min(aspect.w, aspect.h) / Math.max(aspect.w, aspect.h));
+      const w = aspect.w >= aspect.h ? long : short;
+      const h = aspect.w >= aspect.h ? short : long;
+      width = Math.max(256, Math.min(1024, w));
+      height = Math.max(256, Math.min(1024, h));
+    }
+    return { prompt, effectivePrompt, style, aspect: aspect.aspect, size, width, height };
+  }
+  // Fit an image inside an artwork, preserving aspect, centred, never
+  // upscaled past its natural size.
+  function fitImageOnArtwork(art, imgW, imgH) {
+    const scale = Math.min(art.width / imgW, art.height / imgH, 1);
+    const width = Math.max(1, Math.round(imgW * scale));
+    const height = Math.max(1, Math.round(imgH * scale));
+    return { width, height, x: Math.round((art.width - width) / 2), y: Math.round((art.height - height) / 2) };
+  }
+
+  registerLensAction("art", "generate", async (ctx, _artifact, params = {}) => {
+    const resolved = resolveArtGenerateParams(params);
     const gen = await generatePollinationsImage({
-      prompt,
-      width: params.width,
-      height: params.height,
+      prompt: resolved.effectivePrompt,
+      width: resolved.width,
+      height: resolved.height,
       seed: params.seed,
     });
     if (!gen.ok) return gen;
@@ -67,7 +136,48 @@ export default function registerArtActions(registerLensAction) {
       if (m) result.image_b64 = m[1];
     }
     result.kind = result.kind || "image";
-    result.prompt = prompt;
+    result.prompt = resolved.prompt;
+    result.style = resolved.style;
+    result.effectivePrompt = resolved.effectivePrompt;
+    result.aspect = resolved.aspect;
+    result.size = resolved.size;
+    // Edit-back (generation-audit item 2): when an artworkId is given, the
+    // image lands on that canvas as a new image layer so it can be drawn
+    // on, transformed and layered — not download-only. The image is stored
+    // as a loadable URL (a data URL from the local GPU, an https URL from
+    // Pollinations); there is no route serving the saved gpu-art files, so
+    // a file path would not display. A placement failure never loses the
+    // image: the generate still succeeds and the result carries layerError.
+    if (params.artworkId) {
+      result.artworkId = params.artworkId;
+      let layer = null, layerError = null;
+      const s = getArtState();
+      if (!s) layerError = "STATE unavailable";
+      else {
+        const art = findArt(s, atAid(ctx), params.artworkId);
+        if (!art) layerError = "artwork not found";
+        else if (art.layers.length >= ART_MAX_LAYERS) layerError = `layer limit (${ART_MAX_LAYERS}) reached`;
+        else {
+          const imageUrl = typeof result.url === "string" && /^(data:image\/|https?:\/\/)/.test(result.url) ? result.url : null;
+          if (!imageUrl) layerError = "generated image has no displayable URL";
+          else {
+            const placed = fitImageOnArtwork(art, result.width, result.height);
+            const name = atClean(params.layerName, 60) || (resolved.prompt ? `Generated: ${atClean(resolved.prompt, 40)}` : "Generated image");
+            const newLayer = {
+              id: atId("lyr"), name, visible: true, opacity: 1, blendMode: "normal",
+              strokes: [],
+              image: { url: imageUrl, width: placed.width, height: placed.height, x: placed.x, y: placed.y },
+            };
+            art.layers.push(newLayer);
+            art.updatedAt = atNow();
+            saveArtState();
+            layer = { id: newLayer.id, name: newLayer.name, artworkId: art.id };
+          }
+        }
+      }
+      result.layer = layer;
+      if (layerError) result.layerError = layerError;
+    }
     return { ok, result };
   });
 
@@ -779,11 +889,66 @@ export default function registerArtActions(registerLensAction) {
     return { ...base, tool, size, points, ...vector };
   }
   // Apply a geometry function to every coordinate of an element.
+  // FIX-art-008 — typed undo/redo history. stroke-undo used to be a blind
+  // layer.strokes.pop(): after a selection-delete it removed a different
+  // pre-existing mark instead of restoring the deleted one. Mutating
+  // macros now record their inverse on the layer; stroke-undo walks the
+  // stack (newest first) and stroke-redo re-applies. Entries are capped
+  // (50) so a long session cannot grow the stored state without bound.
+  // Layers created before this change have no stacks; they are created
+  // lazily. The old layer.redo array (bare strokes) is kept as the
+  // fallback for histories that predate the stacks, and is cleared by
+  // every new action exactly as stroke-commit already cleared it.
+  const ART_UNDO_DEPTH = 50;
+  function undoStackOf(layer) {
+    if (!Array.isArray(layer.undoStack)) layer.undoStack = [];
+    return layer.undoStack;
+  }
+  function redoStackOf(layer) {
+    if (!Array.isArray(layer.redoStack)) layer.redoStack = [];
+    return layer.redoStack;
+  }
+  function pushUndo(layer, entry) {
+    const stack = undoStackOf(layer);
+    stack.push(entry);
+    while (stack.length > ART_UNDO_DEPTH) stack.shift();
+    redoStackOf(layer).length = 0;
+    layer.redo = [];
+  }
   function transformElement(el, fn) {
     if (el.points) el.points = el.points.map((p) => fn(p[0], p[1]));
     if (typeof el.x === "number" && typeof el.y === "number") {
       const [nx, ny] = fn(el.x, el.y);
       el.x = nx; el.y = ny;
+    }
+  }
+  // FIX-art-008 — applies a layer-transform-style move (forward, or its
+  // inverse when inverse=true) to the named strokes. The forward formula
+  // mirrors layer-transform exactly; the inverse is its algebraic
+  // inverse, so undo of a move (including a scaled Larger/Smaller nudge)
+  // returns the strokes to their pre-move geometry.
+  function applyMove(art, layer, ids, dx, dy, scale, inverse) {
+    const cxC = art.width / 2; const cyC = art.height / 2;
+    const wanted = ids ? new Set(ids.map(String)) : null;
+    for (const el of layer.strokes) {
+      if (wanted && !wanted.has(el.id)) continue;
+      if (inverse) {
+        transformElement(el, (x, y) => [
+          Math.round(cxC + (x - cxC - dx) / scale),
+          Math.round(cyC + (y - cyC - dy) / scale),
+        ]);
+        if (el.w != null) el.w = Math.round(el.w / scale);
+        if (el.h != null) el.h = Math.round(el.h / scale);
+        if (el.fontSize != null) el.fontSize = Math.max(6, Math.round(el.fontSize / scale));
+      } else {
+        transformElement(el, (x, y) => [
+          Math.round(cxC + (x - cxC) * scale + dx),
+          Math.round(cyC + (y - cyC) * scale + dy),
+        ]);
+        if (el.w != null) el.w = Math.round(el.w * scale);
+        if (el.h != null) el.h = Math.round(el.h * scale);
+        if (el.fontSize != null) el.fontSize = Math.max(6, Math.round(el.fontSize * scale));
+      }
     }
   }
 
@@ -1265,20 +1430,11 @@ export default function registerArtActions(registerLensAction) {
     const dx = atNum(params.dx);
     const dy = atNum(params.dy);
     const scale = atClamp(params.scale, 0.05, 20, 1);
-    const cxC = art.width / 2;
-    const cyC = art.height / 2;
     const ids = Array.isArray(params.ids) && params.ids.length ? new Set(params.ids.map(String)) : null;
-    const fn = (x, y) => [
-      Math.round(cxC + (x - cxC) * scale + dx),
-      Math.round(cyC + (y - cyC) * scale + dy),
-    ];
-    for (const el of layer.strokes) {
-      if (ids && !ids.has(el.id)) continue;
-      transformElement(el, fn);
-      if (el.w != null) el.w = Math.round(el.w * scale);
-      if (el.h != null) el.h = Math.round(el.h * scale);
-      if (el.fontSize != null) el.fontSize = Math.max(6, Math.round(el.fontSize * scale));
-    }
+    applyMove(art, layer, params.ids, dx, dy, scale, false);
+    // FIX-art-008: a move of selected marks is undoable (undo applies the
+    // inverse). Whole-layer transforms (no ids) are not recorded.
+    if (ids) pushUndo(layer, { op: "move", ids: [...ids], dx, dy, scale });
     art.updatedAt = atNow();
     saveArtState();
     return { ok: true, result: { layerId: layer.id, transformed: ids ? ids.size : layer.strokes.length } };
@@ -1393,6 +1549,9 @@ export default function registerArtActions(registerLensAction) {
     if (!stroke) return { ok: false, error: "invalid stroke" };
     layer.strokes.push(stroke);
     layer.redo = [];
+    // FIX-art-008: record the add so undo removes this stroke (and redo
+    // restores it), instead of popping whatever stroke happens to be last.
+    pushUndo(layer, { op: "add", items: [{ el: stroke, index: layer.strokes.length - 1 }] });
     art.updatedAt = atNow();
     saveArtState();
     return { ok: true, result: { strokeId: stroke.id, strokeCount: layer.strokes.length } };
@@ -1409,9 +1568,13 @@ export default function registerArtActions(registerLensAction) {
     for (const raw of incoming) {
       if (layer.strokes.length >= ART_MAX_STROKES_PER_LAYER) break;
       const stroke = sanitizeStroke(raw, art);
-      if (stroke) { layer.strokes.push(stroke); added += 1; }
+      // FIX-art-008 (GB-1858): one undo entry per stroke, not one for the
+      // whole batch — the parity contract is that one undo removes the
+      // LAST stroke of a batch (art-domain-parity.test.js:104), and a
+      // whole-batch entry made one undo wipe all three (expected 2, got 0).
+      if (stroke) { layer.strokes.push(stroke); pushUndo(layer, { op: "add", items: [{ el: stroke, index: layer.strokes.length - 1 }] }); added += 1; }
     }
-    if (added) layer.redo = [];
+    if (added) { layer.redo = []; }
     art.updatedAt = atNow();
     saveArtState();
     return { ok: true, result: { added, strokeCount: layer.strokes.length } };
@@ -1424,6 +1587,27 @@ export default function registerArtActions(registerLensAction) {
     const layer = art.layers.find((l) => l.id === params.layerId);
     if (!layer) return { ok: false, error: "layer not found" };
     if (!Array.isArray(layer.redo)) layer.redo = [];
+    // FIX-art-008: invert the last recorded action. A delete restores its
+    // elements at their indices; an add removes its strokes; a move
+    // applies the negated delta. The undone entry goes to the redo stack.
+    const undoStack = undoStackOf(layer);
+    if (undoStack.length) {
+      const entry = undoStack.pop();
+      if (entry.op === "delete") {
+        for (const item of entry.items) {
+          layer.strokes.splice(Math.min(item.index, layer.strokes.length), 0, item.el);
+        }
+      } else if (entry.op === "add") {
+        const gone = new Set(entry.items.map((i) => i.el.id));
+        layer.strokes = layer.strokes.filter((el) => !gone.has(el.id));
+      } else if (entry.op === "move") {
+        applyMove(art, layer, entry.ids, entry.dx, entry.dy, entry.scale ?? 1, true);
+      }
+      redoStackOf(layer).push(entry);
+      art.updatedAt = atNow();
+      saveArtState();
+      return { ok: true, result: { undone: entry.op, strokeCount: layer.strokes.length } };
+    }
     const removed = layer.strokes.pop() || null;
     if (removed) layer.redo.push(removed);
     art.updatedAt = atNow();
@@ -1437,7 +1621,28 @@ export default function registerArtActions(registerLensAction) {
     if (!art) return { ok: false, error: "artwork not found" };
     const layer = art.layers.find((l) => l.id === params.layerId);
     if (!layer) return { ok: false, error: "layer not found" };
-    if (!Array.isArray(layer.redo) || !layer.redo.length) {
+    if (!Array.isArray(layer.redo)) layer.redo = [];
+    // FIX-art-008: re-apply the last undone action, and put it back on the
+    // undo stack so undo/redo can walk back and forth.
+    const redoStack = redoStackOf(layer);
+    if (redoStack.length) {
+      const entry = redoStack.pop();
+      if (entry.op === "delete") {
+        const gone = new Set(entry.items.map((i) => i.el.id));
+        layer.strokes = layer.strokes.filter((el) => !gone.has(el.id));
+      } else if (entry.op === "add") {
+        for (const item of entry.items) {
+          layer.strokes.splice(Math.min(item.index, layer.strokes.length), 0, item.el);
+        }
+      } else if (entry.op === "move") {
+        applyMove(art, layer, entry.ids, entry.dx, entry.dy, entry.scale ?? 1, false);
+      }
+      undoStackOf(layer).push(entry);
+      art.updatedAt = atNow();
+      saveArtState();
+      return { ok: true, result: { redone: entry.op, strokeCount: layer.strokes.length } };
+    }
+    if (!layer.redo.length) {
       return { ok: true, result: { restored: null, strokeCount: layer.strokes.length } };
     }
     const restored = layer.redo.pop();
@@ -1457,7 +1662,12 @@ export default function registerArtActions(registerLensAction) {
     const ids = new Set(Array.isArray(params.ids) ? params.ids.map(String) : []);
     if (!ids.size) return { ok: false, error: "ids required" };
     const before = layer.strokes.length;
+    // FIX-art-008: record what was deleted (with indices) so undo can
+    // restore exactly these elements, instead of popping the last stroke.
+    const items = [];
+    layer.strokes.forEach((el, index) => { if (ids.has(el.id)) items.push({ el, index }); });
     layer.strokes = layer.strokes.filter((el) => !ids.has(el.id));
+    if (items.length) pushUndo(layer, { op: "delete", items });
     art.updatedAt = atNow();
     saveArtState();
     return { ok: true, result: { deleted: before - layer.strokes.length } };
@@ -1780,6 +1990,8 @@ export default function registerArtActions(registerLensAction) {
     };
     layer.strokes.push(stroke);
     layer.redo = [];
+    // FIX-art-008: record the add so undo removes this stroke.
+    pushUndo(layer, { op: "add", items: [{ el: stroke, index: layer.strokes.length - 1 }] });
     art.updatedAt = atNow();
     saveArtState();
     return { ok: true, result: { strokeId: stroke.id, strokeCount: layer.strokes.length, pointsKept: points.length } };

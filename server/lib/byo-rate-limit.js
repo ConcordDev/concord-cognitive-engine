@@ -30,6 +30,8 @@
 // never be the reason a user's own correctly-configured key silently
 // stops working.
 
+import { getByoRateLimit, saveByoRateLimit, listByoLimits } from "./byo-limits.js";
+
 const VALID_SLOTS = new Set(["conscious", "subconscious", "utility", "repair", "vision"]);
 
 /** Rolling window width. Exported so tests can reason about the cadence explicitly. */
@@ -76,11 +78,38 @@ function stateRoot() {
   return ensureByoKeysLensState();
 }
 
+/**
+ * Record how the user's own key did on a real call, so the keys page
+ * (byo_keys.health_list) shows a failing key instead of chat quietly
+ * answering from the free brain. `error` must already be a safe
+ * "<provider>_<status>: <category>" string, never a provider body.
+ */
+export function recordByoHealth(userId, slot, ok, error = null) {
+  const root = stateRoot();
+  if (!root || !userId || !slot) return;
+  if (!root.health.has(userId)) root.health.set(userId, new Map());
+  const hm = root.health.get(userId);
+  const now = Math.floor(Date.now() / 1000);
+  const prev = hm.get(slot) || {};
+  hm.set(slot, ok
+    ? { ...prev, status: "ok", lastOkAt: now, lastError: null }
+    : { ...prev, status: "error", lastError: String(error || "unknown error"), lastErrorAt: now });
+}
+
 function bucketMapFor(userId) {
   const root = stateRoot();
   if (!root) return null;
   if (!root.rateLimits.has(userId)) root.rateLimits.set(userId, new Map());
   return root.rateLimits.get(userId);
+}
+
+// The configured limit is saved in the database (lib/byo-limits.js) when the
+// caller passes a db; only the live bucket is in memory. After a restart the
+// bucket is rebuilt, full, from the saved limit the first time it's needed.
+function seedFromDb(bm, db, userId, slot, nowMs) {
+  if (!db || bm.has(slot)) return;
+  const max = getByoRateLimit(db, userId, slot);
+  if (max != null && max > 0) bm.set(slot, { maxPerMinute: max, tokens: max, lastRefillMs: nowMs });
 }
 
 /** Refill a bucket up to `nowMs`, in place. Mutates + returns the bucket. */
@@ -101,7 +130,7 @@ function refill(bucket, nowMs) {
  * @param {number|null} maxPerMinute
  * @returns {{ok, reason?, result?}}
  */
-export function setRateLimit(userId, slot, maxPerMinute) {
+export function setRateLimit(userId, slot, maxPerMinute, db = null) {
   if (!userId) return { ok: false, reason: "no_actor" };
   if (!VALID_SLOTS.has(slot)) return { ok: false, reason: "invalid_slot" };
   const bm = bucketMapFor(userId);
@@ -110,10 +139,12 @@ export function setRateLimit(userId, slot, maxPerMinute) {
   const n = maxPerMinute == null ? null : Number(maxPerMinute);
   if (n == null || !Number.isFinite(n) || n <= 0) {
     bm.delete(slot);
+    if (db) saveByoRateLimit(db, userId, slot, null);
     return { ok: true, result: { slot, rateLimit: null } };
   }
 
   const max = Math.max(1, Math.floor(n));
+  if (db) saveByoRateLimit(db, userId, slot, max);
   const existing = bm.get(slot);
   bm.set(slot, {
     maxPerMinute: max,
@@ -133,10 +164,11 @@ export function setRateLimit(userId, slot, maxPerMinute) {
  * @param {number} [nowMs]
  * @returns {{ok, reason?, result?: {slots: Array}}}
  */
-export function getRateLimitStatus(userId, nowMs = Date.now()) {
+export function getRateLimitStatus(userId, nowMs = Date.now(), db = null) {
   if (!userId) return { ok: false, reason: "no_actor" };
   const bm = bucketMapFor(userId);
   if (!bm) return { ok: false, reason: "state_unavailable" };
+  if (db) for (const row of listByoLimits(db, userId)) seedFromDb(bm, db, userId, row.brain_slot, nowMs);
 
   const slots = [];
   for (const slot of VALID_SLOTS) {
@@ -167,10 +199,11 @@ export function getRateLimitStatus(userId, nowMs = Date.now()) {
  * @param {number} [nowMs]
  * @returns {{allowed: boolean, reason: string, remaining?: number, maxPerMinute?: number, retryAfterMs?: number}}
  */
-export function consumeRateLimitToken(userId, slot, nowMs = Date.now()) {
+export function consumeRateLimitToken(userId, slot, nowMs = Date.now(), db = null) {
   if (!userId || !VALID_SLOTS.has(slot)) return { allowed: true, reason: "no_actor_or_invalid_slot" };
   const bm = bucketMapFor(userId);
   if (!bm) return { allowed: true, reason: "state_unavailable" };
+  seedFromDb(bm, db, userId, slot, nowMs);
   const bucket = bm.get(slot);
   if (!bucket) return { allowed: true, reason: "no_limit_set" };
 

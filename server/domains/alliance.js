@@ -337,6 +337,9 @@ export default function registerAllianceActions(registerLensAction) {
       return { ok: true, result: { message: "No alliances provided for risk assessment." } };
     }
 
+    const negativeRevenue = alliances.find(a => a.revenue !== undefined && a.revenue !== null && a.revenue !== "" && (parseFloat(a.revenue) || 0) < 0);
+    if (negativeRevenue) return { ok: false, error: "Revenue cannot be negative." };
+
     const concentrationThreshold = params.concentrationThreshold || 30;
 
     // Dependency concentration: partners with outsized dependency share

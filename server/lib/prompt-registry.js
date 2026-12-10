@@ -1395,8 +1395,15 @@ Evaluate strictly. Reply with JSON only:
   },
 
   // ── Blueprint crafting recipe generator (routes/blueprints.js) ────
-  blueprintCraftingRecipe: ({ designTitle, materialIds } = {}) =>
-    `You are a Concordia world crafting system. Given a design called "${designTitle}", generate a crafting recipe.
+  // Generation audit item 4: when the caller supplies the design's full
+  // spec (materials, constraints, properties), the recipe is generated
+  // FROM that spec — not guessed from the title alone. Without a spec
+  // the prompt is unchanged (title-only, as before).
+  blueprintCraftingRecipe: ({ designTitle, materialIds, spec } = {}) => {
+    const specBlock = spec && typeof spec === "object"
+      ? `\nDesign spec (use this — it is the actual design, not just a name):\n${JSON.stringify(spec, null, 2)}\n\nDerive the recipe from the spec above: use its materials, honour its constraints, and match its properties. Do not invent materials outside the spec; only use material IDs from the allowed list above.\n`
+      : "";
+    return `You are a Concordia world crafting system. Given a design called "${designTitle}", generate a crafting recipe.${specBlock}
 Return ONLY valid JSON with this exact shape (no markdown, no explanation):
 {
   "requiredMaterials": [{"id": "<one of: ${materialIds.join(', ')}>", "quantity": <integer 1-20>}],
@@ -1410,7 +1417,8 @@ Guidelines:
 - Multi-story building → toolTier 2, complexity 40-60, 4-6 materials
 - Mechanical system → toolTier 3, complexity 60-80, 5-8 materials
 - Advanced technology → toolTier 4, complexity 80-100, 6-10 materials
-- Only use material IDs from the allowed list above.`,
+- Only use material IDs from the allowed list above.`;
+  },
 
   // ── Inference context assembler (lib/inference/context-assembler.js)
   contextAssemblerHeader: () =>
