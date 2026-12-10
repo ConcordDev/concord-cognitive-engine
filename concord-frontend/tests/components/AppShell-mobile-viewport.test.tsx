@@ -19,6 +19,9 @@ const mockApiGet = vi.fn();
 vi.mock('@/lib/api/client', () => ({
   api: { get: (...args: unknown[]) => mockApiGet(...args) },
   default: { get: (...args: unknown[]) => mockApiGet(...args) },
+  // TrainingConsentPrompt (mounted by AppShell) reads its state via lensRun;
+  // without it every render threw an unhandled "no lensRun export" error.
+  lensRun: async () => ({ data: { ok: false } }),
 }));
 
 // --- offline queue (dynamic import in the mount effect) --------------------
