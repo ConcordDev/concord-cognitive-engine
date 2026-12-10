@@ -45,6 +45,14 @@ function mailDraftStore() {
   return S.mailLens.drafts;
 }
 
+// Drafts live in persisted STATE (they survive a restart), so every change to
+// them has to schedule a save; /api/lens/run does not save on its own.
+function saveMailState() {
+  if (typeof globalThis._concordSaveStateDebounced === "function") {
+    try { globalThis._concordSaveStateDebounced(); } catch (_e) { /* best effort */ }
+  }
+}
+
 // Reject a poisoned numeric input (NaN/Infinity/1e308/negative) before any
 // wallet escrow / DB write — a fail-OPEN here would mint or strand CC.
 // An absent field is fine (the lib uses its default). Returns null when clean,
@@ -295,9 +303,11 @@ export default function registerMailMacros(register) {
     const blank = !draft.toUserId && !draft.subject && !draft.body && draft.attachmentDtuIds.length === 0;
     if (blank) {
       mailDraftStore().delete(userId);
+      saveMailState();
       return { ok: true, draft: null };
     }
     mailDraftStore().set(userId, draft);
+    saveMailState();
     return { ok: true, draft };
   }, { note: "autosave the caller's compose draft (blank clears it)" });
 }
