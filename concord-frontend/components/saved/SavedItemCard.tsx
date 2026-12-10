@@ -9,7 +9,7 @@
  * saved.* macro through the parent's handlers.
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   FileText, Link2, Box, Newspaper, MessageSquare, Bookmark,
   Trash2, FolderInput, Tag, Check, Archive, BookOpen, ExternalLink,
@@ -60,6 +60,19 @@ export function SavedItemCard({ item, folders, onRemove, onUpdate }: SavedItemCa
   const Icon = KIND_ICON[item.kind] ?? Bookmark;
   const folder = folders.find((f) => f.id === item.folderId) ?? null;
   const kept = savedItemKeepRecord(item);
+
+  // FIX-saved-006: Escape closes the Tags/note editor, discarding drafts.
+  useEffect(() => {
+    if (!editing) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setTagDraft(item.tags.join(', '));
+      setNoteDraft(item.note);
+      setEditing(false);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [editing, item.tags, item.note]);
 
   function saveEdits() {
     const tags = tagDraft.split(',').map((t) => t.trim()).filter(Boolean);

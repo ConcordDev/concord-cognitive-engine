@@ -90,13 +90,13 @@ export function SolarCalculator() {
         <div className="flex gap-1 bg-zinc-950 rounded p-1 w-fit">
           <button
             onClick={() => setMode('load')}
-            className={`px-3 py-1 rounded text-xs ${mode === 'load' ? 'bg-zinc-700 text-white' : 'text-zinc-400'}`}
+            className={`min-h-11 px-3 py-1 rounded text-xs ${mode === 'load' ? 'bg-zinc-700 text-white' : 'text-zinc-400'}`}
           >
             Size by load
           </button>
           <button
             onClick={() => setMode('panels')}
-            className={`px-3 py-1 rounded text-xs ${mode === 'panels' ? 'bg-zinc-700 text-white' : 'text-zinc-400'}`}
+            className={`min-h-11 px-3 py-1 rounded text-xs ${mode === 'panels' ? 'bg-zinc-700 text-white' : 'text-zinc-400'}`}
           >
             Fixed panel count
           </button>
@@ -117,7 +117,7 @@ export function SolarCalculator() {
         <button
           onClick={compute}
           disabled={busy}
-          className="flex items-center gap-1 rounded bg-amber-700 hover:bg-amber-500 disabled:opacity-50 px-3 py-1.5 text-xs text-white"
+          className="min-h-11 flex items-center gap-1 rounded bg-amber-700 hover:bg-amber-500 disabled:opacity-50 px-3 py-1.5 text-xs text-white"
         >
           <Zap className="h-3.5 w-3.5" /> Calculate
         </button>
@@ -159,7 +159,7 @@ function Field({ label, value, onChange }: { label: string; value: string; onCha
         type="number"
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="mt-0.5 w-full rounded bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-sm text-white"
+        className="min-h-11 mt-0.5 w-full rounded bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-sm text-white"
       />
     </label>
   );

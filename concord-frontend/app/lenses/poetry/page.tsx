@@ -38,6 +38,7 @@ import { DTUExportButton } from '@/components/lens/DTUExportButton';
 import { useLensCommand } from '@/hooks/useLensCommand';
 import { useLensNav } from '@/hooks/useLensNav';
 import { lensRun } from '@/lib/api/client';
+import { PoetryWorkshop } from '@/components/poetry/PoetryWorkshop';
 
 interface Poem {
   id: string;
@@ -211,6 +212,17 @@ export default function PoetryPage() {
     if (!composing) return;
     writeDraft(title, body);
   }, [composing, title, body]);
+
+  // poetry-004: Escape dismisses the New poem form. The draft
+  // mirror above keeps the in-progress text, so nothing is lost.
+  useEffect(() => {
+    if (!composing) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setComposing(false);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [composing]);
 
   // FIX-poetry-001: the page's own search — re-queries poem-list
   // server-side with the typed query (the CollectionPanel contract),
@@ -629,6 +641,10 @@ export default function PoetryPage() {
             </div>
           )}
         </section>
+
+        <div className="mt-6" data-testid="poetry-workshop">
+          <PoetryWorkshop />
+        </div>
 
         {actionError ? (
           <p role="alert" className="mt-4 text-[14px] text-zinc-300">{actionError}</p>

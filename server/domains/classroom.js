@@ -913,4 +913,64 @@ export default function registerClassroomActions(registerLensAction) {
       return { ok: false, error: e instanceof Error ? e.message : String(e) };
     }
   });
+
+  // NT-classroom-delete_ambiguous-261: the selected cohort's detail
+  // showed no delete control tied to it. Every other record in the
+  // lens carries its own tied delete (assignment, submission, stream
+  // entry, material, quiz), and the cohort rows offer only Archive
+  // (teaching) / Leave (studying) — a status change and an enrolment
+  // removal, not a delete of the record. The cohort row lives in the
+  // DB (classroom_cohorts; no cohort-delete macro existed anywhere).
+  // Teacher-only hard delete with a full cascade: the cohort row, its
+  // enrolments, its homework submissions + their peer reviews, and
+  // every workspace record filed under the cohort in every user's
+  // classroomLens bucket. Other cohorts are untouched; a non-teacher
+  // is refused before anything is removed.
+  registerLensAction("classroom", "cohort-delete", (ctx, _artifact, params = {}) => {
+    try {
+      const state = getClassState();
+      if (!state) return { ok: false, error: "STATE unavailable" };
+      const db = ctx?.db || globalThis._concordSTATE?.db || null;
+      if (!db) return { ok: false, error: "no_db" };
+      const userId = uid(ctx);
+      const cohortId = Number(params.cohortId);
+      if (!Number.isFinite(cohortId)) return { ok: false, error: "cohortId required" };
+      const cohort = db.prepare(
+        `SELECT id, teacher_user_id, status FROM classroom_cohorts WHERE id = ?`
+      ).get(cohortId);
+      if (!cohort) return { ok: false, error: "cohort_not_found" };
+      if (cohort.teacher_user_id !== userId) return { ok: false, error: "not_teacher" };
+      const removed = {
+        enrolments: 0, homeworkSubmissions: 0, peerReviews: 0,
+        assignments: 0, submissions: 0, grades: 0, stream: 0,
+        materials: 0, quizzes: 0, quizAttempts: 0,
+      };
+      // DB homework family first: peer reviews reference submissions.
+      const hw = db.prepare(`SELECT id FROM homework_submissions WHERE cohort_id = ?`).all(cohortId);
+      for (const row of hw) {
+        removed.peerReviews += db.prepare(`DELETE FROM peer_reviews WHERE submission_id = ?`).run(row.id).changes || 0;
+      }
+      removed.homeworkSubmissions = db.prepare(`DELETE FROM homework_submissions WHERE cohort_id = ?`).run(cohortId).changes || 0;
+      removed.enrolments = db.prepare(`DELETE FROM classroom_enrolments WHERE cohort_id = ?`).run(cohortId).changes || 0;
+      const del = db.prepare(`DELETE FROM classroom_cohorts WHERE id = ? AND teacher_user_id = ?`).run(cohortId, userId);
+      if (!del || del.changes === 0) return { ok: false, error: "cohort_not_found" };
+      // Workspace family: every user's bucket, records filed under this cohort.
+      for (const key of ["assignments", "submissions", "grades", "stream", "materials", "quizzes", "quizAttempts"]) {
+        const map = state[key];
+        if (!(map instanceof Map)) continue;
+        for (const [owner, rows] of map) {
+          if (!Array.isArray(rows)) continue;
+          const kept = rows.filter((r) => Number(r?.cohortId) !== cohortId);
+          if (kept.length !== rows.length) {
+            removed[key] += rows.length - kept.length;
+            map.set(owner, kept);
+          }
+        }
+      }
+      saveClassState();
+      return { ok: true, result: { deleted: cohortId, removed } };
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : String(e) };
+    }
+  });
 }

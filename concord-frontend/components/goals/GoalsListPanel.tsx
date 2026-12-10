@@ -20,7 +20,13 @@ import { type Goal, GOALS_FALLBACK, daysUntil, completionRecord } from '@/compon
 /** Dispatched by the Goals page chips; detail { weekly?: boolean }. */
 export const GOALS_NEW_EVENT = 'concord:goals-new';
 
-export function GoalsListPanel() {
+/** Opens the create form when this changes; the page bumps it on every
+    New goal click, including after switching to this view. 0 at first
+    mount means the form stays closed on load. When the prop is omitted
+    (undefined) the panel renders its own New goal button instead — the
+    standalone contract the goals gate tests render against — and the
+    nonce logic below is skipped. */
+export function GoalsListPanel({ openCreateNonce }: { openCreateNonce?: number }) {
   const [goalFilter, setGoalFilter] = useState('All');
   const [showCreate, setShowCreate] = useState(false);
   const [expandedGoal, setExpandedGoal] = useState<string | null>(null);
@@ -78,6 +84,21 @@ export function GoalsListPanel() {
     if (goalFilter === 'Completed') return goals.filter((g) => g.status === 'completed');
     return goals;
   }, [goals, goalFilter]);
+
+  // FIX-goals-009 leg 1: the New goal action lives on the page now (first
+  // in page content), and it signals this panel through the nonce — the
+  // page chips keep using GOALS_NEW_EVENT below. The nonce is an event,
+  // not state to derive from: it is consumed here during render (the
+  // documented prop-to-state adjustment), so the form opens on the same
+  // commit the panel mounts after a view switch, with no effect and no
+  // timer. 0 at first mount means the form stays closed on load. When the
+  // panel renders standalone (openCreateNonce omitted) this is skipped —
+  // the panel's own button below opens the form instead.
+  const [createNonceSeen, setCreateNonceSeen] = useState(0);
+  if (openCreateNonce !== undefined && openCreateNonce !== createNonceSeen) {
+    setCreateNonceSeen(openCreateNonce);
+    if (openCreateNonce > 0) setShowCreate(true);
+  }
 
   // Page chips ("Set a weekly focus") open the create form via this event.
   useEffect(() => {
@@ -252,6 +273,14 @@ export function GoalsListPanel() {
 
   return (
     <div className="max-w-2xl space-y-3 pb-24">
+      {/* FIX-goals-009 leg 1 rework (#3100 hold): the panel keeps its own
+          New goal button when it renders standalone (openCreateNonce
+          omitted) — the four goals gate tests render the panel alone and
+          click this button — and omits it when the page passes the nonce,
+          because the page then owns the button (first in page content, the
+          ~22-Tab win). One button or the other is ever mounted, never
+          both, so there is no duplicate "New goal" on the live page.
+          The button keeps the FIX-goals-004 mobile geometry below. */}
       {/* FIX-goals-009: the New goal action is position:fixed, so its
           DOM position is free — it mounts FIRST in the panel so a
           keyboard user reaches it in a couple of Tabs instead of
@@ -266,15 +295,17 @@ export function GoalsListPanel() {
           icon-collapsed below sm with the label kept as the
           accessible name; from md (nav hidden) the desktop
           placement returns. */}
-      <button
-        type="button"
-        onClick={() => setShowCreate(true)}
-        className="fixed bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] right-[4.75rem] z-30 inline-flex min-h-[44px] items-center gap-2 rounded-full bg-teal-400 px-4 py-2.5 text-[15px] font-medium text-black shadow-[0_8px_32px_rgba(45,212,191,0.25)] transition-colors hover:bg-teal-300 sm:px-6 sm:py-3.5 md:bottom-8 lg:right-8"
-        aria-label="New goal"
-      >
-        <Plus className="h-4 w-4" />
-        <span className="hidden sm:inline">New goal</span>
-      </button>
+      {openCreateNonce === undefined && (
+        <button
+          type="button"
+          onClick={() => setShowCreate(true)}
+          className="fixed bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] right-[4.75rem] z-30 inline-flex min-h-[44px] items-center gap-2 rounded-full bg-teal-400 px-4 py-2.5 text-[15px] font-medium text-black shadow-[0_8px_32px_rgba(45,212,191,0.25)] transition-colors hover:bg-teal-300 sm:px-6 sm:py-3.5 md:bottom-8 lg:right-8"
+          aria-label="New goal"
+        >
+          <Plus className="h-4 w-4" />
+          <span className="hidden sm:inline">New goal</span>
+        </button>
+      )}
       {showFocusPicker && (
         <div className="rounded-2xl border border-violet-400/20 bg-violet-400/[0.04] px-5 py-4">
           <div className="flex items-center justify-between">
@@ -424,10 +455,13 @@ export function GoalsListPanel() {
                 <span className={`w-12 text-[14px] ${pctCls}`}>{pct}%</span>
               </div>
             </button>
-            <AnimatePresence>
-              {isExpanded && (
-                <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden">
-                  <div className="space-y-1.5 border-t border-white/[0.06] px-5 py-4">
+            {/* FIX-goals-009: the expanded body mounts in-flow with no
+                height animation — the framer-motion height 0→auto wrapper
+                pushed every card below down progressively on expand
+                (live: +243 px), which is the filed layout shift. Plain
+                in-flow mounting is the non-defect state. */}
+            {isExpanded && (
+              <div className="space-y-1.5 border-t border-white/[0.06] px-5 py-4">
                     {goal.description && <p className="pb-1 text-[13px] text-zinc-400">{goal.description}</p>}
                     {goal.status === 'completed' && completionRecord(goal) && (
                       <p className="pb-1 text-[12px] text-zinc-500">Completed — {completionRecord(goal)}</p>
@@ -475,10 +509,8 @@ export function GoalsListPanel() {
                     <div className="pt-3">
                       <KeepRecordActions key={kept?.body} record={kept} />
                     </div>
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
+              </div>
+            )}
           </div>
         );
       })}

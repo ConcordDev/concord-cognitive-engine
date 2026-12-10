@@ -23,6 +23,8 @@ import { openLensTool, useAvailableLensTools, type LensTool } from '@/lib/lens-d
 import { ContentPublisher } from '@/components/lens/ContentPublisher';
 import { useLensPublishTarget } from '@/lib/lens-publish-target';
 import { ExportMenu } from '@/components/common/ExportMenu';
+import { useAuth } from '@/hooks/useAuth';
+import { canViewRepairTelemetry } from '@/components/repair-telemetry/repair-access';
 import { rememberOverlayOpener } from '@/lib/a11y/overlay-keyboard';
 
 const TOOLS: Array<{ tool: LensTool; icon: ComponentType<{ className?: string }>; label: string; shortcut?: string }> = [
@@ -52,6 +54,10 @@ function PublisherForLens({ domain }: { domain: string }) {
 
 export function LensToolbar({ domain, domainLabel }: { domain: string; domainLabel: string }) {
   const available = useAvailableLensTools();
+  const { user } = useAuth();
+  // repair-telemetry-001: an operator-gated surface shows no
+  // Export to a viewer the gate turns away.
+  const exportGated = domain === 'repair-telemetry' && !canViewRepairTelemetry(user);
   const kayPending = useConkayInitiativeStore((s) => s.pending.length);
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -130,7 +136,7 @@ export function LensToolbar({ domain, domainLabel }: { domain: string; domainLab
   return (
     <div className="flex flex-shrink-0 items-center gap-0.5">
       <PublisherForLens domain={domain} />
-      <ExportMenu domain={domain} />
+      {!exportGated && <ExportMenu domain={domain} />}
       <div className="relative" ref={ref} onKeyDown={open ? onMenuKeyDown : undefined}>
         <button
           ref={buttonRef}

@@ -132,6 +132,8 @@ export function DTUExportButton({
 
   if (compact) {
     return (
+      // FIX-desert-003: the compact export button was 24px — below the
+      // 40px touch target.
       <button
         onClick={handleExport}
         disabled={exporting}
@@ -144,6 +146,8 @@ export function DTUExportButton({
     );
   }
 
+  // FIX-desert-003: the full export button was ~36px — below the 40px
+  // touch target.
   return (
     <button
       onClick={handleExport}

@@ -219,12 +219,14 @@ export function CalcPanel<LR, RR>({
       <div className="space-y-4">{left.render}</div>
       <div className="space-y-4">{right.render}</div>
 
+      {/* FIX-desert-003: the Analyze button was 32px — below the 40px
+          touch target. */}
       <button
         type="button"
         onClick={() => analyze.mutate()}
         disabled={analyze.isPending || disabled}
         title={disabled ? disabledHint : undefined}
-        className={`inline-flex items-center gap-1 rounded border px-3 py-1.5 text-xs font-mono disabled:opacity-50 ${ACCENT_RING[accent]}`}
+        className={`min-h-11 inline-flex items-center gap-1 rounded border px-3 py-1.5 text-xs font-mono disabled:opacity-50 ${ACCENT_RING[accent]}`}
       >
         {analyze.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Wand2 className="h-3.5 w-3.5" />}
         {buttonLabel}

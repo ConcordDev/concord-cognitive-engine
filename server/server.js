@@ -55962,10 +55962,15 @@ registerUniversalLensActions();
     const p = { ...artifact?.data, ...params };
     return chemMod.molecularAnalysis({ formula: p.formula || '' });
   });
-  registerLensAction('chem', 'balanceReaction', async (_ctx, artifact, params) => {
-    const p = { ...artifact?.data, ...params };
-    return chemMod.balanceReaction({ equation: p.equation || p.formula || '' });
-  });
+  // FIX-chem-002: the inline balanceReaction registration below was REMOVED.
+  // It shadowed server/domains/chem.js, whose balanceReaction is the handler
+  // the Chem panel and the MCP/ask contract read (nested { ok, result } with
+  // result.equation and result.balanced). The inline chemMod handler returned
+  // a flat { ok, balanced: '...' } with no result, so the panel fell through
+  // to its 'balance failed' fallback on every equation. The substrate oracle
+  // (server/lib/runtime/substrate-oracles.js) tolerates both shapes, so the
+  // domain handler stays green there. Do not re-register chem.balanceReaction
+  // here; the domain handler owns it.
   registerLensAction('chem', 'solutionChemistry', async (_ctx, artifact, params) => {
     const p = { ...artifact?.data, ...params };
     return chemMod.solutionChemistry(p);

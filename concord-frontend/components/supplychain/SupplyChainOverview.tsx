@@ -198,7 +198,7 @@ export function SupplyChainOverview({ onJump }: { onJump: (destination: 'tower' 
             : <>Shipment &amp; PO alerts are live. Run a scan in the Control Tower to add inventory &amp; supplier alerts here.</>}
         </p>
         {data.exceptions.scanRows.length > 0 && (
-          <p className="text-[10px] text-zinc-500 mb-2">
+          <p className="text-[10px] text-zinc-400 mb-2">
             Last scan judged: {data.exceptions.scanRows.map((r) => `${r.name} ${r.currentStock} on hand vs ROP ${r.rop}${r.ropDerived ? ' (derived)' : ''}`).join(' · ')}
           </p>
         )}

@@ -858,6 +858,270 @@ async function fetchGoalsFacts(): Promise<LensFactsResult> {
   };
 }
 
+/**
+ * Concord Link Frontier facts (FIX-concord-link-frontier-009) — the Ask
+ * under this lens had no facts provider at all, so with the cross-world
+ * feed and the royalty ledger both visible in the lens, the assistant
+ * still answered that it could not confirm the feed contents and that
+ * no royalty fields were returned. The reads mirror the CrossWorldFeed
+ * surface's own calls verbatim (same endpoints, same limit/window, same
+ * derivations — events/worlds, flows/totalRoyaltyCC with the surface's
+ * cc() formatting), so the facts are the numbers the panels show. A
+ * genuinely empty window yields the grounded fact "0" — the assistant's
+ * empty answer is then true and cited, not a decline.
+ */
+async function fetchConcordLinkFrontierFacts(): Promise<LensFactsResult> {
+  const facts: AccountFact[] = [];
+  const unreadable: string[] = [];
+
+  // The surface's own cc() (CrossWorldFeed): rounds to cents, en-US.
+  const cc = (n: number): string => (Math.round(n * 100) / 100).toLocaleString('en-US');
+  const kindLabel = (kind: string): string => kind.replace(/:/g, ' · ').replace(/-/g, ' ');
+
+  try {
+    // The feed card's verbatim call (CrossWorldFeed): public, limit 30,
+    // 24-hour window; derivation `events: Array.isArray(body.events) ?
+    // body.events : [], worlds: body.worlds || 0`.
+    const res = await fetch('/api/cross-world/feed?limit=30&sinceMs=86400000', { credentials: 'omit' });
+    if (!res.ok) throw new Error(`feed answered ${res.status}`);
+    const body = (await res.json().catch(() => null)) as
+      | { ok?: boolean; events?: Array<{ kind?: string; worldId?: string; summary?: string }>; worlds?: number }
+      | null;
+    if (!body?.ok) throw new Error('feed did not answer ok');
+    const events = Array.isArray(body.events) ? body.events : [];
+    const worlds = body.worlds || 0;
+    facts.push({
+      label: 'Cross-world feed',
+      value:
+        events.length === 0
+          ? `No cross-world events in the last 24 hours (${formatNumber(worlds)} world${worlds === 1 ? '' : 's'} in the window)`
+          : `${formatNumber(events.length)} events across ${formatNumber(worlds)} world${worlds === 1 ? '' : 's'} in the last 24 hours: ` +
+            events
+              .map((e) => `${kindLabel(e.kind || '')} in ${e.worldId || 'unknown world'} — ${e.summary || ''}`)
+              .join('; '),
+      source: 'Concord Link Frontier "Cross-world feed" section — GET /api/cross-world/feed',
+    });
+  } catch {
+    unreadable.push('the cross-world feed (GET /api/cross-world/feed)');
+  }
+
+  try {
+    // The royalty card's verbatim call (CrossWorldFeed): signed-in,
+    // limit 20, 24-hour window; derivation `flows: Array.isArray(
+    // body.flows) ? body.flows : [], totalRoyaltyCC: body.totalRoyaltyCC
+    // || 0`. A 401 is the surface's own signed-out state, not a zero.
+    const res = await fetch('/api/cross-world/royalty-flow?limit=20&sinceMs=86400000', { credentials: 'include' });
+    if (res.status === 401) {
+      unreadable.push('Royalty flow — signed out (GET /api/cross-world/royalty-flow)');
+    } else {
+      if (!res.ok) throw new Error(`royalty-flow answered ${res.status}`);
+      const body = (await res.json().catch(() => null)) as
+        | {
+            ok?: boolean;
+            flows?: Array<{
+              citationId?: string;
+              parentTitle?: string | null;
+              parentDtuId?: string;
+              parentWorldId?: string;
+              childTitle?: string | null;
+              childDtuId?: string;
+              childWorldId?: string;
+              amountCC?: number;
+            }>;
+            totalRoyaltyCC?: number;
+          }
+        | null;
+      if (!body?.ok) throw new Error('royalty-flow did not answer ok');
+      const flows = Array.isArray(body.flows) ? body.flows : [];
+      const total = body.totalRoyaltyCC || 0;
+      facts.push({
+        label: 'Royalty flow',
+        value:
+          `${cc(total)} CC across ${formatNumber(flows.length)} cross-world citation${flows.length === 1 ? '' : 's'} in the last 24 hours` +
+          (flows.length > 0
+            ? ': ' +
+              flows
+                .map(
+                  (f) =>
+                    `${f.childTitle || f.childDtuId || 'unknown'} (${f.childWorldId || 'unknown world'}) cites ` +
+                    `${f.parentTitle || f.parentDtuId || 'unknown'} (${f.parentWorldId || 'unknown world'}) — ${cc(f.amountCC || 0)} CC`,
+                )
+                .join('; ')
+            : ''),
+        source: 'Concord Link Frontier "Royalty flow" section — GET /api/cross-world/royalty-flow',
+      });
+    }
+  } catch {
+    unreadable.push('the royalty ledger (GET /api/cross-world/royalty-flow)');
+  }
+
+  return {
+    facts,
+    unreadable,
+    lensLabel: 'Concord Link Frontier',
+    rule:
+      'Rule: answer questions about the Concord Link Frontier lens ONLY from the facts above, and name the source you used. ' +
+      'You are answering about the Concord Link Frontier lens — never describe another lens\'s contents in its place. ' +
+      'If a value is not listed above, say the Concord Link Frontier surface doesn\'t give you that right now.',
+  };
+}
+
+/**
+ * Lattice facts (FIX-lattice-004) — the Ask from Lattice had no facts
+ * provider at all, so the answering model described the lens from the
+ * bare label plus its system-category/drift-monitor vocabulary and
+ * called it "Concord's coherence monitor — a system-health dashboard"
+ * in both methods. The lens's own vocabulary is brain self-training
+ * (page header: "Lattice — brain self-training / consent corpus
+ * operator desk"; manifest: "the brain self-training dashboard").
+ * The reads mirror the surface's own calls verbatim: corpus stats
+ * (OverviewPanel), the viewer's own consent (ConsentPanel), per-brain
+ * stats + active models (BrainsPanel), drift alerts (AuditAndDrift).
+ * Corpus totals are platform-wide across every creator (FIX-lattice-010)
+ * and are named so, never read as the viewer's own corpus.
+ */
+async function fetchLatticeFacts(): Promise<LensFactsResult> {
+  const facts: AccountFact[] = [];
+  const unreadable: string[] = [];
+
+  try {
+    const res = await api.get('/api/lattice/corpus/stats');
+    const data = res.data as
+      | { totals?: { total?: number; consented?: number; ratio?: number }; tables?: Array<{ name?: string }> }
+      | undefined;
+    const totals = data?.totals;
+    const total = num(totals?.total);
+    const consented = num(totals?.consented);
+    const ratio = num(totals?.ratio);
+    if (total === undefined || consented === undefined || ratio === undefined) {
+      unreadable.push('the consent corpus totals (GET /api/lattice/corpus/stats)');
+    } else {
+      facts.push({
+        label: 'Consent corpus — platform-wide totals',
+        value:
+          `${formatNumber(total)} rows, ${formatNumber(consented)} consented, ` +
+          `${(ratio * 100).toFixed(1)}% consent ratio — platform-wide across every creator on this instance, not just your DTUs`,
+        source: 'Consent corpus snapshot — GET /api/lattice/corpus/stats',
+      });
+    }
+  } catch {
+    unreadable.push('the consent corpus totals (GET /api/lattice/corpus/stats)');
+  }
+
+  try {
+    const res = await api.get('/api/lattice/corpus/mine');
+    const data = res.data as { total?: number; consented?: number; ratio?: number } | undefined;
+    const total = num(data?.total);
+    const consented = num(data?.consented);
+    const ratio = num(data?.ratio);
+    if (total === undefined || consented === undefined || ratio === undefined) {
+      unreadable.push('your own consent state (GET /api/lattice/corpus/mine)');
+    } else {
+      facts.push({
+        label: 'Your own consent state',
+        value:
+          `${formatNumber(consented)} of ${formatNumber(total)} of your DTUs consented, ` +
+          `${(ratio * 100).toFixed(1)}% consent ratio`,
+        source: 'Consent tab — GET /api/lattice/corpus/mine',
+      });
+    }
+  } catch {
+    unreadable.push('your own consent state (GET /api/lattice/corpus/mine)');
+  }
+
+  try {
+    const res = await api.get('/api/brains/stats');
+    const data = res.data as
+      | { brains?: Array<{ brainId?: string; total?: number; positive?: number; consented?: number; pending?: number }> }
+      | undefined;
+    const brains = Array.isArray(data?.brains) ? data!.brains : null;
+    if (!brains) {
+      unreadable.push('the per-brain corpus stats (GET /api/brains/stats)');
+    } else if (brains.length === 0) {
+      facts.push({
+        label: 'Brains in training',
+        value: '0 — no brains report corpus stats right now',
+        source: 'Brains panel — GET /api/brains/stats',
+      });
+    } else {
+      facts.push({
+        label: 'Brains in training',
+        value: brains
+          .map((b) => {
+            const total = num(b.total);
+            const consented = num(b.consented);
+            return `${b.brainId || 'brain'}: ${total === undefined ? '?' : formatNumber(total)} rows` +
+              `${consented === undefined ? '' : `, ${formatNumber(consented)} consented`}`;
+          })
+          .join('; '),
+        source: 'Brains panel — GET /api/brains/stats',
+      });
+    }
+  } catch {
+    unreadable.push('the per-brain corpus stats (GET /api/brains/stats)');
+  }
+
+  try {
+    const res = await api.get('/api/brains/active');
+    const data = res.data as { active?: Array<{ brain_id?: string; model_name?: string; eval_score?: number }> } | undefined;
+    const active = Array.isArray(data?.active) ? data!.active : null;
+    if (!active) {
+      unreadable.push('the active models (GET /api/brains/active)');
+    } else if (active.length === 0) {
+      facts.push({
+        label: 'Active models',
+        value: '0 — no active model right now',
+        source: 'Brains panel — GET /api/brains/active',
+      });
+    } else {
+      facts.push({
+        label: 'Active models',
+        value: active
+          .map((m) => `${m.model_name || 'model'} (${m.brain_id || 'brain'})`)
+          .join('; '),
+        source: 'Brains panel — GET /api/brains/active',
+      });
+    }
+  } catch {
+    unreadable.push('the active models (GET /api/brains/active)');
+  }
+
+  try {
+    const res = await api.get('/api/lattice/drift-alerts?limit=60');
+    const data = res.data as { alerts?: Array<{ type?: string; severity?: string; message?: string; summary?: string }>; total?: number } | undefined;
+    const alerts = Array.isArray(data?.alerts) ? data!.alerts : null;
+    if (!alerts) {
+      unreadable.push('the drift-monitor alerts (GET /api/lattice/drift-alerts)');
+    } else if (alerts.length === 0) {
+      facts.push({
+        label: 'Drift-monitor alerts',
+        value: '0 — no drift-monitor alerts right now',
+        source: 'Audit & drift — GET /api/lattice/drift-alerts',
+      });
+    } else {
+      facts.push({
+        label: 'Drift-monitor alerts',
+        value: `${formatNumber(alerts.length)} recent — ` +
+          alerts.slice(0, 3).map((a) => a.message || a.summary || a.type || 'alert').join('; '),
+        source: 'Audit & drift — GET /api/lattice/drift-alerts',
+      });
+    }
+  } catch {
+    unreadable.push('the drift-monitor alerts (GET /api/lattice/drift-alerts)');
+  }
+
+  return {
+    facts,
+    unreadable,
+    lensLabel: 'Lattice',
+    rule:
+      'Rule: answer questions about the Lattice lens ONLY from the facts above, and name the source you used. ' +
+      'Lattice is Concord\'s brain self-training lens — training runs, consent grants, eval curves, drift scans. ' +
+      'Never describe it as a coherence monitor, a system-health dashboard, or any other lens. ' +
+      'If a value is not listed above, say the Lattice surface doesn\'t give you that right now.',
+  };
+}
+
 const PROVIDERS: Record<string, () => Promise<LensFactsResult>> = {
   analytics: fetchAnalyticsFacts,
   conkay: fetchConkayFacts,
@@ -870,6 +1134,8 @@ const PROVIDERS: Record<string, () => Promise<LensFactsResult>> = {
   goals: fetchGoalsFacts,
   physics: fetchPhysicsFacts,
   grounding: fetchGroundingFacts,
+  'concord-link-frontier': fetchConcordLinkFrontierFacts,
+  lattice: fetchLatticeFacts,
 };
 
 const DECLINE_RULE =

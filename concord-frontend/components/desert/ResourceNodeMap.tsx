@@ -178,7 +178,7 @@ export function ResourceNodeMap() {
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Node name"
-            className="flex-1 min-w-[140px] rounded bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-sm text-white"
+            className="min-h-11 flex-1 min-w-[140px] rounded bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-sm text-white"
           />
           <select aria-label="Node kind"
             value={kind}
@@ -195,13 +195,13 @@ export function ResourceNodeMap() {
             value={lat}
             onChange={(e) => setLat(e.target.value)}
             placeholder="lat"
-            className="w-24 rounded bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-sm text-white"
+            className="min-h-11 w-24 rounded bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-sm text-white"
           />
           <input
             value={lng}
             onChange={(e) => setLng(e.target.value)}
             placeholder="lng"
-            className="w-24 rounded bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-sm text-white"
+            className="min-h-11 w-24 rounded bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-sm text-white"
           />
         </div>
         <div className="flex flex-wrap gap-2">
@@ -231,19 +231,19 @@ export function ResourceNodeMap() {
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             placeholder="Notes"
-            className="flex-1 min-w-[140px] rounded bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-sm text-white"
+            className="min-h-11 flex-1 min-w-[140px] rounded bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-sm text-white"
           />
           <button
             onClick={save}
             disabled={busy}
-            className="flex items-center gap-1 rounded bg-amber-700 hover:bg-amber-500 disabled:opacity-50 px-2.5 py-1.5 text-xs text-white"
+            className="min-h-11 flex items-center gap-1 rounded bg-amber-700 hover:bg-amber-500 disabled:opacity-50 px-2.5 py-1.5 text-xs text-white"
           >
             <Plus className="h-3.5 w-3.5" /> {editingId ? 'Save changes' : 'Add node'}
           </button>
           {editingId && (
             <button
               onClick={cancelEdit}
-              className="rounded bg-zinc-800 hover:bg-zinc-700 px-2.5 py-1.5 text-xs text-white"
+              className="min-h-11 rounded bg-zinc-800 hover:bg-zinc-700 px-2.5 py-1.5 text-xs text-white"
             >
               Cancel edit
             </button>
@@ -253,7 +253,7 @@ export function ResourceNodeMap() {
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <button
             onClick={() => setFilter('')}
-            className={`rounded px-2 py-1 ${filter === '' ? 'bg-zinc-700 text-white' : 'bg-zinc-800 text-zinc-400'}`}
+            className={`min-h-11 rounded px-2 py-1 ${filter === '' ? 'bg-zinc-700 text-white' : 'bg-zinc-800 text-zinc-400'}`}
           >
             all ({nodes.length})
           </button>
@@ -261,7 +261,7 @@ export function ResourceNodeMap() {
             <button
               key={k}
               onClick={() => setFilter(k)}
-              className={`rounded px-2 py-1 ${filter === k ? 'bg-zinc-700 text-white' : 'bg-zinc-800 text-zinc-400'}`}
+              className={`min-h-11 rounded px-2 py-1 ${filter === k ? 'bg-zinc-700 text-white' : 'bg-zinc-800 text-zinc-400'}`}
             >
               {k} ({byKind[k] || 0})
             </button>
@@ -283,18 +283,18 @@ export function ResourceNodeMap() {
             value={nearLat}
             onChange={(e) => setNearLat(e.target.value)}
             placeholder="lat"
-            className="w-24 rounded bg-zinc-950 border border-zinc-800 px-2 py-1 text-sm text-white"
+            className="min-h-11 w-24 rounded bg-zinc-950 border border-zinc-800 px-2 py-1 text-sm text-white"
           />
           <input
             value={nearLng}
             onChange={(e) => setNearLng(e.target.value)}
             placeholder="lng"
-            className="w-24 rounded bg-zinc-950 border border-zinc-800 px-2 py-1 text-sm text-white"
+            className="min-h-11 w-24 rounded bg-zinc-950 border border-zinc-800 px-2 py-1 text-sm text-white"
           />
           <button
             onClick={findNearby}
             disabled={busy}
-            className="rounded bg-zinc-800 hover:bg-zinc-700 disabled:opacity-50 px-2.5 py-1 text-xs text-white"
+            className="min-h-11 rounded bg-zinc-800 hover:bg-zinc-700 disabled:opacity-50 px-2.5 py-1 text-xs text-white"
           >
             Find
           </button>
@@ -325,7 +325,7 @@ export function ResourceNodeMap() {
             <span className="inline-flex items-center gap-1">
               <button
                 onClick={() => startEdit(n)}
-                className="inline-flex items-center gap-1 rounded px-1.5 py-1 text-xs text-zinc-300 hover:text-amber-300"
+                className="min-h-11 inline-flex items-center gap-1 rounded px-1.5 py-1 text-xs text-zinc-300 hover:text-amber-300"
                 aria-label={`Edit node ${n.name}`}
               >
                 <Pencil className="h-3.5 w-3.5" /> Edit

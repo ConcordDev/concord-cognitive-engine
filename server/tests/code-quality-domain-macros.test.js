@@ -284,7 +284,7 @@ describe("code-quality — fail-CLOSED numeric guards (assassin V2)", () => {
       assert.equal(r.ok, false, `maxCritical=${bad} should fail-closed`);
       // FIX-code-quality-006 (declared wording change): the refusal
       // names the field and its range instead of the raw token.
-      assert.equal(r.error, "Max critical must be a number between 0 and 1,000,000");
+      assert.equal(r.error, "Max critical must be a number between 0 and 1,000"); // CB-1451 bound tightened
     }
     // a valid value still applies
     const ok = call("setGate", ctxA, { minMaintainability: 80 });

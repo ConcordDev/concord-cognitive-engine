@@ -19,6 +19,7 @@ import {
   getFrameDataForKind,
   BUILTIN_SKILL_KINDS,
 } from "../lib/combat-frame-data.js";
+import { registerLensExportProvider } from "../lib/lens-export.js";
 
 // Reject a poisoned numeric input (NaN/Infinity/1e308/negative) before it can
 // silently clamp through the Math.min/max bounds. An absent field is fine (the
@@ -33,6 +34,29 @@ function badNumericField(input, keys) {
 }
 
 export default function registerTrainingRoomMacros(register) {
+  // NT-training-room-export: the dojo's records are the caller's
+  // skill DTUs with their frame envelopes — invisible to the
+  // generic export paths. Register the caller-scoped provider.
+  registerLensExportProvider("training-room", (ctx) => {
+    const db = ctx?.db;
+    const userId = ctx?.actor?.userId || null;
+    if (!db || !userId) return [];
+    try {
+      const rows = db.prepare(`
+        SELECT id, title FROM dtus
+        WHERE type = 'skill' AND (creator_id = ? OR owner_user_id = ?)
+        ORDER BY COALESCE(last_used_at, 0) DESC, created_at DESC LIMIT 1000
+      `).all(userId, userId);
+      return rows.map((r) => ({
+        id: r.id,
+        name: r.title || r.id,
+        ownerId: userId,
+        frameData: getFrameDataForSkillId(db, r.id),
+      }));
+    } catch {
+      return [];
+    }
+  });
   /**
    * training-room.frame_data — derive frame data for one skill.
    * input: { skillId }
