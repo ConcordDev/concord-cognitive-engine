@@ -48,6 +48,7 @@ import { DuctTakeoffPanel } from '../sheetmetal/DuctTakeoffPanel';
 import { isBuildReport } from '@/lib/conkay/build-report';
 import './workshop.css';
 import { workshopFontVars } from './workshopFonts';
+import { ConKayBarStrip } from './ConKayBarStrip';
 
 const BeamViewport = dynamic(() => import('../workspace/BeamViewport'), {
   ssr: false,
@@ -166,6 +167,8 @@ function WorkshopInner({ guest = false, initialView, designId: initialDesign = n
       {stage === 'kay' ? (
         <KayHome c={c} onSend={sendFromKay} draft={draft} onDraft={(t) => setDraft({ id: Date.now(), text: t })} onOpenWorkshop={() => go('table', null)} />
       ) : (<>
+      {/* The drawing title block in the shell's lens bar (concept B). */}
+      <ConKayBarStrip c={c} />
       {/* Phone / tablet: the three panes as tabs */}
       <div role="tablist" aria-label="Workspace panels" className="m-2 flex gap-1 rounded-full border border-[color:var(--ws-line)] p-1 lg:hidden">
         {([['model', 'Table', Boxes], ['chat', 'Kay', MessageSquare], ['browse', 'Browse', PanelLeft]] as const).map(([id, label, Icon]) => (

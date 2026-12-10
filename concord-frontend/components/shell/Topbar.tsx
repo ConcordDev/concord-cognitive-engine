@@ -18,6 +18,8 @@ import { UserMenu } from './topbar/UserMenu';
 import { usePowerMode } from '@/hooks/usePowerMode';
 import { safeGetItem } from '@/lib/safe-storage';
 import { useGuest, useGuestAuth } from '@/lib/guest';
+import { lensIdentity } from '@/lib/shell/lens-identity';
+import { setLensBarSlot } from '@/lib/shell/lens-bar-slot';
 
 export function Topbar({ trailing }: { trailing?: ReactNode } = {}) {
   const setCommandPaletteOpen = useUIStore((s) => s.setCommandPaletteOpen);
@@ -32,6 +34,8 @@ export function Topbar({ trailing }: { trailing?: ReactNode } = {}) {
   // offline", heartbeat, DTU count) is not about the song and stays out of it.
   const pathname = usePathname();
   const musicOnly = !!pathname && /^\/lenses\/studio(\/|$)/.test(pathname);
+  // The open lens's accent paints the icon chip and the bar's underline.
+  const { color: accent } = lensIdentity(pathname);
 
   // Background resonance fetch — exists ONLY to prime the react-query cache
   // for HeartbeatBar's own `resonance-quick` query (same queryKey, same
@@ -82,9 +86,18 @@ export function Topbar({ trailing }: { trailing?: ReactNode } = {}) {
   return (
     <header
       role="banner"
-      // The desktop rail is a fixed 4rem (Rail.tsx).
-      className="h-14 bg-lattice-surface border-b border-lattice-border flex items-center justify-between gap-3 px-4 sticky top-0 z-30 lg:ml-16"
+      // The desktop rail is a fixed 4rem (Rail.tsx). The bar is glass over
+      // the lattice, like the rail, so the two read as one piece of chrome.
+      className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-white/[0.06] bg-[rgba(12,9,28,0.86)] px-4 backdrop-blur-xl lg:ml-16"
     >
+      {/* The lens's facet: a 1 px underline in its accent, fading out. */}
+      <span
+        aria-hidden="true"
+        data-testid="lens-bar-underline"
+        className="pointer-events-none absolute inset-x-0 -bottom-px h-px"
+        style={{ background: `linear-gradient(90deg, ${accent}, color-mix(in srgb, ${accent} 25%, transparent) 45%, transparent)` }}
+      />
+
       {/* Left - Mobile menu + Title */}
       <div className="flex min-w-0 flex-1 items-center gap-3 sm:flex-initial">
         <button
@@ -97,14 +110,22 @@ export function Topbar({ trailing }: { trailing?: ReactNode } = {}) {
         <LensTitle />
       </div>
 
-      {/* Center - Search (hidden on small mobile) */}
+      {/* The lens's own strip (LensBarSlot.tsx): the bar belongs to the lens.
+          Empty for lenses that don't use it; hidden on phones. */}
+      <div
+        ref={setLensBarSlot}
+        data-testid="lens-bar-slot"
+        className="hidden min-w-0 items-center empty:hidden md:flex"
+      />
+
+      {/* Center - Ask / jump (hidden on small mobile) */}
       <button
         onClick={() => setCommandPaletteOpen(true)}
-        className="hidden sm:flex h-8 w-full max-w-sm items-center gap-2 px-2.5 rounded-md border border-white/10 bg-white/[0.03] hover:border-white/20 hover:bg-white/[0.05] transition-colors group"
+        className="hidden sm:flex h-9 w-full max-w-sm items-center gap-2 rounded-full border border-white/10 bg-white/[0.03] px-3.5 transition-colors hover:border-violet-300/30 hover:bg-white/[0.05] group"
         aria-label="Open command palette"
       >
-        <Search className="w-4 h-4 text-zinc-500 group-hover:text-zinc-300" />
-        <span className="text-[13px] text-zinc-500 hidden md:inline">Search or jump to…</span>
+        <Search className="w-4 h-4 text-zinc-500 group-hover:text-violet-200" />
+        <span className="text-[13px] text-zinc-500 hidden md:inline">Ask Concord or jump to…</span>
         <kbd className="ml-auto hidden lg:inline-flex items-center gap-0.5 rounded border border-white/10 px-1.5 py-0.5 font-mono text-[10px] text-zinc-500">
           <Command className="w-2.5 h-2.5" />K
         </kbd>

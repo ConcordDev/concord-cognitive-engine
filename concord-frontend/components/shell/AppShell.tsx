@@ -281,7 +281,7 @@ export function AppShell({ children }: AppShellProps) {
     return () => { cancelled = true; };
   }, [pathname, router]);
 
-  // Sidebar rail's sessions button (RailAccount) toggles the session sidebar.
+  // The sessions button (Topbar trailing; RailAccount in the phone drawer) toggles the session sidebar.
   useEffect(() => {
     const toggle = () => setSessionSidebarOpen((prev) => !prev);
     window.addEventListener(TOGGLE_SESSIONS_EVENT, toggle);
@@ -371,11 +371,10 @@ export function AppShell({ children }: AppShellProps) {
       )}
 
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Desktop uses the sidebar rail (RailAccount) — no top bar, per the
-            lens north stars. Mobile keeps it: it holds the menu button.
-            GB-1536: guests keep the Topbar at every width — it carries
-            their Log in / Sign up, and they have no RailAccount. */}
-        <div className={guest ? undefined : 'lg:hidden'}>
+        {/* The lens bar, at every width (concept A + B, 2026-12-10): the
+            rail navigates, the bar carries the open lens's identity, its
+            own strip (LensBarSlot), ask/jump, and the account. */}
+        <div>
         <Topbar
             trailing={
               <>

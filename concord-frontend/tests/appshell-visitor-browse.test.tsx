@@ -35,6 +35,9 @@ vi.mock('@/components/capture/useQuickCapture', () => ({ useQuickCapture: () => 
 vi.mock('@/hooks/useEverTrue', () => ({ useEverTrue: (v: boolean) => v }));
 vi.mock('@/hooks/useDiegetic', () => ({ useDiegetic: () => false }));
 vi.mock('@/hooks/useWorldHudHidden', () => ({ useWorldHudHidden: () => false }));
+// AppShell lazily imports the offline queue on mount; unmocked, that dynamic
+// import (and Dexie behind it) can land after the environment is torn down.
+vi.mock('@/lib/offline/offline-queue', () => ({ startAutoFlush: vi.fn() }));
 vi.mock('@/store/sessions', () => ({ useSessionStore: Object.assign(() => null, { getState: () => ({ init: vi.fn(), sessions: [] }) }) }));
 vi.mock('@/lib/music/store', () => ({ useMusicStore: Object.assign(() => null, { getState: () => ({ currentTrack: null }), subscribe: () => () => {} }) }));
 vi.mock('@/lib/event-router', () => ({ useEventRouter: () => {} }));
@@ -67,12 +70,13 @@ describe('AppShell and the signed-out visitor flag', () => {
     expect(isGuestMode()).toBe(true);
   });
 
-  it('a member on the very same path keeps the full shell with no guest banner', () => {
+  it('a member on the very same path keeps the full shell, lens bar at every width, no guest banner', () => {
     render(<GuestProvider value={false}><AnonBrowseProvider value={false}><AppShell><div data-testid="page">member page</div></AppShell></AnonBrowseProvider></GuestProvider>);
     expect(screen.getByTestId('page')).toBeTruthy();
     expect(screen.getByTestId('member-sidebar')).toBeTruthy();
     expect(screen.queryByTestId('guest-banner')).toBeNull();
-    expect(topbarWrapperClass()).toContain('lg:hidden');
+    // The lens bar is back on desktop for members too (rail + lens bar).
+    expect(topbarWrapperClass()).not.toContain('lg:hidden');
     expect(isGuestMode()).toBe(false);
   });
 

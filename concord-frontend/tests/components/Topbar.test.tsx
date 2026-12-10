@@ -58,6 +58,7 @@ const MockLensIcon = ({ className }: { className?: string }) => <span data-testi
 vi.mock('@/lib/lens-registry', () => ({
   getLensById: (id: string) => {
     if (id === 'chat') return { name: 'Chat', icon: MockLensIcon };
+    if (id === 'music') return { name: 'Music', icon: MockLensIcon };
     return null;
   },
 }));
@@ -116,6 +117,23 @@ describe('Topbar', () => {
   it('displays the lens name from the registry for /lenses/<id>', () => {
     render(<Topbar />, { wrapper: createWrapper() });
     expect(screen.getByText('Chat')).toBeInTheDocument();
+  });
+
+  it('wears the open lens: its icon chip and its rail family', () => {
+    nav.pathname = '/lenses/music';
+    render(<Topbar />, { wrapper: createWrapper() });
+    expect(screen.getByText('Music')).toBeInTheDocument();
+    expect(screen.getByTestId('lens-title-chip')).toBeInTheDocument();
+    expect(screen.getByText('Create')).toBeInTheDocument();
+    expect(screen.getByTestId('lens-bar-underline')).toBeInTheDocument();
+  });
+
+  it('registers its lens-owned slot so a lens can mount its own strip', async () => {
+    const { getLensBarSlot } = await import('@/lib/shell/lens-bar-slot');
+    const { unmount } = render(<Topbar />, { wrapper: createWrapper() });
+    expect(getLensBarSlot()).toBe(screen.getByTestId('lens-bar-slot'));
+    unmount();
+    expect(getLensBarSlot()).toBeNull();
   });
 
   it('falls back to the capitalized slug when the lens is not in the registry', () => {

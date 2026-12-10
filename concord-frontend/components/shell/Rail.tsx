@@ -6,8 +6,9 @@
  *
  * A 64 px glass column. The gem at the top goes Home. Six anchors: Home and
  * Chat go straight there; Create, Build, Work and Library each open a
- * flyout of lens tiles, each in its lens's own colour. "Browse all" opens
- * the Hub; search, notifications and the account sit at the bottom.
+ * flyout of lens tiles, each in its lens's own colour. "All" opens the
+ * Hub. Search, notifications and the account live in the lens bar
+ * (Topbar.tsx), so the rail is navigation only.
  *
  * Desktop only (lg+). Phones keep the drawer in Sidebar.tsx.
  */
@@ -18,7 +19,6 @@ import { usePathname } from 'next/navigation';
 import { Compass } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { activeAnchor, RAIL_ANCHORS, type RailAnchor } from '@/lib/shell/rail-anchors';
-import { RailAccount } from './RailAccount';
 
 const CAPTION = 'font-mono text-[10px] uppercase tracking-[0.22em]';
 
@@ -177,7 +177,7 @@ export function Rail() {
       <Link
         href="/hub"
         className={cn(
-          'mb-2 flex w-14 flex-col items-center gap-0.5 rounded-lg py-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300',
+          'mb-1 flex w-14 flex-col items-center gap-0.5 rounded-lg py-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300',
           pathname === '/hub' ? 'bg-white/[0.07] text-stone-50' : 'text-stone-400 hover:bg-white/[0.04] hover:text-stone-100',
         )}
         aria-current={pathname === '/hub' ? 'page' : undefined}
@@ -187,10 +187,6 @@ export function Rail() {
         <Compass className="h-[18px] w-[18px]" />
         <span className="text-[10px] font-medium leading-none tracking-wide">All</span>
       </Link>
-
-      <div className="flex w-full justify-center border-t border-white/[0.06] pt-2">
-        <RailAccount expanded={false} />
-      </div>
     </aside>
   );
 }
