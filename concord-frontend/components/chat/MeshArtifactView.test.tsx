@@ -83,3 +83,33 @@ describe('MeshArtifactView scale chrome', () => {
     expect(screen.getByTestId('mesh-artifact').textContent).not.toMatch(/\d+\s*mm/);
   });
 });
+
+describe('MeshArtifactView layout (the Workshop screenshot had text stacked over the model)', () => {
+  it('lists each part once, with its size on the same row, in one panel', () => {
+    render(
+      <MeshArtifactView positions={positions} indices={indices} units="mm" geometryUnits="m"
+        bbox_mm={{ length: 800, height: 1200, width: 300 }}
+        partList={[{ name: 'side panel left', size_mm: [18, 1200, 300] }, { name: 'shelf 1', size_mm: [764, 18, 300] }]} />,
+    );
+    const tree = screen.getByTestId('mesh-parts-tree');
+    const rows = tree.querySelectorAll('li');
+    expect(rows).toHaveLength(2);
+    expect(rows[0].textContent).toContain('18×1200×300');
+    // The sizes are not repeated in a second list along the bottom.
+    expect(screen.getAllByText(/side panel left/)).toHaveLength(1);
+  });
+
+  it('the parts panel collapses, and a host with its own parts list can turn it off', () => {
+    const { rerender } = render(<MeshArtifactView positions={positions} indices={indices} partList={[{ name: 'board' }]} />);
+    fireEvent.click(screen.getByTestId('mesh-parts-toggle'));
+    expect(screen.queryByTestId('mesh-parts-tree')).toBeNull();
+    rerender(<MeshArtifactView positions={positions} indices={indices} partList={[{ name: 'board' }]} partsPanel={false} />);
+    expect(screen.queryByTestId('mesh-part-sizes')).toBeNull();
+    expect(screen.getByTestId('mesh-measure')).toBeTruthy();
+  });
+
+  it('renders the host control in the parts header', () => {
+    render(<MeshArtifactView positions={positions} indices={indices} partList={[{ name: 'board' }]} partsHeader={<button type="button">Back to study</button>} />);
+    expect(screen.getByTestId('mesh-part-sizes').textContent).toContain('Back to study');
+  });
+});
