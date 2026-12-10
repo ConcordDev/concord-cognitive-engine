@@ -51,7 +51,7 @@ function MetricBar({ label, value, color }: { label: string; value: number; colo
   return (
     <div>
       <div className="flex justify-between text-xs mb-1">
-        <span className="text-gray-400">{label}</span>
+        <span className="text-gray-300">{label}</span>
         <span>{(value * 100).toFixed(0)}%</span>
       </div>
       <div className="h-1.5 bg-lattice-deep rounded-full overflow-hidden">
@@ -73,10 +73,10 @@ function GrowthStat({ label, value, inverse }: { label: string; value: number; i
   const pct = Math.max(0, Math.min(1, value));
   const good = inverse ? pct < 0.4 : pct > 0.6;
   const bad = inverse ? pct > 0.7 : pct < 0.3;
-  const tone = good ? 'text-neon-green' : bad ? 'text-red-400' : 'text-yellow-400';
+  const tone = good ? 'text-neon-green' : bad ? 'text-red-400' : 'text-yellow-300';
   return (
     <div className="bg-lattice-deep p-2 rounded-lg text-center">
-      <p className="text-xs text-gray-400">{label}</p>
+      <p className="text-xs text-gray-300">{label}</p>
       <p className={`text-lg font-bold ${tone}`}>{(pct * 100).toFixed(0)}%</p>
     </div>
   );
@@ -141,7 +141,7 @@ export function SelfModelPanel({ onGridTimelineCommand }: { onGridTimelineComman
 
   const getHealthColor = (health: number) => {
     if (health >= 0.7) return 'text-neon-green';
-    if (health >= 0.4) return 'text-yellow-400';
+    if (health >= 0.4) return 'text-yellow-300';
     return 'text-red-400';
   };
 
@@ -156,7 +156,7 @@ export function SelfModelPanel({ onGridTimelineCommand }: { onGridTimelineComman
       <div className="flex items-center justify-center h-full p-8">
         <div className="text-center space-y-3">
           <div className="w-8 h-8 border-2 border-neon-cyan border-t-transparent rounded-full animate-spin mx-auto" />
-          <p className="text-sm text-gray-400">Loading organ registry...</p>
+          <p className="text-sm text-gray-300">Loading organ registry...</p>
         </div>
       </div>
     );
@@ -173,14 +173,14 @@ export function SelfModelPanel({ onGridTimelineCommand }: { onGridTimelineComman
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-end gap-3">
-        <Heart className={`w-5 h-5 ${avgHealth > 0.7 ? 'text-neon-green' : avgHealth > 0.4 ? 'text-yellow-400' : 'text-red-400'}`} />
+        <Heart className={`w-5 h-5 ${avgHealth > 0.7 ? 'text-neon-green' : avgHealth > 0.4 ? 'text-yellow-300' : 'text-red-400'}`} />
         <span className="text-lg font-bold">{(avgHealth * 100).toFixed(0)}%</span>
-        <button onClick={() => { refetch(); refetchGrowth(); }} className="p-2 text-gray-400 hover:text-white" aria-label="Refresh">
+        <button onClick={() => { refetch(); refetchGrowth(); }} className="p-2 text-gray-300 hover:text-white" aria-label="Refresh">
           <RefreshCw className="w-4 h-4" />
         </button>
       </div>
 
-      <div className="flex items-center gap-2 text-xs text-gray-400">
+      <div className="flex items-center gap-2 text-xs text-gray-300">
         <Wrench className="w-3.5 h-3.5" />
         <span>
           Organs below self-update every governor heartbeat (~15s) — this is a
@@ -193,7 +193,7 @@ export function SelfModelPanel({ onGridTimelineCommand }: { onGridTimelineComman
           a saturated board (every organ mature and worn) read as either a
           fire alarm or a display default with no way to tell. The relation
           is the one the panel itself computes, stated where it is read. */}
-      <p className="text-xs text-gray-400" data-testid="organ-health-formula">
+      <p className="text-xs text-gray-300" data-testid="organ-health-formula">
         How these relate: an organ&apos;s <span className="text-gray-200">health is its maturity minus its wear</span>.
         Maturity grows as the organ handles work; wear (damage) grows with errors and
         contradictions and is worked back down by the repair systems; plasticity — how
@@ -232,16 +232,16 @@ export function SelfModelPanel({ onGridTimelineCommand }: { onGridTimelineComman
             <span className="text-sm font-semibold text-green-400">Healthy</span>
           </div>
           <p className="text-3xl font-bold text-green-400">{healthyOrgans.length}</p>
-          <p className="text-xs text-gray-400">Health &ge; 70%</p>
+          <p className="text-xs text-gray-300">Health &ge; 70%</p>
         </motion.div>
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}
           className="panel p-4 border-l-4 border-l-amber-500 bg-amber-500/5">
           <div className="flex items-center gap-2 mb-2">
-            <Activity className="w-4 h-4 text-amber-400" />
-            <span className="text-sm font-semibold text-amber-400">Monitoring</span>
+            <Activity className="w-4 h-4 text-amber-300" />
+            <span className="text-sm font-semibold text-amber-300">Monitoring</span>
           </div>
-          <p className="text-3xl font-bold text-amber-400">{organs.length - healthyOrgans.length - criticalOrgans.length}</p>
-          <p className="text-xs text-gray-400">Health 30-70%</p>
+          <p className="text-3xl font-bold text-amber-300">{organs.length - healthyOrgans.length - criticalOrgans.length}</p>
+          <p className="text-xs text-gray-300">Health 30-70%</p>
         </motion.div>
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }}
           className="panel p-4 border-l-4 border-l-red-500 bg-red-500/5">
@@ -250,7 +250,7 @@ export function SelfModelPanel({ onGridTimelineCommand }: { onGridTimelineComman
             <span className="text-sm font-semibold text-red-400">Critical</span>
           </div>
           <p className="text-3xl font-bold text-red-400">{criticalOrgans.length}</p>
-          <p className="text-xs text-gray-400">Health &lt; 30%</p>
+          <p className="text-xs text-gray-300">Health &lt; 30%</p>
         </motion.div>
       </div>
 
@@ -258,7 +258,7 @@ export function SelfModelPanel({ onGridTimelineCommand }: { onGridTimelineComman
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }} className="lens-card">
           <Activity className="w-5 h-5 text-neon-blue mb-2" />
           <p className="text-2xl font-bold">{organs.length}</p>
-          <p className="text-sm text-gray-400">Registered Organs</p>
+          <p className="text-sm text-gray-300">Registered Organs</p>
           <div className="flex gap-1 mt-2">
             <span className="text-xs text-neon-green">{healthyOrgans.length} healthy</span>
             {criticalOrgans.length > 0 && (
@@ -269,26 +269,26 @@ export function SelfModelPanel({ onGridTimelineCommand }: { onGridTimelineComman
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.25 }} className="lens-card">
           <TrendingUp className="w-5 h-5 text-neon-green mb-2" />
           <p className="text-2xl font-bold">{(avgMaturity * 100).toFixed(0)}%</p>
-          <p className="text-sm text-gray-400">Avg Maturity</p>
+          <p className="text-sm text-gray-300">Avg Maturity</p>
           <GaugeBar value={avgMaturity} color="bg-neon-green" />
         </motion.div>
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }} className="lens-card">
           <Zap className="w-5 h-5 text-neon-purple mb-2" />
           <p className="text-2xl font-bold">{(avgPlasticity * 100).toFixed(0)}%</p>
-          <p className="text-sm text-gray-400">Avg Plasticity</p>
+          <p className="text-sm text-gray-300">Avg Plasticity</p>
           <GaugeBar value={avgPlasticity} color="bg-neon-purple" />
         </motion.div>
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.35 }} className="lens-card">
           <TrendingDown className="w-5 h-5 text-neon-pink mb-2" />
           <p className="text-2xl font-bold">{(avgWear * 100).toFixed(0)}%</p>
-          <p className="text-sm text-gray-400">Avg Wear (damage)</p>
+          <p className="text-sm text-gray-300">Avg Wear (damage)</p>
           <GaugeBar value={avgWear} color="bg-neon-pink" />
         </motion.div>
       </div>
 
       <div className="flex flex-col md:flex-row gap-3 items-start md:items-center justify-between">
         <div className="relative flex-1 max-w-sm">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-300" />
           <input
             className="w-full pl-10 py-2 bg-lattice-surface border border-lattice-border rounded-lg text-sm focus:border-neon-cyan outline-none"
             placeholder="Search organs by id or description..."
@@ -311,13 +311,13 @@ export function SelfModelPanel({ onGridTimelineCommand }: { onGridTimelineComman
           </select>
           <div className="flex rounded-lg border border-lattice-border overflow-hidden">
             <button
-              className={`px-3 py-2 text-sm ${viewMode === 'grid' ? 'bg-neon-purple/20 text-neon-purple-bright' : 'bg-lattice-surface text-gray-400'}`}
+              className={`px-3 py-2 text-sm ${viewMode === 'grid' ? 'bg-neon-purple/20 text-neon-purple-bright' : 'bg-lattice-surface text-gray-300'}`}
               onClick={() => setViewMode('grid')}
             >
               Grid
             </button>
             <button
-              className={`px-3 py-2 text-sm ${viewMode === 'timeline' ? 'bg-neon-purple/20 text-neon-purple-bright' : 'bg-lattice-surface text-gray-400'}`}
+              className={`px-3 py-2 text-sm ${viewMode === 'timeline' ? 'bg-neon-purple/20 text-neon-purple-bright' : 'bg-lattice-surface text-gray-300'}`}
               onClick={() => setViewMode('timeline')}
             >
               Timeline
@@ -331,10 +331,10 @@ export function SelfModelPanel({ onGridTimelineCommand }: { onGridTimelineComman
           <h2 className="font-semibold mb-4 flex items-center gap-2">
             <Heart className="w-4 h-4 text-neon-pink" />
             Organ Registry
-            <span className="text-xs text-gray-400 font-normal">({displayOrgans.length})</span>
+            <span className="text-xs text-gray-300 font-normal">({displayOrgans.length})</span>
           </h2>
           {displayOrgans.length === 0 ? (
-            <div className="text-center py-12 text-gray-400">
+            <div className="text-center py-12 text-gray-300">
               <Heart className="w-12 h-12 mx-auto mb-4 opacity-40" />
               <p>{searchFilter ? 'No matching organs found' : 'No organs registered in the system'}</p>
               <p className="text-xs mt-2">Organs register automatically at boot via ensureOrganRegistry()</p>
@@ -363,7 +363,7 @@ export function SelfModelPanel({ onGridTimelineCommand }: { onGridTimelineComman
                         <span className={`w-3 h-3 rounded-full ${getHealthBg(health)}`} />
                       </div>
                     </div>
-                    {organ.desc && <p className="text-[11px] text-gray-400 mb-2 line-clamp-2">{organ.desc}</p>}
+                    {organ.desc && <p className="text-[11px] text-gray-300 mb-2 line-clamp-2">{organ.desc}</p>}
 
                     <div className="space-y-2">
                       <MetricBar label="Maturity" value={organ.maturity?.score ?? 0} color="bg-neon-green" />
@@ -372,7 +372,7 @@ export function SelfModelPanel({ onGridTimelineCommand }: { onGridTimelineComman
                     </div>
 
                     {organ.maturity?.lastUpdateAt && (
-                      <div className="flex items-center gap-1 mt-3 text-xs text-gray-400">
+                      <div className="flex items-center gap-1 mt-3 text-xs text-gray-300">
                         <Clock className="w-3 h-3" />
                         Last update: {new Date(organ.maturity.lastUpdateAt).toLocaleTimeString()}
                       </div>
@@ -381,18 +381,18 @@ export function SelfModelPanel({ onGridTimelineCommand }: { onGridTimelineComman
                     {selectedOrgan === organ.organId && (
                       <div className="mt-4 pt-4 border-t border-lattice-border space-y-3">
                         <div>
-                          <p className="text-xs text-gray-400 mb-2">Depends on:</p>
+                          <p className="text-xs text-gray-300 mb-2">Depends on:</p>
                           <div className="flex flex-wrap gap-1">
                             {organ.deps?.length > 0 ? organ.deps.map((dep) => (
                               <span key={dep} className="text-xs px-2 py-0.5 bg-lattice-surface rounded font-mono">
                                 {dep}
                               </span>
                             )) : (
-                              <span className="text-xs text-gray-400">None (core organ)</span>
+                              <span className="text-xs text-gray-300">None (core organ)</span>
                             )}
                           </div>
                         </div>
-                        <div className="grid grid-cols-3 gap-2 text-[10px] text-gray-400">
+                        <div className="grid grid-cols-3 gap-2 text-[10px] text-gray-300">
                           <span>confidence {((organ.maturity?.confidence ?? 0) * 100).toFixed(0)}%</span>
                           <span>stability {((organ.maturity?.stability ?? 0) * 100).toFixed(0)}%</span>
                           <span>debt {((organ.wear?.debt ?? 0) * 100).toFixed(0)}%</span>
@@ -438,13 +438,13 @@ export function SelfModelPanel({ onGridTimelineCommand }: { onGridTimelineComman
                   </div>
                   <div className="w-20 text-right shrink-0">
                     <p className="text-sm font-mono">{(maturityScore * 100).toFixed(0)}%</p>
-                    <p className="text-xs text-gray-400">maturity</p>
+                    <p className="text-xs text-gray-300">maturity</p>
                   </div>
                 </div>
               );
             })}
             {displayOrgans.length === 0 && (
-              <div className="text-center py-8 text-gray-400">
+              <div className="text-center py-8 text-gray-300">
                 <p className="text-sm">No organs to display</p>
               </div>
             )}
@@ -467,20 +467,20 @@ export function SelfModelPanel({ onGridTimelineCommand }: { onGridTimelineComman
                   <motion.div key={organ.organId} initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: idx * 0.08 }}
                     className="flex flex-col items-center gap-1">
                     <div className={`w-10 h-10 rounded-full border-2 flex items-center justify-center text-[9px] font-bold ${
-                      health >= 0.7 ? 'border-green-400 text-green-400' : health >= 0.4 ? 'border-yellow-400 text-yellow-400' : 'border-red-400 text-red-400'
+                      health >= 0.7 ? 'border-green-400 text-green-400' : health >= 0.4 ? 'border-yellow-400 text-yellow-300' : 'border-red-400 text-red-400'
                     }`}>
                       {organ.organId.slice(0, 2).toUpperCase()}
                     </div>
-                    <span className="text-[10px] text-gray-400 max-w-[70px] truncate">{organ.organId}</span>
+                    <span className="text-[10px] text-gray-300 max-w-[70px] truncate">{organ.organId}</span>
                     {organ.deps?.length > 0 && (
-                      <span className="text-[9px] text-gray-400">{organ.deps.length} deps</span>
+                      <span className="text-[9px] text-gray-300">{organ.deps.length} deps</span>
                     )}
                   </motion.div>
                 );
               })}
             </div>
           ) : (
-            <div className="text-center text-gray-400">
+            <div className="text-center text-gray-300">
               <Layers className="w-8 h-8 mx-auto mb-2 opacity-40" />
               <p className="text-sm">Dependency graph will appear when organs are registered</p>
             </div>
@@ -503,7 +503,7 @@ export function SelfModelPanel({ onGridTimelineCommand }: { onGridTimelineComman
                     style={{ width: `${Math.max(0, Math.min(100, growth.bioAge))}%` }}
                   />
                 </div>
-                <div className="flex justify-between mt-1 text-xs text-gray-400">
+                <div className="flex justify-between mt-1 text-xs text-gray-300">
                   <span>Nascent</span>
                   <span>Developing</span>
                   <span>Mature</span>
@@ -514,7 +514,7 @@ export function SelfModelPanel({ onGridTimelineCommand }: { onGridTimelineComman
                 {growth.bioAge.toFixed(1)}
               </span>
             </div>
-            <p className="text-sm text-gray-400 mt-2">
+            <p className="text-sm text-gray-300 mt-2">
               Bio-Age index (0–100) — rises with epigenetic drift, telomere loss, chronic stress and
               contradiction load; falls with repair. Not a literal age.
             </p>
@@ -526,7 +526,7 @@ export function SelfModelPanel({ onGridTimelineCommand }: { onGridTimelineComman
             </div>
           </>
         ) : (
-          <p className="text-sm text-gray-400">Growth OS status unavailable.</p>
+          <p className="text-sm text-gray-300">Growth OS status unavailable.</p>
         )}
       </div>
 

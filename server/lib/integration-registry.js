@@ -313,7 +313,7 @@ export const REGISTRY = Object.freeze({
   masonry:       { tier: TIER.SIM_GRADE_A, groundedSchema: "trade/masonry" },
   welding:       { tier: TIER.SIM_GRADE_A, groundedSchema: "trade/welding" },
   hvac:          { tier: TIER.REAL_WORKSPACE, liveFromSubstrate: true, note: "own business records persist per-user; code/materials references are published tables" },
-  landscaping:   { tier: TIER.SIM_GRADE_A, groundedSchema: "trade/landscape" },
+  landscaping:   { tier: TIER.REAL_LIVE, liveFromSubstrate: true, note: "real per-user trade records; live Trefle/GBIF/Open-Meteo data" },
   mining:        { tier: TIER.SIM_GRADE_A, groundedSchema: "trade/mining" },
   trades:        { tier: TIER.SIM_GRADE_A, groundedSchema: "trade/all" },
   tools:         { tier: TIER.SIM_GRADE_A, groundedSchema: "trade/tool" },

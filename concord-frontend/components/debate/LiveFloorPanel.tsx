@@ -445,6 +445,8 @@ export function LiveFloorPanel() {
   const [createError, setCreateError] = useState<string | null>(null);
   const [newArgument, setNewArgument] = useState('');
   const [editingArg, setEditingArg] = useState<string | null>(null);
+  const [editingTopic, setEditingTopic] = useState(false);
+  const [topicDraft, setTopicDraft] = useState<{ topic: string; description: string; format: DebateData['format'] }>({ topic: '', description: '', format: 'open' });
   const [editText, setEditText] = useState('');
   const [argumentSide, setArgumentSide] = useState<'pro' | 'con'>('pro');
 
@@ -647,7 +649,26 @@ export function LiveFloorPanel() {
     const key = side === 'pro' ? 'proArguments' : 'conArguments';
     data[key] = (data[key] || []).map((arg, i) => i === index ? { ...arg, text: text.trim() } : arg);
     await update(selectedDebate, { data });
+    // debate-011: mirror the edit into the argument-map store so
+    // both surfaces read the same text after a hard reload.
+    const mapDebateId = data.mapDebateId;
+    if (mapDebateId && text.trim().length >= 4) {
+      const detail = await lensRun<{ debate?: { claims?: { id: string; text: string }[] } }>('debate', 'debate-detail', { id: mapDebateId });
+      const claims = detail.data?.result?.debate?.claims || [];
+      const oldText = (item.data as DebateData)[key]?.[index]?.text;
+      const match = claims.find((c) => c.text === oldText);
+      if (match) await lensRun('debate', 'claim-edit', { debateId: mapDebateId, claimId: match.id, text: text.trim() });
+    }
   }, [selectedDebate, items, update]);
+
+  const saveTopicEdit = useCallback(async () => {
+    if (!selectedDebate || !topicDraft.topic.trim()) return;
+    const item = items.find((i) => i.id === selectedDebate);
+    if (!item) return;
+    const data = { ...(item.data as DebateData), topic: topicDraft.topic.trim(), description: topicDraft.description.trim(), format: topicDraft.format };
+    await update(selectedDebate, { data });
+    setEditingTopic(false);
+  }, [selectedDebate, items, update, topicDraft]);
 
   const removeArgument = useCallback(async (side: 'pro' | 'con', index: number) => {
     if (!selectedDebate) return;
@@ -1020,8 +1041,28 @@ export function LiveFloorPanel() {
           {selectedDebateData ? (
             <>
               <div className="panel p-4">
-                <h2 className="font-semibold text-lg mb-2">{selectedDebateData.topic}</h2>
-                {selectedDebateData.description && <p className="text-sm text-gray-400 mb-4">{selectedDebateData.description}</p>}
+                {editingTopic ? (
+                  <div className="space-y-2 mb-4">
+                    <input aria-label="Debate topic" value={topicDraft.topic} onChange={(e) => setTopicDraft((d) => ({ ...d, topic: e.target.value }))} className="input-lattice w-full" />
+                    <input aria-label="Debate description" value={topicDraft.description} onChange={(e) => setTopicDraft((d) => ({ ...d, description: e.target.value }))} className="input-lattice w-full" />
+                    <select aria-label="Debate format" value={topicDraft.format} onChange={(e) => setTopicDraft((d) => ({ ...d, format: e.target.value as DebateData['format'] }))} className="input-lattice">
+                      <option value="open">Open</option>
+                      <option value="structured">Structured</option>
+                      <option value="oxford">Oxford</option>
+                      <option value="lincoln-douglas">Lincoln-Douglas</option>
+                    </select>
+                    <div className="flex gap-2">
+                      <button type="button" onClick={() => void saveTopicEdit()} className="btn-neon text-xs">Save debate</button>
+                      <button type="button" onClick={() => setEditingTopic(false)} className="text-xs text-gray-400">Cancel</button>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <h2 className="font-semibold text-lg mb-2">{selectedDebateData.topic}</h2>
+                    {selectedDebateData.description && <p className="text-sm text-gray-400 mb-4">{selectedDebateData.description}</p>}
+                    <button type="button" aria-label="Edit debate" onClick={() => { setTopicDraft({ topic: selectedDebateData.topic || '', description: selectedDebateData.description || '', format: selectedDebateData.format || 'open' }); setEditingTopic(true); }} className="mb-4 text-xs text-gray-400 hover:text-gray-200">Edit debate</button>
+                  </>
+                )}
 
                 <div className="grid grid-cols-2 gap-4">
                   {/* Pro side */}

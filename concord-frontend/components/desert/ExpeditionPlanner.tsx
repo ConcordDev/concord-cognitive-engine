@@ -13,6 +13,7 @@ import { lensRun } from '@/lib/api/client';
 import { Plus, Trash2, Route, Droplets, Clock, MapPin, Save } from 'lucide-react';
 import { KeepRecordActions } from '@/components/lens/KeepRecordActions';
 import { desertKeptRecord } from '@/components/desert/desertKeep';
+import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 
 // Desert-scoped map with an offline tile cache for no-signal fieldwork
 // (see lib/desert/tile-cache.ts) — NOT the shared components/common/MapView,
@@ -185,7 +186,7 @@ export function ExpeditionPlanner() {
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Route name"
-            className="flex-1 min-w-[160px] rounded bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-sm text-white"
+            className="min-h-11 flex-1 min-w-[160px] rounded bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-sm text-white"
           />
           <input
             value={teamSize}
@@ -193,7 +194,7 @@ export function ExpeditionPlanner() {
             type="number"
             min={1}
             placeholder="Team"
-            className="w-24 rounded bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-sm text-white"
+            className="min-h-11 w-24 rounded bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-sm text-white"
           />
         </div>
 
@@ -205,19 +206,19 @@ export function ExpeditionPlanner() {
                 value={w.name}
                 onChange={(e) => updateWp(i, { name: e.target.value })}
                 placeholder="Waypoint name"
-                className="flex-1 min-w-[120px] rounded bg-zinc-950 border border-zinc-800 px-2 py-1 text-sm text-white"
+                className="min-h-11 flex-1 min-w-[120px] rounded bg-zinc-950 border border-zinc-800 px-2 py-1 text-sm text-white"
               />
               <input
                 value={w.lat}
                 onChange={(e) => updateWp(i, { lat: e.target.value })}
                 placeholder="lat"
-                className="w-24 rounded bg-zinc-950 border border-zinc-800 px-2 py-1 text-sm text-white"
+                className="min-h-11 w-24 rounded bg-zinc-950 border border-zinc-800 px-2 py-1 text-sm text-white"
               />
               <input
                 value={w.lng}
                 onChange={(e) => updateWp(i, { lng: e.target.value })}
                 placeholder="lng"
-                className="w-24 rounded bg-zinc-950 border border-zinc-800 px-2 py-1 text-sm text-white"
+                className="min-h-11 w-24 rounded bg-zinc-950 border border-zinc-800 px-2 py-1 text-sm text-white"
               />
               <select aria-label="Waypoint terrain"
                 value={w.terrain}
@@ -233,7 +234,7 @@ export function ExpeditionPlanner() {
               {waypoints.length > 2 && (
                 <button
                   onClick={() => setWaypoints((ws) => ws.filter((_, j) => j !== i))}
-                  className="p-1 text-zinc-400 hover:text-red-400"
+                  className="min-h-11 min-w-11 p-1 text-zinc-400 hover:text-red-400"
                   aria-label="Remove waypoint"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
@@ -246,21 +247,21 @@ export function ExpeditionPlanner() {
         <div className="flex flex-wrap gap-2">
           <button
             onClick={() => setWaypoints((ws) => [...ws, blankWp()])}
-            className="flex items-center gap-1 rounded bg-zinc-800 hover:bg-zinc-700 px-2.5 py-1.5 text-xs text-white"
+            className="min-h-11 flex items-center gap-1 rounded bg-zinc-800 hover:bg-zinc-700 px-2.5 py-1.5 text-xs text-white"
           >
             <Plus className="h-3.5 w-3.5" /> Add waypoint
           </button>
           <button
             onClick={preview}
             disabled={busy}
-            className="flex items-center gap-1 rounded bg-amber-700 hover:bg-amber-600 disabled:opacity-50 px-2.5 py-1.5 text-xs text-white"
+            className="min-h-11 flex items-center gap-1 rounded bg-amber-700 hover:bg-amber-600 disabled:opacity-50 px-2.5 py-1.5 text-xs text-white"
           >
             <Route className="h-3.5 w-3.5" /> Compute legs
           </button>
           <button
             onClick={save}
             disabled={busy}
-            className="flex items-center gap-1 rounded bg-amber-700 hover:bg-amber-500 disabled:opacity-50 px-2.5 py-1.5 text-xs text-white"
+            className="min-h-11 flex items-center gap-1 rounded bg-amber-700 hover:bg-amber-500 disabled:opacity-50 px-2.5 py-1.5 text-xs text-white"
           >
             <Save className="h-3.5 w-3.5" /> Save route
           </button>
@@ -317,15 +318,19 @@ export function ExpeditionPlanner() {
           <h3 className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">Saved routes</h3>
           {saved.map((rt) => (
             <div key={rt.id} className="flex items-center justify-between rounded bg-zinc-950 border border-zinc-800 px-3 py-2">
-              <button onClick={() => loadRoute(rt)} className="text-left">
+              <button onClick={() => loadRoute(rt)} className="min-h-11 text-left">
                 <span className="text-sm text-white">{rt.name}</span>
                 <span className="ml-2 text-xs text-zinc-400">
                   {rt.totals.distanceKm} km · {rt.totals.waterLiters} L · {rt.waypoints.length} WP
                 </span>
               </button>
-              <button onClick={() => remove(rt.id)} className="p-1 text-zinc-400 hover:text-red-400" aria-label="Delete route">
-                <Trash2 className="h-3.5 w-3.5" />
-              </button>
+              <StickyDeleteConfirm
+                onConfirm={() => remove(rt.id)}
+                armLabel={<Trash2 className="h-3.5 w-3.5" />}
+                armAriaLabel={`Delete route ${rt.name}`}
+                confirmAriaLabel={`Confirm delete route ${rt.name}`}
+                className="p-1 text-zinc-400 hover:text-red-400"
+              />
             </div>
           ))}
         </div>

@@ -12,6 +12,7 @@ const SIZES = [
   { label: 'Portrait', width: 800, height: 1280 },
   { label: 'Square', width: 1000, height: 1000 },
 ];
+const TITLE_LIMIT = 120; // matches the server cap: atClean(title, 120) in server/domains/art.js
 const GROUNDS = [
   { label: 'Gesso', value: '#faf7f1' },
   { label: 'White', value: '#ffffff' },
@@ -35,6 +36,8 @@ export function PiecesDrawer({ pieces, current, onClose, onOpen, onChanged, onDe
 }) {
   const [dash, setDash] = useState<Dashboard | null>(null);
   const [title, setTitle] = useState('');
+  const [truncated, setTruncated] = useState(false);
+  const [armedId, setArmedId] = useState<string | null>(null);
   const [size, setSize] = useState(0);
   const [ground, setGround] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -42,10 +45,28 @@ export function PiecesDrawer({ pieces, current, onClose, onOpen, onChanged, onDe
 
   useEffect(() => { void lensRun<Dashboard>('art', 'art-dashboard', {}).then((r) => { if (r.data?.ok) setDash(r.data.result); }); }, [pieces]);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      // An armed Delete disarms first; Escape only closes the drawer when nothing is armed.
+      if (armedId) { setArmedId(null); return; }
+      onClose();
+    };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [onClose, armedId]);
+
+  // The cap is enforced in state, not by a silent maxLength: pasting or
+  // programmatic entry longer than the limit slices the name AND says so.
+  const onTitleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const raw = e.target.value;
+    if (raw.length > TITLE_LIMIT) {
+      setTitle(raw.slice(0, TITLE_LIMIT));
+      setTruncated(true);
+    } else {
+      setTitle(raw);
+      setTruncated(false);
+    }
+  };
 
   const create = async () => {
     setBusy(true); setErr(null);
@@ -58,8 +79,14 @@ export function PiecesDrawer({ pieces, current, onClose, onOpen, onChanged, onDe
     await onChanged();
     onOpen(id);
   };
+  // Delete arms in the UI until confirmed: first click arms this card,
+  // second click deletes. No native window.confirm — the walked browser
+  // cannot answer a native dialog, so it read as an inert control.
+  // The arm stays until confirmed, cancelled by arming another card,
+  // Escape, or closing the drawer.
   const remove = async (p: Piece) => {
-    if (!window.confirm(`Delete “${p.title}”? Its layers and marks go with it.`)) return;
+    if (armedId !== p.id) { setArmedId(p.id); return; }
+    setArmedId(null);
     const r = await lensRun('art', 'artwork-delete', { id: p.id });
     if (r.data?.ok === false) { setErr(r.data?.error || 'It could not be deleted.'); return; }
     if (p.id === current) onDeletedCurrent(); else await onChanged();
@@ -82,7 +109,11 @@ export function PiecesDrawer({ pieces, current, onClose, onOpen, onChanged, onDe
 
         <div className="at-card mb-5 space-y-3 p-4">
           <p className="at-label">Stretch a new canvas</p>
-          <input className="at-input" placeholder="Name it" maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && title.trim()) void create(); }} aria-label="Name the new piece" data-testid="at-new-title" />
+          <input className="at-input" placeholder="Name it" value={title} onChange={onTitleChange} onKeyDown={(e) => { if (e.key === 'Enter' && title.trim()) void create(); }} aria-label="Name the new piece" aria-describedby="at-new-title-count" data-testid="at-new-title" />
+          <div className="flex items-center justify-between gap-2">
+            <span id="at-new-title-count" className="text-[11px] text-[color:var(--at-muted)] at-num" aria-live="polite">{title.length} / {TITLE_LIMIT}</span>
+            {truncated && <span className="text-[11px] text-[color:var(--at-bad)]" role="status">Name limited to {TITLE_LIMIT} characters.</span>}
+          </div>
           <div className="flex flex-wrap gap-1.5">
             {SIZES.map((s, i) => <button key={s.label} type="button" className="at-tab rounded-md border" aria-pressed={size === i} onClick={() => setSize(i)}>{s.label} <span className="at-num text-[10.5px] text-[color:var(--at-faint)]">{s.width}×{s.height}</span></button>)}
           </div>
@@ -112,7 +143,9 @@ export function PiecesDrawer({ pieces, current, onClose, onOpen, onChanged, onDe
                     <span className="block text-[11px] text-[color:var(--at-muted)] at-num">{p.layerCount} layers · {p.strokeCount} marks · {ago(p.updatedAt)}</span>
                   </span>
                 </button>
-                <button type="button" onClick={() => void remove(p)} aria-label={`Delete ${p.title}`} className="absolute right-1.5 top-1.5 hidden rounded bg-[var(--at-gesso)] p-1 text-[color:var(--at-bad)] shadow group-hover:block group-focus-within:block"><Trash2 className="h-3.5 w-3.5" /></button>
+                <button type="button" onClick={() => void remove(p)} aria-label={armedId === p.id ? `Confirm delete ${p.title}` : `Delete ${p.title}`} className={armedId === p.id
+                  ? 'absolute right-1.5 top-1.5 flex items-center gap-1 rounded bg-[var(--at-bad)] px-1.5 py-1 text-[11px] font-semibold text-white shadow'
+                  : 'absolute right-1.5 top-1.5 hidden rounded bg-[var(--at-gesso)] p-1 text-[color:var(--at-bad)] shadow group-hover:block group-focus-within:block'}><Trash2 className="h-3.5 w-3.5" />{armedId === p.id ? 'Confirm?' : null}</button>
               </li>
             ))}
           </ul>

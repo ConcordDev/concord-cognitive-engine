@@ -67,6 +67,12 @@ export function ElectricalDeskPanel({
   const [formCodeSection, setFormCodeSection] = useState('');
   const [formJurisdiction, setFormJurisdiction] = useState('');
   const [formError, setFormError] = useState('');
+  // FIX-electrical-006 leg 2: the job a confirmed delete just removed, kept
+  // so the Undo offer can put it back exactly as it was.
+  const [lastDeleted, setLastDeleted] = useState<{
+    item: LensItem<TradeArtifact>;
+    label: string;
+  } | null>(null);
 
   const activeArtifactType = MODE_TABS.find((t) => t.id === (mode === 'dashboard' ? 'jobs' : mode))?.artifactType || 'Job';
   const { items, isLoading, isError, error, refetch, create, update, remove } =
@@ -212,6 +218,27 @@ export function ElectricalDeskPanel({
         meta: { tags: [], status: formStatus, visibility: 'private' },
       });
     setEditorOpen(false);
+  };
+
+  // FIX-electrical-006 leg 2: a confirmed delete removes the row at once
+  // (the reload-lag leg passes), and the Undo offer below puts the job back
+  // with its own title, data and meta. The offer appears only after a
+  // delete that actually landed — a failed delete leaves the row standing
+  // and offers nothing.
+  const handleDelete = async (item: LensItem<TradeArtifact>) => {
+    const label = (item.data as unknown as TradeArtifact).name || item.title;
+    try {
+      await remove(item.id);
+      setLastDeleted({ item, label });
+    } catch {
+      // The row stays; no Undo is offered for a delete that did not happen.
+    }
+  };
+  const handleUndoDelete = async () => {
+    if (!lastDeleted) return;
+    const { item } = lastDeleted;
+    setLastDeleted(null);
+    await create({ title: item.title, data: item.data, meta: item.meta });
   };
 
   const renderDashboard = () => {
@@ -532,6 +559,19 @@ export function ElectricalDeskPanel({
           <Plus className="w-4 h-4" /> New
         </button>
       </div>
+      {lastDeleted && (
+        <div role="status" className="flex items-center justify-between gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2">
+          <p className="text-sm text-amber-200">&ldquo;{lastDeleted.label}&rdquo; deleted.</p>
+          <button
+            type="button"
+            onClick={handleUndoDelete}
+            aria-label={`Undo delete ${lastDeleted.label}`}
+            className={ds.btnSecondary}
+          >
+            Undo
+          </button>
+        </div>
+      )}
       {isLoading ? (
         <div className="flex items-center justify-center py-12" role="status" aria-live="polite">
           <div className="w-6 h-6 border-2 border-yellow-400 border-t-transparent rounded-full animate-spin" />
@@ -601,7 +641,7 @@ export function ElectricalDeskPanel({
                     <Zap className="w-4 h-4 text-neon-cyan" />
                   </button>
                   <StickyDeleteConfirm
-                    onConfirm={() => remove(item.id)}
+                    onConfirm={() => handleDelete(item)}
                     armLabel={<Trash2 className="w-4 h-4 text-red-400" />}
                     armAriaLabel={`Delete ${d.name || item.title}`}
                     confirmAriaLabel={`Confirm delete ${d.name || item.title}`}

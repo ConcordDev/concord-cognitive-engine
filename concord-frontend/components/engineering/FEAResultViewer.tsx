@@ -22,6 +22,11 @@ export interface FEAMember {
   nodeJ: string;
   utilization: number;
   stress: number;
+  /** Extreme-fiber distance c (in) behind the bending stress, and the
+   * basis it came from ('member depth' or the rectangular identity).
+   * Disclosed in the member table so the stress is checkable. */
+  cIn?: number;
+  cBasis?: string;
 }
 
 export interface FEADisplacement {
@@ -390,6 +395,9 @@ export function FEAResultViewer({
                     {stressUnit ? `Stress (${stressUnit})` : 'Stress'}
                   </th>
                   <th className="px-3 py-2 text-right text-xs text-gray-400 font-medium">
+                    c (in) · basis
+                  </th>
+                  <th className="px-3 py-2 text-right text-xs text-gray-400 font-medium">
                     Utilization
                   </th>
                   <th className="px-3 py-2 text-center text-xs text-gray-400 font-medium">
@@ -410,6 +418,11 @@ export function FEAResultViewer({
                       <td className="px-3 py-2 font-mono text-xs text-gray-300">{m.id}</td>
                       <td className="px-3 py-2 text-right font-mono text-xs text-gray-300">
                         {m.stress.toFixed(1)}
+                      </td>
+                      <td className="px-3 py-2 text-right font-mono text-xs text-gray-300">
+                        {typeof m.cIn === 'number'
+                          ? `${m.cIn.toFixed(2)} · ${m.cBasis ?? 'member depth'}`
+                          : '—'}
                       </td>
                       <td className="px-3 py-2 text-right">
                         <div className="flex items-center justify-end gap-2">

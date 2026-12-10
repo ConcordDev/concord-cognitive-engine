@@ -176,8 +176,12 @@ describe("in-memory pin store", () => {
   });
 });
 
-describe("not wired live", () => {
-  test("no server.js, route, domain or macro imports the planner", () => {
+describe("wired only behind the PLANNER flag", () => {
+  // The planner was first unwired; since 6a0ef5a2e the Concord Code routes
+  // use it for POST /api/concord-code/requests/:id/plan, gated per user by
+  // codeFlagFor("PLANNER"). Pin that this route is the ONLY importer and that
+  // the flag check comes before the planner call.
+  test("only routes/concord-code.js imports the planner", () => {
     const serverDir = path.join(here, "..");
     const hits = [];
     const scan = (d) => {
@@ -191,6 +195,16 @@ describe("not wired live", () => {
       }
     };
     scan(serverDir);
-    assert.deepEqual(hits, []);
+    assert.deepEqual(hits, [path.join("routes", "concord-code.js")]);
+  });
+
+  test("the plan route checks the PLANNER flag before calling the planner", () => {
+    const src = fs.readFileSync(path.join(here, "..", "routes", "concord-code.js"), "utf8");
+    const route = src.indexOf('app.post("/api/concord-code/requests/:id/plan"');
+    assert.ok(route > 0, "plan route present");
+    const gate = src.indexOf('if (!codeFlagFor("PLANNER", userId, env)) return', route);
+    const call = src.indexOf("planTickets(", route);
+    assert.ok(gate > route && call > gate, "flag gate precedes planTickets()");
+    assert.equal(src.split("planTickets(").length - 1, 1, "planTickets is called in one place only");
   });
 });

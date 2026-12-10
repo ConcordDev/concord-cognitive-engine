@@ -124,7 +124,7 @@ export function MarketingLeadsPanel({ onChange }: { onChange: () => void }) {
           <h3 className="text-xs font-semibold text-zinc-300 mb-2">Revenue attribution · ${attrTotal} won</h3>
           <ul className="space-y-1">
             {attribution.map((a) => (
-              <li key={a.campaignId} className="flex items-center justify-between text-[11px] bg-zinc-900/70 border border-zinc-800 rounded-lg px-3 py-1.5">
+              <li key={a.campaignId} className="flex items-center justify-between text-[11px] bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-1.5">
                 <span className="text-zinc-300">{a.campaign}</span>
                 <span className="text-emerald-400 font-mono">${a.revenue}</span>
               </li>
@@ -145,7 +145,7 @@ export function MarketingLeadsPanel({ onChange }: { onChange: () => void }) {
         </div>
 
         {showAdd && (
-          <div className="grid grid-cols-2 gap-2 bg-zinc-900/70 border border-zinc-800 rounded-xl p-3 mb-2">
+          <div className="grid grid-cols-2 gap-2 bg-zinc-900 border border-zinc-800 rounded-xl p-3 mb-2">
             <input placeholder="Lead / company name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })}
               className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
             <input placeholder="Email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })}
@@ -169,7 +169,7 @@ export function MarketingLeadsPanel({ onChange }: { onChange: () => void }) {
         ) : (
           <ul className="space-y-2">
             {leads.map((l) => (
-              <li key={l.id} className="bg-zinc-900/70 border border-zinc-800 rounded-xl p-3">
+              <li key={l.id} className="bg-zinc-900 border border-zinc-800 rounded-xl p-3">
                 <div className="flex items-start justify-between">
                   <div>
                     <p className="text-sm font-semibold text-zinc-100">

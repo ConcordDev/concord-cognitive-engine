@@ -9,10 +9,11 @@
  * `concord-frontend/components/lens-primitives/CalcPanel.tsx`.
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Plus, Trash2, Fuel, Wrench, Car } from 'lucide-react';
 import { CalcPanel } from '@/components/lens-primitives/CalcPanel';
 import { calendarDateKey, shiftDateKey } from '@/lib/calendar-date';
+import { getLensState, setLensState } from '@/lib/lens-state-persistence';
 
 interface FillUp { date: string; mileage: string; gallons: string; pricePerGallon: string }
 interface Repair { name: string; partsCost: string; laborHours: string; priority: 'low' | 'medium' | 'high' }
@@ -27,10 +28,52 @@ const prBadge = (p: string) => {
   return 'bg-zinc-700 text-zinc-300';
 };
 
+const blankFill = (): FillUp => ({ date: dayOffset(0), mileage: '', gallons: '', pricePerGallon: '' });
+const blankRepair = (): Repair => ({ name: '', partsCost: '', laborHours: '', priority: 'medium' });
+
+function restoredStaged(): { fillups: FillUp[]; repairs: Repair[]; shopRate: number } {
+  const fallback = { fillups: [blankFill(), blankFill()], repairs: [blankRepair()], shopRate: 120 };
+  const raw = getLensState('automotive')?.fuelRepair;
+  if (!raw || typeof raw !== 'object') return fallback;
+  const staged = raw as { fillups?: unknown; repairs?: unknown; shopRate?: unknown };
+  const fillups = Array.isArray(staged.fillups)
+    ? staged.fillups.filter((f): f is FillUp => Boolean(f) && typeof f === 'object'
+      && typeof (f as FillUp).date === 'string' && typeof (f as FillUp).mileage === 'string'
+      && typeof (f as FillUp).gallons === 'string' && typeof (f as FillUp).pricePerGallon === 'string')
+    : [];
+  const repairs = Array.isArray(staged.repairs)
+    ? staged.repairs.filter((r): r is Repair => Boolean(r) && typeof r === 'object'
+      && typeof (r as Repair).name === 'string' && typeof (r as Repair).partsCost === 'string'
+      && typeof (r as Repair).laborHours === 'string'
+      && ['low', 'medium', 'high'].includes((r as Repair).priority))
+    : [];
+  return {
+    fillups: fillups.length > 0 ? fillups : fallback.fillups,
+    repairs: repairs.length > 0 ? repairs : fallback.repairs,
+    shopRate: typeof staged.shopRate === 'number' && Number.isFinite(staged.shopRate) ? staged.shopRate : 120,
+  };
+}
+
 export function FuelRepairPanel() {
-  const [fillups, setFillups] = useState<FillUp[]>([{ date: dayOffset(0), mileage: '', gallons: '', pricePerGallon: '' }, { date: dayOffset(0), mileage: '', gallons: '', pricePerGallon: '' }]);
-  const [repairs, setRepairs] = useState<Repair[]>([{ name: '', partsCost: '', laborHours: '', priority: 'medium' }]);
-  const [shopRate, setShopRate] = useState(120);
+  // S3 persistence: the staged rows live on the lens-state store
+  // so a view switch (which unmounts this panel) or a reload restores
+  // them instead of evaporating the user's staged inputs. The
+  // outputs half: when the restored rows are analyzable, CalcPanel
+  // re-runs Analyze on mount so the computed outputs re-derive from
+  // the restored inputs instead of resetting.
+  const [initial] = useState(restoredStaged);
+  const [restoredAnalyzable] = useState(
+    () => initial.fillups.filter((f) => f.mileage && f.gallons).length >= 2
+      || initial.repairs.some((r) => r.name.trim()),
+  );
+  const [fillups, setFillups] = useState<FillUp[]>(initial.fillups);
+  const [repairs, setRepairs] = useState<Repair[]>(initial.repairs);
+  const [shopRate, setShopRate] = useState(initial.shopRate);
+
+  useEffect(() => {
+    const prior = getLensState('automotive') || {};
+    setLensState('automotive', { ...prior, fuelRepair: { fillups, repairs, shopRate } });
+  }, [fillups, repairs, shopRate]);
 
   const addFill = () => setFillups((fs) => [...fs, { date: dayOffset(0), mileage: '', gallons: '', pricePerGallon: '' }]);
   const updateFill = <K extends keyof FillUp>(i: number, key: K, value: FillUp[K]) =>
@@ -49,6 +92,7 @@ export function FuelRepairPanel() {
       icon={<Car className="h-5 w-5 text-blue-400" />}
       macroBadge="automotive.fuelEfficiency + repairEstimate"
       accent="blue"
+      autoAnalyzeOnMount={restoredAnalyzable}
       left={{
         macro: 'fuelEfficiency',
         buildArtifact: () => ({ data: { fillups: fillups.filter((f) => f.mileage && f.gallons) } }),

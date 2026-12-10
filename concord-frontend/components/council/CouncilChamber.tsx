@@ -1,7 +1,7 @@
 'use client';
 
 import { motion } from 'framer-motion';
-import { useState, useMemo, useCallback, useRef } from 'react';
+import { useState, useMemo, useCallback, useRef, useEffect } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { useLensNav } from '@/hooks/useLensNav';
 import { LensShell } from '@/components/lens/LensShell';
@@ -483,6 +483,15 @@ export default function CouncilLensPage() {
   // ----- UI State -----
   const [selectedProposalId, setSelectedProposalId] = useState<string | null>(null);
   const [showCreateProposal, setShowCreateProposal] = useState(false);
+  // FIX-council-004: Escape closes the New Proposal dialog. Focus stays on
+  // the trigger after a click, so a handler on the modal alone never sees
+  // the key — listen on the document while the dialog is open.
+  useEffect(() => {
+    if (!showCreateProposal) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setShowCreateProposal(false); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [showCreateProposal]);
   const [createError, setCreateError] = useState<string | null>(null);
   const [showCreateBudgetItem, setShowCreateBudgetItem] = useState(false);
   const [showCreateCommittee, setShowCreateCommittee] = useState(false);

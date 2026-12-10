@@ -9,6 +9,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { lensRun } from '@/lib/api/client';
 import { Plus, Trash2, Backpack, CheckCircle2, Circle, AlertTriangle } from 'lucide-react';
+import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 
 interface KitItem {
   id: string;
@@ -115,7 +116,7 @@ export function SurvivalKit() {
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Kit name"
-            className="flex-1 min-w-[140px] rounded bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-sm text-white"
+            className="min-h-11 flex-1 min-w-[140px] rounded bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-sm text-white"
           />
           <input
             value={teamSize}
@@ -123,7 +124,7 @@ export function SurvivalKit() {
             type="number"
             min={1}
             placeholder="Team"
-            className="w-20 rounded bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-sm text-white"
+            className="min-h-11 w-20 rounded bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-sm text-white"
           />
           <input
             value={days}
@@ -131,12 +132,12 @@ export function SurvivalKit() {
             type="number"
             min={1}
             placeholder="Days"
-            className="w-20 rounded bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-sm text-white"
+            className="min-h-11 w-20 rounded bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-sm text-white"
           />
           <button
             onClick={create}
             disabled={busy}
-            className="flex items-center gap-1 rounded bg-amber-700 hover:bg-amber-500 disabled:opacity-50 px-2.5 py-1.5 text-xs text-white"
+            className="min-h-11 flex items-center gap-1 rounded bg-amber-700 hover:bg-amber-500 disabled:opacity-50 px-2.5 py-1.5 text-xs text-white"
           >
             <Plus className="h-3.5 w-3.5" /> Generate kit
           </button>
@@ -148,7 +149,7 @@ export function SurvivalKit() {
               <button
                 key={k.id}
                 onClick={() => setActiveId(k.id)}
-                className={`flex items-center gap-1.5 rounded px-2.5 py-1 text-xs ${
+                className={`min-h-11 flex items-center gap-1.5 rounded px-2.5 py-1 text-xs ${
                   activeId === k.id ? 'bg-zinc-700 text-white' : 'bg-zinc-800 text-zinc-400'
                 }`}
               >
@@ -167,9 +168,13 @@ export function SurvivalKit() {
             <span className="text-sm font-semibold text-white">
               {active.name} · {active.teamSize} pax · {active.days} d
             </span>
-            <button onClick={() => remove(active.id)} className="p-1 text-zinc-400 hover:text-red-400" aria-label="Delete kit">
-              <Trash2 className="h-3.5 w-3.5" />
-            </button>
+            <StickyDeleteConfirm
+              onConfirm={() => remove(active.id)}
+              armLabel={<Trash2 className="h-3.5 w-3.5" />}
+              armAriaLabel="Delete kit"
+              confirmAriaLabel="Confirm delete kit"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center p-1 text-zinc-400 hover:text-red-400"
+            />
           </div>
           <div className="flex items-center gap-3 text-xs">
             <div className="flex-1 h-2 rounded-full bg-zinc-800 overflow-hidden">
@@ -194,7 +199,7 @@ export function SurvivalKit() {
               <button
                 key={it.id}
                 onClick={() => toggle(active.id, it.id)}
-                className="flex w-full items-center gap-2 rounded bg-zinc-950 border border-zinc-800 px-3 py-1.5 text-left hover:border-zinc-700"
+                className="min-h-11 flex w-full items-center gap-2 rounded bg-zinc-950 border border-zinc-800 px-3 py-1.5 text-left hover:border-zinc-700"
               >
                 {it.packed ? (
                   <CheckCircle2 className="h-4 w-4 text-green-400 shrink-0" />

@@ -23,6 +23,8 @@ import { openLensTool, useAvailableLensTools, type LensTool } from '@/lib/lens-d
 import { ContentPublisher } from '@/components/lens/ContentPublisher';
 import { useLensPublishTarget } from '@/lib/lens-publish-target';
 import { ExportMenu } from '@/components/common/ExportMenu';
+import { useAuth } from '@/hooks/useAuth';
+import { canViewRepairTelemetry } from '@/components/repair-telemetry/repair-access';
 import { rememberOverlayOpener } from '@/lib/a11y/overlay-keyboard';
 
 const TOOLS: Array<{ tool: LensTool; icon: ComponentType<{ className?: string }>; label: string; shortcut?: string }> = [
@@ -45,13 +47,17 @@ function PublisherForLens({ domain }: { domain: string }) {
       artifactId={saved?.id}
       title={saved?.title || ''}
       compact
-      className="[&>button]:h-7 [&>button]:w-7 [&>button]:justify-center [&>button]:px-0"
+      className="[&>button]:h-11 [&>button]:w-11 [&>button]:justify-center [&>button]:px-0"
     />
   );
 }
 
 export function LensToolbar({ domain, domainLabel }: { domain: string; domainLabel: string }) {
   const available = useAvailableLensTools();
+  const { user } = useAuth();
+  // repair-telemetry-001: an operator-gated surface shows no
+  // Export to a viewer the gate turns away.
+  const exportGated = domain === 'repair-telemetry' && !canViewRepairTelemetry(user);
   const kayPending = useConkayInitiativeStore((s) => s.pending.length);
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -97,10 +103,18 @@ export function LensToolbar({ domain, domainLabel }: { domain: string; domainLab
 
   const onMenuKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Tab') {
-      // Close without preventDefault: focus continues to the next (or
-      // previous, with Shift) page control with the menu gone — never
-      // into the page behind an open menu.
+      // FIX-plugins-002: closing on keydown unmounts the focused item,
+      // so the browser's default Tab restarts from the first page
+      // control (the skip link). Close and move focus to the next
+      // (or previous, with Shift) control after the trigger instead.
+      e.preventDefault();
       setOpen(false);
+      const focusables = Array.from(document.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')).filter((el) => !menuRef.current?.contains(el));
+      const idx = buttonRef.current ? focusables.indexOf(buttonRef.current) : -1;
+      const ordered = e.shiftKey ? focusables.slice(0, idx).reverse() : focusables.slice(idx + 1);
+      let landed = false;
+      for (const el of ordered) { el.focus(); if (document.activeElement === el) { landed = true; break; } }
+      if (!landed) buttonRef.current?.focus();
       return;
     }
     if (e.key === 'Escape') {
@@ -122,13 +136,13 @@ export function LensToolbar({ domain, domainLabel }: { domain: string; domainLab
   return (
     <div className="flex flex-shrink-0 items-center gap-0.5">
       <PublisherForLens domain={domain} />
-      <ExportMenu domain={domain} />
+      {!exportGated && <ExportMenu domain={domain} />}
       <div className="relative" ref={ref} onKeyDown={open ? onMenuKeyDown : undefined}>
         <button
           ref={buttonRef}
           type="button"
           onClick={() => setOpen((o) => !o)}
-          className="relative flex h-11 w-11 items-center justify-center rounded-md text-zinc-400 md:h-7 md:w-7 transition-colors hover:bg-white/[0.06] hover:text-zinc-100"
+          className="relative flex h-11 w-11 items-center justify-center rounded-md text-zinc-400 transition-colors hover:bg-white/[0.06] hover:text-zinc-100"
           aria-label="Lens tools"
           aria-expanded={open}
           aria-haspopup="menu"

@@ -60,6 +60,8 @@ export function PjBoardPanel({ projectId, onChange, openTaskRequest, onOpenTaskR
   const [loadError, setLoadError] = useState<string | null>(null);
   const [groupBy, setGroupBy] = useState<string>('none');
   const [boardQuery, setBoardQuery] = useState('');
+  const [labelFilter, setLabelFilter] = useState('');
+  const [assigneeFilter, setAssigneeFilter] = useState('');
   const [form, setForm] = useState({ title: '', type: 'task', priority: 'none' });
   const [openTask, setOpenTask] = useState<string | null>(null);
   const [swimlaneError, setSwimlaneError] = useState<string | null>(null);
@@ -139,9 +141,19 @@ export function PjBoardPanel({ projectId, onChange, openTaskRequest, onOpenTaskR
   const labelColor = (name: string) => meta?.labels.find((l) => l.name === name)?.color || 'zinc';
 
   const bq = boardQuery.trim().toLowerCase();
-  const filterTasks = (tasks: Task[]): Task[] => (bq
-    ? tasks.filter((t) => t.title.toLowerCase().includes(bq) || t.ref.toLowerCase().includes(bq) || (t.assigneeName || '').toLowerCase().includes(bq))
-    : tasks);
+  // FIX-projects-006: the board filtered by text only — label and
+  // assignee filters were missing (assignee existed solely as a
+  // swimlane grouping). All three filters compose.
+  const filterTasks = (tasks: Task[]): Task[] => tasks.filter((t) => {
+    if (bq && !(t.title.toLowerCase().includes(bq) || t.ref.toLowerCase().includes(bq) || (t.assigneeName || '').toLowerCase().includes(bq))) return false;
+    if (labelFilter && !t.labels.includes(labelFilter)) return false;
+    if (assigneeFilter === '__unassigned' && t.assigneeId) return false;
+    if (assigneeFilter && assigneeFilter !== '__unassigned') {
+      const member = meta?.members.find((m) => m.id === assigneeFilter);
+      if (t.assigneeId !== assigneeFilter && (!member || t.assigneeName !== member.name)) return false;
+    }
+    return true;
+  });
 
   const renderCard = (t: Task) => (
     <li key={t.id} className="bg-lattice-surface border border-lattice-border rounded-lg p-2">
@@ -210,6 +222,17 @@ export function PjBoardPanel({ projectId, onChange, openTaskRequest, onOpenTaskR
         <input value={boardQuery} onChange={(e) => setBoardQuery(e.target.value)} placeholder="Search board…"
           aria-label="Search board"
           className="min-w-[130px] flex-1 bg-lattice-void border border-lattice-border rounded-lg px-2 py-1.5 text-xs text-white" />
+        <select value={labelFilter} onChange={(e) => setLabelFilter(e.target.value)} aria-label="Filter by label"
+          className="bg-lattice-void border border-lattice-border rounded-lg px-2 py-1.5 text-xs text-white">
+          <option value="">All labels</option>
+          {(meta?.labels || []).map((l) => <option key={l.id} value={l.name}>{l.name}</option>)}
+        </select>
+        <select value={assigneeFilter} onChange={(e) => setAssigneeFilter(e.target.value)} aria-label="Filter by assignee"
+          className="bg-lattice-void border border-lattice-border rounded-lg px-2 py-1.5 text-xs text-white">
+          <option value="">All assignees</option>
+          <option value="__unassigned">Unassigned</option>
+          {(meta?.members || []).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+        </select>
         <span className="text-[11px] text-gray-400 ml-auto">Swimlanes</span>
         <select value={groupBy} onChange={(e) => setGroupBy(e.target.value)}
           className="bg-lattice-void border border-lattice-border rounded-lg px-2 py-1.5 text-xs text-white">

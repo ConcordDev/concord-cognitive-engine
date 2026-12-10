@@ -23,7 +23,7 @@ export function PopulationsPanel({ worldId }: { worldId: string }) {
   // FIX-creatures-002: the caller's own published blueprints (the
   // creature-list-mine macro) — until now they rendered nowhere in this
   // lens, so a published creature vanished from its author's view.
-  const [mine, setMine] = useState<Array<{ dtuId: string; name: string; species_id: string | null; kind: string | null; topology: string | null; visibility: string; spawnCount: number }>>([]);
+  const [mine, setMine] = useState<Array<{ dtuId: string; creatureId?: string | null; name: string; species_id: string | null; kind: string | null; topology: string | null; visibility: string; spawnCount: number }>>([]);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -205,6 +205,9 @@ export function PopulationsPanel({ worldId }: { worldId: string }) {
                   <div className="text-[10px] opacity-80">
                     {c.species_id || 'unknown species'}{c.topology ? ` · ${c.topology}` : ''} · {c.spawnCount} live spawn{c.spawnCount === 1 ? '' : 's'} · {c.visibility}
                   </div>
+                  {c.creatureId && (
+                    <div className="font-mono text-[10px] opacity-70">creature {c.creatureId}</div>
+                  )}
                 </div>
               </li>
             ))}

@@ -119,6 +119,7 @@ vi.mock('lucide-react', async (importOriginal) => {
 });
 
 import { CollabHub } from '@/components/collab/CollabHub';
+import { api, lensRun } from '@/lib/api/client';
 
 const HOUR = 3_600_000;
 const ENDED = Date.parse('2026-12-03T16:00:00Z');
@@ -167,5 +168,18 @@ describe('CO-F2 — the surface follows the store', () => {
     await waitFor(() => expect(getByText('Wrapped Room')).toBeInTheDocument());
     expect(queryByText('No session history')).toBeNull();
     expect(getByText('1h 0m')).toBeInTheDocument();
+  });
+
+  it('End Session closes through the sessionClose macro, not a raw PUT', async () => {
+    const { getByText, findByText } = render(<CollabHub />);
+    await waitFor(() => expect(getByText('Live Room')).toBeInTheDocument());
+    fireEvent.click(getByText('Live Room'));
+    fireEvent.click(await findByText('End Session'));
+    await waitFor(() => expect(lensRun).toHaveBeenCalledWith(
+      'collab',
+      'sessionClose',
+      expect.objectContaining({ sessionId: 's_live' }),
+    ));
+    expect(api.put).not.toHaveBeenCalled();
   });
 });

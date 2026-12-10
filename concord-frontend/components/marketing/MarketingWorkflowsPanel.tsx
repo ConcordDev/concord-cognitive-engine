@@ -146,7 +146,7 @@ export function MarketingWorkflowsPanel() {
       ) : (
         <ul className="space-y-2">
           {workflows.map((w) => (
-            <li key={w.id} className="bg-zinc-900/70 border border-zinc-800 rounded-xl p-3">
+            <li key={w.id} className="bg-zinc-900 border border-zinc-800 rounded-xl p-3">
               <div className="flex items-center justify-between">
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-zinc-100 truncate">{w.name}</p>

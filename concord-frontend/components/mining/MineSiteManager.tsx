@@ -104,15 +104,15 @@ export function MineSiteManager() {
 
       <div className="bg-zinc-900/60 border border-zinc-800 rounded-lg p-2.5 mb-3 flex flex-wrap gap-1.5">
         <input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="Site name"
-          className="flex-1 min-w-[120px] bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-200" />
+          className="flex-1 min-w-[120px] bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-200 placeholder:text-lattice-text/70" />
         <select value={form.kind} onChange={e => setForm({ ...form, kind: e.target.value })}
           className="bg-zinc-950 border border-zinc-800 rounded px-1.5 py-1 text-xs text-zinc-200">
           {KINDS.map(k => <option key={k} value={k}>{k}</option>)}
         </select>
         <input value={form.commodity} onChange={e => setForm({ ...form, commodity: e.target.value })} placeholder="commodity"
-          className="w-24 bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-200" />
+          className="w-24 bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-200 placeholder:text-lattice-text/70" />
         <input value={form.productionTonnes} onChange={e => setForm({ ...form, productionTonnes: e.target.value })} placeholder="tonnes"
-          className="w-20 bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-200" />
+          className="w-20 bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-200 placeholder:text-lattice-text/70" />
         <button onClick={editingSite ? saveSite : addSite} disabled={!form.name.trim()}
           className="px-2.5 py-1 text-xs rounded bg-amber-700 hover:bg-amber-500 text-white font-semibold disabled:opacity-40">{editingSite ? 'Save site' : 'Add site'}</button>
         {editingSite && (
@@ -127,7 +127,7 @@ export function MineSiteManager() {
       {sites.length > 1 && (
         <input value={siteQuery} onChange={e => setSiteQuery(e.target.value)} placeholder="Search sites…"
           aria-label="Search sites"
-          className="w-full mb-2 bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-xs text-zinc-200" />
+          className="w-full mb-2 bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-xs text-zinc-200 placeholder:text-lattice-text/70" />
       )}
       <ul className="space-y-1">
         {sites.length === 0 && <li className="text-xs text-zinc-400 italic py-3 text-center">No sites yet.</li>}
@@ -153,7 +153,7 @@ export function MineSiteManager() {
                     {SEVERITIES.map(k => <option key={k} value={k}>{k.replace(/_/g, ' ')}</option>)}
                   </select>
                   <input value={incForm.description} onChange={e => setIncForm({ ...incForm, description: e.target.value })} placeholder="description"
-                    className="flex-1 bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-[11px] text-zinc-200" />
+                    className="flex-1 bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-[11px] text-zinc-200 placeholder:text-lattice-text/70" />
                   <button onClick={() => logIncident(st.id)} className="px-2 py-1 text-[11px] rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 inline-flex items-center gap-1">
                     <Plus className="w-3 h-3" />Log
                   </button>

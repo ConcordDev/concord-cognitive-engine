@@ -917,8 +917,10 @@ export default function registerCodeQualityActions(registerLensAction) {
       // accepted 999999. Each field now refuses in words naming its
       // label and range; the counts/debt keep the guard's 1e6 ceiling.
       const GATE_RANGES = {
-        maxCritical: { label: "Max critical", max: 1e6 },
-        maxHigh: { label: "Max high", max: 1e6 },
+        // CB-1451 code-quality-006 (B4): issue-count thresholds
+        // cap at 1,000 — 999999 is not a gate, it is no gate.
+        maxCritical: { label: "Max critical", max: 1000 },
+        maxHigh: { label: "Max high", max: 1000 },
         maxBlockerDebtHours: { label: "Max debt (h)", max: 1e6 },
         minMaintainability: { label: "Min maintainability", max: 100 },
         maxDuplicationPct: { label: "Max duplication %", max: 100 },

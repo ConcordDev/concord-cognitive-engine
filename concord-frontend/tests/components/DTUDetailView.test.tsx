@@ -120,13 +120,14 @@ describe('DTUDetailView — Open in ConKay, tabs and export', () => {
   it('shows the real properties on the Metadata tab and loads lineage on demand', async () => {
     renderWithProviders(<DTUDetailView dtuId="dtu-42" onClose={() => {}} />);
     await screen.findByRole('link', { name: /Open in ConKay/ });
-    fireEvent.click(screen.getByRole('button', { name: 'Metadata' }));
+    // FIX-dtus-002: the detail tabs are now role="tab", not buttons.
+    fireEvent.click(screen.getByRole('tab', { name: 'Metadata' }));
     await waitFor(() => expect(screen.getAllByText('dtu-42').length).toBeGreaterThan(0));
     expect(screen.getAllByText('finance').length).toBeGreaterThan(0);
-    fireEvent.click(screen.getByRole('button', { name: 'Lineage' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Lineage' }));
     const { apiHelpers } = await import('@/lib/api/client');
     await waitFor(() => expect(apiHelpers.dtus.lineage).toHaveBeenCalledWith('dtu-42'));
-    fireEvent.click(screen.getByRole('button', { name: 'Content' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Content' }));
   });
 
   it('copies the public share URL and exports the .dtu file', async () => {

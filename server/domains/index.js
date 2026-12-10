@@ -148,10 +148,13 @@ import electrical from './electrical.js';
 import emergencyservices from './emergencyservices.js';
 import energy from './energy.js';
 import engineering from './engineering.js';
+import conkaySheetmetalGauge from './conkay-sheetmetal-gauge.js';
+import conkaySheetmetalDuct from './conkay-sheetmetal-duct.js';
 import conkayDesign from './conkay-design.js';
 import conkayKnowledge from './conkay-knowledge.js';
 import conkayNorthstar from './conkay-northstar.js';
 import conkaySafety from './conkay-safety.js';
+import conkaySheetmetal from './conkay-sheetmetal.js';
 import experience from './experience.js';
 import exportdomain from './exportdomain.js';
 import fashion from './fashion.js';
@@ -246,6 +249,7 @@ import uxSuite from './ux-suite.js';
 import worldCreator from './world-creator.js';
 import expeditionJournal from './expedition-journal.js';
 import bounties from './bounties.js';
+import frontier from './frontier.js';
 import subWorlds from './sub-worlds.js';
 import sentinelLens from './sentinel.js';
 import tournamentsLens from './tournaments.js';
@@ -481,10 +485,13 @@ export default [
   emergencyservices,
   energy,
   engineering,
+  conkaySheetmetalGauge,
+  conkaySheetmetalDuct,
   conkayDesign,
   conkayKnowledge,
   conkayNorthstar,
   conkaySafety,
+  conkaySheetmetal,
   experience,
   exportdomain,
   fashion,
@@ -568,6 +575,7 @@ export default [
   uxSuite,
   worldCreator,
   bounties,
+  frontier,
   expeditionJournal,
   subWorlds,
   inheritance,

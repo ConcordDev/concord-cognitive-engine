@@ -18,7 +18,7 @@
  * Every value rendered comes from a real macro call. No mock data.
  */
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { formatCalendarDate } from '@/lib/calendar-date';
 import {
   CalendarDays, FileText, Receipt, BookOpen, Award, Camera,
@@ -574,7 +574,11 @@ function InvoiceRow({ invoice, onPaid }: { invoice: Invoice; onPaid: () => void 
   const [method, setMethod] = useState('card');
   const [due, setDue] = useState(invoice.dueDate || '');
   const [dueErr, setDueErr] = useState<string | null>(null);
+  const [lines, setLines] = useState(invoice.lineItems || []);
+  const [linesErr, setLinesErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // FIX-welding-011: keep the editable lines in sync with the reloaded invoice.
+  useEffect(() => { setLines(invoice.lineItems || []); }, [invoice.id, invoice.amount]);
   const bumpOps = useContext(OpsRefreshCtx);
   const pay = async () => {
     const n = Number(amt);
@@ -591,6 +595,15 @@ function InvoiceRow({ invoice, onPaid }: { invoice: Invoice; onPaid: () => void 
     bumpOps();
     onPaid();
   };
+  const linesChanged = JSON.stringify(lines) !== JSON.stringify(invoice.lineItems || []);
+  const saveLines = async () => {
+    setBusy(true);
+    setLinesErr(null);
+    const r = await lensRun('welding', 'invoice-update', { invoiceId: invoice.id, lineItems: lines.map((li) => ({ description: li.description, quantity: Number(li.quantity) || 0, unitPrice: Number(li.unitPrice) || 0, kind: li.kind })) });
+    if (!r.data?.ok) setLinesErr(r.data?.error || 'Could not save the invoice lines.');
+    setBusy(false);
+    if (r.data?.ok) onPaid();
+  };
   const saveDue = async () => {
     setBusy(true);
     setDueErr(null);
@@ -605,12 +618,30 @@ function InvoiceRow({ invoice, onPaid }: { invoice: Invoice; onPaid: () => void 
         <div className="min-w-0">
           <div className="truncate text-[12px] font-medium text-white">{invoice.invoiceNumber} · {invoice.title || invoice.client}</div>
           <div className="text-[10px] text-zinc-400">due {invoice.dueDate}{invoice.overdue ? ' · OVERDUE' : ''}</div>
-          {invoice.lineItems && invoice.lineItems.length > 0 && (
+          {invoice.status === 'paid' && invoice.lineItems && invoice.lineItems.length > 0 && (
             <ul className="mt-1 space-y-0.5 text-[10px] text-zinc-400">
               {invoice.lineItems.map((li, i) => (
                 <li key={i}>{li.description} · {li.quantity} × {fmt(li.unitPrice)}</li>
               ))}
             </ul>
+          )}
+          {invoice.status !== 'paid' && (
+            <div className="mt-1.5 space-y-1">
+              <div className="text-[10px] uppercase tracking-wider text-zinc-400">Invoice lines</div>
+              {lines.map((li, i) => (
+                <div key={i} className="grid grid-cols-[1fr_64px_80px_28px] gap-1">
+                  <input aria-label={`Line ${i + 1} description`} value={li.description} onChange={(e) => setLines((ls) => ls.map((x, idx) => idx === i ? { ...x, description: e.target.value } : x))} className={`${inputCls}`} />
+                  <input aria-label={`Line ${i + 1} quantity`} type="number" min={0} value={li.quantity} onChange={(e) => setLines((ls) => ls.map((x, idx) => idx === i ? { ...x, quantity: Number(e.target.value) || 0 } : x))} className={`${inputCls} font-mono`} />
+                  <input aria-label={`Line ${i + 1} unit price`} type="number" min={0} step="0.01" value={li.unitPrice} onChange={(e) => setLines((ls) => ls.map((x, idx) => idx === i ? { ...x, unitPrice: Number(e.target.value) || 0 } : x))} className={`${inputCls} font-mono`} />
+                  <button aria-label={`Remove line ${i + 1}`} type="button" onClick={() => setLines((ls) => ls.filter((_, idx) => idx !== i))} className="rounded border border-zinc-800 text-zinc-400 hover:text-rose-300"><Trash2 className="mx-auto h-3 w-3" /></button>
+                </div>
+              ))}
+              <div className="flex items-center gap-1.5">
+                <button type="button" className={ghostBtn} onClick={() => setLines((ls) => [...ls, { description: '', quantity: 1, unitPrice: 0, kind: 'material' }])}>Add line</button>
+                <button type="button" className={ghostBtn} onClick={saveLines} disabled={busy || !linesChanged}>Save lines</button>
+                {linesErr && <span className="text-[10px] text-rose-400">{linesErr}</span>}
+              </div>
+            </div>
           )}
         </div>
         <div className="flex items-center gap-2">
@@ -766,6 +797,9 @@ function PqrSection() {
     pqrNumber: '', wpsNumber: '', process: 'SMAW', baseMetal: '', couponThickness: '',
     welder: '', testDate: '', tensileResult: 'not_recorded', bendResult: 'not_recorded', qualifiedRange: '',
   });
+  // GB-1831: seed the auto number into the field itself, once — an
+  // untouched field tracks the list, a touched one stays as typed.
+  const pqrNumberTouched = useRef(false);
 
   const reload = useCallback(async () => {
     setBusy(true);
@@ -786,6 +820,7 @@ function PqrSection() {
     setBusy(true);
     const r = await run('pqr-create', { ...form });
     if (!r) { setBusy(false); return; }
+    pqrNumberTouched.current = false;
     setForm({ pqrNumber: '', wpsNumber: '', process: 'SMAW', baseMetal: '', couponThickness: '', welder: '', testDate: '', tensileResult: 'not_recorded', bendResult: 'not_recorded', qualifiedRange: '' });
     await reload();
   };
@@ -796,6 +831,15 @@ function PqrSection() {
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const outcomeCls = (v?: string) => v === 'pass' ? 'bg-emerald-500/20 text-emerald-200' : v === 'fail' ? 'bg-rose-500/20 text-rose-200' : 'bg-zinc-700 text-zinc-300';
 
+  // The number the server assigns when the field is left blank — shown in
+  // the field so "(auto)" is a visible value, not an empty promise.
+  const nextAutoPqrNumber = `PQR-${String(list.length + 1).padStart(3, '0')}`;
+  useEffect(() => {
+    if (!pqrNumberTouched.current && form.pqrNumber !== nextAutoPqrNumber) {
+      setForm((f) => ({ ...f, pqrNumber: nextAutoPqrNumber }));
+    }
+  }, [nextAutoPqrNumber, form.pqrNumber]);
+
   const pqrNeedle = pqrQuery.trim().toLowerCase();
   const visiblePqr = list.filter((p) =>
     !pqrNeedle
@@ -805,7 +849,7 @@ function PqrSection() {
     <div className="space-y-3 border-t border-zinc-800 pt-3">
       <div className="text-[10px] uppercase tracking-wider text-zinc-400">Procedure Qualification Records (PQR)</div>
       <div className="grid gap-2 rounded-lg border border-zinc-800 bg-zinc-950/40 p-3 sm:grid-cols-4">
-        <input className={inputCls} placeholder="PQR number (auto)" value={form.pqrNumber} onChange={set('pqrNumber')} />
+        <input className={inputCls} placeholder="PQR number (auto)" aria-label="PQR number" value={form.pqrNumber} onChange={(e) => { pqrNumberTouched.current = true; set('pqrNumber')(e); }} />
         <input className={inputCls} placeholder="Supports WPS #" value={form.wpsNumber} onChange={set('wpsNumber')} />
         <select className={inputCls} value={form.process} onChange={set('process')}>{['SMAW', 'GMAW', 'GTAW', 'FCAW', 'SAW'].map((p) => <option key={p}>{p}</option>)}</select>
         <input className={inputCls} placeholder="Base metal" value={form.baseMetal} onChange={set('baseMetal')} />
@@ -985,6 +1029,9 @@ function PhotosTab() {
   const [stage, setStage] = useState('after');
   const [caption, setCaption] = useState('');
   const [weldId, setWeldId] = useState('');
+  // FIX-welding-012: camera/file upload for field photos.
+  const [uploadErr, setUploadErr] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
 
   const loadJobs = useCallback(async () => {
     const cal = await run<{ days: CalendarDay[] }>('calendar', { rangeDays: 60 });
@@ -1022,6 +1069,36 @@ function PhotosTab() {
     await run('photo-remove', { jobId, photoId });
     await loadPhotos(jobId);
   };
+  const uploadPhoto = async (file: File) => {
+    if (!jobId || !file) return;
+    setUploading(true);
+    setUploadErr(null);
+    try {
+      // Existing upload path: raw file bytes, one DTU per file.
+      const res = await fetch('/api/artifact/upload', {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': file.type || 'application/octet-stream',
+          'X-Filename': encodeURIComponent(file.name),
+          'X-Title': encodeURIComponent(file.name),
+          'X-Domain': 'welding',
+        },
+        body: file,
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.dtuId) throw new Error(data?.error || `Upload failed (${res.status})`);
+      // The stored DTU streams back over http(s), which photo-attach accepts.
+      const streamUrl = `${window.location.origin}/api/artifact/${data.dtuId}/stream`;
+      await run('photo-attach', { jobId, url: streamUrl, stage, caption, weldId });
+      setCaption(''); setWeldId('');
+      await loadPhotos(jobId);
+    } catch (e) {
+      setUploadErr(String((e as Error)?.message || e));
+    } finally {
+      setUploading(false);
+    }
+  };
 
   return (
     <div className="space-y-3">
@@ -1040,6 +1117,11 @@ function PhotosTab() {
           <input className={`${inputCls} sm:col-span-3`} placeholder="Caption" value={caption} onChange={(e) => setCaption(e.target.value)} />
           <button type="button" className={btnCls} onClick={attach} disabled={busy || !url.trim() || !!urlProblem}><Camera className="h-3.5 w-3.5" /> Attach photo</button>
           {urlProblem && <p className="sm:col-span-4 text-[11px] text-rose-300">{urlProblem}</p>}
+          <label className={`${ghostBtn} sm:col-span-4 justify-center`}>
+            <Camera className="h-3 w-3" /> {uploading ? 'Uploading…' : 'Upload a field photo'}
+            <input type="file" accept="image/*" capture="environment" aria-label="Upload a field photo" className="hidden" disabled={uploading} onChange={(e) => { const f = e.target.files?.[0]; if (f) void uploadPhoto(f); e.target.value = ''; }} />
+          </label>
+          {uploadErr && <p className="sm:col-span-4 text-[11px] text-rose-300">{uploadErr}</p>}
         </div>
       )}
 

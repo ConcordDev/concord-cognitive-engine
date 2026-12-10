@@ -113,7 +113,19 @@ export function OpenDataExplorer() {
         </button>
       </form>
       <div className="max-h-96 overflow-y-auto p-3">
-        {error && <div className="px-3 py-3 text-center text-xs text-rose-300">{error}</div>}
+        {error && (
+          <div className="px-3 py-3 text-center">
+            <p className="text-xs text-rose-300">{error}</p>
+            <button
+              type="button"
+              onClick={search}
+              disabled={loading}
+              className="mt-2 px-3 py-1.5 text-xs rounded bg-cyan-500 text-black font-bold hover:bg-cyan-400 disabled:opacity-40"
+            >
+              Try again
+            </button>
+          </div>
+        )}
         {!loading && !error && results.length === 0 && (
           <div className="px-3 py-8 text-center text-xs text-gray-400"><Database className="w-6 h-6 mx-auto mb-2 opacity-30" />Search to explore federal/state/local open datasets.</div>
         )}

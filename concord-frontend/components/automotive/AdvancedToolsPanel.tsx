@@ -909,11 +909,14 @@ function RenewalsTab({ vehicleId, vehicle }: { vehicleId: string; vehicle: Vehic
 
   const add = useCallback(async () => {
     if (!vehicleId) { setError('Select a vehicle first'); return; }
+    // FIX-automotive-005: a cleared title refuses by name instead of
+    // saving under the kind fallback.
+    if (!form.title.trim()) { setError('Title required'); return; }
     if (!form.renewalDate) { setError('Renewal date required'); return; }
     setError('');
     const payload = {
       kind: form.kind,
-      title: form.title.trim() || form.kind,
+      title: form.title.trim(),
       provider: form.provider.trim(),
       policyNumber: form.policyNumber.trim(),
       renewalDate: form.renewalDate,

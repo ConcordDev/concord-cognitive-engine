@@ -72,7 +72,12 @@ function TimeCrystals({ className }: { className?: string }) {
             <Diamond className="w-5 h-5 text-cyan-400" />
           </div>
           <div>
-            <h3 className="font-medium text-white">Temporal Intelligence</h3>
+            {/* FIX-temporal-004: the panel's heading read 'Temporal Intelligence',
+                so no TimeCrystals panel was identifiable by name on the
+                Temporal surface in either method — the component, the API
+                (/api/time-crystals) and the tab hint all call this panel
+                TimeCrystals, and the heading now says so too. */}
+            <h3 className="font-medium text-white">TimeCrystals</h3>
             <p className="text-xs text-gray-400">
               {crystals.length > 0 ? `${crystals.length} patterns discovered` : 'Recurring knowledge patterns'}
             </p>

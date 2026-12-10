@@ -29,6 +29,10 @@
 import { providerHttpError, providerExceptionError } from "./provider-error.js";
 import { scanMessagesForLeaks } from "./outbound-content-guard.js";
 import cloudflareChat from "./cloudflare-ai-provider.js";
+import { wantsStream, readOpenAiStream, readAnthropicStream } from "./llm-stream.js";
+
+// Chars in the prompt, for estimating usage when a stream reports none.
+const promptChars = (messages) => messages.reduce((n, m) => n + String(m?.content || "").length, 0);
 
 const DEFAULT_MODELS = Object.freeze({
   openai:    { conscious: "gpt-4o",         subconscious: "gpt-4o-mini",  utility: "gpt-4o-mini", repair: "gpt-4o-mini", vision: "gpt-4o" },
@@ -92,8 +96,9 @@ async function openaiChat({ apiKey, modelId, messages, opts = {} }) {
     messages: messages.map(m => ({ role: m.role, content: m.content })),
     temperature: opts.temperature ?? 0.7,
     max_tokens: opts.maxTokens ?? 2048,
-    stream: false,
+    stream: wantsStream(opts),
   };
+  if (body.stream) body.stream_options = { include_usage: true };
   if (opts.tools?.length) body.tools = opts.tools;
   if (opts.toolChoice) body.tool_choice = opts.toolChoice;
   if (opts.parallelToolCalls === false) body.parallel_tool_calls = false;
@@ -107,7 +112,7 @@ async function openaiChat({ apiKey, modelId, messages, opts = {} }) {
     if (!res.ok) {
       return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: providerHttpError("openai", res.status) };
     }
-    const j = await res.json();
+    const j = body.stream ? await readOpenAiStream(res, opts.onDelta, { promptChars: promptChars(messages) }) : await res.json();
     const msg = j.choices?.[0]?.message || {};
     return {
       ok: true,
@@ -141,6 +146,7 @@ async function anthropicChat({ apiKey, modelId, messages, opts = {} }) {
     temperature: opts.temperature ?? 0.7,
     messages: msgs,
   };
+  if (wantsStream(opts)) body.stream = true;
   if (system) body.system = system;
   // GB-1500 CKPT-04: strict native tools for the cockpit's one-call-per-step turns.
   if (opts.tools?.length) body.tools = opts.tools;
@@ -163,7 +169,7 @@ async function anthropicChat({ apiKey, modelId, messages, opts = {} }) {
     if (!res.ok) {
       return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: providerHttpError("anthropic", res.status) };
     }
-    const j = await res.json();
+    const j = body.stream ? await readAnthropicStream(res, opts.onDelta) : await res.json();
     const blocks = Array.isArray(j.content) ? j.content : [];
     const text = blocks.filter(b => b.type === "text").map(b => b.text).join("");
     return {
@@ -206,8 +212,11 @@ async function openaiCompatibleChat(url, { apiKey, modelId, messages, opts = {},
     messages: messages.map(m => ({ role: m.role, content: m.content })),
     temperature: opts.temperature ?? 0.7,
     max_tokens: opts.maxTokens ?? 2048,
-    stream: false,
+    stream: wantsStream(opts),
   };
+  // xAI takes stream_options; Groq reports usage in x_groq and Mistral in the
+  // last chunk, so they are not sent a field they may reject.
+  if (body.stream && providerName === "xai") body.stream_options = { include_usage: true };
   try {
     const res = await fetch(url, {
       method: "POST",
@@ -218,7 +227,7 @@ async function openaiCompatibleChat(url, { apiKey, modelId, messages, opts = {},
     if (!res.ok) {
       return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: providerHttpError(providerName, res.status) };
     }
-    const j = await res.json();
+    const j = body.stream ? await readOpenAiStream(res, opts.onDelta, { promptChars: promptChars(messages) }) : await res.json();
     const msg = j.choices?.[0]?.message || {};
     const cachedPromptTokens = j.usage?.prompt_tokens_details?.cached_tokens
       ?? j.usage?.cached_tokens
@@ -302,8 +311,9 @@ async function openrouterChat({ apiKey, modelId, messages, opts = {} }) {
     messages: messages.map(m => ({ role: m.role, content: m.content })),
     temperature: opts.temperature ?? 0.7,
     max_tokens: opts.maxTokens ?? 2048,
-    stream: false,
+    stream: wantsStream(opts),
   };
+  if (body.stream) body.stream_options = { include_usage: true };
   if (opts.tools?.length) body.tools = opts.tools;
   if (opts.toolChoice) body.tool_choice = opts.toolChoice;
   if (opts.parallelToolCalls === false) body.parallel_tool_calls = false;
@@ -324,7 +334,7 @@ async function openrouterChat({ apiKey, modelId, messages, opts = {} }) {
     if (!res.ok) {
       return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: providerHttpError("openrouter", res.status) };
     }
-    const j = await res.json();
+    const j = body.stream ? await readOpenAiStream(res, opts.onDelta, { promptChars: promptChars(messages) }) : await res.json();
     const msg = j.choices?.[0]?.message || {};
     const cachedPromptTokens = j.usage?.prompt_tokens_details?.cached_tokens
       ?? j.usage?.cached_tokens

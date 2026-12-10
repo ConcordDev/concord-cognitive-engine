@@ -1912,7 +1912,19 @@ export default function registerResearchActions(registerLensAction) {
     if (!title) return null;
     const list = rfListB(s.references, rfAid(ctx));
     const dup = findDuplicateRef(list, { doi: w.doi, title, year: w.year });
-    if (dup) return { reference: dup, duplicate: true };
+    if (dup) {
+      // FIX-research-007 (return leg): a record filed before the locator
+      // fix carries null volume/issue/pages — a re-import of the same work
+      // heals those gaps instead of handing the stale record back forever.
+      // Still the existing record (S3: no twin), only completed.
+      let healed = false;
+      for (const f of ["volume", "issue", "pages"]) {
+        const incoming = rfClean(w?.[f], f === "pages" ? 60 : 40);
+        if (!dup[f] && incoming) { dup[f] = incoming; healed = true; }
+      }
+      if (healed) saveResearchState();
+      return { reference: dup, duplicate: true };
+    }
     const authors = Array.isArray(w.authors) ? w.authors.join(", ") : rfClean(w.authors, 400);
     const ref = {
       id: rfId("ref"), title,
@@ -2129,6 +2141,13 @@ export default function registerResearchActions(registerLensAction) {
       publishedYear: w["published-print"]?.["date-parts"]?.[0]?.[0]
         || w["published-online"]?.["date-parts"]?.[0]?.[0] || null,
       containerTitle: (w["container-title"] || [])[0] || null,
+      // FIX-research-007 (return leg): the keyword-search path is the one
+      // the research lens actually walks — carry the bibliographic locator
+      // here, or the panel imports nulls and every citation style renders
+      // without volume/issue/pages. PR #3064 fixed live_crossref only.
+      volume: w.volume ? String(w.volume) : null,
+      issue: w.issue ? String(w.issue) : null,
+      pages: w.page ? String(w.page) : null,
       publisher: w.publisher || null,
       type: w.type || null,
       subjects: (w.subject || []).slice(0, 6),
@@ -2147,6 +2166,11 @@ export default function registerResearchActions(registerLensAction) {
     if (w.citationCount != null) n += 1;
     if (w.subjects.length) n += 1;
     if (w.type) n += 1;
+    // FIX-research-007: a record carrying the bibliographic locator is
+    // more complete than one without it — prefer it as the representative.
+    if (w.volume) n += 1;
+    if (w.issue) n += 1;
+    if (w.pages) n += 1;
     return n;
   }
 
@@ -2219,7 +2243,7 @@ export default function registerResearchActions(registerLensAction) {
     if (query.length > 300) return { ok: false, error: "query too long" };
     const limit = Math.min(Math.max(Number(params.limit) || 15, 1), 25);
     const pool = 50;
-    const select = "DOI,title,author,published-print,published-online,container-title,publisher,type,subject,is-referenced-by-count,URL,score";
+    const select = "DOI,title,author,published-print,published-online,container-title,publisher,type,subject,is-referenced-by-count,URL,score,volume,issue,page";
     const url = `https://api.crossref.org/works?query.title=${encodeURIComponent(query)}&rows=${pool}&sort=relevance&select=${select}`;
     let data;
     try {

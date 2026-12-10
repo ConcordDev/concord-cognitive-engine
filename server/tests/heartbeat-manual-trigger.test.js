@@ -50,10 +50,25 @@ describe("runHeartbeatModuleNow", () => {
       frequency: 1,
       handler: () => { throw new Error("boom"); },
     });
-    const r = await runHeartbeatModuleNow("manual-trigger-throws", { state: {}, db: null });
-    // _runOne swallows the throw (logs + increments a metric); the caller
-    // still gets an honest ok:true because the invocation itself succeeded.
-    assert.equal(r.ok, true);
+    // FIX-world-observatory-001 return (B6): the call still never throws
+    // (_runOne swallows it), but the return value is now the module's real
+    // outcome — ok:false with the error carried. The old pin (ok:true for a
+    // throwing handler) was the fabricated-ok defect: it let the liveness
+    // loop stamp a full cadence for a run that never healed, let
+    // repair-remediation stamp a failed apply as "applied", and left the
+    // trigger control's own `if (!r.ok) return { ok:false, ... }` branch
+    // (domains/tick.js) dead code — a failed manual trigger read as a
+    // success to the operator.
+    let threw = false;
+    let r;
+    try {
+      r = await runHeartbeatModuleNow("manual-trigger-throws", { state: {}, db: null });
+    } catch {
+      threw = true;
+    }
+    assert.equal(threw, false, "the call never throws");
+    assert.equal(r.ok, false, "a throwing handler reports ok:false");
+    assert.match(r.error, /boom/, "the error is carried, not swallowed");
   });
 
   it("defaults reason to 'manual-trigger' when not supplied", async () => {

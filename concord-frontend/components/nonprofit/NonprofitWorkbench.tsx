@@ -554,6 +554,9 @@ function CommsTab({ donors, reloadDonors }: { donors: Donor[]; reloadDonors: () 
       <div className={`${card} p-2.5`}>
         <p className="text-xs font-semibold text-zinc-200 mb-1.5">Thank-you automation</p>
         <p className="text-[10px] text-zinc-400 mb-1.5">Emails a thank-you from your linked Gmail for every gift that has not been acknowledged. Gifts stay unacknowledged until Gmail accepts the message.</p>
+        {/* FIX-nonprofit-012: the connect route stands on the surface,
+            not only after a send fails for the connect reason. */}
+        <p className="text-[11px] text-zinc-300 mb-1.5">Sending runs through your own Gmail. <Link href="/lenses/integrations" className="text-sky-300 underline">Connect Gmail in the Integrations lens</Link> if it is not linked yet.</p>
         <button onClick={runThankYou} disabled={busy} className={btnP}>{busy ? <Loader2 className="w-3 h-3 animate-spin inline" /> : <><Send className="w-3 h-3 inline" /> Run thank-you sweep</>}</button>
         {autoLines && (
           <div className="mt-2 text-[11px] text-zinc-300" role="status">

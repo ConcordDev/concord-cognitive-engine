@@ -196,7 +196,7 @@ import { fileURLToPath as __serverFileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
 import { initAll as initLoaf } from "./loaf/index.js";
 import { init as initEmergent } from "./emergent/index.js";
-import { tickAllRegistered, registerHeartbeat, getRegistryScheduleSummary, getRegistrySkipStats } from "./emergent/heartbeat-registry.js";
+import { tickAllRegistered, registerHeartbeat, getRegistryScheduleSummary, getRegistrySkipStats, runEssentialLivenessIfDue } from "./emergent/heartbeat-registry.js";
 import * as presenceIdle from "./lib/presence-idle.js";
 import * as loopJobs from "./lib/loop-job-tracker.js";
 import { createLoopBlockSampler } from "./lib/loop-block-attribution.js";
@@ -2049,6 +2049,7 @@ import { getCurrentLagMs as getEventLoopLagMs } from "./lib/event-loop-pressure.
 import { createLoadSheddingMiddleware } from "./lib/request-admission.js";
 import { shouldPauseHeavyBackground, shouldRunConsolidation, shouldPauseBackgroundOrchestration } from "./lib/host-profile.js";
 import * as goSidecar from "./lib/sidecars/go-sidecar-client.js"; // Concurrency Refactor Phase 1 — Whisper/Piper/sandbox off the event loop
+import { isCodeFileContentRequest, oversizeString, fileTooLargeBody, CODE_FILE_MAX_CHARS } from "./lib/code-file-content.js"; // code lens file contents keep their whitespace; 1 MB refusal, never a cut
 import * as dtuSidecar from "./lib/sidecars/dtu-sidecar-client.js"; // Concurrency Refactor Phase 3 — DTU get/list off the event loop (on by default; CONCORD_DTU_SIDECAR=0 turns it off)
 import { detectContentInjection } from "./lib/dtu-content-injection.js";
 import { noteDtuWrite, shouldFallbackFromSidecarList, sidecarListTotal, sidecarCandidatePageIsComplete, resolveListLimit, dtuListedOwner, tagFilterTerms, dtuMatchesTagFilter, dtuExcludedFromUserList, mergeSidecarListBodies, MAX_LIST_LIMIT } from "./lib/dtu-list-source.js";
@@ -2130,6 +2131,7 @@ try {
 import { preloadBrains, getBrainPriority, resolveBrain } from "./lib/brain-router.js";
 // BYO key router — when a user has plugged their own provider key into a
 // brain slot, ctx.llm.chat() routes through this instead of the default.
+import { readOllamaStream } from "./lib/llm-stream.js";
 import { brainChat as byoBrainChat, getOverride as byoGetOverride, getBrainMode as byoGetBrainMode, resolveDispatchTarget as byoResolveDispatchTarget } from "./lib/byo-router.js";
 import { admitFreeBrainCall } from "./lib/free-brain-budget.js";
 import { byoFallbackNotice } from "./lib/byo-keys.js";
@@ -3292,8 +3294,8 @@ function sanitizeString(str, options = {}) {
   // Remove null bytes
   result = result.replace(/\0/g, "");
 
-  // Trim excessive whitespace
-  result = result.replace(/\s{10,}/g, " ".repeat(10));
+  // Trim excessive whitespace (not in source code: indentation is meaning)
+  if (!options.keepWhitespace) result = result.replace(/\s{10,}/g, " ".repeat(10));
 
   // Limit length
   const maxLength = options.maxLength || 10000;
@@ -3371,8 +3373,14 @@ const SANITIZE_MAXLEN_OVERRIDES = [
 ];
 
 function sanitizationMiddleware(req, res, next) {
-  // Sanitize body
-  if (req.body && typeof req.body === "object") {
+  // Code lens file contents (lib/code-file-content.js): source files are data.
+  // Whitespace is kept, and a file over the code lens's 1 MB limit is refused
+  // with its size named, never cut to fit.
+  if (req.body && typeof req.body === "object" && isCodeFileContentRequest(req)) {
+    const tooLong = oversizeString(req.body);
+    if (tooLong) return res.status(413).json(fileTooLargeBody(tooLong));
+    req.body = sanitizeObject(req.body, { maxLength: CODE_FILE_MAX_CHARS, keepWhitespace: true });
+  } else if (req.body && typeof req.body === "object") {
     const reqPath = req.path || req.originalUrl || "";
     const override = SANITIZE_MAXLEN_OVERRIDES.find((o) => reqPath.startsWith(o.prefix));
     let maxLength = override ? override.maxLength : undefined;
@@ -3439,10 +3447,13 @@ function inputLimitsMiddleware(req, res, next) {
   if (!req.body || typeof req.body !== 'object') return next();
 
   const violations = [];
+  // A code file's content has the code lens's 1 MB limit (checked by the sanitizer).
+  const codeFile = isCodeFileContentRequest(req);
   function checkObj(obj, path) {
     for (const [key, val] of Object.entries(obj)) {
-      if (typeof val === 'string' && INPUT_LIMITS[key] && val.length > INPUT_LIMITS[key]) {
-        violations.push({ field: path ? `${path}.${key}` : key, max: INPUT_LIMITS[key], actual: val.length });
+      const max = codeFile && key === 'content' ? CODE_FILE_MAX_CHARS : INPUT_LIMITS[key];
+      if (typeof val === 'string' && max && val.length > max) {
+        violations.push({ field: path ? `${path}.${key}` : key, max, actual: val.length });
       }
       if (val && typeof val === 'object' && !Array.isArray(val)) {
         checkObj(val, path ? `${path}.${key}` : key);
@@ -3710,21 +3721,23 @@ async function gracefulShutdown(signal) {
   // CB-1507 item 3: a non-owner under the save guard skips the flush too.
   if (!SAVE_OWNER.isOwner()) {
     structuredLog("warn", "shutdown_save_skipped_not_owner", {});
-  } else try {
-    clearTimeout(_saveTimer); // Cancel any pending debounced save
-    const data = JSON.stringify(_serializeState(), null, USE_SQLITE_STATE ? 0 : 2);
-    if (USE_SQLITE_STATE && db) {
-      const stmt = db.prepare("INSERT OR REPLACE INTO state_snapshots (id, data, version, saved_at) VALUES (1, ?, ?, ?)");
-      stmt.run(data, VERSION, new Date().toISOString());
-    } else if (typeof STATE_PATH === "string") {
-      const seq = _stateMutationSeq;
-      writeFileAtomicSync(STATE_PATH, data);
-      _stateSnapshotOrder.committed(seq);
+  } else {
+    try {
+      clearTimeout(_saveTimer); // Cancel any pending debounced save
+      const data = JSON.stringify(_serializeState(), null, USE_SQLITE_STATE ? 0 : 2);
+      if (USE_SQLITE_STATE && db) {
+        const stmt = db.prepare("INSERT OR REPLACE INTO state_snapshots (id, data, version, saved_at) VALUES (1, ?, ?, ?)");
+        stmt.run(data, VERSION, new Date().toISOString());
+      } else if (typeof STATE_PATH === "string") {
+        const seq = _stateMutationSeq;
+        writeFileAtomicSync(STATE_PATH, data);
+        _stateSnapshotOrder.committed(seq);
+      }
+      structuredLog("info", "shutdown_state_saved", {});
+      _syncLensRecords();
+    } catch (e) {
+      console.error("[Shutdown] State save failed:", e.message);
     }
-    structuredLog("info", "shutdown_state_saved", {});
-    _syncLensRecords();
-  } catch (e) {
-    console.error("[Shutdown] State save failed:", e.message);
   }
   // Embedding vectors are written in batches (embeddings.js); land the last batch before db.close.
   try { flushEmbeddingWrites(); } catch { /* recomputable */ }
@@ -19518,7 +19531,20 @@ function makeCtx(req=null) {
         return Boolean(BRAIN.conscious && BRAIN.conscious.enabled)
           || cloudChatAvailable({ db: STATE?.db || null, actor: resolvedActor, slot: "conscious" });
       },
-      async chat({ system, messages, temperature=0.3, maxTokens, model=null, timeoutMs=30000, slot="conscious", dtuRefs, macroRefs, grcMode }) {
+      async chat({ system, messages, temperature=0.3, maxTokens, model=null, timeoutMs=30000, slot="conscious", dtuRefs, macroRefs, grcMode, signal = null, onDelta = null }) {
+        // `onDelta` (optional function): stream the answer as it is written.
+        // Server-side callers only (it cannot come from a request body). The
+        // result is the same as without it; deltas are an extra. Calls that
+        // cannot stream (tools, some providers) simply send none.
+        // `signal` (optional AbortSignal): the caller gave up (its own deadline,
+        // or the client went away). A call still waiting in _llmQueue never
+        // starts, and a running one is aborted, so its queue slot frees at
+        // once. Before this, a caller's shorter deadline left the model call
+        // holding a slot until the 120s model timeout: enough abandoned calls
+        // (e.g. Ask retries against an unreachable brain) filled every slot
+        // and stalled all chat on the server for ~2 minutes.
+        if (signal?.aborted) return { ok: false, error: "aborted", aborted: true, brain: slot };
+        const _withCallerSignal = (ms) => (signal ? { signal: AbortSignal.any([signal, AbortSignal.timeout(ms)]) } : {});
         // Conscious chat used to default to 1500, which sat under the
         // conversational cap and cut replies off before CONCORD_CHAT_MAX_TOKENS
         // could matter. Callers that pass maxTokens are unchanged.
@@ -19555,7 +19581,7 @@ function makeCtx(req=null) {
                   ...(system ? [{ role: "system", content: system }] : []),
                   ...(messages || []),
                 ],
-                opts: { temperature, maxTokens, timeoutMs },
+                opts: { temperature, maxTokens, timeoutMs, ..._withCallerSignal(timeoutMs), ...(onDelta ? { onDelta } : {}) },
               });
               // byoBrainChat() reports API/auth/rate-limit failures as
               // non-throwing { ok: false } objects, not exceptions. Only
@@ -19586,6 +19612,18 @@ function makeCtx(req=null) {
                   model: byo.model,
                   ...(_byoNotice ? { byoFallback: _byoNotice } : {}),
                 };
+              }
+              // The user's OWN limit (rate limit or monthly budget cap) stopped
+              // this call. Say so and stop: answering with another model here
+              // would quietly ignore the limit they set.
+              if (byo.limitNotice) {
+                structuredLog("info", "llm_byo_limit", { slot, provider: byo.provider, error: byo.error });
+                _meterLlmChat(db, {
+                  spanType: "chat", brainUsed: slot, modelUsed: byo.model,
+                  callerId: _byoUserId, latencyMs: Date.now() - _byoStartMs,
+                  tokensIn: 0, tokensOut: 0, error: byo.error,
+                });
+                return { ok: false, error: byo.error, message: byo.limitNotice.message, byoLimit: byo.limitNotice, provider: byo.provider, model: byo.model };
               }
               structuredLog("warn", "llm_byo_failed", { slot, provider: byo.provider, error: byo.error || "byo_provider_error" });
               // A real attempt was made (or rejected pre-flight, e.g. rate
@@ -19627,7 +19665,7 @@ function makeCtx(req=null) {
                 ...(system ? [{ role: "system", content: system }] : []),
                 ...(messages || []),
               ],
-              opts: { temperature, maxTokens, timeoutMs },
+              opts: { temperature, maxTokens, timeoutMs, ..._withCallerSignal(timeoutMs), ...(onDelta ? { onDelta } : {}) },
             });
             if (pg.ok) {
               structuredLog("info", "llm_platform_routed", { slot, provider: pg.provider, model: pg.model, userId: _byoUserId || null });
@@ -19669,7 +19707,7 @@ function makeCtx(req=null) {
           const fc = await cloudFallbackChat({
             db, actor: resolvedActor, slot,
             messages: [...(system ? [{ role: "system", content: system }] : []), ...(messages || [])],
-            opts: { temperature, maxTokens, timeoutMs },
+            opts: { temperature, maxTokens, timeoutMs, ..._withCallerSignal(timeoutMs), ...(onDelta ? { onDelta } : {}) },
           });
           if (fc?.ok && fc.text) {
             structuredLog("info", "llm_free_cloud_routed", { slot, provider: fc.provider, model: fc.model, reason: "local_brain_down" });
@@ -19756,9 +19794,13 @@ function makeCtx(req=null) {
         const _chatPriority = _useBrainName === "conscious"
           ? _llmQueue.PRIORITY.CRITICAL
           : _llmQueue.PRIORITY.NORMAL;
-        return await _llmQueue.enqueue(async () => {
+        const _queued = _llmQueue.enqueue(async () => {
+          // Cancelled while it waited for a slot: give the slot straight back.
+          if (signal?.aborted) return { ok: false, error: "aborted", aborted: true, brain: _useBrainName, source: "ollama" };
           const ac = new AbortController();
-          const t = setTimeout(() => ac.abort(), ollamaTimeout);
+          let t = setTimeout(() => ac.abort(), ollamaTimeout);
+          const _onCallerAbort = () => ac.abort();
+          signal?.addEventListener("abort", _onCallerAbort, { once: true });
           const startMs = Date.now();
           noteEndpointStart(brainUrl);
           let _epOk = false;
@@ -19769,7 +19811,7 @@ function makeCtx(req=null) {
               body: JSON.stringify({
                 model: brainModel,
                 messages: ollamaMessages,
-                stream: false,
+                stream: !!onDelta,
                 // Not a named parameter — chat.respond passes think:false and
                 // the destructure above drops it. Read the call object here.
                 ...(typeof arguments[0]?.think === "boolean" ? { think: arguments[0].think } : {}),
@@ -19777,7 +19819,21 @@ function makeCtx(req=null) {
               }),
               signal: ac.signal
             }).finally(() => clearTimeout(t));
-            const json = await res.json().catch(() => ({}));
+            let json;
+            if (onDelta && res.ok) {
+              // Streaming: the model may write for minutes. Cancel only when
+              // it goes quiet (no new text for CONCORD_LLM_STREAM_IDLE_MS),
+              // not on a fixed total, and still on the caller's own signal.
+              const idleMs = Math.max(1000, Number(process.env.CONCORD_LLM_STREAM_IDLE_MS || 60000));
+              t = setTimeout(() => ac.abort(), idleMs);
+              json = await readOllamaStream(res, (d) => {
+                clearTimeout(t);
+                t = setTimeout(() => ac.abort(), idleMs);
+                onDelta(d);
+              }).finally(() => clearTimeout(t));
+            } else {
+              json = await res.json().catch(() => ({}));
+            }
             const elapsed = Date.now() - startMs;
             _brain.stats.requests++;
             _brain.stats.totalMs += elapsed;
@@ -19816,6 +19872,7 @@ function makeCtx(req=null) {
             });
             return { ok: false, error: String(err?.message || err), brain: _useBrainName, source: "ollama" };
           } finally {
+            signal?.removeEventListener("abort", _onCallerAbort);
             noteEndpointFinish(brainUrl, { ok: _epOk });
           }
         }, _chatPriority).catch((err) => {
@@ -19827,6 +19884,15 @@ function makeCtx(req=null) {
           structuredLog("warn", "llm_queue_reject_chat", { error: msg });
           return { ok: false, error: msg, brain: _useBrainName, source: "ollama", queueRejected: true };
         });
+        if (!signal) return await _queued;
+        // Resolve the caller as soon as it aborts, even while still queued;
+        // the queued item then returns at once when it reaches a slot.
+        return await Promise.race([
+          _queued,
+          new Promise((resolve) => {
+            signal.addEventListener("abort", () => resolve({ ok: false, error: "aborted", aborted: true, brain: _useBrainName, source: "ollama" }), { once: true });
+          }),
+        ]);
       }
     }
   };
@@ -31162,6 +31228,7 @@ let localReply = formatCrispResponse({
   // Which path and model produced the reply, for answer confidence (lib/answer-confidence.js).
   let _answerSource = null;
   let _byoFallback = null; // set when the user's own key failed and the free brain answered
+  let _byoLimit = null; // set when the user's own rate limit or budget cap stopped the call (nothing answered)
   let _answerModel = null;
   const semanticUsed = Boolean(semanticEnhancement && semanticEnhancement.confidence > 0.4);
 
@@ -31841,6 +31908,13 @@ ${_operatorV6Block}` : "";
       _answerModel = r.raw?.model || r.model || null;
       _byoFallback = r.byoFallback || null;
       _llmSpan.end("ok", { responseLength: finalReply.length });
+    } else if (r?.byoLimit) {
+      // The user's own limit stopped the call. Show why and the next step; no
+      // fallback to another model (that would ignore the limit they set).
+      _brainFailure = { status: null, error: r.error };
+      _llmSpan.end("error", { error: r.error });
+      _byoLimit = r.byoLimit;
+      finalReply = r.byoLimit.message;
     } else if (String(r?.error || "").startsWith("free_brain_")) {
       // The free conscious brain's daily budget is spent: say so plainly.
       // No direct-brain fallback here, that would bypass the budget.
@@ -32419,7 +32493,7 @@ ${_operatorV6Block}` : "";
   // Backup-model answers (GPU pod offline) carry a low-confidence tag, set once
   // here so the response and the saved session message agree.
   const _answerTag = llmUsed ? answerConfidence({ source: _answerSource, model: _answerModel }) : null;
-  sess.messages.push({ role: "assistant", content: (finalReply = visibleChatReply(finalReply, prompt)), ts: nowISO(), meta: { llmUsed, semanticUsed, mode, code: _aiUnavailable?.code, relevant: relevant.map(d=>d.id), qualityPipeline: _qpMeta, dtuCount: _pipelineDtuCount, toolCalls: _toolCallsExecuted.length > 0 ? _toolCallsExecuted.map(_persistToolCall) : undefined, toolCallCount: _toolCallsExecuted.length, ...(_turnArtifacts.length ? { artifacts: _turnArtifacts } : {}), ...(_answerTag || {}), ...(_byoFallback ? { byoFallback: _byoFallback } : {}) } });
+  sess.messages.push({ role: "assistant", content: (finalReply = visibleChatReply(finalReply, prompt)), ts: nowISO(), meta: { llmUsed, semanticUsed, mode, code: _aiUnavailable?.code, relevant: relevant.map(d=>d.id), qualityPipeline: _qpMeta, dtuCount: _pipelineDtuCount, toolCalls: _toolCallsExecuted.length > 0 ? _toolCallsExecuted.map(_persistToolCall) : undefined, toolCallCount: _toolCallsExecuted.length, ...(_turnArtifacts.length ? { artifacts: _turnArtifacts } : {}), ...(_answerTag || {}), ...(_byoFallback ? { byoFallback: _byoFallback } : {}), ...(_byoLimit ? { byoLimit: _byoLimit } : {}) } });
   if (llmUsed && !_aiUnavailable) _recordChatPersonality(finalReply, currentLens || mode);
   ctx.log("chat", "Chat response generated", { sessionId, mode, llmUsed, semanticUsed, relevant: relevant.map(d=>d.id), qualityPipeline: _qpMeta, pipelineDtuCount: _pipelineDtuCount });
 
@@ -32669,6 +32743,7 @@ ${_operatorV6Block}` : "";
     ok: !_aiUnavailable, reply: finalReply, sessionId, mode, llmUsed, semanticUsed,
     ...(_answerTag || {}),
     ...(_byoFallback ? { byoFallback: _byoFallback } : {}),
+    ...(_byoLimit ? { byoLimit: _byoLimit } : {}),
     ...(_selfContMeta ? { selfContinuation: _selfContMeta } : {}),
     ...(_dtuRefsRemoved.length ? { dtuRefsRemoved: _dtuRefsRemoved } : {}),
     ...(_untracedNumbers.length ? { untracedNumbers: _untracedNumbers } : {}),
@@ -43347,7 +43422,7 @@ import createBlueprintsRouter from "./routes/blueprints.js";
 import createWagersRouter from "./routes/wagers.js";
 import createNPCShopRouter from "./routes/npc-shop.js";
 app.use("/api/tools", createToolsRouter({ requireAuth, db }));
-app.use("/api/blueprints", createBlueprintsRouter({ requireAuth, db }));
+app.use("/api/blueprints", createBlueprintsRouter({ requireAuth, db, getLockerKey }));
 
 // No-login ConKay demo — compute-only beam FEA for visitors without an
 // account (GET only; see routes/conkay-demo.js and the authMiddleware
@@ -45860,6 +45935,19 @@ async function governorTick(reason="heartbeat") {
   // so "is the 15s interval alive" is observable separately from "did heavy
   // maintenance run this tick". Consumed by /api/system/health's heartbeat.
   STATE.__governorTickAt = Date.now();
+
+  // FIX-world-observatory-001 — essential liveness must not starve on a
+  // paused host (idle room or low-memory profile): the early returns below
+  // fire before the tick counter advances and before the registry
+  // dispatches, so the homeostasis monitor and faction-strategy cycle
+  // would never run and faction schedulers freeze. Run them here, on
+  // wall-clock cadence, on every tick attempt; the full dispatch below is
+  // untouched and both modules are idempotent. Never blocks the tick.
+  try {
+    if ((STATE.settings || {}).heartbeatEnabled !== false) {
+      await runEssentialLivenessIfDue({ state: STATE, db, now: Date.now() });
+    }
+  } catch { /* essential liveness never blocks the tick */ }
 
   // Sprint 60+ — idle gate on governor heartbeat. autogen/dream/evolution/synth
   // plus jobs/queue/ingest all do real CPU work (macros, embeddings,
@@ -53070,6 +53158,29 @@ async function _dispatchLensRunForTest(domain, name, input, ctx) {
 }
 
 const _lensRunLog = _createLensRunLogger({ log: structuredLog });
+// Run one lens action for a request, with extra server-side ctx fields (e.g.
+// `stream: { onDelta, signal }` for an answer streamed over SSE). The same
+// checks and billing as /api/lens/run's lens-action path: platform-internal
+// role, anonymous callers in production, non-finite input, macro billing.
+// Used by routes outside this file that cannot reach makeCtx
+// (routes/concord-code.js's streaming Ask). Returns the handler's raw result.
+globalThis.__concordRunLensFor = async (req, domain, action, params = {}, extraCtx = {}) => {
+  const ctx = makeCtx(req);
+  const _pd = platformInternalLensDenial(ctx, domain, requireRole);
+  if (_pd) return { ..._pd.body, ok: false, status: _pd.status || 403 };
+  const _nf = _rejectNonFiniteInput(params);
+  if (_nf) return { ..._nf, status: 400 };
+  if (_lensActionForbiddenForAnon(ctx)) return { ok: false, error: "authentication required", code: "LENS_AUTH", status: 401 };
+  Object.assign(ctx, extraCtx);
+  const resolved = _resolveDualRegistry(domain, action, { lensActions: LENS_ACTIONS, runMacro, macros: MACROS });
+  if (resolved.via !== "lens_action") return { ok: false, error: "unknown_action", status: 404 };
+  const t0 = Date.now();
+  const virtualArtifact = { id: null, domain, type: "domain_action", data: params, meta: {} };
+  const raw = await invokeLensHandler(resolved.handler, ctx, virtualArtifact, params, lensActionSpec(domain, action));
+  _billLensDispatch(domain, action, raw, t0, ctx);
+  return raw;
+};
+
 app.post("/api/lens/run", async (req, res) => {
   // One lens_run_result line for every non-ok (or >2 s) outcome, naming domain + action (lib/lens-run-log.js).
   // Branches annotate res.locals.lensRun; the line is written on "finish" with the final status. Tokens only.
@@ -55562,10 +55673,20 @@ registerLensAction("game", "complete", (ctx, artifact, _params) => {
 });
 registerLensAction("game", "claim", (ctx, artifact, params) => {
   const reward = params.reward || { xp: 100, type: "quest_complete" };
-  artifact.data = { ...artifact.data, claimed: true, reward, claimedAt: nowISO() };
+  const rewardXp = Number(reward?.xp) || 0;
+  if (rewardXp < 0) return { ok: false, error: "Reward XP must be 0 or more." };
+  // FIX-game-003: the reward XP was recorded but never added to the
+  // session — Claim reported finished while XP stayed put. Grant it once:
+  // a repeat Claim on an already-claimed session pays nothing, so the
+  // two-method walk still reads 20 -> 120, not 220.
+  if (artifact.data?.claimed) {
+    return { ok: true, alreadyClaimed: true, reward: artifact.data.reward, xp: artifact.data?.xp || 0, message: "Reward already claimed for this session." };
+  }
+  const xp = (artifact.data?.xp || 0) + rewardXp;
+  artifact.data = { ...artifact.data, claimed: true, reward, claimedAt: nowISO(), xp };
   artifact.updatedAt = nowISO();
   saveStateDebounced();
-  return { ok: true, reward };
+  return { ok: true, reward, xp, message: `Claimed ${rewardXp} XP. Session XP is now ${xp}.` };
 });
 registerLensAction("game", "levelup", (ctx, artifact, _params) => {
   const currentLevel = artifact.data?.level || 1;
@@ -55832,10 +55953,15 @@ registerUniversalLensActions();
     const p = { ...artifact?.data, ...params };
     return chemMod.molecularAnalysis({ formula: p.formula || '' });
   });
-  registerLensAction('chem', 'balanceReaction', async (_ctx, artifact, params) => {
-    const p = { ...artifact?.data, ...params };
-    return chemMod.balanceReaction({ equation: p.equation || p.formula || '' });
-  });
+  // FIX-chem-002: the inline balanceReaction registration below was REMOVED.
+  // It shadowed server/domains/chem.js, whose balanceReaction is the handler
+  // the Chem panel and the MCP/ask contract read (nested { ok, result } with
+  // result.equation and result.balanced). The inline chemMod handler returned
+  // a flat { ok, balanced: '...' } with no result, so the panel fell through
+  // to its 'balance failed' fallback on every equation. The substrate oracle
+  // (server/lib/runtime/substrate-oracles.js) tolerates both shapes, so the
+  // domain handler stays green there. Do not re-register chem.balanceReaction
+  // here; the domain handler owns it.
   registerLensAction('chem', 'solutionChemistry', async (_ctx, artifact, params) => {
     const p = { ...artifact?.data, ...params };
     return chemMod.solutionChemistry(p);
@@ -60694,6 +60820,7 @@ function initChatSocketHandlers(io) {
             // below. Mirrors the same gate already wired into
             // byo-router.js#brainChat and ctx.llm.chat.
             let _streamByo = null;
+            let _streamByoLimit = null;
             let _streamPlatform = null;
             const _streamUserId = socket.data?.userId || null;
             const _streamMode = byoGetBrainMode(db, _streamUserId);
@@ -60720,6 +60847,9 @@ function initChatSocketHandlers(io) {
                   // activated despite looking wired. Fixed to read `.text`.
                   if (byo?.ok && byo.text) {
                     _streamByo = byo;
+                  } else if (byo?.limitNotice) {
+                    // The user's own limit stopped it: no other model answers.
+                    _streamByoLimit = byo;
                   }
                   // ok:false → fall through to local streaming below (same
                   // BYO-outage-never-blocks contract as ctx.llm.chat).
@@ -60729,7 +60859,7 @@ function initChatSocketHandlers(io) {
               }
               // Platform provider (High Power Mode) — only when the BYO
               // attempt above didn't already produce a result.
-              if (!_streamByo && platformProviderConfigured("conscious")) {
+              if (!_streamByo && !_streamByoLimit && platformProviderConfigured("conscious")) {
                 try {
                   const pg = await platformProviderChat({
                     slot: "conscious",
@@ -60758,7 +60888,9 @@ function initChatSocketHandlers(io) {
             const _streamUserText = String(prompt || "");
             const _govFilter = createGovernanceLeakFilter({ userText: _streamUserText });
             let _streamFreeGate = null;
-            const streamResult = _streamByo
+            const streamResult = _streamByoLimit
+              ? { ok: false, error: _streamByoLimit.error }
+              : _streamByo
               ? (() => {
                   // _streamByo.text is the real field (see the bug-fix note
                   // above) — normalize to `.content` here so the downstream
@@ -60968,7 +61100,7 @@ function initChatSocketHandlers(io) {
                 tokensIn: br.tokensIn, tokensOut: br.tokensOut,
                 error: br.error || "no_content",
               });
-              return { ok: false, error: br.error || "no_content", message: br.message };
+              return { ok: false, error: br.error || "no_content", message: br.limitNotice?.message || br.message, ...(br.limitNotice ? { byoLimit: br.limitNotice } : {}) };
             },
           },
         };
@@ -61012,6 +61144,8 @@ function initChatSocketHandlers(io) {
           ...(result?.answerConfidence
             ? { answerConfidence: result.answerConfidence, answerConfidenceReason: result.answerConfidenceReason }
             : {}),
+          ...(result?.byoFallback ? { byoFallback: result.byoFallback } : {}),
+          ...(result?.byoLimit ? { byoLimit: result.byoLimit } : {}),
         });
 
         ack?.({ ok: true });
@@ -95601,8 +95735,9 @@ register("inheritance", "open_listing", (ctx, input = {}) => {
   // Fail CLOSED on a poisoned heir-slot price BEFORE the INSERT — a
   // finite-but-absurd 1e308 (or Infinity/NaN) would persist into the CC
   // value column of inheritance_market_listings as a poisoned obligation.
+  // A zero price is refused too: a free heir-slot listing is not a listing.
   const _hp = Number(heirSlotPriceCc);
-  if (!Number.isFinite(_hp) || _hp < 0 || _hp > 1e6) {
+  if (!Number.isFinite(_hp) || _hp <= 0 || _hp > 1e6) {
     return { ok: false, reason: "invalid_numeric:heirSlotPriceCc" };
   }
   try {

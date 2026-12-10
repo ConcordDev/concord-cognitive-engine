@@ -153,6 +153,7 @@ export default function CorkWall() {
             <>
               <header className="flex flex-wrap items-center gap-3 px-4 pt-4">
                 <BoardTitle board={board} editable={role === 'owner' || role === 'admin'} onSaved={changed} onToast={setToast} />
+                <span className="cw-on-cork text-[12.5px] font-semibold" data-testid="cw-total-tasks">Total Tasks: <span className="cw-mono">{board.cards.filter((c) => !c.archived).length}</span></span>
                 <span className="flex -space-x-1.5" aria-label={`${members.length} on this board`}>
                   {members.map((m) => {
                     const isHere = here.some((h) => h.userId === m.userId);

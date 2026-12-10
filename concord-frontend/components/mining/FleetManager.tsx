@@ -178,19 +178,19 @@ export function FleetManager() {
       {/* ── Add equipment ── */}
       <div className="grid grid-cols-2 md:grid-cols-7 gap-1.5">
         <input value={eName} onChange={(e) => setEName(e.target.value)} placeholder="Unit name"
-          className="md:col-span-2 bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-[12px] text-white" />
+          className="md:col-span-2 bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-[12px] text-white placeholder:text-lattice-text/70" />
         <select value={eKind} onChange={(e) => setEKind(e.target.value)}
           className="bg-zinc-900 border border-zinc-800 rounded px-1 py-1.5 text-[11px] text-white">
           {EQUIP_KINDS.map((k) => <option key={k} value={k}>{k.replace(/_/g, ' ')}</option>)}
         </select>
         <input value={eEngineHours} onChange={(e) => setEEngineHours(e.target.value.replace(/[^\d.]/g, ''))} placeholder="Engine h"
-          className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-[11px] text-white font-mono" />
+          className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-[11px] text-white font-mono placeholder:text-lattice-text/70" />
         <input value={eScheduled} onChange={(e) => setEScheduled(e.target.value.replace(/[^\d.]/g, ''))} placeholder="Sched h"
-          className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-[11px] text-white font-mono" />
+          className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-[11px] text-white font-mono placeholder:text-lattice-text/70" />
         <input value={eFuel} onChange={(e) => setEFuel(e.target.value.replace(/[^\d.]/g, ''))} placeholder="Fuel L"
-          className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-[11px] text-white font-mono" />
+          className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-[11px] text-white font-mono placeholder:text-lattice-text/70" />
         <input value={eNextService} onChange={(e) => setENextService(e.target.value.replace(/[^\d.]/g, ''))} placeholder="Service @ h"
-          className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-[11px] text-white font-mono" />
+          className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-[11px] text-white font-mono placeholder:text-lattice-text/70" />
       </div>
       <div className="flex items-center gap-2">
         <button type="button" onClick={editingUnit ? saveEquipment : addEquipment} disabled={!!busy}

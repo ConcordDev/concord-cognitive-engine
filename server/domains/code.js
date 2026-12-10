@@ -64,7 +64,11 @@ function fileFingerprint(content) {
 
 const SNIPPET_KIND = "code_snippet";
 const SNAPSHOT_KIND = "code_snapshot_bundle";
-const MULTI_FILE_PLAN_TIMEOUT_MS = 25_000;
+// How long Ask and the multi-file plan wait for the model before cancelling
+// the call. CONCORD_CODE_LLM_DEADLINE_MS overrides it (tests use a short one).
+const MULTI_FILE_PLAN_TIMEOUT_MS = Number(process.env.CONCORD_CODE_LLM_DEADLINE_MS) > 0
+  ? Number(process.env.CONCORD_CODE_LLM_DEADLINE_MS)
+  : 25_000;
 const SEARCH_RESULT_CAP = 500;
 
 // GH-3b — verify-and-retry loop helpers (module-scope: pure functions, no
@@ -907,7 +911,7 @@ Rules:
 
     let raw = "";
     try {
-      const llmRes = await withTimeout(ctx.llm.chat({
+      const llmRes = await llmChatWithin(ctx, {
         messages: [
           { role: "system", content: sys },
           { role: "user", content: userMsg },
@@ -915,7 +919,7 @@ Rules:
         temperature: 0.1,
         maxTokens: 4096,
         slot: "conscious",
-      }), MULTI_FILE_PLAN_TIMEOUT_MS);
+      }, MULTI_FILE_PLAN_TIMEOUT_MS);
       raw = String(llmRes?.text || llmRes?.content || llmRes?.message?.content || "");
     } catch (e) {
       return { ok: false, error: `llm error: ${e?.message || "unknown"}` };
@@ -1077,8 +1081,11 @@ Rules:
     const maxRetries = Math.min(Math.max(Number.isFinite(rawMaxRetries) ? rawMaxRetries : 2, 0), 3);
     const totalAttemptsAllowed = maxRetries + 1;
 
-    const runMacro = ctx?.runMacro || globalThis.__concordRunMacro;
-    if (typeof runMacro !== "function") return { ok: false, error: "runMacro unavailable" };
+    // multi-file-plan and multi-file-apply are lens actions: runMacro alone
+    // throws "macro not found", so every attempt failed in ms.
+    if (typeof (ctx?.runMacro || globalThis.__concordRunMacro) !== "function" && typeof globalThis.__concordLensActions?.get !== "function") {
+      return { ok: false, error: "runMacro unavailable" };
+    }
 
     const attempts = [];
     let feedback = null;
@@ -1095,7 +1102,7 @@ Rules:
 
       let planRes;
       try {
-        planRes = await runMacro("code", "multi-file-plan", planParams, ctx);
+        planRes = await runLensOrMacro(ctx, "code", "multi-file-plan", planParams);
       } catch (e) {
         planRes = { ok: false, error: `multi-file-plan threw: ${e?.message || e}` };
       }
@@ -1120,7 +1127,7 @@ Rules:
       let applyResult;
       if (!isThirdPartyRepo) {
         try {
-          const applyRes = await runMacro("code", "multi-file-apply", { edits }, ctx);
+          const applyRes = await runLensOrMacro(ctx, "code", "multi-file-apply", { edits });
           applyResult = {
             ok: !!applyRes?.ok,
             attempted: true,
@@ -1195,15 +1202,16 @@ Rules:
     if (!patch) {
       const taskQuery = String(params.taskQuery || params.prompt || "").trim();
       if (!taskQuery) return { ok: false, error: "patch (a propose-verified-patch result) or taskQuery required" };
-      const runMacro = ctx?.runMacro || globalThis.__concordRunMacro;
-      if (typeof runMacro !== "function") return { ok: false, error: "runMacro unavailable to derive a verified patch" };
+      if (typeof (ctx?.runMacro || globalThis.__concordRunMacro) !== "function" && typeof globalThis.__concordLensActions?.get !== "function") {
+        return { ok: false, error: "runMacro unavailable to derive a verified patch" };
+      }
       const deriveParams = { taskQuery, repo: params.repo, ref: params.ref };
       if (params.projectId) deriveParams.projectId = params.projectId;
       if (params.maxEdits) deriveParams.maxEdits = params.maxEdits;
       if (params.retrievalLimit) deriveParams.retrievalLimit = params.retrievalLimit;
       if (params.maxRetries !== undefined) deriveParams.maxRetries = params.maxRetries;
       try {
-        patch = await runMacro("code", "propose-verified-patch", deriveParams, ctx);
+        patch = await runLensOrMacro(ctx, "code", "propose-verified-patch", deriveParams);
       } catch (e) {
         return { ok: false, error: `propose-verified-patch threw: ${e?.message || e}` };
       }
@@ -1291,7 +1299,7 @@ Rules:
       : `Language: ${language}\n\nCode so far:\n${trimmedPrefix}\n\nContinue the code.`;
 
     try {
-      const llmRes = await withTimeout(ctx.llm.chat({
+      const llmRes = await llmChatWithin(ctx, {
         messages: [
           { role: "system", content: sys },
           { role: "user", content: user },
@@ -1299,7 +1307,7 @@ Rules:
         temperature: 0.1,
         maxTokens,
         slot: "utility",
-      }), 3500);
+      }, 3500);
       const raw = String(llmRes?.text || llmRes?.content || llmRes?.message?.content || "").trim();
       const stripped = raw.replace(/^```[a-zA-Z]*\n?/, "").replace(/\n?```$/, "").trim();
       return { ok: true, result: { completion: stripped, model: "utility" } };
@@ -2955,7 +2963,7 @@ Rules:
     const userMsg = `Attached files:\n\n${ctxBlocks || "(no files in this project yet)"}\n\n---\n\nQuestion: ${message}`;
     let raw = "";
     try {
-      const r = await withTimeout(ctx.llm.chat({
+      const r = await llmChatWithin(ctx, {
         messages: [
           { role: "system", content: sys },
           ...history,
@@ -2964,10 +2972,28 @@ Rules:
         temperature: 0.3,
         maxTokens: 1500,
         slot: "conscious",
-      }), MULTI_FILE_PLAN_TIMEOUT_MS);
+      }, MULTI_FILE_PLAN_TIMEOUT_MS);
+      // No model answered: say why instead of reporting success with a
+      // "(no response)" placeholder. The user's own BYO limit comes back with
+      // its own message and next step (byoLimit).
+      if (r?.ok === false) {
+        return {
+          ok: false,
+          error: r?.byoLimit ? "byo_limit" : String(r?.error || "no_answer"),
+          message: String(r?.message || r?.reason || "No model answered: the model call failed."),
+          ...(r?.byoLimit ? { byoLimit: r.byoLimit } : {}),
+        };
+      }
       raw = String(r?.text || r?.content || r?.message?.content || "").trim();
     } catch (e) {
-      return { ok: false, error: `llm error: ${e?.message || "unknown"}` };
+      const timedOut = e?.message === "timeout";
+      return {
+        ok: false,
+        error: timedOut ? "timeout" : "llm_error",
+        message: timedOut
+          ? `No answer within ${Math.max(1, Math.round(MULTI_FILE_PLAN_TIMEOUT_MS / 1000))}s; the model call was cancelled.`
+          : `The model call failed: ${e?.message || "unknown"}`,
+      };
     }
     return {
       ok: true,
@@ -3330,6 +3356,23 @@ function toSnapshotShape(dtu) {
     committedAt: dtu.machine?.committedAt || dtu.createdAt,
     createdAt: dtu.createdAt,
   };
+}
+
+/**
+ * ctx.llm.chat with a deadline that also CANCELS the model call when it is
+ * hit. withTimeout alone only stopped waiting: the model call kept its slot in
+ * the server's model queue until the model's own 120s timeout, so a burst of
+ * abandoned calls (Ask retries or autocomplete keystrokes against a slow or
+ * unreachable model) filled every slot and stalled all chat on the server.
+ * The signal is aborted on every exit, which is harmless after a reply.
+ */
+async function llmChatWithin(ctx, args, ms) {
+  const ac = new AbortController();
+  try {
+    return await withTimeout(ctx.llm.chat({ ...args, signal: ac.signal }), ms);
+  } finally {
+    ac.abort();
+  }
 }
 
 function withTimeout(promise, ms) {

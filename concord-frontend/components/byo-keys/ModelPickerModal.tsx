@@ -70,18 +70,19 @@ export function ModelPickerModal({
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
       onClick={onClose} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
       <div
+        role="dialog" aria-modal="true" aria-labelledby="model-picker-title" tabIndex={-1}
         className="w-full max-w-lg rounded-xl bg-zinc-900 ring-1 ring-zinc-700 p-5 max-h-[80vh] flex flex-col"
-        onClick={(e) => e.stopPropagation()} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
+        onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between gap-3 mb-3">
           <div>
-            <h3 className="text-sm font-semibold text-zinc-100">
+            <h3 id="model-picker-title" className="text-sm font-semibold text-zinc-100">
               Pick a model — {slot} slot
             </h3>
             <p className="text-[11px] text-zinc-400">
               {provider} · {source === 'openrouter' ? 'live catalog' : 'bundled defaults'}
             </p>
           </div>
-          <button onClick={onClose} className="text-zinc-400 hover:text-zinc-300 text-lg leading-none">×</button>
+          <button type="button" data-overlay-close aria-label="Close" onClick={onClose} className="text-zinc-400 hover:text-zinc-300 text-lg leading-none">×</button>
         </div>
 
         <input

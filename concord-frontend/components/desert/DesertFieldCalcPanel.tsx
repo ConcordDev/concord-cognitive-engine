@@ -23,6 +23,7 @@ interface HeatStressInput { temperatureCelsius: number; humidityPercent: number;
 interface WaterBudgetResult {
   annualRainfall?: string; evaporationRate?: string; area?: string;
   waterInflow?: string; waterLoss?: string; netBalance?: string;
+  effectiveEvaporation?: string; lossBasis?: string;
   deficit?: boolean; aridity?: string; irrigationNeeded?: string;
 }
 interface HeatStressResult {
@@ -68,11 +69,11 @@ function WaterHeatPanel() {
             <div className="flex items-center gap-1 text-[10px] uppercase tracking-wider text-zinc-400"><Droplets className="h-3 w-3" />Survey area water budget</div>
             <div className="grid grid-cols-1 gap-2">
               <label className="block"><span className="block text-[9px] uppercase tracking-wider text-zinc-400">Annual rainfall (mm)</span>
-                <input type="number" min={0} max={2000} className="mt-1 w-full rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-white font-mono" value={water.annualRainfallMm} onChange={(e) => setWater({ ...water, annualRainfallMm: Math.max(0, Number(e.target.value) || 0) })} /></label>
+                <input type="number" min={0} max={2000} className="min-h-11 mt-1 w-full rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-white font-mono" value={water.annualRainfallMm} onChange={(e) => setWater({ ...water, annualRainfallMm: Math.max(0, Number(e.target.value) || 0) })} /></label>
               <label className="block"><span className="block text-[9px] uppercase tracking-wider text-zinc-400">Evaporation (mm/yr)</span>
-                <input type="number" min={0} max={5000} className="mt-1 w-full rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-white font-mono" value={water.evaporationMm} onChange={(e) => setWater({ ...water, evaporationMm: Math.max(0, Number(e.target.value) || 0) })} /></label>
+                <input type="number" min={0} max={5000} className="min-h-11 mt-1 w-full rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-white font-mono" value={water.evaporationMm} onChange={(e) => setWater({ ...water, evaporationMm: Math.max(0, Number(e.target.value) || 0) })} /></label>
               <label className="block"><span className="block text-[9px] uppercase tracking-wider text-zinc-400">Survey area (hectares)</span>
-                <input type="number" min={1} className="mt-1 w-full rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-white font-mono" value={water.areaHectares} onChange={(e) => setWater({ ...water, areaHectares: Math.max(1, Number(e.target.value) || 1) })} /></label>
+                <input type="number" min={1} className="min-h-11 mt-1 w-full rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-white font-mono" value={water.areaHectares} onChange={(e) => setWater({ ...water, areaHectares: Math.max(1, Number(e.target.value) || 1) })} /></label>
             </div>
           </div>
         ),
@@ -85,11 +86,11 @@ function WaterHeatPanel() {
             <div className="flex items-center gap-1 text-[10px] uppercase tracking-wider text-zinc-400"><Thermometer className="h-3 w-3" />Heat stress at midday</div>
             <div className="grid grid-cols-1 gap-2">
               <label className="block"><span className="block text-[9px] uppercase tracking-wider text-zinc-400">Temperature (&deg;C)</span>
-                <input type="number" min={-10} max={60} className="mt-1 w-full rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-white font-mono" value={heat.temperatureCelsius} onChange={(e) => setHeat({ ...heat, temperatureCelsius: Number(e.target.value) || 0 })} /></label>
+                <input type="number" min={-10} max={60} className="min-h-11 mt-1 w-full rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-white font-mono" value={heat.temperatureCelsius} onChange={(e) => setHeat({ ...heat, temperatureCelsius: Number(e.target.value) || 0 })} /></label>
               <label className="block"><span className="block text-[9px] uppercase tracking-wider text-zinc-400">Humidity (%)</span>
-                <input type="number" min={0} max={100} className="mt-1 w-full rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-white font-mono" value={heat.humidityPercent} onChange={(e) => setHeat({ ...heat, humidityPercent: Math.max(0, Math.min(100, Number(e.target.value) || 0)) })} /></label>
+                <input type="number" min={0} max={100} className="min-h-11 mt-1 w-full rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-white font-mono" value={heat.humidityPercent} onChange={(e) => setHeat({ ...heat, humidityPercent: Math.max(0, Math.min(100, Number(e.target.value) || 0)) })} /></label>
               <label className="block"><span className="block text-[9px] uppercase tracking-wider text-zinc-400">Wind speed (km/h)</span>
-                <input type="number" min={0} max={150} className="mt-1 w-full rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-white font-mono" value={heat.windSpeedKmh} onChange={(e) => setHeat({ ...heat, windSpeedKmh: Math.max(0, Number(e.target.value) || 0) })} /></label>
+                <input type="number" min={0} max={150} className="min-h-11 mt-1 w-full rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-white font-mono" value={heat.windSpeedKmh} onChange={(e) => setHeat({ ...heat, windSpeedKmh: Math.max(0, Number(e.target.value) || 0) })} /></label>
             </div>
           </div>
         ),
@@ -103,6 +104,7 @@ function WaterHeatPanel() {
               <div className="space-y-1.5 text-[11px]">
                 <div className={`font-mono text-lg ${w.deficit ? 'text-rose-200' : 'text-emerald-200'}`}>{w.netBalance}</div>
                 <div className="text-zinc-400">{w.aridity} · inflow {w.waterInflow} · loss {w.waterLoss}</div>
+                {w.lossBasis && <div className="text-[10px] text-zinc-500">{w.lossBasis}</div>}
                 <div className="rounded border border-sky-500/15 bg-zinc-950/40 px-2 py-1 text-[10px] text-zinc-300">{w.irrigationNeeded}</div>
               </div>
             )}
@@ -154,15 +156,15 @@ function TerrainSolarPanel() {
             <div className="flex items-center gap-1 text-[10px] uppercase tracking-wider text-zinc-400"><Mountain className="h-3 w-3" />Site terrain</div>
             <div className="grid grid-cols-2 gap-2">
               <label className="block"><span className="block text-[9px] uppercase tracking-wider text-zinc-400">Elevation (m)</span>
-                <input type="number" className="mt-1 w-full rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-white font-mono" value={terrain.elevationMeters} onChange={(e) => setTerrain({ ...terrain, elevationMeters: Number(e.target.value) || 0 })} /></label>
+                <input type="number" className="min-h-11 mt-1 w-full rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-white font-mono" value={terrain.elevationMeters} onChange={(e) => setTerrain({ ...terrain, elevationMeters: Number(e.target.value) || 0 })} /></label>
               <label className="block"><span className="block text-[9px] uppercase tracking-wider text-zinc-400">Soil type</span>
                 <select className="min-h-11 mt-1 w-full rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-white" value={terrain.soilType} onChange={(e) => setTerrain({ ...terrain, soilType: e.target.value })}>
                   {SOIL_TYPES.map((s) => <option key={s} value={s}>{s}</option>)}
                 </select></label>
               <label className="block"><span className="block text-[9px] uppercase tracking-wider text-zinc-400">Vegetation cover (%)</span>
-                <input type="number" min={0} max={100} className="mt-1 w-full rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-white font-mono" value={terrain.vegetationCoverPercent} onChange={(e) => setTerrain({ ...terrain, vegetationCoverPercent: Math.max(0, Math.min(100, Number(e.target.value) || 0)) })} /></label>
+                <input type="number" min={0} max={100} className="min-h-11 mt-1 w-full rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-white font-mono" value={terrain.vegetationCoverPercent} onChange={(e) => setTerrain({ ...terrain, vegetationCoverPercent: Math.max(0, Math.min(100, Number(e.target.value) || 0)) })} /></label>
               <label className="block"><span className="block text-[9px] uppercase tracking-wider text-zinc-400">Slope (%)</span>
-                <input type="number" min={0} max={100} className="mt-1 w-full rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-white font-mono" value={terrain.slopePercent} onChange={(e) => setTerrain({ ...terrain, slopePercent: Math.max(0, Number(e.target.value) || 0) })} /></label>
+                <input type="number" min={0} max={100} className="min-h-11 mt-1 w-full rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-white font-mono" value={terrain.slopePercent} onChange={(e) => setTerrain({ ...terrain, slopePercent: Math.max(0, Number(e.target.value) || 0) })} /></label>
             </div>
           </div>
         ),
@@ -175,11 +177,11 @@ function TerrainSolarPanel() {
             <div className="flex items-center gap-1 text-[10px] uppercase tracking-wider text-zinc-400"><Sun className="h-3 w-3" />Regional solar potential</div>
             <div className="grid grid-cols-1 gap-2">
               <label className="block"><span className="block text-[9px] uppercase tracking-wider text-zinc-400">Latitude</span>
-                <input type="number" min={-60} max={60} className="mt-1 w-full rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-white font-mono" value={solar.latitude} onChange={(e) => setSolar({ ...solar, latitude: Number(e.target.value) || 0 })} /></label>
+                <input type="number" min={-60} max={60} className="min-h-11 mt-1 w-full rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-white font-mono" value={solar.latitude} onChange={(e) => setSolar({ ...solar, latitude: Number(e.target.value) || 0 })} /></label>
               <label className="block"><span className="block text-[9px] uppercase tracking-wider text-zinc-400">Clear days/year</span>
-                <input type="number" min={0} max={365} className="mt-1 w-full rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-white font-mono" value={solar.clearDaysPerYear} onChange={(e) => setSolar({ ...solar, clearDaysPerYear: Math.max(0, Math.min(365, Number(e.target.value) || 0)) })} /></label>
+                <input type="number" min={0} max={365} className="min-h-11 mt-1 w-full rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-white font-mono" value={solar.clearDaysPerYear} onChange={(e) => setSolar({ ...solar, clearDaysPerYear: Math.max(0, Math.min(365, Number(e.target.value) || 0)) })} /></label>
               <label className="block"><span className="block text-[9px] uppercase tracking-wider text-zinc-400">Array area (acres)</span>
-                <input type="number" min={0.1} className="mt-1 w-full rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-white font-mono" value={solar.areaAcres} onChange={(e) => setSolar({ ...solar, areaAcres: Math.max(0.1, Number(e.target.value) || 0.1) })} /></label>
+                <input type="number" min={0.1} className="min-h-11 mt-1 w-full rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-white font-mono" value={solar.areaAcres} onChange={(e) => setSolar({ ...solar, areaAcres: Math.max(0.1, Number(e.target.value) || 0.1) })} /></label>
             </div>
           </div>
         ),

@@ -175,6 +175,7 @@ function PlansPanel({ onError }: { onError: (e: string) => void }) {
   const [confirmApply, setConfirmApply] = useState(false);
   // FIX-billing-008: plan edit + record deletion state.
   const [editPlan, setEditPlan] = useState<MacroJSON | null>(null);
+  const [editSub, setEditSub] = useState<MacroJSON | null>(null);
   const [confirmDeletePlanId, setConfirmDeletePlanId] = useState<string | null>(null);
   const [confirmDeleteSubId, setConfirmDeleteSubId] = useState<string | null>(null);
 
@@ -298,6 +299,21 @@ function PlansPanel({ onError }: { onError: (e: string) => void }) {
       await run('plan-delete', { planId: id });
       await reload();
     } catch (e) { onError(e instanceof Error ? e.message : 'delete failed'); }
+    setBusy(false);
+  };
+
+  const saveEditSub = async () => {
+    if (!editSub) return;
+    setBusy(true);
+    try {
+      await run('subscription-update', {
+        subscriptionId: editSub.id,
+        customerName: editSub.customerName,
+        quantity: Number(editSub.quantity),
+      });
+      setEditSub(null);
+      await reload();
+    } catch (e) { onError(e instanceof Error ? e.message : 'update failed'); }
     setBusy(false);
   };
 
@@ -431,14 +447,27 @@ function PlansPanel({ onError }: { onError: (e: string) => void }) {
                       </button>
                     </>
                   )}
-                  {su.status === 'canceled' && (
-                    <button onClick={() => deleteSub(su.id)} className={`text-[10px] ${confirmDeleteSubId === su.id ? 'font-semibold text-red-300' : 'text-zinc-400 hover:text-red-300'}`}>
-                      {confirmDeleteSubId === su.id ? 'confirm delete?' : 'delete'}
-                    </button>
-                  )}
+                  <button onClick={() => setEditSub({ ...su })} className="text-[10px] text-zinc-400 hover:text-cyan-300">edit</button>
+                  <button onClick={() => deleteSub(su.id)} className={`text-[10px] ${confirmDeleteSubId === su.id ? 'font-semibold text-red-300' : 'text-zinc-400 hover:text-red-300'}`}>
+                    {confirmDeleteSubId === su.id ? 'confirm delete?' : 'delete'}
+                  </button>
                 </div>
               </div>
             ))}
+          </div>
+        </Card>
+      )}
+
+      {editSub && (
+        <Card>
+          <div className="mb-2 text-xs font-semibold text-zinc-200">Edit subscription — {editSub.customerName}</div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <Field label="Customer"><input className={inputCls} value={String(editSub.customerName || '')} onChange={(e) => setEditSub({ ...editSub, customerName: e.target.value })} /></Field>
+            <Field label="Seats"><input className={inputCls} type="number" min={1} max={BOUNDS.QUANTITY_MAX} value={String(editSub.quantity ?? 1)} onChange={(e) => setEditSub({ ...editSub, quantity: e.target.value })} /></Field>
+            <div className="flex items-end gap-2">
+              <Btn onClick={saveEditSub} busy={busy}>Save</Btn>
+              <Btn onClick={() => setEditSub(null)} kind="ghost">Cancel</Btn>
+            </div>
           </div>
         </Card>
       )}
@@ -581,6 +610,7 @@ function CouponsPanel({ onError }: { onError: (e: string) => void }) {
   const [confirmRedeem, setConfirmRedeem] = useState(false);
   // FIX-billing-008: coupon deletion state.
   const [confirmDeleteCouponId, setConfirmDeleteCouponId] = useState<string | null>(null);
+  const [editCoupon, setEditCoupon] = useState<MacroJSON | null>(null);
 
   const reload = useCallback(async () => {
     try {
@@ -628,6 +658,25 @@ function CouponsPanel({ onError }: { onError: (e: string) => void }) {
     setBusy(true);
     try {
       await run('coupon-update', { couponId: c.id, active: !c.active });
+      await reload();
+    } catch (e) { onError(e instanceof Error ? e.message : 'update failed'); }
+    setBusy(false);
+  };
+
+  const saveEditCoupon = async () => {
+    if (!editCoupon) return;
+    setBusy(true);
+    try {
+      await run('coupon-update', {
+        couponId: editCoupon.id,
+        code: editCoupon.code,
+        kind: editCoupon.kind,
+        value: Number(editCoupon.value),
+        duration: editCoupon.duration,
+        maxRedemptions: editCoupon.maxRedemptions === '' || editCoupon.maxRedemptions == null ? null : Number(editCoupon.maxRedemptions),
+        active: editCoupon.active === true,
+      });
+      setEditCoupon(null);
       await reload();
     } catch (e) { onError(e instanceof Error ? e.message : 'update failed'); }
     setBusy(false);
@@ -682,6 +731,7 @@ function CouponsPanel({ onError }: { onError: (e: string) => void }) {
                   <span className={`ml-2 ${c.active ? 'text-emerald-400' : 'text-lattice-muted'}`}>{c.active ? 'active' : 'inactive'}</span>
                 </span>
                 <span className="flex items-center gap-2">
+                  <button onClick={() => setEditCoupon({ ...c, maxRedemptions: c.maxRedemptions ?? '' })} className="text-[10px] text-zinc-400 hover:text-cyan-300">edit</button>
                   <button onClick={() => toggleCoupon(c)} className="text-[10px] text-zinc-400 hover:text-cyan-300">{c.active ? 'deactivate' : 'activate'}</button>
                   <button onClick={() => deleteCoupon(c.id)} className={`text-[10px] ${confirmDeleteCouponId === c.id ? 'font-semibold text-red-300' : 'text-zinc-400 hover:text-red-300'}`}>
                     {confirmDeleteCouponId === c.id ? 'confirm delete?' : 'delete'}
@@ -689,6 +739,40 @@ function CouponsPanel({ onError }: { onError: (e: string) => void }) {
                 </span>
               </div>
             ))}
+          </div>
+        </Card>
+      )}
+
+      {editCoupon && (
+        <Card>
+          <div className="mb-2 text-xs font-semibold text-zinc-200">Edit coupon — {editCoupon.code}</div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-6">
+            <Field label="Code"><input className={inputCls} value={String(editCoupon.code || '')} onChange={(e) => setEditCoupon({ ...editCoupon, code: e.target.value })} /></Field>
+            <Field label="Kind">
+              <select className={inputCls} value={String(editCoupon.kind || 'percent')} onChange={(e) => setEditCoupon({ ...editCoupon, kind: e.target.value })}>
+                <option value="percent">percent</option>
+                <option value="fixed">fixed</option>
+              </select>
+            </Field>
+            <Field label="Value"><input className={inputCls} type="number" min={0} max={BOUNDS.MONEY_MAX} value={String(editCoupon.value ?? '')} onChange={(e) => setEditCoupon({ ...editCoupon, value: e.target.value })} /></Field>
+            <Field label="Duration">
+              <select className={inputCls} value={String(editCoupon.duration || 'once')} onChange={(e) => setEditCoupon({ ...editCoupon, duration: e.target.value })}>
+                <option value="once">once</option>
+                <option value="repeating">repeating</option>
+                <option value="forever">forever</option>
+              </select>
+            </Field>
+            <Field label="Max redemptions"><input className={inputCls} type="number" min={1} max={BOUNDS.QUANTITY_MAX} value={String(editCoupon.maxRedemptions ?? '')} onChange={(e) => setEditCoupon({ ...editCoupon, maxRedemptions: e.target.value })} placeholder="∞" /></Field>
+            <Field label="Active">
+              <select className={inputCls} value={editCoupon.active ? 'active' : 'inactive'} onChange={(e) => setEditCoupon({ ...editCoupon, active: e.target.value === 'active' })}>
+                <option value="active">active</option>
+                <option value="inactive">inactive</option>
+              </select>
+            </Field>
+            <div className="flex items-end gap-2">
+              <Btn onClick={saveEditCoupon} busy={busy}>Save</Btn>
+              <Btn onClick={() => setEditCoupon(null)} kind="ghost">Cancel</Btn>
+            </div>
           </div>
         </Card>
       )}
@@ -736,8 +820,13 @@ function DunningPanel({ onError }: { onError: (e: string) => void }) {
   // never offered it.
   const [subs, setSubs] = useState<MacroJSON[]>([]);
   const [openSubId, setOpenSubId] = useState('');
+  // FIX-billing-010 (SPLIT leg): opening a case requires the subscription
+  // link and an armed confirmation — it never executes on first click.
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [openErr, setOpenErr] = useState<string | null>(null);
   // FIX-billing-008: case deletion state.
   const [confirmDeleteCaseId, setConfirmDeleteCaseId] = useState<string | null>(null);
+  const [editCase, setEditCase] = useState<MacroJSON | null>(null);
 
   const reload = useCallback(async () => {
     try {
@@ -751,11 +840,34 @@ function DunningPanel({ onError }: { onError: (e: string) => void }) {
   useEffect(() => { reload(); }, []);
 
   const open = async () => {
+    if (!openSubId) {
+      setConfirmOpen(false);
+      setOpenErr('Pick the subscription whose payment failed — a dunning case needs its subscription link.');
+      return;
+    }
+    if (!confirmOpen) { setOpenErr(null); setConfirmOpen(true); return; }
+    setConfirmOpen(false);
     setBusy(true);
     try {
-      await run('dunning-open', { amount: Number(amount), reason, ...(openSubId ? { subscriptionId: openSubId } : {}) });
+      await run('dunning-open', { amount: Number(amount), reason, subscriptionId: openSubId });
       await reload();
     } catch (e) { onError(e instanceof Error ? e.message : 'open failed'); }
+    setBusy(false);
+  };
+
+  const saveEditCase = async () => {
+    if (!editCase) return;
+    setBusy(true);
+    try {
+      await run('dunning-update', {
+        dunningId: editCase.id,
+        amount: Number(editCase.amount),
+        reason: editCase.reason,
+        subscriptionId: editCase.subscriptionId || null,
+      });
+      setEditCase(null);
+      await reload();
+    } catch (e) { onError(e instanceof Error ? e.message : 'update failed'); }
     setBusy(false);
   };
 
@@ -792,9 +904,9 @@ function DunningPanel({ onError }: { onError: (e: string) => void }) {
       <Card>
         <div className="mb-2 text-xs font-semibold text-zinc-200">Open dunning case for a failed payment</div>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <Field label="Amount"><input className={inputCls} type="number" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
+          <Field label="Amount"><input className={inputCls} type="number" value={amount} onChange={(e) => { setAmount(e.target.value); setConfirmOpen(false); }} /></Field>
           <Field label="Reason">
-            <select className={inputCls} value={reason} onChange={(e) => setReason(e.target.value)}>
+            <select className={inputCls} value={reason} onChange={(e) => { setReason(e.target.value); setConfirmOpen(false); }}>
               <option value="card_declined">card_declined</option>
               <option value="insufficient_funds">insufficient_funds</option>
               <option value="expired_card">expired_card</option>
@@ -802,13 +914,20 @@ function DunningPanel({ onError }: { onError: (e: string) => void }) {
             </select>
           </Field>
           <Field label="Subscription (whose payment failed)">
-            <select className={inputCls} value={openSubId} onChange={(e) => setOpenSubId(e.target.value)}>
-              <option value="">— unlinked —</option>
+            <select className={inputCls} value={openSubId} onChange={(e) => { setOpenSubId(e.target.value); setConfirmOpen(false); setOpenErr(null); }}>
+              <option value="">Pick a subscription</option>
               {subs.map((su) => <option key={su.id} value={su.id}>{su.customerName}</option>)}
             </select>
           </Field>
-          <div className="flex items-end"><Btn onClick={open} busy={busy}><Plus className="h-3.5 w-3.5" />Open case</Btn></div>
+          <div className="flex items-end"><Btn onClick={open} busy={busy}><Plus className="h-3.5 w-3.5" />{confirmOpen ? 'Confirm open case' : 'Open case'}</Btn></div>
         </div>
+        {openErr && <p role="alert" className="mt-2 text-[11px] text-rose-300">{openErr}</p>}
+        {confirmOpen && (
+          <p className="mt-2 text-[11px] text-amber-200">
+            Open a dunning case for {subs.find((s) => s.id === openSubId)?.customerName || openSubId} — {amount} · {reason}? This starts the retry schedule.{' '}
+            <button onClick={() => setConfirmOpen(false)} className="text-zinc-400 underline hover:text-zinc-200">Cancel</button>
+          </p>
+        )}
       </Card>
 
       {cases.map((d) => (
@@ -822,6 +941,9 @@ function DunningPanel({ onError }: { onError: (e: string) => void }) {
                 d.status === 'in_progress' ? 'bg-amber-500/20 text-amber-300'
                   : d.status === 'recovered' ? 'bg-emerald-500/20 text-emerald-300'
                     : 'bg-red-500/20 text-red-300'}`}>{d.status}</span>
+              {d.status === 'in_progress' && (
+                <button onClick={() => setEditCase({ ...d, subscriptionId: d.subscriptionId || '' })} className="text-[10px] text-zinc-400 hover:text-cyan-300">edit</button>
+              )}
               <button onClick={() => deleteCase(d.id)} className={`text-[10px] ${confirmDeleteCaseId === d.id ? 'font-semibold text-red-300' : 'text-zinc-400 hover:text-red-300'}`}>
                 {confirmDeleteCaseId === d.id ? 'confirm delete?' : 'delete'}
               </button>
@@ -836,6 +958,29 @@ function DunningPanel({ onError }: { onError: (e: string) => void }) {
               </div>
             ))}
           </div>
+          {editCase && editCase.id === d.id && (
+            <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <Field label="Amount"><input className={inputCls} type="number" value={String(editCase.amount ?? '')} onChange={(e) => setEditCase({ ...editCase, amount: e.target.value })} /></Field>
+              <Field label="Reason">
+                <select className={inputCls} value={String(editCase.reason || 'card_declined')} onChange={(e) => setEditCase({ ...editCase, reason: e.target.value })}>
+                  <option value="card_declined">card_declined</option>
+                  <option value="insufficient_funds">insufficient_funds</option>
+                  <option value="expired_card">expired_card</option>
+                  <option value="processing_error">processing_error</option>
+                </select>
+              </Field>
+              <Field label="Subscription (whose payment failed)">
+                <select className={inputCls} value={String(editCase.subscriptionId || '')} onChange={(e) => setEditCase({ ...editCase, subscriptionId: e.target.value })}>
+                  <option value="">— unlinked —</option>
+                  {subs.map((su) => <option key={su.id} value={su.id}>{su.customerName}</option>)}
+                </select>
+              </Field>
+              <div className="flex items-end gap-2">
+                <Btn onClick={saveEditCase} busy={busy}>Save</Btn>
+                <Btn onClick={() => setEditCase(null)} kind="ghost">Cancel</Btn>
+              </div>
+            </div>
+          )}
           {d.status === 'in_progress' && (
             <div className="mt-2 flex gap-2">
               <Btn onClick={() => retry(d.id, 'succeeded')} busy={busy}>Retry succeeded</Btn>

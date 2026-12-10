@@ -334,6 +334,20 @@ export function MonitorPanel() {
     paused: detail.filter((m) => m.status === 'paused').length,
   }), [detail]);
 
+  // TK-F2 remainder: a module can carry recent recorded errors
+  // without currently erroring (stale with errorCount/recentErrors
+  // > 0 — live: rw-tick004-hb, 2 recorded errors, last run ~6.5
+  // days ago). The all-clear must agree with the Heartbeats tab's
+  // own data, not just with the currently-erroring count.
+  const recordedErrorModules = useMemo(
+    () => detail.filter((m) => (m.recentErrors || 0) > 0 && m.status !== 'erroring'),
+    [detail],
+  );
+  const recordedErrorTotal = useMemo(
+    () => recordedErrorModules.reduce((a, m) => a + (m.recentErrors || 0), 0),
+    [recordedErrorModules],
+  );
+
   return (
     <div className="space-y-4">
       {/* Header */}
@@ -645,6 +659,25 @@ export function MonitorPanel() {
             <div className="rounded-lg border border-amber-500/20 bg-amber-500/5 px-4 py-6 text-center text-xs text-amber-300">
               <AlertTriangle className="mx-auto mb-1.5 h-5 w-5" />
               No monitor alerts raised — but {detailSummary.erroring} heartbeat module{detailSummary.erroring === 1 ? ' is' : 's are'} currently erroring. See the Heartbeats tab.
+            </div>
+          ) : alerts.length === 0 && recordedErrorModules.length > 0 ? (
+            // TK-F2 remainder: same shape, but the module is STALE
+            // rather than erroring — its recorded errors are real
+            // even though nothing is currently erroring, so the
+            // all-clear below would deny them.
+            // FIX-tick-003 return leg (Review 5 re-walk 2026-12-08,
+            // dossier 8583): the banner counted the errors but did NOT
+            // name the module — 'rw-tick004-hb appears nowhere in the
+            // banner'. A count without a name sends the operator
+            // hunting through 150 modules. Name the module(s): the one
+            // id inline, or the first three plus a count.
+            <div className="rounded-lg border border-amber-500/20 bg-amber-500/5 px-4 py-6 text-center text-xs text-amber-300">
+              <AlertTriangle className="mx-auto mb-1.5 h-5 w-5" />
+              No monitor alerts raised — but {recordedErrorModules.length === 1
+                ? `${recordedErrorModules[0].id} has`
+                : `${recordedErrorModules.length} heartbeat modules have`} {recordedErrorTotal} recorded error{recordedErrorTotal === 1 ? '' : 's'}{recordedErrorModules.length > 1
+                ? ` (${recordedErrorModules.slice(0, 3).map((m) => m.id).join(', ')}${recordedErrorModules.length > 3 ? `, +${recordedErrorModules.length - 3} more` : ''})`
+                : ''}. See the Heartbeats tab.
             </div>
           ) : alerts.length === 0 ? (
             <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/5 px-4 py-6 text-center text-xs text-emerald-300">

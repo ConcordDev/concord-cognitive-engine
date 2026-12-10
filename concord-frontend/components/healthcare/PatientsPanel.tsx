@@ -54,8 +54,12 @@ export function PatientsPanel({ onSelect }: { onSelect: (patientId: string) => v
     finally { setLoading(false); }
   }
 
+  // FIX-healthcare-001: a blank submit refuses by name instead of silently doing nothing.
+  const [formError, setFormError] = useState('');
+
   async function create() {
-    if (!draft.firstName.trim() || !draft.lastName.trim()) return;
+    if (!draft.firstName.trim() || !draft.lastName.trim()) { setFormError('First and last name are required to register a patient.'); return; }
+    setFormError('');
     try {
       const r = await lensRun({ domain: 'healthcare', action: 'patients-create', input: draft });
       if (r.data?.ok === false) { alert(r.data?.error); return; }
@@ -143,6 +147,7 @@ export function PatientsPanel({ onSelect }: { onSelect: (patientId: string) => v
           <input value={draft.insurancePlan} onChange={e => setDraft({ ...draft, insurancePlan: e.target.value })} aria-label="Insurance plan" placeholder="Insurance plan" className="col-span-3 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
           <input value={draft.insuranceMemberId} onChange={e => setDraft({ ...draft, insuranceMemberId: e.target.value })} aria-label="Member ID" placeholder="Member ID" className="col-span-2 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white font-mono" />
           <input value={draft.address} onChange={e => setDraft({ ...draft, address: e.target.value })} aria-label="Address" placeholder="Address" className="col-span-12 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
+          {formError && <p role="alert" className="col-span-12 text-xs text-rose-300">{formError}</p>}
           <button onClick={create} className="col-span-9 px-3 py-1.5 text-xs rounded bg-cyan-500 text-black font-bold hover:bg-cyan-400">Register patient</button>
           <button type="button" onClick={() => setCreating(false)} className="col-span-3 px-3 py-1.5 text-xs rounded border border-white/15 text-gray-300 hover:bg-white/5">Cancel</button>
         </div>

@@ -7,18 +7,19 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { MessageSquare, Wand2, FlaskConical, FilePlus2, Sparkles, Hammer, ChevronRight, Check, X } from 'lucide-react';
+import { MessageSquare, Wand2, FlaskConical, FilePlus2, Sparkles, Hammer, ChevronRight, Check, X, RotateCcw } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { ago, code, languageOf, readFiles } from './proofApi';
 import type { ProjectState } from './useProject';
 import { validateGeneratedTests } from '../testGenContract';
 import { askStream, safeLink, type AskLink } from './askStream';
+import { AskReply } from './AskReply';
 
 export interface ProposalEdit { path: string; before: string | null; after: string }
 export interface AiProposal {
   id: string;
   title: string;
-  origin: 'change' | 'edit' | 'refactor' | 'tests' | 'draft' | 'generate';
+  origin: 'change' | 'edit' | 'refactor' | 'tests' | 'draft' | 'generate' | 'ask';
   note?: string;
   evidence?: string;
   edits: ProposalEdit[];
@@ -108,7 +109,25 @@ export function useProposals(ps: ProjectState, projectId: string): AgentApi {
   return { proposals, add, accept, discard, writeTests };
 }
 
-interface ChatTurn { role: 'user' | 'assistant'; text: string; files?: string[]; streaming?: boolean; failed?: boolean; note?: string; link?: AskLink }
+/** A failed answer keeps the question it was for, so it can be asked again. */
+interface ChatTurn { role: 'user' | 'assistant'; text: string; files?: string[]; failedPrompt?: string; streaming?: boolean; note?: string; link?: AskLink }
+
+/**
+ * A code block from an Ask answer, as a proposal for `path`: the block is the proposed
+ * new content of the file, read against what is in the project now. Never written here:
+ * the proposal opens in the diff view, and only Accept writes it.
+ */
+export async function proposeFromAsk(agent: Pick<AgentApi, 'add'>, projectId: string, question: string, path: string, block: string): Promise<AiProposal> {
+  const before = (await readFiles(projectId, [path])).get(path) ?? null;
+  const after = block.endsWith('\n') ? block : `${block}\n`;
+  const shorter = before !== null && after.split('\n').length < before.split('\n').length / 2;
+  return agent.add({
+    title: question ? `From Ask: ${question}` : `From Ask: ${path}`,
+    origin: 'ask',
+    evidence: `A code block from Ask, proposed as the whole new content of ${path}${before === null ? ' (a new file)' : ''}.${shorter ? ' It is much shorter than the file now: if it is only a snippet, the diff shows the rest of the file as removed.' : ''} Not run yet: accept it, then the proof runs it.`,
+    edits: [{ path, before, after }],
+  });
+}
 interface Task { id: string; prompt: string; status: string; startedAt: string }
 
 export function AgentPane({ ps, projectId, agent, onOpenProposal }: { ps: ProjectState; projectId: string; agent: AgentApi; onOpenProposal: (id: string) => void }) {
@@ -130,6 +149,66 @@ export function AgentPane({ ps, projectId, agent, onOpenProposal }: { ps: Projec
   }, []);
   useEffect(() => { void loadTasks(); }, [loadTasks, agent.proposals.length]);
 
+  /**
+   * Ask one question; the answer (or the reason there is none, with Retry) is appended to the chat.
+   * Streamed when the server offers it: the answer appears as the model writes it, with no fixed
+   * time limit, and Stop cuts it. Otherwise the one-shot Ask.
+   */
+  const ask = async (prompt: string, before: ChatTurn[]) => {
+    const history = before.filter((t) => !t.failedPrompt).slice(-6).map((t) => ({ role: t.role, content: t.text }));
+    const input = { projectId, message: prompt, history, mentionedFiles: active ? [active] : [] };
+    const setLast = (f: (t: ChatTurn) => ChatTurn) => setChat((c) => (c.length && c[c.length - 1].role === 'assistant' ? [...c.slice(0, -1), f(c[c.length - 1])] : c));
+    setChat((c) => [...c, { role: 'assistant', text: '', streaming: true }]);
+    const ac = new AbortController();
+    askAbort.current = ac;
+    setAsking(true);
+    let s: Awaited<ReturnType<typeof askStream>>;
+    try {
+      s = await askStream(input, {
+        signal: ac.signal,
+        onContext: ({ contextFiles }) => setLast((t) => ({ ...t, files: contextFiles })),
+        onDelta: (d) => setLast((t) => ({ ...t, text: t.text + d })),
+      });
+    } finally {
+      askAbort.current = null;
+      setAsking(false);
+    }
+    if (s.streamed) {
+      const d = s.done;
+      setLast((t) => d.ok
+        ? { role: 'assistant', text: d.result.reply || t.text, files: d.result.contextFiles ?? t.files, note: d.result.byoHint?.message, link: d.result.byoHint?.action }
+        : { role: 'assistant', failedPrompt: prompt, files: t.files, text: t.text ? `${t.text}\n\n(${d.message})` : `Could not answer: ${d.message}`, link: d.byoLimit?.action });
+      return;
+    }
+    const r = await code<{ reply: string; contextFiles: string[]; byoHint?: { message?: string; action?: unknown } }>('codebase-chat', input);
+    const answered = r.ok && r.result.reply && r.result.reply.trim() !== '(no response)';
+    const lim = !r.ok ? r.byoLimit : undefined;
+    setLast(() => (answered && r.ok
+      ? { role: 'assistant', text: r.result.reply, files: r.result.contextFiles, note: typeof r.result.byoHint?.message === 'string' ? r.result.byoHint.message : undefined, link: safeLink(r.result.byoHint?.action) }
+      : { role: 'assistant', failedPrompt: prompt, text: r.ok ? 'No model answered. The agent needs a running language model; nothing was made up in its place.' : `Could not answer: ${r.message}`, link: safeLink(lim?.action) }));
+  };
+
+  const retry = async (index: number) => {
+    const turn = chat[index];
+    if (!turn?.failedPrompt || busy) return;
+    const prompt = turn.failedPrompt;
+    const before = chat.slice(0, index);
+    setChat(before);
+    setBusy(true);
+    try { await ask(prompt, before.slice(0, -1)); } finally { setBusy(false); }
+  };
+
+  const applyBlock = async (question: string, path: string, block: string): Promise<string | null> => {
+    try {
+      await ps.saveAll();
+      const p = await proposeFromAsk(agent, projectId, question, path, block);
+      onOpenProposal(p.id);
+      return null;
+    } catch (e) {
+      return `Could not open the diff: ${(e as Error)?.message || 'unknown error'}`;
+    }
+  };
+
   const run = async () => {
     setError(null);
     const prompt = text.trim();
@@ -141,35 +220,7 @@ export function AgentPane({ ps, projectId, agent, onOpenProposal }: { ps: Projec
       if (mode === 'ask') {
         setChat((c) => [...c, { role: 'user', text: prompt }]);
         setText('');
-        const history = chat.filter((t) => !t.failed).slice(-6).map((t) => ({ role: t.role, content: t.text }));
-        const input = { projectId, message: prompt, history, mentionedFiles: active ? [active] : [] };
-        // Streamed when the server offers it: the answer appears as the model
-        // writes it, with no fixed time limit. Otherwise the one-shot Ask.
-        const setLast = (f: (t: ChatTurn) => ChatTurn) => setChat((c) => (c.length && c[c.length - 1].role === 'assistant' ? [...c.slice(0, -1), f(c[c.length - 1])] : c));
-        setChat((c) => [...c, { role: 'assistant', text: '', streaming: true }]);
-        const ac = new AbortController();
-        askAbort.current = ac;
-        setAsking(true);
-        const s = await askStream(input, {
-          signal: ac.signal,
-          onContext: ({ contextFiles }) => setLast((t) => ({ ...t, files: contextFiles })),
-          onDelta: (d) => setLast((t) => ({ ...t, text: t.text + d })),
-        });
-        askAbort.current = null;
-        setAsking(false);
-        if (s.streamed) {
-          const d = s.done;
-          setLast((t) => d.ok
-            ? { role: 'assistant', text: d.result.reply || t.text, files: d.result.contextFiles ?? t.files, note: d.result.byoHint?.message, link: d.result.byoHint?.action }
-            : { role: 'assistant', failed: true, files: t.files, text: t.text ? `${t.text}\n\n(${d.message})` : `Could not answer: ${d.message}`, link: d.byoLimit?.action });
-          return;
-        }
-        const r = await code<{ reply: string; contextFiles: string[]; byoHint?: { message?: string; action?: unknown } }>('codebase-chat', input);
-        const answered = r.ok && r.result.reply && r.result.reply.trim() !== '(no response)';
-        const lim = !r.ok ? r.byoLimit : undefined;
-        setLast(() => (answered && r.ok
-          ? { role: 'assistant', text: r.result.reply, files: r.result.contextFiles, note: typeof r.result.byoHint?.message === 'string' ? r.result.byoHint.message : undefined, link: safeLink(r.result.byoHint?.action) }
-          : { role: 'assistant', failed: true, text: r.ok ? 'No model answered. The agent needs a running language model; nothing was made up in its place.' : `Could not answer: ${r.message}`, link: safeLink(lim?.action) }));
+        await ask(prompt, chat);
         return;
       }
       if (mode === 'change') {
@@ -270,9 +321,15 @@ export function AgentPane({ ps, projectId, agent, onOpenProposal }: { ps: Projec
             {chat.length === 0 && <li className="text-[12px] pf-faint">{hint}</li>}
             {chat.map((t, i) => (
               <li key={i} className={cn('text-[12.5px]', t.role === 'user' ? 'pf-text-2' : '')}>
-                {t.role === 'user'
-                  ? <p className="pf-mono text-[12px]">› {t.text}</p>
-                  : <p className={cn('whitespace-pre-wrap leading-relaxed', t.failed && 'pf-fail')} data-testid={t.streaming ? 'pf-ask-streaming' : undefined}>{t.text}{t.streaming && <span className="pf-faint" aria-hidden>▍</span>}</p>}
+                {t.role === 'user' ? <p className="pf-mono text-[12px]">› {t.text}</p>
+                  : t.streaming ? (
+                    <p className="whitespace-pre-wrap leading-relaxed" data-testid="pf-ask-streaming">{t.text}<span className="pf-faint" aria-hidden>▍</span></p>
+                  ) : t.failedPrompt ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="whitespace-pre-wrap leading-relaxed pf-muted">{t.text}</p>
+                      <button type="button" className="pf-btn h-6 px-2 text-[11px]" onClick={() => void retry(i)} disabled={busy} data-testid="pf-ask-retry"><RotateCcw className="h-3 w-3" />Retry</button>
+                    </div>
+                  ) : <AskReply text={t.text} files={t.files || []} active={active} onApply={(path, block) => applyBlock(chat[i - 1]?.role === 'user' ? chat[i - 1].text : '', path, block)} />}
                 {t.files && t.files.length > 0 && <p className="mt-1 text-[10.5px] pf-faint">Read: <span className="pf-mono">{t.files.join(', ')}</span></p>}
                 {(t.note || t.link) && (
                   <p className="mt-1 text-[11px] pf-muted" data-testid="pf-ask-notice">

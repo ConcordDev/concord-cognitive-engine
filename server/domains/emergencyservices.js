@@ -569,7 +569,16 @@ export default function registerEmergencyServicesActions(registerLensAction) {
       const wantedUnpositioned = allUnits
         .filter((u) => u.status === "available" && wantedKinds.includes(u.kind) && !emHasGeo(u))
         .map((u) => ({ id: u.id, name: u.name, kind: u.kind }));
-      return { ok: true, result: { incidentId: incident.id, recommended: candidates[0] || null, ranked: candidates, candidateCount: candidates.length, wantedKinds, wantedUnpositioned } };
+      // ES-F2 ranking half (re-walk, 2026-12-04): when no wanted-kind
+      // unit is positioned, the sole positioned wrong-kind unit still
+      // became the recommendation and led the RECOMMEND line. The
+      // recommendation is now the first kind-matching candidate —
+      // null when none matches — while ranked still lists the
+      // positioned units of any type for the operator to choose.
+      const recommended = wantedKinds.length === 0
+        ? (candidates[0] || null)
+        : (candidates.find((c) => c.kindMatch) || null);
+      return { ok: true, result: { incidentId: incident.id, recommended, ranked: candidates, candidateCount: candidates.length, wantedKinds, wantedUnpositioned } };
     } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
   });
 

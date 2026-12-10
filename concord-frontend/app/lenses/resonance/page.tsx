@@ -84,6 +84,7 @@ export default function ResonanceBoundaryPage() {
   const [autoScan, setAutoScan] = useState(false);
   const [thresholds, setThresholds] = useState<ThresholdConfig>({ ...DEFAULT_THRESHOLDS });
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const [exportStatus, setExportStatus] = useState('');
 
   useLensCommand(
     [
@@ -202,7 +203,7 @@ export default function ResonanceBoundaryPage() {
                   <button
                     type="button"
                     onClick={() => {
-                      exportResonanceData(scan, history, 'json');
+                      setExportStatus(exportResonanceData(scan, history, 'json') ? 'Exported resonance data as JSON.' : 'Nothing to export yet — run a scan first.');
                       setExportMenuOpen(false);
                     }}
                     className="block w-full px-4 py-2 text-left text-xs text-zinc-400 transition-colors hover:bg-white/5 hover:text-white"
@@ -212,7 +213,7 @@ export default function ResonanceBoundaryPage() {
                   <button
                     type="button"
                     onClick={() => {
-                      exportResonanceData(scan, history, 'csv');
+                      setExportStatus(exportResonanceData(scan, history, 'csv') ? 'Exported resonance data as CSV.' : 'Nothing to export yet — run a scan first.');
                       setExportMenuOpen(false);
                     }}
                     className="block w-full px-4 py-2 text-left text-xs text-zinc-400 transition-colors hover:bg-white/5 hover:text-white"
@@ -222,6 +223,7 @@ export default function ResonanceBoundaryPage() {
                 </div>
               )}
             </div>
+            {exportStatus && <span role="status" className="text-xs text-zinc-400">{exportStatus}</span>}
             <button
               type="button"
               onClick={() => setAutoScan(!autoScan)}

@@ -488,9 +488,16 @@ interface BlastResult {
   hits: BlastHit[]; topHit: BlastHit | null; message?: string;
 }
 
+const EXAMPLE_FASTA = '>subject1\nATGCGTACGTAGCTAGCTACGATCGTAGCTAG\n>subject2\nGGCCATGCGTACGATCGTAGCTAGCTACGATC';
+
 function BlastTab() {
   const [query, setQuery] = useState('');
-  const [dbRaw, setDbRaw] = useState('');
+  // The example database is the real initial value, not placeholder
+  // text: a placeholder reads as a loaded database while the search
+  // silently falls back to saved sequences (R2: DB SIZE 1, exact
+  // match missed). Clearing the field restores the saved-sequences
+  // fallback the label names.
+  const [dbRaw, setDbRaw] = useState(EXAMPLE_FASTA);
   const [res, setRes] = useState<BlastResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -528,7 +535,7 @@ function BlastTab() {
       <div>
         <label className="text-[10px] uppercase tracking-wider text-gray-400">Database FASTA (optional — falls back to your saved sequences)</label>
         <textarea value={dbRaw} onChange={(e) => setDbRaw(e.target.value)} rows={4} aria-label="BLAST database FASTA"
-          placeholder={'>subject1\nATGCGTACGTAGCTAGCTACGATCGTAGCTAG\n>subject2\nGGCCATGCGTACGATCGTAGCTAGCTACGATC'} className={cn(ta, 'mt-1')} />
+          placeholder={EXAMPLE_FASTA} className={cn(ta, 'mt-1')} />
       </div>
       {err && <Err msg={err} />}
       {res && (

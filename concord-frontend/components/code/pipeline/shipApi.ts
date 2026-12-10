@@ -89,6 +89,7 @@ export const SHIP_ERROR: Record<string, string> = {
   branch_is_base: 'Pick a new branch, not the base branch.',
   invalid_branch_name: 'That branch name is not valid.',
   not_verified: 'This ticket is not verified.',
+  suite_not_passed: "The project's tests have not passed on this ticket's batch yet. Run them from the batch bar first.",
   verified_before_shas_were_kept: 'This ticket was verified before Concord kept file hashes. Run the pin on the fix again.',
   conflict: 'GitHub changed these files since your pull. Nothing was pushed.',
   no_token: 'Connect GitHub first.',

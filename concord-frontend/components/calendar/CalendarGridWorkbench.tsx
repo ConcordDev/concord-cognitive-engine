@@ -472,6 +472,7 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
   };
   const [showEventModal, setShowEventModal] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const createModalRef = useRef<HTMLDivElement>(null);
   const [editingEventId, setEditingEventId] = useState<string | null>(null);
   const [editingOriginal, setEditingOriginal] = useState<CalendarEvent | null>(null);
   const [scopePrompt, setScopePrompt] = useState<{ action: 'save' | 'delete'; run: (scope: RecurrenceScope) => void } | null>(null);
@@ -2381,11 +2382,35 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
             onClick={() => setShowCreateModal(false)}
           >
             <motion.div
+              ref={createModalRef}
+              role="dialog"
+              aria-modal="true"
+              aria-label="Schedule Event"
               initial={{ scale: 0.9, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.9, opacity: 0 }}
               className="bg-lattice-surface border border-lattice-border rounded-xl p-6 max-w-lg w-full max-h-[85vh] overflow-y-auto"
               onClick={(e) => e.stopPropagation()}
+              onKeyDown={(e) => {
+                if (e.key !== 'Tab') return;
+                const root = createModalRef.current;
+                if (!root) return;
+                const focusable = Array.from(
+                  root.querySelectorAll<HTMLElement>(
+                    'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+                  ),
+                ).filter((el) => el.getClientRects().length > 0);
+                if (focusable.length === 0) return;
+                const first = focusable[0];
+                const last = focusable[focusable.length - 1];
+                if (e.shiftKey && document.activeElement === first) {
+                  e.preventDefault();
+                  last.focus();
+                } else if (!e.shiftKey && document.activeElement === last) {
+                  e.preventDefault();
+                  first.focus();
+                }
+              }}
             >
               <div className="flex items-center justify-between mb-6">
                 <h2 className="text-xl font-bold">Schedule Event</h2>
