@@ -181,9 +181,11 @@ function calculateLedgerTotals(db) {
     WHERE type = 'TOKEN_PURCHASE' AND status = 'complete'
   `).get()?.total || 0;
 
-  // Total withdrawn (coins leaving the system)
+  // Total withdrawn: the NET paid out (spec §5.6). A payout sends wd.net and
+  // burns wd.net; its fee coin stays circulating in __PLATFORM__. Counting the
+  // gross amount reported a false drift equal to the fee on every cash-out.
   const totalWithdrawn = db.prepare(`
-    SELECT COALESCE(SUM(amount), 0) as total FROM economy_ledger
+    SELECT COALESCE(SUM(net), 0) as total FROM economy_ledger
     WHERE type = 'WITHDRAWAL' AND status = 'complete'
   `).get()?.total || 0;
 
