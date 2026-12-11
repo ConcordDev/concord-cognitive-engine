@@ -19,7 +19,7 @@
     { "input": { "artifact": { "data": { "filingDate": "2099-01-01", "jurisdiction": "federal" } } }, "expect": { "ok": true } },
     { "input": { "artifact": { "data": { "filingDate": "2099-01-01", "jurisdiction": "state" } } }, "expect": { "ok": true } },
     { "input": { "artifact": { "data": {} } }, "expect": { "ok": true } },
-    { "input": { "artifact": { "data": { "filingDate": "Infinity" } } }, "expect": { "ok": true } }
+    { "input": { "artifact": { "data": { "filingDate": "Infinity" } } }, "expect": { "ok": false, "error": "invalid_input" } }
   ],
   "_note": "page.tsx handleAction('deadlineCalculator') channel. Reads artifact.data.filingDate (or params.filingDate) + jurisdiction. Computes 5 court-rule deadlines (federal/state/default day tables) with daysRemaining + status band per row. Validation: missing filing date → { error:'No filing date provided' }. Fail-CLOSED: an unparseable filingDate yields an Invalid Date whose .toISOString() throws RangeError inside addDays — guarded up-front with Number.isNaN(base.getTime()) → { error:'Invalid filing date' }, so the macro never throws."
 }

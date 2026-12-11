@@ -21,7 +21,7 @@
   "fuzz_cases": [
     { "input": {}, "expect": { "ok": true } },
     { "input": { "maxHops": 3, "minConfidence": 0.3 }, "expect": { "ok": true } },
-    { "input": { "maxHops": "1e999", "minConfidence": "Infinity" }, "expect": { "ok": true } },
+    { "input": { "maxHops": "1e999", "minConfidence": "Infinity" }, "expect": { "ok": false, "error": "invalid_input" } },
     { "input": { "maxHops": -1, "minConfidence": -1 }, "expect": { "ok": true } },
     { "input": { "relation": "is_a" }, "expect": { "ok": true } }
   ],

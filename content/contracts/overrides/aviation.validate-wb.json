@@ -26,7 +26,7 @@
     { "input": { "artifact": { "data": { "emptyWeight": 1500, "emptyArm": 39, "fuelWeight": 180, "fuelArm": 48, "pilotWeight": 170, "pilotArm": 37, "maxGross": 2550, "fwdCGLimit": 35, "aftCGLimit": 47.3 } } }, "expect": { "ok": true } },
     { "input": { "artifact": { "data": { "emptyWeight": 1500, "emptyArm": 39, "fuelWeight": 600, "fuelArm": 48, "pilotWeight": 300, "pilotArm": 37, "cargoWeight": 400, "cargoArm": 95, "maxGross": 2000, "fwdCGLimit": 35, "aftCGLimit": 47.3 } } }, "expect": { "ok": true } },
     { "input": { "artifact": { "data": {} } }, "expect": { "ok": true } },
-    { "input": { "artifact": { "data": { "emptyWeight": "NaN", "maxGross": "Infinity", "fuelWeight": 1e308, "fuelArm": "x" } } }, "expect": { "ok": true } }
+    { "input": { "artifact": { "data": { "emptyWeight": "NaN", "maxGross": "Infinity", "fuelWeight": 1e308, "fuelArm": "x" } } }, "expect": { "ok": false, "error": "invalid_input" } }
   ],
   "_note": "W&B envelope validation. Same flat-vs-structured shape mismatch as calculate-wb (now folded via normalizeWBInput). Returns withinEnvelope/overallSeverity(ok|warning|critical)/issues[]/message; over-gross or out-of-CG-envelope is severity:'critical' with a 'DO NOT FLY' message. Poisoned numerics keep grossWeight/cg finite. Fixed 2026-06-28."
 }

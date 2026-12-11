@@ -19,7 +19,7 @@
     { "input": { "artifact": { "data": { "variants": [{ "name": "A", "visitors": 1000, "conversions": 50 }, { "name": "B", "visitors": 1200, "conversions": 84 }] } } }, "expect": { "ok": true } },
     { "input": { "artifact": { "data": { "variants": [{ "name": "Only one", "visitors": 100, "conversions": 5 }] } } }, "expect": { "ok": true } },
     { "input": { "artifact": { "data": {} } }, "expect": { "ok": true } },
-    { "input": { "artifact": { "data": { "variants": [{ "name": "A", "visitors": "Infinity", "conversions": "abc" }, { "name": "B", "visitors": 1000, "conversions": 50 }] } } }, "expect": { "ok": true } }
+    { "input": { "artifact": { "data": { "variants": [{ "name": "A", "visitors": "Infinity", "conversions": "abc" }, { "name": "B", "visitors": 1000, "conversions": 50 }] } } }, "expect": { "ok": false, "error": "invalid_input" } }
   ],
   "_note": "LENS_ACTIONS calculator. reads artifact.data.variants (array of {name,visitors,conversions} pasted as JSON in MarketingActionPanel). <2 variants → {message} guidance only. conversionRate=conversions/visitors×100; winner=highest rate; lift=(winner-loser)/loser×100; statisticallySignificant when totalVisitors>1000 AND |lift|>5. POISON: visitors via finInt floored at 1, conversions via finInt → no NaN/Infinity in any rate (prior parseInt('Infinity')=NaN was masked by ||1 but not finite-guarded). Card renders winner/lift/variants[].name+conversionRate/totalVisitors/statisticallySignificant EXACTLY. Pinned by server/tests/marketing-lens-macros.test.js."
 }

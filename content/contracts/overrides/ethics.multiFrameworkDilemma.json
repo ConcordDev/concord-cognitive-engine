@@ -17,8 +17,8 @@
   ],
   "fuzz_cases": [
     { "input": { "artifact": { "data": { "dilemma": "Layoffs", "options": [{ "name": "Honest", "description": "honest consent respect", "benefitScore": 60, "harmScore": 20 }] } } }, "expect": { "ok": true } },
-    { "input": { "artifact": { "data": { "dilemma": "d", "options": [{ "name": "A", "description": "help care", "benefitScore": "1e999", "harmScore": "Infinity" }] } } }, "expect": { "ok": true } },
-    { "input": { "artifact": { "data": { "dilemma": "d", "options": [{ "name": "A", "benefitScore": "NaN", "harmScore": -50 }] } } }, "expect": { "ok": true } },
+    { "input": { "artifact": { "data": { "dilemma": "d", "options": [{ "name": "A", "description": "help care", "benefitScore": "1e999", "harmScore": "Infinity" }] } } }, "expect": { "ok": false, "error": "invalid_input" } },
+    { "input": { "artifact": { "data": { "dilemma": "d", "options": [{ "name": "A", "benefitScore": "NaN", "harmScore": -50 }] } } }, "expect": { "ok": false, "error": "invalid_input" } },
     { "input": { "artifact": { "data": { "dilemma": "", "options": [] } } }, "expect": { "ok": false } },
     { "input": {}, "expect": { "ok": false } }
   ],

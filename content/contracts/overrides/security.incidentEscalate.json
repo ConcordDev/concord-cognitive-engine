@@ -20,7 +20,7 @@
   "fuzz_cases": [
     { "input": { "artifact": { "data": { "severity": "P1", "impact": "critical", "type": "breach" } } }, "expect": { "ok": true } },
     { "input": { "artifact": { "data": { "severity": "P5", "impact": "low" } } }, "expect": { "ok": true } },
-    { "input": { "artifact": { "data": { "severity": "Infinity", "impact": "critical" } } }, "expect": { "ok": true } },
+    { "input": { "artifact": { "data": { "severity": "Infinity", "impact": "critical" } } }, "expect": { "ok": false, "error": "invalid_input" } },
     { "input": { "artifact": { "data": {} } }, "expect": { "ok": true } },
     { "input": {}, "expect": { "ok": true } }
   ],

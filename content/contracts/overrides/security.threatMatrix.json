@@ -16,7 +16,7 @@
   ],
   "fuzz_cases": [
     { "input": { "artifact": { "data": { "threats": [{ "name": "x", "severity": 4, "probability": 5 }] } } }, "expect": { "ok": true } },
-    { "input": { "artifact": { "data": { "threats": [{ "name": "poison", "severity": "Infinity", "probability": "1e999" }] } } }, "expect": { "ok": true } },
+    { "input": { "artifact": { "data": { "threats": [{ "name": "poison", "severity": "Infinity", "probability": "1e999" }] } } }, "expect": { "ok": false, "error": "invalid_input" } },
     { "input": { "artifact": { "data": { "threats": [] } } }, "expect": { "ok": true } },
     { "input": {}, "expect": { "ok": true } }
   ],

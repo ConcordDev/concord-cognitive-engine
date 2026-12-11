@@ -19,7 +19,7 @@
   ],
   "fuzz_cases": [
     { "input": { "artifact": { "data": { "weight": 80, "height": 180, "age": 30, "sex": "male" } } }, "expect": { "ok": true } },
-    { "input": { "artifact": { "data": { "weight": "1e999", "height": "Infinity", "age": "NaN" } } }, "expect": { "ok": true } },
+    { "input": { "artifact": { "data": { "weight": "1e999", "height": "Infinity", "age": "NaN" } } }, "expect": { "ok": false, "error": "invalid_input" } },
     { "input": { "artifact": { "data": { "weight": -80, "height": -180 } } }, "expect": { "ok": true } },
     { "input": { "artifact": { "data": {} } }, "expect": { "ok": true } },
     { "input": {}, "expect": { "ok": true } }

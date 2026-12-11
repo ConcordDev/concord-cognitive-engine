@@ -23,7 +23,7 @@
     { "input": {}, "expect": { "ok": true } },
     { "input": { "lineItems": [] }, "expect": { "ok": true } },
     { "input": { "lineItems": [{ "description": "Concrete", "quantity": 100, "unit": "cy", "unitCost": 150, "wastePercent": 10 }], "laborPercent": 40, "squareFootage": 2000 }, "expect": { "ok": true } },
-    { "input": { "lineItems": [{ "description": "poison", "quantity": "Infinity", "unit": "ea", "unitCost": "1e999", "wastePercent": "NaN" }], "laborPercent": "Infinity", "squareFootage": "-1e999" }, "expect": { "ok": true } },
+    { "input": { "lineItems": [{ "description": "poison", "quantity": "Infinity", "unit": "ea", "unitCost": "1e999", "wastePercent": "NaN" }], "laborPercent": "Infinity", "squareFootage": "-1e999" }, "expect": { "ok": false, "error": "invalid_input" } },
     { "input": { "lineItems": [{ "description": "neg", "quantity": -5, "unit": "ea", "unitCost": 1e308, "wastePercent": 0 }] }, "expect": { "ok": true } },
     { "input": { "lineItems": "boom" }, "expect": {} }
   ],

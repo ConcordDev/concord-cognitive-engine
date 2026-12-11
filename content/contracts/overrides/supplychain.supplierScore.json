@@ -17,7 +17,7 @@
   "fuzz_cases": [
     { "input": { "artifact": { "data": { "suppliers": [] } } }, "expect": { "ok": true } },
     { "input": { "artifact": { "data": { "suppliers": [{ "name": "Acme", "qualityScore": 90, "onTimePercent": 95, "priceCompetitiveness": 80, "responsiveness": 85 }, { "name": "Cheap", "qualityScore": 40, "onTimePercent": 50, "priceCompetitiveness": 60, "responsiveness": 45 }] } } }, "expect": { "ok": true } },
-    { "input": { "artifact": { "data": { "suppliers": [{ "name": "Bad", "qualityScore": "NaN", "onTimePercent": "Infinity", "priceCompetitiveness": "x", "responsiveness": "1e999" }] } } }, "expect": { "ok": true } },
+    { "input": { "artifact": { "data": { "suppliers": [{ "name": "Bad", "qualityScore": "NaN", "onTimePercent": "Infinity", "priceCompetitiveness": "x", "responsiveness": "1e999" }] } } }, "expect": { "ok": false, "error": "invalid_input" } },
     { "input": {}, "expect": { "ok": true } }
   ],
   "_note": "LENS_ACTIONS handler; reads artifact.data.suppliers. totalScore = round(quality*0.3 + delivery*0.3 + price*0.2 + responsiveness*0.2) with parseFloat||defaults, then tier (preferred>=85, approved>=70, conditional>=50, else at-risk) + sort desc. POISON: parseFloat collapses garbage to per-field defaults (70/80/70/70) so totalScore stays FINITE. Component: SupplyChainActionPanel.actSup renders suppliers[].supplier/totalScore/tier + topSupplier + atRisk. Not assassin-driven; pinned by server/tests/supplychain-lens-macros.test.js."

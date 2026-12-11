@@ -19,7 +19,7 @@
   ],
   "fuzz_cases": [
     { "input": { "activeUsers": 40, "totalUsers": 100, "postsThisWeek": 60, "postsLastWeek": 50 }, "expect": { "ok": true } },
-    { "input": { "activeUsers": "Infinity", "totalUsers": "1e999", "postsThisWeek": "NaN", "postsLastWeek": "not-a-number" }, "expect": { "ok": true } },
+    { "input": { "activeUsers": "Infinity", "totalUsers": "1e999", "postsThisWeek": "NaN", "postsLastWeek": "not-a-number" }, "expect": { "ok": false, "error": "invalid_input" } },
     { "input": { "activeUsers": 10, "totalUsers": 0, "postsThisWeek": 5, "postsLastWeek": 0 }, "expect": { "ok": true } },
     { "input": { "activeUsers": -5, "totalUsers": -100, "postsThisWeek": -1, "postsLastWeek": -1 }, "expect": { "ok": true } },
     { "input": {}, "expect": { "ok": true } }

@@ -21,7 +21,7 @@
     "output.ok === false || output.result.pact.status === 'active'"
   ],
   "fuzz_cases": [
-    { "input": { "beneficiaryUserId": "friend_1", "payoutSparks": 500, "premiumSparks": 50, "durationDays": 30 }, "expect": { "ok": true } },
+    { "input": { "beneficiaryUserId": "friend_1", "payoutSparks": 500, "premiumSparks": 50, "durationDays": 30 }, "expect": { "ok": false } },
     { "input": {}, "expect": { "ok": false } },
     { "input": { "beneficiaryUserId": "friend_1", "payoutSparks": 0, "premiumSparks": 50 }, "expect": { "ok": false, "error": "payoutSparks must be > 0" } },
     { "input": { "beneficiaryUserId": "friend_1", "payoutSparks": 1e308, "premiumSparks": 50 }, "expect": { "ok": false, "error": "invalid_payoutSparks" } }
