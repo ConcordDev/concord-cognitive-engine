@@ -76,8 +76,8 @@ export function CrisisActionPanel() {
   // words, and the actions that consume the count refuse while it is
   // invalid — the server refusal stands as backstop.
   const affectedTrimmed = affectedCount.trim();
-  const affectedInvalid = affectedTrimmed !== '' && (!/^-?\d+$/.test(affectedTrimmed) || Number(affectedTrimmed) < 0 || Number(affectedTrimmed) > BOUNDS.QUANTITY_MAX);
-  const affectedError = `Affected count must be between 0 and ${BOUNDS.QUANTITY_MAX}.`;
+  const affectedInvalid = affectedTrimmed !== '' && (!/^-?\d+$/.test(affectedTrimmed) || Number(affectedTrimmed) < 0 || Number(affectedTrimmed) > BOUNDS.POPULATION_MAX);
+  const affectedError = `Affected count must be between 0 and ${BOUNDS.POPULATION_MAX}.`;
 
   const pipe = usePipe();
   const dmRecall = useRecallableAction({ label: 'DM', windowMs: 60_000, onUndo: async (id) => { await api.delete(`/api/social/dm/${encodeURIComponent(id)}`); } });
@@ -253,7 +253,7 @@ export function CrisisActionPanel() {
         </select>
         <label className="block">
           <span className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold mb-1 block">Affected count</span>
-          <input type="text" value={affectedCount} maxLength={6} onChange={(e) => setAffectedCount(e.target.value.replace(/[^\d-]/g, '').replace(/(?!^)-/g, ''))} className="w-full bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[11px] text-white font-mono" placeholder="affected count" />
+          <input type="text" value={affectedCount} maxLength={12} onChange={(e) => setAffectedCount(e.target.value.replace(/[^\d-]/g, '').replace(/(?!^)-/g, ''))} className="w-full bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[11px] text-white font-mono" placeholder="affected count" />
           {affectedInvalid && <span role="note" className="block text-[10px] text-rose-300 mt-1">{affectedError}</span>}
         </label>
         <label className="block">
