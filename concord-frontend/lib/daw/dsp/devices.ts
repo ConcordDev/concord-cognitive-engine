@@ -22,8 +22,21 @@ export interface DeviceNode {
   keyInput?: AudioNode;
   latencySamples?: number;
   reduction?: () => number;
+  /**
+   * Knobs a lane can move without rebuilding the device, keyed as in
+   * automation-targets.ts. `rest` is the knob's own value, restored on stop.
+   */
+  automate?: Record<string, AutoParam>;
   dispose(): void;
 }
+
+export interface AutoParam {
+  targets: Array<{ param: AudioParam; map: (v: number) => number }>;
+  rest: number;
+}
+
+const clampFn = (lo: number, hi: number) => (v: number) => Math.max(lo, Math.min(hi, v));
+const one = (param: AudioParam, map: (v: number) => number, rest: number): AutoParam => ({ targets: [{ param, map }], rest });
 
 const num = (v: unknown, d: number): number => {
   const n = Number(v);
@@ -42,7 +55,13 @@ function wetDry(ctx: BaseAudioContext, wetPath: { input: AudioNode; output: Audi
   input.connect(dry).connect(output);
   input.connect(wetPath.input);
   wetPath.output.connect(wetG).connect(output);
-  return { input, output, dispose: () => { try { input.disconnect(); output.disconnect(); } catch { /* noop */ } } };
+  const unit = clampFn(0, 1);
+  return {
+    input,
+    output,
+    automate: { wet: { targets: [{ param: dry.gain, map: (v) => 1 - unit(v) }, { param: wetG.gain, map: unit }], rest: w } },
+    dispose: () => { try { input.disconnect(); output.disconnect(); } catch { /* noop */ } },
+  };
 }
 
 function chain(nodes: AudioNode[]): DeviceNode {
@@ -214,8 +233,10 @@ export function createDevice(ctx: BaseAudioContext, effect: EffectInstance): Dev
       return createEq3(ctx, p);
     case 'deesser':
       return createDeesser(ctx, p);
-    case 'utility':
-      return createUtility(ctx, p);
+    case 'utility': {
+      const u = createUtility(ctx, p);
+      return { ...u, automate: { gain: one(u.gainParam, (v) => dbToGain(Math.max(-60, Math.min(24, v))), Math.max(-60, Math.min(24, num(p.gain, 0)))) } };
+    }
     case 'compressor': {
       const external = typeof p.sidechain === 'string' && String(p.sidechain).length > 0;
       if (external) return createKeyedCompressor(ctx, p, true);
@@ -233,6 +254,11 @@ export function createDevice(ctx: BaseAudioContext, effect: EffectInstance): Dev
       return {
         ...chain([c, makeup]),
         reduction: () => c.reduction,
+        automate: {
+          threshold: one(c.threshold, clampFn(-100, 0), c.threshold.value),
+          ratio: one(c.ratio, clampFn(1, 20), c.ratio.value),
+          makeup: one(makeup.gain, (v) => dbToGain(Math.max(0, Math.min(24, v))), makeupDb),
+        },
       };
     }
     case 'filter':
@@ -242,7 +268,13 @@ export function createDevice(ctx: BaseAudioContext, effect: EffectInstance): Dev
       f.type = ['lowpass', 'highpass', 'bandpass', 'notch', 'lowshelf', 'highshelf', 'peaking', 'allpass'].includes(t) ? t : 'lowpass';
       f.frequency.value = num(p.frequency, 1000);
       f.Q.value = num(p.resonance, 0.707);
-      return chain([f]);
+      return {
+        ...chain([f]),
+        automate: {
+          frequency: one(f.frequency, clampFn(10, 22000), f.frequency.value),
+          resonance: one(f.Q, clampFn(0.0001, 30), f.Q.value),
+        },
+      };
     }
     case 'limiter': {
       // Live-safe brickwall approximation. Exports additionally run the
@@ -255,7 +287,13 @@ export function createDevice(ctx: BaseAudioContext, effect: EffectInstance): Dev
       c.attack.value = 0.001;
       c.release.value = num(p.release, 0.1);
       c.knee.value = 0;
-      return chain([pre, c]);
+      return {
+        ...chain([pre, c]),
+        automate: {
+          gain: one(pre.gain, (v) => dbToGain(Math.max(-24, Math.min(24, v))), num(p.gain, 0)),
+          ceiling: one(c.threshold, clampFn(-24, 0), c.threshold.value),
+        },
+      };
     }
     case 'reverb': {
       const conv = ctx.createConvolver();
@@ -273,7 +311,14 @@ export function createDevice(ctx: BaseAudioContext, effect: EffectInstance): Dev
       tone.type = 'lowpass';
       tone.frequency.value = num(p.tone, 6000);
       delay.connect(tone).connect(fb).connect(delay);
-      return wetDry(ctx, { input: delay, output: tone }, num(effect.wet, 0.25));
+      const dev = wetDry(ctx, { input: delay, output: tone }, num(effect.wet, 0.25));
+      dev.automate = {
+        ...dev.automate,
+        time: one(delay.delayTime, clampFn(0.001, 4), delay.delayTime.value),
+        feedback: one(fb.gain, clampFn(0, 0.92), fb.gain.value),
+        tone: one(tone.frequency, clampFn(20, 22000), tone.frequency.value),
+      };
+      return dev;
     }
     case 'distortion':
     case 'overdrive': {
@@ -301,6 +346,11 @@ export function createDevice(ctx: BaseAudioContext, effect: EffectInstance): Dev
       lfo.connect(depth).connect(d.delayTime);
       lfo.start(0);
       const dev = wetDry(ctx, { input: d, output: d }, num(effect.wet, 0.3));
+      dev.automate = {
+        ...dev.automate,
+        rate: one(lfo.frequency, clampFn(0.01, 20), lfo.frequency.value),
+        depth: one(depth.gain, (v) => Math.max(0, Math.min(1, v)) * 0.003, num(p.depth, 0.5)),
+      };
       const disp = dev.dispose;
       dev.dispose = () => { try { lfo.stop(); lfo.disconnect(); } catch { /* noop */ } disp(); };
       return dev;
@@ -336,7 +386,12 @@ export function createDevice(ctx: BaseAudioContext, effect: EffectInstance): Dev
       sideOut.connect(merge, 0, 0);
       sideInv.connect(merge, 0, 1);
       merge.connect(output);
-      return { input, output, dispose: () => { try { input.disconnect(); merge.disconnect(); } catch { /* noop */ } } };
+      return {
+        input,
+        output,
+        automate: { width: one(side.gain, clampFn(0, 2), width) },
+        dispose: () => { try { input.disconnect(); merge.disconnect(); } catch { /* noop */ } },
+      };
     }
     case 'multibandCompressor': {
       // 3-band (LR4 crossovers at lowX / highX), gentle compression per band.
@@ -420,6 +475,25 @@ export class DeviceChain {
 
   keyInput(effectId: string): AudioNode | null {
     return this.devices.find((d) => d.id === effectId)?.node.keyInput || null;
+  }
+
+  /** A device knob that a lane can move, or null when the device cannot be automated live. */
+  autoParam(effectId: string, key: string): AutoParam | null {
+    return this.devices.find((d) => d.id === effectId)?.node.automate?.[key] || null;
+  }
+
+  /** Drop scheduled lane moves and put every knob back to its own value. */
+  restoreAutomation(): void {
+    for (const d of this.devices) {
+      for (const a of Object.values(d.node.automate || {})) {
+        for (const t of a.targets) {
+          try {
+            t.param.cancelScheduledValues(0);
+            t.param.value = t.map(a.rest);
+          } catch { /* noop */ }
+        }
+      }
+    }
   }
 
   reductionDb(effectId: string): number {

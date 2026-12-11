@@ -20,7 +20,8 @@ import { pitchNodeBound, pushPitchSettings } from './dsp/pitch/runtime';
 import { settingsFromEffect } from './dsp/pitch/settings';
 import { equalPowerGain } from './dsp/fades';
 import { audibleIds, buildRoutePlan, type RouteTrack } from './routing';
-import { gainPoints, valueAtBeat, type AutoPoint } from './automation';
+import { sampleLane, type AutoPoint } from './automation';
+import { parseFxPath } from './automation-targets';
 import { LiveLoudness } from './dsp/live-loudness';
 import { playSlice, samplerAssetId, sliceForNote } from './sampler';
 import { padFor, padIsNeutral, padOutput, playPadSample } from './drum-pads';
@@ -161,6 +162,8 @@ export class ProjectGraph {
   readonly loudness = new LiveLoudness();
   /** Live input, pre-insert. Not used by the offline render. */
   private monitor: { node: AudioNode; trackId: string } | null = null;
+  /** Tracks whose device knobs a lane moved since the last stop. */
+  private automated = new Set<string>();
 
   constructor(ctx: BaseAudioContext, opts: GraphOptions) {
     this.ctx = ctx;
@@ -362,44 +365,55 @@ export class ProjectGraph {
   }
 
   /**
-   * Schedule volume (dB → linear gain), pan, and send levels for this window.
-   * Off mode leaves the static fader alone. Touch, latch, and write are not
-   * offered: only lanes that already exist are read.
+   * Schedule every lane for this window: volume (dB → linear gain), pan, send
+   * levels, and device knobs (`fx:<effectId>:<knob>`). Off leaves every knob
+   * where it is. Touch and latch play lanes the same way read does; the editor
+   * writes the points.
    */
   applyAutomation(project: DAWProject | null, fromBeat: number, toBeat: number, timeAt: (beat: number) => number): void {
     if (!project || project.transport?.automation === 'off' || !(toBeat > fromBeat)) return;
     const now = (this.ctx as AudioContext).currentTime || 0;
+    const gain = (v: number) => Math.max(1e-5, dbToGain(v));
     for (const t of project.tracks) {
       const ch = this.channels.get(t.id);
       if (!ch) continue;
       for (const lane of t.automationLanes || []) {
         if (!lane.points?.length) continue;
         const points = lane.points as AutoPoint[];
-        if (lane.parameterPath === 'volume') {
-          const samples = gainPoints(points, fromBeat, toBeat, dbToGain);
-          this.rampParam(ch.fader.gain, samples, timeAt, now);
-        } else if (lane.parameterPath === 'pan') {
-          const samples = gainPoints(points, fromBeat, toBeat, (v) => Math.max(-1, Math.min(1, v)), 0.0625).map((s) => ({ beat: s.beat, gain: valueAtBeat(points, s.beat) }));
-          this.rampParam(ch.pan.pan, samples, timeAt, now);
-        } else if (lane.parameterPath.startsWith('send:')) {
-          const busId = lane.parameterPath.slice(5);
-          const send = ch.sends.find((s) => s.busId === busId);
-          if (!send) continue;
-          this.rampParam(send.gain.gain, gainPoints(points, fromBeat, toBeat, dbToGain), timeAt, now);
+        const path = lane.parameterPath;
+        if (path === 'volume') {
+          this.rampParam(ch.fader.gain, sampleLane(points, fromBeat, toBeat, gain), timeAt, now);
+        } else if (path === 'pan') {
+          this.rampParam(ch.pan.pan, sampleLane(points, fromBeat, toBeat, (v) => Math.max(-1, Math.min(1, v))), timeAt, now);
+        } else if (path.startsWith('send:')) {
+          const send = ch.sends.find((s) => s.busId === path.slice(5));
+          if (send) this.rampParam(send.gain.gain, sampleLane(points, fromBeat, toBeat, gain), timeAt, now);
+        } else {
+          const fx = parseFxPath(path);
+          const auto = fx ? ch.chain.autoParam(fx.effectId, fx.key) : null;
+          if (!auto) continue;
+          for (const target of auto.targets) this.rampParam(target.param, sampleLane(points, fromBeat, toBeat, target.map), timeAt, now);
+          this.automated.add(t.id);
         }
       }
     }
   }
 
-  private rampParam(param: AudioParam, samples: Array<{ beat: number; gain: number }>, timeAt: (beat: number) => number, now: number): void {
+  private rampParam(param: AudioParam, samples: Array<{ beat: number; value: number }>, timeAt: (beat: number) => number, now: number): void {
     if (!samples.length) return;
     const start = Math.max(now, timeAt(samples[0].beat));
     param.cancelScheduledValues(start);
-    param.setValueAtTime(samples[0].gain, start);
+    param.setValueAtTime(samples[0].value, start);
     for (let i = 1; i < samples.length; i++) {
       const t = timeAt(samples[i].beat);
-      if (t > start) param.linearRampToValueAtTime(samples[i].gain, t);
+      if (t > start) param.linearRampToValueAtTime(samples[i].value, t);
     }
+  }
+
+  /** After a stop, device knobs go back to their own values (the fader and pan are reset by sync). */
+  private restoreAutomation(): void {
+    for (const id of this.automated) this.channels.get(id)?.chain.restoreAutomation();
+    this.automated.clear();
   }
 
   /**
@@ -601,6 +615,30 @@ export class ProjectGraph {
     for (const ch of this.channels.values()) {
       ch.duck.gain.cancelScheduledValues(0);
       ch.duck.gain.value = 1;
+    }
+    this.restoreAutomation();
+    this.restoreMix();
+  }
+
+  /** Put faders, pans and sends back to the mixer's values once lanes stop playing. */
+  private restoreMix(): void {
+    const project = this.project;
+    if (!project) return;
+    const open = audibleIds(project.tracks);
+    for (const t of project.tracks) {
+      const ch = this.channels.get(t.id);
+      if (!ch || !(t.automationLanes || []).some((l) => l.points?.length)) continue;
+      try {
+        ch.fader.gain.cancelScheduledValues(0);
+        ch.fader.gain.value = Number.isFinite(t.volume) ? dbToGain(Math.min(12, t.volume)) : 0;
+        ch.pan.pan.cancelScheduledValues(0);
+        ch.pan.pan.value = Math.max(-1, Math.min(1, t.pan || 0));
+        for (const send of ch.sends) {
+          const level = t.sendLevels?.[send.busId];
+          send.gain.gain.cancelScheduledValues(0);
+          send.gain.gain.value = open.has(t.id) && Number.isFinite(level) ? dbToGain(level as number) : 0;
+        }
+      } catch { /* noop */ }
     }
   }
 

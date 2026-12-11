@@ -1,14 +1,17 @@
 'use client';
 
-import { useRef, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import type { AutomationCurve, DAWProject, DAWTrack } from '@/lib/daw/types';
-import { newId } from '@/lib/daw/project';
+import { automationTargets, writeLanePoint } from '@/lib/daw/automation-targets';
 import { getStudioEngine } from '@/lib/daw/playback-engine';
 import { useBeatFrame } from './engine-hooks';
 import { meterZone } from '../booth/tokens';
 
 export const MASTER_ID = '__master__';
+
+export type AutomationMode = 'read' | 'off' | 'touch' | 'latch';
+const MODES: AutomationMode[] = ['read', 'touch', 'latch', 'off'];
 
 export interface MixerPanelProps {
   project: DAWProject;
@@ -18,7 +21,7 @@ export interface MixerPanelProps {
   onMasterVolume: (db: number) => void;
   onToggleMastering: () => void;
   onAddReturn: (kind: 'reverb' | 'delay' | 'vca') => void;
-  onAutomation: (mode: 'read' | 'off') => void;
+  onAutomation: (mode: AutomationMode) => void;
   /** 'console' is the Mix room's full-height desk; 'compact' fits a bottom pane. */
   size?: 'compact' | 'console';
 }
@@ -128,9 +131,12 @@ function MixRoute({ project, track, buses, vcas, onTrack, onAddReturn, onAutomat
   onAddReturn: MixerPanelProps['onAddReturn'];
   onAutomation: MixerPanelProps['onAutomation'];
 }) {
-  const mode = project.transport.automation === 'off' ? 'off' : 'read';
+  const mode: AutomationMode = MODES.includes(project.transport.automation as AutomationMode) ? project.transport.automation as AutomationMode : 'read';
   const sends = track ? Object.entries(track.sendLevels || {}) : [];
-  const lane = track?.automationLanes.find((l) => l.parameterPath === 'volume');
+  const targets = track ? automationTargets(project, track) : [];
+  const [lanePath, setLanePath] = useState('volume');
+  const target = targets.find((t) => t.path === lanePath) || targets[0];
+  const lane = target ? track?.automationLanes.find((l) => l.parameterPath === target.path) : undefined;
   const setSend = (busId: string, level: number | null, pre?: boolean) => {
     if (!track) return;
     const sendLevels = { ...track.sendLevels };
@@ -140,13 +146,13 @@ function MixRoute({ project, track, buses, vcas, onTrack, onAddReturn, onAutomat
     onTrack(track.id, { sendLevels, sendPre }, `send-${track.id}`);
   };
   const addPoint = () => {
-    if (!track) return;
-    const beat = Math.max(0, getStudioEngine().getBeat());
-    const points = [...(lane?.points || []), { id: newId('pt'), beat: Math.round(beat * 100) / 100, value: Number.isFinite(track.volume) ? track.volume : 0, curve: 'linear' as AutomationCurve }];
-    const next = lane
-      ? track.automationLanes.map((l) => (l.parameterPath === 'volume' ? { ...l, points } : l))
-      : [...track.automationLanes, { id: newId('lane'), parameterPath: 'volume', parameterName: 'Volume', points, visible: true, color: track.color, min: -60, max: 6 }];
-    onTrack(track.id, { automationLanes: next }, `vol-lane-${track.id}`);
+    if (!track || !target) return;
+    const beat = Math.round(Math.max(0, getStudioEngine().getBeat()) * 100) / 100;
+    onTrack(track.id, { automationLanes: writeLanePoint(track, target, beat, target.value) }, `lane-${track.id}-${target.path}`);
+  };
+  const setPoints = (points: NonNullable<typeof lane>['points'], key: string) => {
+    if (!track || !lane) return;
+    onTrack(track.id, { automationLanes: track.automationLanes.map((l) => (l.id === lane.id ? { ...l, points } : l)) }, key);
   };
   return (
     <div className="flex flex-wrap items-end gap-2 border-t border-white/10 px-2 py-1.5 text-[10px] text-zinc-400">
@@ -155,8 +161,10 @@ function MixRoute({ project, track, buses, vcas, onTrack, onAddReturn, onAutomat
       <button type="button" onClick={() => onAddReturn('vca')} className="rounded bg-white/5 px-2 py-1 text-zinc-200 hover:bg-white/10">Add VCA</button>
       <label className="flex items-center gap-1">
         Automation
-        <select aria-label="Automation mode" value={mode} onChange={(e) => onAutomation(e.target.value === 'off' ? 'off' : 'read')} className="rounded bg-black/40 px-1 py-0.5 text-zinc-100">
+        <select aria-label="Automation mode" value={mode} onChange={(e) => onAutomation(MODES.includes(e.target.value as AutomationMode) ? e.target.value as AutomationMode : 'read')} className="rounded bg-black/40 px-1 py-0.5 text-zinc-100" title="Read plays lanes. Touch writes the knobs you move while the song plays. Latch also holds the last value until you stop.">
           <option value="read">Read</option>
+          <option value="touch">Touch</option>
+          <option value="latch">Latch</option>
           <option value="off">Off</option>
         </select>
       </label>
@@ -200,28 +208,27 @@ function MixRoute({ project, track, buses, vcas, onTrack, onAddReturn, onAutomat
           </span>
         );
       })}
-      {track && (
-        <span className="flex items-center gap-1">
-          <button type="button" onClick={addPoint} className="rounded bg-white/5 px-1.5 py-0.5 text-zinc-200">Add volume point</button>
+      {track && target && (
+        <span className="flex flex-wrap items-center gap-1" data-testid="studio-mix-lane">
+          <select aria-label={`${track.name} automation lane`} value={target.path} onChange={(e) => setLanePath(e.target.value)} className="max-w-40 rounded bg-black/40 px-1 py-0.5 text-zinc-100">
+            {targets.map((t) => <option key={t.path} value={t.path}>{t.name}</option>)}
+          </select>
+          <button type="button" onClick={addPoint} className="rounded bg-white/5 px-1.5 py-0.5 text-zinc-200" title="Add a point at the playhead with the knob's value">Add point</button>
           {(lane?.points || []).slice().sort((a, b) => a.beat - b.beat).map((pt) => (
             <span key={pt.id} className="flex items-center gap-0.5">
               <span className="tabular-nums">{pt.beat}</span>
-              <input aria-label={`Volume at beat ${pt.beat}`} type="number" step={0.1} value={pt.value} onChange={(e) => {
-                const points = lane!.points.map((x) => (x.id === pt.id ? { ...x, value: Number(e.target.value) } : x));
-                onTrack(track.id, { automationLanes: track.automationLanes.map((l) => (l.id === lane!.id ? { ...l, points } : l)) }, `vol-pt-${pt.id}`);
-              }} className="w-12 rounded bg-black/40 px-0.5 text-zinc-100" />
+              <input aria-label={`${target.name} at beat ${pt.beat}`} type="number" step={target.max - target.min > 4 ? 0.1 : 0.01} min={target.min} max={target.max} value={pt.value} onChange={(e) => {
+                const v = Math.max(target.min, Math.min(target.max, Number(e.target.value)));
+                setPoints(lane!.points.map((x) => (x.id === pt.id ? { ...x, value: v } : x)), `lane-pt-${pt.id}`);
+              }} className="w-14 rounded bg-black/40 px-0.5 text-zinc-100" />
               <select aria-label={`Curve at beat ${pt.beat}`} value={pt.curve === 'step' ? 'step' : 'linear'} onChange={(e) => {
                 const curve: AutomationCurve = e.target.value === 'step' ? 'step' : 'linear';
-                const points = lane!.points.map((x) => (x.id === pt.id ? { ...x, curve } : x));
-                onTrack(track.id, { automationLanes: track.automationLanes.map((l) => (l.id === lane!.id ? { ...l, points } : l)) }, `vol-curve-${pt.id}`);
+                setPoints(lane!.points.map((x) => (x.id === pt.id ? { ...x, curve } : x)), `lane-curve-${pt.id}`);
               }} className="rounded bg-black/40 text-zinc-100">
                 <option value="linear">linear</option>
                 <option value="step">step</option>
               </select>
-              <button type="button" aria-label={`Delete volume point at ${pt.beat}`} onClick={() => {
-                const points = lane!.points.filter((x) => x.id !== pt.id);
-                onTrack(track.id, { automationLanes: track.automationLanes.map((l) => (l.id === lane!.id ? { ...l, points } : l)) }, `vol-del-${pt.id}`);
-              }}>×</button>
+              <button type="button" aria-label={`Delete ${target.name} point at ${pt.beat}`} onClick={() => setPoints(lane!.points.filter((x) => x.id !== pt.id), `lane-del-${pt.id}`)}>×</button>
             </span>
           ))}
         </span>

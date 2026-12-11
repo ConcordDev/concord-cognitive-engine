@@ -11,6 +11,7 @@ import { getStudioEngine } from '@/lib/daw/playback-engine';
 import { useBeatFrame } from './engine-hooks';
 import { MidiThumb, WaveThumb } from './ClipShapes';
 import { TakesLanes } from './TakesLanes';
+import { AutomationLaneRow } from './AutomationLaneRow';
 import { clipDropAction } from './ops';
 import { meterZone } from '../booth/tokens';
 
@@ -70,7 +71,7 @@ const TrackMeter = memo(function TrackMeter({ trackId }: { trackId: string }) {
   return <div className="relative h-10 w-1.5 overflow-hidden rounded-sm bg-black/50"><div ref={ref} className="bo-meter-fill absolute bottom-0 w-full" /></div>;
 });
 
-function TrackHeader({ t, selected, recording, takesOpen, onToggleTakes, onSelect, onChange }: { t: DAWTrack; selected: boolean; recording: boolean; takesOpen: boolean; onToggleTakes: () => void; onSelect: () => void; onChange: (patch: Partial<DAWTrack>, key?: string) => void }) {
+function TrackHeader({ t, selected, recording, takesOpen, onToggleTakes, autoOpen, onToggleAuto, onSelect, onChange }: { t: DAWTrack; selected: boolean; recording: boolean; takesOpen: boolean; onToggleTakes: () => void; autoOpen: boolean; onToggleAuto: () => void; onSelect: () => void; onChange: (patch: Partial<DAWTrack>, key?: string) => void }) {
   const [editing, setEditing] = useState(false);
   return (
     <div
@@ -119,6 +120,17 @@ function TrackHeader({ t, selected, recording, takesOpen, onToggleTakes, onSelec
               Takes
             </button>
           )}
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); onToggleAuto(); }}
+            className={cn('h-5 rounded px-1 text-[10px]', autoOpen ? 'bg-white/20 text-white' : 'bg-white/5 text-zinc-400', !autoOpen && t.automationLanes?.some((l) => l.points?.length) && 'text-violet-300')}
+            aria-pressed={autoOpen}
+            aria-label={`${t.name} automation`}
+            title="Show automation: volume, pan, sends and device knobs"
+            data-testid="studio-automation-toggle"
+          >
+            Auto
+          </button>
           <input
             type="range" min={-60} max={6} step={0.5}
             value={Number.isFinite(t.volume) ? Math.max(-60, t.volume) : -60}
@@ -166,6 +178,8 @@ export function ArrangeView(p: ArrangeViewProps) {
   const laneRefs = useRef<Array<HTMLDivElement | null>>([]);
   const [addOpen, setAddOpen] = useState(false);
   const [takesOpen, setTakesOpen] = useState<Record<string, boolean>>({});
+  /** Open automation lane per track: the parameter path it shows. */
+  const [autoLane, setAutoLane] = useState<Record<string, string | undefined>>({});
   const bpb = beatsPerBar(project.timeSignature);
   const [grid, setGrid] = useState(0.25);
   const tracks = project.tracks.filter((t) => t.type !== 'master');
@@ -327,6 +341,8 @@ export function ArrangeView(p: ArrangeViewProps) {
                 recording={p.recordingTrackIds.includes(t.id)}
                 takesOpen={!!takesOpen[t.id]}
                 onToggleTakes={() => setTakesOpen((s) => ({ ...s, [t.id]: !s[t.id] }))}
+                autoOpen={!!autoLane[t.id]}
+                onToggleAuto={() => setAutoLane((s) => ({ ...s, [t.id]: s[t.id] ? undefined : (t.automationLanes?.find((l) => l.points?.length)?.parameterPath || 'volume') }))}
                 onSelect={() => p.onSelectTrack(t.id)}
                 onChange={(patch, key) => p.onTrackChange(t.id, patch, key)}
               />
@@ -401,6 +417,19 @@ export function ArrangeView(p: ArrangeViewProps) {
               onStar={(takeId) => p.onStarTake(t.id, takeId)}
               onCycle={(beat, dir) => p.onCycleTake(t.id, beat, dir)}
               onFlatten={() => p.onFlattenComp(t.id)}
+            />
+          )}
+          {autoLane[t.id] && (
+            <AutomationLaneRow
+              project={project}
+              track={t}
+              path={autoLane[t.id] as string}
+              headerWidth={HEADER_W}
+              width={width}
+              beatWidth={bw}
+              grid={grid}
+              onPath={(path) => setAutoLane((s) => ({ ...s, [t.id]: path }))}
+              onLanes={(automationLanes, key) => p.onTrackChange(t.id, { automationLanes }, key)}
             />
           )}
           </div>
