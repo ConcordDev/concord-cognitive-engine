@@ -1211,8 +1211,10 @@ describe("lens state persistence — Bucket 2 Gap A", () => {
 // assignment operator is required.
 function stateStoreKeysIn(src) {
   const aliases = new Set(["STATE"]);
-  const bindDirect = /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*\(?\s*(?:globalThis\.)?_concordSTATE\b/g;
-  const bindMember = /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*[A-Za-z_$][\w$]*\._concordSTATE\b/g;
+  // `const s = globalThis._concordSTATE?.healthLens` binds s to the bag, not
+  // to STATE: a binding counts only when nothing is dereferenced after it.
+  const bindDirect = /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*\(?\s*(?:globalThis\.)?_concordSTATE\b(?!\s*\??\.)/g;
+  const bindMember = /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*[A-Za-z_$][\w$]*\._concordSTATE\b(?!\s*\??\.)/g;
   for (const m of src.matchAll(bindDirect)) aliases.add(m[1]);
   for (const m of src.matchAll(bindMember)) aliases.add(m[1]);
   const keys = new Set();
@@ -1225,3 +1227,36 @@ function stateStoreKeysIn(src) {
   }
   return keys;
 }
+
+describe("lens state persistence — an empty bag never hydrates", () => {
+  it("a persisted {} leaves the key unset, so the domain builds its real store", async () => {
+    const STATE = {};
+    hydrateLensState(STATE, { telecom: {}, wellnessLens: {}, esignLinks: {} });
+    assert.equal(STATE.telecom, undefined);
+    assert.equal(STATE.wellnessLens, undefined);
+    assert.equal(STATE.esignLinks, undefined);
+
+    // The telecom domain then initializes its own Maps and works.
+    const prev = globalThis._concordSTATE;
+    globalThis._concordSTATE = STATE;
+    try {
+      const actions = new Map();
+      (await import("../domains/telecommunications.js")).default((d, n, fn) => actions.set(`${d}.${n}`, fn));
+      const ctx = { actor: { userId: "u_empty" }, userId: "u_empty" };
+      const [name, fn] = [...actions.entries()].find(([k]) => k.endsWith("slaReport")) || [];
+      assert.ok(fn, "telecommunications.slaReport is registered");
+      const r = await fn(ctx, { id: null, data: {}, meta: {} }, {});
+      assert.doesNotMatch(JSON.stringify(r), /Cannot read properties of undefined/, name);
+      assert.ok(STATE.telecom?.towers instanceof Map);
+    } finally {
+      globalThis._concordSTATE = prev;
+    }
+  });
+
+  it("a bag with fields still hydrates, Maps restored", () => {
+    const STATE = {};
+    hydrateLensState(STATE, { telecom: { towers: { __type: "Map", entries: [["u1", [{ id: "t1" }]]] } } });
+    assert.ok(STATE.telecom.towers instanceof Map);
+    assert.deepEqual(STATE.telecom.towers.get("u1"), [{ id: "t1" }]);
+  });
+});
