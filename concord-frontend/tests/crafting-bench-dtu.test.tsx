@@ -22,7 +22,8 @@ const apiGet = vi.fn();
 const apiPost = vi.fn();
 vi.mock('@/lib/api/client', () => ({
   api: { get: (...args: unknown[]) => apiGet(...args), post: (...args: unknown[]) => apiPost(...args) },
-  lensRun: vi.fn(),
+  // Lens macros the shell/panels load on mount answer 'not available'.
+  lensRun: vi.fn(async () => ({ data: { ok: false } })),
 }));
 
 vi.mock('@/components/lens/LensShell', () => ({

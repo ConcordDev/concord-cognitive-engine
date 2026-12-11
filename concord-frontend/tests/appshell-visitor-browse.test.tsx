@@ -38,7 +38,11 @@ vi.mock('@/lib/music/store', () => ({ useMusicStore: Object.assign(() => null, {
 vi.mock('@/lib/event-router', () => ({ useEventRouter: () => {} }));
 vi.mock('@/hooks/useSocialNotificationToast', () => ({ useSocialNotificationToast: () => {} }));
 vi.mock('@/hooks/useChannelInboundToast', () => ({ useChannelInboundToast: () => {} }));
-vi.mock('@/lib/api/client', () => ({ api: { get: vi.fn(async () => ({ data: {} })), post: vi.fn(async () => ({ data: {} })) } }));
+vi.mock('@/lib/api/client', () => ({
+  api: { get: vi.fn(async () => ({ data: {} })), post: vi.fn(async () => ({ data: {} })) },
+  // Lens macros the shell/panels load on mount answer 'not available'.
+  lensRun: vi.fn(async () => ({ data: { ok: false } })),
+}));
 vi.mock('@/store/ui', () => {
   const state = { sidebarCollapsed: false, commandPaletteOpen: false, setCommandPaletteOpen: vi.fn(), fullPageMode: false, installBannerFootprint: 0 };
   const useUIStore = Object.assign((sel: (s: typeof state) => unknown) => sel(state), { getState: () => state });

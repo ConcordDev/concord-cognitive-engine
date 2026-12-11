@@ -10,6 +10,7 @@ import { LayoutList, Grid3x3, Sparkles } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { DAWProject, DAWTrack, DAWClip, SynthPreset, TrackRole } from '@/lib/daw/types';
 import { getStudioEngine } from '@/lib/daw/playback-engine';
+import { editorEmptyHint } from '@/lib/daw/editor-hint';
 import { assetMeta, newId, trackKind, createTrack, createBus, createVca, effect, createMidiClip, note as mkNote, setTransportBpm, writeTempoPoints, type NewTrackKind } from '@/lib/daw/project';
 import { beatsPerBar, bpmAt, projectTempoPoints } from '@/lib/daw/tempo-map';
 import { editClipFromKey, rippleDelete } from '@/lib/daw/clip-edit';
@@ -64,7 +65,7 @@ import { ScoreWorld } from '../booth/ScoreWorld';
 import '../booth/booth.css';
 import { useTakeLane } from './useTakeLane';
 import { quietSiteMusic } from '@/lib/daw/quiet-music';
-import { isToggleControl, spacePlaysFrom } from '@/lib/daw/space-key';
+import { blurAfterSpace, spacePlaysFrom } from '@/lib/daw/space-key';
 import { patchForInstrumentChange, roleFromFileName, uniqueTrackName } from '@/lib/daw/track-naming';
 
 export const LAST_PROJECT_KEY = 'concord-studio-last-project';
@@ -486,8 +487,8 @@ export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps)
       if (e.defaultPrevented || dialog) return;
       if (e.code === 'Space' && !e.metaKey && !e.ctrlKey && !e.altKey && spacePlaysFrom(e.target)) {
         e.preventDefault();
-        // A clicked checkbox would still toggle on key-up; move focus off it.
-        if (e.target instanceof HTMLElement && isToggleControl(e.target)) e.target.blur();
+        // A clicked checkbox or button would still act on key-up; move focus off it.
+        if (e.target instanceof HTMLElement && blurAfterSpace(e.target)) e.target.blur();
         if (engine.isPlaying || recordingRef.current) onStop(); else onPlay();
         return;
       }
@@ -619,7 +620,7 @@ export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps)
     />
   ) : (
     <div className="flex h-full items-center justify-center px-4 text-center text-xs text-zinc-600">
-      {track && trackKind(track) !== 'audio' ? 'Double-click in the track lane (or an empty Session slot) to make a MIDI clip, then draw notes here.' : track ? 'Press R (or the record key) to record onto the armed track.' : 'Add a track to start.'}
+      {editorEmptyHint(project, track)}
     </div>
   );
 
