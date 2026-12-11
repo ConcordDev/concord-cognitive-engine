@@ -34,8 +34,15 @@ function frontendUrl() {
 }
 
 let _stripe = null;
+let _stripeForTest = null;
+
+/** Tests only: stand in a fake Stripe client (webhooks, transfers, charges). */
+export function _setStripeClientForTest(client) {
+  _stripeForTest = client || null;
+}
 
 async function getStripe() {
+  if (_stripeForTest) return _stripeForTest;
   if (!STRIPE_ENABLED) return null;
   if (!_stripe) {
     try {
@@ -248,26 +255,57 @@ export async function createCheckoutSession(db, { userId, tokens, requestId, ip 
 // retry/cancel) while the CC debit was never reversed in the ledger, or
 // leave a reversal ledger row while the withdrawal stayed stuck
 // 'processing' forever.
-export function _reverseFailedWithdrawal(db, { withdrawalId, concordUserId, amount, stripeTransferId }) {
-  const tx = db.transaction(() => {
-    db.prepare("UPDATE economy_withdrawals SET status = 'approved' WHERE id = ? AND status = 'processing'")
-      .run(withdrawalId);
-    if (amount > 0) {
-      const txId = generateTxId();
-      // Field names must be from/to/metadata — recordTransactionBatch reads
-      // tx.from/tx.to/tx.metadata (it JSON.stringifies metadata itself), not
-      // from_user_id/to_user_id/metadata_json. The pre-fix code used the
-      // wrong names here, so every reversal silently recorded a ledger row
-      // with NULL parties and empty metadata. Compare processStripeWithdrawal
-      // below, which already uses the correct shape.
-      recordTransactionBatch(db, [{
-        id: txId, type: "REVERSAL", from: PLATFORM_ACCOUNT_ID,
-        to: concordUserId, amount, fee: 0, net: amount,
-        status: "complete", metadata: { reason: "transfer_failed", withdrawalId, stripeTransferId },
-      }]);
+//
+// A Connect payout Stripe reports as failed (spec P0, R9). The amounts come
+// from the withdrawal row, never from the transfer's metadata (the old path
+// parseInt'd the gross ccAmount, dropping cents, and re-credited it from
+// __PLATFORM__ while the platform kept the fee and the treasury never got the
+// burned coin back). Undoing the payout means: the withdrawal's own debit and
+// fee rows are reversed, so the creator has the coin again and the fee leaves
+// __PLATFORM__; the returned cash is re-minted as wd.net coin (only if the
+// payout had burned); and the withdrawal ends 'cancelled' (the payout never
+// landed), releasing its earned claim so the creator can request again. Idempotent; all in one transaction.
+export function _reverseFailedWithdrawal(db, { withdrawalId, concordUserId, stripeTransferId }) {
+  const wd = db.prepare("SELECT * FROM economy_withdrawals WHERE id = ?").get(withdrawalId);
+  if (!wd || (concordUserId && wd.user_id !== concordUserId)) return { ok: false, error: "withdrawal_not_found" };
+  if (wd.status === "cancelled") return { ok: true, action: "already_reversed" };
+  if (wd.status !== "processing" && wd.status !== "complete") {
+    return { ok: false, error: "withdrawal_not_paid_out", currentStatus: wd.status };
+  }
+
+  let burned = false;
+  try {
+    burned = !!db.prepare(
+      "SELECT 1 FROM treasury_events WHERE ref_id = ? AND event_type = 'BURN'",
+    ).get(`withdrawal_burn:${withdrawalId}`);
+  } catch { /* treasury_events missing on minimal builds: nothing was burned */ }
+
+  db.transaction(() => {
+    db.prepare(`
+      UPDATE economy_ledger SET status = 'reversed'
+      WHERE type IN ('WITHDRAWAL', 'FEE') AND status IN ('pending', 'complete')
+        AND json_extract(metadata_json, '$.withdrawalId') = ?
+    `).run(withdrawalId);
+    db.prepare("UPDATE economy_withdrawals SET status = 'cancelled', updated_at = ? WHERE id = ?")
+      .run(nowISO(), withdrawalId);
+    if (burned) {
+      const mint = mintCoins(db, {
+        amount: wd.net,
+        usdAmount: wd.net,
+        userId: wd.user_id,
+        refId: `withdrawal_payout_returned:${withdrawalId}`,
+      });
+      if (!mint.ok) throw Object.assign(new Error("remint_failed"), { detail: mint.error });
     }
-  });
-  tx();
+    // Keep the transfer id on record next to the reversal.
+    economyAudit(db, {
+      action: "withdrawal_payout_reversed",
+      userId: wd.user_id,
+      amount: wd.amount,
+      details: { withdrawalId, stripeTransferId, reason: "transfer_failed", net: wd.net, fee: wd.fee, reminted: burned },
+    });
+  })();
+  return { ok: true, action: "reversed", reminted: burned };
 }
 
 async function retrieveCharge(stripeClient, chargeOrId) {
@@ -520,10 +558,9 @@ export async function handleWebhook(db, { rawBody, signature, requestId, ip }) {
     case "transfer.failed": {
       // Stripe Connect payout failed — refund CC to user
       const transfer = event.data.object;
-      const { concordUserId, withdrawalId, ccAmount } = transfer.metadata || {};
+      const { concordUserId, withdrawalId } = transfer.metadata || {};
       if (withdrawalId && concordUserId) {
-        const amount = ccAmount ? parseInt(ccAmount, 10) : 0;
-        _reverseFailedWithdrawal(db, { withdrawalId, concordUserId, amount, stripeTransferId: transfer.id });
+        _reverseFailedWithdrawal(db, { withdrawalId, concordUserId, stripeTransferId: transfer.id });
         economyAudit(db, {
           action: "withdrawal_payout_failed",
           userId: concordUserId,
