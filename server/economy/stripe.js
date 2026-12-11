@@ -35,8 +35,15 @@ function frontendUrl() {
 }
 
 let _stripe = null;
+let _stripeForTest = null;
+
+/** Tests only: stand in a fake Stripe client (webhooks, transfers, charges). */
+export function _setStripeClientForTest(client) {
+  _stripeForTest = client || null;
+}
 
 async function getStripe() {
+  if (_stripeForTest) return _stripeForTest;
   if (!STRIPE_ENABLED) return null;
   if (!_stripe) {
     try {
@@ -374,53 +381,58 @@ export async function handleWebhook(db, { rawBody, signature, requestId, ip }) {
           // Determine purchase source (web, ios_app, android_app)
           const purchaseSource = session.metadata?.source || "web";
 
-          // Credit tokens through the ledger (atomic, idempotent via refId)
-          const result = executePurchase(db, {
-            userId,
-            amount: tokenCount,
-            metadata: {
-              source: purchaseSource,
-              stripeSessionId: session.id,
-              stripePaymentIntentId: session.payment_intent,
-            },
-            refId: `stripe_checkout:${event.id}`,
-            requestId,
-            ip,
-          });
-
-          if (!result.ok) {
-            console.error(`[Stripe Webhook] executePurchase failed for session ${session.id}:`, result.error, result.detail);
-            return { ok: false, error: "token_credit_failed", detail: result.error };
-          }
-
-          // Mint coins in treasury. The USD side is the cash Stripe actually
-          // paid out for this charge (after its ~2.9% + 30¢), not the sticker
-          // price — otherwise the treasury overstates the real cash it holds.
+          // Read the cash Stripe actually paid out for this charge (after its
+          // ~2.9% + 30¢) BEFORE writing anything, so nothing is committed
+          // until every write below can land together.
           const amountCents = Number.isFinite(session.amount_total)
             ? session.amount_total
             : Math.round((tokenCount / TOKENS_PER_USD) * 100);
           const cash = await netCashCents(stripeClient, session.payment_intent, amountCents);
-          const mintResult = mintCoins(db, {
-            amount: tokenCount,
-            usdAmount: cash.cents / 100,
-            userId,
-            refId: `stripe_mint:${event.id}`,
-            requestId,
-            ip,
-          });
 
-          if (!mintResult.ok) {
-            console.error(`[Stripe Webhook] mintCoins failed for session ${session.id}:`, mintResult.error);
-            // Purchase already credited — log critical alert but don't fail the webhook
-            // (treasury reconciliation will catch this)
+          // The buyer's credit, the treasury mint and the processed-event
+          // marker commit in ONE transaction (spec P0, R9). A failed mint used
+          // to be only audited after the credit had committed and the event
+          // was still marked processed, leaving coin in a wallet with no
+          // treasury backing and no retry. Now any failure rolls everything
+          // back and returns ok:false, so Stripe re-delivers the event.
+          let result;
+          try {
+            db.transaction(() => {
+              result = executePurchase(db, {
+                userId,
+                amount: tokenCount,
+                metadata: {
+                  source: purchaseSource,
+                  stripeSessionId: session.id,
+                  stripePaymentIntentId: session.payment_intent,
+                },
+                refId: `stripe_checkout:${event.id}`,
+                requestId,
+                ip,
+              });
+              if (!result.ok) throw Object.assign(new Error("token_credit_failed"), { detail: result.error });
+              const mintResult = mintCoins(db, {
+                amount: tokenCount,
+                usdAmount: cash.cents / 100,
+                userId,
+                refId: `stripe_mint:${event.id}`,
+                requestId,
+                ip,
+              });
+              if (!mintResult.ok) throw Object.assign(new Error("mint_failed"), { detail: mintResult.error });
+              markEventProcessed(db, event.id, event.type);
+            })();
+          } catch (err) {
+            console.error(`[Stripe Webhook] purchase not booked for session ${session.id}:`, err.message, err.detail);
             economyAudit(db, {
-              action: "mint_coins_failed_after_purchase",
+              action: "token_purchase_not_booked",
               userId,
               amount: tokenCount,
-              details: { stripeSessionId: session.id, error: mintResult.error },
+              details: { stripeSessionId: session.id, eventId: event.id, error: err.message, detail: err.detail },
               requestId,
               ip,
             });
+            return { ok: false, error: err.message === "mint_failed" ? "mint_failed" : "token_credit_failed", detail: err.detail };
           }
 
           log("info", "economy", "checkout_complete", { tokenCount, userId, purchaseSource });
@@ -547,7 +559,7 @@ export async function handleWebhook(db, { rawBody, signature, requestId, ip }) {
       const chargeAmount = charge?.amount || amountCents;
       const disputeCostCents = disputeCashOutCents(dispute, amountCents);
       if (findTokenPurchase(db, dispute.payment_intent)) {
-        clawBackTokenPurchase(db, {
+        const booked = clawBackTokenPurchase(db, {
           paymentIntentId: dispute.payment_intent,
           reason: "dispute",
           fraction: chargeAmount > 0 ? amountCents / chargeAmount : 1,
@@ -555,6 +567,8 @@ export async function handleWebhook(db, { rawBody, signature, requestId, ip }) {
           sourceId: dispute.id,
           requestId, ip,
         });
+        // The coin and the treasury move together; on failure let Stripe retry.
+        if (booked && booked.ok === false) return { ok: false, error: booked.error, detail: booked.detail };
       } else if (charge?.transfer) {
         await reverseDestinationTransfer(db, stripeClient, {
           charge, fraction: chargeAmount > 0 ? amountCents / chargeAmount : 1,
@@ -577,12 +591,14 @@ export async function handleWebhook(db, { rawBody, signature, requestId, ip }) {
       // back to the buyer. Lost: the clawback stands; nothing to do.
       const dispute = event.data.object;
       if (dispute.status === "won") {
-        restoreDisputedPurchase(db, {
+        const booked = restoreDisputedPurchase(db, {
           paymentIntentId: dispute.payment_intent,
           disputeId: dispute.id,
           cashInCents: dispute.amount,
           requestId, ip,
         });
+        // The coin and the treasury move together; on failure let Stripe retry.
+        if (booked && booked.ok === false) return { ok: false, error: booked.error, detail: booked.detail };
       }
       break;
     }
@@ -597,7 +613,7 @@ export async function handleWebhook(db, { rawBody, signature, requestId, ip }) {
       if (findTokenPurchase(db, charge.payment_intent)) {
         const prior = event.data.previous_attributes?.amount_refunded;
         const deltaCents = Number.isFinite(prior) ? charge.amount_refunded - prior : charge.amount_refunded;
-        clawBackTokenPurchase(db, {
+        const booked = clawBackTokenPurchase(db, {
           paymentIntentId: charge.payment_intent,
           reason: "refund",
           fraction,
@@ -605,6 +621,8 @@ export async function handleWebhook(db, { rawBody, signature, requestId, ip }) {
           sourceId: charge.id,
           requestId, ip,
         });
+        // The coin and the treasury move together; on failure let Stripe retry.
+        if (booked && booked.ok === false) return { ok: false, error: booked.error, detail: booked.detail };
       } else if (charge.transfer) {
         await reverseDestinationTransfer(db, stripeClient, {
           charge, fraction, reason: "refund", sourceId: charge.id, requestId, ip,
@@ -994,8 +1012,9 @@ export async function processStripeWithdrawal(db, { withdrawalId, requestId, ip 
   }
 
   // Step 2: Execute Stripe transfer
+  let transfer;
   try {
-    const transfer = await stripeClient.transfers.create({
+    transfer = await stripeClient.transfers.create({
       amount: payoutAmountCents,
       currency: "usd",
       destination: account.stripe_account_id,
@@ -1012,59 +1031,6 @@ export async function processStripeWithdrawal(db, { withdrawalId, requestId, ip 
       // instead of paying the creator twice. Stripe dedupes for 24h on this key.
       idempotencyKey: `withdrawal_payout:${withdrawalId}`,
     });
-
-    // Step 3: Mark ledger entries as complete and burn coins from treasury.
-    // Single batched UPDATE replaces the per-entry loop (was N+1).
-    const doComplete = db.transaction(() => {
-      const ids = ledgerResults.map(e => e.id);
-      if (ids.length > 0) {
-        const placeholders = ids.map(() => "?").join(",");
-        db.prepare(
-          `UPDATE economy_ledger SET status = 'complete' WHERE id IN (${placeholders})`,
-        ).run(...ids);
-      }
-
-      db.prepare(`
-        UPDATE economy_withdrawals
-        SET status = 'complete', processed_at = ?, updated_at = ?
-        WHERE id = ?
-      `).run(now, now, withdrawalId);
-    });
-
-    doComplete();
-
-    // Burn coins from treasury (withdrawal removes coins from system)
-    burnCoins(db, {
-      amount: wd.net,
-      userId: wd.user_id,
-      refId: `withdrawal_burn:${withdrawalId}`,
-      requestId,
-      ip,
-    });
-
-    economyAudit(db, {
-      action: "withdrawal_processed_stripe",
-      userId: wd.user_id,
-      amount: wd.amount,
-      txId: batchId,
-      details: {
-        withdrawalId,
-        stripeTransferId: transfer.id,
-        payoutAmountCents,
-        fee: wd.fee,
-        net: wd.net,
-      },
-      requestId,
-      ip,
-    });
-
-    return {
-      ok: true,
-      batchId,
-      transactions: ledgerResults,
-      stripeTransferId: transfer.id,
-      withdrawal: { ...wd, status: "complete" },
-    };
   } catch (err) {
     // Stripe transfer failed — reverse the ledger entries.
     // Single batched UPDATE replaces the per-entry loop (was N+1).
@@ -1100,6 +1066,74 @@ export async function processStripeWithdrawal(db, { withdrawalId, requestId, ip 
     console.error("[economy] stripe_payout_failed:", err.message);
     return { ok: false, error: "stripe_payout_failed" };
   }
+
+  // Step 3: the money has left. Mark the ledger complete and burn the coins
+  // from the treasury in ONE transaction (spec P0, R9): the burn used to run
+  // after the commit, so a failed burn left paid-out coin counted as backed.
+  // If this fails, do NOT reverse the debit (the creator was paid): leave
+  // the rows pending_payout, visible to reconciliation, and report it.
+  try {
+    db.transaction(() => {
+      const ids = ledgerResults.map(e => e.id);
+      if (ids.length > 0) {
+        const placeholders = ids.map(() => "?").join(",");
+        db.prepare(
+          `UPDATE economy_ledger SET status = 'complete' WHERE id IN (${placeholders})`,
+        ).run(...ids);
+      }
+
+      db.prepare(`
+        UPDATE economy_withdrawals
+        SET status = 'complete', processed_at = ?, updated_at = ?
+        WHERE id = ?
+      `).run(now, now, withdrawalId);
+
+      // Burn coins from treasury (withdrawal removes coins from system)
+      const burn = burnCoins(db, {
+        amount: wd.net,
+        userId: wd.user_id,
+        refId: `withdrawal_burn:${withdrawalId}`,
+        requestId,
+        ip,
+      });
+      if (!burn.ok) throw Object.assign(new Error("burn_failed"), { detail: burn.error });
+    })();
+  } catch (err) {
+    economyAudit(db, {
+      action: "withdrawal_paid_not_booked",
+      userId: wd.user_id,
+      amount: wd.amount,
+      details: { withdrawalId, stripeTransferId: transfer.id, error: err.message, detail: err.detail },
+      requestId,
+      ip,
+    });
+    console.error("[economy] CRITICAL: payout sent but not booked:", withdrawalId, err.message);
+    return { ok: false, error: "payout_sent_not_booked", stripeTransferId: transfer.id };
+  }
+
+  economyAudit(db, {
+    action: "withdrawal_processed_stripe",
+    userId: wd.user_id,
+    amount: wd.amount,
+    txId: batchId,
+    details: {
+      withdrawalId,
+      stripeTransferId: transfer.id,
+      payoutAmountCents,
+      fee: wd.fee,
+      net: wd.net,
+    },
+    requestId,
+    ip,
+  });
+
+  return {
+    ok: true,
+    batchId,
+    transactions: ledgerResults,
+    stripeTransferId: transfer.id,
+    withdrawal: { ...wd, status: "complete" },
+  };
 }
 
 export { STRIPE_ENABLED, getStripe, getStripeAccount, MIN_WITHDRAW_TOKENS, MAX_WITHDRAW_TOKENS_PER_DAY };

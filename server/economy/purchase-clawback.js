@@ -106,21 +106,28 @@ export function clawBackTokenPurchase(db, { paymentIntentId, reason, fraction, c
     });
   }
 
+  // The clawback rows and the treasury burn commit together (spec P0, R9):
+  // a failed burn rolls the clawback back and the caller returns ok:false,
+  // so Stripe re-delivers the event instead of the treasury drifting.
+  const coins = Math.max(0, buyerDelta) + Math.max(0, feeDelta);
+  let burn;
   try {
-    db.transaction(() => recordTransactionBatch(db, entries))();
+    db.transaction(() => {
+      recordTransactionBatch(db, entries);
+      burn = burnCoins(db, {
+        amount: coins / 100,
+        usdAmount: Math.max(0, Math.round(Number(cashOutCents) || 0)) / 100,
+        userId: purchase.userId,
+        refId: `clawback_burn:${tag}`,
+        requestId, ip,
+      });
+      if (!burn.ok) throw Object.assign(new Error("burn_failed"), { detail: burn.error });
+    })();
   } catch (err) {
     if (/UNIQUE constraint/.test(String(err?.message))) return { ok: true, action: "already_clawed_back", userId: purchase.userId };
+    if (err?.message === "burn_failed") return { ok: false, error: "burn_failed", detail: err.detail, userId: purchase.userId };
     throw err;
   }
-
-  const coins = Math.max(0, buyerDelta) + Math.max(0, feeDelta);
-  const burn = burnCoins(db, {
-    amount: coins / 100,
-    usdAmount: Math.max(0, Math.round(Number(cashOutCents) || 0)) / 100,
-    userId: purchase.userId,
-    refId: `clawback_burn:${tag}`,
-    requestId, ip,
-  });
 
   const { balance } = getBalance(db, purchase.userId);
   economyAudit(db, {
@@ -130,7 +137,7 @@ export function clawBackTokenPurchase(db, { paymentIntentId, reason, fraction, c
     details: {
       paymentIntentId, sourceId, fraction: f, buyerClawedCents: Math.max(0, buyerDelta),
       feeClawedCents: Math.max(0, feeDelta), cashOutCents, balanceAfter: balance,
-      treasuryBurn: burn.ok ? "ok" : burn.error,
+      treasuryBurn: "ok",
     },
     requestId, ip,
   });
@@ -181,16 +188,24 @@ export function restoreDisputedPurchase(db, { paymentIntentId, disputeId, cashIn
       refId: `dispute_won:${disputeId}:fee`, metadata: base, requestId, ip,
     });
   }
-  db.transaction(() => recordTransactionBatch(db, entries))();
-
+  // The restored rows and the treasury re-mint commit together (spec P0, R9).
   const coins = buyer + fee;
-  mintCoins(db, {
-    amount: coins / 100,
-    usdAmount: Math.max(0, Math.round(Number(cashInCents) || 0)) / 100,
-    userId: purchase.userId,
-    refId: `dispute_won_mint:${disputeId}`,
-    requestId, ip,
-  });
+  try {
+    db.transaction(() => {
+      recordTransactionBatch(db, entries);
+      const mint = mintCoins(db, {
+        amount: coins / 100,
+        usdAmount: Math.max(0, Math.round(Number(cashInCents) || 0)) / 100,
+        userId: purchase.userId,
+        refId: `dispute_won_mint:${disputeId}`,
+        requestId, ip,
+      });
+      if (!mint.ok) throw Object.assign(new Error("mint_failed"), { detail: mint.error });
+    })();
+  } catch (err) {
+    if (err?.message === "mint_failed") return { ok: false, error: "mint_failed", detail: err.detail };
+    throw err;
+  }
   economyAudit(db, {
     action: "chargeback_won_restored",
     userId: purchase.userId,
