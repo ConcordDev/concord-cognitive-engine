@@ -187,16 +187,6 @@ export async function createCheckoutSession(db, { userId, tokens, requestId, ip 
 
   // Convert tokens to USD cents (1 token = $1 * TOKENS_PER_USD)
   const priceInCents = Math.round((tokens / TOKENS_PER_USD) * 100);
-  // The card fee is the buyer's: it is its own line on top of the price, so
-  // after Stripe keeps its cut the full price is left to back the coins.
-  const { chargeCents, cardFeeCents } = grossUpForStripeFee(priceInCents);
-  const meta = {
-    userId,
-    tokens: String(tokens),
-    purpose: "TOKEN_PURCHASE",
-    concord_base_cents: String(priceInCents),
-    concord_card_fee_cents: String(cardFeeCents),
-  };
 
   // Per-request idempotency key for THIS create call. A fresh nonce each call
   // is intentional: two deliberate purchases of the same token amount must each
@@ -209,6 +199,17 @@ export async function createCheckoutSession(db, { userId, tokens, requestId, ip 
     .update(`${userId}:${tokens}:${nonce}`)
     .digest("hex")
     .slice(0, 32);
+
+  // The card fee is the buyer's: it is its own line on top of the price, so
+  // after Stripe keeps its cut the full price is left to back the coins.
+  const { chargeCents, cardFeeCents } = grossUpForStripeFee(priceInCents);
+  const meta = {
+    userId,
+    tokens: String(tokens),
+    purpose: "TOKEN_PURCHASE",
+    concord_base_cents: String(priceInCents),
+    concord_card_fee_cents: String(cardFeeCents),
+  };
 
   try {
     const session = await stripeClient.checkout.sessions.create({

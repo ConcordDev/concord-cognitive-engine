@@ -4,12 +4,11 @@
 // contribution: author N DTUs in a target lens after the quest opens. Progress
 // is MEASURED from the dtus table (never self-reported), so it can't be gamed by
 // claiming work you didn't do. On completion the sponsor's reward becomes
-// claimable, minted through the existing earned-CC path (mintCoins), idempotent
-// on a per-(quest,user) refId. Pure bounded reads (one COUNT per progress
-// check); the reward mint is best-effort and guarded so the quest layer works
-// even before the treasury is initialised.
+// claimable and is paid in Sparks (gameplay currency, lib/currency-map.js),
+// once per (quest, user) via the claim row. Pure bounded reads (one COUNT per
+// progress check).
 
-import { mintCoins } from "../economy/coin-service.js";
+import { awardSparks } from "./currency.js";
 
 let _idc = 0;
 function cqId(p) { return `${p}_${Date.now().toString(36)}_${(_idc++).toString(36)}`; }
@@ -86,8 +85,11 @@ export function claimReward(db, questId, userId) {
   let minted = false;
   if (quest.reward_cc > 0) {
     try {
-      const r = mintCoins(db, { amount: quest.reward_cc, userId: uid, refId: `contrib_quest:${questId}:${uid}` });
-      minted = !!r?.ok;
+      // Gameplay reward: Sparks, not Concord Coin (lib/currency-map.js). The
+      // treasury mint this used credited no one and recorded dollars that
+      // never arrived. The claim row (reward_claimed_at) keeps it single-pay.
+      awardSparks(db, uid, quest.reward_cc, `contrib_quest:${questId}:${uid}`);
+      minted = true;
     } catch { minted = false; }
   }
   try {

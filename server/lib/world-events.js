@@ -165,27 +165,30 @@ export async function endEvent(eventId, userId = null) {
   event.endedAt = new Date().toISOString();
   event.updatedAt = new Date().toISOString();
 
-  // Reward distribution to attendees. Pre-this-fix, only realtime "you
-  // got rewards" toasts fired — the CC was never actually minted to the
-  // user's balance, so the wallet stayed flat and the toast was a lie.
-  // Now: real ledger mint per attendee, refId-based idempotency keeps
-  // a re-run of endEvent from double-paying.
+  // Reward distribution to attendees. A world-event reward is gameplay, so
+  // it is paid in Sparks (lib/currency-map.js: Concord Coin is only ever the
+  // proceeds of user sales and card purchases, dollar-backed). This used to
+  // call the treasury mint, which credited no one and recorded dollars that
+  // never arrived. Idempotent on the reason, so a re-run of endEvent won't
+  // pay an attendee twice.
   try {
     if (event.reward && event.attendees) {
       const io = globalThis._concordREALTIME?.io;
       const db = globalThis._concordSTATE?.db;
-      let mintCoins = null;
+      let awardSparks = null;
       if (db) {
-        try { ({ mintCoins } = await import("../economy/coin-service.js")); }
-        catch { /* coin-service unavailable on minimal builds */ }
+        try { ({ awardSparks } = await import("./currency.js")); }
+        catch { /* currency unavailable on minimal builds */ }
       }
       for (const [userId] of event.attendees) {
-        // Real ledger credit. refId is event-scoped + user-scoped, so
-        // a re-end of the event won't double-mint to the same attendee.
-        if (mintCoins && db && Number(event.reward.cc) > 0) {
-          try { mintCoins(db, { amount: Number(event.reward.cc), userId, refId: `event_reward:${eventId}:${userId}` }); }
-          catch (err) { /* mint failures shouldn't poison the rest of the loop */
-            if (typeof console !== "undefined") console.warn("[world-events] mint failed", { eventId, userId, err: err?.message });
+        const sparks = Number(event.reward.cc);
+        if (awardSparks && db && sparks > 0) {
+          const reason = `event_reward:${eventId}:${userId}`;
+          try {
+            const paid = db.prepare("SELECT 1 FROM sparks_ledger WHERE user_id = ? AND reason = ? LIMIT 1").get(userId, reason);
+            if (!paid) awardSparks(db, userId, sparks, reason);
+          } catch (err) { /* a failed award shouldn't poison the rest of the loop */
+            if (typeof console !== "undefined") console.warn("[world-events] sparks award failed", { eventId, userId, err: err?.message });
           }
         }
         // Realtime toast so the HUD updates without waiting for a poll.
@@ -193,7 +196,7 @@ export async function endEvent(eventId, userId = null) {
           io.to(`user:${userId}`).emit("event:reward", {
             eventId,
             eventTitle: event.title,
-            cc: event.reward.cc,
+            sparks: event.reward.cc,
             skillXp: event.reward.skillXp,
           });
           io.to(`user:${userId}`).emit("skill:xp-awarded", {

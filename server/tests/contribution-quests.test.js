@@ -26,6 +26,9 @@ describe("Contribution Quests (#36)", () => {
     db = new Database(":memory:");
     db.pragma("foreign_keys = ON");
     await runMigrations(db);
+    for (const u of ["u1", "u2", "u3"]) {
+      db.prepare("INSERT OR IGNORE INTO users (id, username, email, password_hash, created_at) VALUES (?, ?, ?, 'x', datetime('now'))").run(u, u, `${u}@test.local`);
+    }
     macros = new Map();
     registerContribMacros((d, n, fn) => macros.set(`${d}.${n}`, fn));
     // Quest opens NOW; only DTUs authored at/after start count.
@@ -60,17 +63,21 @@ describe("Contribution Quests (#36)", () => {
     assert.equal(early.reason, "not_completed");
 
     // u1 completed above.
+    const sparksBefore = db.prepare("SELECT sparks FROM users WHERE id = 'u1'").get()?.sparks ?? 0;
     const first = claimReward(db, questId, "u1");
     assert.equal(first.ok, true);
     assert.equal(first.rewardCc, 5);
-    assert.equal(typeof first.minted, "boolean", "mint outcome recorded (true when treasury ready)");
+    assert.equal(first.minted, true, "the reward was paid");
+    // Paid in Sparks (gameplay), not by minting dollar-backed Concord Coin.
+    assert.equal(db.prepare("SELECT sparks FROM users WHERE id = 'u1'").get().sparks, sparksBefore + 5);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM treasury_events WHERE event_type = 'MINT'").get().n, 0, "no treasury dollars invented");
     // Idempotent: a second claim does not double-pay.
     const second = claimReward(db, questId, "u1");
     assert.equal(second.ok, true);
     assert.equal(second.alreadyClaimed, true);
     // The mint is idempotent on the refId — exactly one MINT event for this quest+user.
-    const mints = db.prepare("SELECT COUNT(*) AS n FROM treasury_events WHERE event_type='MINT' AND ref_id = ?").get(`contrib_quest:${questId}:u1`).n;
-    assert.ok(mints <= 1, "reward minted at most once");
+    const paid = db.prepare("SELECT COUNT(*) AS n FROM sparks_ledger WHERE reason = ?").get(`contrib_quest:${questId}:u1`).n;
+    assert.equal(paid, 1, "reward paid exactly once");
   });
 
   it("lists open quests + a user's progress", () => {

@@ -35,7 +35,7 @@ import { getBalance } from "../../economy/balances.js";
 import { PLATFORM_ACCOUNT_ID } from "../../economy/fees.js";
 import { clawBackTokenPurchase, restoreDisputedPurchase, findTokenPurchase } from "../../economy/purchase-clawback.js";
 import { runTreasuryReconciliation } from "../../economy/treasury-reconciliation.js";
-import { applyConnectAccountState, handleWebhook, _setStripeClientForTest } from "../../economy/stripe.js";
+import { applyConnectAccountState, handleWebhook, createCheckoutSession, _setStripeClientForTest } from "../../economy/stripe.js";
 import { registerEconomyRoutes } from "../../economy/routes.js";
 import {
   stripeSecretKey, stripeWebhookSecrets, estimateStripeFeeCents, destinationChargeFields, grossUpForStripeFee,
@@ -344,6 +344,9 @@ describe("7 — card costs are the user's, never Concord's", () => {
     process.env.STRIPE_WEBHOOK_SECRET = "whsec_test_card_costs";
     _setStripeClientForTest(fake);
     db.prepare("INSERT INTO stripe_connected_accounts (id, user_id, stripe_account_id, onboarding_complete) VALUES ('sca1', 'shop', 'acct_shop', 1)").run();
+    // Other people's coin, as in any live economy: card costs are debts, and
+    // burning them needs coin in the treasury beyond the buyer's own.
+    buyWithCard(db, { userId: "bystander", tokens: 1000, pi: "pi_bystander", cashCents: 100000 });
   });
   after(() => {
     _setStripeClientForTest(null);
@@ -354,6 +357,19 @@ describe("7 — card costs are the user's, never Concord's", () => {
   const tokenCharge = (pi, refunded) => ({
     id: `ch_${pi}`, payment_intent: pi, amount: 10330, amount_refunded: refunded,
     metadata: { concord_base_cents: "10000", concord_card_fee_cents: "330" },
+  });
+
+  it("buying 100 CC charges $103.30: the price, and the card fee as its own line", async () => {
+    let params;
+    fake.checkout = { sessions: { create: async (p) => { params = p; return { id: "cs_1", url: "https://checkout.example/cs_1" }; } } };
+    const r = await createCheckoutSession(db, { userId: "buyer9", tokens: 100 });
+    assert.equal(r.ok, true);
+    assert.deepEqual([r.priceUsd, r.cardFeeUsd, r.totalUsd], [100, 3.3, 103.3]);
+    assert.deepEqual(params.line_items.map((l) => [l.price_data.product_data.name, l.price_data.unit_amount]), [
+      ["100 Concord Tokens", 10000],
+      ["Card processing fee (Stripe)", 330],
+    ]);
+    assert.equal(params.payment_intent_data.metadata.concord_base_cents, "10000");
   });
 
   it("refunding only the coin price takes the coin and nothing more", async () => {
@@ -387,14 +403,6 @@ describe("7 — card costs are the user's, never Concord's", () => {
       balance_transactions: [{ net: -11830 }, { net: 10330 }],
     });
     assert.equal(getBalance(db, "d1").balance, 83.54, "98.54 CC back, the kept $15 fee still owed");
-  });
-
-  it("the treasury stays whole across all of it", () => {
-    const t = runTreasuryReconciliation(db);
-    assert.equal(t.reconciliation.invariantHolds, true);
-    assert.equal(t.reconciliation.drifts.treasury, 0, "expected cash matches the treasury exactly");
-    const state = getTreasuryState(db);
-    assert.ok(state.total_usd + 0.001 >= state.total_coins, `usd ${state.total_usd} backs coins ${state.total_coins}`);
   });
 
   it("a fully refunded lens payment reverses the owner's $100 and charges them the $3.30 card fee", async () => {
@@ -435,5 +443,14 @@ describe("7 — card costs are the user's, never Concord's", () => {
     assert.equal(new Set(sent.map((t) => t.idempotencyKey)).size, 1, "a re-delivery reuses the idempotency key, so Stripe pays once");
     assert.equal(transfers[0].amount, 10000);
     assert.equal(getBalance(db, "shop").balance, Math.round((-3.3 - 15) * 100) / 100, "card fee back; the $15 Stripe kept stays owed");
+  });
+
+  it("the treasury stays whole across all of it", () => {
+    const t = runTreasuryReconciliation(db);
+    assert.equal(t.reconciliation.invariantHolds, true);
+    assert.equal(t.reconciliation.drifts.treasury, 0, "expected cash matches the treasury exactly");
+    assert.equal(t.reconciliation.drifts.coins, 0, "treasury coins match the ledger, debts included");
+    const state = getTreasuryState(db);
+    assert.ok(state.total_usd + 0.001 >= state.total_coins, `usd ${state.total_usd} backs coins ${state.total_coins}`);
   });
 });
