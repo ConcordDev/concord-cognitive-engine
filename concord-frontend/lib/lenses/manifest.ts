@@ -1031,7 +1031,7 @@ export const LENS_MANIFESTS: LensManifest[] = [
   },
   {
     domain: 'law',
-    accentColor: '#D46A86',
+    accentColor: '#6366f1',
     label: 'Law',
     artifacts: ['case', 'clause', 'draft', 'precedent', 'compliance_check'],
     macros: { list: 'lens.law.list', get: 'lens.law.get', create: 'lens.law.create', update: 'lens.law.update', delete: 'lens.law.delete', run: 'lens.law.run', export: 'lens.law.export' },
@@ -1726,7 +1726,7 @@ export const LENS_MANIFESTS: LensManifest[] = [
   // === LEGAL — Chambers (lens rebuild, 2026-12-11; Law folded in) ===
   {
     domain: 'legal',
-    accentColor: '#D46A86',
+    accentColor: '#6366f1',
     label: 'Legal',
     artifacts: ['Case', 'Contract', 'ComplianceItem', 'Filing', 'IPAsset', 'BriefBundle'],
     macros: { list: 'lens.legal.list', get: 'lens.legal.get', create: 'lens.legal.create', update: 'lens.legal.update', delete: 'lens.legal.delete', run: 'lens.legal.run', export: 'lens.legal.export' },
