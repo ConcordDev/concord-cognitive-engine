@@ -41843,7 +41843,7 @@ startJobWorker();
 
 
 // startup banner
-structuredLog("info", "server_starting", { version: VERSION, port: PORT, dotenvLoaded: DOTENV.loaded, dotenvPath: DOTENV.path, llmReady: LLM_READY, authMode: AUTH_MODE, jwt: AUTH_USES_JWT, apikey: AUTH_USES_APIKEY });
+structuredLog("info", "server_starting", { version: VERSION, port: PORT, dotenvLoaded: DOTENV.loaded, dotenvPath: DOTENV.path, llmReady: LLM_READY, authMode: AUTH_MODE, jwtAuth: AUTH_USES_JWT, apikeyAuth: AUTH_USES_APIKEY });
 
 // ── Agentic infrastructure init ───────────────────────────────────────────────
 import { skillRegistry } from "./lib/agentic/skills.js";
