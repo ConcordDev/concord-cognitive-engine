@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Piano, Drum, Music2, FolderOpen, Search, Upload, Loader2, Play, Square, Bell, Waves, AudioLines, Download, Share2 } from 'lucide-react';
+import { Piano, Drum, Music2, FolderOpen, Search, Upload, Loader2, Play, Square, Bell, Waves, AudioLines, Download, Share2, Link2, Copy } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { DAWProject } from '@/lib/daw/types';
 import { instrumentOptions } from '@/lib/daw/presets';
@@ -9,6 +9,7 @@ import { MUSIC_FILE_ACCEPT } from '@/lib/daw/music-filter';
 import { browseMusicLibrary, type LibraryItem } from '@/lib/daw/studio-api';
 import { downloadBlob, fetchLibraryFile, canShareFiles, shareFiles } from '@/lib/daw/export-share';
 import { showToast } from '@/components/common/Toasts';
+import { createSoundLink, listSoundLinks, soundLinkUrl, stopSoundLink, type SoundLink } from '@/lib/daw/share-links';
 import { STOCK_CATEGORIES, filterStockSounds, type StockCategory, type StockSound } from '@/lib/daw/stock-sounds';
 
 type Tab = 'instruments' | 'sounds' | 'files';
@@ -57,6 +58,7 @@ export function BrowserPanel({ project, onAddInstrument, onPlaceItem, onPlaceSto
   const [category, setCategory] = useState<StockCategory | 'all'>('all');
   const [q, setQ] = useState('');
   const [items, setItems] = useState<LibraryItem[] | null>(null);
+  const [links, setLinks] = useState<Map<string, SoundLink>>(new Map());
   const fileRef = useRef<HTMLInputElement>(null);
   const opts = useMemo(() => instrumentOptions(project.synthPresets), [project.synthPresets]);
 
@@ -69,6 +71,7 @@ export function BrowserPanel({ project, onAddInstrument, onPlaceItem, onPlaceSto
       // Server already filters to music; keep only files that can be placed.
       setItems(placeableItems(mine));
     });
+    void listSoundLinks().then((l) => { if (alive) setLinks(l); });
     return () => { alive = false; };
   }, [tab, source]);
 
@@ -171,7 +174,13 @@ export function BrowserPanel({ project, onAddInstrument, onPlaceItem, onPlaceSto
           items === null ? (
             <div className="flex items-center gap-1 p-2 text-xs text-zinc-500"><Loader2 className="h-3 w-3 animate-spin" /> Loading your sounds…</div>
           ) : filtered.length ? filtered.map((i) => (
-            <LibraryRow key={`${i.kind}-${i.id}`} item={i} onPlace={onPlaceItem} />
+            <LibraryRow
+              key={`${i.kind}-${i.id}`}
+              item={i}
+              onPlace={onPlaceItem}
+              link={links.get(i.id) || null}
+              onLinkChange={(l) => setLinks((m) => { const n = new Map(m); if (l) n.set(i.id, l); else n.delete(i.id); return n; })}
+            />
           )) : (
             <div className="p-2 text-[11px] leading-relaxed text-zinc-500">
               Your audio and MIDI files appear here: imports, saved mixes and stems from your Concord library. Click or drag one onto the timeline.
@@ -194,8 +203,52 @@ export function BrowserPanel({ project, onAddInstrument, onPlaceItem, onPlaceSto
 }
 
 /** A sound from the user's library: click or drag to place it, or download or share its file. */
-export function LibraryRow({ item, onPlace }: { item: LibraryItem; onPlace: (item: LibraryItem) => void }) {
-  const [working, setWorking] = useState<'download' | 'share' | null>(null);
+export function LibraryRow({ item, onPlace, link = null, onLinkChange }: {
+  item: LibraryItem;
+  onPlace: (item: LibraryItem) => void;
+  /** This sound's live public link, if it has one. */
+  link?: SoundLink | null;
+  onLinkChange?: (link: SoundLink | null) => void;
+}) {
+  const [working, setWorking] = useState<'download' | 'share' | 'link' | null>(null);
+  const [linkOpen, setLinkOpen] = useState(false);
+  const url = link ? soundLinkUrl(link.token) : null;
+  const copy = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast('success', 'Link copied. Anyone with it can listen and download this sound.');
+    } catch {
+      showToast('info', 'Copy the link from the box below.');
+    }
+  };
+  const toggleLink = async () => {
+    if (link) { setLinkOpen((o) => !o); return; }
+    setWorking('link');
+    try {
+      const made = await createSoundLink(item.id);
+      onLinkChange?.(made);
+      setLinkOpen(true);
+      await copy(soundLinkUrl(made.token));
+    } catch (e) {
+      showToast('error', e instanceof Error ? e.message : 'Could not make a link');
+    } finally {
+      setWorking(null);
+    }
+  };
+  const stop = async () => {
+    if (!link) return;
+    setWorking('link');
+    try {
+      await stopSoundLink(link.token);
+      onLinkChange?.(null);
+      setLinkOpen(false);
+      showToast('success', `Stopped sharing "${item.title}". The old link no longer opens.`);
+    } catch (e) {
+      showToast('error', e instanceof Error ? e.message : 'Could not stop the link');
+    } finally {
+      setWorking(null);
+    }
+  };
   const get = async (what: 'download' | 'share') => {
     setWorking(what);
     try {
@@ -215,7 +268,8 @@ export function LibraryRow({ item, onPlace }: { item: LibraryItem; onPlace: (ite
   };
   const iconBtn = 'rounded p-1 text-zinc-500 hover:bg-white/10 hover:text-white disabled:opacity-50';
   return (
-    <div className="group flex w-full items-center gap-1 rounded hover:bg-white/5" data-testid="studio-library-row">
+    <div className="rounded hover:bg-white/5" data-testid="studio-library-row">
+    <div className="group flex w-full items-center gap-1">
       <button
         draggable
         onDragStart={(e) => e.dataTransfer.setData('application/x-concord-music', JSON.stringify({ type: 'library', item } satisfies BrowserPayload))}
@@ -236,8 +290,31 @@ export function LibraryRow({ item, onPlace }: { item: LibraryItem; onPlace: (ite
           <button onClick={() => void get('share')} disabled={!!working} className={iconBtn} aria-label={`Share ${item.title}`} title="Send to your phone or another app" data-testid="studio-library-share">
             {working === 'share' ? <Loader2 className="h-3 w-3 animate-spin" /> : <Share2 className="h-3 w-3" />}
           </button>
+          <button
+            onClick={() => void toggleLink()}
+            disabled={!!working}
+            className={cn(iconBtn, link && 'text-emerald-300')}
+            aria-label={`Public link for ${item.title}`}
+            aria-pressed={!!link}
+            aria-expanded={linkOpen}
+            title={link ? 'Shared by link: show or stop the link' : 'Make a link anyone can open'}
+            data-testid="studio-library-link"
+          >
+            {working === 'link' ? <Loader2 className="h-3 w-3 animate-spin" /> : <Link2 className="h-3 w-3" />}
+          </button>
         </>
       )}
+    </div>
+    {linkOpen && link && url && (
+      <div className="space-y-1 px-2 pb-2 text-[10px] text-zinc-400" data-testid="studio-library-link-panel">
+        <div className="flex items-center gap-1">
+          <input readOnly value={url} onFocus={(e) => e.currentTarget.select()} aria-label={`Link for ${item.title}`} className="min-w-0 flex-1 rounded bg-black/40 px-1.5 py-1 text-[10px] text-zinc-200" />
+          <button onClick={() => void copy(url)} className={iconBtn} aria-label="Copy link"><Copy className="h-3 w-3" /></button>
+        </div>
+        <p className="leading-relaxed">Anyone with this link can listen and download, no account needed. It stops working if you stop sharing, sell the sound or delete it.</p>
+        <button onClick={() => void stop()} disabled={!!working} className="rounded bg-white/10 px-2 py-1 text-[10px] text-zinc-200 hover:bg-red-500/30 disabled:opacity-50" data-testid="studio-library-link-stop">Stop sharing</button>
+      </div>
+    )}
     </div>
   );
 }
