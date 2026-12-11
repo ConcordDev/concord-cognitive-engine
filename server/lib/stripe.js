@@ -7,7 +7,7 @@
  * rather than constructing their own Stripe instance.
  *
  * Usage:
- *   import { getStripe, STRIPE_ENABLED } from "../lib/stripe.js";
+ *   import { getStripe, stripeEnabled } from "../lib/stripe.js";
  *   const stripe = await getStripe();
  */
 
@@ -18,7 +18,13 @@
  * such as `sk_REPLACE_ME` must leave payments OFF so the UI shows them as
  * unavailable, instead of reading as on and failing at the first charge.
  */
-export const STRIPE_ENABLED = isStripeSecretConfigured();
+//
+// Read on every call, never at import: server.js loads .env after its static
+// imports are evaluated, so an import-time constant stayed false even with a
+// real key in .env. A missing key remains the off switch.
+export function stripeEnabled() {
+  return isStripeSecretConfigured();
+}
 
 /** Webhook signing secret — required for verifying inbound Stripe events. */
 export const STRIPE_WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET || "";
@@ -44,7 +50,7 @@ let _stripe = null;
  * @returns {Promise<import('stripe').default | null>}
  */
 export async function getStripe() {
-  if (!STRIPE_ENABLED) return null;
+  if (!stripeEnabled()) return null;
   if (_stripe) return _stripe;
 
   try {
@@ -65,8 +71,7 @@ export async function getStripe() {
  * not configured — they must not be sent to Stripe and must not unlock a
  * "paid" state. Restricted keys (`rk_…`) are not accepted here.
  */
-// The pattern lives inside the function: STRIPE_ENABLED above calls this at
-// module load, before a module-level const here would be initialised.
+// Reads process.env on every call (see stripeEnabled above).
 export function stripeSecretKey() {
   const key = String(process.env.STRIPE_SECRET_KEY || "").trim();
   return /^sk_(test|live)_/.test(key) && !/REPLACE|PLACEHOLDER|CHANGE_?ME|YOUR_/i.test(key) ? key : "";

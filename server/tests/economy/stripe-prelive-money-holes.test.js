@@ -79,12 +79,12 @@ describe("1 — a placeholder key leaves payments off", () => {
     }
   });
 
-  it("every STRIPE_ENABLED flag the UI reads is false under the .env.example placeholder", () => {
-    // Module-load constants, so read them in a fresh process with the placeholder set.
+  it("every Stripe-enabled flag the UI reads is false under the .env.example placeholder", () => {
+    // Read in a fresh process with the placeholder set.
     const out = execFileSync(process.execPath, ["--input-type=module", "-e", `
       const lib = await import("./lib/stripe.js");
       const econ = await import("./economy/stripe.js");
-      console.log(JSON.stringify({ lib: lib.STRIPE_ENABLED, econ: econ.STRIPE_ENABLED }));
+      console.log(JSON.stringify({ lib: lib.stripeEnabled(), econ: econ.stripeEnabled() }));
     `], { cwd: SERVER_DIR, env: { ...process.env, STRIPE_SECRET_KEY: "sk_REPLACE_ME_NOT_A_REAL_KEY", NODE_ENV: "test" }, encoding: "utf8" });
     const flags = JSON.parse(out.trim().split("\n").pop());
     assert.deepEqual(flags, { lib: false, econ: false });

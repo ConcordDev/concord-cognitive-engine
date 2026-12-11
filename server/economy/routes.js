@@ -17,7 +17,7 @@ import { isCcBlockedForActor } from "../lib/agent-guardrails.js";
 import { economyAudit, auditCtx } from "./audit.js";
 import {
   createCheckoutSession, handleWebhook, createConnectOnboarding,
-  getConnectStatus, refreshConnectStatus, processStripeWithdrawal, STRIPE_ENABLED,
+  getConnectStatus, refreshConnectStatus, processStripeWithdrawal, stripeEnabled,
   MIN_WITHDRAW_TOKENS, MAX_WITHDRAW_TOKENS_PER_DAY,
 } from "./stripe.js";
 import {
@@ -359,7 +359,7 @@ export function registerEconomyRoutes(app, db, opts = {}) {
       }
 
       // Check Stripe Connect account if Stripe is enabled
-      if (STRIPE_ENABLED) {
+      if (stripeEnabled()) {
         let connectStatus = getConnectStatus(db, userId);
         // The onboarding webhook only reaches a Connect endpoint; ask Stripe
         // directly before telling a creator they are not set up.
@@ -484,7 +484,7 @@ export function registerEconomyRoutes(app, db, opts = {}) {
 
       // Use Stripe Connect if enabled, otherwise local-only processing
       let result;
-      if (STRIPE_ENABLED) {
+      if (stripeEnabled()) {
         result = await processStripeWithdrawal(db, {
           withdrawalId: req.params.id,
           requestId: ctx.requestId,
@@ -652,7 +652,7 @@ export function registerEconomyRoutes(app, db, opts = {}) {
 
   app.post("/api/economy/buy/checkout", authRequired, async (req, res) => {
     try {
-      if (!STRIPE_ENABLED) {
+      if (!stripeEnabled()) {
         return res.status(503).json({ ok: false, error: "stripe_not_configured" });
       }
 
@@ -712,7 +712,7 @@ export function registerEconomyRoutes(app, db, opts = {}) {
 
   app.post("/api/stripe/connect/onboard", authRequired, async (req, res) => {
     try {
-      if (!STRIPE_ENABLED) {
+      if (!stripeEnabled()) {
         return res.status(503).json({ ok: false, error: "stripe_not_configured" });
       }
 
@@ -750,7 +750,7 @@ export function registerEconomyRoutes(app, db, opts = {}) {
       // A creator returning from Stripe onboarding lands on Billing, which
       // reads this route: refresh from Stripe so a finished onboarding shows
       // as finished even when no Connect webhook endpoint is configured.
-      if (STRIPE_ENABLED && result.connected && !result.onboardingComplete) {
+      if (stripeEnabled() && result.connected && !result.onboardingComplete) {
         const fresh = await refreshConnectStatus(db, userId);
         result = { ...result, onboardingComplete: Boolean(fresh.onboardingComplete) };
       }
@@ -769,7 +769,7 @@ export function registerEconomyRoutes(app, db, opts = {}) {
   app.get("/api/economy/config", (_req, res) => {
     res.json({
       ok: true,
-      stripeEnabled: STRIPE_ENABLED,
+      stripeEnabled: stripeEnabled(),
       fees: FEES,
       minWithdrawal: MIN_WITHDRAW_TOKENS,
       maxWithdrawalPerDay: MAX_WITHDRAW_TOKENS_PER_DAY,

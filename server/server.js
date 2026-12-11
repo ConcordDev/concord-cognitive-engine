@@ -70778,8 +70778,8 @@ app.post("/api/economy/buy", requireAuth(), asyncHandler(async (req, res) => {
     // returning { ok: false, error: "stripe_disabled" }, and we
     // surface that as a 503 so the frontend wallet can render a
     // "payments not set up" state instead of a generic 500.
-    const { createCheckoutSession, STRIPE_ENABLED } = await import("./economy/stripe.js");
-    if (!STRIPE_ENABLED) {
+    const { createCheckoutSession, stripeEnabled } = await import("./economy/stripe.js");
+    if (!stripeEnabled()) {
       return res.status(503).json({
         ok: false,
         error: "payments_not_configured",
@@ -70816,8 +70816,8 @@ app.post("/api/economy/buy/checkout", requireAuth(), asyncHandler(async (req, re
     return res.status(400).json({ ok: false, error: "tokens must be between 5 and 2,000" });
   }
   try {
-    const { createCheckoutSession, STRIPE_ENABLED } = await import("./economy/stripe.js");
-    if (!STRIPE_ENABLED) {
+    const { createCheckoutSession, stripeEnabled } = await import("./economy/stripe.js");
+    if (!stripeEnabled()) {
       return res.status(503).json({ ok: false, error: "payments_not_configured", hint: "Set STRIPE_SECRET_KEY in .env to enable token purchases" });
     }
     const result = await createCheckoutSession(db, { userId, tokens, requestId: req.id || undefined, ip: req.ip });
@@ -70841,8 +70841,8 @@ app.post("/api/economy/buy/checkout", requireAuth(), asyncHandler(async (req, re
 // STRIPE_WEBHOOK_SECRET. No auth gate — Stripe authenticates via the signature.
 app.post("/api/stripe/webhook", asyncHandler(async (req, res) => {
   try {
-    const { handleWebhook, STRIPE_ENABLED } = await import("./economy/stripe.js");
-    if (!STRIPE_ENABLED) return res.status(503).json({ ok: false, error: "payments_not_configured" });
+    const { handleWebhook, stripeEnabled } = await import("./economy/stripe.js");
+    if (!stripeEnabled()) return res.status(503).json({ ok: false, error: "payments_not_configured" });
     if (!req.rawBody) {
       // rawBody is only captured for whitelisted paths in middleware/index.js;
       // if it's missing the signature can't be verified — fail closed.
@@ -89721,8 +89721,8 @@ app.post('/api/economic/tokens/purchase', (_req, res) => {
 // and writes the ledger.
 app.post('/api/economic/webhook', async (req, res) => {
   try {
-    const { handleWebhook, STRIPE_ENABLED: enabled } = await import('./economy/stripe.js');
-    if (!enabled) return res.status(503).json({ ok: false, error: 'payments_not_configured' });
+    const { handleWebhook, stripeEnabled } = await import('./economy/stripe.js');
+    if (!stripeEnabled()) return res.status(503).json({ ok: false, error: 'payments_not_configured' });
     if (!req.rawBody) return res.status(400).json({ ok: false, error: 'missing_raw_body' });
     const result = await handleWebhook(db, {
       rawBody: req.rawBody,
