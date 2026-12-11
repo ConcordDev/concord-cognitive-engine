@@ -218,3 +218,106 @@ describe("dead-macro-call detector — end to end", () => {
     assert.equal(findingsOf(r, "dead_macro_call").length, 0);
   });
 });
+
+// Owner-authorized bidirectional fix (2026-12-11): registrations made
+// through wrapper helpers. Each shape below is copied from a real domain
+// that the old static scan reported as a dead call (chem registerCalc,
+// repos ghAction, gmail run, market publicRead, research-live
+// buildArxivMacro). The negative cases pin that the pass never guesses.
+describe("dead-macro-call detector — wrapper registrations", () => {
+  let dir;
+  afterEach(async () => { if (dir) await rm(dir, { recursive: true, force: true }); });
+
+  const frontendCalling = (pairs) => [
+    `'use client';`,
+    `import { lensRun } from '@/lib/api/client';`,
+    `export default function Page() {`,
+    ...pairs.map(([d, m]) => `  lensRun('${d}', '${m}', {});`),
+    `  return null;`,
+    `}`,
+  ].join("\n");
+
+  it("credits fixed-domain, pass-through and loop-resolved wrappers, so their calls do not fire", async () => {
+    dir = await tmpRepo({
+      "server/domains/chem.js": [
+        `export default function registerChem(registerLensAction) {`,
+        `  const registerCalc = (name, fn) => registerLensAction("chem", name, fn);`,
+        `  registerCalc("molecular-weight", () => ({ ok: true }));`,
+        `  const ghAction = (name, fn) => registerLensAction("repos", name, async (_c, _a, p = {}) => {`,
+        `    try { return await fn(p); } catch (e) { return { ok: false }; }`,
+        `  });`,
+        `  ghAction("github-trending", async () => ({ ok: true }));`,
+        `}`,
+      ].join("\n"),
+      "server/domains/market-house.js": [
+        `export function publicRead(register, domain, name, handler) {`,
+        `  return register(domain, name, handler);`,
+        `}`,
+        `export default function registerHouse(registerLensAction) {`,
+        `  publicRead(registerLensAction, "market", "house-terms", () => ({ ok: true }));`,
+        `}`,
+      ].join("\n"),
+      "server/domains/market-board.js": [
+        `import { publicRead } from "./market-house.js";`,
+        `export default function registerBoard(registerLensAction) {`,
+        `  publicRead(registerLensAction, "market", "board", () => ({ ok: true }));`,
+        `}`,
+      ].join("\n"),
+      "server/domains/research-live.js": [
+        `const CATEGORY_FOR_DOMAIN = {`,
+        `  physics: "physics",`,
+        `  "quantum": "quant-ph",`,
+        `};`,
+        `function buildArxivMacro(register, domain) {`,
+        `  register(domain, "live_arxiv", async () => ({ ok: true }));`,
+        `}`,
+        `export default function registerResearchLive(register) {`,
+        `  for (const domain of Object.keys(CATEGORY_FOR_DOMAIN)) {`,
+        `    buildArxivMacro(register, domain);`,
+        `  }`,
+        `  for (const d of ["ai", "bio"]) buildArxivMacro(register, d);`,
+        `}`,
+      ].join("\n"),
+      "concord-frontend/app/lenses/w/page.tsx": frontendCalling([
+        ["chem", "molecular-weight"], ["repos", "github-trending"], ["market", "house-terms"],
+        ["market", "board"], ["physics", "live_arxiv"], ["quantum", "live_arxiv"],
+        ["ai", "live_arxiv"], ["bio", "live_arxiv"],
+      ]),
+    });
+    const pairs = await buildRegisteredMacroPairs(dir);
+    for (const k of [
+      "chem molecular-weight", "repos github-trending", "market house-terms", "market board",
+      "physics live_arxiv", "quantum live_arxiv", "ai live_arxiv", "bio live_arxiv",
+    ]) assert.ok(pairs.has(k), `wrapper registration ${k} not credited`);
+    const r = await runDeadMacroCallDetector({ root: dir });
+    assert.equal(r.ok, true);
+    assert.deepEqual(findingsOf(r, "dead_macro_call"), []);
+  });
+
+  it("still FIRES next to wrappers: no unresolvable arg is guessed, no unimported wrapper applies", async () => {
+    dir = await tmpRepo({
+      "server/domains/chem.js": [
+        `export default function registerChem(registerLensAction, names) {`,
+        `  const registerCalc = (name, fn) => registerLensAction("chem", name, fn);`,
+        `  registerCalc("molecular-weight", () => ({ ok: true }));`,
+        `  for (const n of names) registerCalc(n, () => ({ ok: true }));`,
+        `}`,
+      ].join("\n"),
+      "server/domains/house.js": [
+        `export function publicRead(register, domain, name, handler) { return register(domain, name, handler); }`,
+      ].join("\n"),
+      // Calls a same-named helper it never imported: must not be credited.
+      "server/domains/other.js": [
+        `export default function registerOther(registerLensAction) {`,
+        `  publicRead(registerLensAction, "market", "phantom", () => ({ ok: true }));`,
+        `}`,
+      ].join("\n"),
+      "concord-frontend/app/lenses/w/page.tsx": frontendCalling([
+        ["chem", "molecular-weight"], ["chem", "calc-ph"], ["market", "phantom"],
+      ]),
+    });
+    const r = await runDeadMacroCallDetector({ root: dir });
+    const dead = findingsOf(r, "dead_macro_call").map((f) => `${f.evidence.domain}.${f.evidence.macro}`).sort();
+    assert.deepEqual(dead, ["chem.calc-ph", "market.phantom"]);
+  });
+});
