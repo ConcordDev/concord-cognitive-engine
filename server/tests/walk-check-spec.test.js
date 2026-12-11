@@ -5,7 +5,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { validateSpec } from "../../scripts/walk/check-spec.mjs";
-import { runSpec, credentialsFor, launchBrowser } from "../../scripts/walk/run-check.mjs";
+import { runSpec, credentialsFor, launchBrowser, findFallbackBrowser, FALLBACK_BROWSERS } from "../../scripts/walk/run-check.mjs";
 
 const PAGES = {
   "/good": `<!doctype html><html><body style="margin:0;background:#fff">
@@ -242,4 +242,14 @@ test("the format checks the new kinds", () => {
   assert.equal(validateSpec(spec({ steps: [{ do: "dialog", action: "accept" }], expect: [{ countChange: { target: { role: "listitem" }, by: 1 } }] })).ok, true);
   assert.equal(validateSpec(spec({ steps: [{ do: "dialog", action: "ok" }] })).ok, false);
   assert.equal(validateSpec(spec({ expect: [{ countChange: { target: { role: "listitem" } } }] })).ok, false);
+});
+
+test("without Playwright's pinned build, the walker falls back to a preinstalled browser (CI runners ship system Chrome)", () => {
+  // Nothing installed → no fallback; the launch error stands.
+  assert.equal(findFallbackBrowser(() => false), null);
+  // Only system Chrome (a GitHub ubuntu runner): it is used.
+  assert.equal(findFallbackBrowser((p) => p === "/usr/bin/google-chrome"), "/usr/bin/google-chrome");
+  // The cloud-session browser wins when both exist.
+  assert.equal(findFallbackBrowser(() => true), FALLBACK_BROWSERS[0]);
+  assert.equal(FALLBACK_BROWSERS[0], "/opt/pw-browsers/chromium");
 });

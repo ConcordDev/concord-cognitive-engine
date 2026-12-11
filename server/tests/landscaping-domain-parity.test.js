@@ -962,9 +962,11 @@ describe("landscaping — crew certifications", () => {
     assert.match(call("cert-add", ctxA, {}).error, /crewMemberName required/);
     assert.match(call("cert-add", ctxA, { crewMemberName: "Alex Rivera" }).error, /certType required/);
     assert.match(call("cert-add", ctxA, { crewMemberName: "Alex Rivera", certType: "ISA Certified Arborist" }).error, /issuingBody required/);
+    // Relative expiry (a fixed calendar date drifts into the 30-day expiring_soon window as time passes).
+    const farExpiry = new Date(Date.now() + 365 * 86400000).toISOString().slice(0, 10);
     const r = call("cert-add", ctxA, {
       crewMemberName: "Alex Rivera", certType: "ISA Certified Arborist", issuingBody: "International Society of Arboriculture",
-      licenseNumber: "ISA-12345", issueDate: "2024-01-01", expiryDate: "2027-01-01",
+      licenseNumber: "ISA-12345", issueDate: "2024-01-01", expiryDate: farExpiry,
     });
     assert.equal(r.ok, true);
     assert.equal(r.result.certification.crewMemberName, "Alex Rivera");

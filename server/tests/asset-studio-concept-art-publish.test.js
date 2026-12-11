@@ -65,6 +65,19 @@ function validBuildingParams(overrides = {}) {
   };
 }
 
+// GB-1536: lens.run now scopes anonymous callers to published/public artifacts,
+// so an anon-owned private artifact is refused ("not found") before the
+// action handler runs. To pin the HANDLER's own anon refusal too, run the
+// action against a public artifact as the anon actor.
+async function anonLensRun(domain, action, params, anonCtx) {
+  const { runMacro, STATE } = await load();
+  const id = `anon-${domain}-${randomUUID()}`;
+  STATE.lensArtifacts.set(id, { id, domain, type: domain, data: {}, meta: { visibility: "public" }, ownerId: "anon", createdBy: "anon" });
+  const r = await runMacro("lens", "run", { id, action, params }, anonCtx);
+  if (r && typeof r === "object" && r.ok === false && !("result" in r)) return { ...r, result: r };
+  return r;
+}
+
 describe("art.artwork-publish-as-concept — real DB round-trip", () => {
   it("mints a real, owner-attributed dtus row with meta.type='concept_art' and the actual layer/stroke data", async () => {
     const artworkId = await createArtworkWithStroke(artistCtx, "My Sketch");
@@ -126,9 +139,14 @@ describe("art.artwork-publish-as-concept — real DB round-trip", () => {
   it("rejects an unauthenticated/anon caller", async () => {
     const artworkId = await createArtworkWithStroke(artistCtx, "AuthGate");
     const anonCtx = { ...artistCtx, actor: { ...artistCtx.actor, userId: "anon" } };
-    const r = await lensRun("art", "artwork-publish-as-concept", { params: { id: artworkId } }, anonCtx);
+    // Gate layer: an anon-owned private artifact is refused before the handler.
+    const gated = await lensRun("art", "artwork-publish-as-concept", { params: { id: artworkId } }, anonCtx);
+    assert.equal(gated.ok, false);
+    assert.equal(gated.result.error, "not found");
+    // Handler layer: the shared anon-write gate (lib/lens-authz.js guardAnonWrites)
+    // refuses even when the artifact is publicly visible.
+    const r = await anonLensRun("art", "artwork-publish-as-concept", { id: artworkId }, anonCtx);
     assert.equal(r.result.ok, false);
-    // The shared anon-write gate (lib/lens-authz.js guardAnonWrites) refuses first.
     assert.match(r.result.error, /authentication required|auth_required/);
   });
 

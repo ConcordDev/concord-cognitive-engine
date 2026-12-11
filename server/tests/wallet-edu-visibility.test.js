@@ -74,9 +74,15 @@ describe("education cohort/discussion lists follow course visibility", () => {
     assert.deepEqual(call("education", "cohorts-list", B, { courseId: draft.id }).result.cohorts, []);
     const texts = (ctx, p = {}) => call("education", "discussions-list", ctx, p).result.discussions.map(d => d.text).sort();
     assert.deepEqual(texts(A), ["hello", "secret"]);
+    // A course's forum belongs to its creator and enrolled learners
+    // (inCourseRoom): an outsider sees neither course's posts, and anon sees none.
+    assert.deepEqual(texts(B), []);
+    assert.deepEqual(texts(B, { courseId: draft.id }), []);
+    assert.deepEqual(texts({ userId: "anon" }), []);
+    // enrolling in the published course opens its room — but not the draft's
+    assert.equal(call("education", "enrollments-enroll", B, { courseId: pub.id }).ok, true);
     assert.deepEqual(texts(B), ["hello"]);
     assert.deepEqual(texts(B, { courseId: draft.id }), []);
-    assert.deepEqual(texts({ userId: "anon" }), ["hello"]);
     // B can't post into or join the draft course's records either
     assert.equal(call("education", "discussions-post", B, { courseId: draft.id, text: "x" }).ok, false);
     const draftCohort = call("education", "cohorts-list", A, { courseId: draft.id }).result.cohorts[0];

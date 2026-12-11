@@ -513,9 +513,9 @@ describe("automotive — backlog parity macros", () => {
     const v = call("vehicles-create", ctxX, { name: "Car", odometer: 59000 }).result.vehicle;
     const past = new Date(Date.now() - 5 * 86_400_000).toISOString().slice(0, 10);
     const soon = new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10);
-    call("renewals-create", ctxX, { vehicleId: v.id, kind: "registration", renewalDate: past });
-    call("renewals-create", ctxX, { vehicleId: v.id, kind: "insurance", renewalDate: soon, reminderDays: 30 });
-    call("renewals-create", ctxX, { vehicleId: v.id, kind: "warranty", renewalDate: "2099-01-01", coverageLimitMiles: 60000 });
+    call("renewals-create", ctxX, { vehicleId: v.id, kind: "registration", title: "registration renewal", renewalDate: past });
+    call("renewals-create", ctxX, { vehicleId: v.id, kind: "insurance", title: "insurance renewal", renewalDate: soon, reminderDays: 30 });
+    call("renewals-create", ctxX, { vehicleId: v.id, kind: "warranty", title: "warranty renewal", renewalDate: "2099-01-01", coverageLimitMiles: 60000 });
     const r = call("renewals-list", ctxX, { vehicleId: v.id });
     assert.equal(r.ok, true);
     assert.equal(r.result.expiredCount, 1);
@@ -528,8 +528,8 @@ describe("automotive — backlog parity macros", () => {
     const v = call("vehicles-create", ctxX, { name: "Car" }).result.vehicle;
     const far = new Date(Date.now() + 300 * 86_400_000).toISOString().slice(0, 10);
     const near = new Date(Date.now() + 20 * 86_400_000).toISOString().slice(0, 10);
-    call("renewals-create", ctxX, { vehicleId: v.id, kind: "lease", renewalDate: far, reminderDays: 5 });
-    call("renewals-create", ctxX, { vehicleId: v.id, kind: "insurance", renewalDate: near, reminderDays: 5 });
+    call("renewals-create", ctxX, { vehicleId: v.id, kind: "lease", title: "lease renewal", renewalDate: far, reminderDays: 5 });
+    call("renewals-create", ctxX, { vehicleId: v.id, kind: "insurance", title: "insurance renewal", renewalDate: near, reminderDays: 5 });
     const r = call("renewals-upcoming", ctxX, { withinDays: 60 });
     assert.equal(r.ok, true);
     assert.equal(r.result.count, 1);

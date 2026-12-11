@@ -17,7 +17,7 @@ function mkState(n = 400) {
   const dtus = new Map(); const lens = new Map();
   for (let i = 0; i < n; i++) {
     const parents = i > 4 ? ["d" + (i - 2), i % 7 === 0 ? "ghost" + i : "d" + (i - 4)] : [];
-    dtus.set("d" + i, { id: "d" + i, tags: [DOMS[i % 4], "t" + (i % 5)], lineage: { parents }, parentId: i % 11 === 0 && i > 0 ? "ghostP" + i : null, tier: "regular", title: "T" + i });
+    dtus.set("d" + i, { id: "d" + i, tags: [DOMS[i % 4], "t" + (i % 5)], lineage: { parents }, parentId: i % 11 === 0 && i > 0 ? "ghostP" + i : null, tier: "regular", title: "T" + i, ownerId: "u1", meta: { visibility: "public" } }); // public + owned: the repair never re-mints private DTUs (7d522b4542)
     if (i % 3) lens.set(`dtu_lens_${DOMS[i % 4]}_d${i}`, { id: i });
   }
   const citedBy = new Map([["d1", new Set(["d2", "nope1"])], ["goneCited", new Set(["d3", "d4"])], ["d5", new Set(["d6"])]]);

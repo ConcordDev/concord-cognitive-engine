@@ -102,28 +102,51 @@ test("small fixture matches naive greedy reference", async () => {
   assert.deepEqual(macroClusters(r, "y_"), expected);
 });
 
-test("tiny budget returns truncated:true", async () => {
+test("tiny budget returns truncated:true", async (t) => {
   const W = "budget-test-world";
   for (let i = 0; i < 50; i++) {
     seed(`budget_${i}`, `topic${i} alpha beta gamma`, [`tag${i}`], W);
   }
-  const r = await runMacro("dtu", "cluster", { budgetMs: 1 }, ctx);
+  // Whether 50 items outlast a real 1ms budget depends on how fast the box
+  // is (a fast machine clusters them in <1ms and legitimately completes).
+  // Pin the mechanism deterministically instead: a wall clock that advances
+  // 2ms per read always exceeds a 1ms budget by the first deadline check.
+  let clock = Date.now();
+  const dateNow = t.mock.method(Date, "now", () => (clock += 2));
+  let r;
+  try {
+    r = await runMacro("dtu", "cluster", { budgetMs: 1 }, ctx);
+  } finally {
+    dateNow.mock.restore();
+  }
   assert.equal(r.ok, true);
   assert.equal(r.truncated, true, "1ms budget must truncate");
 });
 
-test("large pass yields to the event loop before resolving", async () => {
+test("large pass yields to the event loop before resolving", async (t) => {
   const W = "yield-large-world";
   for (let i = 0; i < 1200; i++) {
     seed(`bigyield_${i}`, `topic${i} alpha beta gamma shared${i % 5}`, [`tag${i}`], W);
   }
+  // The macro yields only once a 25ms time slice is used up, so on a fast box
+  // the whole pass can finish inside one slice and never yield (measured ~10ms
+  // for this fixture). Make every slice check see an exhausted slice by
+  // advancing the perf clock 30ms per read, then assert a macrotask
+  // (setImmediate) scheduled before the call ran before the macro resolved —
+  // that can only happen if the pass yielded to the event loop.
+  let perf = performance.now();
+  const perfNow = t.mock.method(performance, "now", () => (perf += 30));
   let yielded = false;
-  const flag = setInterval(() => { yielded = true; }, 5);
-  const r = await runMacro("dtu", "cluster", {}, ctx);
-  clearInterval(flag);
+  setImmediate(() => { yielded = true; });
+  let r;
+  try {
+    r = await runMacro("dtu", "cluster", {}, ctx);
+  } finally {
+    perfNow.mock.restore();
+  }
   assert.equal(r.ok, true);
   assert.ok(r.clusters.length > 0);
-  assert.ok(yielded, "setImmediate yield must let the 5ms ticker fire before clustering resolves");
+  assert.ok(yielded, "setImmediate yield must let the event loop run before clustering resolves");
 });
 
 test("maxItems caps the input set without changing small-fixture output", async () => {

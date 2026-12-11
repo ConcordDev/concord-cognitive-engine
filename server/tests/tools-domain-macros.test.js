@@ -97,8 +97,8 @@ describe("tools — e-signature full workflow (create → sign → complete → 
     const final = (await call("esign-detail", ctxA, { envelopeId: env.id })).result.envelope;
     assert.equal(final.status, "completed");
     assert.ok(final.completedAt);
-    // audit trail: created, signed (sender), link_created, signed (link), completed
-    assert.deepEqual(final.audit.map((a) => a.event), ["created", "signed", "link_created", "signed", "completed"]);
+    // audit trail: created, signed (sender), routed (FIX-tools-007), link_created, signed (link), completed
+    assert.deepEqual(final.audit.map((a) => a.event), ["created", "signed", "routed", "link_created", "signed", "completed"]);
 
     // verify — all signatures valid, document intact
     const verified = await call("esign-verify", ctxA, { envelopeId: env.id });

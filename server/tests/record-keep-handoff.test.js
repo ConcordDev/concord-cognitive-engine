@@ -94,7 +94,9 @@ describe("board card detail keep", () => {
         description: "Ship the checklist",
         labels: ["frontend"],
         dueDate: "2026-11-01",
-        assignee: "alex",
+        // An assignee must be a member of the board (card-create rejects
+        // non-members); the owner is the one member a fresh board has.
+        assignee: ctx.actor.userId,
       },
     }, ctx);
     assert.equal(cardR.ok, true);
@@ -139,7 +141,7 @@ describe("board card detail keep", () => {
         labels: card.labels,
       },
       meta: { visibility: "private", consent: { allowCitations: false }, createdFrom: "board" },
-    }, ["Proof card", "Ship the checklist", column.name, "alex"]);
+    }, ["Proof card", "Ship the checklist", column.name, ctx.actor.userId]);
   });
 });
 

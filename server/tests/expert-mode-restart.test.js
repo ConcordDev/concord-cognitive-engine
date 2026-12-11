@@ -16,6 +16,7 @@ import registerExpertModeMacros from "../domains/expert-mode.js";
 import { serializeLensState, hydrateLensState, LENS_STATE_KEYS } from "../lib/lens-state-persistence.js";
 import { httpStatusForLensFailure } from "../lib/lens-run-http.js";
 import { up as upMig170 } from "../migrations/170_byo_brain_overrides.js";
+import { up as upMig525 } from "../migrations/525_ai_cost_controls.js"; // free-brain daily budget tables
 
 const ACTIONS = new Map();
 function register(domain, name, fn) {
@@ -40,6 +41,7 @@ function setupDb() {
     );
   `);
   upMig170(db);
+  upMig525(db);
   db.prepare(
     `INSERT INTO dtus (id, title, content, creator_id, scope, minted_by_provider, minted_by_model)
      VALUES (?, ?, ?, ?, ?, ?, ?)`,

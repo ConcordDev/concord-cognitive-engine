@@ -82,7 +82,7 @@ describe("mentorship pure-compute analytics", () => {
   });
 
   it("developmentPlan returns 26-week roadmap", () => {
-    const r = call("developmentPlan", ctxM, { data: { targetRole: "Lead", skillGaps: ["a"] } }, {});
+    const r = call("developmentPlan", ctxM, { data: { currentSkills: ["Python"], targetRole: "Lead", skillGaps: ["Leadership"] } }, {});
     assert.equal(r.ok, true);
     assert.equal(r.result.timelineWeeks, 26);
     assert.equal(r.result.milestones.length, 4);

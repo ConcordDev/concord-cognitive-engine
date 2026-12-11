@@ -37,7 +37,9 @@ describe("form validation sweep", () => {
     assert.match(`${zero.field || ""} ${zero.error || ""}`, /rewardCc/);
     const negative = call("bounties", "create", { ...base, rewardCc: -5 });
     assert.equal(negative.ok, false);
-    assert.match(`${negative.field || ""} ${negative.error || ""}`, /rewardCc/);
+    // FIX-bounties-003: a negative is caught by the numeric-poison gate, which now
+    // states the bound in words instead of naming the internal field.
+    assert.match(negative.error, /Reward must be a whole number between 1 and 1,000,000 CC/);
     const letters = call("bounties", "create", { ...base, rewardCc: "abc" });
     assert.equal(letters.ok, false);
     const ok = call("bounties", "create", { ...base, rewardCc: 25 });

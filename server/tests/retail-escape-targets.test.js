@@ -1,7 +1,7 @@
 // FIX-retail-010 / FIX-retail-011 — source pins.
 // 010: CustomersPanel had no keydown handling at all; Escape left the
-// New customer form open from every focus context. The fix adds an
-// effect keyed on the form's open state that closes it on Escape.
+// New customer form open from every focus context. The fix closes it on
+// Escape via an onKeyDown on the form container (and refocuses the opener).
 // 011: the retail section rail buttons (~37px), sub-view tabs and the
 // Save storefront button (28px) sat below the 44px tap floor; the fix
 // gives them min-h-11 (personas-010 form).
@@ -17,10 +17,11 @@ const app = readFileSync(join(root, "concord-frontend/components/retail/app/Reta
 const storefront = readFileSync(join(root, "concord-frontend/components/retail/StorefrontManager.tsx"), "utf8");
 
 test("FIX-retail-010: an Escape handler closes the New customer form", () => {
-  assert.match(customers, /if \(!creating\) return;/);
-  assert.match(customers, /e\.key === 'Escape'\) setCreating\(false\)/);
-  assert.match(customers, /document\.addEventListener\('keydown', onKey\)/);
-  assert.match(customers, /\}, \[creating\]\);/);
+  // 66dbcfa6e0 replaced the document-level keydown effect with an onKeyDown on
+  // the form container itself (Escape only fires while focus is inside the
+  // form), and returns focus to the "New customer" button when it closes.
+  assert.match(customers, /\{creating && \(\s*<div[^>]*\s+onKeyDown=\{\(e\) => \{ if \(e\.key === 'Escape'\) \{ setCreating\(false\); newCustomerRef\.current\?\.focus\(\); \} \}\}>/);
+  assert.match(customers, /<button ref=\{newCustomerRef\} onClick=\{\(\) => setCreating\(v => !v\)\} aria-label="New customer"/);
 });
 
 test("FIX-retail-011: section rail buttons meet the 44px floor", () => {

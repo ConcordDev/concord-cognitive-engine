@@ -11,13 +11,14 @@
 //   1. Unit tests for the pure reducers in lib/forum-interactions.js.
 //   2. Source assertions on the server.js handlers (auth gate first,
 //      removed-post refusal, reducer applied to the artifact only).
-//   3. Source assertions on BoardPanel.tsx: the five interaction sites
-//      call the new actions, and updateForumPost survives ONLY in the
-//      moderator lock path.
+//   3. BoardPanel.tsx (the original caller) was removed in #2032 when
+//      ForumSection de-stacked; the forum.post-* actions stay registered
+//      server-side. Layer 3 now pins that the dead panel stays gone, so
+//      reviving it forces its wiring assertions to be restored.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
@@ -32,10 +33,7 @@ import {
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SERVER_JS = readFileSync(path.join(__dirname, "..", "server.js"), "utf8");
-const BOARD_PANEL = readFileSync(
-  path.join(__dirname, "..", "..", "concord-frontend", "components", "forum", "BoardPanel.tsx"),
-  "utf8",
-);
+const BOARD_PANEL_PATH = path.join(__dirname, "..", "..", "concord-frontend", "components", "forum", "BoardPanel.tsx");
 
 describe("forum-interactions — applyBallot", () => {
   it("records one ballot per user and moves the score by the delta", () => {
@@ -159,25 +157,8 @@ describe("forum interaction actions — server.js handler wiring (source order)"
   });
 });
 
-describe("forum interaction actions — BoardPanel wiring (source assertions)", () => {
-  it("all five interaction sites call the server actions via persistInteraction", () => {
-    for (const action of ["post-vote", "post-comment", "post-save", "post-award"]) {
-      assert.ok(BOARD_PANEL.includes(`'${action}'`), `BoardPanel calls ${action}`);
-    }
-    assert.ok(BOARD_PANEL.includes("persistInteraction"), "shared persistence helper present");
-  });
-
-  it("updateForumPost survives only in the destructure and the moderator lock path", () => {
-    const uses = BOARD_PANEL.split("\n").filter((l) => l.includes("updateForumPost"));
-    // destructure + lock call + lock dependency array = 3 lines, no more.
-    assert.equal(uses.length, 3, `expected 3 updateForumPost lines, got: ${uses.join(" | ")}`);
-    const lockBlock = BOARD_PANEL.slice(BOARD_PANEL.indexOf("handleModAction"));
-    assert.ok(lockBlock.includes("updateForumPost(postId,"), "the surviving call is the lock path");
-  });
-
-  it("the sync effect derives the viewer's vote/save from the server ledgers", () => {
-    assert.ok(BOARD_PANEL.includes("d.voters[viewerId]"), "post userVote derived from voters");
-    assert.ok(BOARD_PANEL.includes("d.savedBy.includes(viewerId)"), "saved derived from savedBy");
-    assert.ok(BOARD_PANEL.includes("deriveCommentVotes"), "comment votes derived too");
+describe("forum interaction actions — BoardPanel removal (#2032)", () => {
+  it("the retired BoardPanel stays removed; a revival must re-pin its interaction wiring", () => {
+    assert.equal(existsSync(BOARD_PANEL_PATH), false, "BoardPanel.tsx was deleted as dead code in #2032");
   });
 });

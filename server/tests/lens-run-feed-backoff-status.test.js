@@ -22,7 +22,10 @@ describe("feed backoff rides HTTP 200", () => {
   });
 
   it("only that exact shape: other unavailable reasons and a bare backoff reason are unchanged", () => {
-    assert.notEqual(httpStatusForLensFailure("upstream unavailable: http_500", { status: "unavailable", reason: "http_500" }), 200);
+    // Without the "upstream unavailable: <reason>" error string (FIX-suffering-001 sends that family to 200
+    // on the error channel alone), a non-backoff unavailable reason is still a plain failure.
+    assert.notEqual(httpStatusForLensFailure("refused", { status: "unavailable", reason: "http_500" }), 200);
+    assert.equal(httpStatusForLensFailure("upstream unavailable: http_500", { status: "unavailable", reason: "http_500" }), 200);
     assert.notEqual(httpStatusForLensFailure("refused", { reason: "key_backoff" }), 200);
     assert.equal(httpStatusForLensFailure("missing_api_key"), 200);
     assert.equal(httpStatusForLensFailure("insufficient_balance"), 409);

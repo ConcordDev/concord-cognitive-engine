@@ -209,6 +209,8 @@ export function createArtifactAcl(db, opts = {}) {
   // the kind, revoke re-probes it. The owner answer in levelFor is
   // computed BEFORE this check and is never skipped.
   const _falseTtlMs = Number.isFinite(opts.anyGrantsFalseTtlMs) ? opts.anyGrantsFalseTtlMs : 30_000;
+  // Clock for the TTL above; injectable so tests do not race real time.
+  const _now = typeof opts.now === "function" ? opts.now : Date.now;
   function _anyCache() {
     let m = _anyGrantsByDb.get(db);
     if (!m) { m = new Map(); _anyGrantsByDb.set(db, m); }
@@ -217,11 +219,11 @@ export function createArtifactAcl(db, opts = {}) {
   function hasAnyGrants(kind) {
     const cache = _anyCache();
     const entry = cache.get(kind);
-    if (entry && (entry.v || Date.now() < entry.expiresAt)) return entry.v;
+    if (entry && (entry.v || _now() < entry.expiresAt)) return entry.v;
     const s = stmts();
     if (!s) return true; // unprobed: fail toward checking, never toward skipping
     const found = !!s.anyGrant.get(kind);
-    cache.set(kind, { v: found, expiresAt: found ? Infinity : Date.now() + _falseTtlMs });
+    cache.set(kind, { v: found, expiresAt: found ? Infinity : _now() + _falseTtlMs });
     return found;
   }
   function _noteGrant(kind) { _anyCache().set(kind, { v: true, expiresAt: Infinity }); }
@@ -229,7 +231,7 @@ export function createArtifactAcl(db, opts = {}) {
     const s = stmts();
     if (!s) { _anyCache().delete(kind); return; }
     const found = !!s.anyGrant.get(kind);
-    _anyCache().set(kind, { v: found, expiresAt: found ? Infinity : Date.now() + _falseTtlMs });
+    _anyCache().set(kind, { v: found, expiresAt: found ? Infinity : _now() + _falseTtlMs });
   }
 
   function grant({ kind, id, granteeId, level, byUserId } = {}) {

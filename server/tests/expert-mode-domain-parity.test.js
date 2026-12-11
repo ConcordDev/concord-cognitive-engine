@@ -9,12 +9,14 @@
 // stubbed via globalThis.fetch so `ask` / `ask_with_upload` exercise
 // the full path without a live Ollama instance.
 
-import { describe, it, before, beforeEach, afterEach } from "node:test";
+import { describe, it, before, after, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
+import { __setPublicFetchTestTransport } from "../lib/public-fetch.js";
 import Database from "better-sqlite3";
 
 import registerExpertModeMacros from "../domains/expert-mode.js";
 import { up as upMig170 } from "../migrations/170_byo_brain_overrides.js";
+import { up as upMig525 } from "../migrations/525_ai_cost_controls.js"; // free-brain daily budget tables
 
 // ---- macro registry ------------------------------------------------------
 
@@ -43,6 +45,7 @@ function setupDb() {
     );
   `);
   upMig170(db);
+  upMig525(db);
   db.prepare(
     `INSERT INTO dtus (id, title, content, creator_id, scope, minted_by_provider, minted_by_model)
      VALUES (?, ?, ?, ?, ?, ?, ?)`,
@@ -80,6 +83,16 @@ function stubBrainFetch() {
 }
 
 const ctxA = (db) => ({ db, actor: { userId: "user_a" }, userId: "user_a" });
+
+// Page + robots.txt fetches go through the SSRF-guarded fetchPublicUrl (SB-07), not
+// globalThis.fetch. Route that test seam to the same per-test stub so the mocked
+// network still serves them.
+before(() => {
+  __setPublicFetchTestTransport((url, init) => globalThis.fetch(url, init));
+});
+after(() => {
+  __setPublicFetchTestTransport(null);
+});
 
 before(() => {
   registerExpertModeMacros(register);

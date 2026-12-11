@@ -655,7 +655,9 @@ describe("accounting — dashboard-summary contract (AccountingDashboard.tsx + B
     assert.equal(res.openInvCount, 1);
     assert.equal(res.openBillsTotal, 150);
     assert.equal(res.openBillsCount, 1);
-    assert.equal(res.ytdRevenue, 1000);
+    // Revenue = 1000 cash sale + 400 invoice accrued to revenue when issued
+    // (invoices post Dr A/R / Cr Revenue — accounting-013).
+    assert.equal(res.ytdRevenue, 1400);
     assert.equal(res.vendorCount, 1);
   });
 });

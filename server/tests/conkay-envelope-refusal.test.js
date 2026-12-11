@@ -91,10 +91,13 @@ describe("ConKay envelope refusal — in-envelope regressions", () => {
       assert.ok(uncomputed.every((f) => /CAD body/.test(f)), "and they are all CAD-body checks");
     }
     const byId = Object.fromEntries(r.report.requirements.map((x) => [x.id, x.status]));
-    assert.equal(byId.REQ_mass, "PASS");
-    assert.equal(byId.REQ_topSpeed, "PASS");
+    // Mass and top speed are derived from the CAD body (surface + frontal area). With the OCP kernel absent they are
+    // honestly NOT_COMPUTED (never assumed to pass, never FAIL); with it present they must PASS.
+    const cadMissing = uncomputed.length > 0;
+    assert.equal(byId.REQ_mass, cadMissing ? "NOT_COMPUTED" : "PASS");
+    assert.equal(byId.REQ_topSpeed, cadMissing ? "NOT_COMPUTED" : "PASS");
     assert.equal(byId.REQ_seats, "PASS");
-    assert.equal(r.report.topSpeed.kmh, 295);
+    if (!cadMissing) assert.equal(r.report.topSpeed.kmh, 295);
   });
 
   it("mass-only impossible variant still fails REQ_mass at acceptance (others PASS)", () => {

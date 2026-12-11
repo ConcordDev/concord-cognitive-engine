@@ -184,7 +184,7 @@ describe('E2E — /api/public-share/:kind/:id', { timeout: 120000 }, function ()
     owner = await registerUser(base, 'shareOwner');
 
     const asset = await run('creative', 'review-asset-create', { name: 'Cut v3', kind: 'image', src: 'https://example.com/a.png' });
-    const link = await run('creative', 'prooflink-create', { assetId: asset.body?.result?.asset?.id, label: 'Client review' });
+    const link = await run('creative', 'prooflink-create', { assetId: asset.body?.result?.asset?.id, label: 'Client review', allowComments: true });
     proofToken = link.body?.result?.link?.token;
     assert.ok(proofToken && proofToken.startsWith('pl_') && proofToken.length > 20, JSON.stringify(link.body));
 

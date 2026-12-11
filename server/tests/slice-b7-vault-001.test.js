@@ -98,7 +98,15 @@ describe("FIX-vault-001 remove a withdrawn submission", () => {
     assert.equal(mySubmissions(db, "u1").submissions.length, 1);
 
     const admitted = postWork();
-    db.prepare(`UPDATE vault_submissions SET status = 'admitted' WHERE id = ?`).run(admitted);
+    // The storage-layer CHECK (chk_vault_admission_requires_human) refuses an
+    // admitted row without a human curator statement + named curator.
+    db.prepare(
+      `UPDATE vault_submissions
+          SET status = 'admitted', curator_statement = 'Admitted by a human curator.',
+              curator_statement_by = 'curator1', admitted_by = 'curator1',
+              admitted_by_role = 'founding_curator', admitted_at = unixepoch()
+        WHERE id = ?`,
+    ).run(admitted);
     const r = removeSubmission(db, admitted, "u1");
     assert.equal(r.ok, false);
     assert.equal(r.reason, "admitted_records_are_permanent");
@@ -115,6 +123,7 @@ describe("FIX-vault-001 remove a withdrawn submission", () => {
     const removed = removeSubmission(db, id, "u1");
     assert.equal(removed.ok, true);
     assert.equal(removed.removed, true);
-    assert.equal(mySubmissions(db, "u1").submissions.length, 2);
+    // the only work this user posted is gone from their list
+    assert.equal(mySubmissions(db, "u1").submissions.length, 0);
   });
 });

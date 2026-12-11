@@ -1887,7 +1887,7 @@ export default function registerAccountingActions(registerLensAction) {
     const start = params.start ? String(params.start) : today.slice(0, 4) + "-01-01";
     const end = params.end ? String(params.end) : today;
     const coa = s.coa.get(userId);
-    const cashIds = new Set(Array.from(coa.values()).filter(a => a.category === "asset" && /^1[01]/.test(a.code)).map(a => a.id));
+    const cashIds = new Set(Array.from(coa.values()).filter(a => a.category === "asset" && /^10\d\d$/.test(a.code)).map(a => a.id));
     if (cashIds.size === 0) {
       // fall back to just account code 1000
       const cash = Array.from(coa.values()).find(a => a.code === "1000");
@@ -1933,7 +1933,7 @@ export default function registerAccountingActions(registerLensAction) {
     const coa = s.coa.get(userId);
     const journal = ensureList(s.journal, userId);
 
-    const cashIds = new Set(Array.from(coa.values()).filter(a => a.category === "asset" && /^1[01]/.test(a.code)).map(a => a.id));
+    const cashIds = new Set(Array.from(coa.values()).filter(a => a.category === "asset" && /^10\d\d$/.test(a.code)).map(a => a.id));
     let cashOnHand = 0;
     for (const e of journal) {
       for (const l of e.lines) {
@@ -2501,7 +2501,7 @@ Output the single best account code:`;
     }
     function answerCash() {
       const coa = s.coa.get(userId);
-      const cashIds = new Set(Array.from(coa.values()).filter(a => a.category === "asset" && /^1[01]/.test(a.code)).map(a => a.id));
+      const cashIds = new Set(Array.from(coa.values()).filter(a => a.category === "asset" && /^10\d\d$/.test(a.code)).map(a => a.id));
       let bal = 0;
       for (const e of ensureList(s.journal, userId)) for (const l of e.lines) if (cashIds.has(l.accountId)) bal += (l.debit - l.credit);
       return { intent: "cash_balance", answer: `Cash on hand is $${bal.toFixed(2)}.`, data: { cashOnHand: bal } };
@@ -2530,7 +2530,7 @@ Output the single best account code:`;
     function answerRunway() {
       // reuse runway logic inline (cannot call sibling macros without indirection)
       const coa = s.coa.get(userId);
-      const cashIds = new Set(Array.from(coa.values()).filter(a => a.category === "asset" && /^1[01]/.test(a.code)).map(a => a.id));
+      const cashIds = new Set(Array.from(coa.values()).filter(a => a.category === "asset" && /^10\d\d$/.test(a.code)).map(a => a.id));
       let cash = 0;
       for (const e of ensureList(s.journal, userId)) for (const l of e.lines) if (cashIds.has(l.accountId)) cash += (l.debit - l.credit);
       const cutoff = new Date(Date.now() - 90 * 86_400_000).toISOString().slice(0, 10);
@@ -2851,7 +2851,7 @@ Output the single best account code:`;
     const yearStart = today.slice(0, 4) + "-01-01";
     const coa = s.coa.get(userId);
     const journal = ensureList(s.journal, userId);
-    const cashIds = new Set(Array.from(coa.values()).filter(a => a.category === "asset" && /^1[01]/.test(a.code)).map(a => a.id));
+    const cashIds = new Set(Array.from(coa.values()).filter(a => a.category === "asset" && /^10\d\d$/.test(a.code)).map(a => a.id));
     let cashOnHand = 0, ytdRev = 0, ytdExp = 0;
     for (const e of journal) {
       for (const l of e.lines) {

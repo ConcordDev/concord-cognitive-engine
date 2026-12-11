@@ -56,6 +56,8 @@ export const LENS_STATE_KEYS = Object.freeze([
   "marketsLens", "marketplaceLens", "messageLens", "privacyLens", "projectsLens", "realestateLens", "researchLens",
   "retailLens", "scienceLens", "studioLens", "threadLens", "tradesLens",
   "whiteboardLens", "worldLens",
+  // Frontier run log (domains/frontier.js revives its Map on read) and mail compose drafts (domains/mail.js).
+  "frontierLens", "mailLens",
   // 32 -> 33: "codeLens" so a virtual project, its files, and its git log
   // survive a restart. The Code domain stores workspaces here; without this
   // key a hard restart wiped every project while the editor still showed it.
@@ -265,6 +267,7 @@ export const LENS_STATE_KEYS = Object.freeze([
 export const SNAPSHOT_EXCLUDED_STATE_KEYS = Object.freeze({
   settings: "process settings bag already written by _serializeState (disabledHeartbeats), not a per-user record store",
   presenceHeartbeats: "ephemeral live presence; a heartbeat outside the online window is not a kept record",
+  lensDomainIndex: "derived index (domain -> Set<artifactId>) rebuilt from lensArtifacts at boot (server.js lens_domain_index_rebuilt); persisting it would only risk drift from the SQLite-backed artifacts",
   concordLinkFrontier: "SQLite is the restart record; the Map is a cache",
   stakingAprHistory: "intentionally memory-only: cosmetic APR chart samples, not positions; stake positions are ledger rows",
   lensArtifacts: "SQLite write-through store; _serializeState omits it on purpose so hydration does not replace the live store with a plain Map",

@@ -94,8 +94,14 @@ test("food.meal-plan-generate builds the plan from the cached Spoonacular week",
     const r = await run(c, null, { days: 1, startDate: "2026-10-28" });
     assert.equal(r.ok, true);
     await run(c, null, { days: 1, startDate: "2026-10-29" });
-    assert.equal(kit.calls.length, 1); // second request reuses the cached week
-    assert.ok(kit.calls[0].url.includes("mealplanner/generate"));
+    // second request reuses the cached week: exactly one mealplanner/generate
+    // call, plus (FIX-food-003) one informationBulk call for per-meal nutrition,
+    // itself cached for the identical recipe ids.
+    const gen = kit.calls.filter((c) => c.url.includes("mealplanner/generate"));
+    const bulk = kit.calls.filter((c) => c.url.includes("recipes/informationBulk"));
+    assert.equal(gen.length, 1);
+    assert.equal(bulk.length, 1);
+    assert.equal(kit.calls.length, 2);
   } finally {
     delete globalThis._concordSTATE;
   }

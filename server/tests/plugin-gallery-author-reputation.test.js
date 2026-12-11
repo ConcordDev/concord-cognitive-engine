@@ -59,6 +59,10 @@ function freshDb() {
   migrateCore(db);
   migrateCreatorId(db);
   migrateDtuCitations(db);
+  // profile.reputation-summary scores only lens_ids actually recorded on DTUs
+  // (7603020ce8). Production gets this column from migration 024; add it the
+  // same way so recorded-lens DTUs can be exercised here.
+  db.exec("ALTER TABLE dtus ADD COLUMN lens_id TEXT DEFAULT 'unknown'");
   return db;
 }
 
@@ -69,12 +73,12 @@ function ensureUser(db, userId) {
   `).run(userId, userId, `${userId}@example.test`);
 }
 
-function insertDtu(db, { id, creatorId, title, visibility = "public" }) {
+function insertDtu(db, { id, creatorId, title, visibility = "public", lensId = "unknown" }) {
   ensureUser(db, creatorId);
   db.prepare(`
-    INSERT INTO dtus (id, owner_user_id, creator_id, title, body_json, tags_json, visibility, tier, created_at, updated_at)
-    VALUES (?, ?, ?, ?, '{}', '[]', ?, 'regular', datetime('now'), datetime('now'))
-  `).run(id, creatorId, creatorId, title, visibility);
+    INSERT INTO dtus (id, owner_user_id, creator_id, title, body_json, tags_json, visibility, tier, lens_id, created_at, updated_at)
+    VALUES (?, ?, ?, ?, '{}', '[]', ?, 'regular', ?, datetime('now'), datetime('now'))
+  `).run(id, creatorId, creatorId, title, visibility, lensId);
 }
 
 function insertCitations(db, dtuId, count) {
@@ -117,8 +121,8 @@ describe("plugin gallery — authorReputationSummary is present and honest", () 
   });
 
   it("an author with real DTUs + citations surfaces the REAL counts, not invented ones", () => {
-    insertDtu(DB, { id: "d1", creatorId: "author-active", title: "Beam Frame Solver" });
-    insertDtu(DB, { id: "d2", creatorId: "author-active", title: "CAS Notes" });
+    insertDtu(DB, { id: "d1", creatorId: "author-active", title: "Beam Frame Solver", lensId: "engineering" });
+    insertDtu(DB, { id: "d2", creatorId: "author-active", title: "CAS Notes", lensId: "math" });
     insertCitations(DB, "d1", 7);
     insertCitations(DB, "d2", 3);
     pub("gallery.rep-active", "author-active");
@@ -129,7 +133,12 @@ describe("plugin gallery — authorReputationSummary is present and honest", () 
     assert.equal(s.hasActivity, true);
     assert.equal(s.dtuCount, 2);
     assert.equal(s.totalCitations, 10);
-    assert.ok(s.reputationDomains.length > 0, "real activity should populate the deterministic reputation domains");
+    // Per-lens score = min(100, 8*DTUs + 3*citations): engineering 8+21, math 8+9.
+    assert.deepEqual(
+      s.reputationDomains,
+      [{ domain: "engineering", score: 29 }, { domain: "math", score: 17 }],
+      "real activity should populate the deterministic reputation domains",
+    );
   });
 
   it("reuses the REAL peer-view visibility scoping — a private DTU's citations never leak into the gallery badge", () => {
