@@ -193,6 +193,8 @@ export interface AudioAssetMeta {
   /** Set once the file is stored server-side. */
   uploaded?: boolean;
   bytes?: number;
+  /** Stock sound id when the audio came from the stock library, so placing it again reuses the asset. */
+  stockId?: string;
 }
 
 export interface MasterBus {
