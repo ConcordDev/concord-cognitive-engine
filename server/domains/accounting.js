@@ -5,6 +5,7 @@ import { guardAnonWrites } from "../lib/lens-authz.js";
 import { requireOwner } from "../lib/lens-authz.js";
 import { getErApiLatest, ERAPI_ATTRIBUTION, ERAPI_ATTRIBUTION_URL } from "../lib/market-feed-sources.js";
 import { assertPayable } from "../lib/money-guards.js";
+import { stripeSecretKey, payeeConnectedAccount, destinationChargeFields, PAYEE_NOT_CONNECTED, PAYEE_NOT_CONNECTED_MESSAGE } from "../lib/stripe.js";
 import { bindWave1 } from "../lib/lens-input-schemas-wave1.js";
 import { handlerFailure } from "../lib/lens-action-dispatch.js";
 import { requireList } from "../lib/lens-inputs.js";
@@ -1386,7 +1387,7 @@ export default function registerAccountingActions(registerLensAction) {
     if (!inv) return { ok: false, error: "not found" };
     if (inv.status === "paid") return { ok: false, error: "invoice already paid" };
 
-    const stripeKey = process.env.STRIPE_SECRET_KEY;
+    const stripeKey = stripeSecretKey();
     if (!stripeKey) {
       return {
         ok: false,
@@ -1400,6 +1401,10 @@ export default function registerAccountingActions(registerLensAction) {
     if (!Number.isFinite(amountCents) || amountCents <= 0) {
       return { ok: false, error: "invoice total invalid for Stripe charge" };
     }
+    // The invoice is the user's: it is paid into their connected Stripe
+    // account, not Concord's (lib/stripe.js destinationChargeFields).
+    const payee = payeeConnectedAccount(ctx, userId);
+    if (!payee) return { ok: false, error: PAYEE_NOT_CONNECTED_MESSAGE, code: PAYEE_NOT_CONNECTED };
 
     async function stripePost(path, formBody) {
       const url = `https://api.stripe.com/v1${path}`;
@@ -1450,6 +1455,7 @@ export default function registerAccountingActions(registerLensAction) {
         days_until_due: "30",
         "metadata[concord_user_id]": userId,
         "metadata[concord_invoice_id]": inv.id,
+        ...destinationChargeFields(payee, amountCents),
       });
 
       // 4. Finalize so the URL is live

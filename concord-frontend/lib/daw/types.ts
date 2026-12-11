@@ -34,7 +34,8 @@ export interface TransportConfig {
   punchOut?: number;
   /** Bars of playback before the punch. 0–4. */
   punchPreRollBars?: number;
-  automation?: 'read' | 'off';
+  /** Read plays lanes. Touch and latch also write knob moves made while the song plays. */
+  automation?: 'read' | 'off' | 'touch' | 'latch';
 }
 
 // ============================================================================
@@ -57,6 +58,12 @@ export interface DAWTrack {
   frozen: boolean;
   height: number; // px
   instrumentId: string | null;
+  /**
+   * Synth tracks: glide time in seconds for this track only. Left out, the
+   * track uses its preset's glide, so other tracks on the same preset are
+   * unaffected by this one.
+   */
+  glide?: number;
   effectChain: EffectInstance[];
   sendLevels: Record<string, number>; // busId -> dB, 0 is unity
   sendPre?: Record<string, boolean>; // busId -> pre-fader when true
@@ -65,12 +72,22 @@ export interface DAWTrack {
   inputSource: string | null; // for audio recording
   outputTarget: string; // 'master' or bus id
   vca?: boolean;
+  /** For a bus: 'group' sums the tracks routed to it (drums, vocals); a return takes sends. Missing means return. */
+  busRole?: 'group' | 'return';
   vcaId?: string | null;
   trimDb?: number; // pre-insert trim, dB
+  /** Flip the polarity (phase) at the channel input, before the inserts. */
+  phaseInvert?: boolean;
   /** Mix role (drives Auto Mix cleanup choices). */
   role?: TrackRole;
   duck?: { sourceTrackId: string; depthDb: number; releaseMs: number; pitches?: number[] };
   slices?: Array<{ start: number; end: number; pitch: number; reverse: boolean; attack: number; decay: number; sustain: number; release: number }>;
+  /** Sampler tracks: the audio asset the sampler slices. Older songs leave it out and use the first audio clip on the track. */
+  sampleId?: string;
+  /** Kit tracks: per-note sound, tuning, level and pan. Keyed by MIDI note number. */
+  drumPads?: Record<string, KitPad>;
+  /** Kit tracks: tune, length and drive for the whole kit's built-in voices. */
+  kit?: KitShape;
   /** Recording input settings for this track. */
   recordInput?: { channelMode: 'stereo' | 'mono1' | 'mono2'; latencyMs?: number };
   /** Recorded passes. Audio assets are immutable; deleting a take does not delete the asset. */
@@ -193,6 +210,8 @@ export interface AudioAssetMeta {
   /** Set once the file is stored server-side. */
   uploaded?: boolean;
   bytes?: number;
+  /** Stock sound id when the audio came from the stock library, so placing it again reuses the asset. */
+  stockId?: string;
 }
 
 export interface MasterBus {
@@ -249,6 +268,12 @@ export interface SynthPreset {
   portamento: number;
   unison: number;
   unisonDetune: number;
+  /** Coarse tune in semitones, -24..24. */
+  tune?: number;
+  /** Pitch drop or rise at each note's start, like an 808's punch. */
+  pitchEnv?: { amount: number; time: number };
+  /** Saturation after the filter, 0..1. */
+  drive?: number;
   meta?: Record<string, unknown>;
 }
 
@@ -313,14 +338,22 @@ export interface DrumPad {
 export interface DrumPattern {
   id: string;
   name: string;
-  steps: number; // 16, 32, 64
-  resolution: number; // beats per step
+  steps: number; // 12, 16, 24, 32, 48 or 64
+  resolution: number; // beats per step (1/16 = 0.25, 1/16 triplet = 1/6)
   tracks: DrumPatternTrack[];
+  /** 0–100. Delays every second step; 100 is a full triplet feel. Separate from the song's swing. */
+  swing?: number;
 }
 
 export interface DrumPatternTrack {
   padId: string;
   steps: DrumStep[];
+  /** MIDI note this row fires. Older patterns leave it out and use the fixed lane order. */
+  pitch?: number;
+  /** Row label. Falls back to the pad name, then the lane name. */
+  name?: string;
+  /** Silences the row without clearing its steps. */
+  mute?: boolean;
 }
 
 export interface DrumStep {
@@ -328,6 +361,33 @@ export interface DrumStep {
   velocity: number;
   probability: number; // 0-1
   flam: boolean;
+  /** Hits inside this step (hat rolls): 1 is a single hit, up to 8. */
+  ratchet?: number;
+}
+
+/** What one drum note plays on a kit track. Keyed by MIDI note on DAWTrack.drumPads. */
+export interface KitPad {
+  name?: string;
+  /** Stock sound id. Without one the kit's own synthesized voice plays. */
+  sound?: string;
+  /** Semitones, -24..24. Tunes the pad's stock sound or its built-in voice. */
+  tune?: number;
+  /** Length, 0.25..4 times the voice's own decay. A stock sound can only get shorter. */
+  decay?: number;
+  /** dB, -48..12. */
+  gain?: number;
+  /** -1 (left) .. 1 (right). */
+  pan?: number;
+}
+
+/** Kit-wide shaping of the built-in drum voices. */
+export interface KitShape {
+  /** Semitones, -24..24, added to each pad's tune. */
+  tune?: number;
+  /** Length, 0.25..4 times the voice's own decay, multiplied with each pad's. */
+  decay?: number;
+  /** Saturation, 0..1. */
+  drive?: number;
 }
 
 // ============================================================================
@@ -372,7 +432,7 @@ export type AutomationCurve = 'linear' | 'exponential' | 'logarithmic' | 'step';
 
 export interface AutomationLane {
   id: string;
-  parameterPath: string; // e.g. 'volume', 'effects[0].params.frequency'
+  parameterPath: string; // 'volume', 'pan', 'send:<busId>' or 'fx:<effectId>:<knob>' (see automation-targets.ts)
   parameterName: string;
   points: AutomationPoint[];
   visible: boolean;
@@ -428,6 +488,8 @@ export interface AudioEditOperation {
 // Mastering
 // ============================================================================
 
+export type MasterSlot = 'eq' | 'multibandCompressor' | 'stereoWidener' | 'limiter';
+
 export interface MasteringChain {
   eq: EffectInstance;
   multibandCompressor: EffectInstance;
@@ -435,6 +497,8 @@ export interface MasteringChain {
   limiter: EffectInstance;
   loudnessTarget: number; // LUFS
   enabled: boolean;
+  /** Processing order of the four devices; missing means EQ, multiband, width, limiter. */
+  order?: MasterSlot[];
 }
 
 export interface MasteringAnalysis {
@@ -546,6 +610,8 @@ export interface DAWProject {
   createdAt: number;
   updatedAt: number;
   sessionDTUIds: string[];
+  /** The Write room's lyrics sheet; `[Verse]`-style lines mark song parts. */
+  lyrics?: string;
 }
 
 export interface ArrangementState {

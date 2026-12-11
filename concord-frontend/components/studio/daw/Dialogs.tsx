@@ -1,11 +1,12 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { X, Loader2, Download, Wand2, History, Sparkles, RotateCcw, Check } from 'lucide-react';
+import { X, Loader2, Download, Wand2, History, Sparkles, RotateCcw, Check, Share2, Archive } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { DAWProject, DAWTrack } from '@/lib/daw/types';
 import type { PcmAudio, ExportResult, ExportFormat } from '@/lib/daw/render';
-import { exportProject } from '@/lib/daw/render';
+import { exportProject, loopRange, rangeLabel, EXPORT_SAMPLE_RATES, MP3_SAMPLE_RATES } from '@/lib/daw/render';
+import { downloadBlob, zipFiles, canShareFiles, shareFiles, type NamedBlob } from '@/lib/daw/export-share';
 import { MP3_BITRATES, MP3_VBR_SUPPORTED, type Mp3Bitrate } from '@/lib/daw/mp3-encode';
 import { LOUDNESS_TARGETS } from '@/lib/daw/dsp/limiter';
 import type { LoudnessReport } from '@/lib/daw/dsp/loudness';
@@ -36,15 +37,27 @@ export function Modal({ title, icon, onClose, children, wide }: { title: string;
   );
 }
 
-function download(name: string, blob: Blob) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 30000);
+const download = downloadBlob;
+
+/** "48 kHz", "88.2 kHz". */
+export function kHz(rate: number): string {
+  return `${Number((rate / 1000).toFixed(1))} kHz`;
+}
+
+/** The sample rate an export actually uses: MP3 falls back to 44.1 or 48 kHz. */
+export function effectiveExportRate(format: ExportFormat, rate: number): number {
+  if (format !== 'mp3') return rate;
+  return (MP3_SAMPLE_RATES as readonly number[]).includes(rate) ? rate : rate % 44100 === 0 ? 44100 : 48000;
+}
+
+/** Share files through the system share sheet, with a toast for the outcome. */
+async function shareWithToast(files: NamedBlob[], title: string): Promise<void> {
+  try {
+    const r = await shareFiles(files, title);
+    if (r === 'unsupported') showToast('info', 'This browser can’t share files. Download them instead.');
+  } catch (e) {
+    showToast('error', e instanceof Error ? `Share failed: ${e.message}` : 'Share failed');
+  }
 }
 
 const fmt = (v: number, unit: string) => (Number.isFinite(v) ? `${v.toFixed(1)} ${unit}` : `-∞ ${unit}`);
@@ -75,6 +88,11 @@ export function ExportDialog({ project, getAudio, onClose }: { project: DAWProje
   const [rate, setRate] = useState<number>(projectRate >= 48000 ? 48000 : 44100);
   const [targetId, setTargetId] = useState<string>('streaming');
   const [stems, setStems] = useState(false);
+  const [stemMode, setStemMode] = useState<'wet' | 'dry'>('wet');
+  const loop = loopRange(project);
+  const [rangeId, setRangeId] = useState<'song' | 'loop'>('song');
+  const range = rangeId === 'loop' ? loop : null;
+  const [zipping, setZipping] = useState(false);
   const [busy, setBusy] = useState<{ label: string; f: number } | null>(null);
   const [res, setRes] = useState<ExportResult | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -82,7 +100,7 @@ export function ExportDialog({ project, getAudio, onClose }: { project: DAWProje
   const target = LOUDNESS_TARGETS.find((t) => t.id === targetId) || null;
   const forced16 = target?.bitDepth === 16;
   const effDepth: 16 | 24 | 32 = forced16 ? 16 : format === 'flac' && bitDepth === 32 ? 24 : format === 'mp3' ? 16 : bitDepth;
-  const mp3Rate = rate === 48000 ? 48000 : 44100;
+  const mp3Rate = effectiveExportRate('mp3', rate);
 
   const cancel = () => { abortRef.current?.abort(); };
 
@@ -95,7 +113,7 @@ export function ExportDialog({ project, getAudio, onClose }: { project: DAWProje
     try {
       const key = [project.key, project.scale].filter(Boolean).join(' ');
       const r = await exportProject(project, getAudio(), {
-        format, bitDepth: effDepth, sampleRate: format === 'mp3' ? mp3Rate : rate, stems, bitrate,
+        format, bitDepth: effDepth, sampleRate: format === 'mp3' ? mp3Rate : rate, stems, stemMode, range, bitrate,
         tags: format === 'mp3' ? { title: project.title, artist: artist.trim() || undefined, bpm: project.bpm, key: key || undefined } : undefined,
         target: target ? { lufs: target.lufs, ceilingDb: target.ceilingDb } : null,
         signal: ctl.signal,
@@ -142,9 +160,16 @@ export function ExportDialog({ project, getAudio, onClose }: { project: DAWProje
           </label>
         )}
         <label>Sample rate
-          <select className={sel} value={rate} onChange={(e) => setRate(Number(e.target.value))}>
-            <option value={44100}>44.1 kHz{Math.round(projectRate) === 44100 ? ' (project)' : ''}</option>
-            <option value={48000}>48 kHz{Math.round(projectRate) === 48000 ? ' (project)' : ''}</option>
+          <select className={sel} value={format === 'mp3' ? mp3Rate : rate} onChange={(e) => setRate(Number(e.target.value))} data-testid="studio-export-rate">
+            {(format === 'mp3' ? MP3_SAMPLE_RATES : EXPORT_SAMPLE_RATES).map((r) => (
+              <option key={r} value={r}>{kHz(r)}{Math.round(projectRate) === r ? ' (project)' : ''}</option>
+            ))}
+          </select>
+        </label>
+        <label>Range
+          <select className={sel} value={range ? 'loop' : 'song'} onChange={(e) => setRangeId(e.target.value as 'song' | 'loop')} data-testid="studio-export-range">
+            <option value="song">Whole song</option>
+            <option value="loop" disabled={!loop}>{loop ? `Loop (${rangeLabel(project, loop)})` : 'Loop (set a loop first)'}</option>
           </select>
         </label>
         <label>Loudness
@@ -158,7 +183,15 @@ export function ExportDialog({ project, getAudio, onClose }: { project: DAWProje
             <input className={sel} value={artist} onChange={(e) => setArtist(e.target.value)} placeholder="Artist" aria-label="MP3 artist" data-testid="studio-export-artist" />
           </label>
         )}
-        <label className="col-span-2 flex items-center gap-2"><input type="checkbox" checked={stems} onChange={(e) => setStems(e.target.checked)} /> Also export stems (one file per track, same processing, no master limiter)</label>
+        <label className="col-span-2 flex items-center gap-2"><input type="checkbox" checked={stems} onChange={(e) => setStems(e.target.checked)} data-testid="studio-export-stems" /> Also export stems (one file per track, no master limiter, all the same length)</label>
+        {stems && (
+          <label className="col-span-2">Stem effects
+            <select className={sel} value={stemMode} onChange={(e) => setStemMode(e.target.value as 'wet' | 'dry')} data-testid="studio-export-stem-mode">
+              <option value="wet">With effects, sends and bus routing (as you hear it)</option>
+              <option value="dry">Dry (no effects, no sends, no bus) for mixing elsewhere</option>
+            </select>
+          </label>
+        )}
       </div>
       <p className="mt-2 text-[10px] leading-relaxed text-zinc-500">
         Rendered offline through the same engine as playback (32-bit float). MP3 is encoded with lamejs (LGPL-3.0) on a background thread at {MP3_BITRATES.join('/')} kbps CBR, 44.1 or 48 kHz, stereo, with ID3 title, artist, BPM and key.
@@ -176,7 +209,29 @@ export function ExportDialog({ project, getAudio, onClose }: { project: DAWProje
           <LoudnessTable r={res.mix.report} label={`${res.mix.name}${target ? ` · gain ${res.gainDb >= 0 ? '+' : ''}${res.gainDb.toFixed(1)} dB · limiter ${res.limiterDb.toFixed(1)} dB` : ''}`} />
           <div className="flex flex-wrap gap-2">
             <button onClick={() => download(res.mix.name, res.mix.blob)} className="flex items-center gap-1 rounded bg-white/10 px-3 py-1.5 text-xs hover:bg-white/20"><Download className="h-3 w-3" /> Download mix</button>
-            {res.stems.length > 0 && <button onClick={() => res.stems.forEach((s, i) => setTimeout(() => download(s.name, s.blob), i * 400))} className="flex items-center gap-1 rounded bg-white/10 px-3 py-1.5 text-xs hover:bg-white/20"><Download className="h-3 w-3" /> Download {res.stems.length} stems</button>}
+            {res.stems.length > 0 && (
+              <button
+                onClick={() => void (async () => {
+                  setZipping(true);
+                  try {
+                    const zipName = res.mix.name.replace(/\.[^.]+$/, '') + '_stems.zip';
+                    download(zipName, await zipFiles([res.mix, ...res.stems]));
+                  } catch (e) {
+                    showToast('error', e instanceof Error ? `Zip failed: ${e.message}` : 'Zip failed');
+                  } finally { setZipping(false); }
+                })()}
+                disabled={zipping}
+                className="flex items-center gap-1 rounded bg-white/10 px-3 py-1.5 text-xs hover:bg-white/20 disabled:opacity-60"
+                data-testid="studio-export-zip"
+              >
+                {zipping ? <Loader2 className="h-3 w-3 animate-spin" /> : <Archive className="h-3 w-3" />} Mix and {res.stems.length} stems as one zip
+              </button>
+            )}
+            {canShareFiles([res.mix]) && (
+              <button onClick={() => void shareWithToast([res.mix], project.title)} className="flex items-center gap-1 rounded bg-white/10 px-3 py-1.5 text-xs hover:bg-white/20" data-testid="studio-export-share">
+                <Share2 className="h-3 w-3" /> Share mix
+              </button>
+            )}
           </div>
           {res.stems.length > 0 && (
             <ul className="max-h-32 overflow-y-auto text-[10px] text-zinc-400">

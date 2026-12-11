@@ -1,16 +1,19 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Plus, Power, X, ChevronLeft, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import type { DAWProject, DAWTrack, EffectInstance, EffectType, SynthPreset } from '@/lib/daw/types';
+import type { DAWProject, DAWTrack, EffectInstance, EffectType, KitShape, SynthPreset } from '@/lib/daw/types';
+import { driveAmount, PITCH_ENV_MAX_SEC, PITCH_ENV_RANGE, synthPitchEnv, synthTune, TUNE_RANGE } from '@/lib/daw/dsp/shape';
+import { DECAY_MAX, DECAY_MIN, kitShape, setKit } from '@/lib/daw/drum-pads';
 import { effect } from '@/lib/daw/project';
 import { eq8HasBands, eq8Params } from '@/lib/daw/dsp/eq-bands';
-import { instrumentOptions, isDrumInstrument, resolveTrackPreset } from '@/lib/daw/presets';
-import { buildSlices, type SampleSlice } from '@/lib/daw/sampler';
+import { GLIDE_MAX_SEC, instrumentOptions, isDrumInstrument, resolveTrackPreset } from '@/lib/daw/presets';
 import { getStudioEngine } from '@/lib/daw/playback-engine';
 import { newPitchCorrect, PitchCorrectCard } from './PitchCorrectCard';
 import { Eq8Card } from './Eq8Card';
+import { MultibandCard } from './MultibandCard';
+import { SamplerCard } from './SamplerCard';
 import { useBeatFrame } from './engine-hooks';
 
 interface ParamSpec { key: string; label: string; min: number; max: number; step: number; def: number; unit?: string }
@@ -204,24 +207,58 @@ function ReductionReadout({ trackId, effectId }: { trackId: string; effectId: st
   return <span ref={ref} className="text-[10px] tabular-nums text-amber-300/90" data-testid="studio-gr" />;
 }
 
-function InstrumentCard({ project, track, sample, onTrack, onPreset }: {
+/** Readout for a synth knob. */
+export function synthValueLabel(label: string, v: number): string {
+  if (label === 'Tune' || label === 'Pitch env') return `${v > 0 ? '+' : ''}${Math.round(v)} st`;
+  if (label === 'Env time') return `${Math.round(v * 1000)} ms`;
+  if (label === 'Drive') return `${Math.round(v * 100)}%`;
+  if (label === 'Cutoff') return v >= 1000 ? `${(v / 1000).toFixed(1)}k` : `${Math.round(v)}`;
+  if (label === 'Resonance') return v.toFixed(1);
+  if (label === 'Sustain') return `${Math.round(v * 100)}%`;
+  return v < 1 ? `${Math.round(v * 1000)} ms` : `${v.toFixed(2)} s`;
+}
+
+/** Whole-kit tune, length and drive for the built-in drum voices. Each pad has its own in the drum grid. */
+function KitControls({ track, onTrack }: { track: DAWTrack; onTrack: (patch: Partial<DAWTrack>, key?: string) => void }) {
+  const k = kitShape(track);
+  const set = (patch: Partial<KitShape>, key: string) => onTrack({ kit: setKit(track.kit, patch) }, `track-${track.id}-kit-${key}`);
+  return (
+    <div className="space-y-1" data-testid="studio-kit-controls">
+      <label className="flex items-center gap-1 text-[10px] text-zinc-400">
+        <ParamLabel>Tune</ParamLabel>
+        <input aria-label="Kit tune" type="range" min={-24} max={24} step={1} value={k.tune} onChange={(e) => set({ tune: Number(e.target.value) }, 'tune')} className="h-1 min-w-0 flex-1 accent-violet-400" />
+        <span className="w-12 text-right tabular-nums" data-testid="studio-kit-tune">{k.tune > 0 ? '+' : ''}{k.tune} st</span>
+      </label>
+      <label className="flex items-center gap-1 text-[10px] text-zinc-400">
+        <ParamLabel>Length</ParamLabel>
+        <input aria-label="Kit length" type="range" min={Math.log2(DECAY_MIN)} max={Math.log2(DECAY_MAX)} step={0.05} value={Math.log2(k.decay)} onChange={(e) => set({ decay: Math.round(2 ** Number(e.target.value) * 100) / 100 }, 'decay')} className="h-1 min-w-0 flex-1 accent-violet-400" />
+        <span className="w-12 text-right tabular-nums" data-testid="studio-kit-length">{k.decay.toFixed(2)}×</span>
+      </label>
+      <label className="flex items-center gap-1 text-[10px] text-zinc-400">
+        <ParamLabel>Drive</ParamLabel>
+        <input aria-label="Kit drive" type="range" min={0} max={1} step={0.01} value={k.drive} onChange={(e) => set({ drive: Number(e.target.value) }, 'drive')} className="h-1 min-w-0 flex-1 accent-violet-400" />
+        <span className="w-12 text-right tabular-nums" data-testid="studio-kit-drive">{Math.round(k.drive * 100)}%</span>
+      </label>
+      {track.kit && <button type="button" onClick={() => onTrack({ kit: undefined })} className="text-[9px] text-violet-300 hover:text-violet-100" data-testid="studio-kit-reset">Reset the kit</button>}
+      <div className="text-[9px] text-zinc-600">These shape the whole kit on this track. Pick a row in the drum grid to tune, lengthen, level or pan one pad, or swap in a sound from Sounds.</div>
+    </div>
+  );
+}
+
+function InstrumentCard({ project, track, onTrack, onPreset, onForkPreset }: {
   project: DAWProject;
   track: DAWTrack;
-  sample: { channel: Float32Array; sampleRate: number } | null;
-  onTrack: (patch: Partial<DAWTrack>) => void;
+  onTrack: (patch: Partial<DAWTrack>, key?: string) => void;
   onPreset: (p: SynthPreset, key?: string) => void;
+  onForkPreset?: () => void;
 }) {
   const opts = instrumentOptions(project.synthPresets);
   const drums = isDrumInstrument(track.instrumentId);
   const preset = drums ? null : resolveTrackPreset(track.instrumentId, project.synthPresets);
-  const [sliceIndex, setSliceIndex] = useState(0);
-  const slices = track.slices || [];
-  const slice = slices[Math.min(sliceIndex, Math.max(0, slices.length - 1))];
-  const writeSlice = (patch: Partial<SampleSlice>) => {
-    if (!slice) return;
-    const i = Math.min(sliceIndex, slices.length - 1);
-    onTrack({ slices: slices.map((s, n) => n === i ? { ...s, ...patch } : s) });
-  };
+  const ownGlide = typeof track.glide === 'number';
+  const glide = ownGlide ? (track.glide as number) : preset?.portamento || 0;
+  const sharedWith = preset ? project.tracks.filter((t) => t.id !== track.id && t.instrumentId === track.instrumentId).length : 0;
+  const penv = preset ? synthPitchEnv(preset) : { amount: 0, time: 0.05 };
   return (
     <div className="flex w-56 flex-shrink-0 flex-col rounded-lg border border-violet-400/20 bg-[var(--bo-panel-hi)] p-2">
       <div className="mb-1 text-[11px] font-medium text-violet-200">Instrument</div>
@@ -241,45 +278,35 @@ function InstrumentCard({ project, track, sample, onTrack, onPreset }: {
             ['Decay', preset.ampEnvelope.decay, 0.01, 3, 0.01, (v: number) => ({ ...preset, ampEnvelope: { ...preset.ampEnvelope, decay: v } })],
             ['Sustain', preset.ampEnvelope.sustain, 0, 1, 0.01, (v: number) => ({ ...preset, ampEnvelope: { ...preset.ampEnvelope, sustain: v } })],
             ['Release', preset.ampEnvelope.release, 0.01, 4, 0.01, (v: number) => ({ ...preset, ampEnvelope: { ...preset.ampEnvelope, release: v } })],
+            ['Tune', synthTune(preset), -TUNE_RANGE, TUNE_RANGE, 1, (v: number) => ({ ...preset, tune: v || undefined })],
+            ['Pitch env', penv.amount, -PITCH_ENV_RANGE, PITCH_ENV_RANGE, 1, (v: number) => ({ ...preset, pitchEnv: v ? { amount: v, time: penv.time } : undefined })],
+            ['Env time', penv.time, 0.005, PITCH_ENV_MAX_SEC, 0.005, (v: number) => ({ ...preset, pitchEnv: penv.amount ? { amount: penv.amount, time: v } : preset.pitchEnv })],
+            ['Drive', driveAmount(preset.drive), 0, 1, 0.01, (v: number) => ({ ...preset, drive: v || undefined })],
           ] as const).map(([label, v, min, max, step, apply]) => (
             <label key={label} className="flex items-center gap-1 text-[10px] text-zinc-400">
               <ParamLabel>{label}</ParamLabel>
-              <input type="range" min={min} max={max} step={step} value={v} onChange={(e) => onPreset(apply(Number(e.target.value)), `preset-${preset.id}-${label}`)} className="h-1 min-w-0 flex-1 accent-violet-400" />
+              <input aria-label={label} type="range" min={min} max={max} step={step} value={v} disabled={label === 'Env time' && !penv.amount} onChange={(e) => onPreset(apply(Number(e.target.value)), `preset-${preset.id}-${label}`)} className="h-1 min-w-0 flex-1 accent-violet-400 disabled:opacity-40" />
+              <span className="w-12 text-right tabular-nums" data-testid={`studio-synth-${label.toLowerCase().replace(/ /g, '-')}`}>{synthValueLabel(label, v)}</span>
             </label>
           ))}
           <label className="flex items-center gap-1 text-[10px] text-zinc-400">
             <ParamLabel>Glide</ParamLabel>
-            <input aria-label="Glide" type="range" min={0} max={400} step={5} value={Math.round((preset.portamento || 0) * 1000)} onChange={(e) => onPreset({ ...preset, portamento: Number(e.target.value) / 1000 }, `preset-${preset.id}-glide`)} className="h-1 min-w-0 flex-1 accent-violet-400" />
+            <input aria-label="Glide" type="range" min={0} max={Math.round(GLIDE_MAX_SEC * 1000)} step={5} value={Math.round(glide * 1000)} onChange={(e) => onTrack({ glide: Number(e.target.value) / 1000 }, `track-${track.id}-glide`)} className="h-1 min-w-0 flex-1 accent-violet-400" />
+            <span className="w-10 text-right tabular-nums" data-testid="studio-glide-ms">{Math.round(glide * 1000)} ms</span>
           </label>
-          <div className="text-[9px] text-zinc-600">Glide bends a new note from the previous pitch while that note is still sounding. The envelope still restarts. Edits apply to every track using “{preset.name}”.</div>
-        </div>
-      )}
-      {track.instrumentId === 'drums:sampler' && sample && (
-        <div className="space-y-1 text-[10px] text-zinc-400">
-          <button type="button" className="w-full rounded bg-white/10 py-1 text-zinc-100" onClick={() => onTrack({ slices: buildSlices(sample.channel, sample.sampleRate, 'transient') })}>Slice at transients</button>
-          <button type="button" className="w-full rounded bg-white/10 py-1 text-zinc-100" onClick={() => onTrack({ slices: buildSlices(sample.channel, sample.sampleRate, 'grid') })}>Slice on 1/4 notes</button>
-          {slice && (
-            <>
-              <label className="flex items-center gap-1">Slice
-                <select aria-label="Slice" value={Math.min(sliceIndex, slices.length - 1)} onChange={(e) => setSliceIndex(Number(e.target.value))} className="flex-1 rounded bg-black/40 px-1 text-zinc-100">
-                  {slices.map((_, i) => <option key={i} value={i}>{i + 1}</option>)}
-                </select>
-              </label>
-              <label className="flex items-center gap-1">Pitch
-                <input aria-label="Slice pitch" type="number" min={-24} max={24} value={slice.pitch || 0} onChange={(e) => writeSlice({ pitch: Number(e.target.value) || 0 })} className="w-14 rounded bg-black/40 px-1 text-zinc-100" />
-                st
-              </label>
-              <label className="flex items-center gap-1"><input aria-label="Slice reverse" type="checkbox" checked={!!slice.reverse} onChange={(e) => writeSlice({ reverse: e.target.checked })} />Reverse</label>
-              <label className="flex items-center gap-1">Attack<input aria-label="Slice attack" type="range" min={0.001} max={1} step={0.001} value={slice.attack ?? 0.005} onChange={(e) => writeSlice({ attack: Number(e.target.value) })} className="h-1 flex-1" /></label>
-              <label className="flex items-center gap-1">Decay<input aria-label="Slice decay" type="range" min={0.01} max={2} step={0.01} value={slice.decay ?? 0.1} onChange={(e) => writeSlice({ decay: Number(e.target.value) })} className="h-1 flex-1" /></label>
-              <label className="flex items-center gap-1">Sustain<input aria-label="Slice sustain" type="range" min={0} max={1} step={0.01} value={slice.sustain ?? 0.8} onChange={(e) => writeSlice({ sustain: Number(e.target.value) })} className="h-1 flex-1" /></label>
-              <label className="flex items-center gap-1">Release<input aria-label="Slice release" type="range" min={0.01} max={2} step={0.01} value={slice.release ?? 0.05} onChange={(e) => writeSlice({ release: Number(e.target.value) })} className="h-1 flex-1" /></label>
-            </>
+          {ownGlide && (
+            <button type="button" onClick={() => onTrack({ glide: undefined })} className="text-[9px] text-violet-300 hover:text-violet-100" data-testid="studio-glide-reset">Use the sound&apos;s glide ({Math.round((preset.portamento || 0) * 1000)} ms)</button>
+          )}
+          <div className="text-[9px] text-zinc-600" data-testid="studio-preset-scope">
+            Glide is set for this track only. The other knobs change “{preset.name}”{sharedWith > 0 ? ` on ${sharedWith + 1} tracks` : ''}.
+          </div>
+          {onForkPreset && sharedWith > 0 && (
+            <button type="button" onClick={onForkPreset} className="w-full rounded bg-violet-500/15 px-2 py-1 text-[10px] text-violet-100 hover:bg-violet-500/25" data-testid="studio-fork-preset">Give this track its own copy of the sound</button>
           )}
         </div>
       )}
-      {track.instrumentId === 'drums:sampler' && !sample && <p className="text-[10px] text-zinc-500">Add an audio clip on this track to slice it into pads.</p>}
-      {drums && track.instrumentId !== 'drums:sampler' && <div className="text-[10px] text-zinc-500">Kick, snare, clap, hats, toms, crash — open the clip to program steps.</div>}
+      {drums && track.instrumentId !== 'drums:sampler' && <KitControls track={track} onTrack={onTrack} />}
+      {track.instrumentId === 'drums:sampler' && <div className="text-[10px] text-zinc-500">Slices play on the drum grid's rows in order. Open the clip to program steps.</div>}
     </div>
   );
 }
@@ -291,10 +318,49 @@ export interface DevicePanelProps {
   onTrack: (patch: Partial<DAWTrack>, key?: string) => void;
   onEffects: (fx: EffectInstance[], key?: string) => void;
   onPreset: (p: SynthPreset, key?: string) => void;
+  /** Copy the track's preset so its knobs stop changing other tracks. */
+  onForkPreset?: () => void;
+  /** Sampler tracks: load one of the song's audio files. */
+  onLoadSample?: (assetId: string) => void;
+  /** Sampler tracks: play a note on this track. */
+  onAudition?: (pitch: number) => void;
+  /** Sampler tracks: a browser sound dropped on the sampler. */
+  onDropItem?: (payload: string) => void;
 }
 
-export function DevicePanel({ project, track, sample, onTrack, onEffects, onPreset }: DevicePanelProps) {
+export function DevicePanel({ project, track, sample, onTrack, onEffects, onPreset, onForkPreset, onLoadSample, onAudition, onDropItem }: DevicePanelProps) {
   const [menu, setMenu] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuWrapRef = useRef<HTMLDivElement>(null);
+
+  // FIX-studio-004: Escape closes the Add device menu and returns focus
+  // to the trigger; a click outside the menu dismisses it too. The menu
+  // was toggle-only with no Escape path and no outside-click handler, so
+  // a keyboard user could not dismiss it and clicking the Devices tab
+  // while it was open did nothing. Two document listeners (the
+  // established Escape-close idiom in this tree, cf. FIX-sync-005) close
+  // it when it is open; they never touch the device list — they only
+  // hide the open menu.
+  useEffect(() => {
+    if (!menu) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setMenu(false);
+      triggerRef.current?.focus();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [menu]);
+
+  useEffect(() => {
+    if (!menu) return;
+    const onPointer = (e: MouseEvent) => {
+      if (menuWrapRef.current && !menuWrapRef.current.contains(e.target as Node)) setMenu(false);
+    };
+    document.addEventListener('mousedown', onPointer);
+    return () => document.removeEventListener('mousedown', onPointer);
+  }, [menu]);
+
   if (!track) return <div className="flex h-full items-center justify-center text-xs text-zinc-600">Select a track to see its devices.</div>;
   const fxs = track.effectChain;
   const move = (i: number, d: -1 | 1) => {
@@ -306,17 +372,19 @@ export function DevicePanel({ project, track, sample, onTrack, onEffects, onPres
   };
   return (
     <div className="flex h-full gap-2 overflow-x-auto p-2" data-testid="studio-devices">
-      {track.type !== 'audio' && <InstrumentCard project={project} track={track} sample={sample || null} onTrack={onTrack} onPreset={onPreset} />}
+      {track.type !== 'audio' && <InstrumentCard project={project} track={track} onTrack={onTrack} onPreset={onPreset} onForkPreset={onForkPreset} />}
+      {track.instrumentId === 'drums:sampler' && <SamplerCard project={project} track={track} sample={sample || null} onTrack={onTrack} onLoadSample={onLoadSample} onAudition={onAudition} onDropItem={onDropItem} />}
       {fxs.map((fx, i) => {
         const change = (nfx: EffectInstance, key?: string) => onEffects(fxs.map((x) => (x.id === fx.id ? nfx : x)), key);
         const remove = () => onEffects(fxs.filter((x) => x.id !== fx.id));
         const onMove = (d: -1 | 1) => move(i, d);
         if (fx.type === 'pitchCorrect') return <PitchCorrectCard key={fx.id} fx={fx} project={project} onChange={change} onRemove={remove} onMove={onMove} />;
         if ((fx.type === 'eq8' || fx.type === 'parametricEQ') && eq8HasBands(fx.params)) return <Eq8Card key={fx.id} fx={fx} onChange={change} onRemove={remove} onMove={onMove} />;
+        if (fx.type === 'multibandCompressor') return <MultibandCard key={fx.id} fx={fx} onChange={change} onRemove={remove} onMove={onMove} />;
         return <DeviceCard key={fx.id} fx={fx} tracks={project.tracks} trackId={track.id} onChange={change} onRemove={remove} onMove={onMove} />;
       })}
-      <div className="relative w-32 flex-shrink-0">
-        <button onClick={() => setMenu((m) => !m)} className="flex h-full max-h-40 w-full flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-white/15 text-xs text-zinc-400 hover:text-white" data-testid="studio-add-device">
+      <div className="relative w-32 flex-shrink-0" ref={menuWrapRef}>
+        <button ref={triggerRef} onClick={() => setMenu((m) => !m)} className="flex h-full max-h-40 w-full flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-white/15 text-xs text-zinc-400 hover:text-white" data-testid="studio-add-device">
           <Plus className="h-4 w-4" /> Add device
         </button>
         {menu && (

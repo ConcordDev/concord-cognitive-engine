@@ -18,6 +18,7 @@ import { calculateFee, PLATFORM_ACCOUNT_ID } from "./fees.js";
 import { validateAmount, validateUsers, validateTransfer } from "./validators.js";
 import { executeTransfer, executePurchase, executeMarketplacePurchase, executeReversal } from "./transfer.js";
 import { requestWithdrawal, approveWithdrawal, processWithdrawal, cancelWithdrawal } from "./withdrawals.js";
+import { mintCoins } from "./coin-service.js";
 import logger from '../logger.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -81,6 +82,31 @@ function setupTestDb() {
       onboarding_complete INTEGER NOT NULL DEFAULT 0,
       created_at          TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at          TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    -- Treasury (migration 008): a processed withdrawal burns its coin here.
+    CREATE TABLE IF NOT EXISTS treasury (
+      id              TEXT PRIMARY KEY,
+      total_usd       REAL NOT NULL DEFAULT 0 CHECK(total_usd >= 0),
+      total_coins     REAL NOT NULL DEFAULT 0 CHECK(total_coins >= 0),
+      last_reconciled TEXT,
+      drift_amount    REAL DEFAULT 0,
+      drift_alert     INTEGER DEFAULT 0,
+      updated_at      TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    INSERT OR IGNORE INTO treasury (id, total_usd, total_coins, updated_at)
+    VALUES ('treasury_main', 0, 0, datetime('now'));
+    CREATE TABLE IF NOT EXISTS treasury_events (
+      id            TEXT PRIMARY KEY,
+      event_type    TEXT NOT NULL CHECK(event_type IN ('MINT', 'BURN', 'RECONCILE', 'DRIFT_ALERT')),
+      amount        REAL NOT NULL,
+      usd_before    REAL NOT NULL,
+      usd_after     REAL NOT NULL,
+      coins_before  REAL NOT NULL,
+      coins_after   REAL NOT NULL,
+      ref_id        TEXT,
+      metadata_json TEXT DEFAULT '{}',
+      created_at    TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
     -- Audit log (used by economy audit module)
@@ -360,6 +386,8 @@ describe("Withdrawal Workflow", () => {
       INSERT INTO economy_ledger (id, type, from_user_id, to_user_id, amount, fee, net, status, metadata_json, created_at)
       VALUES (?, ?, ?, ?, ?, 0, ?, 'complete', ?, ?)
     `).run("txn_seed_" + Math.random().toString(36).slice(2, 14), type, from, userId, net, net, metadata, ts);
+    // Earned coin is backed by the purchases that paid it; a withdrawal burns it.
+    mintCoins(db, { amount: net, userId, refId: "seed_backing:" + Math.random().toString(36).slice(2, 14) });
   }
 
   it("purchased-only CC is NOT withdrawable (closed-loop store credit)", () => {
@@ -383,13 +411,42 @@ describe("Withdrawal Workflow", () => {
     const approve = approveWithdrawal(db, { withdrawalId: req.withdrawal.id, reviewerId: "admin" });
     assert.ok(approve.ok);
 
-    // Process
-    const process = processWithdrawal(db, { withdrawalId: req.withdrawal.id });
-    assert.ok(process.ok);
+    // Process (a payout rail is configured)
+    const priorKey = process.env.STRIPE_SECRET_KEY;
+    process.env.STRIPE_SECRET_KEY = "sk_test_lifecycleRailConfigured123";
+    let processed;
+    try {
+      processed = processWithdrawal(db, { withdrawalId: req.withdrawal.id });
+    } finally {
+      if (priorKey === undefined) delete process.env.STRIPE_SECRET_KEY; else process.env.STRIPE_SECRET_KEY = priorKey;
+    }
+    assert.ok(processed.ok);
 
     // Balance decreased
     const { balance } = getBalance(db, "wd-user");
     assert.ok(balance < startBalance);
+  });
+
+  it("with no payout rail (Stripe off), processing refuses and nothing moves", () => {
+    seedEarned("norail-user", 500);
+    const startBalance = getBalance(db, "norail-user").balance;
+    const req = requestWithdrawal(db, { userId: "norail-user", amount: 100 });
+    assert.ok(req.ok, `request failed: ${req.error}`);
+    assert.ok(approveWithdrawal(db, { withdrawalId: req.withdrawal.id, reviewerId: "admin" }).ok);
+
+    const priorKey = process.env.STRIPE_SECRET_KEY;
+    delete process.env.STRIPE_SECRET_KEY;
+    let r;
+    try {
+      r = processWithdrawal(db, { withdrawalId: req.withdrawal.id });
+    } finally {
+      if (priorKey !== undefined) process.env.STRIPE_SECRET_KEY = priorKey;
+    }
+    assert.equal(r.ok, false);
+    assert.equal(r.error, "payouts_not_configured");
+    assert.equal(getBalance(db, "norail-user").balance, startBalance, "no debit without a payout");
+    const row = db.prepare("SELECT status FROM economy_withdrawals WHERE id = ?").get(req.withdrawal.id);
+    assert.equal(row.status, "approved", "never marked complete with nothing sent");
   });
 
   it("withdrawal hold: pending withdrawal reduces available EARNED balance for new withdrawals", () => {

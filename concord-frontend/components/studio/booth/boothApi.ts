@@ -10,14 +10,26 @@ import type { EffectInstance } from '@/lib/daw/types';
 
 export interface Envelope<T> { ok: boolean; result?: T; error?: string }
 
-export async function studio<T>(action: string, input: Record<string, unknown> = {}): Promise<Envelope<T>> {
+const TOO_SLOW = 'The studio server is taking too long to answer.';
+
+/**
+ * One studio backend call. `timeoutMs` gives up early on a call someone is
+ * watching (a strip that says "Loading…"), so a stalled server shows an error
+ * with Retry instead of a spinner for the client's two-minute limit.
+ */
+export async function studio<T>(action: string, input: Record<string, unknown> = {}, opts: { timeoutMs?: number } = {}): Promise<Envelope<T>> {
+  const ctl = opts.timeoutMs ? new AbortController() : null;
+  const timer = ctl ? setTimeout(() => ctl.abort(), opts.timeoutMs) : null;
   try {
-    const r = await lensRun<T>('studio', action, input);
+    const r = await lensRun<T>(ctl ? { domain: 'studio', action, input, signal: ctl.signal } : 'studio', action, input);
     const d = r.data;
-    if (!d.ok) return { ok: false, error: d.message || d.error || 'The studio backend refused that.' };
+    if (!d.ok) return { ok: false, error: ctl?.signal.aborted ? TOO_SLOW : d.message || d.error || 'The studio backend refused that.' };
     return { ok: true, result: (d.result ?? undefined) as T | undefined };
   } catch (e) {
+    if (ctl?.signal.aborted) return { ok: false, error: TOO_SLOW };
     return { ok: false, error: (e as Error)?.message || 'Request failed' };
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 }
 

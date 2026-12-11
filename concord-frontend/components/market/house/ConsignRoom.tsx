@@ -106,7 +106,7 @@ export function ConsignRoom({ signedIn, terms, onConsigned }: { signedIn: boolea
           <section className="ah-panel ah-rise space-y-4 p-5" aria-label="The lot" data-testid="ah-consign-form">
             <label className="block"><span className="ah-label">Title</span><input className="ah-input mt-1" value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} data-testid="ah-consign-title" /></label>
             <div className="grid gap-4 sm:grid-cols-2">
-              <label className="block"><span className="ah-label">Price (CC, 0 for free)</span><input className="ah-input ah-num mt-1" inputMode="decimal" value={priceText} onChange={(e) => setPriceText(e.target.value.replace(/[^0-9.]/g, ''))} data-testid="ah-consign-price" /></label>
+              <label className="block"><span className="ah-label">Price (CC, 0 for free)</span><input className="ah-input ah-num mt-1" inputMode="decimal" value={priceText} onChange={(e) => setPriceText(e.target.value.replace(/[^0-9.-]/g, ''))} data-testid="ah-consign-price" /></label>
               <div>
                 <span className="ah-label">Cover</span>
                 <div className="mt-1 flex items-center gap-2">
