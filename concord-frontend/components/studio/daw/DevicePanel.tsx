@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Plus, Power, X, ChevronLeft, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { DAWProject, DAWTrack, EffectInstance, EffectType, SynthPreset } from '@/lib/daw/types';
@@ -268,6 +268,37 @@ export interface DevicePanelProps {
 
 export function DevicePanel({ project, track, sample, onTrack, onEffects, onPreset, onLoadSample, onAudition, onDropItem }: DevicePanelProps) {
   const [menu, setMenu] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuWrapRef = useRef<HTMLDivElement>(null);
+
+  // FIX-studio-004: Escape closes the Add device menu and returns focus
+  // to the trigger; a click outside the menu dismisses it too. The menu
+  // was toggle-only with no Escape path and no outside-click handler, so
+  // a keyboard user could not dismiss it and clicking the Devices tab
+  // while it was open did nothing. Two document listeners (the
+  // established Escape-close idiom in this tree, cf. FIX-sync-005) close
+  // it when it is open; they never touch the device list — they only
+  // hide the open menu.
+  useEffect(() => {
+    if (!menu) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setMenu(false);
+      triggerRef.current?.focus();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [menu]);
+
+  useEffect(() => {
+    if (!menu) return;
+    const onPointer = (e: MouseEvent) => {
+      if (menuWrapRef.current && !menuWrapRef.current.contains(e.target as Node)) setMenu(false);
+    };
+    document.addEventListener('mousedown', onPointer);
+    return () => document.removeEventListener('mousedown', onPointer);
+  }, [menu]);
+
   if (!track) return <div className="flex h-full items-center justify-center text-xs text-zinc-600">Select a track to see its devices.</div>;
   const fxs = track.effectChain;
   const move = (i: number, d: -1 | 1) => {
@@ -289,8 +320,8 @@ export function DevicePanel({ project, track, sample, onTrack, onEffects, onPres
         if ((fx.type === 'eq8' || fx.type === 'parametricEQ') && eq8HasBands(fx.params)) return <Eq8Card key={fx.id} fx={fx} onChange={change} onRemove={remove} onMove={onMove} />;
         return <DeviceCard key={fx.id} fx={fx} tracks={project.tracks} trackId={track.id} onChange={change} onRemove={remove} onMove={onMove} />;
       })}
-      <div className="relative w-32 flex-shrink-0">
-        <button onClick={() => setMenu((m) => !m)} className="flex h-full max-h-40 w-full flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-white/15 text-xs text-zinc-400 hover:text-white" data-testid="studio-add-device">
+      <div className="relative w-32 flex-shrink-0" ref={menuWrapRef}>
+        <button ref={triggerRef} onClick={() => setMenu((m) => !m)} className="flex h-full max-h-40 w-full flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-white/15 text-xs text-zinc-400 hover:text-white" data-testid="studio-add-device">
           <Plus className="h-4 w-4" /> Add device
         </button>
         {menu && (
