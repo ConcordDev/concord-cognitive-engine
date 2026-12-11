@@ -65,7 +65,7 @@ import { ScoreWorld } from '../booth/ScoreWorld';
 import '../booth/booth.css';
 import { useTakeLane } from './useTakeLane';
 import { quietSiteMusic } from '@/lib/daw/quiet-music';
-import { isToggleControl, spacePlaysFrom } from '@/lib/daw/space-key';
+import { blurAfterSpace, spacePlaysFrom } from '@/lib/daw/space-key';
 import { patchForInstrumentChange, roleFromFileName, uniqueTrackName } from '@/lib/daw/track-naming';
 
 export const LAST_PROJECT_KEY = 'concord-studio-last-project';
@@ -487,8 +487,8 @@ export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps)
       if (e.defaultPrevented || dialog) return;
       if (e.code === 'Space' && !e.metaKey && !e.ctrlKey && !e.altKey && spacePlaysFrom(e.target)) {
         e.preventDefault();
-        // A clicked checkbox would still toggle on key-up; move focus off it.
-        if (e.target instanceof HTMLElement && isToggleControl(e.target)) e.target.blur();
+        // A clicked checkbox or button would still act on key-up; move focus off it.
+        if (e.target instanceof HTMLElement && blurAfterSpace(e.target)) e.target.blur();
         if (engine.isPlaying || recordingRef.current) onStop(); else onPlay();
         return;
       }
