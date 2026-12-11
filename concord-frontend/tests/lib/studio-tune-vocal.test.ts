@@ -204,7 +204,10 @@ describe('pitchReport / tunedReport: the numbers the Write room shows', () => {
     expect(rep!.before!.worstCents).toBeGreaterThan(35);
     expect(rep!.after!.notes).toBeGreaterThanOrEqual(LINE.length);
     expect(rep!.after!.meanCents).toBeLessThan(6);
-  });
+    // Real DSP: a full pitch-correct render plus two YIN reports. About 2s plain,
+    // 12.5s under v8 coverage on an idle box, past CI's 20s default under the
+    // parallel coverage run, so this one test gets its own budget.
+  }, 60_000);
 
   it('picks the singer range from the take', () => {
     const low = { channels: [sing([[45, 0], [48, 0]])], sampleRate: SR }; // A2, C3
