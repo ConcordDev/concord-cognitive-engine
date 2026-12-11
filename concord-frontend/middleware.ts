@@ -342,6 +342,10 @@ const PUBLIC_PREFIXES = [
   '/shared/docs/',
   '/share/clip/',
   '/share/reel/',
+  // Studio library sound links (`/share/sound/:token`), backed by the public
+  // `/api/studio/shared/:token` routes (server/routes/studio-share.js). A
+  // listener with no account must reach the player, not /login.
+  '/share/sound/',
   // Carpentry client job portal and nonprofit campaign pages, same route.
   '/portal/carpentry/',
   '/give/',

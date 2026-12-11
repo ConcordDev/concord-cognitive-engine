@@ -2359,7 +2359,7 @@ import { initializeIdentity, getIdentityMetrics, getIdentity as identityGetNode,
 import { initializeEnergy, getEnergyMetrics, getEnergyMap, getGridHealth, getRecentEnergyReadings } from "./lib/foundation-energy.js";
 import { initializeSpectrum, getSpectrumMetrics, getAvailableChannels as spectrumGetChannels, getSpectrumMap } from "./lib/foundation-spectrum.js";
 import { initializeEmergency, getEmergencyMetrics, triggerEmergency, resolveEmergency, getEmergencyStatus, getActiveEmergencies, getRecentAlerts as emergencyGetAlerts } from "./lib/foundation-emergency.js";
-import { applyShadowVault, deleteArtifact } from "./lib/artifact-store.js";
+import { applyShadowVault, deleteArtifact, retrieveArtifact } from "./lib/artifact-store.js";
 import { initializeMarket, getMarketMetrics, getRecentEarnings as marketGetEarnings, getRelayTopology as marketGetTopology, getNodeBalance as marketGetBalance } from "./lib/foundation-market.js";
 import { initializeArchive, getArchiveMetrics, getFossils, getDecoded as archiveGetDecoded } from "./lib/foundation-archive.js";
 import { initializeSynthesis, getSynthesisMetrics, getCorrelations as synthesisGetCorrelations } from "./lib/foundation-synthesis.js";
@@ -45298,6 +45298,13 @@ try { app.use("/api/artifacts", createArtifactsRouter({ db, requireAuth, STATE }
 
 import createStudioRouter from "./routes/studio.js";
 try { app.use("/api/studio", createStudioRouter({ db, requireAuth })); } catch (e) { structuredLog("warn", "studio_routes_skip", { error: e.message }); }
+// Public listen-and-download links for Studio library sounds (lib/studio-share-links.js).
+import createStudioShareRouter from "./routes/studio-share.js";
+try {
+  app.use("/api/studio", createStudioShareRouter({
+    db, requireAuth, getDtu: (id) => STATE.dtus?.get?.(String(id)) || null, isShadow: isShadowDTU, readArtifact: retrieveArtifact,
+  }));
+} catch (e) { structuredLog("warn", "studio_share_routes_skip", { error: e.message }); }
 
 import createFeedRoutes from "./routes/feeds.js";
 try { app.use("/api/feeds", createFeedRoutes({ requireAuth })); } catch (e) { structuredLog("warn", "feed_routes_skip", { error: e.message }); }
