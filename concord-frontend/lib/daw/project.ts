@@ -9,6 +9,7 @@ import { isDrumInstrument } from './presets';
 import { beatsPerBar, clampTempo, type TempoPoint } from './tempo-map';
 import { sanitizeComp, sanitizeTakes } from './takes';
 import { sanitizePitchEdits } from './dsp/pitch/editor';
+import { sanitizeLyrics } from './lyrics';
 
 export const TRACK_COLORS = ['#7c3aed', '#ec4899', '#06b6d4', '#f59e0b', '#10b981', '#ef4444', '#3b82f6', '#a855f7', '#14b8a6', '#f97316'];
 
@@ -300,6 +301,7 @@ export function normalizeProject(raw: unknown, fallbackTitle = 'Untitled Song'):
     synthPresets: r.synthPresets && typeof r.synthPresets === 'object' ? r.synthPresets : {},
     drumPatterns: r.drumPatterns && typeof r.drumPatterns === 'object' ? r.drumPatterns : {},
     sessionDTUIds: Array.isArray(r.sessionDTUIds) ? r.sessionDTUIds : [],
+    lyrics: sanitizeLyrics(r.lyrics),
   };
 }
 

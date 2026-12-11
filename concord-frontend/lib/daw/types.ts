@@ -602,6 +602,8 @@ export interface DAWProject {
   createdAt: number;
   updatedAt: number;
   sessionDTUIds: string[];
+  /** The Write room's lyrics sheet; `[Verse]`-style lines mark song parts. */
+  lyrics?: string;
 }
 
 export interface ArrangementState {
