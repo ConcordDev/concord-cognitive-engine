@@ -75,3 +75,65 @@ describe('World launch gate', () => {
     expect(screen.queryByTestId('world-launch-gate')).toBeNull();
   });
 });
+
+describe('World launch gate — menu while the world is not loaded', () => {
+  it('the menu reads "Back" (not "Back to world") and only closes, still nothing loaded', async () => {
+    render(<WorldUnityShell />);
+    await screen.findByTestId('world-launch-gate');
+    fireEvent.click(screen.getByTestId('world-unity-menu-btn'));
+    expect(screen.getByTestId('world-unity-menu')).toBeInTheDocument();
+    expect(screen.queryByText('Back to world')).toBeNull();
+    expect(screen.queryByText('Ask before loading the world next time')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.queryByTestId('world-unity-menu')).toBeNull();
+    expect(screen.getByTestId('world-launch-gate')).toBeInTheDocument();
+    expect(screen.queryByTestId('unity-frame')).toBeNull();
+  });
+
+  it('"Or open the lighter world tools" opens the advanced tools without the download', async () => {
+    render(<WorldUnityShell />);
+    await screen.findByTestId('world-launch-gate');
+    fireEvent.click(screen.getByText(/lighter world tools/));
+    expect(screen.getByTestId('world-advanced-os')).toBeInTheDocument();
+    expect(screen.queryByTestId('unity-frame')).toBeNull();
+    fireEvent.click(screen.getByTestId('world-back-to-unity'));
+    expect(await screen.findByTestId('world-launch-gate')).toBeInTheDocument();
+  });
+
+  it('once entered, the menu reads "Back to world"', async () => {
+    render(<WorldUnityShell />);
+    await screen.findByTestId('world-launch-gate');
+    fireEvent.click(screen.getByTestId('world-enter'));
+    await screen.findByTestId('unity-frame');
+    fireEvent.click(screen.getByTestId('world-unity-menu-btn'));
+    expect(screen.getByText('Back to world')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Back to world'));
+    expect(screen.queryByTestId('world-unity-menu')).toBeNull();
+  });
+});
+
+describe('World launch gate — turning autoload back off', () => {
+  it('"Ask before loading the world next time" clears the choice and the gate returns', async () => {
+    localStorage.setItem(WORLD_AUTOLOAD_KEY, '1');
+    const first = render(<WorldUnityShell />);
+    await screen.findByTestId('unity-frame');
+    fireEvent.click(screen.getByTestId('world-unity-menu-btn'));
+    fireEvent.click(screen.getByText('Ask before loading the world next time'));
+    expect(localStorage.getItem(WORLD_AUTOLOAD_KEY)).toBe('0');
+    expect(screen.queryByText('Ask before loading the world next time')).toBeNull();
+    first.unmount();
+
+    render(<WorldUnityShell />);
+    expect(await screen.findByTestId('world-launch-gate')).toBeInTheDocument();
+    expect(screen.queryByTestId('unity-frame')).toBeNull();
+  });
+
+  it('Escape outside the player opens the menu; Escape again closes it', async () => {
+    render(<WorldUnityShell />);
+    await screen.findByTestId('world-launch-gate');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.getByTestId('world-unity-menu')).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByTestId('world-unity-menu')).toBeNull();
+  });
+});
