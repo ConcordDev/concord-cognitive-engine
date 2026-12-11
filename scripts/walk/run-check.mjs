@@ -18,8 +18,9 @@
 // data, the same rule the human walks follow.
 
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { validateSpec, VIEWPORTS } from "./check-spec.mjs";
 
 const DEFAULT_TIMEOUT = 8000;
@@ -255,12 +256,30 @@ export async function runSpec(spec, { browser, base, shotsDir = null, env = proc
 }
 
 /**
+ * Playwright from the repo root install, or else from the server's own install
+ * (server/package.json depends on it). The server test job installs only server/,
+ * and this file sits outside server/, so a bare import does not reach it there.
+ */
+async function loadPlaywright() {
+  try {
+    return await import("playwright");
+  } catch (e) {
+    if (e?.code !== "ERR_MODULE_NOT_FOUND") throw e;
+    const serverRequire = createRequire(new URL("../../server/package.json", import.meta.url));
+    let resolved;
+    try { resolved = serverRequire.resolve("playwright"); } catch { throw e; }
+    const mod = await import(pathToFileURL(resolved).href);
+    return mod.chromium ? mod : mod.default;
+  }
+}
+
+/**
  * Launch Chromium. CONCORD_WALK_CHROMIUM names a browser binary when the Playwright a
  * project pins differs from the installed browsers; with none set and the pinned build
  * missing, the common preinstalled path is tried before giving up.
  */
 export async function launchBrowser({ headless = true, env = process.env } = {}) {
-  const { chromium } = await import("playwright");
+  const { chromium } = await loadPlaywright();
   const explicit = env.CONCORD_WALK_CHROMIUM;
   if (explicit) return chromium.launch({ headless, executablePath: explicit });
   try { return await chromium.launch({ headless }); }
