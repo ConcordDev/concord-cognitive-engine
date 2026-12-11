@@ -70769,7 +70769,10 @@ app.post("/api/economy/buy", requireAuth(), asyncHandler(async (req, res) => {
   const userId = req.user?.id;
   const tokens = Math.floor(Number(req.body?.tokens) || 0);
   if (!userId) return res.status(401).json({ ok: false, error: "unauthorized" });
-  if (tokens < 5 || tokens > 2000) {
+  if (tokens < 5) {
+    return res.status(400).json({ ok: false, error: "below_minimum_purchase", min: 5 });
+  }
+  if (tokens > 2000) {
     return res.status(400).json({ ok: false, error: "tokens must be between 5 and 2,000" });
   }
   try {
@@ -70793,7 +70796,7 @@ app.post("/api/economy/buy", requireAuth(), asyncHandler(async (req, res) => {
       ip: req.ip,
     });
     if (!result?.ok) {
-      const status = result?.error === "daily_purchase_cap" ? 429 : result?.error === "invalid_token_amount" ? 400 : 503;
+      const status = result?.error === "daily_purchase_cap" ? 429 : (result?.error === "invalid_token_amount" || result?.error === "below_minimum_purchase") ? 400 : 503;
       return res.status(status).json({ ...result, ok: false, error: result?.error || "checkout_failed" });
     }
     res.json(result);
@@ -70812,7 +70815,10 @@ app.post("/api/economy/buy/checkout", requireAuth(), asyncHandler(async (req, re
   const userId = req.user?.id;
   const tokens = Math.floor(Number(req.body?.tokens) || 0);
   if (!userId) return res.status(401).json({ ok: false, error: "unauthorized" });
-  if (tokens < 5 || tokens > 2000) {
+  if (tokens < 5) {
+    return res.status(400).json({ ok: false, error: "below_minimum_purchase", min: 5 });
+  }
+  if (tokens > 2000) {
     return res.status(400).json({ ok: false, error: "tokens must be between 5 and 2,000" });
   }
   try {
@@ -70822,7 +70828,7 @@ app.post("/api/economy/buy/checkout", requireAuth(), asyncHandler(async (req, re
     }
     const result = await createCheckoutSession(db, { userId, tokens, requestId: req.id || undefined, ip: req.ip });
     if (!result?.ok) {
-      const status = result?.error === "daily_purchase_cap" ? 429 : result?.error === "invalid_token_amount" ? 400 : 503;
+      const status = result?.error === "daily_purchase_cap" ? 429 : (result?.error === "invalid_token_amount" || result?.error === "below_minimum_purchase") ? 400 : 503;
       return res.status(status).json({ ...result, ok: false, error: result?.error || "checkout_failed" });
     }
     res.json(result);

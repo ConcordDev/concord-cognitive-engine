@@ -70,8 +70,14 @@ describe("P0: 1 coin = $1, fixed", () => {
 });
 
 describe("P0: $5 minimum, $2,000 per rolling 24h", () => {
-  it("rejects under 5 coin and fractional coin", async () => {
-    for (const tokens of [0, 1, 4, 4.5, 20.5]) {
+  it("rejects under 5 coin with below_minimum_purchase (spec R2), and fractional coin", async () => {
+    for (const tokens of [0, 1, 4]) {
+      const r = await createCheckoutSession(db, { userId: "u1", tokens });
+      assert.equal(r.ok, false, String(tokens));
+      assert.equal(r.error, "below_minimum_purchase");
+      assert.equal(r.min, 5);
+    }
+    for (const tokens of [4.5, 20.5]) {
       const r = await createCheckoutSession(db, { userId: "u1", tokens });
       assert.equal(r.ok, false, String(tokens));
       assert.equal(r.error, "invalid_token_amount");

@@ -20,11 +20,14 @@ describe("GB-1630 — fee path serves the one public model", () => {
   it("/api/economy/fees serves fees.js's FEES + FEE_SPLIT", () => {
     assert.match(serverJs, /fees: FEES, feeSplit: FEE_SPLIT/);
   });
+  // The legacy /api/economic/marketplace/buy body was retired (#3165); the
+  // live sale path is /api/economy/marketplace-purchase → executeMarketplacePurchase.
   it("the marketplace buy charges calculateFee(MARKETPLACE_PURCHASE) — 5.46% combined", () => {
-    assert.match(serverJs, /calculateFee\("MARKETPLACE_PURCHASE", listing\.price\)/);
+    assert.match(read("server/economy/transfer.js"), /calculateFee\("MARKETPLACE_PURCHASE", amount\)/);
+    assert.match(serverJs, /error: 'route_retired'/);
   });
   it("royalties run through the royalty cascade, not a local wheel", () => {
-    assert.match(serverJs, /economyDistributeRoyalties\(db, \{/);
+    assert.match(read("server/economy/marketplace-service.js"), /distributeRoyalties\(db, \{/);
     assert.doesNotMatch(serverJs, /processRoyaltyWheel/);
     assert.doesNotMatch(serverJs, /ROYALTY_DECAY: \[/);
   });
@@ -53,8 +56,11 @@ describe("GB-1630 — subscription tiers retired", () => {
 });
 
 describe("GB-1630 — withdrawal minimum is 10 CC everywhere", () => {
-  it("server.js withdraw handler defaults to 10", () => {
-    assert.match(serverJs, /MIN_WITHDRAW = Number\(process\.env\.MIN_WITHDRAW_TOKENS\) \|\| 10/);
+  // server.js's own withdraw handler was removed (#3160); the live route is
+  // economy/routes.js, which reads the floor from economy/stripe.js.
+  it("server.js has no withdraw handler of its own", () => {
+    assert.doesNotMatch(serverJs, /app\.post\(['"]\/api\/economy\/withdraw['"]/);
+    assert.match(read("server/economy/routes.js"), /amount < MIN_WITHDRAW_TOKENS/);
   });
   it("stripe.js MIN_WITHDRAW_TOKENS defaults to 10", () => {
     assert.match(read("server/economy/stripe.js"), /MIN_WITHDRAW_TOKENS = Number\(process\.env\.MIN_WITHDRAW_TOKENS\) \|\| 10/);
