@@ -411,13 +411,42 @@ describe("Withdrawal Workflow", () => {
     const approve = approveWithdrawal(db, { withdrawalId: req.withdrawal.id, reviewerId: "admin" });
     assert.ok(approve.ok);
 
-    // Process
-    const process = processWithdrawal(db, { withdrawalId: req.withdrawal.id });
-    assert.ok(process.ok);
+    // Process (a payout rail is configured)
+    const priorKey = process.env.STRIPE_SECRET_KEY;
+    process.env.STRIPE_SECRET_KEY = "sk_test_lifecycleRailConfigured123";
+    let processed;
+    try {
+      processed = processWithdrawal(db, { withdrawalId: req.withdrawal.id });
+    } finally {
+      if (priorKey === undefined) delete process.env.STRIPE_SECRET_KEY; else process.env.STRIPE_SECRET_KEY = priorKey;
+    }
+    assert.ok(processed.ok);
 
     // Balance decreased
     const { balance } = getBalance(db, "wd-user");
     assert.ok(balance < startBalance);
+  });
+
+  it("with no payout rail (Stripe off), processing refuses and nothing moves", () => {
+    seedEarned("norail-user", 500);
+    const startBalance = getBalance(db, "norail-user").balance;
+    const req = requestWithdrawal(db, { userId: "norail-user", amount: 100 });
+    assert.ok(req.ok, `request failed: ${req.error}`);
+    assert.ok(approveWithdrawal(db, { withdrawalId: req.withdrawal.id, reviewerId: "admin" }).ok);
+
+    const priorKey = process.env.STRIPE_SECRET_KEY;
+    delete process.env.STRIPE_SECRET_KEY;
+    let r;
+    try {
+      r = processWithdrawal(db, { withdrawalId: req.withdrawal.id });
+    } finally {
+      if (priorKey !== undefined) process.env.STRIPE_SECRET_KEY = priorKey;
+    }
+    assert.equal(r.ok, false);
+    assert.equal(r.error, "payouts_not_configured");
+    assert.equal(getBalance(db, "norail-user").balance, startBalance, "no debit without a payout");
+    const row = db.prepare("SELECT status FROM economy_withdrawals WHERE id = ?").get(req.withdrawal.id);
+    assert.equal(row.status, "approved", "never marked complete with nothing sent");
   });
 
   it("withdrawal hold: pending withdrawal reduces available EARNED balance for new withdrawals", () => {
