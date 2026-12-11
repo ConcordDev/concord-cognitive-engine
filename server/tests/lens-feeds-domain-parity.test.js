@@ -41,6 +41,9 @@ import registerVeterinary from "../domains/veterinary.js";
 import registerEmergencyServices from "../domains/emergencyservices.js";
 import registerHomeImprovement from "../domains/homeimprovement.js";
 import registerParenting from "../domains/parenting.js";
+import { useFeedFetchStub } from "./lib/feed-fetch-stub.js";
+
+useFeedFetchStub();
 
 const ACTIONS = new Map();
 function register(domain, name, fn) { ACTIONS.set(`${domain}.${name}`, fn); }
