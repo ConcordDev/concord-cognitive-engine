@@ -655,7 +655,10 @@ describe("accounting — dashboard-summary contract (AccountingDashboard.tsx + B
     assert.equal(res.openInvCount, 1);
     assert.equal(res.openBillsTotal, 150);
     assert.equal(res.openBillsCount, 1);
-    assert.equal(res.ytdRevenue, 1000);
+    // Accrual: the 400 invoice posts Dr A/R / Cr Revenue (accounting-013),
+    // so YTD revenue is the 1000 cash sale plus the invoice. Cash stays 800:
+    // the receivable is not cash.
+    assert.equal(res.ytdRevenue, 1400);
     assert.equal(res.vendorCount, 1);
   });
 });
