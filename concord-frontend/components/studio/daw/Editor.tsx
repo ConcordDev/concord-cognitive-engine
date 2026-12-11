@@ -33,6 +33,7 @@ import { TransportBar } from './TransportBar';
 import { ArrangeView } from './ArrangeView';
 import { SessionGrid } from './SessionGrid';
 import { MidiClipPane } from './MidiClipPane';
+import { EditorDock } from './EditorDock';
 import { DevicePanel } from './DevicePanel';
 import { MixerPanel, MASTER_ID } from './MixerPanel';
 import { Inspector, MasterPanel } from './Inspector';
@@ -663,7 +664,7 @@ export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps)
           <div className="flex min-h-[460px] min-w-0 flex-1 flex-col sm:min-h-0">
             <SongSections key={project.id} projectId={project.id} beatsPerBar={bpb} onLoop={loopRange} />
             <div className="min-h-0 flex-1">{arrange}</div>
-            {clip && <div className="h-[34%] min-h-[200px] flex-shrink-0 border-t border-white/5 bg-[var(--bo-console)]">{clipEditor}</div>}
+            {clip && <EditorDock id="write" defaultPct={34} testId="studio-dock-write">{clipEditor}</EditorDock>}
           </div>
           <aside className={rail} aria-label="Booth">
             <section className="bo-metal flex items-center gap-3 rounded-lg border p-2.5" data-testid="booth-record">
@@ -757,15 +758,15 @@ export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps)
               <span className="ml-auto hidden text-[10px] text-zinc-600 md:inline">Space play · R record · L loop · K click · 1 2 3 rooms · ⌘Z undo</span>
             </div>
             <div className="min-h-0 flex-1">{view === 'arrange' ? arrange : session}</div>
-            <div className="flex h-[40%] min-h-[200px] flex-shrink-0 flex-col border-t border-white/5 bg-[var(--bo-console)]">
-              <div className="flex h-7 flex-shrink-0 items-center gap-1 border-b border-white/5 px-2">
+            <EditorDock id="produce" defaultPct={40} testId="studio-dock-produce">
+              <div className="flex h-7 flex-shrink-0 items-center gap-1 border-b border-white/5 px-2 pr-8">
                 {tabs.map(([t, label]) => (
                   <button key={t} type="button" onClick={() => setBottom(t)} aria-pressed={bottom === t} className={cn('rounded px-2 py-0.5 text-[11px] transition-colors', bottom === t ? 'bg-white/10 text-white' : 'text-zinc-500 hover:text-zinc-300')} data-testid={`studio-tab-${t}`}>{label}</button>
                 ))}
                 {selTrack === MASTER_ID && <span className="ml-2 text-[10px] text-zinc-500">Master</span>}
               </div>
               <div className="min-h-0 flex-1">{bottom === 'editor' ? clipEditor : devices}</div>
-            </div>
+            </EditorDock>
           </div>
           {inspector}
         </div>
