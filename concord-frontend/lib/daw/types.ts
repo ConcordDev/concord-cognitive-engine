@@ -76,6 +76,8 @@ export interface DAWTrack {
   busRole?: 'group' | 'return';
   vcaId?: string | null;
   trimDb?: number; // pre-insert trim, dB
+  /** Flip the polarity (phase) at the channel input, before the inserts. */
+  phaseInvert?: boolean;
   /** Mix role (drives Auto Mix cleanup choices). */
   role?: TrackRole;
   duck?: { sourceTrackId: string; depthDb: number; releaseMs: number; pitches?: number[] };
