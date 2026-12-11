@@ -13,9 +13,9 @@
 
 // Must stay the first import: it wraps node:fs's sync calls before the later modules bind them,
 // so a blocking syscall that stalls the event loop is named (slow_sync_io / event_loop_block.syncIo).
+import { installSlowSyncIoOnce, installSlowNativeOnce, setSlowSyncIoReporter, slowSyncIoSince, sqlProfileTop, resetSqlProfile } from "./lib/slow-sync-io.js";
 import { publishGateDenial } from "./lib/dtu-publish-gate.js";
 import { mountPodcastPublicRoutes } from "./domains/podcast-studio.js";
-import { installSlowSyncIoOnce, installSlowNativeOnce, setSlowSyncIoReporter, slowSyncIoSince, sqlProfileTop, resetSqlProfile } from "./lib/slow-sync-io.js";
 import { persistToolCall as _persistToolCall } from "./lib/chat/tool-call-normalize.js";
 import { stripeSecretKey as _economyStripeSecretKey } from "./lib/stripe.js";
 import { getBalance as ledgerBalanceOf } from "./economy/balances.js";
