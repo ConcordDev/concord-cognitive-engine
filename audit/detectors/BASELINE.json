@@ -7258,6 +7258,14 @@
       "kind": "static",
       "location": "server/workers/cognitive-worker.js:67",
       "message": "Raw fetch on a non-literal URL outside the SSRF guard — route through fetchPublicUrl (server/lib/public-fetch.js) or the connector guard"
+    },
+    "cd2eb3ea02aa9807": {
+      "detector": "architectural-hub",
+      "id": "architectural_hub_split_risk",
+      "severity": "high",
+      "kind": "architectural",
+      "location": "server/lib/lens-export.js",
+      "message": "Module server/lib/lens-export.js fan-in=76 fan-out=2 (owner-accepted 2026-12-11: every lens registers an export provider; wide use is by design)"
     }
   }
 }
