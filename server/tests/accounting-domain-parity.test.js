@@ -381,24 +381,18 @@ describe("accounting.invoice-create-payment-link (real Stripe)", () => {
     assert.equal(r.result.hostedUrl, "https://invoice.stripe.com/i/abc123");
     assert.equal(r.result.pdfUrl, "https://pay.stripe.com/i/abc123/pdf");
     assert.equal(r.result.stripeInvoiceId, "in_test789");
-    assert.equal(calls.length, 5);
+    assert.equal(calls.length, 4);
     // All requests bearer-authed
     for (const c of calls) assert.equal(c.hasAuth, true);
     // Invoice metadata carries the concord IDs
     const itemBody = calls[1].body;
     assert.match(itemBody, /customer=cus_test123/);
-    // The customer pays the card fee as its own line ($45.11 on $1,500, so
-    // that after Stripe's 2.9% + 30¢ of $1,545.11 the user gets $1,500), and
-    // the application fee is exactly that card fee.
-    const feeItem = calls.filter((c) => c.url.endsWith("/invoiceitems"))[1].body;
-    assert.match(feeItem, /(^|&)amount=4511(&|$)/);
-    assert.match(feeItem, /Card\+processing\+fee/);
-    assert.equal(r.result.cardFeeUsd, 45.11);
-    assert.equal(r.result.chargedTotalUsd, 1545.11);
+    // The invoice is paid into the user's own Stripe account; Stripe's
+    // 2.9% + 30¢ on $1,500 (4350¢ + 30¢) is recovered as the application fee.
     const invoiceBody = calls.find((c) => c.url.endsWith("/invoices")).body;
     assert.match(invoiceBody, /transfer_data%5Bdestination%5D=acct_test_a/);
     assert.match(invoiceBody, /on_behalf_of=acct_test_a/);
-    assert.match(invoiceBody, /application_fee_amount=4511(&|$)/);
+    assert.match(invoiceBody, /application_fee_amount=4380(&|$)/);
     // Stripe IDs persisted on the local invoice
     const updated = call("invoice-list", ctxA, {}).result.invoices.find((i) => i.id === inv.result.invoice.id);
     assert.equal(updated.stripeInvoiceId, "in_test789");
