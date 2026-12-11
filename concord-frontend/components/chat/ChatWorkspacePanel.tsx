@@ -2248,6 +2248,10 @@ export function ChatWorkspacePanel(_props: ChatWorkspacePanelProps = {}) {
 
   const copyToClipboard = useCallback((text: string, messageId?: string) => {
     navigator.clipboard.writeText(text).then(() => {
+      // FIX-chat-012: success used to show nothing durable — only a 12px
+      // icon swap for 2s on a hover-revealed bar, which the live walk graded
+      // as no confirmation. Surface the same toast the failure branch uses.
+      useUIStore.getState().addToast({ type: 'success', message: 'Copied to clipboard.' });
       if (messageId) {
         setCopiedMessageId(messageId);
         setTimeout(() => setCopiedMessageId(null), 2000);
