@@ -58,6 +58,7 @@ import { StoriesBar } from '@/components/social/StoriesBar';
 import { SuggestedFollows } from '@/components/social/SuggestedFollows';
 import { PresenceIndicator } from '@/components/social/PresenceIndicator';
 import { SocialCommerceTag } from '@/components/social/SocialCommerceTag';
+import { buyTaggedListing, type TaggedListing } from '@/lib/feed/tagged-purchase';
 import { CrossPostExternal } from '@/components/social/CrossPostExternal';
 import { Discovery } from '@/components/social/Discovery';
 import { FeedSchedulerPanel } from '@/components/feed/FeedSchedulerPanel';
@@ -460,45 +461,43 @@ export function FeedTimelinePanel({
   const [showProductPicker, setShowProductPicker] = useState(false);
   const [productSearch, setProductSearch] = useState('');
   const [taggedProducts, setTaggedProducts] = useState<
-    { listingId: string; title: string; price: number; imageUrl?: string; sellerId?: string }[]
+    TaggedListing[]
   >([]);
   const [purchaseLoading, setPurchaseLoading] = useState<string | null>(null);
   const [purchaseSuccess, setPurchaseSuccess] = useState<string | null>(null);
+  const [purchaseError, setPurchaseError] = useState<{ listingId: string; message: string } | null>(null);
 
-  // Fetch marketplace listings for product tagging
+  // Real, active marketplace listings for product tagging. A tag stores the
+  // listing's own id, title and price (display only); the price charged is
+  // always read from the listing at purchase time.
   const { data: marketplaceListings } = useQuery({
     queryKey: ['marketplace-listings-picker', productSearch],
     queryFn: async () => {
       const res = await api
-        .get('/api/marketplace-lens-registry/search', { params: { q: productSearch || 'all' } })
+        .get('/api/economy/marketplace/listings', {
+          params: { q: productSearch.trim() || undefined, limit: 20 },
+        })
         .catch(() => null);
-      return res?.data?.results || [];
+      return (res?.data?.items || []) as { id: string; title: string; price: number; sellerId?: string }[];
     },
     enabled: showProductPicker,
   });
 
-  const handleInlinePurchase = async (product: {
-    listingId: string;
-    title: string;
-    price: number;
-    sellerId?: string;
-  }) => {
+  // Buying a tagged product is a real marketplace purchase: only the listing
+  // id is sent; the server reads price and seller from the listing, records
+  // the purchase and delivers the buyer's entitlement.
+  const handleInlinePurchase = async (product: TaggedListing) => {
     setPurchaseLoading(product.listingId);
     setPurchaseSuccess(null);
-    try {
-      await api.post('/api/economy/transfer', {
-        to: product.sellerId || 'platform',
-        amount: product.price,
-        type: 'SOCIAL_COMMERCE',
-        metadata: { listingId: product.listingId, title: product.title },
-      });
+    setPurchaseError(null);
+    const result = await buyTaggedListing((url, body) => api.post(url, body), product.listingId);
+    if (result.ok) {
       setPurchaseSuccess(product.listingId);
       setTimeout(() => setPurchaseSuccess(null), 3000);
-    } catch (err) {
-      console.error('Inline purchase failed:', err);
-    } finally {
-      setPurchaseLoading(null);
+    } else {
+      setPurchaseError({ listingId: product.listingId, message: result.message });
     }
+    setPurchaseLoading(null);
   };
 
   const {
@@ -1053,22 +1052,10 @@ export function FeedTimelinePanel({
                     className="w-full px-3 py-2 bg-lattice-surface border border-lattice-border rounded-lg text-sm text-white placeholder-gray-500 focus:outline-none focus:border-neon-green mb-2"
                   />
                   <div className="max-h-40 overflow-y-auto space-y-1">
-                    {(
-                      (marketplaceListings as {
-                        id: string;
-                        name: string;
-                        lensNumber?: number;
-                        uniqueValue?: string;
-                      }[]) || []
-                    )
+                    {(marketplaceListings || [])
                       .slice(0, 8)
                       .map(
-                        (item: {
-                          id: string;
-                          name: string;
-                          lensNumber?: number;
-                          uniqueValue?: string;
-                        }) => {
+                        (item) => {
                           const alreadyTagged = taggedProducts.some((t) => t.listingId === item.id);
                           return (
                             <button
@@ -1079,9 +1066,9 @@ export function FeedTimelinePanel({
                                   ...prev,
                                   {
                                     listingId: item.id,
-                                    title: item.name,
-                                    price: 10,
-                                    sellerId: 'platform',
+                                    title: item.title,
+                                    price: item.price,
+                                    sellerId: item.sellerId,
                                   },
                                 ]);
                               }}
@@ -1093,12 +1080,8 @@ export function FeedTimelinePanel({
                               )}
                             >
                               <div className="flex-1 min-w-0">
-                                <p className="text-white font-medium truncate">{item.name}</p>
-                                {item.uniqueValue && (
-                                  <p className="text-xs text-gray-400 truncate">
-                                    {item.uniqueValue}
-                                  </p>
-                                )}
+                                <p className="text-white font-medium truncate">{item.title}</p>
+                                <p className="text-xs text-gray-400 truncate">{item.price} CC</p>
                               </div>
                               {alreadyTagged ? (
                                 <span className="text-xs text-neon-green ml-2">Tagged</span>
@@ -1111,7 +1094,7 @@ export function FeedTimelinePanel({
                       )}
                     {(marketplaceListings || []).length === 0 && (
                       <p className="text-xs text-gray-400 text-center py-2">
-                        Type to search marketplace listings
+                        No active listings match
                       </p>
                     )}
                   </div>
@@ -1370,6 +1353,12 @@ export function FeedTimelinePanel({
                             post.taggedProducts.some((p) => p.listingId === purchaseSuccess) && (
                               <p className="text-xs text-green-400 flex items-center gap-1">
                                 <span>Purchase complete!</span>
+                              </p>
+                            )}
+                          {purchaseError &&
+                            post.taggedProducts.some((p) => p.listingId === purchaseError.listingId) && (
+                              <p role="alert" className="text-xs text-red-400">
+                                {purchaseError.message}
                               </p>
                             )}
                         </div>
