@@ -1,12 +1,14 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Piano, Drum, Music2, FolderOpen, Search, Upload, Loader2, Play, Square, Bell, Waves, AudioLines } from 'lucide-react';
+import { Piano, Drum, Music2, FolderOpen, Search, Upload, Loader2, Play, Square, Bell, Waves, AudioLines, Download, Share2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { DAWProject } from '@/lib/daw/types';
 import { instrumentOptions } from '@/lib/daw/presets';
 import { MUSIC_FILE_ACCEPT } from '@/lib/daw/music-filter';
 import { browseMusicLibrary, type LibraryItem } from '@/lib/daw/studio-api';
+import { downloadBlob, fetchLibraryFile, canShareFiles, shareFiles } from '@/lib/daw/export-share';
+import { showToast } from '@/components/common/Toasts';
 import { STOCK_CATEGORIES, filterStockSounds, type StockCategory, type StockSound } from '@/lib/daw/stock-sounds';
 
 type Tab = 'instruments' | 'sounds' | 'files';
@@ -169,19 +171,7 @@ export function BrowserPanel({ project, onAddInstrument, onPlaceItem, onPlaceSto
           items === null ? (
             <div className="flex items-center gap-1 p-2 text-xs text-zinc-500"><Loader2 className="h-3 w-3 animate-spin" /> Loading your sounds…</div>
           ) : filtered.length ? filtered.map((i) => (
-            <button
-              key={`${i.kind}-${i.id}`}
-              draggable
-              onDragStart={(e) => e.dataTransfer.setData('application/x-concord-music', JSON.stringify({ type: 'library', item: i } satisfies BrowserPayload))}
-              onClick={() => onPlaceItem(i)}
-              title="Click to place at the playhead, or drag onto a track"
-              data-testid="studio-browser-sound"
-              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs text-zinc-300 hover:bg-white/5"
-            >
-              <Music2 className="h-3.5 w-3.5 text-cyan-300" />
-              <span className="flex-1 truncate">{i.title}</span>
-              <span className="text-[9px] uppercase text-zinc-600">{i.kind}{i.bpm ? ` · ${i.bpm}` : ''}</span>
-            </button>
+            <LibraryRow key={`${i.kind}-${i.id}`} item={i} onPlace={onPlaceItem} />
           )) : (
             <div className="p-2 text-[11px] leading-relaxed text-zinc-500">
               Your audio and MIDI files appear here: imports, saved mixes and stems from your Concord library. Click or drag one onto the timeline.
@@ -199,6 +189,55 @@ export function BrowserPanel({ project, onAddInstrument, onPlaceItem, onPlaceSto
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+/** A sound from the user's library: click or drag to place it, or download or share its file. */
+export function LibraryRow({ item, onPlace }: { item: LibraryItem; onPlace: (item: LibraryItem) => void }) {
+  const [working, setWorking] = useState<'download' | 'share' | null>(null);
+  const get = async (what: 'download' | 'share') => {
+    setWorking(what);
+    try {
+      const file = await fetchLibraryFile(item);
+      if (what === 'download') { downloadBlob(file.name, file.blob); return; }
+      if (!canShareFiles([file])) {
+        downloadBlob(file.name, file.blob);
+        showToast('info', 'This browser can’t share files, so it was downloaded instead.');
+        return;
+      }
+      await shareFiles([file], item.title);
+    } catch (e) {
+      showToast('error', e instanceof Error ? e.message : 'Could not get that file');
+    } finally {
+      setWorking(null);
+    }
+  };
+  const iconBtn = 'rounded p-1 text-zinc-500 hover:bg-white/10 hover:text-white disabled:opacity-50';
+  return (
+    <div className="group flex w-full items-center gap-1 rounded hover:bg-white/5" data-testid="studio-library-row">
+      <button
+        draggable
+        onDragStart={(e) => e.dataTransfer.setData('application/x-concord-music', JSON.stringify({ type: 'library', item } satisfies BrowserPayload))}
+        onClick={() => onPlace(item)}
+        title="Click to place at the playhead, or drag onto a track"
+        data-testid="studio-browser-sound"
+        className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left text-xs text-zinc-300"
+      >
+        <Music2 className="h-3.5 w-3.5 shrink-0 text-cyan-300" />
+        <span className="flex-1 truncate">{item.title}</span>
+        <span className="text-[9px] uppercase text-zinc-600">{item.kind}{item.bpm ? ` · ${item.bpm}` : ''}</span>
+      </button>
+      {item.url && (
+        <>
+          <button onClick={() => void get('download')} disabled={!!working} className={iconBtn} aria-label={`Download ${item.title}`} title="Download the file" data-testid="studio-library-download">
+            {working === 'download' ? <Loader2 className="h-3 w-3 animate-spin" /> : <Download className="h-3 w-3" />}
+          </button>
+          <button onClick={() => void get('share')} disabled={!!working} className={iconBtn} aria-label={`Share ${item.title}`} title="Send to your phone or another app" data-testid="studio-library-share">
+            {working === 'share' ? <Loader2 className="h-3 w-3 animate-spin" /> : <Share2 className="h-3 w-3" />}
+          </button>
+        </>
+      )}
     </div>
   );
 }
