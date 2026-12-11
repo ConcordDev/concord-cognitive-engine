@@ -6,7 +6,8 @@
  * activity log kept only the total. Pins: taskComplete returns the
  * reward breakdown and the XP log entry carries it.
  */
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, beforeEach } from "node:test";
+import { expect } from "./lib/expect.js";
 import registerGameActions from "../domains/game.js";
 
 const actions = new Map();
