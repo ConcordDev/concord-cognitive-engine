@@ -11,12 +11,12 @@ vi.mock('@/lib/dtu/public-fetch', () => ({ lookupOwnerDtu: (...a: unknown[]) => 
 vi.mock('../lib/dtu/public-fetch', () => ({ lookupOwnerDtu: (...a: unknown[]) => fetchOwnerDtu(...a) }));
 
 const headers = () => { const m = new Map<string, string>(); return { set: (k: string, v: string) => m.set(k, v), get: (k: string) => m.get(k) }; };
-const rewrite = vi.fn((url: URL, init?: { status?: number }) => ({ type: 'rewrite', pathname: url.pathname, status: init?.status, headers: headers() }));
+const rewrite = vi.fn((url: URL, init?: { status?: number }) => ({ type: 'rewrite', pathname: url.pathname, status: init?.status, url: url.toString(), protocol: url.protocol, headers: headers() }));
 const next = vi.fn(() => ({ type: 'next', headers: headers() }));
 vi.mock('next/server', () => ({ NextResponse: { redirect: vi.fn(), next: () => next(), rewrite: (u: URL, i?: { status?: number }) => rewrite(u, i) } }));
 
-function req(pathname: string, cookie = '') {
-  const url = new URL(`http://localhost:3000${pathname}`);
+function req(pathname: string, cookie = '', origin = 'http://localhost:3000') {
+  const url = new URL(`${origin}${pathname}`);
   return {
     nextUrl: Object.assign(url, { clone: () => new URL(url.toString()) }),
     url: url.toString(),
@@ -26,7 +26,7 @@ function req(pathname: string, cookie = '') {
 }
 
 describe('middleware: /dtu/:id status', () => {
-  let middleware: (r: ReturnType<typeof req>) => Promise<{ type: string; pathname?: string; status?: number }>;
+  let middleware: (r: ReturnType<typeof req>) => Promise<{ type: string; pathname?: string; status?: number; url?: string; protocol?: string }>;
   beforeEach(async () => {
     vi.clearAllMocks();
     vi.resetModules();
@@ -70,5 +70,30 @@ describe('middleware: /dtu/:id status', () => {
     const res = await middleware(req('/dtu/%E0%A4%A'));
     expect(res.status).toBe(404);
     expect(fetchOwnerDtu).toHaveBeenCalledWith('%E0%A4%A', null);
+  });
+
+  it('retargets the not-found rewrite to http on a loopback origin (CB-1649 / FIX-010)', async () => {
+    // Live, request.nextUrl arrives as https://localhost:3001 (outer TLS
+    // termination + internal proxy host), but the Next server on
+    // localhost:3001 is plain HTTP — a rewrite to https://localhost:3001
+    // is treated as an external origin, proxied over TLS, and the
+    // handshake fails with EPROTO (the live /dtu/<missing-id> 500). The
+    // rewrite must carry http so it stays internal to the Next server.
+    fetchOwnerDtu.mockResolvedValue({ status: 404, dtu: null, reachable: true });
+    const res = await middleware(req('/dtu/missing-prb-id', '', 'https://localhost:3001'));
+    expect(res.type).toBe('rewrite');
+    expect(res.status).toBe(404);
+    expect(res.pathname).toBe('/dtu-not-found');
+    expect(res.protocol).toBe('http:');
+    expect(res.url).toBe('http://localhost:3001/dtu-not-found');
+  });
+
+  it('leaves a non-loopback origin alone', async () => {
+    fetchOwnerDtu.mockResolvedValue({ status: 404, dtu: null, reachable: true });
+    const res = await middleware(req('/dtu/missing-prb-id', '', 'https://concord-os.org'));
+    expect(res.type).toBe('rewrite');
+    expect(res.status).toBe(404);
+    expect(res.protocol).toBe('https:');
+    expect(res.url).toBe('https://concord-os.org/dtu-not-found');
   });
 });

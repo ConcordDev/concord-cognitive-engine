@@ -35,14 +35,26 @@ export function TimelineView({
   events,
   height = 120,
   onSelect,
+  zoomable,
 }: {
   events: TimelineEvent[];
   height?: number;
   onSelect?: (e: TimelineEvent) => void;
+  // FIX-timeline-001: the Post history axis had no zoom control at all
+  // (no buttons, slider, or percentage anywhere in the view), so
+  // same-date posts bunched on one spot with no way to spread them.
+  // Pass zoomable to show Zoom in / Zoom out / Reset above the axis.
+  // Other consumers omit it and render exactly as before.
+  zoomable?: boolean;
 }) {
   const [active, setActive] = useState<string | null>(null);
   const plotRef = useRef<HTMLDivElement | null>(null);
   const [plotW, setPlotW] = useState(0);
+  // FIX-timeline-001: zoom factor (1 = full span) and the window centre.
+  // The centre defaults to the full range midpoint; selecting an event
+  // recentres on it, so zooming in spreads the cluster around that event.
+  const [zoom, setZoom] = useState(1);
+  const [focusMs, setFocusMs] = useState<number | null>(null);
 
   useEffect(() => {
     const el = plotRef.current;
@@ -66,6 +78,26 @@ export function TimelineView({
     const hi = ms(sorted[sorted.length - 1].time);
     return { min: lo, span: Math.max(1, hi - lo) };
   }, [sorted]);
+
+  // FIX-timeline-001: the visible window. At 1x it is the full span
+  // (focus is ignored, so every event plots exactly as before);
+  // zoomed in, it narrows around the centre and only events inside
+  // it plot, so same-date posts spread across the strip.
+  const { winMin, winSpan, visible } = useMemo(() => {
+    if (sorted.length === 0) return { winMin: 0, winSpan: 1, visible: sorted };
+    if (zoom <= 1) return { winMin: min, winSpan: span, visible: sorted };
+    const centre = focusMs ?? min + span / 2;
+    const wSpan = span / zoom;
+    const wMin = centre - wSpan / 2;
+    return {
+      winMin: wMin,
+      winSpan: wSpan,
+      visible: sorted.filter((e) => {
+        const t = ms(e.time);
+        return t >= wMin && t <= wMin + wSpan;
+      }),
+    };
+  }, [sorted, min, span, zoom, focusMs]);
 
   // TL-F1 + CL-F7: every event used to render its full label
   // centered on its dot, so events clustered in time painted their
@@ -113,8 +145,10 @@ export function TimelineView({
   const labelLayout = useMemo(() => {
     const W = plotW > 0 ? plotW : 900;
     const lastRight: Record<'above' | 'below', number> = { above: -Infinity, below: -Infinity };
-    return sorted.map((e, i) => {
-      const center = ((ms(e.time) - min) / span) * W;
+    // FIX-timeline-001: labels lay out over the VISIBLE events in the
+    // VISIBLE window, so zooming in re-thins them on the narrowed span.
+    return visible.map((e, i) => {
+      const center = ((ms(e.time) - winMin) / winSpan) * W;
       const w = Math.min(e.label.length * 5.6 + 6, W);
       const clamped = w >= W ? W / 2 : Math.min(Math.max(center, w / 2), W - w / 2);
       const shift = Math.round(clamped - center);
@@ -125,7 +159,7 @@ export function TimelineView({
       }
       return { shown: false, shift };
     });
-  }, [sorted, min, span, plotW]);
+  }, [visible, winMin, winSpan, plotW]);
 
   // FIX-inheritance-009 residual (Review 3 re-walk 2026-12-08, dossier
   // 8573, superseding governing SPLIT 8458): two events 4 seconds apart
@@ -166,14 +200,55 @@ export function TimelineView({
     );
   }
 
+  // FIX-timeline-001: the selected event, when it is inside the
+  // visible window — the detail line below the plot shows it.
+  const activeEvent = active ? visible.find((x) => x.id === active) ?? null : null;
+
   return (
     <div className="rounded-lg border border-zinc-800 bg-zinc-950/40 p-4" style={{ minHeight: height }}>
+      {zoomable && (
+        <div className="mb-2 flex flex-wrap items-center gap-2" role="group" aria-label="Timeline zoom">
+          <button
+            type="button"
+            onClick={() => setZoom((z) => Math.max(1, z / 2))}
+            disabled={zoom <= 1}
+            aria-label="Zoom out"
+            className="rounded border border-zinc-700 px-2 py-1 text-[11px] text-zinc-300 hover:text-zinc-100 disabled:opacity-40"
+          >
+            − Zoom out
+          </button>
+          <span role="status" aria-label="Zoom level" className="text-[11px] text-zinc-400">
+            {zoom}×
+          </span>
+          <button
+            type="button"
+            onClick={() => setZoom((z) => Math.min(8, z * 2))}
+            disabled={zoom >= 8}
+            aria-label="Zoom in"
+            className="rounded border border-zinc-700 px-2 py-1 text-[11px] text-zinc-300 hover:text-zinc-100 disabled:opacity-40"
+          >
+            + Zoom in
+          </button>
+          <button
+            type="button"
+            onClick={() => { setZoom(1); setFocusMs(null); }}
+            disabled={zoom === 1}
+            aria-label="Reset zoom"
+            className="rounded border border-zinc-700 px-2 py-1 text-[11px] text-zinc-300 hover:text-zinc-100 disabled:opacity-40"
+          >
+            Reset
+          </button>
+          <span className="text-[11px] text-zinc-400">
+            {visible.length} of {sorted.length} events
+          </span>
+        </div>
+      )}
       <div className="relative" ref={plotRef} style={{ height: height - 32 }}>
         <div className="absolute left-0 right-0 top-1/2 h-px bg-zinc-700" />
-        {sorted.map((e, i) => {
-          const pct = ((ms(e.time) - min) / span) * 100;
+        {visible.map((e, i) => {
+          const pct = ((ms(e.time) - winMin) / winSpan) * 100;
           const above = i % 2 === 0;
-          const select = () => { setActive(e.id); onSelect?.(e); };
+          const select = () => { setActive(e.id); setFocusMs(ms(e.time)); onSelect?.(e); };
           return (
             <Fragment key={e.id}>
               <button
@@ -213,20 +288,12 @@ export function TimelineView({
           );
         })}
       </div>
-      {active && (
+      {activeEvent && (
         <p className="mt-2 text-[11px] text-zinc-400 border-t border-zinc-800 pt-2">
-          {(() => {
-            const e = sorted.find((x) => x.id === active);
-            if (!e) return null;
-            return (
-              <>
-                <span className="text-zinc-200 font-medium">{e.label}</span>
-                {' · '}
-                {new Date(ms(e.time)).toLocaleString()}
-                {e.detail ? ` — ${e.detail}` : ''}
-              </>
-            );
-          })()}
+          <span className="text-zinc-200 font-medium">{activeEvent.label}</span>
+          {' · '}
+          {new Date(ms(activeEvent.time)).toLocaleString()}
+          {activeEvent.detail ? ` — ${activeEvent.detail}` : ''}
         </p>
       )}
     </div>

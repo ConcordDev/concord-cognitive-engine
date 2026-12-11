@@ -1766,7 +1766,7 @@ export const LENS_REGISTRY: LensEntry[] = [
     showInCommandPalette: true,
     path: '/lenses/education',
     order: 208,
-    keywords: ['school', 'student', 'course', 'teaching'],
+    keywords: ['school', 'student', 'course', 'teaching', 'genome', 'knowledge', 'learning engine'],
   },
   {
     id: 'legal',
