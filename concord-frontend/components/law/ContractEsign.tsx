@@ -21,7 +21,26 @@ interface VerifyResult {
   allValid: boolean; tampered: boolean; checks: VerifyCheck[];
 }
 
-export function ContractEsign({ contractId, onSigned }: { contractId: string; onSigned?: () => void }) {
+export interface EsignSignatureRequest {
+  name: string;
+  email: string;
+  requestedAt: string;
+  delivery?: { method: string; reason: string | null } | null;
+}
+
+export function ContractEsign({
+  contractId,
+  onSigned,
+  signatureRequest,
+  onRequestChange,
+}: {
+  contractId: string;
+  onSigned?: () => void;
+  /** Outstanding signature request from contract-detail (server truth). */
+  signatureRequest?: EsignSignatureRequest | null;
+  /** Called after a request is created or cancelled, so the parent reloads the contract. */
+  onRequestChange?: () => void;
+}) {
   const [party, setParty] = useState('');
   const [intent, setIntent] = useState('I agree to be bound by this contract.');
   const [busy, setBusy] = useState(false);
@@ -36,6 +55,27 @@ export function ContractEsign({ contractId, onSigned }: { contractId: string; on
     if (r.data?.ok) setVerify(r.data.result as VerifyResult);
   }, [contractId]);
 
+  // The outstanding request the server knows about (prop), or the one just
+  // created in this sitting (local state). The prop wins — it is server truth.
+  const outstanding = signatureRequest ?? (request
+    ? { name: cpName.trim() || 'Counterparty', email: cpEmail.trim(), requestedAt: new Date().toISOString() }
+    : null);
+
+  async function cancelRequest() {
+    setBusy(true); setErr(null);
+    const r = await lensRun('law', 'contract-signature-cancel', { id: contractId });
+    setBusy(false);
+    if (r.data?.ok) {
+      setRequest(null);
+      onRequestChange?.();
+    } else {
+      // The server refuses once the counterparty has signed, once the
+      // contract is signed/active, or when no request is outstanding —
+      // surface its words, do not swallow them.
+      setErr(r.data?.error || 'Could not cancel the signature request.');
+    }
+  }
+
   useEffect(() => { void Promise.resolve().then(runVerify); }, [runVerify]);
 
   async function requestCounterparty() {
@@ -44,7 +84,12 @@ export function ContractEsign({ contractId, onSigned }: { contractId: string; on
       id: contractId, name: cpName.trim() || undefined, email: cpEmail.trim() || undefined,
     });
     setBusy(false);
-    if (r.data?.ok && r.data.result) setRequest(r.data.result);
+    if (r.data?.ok && r.data.result) {
+      setRequest(r.data.result);
+      // The request changes no contract status, but it lights the strip's
+      // Sign stage — tell the parent to reload so the strip sees it.
+      onRequestChange?.();
+    }
     else setErr(r.data?.error || 'Could not create the signature request.');
   }
 
@@ -98,6 +143,24 @@ export function ContractEsign({ contractId, onSigned }: { contractId: string; on
               <button type="button" onClick={() => void navigator.clipboard?.writeText(request.url)} className="font-mono text-cyan-300 hover:underline break-all" title="Copy signing link">{request.url}</button>
             )}
           </p>
+        )}
+        {outstanding && (
+          <div data-testid="chambers-esign-outstanding" className="rounded border border-white/10 bg-black/30 px-2 py-1.5">
+            <p className="text-[11px] text-gray-300">
+              Outstanding request — {outstanding.name}
+              {outstanding.email ? ` (${outstanding.email})` : ''}
+              {outstanding.requestedAt ? ` · requested ${new Date(outstanding.requestedAt).toLocaleString()}` : ''}.
+              The link stays valid for 30 days unless cancelled.
+            </p>
+            <button
+              type="button"
+              onClick={() => void cancelRequest()}
+              disabled={busy}
+              className="mt-1 px-2.5 py-1 text-xs rounded bg-white/10 text-gray-200 hover:bg-white/20 disabled:opacity-50"
+            >
+              Cancel request
+            </button>
+          </div>
         )}
       </div>
       {err && <p role="alert" className="text-xs text-rose-400">{err}</p>}
