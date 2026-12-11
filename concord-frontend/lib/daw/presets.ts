@@ -97,6 +97,18 @@ export function resolveTrackPreset(
   return all.find((p) => p.id === instrumentId) || all[0];
 }
 
+export const GLIDE_MAX_SEC = 2;
+
+/** The preset a synth track plays, with this track's own glide applied when it has one. */
+export function trackSynthPreset(
+  track: { instrumentId: string | null | undefined; glide?: number },
+  projectPresets?: Record<string, SynthPreset> | SynthPreset[],
+): SynthPreset {
+  const preset = resolveTrackPreset(track.instrumentId, projectPresets);
+  if (typeof track.glide !== 'number' || !Number.isFinite(track.glide)) return preset;
+  return { ...preset, portamento: Math.max(0, Math.min(GLIDE_MAX_SEC, track.glide)) };
+}
+
 export function instrumentOptions(projectPresets?: Record<string, SynthPreset> | SynthPreset[]): InstrumentOption[] {
   return [
     ...allSynthPresets(projectPresets).map((p) => ({ id: p.id, name: p.name, category: p.category, kind: 'synth' as const })),

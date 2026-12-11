@@ -57,6 +57,12 @@ export interface DAWTrack {
   frozen: boolean;
   height: number; // px
   instrumentId: string | null;
+  /**
+   * Synth tracks: glide time in seconds for this track only. Left out, the
+   * track uses its preset's glide, so other tracks on the same preset are
+   * unaffected by this one.
+   */
+  glide?: number;
   effectChain: EffectInstance[];
   sendLevels: Record<string, number>; // busId -> dB, 0 is unity
   sendPre?: Record<string, boolean>; // busId -> pre-fader when true
