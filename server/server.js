@@ -45991,6 +45991,21 @@ async function governorTick(reason="heartbeat") {
     try { METRICS?.counters?.heartbeatSkipped?.inc(); } catch { /* metrics best-effort */ }
     return { ok: false, reason: "tick_already_running" };
   }
+  // Claim the overlap guard synchronously, in the same turn as the check, and
+  // hold it for the whole tick. It used to be claimed only after
+  // `await runEssentialLivenessIfDue(...)` (and, on the idle path, after
+  // `await _consolidationDue()`), so a second tick arriving during either
+  // await saw the guard clear and ran concurrently with the first
+  // (governor-boot-tick.test.js pins the guard).
+  _governorTickRunning = true;
+  try {
+    return await _governorTickBody(reason);
+  } finally {
+    _governorTickRunning = false;
+  }
+}
+
+async function _governorTickBody(reason) {
   // Loop-liveness stamp — set on EVERY firing, including an idle-skip below,
   // so "is the 15s interval alive" is observable separately from "did heavy
   // maintenance run this tick". Consumed by /api/system/health's heartbeat.
@@ -46029,9 +46044,7 @@ async function governorTick(reason="heartbeat") {
     // runs so a restart during idle does not drop the wall-clock pass.
     try {
       if (shouldRunConsolidation() && await _consolidationDue()) {
-        _governorTickRunning = true;
-        try { await _runDtuConsolidationCycle(_governorCtx()); }
-        finally { _governorTickRunning = false; }
+        await _runDtuConsolidationCycle(_governorCtx());
       }
     } catch (e) { observe(e, "governor_consolidation_idle"); }
     // The world keeps living with nobody watching (docs/
@@ -46053,18 +46066,12 @@ async function governorTick(reason="heartbeat") {
       if (g.mode === "killed" || g.breaker.state === "open") {
         registry = g.mode === "killed" ? "governor_killed" : "governor_open";
       } else {
-        _governorTickRunning = true;
-        try {
-          await _dispatchHeartbeatRegistry("idle", { skipCosts: ["cpu"] });
-          registry = "ran";
-        } finally {
-          _governorTickRunning = false;
-        }
+        await _dispatchHeartbeatRegistry("idle", { skipCosts: ["cpu"] });
+        registry = "ran";
       }
     }
     return { ok: true, skipped: "idle_no_users", registry };
   }
-  _governorTickRunning = true;
   // Sprint 32 - reset per-tick NPC quest generation budget so the
   // NPC_QUEST_TICK_LIMIT cap in npc-simulator.js resets to 0 every
   // heartbeat cycle. Without this reset the cap accumulates across
@@ -46077,7 +46084,7 @@ async function governorTick(reason="heartbeat") {
   try { METRICS?.counters?.heartbeatTicks?.inc(); } catch { /* metrics best-effort */ }
   try {
     const s = STATE.settings || {};
-    if (s.heartbeatEnabled === false) { _governorTickRunning = false; return { ok:false, reason:"heartbeat_disabled" }; }
+    if (s.heartbeatEnabled === false) return { ok:false, reason:"heartbeat_disabled" };
     const ctx = _governorCtx();
     // Low-memory is a flag, not a return. The old return sat above jobs,
     // the queue, and consolidation, so a 16GB host never compressed and
@@ -47101,8 +47108,6 @@ async function governorTick(reason="heartbeat") {
     return { ok:true };
   } catch (e) {
     return { ok:false, error:String(e?.message||e) };
-  } finally {
-    _governorTickRunning = false;
   }
 }
 
