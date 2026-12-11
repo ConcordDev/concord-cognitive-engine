@@ -23,6 +23,8 @@ import { audibleIds, buildRoutePlan, type RouteTrack } from './routing';
 import { gainPoints, valueAtBeat, type AutoPoint } from './automation';
 import { LiveLoudness } from './dsp/live-loudness';
 import { playSlice, sliceForNote } from './sampler';
+import { padFor, padIsNeutral, padOutput, playPadSample } from './drum-pads';
+import { renderStockSound } from './stock-sounds';
 import { dispatchControl } from './beat-tools';
 
 export interface ChannelNodes {
@@ -146,6 +148,10 @@ export class ProjectGraph {
   readonly channels = new Map<string, ChannelNodes>();
   private opts: GraphOptions;
   private buffers = new Map<string, AudioBuffer>();
+  /** Stock one-shots used by drum pads, rendered once per graph at its own rate. */
+  private stockBuffers = new Map<string, AudioBuffer | null>();
+  /** Last hit per track and note, so a sample pad cuts its own tail and closed hats cut the open hat. */
+  private padVoices = new Map<string, Voice>();
   private voices = new Set<{ v: Voice; end: number; trackId?: string }>();
   private liveVoices = new Map<string, Set<Voice>>();
   /** Previous synth pitch, so glide can start from a note that is still sounding. */
@@ -537,21 +543,62 @@ export class ProjectGraph {
    */
   private startNote(track: DAWTrack, dest: AudioNode, pitch: number, velocity: number, time: number, dur: number, project: DAWProject): Voice | null {
     if (track.instrumentId === 'drums:sampler') {
+      // A row given a stock sound plays it; other rows play their slice of the loaded sample.
+      if (padFor(track, pitch)?.sound) return this.startPad(track, dest, pitch, velocity, time);
       const slice = sliceForNote(track.slices, pitch);
       const buf = this.sampleBuffer(track);
       return slice && buf ? playSlice(this.ctx, dest, buf, slice, velocity, time) : null;
     }
-    if (isDrumInstrument(track.instrumentId)) return playDrum(this.ctx, dest, track.instrumentId as string, pitch, velocity, time);
+    if (isDrumInstrument(track.instrumentId)) return this.startPad(track, dest, pitch, velocity, time);
     const prev = this.heldNote.get(track.id);
     const from = prev && time <= prev.until + 0.02 ? prev.hz : undefined;
     this.heldNote.set(track.id, { hz: midiToHz(pitch), until: time + dur });
     return playSynthNote(this.ctx, dest, resolveTrackPreset(track.instrumentId, project.synthPresets), pitch, velocity, time, dur, from);
   }
 
+  private stockBuffer(id: string): AudioBuffer | null {
+    if (this.stockBuffers.has(id)) return this.stockBuffers.get(id) ?? null;
+    const r = renderStockSound(id, this.ctx.sampleRate);
+    let buf: AudioBuffer | null = null;
+    if (r) {
+      buf = this.ctx.createBuffer(r.channels.length, r.channels[0].length, r.sampleRate);
+      r.channels.forEach((c, i) => buf!.copyToChannel(c as Float32Array<ArrayBuffer>, i));
+    }
+    this.stockBuffers.set(id, buf);
+    return buf;
+  }
+
+  /**
+   * Kit tracks. A pad with a stock sound plays that one-shot (mono per pad, so an
+   * 808 cuts its own tail); otherwise the kit's synthesized voice plays through
+   * the pad's level and pan. A closed hat (42/44) cuts a ringing open hat (46).
+   */
+  private startPad(track: DAWTrack, dest: AudioNode, pitch: number, velocity: number, time: number): Voice | null {
+    const pad = padFor(track, pitch);
+    const kit = track.instrumentId as string;
+    if (pitch === 42 || pitch === 44) this.padVoices.get(`${track.id}:46`)?.stop(time);
+    const key = `${track.id}:${pitch}`;
+    let voice: Voice | null;
+    const buf = pad?.sound ? this.stockBuffer(pad.sound) : null;
+    if (buf) {
+      this.padVoices.get(key)?.stop(time);
+      voice = playPadSample(this.ctx, dest, buf, pad, velocity, time);
+    } else if (padIsNeutral(pad)) {
+      voice = playDrum(this.ctx, dest, kit, pitch, velocity, time);
+    } else {
+      // playDrum applies velocity itself, so the pad stage carries level and pan only.
+      const out = padOutput(this.ctx, dest, pad, 127, time);
+      voice = playDrum(this.ctx, out.input, kit, pitch, velocity, time);
+    }
+    this.padVoices.set(key, voice);
+    return voice;
+  }
+
   /** Stop every scheduled voice (transport stop / seek). */
   stopAll(at?: number): void {
     for (const x of this.voices) x.v.stop(at);
     this.voices.clear();
+    this.padVoices.clear();
     this.liveVoices.clear();
     this.heldNote.clear();
     for (const ch of this.channels.values()) {
