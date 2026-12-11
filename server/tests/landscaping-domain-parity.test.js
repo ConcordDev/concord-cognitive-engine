@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import registerLandscapingActions from "../domains/landscaping.js";
 import { _resetWeatherFeedForTests, setWeatherTransportForTests } from "../lib/weather-feed-sources.js";
 
+const isoDaysFromNow = (d) => new Date(Date.now() + d * 86400000).toISOString().slice(0, 10);
 const ACTIONS = new Map();
 function register(domain, name, fn) {
   ACTIONS.set(`${domain}.${name}`, fn);
@@ -964,13 +965,20 @@ describe("landscaping — crew certifications", () => {
     assert.match(call("cert-add", ctxA, { crewMemberName: "Alex Rivera", certType: "ISA Certified Arborist" }).error, /issuingBody required/);
     const r = call("cert-add", ctxA, {
       crewMemberName: "Alex Rivera", certType: "ISA Certified Arborist", issuingBody: "International Society of Arboriculture",
-      licenseNumber: "ISA-12345", issueDate: "2024-01-01", expiryDate: "2027-01-01",
+      // Relative to today: a fixed 2027-01-01 became "expiring_soon" once it was within 30 days.
+      licenseNumber: "ISA-12345", issueDate: "2024-01-01", expiryDate: isoDaysFromNow(400),
     });
     assert.equal(r.ok, true);
     assert.equal(r.result.certification.crewMemberName, "Alex Rivera");
     assert.equal(r.result.certification.certType, "ISA Certified Arborist");
     assert.equal(r.result.certification.expiryStatus, "valid");
     assert.equal(r.result.certification.isExpired, false);
+    const soon = call("cert-add", ctxA, {
+      crewMemberName: "Alex Rivera", certType: "OSHA 10-Hour Construction Safety", issuingBody: "OSHA",
+      expiryDate: isoDaysFromNow(10),
+    });
+    assert.equal(soon.result.certification.expiryStatus, "expiring_soon");
+    assert.equal(soon.result.certification.isExpired, false);
   });
 
   it("cert-list derives a de-duplicated crew roster and expiry counts, and filters by crewMemberName", () => {

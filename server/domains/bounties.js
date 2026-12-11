@@ -182,7 +182,8 @@ export default function registerBountiesActions(registerLensAction) {
       // FIX-bounties-003: the refusal named the internal field
       // ('invalid numeric field: rewardCc'). It now states the bound
       // that governs in this domain (REWARD_MAX) in words.
-      if (badTop) return { ok: false, error: "Reward must be a whole number between 1 and 1,000,000 CC" };
+      // `field` is the machine key the form attaches the message to (the message itself stays in words).
+      if (badTop) return { ok: false, error: "Reward must be a whole number between 1 and 1,000,000 CC", field: "rewardCc" };
       const title = clean(params.title, 160);
       if (title.length < 6) return { ok: false, error: "title must be at least 6 characters" };
       const description = clean(params.description, 6000);

@@ -82,7 +82,8 @@ describe("mentorship pure-compute analytics", () => {
   });
 
   it("developmentPlan returns 26-week roadmap", () => {
-    const r = call("developmentPlan", ctxM, { data: { targetRole: "Lead", skillGaps: ["a"] } }, {});
+    // FIX-mentorship-007: current skills, a target role and usable gaps are all required.
+    const r = call("developmentPlan", ctxM, { data: { currentSkills: ["sql"], targetRole: "Lead", skillGaps: ["mentoring"] } }, {});
     assert.equal(r.ok, true);
     assert.equal(r.result.timelineWeeks, 26);
     assert.equal(r.result.milestones.length, 4);
