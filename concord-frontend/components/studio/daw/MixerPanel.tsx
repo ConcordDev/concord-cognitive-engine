@@ -2,12 +2,14 @@
 
 import { useRef, useState, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
-import type { AutomationCurve, DAWProject, DAWTrack } from '@/lib/daw/types';
+import type { AutomationCurve, DAWProject, DAWTrack, EffectType } from '@/lib/daw/types';
 import { automationTargets, writeLanePoint } from '@/lib/daw/automation-targets';
 import { getStudioEngine } from '@/lib/daw/playback-engine';
 import { useBeatFrame } from './engine-hooks';
 import { meterZone } from '../booth/tokens';
 import { NEW_GROUP, groupMembers, isGroupBus, wouldLoop } from '@/lib/daw/groups';
+import { TRIM_MAX, TRIM_MIN, insertSlots, toggleInsert, trimLabel } from '@/lib/daw/channel-strip';
+import { DEVICE_SPECS, newDevice } from './DevicePanel';
 
 export const MASTER_ID = '__master__';
 
@@ -69,6 +71,8 @@ export function MixerPanel(p: MixerPanelProps) {
     <div key={id} className={cn('bo-metal flex flex-shrink-0 flex-col items-center gap-1 rounded-md border p-1.5', big ? 'w-24' : 'w-20', p.selectedTrackId === id && 'ring-1 ring-[var(--bo-amber)]')} data-testid="studio-mixer-strip">
       <div className="h-1 w-full rounded" style={{ background: color }} />
       <button type="button" onClick={() => p.onSelectTrack(id)} aria-pressed={p.selectedTrackId === id} aria-label={`Select ${name}`} className="bo-scribble w-full truncate px-1 text-center text-sm leading-5" title={`${name}: select to edit its inserts`}>{name}</button>
+      {t && !t.vca && <StripInput track={t} name={name} onTrack={p.onTrack} />}
+      {t && !t.vca && <StripInserts track={t} name={name} onTrack={p.onTrack} onSelect={() => p.onSelectTrack(t.id)} />}
       {t && !t.vca && (
         <input type="range" min={-1} max={1} step={0.01} value={t.pan} onChange={(e) => p.onTrack(t.id, { pan: Number(e.target.value) }, `pan-${t.id}`)} onDoubleClick={() => p.onTrack(t.id, { pan: 0 })} className="h-1 w-full accent-zinc-300" aria-label={`${name} pan`} />
       )}
@@ -264,6 +268,78 @@ function MixRoute({ project, track, buses, vcas, onTrack, onAddReturn, onAutomat
           ))}
         </span>
       )}
+    </div>
+  );
+}
+
+/** Top of a strip: input trim and polarity flip, before the inserts. */
+function StripInput({ track, name, onTrack }: { track: DAWTrack; name: string; onTrack: MixerPanelProps['onTrack'] }) {
+  const trim = Number.isFinite(track.trimDb) ? (track.trimDb as number) : 0;
+  return (
+    <div className="flex w-full items-center gap-1" data-testid="studio-strip-input">
+      <input
+        type="range" min={TRIM_MIN} max={TRIM_MAX} step={0.5}
+        value={Math.max(TRIM_MIN, Math.min(TRIM_MAX, trim))}
+        onChange={(e) => onTrack(track.id, { trimDb: Number(e.target.value) }, `trim-${track.id}`)}
+        onDoubleClick={() => onTrack(track.id, { trimDb: 0 })}
+        className="h-1 min-w-0 flex-1 accent-amber-300"
+        aria-label={`${name} input trim`}
+        aria-valuetext={trimLabel(trim)}
+        title={`Input trim ${trimLabel(trim)} (double-click for 0)`}
+      />
+      <button
+        type="button"
+        onClick={() => onTrack(track.id, { phaseInvert: !track.phaseInvert })}
+        aria-pressed={!!track.phaseInvert}
+        aria-label={`${name} phase invert`}
+        title="Flip polarity (phase)"
+        className={cn('h-4 w-5 flex-shrink-0 rounded text-[10px] leading-4', track.phaseInvert ? 'bg-amber-400 text-black' : 'bg-white/5 text-zinc-400')}
+      >
+        Ø
+      </button>
+    </div>
+  );
+}
+
+/** The strip's insert slots: each device with an on/off light, and a menu to add one. */
+function StripInserts({ track, name, onTrack, onSelect }: { track: DAWTrack; name: string; onTrack: MixerPanelProps['onTrack']; onSelect: () => void }) {
+  const chain = track.effectChain || [];
+  const { shown, more } = insertSlots(chain);
+  return (
+    <div className="flex w-full flex-col gap-0.5" data-testid="studio-strip-inserts">
+      {shown.map((fx) => {
+        const on = fx.enabled !== false;
+        return (
+          <div key={fx.id} className="flex w-full items-center gap-1 rounded bg-black/30 px-0.5" data-testid="studio-strip-insert">
+            <button
+              type="button"
+              onClick={() => onTrack(track.id, { effectChain: toggleInsert(chain, fx.id) })}
+              aria-pressed={on}
+              aria-label={`${name} ${fx.name} on`}
+              title={on ? `Bypass ${fx.name}` : `Turn ${fx.name} on`}
+              className={cn('h-2 w-2 flex-shrink-0 rounded-full', on ? 'bg-emerald-400' : 'bg-zinc-600')}
+            />
+            <button type="button" onClick={onSelect} className={cn('min-w-0 flex-1 truncate text-left text-[9px]', on ? 'text-zinc-200' : 'text-zinc-500 line-through')} title={`Edit ${fx.name}`}>
+              {fx.name}
+            </button>
+          </div>
+        );
+      })}
+      {more > 0 && <button type="button" onClick={onSelect} className="text-left text-[9px] text-zinc-500 hover:text-zinc-300">+{more} more</button>}
+      <select
+        value=""
+        onChange={(e) => {
+          const type = e.target.value as EffectType;
+          if (!type) return;
+          onTrack(track.id, { effectChain: [...chain, newDevice(type)] });
+          onSelect();
+        }}
+        aria-label={`${name} add insert`}
+        className="w-full rounded bg-black/30 px-0.5 text-[9px] text-zinc-400"
+      >
+        <option value="">+ Insert</option>
+        {DEVICE_SPECS.map((d) => <option key={d.type} value={d.type}>{d.name}</option>)}
+      </select>
     </div>
   );
 }

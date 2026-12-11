@@ -15,6 +15,7 @@ import { DeviceChain } from './dsp/devices';
 import { playSynthNote, playDrum, playClick, midiToHz, type Voice } from './dsp/instruments';
 import { isDrumInstrument, trackSynthPreset } from './presets';
 import { dbToGain } from './dsp/rng';
+import { inputGain } from './channel-strip';
 import { PITCH_RANGES, pitchLatencySec } from './dsp/pitch/core';
 import { pitchNodeBound, pushPitchSettings } from './dsp/pitch/runtime';
 import { settingsFromEffect } from './dsp/pitch/settings';
@@ -245,7 +246,7 @@ export class ProjectGraph {
         ch = { input, chain, duck, fader, vca, pan, mute, directDelay, keyDelay, keyTap, analyser, analyserL, analyserR, sends: [] };
         this.channels.set(t.id, ch);
       }
-      ch.input.gain.value = dbToGain(Math.max(-48, Math.min(36, t.trimDb || 0)));
+      ch.input.gain.value = inputGain(t);
       ch.chain.set(t.effectChain);
       for (const fx of t.effectChain || []) {
         if (fx.type !== 'pitchCorrect' || fx.enabled === false || !pitchNodeBound(fx.id)) continue;
