@@ -50,6 +50,7 @@ import { ROOM_KEY, parseRoom, roomFromKey, type Room } from '../booth/rooms';
 import { SongSections } from '../booth/SongSections';
 import { LyricsPad } from '../booth/LyricsPad';
 import type { SectionMark } from '@/lib/daw/lyrics';
+import { addGroupBus } from '@/lib/daw/groups';
 import { Tuner } from '../booth/Tuner';
 import { TuneVocal } from '../booth/TuneVocal';
 import { VuMeter } from '../booth/VuMeter';
@@ -824,7 +825,8 @@ export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps)
                 onMasterVolume={(db) => edit((p) => ({ ...p, masterBus: { ...p.masterBus, volume: db } }), 'master-vol')}
                 onToggleMastering={() => edit((p) => ({ ...p, masteringChain: { ...p.masteringChain, enabled: !p.masteringChain.enabled } }))}
                 onAutomation={(mode) => edit((p) => ({ ...p, transport: { ...p.transport, automation: mode } }))}
-                onAddReturn={(kind) => edit((p) => {
+                onAddReturn={(kind, routeTrackId) => edit((p) => {
+                  if (kind === 'group') return addGroupBus(p, routeTrackId).project;
                   const i = p.tracks.length;
                   const t = kind === 'vca'
                     ? createVca(i)

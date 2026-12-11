@@ -72,6 +72,8 @@ export interface DAWTrack {
   inputSource: string | null; // for audio recording
   outputTarget: string; // 'master' or bus id
   vca?: boolean;
+  /** For a bus: 'group' sums the tracks routed to it (drums, vocals); a return takes sends. Missing means return. */
+  busRole?: 'group' | 'return';
   vcaId?: string | null;
   trimDb?: number; // pre-insert trim, dB
   /** Mix role (drives Auto Mix cleanup choices). */
