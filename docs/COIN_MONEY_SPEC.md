@@ -1,4 +1,4 @@
-# Concord Coin money spec (founder-locked 2026-12-10)
+# Concord Coin money spec (founder-locked 2026-12-10, updated for Dutch's 22:36–22:38 ET calls)
 
 Owner of the work: **Claude (Stripe/money lane)**. Written by Zuko. This is a docs-only spec, not a code change.
 Baseline: `origin/main` = live = `d04af5b998` (#3157 merged, and #3158 reverted the card-fee commit `90e284bb11`). `server/` on `d04af5b998` is identical to the reviewed `63438ef1ad`. All file:line refs below are on `d04af5b998`.
@@ -6,19 +6,21 @@ Supersedes the earlier draft `~/.zuko/quality/COIN-MONEY-SPEC-2026-12-10.md` on 
 
 ---
 
-## 0. Founder decisions — locked 2026-12-10 22:30 ET (amended 22:31 ET)
+## 0. Founder decisions — locked 2026-12-10 22:30 ET (amended 22:31 ET and 22:36–22:38 ET)
 
 | # | Decision (final) |
 |---|---|
-| D0 | The fee is **1.46%** everywhere, not 1.56%. Cash-out of earned coin = **1.46%**. |
-| D1 | The purchase fee = **Stripe's processing (2.9% + 30¢) + 10¢ for Concord** on every deposit (22:31 ET amendment). The buyer pays `ceil_to_cent((coins + $0.10 + $0.30) / 0.971)`. Concord nets `coins + ≥ $0.10`, and the buyer is credited **exactly** the coins. **No 1.46% on the way in.** Locked prices: **5 coin = $5.57, 20 coin = $21.01, 100 coin = $103.40**. It is one all-in price, identical for debit and credit, shown before payment. The fee line is labeled **"Processing & service fee"** (not "card fee", and it is not claimed to be only Stripe's cost). The 10¢ is platform revenue: book it to `__PLATFORM__`, not as backing for the buyer's coin. |
-| D2 | **Unspent bought coin is refundable within 14 days, minus the Processing & service fee.** |
+| D0 | **(Updated 22:36–22:38 ET.)** The coin fee is **2%** everywhere the earlier 1.46% applied: transfers, cash-out of earned coin, royalties, lens payments (retail, services, accounting), and the coin fee on marketplace sales. |
+| D1 | The purchase fee = **Stripe's processing (2.9% + 30¢) + 10¢ for Concord** on every deposit (22:31 ET amendment). The buyer pays `ceil_to_cent((coins + $0.10 + $0.30) / 0.971)`. Concord nets `coins + ≥ $0.10`, and the buyer is credited **exactly** the coins. **No coin fee (1.46% then, 2% now) on the way in.** The deposit formula is unchanged by the 22:36–22:38 ET calls. Locked prices: **5 coin = $5.57, 20 coin = $21.01, 100 coin = $103.40**. It is one all-in price, identical for debit and credit, shown before payment. The fee line is labeled **"Processing & service fee"** (not "card fee", and it is not claimed to be only Stripe's cost). The 10¢ is platform revenue: book it to `__PLATFORM__`, not as backing for the buyer's coin. |
+| D2 | Unspent bought coin is refundable within 14 days. **The refund amount is PENDING Dutch (not locked).** Recommended default: refund the **full coin value** and keep the deposit fee line, e.g. **$5.00 back on a $5.57 purchase** (§4.2). |
 | D3 | **14-day hold** before earned coin can be cashed out (was 48h). |
 | D4 | **No promo or admin coin grants at all.** Remove or disable every admin mint/credit path, except what tests need behind a non-prod guard. See §5.9 for the list. |
-| D5 | Marketplace sale = 4% marketplace fee + 1.46% coin fee = **5.46%** total. Royalties = **1.46% only**, with no marketplace fee. Transfers between users = **1.46%**. |
-| D6 | Lens payments (retail, services, accounting) stay in **USD through the owner's Stripe Connect account**, and **Concord takes a 1.46% application fee** for facilitating. Healthcare co-pays and government fees carry **no processing pass-through to the buyer**. |
+| D5 | **(Updated 22:36–22:38 ET.)** Marketplace sale = 4% marketplace fee + 2% coin fee = **6%** total. Royalties = **2% only**, with no marketplace fee. Transfers between users = **2%**. |
+| D6 | Lens payments (retail, services, accounting) stay in **USD through the owner's Stripe Connect account**, and **Concord takes a 2% application fee** for facilitating **(updated 22:36–22:38 ET)**. Healthcare co-pays and government payments carry **no processing pass-through to the buyer**, and **(locked 22:36–22:38 ET) NO Concord fee** at all. |
 | D7 | One price only works "as long as we're not losing money". One price loses money on international cards, so **US cards only at launch**: block a non-US card country at checkout with a clear message. Revisitable later. |
-| D8 | **Not answered.** Default: Concord absorbs the Connect payout cost from the 1.46%. Keep the 10-coin minimum withdrawal unless the math shows a loss. It does: see §4.3, which recommends **21 coin**. Open item: verify the Stripe Connect cost in test mode. |
+| D8 | **(Locked 22:36–22:38 ET.)** The minimum cash-out is **15 coin**, replacing the old 10. Concord absorbs the Connect payout cost from the 2% fee. At 2%, one payout breaks even at about **14.25 coin** (§4.3), so 15 clears it. Still worth verifying the real Connect cost and pricing model in test mode. |
+| D12 | **(22:36–22:38 ET.)** Collected fees keep the existing proportional split, about **80% treasury / 10% operating / 10% payroll**. On a 2.00 fee (100-coin cash-out) that is **1.60 / 0.20 / 0.20**. Rounding: treasury and operating are rounded to the cent, and payroll takes the remainder, so the parts always add up to the fee (§3.1). |
+| CB | **Chargeback costs are PENDING Dutch (not locked).** Recommended default: claw back the disputing account's coin first, and Concord covers any remainder (Stripe's kept processing fee and the $15 dispute fee). |
 | D9 | **Bought coin is spent before earned coin.** |
 | D10 | Dormant balances are **logged and escheated per law** (NY unclaimed property and others). Add a dormancy log and report. **No forfeiture to Concord.** |
 | D11 | Coin purchases are capped at **$2,000 per user per day**. |
@@ -43,11 +45,11 @@ Supersedes the earlier draft `~/.zuko/quality/COIN-MONEY-SPEC-2026-12-10.md` on 
 | R1 | Every transaction on Concord is in Concord Coin (CC), except lens payments (D6), which stay in USD. |
 | R2 | Minimum coin purchase is **$5 (5 CC)**. 1 CC = $1, backed 1:1. Cap **$2,000 per user per rolling 24h**. |
 | R3 | The buyer pays one all-in price = coin value + "Processing & service fee" (Stripe gross-up + 10¢). Same for debit and credit, shown before payment, itemized on the receipt. US cards only. |
-| R4 | No 1.46% on the way in. Concord's deposit revenue is the 10¢ (plus any rounding cent). |
-| R5 | Cash-out of earned coin: **1.46%**. |
+| R4 | No coin fee (2%) on the way in. Concord's deposit revenue is the 10¢ (plus any rounding cent). |
+| R5 | Cash-out of earned coin: **2%**. Minimum cash-out **15 coin**. Collected fees split about 80/10/10 (D12). |
 | R6 | No sales tax when coin is bought. Tax applies when coin is spent on taxable items. |
-| R7 | Closed loop: bought coin can never be withdrawn. Only earned coin (marketplace sales, royalties) cashes out, via Stripe Connect, minus 1.46%, after a 14-day hold. Bought coin is spent first. |
-| R8 | Guardrails: no fee depends on card type or funding, and debit is never surcharged. Fees are disclosed before payment and itemized on the receipt. Healthcare and government payments carry no pass-through to the buyer. |
+| R7 | Closed loop: bought coin can never be withdrawn. Only earned coin (marketplace sales, royalties) cashes out, via Stripe Connect, minus 2%, after a 14-day hold. Bought coin is spent first. |
+| R8 | Guardrails: no fee depends on card type or funding, and debit is never surcharged. Fees are disclosed before payment and itemized on the receipt. Healthcare and government payments carry no pass-through to the buyer and no Concord fee. |
 | R9 | The treasury reconciles to cash received net of Stripe fees. Coin is never minted without matching cash. Refunds and chargebacks claw coin back. Purchased and earned balances are tracked separately. Amounts round to cents with no drift. No grants (D4). |
 
 ---
@@ -67,16 +69,16 @@ Status key: ✅ matches · ⚠️ partial · ❌ mismatch
 | R3/D7 US cards only | No card-country check | ❌ | After payment, read `charge.payment_method_details.card.country`. If it is not `US`, **refund in full automatically (including the fee), credit no coin**, and tell the buyer: "Concord Coin purchases accept US-issued cards only for now." Also show that message on the quote screen. If Stripe can restrict by country before capture on the account, do it there too. |
 | R4 no % in | `transfer.js:157` `executePurchase` applies `FEES.TOKEN_PURCHASE` = 1.46% (`fees.js:5`). 5 CC → buyer 4.93 | ❌ | `FEES.TOKEN_PURCHASE = 0`. Credit the full coin count. |
 | D1 10¢ revenue | Does not exist | ❌ | Book Concord's deposit revenue (`cashNet − coinCents`, normally 10-11¢) to `__PLATFORM__` as `FEE` with `sourceType COIN_DEPOSIT_FEE`, then `distributeFee` (80/10/10). |
-| R5 cash-out 1.46% | `withdrawals.js:121`, `server.js:70955` use `FEES.WITHDRAWAL` = 1.46% | ✅ | Keep. Use one constant `PAYOUT_FEE_RATE = 0.0146` and integer-cent math. |
-| D5 marketplace 5.46% | `fees.js:8,16,75-77`: 4% + 1.46% = 5.46% | ✅ | Keep. |
-| D5 transfers 1.46% | `fees.js:6` TRANSFER 1.46% | ✅ | Keep. |
-| D5 royalties 1.46% | `fees.js:10` `ROYALTY_PAYOUT: 0`. `royalty-cascade.js:399,418` writes royalty rows "fee-free" | ❌ | Charge 1.46% on each royalty payout: recipient gets `amount − round(amount × 1.46%)`, and the fee goes to `__PLATFORM__`. No marketplace fee. |
+| R5 cash-out 2% | `withdrawals.js:121`, `server.js:70955` use `FEES.WITHDRAWAL` = 1.46% | ❌ | Set to **2%** through one constant `COIN_FEE_RATE = 0.02`, integer-cent math. `stripe.js:29` and `server.js:70937` set `MIN_WITHDRAW_TOKENS` = 10 → **15** (D8). |
+| D5 marketplace 6% | `fees.js:8,16,75-77`: 4% + 1.46% = 5.46% | ❌ | `UNIVERSAL_FEE_RATE` 1.46% → **2%**, so 4% + 2% = **6%**. Update the frontend copy that shows 1.46% / 5.46% (`WithdrawFlow.tsx`, `TransferFlow.tsx`, `WalletCashOutPanel.tsx`, `BillingWorkbench.tsx`). |
+| D5 transfers 2% | `fees.js:6` TRANSFER 1.46% (`fees.js:9` EMERGENT_TRANSFER 1.46%) | ❌ | Set to **2%**. |
+| D5 royalties 2% | `fees.js:10` `ROYALTY_PAYOUT: 0`. `royalty-cascade.js:399,418` writes royalty rows "fee-free" | ❌ | Charge **2%** on each royalty payout: recipient gets `amount − round(amount × 2%)`, and the fee goes to `__PLATFORM__`. No marketplace fee. |
 | D3 14-day hold | `withdrawals.js:23` `WITHDRAWAL_HOLD_HOURS = 48` | ❌ | 14 days (`EARNED_HOLD_DAYS = 14`). |
 | R7 closed loop, live route (P0) | `server.js:70928-71000` registers `POST /api/economy/withdraw` **before** `registerEconomyEndpoints` (`server.js:73506`), so it wins. It checks only the **total** balance (`server.js:70944`) and never calls `requestWithdrawal`/`earnedWithdrawableBalance` (`withdrawals.js:89-131`). The frontend posts here (`WithdrawFlow.tsx:180`, `StripeConnectPanel.tsx:110`, `OverviewPanel.tsx:126`) | ❌ | Delete the inline handler (move its daily-cap check into `requestWithdrawal`). Re-check the earned balance in `processStripeWithdrawal` (`stripe.js:915-917` re-checks the total balance only) and `processWithdrawal` (`withdrawals.js:177`). |
 | R7 separate balances (P0) | No pockets. "Earned" is derived (`withdrawals.js:58-87`) and not reduced by spending. Leak: earn 100 → spend 100 → buy 100 → withdraw 100 | ❌ | Two pockets, §5.4. Bought coin spent first (D9). |
 | R7 legacy marketplace (P0) | `server.js:89928` `/api/economic/marketplace/buy` takes the **buyer `odId` from the body**. It credits the seller via `creditWallet` as `TRANSFER` (`server.js:90001`, `89626`), so legacy sales never count as earned | ❌ | Retire it (410) or route it to `executeMarketplacePurchase` with `req.user.id`, crediting the seller as `MARKETPLACE_PURCHASE`. |
 | R7 alt-account wash | Same-account self-buy is blocked (`routes.js:276-278`, `transfer.js:235`) | ⚠️ | Connect KYC on payout, review flags (§5.10), 14-day hold. |
-| D6 lens payments | Destination charge to the owner. `lib/stripe.js:115` `LENS_PLATFORM_FEE_RATE = 0`. `application_fee_amount` = Stripe fee only (`lib/stripe.js:143-151`) | ⚠️ | Retail/services/accounting: `application_fee_amount = stripeFee(price) + round(price × 1.46%)`. The payer pays exactly the price. Healthcare/government: payer pays exactly the price, with **no pass-through**, ever (hard guard). See D6 note in §7 on whether healthcare/government also owe the 1.46%. |
+| D6 lens payments | Destination charge to the owner. `lib/stripe.js:115` `LENS_PLATFORM_FEE_RATE = 0`. `application_fee_amount` = Stripe fee only (`lib/stripe.js:143-151`) | ⚠️ | Retail/services/accounting: `application_fee_amount = stripeFee(price) + round(price × 2%)`. The payer pays exactly the price. Healthcare/government: payer pays exactly the price, with **no pass-through** and **no Concord fee** (locked); `application_fee_amount = stripeFee(price)` only (hard guard). |
 | D4 no grants | See §5.9: admin mint, test credit (in production for test accounts), make-good, positive adjustments, world-event and quest mints, learning credits | ❌ | Remove or disable them. |
 | R9 atomic mint (P0) | `stripe.js:377-415`: `executePurchase` commits, then `await netCashCents`, then a separate `mintCoins`. A mint failure is only audited and the event is still marked processed | ❌ | Read the balance transaction first, then write buyer credit, fee and treasury mint in one `db.transaction`. On failure return `ok:false` so Stripe retries. |
 | R9 refunds/chargebacks | Fixed in #3157: `charge.refunded`, dispute clawback, won-dispute restore (`purchase-clawback.js`) | ✅ (notes) | Clawback rows and the treasury burn are separate transactions; merge them. Claw back from the purchased pocket first. Refund policy per D2 (§5.7). |
@@ -98,11 +100,13 @@ MIN_COIN_PURCHASE                = 5
 MAX_COIN_PURCHASE_PER_DAY_CENTS  = 200_000
 DEPOSIT_SERVICE_FEE_CENTS        = 10          // Concord's 10¢ per deposit (D1)
 STRIPE_PCT = 0.029, STRIPE_FIXED = 30          // estimate; balance_transaction is truth
-COIN_FEE_RATE                    = 0.0146      // cash-out, transfers, royalties, coin leg of marketplace
+COIN_FEE_RATE                    = 0.02        // cash-out, transfers, royalties, coin leg of marketplace, lens (retail/services/accounting)
 MARKETPLACE_FEE_RATE             = 0.04
-LENS_PLATFORM_FEE_RATE           = 0.0146      // retail, services, accounting
+LENS_PLATFORM_FEE_RATE           = 0.02        // retail, services, accounting; 0 for healthcare/government
 EARNED_HOLD_DAYS                 = 14
 REFUND_WINDOW_DAYS               = 14
+MIN_WITHDRAW_COINS               = 15          // D8, locked
+FEE_SPLIT                        = { TREASURY: 0.80, OPERATING: 0.10, PAYROLL: 0.10 }   // D12
 
 stripeFee(c)   = min(c, round(c × 0.029) + 30)
 total(coins)   = ceil_to_cent( (coins×100 + 10 + 30) / 0.971 )      // D1, locked
@@ -122,19 +126,32 @@ treasury.coins   += cashNet                      // coins == USD always
 ```
 Payout of `A` earned coin (A ≥ minimum withdrawal):
 ```
-fee = round(A×100 × 0.0146); net = A×100 − fee
+require A ≥ MIN_WITHDRAW_COINS (15)
+fee = round(A×100 × 0.02); net = A×100 − fee
 user.earned −= A×100;  __PLATFORM__ += fee (FEE, sourceType WITHDRAWAL) → distributeFee
 Connect transfer = net to the creator's account
 treasury.usd −= net; treasury.coins −= net
-Connect payout cost → __OPERATING__ (Concord absorbs it from the 1.46%, D8 default)
+Connect payout cost → __OPERATING__ (Concord absorbs it from the 2% fee)
 ```
 Refund of an unspent purchase within 14 days (D2):
 ```
-refund to card = coinCents − feeLine           // = coins − (total − coins)
+refund to card = coinCents                     // PENDING Dutch; recommended default = full coin value
 buyer.purchased −= coins×100
 treasury burns coins×100 and usd = refund
-Concord keeps the retained feeLine, which covers Stripe's kept processing cost; any remainder stays Concord revenue
+Concord keeps the deposit fee line; Stripe keeps its processing cost on the original charge, so Concord's net on the deposit is lost
 ```
+
+---
+
+### 3.1 Fee split (D12), integer cents
+
+```
+fee_c      = collected fee in cents
+treasury_c = round(fee_c × 0.80)
+operating_c = round(fee_c × 0.10)
+payroll_c  = fee_c − treasury_c − operating_c      // remainder: parts always sum to the fee
+```
+This is what `fee-split.js:128-131` already does. Examples: fee 2.00 → 1.60 / 0.20 / 0.20. Fee 0.30 (15-coin cash-out) → 0.24 / 0.03 / 0.03. Fee 0.15 → 0.12 / 0.02 / 0.01. The $150,000/year payroll cap still redirects overflow to treasury.
 
 ---
 
@@ -155,37 +172,56 @@ Today on `d04af5b998`: the buyer pays $5.00 / $20.00 / $100.00 and Stripe keeps 
 
 International cards (about +1.5%) would lose money at one price, for example 100 coin: Stripe $4.85 against a $3.40 fee line. That is why D7 blocks them at launch.
 
-### 4.2 Refund of unspent bought coin within 14 days (D2)
+### 4.2 Refund of unspent bought coin within 14 days (D2): **amount PENDING Dutch**
 
-| Coins | Buyer paid | Processing & service fee kept | Refund to card |
-|---|---|---|---|
-| 5 | $5.57 | $0.57 | **$4.43** |
-| 20 | $21.01 | $1.01 | **$18.99** |
-| 100 | $103.40 | $3.40 | **$96.60** |
+Recommended default: refund the **full coin value** and keep the deposit fee line.
 
-The buyer's purchased pocket loses the coins. Concord keeps the fee line and paid Stripe $0.46 / $0.91 / $3.30 on the original charge, so Concord keeps $0.11 / $0.10 / $0.10.
+| Coins | Buyer paid | Fee line kept by Concord | Refund to card (recommended default) | Concord's net on that deposit after refund |
+|---|---|---|---|---|
+| 5 | $5.57 | $0.57 | **$5.00** | −$0.46 (Stripe keeps its $0.46) |
+| 20 | $21.01 | $1.01 | **$20.00** | −$0.91 |
+| 100 | $103.40 | $3.40 | **$100.00** | −$3.30 |
 
-> ⚠️ **Confirm with Dutch (one line):** this table reads "coin value minus the fee". The other reading, "amount paid minus the fee", would refund the full coin value ($5.00 / $20.00 / $100.00). The spec uses the literal reading. If Dutch meant the other one, change only this table and test 14.
+The alternative reading, coin value minus the fee line, would refund $4.43 / $18.99 / $96.60. **Not locked:** build the refund amount behind one setting, defaulting to the full coin value, until Dutch decides. The buyer's purchased pocket loses the coins either way.
 
-### 4.3 Creator cash-out of 100 earned CC at 1.46%
+### 4.3 Creator cash-out of 100 earned CC at 2%
 
 | Step | Value |
 |---|---|
 | Earned pocket debited (settled ≥ 14 days) | 100.00 CC |
-| Cash-out fee 1.46% | **1.46 CC** → `__PLATFORM__` → 80/10/10 = 1.17 treasury / 0.15 operating / 0.14 payroll (payroll gets the remainder) |
-| Connect transfer to creator | **$98.54** |
-| Treasury | BURN 98.54 coins, −$98.54 USD. The 1.46 fee coin stays backed in `__PLATFORM__`. |
-| Reconciliation | expected treasury −$98.54 (net). Today it subtracts the gross 100.00 and reports $1.46 false drift. |
-| Stripe Connect cost (US list price, "platform handles pricing": 0.25% + 25¢ per payout, plus $2 per monthly active account) | about **$0.50** per payout (+$2/month per creator paid out). Concord keeps 1.46 − 0.50 = **$0.96** per 100-coin cash-out before the $2. |
+| Cash-out fee 2% | **2.00 CC** → `__PLATFORM__` → split 80/10/10 = **1.60 treasury / 0.20 operating / 0.20 payroll** (payroll gets the remainder) |
+| Connect transfer to creator | **$98.00** |
+| Treasury | BURN 98.00 coins, −$98.00 USD. The 2.00 fee coin stays backed in `__PLATFORM__`. |
+| Reconciliation | expected treasury **−$98.00** (net). Today it subtracts the gross 100.00 and reports false drift equal to the fee. |
+| Stripe Connect cost (US list price, "platform handles pricing": 0.25% + 25¢ per payout, plus $2 per monthly active account) | about **$0.50** per payout (+$2/month per creator paid out). Concord keeps 2.00 − 0.50 = **$1.50** per 100-coin cash-out before the $2. |
 
-**Minimum withdrawal (D8):** at 10 coin the fee is **$0.15**, but one Connect payout costs about **$0.27** (0.25% × $9.85 + $0.25). That is a **loss of about $0.12 per 10-coin cash-out**, before the $2 monthly fee. The break-even for one payout is **about 20.21 coin**, so the smallest whole-coin minimum that doesn't lose is **21 coin** (fee $0.31 vs cost $0.30). With the $2 monthly active-account fee counted, a creator paid once a month only breaks even at about **185 coin**. **Recommendation: raise the minimum to 21 coin, and verify the real Connect cost and pricing model in test mode before deciding.** Keep 10 until Dutch rules.
+**Minimum cash-out (D8, locked at 15 coin):** at 2%, the fee on a cash-out of `A` coin is `0.02 × A`, and one Connect payout costs about `0.25% × (0.98 × A) + $0.25`. Setting them equal gives `0.01755 × A = 0.25`, so the break-even is **about 14.25 coin** (matches the desk's estimate).
+
+| Cash-out | Fee (2%) | Connect transfer | Payout cost (list) | Margin per payout (before $2/month) |
+|---|---|---|---|---|
+| 14 coin | $0.28 | $13.72 | $0.28 | $0.00 (break-even after cent rounding) |
+| **15 coin (minimum)** | **$0.30** | **$14.70** | **$0.29** | **+$0.01** |
+| 20 coin | $0.40 | $19.60 | $0.30 | +$0.10 |
+| 100 coin | $2.00 | $98.00 | $0.50 | +$1.50 |
+
+The $2 monthly active-account fee is per creator per month, not per payout, so it is not charged against a single cash-out. Verify the real Connect cost and pricing model in test mode.
+
+### 4.4 Other fees at 2%
+
+| Transaction | Amount | Fee | Recipient gets |
+|---|---|---|---|
+| Marketplace sale | 100.00 CC | 6.00 (4% + 2%) | seller 94.00, before royalties |
+| Royalty payout | 10.00 CC | 0.20 (2%) | creator 9.80 |
+| Transfer between users | 100.00 CC | 2.00 (2%) | recipient 98.00 |
+| Lens payment, retail/services/accounting, $100 | $100.00 | application fee $5.20 = Stripe $3.20 + Concord 2% ($2.00) | owner $94.80 |
+| Lens payment, healthcare/government, $100 | $100.00 | application fee $3.20 = Stripe cost only; no Concord fee, no buyer pass-through | payee $96.80 |
 
 ---
 
 ## 5. Required code changes (Claude; PRs cut from current `origin/main` `d04af5b998`)
 
 ### 5.1 Constants: new `server/economy/coin-policy.js`
-`CENTS_PER_COIN=100`, `MIN_COIN_PURCHASE=5`, `MAX_COIN_PURCHASE_PER_DAY_CENTS=200000`, `DEPOSIT_SERVICE_FEE_CENTS=10`, `COIN_FEE_RATE=0.0146`, `MARKETPLACE_FEE_RATE=0.04`, `LENS_PLATFORM_FEE_RATE=0.0146`, `EARNED_HOLD_DAYS=14`, `REFUND_WINDOW_DAYS=14`, `MIN_WITHDRAW_COINS` (10 now; 21 recommended, pending D8), `quoteCoinPurchase(coins)`. Remove `TOKENS_PER_USD` (`lib/stripe.js:31`, `stripe.js:26`, `mobile-checkout.js:20`). `FEES.TOKEN_PURCHASE = 0`. `FEES.ROYALTY_PAYOUT = 0.0146`.
+`CENTS_PER_COIN=100`, `MIN_COIN_PURCHASE=5`, `MAX_COIN_PURCHASE_PER_DAY_CENTS=200000`, `DEPOSIT_SERVICE_FEE_CENTS=10`, `COIN_FEE_RATE=0.02`, `MARKETPLACE_FEE_RATE=0.04`, `LENS_PLATFORM_FEE_RATE=0.02` (healthcare/government 0), `EARNED_HOLD_DAYS=14`, `REFUND_WINDOW_DAYS=14`, `MIN_WITHDRAW_COINS=15`, `quoteCoinPurchase(coins)`. Remove `TOKENS_PER_USD` (`lib/stripe.js:31`, `stripe.js:26`, `mobile-checkout.js:20`). `FEES.TOKEN_PURCHASE = 0`. `FEES.ROYALTY_PAYOUT = 0.0146`.
 
 ### 5.2 Checkout (`stripe.js:173`)
 - Validate the coin count as an integer: 5 ≤ coins, and the rolling 24h total ≤ $2,000.
@@ -200,7 +236,7 @@ The buyer's purchased pocket loses the coins. Concord keeps the fee line and pai
 
 ### 5.4 Pockets: purchased vs earned (P0)
 - Table `economy_pockets(user_id PK, purchased_cents, earned_cents, updated_at)`, updated by every balance writer in the same transaction through `applyPocketDelta`.
-  - Credits: card purchase → purchased; peer transfer in → purchased; marketplace seller credit (net) → earned; royalty (net of 1.46%) → earned.
+  - Credits: card purchase → purchased; peer transfer in → purchased; marketplace seller credit (net) → earned; royalty (net of 2%) → earned.
   - Spending: **purchased first, then earned** (D9).
   - Withdrawal: earned only, settled ≥ 14 days.
   - Clawback: purchased first, then earned, then debt.
@@ -210,7 +246,7 @@ The buyer's purchased pocket loses the coins. Concord keeps the fee line and pai
 ### 5.5 Withdrawals
 - Delete the inline `POST /api/economy/withdraw` at `server.js:70928-71000`. `routes.js:341` becomes live.
 - The processing steps re-check the earned pocket.
-- Fee 1.46% in integer cents, with `distributeFee` on the fee.
+- Fee 2% in integer cents, with `distributeFee` on the fee. Minimum cash-out 15 coin.
 - Remove or replace the `transfer.paid`/`transfer.failed` handlers.
 - Book Connect payout costs from `__OPERATING__`.
 
@@ -220,14 +256,15 @@ The buyer's purchased pocket loses the coins. Concord keeps the fee line and pai
 - Add the pockets invariant.
 
 ### 5.7 Refunds and chargebacks
-- User-requested refund: only unspent purchased coin from that purchase, within 14 days, to the original card. Refund = coin value − fee line (§4.2, pending the confirm). Afterwards, no refund except as required by law.
+- User-requested refund: only unspent purchased coin from that purchase, within 14 days, to the original card. Refund = full coin value under the recommended default (§4.2, **pending Dutch**). Afterwards, no refund except as required by law.
 - Stripe dashboard refunds and chargebacks still claw back coin (already built). Merge the clawback and burn into one transaction.
+- Chargeback costs (**pending Dutch**): recommended default is to claw back the disputing account's coin first (purchased pocket, then earned), and Concord covers any remainder (Stripe's kept processing fee, the $15 dispute fee) from `__OPERATING__`.
 - A non-US card auto-refund (§2) is a full refund.
 
 ### 5.8 Lens payments (D6)
 - `destinationChargeFields(accountId, priceCents, {purpose})`:
-  - retail/services/accounting: `amount = price`, `application_fee_amount = stripeFee(price) + round(price × 0.0146)`.
-  - healthcare/government: `amount = price`, no payer fee. The application fee stays at Stripe's cost unless Dutch says the 1.46% applies (§7).
+  - retail/services/accounting: `amount = price`, `application_fee_amount = stripeFee(price) + round(price × 0.02)`.
+  - healthcare/government: `amount = price`, no payer fee, **no Concord fee** (locked); `application_fee_amount = stripeFee(price)`.
 - Guard: a payer-side fee requested for healthcare or government throws.
 - Pin a valid `Stripe-Version`.
 
@@ -278,12 +315,14 @@ File `server/tests/economy/coin-money-spec.test.js`:
 11. **P0 pockets**: earn 100 → spend 100 → buy 100 → withdraw refused. Spending uses purchased first: bought 50 + earned 50, spend 30 → purchased 20, earned 50.
 12. **Peer transfer never earned**.
 13. **14-day hold**: earned coin at 13 days → not withdrawable; at 14 days → withdrawable.
-14. **Payout math + P0 drift**: withdraw 100 earned → fee 1.46, transfer 9854¢, treasury −98.54/−98.54, reconciliation drift 0.
-15. **Royalties 1.46%**: a 10.00 royalty pays the recipient 9.85 and `__PLATFORM__` 0.15, with no 4% marketplace fee.
-16. **Marketplace 5.46% and transfers 1.46%** unchanged (regression).
-17. **Refund D2**: refund an unspent 20-coin purchase on day 14 → Stripe refund 1899¢, purchased −20. On day 15 → refused. Spent coin → refused.
+14. **Payout math + P0 drift**: withdraw 100 earned → fee 2.00, transfer 9800¢, treasury −98.00/−98.00, reconciliation drift 0. Split 1.60 / 0.20 / 0.20.
+15. **Royalties 2%**: a 10.00 royalty pays the recipient 9.80 and `__PLATFORM__` 0.20, with no 4% marketplace fee.
+16. **Marketplace 6% and transfers 2%**: a 100.00 sale takes 6.00; a 100.00 transfer takes 2.00. (Fails today at 5.46% / 1.46%.)
+17. **Refund D2 (amount pending; default full coin value)**: refund an unspent 20-coin purchase on day 14 → Stripe refund 2000¢, purchased −20. On day 15 → refused. Spent coin → refused.
 18. **Chargeback after spend**: debt recorded; earned untouched unless purchased is exhausted; spending blocked.
-19. **D6 lens**: retail/services/accounting `application_fee_amount == stripeFee(price) + round(price × 1.46%)`, `amount == price`. Healthcare/government `amount == price`, and a payer fee request throws.
+19. **D6 lens**: retail/services/accounting `application_fee_amount == stripeFee(price) + round(price × 2%)`, `amount == price` ($100 → 520¢). Healthcare/government `amount == price` and `application_fee_amount == stripeFee(price)` ($100 → 320¢), and a payer fee or Concord fee request throws.
+25. **Minimum cash-out 15**: 14.99 earned → `below_minimum_withdrawal`; 15 accepted. (Fails today at 10.)
+26. **Split sums**: for every fee from 1¢ to 10,000¢, treasury + operating + payroll == fee exactly.
 20. **D4 no grants**: admin mint, make-good and positive adjustment are refused in production. Test credit is refused in production even for `role = test`.
 21. **P0 legacy buy**: `/api/economic/marketplace/buy` with a body `odId` of another user is refused or returns 410.
 22. **Mobile params**: `source: "ios_app"` and a same-origin `successUrl` are honored; a foreign origin is refused.
@@ -294,10 +333,9 @@ File `server/tests/economy/coin-money-spec.test.js`:
 
 ## 7. Remaining items for Dutch
 
-- **D8 (open):** Stripe Connect payout cost. The 10-coin minimum loses about $0.12 per cash-out on list pricing. Recommended minimum: **21 coin**. Verify in test mode which Connect pricing model the account is on.
-- **Refund amount confirm (§4.2):** is the refund the coin value minus the fee line ($4.43 for 5 coin), or the full coin value ($5.00)?
-- **D6 scope:** does Concord's 1.46% facilitation fee also apply to healthcare co-pays and government payments (taken from the payee), or only to retail, services and accounting? The spec applies it to retail, services and accounting only.
-- **Chargeback costs:** who bears Stripe's kept fee and the $15 dispute fee when bought coin is charged back? Not decided; default is Concord absorbs.
+- **Refund amount (PENDING):** recommended default is to refund the full coin value and keep the deposit fee line ($5.00 back on a $5.57 purchase). The alternative is coin value minus the fee line ($4.43).
+- **Chargeback costs (PENDING):** recommended default is to claw back the disputing account's coin first, with Concord covering the remainder.
+- **Connect cost check:** verify the real Stripe Connect payout cost and pricing model in test mode. The 15-coin minimum clears the list-price break-even of about 14.25 coin.
 - **Dormancy periods:** lawyer/CPA to set the dormancy periods and notice rules per state.
 
 ---
