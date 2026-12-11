@@ -13,7 +13,7 @@ import type { DAWProject, DAWTrack, EffectInstance } from './types';
 import type { TimelineEvent } from './scheduler';
 import { DeviceChain } from './dsp/devices';
 import { playSynthNote, playDrum, playClick, midiToHz, type Voice } from './dsp/instruments';
-import { isDrumInstrument, resolveTrackPreset } from './presets';
+import { isDrumInstrument, trackSynthPreset } from './presets';
 import { dbToGain } from './dsp/rng';
 import { PITCH_RANGES, pitchLatencySec } from './dsp/pitch/core';
 import { pitchNodeBound, pushPitchSettings } from './dsp/pitch/runtime';
@@ -550,7 +550,7 @@ export class ProjectGraph {
     const prev = this.heldNote.get(track.id);
     const from = prev && time <= prev.until + 0.02 ? prev.hz : undefined;
     this.heldNote.set(track.id, { hz: midiToHz(pitch), until: time + dur });
-    return playSynthNote(this.ctx, dest, resolveTrackPreset(track.instrumentId, project.synthPresets), pitch, velocity, time, dur, from);
+    return playSynthNote(this.ctx, dest, trackSynthPreset(track, project.synthPresets), pitch, velocity, time, dur, from);
   }
 
   private stockBuffer(id: string): AudioBuffer | null {

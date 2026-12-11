@@ -2,6 +2,34 @@
 
 import type { DAWProject, DAWTrack, DAWClip, MIDINote, EffectInstance } from '@/lib/daw/types';
 import { createTrack, createMidiClip, createAudioClip, newId, type NewTrackKind } from '@/lib/daw/project';
+import { isDrumInstrument, resolveTrackPreset } from '@/lib/daw/presets';
+
+/**
+ * Give one synth track its own copy of the sound it plays, so knob edits stop
+ * changing every other track on the same preset. The copy carries this
+ * track's glide, which then lives in the copy. One undo step.
+ */
+export function forkTrackPreset(p: DAWProject, trackId: string, makeId: () => string = () => newId('preset')): DAWProject {
+  const track = p.tracks.find((t) => t.id === trackId);
+  if (!track || track.type === 'audio' || isDrumInstrument(track.instrumentId)) return p;
+  const base = resolveTrackPreset(track.instrumentId, p.synthPresets);
+  const id = makeId();
+  const copy = {
+    ...JSON.parse(JSON.stringify(base)),
+    id,
+    name: `${base.name} (${track.name})`.slice(0, 60),
+    ...(typeof track.glide === 'number' ? { portamento: track.glide } : {}),
+  };
+  return {
+    ...p,
+    synthPresets: { ...(p.synthPresets || {}), [id]: copy },
+    tracks: p.tracks.map((t) => {
+      if (t.id !== trackId) return t;
+      const { glide: _glide, ...rest } = t;
+      return { ...rest, instrumentId: id };
+    }),
+  };
+}
 
 export const mapTrack = (p: DAWProject, id: string, fn: (t: DAWTrack) => DAWTrack): DAWProject => ({
   ...p,

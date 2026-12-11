@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 import type { DAWProject, DAWTrack, EffectInstance, EffectType, SynthPreset } from '@/lib/daw/types';
 import { effect } from '@/lib/daw/project';
 import { eq8HasBands, eq8Params } from '@/lib/daw/dsp/eq-bands';
-import { instrumentOptions, isDrumInstrument, resolveTrackPreset } from '@/lib/daw/presets';
+import { GLIDE_MAX_SEC, instrumentOptions, isDrumInstrument, resolveTrackPreset } from '@/lib/daw/presets';
 import { getStudioEngine } from '@/lib/daw/playback-engine';
 import { newPitchCorrect, PitchCorrectCard } from './PitchCorrectCard';
 import { Eq8Card } from './Eq8Card';
@@ -204,15 +204,19 @@ function ReductionReadout({ trackId, effectId }: { trackId: string; effectId: st
   return <span ref={ref} className="text-[10px] tabular-nums text-amber-300/90" data-testid="studio-gr" />;
 }
 
-function InstrumentCard({ project, track, onTrack, onPreset }: {
+function InstrumentCard({ project, track, onTrack, onPreset, onForkPreset }: {
   project: DAWProject;
   track: DAWTrack;
-  onTrack: (patch: Partial<DAWTrack>) => void;
+  onTrack: (patch: Partial<DAWTrack>, key?: string) => void;
   onPreset: (p: SynthPreset, key?: string) => void;
+  onForkPreset?: () => void;
 }) {
   const opts = instrumentOptions(project.synthPresets);
   const drums = isDrumInstrument(track.instrumentId);
   const preset = drums ? null : resolveTrackPreset(track.instrumentId, project.synthPresets);
+  const ownGlide = typeof track.glide === 'number';
+  const glide = ownGlide ? (track.glide as number) : preset?.portamento || 0;
+  const sharedWith = preset ? project.tracks.filter((t) => t.id !== track.id && t.instrumentId === track.instrumentId).length : 0;
   return (
     <div className="flex w-56 flex-shrink-0 flex-col rounded-lg border border-violet-400/20 bg-[var(--bo-panel-hi)] p-2">
       <div className="mb-1 text-[11px] font-medium text-violet-200">Instrument</div>
@@ -240,9 +244,18 @@ function InstrumentCard({ project, track, onTrack, onPreset }: {
           ))}
           <label className="flex items-center gap-1 text-[10px] text-zinc-400">
             <ParamLabel>Glide</ParamLabel>
-            <input aria-label="Glide" type="range" min={0} max={400} step={5} value={Math.round((preset.portamento || 0) * 1000)} onChange={(e) => onPreset({ ...preset, portamento: Number(e.target.value) / 1000 }, `preset-${preset.id}-glide`)} className="h-1 min-w-0 flex-1 accent-violet-400" />
+            <input aria-label="Glide" type="range" min={0} max={Math.round(GLIDE_MAX_SEC * 1000)} step={5} value={Math.round(glide * 1000)} onChange={(e) => onTrack({ glide: Number(e.target.value) / 1000 }, `track-${track.id}-glide`)} className="h-1 min-w-0 flex-1 accent-violet-400" />
+            <span className="w-10 text-right tabular-nums" data-testid="studio-glide-ms">{Math.round(glide * 1000)} ms</span>
           </label>
-          <div className="text-[9px] text-zinc-600">Glide bends a new note from the previous pitch while that note is still sounding. The envelope still restarts. Edits apply to every track using “{preset.name}”.</div>
+          {ownGlide && (
+            <button type="button" onClick={() => onTrack({ glide: undefined })} className="text-[9px] text-violet-300 hover:text-violet-100" data-testid="studio-glide-reset">Use the sound&apos;s glide ({Math.round((preset.portamento || 0) * 1000)} ms)</button>
+          )}
+          <div className="text-[9px] text-zinc-600" data-testid="studio-preset-scope">
+            Glide is set for this track only. The other knobs change “{preset.name}”{sharedWith > 0 ? ` on ${sharedWith + 1} tracks` : ''}.
+          </div>
+          {onForkPreset && sharedWith > 0 && (
+            <button type="button" onClick={onForkPreset} className="w-full rounded bg-violet-500/15 px-2 py-1 text-[10px] text-violet-100 hover:bg-violet-500/25" data-testid="studio-fork-preset">Give this track its own copy of the sound</button>
+          )}
         </div>
       )}
       {drums && track.instrumentId !== 'drums:sampler' && <div className="text-[10px] text-zinc-500">Kick, snare, clap, hats, toms, crash — open the clip to program steps.</div>}
@@ -258,6 +271,8 @@ export interface DevicePanelProps {
   onTrack: (patch: Partial<DAWTrack>, key?: string) => void;
   onEffects: (fx: EffectInstance[], key?: string) => void;
   onPreset: (p: SynthPreset, key?: string) => void;
+  /** Copy the track's preset so its knobs stop changing other tracks. */
+  onForkPreset?: () => void;
   /** Sampler tracks: load one of the song's audio files. */
   onLoadSample?: (assetId: string) => void;
   /** Sampler tracks: play a note on this track. */
@@ -266,7 +281,7 @@ export interface DevicePanelProps {
   onDropItem?: (payload: string) => void;
 }
 
-export function DevicePanel({ project, track, sample, onTrack, onEffects, onPreset, onLoadSample, onAudition, onDropItem }: DevicePanelProps) {
+export function DevicePanel({ project, track, sample, onTrack, onEffects, onPreset, onForkPreset, onLoadSample, onAudition, onDropItem }: DevicePanelProps) {
   const [menu, setMenu] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuWrapRef = useRef<HTMLDivElement>(null);
@@ -310,7 +325,7 @@ export function DevicePanel({ project, track, sample, onTrack, onEffects, onPres
   };
   return (
     <div className="flex h-full gap-2 overflow-x-auto p-2" data-testid="studio-devices">
-      {track.type !== 'audio' && <InstrumentCard project={project} track={track} onTrack={onTrack} onPreset={onPreset} />}
+      {track.type !== 'audio' && <InstrumentCard project={project} track={track} onTrack={onTrack} onPreset={onPreset} onForkPreset={onForkPreset} />}
       {track.instrumentId === 'drums:sampler' && <SamplerCard project={project} track={track} sample={sample || null} onTrack={onTrack} onLoadSample={onLoadSample} onAudition={onAudition} onDropItem={onDropItem} />}
       {fxs.map((fx, i) => {
         const change = (nfx: EffectInstance, key?: string) => onEffects(fxs.map((x) => (x.id === fx.id ? nfx : x)), key);

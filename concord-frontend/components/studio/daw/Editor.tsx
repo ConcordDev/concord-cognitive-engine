@@ -601,6 +601,7 @@ export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps)
           onTrack={(patch, key) => track && onTrack(track.id, patch, key)}
           onEffects={(fx, key) => track && edit((p) => ops.setEffects(p, track.id, fx), key)}
           onPreset={(pr, key) => edit((p) => ({ ...p, synthPresets: { ...p.synthPresets, [pr.id]: pr } }), key)}
+          onForkPreset={() => track && edit((p) => ops.forkTrackPreset(p, track.id))}
           onLoadSample={(assetId) => track && loadIntoSampler(track.id, assetId, project.audioAssets?.[assetId]?.name || 'sample')}
           onAudition={(pitch) => track && engine.previewNote(track.id, pitch, 110)}
           onDropItem={(payload) => track && onDropItem(track.id, playhead(), payload)}
