@@ -3725,6 +3725,9 @@ async function gracefulShutdown(signal) {
   // CB-1507 item 3: a non-owner under the save guard skips the flush too.
   if (!SAVE_OWNER.isOwner()) {
     structuredLog("warn", "shutdown_save_skipped_not_owner", {});
+    // Record-backed stores still sync: the record store merges per
+    // record and never writes over another writer's change.
+    _syncLensRecords();
   } else {
     try {
       clearTimeout(_saveTimer); // Cancel any pending debounced save
@@ -13221,6 +13224,8 @@ try { LENS_RECORDS = createLensRecordStore(db); } catch (e) {
 }
 const _lensRecordBase = new Map();
 function _syncLensRecords() {
+  // A read-only replica never writes: the writer owns persistence.
+  if (READ_REPLICA) return;
   if (!LENS_RECORDS || RECORD_BACKED_LENS_KEYS.size === 0) return;
   try {
     const serialized = serializeLensState(STATE);
@@ -13869,6 +13874,10 @@ async function _runAsyncStateSave() {
   // CB-1507 item 3: a non-owner under the save guard never lands a save.
   if (!SAVE_OWNER.isOwner()) {
     structuredLog("warn", "state_save_skipped_not_owner", { saver: "async" });
+    // A non-owner's accepted writes in record-backed stores still land:
+    // the record store merges per record and reports, never overwrites,
+    // another writer's change (two-writer scenario 1).
+    _syncLensRecords();
     return;
   }
   // Already writing: come back after the coalesce window rather than drop
@@ -14016,6 +14025,7 @@ function saveStateSync() {
   // CB-1507 item 3: a non-owner under the save guard never lands a save.
   if (!SAVE_OWNER.isOwner()) {
     structuredLog("warn", "state_save_skipped_not_owner", { saver: "sync" });
+    _syncLensRecords();
     return;
   }
   try {
