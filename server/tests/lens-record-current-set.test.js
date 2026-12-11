@@ -242,3 +242,86 @@ describe("restart survival through the real serialize/hydrate pipeline (represen
     assert.deepEqual(fresh.predictionMarkets.positions.get("p1"), { id: "p1", marketId: "m1", shares: 10 }, "batch-40 money records intact");
   });
 });
+
+// Two-writer scenario 1 at entry grain: a Map-valued field of an
+// object store splits one record per entry, so two writers adding
+// different entries to the same field never meet on one record.
+describe("per-entry Map fields (two-writer scenario 1)", () => {
+  it("a Map field splits per entry and round-trips, an emptied Map included", () => {
+    const store = { byUser: { __type: "Map", entries: [["u1", { n: 1 }], ["u2", { n: 2 }]] }, empty: { __type: "Map", entries: [] }, count: 3 };
+    const recs = splitSerializedStore(store);
+    assert.ok(recs.has(`m:${JSON.stringify(["byUser", "u1"])}`));
+    assert.ok(recs.has(`m:${JSON.stringify(["byUser", "u2"])}`));
+    assert.ok(recs.has("mf:empty"));
+    assert.ok(!recs.has("f:byUser"), "a Map field is not one whole-field record");
+    assert.ok(recs.has("f:count"));
+    assert.deepEqual(joinSerializedStore(recs, "object"), store);
+  });
+
+  it("two writers adding different entries to the same Map field both survive", () => {
+    const seed = { byUser: { __type: "Map", entries: [["seed", { n: 0 }]] } };
+    const a = openStore();
+    const b = openStore();
+    const baseA = a.syncStore("twoLens", seed).base;
+    const baseB = b.loadStore("twoLens");
+    const resA = a.syncStore("twoLens", { byUser: { __type: "Map", entries: [["seed", { n: 0 }], ["alice", { n: 1 }]] } }, baseA);
+    const resB = b.syncStore("twoLens", { byUser: { __type: "Map", entries: [["seed", { n: 0 }], ["bob", { n: 2 }]] } }, baseB);
+    assert.deepEqual(resA.conflicts, []);
+    assert.deepEqual(resB.conflicts, []);
+    const loaded = openStore().loadStore("twoLens");
+    const joined = joinSerializedStore(loaded.records, loaded.shape);
+    const keys = joined.byUser.entries.map(([k]) => k).sort();
+    assert.deepEqual(keys, ["alice", "bob", "seed"]);
+  });
+
+  it("the same entry changed two ways is still a reported conflict, never overwritten", () => {
+    const a = openStore();
+    const b = openStore();
+    const baseA = a.syncStore("clashLens", { byUser: { __type: "Map", entries: [["u1", { n: 0 }]] } }).base;
+    const baseB = b.loadStore("clashLens");
+    a.syncStore("clashLens", { byUser: { __type: "Map", entries: [["u1", { n: 1 }]] } }, baseA);
+    const resB = b.syncStore("clashLens", { byUser: { __type: "Map", entries: [["u1", { n: 2 }]] } }, baseB);
+    assert.equal(resB.conflicts.length, 1);
+    const loaded = openStore().loadStore("clashLens");
+    assert.deepEqual(joinSerializedStore(loaded.records, loaded.shape).byUser.entries, [["u1", { n: 1 }]]);
+  });
+
+  it("two writers landing the identical value is not a conflict", () => {
+    const a = openStore();
+    const b = openStore();
+    const baseA = a.syncStore("sameLens", { count: 1 }).base;
+    const baseB = b.loadStore("sameLens");
+    a.syncStore("sameLens", { count: 2 }, baseA);
+    const resB = b.syncStore("sameLens", { count: 2 }, baseB);
+    assert.deepEqual(resB.conflicts, []);
+  });
+
+  it("a legacy whole-field Map record loads, and the first sync migrates it per entry", () => {
+    const db = new DatabaseSync(dbPath);
+    const s = createLensRecordStore(db); // creates the table
+    const legacy = { __type: "Map", entries: [["u1", { n: 1 }]] };
+    const at = new Date().toISOString();
+    db.prepare("INSERT INTO lens_records (store_key, record_id, data, version, updated_at) VALUES (?, ?, ?, 1, ?)").run("oldLens", "f:byUser", JSON.stringify(legacy), at);
+    db.prepare("INSERT INTO lens_records (store_key, record_id, data, version, updated_at) VALUES (?, ?, ?, 1, ?)").run("oldLens", "$meta", JSON.stringify({ shape: "object" }), at);
+    const loaded = s.loadStore("oldLens");
+    const store = joinSerializedStore(loaded.records, loaded.shape);
+    assert.deepEqual(store, { byUser: legacy });
+    const res = s.syncStore("oldLens", store, loaded);
+    assert.deepEqual(res.conflicts, []);
+    assert.equal(res.deleted, 1, "the legacy whole-field record is retired");
+    const ids = db.prepare("SELECT record_id FROM lens_records WHERE store_key = ?").all("oldLens").map((r) => r.record_id).sort();
+    assert.deepEqual(ids, ["$meta", `m:${JSON.stringify(["byUser", "u1"])}`, "mf:byUser"].sort());
+    assert.deepEqual(joinSerializedStore(s.loadStore("oldLens").records, "object"), { byUser: legacy });
+  });
+
+  it("a non-owner under the save guard still syncs record-backed stores; a replica never does", () => {
+    const src = readSrc("server.js");
+    const fn = src.slice(src.indexOf("function _syncLensRecords()"));
+    assert.match(fn.slice(0, 300), /if \(READ_REPLICA\) return;/);
+    for (const saver of ["shutdown_save_skipped_not_owner", "state_save_skipped_not_owner\", { saver: \"async\" }", "state_save_skipped_not_owner\", { saver: \"sync\" }"]) {
+      const at = src.indexOf(saver);
+      assert.ok(at > 0, `non-owner branch present: ${saver}`);
+      assert.match(src.slice(at, at + 400), /_syncLensRecords\(\);/, `non-owner branch syncs records: ${saver}`);
+    }
+  });
+});
