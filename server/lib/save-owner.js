@@ -1,3 +1,4 @@
+// @sync-fs-ok: the owner claim is an O_EXCL lock file (openSync "wx"); claim/heartbeat must be atomic and complete before saves proceed.
 // Owner-only save guard for state persistence (CB-1507 item 3).
 //
 // The read-your-write floor and the snapshot ordering both assume ONE

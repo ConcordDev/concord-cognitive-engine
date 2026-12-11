@@ -946,10 +946,9 @@ export default function registerClassroomActions(registerLensAction) {
         materials: 0, quizzes: 0, quizAttempts: 0,
       };
       // DB homework family first: peer reviews reference submissions.
-      const hw = db.prepare(`SELECT id FROM homework_submissions WHERE cohort_id = ?`).all(cohortId);
-      for (const row of hw) {
-        removed.peerReviews += db.prepare(`DELETE FROM peer_reviews WHERE submission_id = ?`).run(row.id).changes || 0;
-      }
+      removed.peerReviews = db.prepare(
+        `DELETE FROM peer_reviews WHERE submission_id IN (SELECT id FROM homework_submissions WHERE cohort_id = ?)`,
+      ).run(cohortId).changes || 0;
       removed.homeworkSubmissions = db.prepare(`DELETE FROM homework_submissions WHERE cohort_id = ?`).run(cohortId).changes || 0;
       removed.enrolments = db.prepare(`DELETE FROM classroom_enrolments WHERE cohort_id = ?`).run(cohortId).changes || 0;
       const del = db.prepare(`DELETE FROM classroom_cohorts WHERE id = ? AND teacher_user_id = ?`).run(cohortId, userId);

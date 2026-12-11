@@ -1,3 +1,4 @@
+// @sync-fs-ok: the bundled reference charts are read once and cached for the process (reload only on explicit request).
 // server/lib/conkay/sheetmetal/duct-reference.js
 //
 // Reference duct charts: public reference tables a user may pick for a duct

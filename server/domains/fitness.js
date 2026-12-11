@@ -2614,14 +2614,17 @@ Generate the plan.`;
       const named = title.match(/^Exercise: (.+)$/);
       if (named && !byTitleName.has(named[1])) byTitleName.set(named[1], d.id);
     };
-    for (const [table, packed] of [["dtu_store", false], ["dtu_store_archive", true]]) {
+    // Two fixed tables (live + archive), one query each.
+    const readTable = (table, packed) => {
       try {
         const rows = db.prepare(`SELECT data FROM ${table} WHERE source = 'wger-feed'`).all();
         for (const row of rows) {
           try { add(JSON.parse(packed ? unpackDtuData(row.data) : row.data)); } catch { /* one bad row never blocks the rest */ }
         }
       } catch { /* table absent on minimal builds — the other channels stand */ }
-    }
+    };
+    readTable("dtu_store", false);
+    readTable("dtu_store_archive", true);
     return { byExercise, byUuid, byTitleName };
   }
 

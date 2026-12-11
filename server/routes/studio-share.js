@@ -96,14 +96,17 @@ export function createStudioShareRouter(deps) {
     }
   });
 
-  router.get("/shared/:token/audio", publicLimit, (req, res) => {
+  router.get("/shared/:token/audio", publicLimit, async (req, res) => {
     try {
       const r = resolveShareLink(store, req.params.token, { getDtu, isShadow });
       res.setHeader("Cache-Control", "no-store");
       if (!r.ok) return send(res, r);
       const a = r.dtu.artifact;
-      const rawOnly = a.diskPath && !a.compressedPath && fs.existsSync(a.diskPath);
-      const size = rawOnly ? fs.statSync(a.diskPath).size : null;
+      let rawOnly = false;
+      let size = null;
+      if (a.diskPath && !a.compressedPath) {
+        try { size = (await fs.promises.stat(a.diskPath)).size; rawOnly = true; } catch { rawOnly = false; }
+      }
       const buf = rawOnly ? null : readArtifact(String(r.dtu.id), a);
       const total = rawOnly ? size : buf?.length;
       if (!total) return res.status(410).json({ ok: false, error: "sound_unavailable" });

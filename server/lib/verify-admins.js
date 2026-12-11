@@ -1,3 +1,4 @@
+// @sync-fs-ok: the small bundled verify-admins.json is read once, when roles are applied at boot.
 // server/lib/verify-admins.js
 //
 // Sanctioned, in-process way to give a dedicated verification account the

@@ -238,6 +238,7 @@ export async function buildRegisteredMacroPairs(root) {
   const serverDir = path.join(root, "server");
   const files = await walk(serverDir, [".js"]);
   const pairs = new Map();
+  const sources = [];
 
   for (const f of files) {
     const rel = relPath(root, f);
@@ -245,6 +246,7 @@ export async function buildRegisteredMacroPairs(root) {
     const raw = await readSafe(f);
     if (!raw) continue;
     const c = stripCommentsAndRegex(raw);
+    sources.push({ rel, c });
 
     const aliases = new Set(["register", "registerLensAction"]);
     for (const m of c.matchAll(/\bconst\s+(\w+)\s*=\s*(?:registerLensAction|register)\b/g)) {
@@ -262,6 +264,13 @@ export async function buildRegisteredMacroPairs(root) {
     }
   }
 
+  // Registrations made through wrapper helpers (registerCalc, ghAction,
+  // publicRead, buildArxivMacro, …). See collectWrapperRegistrations.
+  for (const reg of collectWrapperRegistrations(sources)) {
+    const key = `${reg.domain} ${reg.macro}`;
+    if (!pairs.has(key)) pairs.set(key, { file: reg.file, line: reg.line });
+  }
+
   // Special-cased bulk registration gap (see module header).
   const bulkDomains = await collectBulkRecentMineDomains(root);
   for (const domain of bulkDomains) {
@@ -272,6 +281,180 @@ export async function buildRegisteredMacroPairs(root) {
   }
 
   return pairs;
+}
+
+// ── Wrapper registrations ──────────────────────────────────────────────────
+//
+// Many domains register through a small helper instead of calling
+// register/registerLensAction with two literals:
+//
+//   const registerCalc = (name, fn) => registerLensAction("chem", name, fn);
+//   registerCalc("molecular-weight", …)                  → chem.molecular-weight
+//
+//   export function publicRead(register, domain, name, h) { return register(domain, name, h); }
+//   publicRead(registerLensAction, "market", "house-terms", …) → market.house-terms
+//
+//   function buildArxivMacro(register, domain) { register(domain, "live_arxiv", …); }
+//   for (const domain of Object.keys(CATEGORY_FOR_DOMAIN)) buildArxivMacro(register, domain);
+//                                                         → <each key>.live_arxiv
+//
+// A wrapper is a function whose body calls a registration function (a
+// known alias, or one of its own parameters) with domain and macro that
+// are each a string literal or one of its parameters, at least one being
+// a parameter. Each call of the wrapper then contributes a pair when the
+// arguments in those positions resolve to literals: a string literal, or
+// a loop variable over an array literal / Object.keys(<object literal>)
+// in the same file. Anything else is left unresolved — never guessed.
+// Wrappers apply in their own file, and an exported wrapper also applies
+// in files that import it by name.
+
+const STR_LIT_RE = new RegExp(String.raw`^\s*["'\`](${IDENT})["'\`]\s*$`);
+const PARAM_NAME_RE = /^\s*(?:\.\.\.)?([A-Za-z_$][\w$]*)/;
+
+function splitTopLevel(args) {
+  const out = [];
+  let depth = 0, buf = "", quote = null;
+  for (let i = 0; i < args.length; i++) {
+    const ch = args[i];
+    if (quote) { buf += ch; if (ch === "\\") { buf += args[++i] ?? ""; } else if (ch === quote) quote = null; continue; }
+    if (ch === '"' || ch === "'" || ch === "`") { quote = ch; buf += ch; continue; }
+    if (ch === "(" || ch === "[" || ch === "{") depth++;
+    else if (ch === ")" || ch === "]" || ch === "}") depth--;
+    if (ch === "," && depth === 0) { out.push(buf); buf = ""; continue; }
+    buf += ch;
+  }
+  if (buf.trim()) out.push(buf);
+  return out;
+}
+
+function braceBody(content, open) {
+  let depth = 0;
+  for (let i = open; i < content.length; i++) {
+    if (content[i] === "{") depth++;
+    else if (content[i] === "}") { depth--; if (depth === 0) return content.slice(open + 1, i); }
+  }
+  return content.slice(open + 1);
+}
+
+// Body text of a wrapper starting right after `=>` or at a `{`.
+function wrapperBody(content, start) {
+  let i = start;
+  while (i < content.length && /\s/.test(content[i])) i++;
+  if (content[i] === "{") return braceBody(content, i);
+  // Expression body: the first call expression, e.g. registerLensAction(...).
+  const paren = content.indexOf("(", i);
+  if (paren < 0) return "";
+  return content.slice(i, paren) + "(" + callArgs(content, paren) + ")";
+}
+
+const WRAPPER_DEF_RES = [
+  /\b(?:export\s+)?(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\s*\(([^)]*)\)\s*\{/g,
+  /\b(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?\(([^)]*)\)\s*=>/g,
+];
+
+function findWrappers(c, aliases) {
+  const wrappers = new Map();
+  for (const re of WRAPPER_DEF_RES) {
+    re.lastIndex = 0;
+    let m;
+    while ((m = re.exec(c)) != null) {
+      const name = m[1];
+      if (aliases.has(name)) continue;
+      const params = m[2].split(",").map((p) => (PARAM_NAME_RE.exec(p) || [])[1]).filter(Boolean);
+      if (params.length === 0) continue;
+      const bodyStart = m.index + m[0].length - (m[0].endsWith("{") ? 1 : 0);
+      const body = wrapperBody(c, bodyStart);
+      const callees = [...aliases, ...params].map((a) => a.replace(/[$]/g, "\\$")).join("|");
+      const callRe = new RegExp(String.raw`\b(?:${callees})\(`, "g");
+      let cm;
+      while ((cm = callRe.exec(body)) != null) {
+        const args = splitTopLevel(callArgs(body, cm.index + cm[0].length - 1));
+        if (args.length < 2) continue;
+        const slot = (a) => {
+          const lit = STR_LIT_RE.exec(a);
+          if (lit) return { lit: lit[1] };
+          const idx = params.indexOf(a.trim());
+          return idx >= 0 ? { param: idx } : null;
+        };
+        const d = slot(args[0]);
+        const n = slot(args[1]);
+        if (!d || !n || (d.lit != null && n.lit != null)) continue;
+        const exported = /^\s*export\b/.test(m[0]) || new RegExp(String.raw`\bexport\s*\{[^}]*\b${name}\b`).test(c);
+        wrappers.set(name, { domain: d, macro: n, exported });
+        break;
+      }
+    }
+  }
+  return wrappers;
+}
+
+// Literal values an identifier can take at `idx`: a `for (const x of [...])`
+// or `for (const x of Object.keys(OBJ))` loop enclosing it, OBJ being an
+// object literal declared in the same file.
+function resolveLoopVar(c, ident, idx) {
+  const head = c.slice(0, idx);
+  const loopRe = new RegExp(String.raw`for\s*\(\s*(?:const|let|var)\s+${ident}\s+of\s+([^)]*\)?)\s*\)`, "g");
+  let last = null, m;
+  while ((m = loopRe.exec(head)) != null) last = m;
+  if (!last) return [];
+  const src = last[1].trim();
+  if (src.startsWith("[")) {
+    return splitTopLevel(src.slice(1, src.lastIndexOf("]"))).map((a) => (STR_LIT_RE.exec(a) || [])[1]).filter(Boolean);
+  }
+  const keysOf = /^Object\.keys\(\s*([A-Za-z_$][\w$]*)\s*\)$/.exec(src);
+  if (!keysOf) return [];
+  const decl = new RegExp(String.raw`\b(?:const|let|var)\s+${keysOf[1]}\s*=\s*(?:Object\.freeze\(\s*)?\{`).exec(c);
+  if (!decl) return [];
+  const body = braceBody(c, decl.index + decl[0].length - 1);
+  const keys = [];
+  for (const entry of splitTopLevel(body)) {
+    const k = /^\s*(?:["'`]([^"'`]+)["'`]|([A-Za-z_$][\w$-]*))\s*:/.exec(entry);
+    if (k) keys.push(k[1] || k[2]);
+  }
+  return keys;
+}
+
+function resolveArg(c, arg, idx) {
+  if (arg == null) return [];
+  const lit = STR_LIT_RE.exec(arg);
+  if (lit) return [lit[1]];
+  const id = /^\s*([A-Za-z_$][\w$]*)\s*$/.exec(arg);
+  return id ? resolveLoopVar(c, id[1], idx) : [];
+}
+
+export function collectWrapperRegistrations(sources) {
+  const baseAliases = (c) => {
+    const a = new Set(["register", "registerLensAction"]);
+    for (const m of c.matchAll(/\bconst\s+(\w+)\s*=\s*(?:registerLensAction|register)\b/g)) a.add(m[1]);
+    return a;
+  };
+  const perFile = sources.map(({ rel, c }) => ({ rel, c, wrappers: findWrappers(c, baseAliases(c)) }));
+  const exported = new Map();
+  for (const f of perFile) for (const [n, w] of f.wrappers) if (w.exported && !exported.has(n)) exported.set(n, w);
+
+  const out = [];
+  for (const { rel, c, wrappers } of perFile) {
+    const active = new Map(wrappers);
+    for (const [n, w] of exported) {
+      if (!active.has(n) && new RegExp(String.raw`\bimport\s*\{[^}]*\b${n}\b[^}]*\}\s*from`).test(c)) active.set(n, w);
+    }
+    for (const [name, w] of active) {
+      const callRe = new RegExp(String.raw`(?<![\w$.])${name.replace(/[$]/g, "\\$")}\(`, "g");
+      let m;
+      while ((m = callRe.exec(c)) != null) {
+        // Skip the definition itself: `function name(` / `name = (`.
+        const before = c.slice(Math.max(0, m.index - 12), m.index);
+        if (/function\s*$/.test(before)) continue;
+        const args = splitTopLevel(callArgs(c, m.index + m[0].length - 1));
+        const domains = w.domain.lit != null ? [w.domain.lit] : resolveArg(c, args[w.domain.param], m.index);
+        const macros = w.macro.lit != null ? [w.macro.lit] : resolveArg(c, args[w.macro.param], m.index);
+        for (const domain of domains) {
+          for (const macro of macros) out.push({ domain, macro, file: rel, line: lineOf(c, m.index) });
+        }
+      }
+    }
+  }
+  return out;
 }
 
 // ── Call-site side: literal (domain, macro) pairs the frontend invokes ─────

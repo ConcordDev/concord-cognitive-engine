@@ -1,3 +1,4 @@
+// @sync-fs-ok: ConKay solvers run synchronously inside the physics registry; the only sync call is an existsSync on the body's own STEP file before hashing it.
 // server/lib/conkay/physics/solvers/aero-lbm.js
 //
 // aero.lbm: the drag of the CAD body (cad.body) from a recorded GPU lattice-Boltzmann run.

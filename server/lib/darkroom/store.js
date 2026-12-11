@@ -5,13 +5,14 @@
 // reads or changes that user's own photos, presets and albums.
 
 import crypto from "node:crypto";
-import fs from "node:fs";
 import * as fsp from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
 import { PHOTO_DIR, imageFormatOf } from "../photo-gallery.js";
 import { parseExif, exifTime } from "./exif.js";
 import { normalizeEdit, isDefaultEdit, defaultEdit } from "./develop.js";
+
+const fileExists = (p) => fsp.access(p).then(() => true, () => false);
 
 export const MAX_IMPORT_BYTES = 40 * 1024 * 1024;
 export const MAX_IMPORT_PIXELS = 80_000_000;
@@ -36,7 +37,7 @@ function refuseFormat(buf) {
 /** Make (or re-make) the preview and thumbnail, and read the camera facts. */
 export async function ensureDerivatives(db, row, { force = false } = {}) {
   if (!row?.blob_path) return row;
-  if (!force && row.preview_path && row.thumb_path && fs.existsSync(row.preview_path) && fs.existsSync(row.thumb_path) && row.exif_json != null) return row;
+  if (!force && row.preview_path && row.thumb_path && (await fileExists(row.preview_path)) && (await fileExists(row.thumb_path)) && row.exif_json != null) return row;
   try {
     await fsp.mkdir(DERIVED_DIR(), { recursive: true });
     const meta = await sharp(row.blob_path, { limitInputPixels: MAX_IMPORT_PIXELS }).metadata();
@@ -209,14 +210,17 @@ export function catalogSet(db, userId, ids, patch = {}) {
   if (!sets.length && !addTags && !removeTags) return { ok: false, error: "nothing to change" };
   const owned = list.filter((id) => ownedRow(db, userId, id));
   if (owned.length !== list.length) return { ok: false, error: "photo not found" };
+  const updateFields = sets.length ? db.prepare(`UPDATE user_photos SET ${sets.join(", ")} WHERE id = ? AND user_id = ?`) : null;
+  const readTags = db.prepare("SELECT tags FROM user_photos WHERE id = ?");
+  const writeTags = db.prepare("UPDATE user_photos SET tags = ? WHERE id = ?");
   db.transaction(() => {
     for (const id of owned) {
-      if (sets.length) db.prepare(`UPDATE user_photos SET ${sets.join(", ")} WHERE id = ? AND user_id = ?`).run(...args, id, userId);
+      if (updateFields) updateFields.run(...args, id, userId);
       if (addTags || removeTags) {
-        const cur = parseJSON(db.prepare("SELECT tags FROM user_photos WHERE id = ?").get(id)?.tags, []);
+        const cur = parseJSON(readTags.get(id)?.tags, []);
         let next = cur.concat(addTags || []).filter((t) => !(removeTags || []).includes(t));
         next = [...new Set(next)].slice(0, 24);
-        db.prepare("UPDATE user_photos SET tags = ? WHERE id = ?").run(next.length ? JSON.stringify(next) : null, id);
+        writeTags.run(next.length ? JSON.stringify(next) : null, id);
       }
     }
   })();

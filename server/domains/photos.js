@@ -63,7 +63,7 @@ export default function registerPhotosMacros(register) {
 
   // A single photo row. Owner sees any of their own; non-owners only see
   // a photo that has been shared public. Mirrors the gallery's privacy model.
-  register("photos", "get", (ctx, input = {}) => {
+  register("photos", "get", async (ctx, input = {}) => {
     const db = ctx?.db;
     if (!db) return { ok: false, reason: "no_db" };
     const userId = actorUserId(ctx);
@@ -87,7 +87,7 @@ export default function registerPhotosMacros(register) {
     // F4: a row whose dimension/size columns were never populated
     // fills them from its blob (and backfills) — the detail view
     // states the file's true dimensions/size instead of "unknown".
-    return { ok: true, photo: fillPhotoMetaFromBlob(db, row) };
+    return { ok: true, photo: await fillPhotoMetaFromBlob(db, row) };
   }, { note: "a single photo row — owner sees any of theirs, others only public" });
 
   // The public world feed (anyone can browse public photos in a world).
