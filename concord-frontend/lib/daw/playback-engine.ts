@@ -51,6 +51,7 @@ export class StudioEngine {
   private launched: Record<string, LaunchedClip | undefined> = {};
   private state: TransportState = 'stopped';
   private startBeat = 0;
+  private lastStopBeat = 0;
   private countInBeats = 0;
   private metronome = false;
   private noLoop = false;
@@ -190,7 +191,11 @@ export class StudioEngine {
     return startTime + secondsBetween(map, fromBeat - this.countInBeats, fromBeat);
   }
 
+  /** Where the playhead was when the song last stopped (latch writing holds a knob up to here). */
+  get stoppedAtBeat(): number { return this.lastStopBeat; }
+
   stop(): void {
+    if (this.state !== 'stopped') this.lastStopBeat = this.getBeat();
     this.scheduler.stop();
     this.stopVoices();
     this.graph.loudness.reset();

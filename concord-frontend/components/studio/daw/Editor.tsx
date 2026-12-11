@@ -29,6 +29,7 @@ import { showToast } from '@/components/common/Toasts';
 import { useStudioProject } from './useStudioProject';
 import { useInputRecorder } from './useInputRecorder';
 import { useTransportState } from './engine-hooks';
+import { useAutomationWrite } from './useAutomationWrite';
 import { TransportBar } from './TransportBar';
 import { ArrangeView } from './ArrangeView';
 import { SessionGrid } from './SessionGrid';
@@ -78,11 +79,12 @@ export interface StudioEditorProps {
 
 export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps) {
   const api = useStudioProject(initial, initialRev);
-  const { project, edit } = api;
+  const { project } = api;
   const engine = getStudioEngine();
   const armedAudioId = project.tracks.find((t) => t.armed && trackKind(t) === 'audio')?.id ?? null;
   const rec = useInputRecorder(armedAudioId);
   const { state: transport, launched } = useTransportState();
+  const edit = useAutomationWrite(api.edit, engine, transport);
   const [view, setView] = useState<'arrange' | 'session'>('arrange');
   const [room, setRoomState] = useState<Room>(() => {
     try {

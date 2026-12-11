@@ -34,7 +34,8 @@ export interface TransportConfig {
   punchOut?: number;
   /** Bars of playback before the punch. 0–4. */
   punchPreRollBars?: number;
-  automation?: 'read' | 'off';
+  /** Read plays lanes. Touch and latch also write knob moves made while the song plays. */
+  automation?: 'read' | 'off' | 'touch' | 'latch';
 }
 
 // ============================================================================
@@ -407,7 +408,7 @@ export type AutomationCurve = 'linear' | 'exponential' | 'logarithmic' | 'step';
 
 export interface AutomationLane {
   id: string;
-  parameterPath: string; // e.g. 'volume', 'effects[0].params.frequency'
+  parameterPath: string; // 'volume', 'pan', 'send:<busId>' or 'fx:<effectId>:<knob>' (see automation-targets.ts)
   parameterName: string;
   points: AutomationPoint[];
   visible: boolean;
