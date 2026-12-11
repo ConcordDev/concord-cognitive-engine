@@ -59,7 +59,7 @@ export default function createPasswordResetRouter({ AuthDB, hashPassword, authRa
 
       return res.json(safeResponse);
     } catch (err) {
-      logger.error("password-reset", `Error in forgot-password: ${err.message}`);
+      logger.error("password-reset", "forgot-password request failed", { error: err.message });
       return res.json(safeResponse); // Still return safe response
     }
   });
