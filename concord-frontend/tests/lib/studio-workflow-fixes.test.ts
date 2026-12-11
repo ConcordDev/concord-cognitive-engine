@@ -99,7 +99,7 @@ describe('new track names and roles', () => {
     expect(d.track.role).toBe('drums');
     const s = ops.addTrack(p, 'drums', 'drums:sampler'); p = s.project;
     expect(s.track.name).toBe('Sampler');
-    expect(s.track.role).toBe('other');
+    expect(s.track.role).toBe('drums');
     const au = ops.addTrack(p, 'audio'); p = au.project;
     const au2 = ops.addTrack(p, 'audio');
     expect([au.track.name, au2.track.name]).toEqual(['Audio', 'Audio 2']);
@@ -136,8 +136,8 @@ describe('new track names and roles', () => {
     expect(isDefaultTrackName('Drums', 'drums:808')).toBe(true);
     expect(isDefaultTrackName('808 Kit 2', 'drums:808')).toBe(true);
     expect(isDefaultTrackName('My chops', 'drums:808')).toBe(false);
-    expect(patchForInstrumentChange(p, 'd', 'drums:sampler')).toEqual({ instrumentId: 'drums:sampler', name: 'Sampler', role: 'other' });
-    expect(patchForInstrumentChange(p, 'm', 'drums:sampler')).toEqual({ instrumentId: 'drums:sampler', role: 'other' });
+    expect(patchForInstrumentChange(p, 'd', 'drums:sampler')).toEqual({ instrumentId: 'drums:sampler', name: 'Sampler', role: 'drums' });
+    expect(patchForInstrumentChange(p, 'm', 'drums:sampler')).toEqual({ instrumentId: 'drums:sampler', role: 'drums' });
     expect(patchForInstrumentChange(p, 'd', 'drums:808')).toEqual({ instrumentId: 'drums:808' });
   });
 

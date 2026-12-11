@@ -26,10 +26,13 @@ export function roleForCategory(category: string | undefined): TrackRole {
   return (category && CATEGORY_ROLES[category.toLowerCase()]) || 'other';
 }
 
-/** The role an instrument plays. A sampler can hold anything, so it is 'other'. */
+/**
+ * The role an instrument plays. The sampler sits under Drums in the
+ * instrument list and plays its slices from the drum grid, so it starts as
+ * drums; the producer can change it in the track inspector.
+ */
 export function roleForInstrument(instrumentId: string | null | undefined, presets?: DAWProject['synthPresets']): TrackRole {
   if (!instrumentId) return 'other';
-  if (instrumentId === 'drums:sampler') return 'other';
   if (isDrumInstrument(instrumentId)) return 'drums';
   return roleForCategory(allSynthPresets(presets).find((p) => p.id === instrumentId)?.category);
 }
