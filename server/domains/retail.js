@@ -3,7 +3,7 @@
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { finiteOrNull, badNumber } from "../lib/finite-input.js";
 import { measuredPercent } from "../lib/measured-rate.js";
-import { stripeSecretKey } from "../lib/stripe.js";
+import { stripeSecretKey, payeeConnectedAccount, destinationChargeFields, PAYEE_NOT_CONNECTED, PAYEE_NOT_CONNECTED_MESSAGE } from "../lib/stripe.js";
 
 // Cap on a single gift card's face value (USD).
 const GIFT_CARD_MAX = 10000;
@@ -1409,6 +1409,10 @@ export default function registerRetailActions(registerLensAction) {
     const total = Math.round((subtotalAfter + tax) * 100) / 100;
     const amountCents = Math.round(total * 100);
     if (amountCents < 50) return { ok: false, error: "amount below Stripe minimum ($0.50 USD)" };
+    // The sale is the shop owner's: it settles in their connected Stripe
+    // account, not Concord's (lib/stripe.js destinationChargeFields).
+    const payee = payeeConnectedAccount(ctx, userId);
+    if (!payee) return { ok: false, error: PAYEE_NOT_CONNECTED_MESSAGE, code: PAYEE_NOT_CONNECTED };
 
     try {
       const formBody = {
@@ -1417,6 +1421,7 @@ export default function registerRetailActions(registerLensAction) {
         "automatic_payment_methods[enabled]": "true",
         "metadata[concord_user_id]": userId,
         "metadata[concord_cart_id]": cartId,
+        ...destinationChargeFields(payee, amountCents),
       };
       // Reader-driven Terminal: caller passes terminal=true to request
       // a manual capture flow that the Terminal SDK can complete.

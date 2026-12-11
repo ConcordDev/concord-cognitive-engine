@@ -305,9 +305,24 @@ function Viewport({ scene, selectedId, onSelect, canvasRef, simRunning, meshRefs
 // ---------------------------------------------------------------------------
 // Main studio surface.
 // ---------------------------------------------------------------------------
-export function SceneStudio({ onCountsStale }: { onCountsStale?: () => void } = {}) {
+export function SceneStudio({ onCountsStale, onSceneChange }: { onCountsStale?: () => void; onSceneChange?: (s: { id: string; name: string } | null) => void } = {}) {
   const [scenes, setScenes] = useState<SceneSummary[]>([]);
   const [scene, setScene] = useState<SceneModel | null>(null);
+
+  // FIX-ar-004: report the loaded scene to the page so its fixed
+  // "Start preview" button can render the saved scene. The button
+  // previously only toggled the viewport and the scene never reached
+  // the preview — this studio held the only reference to it. Reports
+  // only on id/name change, not on every object edit (patchScene
+  // replaces the scene object on each edit).
+  const reportedSceneRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!onSceneChange) return;
+    const key = scene ? `${scene.id} ${scene.name}` : null;
+    if (key === reportedSceneRef.current) return;
+    reportedSceneRef.current = key;
+    onSceneChange(scene ? { id: scene.id, name: scene.name } : null);
+  }, [scene, onSceneChange]);
   const [transformDraft, setTransformDraft] = useState<Record<string, string>>({});
   // FIX-ar-002: refused transform entries name their refusal inline; the
   // last valid value stays applied.

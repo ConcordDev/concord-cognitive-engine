@@ -1,9 +1,12 @@
 /** Slice points for the sampler. Playback uses these as buffer offsets. */
 
 import { transientSamples } from './dsp/stretch';
-import { DRUM_LANES } from './presets';
+import { PAD_PITCHES } from './drum-steps';
 import type { Voice } from './dsp/instruments';
 import type { DAWTrack } from './types';
+
+/** Most slices one chop makes. Each slice needs its own row note. */
+export const MAX_SLICES = 32;
 
 export interface SampleSlice {
   start: number;
@@ -40,22 +43,114 @@ export function sliceSpans(channel: Float32Array, sampleRate: number, mode: 'tra
 
 export const DEFAULT_SLICE_ENV = { attack: 0.005, decay: 0.1, sustain: 0.8, release: 0.05 };
 
-export function trackSampleChannel(track: { clips: Array<{ audioBufferId?: string }> } | null, audio: Map<string, { channels: Float32Array[]; sampleRate: number }>): { channel: Float32Array; sampleRate: number } | null {
-  const id = track?.clips.find((c) => c.audioBufferId)?.audioBufferId;
+/** The audio the sampler plays: its loaded sample, else (older songs) the first audio clip on the track. */
+export function samplerAssetId(track: { sampleId?: string; clips: Array<{ audioBufferId?: string }> } | null | undefined): string | undefined {
+  return track?.sampleId || track?.clips.find((c) => c.audioBufferId)?.audioBufferId;
+}
+
+export function trackSampleChannel(track: { sampleId?: string; clips: Array<{ audioBufferId?: string }> } | null, audio: Map<string, { channels: Float32Array[]; sampleRate: number }>): { channel: Float32Array; sampleRate: number } | null {
+  const id = samplerAssetId(track);
   const hit = id ? audio.get(id) : undefined;
   return hit?.channels[0] ? { channel: hit.channels[0], sampleRate: hit.sampleRate } : null;
+}
+
+/** Ways to chop a sample. Beat grids follow the song tempo, so 1/8 means an eighth note at that tempo. */
+export type Chop =
+  | { kind: 'transient'; sensitivity?: number }
+  | { kind: 'equal'; count: number }
+  | { kind: 'beats'; beats: number; bpm: number };
+
+/** Onsets in samples. Sensitivity 0..1: higher finds quieter hits. 0.5 matches the time-stretch detector. */
+function onsets(channel: Float32Array, sampleRate: number, sensitivity: number): number[] {
+  const s = clamp(sensitivity, 0, 1);
+  const ratio = 7 - 6 * s; // 0.5 -> 4x the running energy
+  const floor = 1e-4 * 10 ** (2 * (0.5 - s)); // quieter floor when more sensitive
+  const hop = Math.max(32, Math.round(0.005 * sampleRate));
+  const hits: number[] = [];
+  let prev = 0;
+  for (let i = 0; i + hop <= channel.length; i += hop) {
+    let energy = 0;
+    for (let j = 0; j < hop; j++) energy += channel[i + j] * channel[i + j];
+    energy /= hop;
+    const gap = !hits.length || i - hits[hits.length - 1] > sampleRate * 0.05;
+    if (gap && energy > floor && energy > prev * ratio + 1e-6) hits.push(i);
+    prev = prev * 0.6 + energy * 0.4;
+  }
+  return hits;
+}
+
+function spansFromPoints(points: number[], length: number, sampleRate: number): SliceSpan[] {
+  const pts = points.length ? [...points] : [0];
+  if (pts[0] > sampleRate * 0.01) pts.unshift(0);
+  const out: SliceSpan[] = [];
+  for (let i = 0; i < pts.length; i++) {
+    const start = pts[i] / sampleRate;
+    const end = (i + 1 < pts.length ? pts[i + 1] : length) / sampleRate;
+    if (end - start >= 0.02) out.push({ start, end });
+  }
+  return out;
+}
+
+/** Slice spans for a chop, at most MAX_SLICES. A transient chop that finds more merges its shortest slices into a neighbour. */
+export function chopSpans(channel: Float32Array, sampleRate: number, chop: Chop): SliceSpan[] {
+  if (!channel.length || !(sampleRate > 0)) return [];
+  const total = channel.length / sampleRate;
+  if (chop.kind === 'equal') {
+    const n = clamp(Math.round(chop.count) || 1, 1, MAX_SLICES);
+    return Array.from({ length: n }, (_, i) => ({ start: (total * i) / n, end: (total * (i + 1)) / n }));
+  }
+  if (chop.kind === 'beats') {
+    const sec = (clamp(chop.beats, 1 / 16, 16) * 60) / clamp(chop.bpm || 120, 20, 400);
+    const out: SliceSpan[] = [];
+    for (let t = 0; t < total - 0.01 && out.length < MAX_SLICES; t += sec) out.push({ start: t, end: Math.min(total, t + sec) });
+    return out;
+  }
+  const spans = spansFromPoints(onsets(channel, sampleRate, chop.sensitivity ?? 0.5), channel.length, sampleRate);
+  if (spans.length <= MAX_SLICES) return spans;
+  // Too many: merge the shortest neighbours until it fits.
+  const merged = [...spans];
+  while (merged.length > MAX_SLICES) {
+    let k = 0;
+    for (let i = 1; i < merged.length; i++) if (merged[i].end - merged[i].start < merged[k].end - merged[k].start) k = i;
+    const j = k === 0 ? 1 : k - 1;
+    const a = Math.min(j, k);
+    merged.splice(a, 2, { start: merged[a].start, end: merged[a + 1].end });
+  }
+  return merged;
+}
+
+export function chopSlices(channel: Float32Array, sampleRate: number, chop: Chop): SampleSlice[] {
+  return chopSpans(channel, sampleRate, chop).map((span) => ({ ...span, pitch: 0, reverse: false, ...DEFAULT_SLICE_ENV }));
+}
+
+/** The note that plays slice `index`: the same order the drum grid gives new rows. */
+export function noteForSlice(index: number): number {
+  return PAD_PITCHES[index] ?? -1;
+}
+
+/** Peak per bucket, 0..1, for drawing the sample. */
+export function samplePeaks(channel: Float32Array, buckets: number): number[] {
+  const n = Math.max(1, Math.floor(buckets));
+  const per = Math.max(1, Math.floor(channel.length / n));
+  const out: number[] = [];
+  for (let b = 0; b < n; b++) {
+    let peak = 0;
+    const end = Math.min(channel.length, (b + 1) * per);
+    for (let i = b * per; i < end; i++) { const v = Math.abs(channel[i]); if (v > peak) peak = v; }
+    out.push(Math.min(1, peak));
+  }
+  return out;
 }
 
 export function buildSlices(channel: Float32Array, sampleRate: number, mode: 'transient' | 'grid'): SampleSlice[] {
   return sliceSpans(channel, sampleRate, mode).map((span) => ({ ...span, pitch: 0, reverse: false, ...DEFAULT_SLICE_ENV }));
 }
 
-/** Lane order first, then MIDI note minus 36. Pitch on the slice is a semitone offset, not the trigger. */
+/** Slice for a note, in the drum grid's row-note order. Pitch on the slice is a semitone offset, not the trigger. */
 export function sliceForNote(slices: DAWTrack['slices'], pitch: number): SampleSlice | undefined {
   if (!slices?.length) return undefined;
-  const lane = DRUM_LANES.findIndex((l) => l.pitch === pitch);
-  const index = lane >= 0 ? lane : pitch - 36;
-  const hit = slices[index];
+  const index = PAD_PITCHES.indexOf(pitch);
+  const hit = index >= 0 ? slices[index] : undefined;
   return hit ? { ...DEFAULT_SLICE_ENV, ...hit } : undefined;
 }
 

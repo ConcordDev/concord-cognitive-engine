@@ -25,6 +25,13 @@ async function confirmGovernmentCardPayment(ctx, paymentId, amountUsd) {
   const priorFetch = globalThis.fetch;
   const piId = "pi_govbehaviorrefund";
   process.env.STRIPE_SECRET_KEY = "sk_test_government_behavior";
+  // The fee settles in the operator's own connected Stripe account, so the
+  // operator must have finished Stripe onboarding (lib/stripe.js).
+  globalThis._concordSTATE.db.prepare(`
+    INSERT INTO stripe_connected_accounts (id, user_id, stripe_account_id, onboarding_complete, created_at, updated_at)
+    VALUES (?, ?, ?, 1, datetime('now'), datetime('now'))
+    ON CONFLICT(user_id) DO UPDATE SET stripe_account_id = excluded.stripe_account_id, onboarding_complete = 1
+  `).run(`sa_${userId}`.slice(0, 40), userId, "acct_test_gov");
   globalThis.fetch = async (url, opts) => {
     const u = String(url);
     if (u === "https://api.stripe.com/v1/payment_intents" && opts?.method === "POST") {

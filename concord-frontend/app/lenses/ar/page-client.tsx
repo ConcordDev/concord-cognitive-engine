@@ -343,6 +343,36 @@ export default function ARLensPage() {
     setArEnabled(true);
   }, []);
 
+  // FIX-ar-004: the selected scene, reported by SceneStudio. The page
+  // previously had no reference to it, so its fixed "Start preview"
+  // button could only toggle the viewport and the saved scene never
+  // rendered.
+  const [selectedScene, setSelectedScene] = useState<{ id: string; name: string } | null>(null);
+  const handleSceneChange = useCallback((s: { id: string; name: string } | null) => setSelectedScene(s), []);
+
+  // FIX-ar-004: Start preview renders the saved scene. Previously the
+  // button only toggled arEnabled and never set renderPlan, so the
+  // viewport showed the demo torus knot and the idle message even with
+  // a scene selected. With a scene selected, the button now builds the
+  // scene's plan through the existing ar.render macro and hands it to
+  // handlePreview — the same path the Asset Library's "Preview in AR"
+  // uses. With no scene selected it keeps the toggle-only behaviour:
+  // the demo torus and idle message are the honest
+  // nothing-previewed-yet state. A failed render falls through to the
+  // toggle-only path below — no plan, no claim.
+  const startPreview = useCallback(async () => {
+    if (arEnabled) { setArEnabled(false); return; }
+    if (selectedScene) {
+      const res = await lensRun('ar', 'render', { sceneId: selectedScene.id });
+      const plan = res.data?.result as ArRenderPlan | null;
+      if (res.data?.ok && plan && Array.isArray(plan.drawList)) {
+        handlePreview(plan, selectedScene.name);
+        return;
+      }
+    }
+    setArEnabled(true);
+  }, [arEnabled, selectedScene, handlePreview]);
+
   return (
     <LensShell lensId="ar" asMain={false}>
 
@@ -431,7 +461,7 @@ export default function ARLensPage() {
         <div role="tabpanel" aria-label={TABS.find((t) => t.id === tab)?.label}>
           {tab === 'studio' && (
             <section className="rounded-xl border border-lattice-border bg-zinc-950/40 p-4">
-              <SceneStudio onCountsStale={refreshCounts} />
+              <SceneStudio onCountsStale={refreshCounts} onSceneChange={handleSceneChange} />
             </section>
           )}
           {tab === 'diagnostics' && (
@@ -444,7 +474,7 @@ export default function ARLensPage() {
 
         <button
           type="button"
-          onClick={() => setArEnabled((v) => !v)}
+          onClick={() => void startPreview()}
           title="Toggle the AR preview"
           className="fixed bottom-8 right-8 z-30 inline-flex items-center gap-2 rounded-full bg-teal-400 px-6 py-3.5 text-[15px] font-medium text-black shadow-[0_8px_32px_rgba(45,212,191,0.25)] transition-colors hover:bg-teal-300"
         >

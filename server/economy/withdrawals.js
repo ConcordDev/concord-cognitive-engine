@@ -6,6 +6,8 @@ import { randomUUID } from "crypto";
 import { validateAmount, validateBalance } from "./validators.js";
 import { calculateFee, PLATFORM_ACCOUNT_ID } from "./fees.js";
 import { recordTransactionBatch, generateTxId } from "./ledger.js";
+import { burnCoins } from "./coin-service.js";
+import { isStripeSecretConfigured } from "../lib/stripe.js";
 
 function uid() {
   return "wd_" + randomUUID().replace(/-/g, "").slice(0, 16);
@@ -55,7 +57,7 @@ export const WITHDRAWABLE_EARNED_TYPES = ["MARKETPLACE_PURCHASE", "ROYALTY_PAYOU
  *
  * @returns {{ earnedSettled: number, claimed: number, eligible: number }}
  */
-export function earnedWithdrawableBalance(db, userId) {
+export function earnedWithdrawableBalance(db, userId, { excludeWithdrawalId = null } = {}) {
   const earnedSettledCents = db.prepare(`
     SELECT COALESCE(SUM(CAST(ROUND(net * 100) AS INTEGER)), 0) AS cents
     FROM economy_ledger
@@ -76,7 +78,8 @@ export function earnedWithdrawableBalance(db, userId) {
       FROM economy_withdrawals
       WHERE user_id = ?
         AND status IN ('pending','approved','processing','complete')
-    `).get(userId)?.cents || 0;
+        AND id IS NOT ?
+    `).get(userId, excludeWithdrawalId)?.cents || 0;
   } catch { /* economy_withdrawals may not exist on minimal builds → 0 claimed */ }
 
   return {
@@ -86,9 +89,35 @@ export function earnedWithdrawableBalance(db, userId) {
   };
 }
 
+/**
+ * Whether a withdrawal already on file is still covered by the owner's earned,
+ * settled coin, counting every OTHER claim against it. Approval and payout
+ * re-check this: a balance check alone would let bought coin out.
+ */
+export function earnedCoversWithdrawal(db, wd) {
+  const { eligible } = earnedWithdrawableBalance(db, wd.user_id, { excludeWithdrawalId: wd.id });
+  return { ok: eligible + 1e-9 >= Number(wd.amount), eligible };
+}
+
+// Daily withdrawal cap per user (defense in depth against automated drains).
+const MAX_WITHDRAW_PER_DAY = Number(process.env.MAX_WITHDRAW_TOKENS_PER_DAY) || 5000;
+
 export function requestWithdrawal(db, { userId, amount }) {
   const amountCheck = validateAmount(amount);
   if (!amountCheck.ok) return amountCheck;
+
+  let usedToday = 0;
+  try {
+    usedToday = db.prepare(`
+      SELECT COALESCE(SUM(amount), 0) AS total
+      FROM economy_withdrawals
+      WHERE user_id = ? AND created_at > datetime('now', '-24 hours')
+        AND status IN ('pending','approved','processing','complete')
+    `).get(userId)?.total || 0;
+  } catch { /* economy_withdrawals may not exist on minimal builds */ }
+  if (usedToday + amount > MAX_WITHDRAW_PER_DAY) {
+    return { ok: false, error: "daily_cap_exceeded", used: usedToday, cap: MAX_WITHDRAW_PER_DAY };
+  }
 
   // The 48h hold is the anti-refund-exploit gate (sell → cash out → buyer
   // charges back). Only earned, settled CC is withdrawable — see the helper.
@@ -173,9 +202,20 @@ export function processWithdrawal(db, { withdrawalId, requestId, ip }) {
   if (!wd) return { ok: false, error: "withdrawal_not_found" };
   if (wd.status !== "approved") return { ok: false, error: "withdrawal_not_approved", currentStatus: wd.status };
 
+  // A cash-out is money leaving Concord. With no payout rail (Stripe off) this
+  // used to debit the creator and mark the withdrawal 'complete' with nothing
+  // sent. Refuse instead; the withdrawal stays approved and the coin stays put.
+  // With Stripe on, payouts go through processStripeWithdrawal.
+  if (!isStripeSecretConfigured()) {
+    return { ok: false, error: "payouts_not_configured", detail: "No payout rail is configured, so no money can be sent." };
+  }
+
   // Re-check balance at processing time
   const balCheck = validateBalance(db, wd.user_id, wd.amount);
   if (!balCheck.ok) return { ok: false, error: "insufficient_balance_at_processing", balance: balCheck.balance };
+  // ...and that it is still earned, settled coin: bought coin never cashes out.
+  const earned = earnedCoversWithdrawal(db, wd);
+  if (!earned.ok) return { ok: false, error: "insufficient_earned_balance_at_processing", earnedBalance: earned.eligible };
 
   const batchId = generateTxId();
   const now = nowISO();
@@ -221,6 +261,17 @@ export function processWithdrawal(db, { withdrawalId, requestId, ip }) {
       SET status = 'complete', ledger_id = ?, processed_at = ?, updated_at = ?
       WHERE id = ?
     `).run(results[0].id, now, now, withdrawalId);
+
+    // The net is paid out, so it leaves the treasury in the same transaction
+    // (spec P0, R9); the fee coin stays backed in the platform account.
+    const burn = burnCoins(db, {
+      amount: wd.net,
+      userId: wd.user_id,
+      refId: `withdrawal_burn:${withdrawalId}`,
+      requestId,
+      ip,
+    });
+    if (!burn.ok) throw new Error(`burn_failed:${burn.error}`);
 
     return results;
   });

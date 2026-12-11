@@ -1,6 +1,7 @@
 import { describe, it, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import registerGovernmentActions from "../domains/government.js";
+import { connectedPayeeDb } from "./lib/connected-payee.js";
 
 const ACTIONS = new Map();
 function register(domain, name, fn) { ACTIONS.set(`${domain}.${name}`, fn); }
@@ -12,7 +13,8 @@ function call(name, ctx, params = {}) {
 
 before(() => { registerGovernmentActions(register); });
 beforeEach(() => {
-  globalThis._concordSTATE = { dtus: new Map() };
+  // user_a has connected Stripe: a fee settles in the operator's own account.
+  globalThis._concordSTATE = { dtus: new Map(), db: connectedPayeeDb({ user_a: "acct_test_gov_a" }) };
   globalThis._concordSaveStateDebounced = () => {};
   globalThis.fetch = async () => { throw new Error("network disabled"); };
 });

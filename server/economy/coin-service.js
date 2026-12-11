@@ -39,10 +39,11 @@ const TREASURY_ID = "treasury_main";
  * mints) stay byte-identical to their previous `{"userId":"…"}` payload
  * instead of gaining noise columns.
  */
-function eventMetadata(userId, requestId, ip) {
+function eventMetadata(userId, requestId, ip, usd) {
   const meta = { userId };
   if (requestId) meta.requestId = requestId;
   if (ip) meta.ip = ip;
+  if (usd !== undefined) meta.usd = usd;
   return JSON.stringify(meta);
 }
 
@@ -54,10 +55,17 @@ function eventMetadata(userId, requestId, ip) {
  * @param {number} opts.amount — number of coins to mint (= USD received)
  * @param {string} opts.userId — recipient of minted coins
  * @param {string} [opts.refId] — idempotency reference
+ * @param {number} [opts.usdAmount] — the cash that actually reached Concord,
+ *   when it differs from `amount`. A card purchase of 100 CC lands as about
+ *   $96.80 after Stripe's 2.9% + 30¢, so the Stripe webhook passes the real
+ *   net and the treasury reports the cash it holds, not the sticker price.
+ *   Defaults to `amount` (internal mints with no card fee).
  * @returns {{ ok: boolean, treasury?: object, error?: string }}
  */
-export function mintCoins(db, { amount, userId, refId, requestId, ip }) {
+export function mintCoins(db, { amount, userId, refId, requestId, ip, usdAmount }) {
   if (!amount || amount <= 0) return { ok: false, error: "invalid_mint_amount" };
+  const usdIn = usdAmount === undefined || usdAmount === null ? amount : Number(usdAmount);
+  if (!Number.isFinite(usdIn) || usdIn < 0) return { ok: false, error: "invalid_usd_amount" };
   if (!userId) return { ok: false, error: "missing_user_id" };
 
   const doMint = db.transaction(() => {
@@ -88,7 +96,7 @@ export function mintCoins(db, { amount, userId, refId, requestId, ip }) {
 
     const usdBefore = treasury.total_usd;
     const coinsBefore = treasury.total_coins;
-    const usdAfter = Math.round((usdBefore + amount) * 100) / 100;
+    const usdAfter = Math.round((usdBefore + usdIn) * 100) / 100;
     const coinsAfter = Math.round((coinsBefore + amount) * 100) / 100;
 
     // Update treasury
@@ -102,7 +110,7 @@ export function mintCoins(db, { amount, userId, refId, requestId, ip }) {
       VALUES (?, 'MINT', ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       uid("tev"), amount, usdBefore, usdAfter, coinsBefore, coinsAfter,
-      refId || null, eventMetadata(userId, requestId, ip), nowISO(),
+      refId || null, eventMetadata(userId, requestId, ip, usdIn !== amount ? usdIn : undefined), nowISO(),
     );
 
     return { usdBefore, usdAfter, coinsBefore, coinsAfter };
@@ -132,11 +140,29 @@ export function mintCoins(db, { amount, userId, refId, requestId, ip }) {
  * Burn coins — called when a user withdraws to fiat.
  * Atomically decreases both USD and coin supply in the treasury.
  */
-export function burnCoins(db, { amount, userId, refId, requestId, ip }) {
+export function burnCoins(db, { amount, userId, refId, requestId, ip, usdAmount }) {
   if (!amount || amount <= 0) return { ok: false, error: "invalid_burn_amount" };
   if (!userId) return { ok: false, error: "missing_user_id" };
+  // Cash that actually left Concord, when it differs from the coins burned —
+  // a refund returns the card amount, a lost chargeback also costs Stripe's
+  // dispute fee. Defaults to `amount`.
+  const usdOut = usdAmount === undefined || usdAmount === null ? amount : Number(usdAmount);
+  if (!Number.isFinite(usdOut) || usdOut < 0) return { ok: false, error: "invalid_usd_amount" };
 
   const doBurn = db.transaction(() => {
+    // Idempotency, same as mintCoins: a webhook re-delivery must not burn twice.
+    if (refId) {
+      const prior = db.prepare(
+        "SELECT usd_before, usd_after, coins_before, coins_after FROM treasury_events WHERE ref_id = ? AND event_type = 'BURN'",
+      ).get(refId);
+      if (prior) {
+        return {
+          idempotent: true,
+          usdBefore: prior.usd_before, usdAfter: prior.usd_after,
+          coinsBefore: prior.coins_before, coinsAfter: prior.coins_after,
+        };
+      }
+    }
     const treasury = getTreasuryState(db);
     if (!treasury) throw new Error("treasury_not_initialized");
 
@@ -146,7 +172,7 @@ export function burnCoins(db, { amount, userId, refId, requestId, ip }) {
 
     const usdBefore = treasury.total_usd;
     const coinsBefore = treasury.total_coins;
-    const usdAfter = Math.round((usdBefore - amount) * 100) / 100;
+    const usdAfter = Math.round((usdBefore - usdOut) * 100) / 100;
     const coinsAfter = Math.round((coinsBefore - amount) * 100) / 100;
 
     // Enforce treasury invariant: coins can never exceed USD
@@ -161,7 +187,7 @@ export function burnCoins(db, { amount, userId, refId, requestId, ip }) {
       VALUES (?, 'BURN', ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       uid("tev"), amount, usdBefore, usdAfter, coinsBefore, coinsAfter,
-      refId || null, eventMetadata(userId, requestId, ip), nowISO(),
+      refId || null, eventMetadata(userId, requestId, ip, usdOut !== amount ? usdOut : undefined), nowISO(),
     );
 
     return { usdBefore, usdAfter, coinsBefore, coinsAfter };
@@ -171,6 +197,7 @@ export function burnCoins(db, { amount, userId, refId, requestId, ip }) {
     const result = doBurn();
     return {
       ok: true,
+      idempotent: result.idempotent === true,
       amount,
       userId,
       treasury: {

@@ -64,6 +64,23 @@ if (typeof window !== 'undefined') {
   }
 }
 
+/**
+ * A request nobody is waiting on (an autosave, a file upload in the
+ * background). The caller owns its retries and shows its own status, so the
+ * client sends X-Concord-Background (the server sheds it before anyone's
+ * interactive work), does not retry it here, and raises no toast or busy banner.
+ */
+declare module 'axios' {
+  interface AxiosRequestConfig {
+    concordBackground?: boolean;
+  }
+}
+
+/** True when the request was sent with `concordBackground`. */
+export function isBackgroundRequest(config: { concordBackground?: boolean } | undefined | null): boolean {
+  return config?.concordBackground === true;
+}
+
 // Create axios instance with defaults
 // SECURITY: withCredentials ensures httpOnly cookies are sent with requests
 export const api: AxiosInstance = axios.create({
@@ -373,6 +390,9 @@ const restartWindow: RestartWindow<RequestErrorEntry> = createRestartWindow<Requ
 api.interceptors.response.use(undefined, async (error: AxiosError) => {
   const config = error.config as InternalAxiosRequestConfig & { _retryCount?: number; _retried?: boolean };
   if (!config) return Promise.reject(error);
+  // Background work backs off on its own schedule; retrying here would only
+  // add load while the server is already shedding.
+  if (isBackgroundRequest(config)) return Promise.reject(error);
 
   const status = error.response?.status;
   const warmingOrOverloaded = isServiceWarmingOrOverloaded(error);
@@ -443,6 +463,7 @@ api.interceptors.request.use(
     // Only ever skips GETs (background polls); mutations always go through
     // so a real user action still gets an honest, visible result.
     const isGet = (config.method || 'get').toLowerCase() === 'get';
+    if (isBackgroundRequest(config)) config.headers['X-Concord-Background'] = '1';
     if (isGet && Date.now() < _globalReadBackoffUntil) {
       // Single-arg form only: CanceledError's runtime constructor takes
       // (message, config, request), but its .d.ts inherits AxiosError's
@@ -794,7 +815,8 @@ api.interceptors.response.use(
       const toastStatus = error.response?.status;
       const isBackgroundFetch = error.config?.method?.toUpperCase() === 'GET';
       const existingToastCount = store.toasts.filter(t => t.type === 'error' || t.type === 'warning').length;
-      const shouldThrottle = existingToastCount >= 2;
+      // A background request's caller shows its own status (e.g. the studio's save badge).
+      const shouldThrottle = existingToastCount >= 2 || isBackgroundRequest(error.config);
 
       if (!shouldThrottle) {
         const warmingOrOverloaded = isServiceOverloadedPayload(data);
@@ -872,6 +894,8 @@ interface LensRunSpec {
   name?: string;
   input?: Record<string, unknown>;
   signal?: AbortSignal;
+  /** Nobody is waiting on this call (an autosave): see `concordBackground`. */
+  background?: boolean;
   /**
    * Opt into the honest macro lifecycle (ConKay event spine). When set, the
    * server emits macro:started/completed to the caller's user:<id> room tagged
@@ -941,7 +965,7 @@ export async function lensRun<T = any>(
   action?: string,
   input: Record<string, unknown> = {},
   runId?: string,
-): Promise<{ data: { ok: boolean; result: T | null; error: string | null; message?: string | null; reason?: string; envVar?: string; signupUrl?: string; code?: string; retryAfterS?: number } }> {
+): Promise<{ data: { ok: boolean; result: T | null; error: string | null; message?: string | null; reason?: string; envVar?: string; signupUrl?: string; code?: string; retryAfterS?: number; status?: number } }> {
   try {
     let domain: string;
     let act: string;
@@ -949,6 +973,7 @@ export async function lensRun<T = any>(
     let signal: AbortSignal | undefined;
     let rid: string | undefined = runId;
     let intent: string | undefined;
+    let background = false;
     if (typeof domainOrSpec === 'string') {
       domain = domainOrSpec;
       act = action || '';
@@ -960,11 +985,13 @@ export async function lensRun<T = any>(
       signal = domainOrSpec.signal;
       rid = rid || domainOrSpec.runId;
       intent = domainOrSpec.intentType;
+      background = domainOrSpec.background === true;
     }
     // axios config: thread the abort signal and (when opted in) the ConKay
     // correlation id header so the server scopes its honest lifecycle emits.
-    const config: { signal?: AbortSignal; headers?: Record<string, string> } = {};
+    const config: { signal?: AbortSignal; headers?: Record<string, string>; concordBackground?: boolean } = {};
     if (signal) config.signal = signal;
+    if (background) config.concordBackground = true;
     if (rid) config.headers = { 'x-conkay-run-id': rid };
     const body: Record<string, unknown> = { domain, action: act, input: inp };
     // Phase 6 advisory intent tag — sent only when the caller opted in, so the
@@ -1020,7 +1047,11 @@ export async function lensRun<T = any>(
     // has only the code to show the user (the F15 "network error"
     // banner pattern in the repos workspace).
     const bodyMsg = body && typeof body === 'object' ? (body as { message?: unknown }).message : undefined;
-    return { data: { ok: false, result: null, error: message, message: typeof bodyMsg === 'string' ? bodyMsg : null, ...honestKeyFields(body) } };
+    // HTTP status of a failed call (0 = no response), so a caller can tell
+    // "server busy, try later" from a refusal without parsing the message.
+    const statusCode = (e as { statusCode?: unknown })?.statusCode ?? (e as { response?: { status?: unknown } })?.response?.status;
+    const status = typeof statusCode === 'number' ? { status: statusCode } : {};
+    return { data: { ok: false, result: null, error: message, message: typeof bodyMsg === 'string' ? bodyMsg : null, ...honestKeyFields(body), ...status } };
   }
 }
 

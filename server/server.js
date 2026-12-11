@@ -17,6 +17,7 @@ import { publishGateDenial } from "./lib/dtu-publish-gate.js";
 import { mountPodcastPublicRoutes } from "./domains/podcast-studio.js";
 import { installSlowSyncIoOnce, installSlowNativeOnce, setSlowSyncIoReporter, slowSyncIoSince, sqlProfileTop, resetSqlProfile } from "./lib/slow-sync-io.js";
 import { persistToolCall as _persistToolCall } from "./lib/chat/tool-call-normalize.js";
+import { stripeSecretKey as _economyStripeSecretKey } from "./lib/stripe.js";
 import { getBalance as ledgerBalanceOf } from "./economy/balances.js";
 installSlowSyncIoOnce();
 import expressRateLimit from "express-rate-limit";
@@ -293,6 +294,7 @@ import { LruMap, LruSet } from "./lib/lru-map.js";
 import { serializeLensState, hydrateLensState, LENS_STATE_KEYS } from "./lib/lens-state-persistence.js";
 import { pruneUserUniverseLocalDTUs } from "./lib/user-universe-cap.js";
 import { createLensRecordStore, RECORD_BACKED_LENS_KEYS, joinSerializedStore } from "./lib/lens-record-store.js";
+import { createStudioProjectStore } from "./lib/studio-project-store.js";
 import { pickCount, unavailableTradeSimulation } from "./lib/finance-simulate-guard.js";
 import { resolveFrontendUrl, setFrontendUrlLogger } from "./lib/frontend-url.js";
 registerHeartbeat("creature-flock-cycle", {
@@ -2357,7 +2359,7 @@ import { initializeIdentity, getIdentityMetrics, getIdentity as identityGetNode,
 import { initializeEnergy, getEnergyMetrics, getEnergyMap, getGridHealth, getRecentEnergyReadings } from "./lib/foundation-energy.js";
 import { initializeSpectrum, getSpectrumMetrics, getAvailableChannels as spectrumGetChannels, getSpectrumMap } from "./lib/foundation-spectrum.js";
 import { initializeEmergency, getEmergencyMetrics, triggerEmergency, resolveEmergency, getEmergencyStatus, getActiveEmergencies, getRecentAlerts as emergencyGetAlerts } from "./lib/foundation-emergency.js";
-import { applyShadowVault, deleteArtifact } from "./lib/artifact-store.js";
+import { applyShadowVault, deleteArtifact, retrieveArtifact } from "./lib/artifact-store.js";
 import { initializeMarket, getMarketMetrics, getRecentEarnings as marketGetEarnings, getRelayTopology as marketGetTopology, getNodeBalance as marketGetBalance } from "./lib/foundation-market.js";
 import { initializeArchive, getArchiveMetrics, getFossils, getDecoded as archiveGetDecoded } from "./lib/foundation-archive.js";
 import { initializeSynthesis, getSynthesisMetrics, getCorrelations as synthesisGetCorrelations } from "./lib/foundation-synthesis.js";
@@ -14158,6 +14160,43 @@ function loadStateFromDisk() {
 }
 
 const STATE_DISK = loadStateFromDisk();
+
+// Studio projects persist one project at a time (lib/studio-project-store.js)
+// so a studio autosave never schedules the ~28 MB whole-state save. The
+// snapshot still carries studioLens; here, once, at boot, any stored project
+// newer than its snapshot copy (by rev, then updatedAt) replaces it. With no
+// store directory this changes nothing. CONCORD_STUDIO_PROJECT_STORE=0 turns
+// the store off and studio saves go back to the whole-state save.
+const STUDIO_PROJECT_STORE = (() => {
+  try {
+    return createStudioProjectStore({
+      dir: path.join(DATA_DIR, "studio-projects"),
+      canWrite: () => !READ_REPLICA && SAVE_OWNER.isOwner(),
+      log: (level, event, data) => structuredLog(level, event, data || {}),
+    });
+  } catch (e) {
+    structuredLog("error", "studio_project_store_unavailable", { error: String(e?.message || e) });
+    return null;
+  }
+})();
+if (STUDIO_PROJECT_STORE) {
+  try {
+    const entries = STUDIO_PROJECT_STORE.loadAllSync();
+    if (entries.length) {
+      if (STATE.studioLens == null) STATE.studioLens = { projects: new Map() };
+      if (STATE.studioLens.projects == null) STATE.studioLens.projects = new Map();
+      if (STATE.studioLens.projects instanceof Map) {
+        const r = STUDIO_PROJECT_STORE.overlay(STATE.studioLens, entries);
+        structuredLog("info", "studio_project_store_loaded", { entries: entries.length, ...r });
+      } else {
+        structuredLog("error", "studio_project_store_overlay_skipped", { reason: "studioLens.projects is not a Map" });
+      }
+    }
+  } catch (e) {
+    structuredLog("error", "studio_project_store_overlay_failed", { error: String(e?.message || e) });
+  }
+  globalThis._concordStudioProjectStore = STUDIO_PROJECT_STORE;
+}
 
 // CB-1507 item 1: the mutation sequence must survive restarts. The
 // counter above resets to 0 on every boot while the critical-stamp
@@ -45259,6 +45298,13 @@ try { app.use("/api/artifacts", createArtifactsRouter({ db, requireAuth, STATE }
 
 import createStudioRouter from "./routes/studio.js";
 try { app.use("/api/studio", createStudioRouter({ db, requireAuth })); } catch (e) { structuredLog("warn", "studio_routes_skip", { error: e.message }); }
+// Public listen-and-download links for Studio library sounds (lib/studio-share-links.js).
+import createStudioShareRouter from "./routes/studio-share.js";
+try {
+  app.use("/api/studio", createStudioShareRouter({
+    db, requireAuth, getDtu: (id) => STATE.dtus?.get?.(String(id)) || null, isShadow: isShadowDTU, readArtifact: retrieveArtifact,
+  }));
+} catch (e) { structuredLog("warn", "studio_share_routes_skip", { error: e.message }); }
 
 import createFeedRoutes from "./routes/feeds.js";
 try { app.use("/api/feeds", createFeedRoutes({ requireAuth })); } catch (e) { structuredLog("warn", "feed_routes_skip", { error: e.message }); }
@@ -70768,8 +70814,11 @@ app.post("/api/economy/buy", requireAuth(), asyncHandler(async (req, res) => {
   const userId = req.user?.id;
   const tokens = Math.floor(Number(req.body?.tokens) || 0);
   if (!userId) return res.status(401).json({ ok: false, error: "unauthorized" });
-  if (tokens < 1 || tokens > 1_000_000) {
-    return res.status(400).json({ ok: false, error: "tokens must be between 1 and 1,000,000" });
+  if (tokens < 5) {
+    return res.status(400).json({ ok: false, error: "below_minimum_purchase", min: 5 });
+  }
+  if (tokens > 2000) {
+    return res.status(400).json({ ok: false, error: "tokens must be between 5 and 2,000" });
   }
   try {
     // Import the stripe helper directly — no macro wrapper needed.
@@ -70777,8 +70826,8 @@ app.post("/api/economy/buy", requireAuth(), asyncHandler(async (req, res) => {
     // returning { ok: false, error: "stripe_disabled" }, and we
     // surface that as a 503 so the frontend wallet can render a
     // "payments not set up" state instead of a generic 500.
-    const { createCheckoutSession, STRIPE_ENABLED } = await import("./economy/stripe.js");
-    if (!STRIPE_ENABLED) {
+    const { createCheckoutSession, stripeEnabled } = await import("./economy/stripe.js");
+    if (!stripeEnabled()) {
       return res.status(503).json({
         ok: false,
         error: "payments_not_configured",
@@ -70792,10 +70841,8 @@ app.post("/api/economy/buy", requireAuth(), asyncHandler(async (req, res) => {
       ip: req.ip,
     });
     if (!result?.ok) {
-      return res.status(503).json({
-        ok: false,
-        error: result?.error || "checkout_failed",
-      });
+      const status = result?.error === "daily_purchase_cap" ? 429 : (result?.error === "invalid_token_amount" || result?.error === "below_minimum_purchase") ? 400 : 503;
+      return res.status(status).json({ ...result, ok: false, error: result?.error || "checkout_failed" });
     }
     res.json(result);
   } catch (e) {
@@ -70813,16 +70860,22 @@ app.post("/api/economy/buy/checkout", requireAuth(), asyncHandler(async (req, re
   const userId = req.user?.id;
   const tokens = Math.floor(Number(req.body?.tokens) || 0);
   if (!userId) return res.status(401).json({ ok: false, error: "unauthorized" });
-  if (tokens < 1 || tokens > 1_000_000) {
-    return res.status(400).json({ ok: false, error: "tokens must be between 1 and 1,000,000" });
+  if (tokens < 5) {
+    return res.status(400).json({ ok: false, error: "below_minimum_purchase", min: 5 });
+  }
+  if (tokens > 2000) {
+    return res.status(400).json({ ok: false, error: "tokens must be between 5 and 2,000" });
   }
   try {
-    const { createCheckoutSession, STRIPE_ENABLED } = await import("./economy/stripe.js");
-    if (!STRIPE_ENABLED) {
+    const { createCheckoutSession, stripeEnabled } = await import("./economy/stripe.js");
+    if (!stripeEnabled()) {
       return res.status(503).json({ ok: false, error: "payments_not_configured", hint: "Set STRIPE_SECRET_KEY in .env to enable token purchases" });
     }
     const result = await createCheckoutSession(db, { userId, tokens, requestId: req.id || undefined, ip: req.ip });
-    if (!result?.ok) return res.status(503).json({ ok: false, error: result?.error || "checkout_failed" });
+    if (!result?.ok) {
+      const status = result?.error === "daily_purchase_cap" ? 429 : (result?.error === "invalid_token_amount" || result?.error === "below_minimum_purchase") ? 400 : 503;
+      return res.status(status).json({ ...result, ok: false, error: result?.error || "checkout_failed" });
+    }
     res.json(result);
   } catch (e) {
     res.status(500).json({ ok: false, error: String(e?.message || e) });
@@ -70839,8 +70892,8 @@ app.post("/api/economy/buy/checkout", requireAuth(), asyncHandler(async (req, re
 // STRIPE_WEBHOOK_SECRET. No auth gate — Stripe authenticates via the signature.
 app.post("/api/stripe/webhook", asyncHandler(async (req, res) => {
   try {
-    const { handleWebhook, STRIPE_ENABLED } = await import("./economy/stripe.js");
-    if (!STRIPE_ENABLED) return res.status(503).json({ ok: false, error: "payments_not_configured" });
+    const { handleWebhook, stripeEnabled } = await import("./economy/stripe.js");
+    if (!stripeEnabled()) return res.status(503).json({ ok: false, error: "payments_not_configured" });
     if (!req.rawBody) {
       // rawBody is only captured for whitelisted paths in middleware/index.js;
       // if it's missing the signature can't be verified — fail closed.
@@ -70918,90 +70971,10 @@ app.post("/api/economy/transfer", requireAuth(), asyncHandler(async (req, res) =
   }
 }));
 
-// POST /api/economy/withdraw — request a token→cash withdrawal
-// Accepts: { amount: number, destination?: string }
-// Returns: { ok, withdrawalId, status: 'pending' }
-// Withdrawals go through a review queue (economy_withdrawals table)
-// rather than committing directly to the ledger. An admin approves
-// pending withdrawals and the ledger debit happens at approval time.
-app.post("/api/economy/withdraw", requireAuth(), asyncHandler(async (req, res) => {
-  const userId = req.user?.id;
-  const amount = Number(req.body?.amount);
-  const destination = String(req.body?.destination || "").slice(0, 200);
-  if (!userId) return res.status(401).json({ ok: false, error: "unauthorized" });
-  if (!Number.isFinite(amount) || amount <= 0) {
-    return res.status(400).json({ ok: false, error: "amount must be positive" });
-  }
-  // GB-1630: the withdrawal minimum is 10 CC (founder ruling, 2026-12-02).
-  const MIN_WITHDRAW = Number(process.env.MIN_WITHDRAW_TOKENS) || 10;
-  if (amount < MIN_WITHDRAW) {
-    return res.status(400).json({ ok: false, error: `minimum withdrawal is ${MIN_WITHDRAW} tokens` });
-  }
-  try {
-    // Balance check before creating the request
-    const { validateBalance } = await import("./economy/validators.js");
-    const balanceCheck = validateBalance(db, userId, amount);
-    if (!balanceCheck.ok) {
-      return res.status(400).json({
-        ok: false,
-        error: "insufficient_balance",
-        balance: balanceCheck.balance,
-        required: balanceCheck.required,
-      });
-    }
-    // Compute fee + net without yet writing to ledger
-    const { calculateFee } = await import("./economy/fees.js");
-    const { fee, net } = calculateFee("WITHDRAWAL", amount);
-    // Daily withdrawal cap (defense in depth against automated drains)
-    const MAX_PER_DAY = Number(process.env.MAX_WITHDRAW_TOKENS_PER_DAY) || 5000;
-    try {
-      const today = db.prepare(
-        `SELECT COALESCE(SUM(amount), 0) AS total
-         FROM economy_withdrawals
-         WHERE user_id = ? AND created_at > datetime('now', '-24 hours')
-           AND status IN ('pending','approved','processing','complete')`
-      ).get(userId);
-      if ((today?.total || 0) + amount > MAX_PER_DAY) {
-        return res.status(429).json({
-          ok: false,
-          error: "daily_cap_exceeded",
-          used: today?.total || 0,
-          cap: MAX_PER_DAY,
-        });
-      }
-    } catch (_e) { /* table may not exist yet */ }
-    // Create pending withdrawal row
-    // Withdrawal IDs are financial — use crypto.randomBytes so the suffix is
-    // unpredictable. Math.random() with timestamp is enumerable.
-    const withdrawalId = `wd_${Date.now().toString(36)}_${crypto.randomBytes(8).toString("hex")}`;
-    db.prepare(
-      `INSERT INTO economy_withdrawals (id, user_id, amount, fee, net, status)
-       VALUES (?, ?, ?, ?, ?, 'pending')`
-    ).run(withdrawalId, userId, amount, fee, net);
-    try {
-      auditLog("economy", "withdraw_requested", {
-        userId,
-        withdrawalId,
-        amount,
-        fee,
-        net,
-        destination: destination || null,
-        ip: req.ip,
-      });
-    } catch (_e) { /* non-fatal */ }
-    res.json({
-      ok: true,
-      withdrawalId,
-      amount,
-      fee,
-      net,
-      status: "pending",
-      message: "Withdrawal submitted for review. You'll be notified on approval.",
-    });
-  } catch (e) {
-    res.status(500).json({ ok: false, error: String(e?.message || e) });
-  }
-}));
+// POST /api/economy/withdraw lives in economy/routes.js (requestWithdrawal):
+// only earned, settled coin cashes out. An inline handler here used to be
+// registered first and shadow it, checking only the total balance, so bought
+// coin could be withdrawn. Do not re-add one.
 
 // Growth/organs
 app.get("/api/growth/status", (req, res) => {
@@ -71433,7 +71406,7 @@ app.post("/api/credits/earn", requireAuth(), (req, res) => {
   res.status(200).json({ ok: false, error: "credits_not_mintable", detail: "CC is earned only through real economy events (marketplace sales, royalties). /api/credits/earn is deprecated." });
 });
 app.post("/api/credits/spend", requireAuth(), (req, res) => {
-  res.status(200).json({ ok: false, error: "credits_not_spendable_here", detail: "Spend CC through the real economy paths (/api/economic/marketplace/buy, etc.). /api/credits/spend is deprecated." });
+  res.status(200).json({ ok: false, error: "credits_not_spendable_here", detail: "Spend CC through the real economy paths (/api/economy/marketplace-purchase, etc.). /api/credits/spend is deprecated." });
 });
 
 // Global feed - public DTUs feed
@@ -89519,24 +89492,12 @@ function kernelTick(event) {
 // CONCORD ECONOMIC ENGINE v2.1
 // ═══════════════════════════════════════════════════════════════════════════════
 
-// ---- Stripe Integration (lazy load) ----
-let stripe = null;
-const STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY || '';
-const STRIPE_WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET || '';
-const STRIPE_ENABLED = Boolean(STRIPE_SECRET_KEY);
-
-async function getStripe() {
-  if (!STRIPE_ENABLED) return null;
-  if (!stripe) {
-    try {
-      const Stripe = (await import('stripe')).default;
-      stripe = new Stripe(STRIPE_SECRET_KEY, { apiVersion: '2023-10-16' });
-    } catch (e) {
-      console.warn('[Economic] Stripe not available:', e.message);
-    }
-  }
-  return stripe;
-}
+// ---- Stripe status ----
+// Only a real secret (sk_test_/sk_live_) turns payments on. The placeholder
+// in .env.example (sk_REPLACE_ME…) used to read as "enabled" here, so the
+// config route told the UI payments were on and every buy then failed.
+// Card purchases themselves run through economy/stripe.js.
+const STRIPE_ENABLED = _economyStripeSecretKey() !== '';
 
 // ---- Economic Constants ----
 const ECONOMIC_CONFIG = Object.freeze({
@@ -89792,62 +89753,12 @@ app.get('/api/economic/wallet/:odId', (req, res) => {
   }
 });
 
-app.post('/api/economic/tokens/purchase', async (req, res) => {
-  try {
-    const { odId, packageId } = req.body;
-    if (!odId || !packageId) return res.status(400).json({ error: 'Missing odId or packageId' });
-
-    const pkg = ECONOMIC_CONFIG.TOKEN_PACKAGES.find(p => p.id === packageId);
-    if (!pkg) return res.status(400).json({ error: 'Invalid package' });
-
-    const stripeClient = await getStripe();
-    if (!stripeClient) {
-      return res.status(503).json({ error: 'Payment system not configured' });
-    }
-
-    const wallet = getWallet(odId);
-
-    // Create or get Stripe customer
-    let customerId = wallet.stripeCustomerId;
-    if (!customerId) {
-      const customer = await stripeClient.customers.create({
-        metadata: { odId },
-      });
-      customerId = customer.id;
-      wallet.stripeCustomerId = customerId;
-    }
-
-    // Create checkout session
-    const session = await stripeClient.checkout.sessions.create({
-      customer: customerId,
-      payment_method_types: ['card'],
-      line_items: [{
-        price_data: {
-          currency: 'usd',
-          product_data: {
-            name: `${pkg.tokens} Concord Tokens`,
-            description: pkg.bonus > 0 ? `Includes ${Math.round(pkg.bonus * 100)}% bonus!` : undefined,
-          },
-          unit_amount: pkg.price,
-        },
-        quantity: 1,
-      }],
-      mode: 'payment',
-      success_url: `${resolveFrontendUrl({ mode: "public" })}/billing?success=true`,
-      cancel_url: `${resolveFrontendUrl({ mode: "public" })}/billing?canceled=true`,
-      metadata: {
-        odId,
-        packageId,
-        tokens: pkg.tokens,
-        type: 'token_purchase',
-      },
-    });
-
-    res.json({ sessionId: session.id, url: session.url });
-  } catch (e) {
-    console.error('[Economic] Token purchase error:', e);
-    serverError(res, e);
-  }
+// Retired: this older checkout credited an in-memory wallet from a webhook
+// with no idempotency and no ledger row, beside the real path. Buying CC goes
+// through POST /api/economy/buy/checkout (economy/stripe.js), whose webhook
+// credits the ledger idempotently and mints against the real cash received.
+app.post('/api/economic/tokens/purchase', (_req, res) => {
+  res.status(410).json({ ok: false, error: 'moved', use: '/api/economy/buy/checkout' });
 });
 
 // ---- Subscription Management ----
@@ -89855,48 +89766,26 @@ app.post('/api/economic/tokens/purchase', async (req, res) => {
 // (Pro/Teams retired), so POST /api/economic/subscribe no longer exists.
 
 // ---- Stripe Webhook Handler ----
+// The older webhook credited an in-memory wallet with no idempotency. If a
+// Stripe endpoint still points here, hand the event to the one real handler
+// (economy/stripe.js), which verifies the signature, is idempotent per event,
+// and writes the ledger.
 app.post('/api/economic/webhook', async (req, res) => {
-  const stripeClient = await getStripe();
-  if (!stripeClient) return res.status(503).send('Stripe not configured');
-
-  const sig = req.headers['stripe-signature'];
-  let event;
-
   try {
-    event = stripeClient.webhooks.constructEvent(req.rawBody, sig, STRIPE_WEBHOOK_SECRET);
-  } catch (e) {
-    console.error('[Economic] Webhook signature verification failed:', e.message);
-    return res.status(400).send(`Webhook Error: ${e.message}`);
-  }
-
-  try {
-    switch (event.type) {
-      case 'checkout.session.completed': {
-        const session = event.data.object;
-        const { odId, type, packageId, tokens, tier } = session.metadata || {};
-
-        if (type === 'token_purchase' && odId && tokens) {
-          // Apply 1.46% fee (already collected by Stripe, we credit net tokens)
-          const netTokens = Math.floor(Number(tokens));
-          creditWallet(odId, netTokens, `Token purchase: ${packageId}`);
-
-          // Fee goes to treasury
-          const fee = Math.ceil(netTokens * ECONOMIC_CONFIG.TOKEN_PURCHASE_FEE);
-          ensureEconomicState();
-          STATE.economic.treasury += fee;
-
-          structuredLog("info", "economic_token_purchase", { odId, netTokens, fee });
-        }
-
-        break;
-      }
-
-    }
-
+    const { handleWebhook, stripeEnabled } = await import('./economy/stripe.js');
+    if (!stripeEnabled()) return res.status(503).json({ ok: false, error: 'payments_not_configured' });
+    if (!req.rawBody) return res.status(400).json({ ok: false, error: 'missing_raw_body' });
+    const result = await handleWebhook(db, {
+      rawBody: req.rawBody,
+      signature: req.headers['stripe-signature'],
+      requestId: req.id || undefined,
+      ip: req.ip,
+    });
+    if (!result?.ok) return res.status(400).json({ ok: false, error: result?.error || 'webhook_failed' });
     res.json({ received: true });
   } catch (e) {
     console.error('[Economic] Webhook processing error:', e);
-    serverError(res, e);
+    res.status(400).json({ ok: false, error: 'webhook_failed' });
   }
 });
 
@@ -90007,190 +89896,20 @@ app.patch('/api/economic/marketplace/listing/:listingId', (req, res) => {
   }
 });
 
-// Buy any asset
+// Buy any asset: RETIRED (docs/COIN_MONEY_SPEC.md R7, P0). This legacy path
+// debited whichever wallet body.odId named and paid the seller through the
+// in-memory wallet as a TRANSFER, so the sale never counted as earned coin.
+// No client calls it. Purchases go through the authenticated
+// POST /api/economy/marketplace-purchase (executeMarketplacePurchase), which
+// acts as req.user and credits the seller as an earned MARKETPLACE_PURCHASE.
+// Do not re-add a handler here.
 app.post('/api/economic/marketplace/buy', (req, res) => {
-  try {
-    const { odId, listingId, purchaseId: clientPurchaseId } = req.body;
-    if (!odId || !listingId) {
-      return res.status(400).json({ error: 'Missing required fields' });
-    }
-
-    // Deterministic purchaseId for idempotency
-    const purchaseId = clientPurchaseId || `epur_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
-    const refId = `economic_purchase:${purchaseId}`;
-
-    // Idempotency check
-    if (db) {
-      const existing = checkRefIdProcessed(db, refId);
-      if (existing.exists) {
-        return res.json({ success: true, idempotent: true, purchaseId, message: 'Purchase already processed' });
-      }
-    }
-
-    ensureEconomicState();
-    const listing = STATE.economic.listings.get(listingId);
-    if (!listing || listing.status !== 'active') {
-      return res.status(404).json({ error: 'Listing not found or inactive' });
-    }
-
-    if (listing.seller === odId) {
-      return res.status(400).json({ error: 'Cannot buy your own listing' });
-    }
-
-    // ---- Marketplace Abuse Guards (Category 1: Adversarial) ----
-    if (!_MARKETPLACE_ABUSE.trackPurchase(odId)) {
-      structuredLog("warn", "marketplace_rate_limit", { buyerId: odId, action: "buy" });
-      return res.status(429).json({ error: "Purchase rate limit exceeded. Try again later." });
-    }
-    const washCheck = _MARKETPLACE_ABUSE.checkWashTrade(odId, listing.seller);
-    if (washCheck.flagged) {
-      structuredLog("warn", "wash_trade_detected", {
-        buyerId: odId, sellerId: listing.seller,
-        count: washCheck.count, listingId,
-      });
-      return res.status(403).json({ error: "Transaction flagged for review. Repeated trades between same parties detected." });
-    }
-
-    const buyerWallet = getWallet(odId);
-    if (buyerWallet.balance < listing.price) {
-      return res.status(400).json({ error: 'Insufficient balance' });
-    }
-
-    // Fee + proceeds — the one public model (GB-1630, 2026-12-02).
-    // calculateFee("MARKETPLACE_PURCHASE") from server/economy/fees.js is
-    // the 4% marketplace fee PLUS the 1.46% universal fee (5.46% total),
-    // charged only at transaction. The seller is credited the full net;
-    // cited creators are then paid out of the sale by the royalty cascade
-    // (server/economy/royalty-cascade.js — 21% initial, halving per
-    // generation, 30% cap, seller keeps at least 64.54%), which debits the
-    // seller in the ledger, so the seller's ledger-synced balance lands at
-    // net minus royalties. The retired 70/20/10 split and the royalty
-    // decay wheel no longer exist.
-    const { fee: marketplaceFee, net: netAmount } = calculateFee("MARKETPLACE_PURCHASE", listing.price);
-
-    const assetConfig = MARKETPLACE_ASSET_TYPES[listing.assetType];
-    let creatorAmount = netAmount;
-    let royaltyAmount = 0;
-    const treasuryAmount = 0;
-
-    // Money-hygiene fix (verification-audit campaign): both wallets are
-    // in-memory (STATE.economic.wallets), so there's no DB transaction to
-    // wrap around this pair — but a crash/throw between the debit and the
-    // credit would still destroy the transacted amount (buyer debited,
-    // seller never paid). Compensate by crediting the buyer back if the
-    // seller credit fails for any reason.
-    debitWallet(odId, listing.price, `Purchase: ${listing.title}`, `${refId}:debit`);
-    try {
-      creditWallet(listing.seller, creatorAmount, `Sale: ${listing.title}`, `${refId}:credit`);
-    } catch (creditErr) {
-      creditWallet(odId, listing.price, `Purchase refund (seller credit failed): ${listing.title}`, `${refId}:refund`);
-      throw creditErr;
-    }
-
-    // Royalties: the cascade pays cited creators out of the sale and
-    // debits the seller in the ledger (fee-free ROYALTY_PAYOUT rows).
-    // Assets without a citation chain return no_ancestors and the seller
-    // keeps the full net. A cascade failure never blocks a completed sale.
-    if (assetConfig.hasRoyalties && db) {
-      try {
-        const cascadeResult = economyDistributeRoyalties(db, {
-          contentId: listing.assetId,
-          transactionAmount: listing.price,
-          sourceTxId: refId,
-          buyerId: odId,
-          sellerId: listing.seller,
-        });
-        royaltyAmount = cascadeResult?.totalRoyalties || 0;
-        creatorAmount = Math.round((netAmount - royaltyAmount) * 100) / 100;
-      } catch (cascadeErr) {
-        console.error('[Economic] Royalty cascade failed:', cascadeErr.message);
-      }
-    }
-
-    // Treasury: the platform's take is the fee (split 80/10/10 downstream
-    // by server/economy/fee-split.js), bridged to the ledger below.
-    STATE.economic.treasury += marketplaceFee;
-
-    // Update listing
-    listing.sales += 1;
-
-    // Earned-storage hook — every SALE_BATCH_SIZE sales by a single seller
-    // grants STORAGE_EARN_PER_SALE_BATCH_BYTES (default 1 GiB per 10 sales).
-    // Idempotent via the (seller, salesCount) grant key so re-tries can't
-    // double-count.
-    try {
-      if (listing.seller && db) {
-        const grantsAlreadyMade = countTriggersSinceLastGrant(db, listing.seller, STORAGE_REASONS.EARNED_SALE);
-        const targetGrants = Math.floor(listing.sales / SALE_BATCH_SIZE);
-        for (let g = grantsAlreadyMade + 1; g <= targetGrants; g++) {
-          grantEarnedStorage(
-            db,
-            listing.seller,
-            STORAGE_REASONS.EARNED_SALE,
-            STORAGE_EARN_PER_SALE_BATCH_BYTES,
-            `sale_batch:${listing.seller}:${g}`,
-          );
-        }
-      }
-    } catch (_e) { logger.debug('server', 'silent catch', { error: _e?.message }); }
-
-    // Record purchase for buyer (so they can access the asset)
-    const purchaseRecord = {
-      id: `purchase_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-      buyer: odId,
-      listingId,
-      assetType: listing.assetType,
-      assetId: listing.assetId,
-      title: listing.title,
-      purchasedAt: Date.now(),
-    };
-
-    // Store purchases in wallet
-    const wallet = getWallet(odId);
-    wallet.purchases = wallet.purchases || [];
-    wallet.purchases.push(purchaseRecord);
-
-    // Log transaction
-    logTransaction({
-      type: 'marketplace_sale',
-      listingId,
-      assetType: listing.assetType,
-      assetId: listing.assetId,
-      title: listing.title,
-      buyer: odId,
-      seller: listing.seller,
-      price: listing.price,
-      creatorAmount,
-      royaltyAmount,
-      treasuryAmount,
-      marketplaceFee,
-    });
-
-    // Bridge marketplace fee to economy ledger
-    if (db && marketplaceFee > 0) {
-      try {
-        const now = new Date().toISOString().replace('T', ' ').replace('Z', '');
-        db.prepare(`
-          INSERT INTO economy_ledger (id, type, from_user_id, to_user_id, amount, fee, net, status, metadata_json, request_id, ip, created_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `).run(
-          generateTxId(), 'FEE', null, PLATFORM_ACCOUNT_ID, marketplaceFee, 0, marketplaceFee, 'complete',
-          JSON.stringify({ source: 'economic_marketplace', listingId, sourceType: 'MARKETPLACE_PURCHASE', bridged: true }), null, null, now
-        );
-      } catch (e) {
-        console.error('[Economic→Ledger] Fee bridge failed:', e.message);
-      }
-    }
-
-    res.json({
-      success: true,
-      purchase: purchaseRecord,
-      paid: listing.price,
-      breakdown: { creatorAmount, royaltyAmount, treasuryAmount, marketplaceFee },
-    });
-  } catch (e) {
-    serverError(res, e);
-  }
+  res.status(410).json({
+    ok: false,
+    error: 'route_retired',
+    detail: 'Buy through POST /api/economy/marketplace-purchase.',
+    replacement: '/api/economy/marketplace-purchase',
+  });
 });
 
 // Browse marketplace with filters

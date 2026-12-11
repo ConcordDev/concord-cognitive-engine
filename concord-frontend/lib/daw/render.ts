@@ -138,8 +138,76 @@ export interface ExportOptions {
   /** Loudness target; null = no loudness normalization (only clip protection). */
   target: { lufs: number; ceilingDb: number } | null;
   stems: boolean;
+  /**
+   * 'wet' (default) renders each stem through its own effects and sends, as heard.
+   * 'dry' renders the raw track: no insert effects and no sends, for mixing elsewhere.
+   */
+  stemMode?: 'wet' | 'dry';
+  /** Export only this beat range (e.g. the loop). Null or missing = the whole song. */
+  range?: { startBeat: number; endBeat: number } | null;
   signal?: AbortSignal;
   onProgress?: (label: string, fraction: number) => void;
+}
+
+/** Sample rates the export offers. MP3 is limited to the first two by the encoder. */
+export const EXPORT_SAMPLE_RATES = [44100, 48000, 88200, 96000] as const;
+export const MP3_SAMPLE_RATES = [44100, 48000] as const;
+
+/** The export range for the project's loop, or null when the loop is empty. */
+export function loopRange(project: DAWProject): { startBeat: number; endBeat: number } | null {
+  const { loopStart, loopEnd } = project.transport;
+  if (!Number.isFinite(loopStart) || !Number.isFinite(loopEnd) || loopEnd - loopStart < 0.25) return null;
+  return { startBeat: Math.max(0, loopStart), endBeat: loopEnd };
+}
+
+/** "bars 5-8" for a range, counting bars from 1. */
+export function rangeLabel(project: DAWProject, range: { startBeat: number; endBeat: number }): string {
+  const bpb = beatsPerBar(project.timeSignature);
+  const from = Math.floor(range.startBeat / bpb) + 1;
+  const to = Math.max(from, Math.ceil(range.endBeat / bpb));
+  return from === to ? `bar ${from}` : `bars ${from}-${to}`;
+}
+
+/**
+ * The project as a dry stem render sees it: the chosen track with no inserts,
+ * no sends, and sent straight to the master instead of through a bus.
+ */
+export function dryTrackProject(project: DAWProject, trackId: string): DAWProject {
+  return {
+    ...project,
+    tracks: project.tracks.map((x) => (x.id === trackId ? { ...x, effectChain: [], sendLevels: {}, sendPre: {}, outputTarget: 'master' } : x)),
+  };
+}
+
+/**
+ * Tracks a stem must let through so it sounds as heard: the track itself, the
+ * buses it is routed into (a group bus would otherwise silence it) and, for a
+ * wet stem, the buses it sends to, so its reverb and delay returns are in it.
+ * Only this track feeds those buses during the render, so no other track leaks in.
+ */
+export function stemTrackIds(project: DAWProject, trackId: string, mode: 'wet' | 'dry' = 'wet'): string[] {
+  const byId = new Map(project.tracks.map((t) => [t.id, t]));
+  const out = new Set<string>([trackId]);
+  const queue = [trackId];
+  while (queue.length) {
+    const t = byId.get(queue.shift() as string);
+    if (!t) continue;
+    const next = [t.outputTarget, ...(mode === 'wet' ? Object.keys(t.sendLevels || {}) : [])];
+    for (const id of next) {
+      const bus = id ? byId.get(id) : undefined;
+      if (bus && bus.type === 'bus' && !out.has(bus.id)) { out.add(bus.id); queue.push(bus.id); }
+    }
+  }
+  return [...out];
+}
+
+/** Pad every file's channels with silence to the same length, so stems line up in another DAW. */
+export function padToLength(audio: PcmAudio, frames: number): PcmAudio {
+  if (audio.channels[0]?.length >= frames) return audio;
+  return {
+    sampleRate: audio.sampleRate,
+    channels: audio.channels.map((c) => { const n = new Float32Array(frames); n.set(c); return n; }),
+  };
 }
 
 export interface ExportFile {
@@ -179,9 +247,11 @@ const safeName = (s: string) => (s || 'Untitled').replace(/[^\w\- ]+/g, '').trim
 
 export async function exportProject(project: DAWProject, audio: Map<string, PcmAudio>, o: ExportOptions): Promise<ExportResult> {
   const ext = o.format === 'flac' ? 'flac' : o.format === 'mp3' ? 'mp3' : 'wav';
-  const base = safeName(project.title);
+  const range = o.range && o.range.endBeat > o.range.startBeat ? o.range : null;
+  const base = safeName(range ? `${project.title} ${rangeLabel(project, range)}` : project.title);
+  const span = range ? { startBeat: range.startBeat, endBeat: range.endBeat } : {};
   o.onProgress?.('Rendering mix', 0.05);
-  const raw = await renderProject(project, audio, { sampleRate: o.sampleRate, signal: o.signal });
+  const raw = await renderProject(project, audio, { sampleRate: o.sampleRate, signal: o.signal, ...span });
   let gainDb = 0;
   let limiterDb = 0;
   let mixAudio: PcmAudio = raw;
@@ -201,16 +271,29 @@ export async function exportProject(project: DAWProject, audio: Map<string, PcmA
 
   const stems: ExportFile[] = [];
   if (o.stems) {
+    const dry = o.stemMode === 'dry';
     const tracks = project.tracks.filter((t) => t.type !== 'master' && t.clips.length);
+    const rendered: { t: typeof tracks[number]; s: PcmAudio }[] = [];
     for (let i = 0; i < tracks.length; i++) {
       throwIfAborted(o.signal);
       const t = tracks[i];
-      o.onProgress?.(`Stem: ${t.name}`, 0.6 + (0.35 * i) / tracks.length);
-      const solo = { ...project, tracks: project.tracks.map((x) => ({ ...x, solo: false, mute: x.id === t.id ? false : x.mute })) };
-      let s = await renderProject(solo, audio, { sampleRate: o.sampleRate, onlyTrackIds: [t.id], bypassMastering: true, signal: o.signal });
+      o.onProgress?.(`Stem: ${t.name}`, 0.6 + (0.3 * i) / tracks.length);
+      const source = dry ? dryTrackProject(project, t.id) : project;
+      const solo = { ...source, tracks: source.tracks.map((x) => ({ ...x, solo: false, mute: x.id === t.id ? false : x.mute })) };
+      const s = await renderProject(solo, audio, { sampleRate: o.sampleRate, onlyTrackIds: stemTrackIds(source, t.id, o.stemMode), bypassMastering: true, signal: o.signal, ...span });
+      rendered.push({ t, s });
+    }
+    // Every stem starts at the same beat; pad them to one length so they also end together.
+    const frames = Math.max(raw.channels[0]?.length || 0, ...rendered.map((r) => r.s.channels[0]?.length || 0));
+    for (let i = 0; i < rendered.length; i++) {
+      throwIfAborted(o.signal);
+      const { t } = rendered[i];
+      let s = padToLength(rendered[i].s, frames);
       if (o.format !== 'mp3' && o.bitDepth !== 32) s = { channels: preventClipping(s.channels, s.sampleRate, -0.1).channels, sampleRate: s.sampleRate };
+      o.onProgress?.(`Encoding stem: ${t.name}`, 0.9 + (0.08 * i) / rendered.length);
       const stemTags = o.tags ? { ...o.tags, title: `${o.tags.title || base} — ${t.name}` } : undefined;
-      stems.push({ name: `${base}_${String(i + 1).padStart(2, '0')}_${safeName(t.name)}.${ext}`, blob: await encode(s, { ...o, tags: stemTags }), report: measureLoudness(s.channels, s.sampleRate) });
+      const suffix = dry ? '_dry' : '';
+      stems.push({ name: `${base}_${String(i + 1).padStart(2, '0')}_${safeName(t.name)}${suffix}.${ext}`, blob: await encode(s, { ...o, tags: stemTags }), report: measureLoudness(s.channels, s.sampleRate) });
     }
   }
   o.onProgress?.('Done', 1);

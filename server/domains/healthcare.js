@@ -2,6 +2,7 @@
 // Domain actions for healthcare: drug interaction checks, protocol matching, patient summaries.
 
 import { guardAnonWrites } from "../lib/lens-authz.js";
+import { stripeSecretKey, payeeConnectedAccount, destinationChargeFields, PAYEE_NOT_CONNECTED } from "../lib/stripe.js";
 import { callVision, callVisionUrl, visionPromptForDomain } from "../lib/vision-inference.js";
 import { listProtocols, listSpecialties } from "../lib/healthcare-protocols.js";
 import { handlerFailure } from "../lib/lens-action-dispatch.js";
@@ -736,7 +737,7 @@ export default function registerHealthcareActions(registerLensAction) {
     if (appt.copayStatus === "paid") return { ok: false, error: "copay already paid" };
     if (!appt.copayUsd || appt.copayUsd <= 0) return { ok: false, error: "appointment has no copay amount" };
 
-    if (!process.env.STRIPE_SECRET_KEY) {
+    if (!stripeSecretKey()) {
       return {
         ok: false,
         error: "Stripe not configured. Set STRIPE_SECRET_KEY env to enable co-pay charges.",
@@ -744,6 +745,18 @@ export default function registerHealthcareActions(registerLensAction) {
     }
     const amountCents = Math.round(appt.copayUsd * 100);
     if (amountCents < 50) return { ok: false, error: "copay below Stripe minimum ($0.50 USD)" };
+    // A co-pay belongs to the provider. It may only be charged into the
+    // provider's own connected Stripe account — never Concord's. Providers
+    // found through the NPI registry are not Concord accounts, so their
+    // co-pay is paid to the practice directly and no charge is made here.
+    const payee = payeeConnectedAccount(ctx, appt.providerId);
+    if (!payee) {
+      return {
+        ok: false,
+        code: PAYEE_NOT_CONNECTED,
+        error: "This provider does not take payment through Concord. Pay the co-pay to the practice directly; no charge was made.",
+      };
+    }
 
     try {
       const url = `https://api.stripe.com/v1/payment_intents`;
@@ -755,11 +768,12 @@ export default function registerHealthcareActions(registerLensAction) {
         "metadata[concord_user_id]": userId,
         "metadata[concord_appointment_id]": appt.id,
         "metadata[concord_purpose]": "healthcare_copay",
+        ...destinationChargeFields(payee, amountCents),
       }).toString();
       const r = await fetch(url, {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${process.env.STRIPE_SECRET_KEY}`,
+          Authorization: `Bearer ${stripeSecretKey()}`,
           "Content-Type": "application/x-www-form-urlencoded",
           "Stripe-Version": "2025-09-30.acacia",
         },
