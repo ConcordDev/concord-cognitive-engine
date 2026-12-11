@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { DAWClip, DAWProject, DAWTrack, MIDINote } from '@/lib/daw/types';
-import { isDrumInstrument, DRUM_LANES } from '@/lib/daw/presets';
-import { patternToNotes } from '@/lib/daw/drum-steps';
+import { isDrumInstrument } from '@/lib/daw/presets';
+import { patternToNotes, rowForPitch } from '@/lib/daw/drum-steps';
 import { encodeMidiFile } from '@/lib/daw/midi-file';
 import { arpeggiate, midiExtrasFromClip } from '@/lib/daw/beat-tools';
 import { noteFromMidi, sustainFromMidi } from '@/lib/daw/midi-messages';
@@ -79,7 +79,7 @@ export function MidiClipPane({ project, track, clip, playing, getBeat, onEdit, o
       const at = place(getBeat(), cl);
       if (at == null) return;
       if (pattern) {
-        const row = DRUM_LANES.findIndex((l) => l.pitch === msg.pitch);
+        const row = rowForPitch(pattern, msg.pitch);
         if (row < 0) return;
         const step = Math.round(at / (pattern.resolution || 0.25));
         if (step < 0 || step >= pattern.steps) return;
@@ -166,7 +166,7 @@ export function MidiClipPane({ project, track, clip, playing, getBeat, onEdit, o
       </div>
       <div className="min-h-0 flex-1">
         {drums && view === 'steps' ? (
-          <StepGrid project={project} track={track} clip={clip} onEdit={onEdit} />
+          <StepGrid project={project} track={track} clip={clip} onEdit={onEdit} onAudition={onAudition} />
         ) : (
           <PianoRoll
             key={clip.id}

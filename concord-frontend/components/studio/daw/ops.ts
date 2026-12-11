@@ -77,12 +77,31 @@ export function addAudioClip(p: DAWProject, trackId: string, startBeat: number, 
   return { project: mapTrack(p, trackId, (x) => ({ ...x, clips: [...x.clips, clip] })), clip };
 }
 
+export const isSamplerTrack = (t: DAWTrack | undefined | null): boolean => !!t && t.type === 'midi' && t.instrumentId === 'drums:sampler';
+
+/** Where a clip may live: audio clips on audio tracks, MIDI clips on instrument and drum tracks. Buses hold no clips. */
+export function clipFits(track: DAWTrack | undefined, clip: Pick<DAWClip, 'type'>): boolean {
+  if (!track) return false;
+  return clip.type === 'audio' ? track.type === 'audio' : track.type === 'midi';
+}
+
+/** What dropping a clip on a track does: move it there, load it into that sampler, or nothing. */
+export function clipDropAction(target: DAWTrack | undefined, clip: Pick<DAWClip, 'type' | 'audioBufferId' | 'trackId'>): 'move' | 'sample' | 'none' {
+  if (!target) return 'none';
+  if (target.id === clip.trackId) return 'move';
+  if (clip.type === 'audio' && clip.audioBufferId && isSamplerTrack(target)) return 'sample';
+  return clipFits(target, clip) ? 'move' : 'none';
+}
+
+/**
+ * Move a clip to another track and beat. A clip that can't live on the target
+ * stays on its track at the new beat; use clipDropAction first to tell the user.
+ */
 export function moveClip(p: DAWProject, clipId: string, toTrackId: string, startBeat: number): DAWProject {
   const found = findClip(p, clipId);
   if (!found) return p;
   const target = p.tracks.find((t) => t.id === toTrackId);
-  const compatible = target && (target.type === 'audio') === (found.clip.type === 'audio');
-  const destId = compatible ? toTrackId : found.track.id;
+  const destId = clipFits(target, found.clip) ? toTrackId : found.track.id;
   const moved = { ...found.clip, trackId: destId, startBeat: Math.max(0, startBeat) };
   return {
     ...p,
@@ -92,6 +111,11 @@ export function moveClip(p: DAWProject, clipId: string, toTrackId: string, start
       return clips === t.clips ? t : { ...t, clips };
     }),
   };
+}
+
+/** Load an audio asset into a sampler track, replacing its slices. The source clip stays where it is. */
+export function loadSample(p: DAWProject, trackId: string, assetId: string, slices: DAWTrack['slices'] = []): DAWProject {
+  return mapTrack(p, trackId, (t) => (isSamplerTrack(t) ? { ...t, sampleId: assetId, slices } : t));
 }
 
 export function resizeClip(p: DAWProject, clipId: string, lengthBeats: number): DAWProject {

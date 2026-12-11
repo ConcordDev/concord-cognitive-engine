@@ -1,41 +1,70 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { Plus, X, Volume2, VolumeX } from 'lucide-react';
 import type { DAWClip, DAWProject, DAWTrack, DrumPattern, DrumStep } from '@/lib/daw/types';
-import { DRUM_LANES } from '@/lib/daw/presets';
-import { emptyPattern } from '@/lib/daw/drum-steps';
+import {
+  emptyPattern, resizePattern, addRow, removeRow, patchRow, patchStep, rowPitch, rowLabel, clampSwing,
+  STEP_COUNTS, STEP_RESOLUTIONS, RATCHETS, PAD_PITCHES,
+} from '@/lib/daw/drum-steps';
+import { padFor, padGainDb, padPan, padTune, setPad } from '@/lib/daw/drum-pads';
+import { STOCK_CATEGORIES, STOCK_SOUNDS, stockSound } from '@/lib/daw/stock-sounds';
 import { newId } from '@/lib/daw/project';
 import { cn } from '@/lib/utils';
 
-const OFF: DrumStep = { active: false, velocity: 100, probability: 1, flam: false };
+const CELL = 20; // px, matches h-5 w-5
+const GAP = 2; // px, matches gap-0.5
+const LANE_H = 44; // velocity lane height in px
 
-function sized(pattern: DrumPattern, steps: number): DrumPattern {
-  const rows = DRUM_LANES.map((lane, i) => {
-    const row = pattern.tracks[i];
-    return {
-      padId: row?.padId || lane.name,
-      steps: Array.from({ length: steps }, (_, s) => row?.steps[s] || { ...OFF }),
-    };
-  });
-  return { ...pattern, steps, resolution: pattern.resolution > 0 ? pattern.resolution : 0.25, tracks: rows };
+/** Stock sounds grouped for the pad pickers, in browser order. */
+const SOUND_GROUPS = STOCK_CATEGORIES
+  .map((c) => ({ label: c.label, sounds: STOCK_SOUNDS.filter((s) => s.category === c.id) }))
+  .filter((g) => g.sounds.length);
+
+function SoundOptions() {
+  return (
+    <>
+      {SOUND_GROUPS.map((g) => (
+        <optgroup key={g.label} label={g.label}>
+          {g.sounds.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+        </optgroup>
+      ))}
+    </>
+  );
 }
 
-export function StepGrid({ project, track, clip, onEdit }: {
+const resolutionLabel = (beats: number) => STEP_RESOLUTIONS.find((r) => Math.abs(r.beats - beats) < 1e-6)?.label || '1/16';
+
+export function StepGrid({ project, track, clip, onEdit, onAudition }: {
   project: DAWProject;
   track: DAWTrack;
   clip: DAWClip;
   onEdit: (fn: (p: DAWProject) => DAWProject) => void;
+  /** Play one hit of a row's note on this track. */
+  onAudition?: (pitch: number, velocity?: number) => void;
 }) {
   const pattern = clip.patternId ? project.drumPatterns?.[clip.patternId] : undefined;
   const [sel, setSel] = useState<{ row: number; step: number } | null>(null);
-  const write = (next: DrumPattern) => onEdit((p) => ({
+  const [row, setRow] = useState(0);
+  const [paint, setPaint] = useState(1); // hits a click places: 1 is a plain hit, more is a roll
+  const [drag, setDrag] = useState<Record<number, number> | null>(null);
+  const laneRef = useRef<HTMLDivElement>(null);
+
+  /** Write the pattern, and optionally the track's pads, as one edit. */
+  const write = (next: DrumPattern, pads?: DAWTrack['drumPads']) => onEdit((p) => ({
     ...p,
     drumPatterns: { ...(p.drumPatterns || {}), [next.id]: next },
     tracks: p.tracks.map((t) => t.id !== track.id ? t : {
       ...t,
+      ...(pads !== undefined ? { drumPads: pads } : {}),
       clips: t.clips.map((c) => c.id === clip.id ? { ...c, patternId: next.id } : c),
     }),
   }));
+  const writePads = (pads: DAWTrack['drumPads']) => onEdit((p) => ({
+    ...p,
+    tracks: p.tracks.map((t) => t.id !== track.id ? t : { ...t, drumPads: pads }),
+  }));
+
   if (!pattern) {
     return (
       <div className="flex h-full flex-col items-start gap-2 p-3 text-xs text-zinc-400">
@@ -44,57 +73,239 @@ export function StepGrid({ project, track, clip, onEdit }: {
       </div>
     );
   }
-  const current = sized(pattern, pattern.steps === 32 || pattern.steps === 64 ? pattern.steps : 16);
+
+  const current = resizePattern(pattern, pattern.steps);
+  const rowIdx = Math.min(row, current.tracks.length - 1);
+  const selRow = current.tracks[rowIdx];
+  const selPitch = rowPitch(selRow, rowIdx);
+  const selPad = padFor(track, selPitch);
   const picked = sel ? current.tracks[sel.row]?.steps[sel.step] : undefined;
-  const patchStep = (row: number, step: number, patch: Partial<DrumStep>) => {
-    const next = sized(current, current.steps);
-    const cell = { ...(next.tracks[row].steps[step] || OFF), ...patch };
-    next.tracks[row].steps[step] = cell;
+  const swing = clampSwing(current.swing);
+  const sampler = track.instrumentId === 'drums:sampler';
+  const sliceCount = sampler ? track.slices?.length || 0 : 0;
+  const usedPitches = new Set(current.tracks.map((r, i) => rowPitch(r, i)));
+  const missingSlices = PAD_PITCHES.slice(0, sliceCount).filter((p) => !usedPitches.has(p)).length;
+  /** Sampler rows read "Slice N" unless named, since the lane names don't fit chopped audio. */
+  const labelFor = (r: DrumPattern['tracks'][number], i: number) => {
+    if (r.name) return r.name;
+    const n = PAD_PITCHES.indexOf(rowPitch(r, i));
+    return sampler && n >= 0 && n < sliceCount ? `Slice ${n + 1}` : rowLabel(r, i);
+  };
+  const addSliceRows = () => {
+    let next = current;
+    PAD_PITCHES.slice(0, sliceCount).forEach((pitch, n) => {
+      if (!next.tracks.some((r, i) => rowPitch(r, i) === pitch)) next = addRow(next, `Slice ${n + 1}`, pitch);
+    });
     write(next);
   };
+
+  const clickStep = (r: number, i: number, step: DrumStep) => {
+    setSel({ row: r, step: i });
+    setRow(r);
+    const turnOff = step.active && (step.ratchet || 1) === paint;
+    write(patchStep(current, r, i, turnOff ? { active: false } : { active: true, ratchet: paint > 1 ? paint : undefined }));
+  };
+
+  const pickSound = (r: number, soundId: string) => {
+    const pitch = rowPitch(current.tracks[r], r);
+    const s = soundId ? stockSound(soundId) : undefined;
+    const pads = setPad(track.drumPads, pitch, { sound: s?.id, name: s?.name, tune: s ? padFor(track, pitch)?.tune : undefined });
+    write(patchRow(current, r, { name: s?.name }), pads);
+    onAudition?.(pitch, 110);
+  };
+
+  const addSoundRow = (soundId: string) => {
+    const s = stockSound(soundId);
+    if (!s) return;
+    const next = addRow(current, s.name);
+    if (next.tracks.length === current.tracks.length) return;
+    const at = next.tracks.length - 1;
+    write(next, setPad(track.drumPads, rowPitch(next.tracks[at], at), { sound: s.id, name: s.name }));
+    setRow(at);
+  };
+
+  // Velocity lane: drag across the bars to draw velocities for the selected row; written on release.
+  const velAt = (clientY: number) => {
+    const rect = laneRef.current?.getBoundingClientRect();
+    if (!rect || rect.height <= 0) return 100;
+    return Math.max(1, Math.min(127, Math.round(((rect.bottom - clientY) / rect.height) * 127)));
+  };
+  const stepAt = (clientX: number) => {
+    const rect = laneRef.current?.getBoundingClientRect();
+    if (!rect) return -1;
+    return Math.floor((clientX - rect.left) / (CELL + GAP));
+  };
+  const onLaneDown = (e: React.PointerEvent) => {
+    (e.target as Element).setPointerCapture?.(e.pointerId);
+    const i = stepAt(e.clientX);
+    if (i < 0 || i >= current.steps) return;
+    setDrag({ [i]: velAt(e.clientY) });
+  };
+  const onLaneMove = (e: React.PointerEvent) => {
+    if (!drag) return;
+    const i = stepAt(e.clientX);
+    if (i < 0 || i >= current.steps) return;
+    setDrag({ ...drag, [i]: velAt(e.clientY) });
+  };
+  const onLaneUp = () => {
+    if (!drag) return;
+    let next = current;
+    for (const [k, v] of Object.entries(drag)) next = patchStep(next, rowIdx, Number(k), { velocity: v });
+    setDrag(null);
+    write(next);
+  };
+
   return (
-    <div className="flex h-full min-h-0 flex-col gap-2 p-2">
+    <div className="flex h-full min-h-0 flex-col gap-2 p-2" data-testid="studio-step-grid">
       <div className="flex flex-wrap items-center gap-2 text-[11px] text-zinc-400">
-        <span>This pattern plays instead of piano-roll notes.</span>
         <label>Steps
-          <select aria-label="Step count" className="ml-1 rounded bg-black/40 px-1 py-0.5 text-zinc-100" value={current.steps} onChange={(e) => write(sized(current, Number(e.target.value)))}>
-            {[16, 32, 64].map((n) => <option key={n} value={n}>{n}</option>)}
+          <select aria-label="Step count" className="ml-1 rounded bg-black/40 px-1 py-0.5 text-zinc-100" value={current.steps} onChange={(e) => write(resizePattern(current, Number(e.target.value)))}>
+            {STEP_COUNTS.map((n) => <option key={n} value={n}>{n}</option>)}
           </select>
         </label>
+        <label>Grid
+          <select aria-label="Step size" className="ml-1 rounded bg-black/40 px-1 py-0.5 text-zinc-100" value={resolutionLabel(current.resolution)} onChange={(e) => {
+            const r = STEP_RESOLUTIONS.find((x) => x.label === e.target.value);
+            if (r) write({ ...current, resolution: r.beats });
+          }}>
+            {STEP_RESOLUTIONS.map((r) => <option key={r.label} value={r.label}>{r.label}</option>)}
+          </select>
+        </label>
+        <label className="flex items-center gap-1">Swing
+          <input aria-label="Pattern swing" type="range" min={0} max={100} value={swing} onChange={(e) => write({ ...current, swing: clampSwing(Number(e.target.value)) })} />
+          <span className="w-8 tabular-nums text-zinc-300">{swing}%</span>
+        </label>
+        <span className="flex items-center gap-0.5" role="group" aria-label="Click places">
+          {RATCHETS.map((n) => (
+            <button key={n} type="button" aria-pressed={paint === n} onClick={() => setPaint(n)} title={n === 1 ? 'A click places one hit' : `A click places a ${n}-hit roll`} className={cn('rounded px-1.5 py-0.5', paint === n ? 'bg-violet-500/40 text-white' : 'bg-white/5 text-zinc-400 hover:text-zinc-200')}>
+              {n === 1 ? 'Hit' : `Roll ×${n}`}
+            </button>
+          ))}
+        </span>
         <button type="button" className="rounded bg-white/10 px-2 py-0.5 text-zinc-200" onClick={() => onEdit((p) => ({
           ...p,
           tracks: p.tracks.map((t) => t.id !== track.id ? t : { ...t, clips: t.clips.map((c) => c.id === clip.id ? { ...c, patternId: undefined } : c) }),
         }))}>Use drawn notes</button>
       </div>
+
       <div className="min-h-0 flex-1 overflow-auto">
-        {DRUM_LANES.map((lane, row) => (
-          <div key={lane.pitch} className="mb-1 flex items-center gap-1">
-            <span className="w-16 shrink-0 text-[10px] text-zinc-500">{lane.name}</span>
-            <div className="flex flex-wrap gap-0.5">
-              {current.tracks[row].steps.map((step, i) => (
-                <button
-                  key={i}
-                  type="button"
-                  aria-label={`${lane.name} step ${i + 1}${step.active ? ', on' : ', off'}`}
-                  aria-pressed={step.active}
-                  onClick={() => { setSel({ row, step: i }); patchStep(row, i, { active: !step.active }); }}
-                  className={cn('h-5 w-5 rounded-sm', step.active ? 'bg-violet-400' : i % 4 === 0 ? 'bg-white/15' : 'bg-white/5', sel?.row === row && sel.step === i && 'ring-1 ring-white')}
-                />
-              ))}
+        {current.tracks.map((r, ri) => {
+          const pitch = rowPitch(r, ri);
+          const pad = padFor(track, pitch);
+          const label = pad?.name || labelFor(r, ri);
+          return (
+            <div key={`${pitch}-${ri}`} className={cn('mb-1 flex items-center gap-1', ri === rowIdx && 'rounded bg-white/[0.03]')} data-testid="studio-step-row">
+              <button type="button" aria-label={r.mute ? `Unmute ${label}` : `Mute ${label}`} aria-pressed={!!r.mute} onClick={() => write(patchRow(current, ri, { mute: !r.mute }))} className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-zinc-500 hover:text-zinc-200">
+                {r.mute ? <VolumeX className="h-3 w-3 text-rose-300" /> : <Volume2 className="h-3 w-3" />}
+              </button>
+              <button type="button" onClick={() => { setRow(ri); onAudition?.(pitch, 110); }} title="Select this row and hear it" className={cn('w-24 shrink-0 truncate text-left text-[10px]', ri === rowIdx ? 'text-zinc-100' : 'text-zinc-500', r.mute && 'line-through')}>
+                {label}
+              </button>
+              <select aria-label={`Sound for ${label}`} value={pad?.sound || ''} onChange={(e) => pickSound(ri, e.target.value)} className="w-20 shrink-0 rounded bg-black/40 px-0.5 py-0.5 text-[10px] text-zinc-300">
+                <option value="">{sampler ? 'Slice' : 'Kit voice'}</option>
+                <SoundOptions />
+              </select>
+              <div className="flex gap-0.5">
+                {r.steps.map((step, i) => {
+                  const hits = step.active ? step.ratchet || 1 : 0;
+                  const vel = drag && ri === rowIdx && drag[i] !== undefined ? drag[i] : step.velocity || 100;
+                  return (
+                    <button
+                      key={i}
+                      type="button"
+                      aria-label={`${label} step ${i + 1}${step.active ? `, on${hits > 1 ? `, roll of ${hits}` : ''}` : ', off'}`}
+                      aria-pressed={step.active}
+                      onClick={() => clickStep(ri, i, step)}
+                      style={step.active ? { opacity: 0.35 + 0.65 * (vel / 127) } : undefined}
+                      className={cn('relative h-5 w-5 shrink-0 rounded-sm', step.active ? 'bg-violet-400' : i % 4 === 0 ? 'bg-white/15' : 'bg-white/5', sel?.row === ri && sel.step === i && 'ring-1 ring-white')}
+                    >
+                      {hits > 1 && (
+                        <span className="absolute inset-x-0.5 bottom-0.5 flex gap-px" aria-hidden>
+                          {Array.from({ length: hits }, (_, k) => <span key={k} className="h-1 flex-1 rounded-[1px] bg-black/50" />)}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+              <button type="button" aria-label={`Remove ${label} row`} disabled={current.tracks.length <= 1} onClick={() => { write(removeRow(current, ri)); setRow(Math.max(0, ri - 1)); setSel(null); }} className="ml-1 flex h-5 w-5 shrink-0 items-center justify-center rounded text-zinc-600 hover:text-rose-300 disabled:opacity-30">
+                <X className="h-3 w-3" />
+              </button>
+            </div>
+          );
+        })}
+        {missingSlices > 0 && (
+          <button type="button" onClick={addSliceRows} className="mt-1 mr-2 rounded bg-violet-500/20 px-2 py-0.5 text-[10px] text-violet-100">
+            Add rows for {missingSlices} more slice{missingSlices === 1 ? '' : 's'}
+          </button>
+        )}
+        <label className="mt-1 flex items-center gap-1 text-[10px] text-zinc-400">
+          <Plus className="h-3 w-3" />
+          <select aria-label="Add a row" value="" onChange={(e) => { if (e.target.value) addSoundRow(e.target.value); }} className="rounded bg-black/40 px-1 py-0.5 text-zinc-300">
+            <option value="">Add a row with a sound…</option>
+            <SoundOptions />
+          </select>
+        </label>
+      </div>
+
+      {selRow && (
+        <div className="flex flex-col gap-1 border-t border-white/5 pt-2 text-[10px] text-zinc-400">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-zinc-200">{selPad?.name || labelFor(selRow, rowIdx)}</span>
+            {selPad?.sound && (
+              <label className="flex items-center gap-1">Tune
+                <input aria-label="Pad tune" type="range" min={-24} max={24} value={padTune(selPad)} onChange={(e) => writePads(setPad(track.drumPads, selPitch, { tune: Number(e.target.value) || undefined }))} />
+                <span className="w-10 tabular-nums">{padTune(selPad) > 0 ? '+' : ''}{padTune(selPad)} st</span>
+              </label>
+            )}
+            <label className="flex items-center gap-1">Level
+              <input aria-label="Pad level" type="range" min={-24} max={6} step={0.5} value={padGainDb(selPad)} onChange={(e) => writePads(setPad(track.drumPads, selPitch, { gain: Number(e.target.value) || undefined }))} />
+              <span className="w-12 tabular-nums">{padGainDb(selPad).toFixed(1)} dB</span>
+            </label>
+            <label className="flex items-center gap-1">Pan
+              <input aria-label="Pad pan" type="range" min={-100} max={100} value={Math.round(padPan(selPad) * 100)} onChange={(e) => writePads(setPad(track.drumPads, selPitch, { pan: Number(e.target.value) / 100 || undefined }))} />
+              <span className="w-8 tabular-nums">{Math.round(padPan(selPad) * 100)}</span>
+            </label>
+          </div>
+          <div className="flex items-end gap-1">
+            <span className="w-[13.5rem] shrink-0 pb-1">Velocity (drag to draw)</span>
+            <div
+              ref={laneRef}
+              role="group"
+              aria-label="Velocity lane"
+              onPointerDown={onLaneDown}
+              onPointerMove={onLaneMove}
+              onPointerUp={onLaneUp}
+              onPointerCancel={() => setDrag(null)}
+              className="flex cursor-crosshair touch-none items-end gap-0.5 rounded bg-black/30"
+              style={{ height: LANE_H }}
+              data-testid="studio-velocity-lane"
+            >
+              {selRow.steps.map((st, i) => {
+                const v = drag && drag[i] !== undefined ? drag[i] : st.velocity || 100;
+                return <span key={i} className={cn('w-5 shrink-0 rounded-t-sm', st.active ? 'bg-violet-400/80' : 'bg-white/10')} style={{ height: `${Math.max(2, (v / 127) * LANE_H)}px` }} />;
+              })}
             </div>
           </div>
-        ))}
-      </div>
+        </div>
+      )}
+
       {picked && sel && (
         <div className="flex flex-wrap items-center gap-3 border-t border-white/5 pt-2 text-[10px] text-zinc-400">
+          <span className="text-zinc-300">Step {sel.step + 1}</span>
           <label className="flex items-center gap-1">Velocity
-            <input aria-label="Step velocity" type="range" min={1} max={127} value={picked.velocity || 100} onChange={(e) => patchStep(sel.row, sel.step, { velocity: Number(e.target.value) })} />
+            <input aria-label="Step velocity" type="range" min={1} max={127} value={picked.velocity || 100} onChange={(e) => write(patchStep(current, sel.row, sel.step, { velocity: Number(e.target.value) }))} />
           </label>
           <label className="flex items-center gap-1">Probability
-            <input aria-label="Step probability" type="range" min={0} max={100} value={Math.round((picked.probability ?? 1) * 100)} onChange={(e) => patchStep(sel.row, sel.step, { probability: Number(e.target.value) / 100 })} />
+            <input aria-label="Step probability" type="range" min={0} max={100} value={Math.round((picked.probability ?? 1) * 100)} onChange={(e) => write(patchStep(current, sel.row, sel.step, { probability: Number(e.target.value) / 100 }))} />
             <span>{Math.round((picked.probability ?? 1) * 100)}%</span>
           </label>
-          <label className="flex items-center gap-1"><input aria-label="Flam" type="checkbox" checked={!!picked.flam} onChange={(e) => patchStep(sel.row, sel.step, { flam: e.target.checked })} />Flam</label>
+          <label className="flex items-center gap-1">Roll
+            <select aria-label="Step roll" value={picked.ratchet || 1} onChange={(e) => { const n = Number(e.target.value); write(patchStep(current, sel.row, sel.step, { active: true, ratchet: n > 1 ? n : undefined })); }} className="rounded bg-black/40 px-1 py-0.5 text-zinc-200">
+              {RATCHETS.map((n) => <option key={n} value={n}>{n === 1 ? 'Off' : `×${n}`}</option>)}
+            </select>
+          </label>
+          <label className="flex items-center gap-1"><input aria-label="Flam" type="checkbox" checked={!!picked.flam} onChange={(e) => write(patchStep(current, sel.row, sel.step, { flam: e.target.checked }))} />Flam</label>
         </div>
       )}
     </div>

@@ -71,6 +71,10 @@ export interface DAWTrack {
   role?: TrackRole;
   duck?: { sourceTrackId: string; depthDb: number; releaseMs: number; pitches?: number[] };
   slices?: Array<{ start: number; end: number; pitch: number; reverse: boolean; attack: number; decay: number; sustain: number; release: number }>;
+  /** Sampler tracks: the audio asset the sampler slices. Older songs leave it out and use the first audio clip on the track. */
+  sampleId?: string;
+  /** Kit tracks: per-note sound, tuning, level and pan. Keyed by MIDI note number. */
+  drumPads?: Record<string, KitPad>;
   /** Recording input settings for this track. */
   recordInput?: { channelMode: 'stereo' | 'mono1' | 'mono2'; latencyMs?: number };
   /** Recorded passes. Audio assets are immutable; deleting a take does not delete the asset. */
@@ -315,14 +319,22 @@ export interface DrumPad {
 export interface DrumPattern {
   id: string;
   name: string;
-  steps: number; // 16, 32, 64
-  resolution: number; // beats per step
+  steps: number; // 12, 16, 24, 32, 48 or 64
+  resolution: number; // beats per step (1/16 = 0.25, 1/16 triplet = 1/6)
   tracks: DrumPatternTrack[];
+  /** 0–100. Delays every second step; 100 is a full triplet feel. Separate from the song's swing. */
+  swing?: number;
 }
 
 export interface DrumPatternTrack {
   padId: string;
   steps: DrumStep[];
+  /** MIDI note this row fires. Older patterns leave it out and use the fixed lane order. */
+  pitch?: number;
+  /** Row label. Falls back to the pad name, then the lane name. */
+  name?: string;
+  /** Silences the row without clearing its steps. */
+  mute?: boolean;
 }
 
 export interface DrumStep {
@@ -330,6 +342,21 @@ export interface DrumStep {
   velocity: number;
   probability: number; // 0-1
   flam: boolean;
+  /** Hits inside this step (hat rolls): 1 is a single hit, up to 8. */
+  ratchet?: number;
+}
+
+/** What one drum note plays on a kit track. Keyed by MIDI note on DAWTrack.drumPads. */
+export interface KitPad {
+  name?: string;
+  /** Stock sound id. Without one the kit's own synthesized voice plays. */
+  sound?: string;
+  /** Semitones, -24..24. Applies to stock sounds. */
+  tune?: number;
+  /** dB, -48..12. */
+  gain?: number;
+  /** -1 (left) .. 1 (right). */
+  pan?: number;
 }
 
 // ============================================================================
