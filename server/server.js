@@ -70919,90 +70919,10 @@ app.post("/api/economy/transfer", requireAuth(), asyncHandler(async (req, res) =
   }
 }));
 
-// POST /api/economy/withdraw — request a token→cash withdrawal
-// Accepts: { amount: number, destination?: string }
-// Returns: { ok, withdrawalId, status: 'pending' }
-// Withdrawals go through a review queue (economy_withdrawals table)
-// rather than committing directly to the ledger. An admin approves
-// pending withdrawals and the ledger debit happens at approval time.
-app.post("/api/economy/withdraw", requireAuth(), asyncHandler(async (req, res) => {
-  const userId = req.user?.id;
-  const amount = Number(req.body?.amount);
-  const destination = String(req.body?.destination || "").slice(0, 200);
-  if (!userId) return res.status(401).json({ ok: false, error: "unauthorized" });
-  if (!Number.isFinite(amount) || amount <= 0) {
-    return res.status(400).json({ ok: false, error: "amount must be positive" });
-  }
-  // GB-1630: the withdrawal minimum is 10 CC (founder ruling, 2026-12-02).
-  const MIN_WITHDRAW = Number(process.env.MIN_WITHDRAW_TOKENS) || 10;
-  if (amount < MIN_WITHDRAW) {
-    return res.status(400).json({ ok: false, error: `minimum withdrawal is ${MIN_WITHDRAW} tokens` });
-  }
-  try {
-    // Balance check before creating the request
-    const { validateBalance } = await import("./economy/validators.js");
-    const balanceCheck = validateBalance(db, userId, amount);
-    if (!balanceCheck.ok) {
-      return res.status(400).json({
-        ok: false,
-        error: "insufficient_balance",
-        balance: balanceCheck.balance,
-        required: balanceCheck.required,
-      });
-    }
-    // Compute fee + net without yet writing to ledger
-    const { calculateFee } = await import("./economy/fees.js");
-    const { fee, net } = calculateFee("WITHDRAWAL", amount);
-    // Daily withdrawal cap (defense in depth against automated drains)
-    const MAX_PER_DAY = Number(process.env.MAX_WITHDRAW_TOKENS_PER_DAY) || 5000;
-    try {
-      const today = db.prepare(
-        `SELECT COALESCE(SUM(amount), 0) AS total
-         FROM economy_withdrawals
-         WHERE user_id = ? AND created_at > datetime('now', '-24 hours')
-           AND status IN ('pending','approved','processing','complete')`
-      ).get(userId);
-      if ((today?.total || 0) + amount > MAX_PER_DAY) {
-        return res.status(429).json({
-          ok: false,
-          error: "daily_cap_exceeded",
-          used: today?.total || 0,
-          cap: MAX_PER_DAY,
-        });
-      }
-    } catch (_e) { /* table may not exist yet */ }
-    // Create pending withdrawal row
-    // Withdrawal IDs are financial — use crypto.randomBytes so the suffix is
-    // unpredictable. Math.random() with timestamp is enumerable.
-    const withdrawalId = `wd_${Date.now().toString(36)}_${crypto.randomBytes(8).toString("hex")}`;
-    db.prepare(
-      `INSERT INTO economy_withdrawals (id, user_id, amount, fee, net, status)
-       VALUES (?, ?, ?, ?, ?, 'pending')`
-    ).run(withdrawalId, userId, amount, fee, net);
-    try {
-      auditLog("economy", "withdraw_requested", {
-        userId,
-        withdrawalId,
-        amount,
-        fee,
-        net,
-        destination: destination || null,
-        ip: req.ip,
-      });
-    } catch (_e) { /* non-fatal */ }
-    res.json({
-      ok: true,
-      withdrawalId,
-      amount,
-      fee,
-      net,
-      status: "pending",
-      message: "Withdrawal submitted for review. You'll be notified on approval.",
-    });
-  } catch (e) {
-    res.status(500).json({ ok: false, error: String(e?.message || e) });
-  }
-}));
+// POST /api/economy/withdraw lives in economy/routes.js (requestWithdrawal):
+// only earned, settled coin cashes out. An inline handler here used to be
+// registered first and shadow it, checking only the total balance, so bought
+// coin could be withdrawn. Do not re-add one.
 
 // Growth/organs
 app.get("/api/growth/status", (req, res) => {

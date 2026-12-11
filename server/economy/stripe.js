@@ -14,6 +14,7 @@ import { handleChargeback } from "./chargeback-handler.js";
 import { resolveFrontendUrl } from "../lib/frontend-url.js";
 import { stripeSecretKey, isStripeSecretConfigured, stripeWebhookSecrets, estimateStripeFeeCents } from "../lib/stripe.js";
 import { clawBackTokenPurchase, restoreDisputedPurchase, findTokenPurchase } from "./purchase-clawback.js";
+import { earnedCoversWithdrawal } from "./withdrawals.js";
 
 // ── Config ──────────────────────────────────────────────────────────────────
 
@@ -916,6 +917,11 @@ export async function processStripeWithdrawal(db, { withdrawalId, requestId, ip 
   const { balance } = getBalance(db, wd.user_id);
   if (balance < wd.amount) {
     return { ok: false, error: "insufficient_balance_at_processing", balance };
+  }
+  // ...and that it is still earned, settled coin: bought coin never cashes out.
+  const earned = earnedCoversWithdrawal(db, wd);
+  if (!earned.ok) {
+    return { ok: false, error: "insufficient_earned_balance_at_processing", earnedBalance: earned.eligible };
   }
 
   // Convert tokens to USD cents
