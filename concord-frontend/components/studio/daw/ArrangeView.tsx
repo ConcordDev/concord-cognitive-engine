@@ -177,6 +177,20 @@ const DROP_HINT: Record<'sample' | 'none-audio' | 'none-midi', string> = {
   'none-midi': 'MIDI clips go on instrument and drum tracks',
 };
 
+/**
+ * Where the arrange view should scroll so the playhead at lane x stays in view,
+ * or null to leave it. The track headers cover the first HEADER_W pixels, so
+ * only clientWidth - HEADER_W of lane is visible from scrollLeft.
+ */
+export function followScrollLeft(x: number, scrollLeft: number, clientWidth: number, headerW = HEADER_W): number | null {
+  const view = Math.max(0, clientWidth - headerW);
+  if (view <= 0) return null;
+  const lead = Math.min(80, view / 4);
+  const right = Math.max(lead + 1, view - Math.min(40, view / 8));
+  if (x < scrollLeft || x - scrollLeft > right) return Math.max(0, x - lead);
+  return null;
+}
+
 export function ArrangeView(p: ArrangeViewProps) {
   const { project, beatWidth: bw } = p;
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -194,17 +208,32 @@ export function ArrangeView(p: ArrangeViewProps) {
   const endBeat = Math.max(project.arrangement.lengthBars * bpb, ...tracks.flatMap((t) => t.clips.filter((c) => c.slot === undefined).map((c) => c.startBeat + c.lengthBeats + bpb * 4)));
   const width = endBeat * bw;
 
+  const lastBeatRef = useRef<number | null>(null);
   useBeatFrame((beat) => {
     const el = playheadRef.current;
     if (!el) return;
     const x = Math.max(0, beat) * bw;
     el.style.transform = `translateX(${x}px)`;
     const sc = scrollRef.current;
-    if (sc && getStudioEngine().isPlaying) {
-      const view = sc.clientWidth - HEADER_W;
-      if (x - sc.scrollLeft > view - 40 || x < sc.scrollLeft) sc.scrollLeft = Math.max(0, x - 80);
+    if (!sc) return;
+    // Follow while playing, and also when the playhead jumps while stopped
+    // (Stop returning to the start, a seek), so it never ends up hidden.
+    const moved = lastBeatRef.current !== null && Math.abs(beat - lastBeatRef.current) > 1e-6;
+    lastBeatRef.current = beat;
+    if (getStudioEngine().isPlaying || moved) {
+      const next = followScrollLeft(x, sc.scrollLeft, sc.clientWidth);
+      if (next !== null) sc.scrollLeft = next;
     }
+    // Never draw the playhead over the track headers.
+    el.style.visibility = x < sc.scrollLeft - 0.5 ? 'hidden' : '';
   });
+
+  // Open every project at bar 1, right after the track headers.
+  useEffect(() => {
+    const sc = scrollRef.current;
+    if (sc) sc.scrollLeft = 0;
+    lastBeatRef.current = null;
+  }, [project.id]);
 
   const beatFromClientX = useCallback((clientX: number) => {
     const sc = scrollRef.current;
@@ -341,7 +370,7 @@ export function ArrangeView(p: ArrangeViewProps) {
         {tracks.map((t, ti) => (
           <div key={t.id}>
           <div className="flex">
-            <div className="sticky left-0 z-10 border-r border-white/5" style={{ width: HEADER_W }}>
+            <div className="sticky left-0 z-10 border-r border-white/5 bg-[var(--bo-panel)]" style={{ width: HEADER_W }} data-testid="studio-track-header-cell">
               <TrackHeader
                 t={t}
                 selected={p.selectedTrackId === t.id}
@@ -391,7 +420,7 @@ export function ArrangeView(p: ArrangeViewProps) {
                     role="button"
                     tabIndex={0}
                     aria-label={`${c.name}, bar ${Math.floor(start / bpb) + 1}. Enter opens it; arrows move it once open.`}
-                    className={cn('absolute top-1 cursor-grab overflow-hidden rounded-md border text-[10px] active:cursor-grabbing', sel ? 'border-white ring-1 ring-white/60' : 'border-black/30', isDrag && 'z-10 opacity-80', refused && 'border-rose-400 ring-1 ring-rose-400')}
+                    className={cn('absolute top-1 cursor-grab overflow-hidden rounded-md border text-[10px] active:cursor-grabbing', sel ? 'border-white ring-1 ring-white/60' : 'border-black/30', isDrag && 'z-[6] opacity-80', refused && 'border-rose-400 ring-1 ring-rose-400')}
                     style={{ left: start * bw, width: w, height: TRACK_H - 8, transform: `translateY(${dy}px)`, background: `${t.color}cc` }}
                     data-testid="studio-clip"
                   >
