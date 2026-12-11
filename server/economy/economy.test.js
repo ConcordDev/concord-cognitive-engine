@@ -202,21 +202,21 @@ describe("Balances", () => {
 // ═══════════════════════════════════════════════════════════════════════════════
 
 describe("Fees", () => {
-  it("calculates 1.46% fee on transfers", () => {
+  it("calculates 2% fee on transfers", () => {
     const { fee, net } = calculateFee("TRANSFER", 100);
-    assert.equal(fee, 1.46);
-    assert.equal(net, 98.54);
+    assert.equal(fee, 2);
+    assert.equal(net, 98);
   });
 
-  it("calculates 5.46% combined fee on marketplace (1.46% universal + 4% marketplace)", () => {
+  it("calculates 6% combined fee on marketplace (2% coin fee + 4% marketplace)", () => {
     const { fee, net } = calculateFee("MARKETPLACE_PURCHASE", 200);
-    assert.equal(fee, 10.92); // 5.46% of 200
-    assert.equal(net, 189.08);
+    assert.equal(fee, 12); // 6% of 200
+    assert.equal(net, 188);
   });
 
-  it("returns zero fee for royalty payouts", () => {
+  it("takes the 2% coin fee on royalty payouts", () => {
     const { fee } = calculateFee("ROYALTY_PAYOUT", 50);
-    assert.equal(fee, 0);
+    assert.equal(fee, 1);
   });
 });
 
@@ -293,7 +293,7 @@ describe("Atomic Transfers", () => {
     assert.equal(result.error, "insufficient_balance");
   });
 
-  it("marketplace purchase: buyer→seller with 5.46% combined fee", () => {
+  it("marketplace purchase: buyer→seller with 6% combined fee", () => {
     executePurchase(db, { userId: "buyer-mp", amount: 500 });
 
     const result = executeMarketplacePurchase(db, {
@@ -304,8 +304,8 @@ describe("Atomic Transfers", () => {
     });
 
     assert.ok(result.ok);
-    assert.equal(result.fee, 5.46); // 5.46% of 100 (1.46% universal + 4% marketplace)
-    assert.equal(result.net, 94.54);
+    assert.equal(result.fee, 6); // 6% of 100 (2% coin fee + 4% marketplace)
+    assert.equal(result.net, 94);
   });
 });
 

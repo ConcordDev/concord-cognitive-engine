@@ -238,26 +238,26 @@ describe("Concord Economic System", () => {
       assert.equal(FEES.MARKETPLACE_PURCHASE, 0.04);
     });
 
-    it("universal fee should be 1.46%", () => {
-      assert.equal(FEES.TRANSFER, 0.0146);
-      assert.equal(FEES.TOKEN_PURCHASE, 0.0146);
-      assert.equal(FEES.WITHDRAWAL, 0.0146);
-      assert.equal(UNIVERSAL_FEE_RATE, 0.0146);
+    it("universal (coin) fee should be 2%", () => {
+      assert.equal(FEES.TRANSFER, 0.02);
+      assert.equal(FEES.TOKEN_PURCHASE, 0.0146); // deposit pricing lands in its own PR
+      assert.equal(FEES.WITHDRAWAL, 0.02);
+      assert.equal(UNIVERSAL_FEE_RATE, 0.02);
     });
 
-    it("marketplace purchase should apply combined fee (1.46% + 4% = 5.46%)", () => {
+    it("marketplace purchase should apply combined fee (2% + 4% = 6%)", () => {
       const { fee, net, rate } = calculateFee("MARKETPLACE_PURCHASE", 100);
-      assert.equal(rate, 0.0546);
-      assert.equal(fee, 5.46);
-      assert.equal(net, 94.54);
+      assert.equal(rate, 0.06);
+      assert.equal(fee, 6);
+      assert.equal(net, 94);
     });
 
-    it("royalty payouts should have 0% fee", () => {
-      assert.equal(FEES.ROYALTY_PAYOUT, 0);
+    it("royalty payouts should carry the 2% coin fee", () => {
+      assert.equal(FEES.ROYALTY_PAYOUT, 0.02);
     });
 
-    it("emergent transfers should incur 1.46% fee", () => {
-      assert.equal(FEES.EMERGENT_TRANSFER, 0.0146);
+    it("emergent transfers should incur 2% fee", () => {
+      assert.equal(FEES.EMERGENT_TRANSFER, 0.02);
     });
 
     it("fee split should be 80/10/10", () => {
@@ -478,7 +478,7 @@ describe("Concord Economic System", () => {
         amount: 5,
       });
       assert.equal(result.ok, true);
-      assert.ok(result.fee > 0); // 1.46% fee
+      assert.ok(result.fee > 0); // 2% coin fee
       assert.ok(result.net < 5); // Net is less due to fee
 
       const account = getEmergentAccount(db, "emergent_alpha");
