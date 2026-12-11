@@ -24,6 +24,7 @@ registerServerCleanExit(() => __TEST__);
 const { executePurchase } = await import("../../economy/transfer.js");
 const { recordTransactionBatch, generateTxId } = await import("../../economy/ledger.js");
 const { processWithdrawal, requestWithdrawal } = await import("../../economy/withdrawals.js");
+const { mintCoins } = await import("../../economy/coin-service.js");
 
 function withdrawRoutes() {
   const router = app._router || app.router;
@@ -51,6 +52,9 @@ function earn(userId, amount, daysAgo) {
   }]);
   db.prepare("UPDATE economy_ledger SET created_at = datetime('now', ?) WHERE ref_id = ?")
     .run(`-${daysAgo} days`, `sale:${userId}:${amount}:${daysAgo}`);
+  // Earned coin is backed by the purchase that paid it; a withdrawal burns it.
+  const minted = mintCoins(db, { amount, userId, refId: `sale_backing:${userId}:${amount}:${daysAgo}` });
+  assert.equal(minted.ok, true, JSON.stringify(minted));
 }
 
 describe("P0 — bought coin cannot be cashed out through the live withdraw route", () => {
