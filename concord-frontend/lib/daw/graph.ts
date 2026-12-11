@@ -151,6 +151,8 @@ export class ProjectGraph {
   /** Left and right of the master, for the phase scope. */
   readonly masterAnalyserL: AnalyserNode | null = null;
   readonly masterAnalyserR: AnalyserNode | null = null;
+  /** Finer FFT for the spectrum analyzer (the meters keep their own short window). */
+  readonly masterSpectrumAnalyser: AnalyserNode | null = null;
   readonly channels = new Map<string, ChannelNodes>();
   private opts: GraphOptions;
   private buffers = new Map<string, AudioBuffer>();
@@ -192,6 +194,10 @@ export class ProjectGraph {
       this.masterAnalyserR.fftSize = 1024;
       split.connect(this.masterAnalyserL, 0);
       split.connect(this.masterAnalyserR, 1);
+      this.masterSpectrumAnalyser = ctx.createAnalyser();
+      this.masterSpectrumAnalyser.fftSize = 8192;
+      this.masterSpectrumAnalyser.smoothingTimeConstant = 0.75;
+      this.masterFader.connect(this.masterSpectrumAnalyser);
     } else {
       this.masterAnalyser = null;
     }

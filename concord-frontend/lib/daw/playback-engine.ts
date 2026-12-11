@@ -383,6 +383,17 @@ export class StudioEngine {
   private stereoL = new Float32Array(1024);
   private stereoR = new Float32Array(1024);
 
+  private spectrumBins = new Float32Array(4096);
+
+  /** Master spectrum in dB per FFT bin, for the analyzer (null without analysers). */
+  masterSpectrum(): { bins: Float32Array; sampleRate: number; fftSize: number } | null {
+    const a = this.graph.masterSpectrumAnalyser;
+    if (!a) return null;
+    if (this.spectrumBins.length !== a.frequencyBinCount) this.spectrumBins = new Float32Array(a.frequencyBinCount);
+    a.getFloatFrequencyData(this.spectrumBins as Float32Array<ArrayBuffer>);
+    return { bins: this.spectrumBins, sampleRate: this.ctx.sampleRate, fftSize: a.fftSize };
+  }
+
   /** Latest left and right samples of the master, for the phase scope (null without analysers). */
   masterStereo(): { left: Float32Array; right: Float32Array } | null {
     const a = this.graph.masterAnalyserL;
