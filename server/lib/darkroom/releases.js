@@ -6,13 +6,14 @@
 // and to anyone when the release is free.
 
 import crypto from "node:crypto";
-import fs from "node:fs";
 import * as fsp from "node:fs/promises";
 import path from "node:path";
 import { PHOTO_DIR } from "../photo-gallery.js";
 import { normalizeEdit, outputSize } from "./develop.js";
 import { renderPhoto } from "./render.js";
 import { exportExif } from "./store.js";
+
+const fileExists = (p) => fsp.access(p).then(() => true, () => false);
 
 export const RELEASE_MAX_PRICE = 1000;
 export const PROOF_EDGE = 1200;
@@ -95,10 +96,10 @@ export function insertRelease(db, rel, dtuId) {
  */
 export async function releaseFile(db, rel, kind) {
   const row = db.prepare("SELECT * FROM user_photos WHERE id = ?").get(rel.photo_id);
-  if (!row?.blob_path || !fs.existsSync(row.blob_path)) return { ok: false, error: "the original file is missing" };
+  if (!row?.blob_path || !(await fileExists(row.blob_path))) return { ok: false, error: "the original file is missing" };
   const ext = kind === "proof" ? "jpg" : rel.format === "webp" ? "webp" : "jpg";
   const file = path.join(RELEASE_DIR(), `${rel.id}_${kind}.${ext}`);
-  if (fs.existsSync(file)) return { ok: true, file, mime: ext === "webp" ? "image/webp" : "image/jpeg" };
+  if (await fileExists(file)) return { ok: true, file, mime: ext === "webp" ? "image/webp" : "image/jpeg" };
   await fsp.mkdir(RELEASE_DIR(), { recursive: true });
   const edit = JSON.parse(rel.edit_json);
   const job = kind === "proof"

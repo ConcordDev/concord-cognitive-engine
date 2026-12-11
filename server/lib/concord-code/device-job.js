@@ -10,7 +10,7 @@
 // The browser fetches the job, fetches the blob by hash, checks the hash
 // itself, and runs it in the isolated runner. Nothing here executes code.
 import crypto from "node:crypto";
-import fs from "node:fs";
+import fsp from "node:fs/promises";
 import path from "node:path";
 
 export const JOB_PAYLOAD_LIMIT = 256 * 1024; // same limit as pod-jobs
@@ -21,6 +21,9 @@ const HASH_RE = /^[0-9a-f]{64}$/;
 const sha256 = (buf) => crypto.createHash("sha256").update(buf).digest("hex");
 
 // ── blob store ──────────────────────────────────────────────────────────────
+async function exists(p) {
+  try { await fsp.access(p); return true; } catch { return false; }
+}
 export function createBlobStore(dir) {
   if (typeof dir !== "string" || !dir) throw new TypeError("createBlobStore: dir required");
   const root = path.resolve(dir);
@@ -29,25 +32,29 @@ export function createBlobStore(dir) {
     return path.join(root, hash.slice(0, 2), hash);
   };
   return {
-    /** Store bytes; returns their sha256 address. Idempotent. */
-    put(bytes) {
+    /** Store bytes; returns their sha256 address. Idempotent. Async so a
+     *  25 MB blob never blocks the event loop. */
+    async put(bytes) {
       const buf = Buffer.isBuffer(bytes) ? bytes : Buffer.from(String(bytes), "utf8");
       if (buf.length > BLOB_LIMIT) throw Object.assign(new Error("blob too large"), { code: "blob_too_large" });
       const hash = sha256(buf);
       const p = pathFor(hash);
-      if (!fs.existsSync(p)) {
-        fs.mkdirSync(path.dirname(p), { recursive: true });
+      if (!(await exists(p))) {
+        await fsp.mkdir(path.dirname(p), { recursive: true });
         const tmp = `${p}.${process.pid}.${crypto.randomUUID()}.tmp`;
-        fs.writeFileSync(tmp, buf, { flag: "wx" });
-        fs.renameSync(tmp, p);
+        await fsp.writeFile(tmp, buf, { flag: "wx" });
+        await fsp.rename(tmp, p);
       }
       return { hash, size: buf.length };
     },
     /** Read by address; refuses a blob whose bytes no longer hash to it. */
-    get(hash) {
+    async get(hash) {
       const p = pathFor(hash);
-      if (!fs.existsSync(p)) return { ok: false, reason: "blob_missing" };
-      const buf = fs.readFileSync(p);
+      let buf;
+      try { buf = await fsp.readFile(p); } catch (e) {
+        if (e?.code === "ENOENT") return { ok: false, reason: "blob_missing" };
+        throw e;
+      }
       if (sha256(buf) !== hash) return { ok: false, reason: "blob_hash_mismatch" };
       return { ok: true, bytes: buf };
     },

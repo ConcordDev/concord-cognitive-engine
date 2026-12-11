@@ -1,3 +1,4 @@
+// @sync-fs-ok: the bundled walk-registry data file is read once and memoized (loadData caches it in _data).
 // server/lib/walk-registry.js
 //
 // Walk → Registry Merge Pilot (founder directive 2026-11-06, option C).

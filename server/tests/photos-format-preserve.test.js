@@ -58,7 +58,7 @@ describe("photos format preservation (FIX-photos-008)", () => {
     // The stored bytes are the original bytes, byte for byte.
     assert.ok(fs.readFileSync(r.blobPath).equals(JPEG_BYTES));
     const row = db.prepare("SELECT * FROM user_photos WHERE id = ?").get(r.id);
-    const filled = fillPhotoMetaFromBlob(db, row);
+    const filled = await fillPhotoMetaFromBlob(db, row);
     assert.equal(filled.format, "JPEG");
   });
 

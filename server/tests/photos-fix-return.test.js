@@ -52,10 +52,10 @@ describe("photos fix return — F4 derive-on-read", () => {
     return blobPath;
   }
 
-  it("fills null dimensions/size from the blob and backfills the row", () => {
+  it("fills null dimensions/size from the blob and backfills the row", async () => {
     legacyRow();
     const row = db.prepare("SELECT * FROM user_photos WHERE id = 'ph_legacy'").get();
-    const filled = fillPhotoMetaFromBlob(db, row);
+    const filled = await fillPhotoMetaFromBlob(db, row);
     assert.equal(filled.width, 64);
     assert.equal(filled.height, 48);
     assert.equal(filled.size_bytes, PNG_BYTES.byteLength);
@@ -72,11 +72,11 @@ describe("photos fix return — F4 derive-on-read", () => {
     assert.equal(res.photo.size_bytes, PNG_BYTES.byteLength);
   });
 
-  it("a row whose blob is gone keeps its nulls — 'unknown' stays honest", () => {
+  it("a row whose blob is gone keeps its nulls — 'unknown' stays honest", async () => {
     db.prepare(`INSERT INTO user_photos (id, user_id, caption, blob_path, visibility, width, height, size_bytes)
                 VALUES ('ph_gone', 'u1', 'gone', '/nonexistent/ph_gone.png', 'private', NULL, NULL, NULL)`).run();
     const row = db.prepare("SELECT * FROM user_photos WHERE id = 'ph_gone'").get();
-    const filled = fillPhotoMetaFromBlob(db, row);
+    const filled = await fillPhotoMetaFromBlob(db, row);
     assert.equal(filled.width, null);
     assert.equal(filled.size_bytes, null);
   });
