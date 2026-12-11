@@ -1,12 +1,12 @@
 /**
- * Pinning test for stripe.js's transfer.failed reversal atomicity
+ * Pinning test for stripe.js's transfer.reversed atomicity
  * (verification-audit campaign, money-txn-hygiene finding; contract updated
  * for docs/COIN_MONEY_SPEC.md P0).
  *
- * `_reverseFailedWithdrawal` reverses the withdrawal's own ledger rows, marks
+ * `_reverseConnectTransfer` reverses the withdrawal's own ledger rows, marks
  * the withdrawal 'cancelled' and re-mints the returned cash, all in one
  * transaction. A failure at any step must leave nothing half-applied: no
- * withdrawal marked failed with its debit still standing, and no debit
+ * withdrawal marked cancelled with its debit still standing, and no debit
  * reversed while the withdrawal still reads 'complete'.
  *
  * Run: node --test server/tests/economy/stripe-webhook-atomicity.test.js
@@ -15,7 +15,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-import { _reverseFailedWithdrawal } from "../../economy/stripe.js";
+import { _reverseConnectTransfer } from "../../economy/stripe.js";
 import { getBalance } from "../../economy/balances.js";
 import { migratedDb, seedPaidOut } from "./_paid-out-withdrawal.js";
 
@@ -38,14 +38,14 @@ function armRunFailureAtOccurrence(db, matchSql, occurrence) {
   };
 }
 
-describe("stripe.js transfer.failed atomicity", () => {
+describe("stripe.js transfer.reversed atomicity", () => {
   it("rolls back the ledger reversal when the withdrawal status update fails", async () => {
     const db = await migratedDb();
     seedPaidOut(db);
     const before = getBalance(db, "creator").balance;
 
     armRunFailureAtOccurrence(db, /UPDATE economy_withdrawals SET status = 'cancelled'/, 1);
-    assert.throws(() => _reverseFailedWithdrawal(db, { withdrawalId: "wd_1", concordUserId: "creator", stripeTransferId: "tr_1" }));
+    assert.throws(() => _reverseConnectTransfer(db, { withdrawalId: "wd_1", concordUserId: "creator", stripeTransferId: "tr_1" }));
 
     assert.equal(db.prepare("SELECT status FROM economy_withdrawals WHERE id = 'wd_1'").get().status, "complete");
     assert.equal(db.prepare("SELECT COUNT(*) AS c FROM economy_ledger WHERE status = 'reversed'").get().c, 0,
@@ -58,7 +58,7 @@ describe("stripe.js transfer.failed atomicity", () => {
     seedPaidOut(db);
     db.exec(`CREATE TRIGGER fail_mint BEFORE INSERT ON treasury_events
              WHEN NEW.event_type = 'MINT' BEGIN SELECT RAISE(ABORT, 'treasury_write_failed'); END;`);
-    assert.throws(() => _reverseFailedWithdrawal(db, { withdrawalId: "wd_1", concordUserId: "creator", stripeTransferId: "tr_1" }),
+    assert.throws(() => _reverseConnectTransfer(db, { withdrawalId: "wd_1", concordUserId: "creator", stripeTransferId: "tr_1" }),
       /remint_failed/);
     assert.equal(db.prepare("SELECT status FROM economy_withdrawals WHERE id = 'wd_1'").get().status, "complete");
     assert.equal(db.prepare("SELECT COUNT(*) AS c FROM economy_ledger WHERE status = 'reversed'").get().c, 0);
@@ -67,7 +67,7 @@ describe("stripe.js transfer.failed atomicity", () => {
   it("control: succeeds end-to-end with no induced failure", async () => {
     const db = await migratedDb();
     seedPaidOut(db);
-    const r = _reverseFailedWithdrawal(db, { withdrawalId: "wd_1", concordUserId: "creator", stripeTransferId: "tr_1" });
+    const r = _reverseConnectTransfer(db, { withdrawalId: "wd_1", concordUserId: "creator", stripeTransferId: "tr_1" });
     assert.equal(r.ok, true);
     assert.equal(db.prepare("SELECT status FROM economy_withdrawals WHERE id = 'wd_1'").get().status, "cancelled");
     const reversed = db.prepare("SELECT type FROM economy_ledger WHERE status = 'reversed' ORDER BY type").all().map((x) => x.type);

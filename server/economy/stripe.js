@@ -256,16 +256,17 @@ export async function createCheckoutSession(db, { userId, tokens, requestId, ip 
 // leave a reversal ledger row while the withdrawal stayed stuck
 // 'processing' forever.
 //
-// A Connect payout Stripe reports as failed (spec P0, R9). The amounts come
-// from the withdrawal row, never from the transfer's metadata (the old path
-// parseInt'd the gross ccAmount, dropping cents, and re-credited it from
-// __PLATFORM__ while the platform kept the fee and the treasury never got the
-// burned coin back). Undoing the payout means: the withdrawal's own debit and
+// A Connect payout transfer Stripe reversed in full (transfer.reversed; spec
+// P0, R9). The amounts come from the withdrawal row, never from the
+// transfer's metadata (the old transfer.failed path parseInt'd the gross
+// ccAmount, dropping cents, and re-credited it from __PLATFORM__ while the
+// platform kept the fee and the treasury never got the burned coin back). Undoing the payout means: the withdrawal's own debit and
 // fee rows are reversed, so the creator has the coin again and the fee leaves
 // __PLATFORM__; the returned cash is re-minted as wd.net coin (only if the
 // payout had burned); and the withdrawal ends 'cancelled' (the payout never
-// landed), releasing its earned claim so the creator can request again. Idempotent; all in one transaction.
-export function _reverseFailedWithdrawal(db, { withdrawalId, concordUserId, stripeTransferId }) {
+// landed), releasing its earned claim so the creator can request again.
+// Idempotent; all in one transaction.
+export function _reverseConnectTransfer(db, { withdrawalId, concordUserId, stripeTransferId }) {
   const wd = db.prepare("SELECT * FROM economy_withdrawals WHERE id = ?").get(withdrawalId);
   if (!wd || (concordUserId && wd.user_id !== concordUserId)) return { ok: false, error: "withdrawal_not_found" };
   if (wd.status === "cancelled") return { ok: true, action: "already_reversed" };
@@ -302,7 +303,7 @@ export function _reverseFailedWithdrawal(db, { withdrawalId, concordUserId, stri
       action: "withdrawal_payout_reversed",
       userId: wd.user_id,
       amount: wd.amount,
-      details: { withdrawalId, stripeTransferId, reason: "transfer_failed", net: wd.net, fee: wd.fee, reminted: burned },
+      details: { withdrawalId, stripeTransferId, reason: "transfer_reversed", net: wd.net, fee: wd.fee, reminted: burned },
     });
   })();
   return { ok: true, action: "reversed", reminted: burned };
@@ -538,36 +539,64 @@ export async function handleWebhook(db, { rawBody, signature, requestId, ip }) {
       break;
     }
 
-    case "transfer.paid": {
-      // Stripe Connect payout landed — mark withdrawal as complete
+    // Connect payouts. Stripe no longer sends transfer.paid / transfer.failed
+    // for transfers to connected accounts; a transfer that comes back is
+    // transfer.reversed, and a creator's bank payout failing is payout.failed
+    // on the Connect endpoint (STRIPE_CONNECT_WEBHOOK_SECRET).
+    case "transfer.reversed": {
       const transfer = event.data.object;
       const { concordUserId, withdrawalId } = transfer.metadata || {};
-      if (withdrawalId) {
-        db.prepare("UPDATE economy_withdrawals SET status = 'complete', processed_at = ? WHERE id = ?")
-          .run(nowISO(), withdrawalId);
-        economyAudit(db, {
-          action: "withdrawal_payout_complete",
-          userId: concordUserId || "unknown",
-          details: { stripeTransferId: transfer.id, withdrawalId, amount: transfer.amount },
-          requestId, ip,
-        });
+      if (withdrawalId && concordUserId) {
+        const full = transfer.reversed === true
+          || (Number.isFinite(transfer.amount_reversed) && transfer.amount_reversed >= transfer.amount);
+        if (full) {
+          // Throws (and so leaves the event unprocessed for retry) if the
+          // re-mint can't land; refusals are answered, never retried.
+          const r = _reverseConnectTransfer(db, { withdrawalId, concordUserId, stripeTransferId: transfer.id });
+          if (!r.ok) {
+            economyAudit(db, {
+              action: "withdrawal_transfer_reversal_refused",
+              userId: concordUserId,
+              details: { withdrawalId, stripeTransferId: transfer.id, error: r.error },
+              requestId, ip,
+            });
+          }
+        } else {
+          // A partial reversal has no rule in the spec: book nothing, flag it
+          // for review. Reconciliation shows the returned cash as drift.
+          economyAudit(db, {
+            action: "withdrawal_transfer_partially_reversed",
+            userId: concordUserId,
+            details: {
+              withdrawalId, stripeTransferId: transfer.id,
+              amountCents: transfer.amount, amountReversedCents: transfer.amount_reversed, needsReview: true,
+            },
+            requestId, ip,
+          });
+        }
       }
       break;
     }
 
-    case "transfer.failed": {
-      // Stripe Connect payout failed — refund CC to user
-      const transfer = event.data.object;
-      const { concordUserId, withdrawalId } = transfer.metadata || {};
-      if (withdrawalId && concordUserId) {
-        _reverseFailedWithdrawal(db, { withdrawalId, concordUserId, stripeTransferId: transfer.id });
-        economyAudit(db, {
-          action: "withdrawal_payout_failed",
-          userId: concordUserId,
-          details: { stripeTransferId: transfer.id, withdrawalId, failureMessage: transfer.failure_message || "unknown" },
-          requestId, ip,
-        });
-      }
+    case "payout.failed": {
+      // The creator's bank payout from their Express balance failed. The money
+      // is still in their Stripe balance (Stripe pauses payouts until the bank
+      // details are fixed), so no coin moves; record it against the creator.
+      const payout = event.data.object;
+      const acct = event.account || null;
+      const owner = acct
+        ? db.prepare("SELECT user_id FROM stripe_connected_accounts WHERE stripe_account_id = ?").get(acct)
+        : null;
+      economyAudit(db, {
+        action: "connect_bank_payout_failed",
+        userId: owner?.user_id || "unknown",
+        amount: Number.isFinite(payout.amount) ? payout.amount / 100 : undefined,
+        details: {
+          stripeAccountId: acct, payoutId: payout.id,
+          failureCode: payout.failure_code || null, failureMessage: payout.failure_message || null,
+        },
+        requestId, ip,
+      });
       break;
     }
 
