@@ -7,6 +7,7 @@ import { automationTargets, writeLanePoint } from '@/lib/daw/automation-targets'
 import { getStudioEngine } from '@/lib/daw/playback-engine';
 import { useBeatFrame } from './engine-hooks';
 import { meterZone } from '../booth/tokens';
+import { NEW_GROUP, groupMembers, isGroupBus, wouldLoop } from '@/lib/daw/groups';
 
 export const MASTER_ID = '__master__';
 
@@ -20,7 +21,8 @@ export interface MixerPanelProps {
   onTrack: (id: string, patch: Partial<DAWTrack>, key?: string) => void;
   onMasterVolume: (db: number) => void;
   onToggleMastering: () => void;
-  onAddReturn: (kind: 'reverb' | 'delay' | 'vca') => void;
+  /** 'group' adds a group bus; with `routeTrackId` that track's Output goes into it. */
+  onAddReturn: (kind: 'reverb' | 'delay' | 'vca' | 'group', routeTrackId?: string) => void;
   onAutomation: (mode: AutomationMode) => void;
   /** 'console' is the Mix room's full-height desk; 'compact' fits a bottom pane. */
   size?: 'compact' | 'console';
@@ -101,9 +103,15 @@ export function MixerPanel(p: MixerPanelProps) {
     <div className="flex h-full flex-col" data-testid="studio-mixer">
       <div className="flex min-h-0 flex-1 gap-1.5 overflow-x-auto p-2">
         {tracks.map((t) => strip(t.id, t.name, t.color, t.volume, (v) => p.onTrack(t.id, { volume: v }, `vol-${t.id}`), t.vca ? undefined : (
+          <div className="flex flex-col items-center gap-0.5">
+          {isGroupBus(t) && (() => {
+            const n = groupMembers(p.project, t.id).length;
+            return <span className="text-[9px] text-zinc-400" title={n ? `${n} ${n === 1 ? 'track plays' : 'tracks play'} through this group` : 'Route tracks here with their Output'} data-testid="studio-group-tag">Group · {n} in</span>;
+          })()}
           <div className="flex gap-1">
             <button type="button" onClick={(e) => { e.stopPropagation(); p.onTrack(t.id, { mute: !t.mute }); }} className={cn('h-5 w-6 rounded text-[10px] font-bold', t.mute ? 'bg-amber-500 text-black' : 'bg-white/5 text-zinc-400')} aria-label={`${t.name} mute`}>M</button>
             <button type="button" onClick={(e) => { e.stopPropagation(); p.onTrack(t.id, { solo: !t.solo }); }} className={cn('h-5 w-6 rounded text-[10px] font-bold', t.solo ? 'bg-sky-400 text-black' : 'bg-white/5 text-zinc-400')} aria-label={`${t.name} solo`}>S</button>
+          </div>
           </div>
         ), t))}
         <div className="mx-1 w-px bg-white/10" />
@@ -131,6 +139,10 @@ function MixRoute({ project, track, buses, vcas, onTrack, onAddReturn, onAutomat
   onAddReturn: MixerPanelProps['onAddReturn'];
   onAutomation: MixerPanelProps['onAutomation'];
 }) {
+  // A bus can't feed one that already feeds it.
+  const reachable = track ? buses.filter((b) => !wouldLoop(project, track.id, b.id)) : [];
+  const groups = reachable.filter((b) => isGroupBus(b));
+  const returns = reachable.filter((b) => !isGroupBus(b));
   const mode: AutomationMode = MODES.includes(project.transport.automation as AutomationMode) ? project.transport.automation as AutomationMode : 'read';
   const sends = track ? Object.entries(track.sendLevels || {}) : [];
   const targets = track ? automationTargets(project, track) : [];
@@ -158,6 +170,7 @@ function MixRoute({ project, track, buses, vcas, onTrack, onAddReturn, onAutomat
     <div className="flex flex-wrap items-end gap-2 border-t border-white/10 px-2 py-1.5 text-[10px] text-zinc-400">
       <button type="button" onClick={() => onAddReturn('reverb')} className="rounded bg-white/5 px-2 py-1 text-zinc-200 hover:bg-white/10">Add return (Reverb)</button>
       <button type="button" onClick={() => onAddReturn('delay')} className="rounded bg-white/5 px-2 py-1 text-zinc-200 hover:bg-white/10">Add return (Delay)</button>
+      <button type="button" onClick={() => onAddReturn('group')} className="rounded bg-white/5 px-2 py-1 text-zinc-200 hover:bg-white/10" title="A group (sub) bus: route drums or vocals into it with their Output to mix them together" data-testid="studio-add-group">Add group bus</button>
       <button type="button" onClick={() => onAddReturn('vca')} className="rounded bg-white/5 px-2 py-1 text-zinc-200 hover:bg-white/10">Add VCA</button>
       <label className="flex items-center gap-1">
         Automation
@@ -171,9 +184,27 @@ function MixRoute({ project, track, buses, vcas, onTrack, onAddReturn, onAutomat
       {track && !track.vca && (
         <label className="flex items-center gap-1">
           Output
-          <select aria-label={`${track.name} output`} value={buses.some((b) => b.id === track.outputTarget) ? track.outputTarget : 'master'} onChange={(e) => onTrack(track.id, { outputTarget: e.target.value }, `out-${track.id}`)} className="rounded bg-black/40 px-1 py-0.5 text-zinc-100">
+          <select
+            aria-label={`${track.name} output`}
+            value={reachable.some((b) => b.id === track.outputTarget) ? track.outputTarget : 'master'}
+            onChange={(e) => {
+              if (e.target.value === NEW_GROUP) onAddReturn('group', track.id);
+              else onTrack(track.id, { outputTarget: e.target.value }, `out-${track.id}`);
+            }}
+            className="rounded bg-black/40 px-1 py-0.5 text-zinc-100"
+          >
             <option value="master">Master</option>
-            {buses.filter((b) => b.id !== track.id).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+            {groups.length > 0 && (
+              <optgroup label="Groups">
+                {groups.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+              </optgroup>
+            )}
+            {returns.length > 0 && (
+              <optgroup label="Returns">
+                {returns.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+              </optgroup>
+            )}
+            <option value={NEW_GROUP}>New group bus…</option>
           </select>
         </label>
       )}
@@ -186,12 +217,12 @@ function MixRoute({ project, track, buses, vcas, onTrack, onAddReturn, onAutomat
           </select>
         </label>
       )}
-      {track && !track.vca && buses.length > 0 && (
+      {track && !track.vca && returns.length > 0 && (
         <label className="flex items-center gap-1">
           Send
           <select aria-label={`${track.name} add send`} value="" onChange={(e) => { if (e.target.value) setSend(e.target.value, track.sendLevels[e.target.value] ?? 0, false); }} className="rounded bg-black/40 px-1 py-0.5 text-zinc-100">
             <option value="">Add…</option>
-            {buses.filter((b) => b.id !== track.id).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+            {returns.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
           </select>
         </label>
       )}
