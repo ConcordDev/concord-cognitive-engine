@@ -24,8 +24,11 @@ import { earnedCoversWithdrawal } from "./withdrawals.js";
 // A placeholder key (sk_REPLACE_ME…) is NOT a configured key: payments stay
 // off and the UI shows them as unavailable, rather than reading as on and
 // failing at the first buy. See stripeSecretKey() in lib/stripe.js.
-const STRIPE_SECRET_KEY = stripeSecretKey();
-const STRIPE_ENABLED = isStripeSecretConfigured();
+// Read lazily, on every call: this module is imported before server.js loads
+// .env, so import-time constants never saw a key that lives in .env.
+export function stripeEnabled() {
+  return isStripeSecretConfigured();
+}
 
 const MIN_WITHDRAW_TOKENS = Number(process.env.MIN_WITHDRAW_TOKENS) || 10; // GB-1630: minimum is 10 CC (founder ruling, 2026-12-02)
 const MAX_WITHDRAW_TOKENS_PER_DAY = Number(process.env.MAX_WITHDRAW_TOKENS_PER_DAY) || 5000;
@@ -44,11 +47,11 @@ export function _setStripeClientForTest(client) {
 
 async function getStripe() {
   if (_stripeForTest) return _stripeForTest;
-  if (!STRIPE_ENABLED) return null;
+  if (!stripeEnabled()) return null;
   if (!_stripe) {
     try {
       const Stripe = (await import("stripe")).default;
-      _stripe = new Stripe(STRIPE_SECRET_KEY, { apiVersion: "2023-10-16" });
+      _stripe = new Stripe(stripeSecretKey(), { apiVersion: "2023-10-16" });
     } catch (e) {
       console.warn("[Stripe] stripe package not available:", e.message);
     }
@@ -1219,4 +1222,4 @@ export async function processStripeWithdrawal(db, { withdrawalId, requestId, ip 
   };
 }
 
-export { STRIPE_ENABLED, getStripe, getStripeAccount, MIN_WITHDRAW_TOKENS, MAX_WITHDRAW_TOKENS_PER_DAY };
+export { getStripe, getStripeAccount, MIN_WITHDRAW_TOKENS, MAX_WITHDRAW_TOKENS_PER_DAY };
