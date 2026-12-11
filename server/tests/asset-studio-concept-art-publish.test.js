@@ -126,10 +126,15 @@ describe("art.artwork-publish-as-concept — real DB round-trip", () => {
   it("rejects an unauthenticated/anon caller", async () => {
     const artworkId = await createArtworkWithStroke(artistCtx, "AuthGate");
     const anonCtx = { ...artistCtx, actor: { ...artistCtx.actor, userId: "anon" } };
+    // GB-1536 (a71f3fcb0d): lens.run scopes an anonymous caller to public
+    // artifacts first, so a private artifact answers "not found" (existence is
+    // not revealed) before the handler's own sign-in check runs. In production
+    // the outer anon gate refuses earlier still. Either way: refused, nothing written.
+    const dtusBefore = db.prepare("SELECT COUNT(*) AS n FROM dtus").get().n;
     const r = await lensRun("art", "artwork-publish-as-concept", { params: { id: artworkId } }, anonCtx);
     assert.equal(r.result.ok, false);
-    // The shared anon-write gate (lib/lens-authz.js guardAnonWrites) refuses first.
-    assert.match(r.result.error, /authentication required|auth_required/);
+    assert.equal(r.result.error, "not found");
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM dtus").get().n, dtusBefore, "an anonymous caller must not write a DTU");
   });
 
   it("one user cannot publish another user's artwork (per-owner artwork Map scoping)", async () => {
