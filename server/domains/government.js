@@ -3,7 +3,7 @@ import { fetchPublicUrl } from "../lib/public-fetch.js";
 import { nwsHeaders } from "../lib/keyless-atmosphere.js";
 import { stampIngestedRecord } from "../lib/provenance-ingest.js";
 import { moneyOrNull, badNumber } from "../lib/finite-input.js";
-import { createPaymentIntent, isStripeSecretConfigured, retrievePaymentIntent } from "../lib/stripe.js";
+import { createPaymentIntent, isStripeSecretConfigured, retrievePaymentIntent, payeeConnectedAccount, destinationChargeFields, PAYEE_NOT_CONNECTED, PAYEE_NOT_CONNECTED_MESSAGE } from "../lib/stripe.js";
 
 // api.congress.gov member-list `state` is the full name (swagger example
 // "Vermont"), not the postal code. Used to drop members the state-scoped
@@ -1422,9 +1422,15 @@ export default function registerGovernmentActions(registerLensAction) {
         }
       }
 
+      // The fee is the operator's: it settles in their connected Stripe
+      // account, not Concord's (lib/stripe.js destinationChargeFields).
+      const payee = payeeConnectedAccount(ctx, userId);
+      if (!payee) return { ok: false, error: PAYEE_NOT_CONNECTED, message: PAYEE_NOT_CONNECTED_MESSAGE };
+
       let pi;
       try {
         pi = await createPaymentIntent({
+          ...destinationChargeFields(payee, amountCents),
           amount: String(amountCents),
           currency: "usd",
           "automatic_payment_methods[enabled]": "true",

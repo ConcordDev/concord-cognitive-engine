@@ -12,13 +12,16 @@ import { getBalance } from "./balances.js";
 import { mintCoins, burnCoins } from "./coin-service.js";
 import { handleChargeback } from "./chargeback-handler.js";
 import { resolveFrontendUrl } from "../lib/frontend-url.js";
+import { stripeSecretKey, isStripeSecretConfigured, stripeWebhookSecrets, estimateStripeFeeCents } from "../lib/stripe.js";
+import { clawBackTokenPurchase, restoreDisputedPurchase, findTokenPurchase } from "./purchase-clawback.js";
 
 // ── Config ──────────────────────────────────────────────────────────────────
 
-const STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY || "";
-const STRIPE_WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET || "";
-const _STRIPE_CONNECT_CLIENT_ID = process.env.STRIPE_CONNECT_CLIENT_ID || "";
-const STRIPE_ENABLED = Boolean(STRIPE_SECRET_KEY);
+// A placeholder key (sk_REPLACE_ME…) is NOT a configured key: payments stay
+// off and the UI shows them as unavailable, rather than reading as on and
+// failing at the first buy. See stripeSecretKey() in lib/stripe.js.
+const STRIPE_SECRET_KEY = stripeSecretKey();
+const STRIPE_ENABLED = isStripeSecretConfigured();
 
 const TOKENS_PER_USD = Number(process.env.TOKENS_PER_USD) || 1;
 const MIN_PURCHASE_TOKENS = 1;
@@ -63,6 +66,13 @@ function markEventProcessed(db, eventId, eventType) {
 }
 
 // ── Stripe Account Storage ──────────────────────────────────────────────────
+//
+// A creator can be paid out when their connected account has finished
+// onboarding and Stripe will pay out to it. Both are read from Stripe's own
+// account object, by the webhook and by refreshConnectStatus below.
+function accountReadyForPayouts(account) {
+  return Boolean(account?.details_submitted && account?.payouts_enabled);
+}
 
 function getStripeAccount(db, userId) {
   return db.prepare("SELECT * FROM stripe_connected_accounts WHERE user_id = ?").get(userId) || null;
@@ -81,9 +91,81 @@ function upsertStripeAccount(db, userId, stripeAccountId) {
   );
 }
 
-function markOnboardingComplete(db, userId) {
-  db.prepare("UPDATE stripe_connected_accounts SET onboarding_complete = 1, updated_at = ? WHERE user_id = ?")
-    .run(nowISO(), userId);
+function setOnboardingComplete(db, userId, complete) {
+  db.prepare("UPDATE stripe_connected_accounts SET onboarding_complete = ?, updated_at = ? WHERE user_id = ?")
+    .run(complete ? 1 : 0, nowISO(), userId);
+}
+
+/**
+ * Record what Stripe says about a connected account. Shared by the
+ * account.updated webhook and refreshConnectStatus. Returns the user it
+ * belongs to and whether payouts are ready, or null for an unknown account.
+ */
+export function applyConnectAccountState(db, accountId, account, source) {
+  const row = db.prepare(
+    "SELECT user_id, onboarding_complete FROM stripe_connected_accounts WHERE stripe_account_id = ?",
+  ).get(accountId);
+  if (!row) return null;
+  const ready = accountReadyForPayouts(account);
+  if (ready !== Boolean(row.onboarding_complete)) {
+    setOnboardingComplete(db, row.user_id, ready);
+    economyAudit(db, {
+      action: ready ? "stripe_connect_onboarding_complete" : "stripe_connect_payouts_disabled",
+      userId: row.user_id,
+      details: { stripeAccountId: accountId, source },
+    });
+  }
+  return { userId: row.user_id, ready };
+}
+
+/**
+ * Ask Stripe whether a creator's connected account is ready, and record it.
+ *
+ * Why this exists: `account.updated` for a CONNECTED account is only sent to a
+ * Connect webhook endpoint ("Listen to events on Connected accounts"), which
+ * is a separate endpoint from the platform one. With only the platform
+ * endpoint set up, that event never arrived, onboarding_complete stayed 0,
+ * and every withdrawal failed with stripe_connect_not_complete. Reading the
+ * account directly works with or without the Connect endpoint: the status
+ * route calls this when a creator returns from onboarding, and the payout
+ * path calls it before refusing.
+ */
+export async function refreshConnectStatus(db, userId) {
+  const account = getStripeAccount(db, userId);
+  if (!account?.stripe_account_id) return { connected: false };
+  const stripeClient = await getStripe();
+  if (!stripeClient) return { connected: true, onboardingComplete: Boolean(account.onboarding_complete), refreshed: false };
+  try {
+    const remote = await stripeClient.accounts.retrieve(account.stripe_account_id);
+    const applied = applyConnectAccountState(db, account.stripe_account_id, remote, "account_retrieve");
+    return { connected: true, onboardingComplete: Boolean(applied?.ready), refreshed: true };
+  } catch (err) {
+    console.error("[economy] connect_status_refresh_failed:", err.message);
+    return { connected: true, onboardingComplete: Boolean(account.onboarding_complete), refreshed: false };
+  }
+}
+
+/**
+ * The cash Stripe actually paid Concord for a charge, in cents: the balance
+ * transaction's `net` (amount minus Stripe's fee). Falls back to the amount
+ * minus the standard 2.9% + 30¢ when Stripe's number cannot be read.
+ */
+async function netCashCents(stripeClient, paymentIntentId, amountCents) {
+  try {
+    if (paymentIntentId) {
+      const pi = await stripeClient.paymentIntents.retrieve(String(paymentIntentId), {
+        expand: ["latest_charge.balance_transaction"],
+      });
+      const bt = pi?.latest_charge?.balance_transaction;
+      if (bt && typeof bt === "object" && Number.isFinite(bt.net)) {
+        return { cents: bt.net, feeCents: bt.fee, source: "stripe_balance_transaction" };
+      }
+    }
+  } catch (err) {
+    console.warn("[economy] balance_transaction_lookup_failed:", err.message);
+  }
+  const fee = estimateStripeFeeCents(amountCents);
+  return { cents: Math.max(0, amountCents - fee), feeCents: fee, source: "estimate_2.9pct_30c" };
 }
 
 // ── B2: Create Checkout Session ─────────────────────────────────────────────
@@ -188,21 +270,89 @@ export function _reverseFailedWithdrawal(db, { withdrawalId, concordUserId, amou
   tx();
 }
 
+async function retrieveCharge(stripeClient, chargeOrId) {
+  if (chargeOrId && typeof chargeOrId === "object") return chargeOrId;
+  if (!chargeOrId) return null;
+  try { return await stripeClient.charges.retrieve(String(chargeOrId)); } catch { return null; }
+}
+
+/** Cash a chargeback cost Concord: Stripe's dispute balance transactions, else amount + $15. */
+function disputeCashOutCents(dispute, amountCents) {
+  const bts = Array.isArray(dispute?.balance_transactions) ? dispute.balance_transactions : [];
+  const net = bts.reduce((sum, bt) => sum + (Number.isFinite(bt?.net) ? bt.net : 0), 0);
+  if (net < 0) return -net;
+  return amountCents + 1500;
+}
+
+/**
+ * A lens payment (destination charge) was refunded or charged back. Stripe
+ * takes the money from Concord's platform balance, but the funds had already
+ * been transferred to the shop owner — reverse that transfer pro rata so the
+ * owner, not Concord, bears their own refund. Idempotent on the cumulative
+ * target, so a re-delivery or a second partial refund only reverses the rest.
+ */
+async function reverseDestinationTransfer(db, stripeClient, { charge, fraction, reason, sourceId, requestId, ip }) {
+  try {
+    const transferId = typeof charge.transfer === "string" ? charge.transfer : charge.transfer?.id;
+    if (!transferId) return { ok: false, error: "no_transfer" };
+    const transfer = await stripeClient.transfers.retrieve(transferId);
+    const f = Math.max(0, Math.min(1, Number(fraction) || 0));
+    const target = Math.round(transfer.amount * f);
+    const delta = target - (transfer.amount_reversed || 0);
+    if (delta <= 0) return { ok: true, action: "already_reversed" };
+    const reversal = await stripeClient.transfers.createReversal(
+      transferId,
+      { amount: delta, metadata: { reason, sourceId: String(sourceId || "") } },
+      { idempotencyKey: `lens_reversal:${transferId}:${reason}:${target}` },
+    );
+    economyAudit(db, {
+      action: "lens_payment_transfer_reversed",
+      userId: charge.metadata?.concord_user_id || "unknown",
+      amount: delta / 100,
+      details: { reason, sourceId, chargeId: charge.id, transferId, reversalId: reversal?.id, destination: transfer.destination },
+      requestId, ip,
+    });
+    return { ok: true, action: "reversed", cents: delta };
+  } catch (err) {
+    // The owner's balance may be too low to reverse; Stripe then leaves the
+    // loss on the platform. Record it for manual follow-up.
+    economyAudit(db, {
+      action: "lens_payment_reversal_failed",
+      userId: charge?.metadata?.concord_user_id || "unknown",
+      details: { reason, sourceId, chargeId: charge?.id, error: err.message },
+      requestId, ip,
+    });
+    return { ok: false, error: "reversal_failed" };
+  }
+}
+
 export async function handleWebhook(db, { rawBody, signature, requestId, ip }) {
   const stripeClient = await getStripe();
   if (!stripeClient) return { ok: false, error: "stripe_not_configured" };
 
-  // Guard: webhook secret must be configured for signature verification to work
-  if (!STRIPE_WEBHOOK_SECRET) {
+  // Guard: a webhook secret must be configured for signature verification.
+  // Two endpoints can deliver here: the platform endpoint
+  // (STRIPE_WEBHOOK_SECRET) and the Connect endpoint that carries events from
+  // creators' connected accounts (STRIPE_CONNECT_WEBHOOK_SECRET). An event
+  // signed by either is accepted; placeholders are ignored.
+  const secrets = stripeWebhookSecrets();
+  if (secrets.length === 0) {
     console.error("[Stripe Webhook] STRIPE_WEBHOOK_SECRET is not configured — rejecting webhook");
     return { ok: false, error: "webhook_secret_not_configured" };
   }
 
   let event;
-  try {
-    event = stripeClient.webhooks.constructEvent(rawBody, signature, STRIPE_WEBHOOK_SECRET);
-  } catch (err) {
-    console.error("[economy] webhook_signature_invalid:", err.message);
+  let lastErr = null;
+  for (const secret of secrets) {
+    try {
+      event = stripeClient.webhooks.constructEvent(rawBody, signature, secret);
+      break;
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  if (!event) {
+    console.error("[economy] webhook_signature_invalid:", lastErr?.message);
     return { ok: false, error: "webhook_signature_invalid" };
   }
 
@@ -242,9 +392,16 @@ export async function handleWebhook(db, { rawBody, signature, requestId, ip }) {
             return { ok: false, error: "token_credit_failed", detail: result.error };
           }
 
-          // Mint coins in treasury — keeps treasury.total_usd and total_coins in sync with ledger
+          // Mint coins in treasury. The USD side is the cash Stripe actually
+          // paid out for this charge (after its ~2.9% + 30¢), not the sticker
+          // price — otherwise the treasury overstates the real cash it holds.
+          const amountCents = Number.isFinite(session.amount_total)
+            ? session.amount_total
+            : Math.round((tokenCount / TOKENS_PER_USD) * 100);
+          const cash = await netCashCents(stripeClient, session.payment_intent, amountCents);
           const mintResult = mintCoins(db, {
             amount: tokenCount,
+            usdAmount: cash.cents / 100,
             userId,
             refId: `stripe_mint:${event.id}`,
             requestId,
@@ -278,6 +435,9 @@ export async function handleWebhook(db, { rawBody, signature, requestId, ip }) {
               fee: result.fee,
               net: result.net,
               source: purchaseSource,
+              stripeFeeCents: cash.feeCents,
+              cashReceivedCents: cash.cents,
+              cashSource: cash.source,
             },
             requestId,
             ip,
@@ -329,22 +489,14 @@ export async function handleWebhook(db, { rawBody, signature, requestId, ip }) {
     }
 
     case "account.updated": {
-      // Stripe Connect: update onboarding status
+      // Stripe Connect: onboarding status. Delivered only to a Connect
+      // endpoint (STRIPE_CONNECT_WEBHOOK_SECRET); refreshConnectStatus covers
+      // the case where that endpoint is not set up. Payouts need the account
+      // to be submitted and payout-enabled; charges_enabled is not required
+      // for a creator who only receives transfers. A later restriction
+      // (payouts disabled) flips it back off.
       const account = event.data.object;
-      if (account.charges_enabled && account.payouts_enabled) {
-        // Find user by stripe account id
-        const row = db.prepare(
-          "SELECT user_id FROM stripe_connected_accounts WHERE stripe_account_id = ?",
-        ).get(account.id);
-        if (row) {
-          markOnboardingComplete(db, row.user_id);
-          economyAudit(db, {
-            action: "stripe_connect_onboarding_complete",
-            userId: row.user_id,
-            details: { stripeAccountId: account.id },
-          });
-        }
-      }
+      applyConnectAccountState(db, event.account || account.id, account, "webhook");
       break;
     }
 
@@ -383,15 +535,80 @@ export async function handleWebhook(db, { rawBody, signature, requestId, ip }) {
     }
 
     case "charge.dispute.created": {
+      // Chargeback. Stripe has already taken the disputed amount plus its
+      // dispute fee. A card purchase of CC is clawed back from the buyer's
+      // wallet (it used to be only logged, leaving the buyer the coin AND the
+      // cash). A lens payment that went to a shop owner reverses that
+      // transfer. Anything else falls to the reserve path.
       const dispute = event.data.object;
       const amountCents = dispute.amount; // Stripe amounts are already in cents
-      await handleChargeback(db, {
-        chargebackAmountCents: amountCents,
-        stripeDisputeId: dispute.id,
-        paymentIntentId: dispute.payment_intent,
-        requestId,
-        ip,
-      });
+      const charge = await retrieveCharge(stripeClient, dispute.charge);
+      const chargeAmount = charge?.amount || amountCents;
+      const disputeCostCents = disputeCashOutCents(dispute, amountCents);
+      if (findTokenPurchase(db, dispute.payment_intent)) {
+        clawBackTokenPurchase(db, {
+          paymentIntentId: dispute.payment_intent,
+          reason: "dispute",
+          fraction: chargeAmount > 0 ? amountCents / chargeAmount : 1,
+          cashOutCents: disputeCostCents,
+          sourceId: dispute.id,
+          requestId, ip,
+        });
+      } else if (charge?.transfer) {
+        await reverseDestinationTransfer(db, stripeClient, {
+          charge, fraction: chargeAmount > 0 ? amountCents / chargeAmount : 1,
+          reason: "dispute", sourceId: dispute.id, requestId, ip,
+        });
+      } else {
+        await handleChargeback(db, {
+          chargebackAmountCents: amountCents,
+          stripeDisputeId: dispute.id,
+          paymentIntentId: dispute.payment_intent,
+          requestId,
+          ip,
+        });
+      }
+      break;
+    }
+
+    case "charge.dispute.closed": {
+      // Won: Stripe returns the disputed funds, so the clawed-back coin goes
+      // back to the buyer. Lost: the clawback stands; nothing to do.
+      const dispute = event.data.object;
+      if (dispute.status === "won") {
+        restoreDisputedPurchase(db, {
+          paymentIntentId: dispute.payment_intent,
+          disputeId: dispute.id,
+          cashInCents: dispute.amount,
+          requestId, ip,
+        });
+      }
+      break;
+    }
+
+    case "charge.refunded": {
+      // A refund — including one issued by hand from Stripe's dashboard,
+      // which previously had no handler at all. amount_refunded is
+      // cumulative, so the clawback is computed against the running total
+      // and a second partial refund only takes the difference.
+      const charge = event.data.object;
+      const fraction = charge.amount > 0 ? charge.amount_refunded / charge.amount : 0;
+      if (findTokenPurchase(db, charge.payment_intent)) {
+        const prior = event.data.previous_attributes?.amount_refunded;
+        const deltaCents = Number.isFinite(prior) ? charge.amount_refunded - prior : charge.amount_refunded;
+        clawBackTokenPurchase(db, {
+          paymentIntentId: charge.payment_intent,
+          reason: "refund",
+          fraction,
+          cashOutCents: Math.max(0, deltaCents),
+          sourceId: charge.id,
+          requestId, ip,
+        });
+      } else if (charge.transfer) {
+        await reverseDestinationTransfer(db, stripeClient, {
+          charge, fraction, reason: "refund", sourceId: charge.id, requestId, ip,
+        });
+      }
       break;
     }
 
@@ -615,9 +832,16 @@ export async function createConnectOnboarding(db, { userId, requestId, ip }) {
   } else {
     // Create new Express account
     try {
+      // Request the capabilities the account is used for: transfers (creator
+      // payouts) and card_payments (lens payments settle on behalf of the
+      // owner). Without them Stripe never enables payouts on the account.
       const account = await stripeClient.accounts.create({
         type: "express",
         metadata: { userId },
+        capabilities: {
+          transfers: { requested: true },
+          card_payments: { requested: true },
+        },
       });
       accountId = account.id;
       upsertStripeAccount(db, userId, accountId);
@@ -678,7 +902,12 @@ export async function processStripeWithdrawal(db, { withdrawalId, requestId, ip 
   if (wd.status !== "approved") return { ok: false, error: "withdrawal_not_approved", currentStatus: wd.status };
 
   // Check user has connected Stripe account
-  const account = getStripeAccount(db, wd.user_id);
+  let account = getStripeAccount(db, wd.user_id);
+  if (account && !account.onboarding_complete) {
+    // The webhook may not have arrived (see refreshConnectStatus); ask Stripe.
+    await refreshConnectStatus(db, wd.user_id);
+    account = getStripeAccount(db, wd.user_id);
+  }
   if (!account || !account.onboarding_complete) {
     return { ok: false, error: "stripe_connect_not_complete" };
   }
