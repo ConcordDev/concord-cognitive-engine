@@ -6,7 +6,8 @@
  * metal base. Pins the corrected band and the neighbours that must
  * not move.
  */
-import { describe, it, expect } from "vitest";
+import { describe, it } from "node:test";
+import { expect } from "./lib/expect.js";
 import registerMaterialsActions from "../domains/materials.js";
 
 const actions = new Map();

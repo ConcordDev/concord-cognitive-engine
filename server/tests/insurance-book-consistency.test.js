@@ -5,7 +5,8 @@
  *     build time, so a past-due row still read "renews in 1d".
  * (c) client-add stored free text ('whenever') as a birth date.
  */
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, beforeEach } from "node:test";
+import { expect } from "./lib/expect.js";
 import registerInsuranceActions from "../domains/insurance.js";
 
 const actions = new Map();
