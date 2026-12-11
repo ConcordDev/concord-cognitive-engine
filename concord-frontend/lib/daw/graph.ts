@@ -148,6 +148,9 @@ export class ProjectGraph {
   readonly masteringChain: DeviceChain;
   readonly masterFader: GainNode;
   readonly masterAnalyser: AnalyserNode | null;
+  /** Left and right of the master, for the phase scope. */
+  readonly masterAnalyserL: AnalyserNode | null = null;
+  readonly masterAnalyserR: AnalyserNode | null = null;
   readonly channels = new Map<string, ChannelNodes>();
   private opts: GraphOptions;
   private buffers = new Map<string, AudioBuffer>();
@@ -181,6 +184,14 @@ export class ProjectGraph {
       this.masterAnalyser = ctx.createAnalyser();
       this.masterAnalyser.fftSize = 2048;
       this.masterFader.connect(this.masterAnalyser);
+      const split = ctx.createChannelSplitter(2);
+      this.masterFader.connect(split);
+      this.masterAnalyserL = ctx.createAnalyser();
+      this.masterAnalyserR = ctx.createAnalyser();
+      this.masterAnalyserL.fftSize = 1024;
+      this.masterAnalyserR.fftSize = 1024;
+      split.connect(this.masterAnalyserL, 0);
+      split.connect(this.masterAnalyserR, 1);
     } else {
       this.masterAnalyser = null;
     }

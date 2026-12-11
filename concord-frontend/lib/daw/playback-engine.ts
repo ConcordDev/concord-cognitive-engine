@@ -18,6 +18,17 @@ import { bakeClipPlayback } from './clip-edit';
 import { correlation } from './dsp/live-loudness';
 import { REF_MAX_BYTES, ReferencePlayer, type ReferenceControl, type ReferenceInfo } from './reference';
 
+export interface MasterLoudnessReading {
+  integratedLufs: number;
+  truePeakDbtp: number;
+  /** Last 400 ms. */
+  momentaryLufs: number;
+  /** Last 3 s. */
+  shortTermLufs: number;
+  /** Loudness range (LU) over the current play. */
+  rangeLu: number;
+}
+
 export type TransportState = 'stopped' | 'playing' | 'counting-in';
 type Listener = () => void;
 
@@ -358,8 +369,29 @@ export class StudioEngine {
     return this.graph.channels.get(trackId)?.chain.reductionDb(effectId) ?? 0;
   }
 
-  masterLoudness(): { integratedLufs: number; truePeakDbtp: number } {
-    return { integratedLufs: this.graph.loudness.integratedLufs(), truePeakDbtp: this.graph.loudness.truePeakDbtp() };
+  masterLoudness(): MasterLoudnessReading {
+    const l = this.graph.loudness;
+    return {
+      integratedLufs: l.integratedLufs(),
+      truePeakDbtp: l.truePeakDbtp(),
+      momentaryLufs: l.momentaryLufs(),
+      shortTermLufs: l.shortTermLufs(),
+      rangeLu: l.rangeLu(),
+    };
+  }
+
+  private stereoL = new Float32Array(1024);
+  private stereoR = new Float32Array(1024);
+
+  /** Latest left and right samples of the master, for the phase scope (null without analysers). */
+  masterStereo(): { left: Float32Array; right: Float32Array } | null {
+    const a = this.graph.masterAnalyserL;
+    const b = this.graph.masterAnalyserR;
+    if (!a || !b) return null;
+    if (this.stereoL.length !== a.fftSize) { this.stereoL = new Float32Array(a.fftSize); this.stereoR = new Float32Array(b.fftSize); }
+    a.getFloatTimeDomainData(this.stereoL as Float32Array<ArrayBuffer>);
+    b.getFloatTimeDomainData(this.stereoR as Float32Array<ArrayBuffer>);
+    return { left: this.stereoL, right: this.stereoR };
   }
 
   dispose(): void {

@@ -3,12 +3,18 @@
  * the same gated integrated-loudness function as the offline report.
  */
 
-import { integratedFromBlockPowers, kWeightedMeanSquare, truePeak } from './loudness';
+import { integratedFromBlockPowers, kWeightedMeanSquare, loudnessRangeFromShortTerm, toLufs, truePeak } from './loudness';
+
+/** 400 ms blocks every 100 ms that fit inside a 3 s short-term window. */
+export const SHORT_TERM_BLOCKS = 27;
+const HISTORY = 20000;
 
 export class LiveLoudness {
   private pendingL: number[] = [];
   private pendingR: number[] = [];
   private powers: number[] = [];
+  /** Short-term loudness once per block, for the loudness range. */
+  private shortTerm: number[] = [];
   private peak = 0;
   private rate = 48000;
 
@@ -16,6 +22,7 @@ export class LiveLoudness {
     this.pendingL = [];
     this.pendingR = [];
     this.powers = [];
+    this.shortTerm = [];
     this.peak = 0;
   }
 
@@ -35,8 +42,33 @@ export class LiveLoudness {
       if (tp > this.peak) this.peak = tp;
       this.pendingL.splice(0, step);
       this.pendingR.splice(0, step);
-      if (this.powers.length > 20000) this.powers.splice(0, this.powers.length - 20000);
+      if (this.powers.length > HISTORY) this.powers.splice(0, this.powers.length - HISTORY);
+      const st = this.shortTermLufs();
+      if (Number.isFinite(st)) {
+        this.shortTerm.push(st);
+        if (this.shortTerm.length > HISTORY) this.shortTerm.splice(0, this.shortTerm.length - HISTORY);
+      }
     }
+  }
+
+  /** Momentary loudness: the latest 400 ms block (−Infinity before one is complete). */
+  momentaryLufs(): number {
+    const p = this.powers[this.powers.length - 1];
+    return p === undefined ? Number.NEGATIVE_INFINITY : toLufs(p);
+  }
+
+  /** Short-term loudness over the last 3 s (−Infinity until 3 s have played). */
+  shortTermLufs(): number {
+    const n = this.powers.length;
+    if (n < SHORT_TERM_BLOCKS) return Number.NEGATIVE_INFINITY;
+    let sum = 0;
+    for (let i = n - SHORT_TERM_BLOCKS; i < n; i++) sum += this.powers[i];
+    return toLufs(sum / SHORT_TERM_BLOCKS);
+  }
+
+  /** Loudness range in LU over the current play (0 until there is enough to measure). */
+  rangeLu(): number {
+    return loudnessRangeFromShortTerm(this.shortTerm);
   }
 
   integratedLufs(): number {
