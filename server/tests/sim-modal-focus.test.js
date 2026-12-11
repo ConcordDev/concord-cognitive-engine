@@ -9,10 +9,13 @@
  * raises its mobile offset above the tab bar. All assertions fail on
  * the pristine SimConsole.
  */
-const { test } = require('node:test');
-const assert = require('node:assert');
-const fs = require('node:fs');
-const path = require('node:path');
+import { test } from 'node:test';
+import assert from 'node:assert';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const SRC = fs.readFileSync(
   path.join(__dirname, '..', '..', 'concord-frontend', 'components', 'sim', 'SimConsole.tsx'),
