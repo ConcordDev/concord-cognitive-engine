@@ -1405,10 +1405,6 @@ export default function registerAccountingActions(registerLensAction) {
     // account, not Concord's (lib/stripe.js destinationChargeFields).
     const payee = payeeConnectedAccount(ctx, userId);
     if (!payee) return { ok: false, error: PAYEE_NOT_CONNECTED_MESSAGE, code: PAYEE_NOT_CONNECTED };
-    // The customer pays the card fee as its own line; the user gets the full
-    // invoice total and the application fee is exactly that card fee.
-    const destination = destinationChargeFields(payee, amountCents);
-    const cardFeeCents = Number(destination["metadata[concord_card_fee_cents]"]);
 
     async function stripePost(path, formBody) {
       const url = `https://api.stripe.com/v1${path}`;
@@ -1450,14 +1446,6 @@ export default function registerAccountingActions(registerLensAction) {
         currency: "usd",
         description: `${inv.number} — ${inv.customerName}`,
       });
-      if (cardFeeCents > 0) {
-        await stripePost("/invoiceitems", {
-          customer: stripeCustomerId,
-          amount: String(cardFeeCents),
-          currency: "usd",
-          description: "Card processing fee (Stripe)",
-        });
-      }
 
       // 3. Create Invoice (collection_method=send_invoice → emails the
       //    hosted_invoice_url to the customer).
@@ -1467,11 +1455,7 @@ export default function registerAccountingActions(registerLensAction) {
         days_until_due: "30",
         "metadata[concord_user_id]": userId,
         "metadata[concord_invoice_id]": inv.id,
-        on_behalf_of: destination.on_behalf_of,
-        "transfer_data[destination]": destination["transfer_data[destination]"],
-        application_fee_amount: destination.application_fee_amount,
-        "metadata[concord_base_cents]": destination["metadata[concord_base_cents]"],
-        "metadata[concord_card_fee_cents]": destination["metadata[concord_card_fee_cents]"],
+        ...destinationChargeFields(payee, amountCents),
       });
 
       // 4. Finalize so the URL is live
@@ -1492,8 +1476,6 @@ export default function registerAccountingActions(registerLensAction) {
           hostedUrl: finalized.hosted_invoice_url,
           pdfUrl: finalized.invoice_pdf,
           stripeInvoiceId: finalized.id,
-          cardFeeUsd: cardFeeCents / 100,
-          chargedTotalUsd: (amountCents + cardFeeCents) / 100,
         },
       };
     } catch (e) {

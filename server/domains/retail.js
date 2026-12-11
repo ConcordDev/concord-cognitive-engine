@@ -1413,8 +1413,6 @@ export default function registerRetailActions(registerLensAction) {
     // account, not Concord's (lib/stripe.js destinationChargeFields).
     const payee = payeeConnectedAccount(ctx, userId);
     if (!payee) return { ok: false, error: PAYEE_NOT_CONNECTED_MESSAGE, code: PAYEE_NOT_CONNECTED };
-    // The payer is charged the card fee on top; the payee gets the full amount.
-    const destination = destinationChargeFields(payee, amountCents);
 
     try {
       const formBody = {
@@ -1423,7 +1421,7 @@ export default function registerRetailActions(registerLensAction) {
         "automatic_payment_methods[enabled]": "true",
         "metadata[concord_user_id]": userId,
         "metadata[concord_cart_id]": cartId,
-        ...destination,
+        ...destinationChargeFields(payee, amountCents),
       };
       // Reader-driven Terminal: caller passes terminal=true to request
       // a manual capture flow that the Terminal SDK can complete.
@@ -1445,8 +1443,6 @@ export default function registerRetailActions(registerLensAction) {
           paymentIntentId: pi.id,
           total,
           subtotal: Math.round(subtotalAfter * 100) / 100,
-          cardFeeUsd: Number(destination["metadata[concord_card_fee_cents]"]) / 100,
-          chargedTotalUsd: Number(destination.amount) / 100,
           tax: Math.round(tax * 100) / 100,
           status: pi.status,
           taxRate,
@@ -1488,10 +1484,7 @@ export default function registerRetailActions(registerLensAction) {
       return { ok: false, error: "payment-intent metadata mismatch (user/cart)" };
     }
 
-    // The intent's amount includes the card fee the shopper paid on top; the
-    // sale total is the base the shop receives.
-    const total = cart.pendingPaymentIntentTotal
-      ?? (Number(pi.metadata?.concord_base_cents ?? pi.amount) / 100);
+    const total = cart.pendingPaymentIntentTotal ?? (pi.amount / 100);
     const taxRate = cart.pendingPaymentIntentTaxRate ?? 0;
     const subtotal = cart.lines.reduce((sum, l) => sum + l.qty * l.unitPrice, 0);
     const discount = (subtotal * cart.discountPercent) / 100;

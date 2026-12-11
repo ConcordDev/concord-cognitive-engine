@@ -757,8 +757,6 @@ export default function registerHealthcareActions(registerLensAction) {
         error: "This provider does not take payment through Concord. Pay the co-pay to the practice directly; no charge was made.",
       };
     }
-    // The patient is charged the card fee on top; the provider gets the full co-pay.
-    const destination = destinationChargeFields(payee, amountCents);
 
     try {
       const url = `https://api.stripe.com/v1/payment_intents`;
@@ -770,7 +768,7 @@ export default function registerHealthcareActions(registerLensAction) {
         "metadata[concord_user_id]": userId,
         "metadata[concord_appointment_id]": appt.id,
         "metadata[concord_purpose]": "healthcare_copay",
-        ...destination,
+        ...destinationChargeFields(payee, amountCents),
       }).toString();
       const r = await fetch(url, {
         method: "POST",
@@ -792,8 +790,6 @@ export default function registerHealthcareActions(registerLensAction) {
           clientSecret: data.client_secret,
           paymentIntentId: data.id,
           copayUsd: appt.copayUsd,
-          cardFeeUsd: Number(destination["metadata[concord_card_fee_cents]"]) / 100,
-          chargedTotalUsd: Number(destination.amount) / 100,
           status: data.status,
         },
       };

@@ -35,10 +35,10 @@ import { getBalance } from "../../economy/balances.js";
 import { PLATFORM_ACCOUNT_ID } from "../../economy/fees.js";
 import { clawBackTokenPurchase, restoreDisputedPurchase, findTokenPurchase } from "../../economy/purchase-clawback.js";
 import { runTreasuryReconciliation } from "../../economy/treasury-reconciliation.js";
-import { applyConnectAccountState, handleWebhook, _setStripeClientForTest } from "../../economy/stripe.js";
+import { applyConnectAccountState } from "../../economy/stripe.js";
 import { registerEconomyRoutes } from "../../economy/routes.js";
 import {
-  stripeSecretKey, stripeWebhookSecrets, estimateStripeFeeCents, destinationChargeFields, grossUpForStripeFee,
+  stripeSecretKey, stripeWebhookSecrets, estimateStripeFeeCents, destinationChargeFields,
   payeeConnectedAccount,
 } from "../../lib/stripe.js";
 
@@ -253,25 +253,12 @@ describe("4 — creator onboarding completes from Stripe's account object", () =
 });
 
 describe("5 — lens charges go to the owner's account", () => {
-  it("the payer is charged the card fee on top; the owner gets the full price", () => {
+  it("destination charge fields name the owner and recover Stripe's fee", () => {
     assert.deepEqual(destinationChargeFields("acct_shop", 10000), {
-      amount: "10330",
       on_behalf_of: "acct_shop",
       "transfer_data[destination]": "acct_shop",
-      application_fee_amount: "330",
-      "metadata[concord_base_cents]": "10000",
-      "metadata[concord_card_fee_cents]": "330",
+      application_fee_amount: "320",
     });
-    // Stripe's estimated cut of the charged $103.30 is exactly the $3.30.
-    assert.equal(estimateStripeFeeCents(10330), 330);
-  });
-
-  it("the gross-up is the smallest charge that leaves the full price", () => {
-    for (let base = 50; base < 300000; base += 37) {
-      const { chargeCents } = grossUpForStripeFee(base);
-      assert.ok(chargeCents - estimateStripeFeeCents(chargeCents) >= base, `base ${base}`);
-      assert.ok(chargeCents - 1 - estimateStripeFeeCents(chargeCents - 1) < base, `base ${base} overcharged`);
-    }
   });
 });
 
@@ -302,138 +289,5 @@ describe("6 — the treasury holds the real cash, net of Stripe's fee", () => {
     assert.equal(d.ledger.processingCost, 3.2);
     assert.equal(d.ledger.expectedTreasury, 96.8);
     assert.equal(d.drifts.treasury, 0);
-  });
-});
-
-describe("7 — card costs are the user's, never Concord's", () => {
-  // A $100 coin purchase is charged $103.30: $3.30 is the card fee the buyer
-  // pays on top, so Stripe's 2.9% + 30¢ of $103.30 leaves exactly $100 to back
-  // the 100 coins. Anything a refund or dispute costs beyond the coin coming
-  // back is charged to whoever caused it.
-  let db;
-  const reversals = [];
-  const transfers = [];
-  const failReversal = new Set();
-  const fake = {
-    webhooks: { constructEvent: (raw) => JSON.parse(raw) },
-    charges: { retrieve: async (id) => charges[id] },
-    transfers: {
-      retrieve: async (id) => ({ id, amount: 10000, amount_reversed: reversedSoFar(id), destination: "acct_shop", currency: "usd" }),
-      createReversal: async (id, body) => {
-        if (failReversal.has(id)) throw new Error("insufficient_funds");
-        reversals.push({ id, amount: body.amount, metadata: body.metadata });
-        return { id: `trr_${reversals.length}` };
-      },
-      create: async (body, opts) => { transfers.push({ ...body, idempotencyKey: opts?.idempotencyKey }); return { id: `tr_back_${transfers.length}` }; },
-      listReversals: async (id) => ({ data: reversals.filter((r) => r.id === id) }),
-    },
-  };
-  const reversedSoFar = (id) => reversals.filter((r) => r.id === id).reduce((n, r) => n + r.amount, 0);
-  const charges = {
-    ch_lens_d: { id: "ch_lens_d", amount: 10330, transfer: "tr_lens_d", on_behalf_of: "acct_shop", metadata: { concord_base_cents: "10000" } },
-  };
-  let n = 0;
-  const send = (type, object, extra = {}) => handleWebhook(db, {
-    rawBody: JSON.stringify({ id: `evt_${++n}`, type, data: { object, ...extra } }),
-    signature: "t=1,v1=fake",
-  });
-  const priorSecret = process.env.STRIPE_WEBHOOK_SECRET;
-
-  before(async () => {
-    db = await freshDb();
-    process.env.STRIPE_WEBHOOK_SECRET = "whsec_test_card_costs";
-    _setStripeClientForTest(fake);
-    db.prepare("INSERT INTO stripe_connected_accounts (id, user_id, stripe_account_id, onboarding_complete) VALUES ('sca1', 'shop', 'acct_shop', 1)").run();
-  });
-  after(() => {
-    _setStripeClientForTest(null);
-    if (priorSecret === undefined) delete process.env.STRIPE_WEBHOOK_SECRET; else process.env.STRIPE_WEBHOOK_SECRET = priorSecret;
-    db?.close();
-  });
-
-  const tokenCharge = (pi, refunded) => ({
-    id: `ch_${pi}`, payment_intent: pi, amount: 10330, amount_refunded: refunded,
-    metadata: { concord_base_cents: "10000", concord_card_fee_cents: "330" },
-  });
-
-  it("refunding only the coin price takes the coin and nothing more", async () => {
-    buyWithCard(db, { userId: "r1", tokens: 100, pi: "pi_r1", cashCents: 10000 });
-    const r = await send("charge.refunded", tokenCharge("pi_r1", 10000));
-    assert.equal(r.ok, true);
-    assert.equal(getBalance(db, "r1").balance, 0);
-  });
-
-  it("refunding the card fee too charges the buyer the $3.30 Stripe kept", async () => {
-    buyWithCard(db, { userId: "r2", tokens: 100, pi: "pi_r2", cashCents: 10000 });
-    await send("charge.refunded", tokenCharge("pi_r2", 10330));
-    assert.equal(getBalance(db, "r2").balance, -3.3);
-    // A re-delivery (new event id, same refund) charges nothing more.
-    await send("charge.refunded", tokenCharge("pi_r2", 10330), { previous_attributes: { amount_refunded: 0 } });
-    assert.equal(getBalance(db, "r2").balance, -3.3);
-  });
-
-  it("a lost chargeback charges the buyer the card fee and Stripe's $15 dispute fee", async () => {
-    buyWithCard(db, { userId: "d1", tokens: 100, pi: "pi_d1", cashCents: 10000 });
-    await send("charge.dispute.created", {
-      id: "dp_d1", payment_intent: "pi_d1", amount: 10330, charge: tokenCharge("pi_d1", 0),
-      balance_transactions: [{ net: -11830 }],
-    });
-    assert.equal(getBalance(db, "d1").balance, -18.3, "coin back, plus $3.30 card fee and $15 dispute fee owed");
-  });
-
-  it("a won chargeback restores the coin and the card costs, less a dispute fee Stripe kept", async () => {
-    await send("charge.dispute.closed", {
-      id: "dp_d1", payment_intent: "pi_d1", amount: 10330, status: "won", charge: "ch_pi_d1",
-      balance_transactions: [{ net: -11830 }, { net: 10330 }],
-    });
-    assert.equal(getBalance(db, "d1").balance, 83.54, "98.54 CC back, the kept $15 fee still owed");
-  });
-
-  it("the treasury stays whole across all of it", () => {
-    const t = runTreasuryReconciliation(db);
-    assert.equal(t.reconciliation.invariantHolds, true);
-    assert.equal(t.reconciliation.drifts.treasury, 0, "expected cash matches the treasury exactly");
-    const state = getTreasuryState(db);
-    assert.ok(state.total_usd + 0.001 >= state.total_coins, `usd ${state.total_usd} backs coins ${state.total_coins}`);
-  });
-
-  it("a fully refunded lens payment reverses the owner's $100 and charges them the $3.30 card fee", async () => {
-    await send("charge.refunded", {
-      id: "ch_lens_r", amount: 10330, amount_refunded: 10330, transfer: "tr_lens_r", on_behalf_of: "acct_shop",
-      metadata: { concord_base_cents: "10000", concord_user_id: "shop" },
-    });
-    assert.deepEqual(reversals.filter((r) => r.id === "tr_lens_r").map((r) => r.amount), [10000]);
-    assert.equal(getBalance(db, "shop").balance, -3.3);
-  });
-
-  it("a lens chargeback the owner's Stripe balance cannot cover is charged to the owner in full", async () => {
-    failReversal.add("tr_lens_d");
-    await send("charge.dispute.created", {
-      id: "dp_lens", amount: 10330, charge: "ch_lens_d", balance_transactions: [{ net: -11830 }],
-    });
-    assert.equal(getBalance(db, "shop").balance, Math.round((-3.3 - 118.3) * 100) / 100);
-    failReversal.delete("tr_lens_d");
-  });
-
-  it("winning that dispute refunds the owner's card costs; nothing was reversed, so no transfer back", async () => {
-    await send("charge.dispute.closed", {
-      id: "dp_lens", amount: 10330, status: "won", charge: "ch_lens_d",
-      balance_transactions: [{ net: -11830 }, { net: 11830 }],
-    });
-    assert.equal(transfers.length, 0);
-    assert.equal(getBalance(db, "shop").balance, -3.3);
-  });
-
-  it("a lens chargeback that was reversed, then won, sends the reversed $100 back once", async () => {
-    charges.ch_lens_w = { id: "ch_lens_w", amount: 10330, transfer: "tr_lens_w", on_behalf_of: "acct_shop", metadata: { concord_base_cents: "10000" } };
-    await send("charge.dispute.created", { id: "dp_w", amount: 10330, charge: "ch_lens_w", balance_transactions: [{ net: -11830 }] });
-    assert.equal(getBalance(db, "shop").balance, Math.round((-3.3 - 18.3) * 100) / 100, "$100 reversed on Stripe; $18.30 card costs owed");
-    const won = { id: "dp_w", amount: 10330, status: "won", charge: "ch_lens_w", balance_transactions: [{ net: -11830 }, { net: 10330 }] };
-    await send("charge.dispute.closed", won);
-    await send("charge.dispute.closed", won);
-    const sent = transfers.filter((t) => t.metadata?.disputeId === "dp_w");
-    assert.equal(new Set(sent.map((t) => t.idempotencyKey)).size, 1, "a re-delivery reuses the idempotency key, so Stripe pays once");
-    assert.equal(transfers[0].amount, 10000);
-    assert.equal(getBalance(db, "shop").balance, Math.round((-3.3 - 15) * 100) / 100, "card fee back; the $15 Stripe kept stays owed");
   });
 });

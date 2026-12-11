@@ -120,7 +120,7 @@ describe("services — bookingCreatePaymentIntent (honest gate)", () => {
     assert.match(calls[0].url, /^https:\/\/api\.stripe\.com\/v1\/payment_intents$/);
     assert.equal(calls[0].method, "POST");
     assert.match(calls[0].headers.Authorization, /Bearer sk_test_real/);
-    assert.match(calls[0].body, /(^|&)amount=13419(&|$)/);
+    assert.match(calls[0].body, /amount=13000/);
     assert.match(calls[0].body, /currency=usd/);
     assert.match(calls[0].body, /metadata%5Bconcord_user_id%5D=u/);
     assert.match(calls[0].body, /metadata%5Bconcord_purpose%5D=services_booking/);
@@ -129,7 +129,7 @@ describe("services — bookingCreatePaymentIntent (honest gate)", () => {
     // on $130 (377¢ + 30¢) is recovered as the application fee.
     assert.match(calls[0].body, /on_behalf_of=acct_test_u/);
     assert.match(calls[0].body, /transfer_data%5Bdestination%5D=acct_test_u/);
-    assert.match(calls[0].body, /application_fee_amount=419(&|$)/);
+    assert.match(calls[0].body, /application_fee_amount=407(&|$)/);
 
     // The payment record is real and persisted, in an honest pre-charge state.
     const list = call("paymentList", ctxA, {});

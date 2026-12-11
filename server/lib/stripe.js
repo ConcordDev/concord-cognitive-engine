@@ -91,42 +91,14 @@ export function stripeWebhookSecrets() {
  * available (the balance transaction is the authority). US standard pricing:
  * 2.9% + 30¢. Override with STRIPE_FEE_PERCENT / STRIPE_FEE_FIXED_CENTS.
  */
-function stripeFeeTerms() {
+export function estimateStripeFeeCents(amountCents) {
   const pct = Number.isFinite(Number(process.env.STRIPE_FEE_PERCENT)) && process.env.STRIPE_FEE_PERCENT !== undefined
     ? Number(process.env.STRIPE_FEE_PERCENT) : 0.029;
   const fixed = Number.isFinite(Number(process.env.STRIPE_FEE_FIXED_CENTS)) && process.env.STRIPE_FEE_FIXED_CENTS !== undefined
     ? Number(process.env.STRIPE_FEE_FIXED_CENTS) : 30;
-  return { pct, fixed };
-}
-
-export function estimateStripeFeeCents(amountCents) {
-  const { pct, fixed } = stripeFeeTerms();
   const cents = Math.round(Number(amountCents) || 0);
   if (cents <= 0) return 0;
   return Math.min(cents, Math.round(cents * pct) + fixed);
-}
-
-/**
- * The card fee is the payer's, not Concord's. Given the amount the payee (or
- * the CC treasury) must actually receive, return the amount to charge the
- * card so that, after Stripe keeps its ~2.9% + 30¢ of the CHARGED amount,
- * at least `baseCents` is left. `cardFeeCents` is the line the payer sees.
- *
- *   charge = ceil((base + fixed) / (1 - pct))
- *
- * @returns {{ baseCents: number, chargeCents: number, cardFeeCents: number }}
- */
-export function grossUpForStripeFee(baseCents) {
-  const base = Math.round(Number(baseCents) || 0);
-  if (base <= 0) return { baseCents: 0, chargeCents: 0, cardFeeCents: 0 };
-  const { pct, fixed } = stripeFeeTerms();
-  let charge = Math.ceil((base + fixed) / (1 - pct));
-  // Stripe rounds its percentage per charge; walk up until the estimate
-  // leaves the full base, so a rounding cent never comes out of Concord.
-  while (charge - estimateStripeFeeCents(charge) < base) charge += 1;
-  // ...and take the smallest charge that does, so the payer is never over-charged.
-  while (charge - 1 - estimateStripeFeeCents(charge - 1) >= base) charge -= 1;
-  return { baseCents: base, chargeCents: charge, cardFeeCents: charge - base };
 }
 
 // ── Lens payments: money goes to the shop owner, not Concord ────────────────
@@ -135,9 +107,8 @@ export function grossUpForStripeFee(baseCents) {
 // Concord user's own business. Those charges must settle in THAT user's
 // Stripe account (Stripe Connect), never Concord's. They are destination
 // charges: on_behalf_of + transfer_data[destination] make the owner the
-// merchant of record and send them the funds. The payer pays the card fee on
-// top of the price (grossUpForStripeFee); application_fee_amount is exactly
-// that fee, so the owner gets the full price and Concord pays nothing.
+// merchant of record and send them the funds; application_fee_amount
+// recovers Stripe's processing cost so Concord does not pay it out of pocket.
 // Concord takes no cut of lens payments (LENS_PLATFORM_FEE_RATE = 0); adding
 // one is a fee change and needs governance approval.
 
@@ -168,22 +139,14 @@ export function payeeConnectedAccount(dbOrCtx, userId) {
   }
 }
 
-/**
- * Form fields for a destination charge of `baseCents` to `accountId`. The
- * payer is charged base + the card fee (grossUpForStripeFee); the owner
- * receives the full base; the application fee is exactly the card fee, which
- * pays Stripe. Spread this AFTER any `amount` field: it sets `amount`.
- */
-export function destinationChargeFields(accountId, baseCents) {
-  const { baseCents: base, chargeCents, cardFeeCents } = grossUpForStripeFee(baseCents);
-  const fee = Math.min(chargeCents, cardFeeCents + Math.round(base * LENS_PLATFORM_FEE_RATE));
+/** Form fields that make a PaymentIntent or Invoice a destination charge to `accountId`. */
+export function destinationChargeFields(accountId, amountCents) {
+  const cents = Math.round(Number(amountCents) || 0);
+  const fee = Math.min(cents, estimateStripeFeeCents(cents) + Math.round(cents * LENS_PLATFORM_FEE_RATE));
   return {
-    amount: String(chargeCents),
     on_behalf_of: accountId,
     "transfer_data[destination]": accountId,
     application_fee_amount: String(fee),
-    "metadata[concord_base_cents]": String(base),
-    "metadata[concord_card_fee_cents]": String(cardFeeCents),
   };
 }
 
