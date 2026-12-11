@@ -24,8 +24,16 @@
 import { describe, it, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { registerServerCleanExit } from "./lib/server-clean-exit.js";
+import { DOMAIN_RULES } from "../lib/domain-logic.js";
 
 process.env.NODE_ENV = "production";
+// A production boot validates its required secrets (server.js
+// REQUIRED_ENV_PRODUCTION) and exits without them. Supply test-only values
+// when the runner does not, so the suite exercises the gate, not the env.
+if (String(process.env.JWT_SECRET || "").length < 32) process.env.JWT_SECRET = "gb1536-test-only-jwt-secret-0123456789abcdef";
+process.env.ADMIN_PASSWORD ||= "gb1536-test-only-admin-password";
+if (String(process.env.SESSION_SECRET || "").length < 32) process.env.SESSION_SECRET = "gb1536-test-only-session-secret-0123456789abcdef";
+process.env.FRONTEND_URL ||= "https://concord.test"; // oauth routes refuse to mount without one in production
 process.env.AUTH_MODE = "jwt";
 process.env.EMBEDDINGS_ENABLED = "false";
 process.env.CONCORD_NO_LISTEN = "true";
@@ -51,7 +59,8 @@ let publicArtifactId = null;
 const privateArtifactIds = {}; // domain -> id (A-owned)
 
 function ctxFor(userId) {
-  return makeCtx({ user: { id: userId, username: userId, role: "member" }, headers: {} });
+  // makeCtx reads request metadata through Express's req.get(); give the fake request one.
+  return makeCtx({ user: { id: userId, username: userId, role: "member" }, headers: {}, get: () => undefined });
 }
 
 async function seed() {
@@ -107,12 +116,14 @@ async function seed() {
   const mkArtifact = async (ctx, domain, title, visibility) => {
     const res = await dispatchLensRun("lens", "create", {
       domain,
+      // lens.create requires a type the domain accepts (lib/domain-logic.js).
+      type: DOMAIN_RULES.get(domain)?.types?.[0] || domain,
       title,
       data: { body: title },
       meta: { visibility },
     }, ctx);
     assert.ok(res?.ok, `seed create ${domain}/${visibility} failed: ${JSON.stringify(res)?.slice(0, 200)}`);
-    return res.result?.id || res.result?.artifact?.id || res.id;
+    return res.artifact?.id || res.result?.id || res.result?.artifact?.id || res.id;
   };
 
   privateArtifactIds.research = await mkArtifact(ctxA, "research", marker("A", "research"), "private");
@@ -133,8 +144,11 @@ async function seed() {
 
   // One ownerless row (A-created in feed, owner fields stripped after).
   const ownerlessId = await mkArtifact(ctxA, "feed", OWNERLESS_MARKER, "public");
-  if (ownerlessId && STATE.dtus?.has?.(ownerlessId)) {
-    const row = STATE.dtus.get(ownerlessId);
+  // lens.create stores the row in STATE.lensArtifacts (not STATE.dtus).
+  const ownerlessRow = ownerlessId && (STATE.lensArtifacts?.get?.(ownerlessId) || STATE.dtus?.get?.(ownerlessId));
+  assert.ok(ownerlessRow, "the ownerless seed row exists to strip");
+  {
+    const row = ownerlessRow;
     for (const k of ["author", "ownerId", "userId", "createdBy", "authorId", "creator_id"]) delete row[k];
     if (row.meta) delete row.meta.ownerId;
   }

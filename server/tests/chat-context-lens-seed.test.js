@@ -52,11 +52,15 @@ function loadHelper() {
   const factory = new Function(
     "_lensActorIsAnon",
     "_lensAnonVisible",
+    "_lensPrivateHiddenFrom",
     `${fnSrc}; return _lensVisibilityFilter;`,
   );
   return factory(
     (ctx) => !ctx?.actor?.userId || ctx.actor.userId === "anon",
     (a) => a?.meta?.visibility === "public" || a?.meta?.visibility === "published",
+    // explicitly private rows are owner/admin-only, in every domain
+    (ctx, a) => a?.meta?.visibility === "private" && a?.meta?.visibilitySetByOwner === true
+      && a?.ownerId !== ctx?.actor?.userId && ctx?.actor?.role !== "admin",
   );
 }
 
@@ -82,4 +86,16 @@ test("helper behaviour: social domain carries no ownership filter; anon sees gue
   const rows = [art("a", { ownerId: "u2" }), art("b", { ownerId: "u3", meta: { visibility: "public" } })];
   assert.deepEqual(filter({ actor: { userId: "u1" } }, "forum", rows).map((a) => a.id), ["a", "b"]);
   assert.deepEqual(filter({ actor: { userId: "anon" } }, "commonsense", rows).map((a) => a.id), ["b"]);
+});
+
+test("helper behaviour: an owner-chosen private row stays its owner's, social domain included", () => {
+  const filter = loadHelper();
+  const rows = [
+    // lens.create's stamped default ("private", not chosen) stays open in a social domain
+    art("open", { ownerId: "u2", meta: { visibility: "private" } }),
+    art("mine-private", { ownerId: "u2", meta: { visibility: "private", visibilitySetByOwner: true } }),
+  ];
+  assert.deepEqual(filter({ actor: { userId: "u1" } }, "forum", rows).map((a) => a.id), ["open"]);
+  assert.deepEqual(filter({ actor: { userId: "u2" } }, "forum", rows).map((a) => a.id), ["open", "mine-private"]);
+  assert.deepEqual(filter({ actor: { userId: "u9", role: "admin" } }, "forum", rows).map((a) => a.id), ["open", "mine-private"]);
 });

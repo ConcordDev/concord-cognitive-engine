@@ -31,6 +31,13 @@ import assert from "node:assert/strict";
 import { registerServerCleanExit } from "./lib/server-clean-exit.js";
 
 process.env.NODE_ENV = "production";
+// A production boot validates its required secrets (server.js
+// REQUIRED_ENV_PRODUCTION) and exits without them. Supply test-only values
+// when the runner does not, so the suite exercises the gate, not the env.
+if (String(process.env.JWT_SECRET || "").length < 32) process.env.JWT_SECRET = "gb1536-test-only-jwt-secret-0123456789abcdef";
+process.env.ADMIN_PASSWORD ||= "gb1536-test-only-admin-password";
+if (String(process.env.SESSION_SECRET || "").length < 32) process.env.SESSION_SECRET = "gb1536-test-only-session-secret-0123456789abcdef";
+process.env.FRONTEND_URL ||= "https://concord.test"; // oauth routes refuse to mount without one in production
 process.env.AUTH_MODE = "jwt";
 process.env.EMBEDDINGS_ENABLED = "false";
 process.env.CONCORD_NO_LISTEN = "true";
@@ -38,7 +45,13 @@ process.env.CONCORD_LOAD_SHED_ENABLED = "0";
 
 const mod = await import("../server.js");
 const { __TEST__ } = mod;
-const { app, LENS_ACTIONS } = __TEST__;
+const { app, LENS_ACTIONS, resetRateLimitsForIp } = __TEST__;
+// Every probe comes from one loopback IP, and this production-shape boot
+// cannot use the CI limiter bypass. Clear that IP's counters before each
+// probe so the gate under test answers, not the 30/min anonymous limiter.
+async function freshLimits() {
+  for (const ip of ["127.0.0.1", "::ffff:127.0.0.1", "::1"]) await resetRateLimitsForIp(ip);
+}
 registerServerCleanExit(() => __TEST__);
 
 const { lensActionGuestRead } = await import("../lib/lens-action-dispatch.js");
@@ -107,6 +120,7 @@ before(async () => {
 after(() => { try { server?.close(); } catch { /* teardown */ } });
 
 async function call(method, path, { headers = {}, body } = {}) {
+  await freshLimits();
   const res = await fetch(base + path, {
     method,
     headers: { "content-type": "application/json", ...headers },
@@ -138,7 +152,11 @@ describe("guest write gate — production shape (GB-1536)", () => {
     const failures = [];
     for (const r of routes) {
       const probePath = r.path.replace(/:[^/]+/g, "gb1536-probe");
-      const { status } = await call(r.method, probePath, { body: {} });
+      // router.all() registers the pseudo-method "_ALL"; sent literally it is not
+      // an HTTP method and Node's parser answers 400 before Express runs. Probe
+      // such a route with POST, the write shape this suite is about.
+      const method = r.method === "_ALL" ? "POST" : r.method;
+      const { status } = await call(method, probePath, { body: {} });
       // 401/403 = a gate refused it (the app gates answer 401; a few
       // role-gated route stacks answer 403 — both are refusals before
       // any handler ran). 404/405 = the mount never matched (the

@@ -51291,7 +51291,20 @@ function _lensActorIsAnon(ctx) {
 }
 function _lensAnonVisible(artifact) {
   const vis = artifact?.meta?.visibility;
-  return vis === "published" || vis === "public";
+  if (vis !== "published" && vis !== "public") return false;
+  // Ownerless rows fall for anon (CB-0594): with no owner a row is not
+  // verifiably public content, whatever its visibility says.
+  const owner = artifact?.ownerId || artifact?.createdBy || artifact?.createdByUser || artifact?.meta?.ownerId;
+  return !!owner && !_LENS_ANON_IDS.has(String(owner).toLowerCase());
+}
+// Social domains are open to signed-in users, except a row its owner marked
+// private: that stays the owner's (and an admin's) only (GB-1536).
+function _lensPrivateHiddenFrom(ctx, artifact) {
+  // lens.create stamps "private" on every artifact by default, and social-domain
+  // rows have always been open to signed-in users; only a "private" the owner
+  // chose (visibilitySetByOwner) closes one to other accounts.
+  return artifact?.meta?.visibility === "private" && artifact.meta.visibilitySetByOwner === true
+    && !_lensIsOwnerActor(ctx, artifact) && !_lensIsAdminActor(ctx);
 }
 
 // Read visibility — same rule `lens.list`/`lens.get` already enforce: system/
@@ -51301,7 +51314,7 @@ function _lensAnonVisible(artifact) {
 // the social bypass and the ownerless-open branch never apply to them.
 function _lensArtifactVisible(ctx, artifact) {
   if (_lensActorIsAnon(ctx)) return _lensAnonVisible(artifact);
-  if (LENS_SOCIAL_DOMAINS.has(artifact.domain)) return true;
+  if (LENS_SOCIAL_DOMAINS.has(artifact.domain)) return !_lensPrivateHiddenFrom(ctx, artifact);
   if (!artifact.ownerId || artifact.ownerId === "anon") return true;
   if (_lensIsOwnerActor(ctx, artifact) || _lensIsAdminActor(ctx)) return true;
   const vis = artifact.meta?.visibility;
@@ -51533,7 +51546,7 @@ function _lensVisibilityFilter(ctx, domain, artifacts) {
       return false;
     });
   }
-  return artifacts;
+  return artifacts.filter(a => !_lensPrivateHiddenFrom(ctx, a));
 }
 
 register("lens", "list", (ctx, input={}) => {
@@ -51661,7 +51674,11 @@ register("lens", "create", async (ctx, input={}) => {
     ownerId: ctx.actor?.userId || "anon",
     title: trimmedTitle || `New ${type}`,
     data: enrichedData,
-    meta: { tags: meta.tags || [], status: meta.status || "draft", visibility: meta.visibility || "private", scope: meta.scope || "local", ...meta, consent: meta.consent || { publishToMarketplace: false, shareToFeed: false, allowCitations: false, allowAiTraining: false } },
+    meta: { tags: meta.tags || [], status: meta.status || "draft", visibility: meta.visibility || "private", scope: meta.scope || "local", ...meta, consent: meta.consent || { publishToMarketplace: false, shareToFeed: false, allowCitations: false, allowAiTraining: false },
+      // Server-owned (set after the caller's meta): did the owner choose this
+      // visibility, or is it the stamped "private" default? In a social domain
+      // only an owner-chosen "private" hides the row (_lensPrivateHiddenFrom).
+      visibilitySetByOwner: typeof meta.visibility === "string" && meta.visibility.length > 0 },
     createdAt: nowISO(),
     updatedAt: nowISO(),
     version: 1,
@@ -51738,7 +51755,11 @@ register("lens", "update", async (ctx, input={}) => {
     const merged = { ...artifact.data, ...data };
     artifact.data = computeFields(artifact.domain, artifact.type, merged);
   }
-  if (meta !== undefined) artifact.meta = { ...artifact.meta, ...meta };
+  if (meta !== undefined) {
+    artifact.meta = { ...artifact.meta, ...meta };
+    // An owner-supplied visibility is an owner choice (see lens.create).
+    if (typeof meta?.visibility === "string" && meta.visibility.length > 0) artifact.meta.visibilitySetByOwner = true;
+  }
   artifact.updatedAt = nowISO();
   artifact.version = (artifact.version || 1) + 1;
   artifact.qualityScore = scoreArtifact(artifact.domain, artifact.type, artifact.data);
@@ -62276,6 +62297,10 @@ register("vscode", "codeToDtu", async (ctx, input) => {
     human: { summary: `Code snippet from ${filename || "editor"}`, bullets: selection ? [`Lines ${selection.start}-${selection.end}`] : [] },
     core: { definitions: [`Language: ${language}`], examples: [code.slice(0, 1000)] },
     machine: { kind: "code_snippet", code, language, filename, selection, context },
+    // The importer's own code: owned and private (GB-1536). Unstamped, it was
+    // ownerless public substrate that any guest could list.
+    ownerId: (ctx?.actor?.userId && ctx.actor.userId !== "anon") ? ctx.actor.userId : undefined,
+    visibility: "private",
     source: "vscode",
     createdAt: nowISO()
   };
@@ -93467,6 +93492,11 @@ function _substrateSearch(req) {
     if (searchScope !== "local") {
       for (const [id, dtu] of STATE.dtus) {
         if (pool.has(id)) continue;
+        // The corpus privacy rule first (same predicate as lists and by-id
+        // reads): a private row whose owner sits in author / userId /
+        // creator_id rather than ownerId otherwise read as "system" below
+        // and reached every caller, guests included (GB-1536).
+        if (privateDtuHiddenFrom(dtu, userId)) continue;
         // User sovereignty: only include own, system, or published DTUs in global search
         const dtuOwner = dtu.ownerId || "system";
         const vis = dtu.visibility || dtu.meta?.visibility;
@@ -97046,6 +97076,16 @@ export const __TEST__ = Object.freeze({
   VERSION,
   STATE,
   app,
+  // Test-only: forget one client IP's counters in the anonymous and general
+  // limiters. A production-shape suite (NODE_ENV=production, where the CI
+  // bypass is hard-disabled) probes thousands of routes from one loopback IP;
+  // without this every probe past the 30th answers 429 before the auth gate
+  // it is checking ever runs.
+  resetRateLimitsForIp: async (ip) => {
+    for (const limiter of [unauthRateLimiter, rateLimiter]) {
+      try { await limiter?.resetKey?.(globalThis._ipKeyGenerator?.(ip) || ip); } catch { /* test hook */ }
+    }
+  },
   ensureQueues,
   enqueueNotification,
   realtimeEmit,
