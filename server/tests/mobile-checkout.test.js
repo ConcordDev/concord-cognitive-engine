@@ -166,9 +166,9 @@ describe("GET /checkout — parameter validation", () => {
     assert.ok(res.body.includes("Invalid amount"));
   });
 
-  it("returns 400 for amount above $10,000", async () => {
+  it("returns 400 for amount above $2,000 (the daily purchase cap)", async () => {
     const res = await callRoute("get", "/checkout", {
-      query: { userId: "user_1", amount: "10001", token: "valid_token" },
+      query: { userId: "user_1", amount: "2001", token: "valid_token" },
       app: mockApp(),
     });
     assert.equal(res.status, 400);

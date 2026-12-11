@@ -31,8 +31,9 @@ import { activateOnEnterOrSpace } from '@/lib/a11y/editable-target';
 // ── Constants ────────────────────────────────────────────────────────────────
 
 const PRESET_AMOUNTS = [10, 50, 100, 500, 1000] as const;
-const MIN_PURCHASE = 1;
-const MAX_PURCHASE = 100_000;
+// Server-enforced (server/lib/stripe.js): $5 minimum, $2,000 per rolling 24h.
+const MIN_PURCHASE = 5;
+const MAX_PURCHASE = 2_000;
 
 // ── Types ────────────────────────────────────────────────────────────────────
 

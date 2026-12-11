@@ -12,7 +12,10 @@ import { getBalance } from "./balances.js";
 import { mintCoins, burnCoins } from "./coin-service.js";
 import { handleChargeback } from "./chargeback-handler.js";
 import { resolveFrontendUrl } from "../lib/frontend-url.js";
-import { stripeSecretKey, isStripeSecretConfigured, stripeWebhookSecrets, estimateStripeFeeCents } from "../lib/stripe.js";
+import {
+  stripeSecretKey, isStripeSecretConfigured, stripeWebhookSecrets, estimateStripeFeeCents,
+  CENTS_PER_COIN, MIN_COIN_PURCHASE, MAX_COIN_PURCHASE_PER_DAY_CENTS,
+} from "../lib/stripe.js";
 import { clawBackTokenPurchase, restoreDisputedPurchase, findTokenPurchase } from "./purchase-clawback.js";
 import { earnedCoversWithdrawal } from "./withdrawals.js";
 
@@ -24,9 +27,6 @@ import { earnedCoversWithdrawal } from "./withdrawals.js";
 const STRIPE_SECRET_KEY = stripeSecretKey();
 const STRIPE_ENABLED = isStripeSecretConfigured();
 
-const TOKENS_PER_USD = Number(process.env.TOKENS_PER_USD) || 1;
-const MIN_PURCHASE_TOKENS = 1;
-const MAX_PURCHASE_TOKENS = 100_000;
 const MIN_WITHDRAW_TOKENS = Number(process.env.MIN_WITHDRAW_TOKENS) || 10; // GB-1630: minimum is 10 CC (founder ruling, 2026-12-02)
 const MAX_WITHDRAW_TOKENS_PER_DAY = Number(process.env.MAX_WITHDRAW_TOKENS_PER_DAY) || 5000;
 
@@ -178,16 +178,31 @@ async function netCashCents(stripeClient, paymentIntentId, amountCents) {
 
 // ── B2: Create Checkout Session ─────────────────────────────────────────────
 
+/** Coin in this user's checkout sessions over the last 24h that have not expired. */
+export function coinsPurchasedLast24h(db, userId) {
+  return db.prepare(`
+    SELECT COALESCE(SUM(coins), 0) AS c FROM coin_checkout_sessions
+    WHERE user_id = ? AND status != 'expired' AND created_at > datetime('now', '-24 hours')
+  `).get(userId)?.c || 0;
+}
+
 export async function createCheckoutSession(db, { userId, tokens, requestId, ip }) {
   const stripeClient = await getStripe();
   if (!stripeClient) return { ok: false, error: "stripe_not_configured" };
 
-  if (!Number.isInteger(tokens) || tokens < MIN_PURCHASE_TOKENS || tokens > MAX_PURCHASE_TOKENS) {
-    return { ok: false, error: "invalid_token_amount", min: MIN_PURCHASE_TOKENS, max: MAX_PURCHASE_TOKENS };
+  const capCoins = MAX_COIN_PURCHASE_PER_DAY_CENTS / CENTS_PER_COIN;
+  if (!Number.isInteger(tokens) || tokens < MIN_COIN_PURCHASE || tokens > capCoins) {
+    return { ok: false, error: "invalid_token_amount", min: MIN_COIN_PURCHASE, max: capCoins };
+  }
+  // $2,000 per user per rolling 24h, counting completed and still-open
+  // sessions (spec R2/D11).
+  const usedCoins = coinsPurchasedLast24h(db, userId);
+  if ((usedCoins + tokens) * CENTS_PER_COIN > MAX_COIN_PURCHASE_PER_DAY_CENTS) {
+    return { ok: false, error: "daily_purchase_cap", usedCoins, capCoins };
   }
 
-  // Convert tokens to USD cents (1 token = $1 * TOKENS_PER_USD)
-  const priceInCents = Math.round((tokens / TOKENS_PER_USD) * 100);
+  // 1 coin = $1.
+  const priceInCents = tokens * CENTS_PER_COIN;
 
   // Per-request idempotency key for THIS create call. A fresh nonce each call
   // is intentional: two deliberate purchases of the same token amount must each
@@ -215,6 +230,9 @@ export async function createCheckoutSession(db, { userId, tokens, requestId, ip 
         quantity: 1,
       }],
       mode: "payment",
+      // Stripe's minimum. An abandoned checkout stops counting against the
+      // daily cap once Stripe expires it (checkout.session.expired).
+      expires_at: Math.floor(Date.now() / 1000) + 30 * 60,
       success_url: `${frontendUrl()}/billing?success=true&tokens=${tokens}`,
       cancel_url: `${frontendUrl()}/billing?canceled=true`,
       metadata: {
@@ -229,6 +247,10 @@ export async function createCheckoutSession(db, { userId, tokens, requestId, ip 
       // `{ idempotencyKey: withdrawal_payout:<id> }`.
       idempotencyKey,
     });
+
+    db.prepare(
+      "INSERT OR IGNORE INTO coin_checkout_sessions (session_id, user_id, coins) VALUES (?, ?, ?)",
+    ).run(session.id, userId, tokens);
 
     economyAudit(db, {
       action: "checkout_session_created",
@@ -386,7 +408,7 @@ export async function handleWebhook(db, { rawBody, signature, requestId, ip }) {
           // until every write below can land together.
           const amountCents = Number.isFinite(session.amount_total)
             ? session.amount_total
-            : Math.round((tokenCount / TOKENS_PER_USD) * 100);
+            : tokenCount * CENTS_PER_COIN;
           const cash = await netCashCents(stripeClient, session.payment_intent, amountCents);
 
           // The buyer's credit, the treasury mint and the processed-event
@@ -464,6 +486,8 @@ export async function handleWebhook(db, { rawBody, signature, requestId, ip }) {
       // Handle expired checkout sessions — record for audit trail completeness
       const session = event.data.object;
       const { userId: expiredUserId, tokens: expiredTokens } = session.metadata || {};
+      // An expired session no longer counts against the daily purchase cap.
+      db.prepare("UPDATE coin_checkout_sessions SET status = 'expired' WHERE session_id = ?").run(session.id);
 
       economyAudit(db, {
         action: "checkout_session_expired",
@@ -943,7 +967,7 @@ export async function processStripeWithdrawal(db, { withdrawalId, requestId, ip 
   }
 
   // Convert tokens to USD cents
-  const payoutAmountCents = Math.round((wd.net / TOKENS_PER_USD) * 100);
+  const payoutAmountCents = Math.round(wd.net * CENTS_PER_COIN);
 
   // CRITICAL: Correct withdrawal order to prevent money loss on crash.
   // Step 1: Debit ledger with "pending_payout" status FIRST

@@ -24,12 +24,14 @@ export const STRIPE_ENABLED = isStripeSecretConfigured();
 export const STRIPE_WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET || "";
 
 /**
- * CC-to-USD conversion rate.
- * 1 CC = $0.01 USD  (i.e., 100 CC = $1.00 USD)
- * Override with the TOKENS_PER_USD env var (tokens you get per $1).
+ * 1 Concord Coin = $1, backed 1:1 (docs/COIN_MONEY_SPEC.md R2, locked).
+ * Not configurable: an env override could silently re-price every coin.
  */
-export const TOKENS_PER_USD = Number(process.env.TOKENS_PER_USD) || 100;
-const CC_TO_USD = 1 / TOKENS_PER_USD; // 0.01
+export const CENTS_PER_COIN = 100;
+/** Minimum coin purchase: $5. */
+export const MIN_COIN_PURCHASE = 5;
+/** Coin purchases are capped at $2,000 per user per rolling 24 hours. */
+export const MAX_COIN_PURCHASE_PER_DAY_CENTS = 200_000;
 
 // ── Singleton ──────────────────────────────────────────────────────────────────
 
