@@ -10,6 +10,7 @@ import { LayoutList, Grid3x3, Sparkles } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { DAWProject, DAWTrack, DAWClip, SynthPreset, TrackRole } from '@/lib/daw/types';
 import { getStudioEngine } from '@/lib/daw/playback-engine';
+import { editorEmptyHint } from '@/lib/daw/editor-hint';
 import { assetMeta, newId, trackKind, createTrack, createBus, createVca, effect, createMidiClip, note as mkNote, setTransportBpm, writeTempoPoints, type NewTrackKind } from '@/lib/daw/project';
 import { beatsPerBar, bpmAt, projectTempoPoints } from '@/lib/daw/tempo-map';
 import { editClipFromKey, rippleDelete } from '@/lib/daw/clip-edit';
@@ -619,7 +620,7 @@ export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps)
     />
   ) : (
     <div className="flex h-full items-center justify-center px-4 text-center text-xs text-zinc-600">
-      {track && trackKind(track) !== 'audio' ? 'Double-click in the track lane (or an empty Session slot) to make a MIDI clip, then draw notes here.' : track ? 'Press R (or the record key) to record onto the armed track.' : 'Add a track to start.'}
+      {editorEmptyHint(project, track)}
     </div>
   );
 
