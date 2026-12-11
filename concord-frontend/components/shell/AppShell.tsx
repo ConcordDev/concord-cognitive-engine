@@ -43,6 +43,7 @@ import { useEverTrue } from '@/hooks/useEverTrue';
 import { useRouter } from 'next/navigation';
 import { useSessionStore } from '@/store/sessions';
 import { useMusicStore } from '@/lib/music/store';
+import { isAudible, isStudioPath } from '@/lib/music/now-playing-visibility';
 import { useEventRouter } from '@/lib/event-router';
 import { useSocialNotificationToast } from '@/hooks/useSocialNotificationToast';
 import { useChannelInboundToast } from '@/hooks/useChannelInboundToast';
@@ -220,6 +221,11 @@ export function AppShell({ children }: AppShellProps) {
   // waveform/canvas visualizer code.
   const hasNowPlayingTrack = useMusicStore((s) => !!s.nowPlaying.track);
   const nowPlayingEverActive = useEverTrue(hasNowPlayingTrack);
+  // In the studio, a paused track left over from earlier listening is noise
+  // over the producer's own song, so the bar shows there only while music
+  // is actually playing.
+  const nowPlayingAudible = useMusicStore((s) => isAudible(s.nowPlaying.playbackState));
+  const showNowPlaying = nowPlayingEverActive && (!isStudioPath(pathname) || nowPlayingAudible);
 
   useEffect(() => {
     // WebSocket is connected in Providers.tsx — no duplicate connectSocket() here.
@@ -435,7 +441,7 @@ export function AppShell({ children }: AppShellProps) {
       {quickCaptureEverOpened && (
         <QuickCapture isOpen={quickCapture.isOpen} onClose={quickCapture.close} />
       )}
-      {nowPlayingEverActive && <NowPlayingBar />}
+      {showNowPlaying && <NowPlayingBar />}
       <MobileNav />
     </div>
   );
