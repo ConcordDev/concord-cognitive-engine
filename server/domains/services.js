@@ -722,6 +722,8 @@ export default function registerServicesActions(registerLensAction) {
       // Stripe account, not Concord's (lib/stripe.js destinationChargeFields).
       const payee = payeeConnectedAccount(ctx, userId);
       if (!payee) return { ok: false, error: PAYEE_NOT_CONNECTED_MESSAGE, code: PAYEE_NOT_CONNECTED };
+      // The payer is charged the card fee on top; the owner gets the full amount.
+      const destination = destinationChargeFields(payee, amountCents);
 
       const bookingId = p.bookingId ? String(p.bookingId) : null;
       let booking = null;
@@ -759,7 +761,7 @@ export default function registerServicesActions(registerLensAction) {
           "metadata[concord_user_id]": userId,
           "metadata[concord_purpose]": "services_booking",
           "metadata[concord_payment_id]": payment.id,
-          ...destinationChargeFields(payee, amountCents),
+          ...destination,
         };
         if (bookingId) formBody["metadata[concord_booking_id]"] = bookingId;
         const pi = await stripePostServices("/payment_intents", formBody);
@@ -774,6 +776,8 @@ export default function registerServicesActions(registerLensAction) {
             paymentId: payment.id,
             subtotal, tax, tip, discount, total,
             status: pi.status,
+            cardFeeUsd: Number(destination["metadata[concord_card_fee_cents]"]) / 100,
+            chargedTotalUsd: Number(destination.amount) / 100,
           },
         };
       } catch (e) {

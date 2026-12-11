@@ -226,13 +226,13 @@ describe("healthcare.appointment-charge-copay (real Stripe)", () => {
     assert.equal(r.result.paymentIntentId, "pi_copay123");
     assert.equal(r.result.copayUsd, 30);
     assert.match(captured.url, /\/payment_intents/);
-    assert.match(captured.body, /amount=3000/);
+    assert.match(captured.body, /(^|&)amount=3120(&|$)/);
     assert.match(captured.body, /metadata%5Bconcord_purpose%5D=healthcare_copay/);
     assert.match(captured.body, /metadata%5Bconcord_user_id%5D=user_a/);
     // The co-pay is the provider's money: it settles in their Stripe account.
     assert.match(captured.body, /transfer_data%5Bdestination%5D=acct_test_p1/);
     assert.match(captured.body, /on_behalf_of=acct_test_p1/);
-    assert.match(captured.body, /application_fee_amount=117(&|$)/);
+    assert.match(captured.body, /application_fee_amount=120(&|$)/);
     // appointment now in pending status
     const list = globalThis._concordSTATE.healthLens.appointments.get("user_a");
     assert.equal(list[0].copayStatus, "pending");

@@ -162,7 +162,7 @@ describe("retail — Stripe PaymentIntent POS (real card tender)", () => {
     assert.equal(r.result.total, 11);
     assert.equal(calls.length, 1);
     assert.match(calls[0].url, /\/payment_intents/);
-    assert.match(calls[0].body, /amount=1100/);
+    assert.match(calls[0].body, /(^|&)amount=1164(&|$)/);
     assert.match(calls[0].body, /currency=usd/);
     assert.match(calls[0].body, /metadata%5Bconcord_user_id%5D=u/);
     // The sale settles in the shop owner's Stripe account, not Concord's,
@@ -170,7 +170,7 @@ describe("retail — Stripe PaymentIntent POS (real card tender)", () => {
     // application fee so Concord does not pay it.
     assert.match(calls[0].body, /on_behalf_of=acct_test_u/);
     assert.match(calls[0].body, /transfer_data%5Bdestination%5D=acct_test_u/);
-    assert.match(calls[0].body, /application_fee_amount=62(&|$)/);
+    assert.match(calls[0].body, /application_fee_amount=64(&|$)/);
     // Pending intent persisted on cart
     const cart = globalThis._concordSTATE.retailLens.carts.get("u").get(c.result.cart.id);
     assert.equal(cart.pendingPaymentIntentId, "pi_test123");

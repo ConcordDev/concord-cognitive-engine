@@ -12,7 +12,7 @@ import { getBalance } from "./balances.js";
 import { mintCoins, burnCoins } from "./coin-service.js";
 import { handleChargeback } from "./chargeback-handler.js";
 import { resolveFrontendUrl } from "../lib/frontend-url.js";
-import { stripeSecretKey, isStripeSecretConfigured, stripeWebhookSecrets, estimateStripeFeeCents } from "../lib/stripe.js";
+import { stripeSecretKey, isStripeSecretConfigured, stripeWebhookSecrets, estimateStripeFeeCents, grossUpForStripeFee } from "../lib/stripe.js";
 import { clawBackTokenPurchase, restoreDisputedPurchase, findTokenPurchase } from "./purchase-clawback.js";
 
 // ── Config ──────────────────────────────────────────────────────────────────
@@ -34,8 +34,15 @@ function frontendUrl() {
 }
 
 let _stripe = null;
+let _stripeForTest = null;
+
+/** Tests only: stand in a fake Stripe client (webhooks, transfers, charges). */
+export function _setStripeClientForTest(client) {
+  _stripeForTest = client || null;
+}
 
 async function getStripe() {
+  if (_stripeForTest) return _stripeForTest;
   if (!STRIPE_ENABLED) return null;
   if (!_stripe) {
     try {
@@ -180,6 +187,16 @@ export async function createCheckoutSession(db, { userId, tokens, requestId, ip 
 
   // Convert tokens to USD cents (1 token = $1 * TOKENS_PER_USD)
   const priceInCents = Math.round((tokens / TOKENS_PER_USD) * 100);
+  // The card fee is the buyer's: it is its own line on top of the price, so
+  // after Stripe keeps its cut the full price is left to back the coins.
+  const { chargeCents, cardFeeCents } = grossUpForStripeFee(priceInCents);
+  const meta = {
+    userId,
+    tokens: String(tokens),
+    purpose: "TOKEN_PURCHASE",
+    concord_base_cents: String(priceInCents),
+    concord_card_fee_cents: String(cardFeeCents),
+  };
 
   // Per-request idempotency key for THIS create call. A fresh nonce each call
   // is intentional: two deliberate purchases of the same token amount must each
@@ -205,15 +222,21 @@ export async function createCheckoutSession(db, { userId, tokens, requestId, ip 
           unit_amount: priceInCents,
         },
         quantity: 1,
-      }],
+      }, ...(cardFeeCents > 0 ? [{
+        price_data: {
+          currency: "usd",
+          product_data: { name: "Card processing fee (Stripe)" },
+          unit_amount: cardFeeCents,
+        },
+        quantity: 1,
+      }] : [])],
       mode: "payment",
       success_url: `${frontendUrl()}/billing?success=true&tokens=${tokens}`,
       cancel_url: `${frontendUrl()}/billing?canceled=true`,
-      metadata: {
-        userId,
-        tokens: String(tokens),
-        purpose: "TOKEN_PURCHASE",
-      },
+      metadata: meta,
+      // Copied onto the PaymentIntent (and so its charge), where refund and
+      // dispute events read how much of the charge was the coin price.
+      payment_intent_data: { metadata: meta },
     }, {
       // Stripe's REAL idempotency mechanism is the request-options second
       // argument (it becomes the `Idempotency-Key` header), NOT metadata —
@@ -226,12 +249,15 @@ export async function createCheckoutSession(db, { userId, tokens, requestId, ip 
       action: "checkout_session_created",
       userId,
       amount: tokens,
-      details: { sessionId: session.id, priceInCents },
+      details: { sessionId: session.id, priceInCents, cardFeeCents, chargeCents },
       requestId,
       ip,
     });
 
-    return { ok: true, checkoutUrl: session.url, sessionId: session.id };
+    return {
+      ok: true, checkoutUrl: session.url, sessionId: session.id,
+      priceUsd: priceInCents / 100, cardFeeUsd: cardFeeCents / 100, totalUsd: chargeCents / 100,
+    };
   } catch (err) {
     console.error("[economy] checkout_creation_failed:", err.message);
     return { ok: false, error: "checkout_creation_failed" };
@@ -276,6 +302,18 @@ async function retrieveCharge(stripeClient, chargeOrId) {
   try { return await stripeClient.charges.retrieve(String(chargeOrId)); } catch { return null; }
 }
 
+/**
+ * The part of a token-purchase charge that bought coin. The rest is the card
+ * fee the buyer paid on top, which Stripe keeps; refunding only that part
+ * gives no coin back. Older purchases carry no split: the whole charge.
+ */
+function coinPriceCents(charge, purchase) {
+  const fromMeta = Number(charge?.metadata?.concord_base_cents);
+  if (Number.isFinite(fromMeta) && fromMeta > 0) return fromMeta;
+  if (purchase?.grossCents > 0) return Math.round(purchase.grossCents / TOKENS_PER_USD);
+  return Number(charge?.amount) || 0;
+}
+
 /** Cash a chargeback cost Concord: Stripe's dispute balance transactions, else amount + $15. */
 function disputeCashOutCents(dispute, amountCents) {
   const bts = Array.isArray(dispute?.balance_transactions) ? dispute.balance_transactions : [];
@@ -287,43 +325,178 @@ function disputeCashOutCents(dispute, amountCents) {
 /**
  * A lens payment (destination charge) was refunded or charged back. Stripe
  * takes the money from Concord's platform balance, but the funds had already
- * been transferred to the shop owner — reverse that transfer pro rata so the
- * owner, not Concord, bears their own refund. Idempotent on the cumulative
- * target, so a re-delivery or a second partial refund only reverses the rest.
+ * been transferred to the shop owner — reverse that transfer so the owner,
+ * not Concord, bears their own refund. `targetCents` is the cumulative amount
+ * that should be reversed (refunded so far, or the disputed amount), capped
+ * at what was transferred; idempotent on that target.
+ *
+ * Whatever this step cost Concord beyond what came back from the owner — the
+ * card fee the payer had paid (Stripe keeps it), Stripe's dispute fee, or the
+ * whole amount when the owner's Stripe balance cannot cover the reversal — is
+ * the owner's card cost too, debited from their Concord wallet like a
+ * chargeback debt. Concord does not carry card costs.
  */
-async function reverseDestinationTransfer(db, stripeClient, { charge, fraction, reason, sourceId, requestId, ip }) {
+async function reverseDestinationTransfer(db, stripeClient, { charge, targetCents, cashOutCents, stepKey, reason, sourceId, requestId, ip }) {
+  let reversedCents = 0;
+  let destination = null;
+  let result;
   try {
     const transferId = typeof charge.transfer === "string" ? charge.transfer : charge.transfer?.id;
     if (!transferId) return { ok: false, error: "no_transfer" };
     const transfer = await stripeClient.transfers.retrieve(transferId);
-    const f = Math.max(0, Math.min(1, Number(fraction) || 0));
-    const target = Math.round(transfer.amount * f);
+    destination = transfer.destination;
+    const target = Math.max(0, Math.min(transfer.amount, Math.round(Number(targetCents) || 0)));
     const delta = target - (transfer.amount_reversed || 0);
-    if (delta <= 0) return { ok: true, action: "already_reversed" };
-    const reversal = await stripeClient.transfers.createReversal(
-      transferId,
-      { amount: delta, metadata: { reason, sourceId: String(sourceId || "") } },
-      { idempotencyKey: `lens_reversal:${transferId}:${reason}:${target}` },
-    );
-    economyAudit(db, {
-      action: "lens_payment_transfer_reversed",
-      userId: charge.metadata?.concord_user_id || "unknown",
-      amount: delta / 100,
-      details: { reason, sourceId, chargeId: charge.id, transferId, reversalId: reversal?.id, destination: transfer.destination },
-      requestId, ip,
-    });
-    return { ok: true, action: "reversed", cents: delta };
+    if (delta <= 0) {
+      result = { ok: true, action: "already_reversed" };
+    } else {
+      const reversal = await stripeClient.transfers.createReversal(
+        transferId,
+        { amount: delta, metadata: { reason, sourceId: String(sourceId || "") } },
+        { idempotencyKey: `lens_reversal:${transferId}:${reason}:${target}` },
+      );
+      reversedCents = delta;
+      economyAudit(db, {
+        action: "lens_payment_transfer_reversed",
+        userId: charge.metadata?.concord_user_id || "unknown",
+        amount: delta / 100,
+        details: { reason, sourceId, chargeId: charge.id, transferId, reversalId: reversal?.id, destination },
+        requestId, ip,
+      });
+      result = { ok: true, action: "reversed", cents: delta };
+    }
   } catch (err) {
     // The owner's balance may be too low to reverse; Stripe then leaves the
-    // loss on the platform. Record it for manual follow-up.
+    // loss on the platform, and it becomes the owner's card cost below.
     economyAudit(db, {
       action: "lens_payment_reversal_failed",
       userId: charge?.metadata?.concord_user_id || "unknown",
       details: { reason, sourceId, chargeId: charge?.id, error: err.message },
       requestId, ip,
     });
-    return { ok: false, error: "reversal_failed" };
+    result = { ok: false, error: "reversal_failed" };
   }
+
+  const costs = Math.max(0, Math.round(Number(cashOutCents) || 0) - reversedCents);
+  if (costs > 0) {
+    chargeLensCardCosts(db, { charge, destination, costsCents: costs, stepKey, reason, sourceId, requestId, ip });
+  }
+  return result;
+}
+
+/** Debit a lens payee's Concord wallet for card costs Concord paid on their charge. */
+function chargeLensCardCosts(db, { charge, destination, costsCents, stepKey, reason, sourceId, requestId, ip }) {
+  const accountId = destination || charge?.on_behalf_of || charge?.transfer_data?.destination || null;
+  let ownerId = null;
+  try {
+    ownerId = accountId
+      ? db.prepare("SELECT user_id FROM stripe_connected_accounts WHERE stripe_account_id = ?").get(String(accountId))?.user_id || null
+      : null;
+  } catch { ownerId = null; }
+  if (!ownerId) {
+    economyAudit(db, {
+      action: "lens_card_costs_unassigned",
+      userId: "unknown",
+      amount: costsCents / 100,
+      details: { reason, sourceId, chargeId: charge?.id, accountId },
+      requestId, ip,
+    });
+    return { ok: false, error: "owner_not_found" };
+  }
+  const refId = `lens_card_costs:${charge?.id}:${reason}:${stepKey}`;
+  if (db.prepare("SELECT 1 FROM economy_ledger WHERE ref_id = ? LIMIT 1").get(refId)) {
+    return { ok: true, action: "already_charged" };
+  }
+  try {
+    db.transaction(() => recordTransactionBatch(db, [{
+      id: generateTxId(), type: "REVERSAL", from: ownerId, to: null,
+      amount: costsCents / 100, fee: 0, net: costsCents / 100, status: "complete", refId,
+      metadata: {
+        clawbackFor: String(charge?.id || ""), clawbackReason: `lens_${reason}_card_costs`,
+        sourceId: sourceId || null, role: "debit", clawbackRole: "lens_card_costs",
+      },
+      requestId, ip,
+    }]))();
+  } catch (err) {
+    if (/UNIQUE constraint/.test(String(err?.message))) return { ok: true, action: "already_charged" };
+    throw err;
+  }
+  burnCoins(db, {
+    amount: costsCents / 100, usdAmount: costsCents / 100, userId: ownerId,
+    refId: `lens_card_costs_burn:${charge?.id}:${reason}:${stepKey}`, requestId, ip,
+  });
+  const { balance } = getBalance(db, ownerId);
+  economyAudit(db, {
+    action: "lens_card_costs_charged",
+    userId: ownerId,
+    amount: costsCents / 100,
+    details: { reason, sourceId, chargeId: charge?.id, balanceAfter: balance },
+    requestId, ip,
+  });
+  if (balance < 0) {
+    economyAudit(db, {
+      action: "chargeback_debt",
+      userId: ownerId,
+      amount: -balance,
+      details: { chargeId: charge?.id, reason, sourceId, lens: true },
+      requestId, ip,
+    });
+  }
+  return { ok: true, action: "charged", cents: costsCents };
+}
+
+/**
+ * A lens-payment dispute Concord WON: Stripe returned the funds, so the
+ * owner gets back what was reversed from them, and the card costs charged
+ * to their wallet for the dispute, less any fee Stripe kept.
+ */
+async function restoreLensDispute(db, stripeClient, { charge, dispute, unreturnedCostCents, requestId, ip }) {
+  try {
+    const transferId = typeof charge.transfer === "string" ? charge.transfer : charge.transfer?.id;
+    const transfer = transferId ? await stripeClient.transfers.retrieve(transferId) : null;
+    // Send back only what was actually reversed for this dispute. A reversal
+    // that failed took nothing from the owner (their card costs covered it
+    // instead), so there is nothing to return on the transfer.
+    let amount = 0;
+    if (transfer) {
+      const list = await stripeClient.transfers.listReversals(transferId, { limit: 100 });
+      amount = (list?.data || [])
+        .filter((r) => r?.metadata?.sourceId === String(dispute.id))
+        .reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
+    }
+    if (transfer && amount > 0) {
+      await stripeClient.transfers.create(
+        { amount, currency: transfer.currency || "usd", destination: transfer.destination, metadata: { reason: "dispute_won", disputeId: dispute.id } },
+        { idempotencyKey: `lens_dispute_won:${dispute.id}` },
+      );
+    }
+  } catch (err) {
+    economyAudit(db, {
+      action: "lens_dispute_won_transfer_failed",
+      userId: charge?.metadata?.concord_user_id || "unknown",
+      details: { disputeId: dispute.id, chargeId: charge?.id, error: err.message },
+      requestId, ip,
+    });
+  }
+  const debit = db.prepare("SELECT from_user_id, amount FROM economy_ledger WHERE ref_id = ? AND from_user_id IS NOT NULL LIMIT 1")
+    .get(`lens_card_costs:${charge.id}:dispute:${dispute.id}`);
+  if (!debit) return { ok: true, action: "restored_transfer_only" };
+  const backCents = Math.max(0, Math.round(debit.amount * 100) - Math.max(0, Math.round(Number(unreturnedCostCents) || 0)));
+  const refId = `lens_card_costs_restore:${dispute.id}`;
+  if (backCents <= 0 || db.prepare("SELECT 1 FROM economy_ledger WHERE ref_id = ? LIMIT 1").get(refId)) {
+    return { ok: true, action: "nothing_to_restore" };
+  }
+  db.transaction(() => recordTransactionBatch(db, [{
+    id: generateTxId(), type: "REVERSAL", from: null, to: debit.from_user_id,
+    amount: backCents / 100, fee: 0, net: backCents / 100, status: "complete", refId,
+    metadata: { clawbackFor: String(charge.id), clawbackReason: "lens_dispute_card_costs", sourceId: dispute.id, role: "dispute_won" },
+    requestId, ip,
+  }]))();
+  mintCoins(db, {
+    amount: backCents / 100, usdAmount: backCents / 100, userId: debit.from_user_id,
+    refId: `lens_card_costs_restore_mint:${dispute.id}`, requestId, ip,
+  });
+  return { ok: true, action: "restored", cents: backCents };
 }
 
 export async function handleWebhook(db, { rawBody, signature, requestId, ip }) {
@@ -545,18 +718,21 @@ export async function handleWebhook(db, { rawBody, signature, requestId, ip }) {
       const charge = await retrieveCharge(stripeClient, dispute.charge);
       const chargeAmount = charge?.amount || amountCents;
       const disputeCostCents = disputeCashOutCents(dispute, amountCents);
-      if (findTokenPurchase(db, dispute.payment_intent)) {
+      const disputedPurchase = findTokenPurchase(db, dispute.payment_intent);
+      if (disputedPurchase) {
+        const priceCents = coinPriceCents(charge, disputedPurchase);
         clawBackTokenPurchase(db, {
           paymentIntentId: dispute.payment_intent,
           reason: "dispute",
-          fraction: chargeAmount > 0 ? amountCents / chargeAmount : 1,
+          fraction: priceCents > 0 ? Math.min(1, amountCents / priceCents) : 1,
           cashOutCents: disputeCostCents,
           sourceId: dispute.id,
+          stepKey: dispute.id,
           requestId, ip,
         });
       } else if (charge?.transfer) {
         await reverseDestinationTransfer(db, stripeClient, {
-          charge, fraction: chargeAmount > 0 ? amountCents / chargeAmount : 1,
+          charge, targetCents: amountCents, cashOutCents: disputeCostCents, stepKey: dispute.id,
           reason: "dispute", sourceId: dispute.id, requestId, ip,
         });
       } else {
@@ -576,12 +752,28 @@ export async function handleWebhook(db, { rawBody, signature, requestId, ip }) {
       // back to the buyer. Lost: the clawback stands; nothing to do.
       const dispute = event.data.object;
       if (dispute.status === "won") {
-        restoreDisputedPurchase(db, {
-          paymentIntentId: dispute.payment_intent,
-          disputeId: dispute.id,
-          cashInCents: dispute.amount,
-          requestId, ip,
-        });
+        // What the dispute still cost after the win (a dispute fee Stripe
+        // kept), from its balance transactions; unknown → assume the fee.
+        const bts = Array.isArray(dispute.balance_transactions) ? dispute.balance_transactions : [];
+        const netAfter = bts.reduce((sum, bt) => sum + (Number.isFinite(bt?.net) ? bt.net : 0), 0);
+        const unreturned = bts.length > 1 ? Math.max(0, -netAfter) : 1500;
+        const cashIn = bts.length > 1
+          ? bts.reduce((sum, bt) => sum + (Number.isFinite(bt?.net) && bt.net > 0 ? bt.net : 0), 0)
+          : dispute.amount;
+        if (findTokenPurchase(db, dispute.payment_intent)) {
+          restoreDisputedPurchase(db, {
+            paymentIntentId: dispute.payment_intent,
+            disputeId: dispute.id,
+            cashInCents: cashIn,
+            unreturnedCostCents: unreturned,
+            requestId, ip,
+          });
+        } else {
+          const charge = await retrieveCharge(stripeClient, dispute.charge);
+          if (charge?.transfer) {
+            await restoreLensDispute(db, stripeClient, { charge, dispute, unreturnedCostCents: unreturned, requestId, ip });
+          }
+        }
       }
       break;
     }
@@ -593,20 +785,29 @@ export async function handleWebhook(db, { rawBody, signature, requestId, ip }) {
       // and a second partial refund only takes the difference.
       const charge = event.data.object;
       const fraction = charge.amount > 0 ? charge.amount_refunded / charge.amount : 0;
-      if (findTokenPurchase(db, charge.payment_intent)) {
+      const refundedPurchase = findTokenPurchase(db, charge.payment_intent);
+      if (refundedPurchase) {
+        // Coin comes back in proportion to the coin price refunded; a refund
+        // that also returns the card fee costs Concord that fee (Stripe keeps
+        // it), which the clawback charges to the buyer as card costs.
+        const priceCents = coinPriceCents(charge, refundedPurchase);
         const prior = event.data.previous_attributes?.amount_refunded;
         const deltaCents = Number.isFinite(prior) ? charge.amount_refunded - prior : charge.amount_refunded;
         clawBackTokenPurchase(db, {
           paymentIntentId: charge.payment_intent,
           reason: "refund",
-          fraction,
+          fraction: priceCents > 0 ? Math.min(1, charge.amount_refunded / priceCents) : fraction,
           cashOutCents: Math.max(0, deltaCents),
           sourceId: charge.id,
+          stepKey: charge.amount_refunded,
           requestId, ip,
         });
       } else if (charge.transfer) {
+        const prior = event.data.previous_attributes?.amount_refunded;
+        const deltaCents = Number.isFinite(prior) ? charge.amount_refunded - prior : charge.amount_refunded;
         await reverseDestinationTransfer(db, stripeClient, {
-          charge, fraction, reason: "refund", sourceId: charge.id, requestId, ip,
+          charge, targetCents: charge.amount_refunded, cashOutCents: Math.max(0, deltaCents),
+          stepKey: charge.amount_refunded, reason: "refund", sourceId: charge.id, requestId, ip,
         });
       }
       break;
