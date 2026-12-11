@@ -16,6 +16,7 @@ import type { PcmAudio } from './render';
 import { bakePitchEdits } from './dsp/pitch/editor';
 import { bakeClipPlayback } from './clip-edit';
 import { correlation } from './dsp/live-loudness';
+import { REF_MAX_BYTES, ReferencePlayer, type ReferenceControl, type ReferenceInfo } from './reference';
 
 export type TransportState = 'stopped' | 'playing' | 'counting-in';
 type Listener = () => void;
@@ -61,17 +62,28 @@ export class StudioEngine {
   private listeners = new Set<Listener>();
   private loaded = new Map<string, PcmAudio>();
   private pruneTimer: ReturnType<typeof setInterval> | null = null;
+  /** The mix on its way to the speakers; muted while the reference (B) plays. */
+  readonly mixOut: GainNode;
+  /** Reference track for A/B. Session only, never saved or exported. */
+  readonly reference: ReferencePlayer;
+  private refMeasuredAt = 0;
 
   constructor(ctx: AudioContext = getAudioContext()) {
     this.ctx = ctx;
-    this.graph = new ProjectGraph(ctx, { destination: ctx.destination, clickDestination: ctx.destination, analysers: true, pitchCompensate: true });
+    this.mixOut = ctx.createGain();
+    this.mixOut.connect(ctx.destination);
+    this.reference = new ReferencePlayer(ctx, ctx.destination, this.mixOut);
+    this.graph = new ProjectGraph(ctx, { destination: this.mixOut, clickDestination: ctx.destination, analysers: true, pitchCompensate: true });
     this.scheduler = new LookaheadScheduler({
       getSource: () => this.source(),
       onEvent: (ev, time, spb) => {
         if (ev.kind !== 'click' && ev.beat >= 0 && this.state === 'counting-in') { this.state = 'playing'; this.emit(); }
         this.graph.schedule(ev, time, spb);
       },
-      onWindow: (from, to, timeAt) => this.graph.applyAutomation(this.project, from, to, timeAt),
+      onWindow: (from, to, timeAt) => {
+        this.graph.applyAutomation(this.project, from, to, timeAt);
+        this.tickReference();
+      },
       clock: {
         now: () => this.ctx.currentTime,
         setInterval: (fn, ms) => setInterval(fn, ms),
@@ -188,8 +200,49 @@ export class StudioEngine {
     // Context time at which `fromBeat` is heard (recording alignment).
     // Count-in uses the tempo at the downbeat, including a ramp that starts there.
     const map = projectTempoPoints(this.project || { bpm: 120 });
-    return startTime + secondsBetween(map, fromBeat - this.countInBeats, fromBeat);
+    const heardAt = startTime + secondsBetween(map, fromBeat - this.countInBeats, fromBeat);
+    if (this.mode === 'arrange') this.reference.start(heardAt, secondsBetween(map, 0, Math.max(0, fromBeat)));
+    return heardAt;
   }
+
+  /** Keep the reference under the song and its loudness matched to the mix. */
+  private tickReference(): void {
+    if (!this.reference.info()) return;
+    const now = this.ctx.currentTime;
+    if (now - this.refMeasuredAt >= 0.25) {
+      this.refMeasuredAt = now;
+      this.reference.setMixLufs(this.graph.loudness.integratedLufs());
+    }
+    if (this.state !== 'playing' || this.mode !== 'arrange') return;
+    const map = projectTempoPoints(this.project || { bpm: 120 });
+    this.reference.resync(now, secondsBetween(map, 0, Math.max(0, this.scheduler.beatAt(now))));
+  }
+
+  /** The A/B panel's view of the reference player. */
+  readonly referenceControl: ReferenceControl = {
+    load: async (name: string, data: ArrayBuffer): Promise<ReferenceInfo> => {
+      if (data.byteLength > REF_MAX_BYTES) throw new Error('That file is too large for a reference (200 MB at most).');
+      const buf = await this.ctx.decodeAudioData(data.slice(0));
+      const info = this.reference.loadBuffer(name, buf);
+      if (this.state !== 'stopped') this.seek(this.getBeat());
+      this.emit();
+      return info;
+    },
+    clear: () => { this.reference.clear(); this.emit(); },
+    info: () => this.reference.info(),
+    isActive: () => this.reference.isActive(),
+    setActive: (on: boolean) => { this.reference.setActive(on); this.emit(); },
+    isMatch: () => this.reference.isMatch(),
+    setMatch: (on: boolean) => { this.reference.setMatch(on); this.emit(); },
+    offset: () => this.reference.offset(),
+    setOffset: (sec: number) => {
+      this.reference.setOffset(sec);
+      if (this.state === 'playing') this.seek(this.getBeat());
+      this.emit();
+    },
+    gainDb: () => this.reference.gainDb(),
+    mixMeasured: () => this.reference.mixMeasured(),
+  };
 
   /** Where the playhead was when the song last stopped (latch writing holds a knob up to here). */
   get stoppedAtBeat(): number { return this.lastStopBeat; }
@@ -198,6 +251,7 @@ export class StudioEngine {
     if (this.state !== 'stopped') this.lastStopBeat = this.getBeat();
     this.scheduler.stop();
     this.stopVoices();
+    this.reference.stop();
     this.graph.loudness.reset();
     this.launched = {};
     this.state = 'stopped';

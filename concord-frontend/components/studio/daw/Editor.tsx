@@ -58,6 +58,7 @@ import { MidiLearn } from '../booth/MidiLearn';
 import { ChainShelf } from '../booth/ChainShelf';
 import { GroovePicker } from '../booth/GroovePicker';
 import { MasterLoudness } from '../booth/MasterLoudness';
+import { ReferenceAB } from '../booth/ReferenceAB';
 import { ScoreWorld } from '../booth/ScoreWorld';
 import '../booth/booth.css';
 import { useTakeLane } from './useTakeLane';
@@ -852,6 +853,7 @@ export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps)
               <span className="bo-engrave text-sm">Master</span>
               <div className="mt-1.5 flex justify-center"><VuMeter read={() => engine.masterRmsDb()} label="Mix bus" testId="booth-master-vu" /></div>
               <MasterLoudness />
+              <ReferenceAB control={engine.referenceControl} />
               <button type="button" onClick={() => setSelTrack(MASTER_ID)} aria-pressed={selTrack === MASTER_ID} className="bo-key mt-2 h-8 w-full rounded text-[11px]" data-testid="booth-edit-mastering">Edit the mastering chain</button>
             </section>
             <ScoreWorld project={project} getAudio={() => engine.audioMap()} />
