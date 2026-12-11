@@ -194,8 +194,11 @@ export async function createCheckoutSession(db, { userId, tokens, requestId, ip 
   if (!stripeClient) return { ok: false, error: "stripe_not_configured" };
 
   const capCoins = MAX_COIN_PURCHASE_PER_DAY_CENTS / CENTS_PER_COIN;
-  if (!Number.isInteger(tokens) || tokens < MIN_COIN_PURCHASE || tokens > capCoins) {
+  if (!Number.isInteger(tokens) || tokens > capCoins) {
     return { ok: false, error: "invalid_token_amount", min: MIN_COIN_PURCHASE, max: capCoins };
+  }
+  if (tokens < MIN_COIN_PURCHASE) {
+    return { ok: false, error: "below_minimum_purchase", min: MIN_COIN_PURCHASE };
   }
   // $2,000 per user per rolling 24h, counting completed and still-open
   // sessions (spec R2/D11).
