@@ -17,7 +17,7 @@ import { type Goal, type Challenge, type GoalTab } from '@/components/goals/goal
 interface ObjectiveLite { id: string; title: string; level?: string }
 interface Hit { kind: 'Goal' | 'Challenge' | 'Objective'; view: GoalTab; id: string; title: string; meta: string }
 
-export function GoalSearch({ onNavigate }: { onNavigate: (view: GoalTab) => void }) {
+export function GoalSearch({ onNavigate, onPickGoal }: { onNavigate: (view: GoalTab) => void; onPickGoal?: (title: string) => void }) {
   const { items: goalItems } = useLensData<Record<string, unknown>>('goals', 'goal');
   const { items: challengeItems } = useLensData<Record<string, unknown>>('goals', 'challenge');
   const [objectives, setObjectives] = useState<ObjectiveLite[]>([]);
@@ -82,7 +82,10 @@ export function GoalSearch({ onNavigate }: { onNavigate: (view: GoalTab) => void
                 <li key={`${h.kind}-${h.id}`}>
                   <button
                     type="button"
-                    onClick={() => { onNavigate(h.view); setQuery(''); }}
+                    // FIX-goals-009 GoalSearch: a picked Goal suggestion
+                    // filters the goals list to that goal (via onPickGoal)
+                    // instead of only navigating and clearing the query.
+                    onClick={() => { onNavigate(h.view); if (h.kind === 'Goal') onPickGoal?.(h.title); setQuery(''); }}
                     className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-white/5"
                   >
                     <span className="rounded-full border border-white/10 px-2 py-0.5 text-[10px] uppercase tracking-wide text-zinc-400">{h.kind}</span>
