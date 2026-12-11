@@ -10,8 +10,10 @@ import type { DAWProject, AudioAssetMeta } from './types';
 import { normalizeProject, snapshotForSave, snapshotHash } from './project';
 import { encodeWav, decodeWav } from './wav';
 import type { PcmAudio } from './render';
+import { renderStockSound, stockSound } from './stock-sounds';
 
-export type SaveStatus = 'idle' | 'unsaved' | 'saving' | 'saved' | 'offline' | 'error';
+/** `waiting`: the server is busy or unreachable; the work is kept on this device and the save retries later. */
+export type SaveStatus = 'idle' | 'unsaved' | 'saving' | 'saved' | 'offline' | 'waiting' | 'error';
 
 export interface ProjectRecord {
   id: string;
@@ -28,16 +30,21 @@ export interface VersionMeta {
   rev: number;
 }
 
+/** `background`: an autosave nobody is waiting on. The server may shed it first; the saver retries it later. */
+export interface SaveCallOptions {
+  background?: boolean;
+}
+
 export interface StudioTransport {
-  create(project: DAWProject): Promise<ProjectRecord>;
-  save(project: DAWProject, baseRev: number): Promise<ProjectRecord>;
+  create(project: DAWProject, opts?: SaveCallOptions): Promise<ProjectRecord>;
+  save(project: DAWProject, baseRev: number, opts?: SaveCallOptions): Promise<ProjectRecord>;
   get(id: string): Promise<ProjectRecord | null>;
   list(): Promise<ProjectRecord[]>;
   delete(id: string): Promise<void>;
   versions(id: string): Promise<VersionMeta[]>;
   snapshot(id: string, label: string): Promise<VersionMeta | null>;
   restore(id: string, versionId: string): Promise<ProjectRecord | null>;
-  uploadAudio(projectId: string, assetId: string, bytes: Uint8Array, onProgress?: (f: number) => void): Promise<void>;
+  uploadAudio(projectId: string, assetId: string, bytes: Uint8Array, onProgress?: (f: number) => void, opts?: SaveCallOptions): Promise<void>;
   downloadAudio(projectId: string, assetId: string): Promise<ArrayBuffer | null>;
 }
 
@@ -50,6 +57,37 @@ export interface LocalStore {
 }
 
 export const UPLOAD_CHUNK_BYTES = 4 * 1024 * 1024; // stays under proxy body limits
+
+/** First wait after a busy or unreachable server, doubled on each failure up to SAVE_BACKOFF_MAX_MS. */
+export const SAVE_BACKOFF_BASE_MS = 5000;
+export const SAVE_BACKOFF_MAX_MS = 60000;
+
+/**
+ * True for a failure that says "try again later" rather than "this save is wrong":
+ * no response, a timeout, rate limiting, or the server shedding load (502/503/504).
+ */
+export function isTransientSaveError(e: unknown): boolean {
+  const status = (e as { status?: unknown } | null)?.status;
+  if (typeof status === 'number' && [0, 408, 429, 502, 503, 504].includes(status)) return true;
+  const msg = e instanceof Error ? e.message : String(e ?? '');
+  return /network|timed? ?out|offline|failed to fetch|busy|overloaded|warming|did not respond|econn/i.test(msg);
+}
+
+/** Wait before the next automatic save after `failures` transient failures in a row (1 → base). */
+export function saveBackoffMs(failures: number, retryAfterS?: number): number {
+  const n = Math.max(1, Math.floor(failures));
+  const exp = Math.min(SAVE_BACKOFF_MAX_MS, SAVE_BACKOFF_BASE_MS * 2 ** (n - 1));
+  const hint = typeof retryAfterS === 'number' && retryAfterS > 0 ? retryAfterS * 1000 : 0;
+  return Math.min(SAVE_BACKOFF_MAX_MS, Math.max(exp, hint));
+}
+
+/**
+ * A stock sound is rebuilt the same way on any device (seeded synthesis), so
+ * it never needs a server copy. Only when the id is still in the library.
+ */
+export function isRebuildableStock(a: AudioAssetMeta): boolean {
+  return !!a.stockId && !!stockSound(a.stockId);
+}
 
 export function journalKey(projectId: string): string {
   return `project:${projectId}`;
@@ -75,12 +113,26 @@ export interface AutosaveOptions {
   onProjectId?: (oldId: string, newId: string) => void;
   /** Called after audio uploads mark assets as uploaded. */
   onAssetsUploaded?: (ids: string[]) => void;
+  /** Clock, injectable for tests. */
+  now?: () => number;
+}
+
+export interface FlushOptions {
+  /** The person asked for this save (Save button, ⌘S): send it now even while backing off, at normal priority. */
+  user?: boolean;
 }
 
 /**
  * Debounced autosave. `update()` on every edit writes the local journal
- * (≈immediately) and schedules a server save; a 30 s interval catches
- * anything missed. Saves are serialized; the newest state always wins.
+ * (≈immediately) and schedules a server save once editing pauses; a 30 s
+ * interval catches anything missed. Saves are serialized; the newest state
+ * always wins.
+ *
+ * Automatic saves are sent as background requests. When the server is busy
+ * or unreachable the saver keeps the work in the local journal, shows
+ * `waiting`, and backs off (5 s, 10 s, 20 s … up to a minute) instead of
+ * retrying on every edit, so a struggling server is not hit harder by the
+ * studio. A save the person asks for goes out at once.
  */
 export class Autosaver {
   private o: Required<Pick<AutosaveOptions, 'debounceMs' | 'intervalMs'>> & AutosaveOptions;
@@ -89,19 +141,27 @@ export class Autosaver {
   private rev = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private journalTimer: ReturnType<typeof setTimeout> | null = null;
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private interval: ReturnType<typeof setInterval> | null = null;
   private inflight: Promise<void> | null = null;
   private status: SaveStatus = 'idle';
   private uploading = new Set<string>();
+  private uploadRun: Promise<void> | null = null;
+  private failures = 0;
+  private retryAt = 0;
   private disposed = false;
 
   constructor(opts: AutosaveOptions) {
-    this.o = { debounceMs: 1500, intervalMs: 30000, ...opts };
+    this.o = { debounceMs: 3000, intervalMs: 30000, ...opts };
     if (typeof setInterval !== 'undefined') this.interval = setInterval(() => { void this.flush(); }, this.o.intervalMs);
   }
 
   get currentStatus(): SaveStatus { return this.status; }
   get revision(): number { return this.rev; }
+  /** When the next automatic save may go out after a busy server (0 = not backing off). */
+  get nextRetryAt(): number { return this.retryAt; }
+
+  private now(): number { return this.o.now ? this.o.now() : Date.now(); }
 
   /** Seed with the state just loaded from the server (not dirty). */
   prime(p: DAWProject, rev: number): void {
@@ -116,7 +176,8 @@ export class Autosaver {
     this.latest = p;
     const h = snapshotHash(p);
     if (h === this.savedHash) return;
-    this.setStatus('unsaved');
+    // While backing off, keep saying so: the newest edit is in the journal and goes with the next try.
+    if (this.status !== 'waiting') this.setStatus('unsaved');
     if (this.journalTimer) clearTimeout(this.journalTimer);
     this.journalTimer = setTimeout(() => { void this.writeJournal(); }, 250);
     if (this.timer) clearTimeout(this.timer);
@@ -131,24 +192,33 @@ export class Autosaver {
     } catch { /* storage full / private mode: server save still runs */ }
   }
 
-  /** Save now (awaits any save already running, then saves the newest state). */
-  async flush(): Promise<void> {
+  /**
+   * Save now (awaits any save already running, then saves the newest state).
+   * Without `user`, this is an automatic save: it waits out a busy server's backoff.
+   */
+  async flush(opts: FlushOptions = {}): Promise<void> {
     if (this.inflight) { await this.inflight; }
     const p = this.latest;
     if (!p || this.disposed) return;
     const hash = snapshotHash(p);
-    if (hash === this.savedHash && !p.id.startsWith('local_')) return;
-    this.inflight = this.doSave(p, hash).finally(() => { this.inflight = null; });
+    if (hash === this.savedHash && !p.id.startsWith('local_')) {
+      // Nothing to save, but a busy server may have left uploads waiting.
+      if (opts.user || this.now() >= this.retryAt) this.startUploads(p.id, p.audioAssets || {}, !opts.user);
+      return;
+    }
+    if (!opts.user && this.now() < this.retryAt) return; // backing off: the retry timer will save
+    this.inflight = this.doSave(p, hash, !opts.user).finally(() => { this.inflight = null; });
     await this.inflight;
   }
 
-  private async doSave(p: DAWProject, hash: string): Promise<void> {
+  private async doSave(p: DAWProject, hash: string, background: boolean): Promise<void> {
     if (typeof navigator !== 'undefined' && navigator.onLine === false) { this.setStatus('offline'); await this.writeJournal(); return; }
     this.setStatus('saving');
+    const call = background ? { background: true } : undefined;
     try {
       let rec: ProjectRecord;
       if (p.id.startsWith('local_')) {
-        rec = await this.o.transport.create(p);
+        rec = await this.o.transport.create(p, call);
         const oldId = p.id;
         const moved = { ...p, id: rec.id };
         if (this.latest && this.latest.id === oldId) this.latest = { ...this.latest, id: rec.id };
@@ -157,36 +227,75 @@ export class Autosaver {
         this.rev = rec.rev || 1;
         this.savedHash = snapshotHash(moved);
       } else {
-        rec = await this.o.transport.save(p, this.rev);
+        rec = await this.o.transport.save(p, this.rev, call);
         this.rev = rec.rev || this.rev + 1;
         this.savedHash = hash;
       }
+      this.clearBackoff();
       const id = rec.id;
       try { await this.o.local.putJournal({ key: journalKey(id), projectId: id, savedAt: Date.now(), hash: this.savedHash, baseRev: this.rev, project: toServerDaw(this.latest || p) }); } catch { /* noop */ }
       const dirty = this.latest ? snapshotHash(this.latest) !== this.savedHash : false;
       this.setStatus(dirty ? 'unsaved' : 'saved', { at: Date.now() });
-      void this.uploadPending(id, (this.latest || p).audioAssets || {});
+      this.startUploads(id, (this.latest || p).audioAssets || {}, background);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      this.setStatus(/network|offline|failed to fetch/i.test(msg) ? 'offline' : 'error', { error: msg });
       await this.writeJournal();
+      if (isTransientSaveError(e)) {
+        this.backOff((e as { retryAfterS?: number }).retryAfterS);
+        this.setStatus('waiting', { error: 'Server busy. Your work is kept on this device and saves again shortly.' });
+      } else {
+        this.setStatus('error', { error: msg });
+      }
     }
   }
 
-  private async uploadPending(projectId: string, assets: Record<string, AudioAssetMeta>): Promise<void> {
-    const pending = Object.values(assets).filter((a) => !a.uploaded && !this.uploading.has(a.id));
+  private backOff(retryAfterS?: number): void {
+    this.failures += 1;
+    const wait = saveBackoffMs(this.failures, retryAfterS);
+    this.retryAt = this.now() + wait;
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.retryTimer = setTimeout(() => { this.retryTimer = null; void this.flush(); }, wait);
+  }
+
+  private clearBackoff(): void {
+    this.failures = 0;
+    this.retryAt = 0;
+    if (this.retryTimer) { clearTimeout(this.retryTimer); this.retryTimer = null; }
+  }
+
+  /** One upload pass at a time; a pass already running picks the rest up on the next save. */
+  private startUploads(projectId: string, assets: Record<string, AudioAssetMeta>, background: boolean): void {
+    if (this.uploadRun || this.disposed) return;
+    this.uploadRun = this.uploadPending(projectId, assets, background).finally(() => { this.uploadRun = null; });
+  }
+
+  /** Resolves when the current upload pass (if any) is done. For tests and page-hide. */
+  async idle(): Promise<void> {
+    if (this.inflight) await this.inflight;
+    if (this.uploadRun) await this.uploadRun;
+  }
+
+  private async uploadPending(projectId: string, assets: Record<string, AudioAssetMeta>, background: boolean): Promise<void> {
+    // Stock sounds are rebuilt from their id on any device, so they never upload.
+    const pending = Object.values(assets).filter((a) => !a.uploaded && !isRebuildableStock(a) && !this.uploading.has(a.id));
     if (!pending.length) return;
     const done: string[] = [];
     for (const a of pending) {
+      if (this.disposed) break;
       this.uploading.add(a.id);
       try {
         const stored = await this.o.local.getAudio(a.id);
         if (!stored) continue;
         const bytes = new Uint8Array(encodeWav(stored.channelData, stored.sampleRate, { bitDepth: 32 }));
-        await this.o.transport.uploadAudio(projectId, a.id, bytes);
+        await this.o.transport.uploadAudio(projectId, a.id, bytes, undefined, { background });
         done.push(a.id);
-      } catch {
-        // retried on the next save
+      } catch (e) {
+        // A busy server: stop here and let the backoff bring us back, rather than push the next file into it.
+        if (isTransientSaveError(e)) {
+          if (!this.retryTimer) this.backOff((e as { retryAfterS?: number }).retryAfterS);
+          break;
+        }
+        // Anything else is retried on the next save.
       } finally {
         this.uploading.delete(a.id);
       }
@@ -203,6 +312,7 @@ export class Autosaver {
     this.disposed = true;
     if (this.timer) clearTimeout(this.timer);
     if (this.journalTimer) clearTimeout(this.journalTimer);
+    if (this.retryTimer) clearTimeout(this.retryTimer);
     if (this.interval) clearInterval(this.interval);
   }
 }
@@ -239,6 +349,16 @@ export async function resolveAudio(project: DAWProject, transport: StudioTranspo
       const s = await local.getAudio(a.id);
       if (s) { audio.set(a.id, { channels: s.channelData, sampleRate: s.sampleRate }); continue; }
     } catch { /* fall through */ }
+    if (isRebuildableStock(a)) {
+      const r = renderStockSound(a.stockId!, a.sampleRate || 48000);
+      if (r) {
+        // Copy: the render cache is shared and clip edits must not change it.
+        const channels = r.channels.map((c) => c.slice());
+        audio.set(a.id, { channels, sampleRate: r.sampleRate });
+        try { await local.putAudio({ id: a.id, projectId: project.id, name: a.name, sampleRate: r.sampleRate, channelData: channels, createdAt: Date.now() }); } catch { /* cache only */ }
+        continue;
+      }
+    }
     try {
       const buf = await transport.downloadAudio(project.id, a.id);
       if (buf) {

@@ -2,14 +2,59 @@
 
 import { api, lensRun } from '@/lib/api/client';
 import type { DAWProject } from './types';
-import { toServerDaw, UPLOAD_CHUNK_BYTES, type ProjectRecord, type StudioTransport, type VersionMeta } from './persistence';
+import { toServerDaw, UPLOAD_CHUNK_BYTES, type ProjectRecord, type SaveCallOptions, type StudioTransport, type VersionMeta } from './persistence';
 import { putAudio, getAudio, putJournal, getJournal, deleteJournal } from './audio-store';
 import type { LocalStore } from './persistence';
 
-async function run<T>(action: string, input: Record<string, unknown>): Promise<T> {
-  const r = await lensRun<T>('studio', action, input);
-  if (!r.data.ok || r.data.result == null) throw new Error(r.data.error || `studio.${action} failed`);
+/** A failed studio call. `status` is the HTTP status (0 = no response) so the saver can tell "busy, try later" from a refusal. */
+export class StudioCallError extends Error {
+  readonly status?: number;
+  readonly retryAfterS?: number;
+  constructor(message: string, status?: number, retryAfterS?: number) {
+    super(message);
+    this.name = 'StudioCallError';
+    this.status = status;
+    this.retryAfterS = retryAfterS;
+  }
+}
+
+async function run<T>(action: string, input: Record<string, unknown>, opts: SaveCallOptions = {}): Promise<T> {
+  const r = opts.background
+    ? await lensRun<T>({ domain: 'studio', action, input, background: true })
+    : await lensRun<T>('studio', action, input);
+  if (!r.data.ok || r.data.result == null) throw new StudioCallError(r.data.error || `studio.${action} failed`, r.data.status, r.data.retryAfterS);
   return r.data.result;
+}
+
+/** Tries per upload chunk before the upload gives up until the next save. */
+export const UPLOAD_CHUNK_TRIES = 3;
+
+function statusOf(e: unknown): number | undefined {
+  const s = (e as { statusCode?: unknown; status?: unknown; response?: { status?: unknown } } | null);
+  const v = s?.statusCode ?? s?.response?.status ?? s?.status;
+  return typeof v === 'number' ? v : undefined;
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** PUT one upload chunk, retrying a busy or dropped request a couple of times with a growing pause. */
+export async function putChunkWithRetry(
+  put: () => Promise<unknown>,
+  { tries = UPLOAD_CHUNK_TRIES, baseDelayMs = 2000, wait = sleep }: { tries?: number; baseDelayMs?: number; wait?: (ms: number) => Promise<unknown> } = {},
+): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await put();
+      return;
+    } catch (e) {
+      const status = statusOf(e);
+      const transient = status === undefined || [0, 408, 429, 502, 503, 504].includes(status);
+      if (!transient || attempt >= tries) {
+        throw new StudioCallError(e instanceof Error ? e.message : String(e), status);
+      }
+      await wait(baseDelayMs * 2 ** (attempt - 1));
+    }
+  }
 }
 
 function meta(p: DAWProject) {
@@ -20,12 +65,12 @@ function meta(p: DAWProject) {
 }
 
 export const studioTransport: StudioTransport = {
-  async create(p) {
-    const r = await run<{ project: ProjectRecord }>('project-create', { ...meta(p), daw: toServerDaw(p) });
+  async create(p, opts) {
+    const r = await run<{ project: ProjectRecord }>('project-create', { ...meta(p), daw: toServerDaw(p) }, opts);
     return r.project;
   },
-  async save(p, baseRev) {
-    const r = await run<{ project: ProjectRecord }>('project-save', { id: p.id, ...meta(p), daw: { ...toServerDaw(p), id: p.id }, baseRev });
+  async save(p, baseRev, opts) {
+    const r = await run<{ project: ProjectRecord }>('project-save', { id: p.id, ...meta(p), daw: { ...toServerDaw(p), id: p.id }, baseRev }, opts);
     return r.project;
   },
   async get(id) {
@@ -56,16 +101,19 @@ export const studioTransport: StudioTransport = {
     const r = await run<{ project: ProjectRecord }>('project-version-restore', { id, versionId });
     return r.project || null;
   },
-  async uploadAudio(projectId, assetId, bytes, onProgress) {
+  async uploadAudio(projectId, assetId, bytes, onProgress, opts) {
     const total = bytes.byteLength;
+    const url = `/api/studio/audio/${encodeURIComponent(projectId)}/${encodeURIComponent(assetId)}`;
     for (let off = 0; off < total; off += UPLOAD_CHUNK_BYTES) {
       const chunk = bytes.subarray(off, Math.min(total, off + UPLOAD_CHUNK_BYTES));
-      await api.put(`/api/studio/audio/${encodeURIComponent(projectId)}/${encodeURIComponent(assetId)}`, chunk, {
+      // A chunk is safe to resend: the server writes it at its offset (offset 0 starts the file over).
+      await putChunkWithRetry(() => api.put(url, chunk, {
         params: { offset: off, total },
         headers: { 'Content-Type': 'application/octet-stream' },
         timeout: 120000,
         transformRequest: [(d) => d],
-      });
+        concordBackground: opts?.background === true,
+      }));
       onProgress?.(Math.min(1, (off + chunk.byteLength) / total));
     }
   },

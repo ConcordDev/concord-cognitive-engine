@@ -487,7 +487,7 @@ export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps)
   // Unsaved-work guard while a save is pending.
   useEffect(() => {
     const h = (e: BeforeUnloadEvent) => {
-      if (recordingRef.current || api.save.status === 'saving' || api.save.status === 'unsaved') { e.preventDefault(); e.returnValue = ''; }
+      if (recordingRef.current || api.save.status === 'saving' || api.save.status === 'unsaved' || api.save.status === 'waiting') { e.preventDefault(); e.returnValue = ''; }
     };
     window.addEventListener('beforeunload', h);
     return () => window.removeEventListener('beforeunload', h);
