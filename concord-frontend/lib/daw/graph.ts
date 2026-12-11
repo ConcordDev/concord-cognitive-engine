@@ -24,7 +24,7 @@ import { sampleLane, type AutoPoint } from './automation';
 import { parseFxPath } from './automation-targets';
 import { LiveLoudness } from './dsp/live-loudness';
 import { playSlice, samplerAssetId, sliceForNote } from './sampler';
-import { padFor, padIsNeutral, padOutput, playPadSample } from './drum-pads';
+import { padFor, padIsNeutral, padOutput, playPadSample, voiceShape } from './drum-pads';
 import { renderStockSound } from './stock-sounds';
 import { dispatchControl } from './beat-tools';
 
@@ -595,11 +595,11 @@ export class ProjectGraph {
       this.padVoices.get(key)?.stop(time);
       voice = playPadSample(this.ctx, dest, buf, pad, velocity, time);
     } else if (padIsNeutral(pad)) {
-      voice = playDrum(this.ctx, dest, kit, pitch, velocity, time);
+      voice = playDrum(this.ctx, dest, kit, pitch, velocity, time, voiceShape(track, pad));
     } else {
       // playDrum applies velocity itself, so the pad stage carries level and pan only.
       const out = padOutput(this.ctx, dest, pad, 127, time);
-      voice = playDrum(this.ctx, out.input, kit, pitch, velocity, time);
+      voice = playDrum(this.ctx, out.input, kit, pitch, velocity, time, voiceShape(track, pad));
     }
     this.padVoices.set(key, voice);
     return voice;
