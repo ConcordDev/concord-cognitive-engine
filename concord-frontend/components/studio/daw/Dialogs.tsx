@@ -9,7 +9,7 @@ import { exportProject, loopRange, rangeLabel, EXPORT_SAMPLE_RATES, MP3_SAMPLE_R
 import { downloadBlob, zipFiles, canShareFiles, shareFiles, type NamedBlob } from '@/lib/daw/export-share';
 import { MP3_BITRATES, MP3_VBR_SUPPORTED, type Mp3Bitrate } from '@/lib/daw/mp3-encode';
 import { LOUDNESS_TARGETS } from '@/lib/daw/dsp/limiter';
-import type { LoudnessReport } from '@/lib/daw/dsp/loudness';
+import { SHORT_TERM_SECONDS, type LoudnessReport } from '@/lib/daw/dsp/loudness';
 import { autoMixAndMaster, type AutoMixResult } from '@/lib/daw/automix';
 import { studioTransport } from '@/lib/daw/studio-api';
 import { fromServerRecord, type VersionMeta } from '@/lib/daw/persistence';
@@ -84,15 +84,21 @@ export function ShareMixNote() {
 
 const fmt = (v: number, unit: string) => (Number.isFinite(v) ? `${v.toFixed(1)} ${unit}` : `-∞ ${unit}`);
 
+/** Shown in place of short-term max and range when the render is too short to measure them. */
+function NeedsSeconds() {
+  return <span className="text-zinc-500" title="Short-term loudness and loudness range are measured over 3-second windows.">needs {SHORT_TERM_SECONDS} s of audio</span>;
+}
+
 export function LoudnessTable({ r, label }: { r: LoudnessReport; label?: string }) {
+  const short = r.seconds !== undefined && r.seconds < SHORT_TERM_SECONDS;
   return (
     <div className="rounded-lg bg-black/30 p-2 text-[11px]" data-testid="studio-loudness-report">
       {label && <div className="mb-1 text-[10px] uppercase tracking-wide text-zinc-500">{label}</div>}
       <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 tabular-nums">
         <span className="text-zinc-500">Integrated</span><span>{fmt(r.integratedLufs, 'LUFS')}</span>
         <span className="text-zinc-500">True peak</span><span className={r.truePeakDbtp > -0.95 ? 'text-amber-300' : ''}>{fmt(r.truePeakDbtp, 'dBTP')}</span>
-        <span className="text-zinc-500">Loudness range</span><span>{fmt(r.lra, 'LU')}</span>
-        <span className="text-zinc-500">Short-term max</span><span>{fmt(r.shortTermMaxLufs, 'LUFS')}</span>
+        <span className="text-zinc-500">Loudness range</span><span>{short ? <NeedsSeconds /> : fmt(r.lra, 'LU')}</span>
+        <span className="text-zinc-500">Short-term max</span><span>{short ? <NeedsSeconds /> : fmt(r.shortTermMaxLufs, 'LUFS')}</span>
         <span className="text-zinc-500">Sample peak</span><span>{fmt(r.samplePeakDbfs, 'dBFS')}</span>
       </div>
     </div>

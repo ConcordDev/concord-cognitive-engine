@@ -15,7 +15,12 @@ export interface LoudnessReport {
   lra: number;
   truePeakDbtp: number;
   samplePeakDbfs: number;
+  /** Length of the measured audio in seconds. Short-term max and range need at least 3 s. */
+  seconds?: number;
 }
+
+/** Short-term loudness (and so loudness range) uses 3 s windows; shorter audio has none. */
+export const SHORT_TERM_SECONDS = 3;
 
 interface Biquad { b0: number; b1: number; b2: number; a1: number; a2: number }
 
@@ -235,7 +240,7 @@ export function samplePeak(channels: Float32Array[]): number {
 
 export function measureLoudness(channels: Float32Array[], fs: number): LoudnessReport {
   if (!channels.length || !channels[0].length) {
-    return { integratedLufs: -Infinity, shortTermMaxLufs: -Infinity, momentaryMaxLufs: -Infinity, lra: 0, truePeakDbtp: -Infinity, samplePeakDbfs: -Infinity };
+    return { integratedLufs: -Infinity, shortTermMaxLufs: -Infinity, momentaryMaxLufs: -Infinity, lra: 0, truePeakDbtp: -Infinity, samplePeakDbfs: -Infinity, seconds: 0 };
   }
   const pre = kWeightedPrefix(channels, fs);
   const mom = blockPowers(pre, fs, 0.4, 0.1).map(toLufs);
@@ -247,6 +252,7 @@ export function measureLoudness(channels: Float32Array[], fs: number): LoudnessR
     lra: lraFromPrefix(pre, fs),
     truePeakDbtp: linToDb(truePeak(channels)),
     samplePeakDbfs: linToDb(samplePeak(channels)),
+    seconds: channels[0].length / fs,
   };
 }
 
