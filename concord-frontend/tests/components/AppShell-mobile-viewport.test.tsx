@@ -19,6 +19,9 @@ const mockApiGet = vi.fn();
 vi.mock('@/lib/api/client', () => ({
   api: { get: (...args: unknown[]) => mockApiGet(...args) },
   default: { get: (...args: unknown[]) => mockApiGet(...args) },
+  // AppShell mounts TrainingConsentPrompt, which asks settings.training_consent
+  // through lensRun; answer with a plain not-ok so it renders nothing.
+  lensRun: async () => ({ data: { ok: false } }),
 }));
 
 // --- offline queue (dynamic import in the mount effect) --------------------

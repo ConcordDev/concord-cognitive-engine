@@ -11,7 +11,9 @@ import React from 'react';
 const apiGet = vi.fn();
 vi.mock('@/lib/api/client', () => ({
   api: { get: (...args: unknown[]) => apiGet(...args), post: vi.fn() },
-  lensRun: vi.fn(),
+  // CraftingWorkbench loads saved grids through lensRun on mount; an empty
+  // answer keeps that load from throwing after the test ends.
+  lensRun: vi.fn(async () => ({ data: { ok: false } })),
 }));
 
 vi.mock('@/components/lens/LensShell', () => ({
