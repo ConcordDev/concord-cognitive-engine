@@ -56030,15 +56030,15 @@ registerUniversalLensActions();
     return chemMod.gibbsFreeEnergy(p);
   });
 
-  // Quantum
-  registerLensAction('quantum', 'simulateCircuit', async (_ctx, artifact, params) => {
-    const p = { qubits: 2, gates: [], ...artifact?.data, ...params };
-    return quantMod.simulateCircuit(p);
-  });
-  registerLensAction('quantum', 'analyzeCircuit', async (_ctx, artifact, params) => {
-    const p = { qubits: 2, gates: [], ...artifact?.data, ...params };
-    return { ok: true, depth: quantMod.circuitDepth(p.gates), ...quantMod.simulateCircuit(p) };
-  });
+  // Quantum simulate/analyze — handled by the richer domain-file handlers
+  // (server/domains/quantum.js: circuit-shaped input, ProbEntry statevector,
+  // Bloch vectors, measurements). The previous inline registrations here
+  // re-registered 'quantum.simulateCircuit' / 'quantum.analyzeCircuit' AFTER
+  // domains/index.js had wired the domain handlers, shadowing them with the
+  // compute module's {qubits,gates} shape — the lens's {circuit} input was
+  // ignored and its panels rendered "|undefined⟩" / NaN% / blank Bloch
+  // (FIX-quantum-003). measureCircuit below stays: the domain file has no
+  // handler for it.
   registerLensAction('quantum', 'measureCircuit', async (_ctx, artifact, params) => {
     const p = { qubits: 2, gates: [], shots: 1000, ...artifact?.data, ...params };
     const sim = quantMod.simulateCircuit(p);

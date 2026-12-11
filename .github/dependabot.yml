@@ -87,6 +87,10 @@ updates:
       interval: "weekly"
       day: "monday"
     open-pull-requests-limit: 3
+    # @types/vscode must track engines.vscode (^1.140.0) or vsce refuses to
+    # package. Raise both together by hand when the minimum VS Code moves.
+    ignore:
+      - dependency-name: "@types/vscode"
     # Weekly, grouped: one PR for all minor+patch bumps in this ecosystem;
     # semver-major bumps stay as separate PRs (not matched by any group).
     groups:

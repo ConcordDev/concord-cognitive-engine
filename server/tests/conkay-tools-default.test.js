@@ -6,7 +6,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import Database from "better-sqlite3";
 import { runAgentLoop, executeToolCall } from "../lib/chat-agent.js";
-import { conkayTurnPlan, isDesignAsk, relativeDateHint } from "../lib/conkay/agent-turn.js";
+import { forcedPlanCall, conkayTurnPlan, isDesignAsk, relativeDateHint } from "../lib/conkay/agent-turn.js";
 import { guardFeaClaim } from "../lib/chat/fea-honesty.js";
 import { explicitImagePrompt } from "../lib/chat/image-router.js";
 
@@ -73,6 +73,30 @@ describe("runAgentLoop fallbackCall", () => {
       opts: { brainChat: brain, shadowContext: false, actionMemory: false, fallbackCall: { tool: "conkay_design", params: { text: "x" } } },
     });
     assert.deepEqual(out.toolCalls.map((t) => t.tool), ["web_search"]);
+    db.close();
+  });
+});
+
+describe("forced planned call (live 2026-12-10: a shelf brief got a stock bookcase)", () => {
+  it("a physical brief's build call is forced; a search route's call stays a fallback", () => {
+    const shelf = "Design a wall shelf for my books: a 900 mm long pine board on two steel L-brackets screwed into a stud wall, holding 25 kg of books spread along it. Build it in 3D and check it holds.";
+    const forced = forcedPlanCall(conkayTurnPlan(shelf));
+    assert.equal(forced.tool, "conkay_build");
+    assert.equal(forced.force, true);
+    assert.equal(forced.params.brief, shelf, "the person's own words go to the builder");
+    assert.equal(forcedPlanCall(conkayTurnPlan("search the web for the lightest carbon bike frames 2026")).force, undefined);
+  });
+  it("runs the forced call on the first turn even when the model picked another tool", async () => {
+    const db = new Database(":memory:");
+    const texts = ['[TOOL_CALL: {"tool":"conkay_design","params":{"text":"bookcase"}}]', "Built it: see the checks."];
+    const brain = async () => ({ ok: true, text: texts.shift() ?? "done", provider: "test", model: "test" });
+    const runMacro = async () => ({ ok: true, results: [{ title: "hit", url: "https://e.com/1", snippet: "s" }] });
+    const out = await runAgentLoop({
+      db, userId: "u1", message: "a 900 mm shelf", runMacro, lensActions: new Map(),
+      opts: { brainChat: brain, shadowContext: false, actionMemory: false, fallbackCall: { tool: "web_search", params: { query: "900 mm shelf" }, force: true } },
+    });
+    assert.equal(out.toolCalls[0].tool, "web_search");
+    assert.ok(!out.toolCalls.some((t) => t.tool === "conkay_design"), "the model's substitute call did not run");
     db.close();
   });
 });

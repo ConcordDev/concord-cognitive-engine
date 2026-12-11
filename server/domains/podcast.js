@@ -209,6 +209,9 @@ export default function registerPodcastActions(registerLensAction) {
     const s = getPodState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = pcaid(ctx);
     let shows = [...s.shows.values()].map((sh) => showView(s, userId, sh));
+    // A show with nothing anyone else can play yet stays out of other people's
+    // directory: it is still listed for its owner and for anyone subscribed.
+    shows = shows.filter((sh) => sh.episodeCount > 0 || sh.addedBy === userId || sh.subscribed);
     if (params.subscribed) shows = shows.filter((sh) => sh.subscribed);
     if (params.category) shows = shows.filter((sh) => sh.category === String(params.category).toLowerCase());
     if (params.mine) shows = shows.filter((sh) => sh.addedBy === userId);
@@ -858,6 +861,13 @@ export default function registerPodcastActions(registerLensAction) {
     const channelXml = xml.split(/<item[\s>]/i)[0];
     const chanDesc = rssField(channelXml, "description") || rssField(channelXml, "itunes:summary");
     if (chanDesc && !show.description) show.description = chanDesc.slice(0, 1000);
+    // A show followed by URL with no name given is stored under its address
+    // (Rooms "Any RSS feed"). Once the feed is read, its own channel title is
+    // the honest name — the address is only a placeholder, never kept over it.
+    const chanTitle = pcclean(rssField(channelXml, "title"), 160);
+    if (chanTitle && /^https?:\/\//i.test(String(show.title || ""))) show.title = chanTitle;
+    const chanAuthor = pcclean(rssField(channelXml, "itunes:author"), 120);
+    if (chanAuthor && !show.author) show.author = chanAuthor;
     const itemBlocks = xml.match(/<item\b[\s\S]*?<\/item>/gi) || [];
     const parsed = [];
     const seen = new Set();
@@ -1107,7 +1117,10 @@ export default function registerPodcastActions(registerLensAction) {
       const show = s.shows.get(showId);
       if (show) affinity.set(show.category, (affinity.get(show.category) || 0) + 2);
     }
-    const candidates = [...s.shows.values()].filter((sh) => !subs.includes(sh.id));
+    // Recommend only shows with an episode this viewer can play: an empty
+    // show is not something to listen to.
+    const candidates = [...s.shows.values()].filter((sh) => !subs.includes(sh.id)
+      && (s.episodes.get(sh.id) || []).some((e) => canSeeEpisode(e, userId)));
     const ranked = candidates
       .map((sh) => {
         const catScore = affinity.get(sh.category) || 0;

@@ -16,6 +16,7 @@ import { installOverlayKeyboard } from '@/lib/a11y/overlay-keyboard';
 import dynamic from 'next/dynamic';
 import { useDiegetic } from '@/hooks/useDiegetic';
 import { useWorldHudHidden } from '@/hooks/useWorldHudHidden';
+import { Rail } from './Rail';
 import { Sidebar } from './Sidebar';
 import { Topbar } from './Topbar';
 import { useUIStore } from '@/store/ui';
@@ -180,7 +181,6 @@ export function AppShell({ children }: AppShellProps) {
   // full "this had zero frontend consumer" history.
   useChannelInboundToast();
 
-  const sidebarCollapsed = useUIStore((s) => s.sidebarCollapsed);
   const commandPaletteOpen = useUIStore((s) => s.commandPaletteOpen);
   const setCommandPaletteOpen = useUIStore((s) => s.setCommandPaletteOpen);
   const fullPageMode = useUIStore((s) => s.fullPageMode);
@@ -287,7 +287,7 @@ export function AppShell({ children }: AppShellProps) {
     return () => { cancelled = true; };
   }, [pathname, router]);
 
-  // Sidebar rail's sessions button (RailAccount) toggles the session sidebar.
+  // The sessions button (Topbar trailing; RailAccount in the phone drawer) toggles the session sidebar.
   useEffect(() => {
     const toggle = () => setSessionSidebarOpen((prev) => !prev);
     window.addEventListener(TOGGLE_SESSIONS_EVENT, toggle);
@@ -369,17 +369,18 @@ export function AppShell({ children }: AppShellProps) {
         Skip to main content
       </a>
 
-      <Sidebar />
+      {/* Desktop: the rail. Phones: the drawer. */}
+      <Rail />
+      <Sidebar mobileOnly />
       {sessionSidebarEverOpened && (
         <SessionSidebar isOpen={sessionSidebarOpen} onClose={() => setSessionSidebarOpen(false)} />
       )}
 
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Desktop uses the sidebar rail (RailAccount) — no top bar, per the
-            lens north stars. Mobile keeps it: it holds the menu button.
-            GB-1536: guests keep the Topbar at every width — it carries
-            their Log in / Sign up, and they have no RailAccount. */}
-        <div className={guest ? undefined : 'lg:hidden'}>
+        {/* The lens bar, at every width (concept A + B, 2026-12-10): the
+            rail navigates, the bar carries the open lens's identity, its
+            own strip (LensBarSlot), ask/jump, and the account. */}
+        <div>
         <Topbar
             trailing={
               <>
@@ -407,7 +408,7 @@ export function AppShell({ children }: AppShellProps) {
           role="main"
           tabIndex={-1}
           className={`flex-1 overflow-auto transition-all duration-300 mobile-nav-pad focus-visible:ring-inset focus-visible:ring-offset-0 ${
-            sidebarCollapsed ? 'lg:ml-16' : 'lg:ml-64'
+            'lg:ml-16'
           }`}
           style={installBannerFootprint > 0 ? { paddingBottom: `${installBannerFootprint + 16}px` } : undefined}
         >

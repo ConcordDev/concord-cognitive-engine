@@ -32,9 +32,13 @@ function newEpisode(showId, over = {}) {
 }
 
 describe("podcast.show-* directory", () => {
-  it("add requires a title; directory is shared", () => {
+  it("add requires a title; directory is shared once a show has an episode", () => {
     assert.equal(call("show-add", ctxA, {}).ok, false);
-    newShow();
+    const show = newShow();
+    // Empty: listed for its owner, not yet in anyone else's directory.
+    assert.equal(call("show-list", ctxA, {}).result.count, 1);
+    assert.equal(call("show-list", ctxB, {}).result.count, 0);
+    newEpisode(show.id, { status: "published" });
     assert.equal(call("show-list", ctxB, {}).result.count, 1);
   });
 
@@ -199,6 +203,26 @@ describe("podcast.rss-refresh", () => {
       __setPublicFetchTestTransport(null);
     }
   });
+
+  it("a show followed by its address takes the feed's own title; a name someone gave is kept", async () => {
+    const url = "https://feeds.example.com/npr-like.xml";
+    const byUrl = call("show-add", ctxA, { title: url, feedUrl: url }).result.show;
+    const named = call("show-add", ctxA, { title: "My Name For It", feedUrl: "https://feeds.example.com/other.xml" }).result.show;
+    const xml = `<rss><channel><title>Up First</title><itunes:author>NPR</itunes:author>
+      <item><title>Monday</title><guid>m1</guid><enclosure url="https://cdn.example.com/m.mp3"/></item>
+    </channel></rss>`;
+    __setPublicFetchTestTransport(async () => ({ ok: true, status: 200, text: async () => xml }));
+    try {
+      assert.equal((await call("rss-refresh", ctxA, { showId: byUrl.id })).ok, true);
+      assert.equal((await call("rss-refresh", ctxA, { showId: named.id })).ok, true);
+      const d = call("show-detail", ctxA, { id: byUrl.id }).result.show;
+      assert.deepEqual([d.title, d.author], ["Up First", "NPR"]);
+      assert.equal(call("episode-list", ctxA, { showId: byUrl.id }).result.episodes[0].showTitle, "Up First");
+      assert.equal(call("show-detail", ctxA, { id: named.id }).result.show.title, "My Name For It");
+    } finally {
+      __setPublicFetchTestTransport(null);
+    }
+  });
 });
 
 describe("podcast.episode-stream", () => {
@@ -268,7 +292,10 @@ describe("podcast.recommendations", () => {
   it("scores unsubscribed shows by category affinity from history", () => {
     const news = newShow(ctxA, { title: "News A", category: "news" });
     const news2 = newShow(ctxA, { title: "News B", category: "news" });
-    newShow(ctxA, { title: "Comedy", category: "comedy" });
+    const comedy = newShow(ctxA, { title: "Comedy", category: "comedy" });
+    const empty = newShow(ctxA, { title: "News C (no episodes)", category: "news" });
+    newEpisode(news2.id, { title: "B1" });
+    newEpisode(comedy.id, { title: "C1" });
     call("show-subscribe", ctxA, { id: news.id });
     const ep = newEpisode(news.id, { durationSec: 1000 });
     call("episode-mark-played", ctxA, { episodeId: ep.id });
@@ -277,6 +304,8 @@ describe("podcast.recommendations", () => {
     // News B should rank first — same category as the listening history.
     assert.equal(r.result.recommendations[0].id, news2.id);
     assert.match(r.result.recommendations[0].reason, /news/);
+    // A show with nothing to play is never recommended, however well it matches.
+    assert.ok(!r.result.recommendations.some((sh) => sh.id === empty.id));
   });
 });
 

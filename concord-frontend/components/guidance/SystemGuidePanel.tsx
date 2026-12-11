@@ -11,7 +11,8 @@
  * - Quick actions
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { OPEN_GUIDE_EVENT } from './guide-events';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api/client';
 import {
@@ -25,7 +26,6 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Z_INDEX } from '@/lib/ui/z-index';
-import { useUIStore } from '@/store/ui';
 
 interface HealthData {
   ok: boolean;
@@ -76,10 +76,15 @@ function SystemGuidePanel() {
   const [collapsed, setCollapsed] = useState(true);
   // Sidebar rail is fixed z-50 (lg:w-16 collapsed / lg:w-64 expanded). The bulb
   // must sit in the main-content gutter so the rail avatar never steals its hit target.
-  const sidebarCollapsed = useUIStore((s) => s.sidebarCollapsed);
 
   // Collapsed, the panel is one button and shows none of this: don't poll for it.
   const open = !collapsed;
+  // Other surfaces (the Help menu on phones) can open the guide.
+  useEffect(() => {
+    const onOpen = () => setCollapsed(false);
+    window.addEventListener(OPEN_GUIDE_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_GUIDE_EVENT, onOpen);
+  }, []);
   const { data: health } = useQuery<HealthData>({
     queryKey: ['system-health'],
     queryFn: async () => (await api.get('/api/system/health')).data,
@@ -118,9 +123,11 @@ function SystemGuidePanel() {
         style={{ zIndex: Z_INDEX.GUIDE_PASSIVE }}
         data-testid="expand-guide"
         className={cn(
-          'fixed bottom-6 p-2 rounded-lg bg-lattice-surface border border-lattice-border hover:bg-lattice-border/50 transition-colors',
-          // Mobile: sidebar is off-canvas. Desktop: clear collapsed (4rem) or expanded (16rem) rail + 1.5rem gap.
-          sidebarCollapsed ? 'left-6 lg:left-20' : 'left-6 lg:left-[17.5rem]',
+          // Not shown on phones: there the bulb floated over page content
+          // (hub cards, lens text). The guide opens from the Help menu instead.
+          'fixed bottom-6 p-2 rounded-lg bg-lattice-surface border border-lattice-border hover:bg-lattice-border/50 transition-colors max-md:hidden',
+          // Mobile: the drawer is off-canvas. Desktop: clear the 4rem rail + 1.5rem gap.
+          'left-6 lg:left-20',
         )}
         title="Expand Guide"
       >

@@ -16,7 +16,8 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { HelpCircle, X, Send, BookOpen, Bug, Mail } from "lucide-react";
+import { HelpCircle, X, Send, BookOpen, Bug, Mail, Lightbulb } from "lucide-react";
+import { OPEN_GUIDE_EVENT } from "@/components/guidance/guide-events";
 import { useUIStore } from "@/store/ui";
 import { reportClientError } from "@/hooks/useBugContext";
 import { Z_INDEX } from "@/lib/ui/z-index";
@@ -27,7 +28,11 @@ const SUPPORT_EMAIL = "support@concord-os.org";
 // Desktop: the floating trigger is hidden (it covered lens CTAs); the sidebar
 // rail's help icon dispatches concord:open-help instead. Mobile keeps it.
 export function HelpButton() {
-  // On app-style lenses the composer docks at the bottom; sit above it.
+  // On app-style lenses the composer docks at the bottom. At tablet width the
+  // launcher sits above it; on phones the composer spans the full width and
+  // any fixed offset lands on its Send button (seen live on Chat at 390px),
+  // so the launcher is not shown there — Help stays one tap away in the menu
+  // drawer's rail (RailAccount → concord:open-help).
   const aboveComposer = isFullHeightLens(usePathname());
   // While the PWA install banner is showing, sit above its measured
   // footprint (oc-social-3afix): at phone width the launcher's old
@@ -154,7 +159,7 @@ export function HelpButton() {
         onClick={() => { setOpen((v) => !v); setMode("menu"); setSent(false); }}
         aria-label="Help and feedback"
         style={{ zIndex: Z_INDEX.HELP, ...(aboveBanner ? { bottom: `${installBannerFootprint + 16}px` } : {}) }}
-        className={`fixed ${aboveComposer ? "bottom-40 md:bottom-36" : "bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] md:bottom-5"} right-4 md:right-5 w-11 h-11 rounded-full bg-lattice-surface border border-lattice-border text-neon-cyan shadow-lg hover:shadow-neon-cyan/25 hover:border-neon-cyan/50 transition-all flex items-center justify-center lg:hidden`}
+        className={`fixed ${aboveComposer ? "max-md:hidden md:bottom-36" : "bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] md:bottom-5"} right-4 md:right-5 w-11 h-11 rounded-full bg-lattice-surface border border-lattice-border text-neon-cyan shadow-lg hover:shadow-neon-cyan/25 hover:border-neon-cyan/50 transition-all flex items-center justify-center lg:hidden`}
         title="Help & feedback"
       >
         {open ? <X className="w-5 h-5" /> : <HelpCircle className="w-5 h-5" />}
@@ -181,6 +186,12 @@ export function HelpButton() {
                 <BookOpen className="w-4 h-4 text-neon-blue shrink-0" />
                 <span>Getting started — replay the intro</span>
               </Link>
+              {/* Phones have no floating Guide bulb (it sat over page content), so
+                  the Guide opens from here instead. */}
+              <button onClick={() => { setOpen(false); window.dispatchEvent(new Event(OPEN_GUIDE_EVENT)); }} className="md:hidden w-full flex items-center gap-3 p-2.5 rounded-lg hover:bg-lattice-deep text-gray-300 hover:text-white transition-colors text-left">
+                <Lightbulb className="w-4 h-4 text-neon-blue shrink-0" />
+                <span>Open the guide — what to try next</span>
+              </button>
               <button onClick={() => { setMode("report"); setKind("bug_report"); }} className="w-full flex items-center gap-3 p-2.5 rounded-lg hover:bg-lattice-deep text-gray-300 hover:text-white transition-colors text-left">
                 <Bug className="w-4 h-4 text-red-400 shrink-0" />
                 <span>Report a bug or problem</span>

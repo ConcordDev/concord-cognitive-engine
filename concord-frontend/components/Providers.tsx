@@ -122,7 +122,10 @@ export function Providers({ children }: { children: React.ReactNode }) {
   );
 
   const [userScopes, setUserScopes] = useState<string[]>([]);
-  const [splashVisible, setSplashVisible] = useState(true);
+  // The landing page ("/") is itself the branded splash, so the boot overlay
+  // is skipped there; it used to draw a second CONCORD wordmark and mark on
+  // top of the landing's own for its first ~1.4 s.
+  const [splashVisible, setSplashVisible] = useState(() => pathname !== '/');
 
   // FE-018: Start performance observation
   useEffect(() => {

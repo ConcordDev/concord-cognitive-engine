@@ -59,3 +59,28 @@ describe("chat conkay_design for a car", () => {
     assert.equal(layoutWouldSubstitute("make me a 3d model of a car", "car-assembly"), false);
   });
 });
+
+// Live 2026-12-10: "a 900 mm wall shelf on two brackets" came back as a stock
+// 800 x 1200 x 300 mm bookcase, presented as the design.
+import { statedSizesMm, layoutIgnoresSizes } from "../lib/chat/route-3d-ask.js";
+describe("a stock concept layout never stands in for the person's sizes", () => {
+  const shelf = "Design a wall shelf for my books: a 900 mm long pine board on two steel L-brackets screwed into a stud wall, holding 25 kg of books spread along it. Build it in 3D and check it holds.";
+  it("reads sizes in the person's units and ignores loads", () => {
+    assert.deepEqual(statedSizesMm(shelf), [900]);
+    assert.deepEqual(statedSizesMm('a 3 ft shelf 10" deep').map(Math.round), [914, 254]);
+  });
+  it("a layout that matches none of the stated sizes is refused, with a pointer to the builder", async () => {
+    assert.equal(layoutIgnoresSizes(shelf, { length: 800, height: 1200, width: 300 }), true);
+    assert.equal(layoutIgnoresSizes(shelf, { length: 900, height: 200, width: 250 }), false);
+    assert.equal(layoutIgnoresSizes("design a bookshelf", { length: 800, height: 1200, width: 300 }), false, "no sizes stated: the concept may show");
+    const r = await run(shelf, shelf);
+    if (r.ok) {
+      // A layout came back: it must carry the person's 900 mm.
+      const b = r.artifact.bbox_mm;
+      assert.ok([b.length, b.height, b.width].some((e) => Math.abs(e - 900) <= 45), JSON.stringify(b));
+    } else {
+      assert.equal(r.reason, "layout_ignores_sizes");
+      assert.match(r.retryHint, /conkay_build/);
+    }
+  });
+});

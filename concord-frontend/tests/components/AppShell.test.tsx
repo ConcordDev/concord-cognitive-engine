@@ -14,6 +14,9 @@ const mockApiGet = vi.fn();
 vi.mock('@/lib/api/client', () => ({
   api: { get: (...args: unknown[]) => mockApiGet(...args) },
   default: { get: (...args: unknown[]) => mockApiGet(...args) },
+  // TrainingConsentPrompt (mounted by AppShell) reads its state via lensRun;
+  // without it every render threw an unhandled "no lensRun export" error.
+  lensRun: async () => ({ data: { ok: false } }),
 }));
 
 // --- offline queue (dynamic import in the mount effect) --------------------
@@ -102,6 +105,8 @@ vi.mock('@/lib/music/store', () => ({
 // --- trivial child-component stubs ----------------------------------------
 vi.mock('./Sidebar', () => ({ Sidebar: () => <div data-testid="sidebar" /> }));
 vi.mock('@/components/shell/Sidebar', () => ({ Sidebar: () => <div data-testid="sidebar" /> }));
+vi.mock('./Rail', () => ({ Rail: () => <div data-testid="rail" /> }));
+vi.mock('@/components/shell/Rail', () => ({ Rail: () => <div data-testid="rail" /> }));
 vi.mock('./Topbar', () => ({ Topbar: ({ trailing }: { trailing?: React.ReactNode }) => <div data-testid="topbar">{trailing}</div> }));
 vi.mock('@/components/shell/Topbar', () => ({ Topbar: ({ trailing }: { trailing?: React.ReactNode }) => <div data-testid="topbar">{trailing}</div> }));
 vi.mock('@/components/common/CommandPalette', () => ({

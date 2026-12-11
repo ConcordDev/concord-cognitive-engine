@@ -77,6 +77,12 @@ describe('SplashScreen', () => {
     expect(screen.getByText('CONCORD')).toBeTruthy();
   });
 
+  it('shows the same brand mark as the rest of the site', () => {
+    const { container } = render(<SplashScreen visible />);
+    const mark = container.querySelector('[data-testid="splash-mark"]') as HTMLImageElement;
+    expect(mark.getAttribute('src')).toBe('/logo-cosmic.svg');
+  });
+
   it('renders custom tagline', () => {
     render(<SplashScreen visible tagline="Custom system" />);
     expect(screen.getByText('Custom system')).toBeTruthy();
@@ -84,8 +90,8 @@ describe('SplashScreen', () => {
 
   it('omits logo when showLogo=false', () => {
     const { container } = render(<SplashScreen visible showLogo={false} />);
-    // Wordmark stays; mark <svg> gone.
-    expect(container.querySelector('svg')).toBeNull();
+    // Wordmark stays; the brand mark is gone.
+    expect(container.querySelector('[data-testid="splash-mark"]')).toBeNull();
     expect(screen.getByText('CONCORD')).toBeTruthy();
   });
 

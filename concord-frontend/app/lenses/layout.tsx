@@ -101,23 +101,14 @@ function UniversalLensFeatures({ children }: { children: React.ReactNode }) {
 
   if (!slug) return <>{children}</>;
 
-  const hasWorkspaceNav =
-    isCoreLens(slug) ||
-    getParentCoreLens(slug) != null ||
-    getHostChildren(slug).length > 0 ||
-    getHostForLens(slug) != null ||
-    getDestinationForLens(slug) != null;
-
   return (
     <DepthBadgeHostContext.Provider value={true}>
     <div className="flex flex-col h-full min-h-0">
       {/* One quiet header row (lens north stars): lens label + data tier +
           workspace tabs on the left; share / export / ⋯ tools on the right. */}
       <div className="flex h-11 flex-shrink-0 items-center gap-2 px-3 sm:h-12 sm:gap-3 sm:px-4">
-        {/* Below sm the Topbar already shows the lens name: one compact row.
-            When a workspace pill renders, the page heading already names the
-            current lens, so the standalone label would duplicate it. */}
-        {!hasWorkspaceNav && <span className="hidden flex-shrink-0 text-[13px] text-zinc-500 sm:inline">{label}</span>}
+        {/* No lens name here: the shell's lens bar carries it (with the
+            lens's artwork mark) at every width, so it would only repeat. */}
         <DepthBadge lensId={slug} size="sm" inToolbar />
         <div className="min-w-0 flex-1">
           <CoreLensNavWrapper />
@@ -207,7 +198,7 @@ function DiegeticLensLayout({ children }: { children: React.ReactNode }) {
  * working surface alike.
  */
 function FullBleedLensLayout({ children }: { children: React.ReactNode }) {
-  const { slug, label } = useLensMeta();
+  const { slug } = useLensMeta();
   useLensIdentity(slug);
   return (
     <LensErrorBoundary name="Lens">
@@ -215,7 +206,6 @@ function FullBleedLensLayout({ children }: { children: React.ReactNode }) {
         <DepthBadgeHostContext.Provider value={true}>
           <div className="flex flex-col h-full min-h-0">
             <div className="flex h-12 flex-shrink-0 items-center gap-3 px-4">
-              <span className="flex-shrink-0 text-[13px] text-zinc-500">{label}</span>
               <DepthBadge lensId={slug} size="sm" inToolbar />
             </div>
             <DepthTierBanner lensId={slug} />

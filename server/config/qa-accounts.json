@@ -1,0 +1,4 @@
+[
+  { "username": "Tester", "note": "Team QA persona used for live verification passes; its probe releases (e.g. 'B4 walk probe release', 2026-12-01) are test data." },
+  { "username": "zuko3_admin_verify", "note": "Dedicated verification account (see verify-admins.json)." }
+]

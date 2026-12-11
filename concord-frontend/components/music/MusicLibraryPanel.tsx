@@ -278,7 +278,7 @@ export function MusicLibraryPanel({ onChange }: { onChange: () => void }) {
             lensId="music"
             accent="emerald"
             headline="Your library's quiet"
-            caption="Add a track and it becomes a DTU in your lattice — yours across every lens and world."
+            caption="Add a track and it stays yours, everywhere in Concord."
             buttonLabel="Add your first track"
             onAction={() => setShowAdd(true)}
             className="py-10"

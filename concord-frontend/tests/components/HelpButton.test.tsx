@@ -19,6 +19,7 @@ vi.mock('lucide-react', async () => {
     BookOpen: makeMockIcon('BookOpen'),
     Bug: makeMockIcon('Bug'),
     Mail: makeMockIcon('Mail'),
+    Lightbulb: makeMockIcon('Lightbulb'),
   };
 });
 

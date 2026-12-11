@@ -22,6 +22,7 @@ import { CONKAY_PERSONA_PROMPT } from '@/components/conkay/conkay-persona';
 import { agentFailure, artifactKey, streamConKayAgent, stripToolCallLeak } from '@/lib/conkay/agent-stream';
 import { isBuildReport, type BuildSizing, type BuildUncertainty } from '@/lib/conkay/build-report';
 import type { ChatArtifact } from '@/components/chat/ChatArtifacts';
+import type { PartCheckStatus } from '@/lib/mesh/engineering-view';
 import {
   DIM_LABELS,
   applyWorkspaceCommand,
@@ -40,6 +41,14 @@ import type { ParameterPanelHandle } from '../workspace/ParameterPanel';
 import type { DisplayMode, ViewPreset } from '@/lib/conkay/beam-view';
 
 export type { BeamStudyResult, SweepResult };
+
+export interface LiveBuild {
+  stage: 'planning' | 'planned' | 'shape' | 'checked';
+  name?: string;
+  parts?: number;
+  partStatus?: Record<string, PartCheckStatus>;
+  headline?: string;
+}
 
 export type ChipKind = 'review' | 'sweep' | 'edit-tw' | 'apply' | 'defaults';
 export interface Chip { kind: ChipKind; label: string; dims?: Partial<BeamDims>; brief?: string }
@@ -104,6 +113,10 @@ export function useWorkshopController({ guest = false, onDesigned, studyActive }
   const [build, setBuild] = useState<ChatArtifact | null>(null);
   /** The build part being inspected (a design-graph node id), picked in the model or the list. */
   const [selectedPart, setSelectedPart] = useState<string | null>(null);
+  // A conkay_build in flight, driven only by its real stages from the stream:
+  // planning → planned (part count) → shape (the model, before the solvers
+  // run) → checked (each part's worst check). Cleared when the report lands.
+  const [liveBuild, setLiveBuild] = useState<LiveBuild | null>(null);
   /** An edit is being re-checked on the server. */
   const [buildBusy, setBuildBusy] = useState(false);
   const buildRef = useRef<ChatArtifact | null>(null);
@@ -373,7 +386,7 @@ export function useWorkshopController({ guest = false, onDesigned, studyActive }
       const meshUrl = typeof rec.url === 'string' && /^\/api\/media\/[^/]+\/stream$/.test(rec.url);
       const meshPos = Array.isArray(rec.positions) && Array.isArray(rec.indices) && rec.positions.length >= 9;
       const isBuild = isBuildReport(rec.report);
-      if (isBuild) { setDesign(null); setBuild(rec as ChatArtifact); setSelectedPart(null); }
+      if (isBuild) { setDesign(null); setBuild(rec as ChatArtifact); setSelectedPart(null); setLiveBuild(null); }
       if (rec.kind === 'mesh' && (meshPos || meshUrl)) {
         setDesign(null);
         setViewMesh(rec as ChatArtifact);
@@ -400,6 +413,19 @@ export function useWorkshopController({ guest = false, onDesigned, studyActive }
         },
         onArtifact: addArtifact,
         onCockpit: (e) => { if (e.runId) patch(id, { cockpitRunId: e.runId }); },
+        onToolProgress: (p) => {
+          if (p.tool !== 'conkay_build') return;
+          const stage = String(p.stage || '');
+          if (stage === 'planning') { setLiveBuild({ stage: 'planning' }); setMobileTab('model'); }
+          else if (stage === 'planned') setLiveBuild((b) => ({ ...b, stage: 'planned', name: String(p.name || ''), parts: Number(p.parts) || 0 }));
+          else if (stage === 'shape' && p.artifact && typeof p.artifact === 'object') {
+            setDesign(null); setBuild(null); setSelectedPart(null);
+            setViewMesh(p.artifact as ChatArtifact);
+            setLiveBuild((b) => ({ ...b, stage: 'shape' }));
+          } else if (stage === 'checked') {
+            setLiveBuild((b) => ({ ...b, stage: 'checked', partStatus: (p.partStatus || {}) as Record<string, PartCheckStatus>, headline: String(p.headline || '') }));
+          }
+        },
       });
       const clean = stripToolCallLeak(live);
       if (!done.ok && !clean.text) reply(id, agentFailure(done.error), { error: true, tools, artifacts });
@@ -408,6 +434,7 @@ export function useWorkshopController({ guest = false, onDesigned, studyActive }
     } catch (e) {
       reply(id, agentFailure(e instanceof Error ? e.message : 'network error'), { error: true, tools });
     }
+    setLiveBuild(null);
     if (resolved) { await ws.reload(); setRefreshKey((k) => k + 1); }
   }, [guest, inputs, materials, patch, push, reply, result, workspaceId, ws]);
 
@@ -680,7 +707,7 @@ export function useWorkshopController({ guest = false, onDesigned, studyActive }
     guest, router, pathname, params, workspaceId, workspaceName,
     ws, inputs, setInputs, result, materials, status,
     section, setSection, workspaces, workspacesError, goWorkspace, createWorkspace,
-    refreshKey, messages, busy, design, setDesign, viewMesh, setViewMesh, build, setBuild, selectedPart, setSelectedPart, buildBusy, editBuild, sizeBuild, checkUncertainty, openBuild, buildError,
+    refreshKey, messages, busy, design, setDesign, viewMesh, setViewMesh, build, setBuild, selectedPart, setSelectedPart, liveBuild, buildBusy, editBuild, sizeBuild, checkUncertainty, openBuild, buildError,
     keeping, view, setView, display, setDisplay, showDims, setShowDims,
     paramsOpen, setParamsOpen, mobileTab, setMobileTab, speak,
     saveOpen, setSaveOpen, saveName, setSaveName, saveTouched, setBusy,

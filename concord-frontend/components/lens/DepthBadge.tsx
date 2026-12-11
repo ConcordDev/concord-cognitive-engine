@@ -20,7 +20,7 @@
  */
 
 import { createContext, useContext } from 'react';
-import { useDepthBadge } from '@/hooks/useDepthBadge';
+import { useDepthBadge, TIER_INFO } from '@/hooks/useDepthBadge';
 import { cn } from '@/lib/utils';
 import { Activity, BookOpen, Sparkles, FlaskConical } from 'lucide-react';
 
@@ -119,7 +119,7 @@ const BANNER_TONE_CLASS: Record<string, string> = {
  * screen-reader users as the pill's aria-label. Pair 2's batch checks
  * (sub-worlds · lfg · suffering, 2026-12-03) filed that as the standing
  * remainder: the declaration exists but no visible banner bar renders.
- * This bar prints the same sentence — "Data tier: <label>. <caption>" —
+ * This bar prints the same sentence — "<label>. <caption>" —
  * as visible text under the lens header, from the same manifest source
  * as the pill. Visibility mirrors the pill's: no tier info (unaudited
  * lens) or a demo tone renders nothing.
@@ -128,6 +128,14 @@ export function DepthTierBanner({ lensId }: { lensId: string }) {
   const info = useDepthBadge(lensId);
   if (!info) return null;
   if (info.tone === 'demo') return null;
+  // The full-width bar is for sentences that tell the reader something:
+  // a simulation warning, or a lens's own description of where its data
+  // comes from. The generic real-data boilerplate ("Real, polled live
+  // from an external source.") repeated on every core lens read as
+  // internal jargon to new visitors; the toolbar chip still discloses the
+  // tier (label + the same sentence on hover / to screen readers).
+  const lensSpecific = info.caption !== TIER_INFO[info.tier]?.caption;
+  if (info.tone !== 'sim' && !lensSpecific) return null;
   const Icon = TONE_ICON[info.tone];
   return (
     <div
@@ -140,7 +148,7 @@ export function DepthTierBanner({ lensId }: { lensId: string }) {
     >
       <Icon className="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden="true" />
       <p className="min-w-0 break-words">
-        <strong>Data tier: {info.label}.</strong> {info.caption}
+        <strong>{info.label}.</strong> {info.caption}
       </p>
     </div>
   );

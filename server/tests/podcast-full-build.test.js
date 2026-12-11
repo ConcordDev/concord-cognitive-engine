@@ -46,8 +46,9 @@ describe("S3 · show episode counts agree with the detail page", () => {
     newEpisode(show.id, { status: "draft" });
     // The detail (episode-list) shows B nothing…
     assert.equal(call("episode-list", ctxB, { showId: show.id }).result.episodes.length, 0);
-    // …so the catalogue count must not claim the episode either.
-    assert.equal(listedShow(ctxB, show.id).episodeCount, 0);
+    // …so the catalogue must not claim the episode either: with nothing B can
+    // play, the show is not in B's directory at all.
+    assert.equal(listedShow(ctxB, show.id), undefined);
     // The creator still counts (and sees) their own draft.
     assert.equal(listedShow(ctxA, show.id).episodeCount, 1);
     assert.equal(call("episode-list", ctxA, { showId: show.id }).result.episodes.length, 1);
