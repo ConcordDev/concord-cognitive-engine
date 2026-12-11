@@ -294,6 +294,7 @@ import { LruMap, LruSet } from "./lib/lru-map.js";
 import { serializeLensState, hydrateLensState, LENS_STATE_KEYS } from "./lib/lens-state-persistence.js";
 import { pruneUserUniverseLocalDTUs } from "./lib/user-universe-cap.js";
 import { createLensRecordStore, RECORD_BACKED_LENS_KEYS, joinSerializedStore } from "./lib/lens-record-store.js";
+import { createStudioProjectStore } from "./lib/studio-project-store.js";
 import { pickCount, unavailableTradeSimulation } from "./lib/finance-simulate-guard.js";
 import { resolveFrontendUrl, setFrontendUrlLogger } from "./lib/frontend-url.js";
 registerHeartbeat("creature-flock-cycle", {
@@ -14159,6 +14160,43 @@ function loadStateFromDisk() {
 }
 
 const STATE_DISK = loadStateFromDisk();
+
+// Studio projects persist one project at a time (lib/studio-project-store.js)
+// so a studio autosave never schedules the ~28 MB whole-state save. The
+// snapshot still carries studioLens; here, once, at boot, any stored project
+// newer than its snapshot copy (by rev, then updatedAt) replaces it. With no
+// store directory this changes nothing. CONCORD_STUDIO_PROJECT_STORE=0 turns
+// the store off and studio saves go back to the whole-state save.
+const STUDIO_PROJECT_STORE = (() => {
+  try {
+    return createStudioProjectStore({
+      dir: path.join(DATA_DIR, "studio-projects"),
+      canWrite: () => !READ_REPLICA && SAVE_OWNER.isOwner(),
+      log: (level, event, data) => structuredLog(level, event, data || {}),
+    });
+  } catch (e) {
+    structuredLog("error", "studio_project_store_unavailable", { error: String(e?.message || e) });
+    return null;
+  }
+})();
+if (STUDIO_PROJECT_STORE) {
+  try {
+    const entries = STUDIO_PROJECT_STORE.loadAllSync();
+    if (entries.length) {
+      if (STATE.studioLens == null) STATE.studioLens = { projects: new Map() };
+      if (STATE.studioLens.projects == null) STATE.studioLens.projects = new Map();
+      if (STATE.studioLens.projects instanceof Map) {
+        const r = STUDIO_PROJECT_STORE.overlay(STATE.studioLens, entries);
+        structuredLog("info", "studio_project_store_loaded", { entries: entries.length, ...r });
+      } else {
+        structuredLog("error", "studio_project_store_overlay_skipped", { reason: "studioLens.projects is not a Map" });
+      }
+    }
+  } catch (e) {
+    structuredLog("error", "studio_project_store_overlay_failed", { error: String(e?.message || e) });
+  }
+  globalThis._concordStudioProjectStore = STUDIO_PROJECT_STORE;
+}
 
 // CB-1507 item 1: the mutation sequence must survive restarts. The
 // counter above resets to 0 on every boot while the critical-stamp
