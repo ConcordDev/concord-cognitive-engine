@@ -27490,8 +27490,16 @@ async function pipelineCommitDTU(ctx, dtu, opts={}) {
       structuredLog("debug", "dedup_blocked_template_pipeline", { title: dtu.title?.slice(0, 60) });
       return { ok: false, error: "template_blocked" };
     }
+    // The gate only weighs DTUs the caller may read. A refusal on a
+    // title held by another user's PRIVATE DTU would tell the caller
+    // that DTU exists (a probe: try titles, watch for duplicate_blocked).
+    // Server-internal callers (synthesis, promotion) see every DTU —
+    // there is no user on the other end to leak to.
+    const internalCaller = ctx?.internal === true || ctx?.actor?.internal === true;
+    const viewerForms = internalCaller ? null : viewerIdFormsFromCtx(ctx);
     for (const existing of STATE.dtus.values()) {
       if (existing.title === dtu.title) {
+        if (viewerForms && privateDtuHiddenFrom(existing, viewerForms)) continue;
         structuredLog("debug", "dedup_blocked_duplicate_pipeline", { title: dtu.title?.slice(0, 60) });
         return { ok: false, error: "duplicate_blocked" };
       }
