@@ -33,6 +33,9 @@ import { test, describe, before, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert';
 import registerActions from '../domains/research.js';
 import { clearExternalFetchCache } from '../lib/external-fetch.js';
+import { useFeedFetchStub } from "./lib/feed-fetch-stub.js";
+
+useFeedFetchStub();
 
 const ACTIONS = new Map();
 function register(domain, name, fn) { ACTIONS.set(`${domain}.${name}`, fn); }

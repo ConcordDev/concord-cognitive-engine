@@ -2,6 +2,9 @@ import { describe, it, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import registerActions from "../domains/research.js";
 import { clearExternalFetchCache } from "../lib/external-fetch.js";
+import { useFeedFetchStub } from "./lib/feed-fetch-stub.js";
+
+useFeedFetchStub();
 
 // S1 (F1) — identifier capture: academic-resolve-import resolves a DOI /
 // arXiv ID / paper URL server-side and files the reference with its

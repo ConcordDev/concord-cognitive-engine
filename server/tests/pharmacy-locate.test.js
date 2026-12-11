@@ -16,6 +16,9 @@ import { describe, it, before, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import registerPharmacyActions from "../domains/pharmacy.js";
 import { clearExternalFetchCache } from "../lib/external-fetch.js";
+import { useFeedFetchStub } from "./lib/feed-fetch-stub.js";
+
+useFeedFetchStub();
 
 const ACTIONS = new Map();
 function register(domain, name, fn) {

@@ -10,6 +10,9 @@ import assert from "node:assert/strict";
 
 import registerEcoActions from "../domains/eco.js";
 import { _resetWeatherFeedForTests } from "../lib/weather-feed-sources.js";
+import { useFeedFetchStub } from "./lib/feed-fetch-stub.js";
+
+useFeedFetchStub();
 
 const ACTIONS = new Map();
 function register(domain, name, fn) { ACTIONS.set(`${domain}.${name}`, fn); }

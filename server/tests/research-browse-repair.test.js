@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import registerActions from "../domains/research.js";
 import registerResearchLiveMacros, { buildArxivRequest } from "../domains/research-live.js";
 import { clearExternalFetchCache } from "../lib/external-fetch.js";
+import { useFeedFetchStub } from "./lib/feed-fetch-stub.js";
+
+useFeedFetchStub();
 
 // S8 (F9) — browse repair. arXiv: the macro built the query as ONE
 // encoded field value (`all:large%20language%20models`); arXiv's parser
