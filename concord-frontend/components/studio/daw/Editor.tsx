@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { LayoutList, Grid3x3, Sparkles } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import type { DAWProject, DAWTrack, DAWClip, SynthPreset } from '@/lib/daw/types';
+import type { DAWProject, DAWTrack, DAWClip, SynthPreset, TrackRole } from '@/lib/daw/types';
 import { getStudioEngine } from '@/lib/daw/playback-engine';
 import { assetMeta, newId, trackKind, createTrack, createBus, createVca, effect, createMidiClip, note as mkNote, setTransportBpm, writeTempoPoints, type NewTrackKind } from '@/lib/daw/project';
 import { beatAfter, beatsPerBar, bpmAt, projectTempoPoints } from '@/lib/daw/tempo-map';
@@ -22,6 +22,7 @@ import { trackSampleChannel } from '@/lib/daw/sampler';
 import { classifyMusicItem } from '@/lib/daw/music-filter';
 import { parseMidiFile } from '@/lib/daw/midi-file';
 import { putAudio } from '@/lib/daw/audio-store';
+import { renderStockSound, stockSound, stockTrackRole } from '@/lib/daw/stock-sounds';
 import { studioTransport, browserLocalStore, type LibraryItem } from '@/lib/daw/studio-api';
 import { resolveAudio } from '@/lib/daw/persistence';
 import { showToast } from '@/components/common/Toasts';
@@ -173,11 +174,11 @@ export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps)
   }, [engine]);
   const takes = useTakeLane(projectRef, edit, storeAudio);
 
-  const placeAudio = useCallback((trackId: string | null, beat: number, id: string, meta: ReturnType<typeof assetMeta>, name: string) => {
+  const placeAudio = useCallback((trackId: string | null, beat: number, id: string, meta: ReturnType<typeof assetMeta>, name: string, role?: TrackRole) => {
     const lengthBeats = (meta.duration * bpmAt(projectTempoPoints(projectRef.current), Math.max(0, beat))) / 60;
     let target = trackId ? projectRef.current.tracks.find((t) => t.id === trackId && trackKind(t) === 'audio') : undefined;
     let newTrack: DAWTrack | null = null;
-    if (!target) { newTrack = createTrack('audio', projectRef.current.tracks.length, { name: name.replace(/\.[a-z0-9]+$/i, '').slice(0, 40) }); target = newTrack; }
+    if (!target) { newTrack = createTrack('audio', projectRef.current.tracks.length, { name: name.replace(/\.[a-z0-9]+$/i, '').slice(0, 40), role }); target = newTrack; }
     const tid = target.id;
     edit((p) => {
       let q: DAWProject = { ...p, audioAssets: { ...(p.audioAssets || {}), [id]: meta }, sampleRate: p.sampleRate || meta.sampleRate };
@@ -256,6 +257,53 @@ export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps)
     }
   }, [importFiles]);
 
+  // ── stock sounds ──
+  const placeStock = useCallback(async (stockId: string, trackId: string | null, beat: number) => {
+    const s = stockSound(stockId);
+    if (!s) return;
+    const role = stockTrackRole(s.category);
+    // Reuse the asset if this song already has the sound loaded, so ten kicks are one file, not ten.
+    const have = Object.values(projectRef.current.audioAssets || {}).find((a) => a.stockId === stockId && engine.audioMap().has(a.id));
+    if (have) { placeAudio(trackId, beat, have.id, have, s.name, role); return; }
+    const r = renderStockSound(stockId, engine.ctx.sampleRate);
+    if (!r) { showToast('error', `Couldn't make "${s.name}"`); return; }
+    // Copy: the render is cached and shared, and clip edits must not change the cache.
+    const { id, meta } = await storeAudio(s.name, r.channels.map((c) => c.slice()), r.sampleRate);
+    placeAudio(trackId, beat, id, { ...meta, stockId }, s.name, role);
+  }, [engine, placeAudio, storeAudio]);
+
+  const [previewing, setPreviewing] = useState<string | null>(null);
+  const previewSrc = useRef<AudioBufferSourceNode | null>(null);
+  const previewTok = useRef(0);
+  const previewStock = useCallback(async (stockId: string | null) => {
+    const tok = ++previewTok.current;
+    const prev = previewSrc.current;
+    previewSrc.current = null;
+    if (prev) { try { prev.stop(); } catch { /* already ended */ } }
+    setPreviewing(stockId);
+    if (!stockId) return;
+    await engine.resume();
+    if (tok !== previewTok.current) return; // a newer click already took over
+    const r = renderStockSound(stockId, engine.ctx.sampleRate);
+    if (!r) { setPreviewing(null); return; }
+    const ctx = engine.ctx;
+    const buf = ctx.createBuffer(r.channels.length, r.channels[0].length, r.sampleRate);
+    r.channels.forEach((c, i) => buf.copyToChannel(c as Float32Array<ArrayBuffer>, i));
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const g = ctx.createGain();
+    g.gain.value = 0.7; // about -3 dB, so auditions sit near the mix level instead of at full scale
+    src.connect(g).connect(ctx.destination);
+    src.onended = () => {
+      if (previewSrc.current !== src) return;
+      previewSrc.current = null;
+      setPreviewing(null);
+    };
+    previewSrc.current = src;
+    src.start();
+  }, [engine]);
+  useEffect(() => () => { try { previewSrc.current?.stop(); } catch { /* noop */ } }, []);
+
   const onDropItem = useCallback((trackId: string | null, beat: number, payload: string) => {
     let data: BrowserPayload | null = null;
     try { data = JSON.parse(payload) as BrowserPayload; } catch { return; }
@@ -266,8 +314,10 @@ export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps)
       else addTrackOf(wantDrums ? 'drums' : 'instrument', data.instrumentId);
     } else if (data.type === 'library' && data.item) {
       void placeLibraryItem(data.item, trackId, beat);
+    } else if (data.type === 'stock' && data.stockId) {
+      void placeStock(data.stockId, trackId, beat);
     }
-  }, [addTrackOf, onTrack, placeLibraryItem]);
+  }, [addTrackOf, onTrack, placeLibraryItem, placeStock]);
 
   // ── recording ──
   const startRecording = useCallback(async () => {
@@ -639,6 +689,9 @@ export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps)
             importing={importing}
             onAddInstrument={(id) => addTrackOf(isDrumInstrument(id) ? 'drums' : 'instrument', id)}
             onPlaceItem={(item) => void placeLibraryItem(item, selTrack, playhead())}
+            onPlaceStock={(id) => void placeStock(id, selTrack, playhead())}
+            onPreviewStock={previewStock}
+            previewing={previewing}
             onImportFiles={(files) => void importFiles(files, track && trackKind(track) === 'audio' ? track.id : null, playhead())}
           />
           <div className="flex min-h-[480px] w-full shrink-0 flex-col sm:min-h-0 sm:w-auto sm:min-w-0 sm:flex-1">

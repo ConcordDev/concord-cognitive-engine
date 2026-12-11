@@ -1,27 +1,44 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Piano, Drum, Music2, FolderOpen, Search, Upload, Loader2 } from 'lucide-react';
+import { Piano, Drum, Music2, FolderOpen, Search, Upload, Loader2, Play, Square, Bell, Waves, AudioLines } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { DAWProject } from '@/lib/daw/types';
 import { instrumentOptions } from '@/lib/daw/presets';
 import { MUSIC_FILE_ACCEPT } from '@/lib/daw/music-filter';
 import { browseMusicLibrary, type LibraryItem } from '@/lib/daw/studio-api';
+import { STOCK_CATEGORIES, filterStockSounds, type StockCategory, type StockSound } from '@/lib/daw/stock-sounds';
 
 type Tab = 'instruments' | 'sounds' | 'files';
+type SoundSource = 'stock' | 'mine';
 
 export interface BrowserPayload {
-  type: 'instrument' | 'library';
+  type: 'instrument' | 'library' | 'stock';
   instrumentId?: string;
   item?: LibraryItem;
+  stockId?: string;
 }
 
 export interface BrowserPanelProps {
   project: DAWProject;
   onAddInstrument: (instrumentId: string) => void;
   onPlaceItem: (item: LibraryItem) => void;
+  /** Put a stock sound on the selected audio track at the playhead (or a new track). */
+  onPlaceStock: (stockId: string) => void;
+  /** Audition a stock sound; null stops the preview. */
+  onPreviewStock: (stockId: string | null) => void;
+  /** Id of the stock sound now previewing, if any. */
+  previewing?: string | null;
   onImportFiles: (files: File[]) => void;
   importing: boolean;
+}
+
+function stockIcon(s: StockSound) {
+  if (s.category === 'keys') return <Piano className="h-3.5 w-3.5 text-violet-300" />;
+  if (s.category === 'bell') return <Bell className="h-3.5 w-3.5 text-sky-300" />;
+  if (s.category === 'pad') return <Waves className="h-3.5 w-3.5 text-teal-300" />;
+  if (s.category === '808') return <AudioLines className="h-3.5 w-3.5 text-rose-300" />;
+  return <Drum className="h-3.5 w-3.5 text-amber-300" />;
 }
 
 /** Kinds the Sounds list can actually place on the timeline (audio decode or MIDI import). */
@@ -32,8 +49,10 @@ export function placeableItems(items: LibraryItem[]): LibraryItem[] {
   return items.filter((i) => !!i.url && PLACEABLE.has(i.kind));
 }
 
-export function BrowserPanel({ project, onAddInstrument, onPlaceItem, onImportFiles, importing }: BrowserPanelProps) {
+export function BrowserPanel({ project, onAddInstrument, onPlaceItem, onPlaceStock, onPreviewStock, previewing = null, onImportFiles, importing }: BrowserPanelProps) {
   const [tab, setTab] = useState<Tab>('instruments');
+  const [source, setSource] = useState<SoundSource>('stock');
+  const [category, setCategory] = useState<StockCategory | 'all'>('all');
   const [q, setQ] = useState('');
   const [items, setItems] = useState<LibraryItem[] | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -41,7 +60,7 @@ export function BrowserPanel({ project, onAddInstrument, onPlaceItem, onImportFi
 
   // Reload every time Sounds opens, so a mix just saved from Export shows up.
   useEffect(() => {
-    if (tab !== 'sounds') return;
+    if (tab !== 'sounds' || source !== 'mine') return;
     let alive = true;
     void browseMusicLibrary().then((mine) => {
       if (!alive) return;
@@ -49,7 +68,14 @@ export function BrowserPanel({ project, onAddInstrument, onPlaceItem, onImportFi
       setItems(placeableItems(mine));
     });
     return () => { alive = false; };
-  }, [tab]);
+  }, [tab, source]);
+
+  // Stop an audition when the list it came from goes away.
+  useEffect(() => {
+    if (tab !== 'sounds' || source !== 'stock') onPreviewStock(null);
+  }, [tab, source, onPreviewStock]);
+
+  const stock = useMemo(() => filterStockSounds(q, category), [q, category]);
 
   const filtered = (items || []).filter((i) => !q || i.title.toLowerCase().includes(q.toLowerCase()));
   const tabs: Array<[Tab, string, typeof Piano]> = [['instruments', 'Instruments', Piano], ['sounds', 'Sounds', Music2], ['files', 'Import', FolderOpen]];
@@ -90,6 +116,56 @@ export function BrowserPanel({ project, onAddInstrument, onPlaceItem, onImportFi
           </>
         )}
         {tab === 'sounds' && (
+          <div className="mb-1 flex gap-1 px-1 pt-0.5" role="group" aria-label="Sound source">
+            {([['stock', 'Stock'], ['mine', 'My library']] as const).map(([v, label]) => (
+              <button key={v} type="button" onClick={() => setSource(v)} aria-pressed={source === v} className={cn('flex-1 rounded px-2 py-1 text-[11px]', source === v ? 'bg-white/10 text-white' : 'text-zinc-500 hover:text-zinc-300')} data-testid={`studio-sounds-${v}`}>
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+        {tab === 'sounds' && source === 'stock' && (
+          <>
+            <div className="mb-1 flex flex-wrap gap-1 px-1" role="group" aria-label="Sound type">
+              {([['all', 'All'] as const, ...STOCK_CATEGORIES.map((c) => [c.id, c.label] as const)]).map(([v, label]) => (
+                <button key={v} type="button" onClick={() => setCategory(v)} aria-pressed={category === v} className={cn('rounded-full px-2 py-0.5 text-[10px]', category === v ? 'bg-violet-500/30 text-violet-100' : 'bg-white/5 text-zinc-400 hover:text-zinc-200')} data-testid="studio-stock-category">
+                  {label}
+                </button>
+              ))}
+            </div>
+            {stock.length ? stock.map((s) => (
+              <div key={s.id} className="group flex items-center gap-1 rounded hover:bg-white/5" data-testid="studio-stock-sound">
+                <button
+                  type="button"
+                  onClick={() => onPreviewStock(previewing === s.id ? null : s.id)}
+                  aria-label={previewing === s.id ? `Stop ${s.name}` : `Preview ${s.name}`}
+                  aria-pressed={previewing === s.id}
+                  className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded text-zinc-400 hover:bg-white/10 hover:text-white"
+                  data-testid="studio-stock-preview"
+                >
+                  {previewing === s.id ? <Square className="h-3 w-3" /> : <Play className="h-3 w-3" />}
+                </button>
+                <button
+                  type="button"
+                  draggable
+                  onDragStart={(e) => e.dataTransfer.setData('application/x-concord-music', JSON.stringify({ type: 'stock', stockId: s.id } satisfies BrowserPayload))}
+                  onClick={() => onPlaceStock(s.id)}
+                  title="Click to place at the playhead, or drag onto a track"
+                  className="flex min-w-0 flex-1 items-center gap-2 py-1.5 pr-2 text-left text-xs text-zinc-300"
+                  data-testid="studio-stock-place"
+                >
+                  {stockIcon(s)}
+                  <span className="flex-1 truncate">{s.name}</span>
+                  <span className="text-[9px] uppercase text-zinc-600">{s.pack}</span>
+                </button>
+              </div>
+            )) : (
+              <div className="p-2 text-[11px] text-zinc-500">No stock sounds match that search.</div>
+            )}
+            <p className="px-2 pb-1 pt-2 text-[10px] leading-relaxed text-zinc-600">Stock sounds are made by Concord&apos;s own synth code, with no outside samples, so they are yours to use in any track.</p>
+          </>
+        )}
+        {tab === 'sounds' && source === 'mine' && (
           items === null ? (
             <div className="flex items-center gap-1 p-2 text-xs text-zinc-500"><Loader2 className="h-3 w-3 animate-spin" /> Loading your sounds…</div>
           ) : filtered.length ? filtered.map((i) => (
