@@ -489,10 +489,10 @@ export function publishDerivativeArtifact(db, { creatorId, artifact, parentDecla
  * Process an artifact purchase with full royalty cascade.
  *
  * Fee breakdown:
- *   - Platform fee: 1.46%
+ *   - Coin fee: 2%
  *   - Marketplace fee: 4%
- *   - Total fees: 5.46% (split 80/10/10)
- *   - Remaining 94.54% goes to creator minus cascade royalties
+ *   - Total fees: 6% (split 80/10/10)
+ *   - Remaining 94% goes to creator minus cascade royalties
  *
  * Royalty cascade for derivatives:
  *   - Gen 0 (immediate parent): 21%
@@ -644,7 +644,7 @@ export function purchaseArtifact(db, {
   let totalCascade = 0;
 
   // Seller protection: royalties never exceed 30% of sale price
-  // Seller always keeps at least 64.54% (100% - 5.46% fees - 30% max royalties)
+  // Seller always keeps at least 64% (100% - 6% fees - 30% max royalties)
   const MAX_ROYALTY_RATE = 0.30;
   const maxRoyaltyPool = Math.round(price * MAX_ROYALTY_RATE * 100) / 100;
 
@@ -789,7 +789,7 @@ export function purchaseArtifact(db, {
       requestId, ip,
     });
 
-    // 2b. Platform fee credit (5.46% = 1.46% platform + 4% marketplace).
+    // 2b. Platform fee credit (6% = 2% coin fee + 4% marketplace).
     // from:null credit — the platform's ONLY take now that the buyer pays the
     // creator directly. This is what conserves the sale to the penny.
     if (totalFees > 0) {

@@ -17,7 +17,7 @@
 //   - a single drifted constant (a representative sample of the 10, one at a
 //     time) is detected, reported by name with actual vs expected, and
 //     fails --ci with exit 1.
-//   - the two derived identities (shares-sum-to-1, seller-floor >= 64.54%)
+//   - the two derived identities (shares-sum-to-1, seller-floor >= 64%)
 //     are independently exercised by fixtures that hold every parsed
 //     constant intact but make the derived math fail.
 //
@@ -43,7 +43,7 @@ const REAL_SCRIPT = path.join(REPO_ROOT, "scripts", "verify-economic-invariants.
 const GOOD = {
   cmc: `
     module.exports = {
-      PLATFORM_FEE_RATE: 0.0146,
+      PLATFORM_FEE_RATE: 0.02,
       MARKETPLACE_FEE_RATE: 0.04,
       INITIAL_ROYALTY_RATE: 0.21,
       ROYALTY_HALVING: 2,
@@ -134,7 +134,7 @@ describe("verify-economic-invariants.mjs — drift detection (negative cases)", 
   const cases = [
     {
       name: "PLATFORM_FEE_RATE drifted",
-      overrides: { cmc: GOOD.cmc.replace("PLATFORM_FEE_RATE: 0.0146", "PLATFORM_FEE_RATE: 0.05") },
+      overrides: { cmc: GOOD.cmc.replace("PLATFORM_FEE_RATE: 0.02", "PLATFORM_FEE_RATE: 0.05") },
       expectDrifted: "PLATFORM_FEE_RATE",
     },
     {
@@ -190,7 +190,7 @@ describe("verify-economic-invariants.mjs — drift detection (negative cases)", 
   }
 
   it("without --ci, a drift is reported but the process still exits 0 (report-only mode)", () => {
-    const root = makeTempRoot({ cmc: GOOD.cmc.replace("PLATFORM_FEE_RATE: 0.0146", "PLATFORM_FEE_RATE: 0.05") });
+    const root = makeTempRoot({ cmc: GOOD.cmc.replace("PLATFORM_FEE_RATE: 0.02", "PLATFORM_FEE_RATE: 0.05") });
     try {
       const res = runGate(root, []);
       assert.equal(res.code, 0, "no --ci flag means the script never calls process.exit(1)");
@@ -204,7 +204,7 @@ describe("verify-economic-invariants.mjs — drift detection (negative cases)", 
 describe("verify-economic-invariants.mjs — derived identities", () => {
   it("no longer gates the retired 70/20/10 shares (GB-1630)", () => {
     // The shares-sum derived identity retired with the split itself: the
-    // marketplace now charges fees.js's 1.46% + 4% and royalties run
+    // marketplace now charges fees.js's 2% + 4% and royalties run
     // through the cascade, so a drifted TREASURY_SHARE in server.js is no
     // longer a gated constant — the same input that used to break the
     // shares-sum identity now passes the gate untouched.
@@ -230,8 +230,8 @@ describe("verify-economic-invariants.mjs — derived identities", () => {
       assert.ok(floorCheck);
       assert.equal(floorCheck.ok, false);
       // Sanity: the reported percentage should reflect the drifted 40% cap,
-      // i.e. 1 - (0.0146+0.04) - 0.40 = 54.54%, well under the 64.54% floor.
-      assert.match(floorCheck.detail, /54\.5[0-9]%/);
+      // i.e. 1 - (0.02+0.04) - 0.40 = 54%, well under the 64% floor.
+      assert.match(floorCheck.detail, /54\.00%/);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

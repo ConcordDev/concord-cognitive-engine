@@ -509,7 +509,7 @@ export function BillingWorkbench({ tab }: { tab: BillingView }) {
               <p className="text-white font-medium">Free — the whole platform</p>
               <p className="text-gray-400 text-sm mt-1">
                 Every lens, marketplace access and unlimited DTUs are free, forever.
-                Concord earns only when you transact: a 1.46% coin fee and a 4%
+                Concord earns only when you transact: a 2% coin fee and a 4%
                 marketplace fee, charged at transaction — never a subscription.
               </p>
             </div>

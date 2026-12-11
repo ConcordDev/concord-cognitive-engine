@@ -132,7 +132,7 @@ export function ConsignRoom({ signedIn, terms, onConsigned }: { signedIn: boolea
             <label className="block"><span className="ah-label">A note for buyers (optional)</span><textarea className="ah-textarea mt-1" rows={3} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} /></label>
             {formError && <p className="ah-error" role="alert" data-testid="ah-consign-error">{formError}</p>}
             <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4 ah-rule">
-              <p className="text-[13px] ah-muted">{!priceOk ? 'Prices are 0 (free) or from 0.01 CC.' : priceNum === 0 ? 'Free: buyers take it at no cost.' : <>Each sale pays you <span className="ah-num ah-ink-2 font-semibold">{cc(Math.round((priceNum - fee) * 100) / 100)}</span> after the {terms ? (terms.combinedRate * 100).toFixed(2) : '5.46'}% house fee ({cc(fee)}).</>}</p>
+              <p className="text-[13px] ah-muted">{!priceOk ? 'Prices are 0 (free) or from 0.01 CC.' : priceNum === 0 ? 'Free: buyers take it at no cost.' : <>Each sale pays you <span className="ah-num ah-ink-2 font-semibold">{cc(Math.round((priceNum - fee) * 100) / 100)}</span> after the {terms ? (terms.combinedRate * 100).toFixed(2) : '6.00'}% house fee ({cc(fee)}).</>}</p>
               <button type="button" className="ah-btn ah-btn-house" onClick={consign} disabled={busy || !priceOk || !title.trim() || (license === 'exclusive' && priceNum === 0)} data-testid="ah-consign">{busy ? 'Consigning…' : 'Consign the lot'}</button>
             </div>
           </section>

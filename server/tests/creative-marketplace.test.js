@@ -330,9 +330,9 @@ describe("Creative Marketplace Constants", () => {
   });
 
   it("fee rates match spec", () => {
-    assert.equal(CREATIVE_MARKETPLACE.PLATFORM_FEE_RATE, 0.0146);
+    assert.equal(CREATIVE_MARKETPLACE.PLATFORM_FEE_RATE, 0.02);
     assert.equal(CREATIVE_MARKETPLACE.MARKETPLACE_FEE_RATE, 0.04);
-    assert.equal(CREATIVE_MARKETPLACE.TOTAL_FEE_RATE, 0.0546);
+    assert.equal(CREATIVE_MARKETPLACE.TOTAL_FEE_RATE, 0.06);
   });
 
   it("royalty cascade starts at 21% and halves", () => {
@@ -575,17 +575,17 @@ describe("Purchase and Royalty Cascade", () => {
     beat = publishTestBeat(db);
   });
 
-  it("purchases original artifact — creator gets 94.54%", () => {
+  it("purchases original artifact — creator gets 94%", () => {
     const result = purchaseArtifact(db, { buyerId: "buyer1", artifactId: beat.artifact.id });
 
     assert.equal(result.ok, true);
     assert.ok(result.purchaseId);
     assert.equal(result.price, 50);
 
-    // Fee check: 50 * 0.0546 = 2.73
-    assert.equal(result.fees, 2.73);
-    // Creator gets: 50 - 2.73 = 47.27
-    assert.equal(result.creatorEarnings, 47.27);
+    // Fee check: 50 * 0.06 = 3
+    assert.equal(result.fees, 3);
+    // Creator gets: 50 - 3 = 47
+    assert.equal(result.creatorEarnings, 47);
     // No cascade for original work
     assert.equal(result.cascade.total, 0);
   });
@@ -651,8 +651,9 @@ describe("Purchase and Royalty Cascade", () => {
     assert.equal(cascadePayment.generation, 0);
     assert.equal(cascadePayment.rate, 0.21); // 21% first generation
 
-    // Verify: (100 - 5.46) * 0.21 = 94.54 * 0.21 = 19.85 (rounded)
-    const expectedAfterFees = Math.round((100 - 100 * 0.0546) * 100) / 100;
+    // Verify: (100 - 6) * 0.21 = 94 * 0.21 = 19.74
+    const expectedAfterFees = Math.round((100 - 100 * 0.06) * 100) / 100;
+    assert.equal(cascadePayment.amount, 19.74);
     const expectedCascade = Math.round(expectedAfterFees * 0.21 * 100) / 100;
     assert.equal(cascadePayment.amount, expectedCascade);
   });
@@ -1091,10 +1092,10 @@ describe("Ledger conservation — purchaseArtifact", () => {
     assert.ok(res.ok, JSON.stringify(res));
     const after = bal();
 
-    // price 50 → fees 2.73 (1.46% platform + 4% marketplace), creatorEarnings 47.27
+    // price 50 → fees 3 (2% coin fee + 4% marketplace), creatorEarnings 47
     assert.equal(r2(after.buyer - before.buyer), -50, "buyer pays exactly the price");
-    assert.equal(r2(after.creator - before.creator), 47.27, "creator earnings VISIBLE in their balance");
-    assert.equal(r2(after.platform - before.platform), 2.73, "platform nets exactly the 5.46% fee");
+    assert.equal(r2(after.creator - before.creator), 47, "creator earnings VISIBLE in their balance");
+    assert.equal(r2(after.platform - before.platform), 3, "platform nets exactly the 6% fee");
     // Conservation: buyer's loss == everyone else's gain, to the penny.
     assert.equal(
       r2(before.buyer - after.buyer),
@@ -1135,11 +1136,11 @@ describe("Ledger conservation — purchaseArtifact", () => {
     const after = bal();
 
     assert.equal(r2(after.buyer - before.buyer), -100, "buyer pays the price");
-    assert.equal(r2(after.platform - before.platform), 5.46, "platform nets exactly the 5.46% fee");
+    assert.equal(r2(after.platform - before.platform), 6, "platform nets exactly the 6% fee");
     assert.ok(after.ancestor - before.ancestor > 0, "the remix-parent (ancestor) is PAID on the sale");
     assert.equal(
       r2((after.remixer - before.remixer) + (after.ancestor - before.ancestor)),
-      94.54,
+      94,
       "remixer + ancestor split the remaining-after-fees",
     );
     assert.equal(

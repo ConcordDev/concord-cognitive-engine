@@ -137,7 +137,7 @@ export function SellDialog({ canvas, artwork, onClose }: { canvas: HTMLCanvasEle
             </fieldset>
             <label className="block"><span className="at-label">A note for buyers (optional)</span><textarea className="at-input mt-1 h-auto py-2" rows={2} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} /></label>
             <p className="text-[12.5px] text-[color:var(--at-muted)]">
-              {!priceOk ? 'Prices are 0 (free) or from 0.01 CC.' : price === 0 ? 'Free: anyone can take it.' : <>Each sale pays you <span className="at-num font-semibold text-[color:var(--at-ink)]">{cc(Math.round((price - fee) * 100) / 100)}</span> after the {terms ? (terms.combinedRate * 100).toFixed(2) : '5.46'}% house fee.</>}
+              {!priceOk ? 'Prices are 0 (free) or from 0.01 CC.' : price === 0 ? 'Free: anyone can take it.' : <>Each sale pays you <span className="at-num font-semibold text-[color:var(--at-ink)]">{cc(Math.round((price - fee) * 100) / 100)}</span> after the {terms ? (terms.combinedRate * 100).toFixed(2) : '6.00'}% house fee.</>}
               {' '}The picture is filed as an image DTU of yours and is its own cover. The canvas stays yours to keep painting.
             </p>
             {err && <p className="at-error" role="alert" data-testid="at-sell-error">{err}</p>}

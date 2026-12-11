@@ -255,10 +255,10 @@ export const MARKETPLACE_LENS_REGISTRY = Object.freeze([
       { type: "market_analysis", description: "Market analysis and pricing strategy DTUs", price: priceRange(5, 25) },
     ],
     economics: {
-      description: "1.46% transaction fee + 4% marketplace fee. All 95% creator economics flow through here. The economic heartbeat of the platform.",
+      description: "2% coin fee + 4% marketplace fee. All 95% creator economics flow through here. The economic heartbeat of the platform.",
       creatorShare: 0.95,
       platformFee: 0.05,
-      transactionFee: 0.0146,
+      transactionFee: 0.02,
       marketplaceFee: 0.04,
     },
     citationRules: {

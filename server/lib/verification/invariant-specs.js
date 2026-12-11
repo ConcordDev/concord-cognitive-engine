@@ -48,8 +48,8 @@ export function buggyCreditPredicateDoubleCounts(row) {
 }
 
 const FEE_RATES = {
-  TRANSFER: 0.0146, // matches the TOKEN_PURCHASE_FEE-derived transfer fee used in tests/economy/ledger-conservation.test.js
-  MARKETPLACE_PURCHASE: 0.0546, // PLATFORM_FEE_RATE (0.0146) + MARKETPLACE_FEE_RATE (0.04)
+  TRANSFER: 0.02, // the 2% coin fee (economy/fees.js COIN_FEE_RATE)
+  MARKETPLACE_PURCHASE: 0.06, // PLATFORM_FEE_RATE (0.02) + MARKETPLACE_FEE_RATE (0.04)
 };
 
 /**

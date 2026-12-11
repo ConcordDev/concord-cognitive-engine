@@ -29,7 +29,7 @@ vi.mock('@/lib/api/client', () => ({
         return {
           data: {
             ok: true,
-            listing: { id: 'list-1', price: 12, currency: 'USD', transferRate: 0.0146, marketplaceRate: 0.04 },
+            listing: { id: 'list-1', price: 12, currency: 'USD', transferRate: 0.02, marketplaceRate: 0.04 },
             post: { id: 'p1', content: 'Tape' },
           },
         };
@@ -72,7 +72,7 @@ describe('social safety ui', () => {
     render(<ShareToSocial />);
     fireEvent.change(screen.getByLabelText('Listing id'), { target: { value: 'list-1' } });
     fireEvent.click(screen.getByRole('button', { name: 'Share listing' }));
-    expect(await screen.findByText(/transfer 0.0146/)).toBeTruthy();
+    expect(await screen.findByText(/transfer 0.02/)).toBeTruthy();
     expect(screen.getByText(/marketplace 0.04/)).toBeTruthy();
   });
 

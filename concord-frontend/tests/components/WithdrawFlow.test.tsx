@@ -162,13 +162,11 @@ describe('WithdrawFlow', () => {
     fireEvent.change(input, { target: { value: '100' } });
 
     await waitFor(() => {
-      // PLATFORM_FEE_PERCENT = 1.46 (matches the TOKEN_PURCHASE_FEE 0.0146
-      // constitutional invariant) on 100 CC = 1.46 CC fee, net $98.54.
-      // "1.46" appears twice (the fee % and the fee amount), so use
-      // getAllByText rather than getByText to avoid a multiple-match throw.
-      expect(screen.getByText(/platform fee/i)).toBeDefined();
-      expect(screen.getAllByText(/1\.46/).length).toBeGreaterThanOrEqual(2);
-      expect(screen.getByText(/98\.54/)).toBeDefined();
+      // Spec worked example: cash out 100 coin, the 2% coin fee is 2.00,
+      // $98.00 is paid out (docs/COIN_MONEY_SPEC.md).
+      expect(screen.getByText(/platform fee \(2%\)/i)).toBeDefined();
+      expect(screen.getByText(/-2\.00 CC/)).toBeDefined();
+      expect(screen.getByText(/98\.00/)).toBeDefined();
     });
   });
 
@@ -257,10 +255,11 @@ describe('WithdrawFlow', () => {
     });
 
     const input = screen.getByPlaceholderText(/min/i);
-    fireEvent.change(input, { target: { value: '5' } });
+    // 12 coin is below the locked 15-coin minimum (spec D8).
+    fireEvent.change(input, { target: { value: '12' } });
 
     await waitFor(() => {
-      expect(screen.getByText(/minimum withdrawal/i)).toBeDefined();
+      expect(screen.getByText(/minimum withdrawal is 15 cc/i)).toBeDefined();
     });
   });
 
