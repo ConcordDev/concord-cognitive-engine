@@ -1,0 +1,57 @@
+/*
+ * Chambers: tokens on the lens-kit contract (lib/lens-kit/contrast.ts).
+ *
+ * PENDING FOUNDER APPROVAL - do not build visuals yet.
+ * Draft tokens for the Chambers (Legal + Law) concept dossier. Ramaj (Dutch) approves
+ * the look; it is not approved. Source: ~/.zuko/quality/dossiers/chambers/DOSSIER.md
+ *
+ * Shape follows scripts/new-lens.mjs (the --lk-* contract block per mode) and the shipped
+ * identities (components/market/house/house.css, components/studio/booth/booth.css): the
+ * identity's own palette as --ch-* custom properties on the lens root class, fonts exposed
+ * as --ch-font-* variables from next/font/google (see houseFonts.ts / boothFonts.ts).
+ *
+ * Chambers is paper-first: the base block is the paper look. No dark mode is defined
+ * (open question 6 in the dossier), so no dark block is written.
+ *
+ * Concept palette: silk black #16161A, bands white / paper #FBFBF8,
+ * brief-ribbon pink #D46A86, foolscap blue-grey #A9B4C2.
+ */
+.lk-chambers {
+  background: var(--lk-surface);
+  color: var(--lk-text);
+
+  /* Lens-kit contrast contract */
+  --lk-surface: #FBFBF8;          /* bands white / paper */
+  --lk-surface-raised: #FBFBF8;   /* paper sheets; the concept defines no separate card colour */
+  --lk-text: #16161A;             /* silk black */
+  --lk-text-muted: #5F6B7A;       /* DRAFT: darkened foolscap blue-grey. Concept #A9B4C2 is 2.03:1 on paper, below 4.5:1 */
+  --lk-accent: #D46A86;           /* brief-ribbon pink, the one action colour */
+  --lk-on-accent: #16161A;        /* silk black on pink = 5.33:1; white on pink = 3.38:1, below 4.5:1 */
+  --lk-line: #A9B4C2;             /* foolscap blue-grey hairlines */
+  --lk-ok: #067647;               /* PLACEHOLDER: kit light default; status colours are not in the concept */
+  --lk-warn: #93370d;             /* PLACEHOLDER: kit light default */
+  --lk-danger: #b42318;           /* PLACEHOLDER: kit light default */
+
+  /* Chambers identity palette */
+  --ch-silk: #16161A;             /* rail, headers, ink */
+  --ch-paper: #FBFBF8;            /* bands white / paper */
+  --ch-ribbon: #D46A86;           /* brief-ribbon pink */
+  --ch-ribbon-soft: rgba(212, 106, 134, 0.14);
+  --ch-foolscap: #A9B4C2;         /* hairlines; secondary text only where it passes contrast (e.g. on the silk rail, 8.59:1) */
+  --ch-foolscap-text: #5F6B7A;    /* DRAFT secondary text on paper, same blue-grey family */
+  --ch-rail: #16161A;
+  --ch-rail-text: #FBFBF8;
+  --ch-rail-text-muted: #A9B4C2;
+  --ch-rail-active: #D46A86;      /* pink only on the active room */
+
+  /* Type (next/font/google variables, same pattern as boothFonts.ts) */
+  --ch-font-display: 'Crimson Pro', Georgia, 'Times New Roman', serif;          /* pleadings, contracts, titles */
+  --ch-font-body: 'Schibsted Grotesk', system-ui, sans-serif;                  /* controls */
+  --ch-font-mono: 'Anonymous Pro', ui-monospace, 'Courier New', monospace;     /* docket numbers, time entries, money */
+
+  /* Radii, spacing, shadows: not defined by the concept Page. Left unset on purpose. */
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lk-chambers *, .lk-chambers *::before, .lk-chambers *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
