@@ -1,4 +1,4 @@
-# Concord Coin money spec (founder-locked 2026-12-10, updated for Dutch's 22:36–22:38 ET calls)
+# Concord Coin money spec (founder-locked 2026-12-10, updated for Dutch's 22:36–22:38 ET calls and 22:43 ET locks)
 
 Owner of the work: **Claude (Stripe/money lane)**. Written by Zuko. This is a docs-only spec, not a code change.
 Baseline: `origin/main` = live = `d04af5b998` (#3157 merged, and #3158 reverted the card-fee commit `90e284bb11`). `server/` on `d04af5b998` is identical to the reviewed `63438ef1ad`. All file:line refs below are on `d04af5b998`.
@@ -6,13 +6,13 @@ Supersedes the earlier draft `~/.zuko/quality/COIN-MONEY-SPEC-2026-12-10.md` on 
 
 ---
 
-## 0. Founder decisions — locked 2026-12-10 22:30 ET (amended 22:31 ET and 22:36–22:38 ET)
+## 0. Founder decisions — locked 2026-12-10 22:30 ET (amended 22:31 ET and 22:36–22:38 ET; refunds and chargebacks locked 22:43 ET)
 
 | # | Decision (final) |
 |---|---|
 | D0 | **(Updated 22:36–22:38 ET.)** The coin fee is **2%** everywhere the earlier 1.46% applied: transfers, cash-out of earned coin, royalties, lens payments (retail, services, accounting), and the coin fee on marketplace sales. |
 | D1 | The purchase fee = **Stripe's processing (2.9% + 30¢) + 10¢ for Concord** on every deposit (22:31 ET amendment). The buyer pays `ceil_to_cent((coins + $0.10 + $0.30) / 0.971)`. Concord nets `coins + ≥ $0.10`, and the buyer is credited **exactly** the coins. **No coin fee (1.46% then, 2% now) on the way in.** The deposit formula is unchanged by the 22:36–22:38 ET calls. Locked prices: **5 coin = $5.57, 20 coin = $21.01, 100 coin = $103.40**. It is one all-in price, identical for debit and credit, shown before payment. The fee line is labeled **"Processing & service fee"** (not "card fee", and it is not claimed to be only Stripe's cost). The 10¢ is platform revenue: book it to `__PLATFORM__`, not as backing for the buyer's coin. |
-| D2 | Unspent bought coin is refundable within 14 days. **The refund amount is PENDING Dutch (not locked).** Recommended default: refund the **full coin value** and keep the deposit fee line, e.g. **$5.00 back on a $5.57 purchase** (§4.2). |
+| D2 | **(Locked 22:43 ET.)** Unspent bought coin is refundable within 14 days. The refund is the **full coin value**, and the deposit fee line is kept: **$5.00** back on a $5.57 purchase of 5 coin, **$20.00** on $21.01, **$100.00** on $103.40 (§4.2). |
 | D3 | **14-day hold** before earned coin can be cashed out (was 48h). |
 | D4 | **No promo or admin coin grants at all.** Remove or disable every admin mint/credit path, except what tests need behind a non-prod guard. See §5.9 for the list. |
 | D5 | **(Updated 22:36–22:38 ET.)** Marketplace sale = 4% marketplace fee + 2% coin fee = **6%** total. Royalties = **2% only**, with no marketplace fee. Transfers between users = **2%**. |
@@ -20,7 +20,7 @@ Supersedes the earlier draft `~/.zuko/quality/COIN-MONEY-SPEC-2026-12-10.md` on 
 | D7 | One price only works "as long as we're not losing money". One price loses money on international cards, so **US cards only at launch**: block a non-US card country at checkout with a clear message. Revisitable later. |
 | D8 | **(Locked 22:36–22:38 ET.)** The minimum cash-out is **15 coin**, replacing the old 10. Concord absorbs the Connect payout cost from the 2% fee. At 2%, one payout breaks even at about **14.25 coin** (§4.3), so 15 clears it. Still worth verifying the real Connect cost and pricing model in test mode. |
 | D12 | **(22:36–22:38 ET.)** Collected fees keep the existing proportional split, about **80% treasury / 10% operating / 10% payroll**. On a 2.00 fee (100-coin cash-out) that is **1.60 / 0.20 / 0.20**. Rounding: treasury and operating are rounded to the cent, and payroll takes the remainder, so the parts always add up to the fee (§3.1). |
-| CB | **Chargeback costs are PENDING Dutch (not locked).** Recommended default: claw back the disputing account's coin first, and Concord covers any remainder (Stripe's kept processing fee and the $15 dispute fee). |
+| CB | **(Locked 22:43 ET.)** On a chargeback, claw back the disputing account's coin first, then **Concord covers any remainder**, including **both** Stripe's kept processing fee and the **$15 dispute fee** (§5.7). |
 | D9 | **Bought coin is spent before earned coin.** |
 | D10 | Dormant balances are **logged and escheated per law** (NY unclaimed property and others). Add a dormancy log and report. **No forfeiture to Concord.** |
 | D11 | Coin purchases are capped at **$2,000 per user per day**. |
@@ -135,7 +135,7 @@ Connect payout cost → __OPERATING__ (Concord absorbs it from the 2% fee)
 ```
 Refund of an unspent purchase within 14 days (D2):
 ```
-refund to card = coinCents                     // PENDING Dutch; recommended default = full coin value
+refund to card = coinCents                     // D2, locked 22:43 ET: full coin value; fee line kept
 buyer.purchased −= coins×100
 treasury burns coins×100 and usd = refund
 Concord keeps the deposit fee line; Stripe keeps its processing cost on the original charge, so Concord's net on the deposit is lost
@@ -172,17 +172,17 @@ Today on `d04af5b998`: the buyer pays $5.00 / $20.00 / $100.00 and Stripe keeps 
 
 International cards (about +1.5%) would lose money at one price, for example 100 coin: Stripe $4.85 against a $3.40 fee line. That is why D7 blocks them at launch.
 
-### 4.2 Refund of unspent bought coin within 14 days (D2): **amount PENDING Dutch**
+### 4.2 Refund of unspent bought coin within 14 days (D2, locked 22:43 ET)
 
-Recommended default: refund the **full coin value** and keep the deposit fee line.
+The refund is the **full coin value**, and the deposit fee line is kept.
 
-| Coins | Buyer paid | Fee line kept by Concord | Refund to card (recommended default) | Concord's net on that deposit after refund |
+| Coins | Buyer paid | Fee line kept by Concord | Refund to card | Concord's net on that deposit after refund |
 |---|---|---|---|---|
 | 5 | $5.57 | $0.57 | **$5.00** | −$0.46 (Stripe keeps its $0.46) |
 | 20 | $21.01 | $1.01 | **$20.00** | −$0.91 |
 | 100 | $103.40 | $3.40 | **$100.00** | −$3.30 |
 
-The alternative reading, coin value minus the fee line, would refund $4.43 / $18.99 / $96.60. **Not locked:** build the refund amount behind one setting, defaulting to the full coin value, until Dutch decides. The buyer's purchased pocket loses the coins either way.
+The buyer's purchased pocket loses the refunded coins. Concord's loss on a refunded deposit is Stripe's kept processing fee.
 
 ### 4.3 Creator cash-out of 100 earned CC at 2%
 
@@ -256,9 +256,11 @@ The $2 monthly active-account fee is per creator per month, not per payout, so i
 - Add the pockets invariant.
 
 ### 5.7 Refunds and chargebacks
-- User-requested refund: only unspent purchased coin from that purchase, within 14 days, to the original card. Refund = full coin value under the recommended default (§4.2, **pending Dutch**). Afterwards, no refund except as required by law.
+- User-requested refund: only unspent purchased coin from that purchase, within 14 days, to the original card. Refund = **full coin value**; the deposit fee line is kept (D2, locked). Afterwards, no refund except as required by law.
 - Stripe dashboard refunds and chargebacks still claw back coin (already built). Merge the clawback and burn into one transaction.
-- Chargeback costs (**pending Dutch**): recommended default is to claw back the disputing account's coin first (purchased pocket, then earned), and Concord covers any remainder (Stripe's kept processing fee, the $15 dispute fee) from `__OPERATING__`.
+- Chargeback costs (CB, locked 22:43 ET): claw back the disputing account's coin first (purchased pocket, then earned). Any coin the account no longer holds stays as its debt, as today. **Concord covers the remainder of the cash cost: both Stripe's kept processing fee on the original charge and the $15 dispute fee**, booked from `__OPERATING__` as a processing cost. The disputing account is never debited for those fees.
+- Chargeback cost example: a lost dispute on a 100-coin purchase. Stripe withdraws $103.40 + $15.00 = $118.40. The account's 100 coin is clawed back. Concord bears $18.40 ($3.40 kept processing fee + $15.00 dispute fee). If the buyer had already spent the coin, the 100 coin stays as the buyer's debt, and Concord still bears only the $18.40.
+- A dispute Concord wins: restore the clawed-back coin. Whatever dispute fee Stripe does not return is Concord's cost.
 - A non-US card auto-refund (§2) is a full refund.
 
 ### 5.8 Lens payments (D6)
@@ -318,8 +320,10 @@ File `server/tests/economy/coin-money-spec.test.js`:
 14. **Payout math + P0 drift**: withdraw 100 earned → fee 2.00, transfer 9800¢, treasury −98.00/−98.00, reconciliation drift 0. Split 1.60 / 0.20 / 0.20.
 15. **Royalties 2%**: a 10.00 royalty pays the recipient 9.80 and `__PLATFORM__` 0.20, with no 4% marketplace fee.
 16. **Marketplace 6% and transfers 2%**: a 100.00 sale takes 6.00; a 100.00 transfer takes 2.00. (Fails today at 5.46% / 1.46%.)
-17. **Refund D2 (amount pending; default full coin value)**: refund an unspent 20-coin purchase on day 14 → Stripe refund 2000¢, purchased −20. On day 15 → refused. Spent coin → refused.
+17. **Refund D2 (locked: full coin value)**: refund an unspent 20-coin purchase on day 14 → Stripe refund 2000¢, purchased −20. On day 15 → refused. Spent coin → refused.
 18. **Chargeback after spend**: debt recorded; earned untouched unless purchased is exhausted; spending blocked.
+27. **Chargeback costs (locked)**: a lost dispute on a 100-coin purchase claws back 100 coin from the account and debits it nothing for Stripe's kept $3.40 or the $15 dispute fee; `__OPERATING__` bears $18.40, and the treasury cash falls by the cash Stripe actually withdrew.
+28. **Refund amounts**: refunds of unspent 5 / 20 / 100 coin purchases return 500 / 2000 / 10000 cents.
 19. **D6 lens**: retail/services/accounting `application_fee_amount == stripeFee(price) + round(price × 2%)`, `amount == price` ($100 → 520¢). Healthcare/government `amount == price` and `application_fee_amount == stripeFee(price)` ($100 → 320¢), and a payer fee or Concord fee request throws.
 25. **Minimum cash-out 15**: 14.99 earned → `below_minimum_withdrawal`; 15 accepted. (Fails today at 10.)
 26. **Split sums**: for every fee from 1¢ to 10,000¢, treasury + operating + payroll == fee exactly.
@@ -331,12 +335,12 @@ File `server/tests/economy/coin-money-spec.test.js`:
 
 ---
 
-## 7. Remaining items for Dutch
+## 7. Remaining items
 
-- **Refund amount (PENDING):** recommended default is to refund the full coin value and keep the deposit fee line ($5.00 back on a $5.57 purchase). The alternative is coin value minus the fee line ($4.43).
-- **Chargeback costs (PENDING):** recommended default is to claw back the disputing account's coin first, with Concord covering the remainder.
-- **Connect cost check:** verify the real Stripe Connect payout cost and pricing model in test mode. The 15-coin minimum clears the list-price break-even of about 14.25 coin.
-- **Dormancy periods:** lawyer/CPA to set the dormancy periods and notice rules per state.
+No founder decisions are open. Two items are deferred, and neither needs a founder call on the money rules:
+
+- **Connect cost check (deferred, engineering):** verify the real Stripe Connect payout cost and pricing model in test mode. The 15-coin minimum clears the list-price break-even of about 14.25 coin.
+- **Dormancy periods (deferred, lawyer/CPA):** set the dormancy periods and notice rules per state.
 
 ---
 
