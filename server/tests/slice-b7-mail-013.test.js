@@ -30,9 +30,9 @@ function seedUser(db, id, cc = 0) {
 
 describe("FIX-mail-013 — inbox management (real DB)", () => {
   let db;
-  beforeEach(() => {
+  beforeEach(async () => {
     db = new Database(":memory:");
-    runMigrations(db);
+    await runMigrations(db); // async: unawaited, the seed ran against an empty schema
     seedUser(db, "alice", 100);
     seedUser(db, "bob", 0);
   });

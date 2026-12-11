@@ -30,6 +30,7 @@ import Database from "better-sqlite3";
 import { up as migrateCore } from "../migrations/001_core_tables.js";
 import { up as migrateCreatorId } from "../migrations/087_dtus_type_creator_data.js";
 import { up as migrateDtuCitations } from "../migrations/010_learning_verification.js";
+import { up as migrateConnectiveTissue } from "../migrations/024_connective_tissue.js";
 
 import registerProfileActions from "../domains/profile.js";
 import { publishPlugin, listGallery, getGalleryEntry } from "../lib/plugin-gallery.js";
@@ -59,6 +60,9 @@ function freshDb() {
   migrateCore(db);
   migrateCreatorId(db);
   migrateDtuCitations(db);
+  // dtus.lens_id: reputation domains are scored per recorded lens
+  // (7603020ce8), so the fixture DTUs carry the lens they came from.
+  migrateConnectiveTissue(db);
   return db;
 }
 
@@ -69,12 +73,12 @@ function ensureUser(db, userId) {
   `).run(userId, userId, `${userId}@example.test`);
 }
 
-function insertDtu(db, { id, creatorId, title, visibility = "public" }) {
+function insertDtu(db, { id, creatorId, title, visibility = "public", lensId = "engineering" }) {
   ensureUser(db, creatorId);
   db.prepare(`
-    INSERT INTO dtus (id, owner_user_id, creator_id, title, body_json, tags_json, visibility, tier, created_at, updated_at)
-    VALUES (?, ?, ?, ?, '{}', '[]', ?, 'regular', datetime('now'), datetime('now'))
-  `).run(id, creatorId, creatorId, title, visibility);
+    INSERT INTO dtus (id, owner_user_id, creator_id, title, body_json, tags_json, visibility, tier, lens_id, created_at, updated_at)
+    VALUES (?, ?, ?, ?, '{}', '[]', ?, 'regular', ?, datetime('now'), datetime('now'))
+  `).run(id, creatorId, creatorId, title, visibility, lensId);
 }
 
 function insertCitations(db, dtuId, count) {
