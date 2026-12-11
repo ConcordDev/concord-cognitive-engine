@@ -73,6 +73,17 @@ export function httpStatusForLensFailure(error, raw = {}) {
   // the missing_* validation family stay 422 below.
   if (e === "missing_api_key") return 200;
 
+  // The ONE opt-in 503: atlas (and automotive's shop locator) mark a real
+  // Nominatim outage with code / error "geocoder_unavailable". The body
+  // carries retryAfterS for the user, and the client never auto-retries
+  // this code (lib/api/client.ts), so the 503 cannot turn into a retry
+  // storm against the geocoder's 1 req/s door. Exact match only — every
+  // other upstream failure keeps the 200 treatment below. It is checked before
+  // the feed-backoff rule: once the first outage puts the geocoder feed in
+  // upstream_backoff, the next lookup's body still says geocoder_unavailable
+  // and must still answer 503, not 200.
+  if (e === "geocoder_unavailable" || code === "geocoder_unavailable") return 503;
+
   // Connector not-linked family (FIX-mail-003): the connector layer's
   // "no grant stored / connector not configured" answers, plus the gmail
   // domain's own disabled / signed-out guards. A state, not a client
@@ -102,14 +113,6 @@ export function httpStatusForLensFailure(error, raw = {}) {
       return 200;
     }
   }
-
-  // The ONE opt-in 503: atlas (and automotive's shop locator) mark a real
-  // Nominatim outage with code / error "geocoder_unavailable". The body
-  // carries retryAfterS for the user, and the client never auto-retries
-  // this code (lib/api/client.ts), so the 503 cannot turn into a retry
-  // storm against the geocoder's 1 req/s door. Exact match only — every
-  // other upstream failure keeps the 200 treatment below.
-  if (e === "geocoder_unavailable" || code === "geocoder_unavailable") return 503;
 
   // Upstream outages are not client faults either (Phase-1 C2). A handler
   // that flags its failure as an upstream problem — `upstream_unavailable`,
