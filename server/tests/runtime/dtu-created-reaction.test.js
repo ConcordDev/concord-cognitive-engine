@@ -106,9 +106,11 @@ describe("dtu.created -> follower notification, platform-wide (not Concordia-spe
     publish("item.crafted", { userId: "crafter_1", dtuId: "d1", itemName: "Iron Sword", qualityMultiplier: 1.0, failed: false });
     publish("dtu.created", { id: "d1", title: "Iron Sword", creatorId: "crafter_1" });
 
-    // crafter gets their own craft notification; follower gets the DTU one — no cross-talk
-    assert.equal(getNotifications(globalThis.STATE, "crafter_1").total, 1);
-    assert.equal(getNotifications(globalThis.STATE, "crafter_1").notifications[0].type, "item_crafted");
+    // crafter gets their own craft notification; follower gets the DTU one — no cross-talk.
+    // (The crafter also holds a "follow" notification from followUser above.)
+    const crafterTypes = getNotifications(globalThis.STATE, "crafter_1").notifications.map((n) => n.type);
+    assert.equal(crafterTypes.filter((t) => t === "item_crafted").length, 1);
+    assert.equal(crafterTypes.filter((t) => t === "dtu_created").length, 0, "a creator is not notified of their own DTU");
     assert.equal(getNotifications(globalThis.STATE, "follower_1").total, 1);
     assert.equal(getNotifications(globalThis.STATE, "follower_1").notifications[0].type, "dtu_created");
   });
