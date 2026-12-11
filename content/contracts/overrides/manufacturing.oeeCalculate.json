@@ -22,7 +22,7 @@
   "fuzz_cases": [
     { "input": { "artifact": { "data": { "plannedTime": 480, "downtime": 80, "idealCycleTime": 0.5, "totalPieces": 700, "goodPieces": 680 } } }, "expect": { "ok": true } },
     { "input": { "artifact": { "data": {} } }, "expect": { "ok": true } },
-    { "input": { "artifact": { "data": { "plannedTime": "NaN", "downtime": "oops", "idealCycleTime": null, "totalPieces": {}, "goodPieces": [] } } }, "expect": { "ok": true } }
+    { "input": { "artifact": { "data": { "plannedTime": "NaN", "downtime": "oops", "idealCycleTime": null, "totalPieces": {}, "goodPieces": [] } } }, "expect": { "ok": false, "error": "invalid_input" } }
   ],
   "_note": "ManufacturingActionPanel actOee() sends {artifact:{title,data:{plannedTime,downtime,idealCycleTime,totalPieces,goodPieces}}}; the dispatch peels the wrapper so the handler reads artifact.data.X. Renders oee/availability/performance/quality/rating. OEE = A×P×Q with the > 0 guards making poisoned-numeric input degrade to a finite, never-NaN result."
 }

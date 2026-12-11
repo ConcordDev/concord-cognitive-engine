@@ -19,7 +19,7 @@
   ],
   "fuzz_cases": [
     { "input": { "artifact": { "data": { "electricityKWh": 1000, "naturalGasTherms": 50, "gasolineGallons": 40, "flightMiles": 2000 } } }, "expect": { "ok": true } },
-    { "input": { "artifact": { "data": { "electricityKWh": "1e999", "naturalGasTherms": "Infinity", "gasolineGallons": "NaN", "flightMiles": "not-a-number" } } }, "expect": { "ok": true } },
+    { "input": { "artifact": { "data": { "electricityKWh": "1e999", "naturalGasTherms": "Infinity", "gasolineGallons": "NaN", "flightMiles": "not-a-number" } } }, "expect": { "ok": false, "error": "invalid_input" } },
     { "input": { "artifact": { "data": { "electricityKWh": -1000 } } }, "expect": { "ok": true } },
     { "input": { "artifact": { "data": {} } }, "expect": { "ok": true } },
     { "input": {}, "expect": { "ok": true } }

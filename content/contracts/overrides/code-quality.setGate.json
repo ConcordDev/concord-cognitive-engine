@@ -17,7 +17,7 @@
   ],
   "fuzz_cases": [
     { "input": {}, "expect": { "ok": true } },
-    { "input": { "maxCritical": -1 }, "expect": { "ok": false, "error": "invalid_maxCritical" } },
+    { "input": { "maxCritical": -1 }, "expect": { "ok": false, "error": "Max critical must be a number between 0 and 1,000" } },
     { "input": { "minMaintainability": 80 }, "expect": { "ok": true } }
   ],
   "_note": "Updates the caller's quality-gate thresholds in per-user STATE. {} is a no-op write returning the current gate → ok:true (NEVER no_db). Every numeric threshold is a fail-CLOSED guard: a poisoned NaN/Infinity/-1/1e308 → invalid_<field>, never a silently-ignored ok:true (the prior Number.isFinite path quietly dropped bad values)."

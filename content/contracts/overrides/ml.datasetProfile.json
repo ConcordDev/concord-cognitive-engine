@@ -20,7 +20,7 @@
     { "input": { "artifact": { "data": { "dataset": [{ "age": 20, "city": "a" }, { "age": 30, "city": "b" }, { "age": 40, "city": "a" }, { "age": 50, "city": "c" }] } } }, "expect": { "ok": true } },
     { "input": { "artifact": { "data": { "dataset": [{ "age": 20 }, { "age": "" }, { "age": 40 }, { "age": 50 }] } } }, "expect": { "ok": true } },
     { "input": { "artifact": { "data": {} } }, "expect": { "ok": true } },
-    { "input": { "artifact": { "data": { "dataset": [{ "v": "Infinity" }, { "v": 5 }, { "v": "NaN" }, { "v": 10 }] } } }, "expect": { "ok": true } }
+    { "input": { "artifact": { "data": { "dataset": [{ "v": "Infinity" }, { "v": 5 }, { "v": "NaN" }, { "v": 10 }] } } }, "expect": { "ok": false, "error": "invalid_input" } }
   ],
   "_note": "Pure compute, reads artifact.data. Component sends { dataset }. Returns rows/columns/qualityScore/profile[].{field,type,nullCount,nullRate,cardinality,stats?{min,max,mean,median,q1,q3,outliers}} — the EXACT fields MlActionPanel's EDA card renders (field/type/nullRate/cardinality + stats.mean μ). Empty dataset → honest {message}. A column with a non-finite cell drops below the 80% finite-numeric threshold → classified categorical (no stats), so no NaN stats leak (fixed 2026-06-28)."
 }

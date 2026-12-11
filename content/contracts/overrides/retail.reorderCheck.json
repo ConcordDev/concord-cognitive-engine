@@ -21,8 +21,8 @@
   "fuzz_cases": [
     { "input": { "products": [] }, "expect": { "ok": true } },
     { "input": { "products": [{ "sku": "A", "name": "Alpha", "onHand": 2, "reorderPoint": 10, "dailyUsage": 1, "leadTimeDays": 7 }, { "sku": "B", "onHand": 0, "reorderPoint": 5 }, { "sku": "D", "onHand": 100, "reorderPoint": 5, "dailyUsage": 1 }] }, "expect": { "ok": true } },
-    { "input": { "products": [{ "sku": "X", "onHand": "1e999", "reorderPoint": 10 }] }, "expect": { "ok": true } },
-    { "input": { "products": [{ "sku": "X", "onHand": "Infinity", "reorderPoint": "NaN", "dailyUsage": "abc" }] }, "expect": { "ok": true } },
+    { "input": { "products": [{ "sku": "X", "onHand": "1e999", "reorderPoint": 10 }] }, "expect": { "ok": false, "error": "invalid_input" } },
+    { "input": { "products": [{ "sku": "X", "onHand": "Infinity", "reorderPoint": "NaN", "dailyUsage": "abc" }] }, "expect": { "ok": false, "error": "invalid_input" } },
     { "input": { "products": [null, "junk", 42, { "sku": "OK", "onHand": 0, "reorderPoint": 5 }] }, "expect": { "ok": true } },
     { "input": { "products": "boom" }, "expect": { "ok": true } }
   ],

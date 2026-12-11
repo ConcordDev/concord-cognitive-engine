@@ -17,8 +17,8 @@
   ],
   "fuzz_cases": [
     { "input": { "indicators": { "environmental": { "emissions": 80, "energyEfficiency": 80, "wasteReduction": 80, "waterUsage": 80, "biodiversity": 80 }, "social": { "laborPractices": 60 }, "governance": { "transparency": 40 } } }, "expect": { "ok": true } },
-    { "input": { "indicators": { "environmental": { "emissions": "Infinity", "energyEfficiency": "1e999", "wasteReduction": -50 } } }, "expect": { "ok": true } },
-    { "input": { "indicators": { "environmental": { "emissions": "NaN" } } }, "expect": { "ok": true } },
+    { "input": { "indicators": { "environmental": { "emissions": "Infinity", "energyEfficiency": "1e999", "wasteReduction": -50 } } }, "expect": { "ok": false, "error": "invalid_input" } },
+    { "input": { "indicators": { "environmental": { "emissions": "NaN" } } }, "expect": { "ok": false, "error": "invalid_input" } },
     { "input": { "indicators": {} }, "expect": { "ok": true } },
     { "input": {}, "expect": { "ok": true } }
   ],

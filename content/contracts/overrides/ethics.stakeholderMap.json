@@ -18,8 +18,8 @@
   ],
   "fuzz_cases": [
     { "input": { "artifact": { "data": { "title": "Closure", "options": ["keep", "cut"], "stakeholders": [{ "name": "Workers", "vulnerability": 80, "impacts": { "keep": 50, "cut": -60 } }] } } }, "expect": { "ok": true } },
-    { "input": { "artifact": { "data": { "title": "P", "options": ["x"], "stakeholders": [{ "name": "V", "vulnerability": "1e999", "impacts": { "x": "-Infinity" } }] } } }, "expect": { "ok": true } },
-    { "input": { "artifact": { "data": { "options": ["x"], "stakeholders": [{ "name": "Z", "vulnerability": "NaN", "impacts": { "x": "abc" } }] } } }, "expect": { "ok": true } },
+    { "input": { "artifact": { "data": { "title": "P", "options": ["x"], "stakeholders": [{ "name": "V", "vulnerability": "1e999", "impacts": { "x": "-Infinity" } }] } } }, "expect": { "ok": false, "error": "invalid_input" } },
+    { "input": { "artifact": { "data": { "options": ["x"], "stakeholders": [{ "name": "Z", "vulnerability": "NaN", "impacts": { "x": "abc" } }] } } }, "expect": { "ok": false, "error": "invalid_input" } },
     { "input": { "artifact": { "data": { "stakeholders": [{ "name": "x" }] } } }, "expect": { "ok": false } },
     { "input": {}, "expect": { "ok": false } }
   ],

@@ -16,7 +16,7 @@
   ],
   "fuzz_cases": [
     { "input": { "readings": [{ "kWh": 10 }, { "kWh": 20 }, { "kWh": 30 }], "costPerKWh": 0.2 }, "expect": { "ok": true } },
-    { "input": { "readings": [{ "kWh": "1e999" }, { "kWh": "Infinity" }, { "kWh": "NaN" }, { "kWh": 5 }], "costPerKWh": "1e999" }, "expect": { "ok": true } },
+    { "input": { "readings": [{ "kWh": "1e999" }, { "kWh": "Infinity" }, { "kWh": "NaN" }, { "kWh": 5 }], "costPerKWh": "1e999" }, "expect": { "ok": false, "error": "invalid_input" } },
     { "input": { "readings": [{ "kWh": -5 }, { "value": -10 }] }, "expect": { "ok": true } },
     { "input": { "readings": [] }, "expect": { "ok": true } },
     { "input": {}, "expect": { "ok": true } }

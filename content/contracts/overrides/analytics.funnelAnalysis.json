@@ -17,8 +17,8 @@
   "fuzz_cases": [
     { "input": { "stages": [] }, "expect": { "ok": true } },
     { "input": { "stages": [{ "name": "Visit", "count": 1000 }, { "name": "Signup", "count": 400 }, { "name": "Buy", "count": 80 }] }, "expect": { "ok": true } },
-    { "input": { "stages": [{ "name": "A", "count": "1e999" }, { "name": "B", "count": "Infinity" }] }, "expect": { "ok": true } },
-    { "input": { "stages": [{ "name": "A", "count": "NaN" }, { "name": "B", "count": 0 }] }, "expect": { "ok": true } },
+    { "input": { "stages": [{ "name": "A", "count": "1e999" }, { "name": "B", "count": "Infinity" }] }, "expect": { "ok": false, "error": "invalid_input" } },
+    { "input": { "stages": [{ "name": "A", "count": "NaN" }, { "name": "B", "count": 0 }] }, "expect": { "ok": false, "error": "invalid_input" } },
     { "input": { "stages": "nope" }, "expect": { "ok": true } },
     { "input": {}, "expect": { "ok": true } }
   ],

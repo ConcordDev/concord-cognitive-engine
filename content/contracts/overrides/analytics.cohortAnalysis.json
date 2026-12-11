@@ -17,7 +17,7 @@
   "fuzz_cases": [
     { "input": { "cohorts": [] }, "expect": { "ok": true } },
     { "input": { "cohorts": [{ "name": "Jan", "initialUsers": 500, "retention": [400, 320, 250] }, { "name": "Feb", "initialUsers": 600, "retention": [550, 500, 460] }] }, "expect": { "ok": true } },
-    { "input": { "cohorts": [{ "name": "X", "initialUsers": "1e999", "retention": ["Infinity", "NaN"] }] }, "expect": { "ok": true } },
+    { "input": { "cohorts": [{ "name": "X", "initialUsers": "1e999", "retention": ["Infinity", "NaN"] }] }, "expect": { "ok": false, "error": "invalid_input" } },
     { "input": { "cohorts": [{ "period": "2026-W01", "initialUsers": 0, "retention": [10] }] }, "expect": { "ok": true } },
     { "input": { "cohorts": "nope" }, "expect": { "ok": true } },
     { "input": {}, "expect": { "ok": true } }
