@@ -104,16 +104,31 @@ beforeEach(() => {
      VALUES (?,?,?,?,?,?)`,
   ).run("aid_source", "u_source", "Sourcey", JSON.stringify(["curiosity", "honesty"]), JSON.stringify({ seeking: 0.8 }), 0.1);
 
+  // #3095 security hold (747cf5ba2c): a fork preview only reads DTUs the caller may read — its own, or
+  // public. The source's DTUs are public here; a stranger's PRIVATE DTU refuses as dtu_not_found
+  // (pinned below and in agents-015-fork-visibility.test.js).
   const insDtu = db.prepare(
-    "INSERT INTO dtus (id, owner_user_id, title, body_json, tags_json) VALUES (?,?,?,?,?)",
+    "INSERT INTO dtus (id, owner_user_id, title, body_json, tags_json, visibility) VALUES (?,?,?,?,?,?)",
   );
-  insDtu.run("dtu_1", "u_source", "First", JSON.stringify({ content: "hello", summary: "s1" }), JSON.stringify(["a"]));
-  insDtu.run("dtu_2", "u_source", "Second", JSON.stringify({ content: "world", summary: "s2" }), JSON.stringify(["b"]));
+  insDtu.run("dtu_1", "u_source", "First", JSON.stringify({ content: "hello", summary: "s1" }), JSON.stringify(["a"]), "public");
+  insDtu.run("dtu_2", "u_source", "Second", JSON.stringify({ content: "world", summary: "s2" }), JSON.stringify(["b"]), "public");
+  insDtu.run("dtu_private", "u_source", "Diary", JSON.stringify({ content: "secret", summary: "p" }), JSON.stringify([]), "private");
 });
 
 afterEach(() => { try { db?.close(); } catch { /* intentional */ } });
 
 describe("fork.instantiate_preview — (a) real preview + honest disclosure", () => {
+  it("refuses another user's private DTU as dtu_not_found, without confirming it exists", async () => {
+    const r = await call("fork.instantiate_preview", ctxFor("u_owner"), {
+      sourceUserId: "u_source",
+      dtuIds: ["dtu_1", "dtu_private"],
+    });
+    assert.equal(r.ok, false);
+    assert.equal(r.error, "dtu_not_found");
+    assert.deepEqual(r.missing, ["dtu_private"]);
+    assert.ok(!JSON.stringify(r).includes("secret"));
+  });
+
   it("creates a bounded preview, marks is_agent=1 (verified by re-reading users), and returns bounded DTU previews", async () => {
     const r = await call("fork.instantiate_preview", ctxFor("u_owner"), {
       sourceUserId: "u_source",

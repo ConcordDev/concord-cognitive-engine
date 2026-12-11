@@ -61,7 +61,7 @@ describe("import — schema inference", () => {
 describe("import — in-grid error correction", () => {
   const schema = { name: { type: "string", required: true }, age: { type: "number" } };
 
-  it("startCorrectionSession + correctCell + commit flow fixes bad rows", () => {
+  it("startCorrectionSession + correctCell + commit flow fixes bad rows", async () => {
     const rows = [{ name: "Ada", age: "not-a-number" }, { name: "", age: "40" }];
     const start = call("startCorrectionSession", ctxA, { rows, schema, name: "Q1 import" });
     assert.equal(start.ok, true);
@@ -77,19 +77,26 @@ describe("import — in-grid error correction", () => {
     assert.equal(fix2.ok, true);
     assert.equal(fix2.result.validation.invalidRows, 0);
 
-    const commit = call("commitCorrectionSession", ctxA, { id });
+    // FIX-import-002: commit is async — it mints one DTU per row through ctx.macro.run.
+    const created = [];
+    const mintCtx = { ...ctxA, macro: { run: async (d, n, spec) => { created.push({ d, n, spec }); return { ok: true, id: `dtu_row_${created.length}` }; } } };
+    const commit = await call("commitCorrectionSession", mintCtx, { id });
     assert.equal(commit.ok, true);
     assert.equal(commit.result.committedRows.length, 2);
     assert.equal(commit.result.correctedCount, 2);
+    assert.equal(commit.result.minting, "per-row");
+    assert.deepEqual(commit.result.dtuIds, ["dtu_row_1", "dtu_row_2"]);
+    assert.deepEqual(created.map((c) => `${c.d}.${c.n}:${c.spec.title}`), ["dtu.create:Ada", "dtu.create:Bob"]);
   });
 
-  it("commit refuses while rows still have errors unless forced", () => {
+  it("commit refuses while rows still have errors unless forced", async () => {
     const rows = [{ name: "", age: "x" }];
     const start = call("startCorrectionSession", ctxA, { rows, schema });
     const id = start.result.session.id;
-    const blocked = call("commitCorrectionSession", ctxA, { id });
+    const blocked = await call("commitCorrectionSession", ctxA, { id });
     assert.equal(blocked.ok, false);
-    const forced = call("commitCorrectionSession", ctxA, { id, force: true });
+    assert.match(blocked.error, /rows still have errors/);
+    const forced = await call("commitCorrectionSession", ctxA, { id, force: true });
     assert.equal(forced.ok, true);
   });
 

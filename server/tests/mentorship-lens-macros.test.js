@@ -201,11 +201,11 @@ describe("mentorship.developmentPlan — component exact shape + real value", ()
     }
   });
 
-  it("falls back to guidance placeholders when gaps + role are absent", () => {
+  it("refuses an empty request instead of emitting a plan from nothing (FIX-mentorship-007)", () => {
     const r = call("developmentPlan", {});
-    assert.equal(r.result.targetRole, "next level");
-    assert.equal(r.result.gaps.length, 1);
-    assert.match(r.result.gaps[0], /Identify specific skill gaps/i);
+    assert.equal(r.ok, false);
+    assert.match(r.error, /not enough info/);
+    assert.equal(r.result, undefined, "no placeholder plan");
   });
 });
 
@@ -243,7 +243,8 @@ describe("mentorship — inline page panel relation-shape alignment", () => {
   });
 
   it("developmentPlan reads relation skills[] as currentSkills", () => {
-    const r = call("developmentPlan", RELATION);
+    // FIX-mentorship-007: a plan needs a target role and gaps too; the relation supplies skills[].
+    const r = call("developmentPlan", { ...RELATION, targetRole: "Rust maintainer", skillGaps: ["async"] });
     assert.equal(r.ok, true);
     assert.equal(r.result.currentSkillCount, 2);   // relation skills[]
     assert.equal(r.result.timelineWeeks, 26);
@@ -285,10 +286,15 @@ describe("mentorship — degrade-graceful on missing / malformed input", () => {
     assert.equal(typeof r.result.message, "string");
   });
 
-  it("developmentPlan tolerates non-array skills + non-string role", () => {
+  it("developmentPlan refuses non-array skills/gaps without throwing (FIX-mentorship-007)", () => {
     const r = call("developmentPlan", { currentSkills: "nope", targetRole: 42, skillGaps: 7 });
+    assert.equal(r.ok, false);
+    assert.match(r.error, /not enough info/);
+  });
+
+  it("developmentPlan stringifies a non-string role once the inputs are usable", () => {
+    const r = call("developmentPlan", { currentSkills: ["rust"], targetRole: 42, skillGaps: ["async"] });
     assert.equal(r.ok, true);
-    assert.equal(r.result.currentSkillCount, 0);
     assert.equal(r.result.targetRole, "42");
     assert.equal(r.result.timelineWeeks, 26);
   });

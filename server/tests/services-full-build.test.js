@@ -140,6 +140,17 @@ describe("services full build — S3 Stripe configured truth", () => {
     assert.doesNotMatch(cap.result.note, /bookingCreatePaymentIntent|bookingConfirmPayment/);
   });
 
+  it("a key-shaped value but no connected Stripe account: refuses before any charge", async () => {
+    process.env.STRIPE_SECRET_KEY = "sk_test_dummy";
+    let fetched = 0;
+    globalThis.fetch = async () => { fetched++; return { ok: true, status: 200, json: async () => ({}) }; };
+    const r = await call(MACROS, "bookingCreatePaymentIntent", ctxA, { subtotal: 50 });
+    assert.equal(r.ok, false);
+    assert.equal(r.code, "payee_not_connected");
+    assert.match(r.error, /no charge was made/);
+    assert.equal(fetched, 0, "Stripe is never called without a connected payee");
+  });
+
   it("a Stripe 401 is sanitized: plain-language unavailability, no key material, no macro names", async () => {
     process.env.STRIPE_SECRET_KEY = "sk_test_dummy";
     globalThis.fetch = async () => ({
@@ -147,7 +158,12 @@ describe("services full build — S3 Stripe configured truth", () => {
       status: 401,
       json: async () => ({ error: { message: "Invalid API Key provided: sk_test_****1234" } }),
     });
-    const r = await call(MACROS, "bookingCreatePaymentIntent", ctxA, { subtotal: 50 });
+    // Lens payments settle in the owner's connected account (lib/stripe.js),
+    // so the payee has finished Stripe onboarding here.
+    const connectedDb = {
+      prepare: () => ({ get: () => ({ stripe_account_id: "acct_test_owner", onboarding_complete: 1 }) }),
+    };
+    const r = await call(MACROS, "bookingCreatePaymentIntent", { ...ctxA, db: connectedDb }, { subtotal: 50 });
     assert.equal(r.ok, false);
     assert.match(r.error, /Stripe key was rejected/);
     assert.doesNotMatch(r.error, /sk_test|Invalid API Key|bookingCreatePaymentIntent/);

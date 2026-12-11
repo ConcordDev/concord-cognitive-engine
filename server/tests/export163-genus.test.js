@@ -130,15 +130,25 @@ describe("S1 — per-user bucket objects (FIX-math-007)", () => {
   });
 });
 
-describe("S2 — no-store honesty signal (lattice · narrative-walk · frontier)", () => {
+describe("S2 — no-store honesty signal (lattice · narrative-walk · ledger)", () => {
   test("the three verified no-store lenses report stateBacked on an empty export", async () => {
     globalThis._concordSTATE = {};
-    for (const domain of ["lattice", "narrative-walk", "frontier"]) {
+    // ledger joined the set in 7c783d4939; frontier left it under FIX-frontier-003 (b20e0af354).
+    for (const domain of ["lattice", "narrative-walk", "ledger"]) {
       assert.equal(isNoStoreDomain(domain), true);
       const out = await collect(domain);
       assert.equal(out.artifacts.length, 0);
       assert.equal(out.stateBacked, true, `${domain} must not claim panel records were excluded`);
     }
+  });
+
+  test("frontier is no longer no-store: it is state-backed through its run-log bag (FIX-frontier-003)", async () => {
+    globalThis._concordSTATE = {};
+    assert.equal(isNoStoreDomain("frontier"), false);
+    globalThis._concordSTATE = { frontierLens: {} };
+    const out = await collect("frontier");
+    assert.equal(out.artifacts.length, 0);
+    assert.equal(out.stateBacked, true, "frontier's run-log bag makes the export state-backed");
   });
 
   test("an unlisted no-bag domain keeps the old signal (conservative invariant)", async () => {

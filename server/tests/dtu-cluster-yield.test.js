@@ -102,27 +102,36 @@ test("small fixture matches naive greedy reference", async () => {
   assert.deepEqual(macroClusters(r, "y_"), expected);
 });
 
+// Both fixtures below are sized by WORK, not by count: every DTU carries tokens no other shares, so
+// nothing clusters and the pass is a full O(n²) compare (~4.5M pairs at n=3000). A fixture that
+// clusters (shared tokens) is absorbed in a few linear sweeps and can finish inside 1 ms / one 25 ms
+// yield slice on a fast box — then neither truncation nor a yield is owed, and the test would only
+// be measuring the machine.
+function seedUnclusterable(prefix, n, W, tier) {
+  for (let i = 0; i < n; i++) seed(`${prefix}_${i}`, `${prefix}a${i} ${prefix}b${i} ${prefix}c${i}`, [`${prefix}t${i}`], W, { tier });
+}
+
 test("tiny budget returns truncated:true", async () => {
-  const W = "budget-test-world";
-  for (let i = 0; i < 50; i++) {
-    seed(`budget_${i}`, `topic${i} alpha beta gamma`, [`tag${i}`], W);
-  }
-  const r = await runMacro("dtu", "cluster", { budgetMs: 1 }, ctx);
+  seedUnclusterable("budget", 3000, "budget-test-world", "budgettier");
+  const r = await runMacro("dtu", "cluster", { fromTier: "budgettier", budgetMs: 1 }, ctx);
   assert.equal(r.ok, true);
   assert.equal(r.truncated, true, "1ms budget must truncate");
+  const done = r.clusters.reduce((n, c) => n + c.size, 0);
+  assert.ok(done < 3000, `a truncated pass reports partial work (${done} of 3000)`);
 });
 
 test("large pass yields to the event loop before resolving", async () => {
-  const W = "yield-large-world";
-  for (let i = 0; i < 1200; i++) {
-    seed(`bigyield_${i}`, `topic${i} alpha beta gamma shared${i % 5}`, [`tag${i}`], W);
-  }
+  seedUnclusterable("bigyield", 3000, "yield-large-world", "yieldtier");
   let yielded = false;
   const flag = setInterval(() => { yielded = true; }, 5);
-  const r = await runMacro("dtu", "cluster", {}, ctx);
+  const t0 = performance.now();
+  const r = await runMacro("dtu", "cluster", { fromTier: "yieldtier" }, ctx);
+  const ms = performance.now() - t0;
   clearInterval(flag);
   assert.equal(r.ok, true);
-  assert.ok(r.clusters.length > 0);
+  assert.equal(r.truncated, false);
+  assert.equal(r.clusters.length, 3000, "unclusterable fixture: every DTU is its own cluster");
+  assert.ok(ms > 25, `fixture must outlast one 25ms yield slice to test yielding (took ${ms.toFixed(1)}ms)`);
   assert.ok(yielded, "setImmediate yield must let the 5ms ticker fire before clustering resolves");
 });
 

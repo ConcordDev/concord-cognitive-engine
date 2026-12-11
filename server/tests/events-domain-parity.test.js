@@ -23,8 +23,8 @@ beforeEach(() => {
   globalThis._concordSTATE = {};
 });
 
-function newEvent() {
-  const r = call("event-create", ctxA, { name: "Test Summit", type: "conference", budget: 10000 });
+function newEvent(extra = {}) {
+  const r = call("event-create", ctxA, { name: "Test Summit", type: "conference", budget: 10000, ...extra });
   assert.equal(r.ok, true);
   return r.result.event.id;
 }
@@ -84,15 +84,23 @@ describe("events ticketing — tiers + registration + capacity", () => {
 
 describe("events public page — publish + slug lookup", () => {
   it("publishes a page with a generated slug and share url", () => {
-    const eventId = newEvent();
+    // FIX-events-003: only a public event's page can be published.
+    const eventId = newEvent({ visibility: "public" });
     const pub = call("publish-page", ctxA, { eventId, headline: "Join us", blurb: "Great event" });
     assert.equal(pub.ok, true);
     assert.ok(pub.result.publicPage.slug);
     assert.ok(pub.result.shareUrl.startsWith("/e/"));
   });
 
-  it("public-page resolves event data by slug and increments views", () => {
+  it("a private event's page refuses to publish (FIX-events-003)", () => {
     const eventId = newEvent();
+    const pub = call("publish-page", ctxA, { eventId, headline: "Join us" });
+    assert.equal(pub.ok, false);
+    assert.match(pub.error, /private/);
+  });
+
+  it("public-page resolves event data by slug and increments views", () => {
+    const eventId = newEvent({ visibility: "public" });
     const slug = call("publish-page", ctxA, { eventId, headline: "H" }).result.publicPage.slug;
     const page = call("public-page", ctxA, { slug });
     assert.equal(page.ok, true);

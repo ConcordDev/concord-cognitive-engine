@@ -1,7 +1,8 @@
-import { describe, it, before, beforeEach } from "node:test";
+import { describe, it, before, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import registerActions from "../domains/research.js";
 import { clearExternalFetchCache } from "../lib/external-fetch.js";
+import { __setPublicFetchTestTransport } from "../lib/public-fetch.js";
 
 const ACTIONS = new Map();
 function register(domain, name, fn) { ACTIONS.set(`${domain}.${name}`, fn); }
@@ -16,7 +17,11 @@ beforeEach(() => {
   globalThis._concordSTATE = { dtus: new Map() };
   globalThis._concordSaveStateDebounced = () => {};
   globalThis.fetch = async () => { throw new Error("network disabled"); };
+  // Providers fetch through the SSRF guard (public-fetch), which resolves DNS itself; route its
+  // transport to this file's mocked fetch so egress stays fully mocked.
+  __setPublicFetchTestTransport((url, init) => globalThis.fetch(url, init));
 });
+afterEach(() => { __setPublicFetchTestTransport(null); });
 
 const ctxA = { actor: { userId: "u" }, userId: "u" };
 const ctxB = { actor: { userId: "v" }, userId: "v" };
@@ -305,8 +310,10 @@ describe("research — academic search", () => {
 
   it("returns an error envelope when network is disabled", async () => {
     const r = await call("academic-search", ctxA, { query: "graph neural networks", provider: "arxiv" });
+    // The refusal names the provider and that it is unreachable (not a generic failure).
     assert.equal(r.ok, false);
-    assert.match(r.error, /academic search failed/);
+    assert.equal(r.reason, "arxiv_unreachable");
+    assert.match(r.error, /arXiv is unreachable right now \(network disabled\)/);
   });
 
   // INC-SWEEP research F1 — OpenAlex provider must not use select=abstract_inverted_index

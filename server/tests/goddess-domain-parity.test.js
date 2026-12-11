@@ -103,8 +103,12 @@ describe("goddess — archive", () => {
     const r = call("archive", withDb(ctxA), { worldId: "concordia-hub", tone: "warm" });
     assert.equal(r.ok, true);
     assert.equal(r.result.count, 1);
-    assert.equal(r.result.toneCounts.warm, 1);
-    assert.equal(r.result.toneCounts.exalted, 1);
+    // goddess A3 (da5b2899cd): the distribution is OF THE RETURNED LIST, so the chart agrees with the
+    // dispatches above it — a warm filter charts warm only.
+    assert.deepEqual(r.result.toneCounts, { warm: 1 });
+    const all = call("archive", withDb(ctxA), { worldId: "concordia-hub" });
+    assert.deepEqual(all.result.toneCounts, { warm: 1, mourning: 1, exalted: 1 });
+    assert.equal(Object.values(all.result.toneCounts).reduce((a, b) => a + b, 0), all.result.count);
   });
 
   it("filters by time window", () => {

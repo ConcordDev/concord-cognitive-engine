@@ -184,7 +184,10 @@ describe('E2E — /api/public-share/:kind/:id', { timeout: 120000 }, function ()
     owner = await registerUser(base, 'shareOwner');
 
     const asset = await run('creative', 'review-asset-create', { name: 'Cut v3', kind: 'image', src: 'https://example.com/a.png' });
-    const link = await run('creative', 'prooflink-create', { assetId: asset.body?.result?.asset?.id, label: 'Client review' });
+    // External comments are opt-in on a proof link (domains/creative.js).
+    const link = await run('creative', 'prooflink-create', { assetId: asset.body?.result?.asset?.id, label: 'Client review', allowComments: true });
+    const quiet = await run('creative', 'prooflink-create', { assetId: asset.body?.result?.asset?.id, label: 'Internal look' });
+    globalThis.__quietProofToken = quiet.body?.result?.link?.token;
     proofToken = link.body?.result?.link?.token;
     assert.ok(proofToken && proofToken.startsWith('pl_') && proofToken.length > 20, JSON.stringify(link.body));
 
@@ -247,6 +250,13 @@ describe('E2E — /api/public-share/:kind/:id', { timeout: 120000 }, function ()
     assert.equal(c.status, 200, JSON.stringify(c));
     const r = await getJSON(base, '/api/public-share/proof/' + proofToken);
     assert.ok(r.body.result.comments.some((x) => x.body === 'Love it' && x.authorName === 'Pat'), JSON.stringify(r.body));
+  });
+
+  it('proof: a link created without allowComments refuses an anonymous comment', async function () {
+    assert.ok(globalThis.__quietProofToken);
+    const c = await postJSON(base, '/api/public-share/proof/' + globalThis.__quietProofToken + '/comment', { body: 'Hi', authorName: 'Pat' });
+    assert.notEqual(c.status, 200, JSON.stringify(c));
+    assert.match(JSON.stringify(c.body), /commenting disabled/);
   });
 
   it('proof: bad token 404s, empty comment is rejected', async function () {
