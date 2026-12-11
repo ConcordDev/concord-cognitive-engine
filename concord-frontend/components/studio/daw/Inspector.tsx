@@ -4,7 +4,11 @@ import type { DAWClip, DAWProject, DAWTrack, EffectInstance, TrackRole, Masterin
 import { TRACK_COLORS, trackKind } from '@/lib/daw/project';
 import { crossfadeOverlaps, followTempoStretch } from '@/lib/daw/clip-edit';
 import { cn } from '@/lib/utils';
-import { DeviceCard } from './DevicePanel';
+import { useState } from 'react';
+import { Plus } from 'lucide-react';
+import { DeviceCard, DEVICE_SPECS, newDevice } from './DevicePanel';
+import { MultibandCard } from './MultibandCard';
+import { masterOrder, moveItem, moveMasterSlot } from '@/lib/daw/master-chain';
 import { RecordPanel } from './RecordPanel';
 import type { InputRecorderApi } from './useInputRecorder';
 
@@ -113,20 +117,51 @@ export function MasterPanel({ project, onMastering, onInserts }: {
   onInserts: (fx: EffectInstance[], key?: string) => void;
 }) {
   const m = project.masteringChain;
-  const slots: Array<keyof Pick<MasteringChain, 'eq' | 'multibandCompressor' | 'stereoWidener' | 'limiter'>> = ['eq', 'multibandCompressor', 'stereoWidener', 'limiter'];
+  const inserts = project.masterBus.inserts;
+  const order = masterOrder(m);
+  const [menu, setMenu] = useState(false);
+  const card = (fx: EffectInstance, onChange: (n: EffectInstance, key?: string) => void, onMove: (d: -1 | 1) => void, onRemove?: () => void, key?: string) =>
+    fx.type === 'multibandCompressor'
+      ? <MultibandCard key={key ?? fx.id} fx={fx} onChange={onChange} onMove={onMove} onRemove={onRemove} />
+      : <DeviceCard key={key ?? fx.id} fx={fx} onChange={onChange} onMove={onMove} onRemove={onRemove} />;
   return (
     <div className="flex h-full gap-2 overflow-x-auto p-2" data-testid="studio-master-devices">
       <div className="flex w-36 flex-shrink-0 flex-col gap-2 rounded-lg border border-white/10 bg-[var(--bo-panel)] p-2 text-xs">
         <div className="font-medium">Master</div>
         <label className="flex items-center gap-2"><input type="checkbox" checked={m.enabled} onChange={(e) => onMastering({ ...m, enabled: e.target.checked })} /> Mastering chain</label>
-        <p className="text-[10px] leading-relaxed text-zinc-500">Export applies an exact true-peak limiter and loudness target on top. Live playback uses a close approximation.</p>
+        <p className="text-[10px] leading-relaxed text-zinc-500">Inserts run first, then the mastering chain in the order shown. Export adds an exact true-peak limiter and loudness target on top.</p>
       </div>
-      {project.masterBus.inserts.map((fx, i) => (
-        <DeviceCard key={fx.id} fx={fx} onChange={(n, key) => onInserts(project.masterBus.inserts.map((x, j) => (j === i ? n : x)), key)} onRemove={() => onInserts(project.masterBus.inserts.filter((_, j) => j !== i))} />
-      ))}
-      {m.enabled && slots.map((k) => m[k] && (
-        <DeviceCard key={k} fx={m[k]} onChange={(n, key) => onMastering({ ...m, [k]: n }, key)} />
-      ))}
+      <div className="flex flex-shrink-0 gap-2" data-testid="studio-master-inserts" aria-label="Master inserts">
+        {inserts.map((fx, i) => card(
+          fx,
+          (n, key) => onInserts(inserts.map((x, j) => (j === i ? n : x)), key),
+          (d) => onInserts(moveItem(inserts, i, d)),
+          () => onInserts(inserts.filter((_, j) => j !== i)),
+        ))}
+        <div className="relative w-28 flex-shrink-0">
+          <button type="button" onClick={() => setMenu((v) => !v)} className="flex h-full max-h-40 w-full flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-white/15 text-xs text-zinc-400 hover:text-white" data-testid="studio-master-add">
+            <Plus className="h-4 w-4" /> Add to master
+          </button>
+          {menu && (
+            <div className="absolute left-0 top-0 z-20 w-40 rounded-lg border border-white/10 bg-[var(--bo-panel-hi)] p-1 shadow-xl" role="menu" aria-label="Add a device to the master">
+              {DEVICE_SPECS.map((d) => (
+                <button key={d.type} type="button" role="menuitem" onClick={() => { onInserts([...inserts, newDevice(d.type)]); setMenu(false); }} className="block w-full rounded px-2 py-1 text-left text-xs text-zinc-200 hover:bg-white/10">{d.name}</button>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+      {m.enabled && (
+        <div className="flex flex-shrink-0 gap-2 border-l border-white/10 pl-2" data-testid="studio-mastering-chain" aria-label="Mastering chain">
+          {order.map((k) => m[k] && card(
+            m[k],
+            (n, key) => onMastering({ ...m, [k]: n }, key),
+            (d) => onMastering(moveMasterSlot(m, k, d)),
+            undefined,
+            k,
+          ))}
+        </div>
+      )}
     </div>
   );
 }

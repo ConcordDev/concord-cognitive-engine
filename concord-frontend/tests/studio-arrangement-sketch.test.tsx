@@ -47,7 +47,8 @@ describe('ArrangementSketch (Section Marker, Audio Pin, Arrangement Sketch)', ()
     expect(screen.getByText('Arrangement Sketch')).toBeTruthy();
     expect(screen.getByText('Section Marker')).toBeTruthy();
     expect(screen.getByText('Audio Pin')).toBeTruthy();
-    expect(screen.getByTestId('arrangement-summary').textContent).toMatch(/0 sections · 0 bars · 4\/4 · 120 BPM/);
+    // The BPM arrives with the project read, a moment after the summary first shows.
+    await waitFor(() => expect(screen.getByTestId('arrangement-summary').textContent).toMatch(/0 sections · 0 bars · 4\/4 · 120 BPM/));
     expect(screen.getByText(/No sections yet/)).toBeTruthy();
   });
 

@@ -488,6 +488,8 @@ export interface AudioEditOperation {
 // Mastering
 // ============================================================================
 
+export type MasterSlot = 'eq' | 'multibandCompressor' | 'stereoWidener' | 'limiter';
+
 export interface MasteringChain {
   eq: EffectInstance;
   multibandCompressor: EffectInstance;
@@ -495,6 +497,8 @@ export interface MasteringChain {
   limiter: EffectInstance;
   loudnessTarget: number; // LUFS
   enabled: boolean;
+  /** Processing order of the four devices; missing means EQ, multiband, width, limiter. */
+  order?: MasterSlot[];
 }
 
 export interface MasteringAnalysis {
