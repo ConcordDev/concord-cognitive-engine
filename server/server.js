@@ -3634,6 +3634,8 @@ import {
   waitForInflight,
 } from "./lib/shutdown-http.js";
 
+// Shutdowns these handlers start end in exit code 1 (see the end of gracefulShutdown).
+const CRASH_SHUTDOWN_SIGNALS = new Set(["uncaughtException", "unhandledRejection"]);
 async function gracefulShutdown(signal) {
   if (isShuttingDown) return;
   isShuttingDown = true;
@@ -3954,7 +3956,10 @@ async function gracefulShutdown(signal) {
     structuredLog(sp.dropped ? "error" : "info", "shutdown_write_spill_summary", { spilled: sp.spilled, dropped: sp.dropped });
   } catch { /* logging only */ }
   structuredLog("info", "shutdown_complete", {});
-  process.exit(0);
+  // A shutdown a crash started is still a crash: exit non-zero so the
+  // orchestrator, CI and test runners see the failure. Exit 0 here made a
+  // boot-time uncaught exception look like a clean stop.
+  process.exit(CRASH_SHUTDOWN_SIGNALS.has(signal) ? 1 : 0);
 }
 
 // Stability audit (2026-07-20) — a crash's memory footprint at the moment
