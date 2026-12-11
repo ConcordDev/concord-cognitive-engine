@@ -420,9 +420,9 @@ export const CREATIVE_LEADERBOARD = Object.freeze({
 // ═══════════════════════════════════════════════════════════════════════════
 
 export const CREATIVE_MARKETPLACE = Object.freeze({
-  PLATFORM_FEE_RATE: 0.0146,
+  PLATFORM_FEE_RATE: 0.02,   // the 2% coin fee (COIN_MONEY_SPEC D5)
   MARKETPLACE_FEE_RATE: 0.04,
-  TOTAL_FEE_RATE: 0.0546,
+  TOTAL_FEE_RATE: 0.06,
 
   INITIAL_ROYALTY_RATE: 0.21,
   ROYALTY_HALVING: 2,

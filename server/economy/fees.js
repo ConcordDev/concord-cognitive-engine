@@ -1,19 +1,35 @@
 // economy/fees.js
 // Fee schedule and calculation. All fees flow to the PLATFORM_ACCOUNT.
+//
+// COIN_MONEY_SPEC (founder-locked): one 2% coin fee on transfers, cash-out
+// and royalties (D5, R5); a marketplace sale is the 4% marketplace fee plus
+// that 2% coin fee = 6%. Token purchase keeps its old rate until the
+// deposit-pricing change (R4) replaces it with the all-in Stripe gross-up.
+
+export const COIN_FEE_RATE = 0.02;
+export const MARKETPLACE_FEE_RATE = 0.04;
+
+// Minimum cash-out (spec D8, locked): 15 coin. At 2% a payout covers the
+// Connect payout cost from about 14.25 coin, so 15 clears it. Config may
+// raise the floor (MIN_WITHDRAW_TOKENS) but never lower it.
+export const MIN_WITHDRAW_COINS = 15;
+export function minWithdrawCoins() {
+  return Math.max(MIN_WITHDRAW_COINS, Number(process.env.MIN_WITHDRAW_TOKENS) || 0);
+}
 
 export const FEES = {
   TOKEN_PURCHASE: 0.0146,
-  TRANSFER: 0.0146,
-  WITHDRAWAL: 0.0146,
-  MARKETPLACE_PURCHASE: 0.04,
-  EMERGENT_TRANSFER: 0.0146,
-  ROYALTY_PAYOUT: 0,
+  TRANSFER: COIN_FEE_RATE,
+  WITHDRAWAL: COIN_FEE_RATE,
+  MARKETPLACE_PURCHASE: MARKETPLACE_FEE_RATE,
+  EMERGENT_TRANSFER: COIN_FEE_RATE,
+  ROYALTY_PAYOUT: COIN_FEE_RATE,
   musicDistribution: 0.04,
   artDistribution: 0.04,
 };
 
-// Universal transaction fee applied to all non-royalty transactions
-export const UNIVERSAL_FEE_RATE = 0.0146;
+// The coin fee, applied on top of the marketplace fee for a marketplace sale.
+export const UNIVERSAL_FEE_RATE = COIN_FEE_RATE;
 
 // Fee revenue split: how collected fees are allocated
 export const FEE_SPLIT = {
@@ -60,23 +76,23 @@ export function isReservedDebitAccount(accountId) {
 }
 
 /**
- * Calculate fee for a transaction type and amount.
- * For marketplace transactions, this calculates the combined
- * universal (1.46%) + marketplace (4%) fee = 5.46% total.
+ * Calculate fee for a transaction type and amount, in integer cents.
+ * A marketplace purchase is the marketplace fee (4%) plus the coin fee (2%)
+ * = 6%. The fee rounds to the nearest cent; net is the exact remainder.
  * @param {string} type — transaction type
- * @param {number} amount — gross amount
+ * @param {number} amount — gross amount in coin (2 decimals)
  * @returns {{ fee: number, net: number, rate: number }}
  */
 export function calculateFee(type, amount) {
   const rate = FEES[type] ?? 0;
   let totalRate = rate;
 
-  // Marketplace purchases incur both the marketplace fee AND the universal fee
+  // Marketplace purchases incur both the marketplace fee AND the coin fee
   if (type === "MARKETPLACE_PURCHASE") {
-    totalRate = rate + UNIVERSAL_FEE_RATE;
+    totalRate = Math.round((rate + UNIVERSAL_FEE_RATE) * 10000) / 10000;
   }
 
-  const fee = Math.round(amount * totalRate * 100) / 100;
-  const net = Math.round((amount - fee) * 100) / 100;
-  return { fee, net, rate: totalRate };
+  const amountCents = Math.round(amount * 100);
+  const feeCents = Math.round(amountCents * totalRate);
+  return { fee: feeCents / 100, net: (amountCents - feeCents) / 100, rate: totalRate };
 }

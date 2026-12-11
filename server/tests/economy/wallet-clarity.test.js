@@ -227,7 +227,7 @@ describe("wallet clarity", { concurrency: false }, () => {
     assert.equal(status, 200);
     assert.equal(json.ok, true);
     assert.equal(json.to, "user_ada");
-    assert.equal(getBalance(db, "user_ada").balance, 9.85);
+    assert.equal(getBalance(db, "user_ada").balance, 9.8);
     assert.equal(creditedTo(db, "@ada"), 0);
     assert.equal(JSON.stringify(json).includes(HIDDEN_EMAIL), false);
   });
@@ -241,7 +241,7 @@ describe("wallet clarity", { concurrency: false }, () => {
     assert.equal(status, 200);
     assert.equal(json.ok, true);
     assert.equal(json.to, "legacy_bob");
-    assert.equal(getBalance(db, "legacy_bob").balance, 9.85);
+    assert.equal(getBalance(db, "legacy_bob").balance, 9.8);
   });
 
   it("production refuses test credit for a normal account, ignoring body targets", async () => {
@@ -303,7 +303,7 @@ describe("wallet clarity", { concurrency: false }, () => {
     assert.equal(json.ok, true);
     assert.equal(json.net, 98.54);
     assert.equal(getBalance(db, "user_member").balance, 98.54);
-    assert.equal(getBalance(db, "user_ada").balance, 9.85);
+    assert.equal(getBalance(db, "user_ada").balance, 9.8);
   });
 
   it("test credit stops after the daily grant cap", async () => {

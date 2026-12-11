@@ -259,7 +259,7 @@ describe("Test 1: Economy Invariant", () => {
     record(1, "Economy Invariant", "PASS", `Minted 10 CC. Treasury: $${treasury.total_usd} USD / ${treasury.total_coins} CC. Alice balance: ${balance} CC`);
   });
 
-  it("1b — Purchase DTU for 5 CC, verify seller gets net after 5.46% fee, verify 80/10/10 split", () => {
+  it("1b — Purchase DTU for 5 CC, verify seller gets net after 6% fee, verify 80/10/10 split", () => {
     // Seed seller
     seedUser("user_bob", 100);
 
@@ -275,11 +275,12 @@ describe("Test 1: Economy Invariant", () => {
     });
     assert.equal(result.ok, true, "marketplace purchase should succeed");
 
-    // Fee should be 5.46% of 5 = 0.27 (marketplace 4% + universal 1.46%)
+    // Fee should be 6% of 5 = 0.30 (marketplace 4% + 2% coin fee)
     const { fee, net } = calculateFee("MARKETPLACE_PURCHASE", 5);
     assert.equal(fee + net, 5, "fee + net must equal gross amount");
     const expectedRate = FEES.MARKETPLACE_PURCHASE + UNIVERSAL_FEE_RATE;
-    assert.ok(Math.abs(expectedRate - 0.0546) < 0.001, `Expected combined rate ~5.46%, got ${expectedRate * 100}%`);
+    assert.ok(Math.abs(expectedRate - 0.06) < 0.001, `Expected combined rate ~6%, got ${expectedRate * 100}%`);
+    assert.equal(fee, 0.3);
 
     // Verify seller got net
     const sellerBal = getBalance(db, "user_bob");
@@ -298,7 +299,7 @@ describe("Test 1: Economy Invariant", () => {
   });
 
   it("1c — Attempt overdraft withdrawal, verify rejection", () => {
-    // user_alice has ~9.85 CC (10 minus purchase fee). Try to withdraw 600.
+    // user_alice has ~9.85 CC (10 minus the token-purchase fee). Try to withdraw 600.
     const result = requestWithdrawal(db, { userId: "user_alice", amount: 600 });
     assert.equal(result.ok, false, "overdraft withdrawal must be rejected");
     assert.ok(result.error.includes("insufficient"), `Expected insufficient balance error, got: ${result.error}`);
@@ -316,14 +317,21 @@ describe("Test 1: Economy Invariant", () => {
       INSERT INTO economy_ledger (id, type, from_user_id, to_user_id, amount, fee, net, status, created_at)
       VALUES ('txn_dave_earned', 'MARKETPLACE_PURCHASE', NULL, 'user_dave', 50, 0, 50, 'complete', datetime('now', '-72 hours'))
     `).run();
+    // Back dave's coin in the treasury so the 15-coin burn below is covered
+    // (seedUser writes ledger rows only; the treasury held 10 from test 1a).
+    assert.equal(mintCoins(db, { amount: 50, userId: "user_dave", refId: "dave_backing" }).ok, true);
     const balBefore = getBalance(db, "user_dave").balance;
 
-    const wdResult = requestWithdrawal(db, { userId: "user_dave", amount: 4 });
+    // Below the locked 15-coin minimum (spec D8) the request is refused.
+    const tooSmall = requestWithdrawal(db, { userId: "user_dave", amount: 4 });
+    assert.equal(tooSmall.ok, false);
+    assert.equal(tooSmall.error, "below_minimum_withdrawal");
+    const wdResult = requestWithdrawal(db, { userId: "user_dave", amount: 15 });
     assert.equal(wdResult.ok, true, "withdrawal request should succeed");
     assert.equal(wdResult.withdrawal.status, "pending");
 
     // Burn coins from treasury for the withdrawal
-    const burnResult = burnCoins(db, { amount: 4, userId: "user_dave", refId: "wd_burn_001" });
+    const burnResult = burnCoins(db, { amount: 15, userId: "user_dave", refId: "wd_burn_001" });
     assert.equal(burnResult.ok, true, "burn should succeed");
 
     // Treasury invariant must still hold
@@ -331,7 +339,7 @@ describe("Test 1: Economy Invariant", () => {
     assert.equal(inv.ok, true);
     assert.equal(inv.checks.coinsLteUsd, true, "total_coins <= total_usd must hold");
 
-    record(1, "Economy Invariant", "PASS", `Withdrawal: 4 CC burned. Treasury invariant holds: coins(${inv.treasury.totalCoins}) <= usd(${inv.treasury.totalUsd})`);
+    record(1, "Economy Invariant", "PASS", `Withdrawal: 15 CC burned. Treasury invariant holds: coins(${inv.treasury.totalCoins}) <= usd(${inv.treasury.totalUsd})`);
   });
 
   it("1e — Duplicate Stripe webhook idempotency: same refId does not double-mint", () => {

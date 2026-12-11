@@ -43,8 +43,8 @@ describe("GET /api/economy/fees", () => {
     assert.equal(body.ok, true);
     assert.deepEqual(body.fees, FEES);
     assert.equal(body.fees.MARKETPLACE_PURCHASE, 0.04);
-    assert.equal(body.fees.TRANSFER, 0.0146);
-    assert.equal(body.fees.ROYALTY_PAYOUT, 0);
+    assert.equal(body.fees.TRANSFER, 0.02);
+    assert.equal(body.fees.ROYALTY_PAYOUT, 0.02);
     assert.equal(body.platformAccount, PLATFORM_ACCOUNT_ID);
   });
 

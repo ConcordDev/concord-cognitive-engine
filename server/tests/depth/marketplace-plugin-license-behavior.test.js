@@ -202,7 +202,7 @@ describe("marketplace plugin checkout — real macros (submit/purchase/install)"
     const expectedMarketplaceFee = Math.round(40 * CREATIVE_MARKETPLACE.MARKETPLACE_FEE_RATE * 100) / 100;
     const expectedTotalFees = Math.round((expectedPlatformFee + expectedMarketplaceFee) * 100) / 100;
     const expectedCreatorEarnings = Math.round((40 - expectedTotalFees) * 100) / 100;
-    assert.equal(CREATIVE_MARKETPLACE.PLATFORM_FEE_RATE, 0.0146);
+    assert.equal(CREATIVE_MARKETPLACE.PLATFORM_FEE_RATE, 0.02);
     assert.equal(CREATIVE_MARKETPLACE.MARKETPLACE_FEE_RATE, 0.04);
     assert.equal(purchase.fees, expectedTotalFees);
     assert.equal(purchase.creatorEarnings, expectedCreatorEarnings);

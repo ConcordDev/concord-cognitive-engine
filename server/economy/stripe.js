@@ -4,7 +4,7 @@
 
 import { randomUUID, createHash } from "crypto";
 import { executePurchase } from "./transfer.js";
-import { PLATFORM_ACCOUNT_ID } from "./fees.js";
+import { PLATFORM_ACCOUNT_ID, minWithdrawCoins } from "./fees.js";
 import { recordTransactionBatch, generateTxId } from "./ledger.js";
 import { economyAudit } from "./audit.js";
 import { log } from "../logger.js";
@@ -30,7 +30,7 @@ export function stripeEnabled() {
   return isStripeSecretConfigured();
 }
 
-const MIN_WITHDRAW_TOKENS = Number(process.env.MIN_WITHDRAW_TOKENS) || 10; // GB-1630: minimum is 10 CC (founder ruling, 2026-12-02)
+const MIN_WITHDRAW_TOKENS = minWithdrawCoins(); // spec D8: 15 coin, locked (config can only raise it)
 const MAX_WITHDRAW_TOKENS_PER_DAY = Number(process.env.MAX_WITHDRAW_TOKENS_PER_DAY) || 5000;
 
 function frontendUrl() {

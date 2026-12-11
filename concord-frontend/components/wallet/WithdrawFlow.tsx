@@ -34,13 +34,13 @@ import { ds } from '@/lib/design-system';
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
-const MIN_WITHDRAWAL = 10; // GB-1630: minimum is 10 CC (founder ruling, 2026-12-02)
+const MIN_WITHDRAWAL = 15; // spec D8: minimum cash-out is 15 coin (locked)
 const MAX_DAILY_WITHDRAWAL = 5_000;
 // Must match calculateFee("WITHDRAWAL", amount) in server/economy/fees.js
-// (FEES.WITHDRAWAL = 0.0146 — the same constitutional 1.46% universal rate
-// used for TOKEN_PURCHASE/TRANSFER/WITHDRAWAL). This is a display-only
-// mirror of that constant, not a second source of truth for the fee itself.
-const PLATFORM_FEE_PERCENT = 1.46;
+// (FEES.WITHDRAWAL = COIN_FEE_RATE — the 2% coin fee on transfers, cash-out
+// and royalties). This is a display-only mirror of that constant, not a
+// second source of truth for the fee itself.
+const PLATFORM_FEE_PERCENT = 2;
 
 // ── Types ────────────────────────────────────────────────────────────────────
 

@@ -70751,8 +70751,8 @@ app.get("/api/economy/balance", requireAuth(), (req, res) => {
 
 // GET /api/economy/fees — return the public fee schedule.
 // GB-1630 (founder ruling, 2026-12-02): this endpoint serves the ONE public
-// model from server/economy/fees.js — a 1.46% Concord Coin fee plus a 4%
-// marketplace fee (5.46% combined on a marketplace purchase), charged only
+// model from server/economy/fees.js — a 2% Concord Coin fee plus a 4%
+// marketplace fee (6% combined on a marketplace purchase), charged only
 // at transaction, with fee revenue split 80/10/10. It previously served the
 // retired ECONOMIC_CONFIG schedule (4% plus a 70/20/10 seller split).
 // server/economy/routes.js serves the identical payload for the same path.
@@ -89502,14 +89502,14 @@ const STRIPE_ENABLED = _economyStripeSecretKey() !== '';
 // ---- Economic Constants ----
 const ECONOMIC_CONFIG = Object.freeze({
   TOKEN_PURCHASE_FEE: 0.0146,        // 1.46% fee on token purchases
-  MARKETPLACE_FEE: 0.04,              // 4% marketplace fee (second leg of the 5.46% marketplace total)
+  MARKETPLACE_FEE: 0.04,              // 4% marketplace fee (plus the 2% coin fee = 6% marketplace total)
 
   // GB-1630 (founder ruling, 2026-12-02): the Pro $12/mo and Teams
   // $29/seat subscription tiers are RETIRED — the platform has no
   // subscriptions and no ads; the only tier is free. The old 70/20/10
   // seller split and the royalty decay wheel are retired with them:
   // marketplace sales charge the one public model (server/economy/fees.js,
-  // 1.46% + 4% at transaction) and royalties run through
+  // 4% + 2% at transaction) and royalties run through
   // server/economy/royalty-cascade.js, the schedule of record.
 
   // Token packages (CT = Concord Tokens)
@@ -89721,7 +89721,7 @@ app.get('/api/economic/config', (req, res) => {
     fees: {
       tokenPurchase: FEES.TOKEN_PURCHASE,
       marketplace: FEES.MARKETPLACE_PURCHASE,
-      marketplaceTotal: FEES.MARKETPLACE_PURCHASE + UNIVERSAL_FEE_RATE,
+      marketplaceTotal: Math.round((FEES.MARKETPLACE_PURCHASE + UNIVERSAL_FEE_RATE) * 10000) / 10000,
       withdrawal: FEES.WITHDRAWAL,
     },
     feeSplit: FEE_SPLIT,

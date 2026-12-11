@@ -14,8 +14,8 @@ import { api } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import { ds } from '@/lib/design-system';
 
-// Display-only mirror of FEES.TRANSFER = 0.0146 in server/economy/fees.js.
-const TRANSFER_FEE_RATE = 0.0146;
+// Display-only mirror of FEES.TRANSFER = COIN_FEE_RATE (2%) in server/economy/fees.js.
+const TRANSFER_FEE_RATE = 0.02;
 
 type Step = 'input' | 'confirm' | 'loading' | 'success' | 'error';
 
@@ -186,7 +186,7 @@ export function TransferFlow({
               </div>
               <div className="flex items-center justify-between text-sm">
                 <span className="text-gray-400 flex items-center gap-1">
-                  Fee (1.46%)
+                  Fee (2%)
                   <Info className="w-3 h-3" />
                 </span>
                 <span className="font-mono text-red-400">-{fee.toFixed(2)} CC</span>
@@ -240,7 +240,7 @@ export function TransferFlow({
               <span className="font-mono text-white">{parsedAmount.toLocaleString()} CC</span>
             </div>
             <div className="flex items-center justify-between text-sm">
-              <span className="text-gray-400">Fee (1.46%)</span>
+              <span className="text-gray-400">Fee (2%)</span>
               <span className="font-mono text-red-400">-{fee.toFixed(2)} CC</span>
             </div>
             <div className="border-t border-lattice-border pt-2 flex items-center justify-between">

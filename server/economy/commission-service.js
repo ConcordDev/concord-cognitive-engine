@@ -436,7 +436,7 @@ export function deliverCommission(db, { requestId, creatorId, dtuId }) {
 
 /**
  * Client approves the delivered work.
- * Releases escrow to the creator minus the 5.46% platform fee.
+ * Releases escrow to the creator minus the 6% marketplace fee.
  * Transitions: DELIVERED → APPROVED.
  */
 export function approveDelivery(db, { requestId, clientId }) {

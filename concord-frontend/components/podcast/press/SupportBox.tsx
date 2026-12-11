@@ -27,7 +27,7 @@ export function SupportBox({ show, episodeId, compact = false, onSupported }: { 
 
   if (!show.isCreatorShow) return null;
   if (pass?.isCreator) return null;
-  const fee = pass?.tipFeeRate ?? 0.0146;
+  const fee = pass?.tipFeeRate ?? 0.02;
 
   const tip = async () => {
     setBusy('tip'); setMsg(null);

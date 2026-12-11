@@ -4,7 +4,7 @@
 
 import { randomUUID } from "crypto";
 import { validateAmount, validateBalance } from "./validators.js";
-import { calculateFee, PLATFORM_ACCOUNT_ID } from "./fees.js";
+import { calculateFee, PLATFORM_ACCOUNT_ID, minWithdrawCoins } from "./fees.js";
 import { recordTransactionBatch, generateTxId } from "./ledger.js";
 import { burnCoins } from "./coin-service.js";
 import { isStripeSecretConfigured } from "../lib/stripe.js";
@@ -105,6 +105,11 @@ const MAX_WITHDRAW_PER_DAY = Number(process.env.MAX_WITHDRAW_TOKENS_PER_DAY) || 
 export function requestWithdrawal(db, { userId, amount }) {
   const amountCheck = validateAmount(amount);
   if (!amountCheck.ok) return amountCheck;
+  // Spec D8: the minimum cash-out is 15 coin, on every path (not only the route).
+  const minCoins = minWithdrawCoins();
+  if (amount < minCoins) {
+    return { ok: false, error: "below_minimum_withdrawal", min: minCoins };
+  }
 
   let usedToday = 0;
   try {

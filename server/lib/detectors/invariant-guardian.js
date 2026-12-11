@@ -14,7 +14,7 @@ const REQUIRED_CONSTANTS = [
     file: "server/lib/creative-marketplace-constants.js",
     // Constants are object-literal entries (`KEY: value,`) — not assignments.
     rules: [
-      { name: "PLATFORM_FEE_RATE", expected: "0.0146", regex: /PLATFORM_FEE_RATE\s*[:=]\s*([0-9.]+)/ },
+      { name: "PLATFORM_FEE_RATE", expected: "0.02", regex: /PLATFORM_FEE_RATE\s*[:=]\s*([0-9.]+)/ },
       { name: "MARKETPLACE_FEE_RATE", expected: "0.04", regex: /MARKETPLACE_FEE_RATE\s*[:=]\s*([0-9.]+)/ },
       { name: "INITIAL_ROYALTY_RATE", expected: "0.21", regex: /INITIAL_ROYALTY_RATE\s*[:=]\s*([0-9.]+)/ },
       { name: "ROYALTY_HALVING", expected: "2", regex: /ROYALTY_HALVING\s*[:=]\s*([0-9.]+)/ },

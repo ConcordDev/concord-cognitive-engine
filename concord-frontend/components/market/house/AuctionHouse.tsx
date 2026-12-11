@@ -141,7 +141,7 @@ export function AuctionHouse({ signedIn }: { signedIn: boolean }) {
 
       <footer className="mx-auto max-w-[1320px] px-4 pb-28 text-[12px] ah-muted sm:px-6 sm:pb-10">
         <div className="ah-double mb-3" />
-        Sales settle in Concord Coin on the ledger. The house fee is {terms ? (terms.combinedRate * 100).toFixed(2) : '5.46'}% of each sale, and makers of work a lot cites are paid royalties from its sales automatically. Keys: 1–6 rooms · / search · esc close.
+        Sales settle in Concord Coin on the ledger. The house fee is {terms ? (terms.combinedRate * 100).toFixed(2) : '6.00'}% of each sale, and makers of work a lot cites are paid royalties from its sales automatically. Keys: 1–6 rooms · / search · esc close.
       </footer>
 
       {lot && <LotSheet id={lot} signedIn={signedIn} onClose={closeLot} onOpen={openLot} onBought={onBought} onReader={setReader} />}

@@ -275,11 +275,11 @@ describe("tips and the supporter pass", () => {
     fund("pc-pay-fan", 20); fund("pc-pay-creator", 0);
     const r = await run("show-tip", { showId: show.id, episodeId: open.id, amount: 2.5 }, fan);
     assert.equal(r.ok, true, r.error);
-    // A tip is a ledger TRANSFER: the 1.46% transfer fee comes out of it.
-    // 2.5 × (1 − 0.0146) = 2.4635 → 2.46 on the balance.
+    // A tip is a ledger TRANSFER: the 2% coin fee comes out of it.
+    // 2.5 × (1 − 0.02) = 2.45 on the balance.
     assert.equal(wallet("pc-pay-fan"), 17.5);
-    assert.equal(wallet("pc-pay-creator"), 2.46);
-    assert.deepEqual([r.result.creatorGets, r.result.feeRate], [2.46, 0.0146]);
+    assert.equal(wallet("pc-pay-creator"), 2.45);
+    assert.deepEqual([r.result.creatorGets, r.result.feeRate], [2.45, 0.02]);
     const earn = (await run("show-earnings", { showId: show.id }, creator)).result;
     assert.deepEqual([earn.tips.count, earn.tips.total, earn.tips.recent[0].contentId], [1, 2.5, open.id]);
     assert.match((await run("show-earnings", { showId: show.id }, fan)).result.error, /only the show's creator/);

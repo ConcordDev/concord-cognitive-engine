@@ -29,8 +29,8 @@ import { ds } from '@/lib/design-system';
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
-const MIN_WITHDRAWAL = 10;
-const PLATFORM_FEE_PERCENT = 1.46;
+const MIN_WITHDRAWAL = 15; // spec D8 (locked)
+const PLATFORM_FEE_PERCENT = 2; // the 2% coin fee on cash-out
 
 // ── Types ────────────────────────────────────────────────────────────────────
 

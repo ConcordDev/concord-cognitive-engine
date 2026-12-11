@@ -76,12 +76,12 @@ describe("FIX-billing-015 fees leg (leg 1, against the landed GB-1630 endpoint)"
     assert.ok(dash.includes("feeRates.musicDistribution"), "distribution cell reads musicDistribution");
   });
 
-  it("the stack preserves the GB-1630 withdrawal minimum of 10 CC", () => {
+  it("the stack enforces the spec D8 withdrawal minimum of 15 CC", () => {
     // The live withdraw route is economy/routes.js, which reads the floor from
     // economy/stripe.js (server.js's own shadowing handler was removed).
     const stripeJs = fs.readFileSync(path.join(here, "..", "economy", "stripe.js"), "utf8");
-    assert.ok(stripeJs.includes('Number(process.env.MIN_WITHDRAW_TOKENS) || 10'),
-      "the withdrawal floor on this tree is the ruled 10, not the retired 20");
+    assert.ok(stripeJs.includes("MIN_WITHDRAW_TOKENS = minWithdrawCoins()"),
+      "the withdrawal floor comes from fees.js (locked at 15)");
     assert.ok(routesJs.includes("amount < MIN_WITHDRAW_TOKENS"), "the live route enforces it");
   });
 });
