@@ -37,6 +37,10 @@ export const BOUNDS = Object.freeze({
   PERCENT_MIN: 0,
   PERCENT_MAX: 100,
   QUANTITY_MAX: 10000,
+  // People counts (crisis affected / casualties): a form quantity cap of
+  // 10,000 refused real regional and global events. Above the world's
+  // population, so any real count fits and nonsense still refuses.
+  POPULATION_MAX: 10000000000,
   MONEY_MAX: 1000000,
   NUMBER_MAX: 1000000, // generic bounded number (docs database cells)
   DURATION_YEARS: 10,
@@ -107,6 +111,11 @@ export function checkPercent(field, value) {
 /** Quantity: finite, negatives rejected, at most 10,000. */
 export function checkQuantity(field, value) {
   return checkNumberRange(field, value, 0, BOUNDS.QUANTITY_MAX, "quantity", `between 0 and ${BOUNDS.QUANTITY_MAX}`);
+}
+
+/** People count: finite, negatives rejected, at most 10,000,000,000. */
+export function checkPopulation(field, value) {
+  return checkNumberRange(field, value, 0, BOUNDS.POPULATION_MAX, "population", `between 0 and ${BOUNDS.POPULATION_MAX}`);
 }
 
 /** Money: finite, negatives rejected, at most 1,000,000. */

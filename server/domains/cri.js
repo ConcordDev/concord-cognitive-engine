@@ -4,7 +4,7 @@
 
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { registerLensExportProvider } from "../lib/lens-export.js";
-import { checkQuantity, checkMoney, checkDuration, firstBoundsFailure } from "../lib/bounds.js";
+import { checkPopulation, checkMoney, checkDuration, firstBoundsFailure } from "../lib/bounds.js";
 export default function registerCriActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
   /**
@@ -20,9 +20,9 @@ export default function registerCriActions(registerLensAction) {
     // numbers now refuse with a clear invalid_input — never coerced.
     const crisisIn = artifact?.data?.crisis || params?.crisis || {};
     const badBounds = firstBoundsFailure(
-      checkQuantity("affectedCount", params?.affectedCount ?? artifact?.data?.affectedCount ?? crisisIn.affectedCount),
+      checkPopulation("affectedCount", params?.affectedCount ?? artifact?.data?.affectedCount ?? crisisIn.affectedCount),
       checkDuration("durationHours", params?.durationHours ?? crisisIn.durationHours, "hours"),
-      checkQuantity("casualties", crisisIn.casualties ?? params?.casualties),
+      checkPopulation("casualties", crisisIn.casualties ?? params?.casualties),
       checkMoney("financialExposure", crisisIn.financialExposure ?? params?.financialExposure),
     );
     if (badBounds) return badBounds;

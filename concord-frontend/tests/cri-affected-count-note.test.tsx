@@ -4,7 +4,7 @@
  * The Crisis workbench's Affected count field stripped non-digits on
  * entry (onChange replace(/\D/g, '')), which silently ate a minus
  * sign: "-1" became "1" in the field, Severity computed from the
- * coerced value, and the server's GB-1539 refusal (checkQuantity ->
+ * coerced value, and the server's GB-1539 refusal (checkPopulation ->
  * invalid_input, "never coerced") was unreachable from the UI. The
  * field now holds what the user typed (digits plus a leading minus),
  * invalidity is derived per render and named at the field in the
@@ -42,7 +42,7 @@ vi.mock('framer-motion', () => ({
 
 import { CrisisActionPanel } from '@/components/cri/CrisisActionPanel';
 
-const NOTE = 'Affected count must be between 0 and 10000.';
+const NOTE = 'Affected count must be between 0 and 10000000000.';
 
 function fillForm(container: HTMLElement, affected: string) {
   fireEvent.change(screen.getByPlaceholderText(/Crisis name/), { target: { value: 'FIX-cri-008 test crisis' } });
@@ -66,11 +66,18 @@ describe('FIX-cri-008 — affected count is never silently rewritten', () => {
     expect(screen.getAllByText(NOTE).length).toBeGreaterThanOrEqual(1);
   });
 
-  it('an over-max entry (10001) is named at the field too', () => {
+  it('an over-max entry (10000000001) is named at the field too', () => {
     const { container } = render(<CrisisActionPanel />);
-    const field = fillForm(container, '10001');
-    expect(field.value).toBe('10001');
+    const field = fillForm(container, '10000000001');
+    expect(field.value).toBe('10000000001');
     expect(screen.getByText(NOTE)).toBeTruthy();
+  });
+
+  it('a real regional count above the old 10,000 form cap is accepted', () => {
+    const { container } = render(<CrisisActionPanel />);
+    const field = fillForm(container, '2500000');
+    expect(field.value).toBe('2500000');
+    expect(screen.queryByText(NOTE)).toBeNull();
   });
 
   it('a valid count shows no note and Severity runs with the typed value', async () => {
