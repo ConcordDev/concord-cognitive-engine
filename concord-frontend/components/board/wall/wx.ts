@@ -30,7 +30,7 @@ export interface Activity { id: string; action: string; at: string; by?: string 
 export interface Card {
   id: string; columnId: string; title: string; description: string; labels: string[]; dueDate: string | null; assignee: string | null;
   checklist: CheckItem[]; position: number; createdAt: string; createdBy?: string; archived?: boolean;
-  comments?: Comment[]; attachments?: { id: string; url: string; name?: string }[]; activity?: Activity[]; customFields?: Record<string, unknown>;
+  comments?: Comment[]; attachments?: { id: string; url: string; name?: string; kind?: string }[]; activity?: Activity[]; customFields?: Record<string, unknown>;
   transitions?: { columnId: string; at: string }[];
 }
 export interface LabelDef { id: string; name: string; color: string }

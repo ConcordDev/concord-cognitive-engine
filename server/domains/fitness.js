@@ -443,6 +443,31 @@ export default function registerFitnessActions(registerLensAction) {
 });
 
   /**
+   * recovery-delete — the remove path for a logged recovery entry
+   * (FIX-fitness-009). The Sleep & recovery panel could log an entry
+   * but never remove one: no delete action existed and the panel listed
+   * no rows to remove. Rows are keyed by date (recovery-log upserts by
+   * date), so the delete is by date, scoped to the calling user.
+   * Modelled on activity-delete. The HRV-sample delete (hrv-delete)
+   * is a different store and does not cover this leg.
+   */
+  registerLensAction("fitness", "recovery-delete", (ctx, _a, params = {}) => {
+  try {
+    const state = getFitState();
+    if (!state) return { ok: false, error: "STATE unavailable" };
+    const userId = ctx?.actor?.userId || ctx?.userId || "anon";
+    const date = fday(params.date);
+    if (!date) return { ok: false, error: "date required" };
+    const rows = state.recoveryEntries?.get(userId) || [];
+    const i = rows.findIndex((r) => r && r.date === date);
+    if (i < 0) return { ok: false, error: "recovery entry not found" };
+    const [removed] = rows.splice(i, 1);
+    saveStateIfAvailable();
+    return { ok: true, result: { deleted: removed.date } };
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+});
+
+  /**
    * activity-summary — Reads from STATE.fitnessLens.activityEntries,
    * populated by real device integrations or fitness.activity-log macro.
    * No synthesized Apple Fitness-style rings.
@@ -1783,6 +1808,29 @@ Generate the plan.`;
     };
   }
 
+  // Extract the first track's <name> from a GPX document (FIX-fitness-012:
+  // the import discarded it and always labelled the activity
+  // "Run (GPX import)"). Only the track header (before the first
+  // <trkseg>) is read, where the track name lives; entities are
+  // decoded, the name is trimmed, and it is capped at 120 chars.
+  // Returns the cleaned name, or null when the GPX carries none.
+  function parseGpxTrackName(xml) {
+    const trk = xml.match(/<trk\b[^>]*>([\s\S]*?)<\/trk>/i);
+    if (!trk) return null;
+    const head = trk[1].split(/<trkseg\b/i)[0];
+    const name = head.match(/<name>([^<]*)<\/name>/i);
+    if (!name) return null;
+    const raw = name[1]
+      .replace(/&amp;/g, "&")
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&quot;/g, '"')
+      .replace(/&apos;/g, "'")
+      .trim();
+    if (!raw) return null;
+    return raw.slice(0, 120);
+  }
+
   // Minimal GPX <trkpt> parser — no XML library, regex over the track
   // point elements. Reads lat/lon attributes + nested <ele>/<time>.
   function parseGpx(xml) {
@@ -1819,8 +1867,10 @@ Generate the plan.`;
     const userId = faid(ctx);
     let points = Array.isArray(params.points) ? params.points : null;
     let imported = false;
+    let gpxTrackName = null;
     if (!points && typeof params.gpx === "string" && params.gpx.trim()) {
       points = parseGpx(params.gpx);
+      gpxTrackName = parseGpxTrackName(params.gpx);
       imported = true;
     }
     if (!points || points.length < 2) {
@@ -1838,7 +1888,11 @@ Generate the plan.`;
     const act = {
       id: fid("act"),
       type,
+      // FIX-fitness-012: an imported GPX activity carries its track
+      // name when the file has one (an explicit params.name still
+      // wins); an unnamed GPX keeps the current fallback label.
       name: String(params.name || "").trim()
+        || (imported ? gpxTrackName : null)
         || `${type[0].toUpperCase()}${type.slice(1)} ${imported ? "(GPX import)" : "(GPS)"}`,
       distanceKm: summary.distanceKm,
       durationSec: Math.round(durationSec),

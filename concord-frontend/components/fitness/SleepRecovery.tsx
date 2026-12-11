@@ -1,8 +1,9 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Moon, Activity, Loader2 } from 'lucide-react';
+import { Moon, Activity, Loader2, Trash2 } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
+import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import { cn } from '@/lib/utils';
 
 export interface RecoveryDay {
@@ -13,6 +14,9 @@ export interface RecoveryDay {
   restingHr: number;
   hrv: number;
   strainYesterday: number;     // 0-21 (Whoop-style)
+  // recovery-history preserves the stored row under `raw` (source
+  // "manual" for hand-logged entries, device source otherwise).
+  raw?: { source?: string };
 }
 
 export function SleepRecovery() {
@@ -192,6 +196,31 @@ export function SleepRecovery() {
                  'Below target — prioritise wind-down routine.'}
               </p>
             </div>
+          </div>
+          {/* FIX-fitness-009: the panel could log an entry but never
+              remove one — it listed no rows at all. Every logged day
+              is a row now, with a confirm remove (server
+              fitness.recovery-delete, by date, scoped to the caller). */}
+          <div className="px-4 pb-4">
+            <h3 className="text-[10px] uppercase tracking-wider text-gray-400 mb-2">Logged entries</h3>
+            <ul className="divide-y divide-white/5">
+              {[...days].reverse().map((d) => (
+                <li key={d.date} className="py-2 flex items-center justify-between gap-2">
+                  <div className="text-xs text-gray-300">
+                    <span className="text-white font-medium">{d.date}</span>
+                    <span className="text-gray-400"> · {d.sleepDurationHours.toFixed(1)}h sleep · HRV {Math.round(d.hrv)} ms · RHR {Math.round(d.restingHr)} bpm · {Math.round(d.recoveryScore)}%</span>
+                    {d.raw?.source === 'manual' && <span className="ml-2 text-[10px] text-cyan-300 border border-cyan-500/30 rounded px-1 py-0.5">Manual</span>}
+                  </div>
+                  <StickyDeleteConfirm
+                    armLabel={<Trash2 className="w-3.5 h-3.5" />}
+                    confirmLabel="Delete this entry?"
+                    armAriaLabel={`Delete recovery entry ${d.date}`}
+                    className="text-rose-300"
+                    onConfirm={async () => { await lensRun({ domain: 'fitness', action: 'recovery-delete', input: { date: d.date } }); await refresh(); }}
+                  />
+                </li>
+              ))}
+            </ul>
           </div>
           <div className="px-4 pb-3">
             <button onClick={() => setShowLogForm(v => !v)} className="text-xs text-cyan-300 hover:text-cyan-100 font-semibold">Log manually</button>
