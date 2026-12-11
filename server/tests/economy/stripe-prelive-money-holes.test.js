@@ -165,7 +165,13 @@ describe("2 — purchased CC cannot be paid to yourself to become withdrawable",
 
 describe("3 — refunds and chargebacks take the coin back", () => {
   let db;
-  before(async () => { db = await freshDb(); });
+  before(async () => {
+    db = await freshDb();
+    // Other buyers' cash in the treasury. A full refund returns the whole card
+    // amount while Stripe keeps its fee, so one purchase alone can't cover
+    // its own refund; the burn is atomic now and needs the cash to be there.
+    buyWithCard(db, { userId: "bystander", tokens: 100, pi: "pi_bystander", cashCents: 9680 });
+  });
   after(() => db?.close());
 
   it("finds the card purchase by its PaymentIntent", () => {

@@ -6,6 +6,7 @@ import { randomUUID } from "crypto";
 import { validateAmount, validateBalance } from "./validators.js";
 import { calculateFee, PLATFORM_ACCOUNT_ID } from "./fees.js";
 import { recordTransactionBatch, generateTxId } from "./ledger.js";
+import { burnCoins } from "./coin-service.js";
 
 function uid() {
   return "wd_" + randomUUID().replace(/-/g, "").slice(0, 16);
@@ -251,6 +252,17 @@ export function processWithdrawal(db, { withdrawalId, requestId, ip }) {
       SET status = 'complete', ledger_id = ?, processed_at = ?, updated_at = ?
       WHERE id = ?
     `).run(results[0].id, now, now, withdrawalId);
+
+    // The net is paid out, so it leaves the treasury in the same transaction
+    // (spec P0, R9); the fee coin stays backed in the platform account.
+    const burn = burnCoins(db, {
+      amount: wd.net,
+      userId: wd.user_id,
+      refId: `withdrawal_burn:${withdrawalId}`,
+      requestId,
+      ip,
+    });
+    if (!burn.ok) throw new Error(`burn_failed:${burn.error}`);
 
     return results;
   });
