@@ -26,20 +26,27 @@ describe('FIX-geology-004 — the provenance badge follows the feed state', () =
   });
 
   it('live fetch: REAL data with the events listed', async () => {
+    // FIX-geology-004: mock the SERVED envelope — /api/lens/run wraps
+    // every successful macro return as {ok:true, result:<payload>}.
+    // Mocking the raw macro return (quakes at top level) passed the pin
+    // while the panel failed live.
     postMock.mockResolvedValue({
       data: {
         ok: true,
-        total: 1,
-        fetchedAt: 1700000000,
-        quakes: [{
-          id: 'q1', magnitude: 5.1, place: 'Testville', timeMs: Date.now() - 60000,
-          depthKm: 10, latitude: 1, longitude: 2, tsunami: false, url: 'https://example.com/q1',
-        }],
+        result: {
+          ok: true,
+          total: 1,
+          fetchedAt: 1700000000,
+          quakes: [{
+            id: 'q1', magnitude: 5.1, place: 'Testville', timeMs: Date.now() - 60000,
+            depthKm: 10, latitude: 1, longitude: 2, tsunami: false, url: 'https://example.com/q1',
+          }],
+        },
       },
     });
     render(<UsgsQuakePanel />);
+    await waitFor(() => expect(screen.getByText('Testville')).toBeTruthy());
     await waitFor(() => expect(screen.getByText('REAL data')).toBeTruthy());
     expect(screen.queryByText('FEED UNAVAILABLE')).toBeNull();
-    expect(screen.getByText('Testville')).toBeTruthy();
   });
 });
