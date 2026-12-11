@@ -331,6 +331,38 @@ export function RecordsPanel({ kind }: { kind: RecordKind }) {
   const handleSave = async () => {
     setSaveError(null);
     if (!form.name.trim()) { setSaveError('Name is required.'); return; }
+    // FIX-agriculture-003: the Nov 10 sweep (76cac608a) cured the
+    // FarmWorkbench/PassesPanel surfaces, but this Records editor —
+    // the surface the Dec 8 re-walk used — validated only the name
+    // (and Crop yield). A non-positive acreage and negative harvest
+    // quantity/price sailed straight through to the generic create
+    // and were stored with no message. Refuse them with named
+    // messages, in the same shape as the existing checks. A blank
+    // number is 'not provided' (numOrUndef drops it) and stays
+    // allowed; only a present-but-invalid value refuses.
+    if (artifactType === 'Field' && form.acreage.trim()) {
+      const acreageN = Number(form.acreage);
+      if (!Number.isFinite(acreageN) || acreageN <= 0) {
+        setSaveError('Acreage must be a number greater than 0.');
+        return;
+      }
+    }
+    if (artifactType === 'Harvest') {
+      if (form.quantity.trim()) {
+        const quantityN = Number(form.quantity);
+        if (!Number.isFinite(quantityN) || quantityN < 0) {
+          setSaveError('Quantity must be a number that is 0 or greater.');
+          return;
+        }
+      }
+      if (form.pricePerUnit.trim()) {
+        const priceN = Number(form.pricePerUnit);
+        if (!Number.isFinite(priceN) || priceN < 0) {
+          setSaveError('Price must be a number that is 0 or greater.');
+          return;
+        }
+      }
+    }
     if (artifactType === 'Crop' && form.estimatedYield.trim()) {
       const yieldN = Number(form.estimatedYield);
       if (!Number.isFinite(yieldN) || yieldN < 0) {
