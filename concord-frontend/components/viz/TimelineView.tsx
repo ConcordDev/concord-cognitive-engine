@@ -139,6 +139,22 @@ export function TimelineView({
   // clears the 12px dot with a 2px gap. Labels are untouched (they
   // already thin by collision); the staggered dots keep the keyboard
   // path and the title tooltip.
+  //
+  // FIX-inheritance-009 residual, second pass (B8 live premise-read
+  // 2026-12-11, Partner run 1048; governing SPLIT 8573 stands, the
+  // failing leg moved): the stagger moved the twice-restored dot
+  // (+14, 12/5 12:34:05 PM) under the shown below-side label of the
+  // heir event, so the label (zIndex 10) intercepted the click and
+  // the dot was refused as "covered" — the PR3 dot now clicks, the
+  // occlusion moved, it did not close. A staggered dot has nowhere
+  // to go that clears both label bands at its x (labels sit above
+  // AND below there), so the dots paint above the labels instead:
+  // dot buttons carry zIndex 20, above the labels' 10. A dot can
+  // steal clicks from at most a 12px region of a shown label — and
+  // where it does, the click selects the dot's own event, a visible
+  // distinct target — while every shown label's centre stays clear
+  // of every dot (pinned), so the 8573 (a) guarantee survives in
+  // substance: no later button can cover a label's clickable centre.
   const dotOffsets = useMemo(() => {
     const W = plotW > 0 ? plotW : 900;
     const xs = sorted.map((e) => ((ms(e.time) - min) / span) * W);
@@ -182,6 +198,7 @@ export function TimelineView({
                 style={{
                   left: `${pct}%`,
                   top: dotOffsets[i] === 0 ? '50%' : `calc(50% + ${dotOffsets[i]}px)`,
+                  zIndex: 20,
                 }}
                 title={e.label}
               >
