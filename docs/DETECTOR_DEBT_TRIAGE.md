@@ -33,6 +33,52 @@ kept for provenance and should not be read as current counts.
 
 ---
 
+## 2026-12-11 — owner-authorized BASELINE + BUDGET refresh (CI green)
+
+> **LIVE.** Supersedes the 2026-09-10 entry below as the current picture.
+
+**Authorization:** owner instruction, 2026-12-11: "move the baseline, and we'll
+tackle those at a different time — our focus is getting CI green."
+
+**Gate state before:** on main `7b2412de6b`, `run-detectors.js --diff --ci`
+failed only `budget_exceeded`: **841 > 651** (v14 `maxTotal` 620 × 1.05).
+There were **0 new high/critical**.
+
+**After:** `BASELINE.json` 2026-12-11T22:17Z, **827 fingerprints, totals
+0 critical / 445 high / 256 medium / 68 low / 72 info (841)**, 53 detectors.
+`BUDGET.json` v15 `maxTotal` **1000**.
+
+**Why the total outgrew v14.** The SB-08 `raw-fetch-egress` ratchet landed
+after v14 was sized, and it alone baselines **376 highs**. The 2026-12-11
+triage of those 376 was a pattern-level pass, so the counts are approximate:
+
+| Class | ≈Count | Disposition |
+|---|---:|---|
+| Detector false positive: `CALL_RE` matches `fetch (` inside a comment or string (e.g. a comment saying a call is *already* guarded) | 42 | Detector correctness fix with a pinning test — deferred |
+| Fixed external host, interpolated path/query only | 86 | Not SSRF (host can't change) |
+| Host from a module constant (`${CONCEPTNET_BASE}/…`) | 137 | Probably not SSRF; confirm the constants are fixed |
+| Internal/configured endpoint (webhook, MCP client re-check) | 6 | Not SSRF |
+| Generated frontend code in `server/lib/lens-templates/*` | 10 | Not server egress |
+| Identifier URL that needs a trace (`fetch(url)`) | 95 | **The only possibly-real set.** Trace it; route any user-steerable URL through `fetchPublicUrl` |
+
+**Other large groups (unreviewed this pass, deferred):**
+- 56 `stale_lying_test` and 32 `unused_destructured_param`.
+- 51 `perf_sync_fs_in_handler`.
+- 28 `workflow_test_step_missing_node_env` (`.github`).
+- 25 `route_without_try_catch` and 22 `listener_without_remove`.
+
+**Budget sizing.** `macro-usage` emits RUNTIME telemetry and has swung
+between 72 and 448 info findings across runs (292 in this morning's
+baseline). That is why `maxTotal` 1000 carries headroom above 841. New
+high/critical findings still fail the gate whatever the budget.
+
+**Follow-up (owner-deferred, not dropped):**
+- Trace the ~95 identifier-URL fetches.
+- Fix the comment/string false positive.
+- Then size the next budget back down.
+
+---
+
 ## 2026-09-10 — owner-authorized refresh (branch `concurrency-refactor`)
 
 User instruction: "Do the remaining 3 things you flagged" — one of the three
