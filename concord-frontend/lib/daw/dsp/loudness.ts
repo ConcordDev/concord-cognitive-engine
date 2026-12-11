@@ -74,7 +74,7 @@ function kWeightedPrefix(channels: Float32Array[], fs: number): Float64Array[] {
   });
 }
 
-const toLufs = (power: number) => (power > 0 ? -0.691 + 10 * Math.log10(power) : -Infinity);
+export const toLufs = (power: number) => (power > 0 ? -0.691 + 10 * Math.log10(power) : -Infinity);
 
 /** Channel weights: 1.0 for L/R/C, 1.41 for surrounds (5.1 order L R C LFE Ls Rs; LFE excluded). */
 function channelWeights(n: number): number[] {
@@ -136,7 +136,16 @@ function percentile(sorted: number[], q: number): number {
 }
 
 function lraFromPrefix(pre: Float64Array[], fs: number): number {
-  const st = blockPowers(pre, fs, 3, 0.1).map(toLufs).filter((l) => l > -70);
+  return loudnessRangeFromShortTerm(blockPowers(pre, fs, 3, 0.1).map(toLufs));
+}
+
+/**
+ * Loudness range (EBU Tech 3342) from short-term (3 s) loudness readings:
+ * absolute gate at −70 LUFS, relative gate 20 LU under their power mean,
+ * then the spread between the 10th and 95th percentiles.
+ */
+export function loudnessRangeFromShortTerm(shortTermLufs: number[]): number {
+  const st = shortTermLufs.filter((l) => l > -70);
   if (st.length < 2) return 0;
   const meanPow = st.reduce((a, l) => a + Math.pow(10, (l + 0.691) / 10), 0) / st.length;
   const rel = toLufs(meanPow) - 20;
