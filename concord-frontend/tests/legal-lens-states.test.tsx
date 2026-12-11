@@ -1,21 +1,23 @@
 /**
- * /lenses/legal — workbench-switcher contract for the Legal Practice lens.
+ * /lenses/legal — Chambers room-switcher contract.
  *
- * The lens was rebuilt (2026-07) to remove a parallel generic-CRUD tab
- * system (Cases/Documents/TimeBilling/Calendar/Contacts/Contracts/
- * Compliance backed by useLensData('legal','artifact')) that duplicated,
- * and was strictly inferior to, the real Clio-parity backend already
- * wired through ClioSection. The page is now five bespoke workbenches
- * (Practice/Analyzer/Docket/Q&A/Case Law), each a real independently-
- * wired component — see docs/lens-specs/legal-capability-map.md.
+ * Supersedes the five-workbench contract (Practice/Analyzer/Docket/Q&A/
+ * Case Law, 2026-07 rebuild): the Chambers redesign (Ramaj-approved
+ * looks 2026-12-10 23:34 ET; frontend pass 2026-12-11) replaces the
+ * workbench switcher with six rooms — Matters, Time & Trust, Contracts,
+ * Research, Docket, Intake & Conflicts — on a silk-black rail. The old
+ * workbenches did not disappear, they were re-roomed: the Clio practice
+ * shell lives in Matters, the contract analyzer in Contracts review,
+ * the docket tracker in Docket, Q&A and case law in Research.
  *
- * This test pins: (1) the default workbench is Practice (ClioSection
- * mounts), (2) each workbench button switches to its own real component
- * and unmounts the others (no two workbenches render at once), (3) the
- * always-on surfaces (disclaimer, LegalActionPanel, live feed) render
- * regardless of workbench, (4) no leftover generic-scaffold components
- * (UniversalActions / LensFeaturePanel / RecentMineCard / AutoActionStrip)
- * are imported by the page.
+ * This test pins: (1) the default room is Matters, (2) each room button
+ * switches to its own real component and unmounts the others (no two
+ * rooms render at once), (3) the always-on surfaces (disclaimer,
+ * LegalActionPanel) render regardless of room, (4) the live web feed
+ * panel is roomed in Research — it mounts there and nowhere else,
+ * (5) no leftover generic-scaffold components (UniversalActions /
+ * LensFeaturePanel / RecentMineCard / AutoActionStrip) are imported by
+ * the page.
  */
 
 import { describe, it, expect, vi } from 'vitest';
@@ -54,56 +56,72 @@ vi.mock('@/components/panel-polish', () => ({
   PipingProvider: ({ children }: { children: React.ReactNode }) => React.createElement(React.Fragment, null, children),
 }));
 
-// ── the five real workbench components — identifiable stand-ins so we can
-//    assert exactly one mounts at a time, driven by real button clicks ────
-vi.mock('@/components/legal/ClioSection', () => ({
-  ClioSection: () => React.createElement('div', { 'data-testid': 'wb-practice' }, 'ClioSection'),
+// ── five rooms as identifiable stand-ins so we can assert exactly one
+//    mounts at a time, driven by real button clicks. Research stays REAL
+//    so the live-feed pin below exercises the real room, not a stub —
+//    only its siblings are stubbed out. ──────────────────────────────────
+vi.mock('@/components/legal/chambers/rooms/MattersRoom', () => ({
+  MattersRoom: () => React.createElement('div', { 'data-testid': 'room-matters' }, 'MattersRoom'),
 }));
-vi.mock('@/components/legal/ContractAnalyzer', () => ({
-  default: () => React.createElement('div', { 'data-testid': 'wb-analyzer' }, 'ContractAnalyzer'),
+vi.mock('@/components/legal/chambers/rooms/TimeTrustRoom', () => ({
+  TimeTrustRoom: () => React.createElement('div', { 'data-testid': 'room-time' }, 'TimeTrustRoom'),
 }));
-vi.mock('@/components/legal/CaseTracker', () => ({
-  default: () => React.createElement('div', { 'data-testid': 'wb-docket' }, 'CaseTracker'),
+vi.mock('@/components/legal/chambers/rooms/ContractsRoom', () => ({
+  ContractsRoom: () => React.createElement('div', { 'data-testid': 'room-contracts' }, 'ContractsRoom'),
 }));
+vi.mock('@/components/legal/chambers/rooms/DocketRoom', () => ({
+  DocketRoom: () => React.createElement('div', { 'data-testid': 'room-docket' }, 'DocketRoom'),
+}));
+vi.mock('@/components/legal/chambers/rooms/IntakeConflictsRoom', () => ({
+  IntakeConflictsRoom: () => React.createElement('div', { 'data-testid': 'room-intake' }, 'IntakeConflictsRoom'),
+}));
+vi.mock('@/components/legal/LegalCaseSearch', () => ({ LegalCaseSearch: () => null }));
+vi.mock('@/components/law/RecapDocketSearch', () => ({ RecapDocketSearch: () => null }));
+vi.mock('@/components/law/PatentSearch', () => ({ PatentSearch: () => null }));
+vi.mock('@/components/law/SearchAlertsPanel', () => ({ SearchAlertsPanel: () => null }));
+vi.mock('@/components/law/LawFeed', () => ({ LawFeed: () => null }));
 vi.mock('@/components/legal/LegalQA', () => ({
-  default: () => React.createElement('div', { 'data-testid': 'wb-qa' }, 'LegalQA'),
+  default: () => React.createElement('div', { 'data-testid': 'room-research-qa' }, 'LegalQA'),
 }));
-vi.mock('@/components/legal/LegalCaseSearch', () => ({
-  LegalCaseSearch: () => React.createElement('div', { 'data-testid': 'wb-caselaw' }, 'LegalCaseSearch'),
-}));
+vi.mock('@/components/legal/CourtProcedureReference', () => ({ CourtProcedureReference: () => null }));
+vi.mock('@/components/lens/LensFeedButton', () => ({ LensFeedButton: () => null }));
 vi.mock('@/components/legal/LegalActionPanel', () => ({
   LegalActionPanel: () => React.createElement('div', { 'data-testid': 'legal-action-panel' }, 'LegalActionPanel'),
 }));
 
 import LegalLens from '@/app/lenses/legal/page';
 
-const WORKBENCHES = [
-  { testId: 'wb-practice', buttonText: 'Practice' },
-  { testId: 'wb-analyzer', buttonText: 'Analyzer' },
-  { testId: 'wb-docket', buttonText: 'Docket' },
-  { testId: 'wb-qa', buttonText: 'Q&A' },
-  { testId: 'wb-caselaw', buttonText: 'Case Law' },
+// Research's marker is the live feed panel it rooms (the real
+// ResearchRoom mounts the real LensFeedPanel); the other rooms are
+// identified by their stubs.
+const ROOMS = [
+  { testId: 'room-matters', buttonText: 'Matters' },
+  { testId: 'room-time', buttonText: 'Time & Trust' },
+  { testId: 'room-contracts', buttonText: 'Contracts' },
+  { testId: 'lens-feed-panel', buttonText: 'Research' },
+  { testId: 'room-docket', buttonText: 'Docket' },
+  { testId: 'room-intake', buttonText: 'Intake & Conflicts' },
 ];
 
-describe('legal lens — workbench switcher', () => {
-  it('defaults to the Practice workbench (real ClioSection, not a generic CRUD tab)', () => {
+describe('legal lens — Chambers room switcher', () => {
+  it('defaults to the Matters room', () => {
     const { getByTestId, queryByTestId } = render(<LegalLens />);
-    expect(getByTestId('wb-practice')).toBeInTheDocument();
-    for (const wb of WORKBENCHES.slice(1)) {
-      expect(queryByTestId(wb.testId)).toBeNull();
+    expect(getByTestId('room-matters')).toBeInTheDocument();
+    for (const room of ROOMS.slice(1)) {
+      expect(queryByTestId(room.testId)).toBeNull();
     }
   });
 
-  it.each(WORKBENCHES)('switching to $buttonText mounts exactly its own real component', ({ testId, buttonText }) => {
+  it.each(ROOMS)('switching to $buttonText mounts exactly its own room', ({ testId, buttonText }) => {
     const { getByText, getByTestId, queryByTestId } = render(<LegalLens />);
     fireEvent.click(getByText(buttonText));
     expect(getByTestId(testId)).toBeInTheDocument();
-    for (const other of WORKBENCHES) {
+    for (const other of ROOMS) {
       if (other.testId !== testId) expect(queryByTestId(other.testId)).toBeNull();
     }
   });
 
-  it('shows the not-legal-advice disclaimer regardless of workbench', () => {
+  it('shows the not-legal-advice disclaimer regardless of room', () => {
     const { getByText } = render(<LegalLens />);
     expect(getByText(/does not constitute legal advice/i)).toBeInTheDocument();
   });
@@ -113,9 +131,13 @@ describe('legal lens — workbench switcher', () => {
     expect(getByTestId('legal-action-panel')).toBeInTheDocument();
   });
 
-  it('always mounts the live web feed panel', () => {
-    const { getByTestId } = render(<LegalLens />);
+  it('rooms the live web feed panel in Research — mounted there, nowhere else', () => {
+    const { getByText, getByTestId, queryByTestId } = render(<LegalLens />);
+    expect(queryByTestId('lens-feed-panel')).toBeNull();
+    fireEvent.click(getByText('Research'));
     expect(getByTestId('lens-feed-panel')).toBeInTheDocument();
+    fireEvent.click(getByText('Matters'));
+    expect(queryByTestId('lens-feed-panel')).toBeNull();
   });
 });
 

@@ -14,7 +14,7 @@ import { createHash } from "node:crypto";
 import { moneyOrNull, badNumber } from "../lib/finite-input.js";
 import { KNOWN_SCOPES, getDoc } from "../lib/yjs-realtime.js";
 import { cachedFetchJson } from "../lib/external-fetch.js";
-import { registerEsignProvider, issueSigningLinks, deliverSigningLinks } from "../lib/esign-links.js";
+import { registerEsignProvider, issueSigningLinks, deliverSigningLinks, revokeSigningLinks } from "../lib/esign-links.js";
 import { handlerFailure } from "../lib/lens-action-dispatch.js";
 import { requireList } from "../lib/lens-inputs.js";
 
@@ -1859,8 +1859,10 @@ export default function registerLawActions(registerLensAction) {
   // ─── Backlog item 3: Approval workflow ───
   // A contract carries an approvals[] ledger of named reviewers, each
   // with a state (pending/approved/rejected). The contract status moves
-  // to in_review when a workflow starts; signature gating checks all
-  // approvals cleared.
+  // to in_review when a workflow starts; signature gating (approvalGateBlocker)
+  // blocks contract-request-signature, contract-esign, and the link sign()
+  // provider until every approval is cleared — a contract with no approval
+  // workflow has no gate.
 
   registerLensAction("law", "approval-route", (ctx, _a, params = {}) => {
     const s = getLawState(); if (!s) return { ok: false, error: "STATE unavailable" };
@@ -2065,6 +2067,21 @@ export default function registerLawActions(registerLensAction) {
     return certificate;
   }
 
+  // Approval gate (Chambers single-source e-sign): a contract cannot be
+  // signed — or have a signature requested — while its approval workflow
+  // is open. Returns the blocking reason, or null when signing may
+  // proceed. A contract with no approval workflow (no approvals ledger)
+  // has no gate.
+  function approvalGateBlocker(c) {
+    const approvals = c.approvals || [];
+    if (approvals.length === 0) return null;
+    const rejected = approvals.find((a) => a.state === "rejected");
+    if (rejected) return `approval rejected by ${rejected.reviewer}`;
+    const pending = approvals.find((a) => a.state === "pending");
+    if (pending) return `approval pending: ${pending.reviewer}`;
+    return null;
+  }
+
   // Ask the counterparty to sign: a link emailed from your Gmail when
   // connected, otherwise returned for you to share.
   registerLensAction("law", "contract-request-signature", async (ctx, _a, params = {}) => {
@@ -2073,6 +2090,8 @@ export default function registerLawActions(registerLensAction) {
     const c = lwList(s, userId).find((x) => x.id === params.id);
     if (!c) return { ok: false, error: "contract not found" };
     if (c.signatures.some((sig) => sig.side === "counterparty")) return { ok: false, error: "the counterparty has already signed" };
+    const gate = approvalGateBlocker(c);
+    if (gate) return { ok: false, error: `cannot request a signature: ${gate}` };
     const name = lwClean(params.name, 120) || c.counterparty;
     const email = lwClean(params.email, 200);
     c.signatureRequest = { name, email, requestedAt: lwNow() };
@@ -2082,6 +2101,26 @@ export default function registerLawActions(registerLensAction) {
     c.updatedAt = lwNow();
     saveLaw();
     return { ok: true, result: { contractId: c.id, url: d.url, delivered: d.delivered, reason: d.reason || null } };
+  });
+
+  // Cancel an outstanding signature request: revoke the link so it can
+  // never be signed, and clear the request from the record. The law path
+  // had no equivalent of legal.esign-envelope-void — a requested link
+  // lived the full 30-day TTL. Refuses once the counterparty has signed
+  // or the contract is signed/active.
+  registerLensAction("law", "contract-signature-cancel", (ctx, _a, params = {}) => {
+    const s = getLawState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = lwActor(ctx);
+    const c = lwList(s, userId).find((x) => x.id === params.id);
+    if (!c) return { ok: false, error: "contract not found" };
+    if (c.signatures.some((sig) => sig.side === "counterparty")) return { ok: false, error: "the counterparty has already signed" };
+    if (c.status === "signed" || c.status === "active") return { ok: false, error: "contract is already signed" };
+    if (!c.signatureRequest) return { ok: false, error: "no signature request to cancel" };
+    const revoked = revokeSigningLinks("law", userId, c.id);
+    delete c.signatureRequest;
+    c.updatedAt = lwNow();
+    saveLaw();
+    return { ok: true, result: { contractId: c.id, revoked, status: c.status, signatureRequest: null } };
   });
 
   registerEsignProvider("law", {
@@ -2103,6 +2142,8 @@ export default function registerLawActions(registerLensAction) {
       const c = s && lwList(s, entry.ownerId).find((x) => x.id === entry.envelopeId);
       if (!c) return { ok: false, error: "link_not_found" };
       if (c.signatures.some((x) => x.side === "counterparty")) return { ok: false, error: "already signed" };
+      const gate = approvalGateBlocker(c);
+      if (gate) return { ok: false, error: `cannot sign: ${gate}` };
       certifiedSignature(c, { party: sig.typedName, intent: "I agree to be bound by this contract.", side: "counterparty", via: "link", ip: sig.ip, userAgent: sig.userAgent });
       saveLaw();
       return { ok: true, result: { signed: true, envelopeStatus: c.status, completed: c.status === "signed" || c.status === "active" } };
@@ -2117,6 +2158,8 @@ export default function registerLawActions(registerLensAction) {
     const party = lwClean(params.party, 120);
     if (!party) return { ok: false, error: "party name required" };
     const intent = lwClean(params.intent, 200) || "I agree to be bound by this contract.";
+    const gate = approvalGateBlocker(c);
+    if (gate) return { ok: false, error: `cannot sign: ${gate}` };
     if (c.signatures.some((sig) => sig.side !== "counterparty")) return { ok: false, error: "you have already signed this contract" };
     const certificate = certifiedSignature(c, { party, intent, side: "owner", signerUserId: lwPublicActor(ctx) });
     saveLaw();

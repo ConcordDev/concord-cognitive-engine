@@ -93,6 +93,10 @@ vi.mock('next/font/google', () => {
     Newsreader: face('Newsreader'),
     Instrument_Sans: face('Instrument Sans'),
     Kalam: face('Kalam'),
+    // Chambers — Legal (components/legal/chambers/chambersFonts.ts)
+    Crimson_Pro: face('Crimson Pro'),
+    Schibsted_Grotesk: face('Schibsted Grotesk'),
+    Anonymous_Pro: face('Anonymous Pro'),
   };
 });
 
