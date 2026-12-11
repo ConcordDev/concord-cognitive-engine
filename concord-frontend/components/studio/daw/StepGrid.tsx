@@ -5,7 +5,7 @@ import { Plus, X, Volume2, VolumeX } from 'lucide-react';
 import type { DAWClip, DAWProject, DAWTrack, DrumPattern, DrumStep } from '@/lib/daw/types';
 import {
   emptyPattern, resizePattern, addRow, removeRow, patchRow, patchStep, rowPitch, rowLabel, clampSwing,
-  STEP_COUNTS, STEP_RESOLUTIONS, RATCHETS,
+  STEP_COUNTS, STEP_RESOLUTIONS, RATCHETS, PAD_PITCHES,
 } from '@/lib/daw/drum-steps';
 import { padFor, padGainDb, padPan, padTune, setPad } from '@/lib/daw/drum-pads';
 import { STOCK_CATEGORIES, STOCK_SOUNDS, stockSound } from '@/lib/daw/stock-sounds';
@@ -81,6 +81,23 @@ export function StepGrid({ project, track, clip, onEdit, onAudition }: {
   const selPad = padFor(track, selPitch);
   const picked = sel ? current.tracks[sel.row]?.steps[sel.step] : undefined;
   const swing = clampSwing(current.swing);
+  const sampler = track.instrumentId === 'drums:sampler';
+  const sliceCount = sampler ? track.slices?.length || 0 : 0;
+  const usedPitches = new Set(current.tracks.map((r, i) => rowPitch(r, i)));
+  const missingSlices = PAD_PITCHES.slice(0, sliceCount).filter((p) => !usedPitches.has(p)).length;
+  /** Sampler rows read "Slice N" unless named, since the lane names don't fit chopped audio. */
+  const labelFor = (r: DrumPattern['tracks'][number], i: number) => {
+    if (r.name) return r.name;
+    const n = PAD_PITCHES.indexOf(rowPitch(r, i));
+    return sampler && n >= 0 && n < sliceCount ? `Slice ${n + 1}` : rowLabel(r, i);
+  };
+  const addSliceRows = () => {
+    let next = current;
+    PAD_PITCHES.slice(0, sliceCount).forEach((pitch, n) => {
+      if (!next.tracks.some((r, i) => rowPitch(r, i) === pitch)) next = addRow(next, `Slice ${n + 1}`, pitch);
+    });
+    write(next);
+  };
 
   const clickStep = (r: number, i: number, step: DrumStep) => {
     setSel({ row: r, step: i });
@@ -175,7 +192,7 @@ export function StepGrid({ project, track, clip, onEdit, onAudition }: {
         {current.tracks.map((r, ri) => {
           const pitch = rowPitch(r, ri);
           const pad = padFor(track, pitch);
-          const label = pad?.name || rowLabel(r, ri);
+          const label = pad?.name || labelFor(r, ri);
           return (
             <div key={`${pitch}-${ri}`} className={cn('mb-1 flex items-center gap-1', ri === rowIdx && 'rounded bg-white/[0.03]')} data-testid="studio-step-row">
               <button type="button" aria-label={r.mute ? `Unmute ${label}` : `Mute ${label}`} aria-pressed={!!r.mute} onClick={() => write(patchRow(current, ri, { mute: !r.mute }))} className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-zinc-500 hover:text-zinc-200">
@@ -185,7 +202,7 @@ export function StepGrid({ project, track, clip, onEdit, onAudition }: {
                 {label}
               </button>
               <select aria-label={`Sound for ${label}`} value={pad?.sound || ''} onChange={(e) => pickSound(ri, e.target.value)} className="w-20 shrink-0 rounded bg-black/40 px-0.5 py-0.5 text-[10px] text-zinc-300">
-                <option value="">Kit voice</option>
+                <option value="">{sampler ? 'Slice' : 'Kit voice'}</option>
                 <SoundOptions />
               </select>
               <div className="flex gap-0.5">
@@ -217,6 +234,11 @@ export function StepGrid({ project, track, clip, onEdit, onAudition }: {
             </div>
           );
         })}
+        {missingSlices > 0 && (
+          <button type="button" onClick={addSliceRows} className="mt-1 mr-2 rounded bg-violet-500/20 px-2 py-0.5 text-[10px] text-violet-100">
+            Add rows for {missingSlices} more slice{missingSlices === 1 ? '' : 's'}
+          </button>
+        )}
         <label className="mt-1 flex items-center gap-1 text-[10px] text-zinc-400">
           <Plus className="h-3 w-3" />
           <select aria-label="Add a row" value="" onChange={(e) => { if (e.target.value) addSoundRow(e.target.value); }} className="rounded bg-black/40 px-1 py-0.5 text-zinc-300">
@@ -229,7 +251,7 @@ export function StepGrid({ project, track, clip, onEdit, onAudition }: {
       {selRow && (
         <div className="flex flex-col gap-1 border-t border-white/5 pt-2 text-[10px] text-zinc-400">
           <div className="flex flex-wrap items-center gap-3">
-            <span className="text-zinc-200">{selPad?.name || rowLabel(selRow, rowIdx)}</span>
+            <span className="text-zinc-200">{selPad?.name || labelFor(selRow, rowIdx)}</span>
             {selPad?.sound && (
               <label className="flex items-center gap-1">Tune
                 <input aria-label="Pad tune" type="range" min={-24} max={24} value={padTune(selPad)} onChange={(e) => writePads(setPad(track.drumPads, selPitch, { tune: Number(e.target.value) || undefined }))} />

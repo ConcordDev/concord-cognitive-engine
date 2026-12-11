@@ -105,6 +105,18 @@ export function resizePattern(pattern: DrumPattern, steps: number): DrumPattern 
   };
 }
 
+/**
+ * Every note a kit row can use, in the order new rows get them: the 8 standard
+ * lanes, then spare GM percussion notes, then 60 upward. The sampler maps its
+ * slices to notes in this same order, so slice 9 is the 9th row's note.
+ */
+export const PAD_PITCHES: number[] = (() => {
+  const out: number[] = [];
+  for (const p of [...DRUM_LANES.map((l) => l.pitch), ...SPARE_PITCHES]) if (!out.includes(p)) out.push(p);
+  for (let p = 60; p < 128; p++) if (!out.includes(p)) out.push(p);
+  return out;
+})();
+
 /** First note no row uses yet. */
 export function nextFreePitch(pattern: DrumPattern): number {
   const used = new Set(pattern.tracks.map((r, i) => rowPitch(r, i)));

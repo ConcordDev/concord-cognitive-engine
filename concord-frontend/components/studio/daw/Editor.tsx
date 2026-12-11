@@ -18,7 +18,7 @@ import { addTake } from '@/lib/daw/takes';
 import type { AudioTake } from '@/lib/daw/take-types';
 import { detectClipKey } from '@/lib/daw/dsp/pitch/key-detect';
 import { isDrumInstrument } from '@/lib/daw/presets';
-import { trackSampleChannel } from '@/lib/daw/sampler';
+import { chopSlices, trackSampleChannel, type Chop } from '@/lib/daw/sampler';
 import { classifyMusicItem } from '@/lib/daw/music-filter';
 import { parseMidiFile } from '@/lib/daw/midi-file';
 import { putAudio } from '@/lib/daw/audio-store';
@@ -174,7 +174,23 @@ export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps)
   }, [engine]);
   const takes = useTakeLane(projectRef, edit, storeAudio);
 
+  /** Load an asset into a sampler track and chop it at its hits. Undo puts the old sample back. */
+  const loadIntoSampler = useCallback((trackId: string, assetId: string, name: string, meta?: ReturnType<typeof assetMeta>) => {
+    const pcm = engine.audioMap().get(assetId);
+    const chop: Chop = { kind: 'transient' };
+    const slices = pcm?.channels[0] ? chopSlices(pcm.channels[0], pcm.sampleRate, chop) : [];
+    edit((p) => {
+      const q: DAWProject = meta ? { ...p, audioAssets: { ...(p.audioAssets || {}), [assetId]: meta }, sampleRate: p.sampleRate || meta.sampleRate } : p;
+      return ops.loadSample(q, trackId, assetId, slices);
+    });
+    setSelTrack(trackId);
+    const trackName = projectRef.current.tracks.find((t) => t.id === trackId)?.name || 'the sampler';
+    showToast('success', slices.length ? `Loaded "${name}" into ${trackName}, chopped into ${slices.length} slice${slices.length === 1 ? '' : 's'}` : `Loaded "${name}" into ${trackName}`);
+  }, [edit, engine]);
+
   const placeAudio = useCallback((trackId: string | null, beat: number, id: string, meta: ReturnType<typeof assetMeta>, name: string, role?: TrackRole) => {
+    const dropOn = trackId ? projectRef.current.tracks.find((t) => t.id === trackId) : undefined;
+    if (ops.isSamplerTrack(dropOn)) { loadIntoSampler(dropOn!.id, id, name, meta); return; }
     const lengthBeats = (meta.duration * bpmAt(projectTempoPoints(projectRef.current), Math.max(0, beat))) / 60;
     let target = trackId ? projectRef.current.tracks.find((t) => t.id === trackId && trackKind(t) === 'audio') : undefined;
     let newTrack: DAWTrack | null = null;
@@ -186,7 +202,23 @@ export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps)
       return ops.addAudioClip(q, tid, Math.max(0, beat), lengthBeats, id, name).project;
     });
     setSelTrack(tid);
-  }, [edit]);
+  }, [edit, loadIntoSampler]);
+
+  const moveClip = useCallback((clipId: string, trackId: string, beat: number) => {
+    const p = projectRef.current;
+    const found = ops.findClip(p, clipId);
+    if (!found) return;
+    const target = p.tracks.find((t) => t.id === trackId);
+    const action = ops.clipDropAction(target, found.clip);
+    if (action === 'sample' && found.clip.audioBufferId) {
+      // The clip stays where it was; the sampler gets a copy of its audio.
+      loadIntoSampler(trackId, found.clip.audioBufferId, found.clip.name);
+      if (beat !== found.clip.startBeat) edit((q) => ops.moveClip(q, clipId, found.track.id, beat));
+      return;
+    }
+    if (action === 'none') showToast('info', found.clip.type === 'audio' ? 'Audio clips go on audio tracks, or onto a sampler to load it.' : 'MIDI clips go on instrument and drum tracks.');
+    edit((q) => ops.moveClip(q, clipId, trackId, beat));
+  }, [edit, loadIntoSampler]);
 
   const importMidi = useCallback((buf: ArrayBuffer, name: string, beat: number) => {
     const parsed = parseMidiFile(buf);
@@ -481,7 +513,7 @@ export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps)
       onSelectClip={selectClip}
       onAddTrack={(k) => addTrackOf(k)}
       onCreateClip={(tid, beat) => { const r = ops.addMidiClip(projectRef.current, tid, beat, bpb); if (r.clip) { edit(() => r.project); setSelClip(r.clip.id); setSelTrack(tid); setBottom('editor'); } }}
-      onMoveClip={(cid, tid, beat) => edit((p) => ops.moveClip(p, cid, tid, beat))}
+      onMoveClip={moveClip}
       onResizeClip={(cid, len) => edit((p) => ops.resizeClip(p, cid, len))}
       onPatchClip={(cid, patch) => edit((p) => ops.mapClip(p, cid, (c) => ({ ...c, ...patch })))}
       onSeek={(b) => engine.seek(b)}
@@ -568,6 +600,9 @@ export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps)
           onTrack={(patch, key) => track && onTrack(track.id, patch, key)}
           onEffects={(fx, key) => track && edit((p) => ops.setEffects(p, track.id, fx), key)}
           onPreset={(pr, key) => edit((p) => ({ ...p, synthPresets: { ...p.synthPresets, [pr.id]: pr } }), key)}
+          onLoadSample={(assetId) => track && loadIntoSampler(track.id, assetId, project.audioAssets?.[assetId]?.name || 'sample')}
+          onAudition={(pitch) => track && engine.previewNote(track.id, pitch, 110)}
+          onDropItem={(payload) => track && onDropItem(track.id, playhead(), payload)}
         />
       </div>
     </div>

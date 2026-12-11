@@ -22,7 +22,7 @@ import { equalPowerGain } from './dsp/fades';
 import { audibleIds, buildRoutePlan, type RouteTrack } from './routing';
 import { gainPoints, valueAtBeat, type AutoPoint } from './automation';
 import { LiveLoudness } from './dsp/live-loudness';
-import { playSlice, sliceForNote } from './sampler';
+import { playSlice, samplerAssetId, sliceForNote } from './sampler';
 import { padFor, padIsNeutral, padOutput, playPadSample } from './drum-pads';
 import { renderStockSound } from './stock-sounds';
 import { dispatchControl } from './beat-tools';
@@ -527,13 +527,10 @@ export class ProjectGraph {
     }
   }
 
-  /** Sampler uses the first audio clip on the track. Kits and synths ignore it. */
+  /** Sampler plays its loaded sample (older songs: the first audio clip on the track). Kits and synths ignore it. */
   private sampleBuffer(track: DAWTrack): AudioBuffer | null {
-    for (const clip of track.clips) {
-      const buf = clip.audioBufferId ? this.buffers.get(clip.audioBufferId) : undefined;
-      if (buf) return buf;
-    }
-    return null;
+    const id = samplerAssetId(track);
+    return (id && this.buffers.get(id)) || null;
   }
 
   /**

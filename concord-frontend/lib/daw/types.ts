@@ -71,6 +71,8 @@ export interface DAWTrack {
   role?: TrackRole;
   duck?: { sourceTrackId: string; depthDb: number; releaseMs: number; pitches?: number[] };
   slices?: Array<{ start: number; end: number; pitch: number; reverse: boolean; attack: number; decay: number; sustain: number; release: number }>;
+  /** Sampler tracks: the audio asset the sampler slices. Older songs leave it out and use the first audio clip on the track. */
+  sampleId?: string;
   /** Kit tracks: per-note sound, tuning, level and pan. Keyed by MIDI note number. */
   drumPads?: Record<string, KitPad>;
   /** Recording input settings for this track. */
