@@ -70,6 +70,19 @@ jobs:
           node scripts/ci/full-suite-shard.mjs --root server --shards "$SHARDS" --index "${{ matrix.shard }}" > ci-out/shard-files.txt
           echo "shard ${{ matrix.shard }}/$SHARDS: $(wc -l < ci-out/shard-files.txt) files"
 
+      # Browser-driven test files (e.g. tests/walk-check-spec.test.js, which drives a real
+      # Chromium through scripts/walk/run-check.mjs) need the browser binary. Installed only in
+      # the shards that hold such a file, so the other shards pay nothing.
+      - name: Install Chromium if this shard has browser tests
+        working-directory: ./server
+        run: |
+          mapfile -t FILES < ../ci-out/shard-files.txt
+          if [ "${#FILES[@]}" -gt 0 ] && grep -lE "from \"playwright\"|require\(\"playwright\"\)|scripts/walk/run-check" "${FILES[@]}" >/dev/null 2>&1; then
+            npx playwright install --with-deps chromium || (sleep 10 && npx playwright install --with-deps chromium)
+          else
+            echo "no browser tests in this shard"
+          fi
+
       - name: Run shard (concurrency 2)
         id: run
         continue-on-error: true
