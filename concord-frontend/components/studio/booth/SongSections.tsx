@@ -17,6 +17,8 @@ import { isSavedProject, studio, type Section } from './boothApi';
 import { DEFAULT_SECTION_COLOUR, SECTION_COLOURS, SECTION_NAMES } from './sectionColours';
 
 const NAMES = SECTION_NAMES;
+/** How long the strip waits for its sections before offering Retry. */
+export const SECTIONS_TIMEOUT_MS = 15_000;
 
 export function SongSections({ projectId, beatsPerBar, onLoop }: {
   projectId: string;
@@ -33,7 +35,9 @@ export function SongSections({ projectId, beatsPerBar, onLoop }: {
 
   const load = useCallback(async () => {
     if (!saved) { setSections([]); return; }
-    const r = await studio<{ markers: Section[] }>('markers-list', { projectId });
+    setSections(null);
+    setError(null);
+    const r = await studio<{ markers: Section[] }>('markers-list', { projectId }, { timeoutMs: SECTIONS_TIMEOUT_MS });
     if (!r.ok) { setError(r.error || 'Could not load the song sections.'); setSections([]); return; }
     setError(null);
     const list = (r.result?.markers || []).filter((m) => m.kind === 'section');
