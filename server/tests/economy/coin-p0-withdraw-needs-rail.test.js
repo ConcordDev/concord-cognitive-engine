@@ -15,7 +15,10 @@ import { registerServerCleanExit } from "../lib/server-clean-exit.js";
 
 process.env.EMBEDDINGS_ENABLED = "false";
 process.env.CONCORD_NO_LISTEN = process.env.CONCORD_NO_LISTEN || "true";
-delete process.env.STRIPE_SECRET_KEY; // Stripe off: the intended off switch
+// This file pins the Stripe-off path. An empty key counts as "off", and
+// server.js's dotenv load never overrides a variable that is already set, so
+// a key in a developer's server/.env can't leak in and turn Connect checks on.
+process.env.STRIPE_SECRET_KEY = "";
 
 const mod = await import("../../server.js");
 const { __TEST__ } = mod;
