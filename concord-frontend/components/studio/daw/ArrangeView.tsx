@@ -341,7 +341,17 @@ export function ArrangeView(p: ArrangeViewProps) {
   const bars = Math.ceil(endBeat / bpb);
 
   return (
-    <div ref={scrollRef} className="relative h-full overflow-auto bg-[var(--bo-room)]" onWheel={onWheel} data-testid="studio-arrange">
+    <div
+      ref={scrollRef}
+      className="relative h-full overflow-auto bg-[var(--bo-room)]"
+      // The track headers and ruler stay pinned over the lanes, so anything the
+      // browser scrolls into view (a focused clip, a lane, find-in-page) must
+      // land beside them, not under them. Without this, revealing a lane parks
+      // bar 1 under the headers and the view opens around bar 3.
+      style={{ scrollPaddingLeft: HEADER_W, scrollPaddingTop: RULER_H }}
+      onWheel={onWheel}
+      data-testid="studio-arrange"
+    >
       <div style={{ width: width + HEADER_W, minHeight: '100%' }} className="relative">
         {/* Ruler */}
         <div className="sticky top-0 z-20 flex" style={{ height: RULER_H }}>
