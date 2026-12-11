@@ -60,7 +60,9 @@ describe("admission: the connection-banner health poll is never shed", () => {
     assert.equal(classifyRequest({ path: "/api/system/health" }), PRIORITY.CRITICAL);
     assert.equal(decideAdmission(PRIORITY.CRITICAL, 20000, { strikes: 9, strikesRequired: 3 }).admit, true);
     assert.equal(classifyRequest({ path: "/api/system/healthy-looking" }), PRIORITY.SHEDDABLE);
-    assert.equal(classifyRequest({ path: "/api/events/paginated", user: { id: "u" } }), PRIORITY.PROTECTED);
+    // Shed by cost (2026-11-28): the shell's background pollers go first, at the lowest bar.
+    assert.equal(classifyRequest({ path: "/api/events/paginated", user: { id: "u" } }), PRIORITY.BACKGROUND);
+    assert.equal(classifyRequest({ path: "/api/dtus/mine", user: { id: "u" } }), PRIORITY.PROTECTED);
     assert.equal(decideAdmission(PRIORITY.PROTECTED, 20000, { strikes: 9, strikesRequired: 3, shedLagMsProtected: 900 }).admit, false);
   });
 });
