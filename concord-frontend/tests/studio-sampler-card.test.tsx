@@ -46,7 +46,7 @@ function setup(opts: { loaded?: boolean; slices?: number } = {}) {
 describe('sampler card', () => {
   it('explains how to load when empty and loads a song file from the list', () => {
     const { onLoadSample } = setup();
-    expect(screen.getByText(/Drag an audio clip from the arrangement onto this track/)).toBeTruthy();
+    expect(screen.getByText(/Pick a sound above, import a file/)).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Sampler sample'), { target: { value: 'a2' } });
     expect(onLoadSample).toHaveBeenCalledWith('a2');
   });

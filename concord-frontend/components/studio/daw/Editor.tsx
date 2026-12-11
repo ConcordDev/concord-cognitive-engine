@@ -644,6 +644,7 @@ export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps)
           onLoadSample={(assetId) => track && loadIntoSampler(track.id, assetId, project.audioAssets?.[assetId]?.name || 'sample')}
           onAudition={(pitch) => track && engine.previewNote(track.id, pitch, 110)}
           onDropItem={(payload) => track && onDropItem(track.id, playhead(), payload)}
+          onImportFile={(file) => track && void importFiles([file], track.id, playhead())}
         />
       </div>
     </div>
