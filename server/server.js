@@ -71355,7 +71355,7 @@ app.post("/api/credits/earn", requireAuth(), (req, res) => {
   res.status(200).json({ ok: false, error: "credits_not_mintable", detail: "CC is earned only through real economy events (marketplace sales, royalties). /api/credits/earn is deprecated." });
 });
 app.post("/api/credits/spend", requireAuth(), (req, res) => {
-  res.status(200).json({ ok: false, error: "credits_not_spendable_here", detail: "Spend CC through the real economy paths (/api/economic/marketplace/buy, etc.). /api/credits/spend is deprecated." });
+  res.status(200).json({ ok: false, error: "credits_not_spendable_here", detail: "Spend CC through the real economy paths (/api/economy/marketplace-purchase, etc.). /api/credits/spend is deprecated." });
 });
 
 // Global feed - public DTUs feed
@@ -89845,190 +89845,20 @@ app.patch('/api/economic/marketplace/listing/:listingId', (req, res) => {
   }
 });
 
-// Buy any asset
+// Buy any asset: RETIRED (docs/COIN_MONEY_SPEC.md R7, P0). This legacy path
+// debited whichever wallet body.odId named and paid the seller through the
+// in-memory wallet as a TRANSFER, so the sale never counted as earned coin.
+// No client calls it. Purchases go through the authenticated
+// POST /api/economy/marketplace-purchase (executeMarketplacePurchase), which
+// acts as req.user and credits the seller as an earned MARKETPLACE_PURCHASE.
+// Do not re-add a handler here.
 app.post('/api/economic/marketplace/buy', (req, res) => {
-  try {
-    const { odId, listingId, purchaseId: clientPurchaseId } = req.body;
-    if (!odId || !listingId) {
-      return res.status(400).json({ error: 'Missing required fields' });
-    }
-
-    // Deterministic purchaseId for idempotency
-    const purchaseId = clientPurchaseId || `epur_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
-    const refId = `economic_purchase:${purchaseId}`;
-
-    // Idempotency check
-    if (db) {
-      const existing = checkRefIdProcessed(db, refId);
-      if (existing.exists) {
-        return res.json({ success: true, idempotent: true, purchaseId, message: 'Purchase already processed' });
-      }
-    }
-
-    ensureEconomicState();
-    const listing = STATE.economic.listings.get(listingId);
-    if (!listing || listing.status !== 'active') {
-      return res.status(404).json({ error: 'Listing not found or inactive' });
-    }
-
-    if (listing.seller === odId) {
-      return res.status(400).json({ error: 'Cannot buy your own listing' });
-    }
-
-    // ---- Marketplace Abuse Guards (Category 1: Adversarial) ----
-    if (!_MARKETPLACE_ABUSE.trackPurchase(odId)) {
-      structuredLog("warn", "marketplace_rate_limit", { buyerId: odId, action: "buy" });
-      return res.status(429).json({ error: "Purchase rate limit exceeded. Try again later." });
-    }
-    const washCheck = _MARKETPLACE_ABUSE.checkWashTrade(odId, listing.seller);
-    if (washCheck.flagged) {
-      structuredLog("warn", "wash_trade_detected", {
-        buyerId: odId, sellerId: listing.seller,
-        count: washCheck.count, listingId,
-      });
-      return res.status(403).json({ error: "Transaction flagged for review. Repeated trades between same parties detected." });
-    }
-
-    const buyerWallet = getWallet(odId);
-    if (buyerWallet.balance < listing.price) {
-      return res.status(400).json({ error: 'Insufficient balance' });
-    }
-
-    // Fee + proceeds — the one public model (GB-1630, 2026-12-02).
-    // calculateFee("MARKETPLACE_PURCHASE") from server/economy/fees.js is
-    // the 4% marketplace fee PLUS the 1.46% universal fee (5.46% total),
-    // charged only at transaction. The seller is credited the full net;
-    // cited creators are then paid out of the sale by the royalty cascade
-    // (server/economy/royalty-cascade.js — 21% initial, halving per
-    // generation, 30% cap, seller keeps at least 64.54%), which debits the
-    // seller in the ledger, so the seller's ledger-synced balance lands at
-    // net minus royalties. The retired 70/20/10 split and the royalty
-    // decay wheel no longer exist.
-    const { fee: marketplaceFee, net: netAmount } = calculateFee("MARKETPLACE_PURCHASE", listing.price);
-
-    const assetConfig = MARKETPLACE_ASSET_TYPES[listing.assetType];
-    let creatorAmount = netAmount;
-    let royaltyAmount = 0;
-    const treasuryAmount = 0;
-
-    // Money-hygiene fix (verification-audit campaign): both wallets are
-    // in-memory (STATE.economic.wallets), so there's no DB transaction to
-    // wrap around this pair — but a crash/throw between the debit and the
-    // credit would still destroy the transacted amount (buyer debited,
-    // seller never paid). Compensate by crediting the buyer back if the
-    // seller credit fails for any reason.
-    debitWallet(odId, listing.price, `Purchase: ${listing.title}`, `${refId}:debit`);
-    try {
-      creditWallet(listing.seller, creatorAmount, `Sale: ${listing.title}`, `${refId}:credit`);
-    } catch (creditErr) {
-      creditWallet(odId, listing.price, `Purchase refund (seller credit failed): ${listing.title}`, `${refId}:refund`);
-      throw creditErr;
-    }
-
-    // Royalties: the cascade pays cited creators out of the sale and
-    // debits the seller in the ledger (fee-free ROYALTY_PAYOUT rows).
-    // Assets without a citation chain return no_ancestors and the seller
-    // keeps the full net. A cascade failure never blocks a completed sale.
-    if (assetConfig.hasRoyalties && db) {
-      try {
-        const cascadeResult = economyDistributeRoyalties(db, {
-          contentId: listing.assetId,
-          transactionAmount: listing.price,
-          sourceTxId: refId,
-          buyerId: odId,
-          sellerId: listing.seller,
-        });
-        royaltyAmount = cascadeResult?.totalRoyalties || 0;
-        creatorAmount = Math.round((netAmount - royaltyAmount) * 100) / 100;
-      } catch (cascadeErr) {
-        console.error('[Economic] Royalty cascade failed:', cascadeErr.message);
-      }
-    }
-
-    // Treasury: the platform's take is the fee (split 80/10/10 downstream
-    // by server/economy/fee-split.js), bridged to the ledger below.
-    STATE.economic.treasury += marketplaceFee;
-
-    // Update listing
-    listing.sales += 1;
-
-    // Earned-storage hook — every SALE_BATCH_SIZE sales by a single seller
-    // grants STORAGE_EARN_PER_SALE_BATCH_BYTES (default 1 GiB per 10 sales).
-    // Idempotent via the (seller, salesCount) grant key so re-tries can't
-    // double-count.
-    try {
-      if (listing.seller && db) {
-        const grantsAlreadyMade = countTriggersSinceLastGrant(db, listing.seller, STORAGE_REASONS.EARNED_SALE);
-        const targetGrants = Math.floor(listing.sales / SALE_BATCH_SIZE);
-        for (let g = grantsAlreadyMade + 1; g <= targetGrants; g++) {
-          grantEarnedStorage(
-            db,
-            listing.seller,
-            STORAGE_REASONS.EARNED_SALE,
-            STORAGE_EARN_PER_SALE_BATCH_BYTES,
-            `sale_batch:${listing.seller}:${g}`,
-          );
-        }
-      }
-    } catch (_e) { logger.debug('server', 'silent catch', { error: _e?.message }); }
-
-    // Record purchase for buyer (so they can access the asset)
-    const purchaseRecord = {
-      id: `purchase_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-      buyer: odId,
-      listingId,
-      assetType: listing.assetType,
-      assetId: listing.assetId,
-      title: listing.title,
-      purchasedAt: Date.now(),
-    };
-
-    // Store purchases in wallet
-    const wallet = getWallet(odId);
-    wallet.purchases = wallet.purchases || [];
-    wallet.purchases.push(purchaseRecord);
-
-    // Log transaction
-    logTransaction({
-      type: 'marketplace_sale',
-      listingId,
-      assetType: listing.assetType,
-      assetId: listing.assetId,
-      title: listing.title,
-      buyer: odId,
-      seller: listing.seller,
-      price: listing.price,
-      creatorAmount,
-      royaltyAmount,
-      treasuryAmount,
-      marketplaceFee,
-    });
-
-    // Bridge marketplace fee to economy ledger
-    if (db && marketplaceFee > 0) {
-      try {
-        const now = new Date().toISOString().replace('T', ' ').replace('Z', '');
-        db.prepare(`
-          INSERT INTO economy_ledger (id, type, from_user_id, to_user_id, amount, fee, net, status, metadata_json, request_id, ip, created_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `).run(
-          generateTxId(), 'FEE', null, PLATFORM_ACCOUNT_ID, marketplaceFee, 0, marketplaceFee, 'complete',
-          JSON.stringify({ source: 'economic_marketplace', listingId, sourceType: 'MARKETPLACE_PURCHASE', bridged: true }), null, null, now
-        );
-      } catch (e) {
-        console.error('[Economic→Ledger] Fee bridge failed:', e.message);
-      }
-    }
-
-    res.json({
-      success: true,
-      purchase: purchaseRecord,
-      paid: listing.price,
-      breakdown: { creatorAmount, royaltyAmount, treasuryAmount, marketplaceFee },
-    });
-  } catch (e) {
-    serverError(res, e);
-  }
+  res.status(410).json({
+    ok: false,
+    error: 'route_retired',
+    detail: 'Buy through POST /api/economy/marketplace-purchase.',
+    replacement: '/api/economy/marketplace-purchase',
+  });
 });
 
 // Browse marketplace with filters
