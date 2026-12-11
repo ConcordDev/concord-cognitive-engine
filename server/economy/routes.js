@@ -373,7 +373,7 @@ export function registerEconomyRoutes(app, db, opts = {}) {
 
       const ctx = auditCtx(req);
       const result = requestWithdrawal(db, { userId, amount });
-      if (!result.ok) return res.status(400).json(result);
+      if (!result.ok) return res.status(result.error === "daily_cap_exceeded" ? 429 : 400).json(result);
 
       economyAudit(db, {
         action: "withdrawal_requested",
