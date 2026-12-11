@@ -3,7 +3,7 @@ import { fetchPublicUrl } from "../lib/public-fetch.js";
 import { nwsHeaders } from "../lib/keyless-atmosphere.js";
 import { stampIngestedRecord } from "../lib/provenance-ingest.js";
 import { moneyOrNull, badNumber } from "../lib/finite-input.js";
-import { createPaymentIntent, isStripeSecretConfigured, retrievePaymentIntent } from "../lib/stripe.js";
+import { createPaymentIntent, isStripeSecretConfigured, retrievePaymentIntent, payeeConnectedAccount, destinationChargeFields, PAYEE_NOT_CONNECTED, PAYEE_NOT_CONNECTED_MESSAGE } from "../lib/stripe.js";
 
 // api.congress.gov member-list `state` is the full name (swagger example
 // "Vermont"), not the postal code. Used to drop members the state-scoped
@@ -1422,10 +1422,16 @@ export default function registerGovernmentActions(registerLensAction) {
         }
       }
 
+      // The fee is the operator's: it settles in their connected Stripe
+      // account, not Concord's (lib/stripe.js destinationChargeFields).
+      const payee = payeeConnectedAccount(ctx, userId);
+      if (!payee) return { ok: false, error: PAYEE_NOT_CONNECTED, message: PAYEE_NOT_CONNECTED_MESSAGE };
+      // The payer is charged the card fee on top; the payee gets the full amount.
+      const destination = destinationChargeFields(payee, amountCents);
+
       let pi;
       try {
         pi = await createPaymentIntent({
-          amount: String(amountCents),
           currency: "usd",
           "automatic_payment_methods[enabled]": "true",
           description: String(payment.description || "Government fee"),
@@ -1434,6 +1440,8 @@ export default function registerGovernmentActions(registerLensAction) {
           "metadata[concord_payment_id]": payment.id,
           "metadata[concord_kind]": String(payment.kind || ""),
           "metadata[concord_ref_id]": String(payment.refId || ""),
+          // Last: sets the charged amount (fee + card fee) and the destination.
+          ...destination,
         });
       } catch (e) {
         return { ok: false, error: "stripe_intent_failed", message: e instanceof Error ? e.message : "stripe payment-intent creation failed" };
@@ -1445,7 +1453,7 @@ export default function registerGovernmentActions(registerLensAction) {
       saveGovState();
       return {
         ok: true,
-        result: { clientSecret: pi.client_secret, paymentIntentId: pi.id, paymentId: payment.id, status: pi.status },
+        result: { clientSecret: pi.client_secret, paymentIntentId: pi.id, paymentId: payment.id, status: pi.status, cardFeeUsd: Number(destination["metadata[concord_card_fee_cents]"]) / 100, chargedTotalUsd: Number(destination.amount) / 100 },
       };
     } catch (e) {
       return { ok: false, error: "handler_error", message: String(e?.message || e) };
@@ -1492,7 +1500,13 @@ export default function registerGovernmentActions(registerLensAction) {
         return { ok: false, error: "payment_not_succeeded", message: `payment not succeeded (status=${pi?.status || "unknown"})` };
       }
       const expectedCents = Math.round(Number(payment.amountUsd) * 100);
-      if (Number(pi.amount) !== expectedCents || String(pi.currency || "").toLowerCase() !== "usd") {
+      // The card charges the fee plus the card fee the payer pays on top; the
+      // intent records both, and they must add up to what was charged.
+      const piMeta = pi.metadata || {};
+      const cardFeeCents = piMeta.concord_base_cents !== undefined ? Number(piMeta.concord_card_fee_cents) || 0 : 0;
+      const baseCents = piMeta.concord_base_cents !== undefined ? Number(piMeta.concord_base_cents) : Number(pi.amount);
+      if (baseCents !== expectedCents || Number(pi.amount) !== baseCents + cardFeeCents
+        || String(pi.currency || "").toLowerCase() !== "usd") {
         return { ok: false, error: "payment_amount_mismatch" };
       }
       const meta = pi.metadata || {};

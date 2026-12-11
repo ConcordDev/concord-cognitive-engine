@@ -13,6 +13,7 @@
 import { describe, it, before, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import registerGovernmentActions from "../domains/government.js";
+import { connectedPayeeDb } from "./lib/connected-payee.js";
 import { shapeLensRunHttp } from "../lib/lens-run-http.js";
 import { isStripeSecretConfigured } from "../lib/stripe.js";
 
@@ -32,7 +33,8 @@ let priorFetch;
 
 before(() => { registerGovernmentActions(register); });
 beforeEach(() => {
-  globalThis._concordSTATE = { dtus: new Map() };
+  // Both operators have connected Stripe: a fee settles in their own account.
+  globalThis._concordSTATE = { dtus: new Map(), db: connectedPayeeDb({ acct1: "acct_test_1", acct2: "acct_test_2" }) };
   globalThis._concordSaveStateDebounced = () => {};
   priorFetch = globalThis.fetch;
   globalThis.fetch = async () => { throw new Error("network disabled"); };
@@ -150,6 +152,30 @@ describe("INC-61 government payments — fake card charges", () => {
     assert.equal(paymentReceived(acct1), false);
   });
 
+  it("a card fee goes to the operator's own Stripe account; an operator who has not connected Stripe is refused", async () => {
+    process.env.STRIPE_SECRET_KEY = "sk_test_government_inc61";
+    let body = null;
+    globalThis.fetch = async (url, opts) => {
+      body = opts?.body || "";
+      return { ok: true, json: async () => ({ id: "pi_gov_dest", client_secret: "cs", status: "requires_payment_method" }) };
+    };
+    const applied = call("permits-apply", acct1, { applicantName: "Di", applicantEmail: "di@example.com", kind: "building", feeUsd: 80 });
+    const checkout = call("payments-checkout", acct1, { kind: "permit", refId: applied.result.permit.id });
+    const ok = await call("payments-create-intent", acct1, { paymentId: checkout.result.payment.id });
+    assert.equal(ok.ok, true);
+    assert.match(body, /transfer_data%5Bdestination%5D=acct_test_1/);
+    assert.match(body, /on_behalf_of=acct_test_1/);
+
+    const acct3 = { actor: { userId: "acct3" }, userId: "acct3" };
+    body = null;
+    const applied3 = call("permits-apply", acct3, { applicantName: "Ed", applicantEmail: "ed@example.com", kind: "building", feeUsd: 80 });
+    const checkout3 = call("payments-checkout", acct3, { kind: "permit", refId: applied3.result.permit.id });
+    const refused = await call("payments-create-intent", acct3, { paymentId: checkout3.result.payment.id });
+    assert.equal(refused.ok, false);
+    assert.equal(refused.error, "payee_not_connected");
+    assert.equal(body, null, "no PaymentIntent may be created on Concord's own account");
+  });
+
   it("permits-pay-fee does not silently set paid; method offline is an explicit clerk record", () => {
     const applied = call("permits-apply", acct1, {
       applicantName: "Cy", applicantEmail: "cy@example.com", kind: "electrical", feeUsd: 75,
@@ -201,19 +227,22 @@ describe("INC-61 government payments — fake card charges", () => {
       calls.push({ url: String(url), method: opts?.method, body: opts?.body, auth: opts?.headers?.Authorization });
       const u = String(url);
       if (u === "https://api.stripe.com/v1/payment_intents" && opts?.method === "POST") {
-        return { ok: true, json: async () => ({ id: "pi_gov_ok", client_secret: "cs_test_gov", status: "requires_payment_method", amount: 4000, currency: "usd" }) };
+        return { ok: true, json: async () => ({ id: "pi_gov_ok", client_secret: "cs_test_gov", status: "requires_payment_method", amount: 4150, currency: "usd" }) };
       }
       if (u === "https://api.stripe.com/v1/payment_intents/pi_gov_pending") {
-        return { ok: true, json: async () => ({ id: "pi_gov_pending", status: "requires_payment_method", amount: 4000, currency: "usd", metadata: { concord_user_id: "acct1", concord_payment_id: paymentId, concord_purpose: "government_fee" } }) };
+        return { ok: true, json: async () => ({ id: "pi_gov_pending", status: "requires_payment_method", amount: 4150, currency: "usd", metadata: { concord_base_cents: "4000", concord_card_fee_cents: "150", concord_user_id: "acct1", concord_payment_id: paymentId, concord_purpose: "government_fee" } }) };
       }
       if (u === "https://api.stripe.com/v1/payment_intents/pi_gov_ok") {
-        return { ok: true, json: async () => ({ id: "pi_gov_ok", status: "succeeded", amount: 4000, currency: "usd", latest_charge: "ch_gov_ok", metadata: { concord_user_id: "acct1", concord_payment_id: paymentId, concord_purpose: "government_fee" } }) };
+        return { ok: true, json: async () => ({ id: "pi_gov_ok", status: "succeeded", amount: 4150, currency: "usd", latest_charge: "ch_gov_ok", metadata: { concord_base_cents: "4000", concord_card_fee_cents: "150", concord_user_id: "acct1", concord_payment_id: paymentId, concord_purpose: "government_fee" } }) };
       }
       if (u === "https://api.stripe.com/v1/payment_intents/pi_gov_short") {
-        return { ok: true, json: async () => ({ id: "pi_gov_short", status: "succeeded", amount: 100, currency: "usd", metadata: { concord_user_id: "acct1", concord_payment_id: paymentId, concord_purpose: "government_fee" } }) };
+        return { ok: true, json: async () => ({ id: "pi_gov_short", status: "succeeded", amount: 100, currency: "usd", metadata: { concord_base_cents: "4000", concord_card_fee_cents: "150", concord_user_id: "acct1", concord_payment_id: paymentId, concord_purpose: "government_fee" } }) };
+      }
+      if (u === "https://api.stripe.com/v1/payment_intents/pi_gov_cheap") {
+        return { ok: true, json: async () => ({ id: "pi_gov_cheap", status: "succeeded", amount: 134, currency: "usd", metadata: { concord_base_cents: "100", concord_card_fee_cents: "34", concord_user_id: "acct1", concord_payment_id: paymentId, concord_purpose: "government_fee" } }) };
       }
       if (u === "https://api.stripe.com/v1/payment_intents/pi_gov_other") {
-        return { ok: true, json: async () => ({ id: "pi_gov_other", status: "succeeded", amount: 4000, currency: "usd", metadata: { concord_user_id: "someone_else", concord_payment_id: paymentId, concord_purpose: "government_fee" } }) };
+        return { ok: true, json: async () => ({ id: "pi_gov_other", status: "succeeded", amount: 4150, currency: "usd", metadata: { concord_base_cents: "4000", concord_card_fee_cents: "150", concord_user_id: "someone_else", concord_payment_id: paymentId, concord_purpose: "government_fee" } }) };
       }
       throw new Error(`unexpected fetch ${u}`);
     };
@@ -229,6 +258,9 @@ describe("INC-61 government payments — fake card charges", () => {
     assert.equal(short.error, "payment_amount_mismatch");
     assert.equal(permitOf(acct1, permitId).paid, false);
 
+    // A cheaper intent whose own split adds up still does not pay a $40 fee.
+    const cheap = await call("payments-confirm", acct1, { paymentId, paymentIntentId: "pi_gov_cheap" });
+    assert.equal(cheap.error, "payment_amount_mismatch");
     const other = await call("payments-confirm", acct1, { paymentId, paymentIntentId: "pi_gov_other" });
     assert.equal(other.ok, false);
     assert.equal(other.error, "payment_intent_metadata_mismatch");
@@ -241,7 +273,11 @@ describe("INC-61 government payments — fake card charges", () => {
     const post = calls.find((c) => c.method === "POST");
     assert.ok(post);
     assert.match(post.auth, /Bearer sk_test_government_inc61/);
-    assert.match(post.body, /amount=4000/);
+    // The $40 fee plus the $1.50 card fee the payer pays on top.
+    assert.match(post.body, /(^|&)amount=4150(&|$)/);
+    assert.match(post.body, /application_fee_amount=150(&|$)/);
+    assert.equal(created.result.cardFeeUsd, 1.5);
+    assert.equal(created.result.chargedTotalUsd, 41.5);
     assert.match(post.body, /metadata%5Bconcord_purpose%5D=government_fee/);
     assert.match(post.body, new RegExp(`metadata%5Bconcord_payment_id%5D=${paymentId}`));
     assert.match(post.body, /metadata%5Bconcord_user_id%5D=acct1/);

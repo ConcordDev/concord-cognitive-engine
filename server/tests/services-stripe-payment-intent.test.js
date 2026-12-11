@@ -27,6 +27,7 @@
 import { describe, it, before, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import registerServicesActions from "../domains/services.js";
+import { connectedPayeeDb } from "./lib/connected-payee.js";
 
 const ACTIONS = new Map();
 function register(domain, name, fn) { ACTIONS.set(`${domain}.${name}`, fn); }
@@ -41,7 +42,8 @@ const ctxA = { actor: { userId: "u" }, userId: "u" };
 let priorStripeKey;
 before(() => { registerServicesActions(register); });
 beforeEach(() => {
-  globalThis._concordSTATE = {};
+  // "u" has connected Stripe: a booking payment settles in the business owner's account.
+  globalThis._concordSTATE = { db: connectedPayeeDb({ u: "acct_test_u" }) };
   globalThis._concordSaveStateDebounced = () => {};
   globalThis.fetch = async () => { throw new Error("network disabled"); };
   priorStripeKey = process.env.STRIPE_SECRET_KEY;
@@ -77,6 +79,16 @@ describe("services — bookingCreatePaymentIntent (honest gate)", () => {
     assert.match(r.error, /below Stripe minimum/);
   });
 
+  it("refuses a business without a connected Stripe account — no PaymentIntent on Concord's account", async () => {
+    process.env.STRIPE_SECRET_KEY = "sk_test_real";
+    let called = false;
+    globalThis.fetch = async () => { called = true; return { ok: true, json: async () => ({}) }; };
+    const r = await call("bookingCreatePaymentIntent", { actor: { userId: "v" }, userId: "v" }, { client: "Ada", subtotal: 100 });
+    assert.equal(r.ok, false);
+    assert.equal(r.code, "payee_not_connected");
+    assert.equal(called, false);
+  });
+
   it("errors when bookingId doesn't resolve to a real booking", async () => {
     process.env.STRIPE_SECRET_KEY = "sk_test_dummy";
     const r = await call("bookingCreatePaymentIntent", ctxA, { client: "Ada", subtotal: 50, bookingId: "bk_bogus" });
@@ -108,11 +120,16 @@ describe("services — bookingCreatePaymentIntent (honest gate)", () => {
     assert.match(calls[0].url, /^https:\/\/api\.stripe\.com\/v1\/payment_intents$/);
     assert.equal(calls[0].method, "POST");
     assert.match(calls[0].headers.Authorization, /Bearer sk_test_real/);
-    assert.match(calls[0].body, /amount=13000/);
+    assert.match(calls[0].body, /(^|&)amount=13419(&|$)/);
     assert.match(calls[0].body, /currency=usd/);
     assert.match(calls[0].body, /metadata%5Bconcord_user_id%5D=u/);
     assert.match(calls[0].body, /metadata%5Bconcord_purpose%5D=services_booking/);
     assert.match(calls[0].body, new RegExp(`metadata%5Bconcord_payment_id%5D=${r.result.paymentId}`));
+    // Settles in the business owner's Stripe account; Stripe's 2.9% + 30¢
+    // on $130 (377¢ + 30¢) is recovered as the application fee.
+    assert.match(calls[0].body, /on_behalf_of=acct_test_u/);
+    assert.match(calls[0].body, /transfer_data%5Bdestination%5D=acct_test_u/);
+    assert.match(calls[0].body, /application_fee_amount=419(&|$)/);
 
     // The payment record is real and persisted, in an honest pre-charge state.
     const list = call("paymentList", ctxA, {});

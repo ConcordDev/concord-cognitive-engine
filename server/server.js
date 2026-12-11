@@ -17,6 +17,7 @@ import { publishGateDenial } from "./lib/dtu-publish-gate.js";
 import { mountPodcastPublicRoutes } from "./domains/podcast-studio.js";
 import { installSlowSyncIoOnce, installSlowNativeOnce, setSlowSyncIoReporter, slowSyncIoSince, sqlProfileTop, resetSqlProfile } from "./lib/slow-sync-io.js";
 import { persistToolCall as _persistToolCall } from "./lib/chat/tool-call-normalize.js";
+import { stripeSecretKey as _economyStripeSecretKey } from "./lib/stripe.js";
 import { getBalance as ledgerBalanceOf } from "./economy/balances.js";
 installSlowSyncIoOnce();
 import expressRateLimit from "express-rate-limit";
@@ -89519,24 +89520,12 @@ function kernelTick(event) {
 // CONCORD ECONOMIC ENGINE v2.1
 // ═══════════════════════════════════════════════════════════════════════════════
 
-// ---- Stripe Integration (lazy load) ----
-let stripe = null;
-const STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY || '';
-const STRIPE_WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET || '';
-const STRIPE_ENABLED = Boolean(STRIPE_SECRET_KEY);
-
-async function getStripe() {
-  if (!STRIPE_ENABLED) return null;
-  if (!stripe) {
-    try {
-      const Stripe = (await import('stripe')).default;
-      stripe = new Stripe(STRIPE_SECRET_KEY, { apiVersion: '2023-10-16' });
-    } catch (e) {
-      console.warn('[Economic] Stripe not available:', e.message);
-    }
-  }
-  return stripe;
-}
+// ---- Stripe status ----
+// Only a real secret (sk_test_/sk_live_) turns payments on. The placeholder
+// in .env.example (sk_REPLACE_ME…) used to read as "enabled" here, so the
+// config route told the UI payments were on and every buy then failed.
+// Card purchases themselves run through economy/stripe.js.
+const STRIPE_ENABLED = _economyStripeSecretKey() !== '';
 
 // ---- Economic Constants ----
 const ECONOMIC_CONFIG = Object.freeze({
@@ -89792,62 +89781,12 @@ app.get('/api/economic/wallet/:odId', (req, res) => {
   }
 });
 
-app.post('/api/economic/tokens/purchase', async (req, res) => {
-  try {
-    const { odId, packageId } = req.body;
-    if (!odId || !packageId) return res.status(400).json({ error: 'Missing odId or packageId' });
-
-    const pkg = ECONOMIC_CONFIG.TOKEN_PACKAGES.find(p => p.id === packageId);
-    if (!pkg) return res.status(400).json({ error: 'Invalid package' });
-
-    const stripeClient = await getStripe();
-    if (!stripeClient) {
-      return res.status(503).json({ error: 'Payment system not configured' });
-    }
-
-    const wallet = getWallet(odId);
-
-    // Create or get Stripe customer
-    let customerId = wallet.stripeCustomerId;
-    if (!customerId) {
-      const customer = await stripeClient.customers.create({
-        metadata: { odId },
-      });
-      customerId = customer.id;
-      wallet.stripeCustomerId = customerId;
-    }
-
-    // Create checkout session
-    const session = await stripeClient.checkout.sessions.create({
-      customer: customerId,
-      payment_method_types: ['card'],
-      line_items: [{
-        price_data: {
-          currency: 'usd',
-          product_data: {
-            name: `${pkg.tokens} Concord Tokens`,
-            description: pkg.bonus > 0 ? `Includes ${Math.round(pkg.bonus * 100)}% bonus!` : undefined,
-          },
-          unit_amount: pkg.price,
-        },
-        quantity: 1,
-      }],
-      mode: 'payment',
-      success_url: `${resolveFrontendUrl({ mode: "public" })}/billing?success=true`,
-      cancel_url: `${resolveFrontendUrl({ mode: "public" })}/billing?canceled=true`,
-      metadata: {
-        odId,
-        packageId,
-        tokens: pkg.tokens,
-        type: 'token_purchase',
-      },
-    });
-
-    res.json({ sessionId: session.id, url: session.url });
-  } catch (e) {
-    console.error('[Economic] Token purchase error:', e);
-    serverError(res, e);
-  }
+// Retired: this older checkout credited an in-memory wallet from a webhook
+// with no idempotency and no ledger row, beside the real path. Buying CC goes
+// through POST /api/economy/buy/checkout (economy/stripe.js), whose webhook
+// credits the ledger idempotently and mints against the real cash received.
+app.post('/api/economic/tokens/purchase', (_req, res) => {
+  res.status(410).json({ ok: false, error: 'moved', use: '/api/economy/buy/checkout' });
 });
 
 // ---- Subscription Management ----
@@ -89855,48 +89794,26 @@ app.post('/api/economic/tokens/purchase', async (req, res) => {
 // (Pro/Teams retired), so POST /api/economic/subscribe no longer exists.
 
 // ---- Stripe Webhook Handler ----
+// The older webhook credited an in-memory wallet with no idempotency. If a
+// Stripe endpoint still points here, hand the event to the one real handler
+// (economy/stripe.js), which verifies the signature, is idempotent per event,
+// and writes the ledger.
 app.post('/api/economic/webhook', async (req, res) => {
-  const stripeClient = await getStripe();
-  if (!stripeClient) return res.status(503).send('Stripe not configured');
-
-  const sig = req.headers['stripe-signature'];
-  let event;
-
   try {
-    event = stripeClient.webhooks.constructEvent(req.rawBody, sig, STRIPE_WEBHOOK_SECRET);
-  } catch (e) {
-    console.error('[Economic] Webhook signature verification failed:', e.message);
-    return res.status(400).send(`Webhook Error: ${e.message}`);
-  }
-
-  try {
-    switch (event.type) {
-      case 'checkout.session.completed': {
-        const session = event.data.object;
-        const { odId, type, packageId, tokens, tier } = session.metadata || {};
-
-        if (type === 'token_purchase' && odId && tokens) {
-          // Apply 1.46% fee (already collected by Stripe, we credit net tokens)
-          const netTokens = Math.floor(Number(tokens));
-          creditWallet(odId, netTokens, `Token purchase: ${packageId}`);
-
-          // Fee goes to treasury
-          const fee = Math.ceil(netTokens * ECONOMIC_CONFIG.TOKEN_PURCHASE_FEE);
-          ensureEconomicState();
-          STATE.economic.treasury += fee;
-
-          structuredLog("info", "economic_token_purchase", { odId, netTokens, fee });
-        }
-
-        break;
-      }
-
-    }
-
+    const { handleWebhook, STRIPE_ENABLED: enabled } = await import('./economy/stripe.js');
+    if (!enabled) return res.status(503).json({ ok: false, error: 'payments_not_configured' });
+    if (!req.rawBody) return res.status(400).json({ ok: false, error: 'missing_raw_body' });
+    const result = await handleWebhook(db, {
+      rawBody: req.rawBody,
+      signature: req.headers['stripe-signature'],
+      requestId: req.id || undefined,
+      ip: req.ip,
+    });
+    if (!result?.ok) return res.status(400).json({ ok: false, error: result?.error || 'webhook_failed' });
     res.json({ received: true });
   } catch (e) {
     console.error('[Economic] Webhook processing error:', e);
-    serverError(res, e);
+    res.status(400).json({ ok: false, error: 'webhook_failed' });
   }
 });
 

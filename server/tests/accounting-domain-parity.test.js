@@ -5,6 +5,7 @@
 import { describe, it, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import registerAccountingActions from "../domains/accounting.js";
+import { connectedPayeeDb } from "./lib/connected-payee.js";
 
 
 // external-fetch.js routes through the SSRF guard (lib/public-fetch.js), so
@@ -31,7 +32,8 @@ before(() => {
 });
 
 beforeEach(() => {
-  globalThis._concordSTATE = { dtus: new Map() };
+  // ctxA's user has connected Stripe: an invoice is paid into their own account.
+  globalThis._concordSTATE = { dtus: new Map(), db: connectedPayeeDb({ user_a: "acct_test_a" }) };
   globalThis._concordSaveStateDebounced = () => {};
   globalThis.fetch = async () => {
     throw new Error("network disabled");
@@ -323,6 +325,19 @@ describe("accounting.invoice-create-payment-link (real Stripe)", () => {
     delete process.env.STRIPE_SECRET_KEY;
   });
 
+  it("refuses a user without a connected Stripe account — no invoice on Concord's account", async () => {
+    process.env.STRIPE_SECRET_KEY = "sk_test_real";
+    let called = false;
+    globalThis.fetch = async () => { called = true; return { ok: true, json: async () => ({}) }; };
+    call("coa-list", ctxB);
+    const inv = call("invoice-create", ctxB, { customerName: "X", total: 100 });
+    const r = await call("invoice-create-payment-link", ctxB, { id: inv.result.invoice.id, customerEmail: "x@example.com" });
+    assert.equal(r.ok, false);
+    assert.equal(r.code, "payee_not_connected");
+    assert.equal(called, false);
+    delete process.env.STRIPE_SECRET_KEY;
+  });
+
   it("rejects without customerEmail", async () => {
     process.env.STRIPE_SECRET_KEY = "sk_test_dummy";
     call("coa-list", ctxA);
@@ -366,12 +381,24 @@ describe("accounting.invoice-create-payment-link (real Stripe)", () => {
     assert.equal(r.result.hostedUrl, "https://invoice.stripe.com/i/abc123");
     assert.equal(r.result.pdfUrl, "https://pay.stripe.com/i/abc123/pdf");
     assert.equal(r.result.stripeInvoiceId, "in_test789");
-    assert.equal(calls.length, 4);
+    assert.equal(calls.length, 5);
     // All requests bearer-authed
     for (const c of calls) assert.equal(c.hasAuth, true);
     // Invoice metadata carries the concord IDs
     const itemBody = calls[1].body;
     assert.match(itemBody, /customer=cus_test123/);
+    // The customer pays the card fee as its own line ($45.11 on $1,500, so
+    // that after Stripe's 2.9% + 30¢ of $1,545.11 the user gets $1,500), and
+    // the application fee is exactly that card fee.
+    const feeItem = calls.filter((c) => c.url.endsWith("/invoiceitems"))[1].body;
+    assert.match(feeItem, /(^|&)amount=4511(&|$)/);
+    assert.match(feeItem, /Card\+processing\+fee/);
+    assert.equal(r.result.cardFeeUsd, 45.11);
+    assert.equal(r.result.chargedTotalUsd, 1545.11);
+    const invoiceBody = calls.find((c) => c.url.endsWith("/invoices")).body;
+    assert.match(invoiceBody, /transfer_data%5Bdestination%5D=acct_test_a/);
+    assert.match(invoiceBody, /on_behalf_of=acct_test_a/);
+    assert.match(invoiceBody, /application_fee_amount=4511(&|$)/);
     // Stripe IDs persisted on the local invoice
     const updated = call("invoice-list", ctxA, {}).result.invoices.find((i) => i.id === inv.result.invoice.id);
     assert.equal(updated.stripeInvoiceId, "in_test789");

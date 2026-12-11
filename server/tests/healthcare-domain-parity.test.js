@@ -1,6 +1,7 @@
 import { describe, it, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import registerHealthcareActions from "../domains/healthcare.js";
+import { connectedPayeeDb } from "./lib/connected-payee.js";
 
 const ACTIONS = new Map();
 function register(domain, name, fn) { ACTIONS.set(`${domain}.${name}`, fn); }
@@ -12,7 +13,9 @@ function call(name, ctx, params = {}) {
 
 before(() => { registerHealthcareActions(register); });
 beforeEach(() => {
-  globalThis._concordSTATE = { dtus: new Map() };
+  // Provider "p1" takes payment through Concord (a connected Stripe account);
+  // an NPI-registry provider does not.
+  globalThis._concordSTATE = { dtus: new Map(), db: connectedPayeeDb({ p1: "acct_test_p1" }) };
   globalThis._concordSaveStateDebounced = () => {};
 });
 
@@ -223,13 +226,30 @@ describe("healthcare.appointment-charge-copay (real Stripe)", () => {
     assert.equal(r.result.paymentIntentId, "pi_copay123");
     assert.equal(r.result.copayUsd, 30);
     assert.match(captured.url, /\/payment_intents/);
-    assert.match(captured.body, /amount=3000/);
+    assert.match(captured.body, /(^|&)amount=3120(&|$)/);
     assert.match(captured.body, /metadata%5Bconcord_purpose%5D=healthcare_copay/);
     assert.match(captured.body, /metadata%5Bconcord_user_id%5D=user_a/);
+    // The co-pay is the provider's money: it settles in their Stripe account.
+    assert.match(captured.body, /transfer_data%5Bdestination%5D=acct_test_p1/);
+    assert.match(captured.body, /on_behalf_of=acct_test_p1/);
+    assert.match(captured.body, /application_fee_amount=120(&|$)/);
     // appointment now in pending status
     const list = globalThis._concordSTATE.healthLens.appointments.get("user_a");
     assert.equal(list[0].copayStatus, "pending");
     assert.equal(list[0].stripePaymentIntentId, "pi_copay123");
+    delete process.env.STRIPE_SECRET_KEY;
+  });
+
+  it("an NPI-registry provider has no Concord payout account — no co-pay is charged to Concord", async () => {
+    process.env.STRIPE_SECRET_KEY = "sk_test_real";
+    let called = false;
+    globalThis.fetch = async () => { called = true; return { ok: true, json: async () => ({}) }; };
+    const booked = call("appointment-book", ctxA, { providerId: "1234567890", date: "2026-06-01", time: "10:00", copayUsd: 30 });
+    const r = await call("appointment-charge-copay", ctxA, { appointmentId: booked.result.appointment.id });
+    assert.equal(r.ok, false);
+    assert.equal(r.code, "payee_not_connected");
+    assert.match(r.error, /practice directly/);
+    assert.equal(called, false);
     delete process.env.STRIPE_SECRET_KEY;
   });
 

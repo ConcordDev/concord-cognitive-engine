@@ -1,6 +1,7 @@
 import { describe, it, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import registerActions from "../domains/retail.js";
+import { connectedPayeeDb } from "./lib/connected-payee.js";
 
 const ACTIONS = new Map();
 function register(domain, name, fn) { ACTIONS.set(`${domain}.${name}`, fn); }
@@ -12,7 +13,8 @@ function call(name, ctx, params = {}) {
 
 before(() => { registerActions(register); });
 beforeEach(() => {
-  globalThis._concordSTATE = { dtus: new Map() };
+  // "u" has connected Stripe; "v" has not (lens payments settle in the owner's account).
+  globalThis._concordSTATE = { dtus: new Map(), db: connectedPayeeDb({ u: "acct_test_u" }) };
   globalThis._concordSaveStateDebounced = () => {};
   globalThis.fetch = async () => { throw new Error("network disabled"); };
 });
@@ -160,12 +162,33 @@ describe("retail — Stripe PaymentIntent POS (real card tender)", () => {
     assert.equal(r.result.total, 11);
     assert.equal(calls.length, 1);
     assert.match(calls[0].url, /\/payment_intents/);
-    assert.match(calls[0].body, /amount=1100/);
+    assert.match(calls[0].body, /(^|&)amount=1164(&|$)/);
     assert.match(calls[0].body, /currency=usd/);
     assert.match(calls[0].body, /metadata%5Bconcord_user_id%5D=u/);
+    // The sale settles in the shop owner's Stripe account, not Concord's,
+    // and Stripe's 2.9% + 30¢ (32¢ + 30¢ = 62¢ on $11) is recovered as the
+    // application fee so Concord does not pay it.
+    assert.match(calls[0].body, /on_behalf_of=acct_test_u/);
+    assert.match(calls[0].body, /transfer_data%5Bdestination%5D=acct_test_u/);
+    assert.match(calls[0].body, /application_fee_amount=64(&|$)/);
     // Pending intent persisted on cart
     const cart = globalThis._concordSTATE.retailLens.carts.get("u").get(c.result.cart.id);
     assert.equal(cart.pendingPaymentIntentId, "pi_test123");
+    delete process.env.STRIPE_SECRET_KEY;
+  });
+
+  it("cart-create-payment-intent refuses a shop owner without a connected Stripe account — no call to Stripe", async () => {
+    process.env.STRIPE_SECRET_KEY = "sk_test_real";
+    let called = false;
+    globalThis.fetch = async () => { called = true; return { ok: true, json: async () => ({}) }; };
+    call("product-upsert", ctxB, { sku: "P1", name: "x", price: 10, stock: 5 });
+    const c = call("cart-open", ctxB);
+    call("cart-add-line", ctxB, { cartId: c.result.cart.id, sku: "P1", qty: 1 });
+    const r = await call("cart-create-payment-intent", ctxB, { cartId: c.result.cart.id });
+    assert.equal(r.ok, false);
+    assert.equal(r.code, "payee_not_connected");
+    assert.match(r.error, /Connect Stripe/);
+    assert.equal(called, false, "no PaymentIntent may be created on Concord's own account");
     delete process.env.STRIPE_SECRET_KEY;
   });
 
