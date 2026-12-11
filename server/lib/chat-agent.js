@@ -2254,6 +2254,16 @@ export function formatToolResults(results) {
   return results.map(r => {
     if (r && r.repeated) return `[TOOL_RESULT: ${r.tool}] ${r.note}`;
     if (!r.ok) {
+      // FIX-system-003: a permission failure must not hand the model the
+      // raw tool name — it echoes it into the user-facing answer ("I
+      // couldn't complete run_lens_action: Insufficient permissions").
+      // The refusal is honest (the lens is gated), so replace the tool
+      // name and the internal error with a plain-language refusal the
+      // model can explain. Retrying cannot help a permission denial, so
+      // no tool name, valid-actions list, or retry hint is needed.
+      if (String(r.error || "") === "Insufficient permissions") {
+        return "[TOOL_RESULT] This action is not available to your account — you do not have permission for it. Explain the refusal in plain language; do not name the tool or repeat its internal error.";
+      }
       // Param-validator error: include the worked example so the model
       // self-corrects next turn instead of giving up.
       let line = `[TOOL_RESULT: ${r.tool}] Error: ${r.error}`;
