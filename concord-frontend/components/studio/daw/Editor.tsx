@@ -11,9 +11,9 @@ import { cn } from '@/lib/utils';
 import type { DAWProject, DAWTrack, DAWClip, SynthPreset, TrackRole } from '@/lib/daw/types';
 import { getStudioEngine } from '@/lib/daw/playback-engine';
 import { assetMeta, newId, trackKind, createTrack, createBus, createVca, effect, createMidiClip, note as mkNote, setTransportBpm, writeTempoPoints, type NewTrackKind } from '@/lib/daw/project';
-import { beatAfter, beatsPerBar, bpmAt, projectTempoPoints } from '@/lib/daw/tempo-map';
+import { beatsPerBar, bpmAt, projectTempoPoints } from '@/lib/daw/tempo-map';
 import { editClipFromKey, rippleDelete } from '@/lib/daw/clip-edit';
-import { planRecording, recordingStartBeat } from '@/lib/daw/record-plan';
+import { alignCapture, planRecording, recordingStartBeat } from '@/lib/daw/record-plan';
 import { addTake } from '@/lib/daw/takes';
 import type { AudioTake } from '@/lib/daw/take-types';
 import { detectClipKey } from '@/lib/daw/dsp/pitch/key-detect';
@@ -409,12 +409,9 @@ export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps)
     if (!take) { showToast('warning', 'Nothing was captured. Check the input meter.'); return; }
     const map = projectTempoPoints(projectRef.current);
     const sr = take.sampleRate;
-    const skip = Math.round((r.beat0Time - take.startTime) * sr);
-    let startBeat = r.startBeat;
-    let channels = take.channels;
-    if (skip > 0) channels = channels.map((c) => c.slice(Math.min(skip, c.length)));
-    else if (skip < 0) startBeat = beatAfter(map, r.startBeat, -skip / sr);
-    if (channels[0].length < sr * 0.1) { showToast('info', 'Take too short — stopped during the count-in.'); return; }
+    const aligned = alignCapture({ channels: take.channels, sampleRate: sr, startTime: take.startTime, beat0Time: r.beat0Time, startBeat: r.startBeat, points: map });
+    if ('error' in aligned) { showToast('info', 'Take too short — stopped during the count-in.'); return; }
+    const { channels, startBeat } = aligned;
     const planned = planRecording({ channels, sampleRate: sr, startBeat, transport: projectRef.current.transport, points: map });
     if (!planned.pieces.length) { showToast('warning', planned.error || 'Nothing was captured.'); return; }
     const baseN = Object.keys(projectRef.current.audioAssets || {}).length;
@@ -458,6 +455,14 @@ export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps)
     if (recordingRef.current) { void finishRecording(); return; }
     if (engine.isPlaying) engine.stop(); else engine.seek(0);
   }, [engine, finishRecording]);
+  // The mic or interface went away mid-take: keep what was sung and say so,
+  // rather than leave the song playing into a dead input.
+  const inputLost = !!recording && !rec.state.open && !!rec.state.error;
+  useEffect(() => {
+    if (!inputLost) return;
+    showToast('warning', 'Your input disconnected. The take up to that point is saved.');
+    void finishRecording();
+  }, [inputLost, finishRecording]);
   const onRecord = useCallback(() => {
     if (recordingRef.current) { void finishRecording(); return; }
     void quietSiteMusic();
