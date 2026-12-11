@@ -22,9 +22,12 @@ const menu = readFileSync(
 function dtusBranch() {
   const start = menu.indexOf("domain === 'dtus'");
   assert.notEqual(start, -1, "no dtus menu branch");
-  // The branch ends where the fallback branch opens: a line reading
-  // `      : [` at the same indent.
-  const end = menu.indexOf("\n      : [", start);
+  // The branch ends where the next branch opens: a line reading
+  // `      : ` at the same indent (the fallback `      : [` on the base
+  // the pin was written against; on current main a forum branch shipped
+  // in #3126 sits between the dtus branch and the fallback, so the
+  // terminator is any branch opener at this indent).
+  const end = menu.indexOf("\n      : ", start);
   assert.notEqual(end, -1);
   return menu.slice(start, end);
 }
