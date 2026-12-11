@@ -16,6 +16,7 @@ import { playSynthNote, playDrum, playClick, midiToHz, type Voice } from './dsp/
 import { isDrumInstrument, trackSynthPreset } from './presets';
 import { dbToGain } from './dsp/rng';
 import { inputGain } from './channel-strip';
+import { masterOrder } from './master-chain';
 import { PITCH_RANGES, pitchLatencySec } from './dsp/pitch/core';
 import { pitchNodeBound, pushPitchSettings } from './dsp/pitch/runtime';
 import { settingsFromEffect } from './dsp/pitch/settings';
@@ -96,7 +97,7 @@ export function compensateProcessorDelay(
 export function masteringEffects(project: DAWProject): EffectInstance[] {
   const m = project.masteringChain;
   if (!m || !m.enabled) return [];
-  return [m.eq, m.multibandCompressor, m.stereoWidener, m.limiter].filter((e): e is EffectInstance => !!e && e.enabled !== false);
+  return masterOrder(m).map((k) => m[k]).filter((e): e is EffectInstance => !!e && e.enabled !== false);
 }
 
 function scheduleSpanGain(

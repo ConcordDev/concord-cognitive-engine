@@ -12,6 +12,7 @@ import { GLIDE_MAX_SEC, instrumentOptions, isDrumInstrument, resolveTrackPreset 
 import { getStudioEngine } from '@/lib/daw/playback-engine';
 import { newPitchCorrect, PitchCorrectCard } from './PitchCorrectCard';
 import { Eq8Card } from './Eq8Card';
+import { MultibandCard } from './MultibandCard';
 import { SamplerCard } from './SamplerCard';
 import { useBeatFrame } from './engine-hooks';
 
@@ -379,6 +380,7 @@ export function DevicePanel({ project, track, sample, onTrack, onEffects, onPres
         const onMove = (d: -1 | 1) => move(i, d);
         if (fx.type === 'pitchCorrect') return <PitchCorrectCard key={fx.id} fx={fx} project={project} onChange={change} onRemove={remove} onMove={onMove} />;
         if ((fx.type === 'eq8' || fx.type === 'parametricEQ') && eq8HasBands(fx.params)) return <Eq8Card key={fx.id} fx={fx} onChange={change} onRemove={remove} onMove={onMove} />;
+        if (fx.type === 'multibandCompressor') return <MultibandCard key={fx.id} fx={fx} onChange={change} onRemove={remove} onMove={onMove} />;
         return <DeviceCard key={fx.id} fx={fx} tracks={project.tracks} trackId={track.id} onChange={change} onRemove={remove} onMove={onMove} />;
       })}
       <div className="relative w-32 flex-shrink-0" ref={menuWrapRef}>

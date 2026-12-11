@@ -14,6 +14,7 @@ import { pitchWorkletReady } from '../worklets/load-pitch-worklet';
 import { PITCH_RANGES, pitchLatencySamples } from './pitch/core';
 import { eq8HasBands } from './eq-bands';
 import { createDeesser, createEightBand, createKeyedCompressor, createUtility } from './mix-devices';
+import { bandSettings, crossovers, type MbBand } from '../multiband';
 
 export interface DeviceNode {
   input: AudioNode;
@@ -394,31 +395,35 @@ export function createDevice(ctx: BaseAudioContext, effect: EffectInstance): Dev
       };
     }
     case 'multibandCompressor': {
-      // 3-band (LR4 crossovers at lowX / highX), gentle compression per band.
-      const lowX = num(p.lowCross, 200);
-      const highX = num(p.highCross, 3000);
+      // 3-band (LR4 crossovers at low / high), with threshold, ratio and gain per band.
+      const x = crossovers(p);
       const input = ctx.createGain();
       const output = ctx.createGain();
       const bq = (type: BiquadFilterType, f: number) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = 0.7071; return b; };
-      const comp = (prefix: string) => {
+      const band = (name: MbBand) => {
+        const s = bandSettings(p, name);
         const c = ctx.createDynamicsCompressor();
-        c.threshold.value = num(p[`${prefix}Threshold`], num(p.threshold, -20));
-        c.ratio.value = num(p[`${prefix}Ratio`], num(p.ratio, 2));
+        c.threshold.value = s.threshold;
+        c.ratio.value = s.ratio;
         c.attack.value = num(p.attack, 0.02);
         c.release.value = num(p.release, 0.25);
         c.knee.value = 6;
-        return c;
+        const g = ctx.createGain();
+        g.gain.value = dbToGain(s.gain);
+        c.connect(g);
+        return { in: c, out: g };
       };
-      const l1 = bq('lowpass', lowX), l2 = bq('lowpass', lowX);
-      const h1 = bq('highpass', lowX), h2 = bq('highpass', lowX);
-      const m1 = bq('lowpass', highX), m2 = bq('lowpass', highX);
-      const t1 = bq('highpass', highX), t2 = bq('highpass', highX);
-      const cl = comp('low'), cm = comp('mid'), ch = comp('high');
+      const l1 = bq('lowpass', x.low), l2 = bq('lowpass', x.low);
+      const h1 = bq('highpass', x.low), h2 = bq('highpass', x.low);
+      const m1 = bq('lowpass', x.high), m2 = bq('lowpass', x.high);
+      const t1 = bq('highpass', x.high), t2 = bq('highpass', x.high);
+      const bl = band('low'), bm = band('mid'), bh = band('high');
       const makeup = ctx.createGain(); makeup.gain.value = dbToGain(num(p.makeup, 0));
-      input.connect(l1).connect(l2).connect(cl).connect(makeup);
+      input.connect(l1).connect(l2).connect(bl.in);
       input.connect(h1).connect(h2);
-      h2.connect(m1).connect(m2).connect(cm).connect(makeup);
-      h2.connect(t1).connect(t2).connect(ch).connect(makeup);
+      h2.connect(m1).connect(m2).connect(bm.in);
+      h2.connect(t1).connect(t2).connect(bh.in);
+      bl.out.connect(makeup); bm.out.connect(makeup); bh.out.connect(makeup);
       makeup.connect(output);
       return { input, output, dispose: () => { try { input.disconnect(); output.disconnect(); makeup.disconnect(); } catch { /* noop */ } } };
     }
