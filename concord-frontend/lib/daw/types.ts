@@ -82,6 +82,8 @@ export interface DAWTrack {
   sampleId?: string;
   /** Kit tracks: per-note sound, tuning, level and pan. Keyed by MIDI note number. */
   drumPads?: Record<string, KitPad>;
+  /** Kit tracks: tune, length and drive for the whole kit's built-in voices. */
+  kit?: KitShape;
   /** Recording input settings for this track. */
   recordInput?: { channelMode: 'stereo' | 'mono1' | 'mono2'; latencyMs?: number };
   /** Recorded passes. Audio assets are immutable; deleting a take does not delete the asset. */
@@ -262,6 +264,12 @@ export interface SynthPreset {
   portamento: number;
   unison: number;
   unisonDetune: number;
+  /** Coarse tune in semitones, -24..24. */
+  tune?: number;
+  /** Pitch drop or rise at each note's start, like an 808's punch. */
+  pitchEnv?: { amount: number; time: number };
+  /** Saturation after the filter, 0..1. */
+  drive?: number;
   meta?: Record<string, unknown>;
 }
 
@@ -358,12 +366,24 @@ export interface KitPad {
   name?: string;
   /** Stock sound id. Without one the kit's own synthesized voice plays. */
   sound?: string;
-  /** Semitones, -24..24. Applies to stock sounds. */
+  /** Semitones, -24..24. Tunes the pad's stock sound or its built-in voice. */
   tune?: number;
+  /** Length, 0.25..4 times the voice's own decay. A stock sound can only get shorter. */
+  decay?: number;
   /** dB, -48..12. */
   gain?: number;
   /** -1 (left) .. 1 (right). */
   pan?: number;
+}
+
+/** Kit-wide shaping of the built-in drum voices. */
+export interface KitShape {
+  /** Semitones, -24..24, added to each pad's tune. */
+  tune?: number;
+  /** Length, 0.25..4 times the voice's own decay, multiplied with each pad's. */
+  decay?: number;
+  /** Saturation, 0..1. */
+  drive?: number;
 }
 
 // ============================================================================

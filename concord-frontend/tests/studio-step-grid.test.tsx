@@ -110,6 +110,20 @@ describe('drum step grid', () => {
     expect(state.project.tracks[0].drumPads?.['36']).toMatchObject({ sound: 'kick-trap-punch', tune: -5, gain: -6, pan: -0.4 });
   });
 
+  it('tunes and lengthens a built-in pad without a sound, and caps a sound at its own length', () => {
+    const { state } = setup();
+    fireEvent.change(screen.getByLabelText('Pad tune'), { target: { value: '3' } });
+    fireEvent.change(screen.getByLabelText('Pad length'), { target: { value: '1' } });
+    expect(state.project.tracks[0].drumPads?.['36']).toMatchObject({ tune: 3, decay: 2 });
+    expect(screen.getByTestId('studio-pad-length').textContent).toBe('2.00×');
+    fireEvent.change(screen.getByLabelText('Sound for Kick'), { target: { value: 'kick-trap-punch' } });
+    expect((screen.getByLabelText('Pad length') as HTMLInputElement).max).toBe('0');
+    expect(state.project.tracks[0].drumPads?.['36']).toMatchObject({ sound: 'kick-trap-punch', tune: 3 });
+    expect(state.project.tracks[0].drumPads?.['36']?.decay).toBeUndefined();
+    fireEvent.change(screen.getByLabelText('Pad length'), { target: { value: '-1' } });
+    expect(state.project.tracks[0].drumPads?.['36']?.decay).toBe(0.5);
+  });
+
   it('draws velocities across steps in the lane', () => {
     const { pattern } = setup();
     const lane = screen.getByTestId('studio-velocity-lane');

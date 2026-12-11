@@ -7,7 +7,7 @@ import {
   emptyPattern, resizePattern, addRow, removeRow, patchRow, patchStep, rowPitch, rowLabel, clampSwing,
   STEP_COUNTS, STEP_RESOLUTIONS, RATCHETS, PAD_PITCHES,
 } from '@/lib/daw/drum-steps';
-import { padFor, padGainDb, padPan, padTune, setPad } from '@/lib/daw/drum-pads';
+import { DECAY_MAX, DECAY_MIN, padDecay, padFor, padGainDb, padPan, padTune, setPad } from '@/lib/daw/drum-pads';
 import { STOCK_CATEGORIES, STOCK_SOUNDS, stockSound } from '@/lib/daw/stock-sounds';
 import { newId } from '@/lib/daw/project';
 import { cn } from '@/lib/utils';
@@ -109,7 +109,10 @@ export function StepGrid({ project, track, clip, onEdit, onAudition }: {
   const pickSound = (r: number, soundId: string) => {
     const pitch = rowPitch(current.tracks[r], r);
     const s = soundId ? stockSound(soundId) : undefined;
-    const pads = setPad(track.drumPads, pitch, { sound: s?.id, name: s?.name, tune: s ? padFor(track, pitch)?.tune : undefined });
+    const was = padFor(track, pitch);
+    // Tune carries over either way. A sound can't ring longer than it is, so a longer length is dropped.
+    const decay = s && was?.decay && was.decay > 1 ? undefined : was?.decay;
+    const pads = setPad(track.drumPads, pitch, { sound: s?.id, name: s?.name, tune: was?.tune, decay });
     write(patchRow(current, r, { name: s?.name }), pads);
     onAudition?.(pitch, 110);
   };
@@ -252,12 +255,14 @@ export function StepGrid({ project, track, clip, onEdit, onAudition }: {
         <div className="flex flex-col gap-1 border-t border-white/5 pt-2 text-[10px] text-zinc-400">
           <div className="flex flex-wrap items-center gap-3">
             <span className="text-zinc-200">{selPad?.name || labelFor(selRow, rowIdx)}</span>
-            {selPad?.sound && (
-              <label className="flex items-center gap-1">Tune
-                <input aria-label="Pad tune" type="range" min={-24} max={24} value={padTune(selPad)} onChange={(e) => writePads(setPad(track.drumPads, selPitch, { tune: Number(e.target.value) || undefined }))} />
-                <span className="w-10 tabular-nums">{padTune(selPad) > 0 ? '+' : ''}{padTune(selPad)} st</span>
-              </label>
-            )}
+            <label className="flex items-center gap-1">Tune
+              <input aria-label="Pad tune" type="range" min={-24} max={24} value={padTune(selPad)} onChange={(e) => writePads(setPad(track.drumPads, selPitch, { tune: Number(e.target.value) || undefined }))} />
+              <span className="w-10 tabular-nums">{padTune(selPad) > 0 ? '+' : ''}{padTune(selPad)} st</span>
+            </label>
+            <label className="flex items-center gap-1" title={selPad?.sound ? 'A sound can only get shorter than it is' : 'How long the pad rings'}>Length
+              <input aria-label="Pad length" type="range" min={Math.log2(DECAY_MIN)} max={Math.log2(selPad?.sound ? 1 : DECAY_MAX)} step={0.05} value={Math.min(Math.log2(padDecay(selPad)), selPad?.sound ? 0 : Math.log2(DECAY_MAX))} onChange={(e) => { const d = Math.round(2 ** Number(e.target.value) * 100) / 100; writePads(setPad(track.drumPads, selPitch, { decay: d === 1 ? undefined : d })); }} />
+              <span className="w-10 tabular-nums" data-testid="studio-pad-length">{padDecay(selPad).toFixed(2)}×</span>
+            </label>
             <label className="flex items-center gap-1">Level
               <input aria-label="Pad level" type="range" min={-24} max={6} step={0.5} value={padGainDb(selPad)} onChange={(e) => writePads(setPad(track.drumPads, selPitch, { gain: Number(e.target.value) || undefined }))} />
               <span className="w-12 tabular-nums">{padGainDb(selPad).toFixed(1)} dB</span>

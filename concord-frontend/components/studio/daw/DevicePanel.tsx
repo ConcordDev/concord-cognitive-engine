@@ -3,7 +3,9 @@
 import { useRef, useState } from 'react';
 import { Plus, Power, X, ChevronLeft, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import type { DAWProject, DAWTrack, EffectInstance, EffectType, SynthPreset } from '@/lib/daw/types';
+import type { DAWProject, DAWTrack, EffectInstance, EffectType, KitShape, SynthPreset } from '@/lib/daw/types';
+import { driveAmount, PITCH_ENV_MAX_SEC, PITCH_ENV_RANGE, synthPitchEnv, synthTune, TUNE_RANGE } from '@/lib/daw/dsp/shape';
+import { DECAY_MAX, DECAY_MIN, kitShape, setKit } from '@/lib/daw/drum-pads';
 import { effect } from '@/lib/daw/project';
 import { eq8HasBands, eq8Params } from '@/lib/daw/dsp/eq-bands';
 import { GLIDE_MAX_SEC, instrumentOptions, isDrumInstrument, resolveTrackPreset } from '@/lib/daw/presets';
@@ -204,6 +206,44 @@ function ReductionReadout({ trackId, effectId }: { trackId: string; effectId: st
   return <span ref={ref} className="text-[10px] tabular-nums text-amber-300/90" data-testid="studio-gr" />;
 }
 
+/** Readout for a synth knob. */
+export function synthValueLabel(label: string, v: number): string {
+  if (label === 'Tune' || label === 'Pitch env') return `${v > 0 ? '+' : ''}${Math.round(v)} st`;
+  if (label === 'Env time') return `${Math.round(v * 1000)} ms`;
+  if (label === 'Drive') return `${Math.round(v * 100)}%`;
+  if (label === 'Cutoff') return v >= 1000 ? `${(v / 1000).toFixed(1)}k` : `${Math.round(v)}`;
+  if (label === 'Resonance') return v.toFixed(1);
+  if (label === 'Sustain') return `${Math.round(v * 100)}%`;
+  return v < 1 ? `${Math.round(v * 1000)} ms` : `${v.toFixed(2)} s`;
+}
+
+/** Whole-kit tune, length and drive for the built-in drum voices. Each pad has its own in the drum grid. */
+function KitControls({ track, onTrack }: { track: DAWTrack; onTrack: (patch: Partial<DAWTrack>, key?: string) => void }) {
+  const k = kitShape(track);
+  const set = (patch: Partial<KitShape>, key: string) => onTrack({ kit: setKit(track.kit, patch) }, `track-${track.id}-kit-${key}`);
+  return (
+    <div className="space-y-1" data-testid="studio-kit-controls">
+      <label className="flex items-center gap-1 text-[10px] text-zinc-400">
+        <ParamLabel>Tune</ParamLabel>
+        <input aria-label="Kit tune" type="range" min={-24} max={24} step={1} value={k.tune} onChange={(e) => set({ tune: Number(e.target.value) }, 'tune')} className="h-1 min-w-0 flex-1 accent-violet-400" />
+        <span className="w-12 text-right tabular-nums" data-testid="studio-kit-tune">{k.tune > 0 ? '+' : ''}{k.tune} st</span>
+      </label>
+      <label className="flex items-center gap-1 text-[10px] text-zinc-400">
+        <ParamLabel>Length</ParamLabel>
+        <input aria-label="Kit length" type="range" min={Math.log2(DECAY_MIN)} max={Math.log2(DECAY_MAX)} step={0.05} value={Math.log2(k.decay)} onChange={(e) => set({ decay: Math.round(2 ** Number(e.target.value) * 100) / 100 }, 'decay')} className="h-1 min-w-0 flex-1 accent-violet-400" />
+        <span className="w-12 text-right tabular-nums" data-testid="studio-kit-length">{k.decay.toFixed(2)}×</span>
+      </label>
+      <label className="flex items-center gap-1 text-[10px] text-zinc-400">
+        <ParamLabel>Drive</ParamLabel>
+        <input aria-label="Kit drive" type="range" min={0} max={1} step={0.01} value={k.drive} onChange={(e) => set({ drive: Number(e.target.value) }, 'drive')} className="h-1 min-w-0 flex-1 accent-violet-400" />
+        <span className="w-12 text-right tabular-nums" data-testid="studio-kit-drive">{Math.round(k.drive * 100)}%</span>
+      </label>
+      {track.kit && <button type="button" onClick={() => onTrack({ kit: undefined })} className="text-[9px] text-violet-300 hover:text-violet-100" data-testid="studio-kit-reset">Reset the kit</button>}
+      <div className="text-[9px] text-zinc-600">These shape the whole kit on this track. Pick a row in the drum grid to tune, lengthen, level or pan one pad, or swap in a sound from Sounds.</div>
+    </div>
+  );
+}
+
 function InstrumentCard({ project, track, onTrack, onPreset, onForkPreset }: {
   project: DAWProject;
   track: DAWTrack;
@@ -217,6 +257,7 @@ function InstrumentCard({ project, track, onTrack, onPreset, onForkPreset }: {
   const ownGlide = typeof track.glide === 'number';
   const glide = ownGlide ? (track.glide as number) : preset?.portamento || 0;
   const sharedWith = preset ? project.tracks.filter((t) => t.id !== track.id && t.instrumentId === track.instrumentId).length : 0;
+  const penv = preset ? synthPitchEnv(preset) : { amount: 0, time: 0.05 };
   return (
     <div className="flex w-56 flex-shrink-0 flex-col rounded-lg border border-violet-400/20 bg-[var(--bo-panel-hi)] p-2">
       <div className="mb-1 text-[11px] font-medium text-violet-200">Instrument</div>
@@ -236,10 +277,15 @@ function InstrumentCard({ project, track, onTrack, onPreset, onForkPreset }: {
             ['Decay', preset.ampEnvelope.decay, 0.01, 3, 0.01, (v: number) => ({ ...preset, ampEnvelope: { ...preset.ampEnvelope, decay: v } })],
             ['Sustain', preset.ampEnvelope.sustain, 0, 1, 0.01, (v: number) => ({ ...preset, ampEnvelope: { ...preset.ampEnvelope, sustain: v } })],
             ['Release', preset.ampEnvelope.release, 0.01, 4, 0.01, (v: number) => ({ ...preset, ampEnvelope: { ...preset.ampEnvelope, release: v } })],
+            ['Tune', synthTune(preset), -TUNE_RANGE, TUNE_RANGE, 1, (v: number) => ({ ...preset, tune: v || undefined })],
+            ['Pitch env', penv.amount, -PITCH_ENV_RANGE, PITCH_ENV_RANGE, 1, (v: number) => ({ ...preset, pitchEnv: v ? { amount: v, time: penv.time } : undefined })],
+            ['Env time', penv.time, 0.005, PITCH_ENV_MAX_SEC, 0.005, (v: number) => ({ ...preset, pitchEnv: penv.amount ? { amount: penv.amount, time: v } : preset.pitchEnv })],
+            ['Drive', driveAmount(preset.drive), 0, 1, 0.01, (v: number) => ({ ...preset, drive: v || undefined })],
           ] as const).map(([label, v, min, max, step, apply]) => (
             <label key={label} className="flex items-center gap-1 text-[10px] text-zinc-400">
               <ParamLabel>{label}</ParamLabel>
-              <input type="range" min={min} max={max} step={step} value={v} onChange={(e) => onPreset(apply(Number(e.target.value)), `preset-${preset.id}-${label}`)} className="h-1 min-w-0 flex-1 accent-violet-400" />
+              <input aria-label={label} type="range" min={min} max={max} step={step} value={v} disabled={label === 'Env time' && !penv.amount} onChange={(e) => onPreset(apply(Number(e.target.value)), `preset-${preset.id}-${label}`)} className="h-1 min-w-0 flex-1 accent-violet-400 disabled:opacity-40" />
+              <span className="w-12 text-right tabular-nums" data-testid={`studio-synth-${label.toLowerCase().replace(/ /g, '-')}`}>{synthValueLabel(label, v)}</span>
             </label>
           ))}
           <label className="flex items-center gap-1 text-[10px] text-zinc-400">
@@ -258,7 +304,7 @@ function InstrumentCard({ project, track, onTrack, onPreset, onForkPreset }: {
           )}
         </div>
       )}
-      {drums && track.instrumentId !== 'drums:sampler' && <div className="text-[10px] text-zinc-500">Kick, snare, clap, hats, toms, crash — open the clip to program steps.</div>}
+      {drums && track.instrumentId !== 'drums:sampler' && <KitControls track={track} onTrack={onTrack} />}
       {track.instrumentId === 'drums:sampler' && <div className="text-[10px] text-zinc-500">Slices play on the drum grid's rows in order. Open the clip to program steps.</div>}
     </div>
   );
