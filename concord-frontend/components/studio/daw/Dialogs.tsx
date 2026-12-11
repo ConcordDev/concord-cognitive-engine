@@ -60,6 +60,28 @@ async function shareWithToast(files: NamedBlob[], title: string): Promise<void> 
   }
 }
 
+/** Share the rendered mix to another app or a phone, where the browser can hand over files. */
+export function ShareMix({ mix, title }: { mix: NamedBlob; title: string }) {
+  return (
+    <button onClick={() => void shareWithToast([mix], title)} className="flex items-center gap-1 rounded bg-white/10 px-3 py-1.5 text-xs hover:bg-white/20" title="Send to your phone or another app" data-testid="studio-export-share">
+      <Share2 className="h-3 w-3" /> Share mix
+    </button>
+  );
+}
+
+/**
+ * Most desktop browsers can't hand files to other apps, so Share mix only shows
+ * on phones and a few browsers. Say so, and give the way that works here.
+ */
+export function ShareMixNote() {
+  return (
+    <p className="flex items-start gap-1 text-[10px] leading-relaxed text-zinc-500" data-testid="studio-export-share-note">
+      <Share2 className="mt-0.5 h-3 w-3 shrink-0" />
+      <span>Share mix shows on phones and browsers that can send files to other apps. On this one, save the mix to your library below, then make a link from Sounds › My library to open it on your phone.</span>
+    </p>
+  );
+}
+
 const fmt = (v: number, unit: string) => (Number.isFinite(v) ? `${v.toFixed(1)} ${unit}` : `-∞ ${unit}`);
 
 export function LoudnessTable({ r, label }: { r: LoudnessReport; label?: string }) {
@@ -227,12 +249,9 @@ export function ExportDialog({ project, getAudio, onClose }: { project: DAWProje
                 {zipping ? <Loader2 className="h-3 w-3 animate-spin" /> : <Archive className="h-3 w-3" />} Mix and {res.stems.length} stems as one zip
               </button>
             )}
-            {canShareFiles([res.mix]) && (
-              <button onClick={() => void shareWithToast([res.mix], project.title)} className="flex items-center gap-1 rounded bg-white/10 px-3 py-1.5 text-xs hover:bg-white/20" data-testid="studio-export-share">
-                <Share2 className="h-3 w-3" /> Share mix
-              </button>
-            )}
+            {canShareFiles([res.mix]) && <ShareMix mix={res.mix} title={project.title} />}
           </div>
+          {!canShareFiles([res.mix]) && <ShareMixNote />}
           {res.stems.length > 0 && (
             <ul className="max-h-32 overflow-y-auto text-[10px] text-zinc-400">
               {res.stems.map((s) => <li key={s.name} className="flex justify-between"><button className="truncate hover:text-white" onClick={() => download(s.name, s.blob)}>{s.name}</button><span className="tabular-nums">{fmt(s.report.integratedLufs, 'LUFS')} · {fmt(s.report.truePeakDbtp, 'dBTP')}</span></li>)}
