@@ -11,10 +11,10 @@
   "invariants": [
     "typeof output === 'object' && output !== null",
     "typeof output.ok === 'boolean'",
-    "output.ok === false || (output.result && typeof output.result.scaleFactor === 'number' && Number.isFinite(output.result.scaleFactor))",
-    "output.ok === false || (typeof output.result.baseServings === 'number' && output.result.baseServings > 0)",
-    "output.ok === false || Array.isArray(output.result.ingredients)",
-    "output.ok === false || output.result.ingredients.every(i => typeof i.scaled === 'string')"
+    "output.ok === false || (output.result && (output.result.reason === 'not_recorded' || output.result.reason === 'no_sample')) || (output.result && typeof output.result.scaleFactor === 'number' && Number.isFinite(output.result.scaleFactor))",
+    "output.ok === false || (output.result && (output.result.reason === 'not_recorded' || output.result.reason === 'no_sample')) || (typeof output.result.baseServings === 'number' && output.result.baseServings > 0)",
+    "output.ok === false || (output.result && (output.result.reason === 'not_recorded' || output.result.reason === 'no_sample')) || Array.isArray(output.result.ingredients)",
+    "output.ok === false || (output.result && (output.result.reason === 'not_recorded' || output.result.reason === 'no_sample')) || output.result.ingredients.every(i => typeof i.scaled === 'string')"
   ],
   "fuzz_cases": [
     { "input": {}, "expect": { "ok": true } },

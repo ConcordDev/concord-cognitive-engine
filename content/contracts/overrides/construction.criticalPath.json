@@ -18,7 +18,7 @@
     { "input": {}, "expect": { "ok": true } },
     { "input": { "tasks": [] }, "expect": { "ok": true } },
     { "input": { "tasks": [{ "name": "Excavate", "duration": 5, "dependencies": [] }, { "name": "Foundation", "duration": 10, "dependencies": ["Excavate"] }, { "name": "Framing", "duration": 15, "dependencies": ["Foundation"] }] }, "expect": { "ok": true } },
-    { "input": { "tasks": [{ "name": "A", "duration": "NaN", "dependencies": ["missing-dep"] }] }, "expect": { "ok": true } },
+    { "input": { "tasks": [{ "name": "A", "duration": "NaN", "dependencies": ["missing-dep"] }] }, "expect": { "ok": false, "error": "invalid_input" } },
     { "input": { "tasks": [{ "name": "X", "duration": 1e308, "dependencies": [] }] }, "expect": { "ok": true } },
     { "input": { "tasks": "boom" }, "expect": {} }
   ],

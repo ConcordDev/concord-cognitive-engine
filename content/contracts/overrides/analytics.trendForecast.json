@@ -18,8 +18,8 @@
   "fuzz_cases": [
     { "input": { "dataPoints": [] }, "expect": { "ok": true } },
     { "input": { "dataPoints": [{ "value": 10 }, { "value": 20 }, { "value": 30 }, { "value": 40 }] }, "expect": { "ok": true } },
-    { "input": { "dataPoints": [{ "value": "1e999" }, { "value": 1 }, { "value": 2 }] }, "expect": { "ok": true } },
-    { "input": { "dataPoints": [{ "value": "Infinity" }, { "value": "NaN" }, { "value": 3 }] }, "expect": { "ok": true } },
+    { "input": { "dataPoints": [{ "value": "1e999" }, { "value": 1 }, { "value": 2 }] }, "expect": { "ok": false, "error": "invalid_input" } },
+    { "input": { "dataPoints": [{ "value": "Infinity" }, { "value": "NaN" }, { "value": 3 }] }, "expect": { "ok": false, "error": "invalid_input" } },
     { "input": { "dataPoints": "nope" }, "expect": { "ok": true } },
     { "input": {}, "expect": { "ok": true } }
   ],

@@ -17,7 +17,7 @@
   "fuzz_cases": [
     { "input": { "cards": [] }, "expect": { "ok": true } },
     { "input": { "cards": [{ "id": "c1", "title": "Hi", "businessValue": 10, "timeCriticality": 9, "riskReduction": 8, "effort": 2 }, { "id": "c2", "title": "Lo", "businessValue": 3, "timeCriticality": 2, "riskReduction": 2, "effort": 8 }] }, "expect": { "ok": true } },
-    { "input": { "cards": [{ "id": "x", "title": "X", "businessValue": "1e999", "timeCriticality": "NaN", "riskReduction": "Infinity", "effort": "0", "deadline": "not-a-date" }] }, "expect": { "ok": true } },
+    { "input": { "cards": [{ "id": "x", "title": "X", "businessValue": "1e999", "timeCriticality": "NaN", "riskReduction": "Infinity", "effort": "0", "deadline": "not-a-date" }] }, "expect": { "ok": false, "error": "invalid_input" } },
     { "input": { "cards": "nope" }, "expect": { "ok": true } },
     { "input": {}, "expect": { "ok": true } }
   ],

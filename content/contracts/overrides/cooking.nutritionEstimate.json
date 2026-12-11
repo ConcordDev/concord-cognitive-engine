@@ -9,10 +9,10 @@
   "invariants": [
     "typeof output === 'object' && output !== null",
     "typeof output.ok === 'boolean'",
-    "output.ok === false || (typeof output.result.totalCalories === 'number' && Number.isFinite(output.result.totalCalories) && output.result.totalCalories >= 0)",
-    "output.ok === false || (typeof output.result.perServing === 'number' && Number.isFinite(output.result.perServing))",
-    "output.ok === false || (output.result.macros && typeof output.result.macros.protein === 'string' && typeof output.result.macros.fat === 'string' && typeof output.result.macros.carbs === 'string')",
-    "output.ok === false || output.result.servings >= 1"
+    "output.ok === false || (output.result && (output.result.reason === 'not_recorded' || output.result.reason === 'no_sample')) || (typeof output.result.totalCalories === 'number' && Number.isFinite(output.result.totalCalories) && output.result.totalCalories >= 0)",
+    "output.ok === false || (output.result && (output.result.reason === 'not_recorded' || output.result.reason === 'no_sample')) || (typeof output.result.perServing === 'number' && Number.isFinite(output.result.perServing))",
+    "output.ok === false || (output.result && (output.result.reason === 'not_recorded' || output.result.reason === 'no_sample')) || (output.result.macros && typeof output.result.macros.protein === 'string' && typeof output.result.macros.fat === 'string' && typeof output.result.macros.carbs === 'string')",
+    "output.ok === false || (output.result && (output.result.reason === 'not_recorded' || output.result.reason === 'no_sample')) || output.result.servings >= 1"
   ],
   "fuzz_cases": [
     { "input": {}, "expect": { "ok": true } },

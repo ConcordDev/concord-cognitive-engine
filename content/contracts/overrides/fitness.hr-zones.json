@@ -18,7 +18,7 @@
   ],
   "fuzz_cases": [
     { "input": { "artifact": { "data": {} }, "age": 30, "restingHr": 60 }, "expect": { "ok": true } },
-    { "input": { "age": "Infinity", "restingHr": "1e999", "maxHr": "NaN" }, "expect": { "ok": true } },
+    { "input": { "age": "Infinity", "restingHr": "1e999", "maxHr": "NaN" }, "expect": { "ok": false, "error": "invalid_input" } },
     { "input": { "age": -30, "restingHr": -60 }, "expect": { "ok": true } },
     { "input": {}, "expect": { "ok": true } }
   ],

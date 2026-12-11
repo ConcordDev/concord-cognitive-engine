@@ -20,7 +20,7 @@
     { "input": {}, "expect": { "ok": true } },
     { "input": { "feedback": [] }, "expect": { "ok": true } },
     { "input": { "feedback": [{ "rating": 5, "tags": ["helpful"] }, { "rating": 4, "tags": ["helpful", "clear"] }] }, "expect": { "ok": true } },
-    { "input": { "feedback": [{ "rating": "Infinity", "tags": ["x"] }, { "rating": "1e999" }, { "rating": "NaN" }] }, "expect": { "ok": true } },
+    { "input": { "feedback": [{ "rating": "Infinity", "tags": ["x"] }, { "rating": "1e999" }, { "rating": "NaN" }] }, "expect": { "ok": false, "error": "invalid_input" } },
     { "input": { "feedback": "nope" }, "expect": { "ok": true } }
   ],
   "_note": "LENS_ACTIONS handler. Dispatch key 'mentorship.feedbackSummary'. Deterministic pure compute. Empty/non-array feedback returns { message } (honest empty cue). With feedback: avgRating bounded 0..5 via finNum (poisoned rating → 3 default), topThemes is tag histogram top-5. POISON: avgRating always FINITE. Authored spec pinned by server/tests/mentorship-lens-macros.test.js."

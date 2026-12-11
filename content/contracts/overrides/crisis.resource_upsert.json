@@ -19,7 +19,7 @@
   ],
   "fuzz_cases": [
     { "input": {}, "expect": { "ok": false, "error": "missing_name" } },
-    { "input": { "name": "Rescue boat", "quantity": "1e999" }, "expect": { "ok": false, "error": "bad_numeric_field" } },
+    { "input": { "name": "Rescue boat", "quantity": "1e999" }, "expect": { "ok": false, "error": "invalid_input" } },
     { "input": { "name": "Rescue boat", "category": "vehicles", "quantity": 4, "unit": "boats" }, "expect": { "ok": true } }
   ],
   "_note": "Adds/updates a deployable resource. quantity is fail-CLOSED via badNumericField (NaN/Infinity/negative/over-cap → bad_numeric_field). deployed is clamped to the new quantity so it can never exceed it. Missing name → missing_name."

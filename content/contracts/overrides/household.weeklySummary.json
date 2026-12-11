@@ -23,7 +23,7 @@
   "fuzz_cases": [
     { "input": {}, "expect": { "ok": true } },
     { "input": { "chores": [{ "name": "A", "completedDate": "2026-06-28" }, { "name": "B" }], "mealPlan": [{ "recipe": "X" }] }, "expect": { "ok": true } },
-    { "input": { "chores": [{ "name": "A", "completedDate": "garbage" }], "maintenanceItems": [{ "name": "M", "lastCompleted": "bad", "intervalDays": "NaN" }] }, "expect": { "ok": true } }
+    { "input": { "chores": [{ "name": "A", "completedDate": "garbage" }], "maintenanceItems": [{ "name": "M", "lastCompleted": "bad", "intervalDays": "NaN" }] }, "expect": { "ok": false, "error": "invalid_input" } }
   ],
   "_note": "LENS_ACTIONS handler. Dispatch key 'household.weeklySummary'. Reads artifact.data.X || params.X. Counts chores with a completedDate inside the trailing 7 days, computes choreCompletionRate (guards totalChores===0 → 0, never NaN), meals planned, shopping progress, upcoming tasks, maintenance due soon. POISON: completedDate/lastCompleted via finiteDate, intervalDays via finiteInt — a garbage date is simply not counted; every numeric output FINITE and the rate is bounded [0,100]. Pinned by server/tests/household-lens-macros.test.js."
 }

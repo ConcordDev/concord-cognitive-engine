@@ -16,8 +16,8 @@
   ],
   "fuzz_cases": [
     { "input": { "days": 30 }, "expect": { "ok": true } },
-    { "input": { "days": "1e999" }, "expect": { "ok": true } },
-    { "input": { "days": "NaN" }, "expect": { "ok": true } },
+    { "input": { "days": "1e999" }, "expect": { "ok": false, "error": "invalid_input" } },
+    { "input": { "days": "NaN" }, "expect": { "ok": false, "error": "invalid_input" } },
     { "input": { "days": -5 }, "expect": { "ok": true } },
     { "input": {}, "expect": { "ok": true } }
   ],
