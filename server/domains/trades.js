@@ -594,6 +594,23 @@ export default function registerTradesActions(registerLensAction) {
     return { ok: true, result: { job } };
   });
 
+  // FIX-trades-002: Workbench jobs live in this domain store (job-create /
+  // job-list), not the generic lens-artifact store — but no delete verb
+  // existed for them, so the Jobs tab's delete fell through to the artifact
+  // store and the server answered 'not found' for a job the list just
+  // showed. Deletes the caller's own job by domain id.
+  registerLensAction("trades", "job-delete", (ctx, _artifact, params = {}) => {
+    const s = getTradesState();
+    if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = tradesActor(ctx);
+    const id = String(params.id || "");
+    const job = s.jobs.get(userId)?.get(id);
+    if (!job) return { ok: false, error: "job not found" };
+    s.jobs.get(userId).delete(id);
+    saveTradesState();
+    return { ok: true, result: { deleted: id } };
+  });
+
   // ── Maintenance contracts (recurring service agreements) ──
 
   registerLensAction("trades", "contract-create", (ctx, _artifact, params = {}) => {

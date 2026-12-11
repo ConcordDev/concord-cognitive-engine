@@ -309,7 +309,10 @@ export default function TimelineLensPage() {
               ) : tab === 'timeline' ? (
                 timelineEvents.length > 0 ? (
                   <div className="bg-[#242526] rounded-lg p-4">
-                    <TimelineView events={timelineEvents} height={360} />
+                    {/* FIX-timeline-001: the Post history axis had no zoom
+                        control — pass zoomable so Zoom in / Zoom out /
+                        Reset render above the axis. */}
+                    <TimelineView events={timelineEvents} height={360} zoomable />
                   </div>
                 ) : (
                   <div className="bg-[#242526] rounded-lg p-8 text-center text-gray-400">

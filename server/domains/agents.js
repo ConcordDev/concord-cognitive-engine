@@ -457,6 +457,30 @@ export default function registerAgentsActions(registerLensAction) {
     }
   });
 
+  // Delete one run from the calling user's run history — the run-history
+  // leg (agents-014): run history had no delete after a completed run,
+  // while agent / task-definition / trigger deletes all arm "Confirm
+  // delete?". Any finished run may be deleted (completed / halted /
+  // failed / partial); only a run still in flight is refused, so the
+  // run loop is never cut mid-flight.
+  registerLensAction("agents", "deleteRun", (ctx, _a, params = {}) => {
+    try {
+      const s = getAgentState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const runs = arr(s.runs, aActor(ctx));
+      const runId = aClean(params.runId, 80);
+      if (!runId) return { ok: false, error: "runId required" };
+      const idx = runs.findIndex(r => r.id === runId);
+      if (idx < 0) return { ok: false, error: "run not found" };
+      const run = runs[idx];
+      if (run.status === "running") return { ok: false, error: "run not terminal" };
+      runs.splice(idx, 1);
+      saveAgents();
+      return { ok: true, result: { deleted: true } };
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : String(e) };
+    }
+  });
+
   // ── Feature 3: agent-to-agent orchestration graph ────────────────────
   // Save a directed orchestration graph (orchestrator -> worker agents).
   registerLensAction("agents", "saveGraph", (ctx, _a, params = {}) => {
