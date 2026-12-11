@@ -70769,8 +70769,8 @@ app.post("/api/economy/buy", requireAuth(), asyncHandler(async (req, res) => {
   const userId = req.user?.id;
   const tokens = Math.floor(Number(req.body?.tokens) || 0);
   if (!userId) return res.status(401).json({ ok: false, error: "unauthorized" });
-  if (tokens < 1 || tokens > 1_000_000) {
-    return res.status(400).json({ ok: false, error: "tokens must be between 1 and 1,000,000" });
+  if (tokens < 5 || tokens > 2000) {
+    return res.status(400).json({ ok: false, error: "tokens must be between 5 and 2,000" });
   }
   try {
     // Import the stripe helper directly — no macro wrapper needed.
@@ -70793,10 +70793,8 @@ app.post("/api/economy/buy", requireAuth(), asyncHandler(async (req, res) => {
       ip: req.ip,
     });
     if (!result?.ok) {
-      return res.status(503).json({
-        ok: false,
-        error: result?.error || "checkout_failed",
-      });
+      const status = result?.error === "daily_purchase_cap" ? 429 : result?.error === "invalid_token_amount" ? 400 : 503;
+      return res.status(status).json({ ...result, ok: false, error: result?.error || "checkout_failed" });
     }
     res.json(result);
   } catch (e) {
@@ -70814,8 +70812,8 @@ app.post("/api/economy/buy/checkout", requireAuth(), asyncHandler(async (req, re
   const userId = req.user?.id;
   const tokens = Math.floor(Number(req.body?.tokens) || 0);
   if (!userId) return res.status(401).json({ ok: false, error: "unauthorized" });
-  if (tokens < 1 || tokens > 1_000_000) {
-    return res.status(400).json({ ok: false, error: "tokens must be between 1 and 1,000,000" });
+  if (tokens < 5 || tokens > 2000) {
+    return res.status(400).json({ ok: false, error: "tokens must be between 5 and 2,000" });
   }
   try {
     const { createCheckoutSession, STRIPE_ENABLED } = await import("./economy/stripe.js");
@@ -70823,7 +70821,10 @@ app.post("/api/economy/buy/checkout", requireAuth(), asyncHandler(async (req, re
       return res.status(503).json({ ok: false, error: "payments_not_configured", hint: "Set STRIPE_SECRET_KEY in .env to enable token purchases" });
     }
     const result = await createCheckoutSession(db, { userId, tokens, requestId: req.id || undefined, ip: req.ip });
-    if (!result?.ok) return res.status(503).json({ ok: false, error: result?.error || "checkout_failed" });
+    if (!result?.ok) {
+      const status = result?.error === "daily_purchase_cap" ? 429 : result?.error === "invalid_token_amount" ? 400 : 503;
+      return res.status(status).json({ ...result, ok: false, error: result?.error || "checkout_failed" });
+    }
     res.json(result);
   } catch (e) {
     res.status(500).json({ ok: false, error: String(e?.message || e) });
