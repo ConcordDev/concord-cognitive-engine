@@ -48,6 +48,8 @@ import { StudioKeepMenu } from '../StudioKeepMenu';
 import { boothFontVars } from '../booth/boothFonts';
 import { ROOM_KEY, parseRoom, roomFromKey, type Room } from '../booth/rooms';
 import { SongSections } from '../booth/SongSections';
+import { LyricsPad } from '../booth/LyricsPad';
+import type { SectionMark } from '@/lib/daw/lyrics';
 import { Tuner } from '../booth/Tuner';
 import { TuneVocal } from '../booth/TuneVocal';
 import { VuMeter } from '../booth/VuMeter';
@@ -105,6 +107,7 @@ export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps)
   }, []);
   // The Write room always shows the arrangement (takes and comping live there).
   const shownView = room === 'write' ? 'arrange' : view;
+  const [songSections, setSongSections] = useState<SectionMark[]>([]);
   const [bottom, setBottom] = useState<BottomTab>('editor');
   const [selTrack, setSelTrack] = useState<string | null>(() => initial.tracks.find((t) => t.armed)?.id || initial.tracks.find((t) => t.type !== 'master')?.id || null);
   const [selClip, setSelClip] = useState<string | null>(null);
@@ -696,7 +699,7 @@ export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps)
         // Write: the take on the timeline, song sections above it, and the booth rail (record, tuner, tune, session).
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto sm:flex-row sm:overflow-hidden" data-testid="booth-write">
           <div className="flex min-h-[460px] min-w-0 flex-1 flex-col sm:min-h-0">
-            <SongSections key={project.id} projectId={project.id} beatsPerBar={bpb} onLoop={loopRange} />
+            <SongSections key={project.id} projectId={project.id} beatsPerBar={bpb} onLoop={loopRange} onSections={setSongSections} />
             <div className="min-h-0 flex-1">{arrange}</div>
             {clip && <EditorDock id="write" defaultPct={34} testId="studio-dock-write">{clipEditor}</EditorDock>}
           </div>
@@ -737,6 +740,7 @@ export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps)
               </div>
             </section>
             <div className="flex justify-center"><VuMeter read={() => rec.getLevel().rmsDb} label="Mic in" testId="booth-mic-vu" /></div>
+            <LyricsPad lyrics={project.lyrics ?? ''} sections={songSections} onChange={(lyrics) => edit((p) => ({ ...p, lyrics }), 'lyrics')} />
             <Tuner fxId={vocalFx} />
             <TuneVocal key={track?.id ?? "none"} project={project} track={track} getAudio={() => engine.audioMap()} onProject={(next) => edit(() => next)} />
             <section className="bo-metal rounded-lg border p-2.5">
