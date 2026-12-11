@@ -26,7 +26,7 @@ export const GOALS_NEW_EVENT = 'concord:goals-new';
     (undefined) the panel renders its own New goal button instead — the
     standalone contract the goals gate tests render against — and the
     nonce logic below is skipped. */
-export function GoalsListPanel({ openCreateNonce }: { openCreateNonce?: number }) {
+export function GoalsListPanel({ openCreateNonce, listQuery, onClearListQuery }: { openCreateNonce?: number; listQuery?: string; onClearListQuery?: () => void } = {}) {
   const [goalFilter, setGoalFilter] = useState('All');
   const [showCreate, setShowCreate] = useState(false);
   const [expandedGoal, setExpandedGoal] = useState<string | null>(null);
@@ -64,9 +64,9 @@ export function GoalsListPanel({ openCreateNonce }: { openCreateNonce?: number }
   const createGoalMutation = useMutation({
     mutationFn: async () => {
       await createGoalItem({
-        title: newTitle,
+        title: newTitle.trim(),
         data: {
-          title: newTitle, description: newDescription, category: newCategory,
+          title: newTitle.trim(), description: newDescription, category: newCategory,
           progress: 0, priority: newPriority, targetDate: newTargetDate,
           subtasks: newSubtasks.split('\n').filter(Boolean).map((s, i) => ({ id: `st-${i}`, label: s, done: false })),
           xp: newXp, milestones: [], status: 'active',
@@ -80,10 +80,16 @@ export function GoalsListPanel({ openCreateNonce }: { openCreateNonce?: number }
   });
 
   const filteredGoals = useMemo(() => {
-    if (goalFilter === 'Active') return goals.filter((g) => g.status === 'active');
-    if (goalFilter === 'Completed') return goals.filter((g) => g.status === 'completed');
-    return goals;
-  }, [goals, goalFilter]);
+    let out = goals;
+    if (goalFilter === 'Active') out = out.filter((g) => g.status === 'active');
+    if (goalFilter === 'Completed') out = out.filter((g) => g.status === 'completed');
+    // FIX-goals-009 GoalSearch: a picked suggestion filters the list to
+    // that goal (title or description match), so the click lands on the
+    // goal instead of an unfiltered list.
+    const q = (listQuery || '').trim().toLowerCase();
+    if (q) out = out.filter((g) => (g.title || '').toLowerCase().includes(q) || (g.description || '').toLowerCase().includes(q));
+    return out;
+  }, [goals, goalFilter, listQuery]);
 
   // FIX-goals-009 leg 1: the New goal action lives on the page now (first
   // in page content), and it signals this panel through the nonce — the
@@ -246,6 +252,13 @@ export function GoalsListPanel({ openCreateNonce }: { openCreateNonce?: number }
   };
 
   const handleCreateGoal = () => {
+    // FIX-goals-009: a whitespace-only title is truthy, so the old
+    // disabled={!newTitle} guard let it through and the mutation
+    // stored a blank-titled goal in silence. Refuse with words.
+    if (!newTitle.trim()) {
+      setFormError('Give the goal a title first — a title of only spaces is not a goal.');
+      return;
+    }
     if (newTargetDate && daysUntil(newTargetDate) < 0) {
       setFormError('That target date is in the past.');
       return;
@@ -345,6 +358,15 @@ export function GoalsListPanel({ openCreateNonce }: { openCreateNonce?: number }
         ))}
       </div>
 
+      {/* FIX-goals-009 GoalSearch: the picked suggestion's filter, with
+          its own clear — a filter with no way out would strand the list. */}
+      {listQuery && (
+        <div className="mt-2 flex items-center gap-2 text-[13px]" role="status">
+          <span className="text-zinc-400">Showing only &ldquo;{listQuery}&rdquo;</span>
+          <button type="button" onClick={() => onClearListQuery?.()} aria-label="Clear search filter" className="text-zinc-300 underline hover:text-zinc-100">Clear</button>
+        </div>
+      )}
+
       {(undoGoal || deleteError) && (
         <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2.5 text-[13px] text-zinc-300" role="status">
           {deleteError
@@ -385,7 +407,10 @@ export function GoalsListPanel({ openCreateNonce }: { openCreateNonce?: number }
               {formError && <p className="text-[12px] text-rose-300" role="alert">{formError}</p>}
               <div className="flex justify-end gap-2">
                 <button type="button" onClick={resetCreateForm} className="rounded-lg px-3 py-2 text-[13px] text-zinc-400 hover:text-zinc-100">Cancel</button>
-                <button type="button" onClick={handleCreateGoal} disabled={!newTitle || createGoalMutation.isPending} className="rounded-lg bg-teal-400 px-4 py-2 text-[13px] font-medium text-black hover:bg-teal-300 disabled:opacity-50">
+                {/* FIX-goals-009: the button stays enabled so a blank title
+                    is refused with words (handleCreateGoal) instead of by
+                    disabling only — disabling alone says nothing. */}
+                <button type="button" onClick={handleCreateGoal} disabled={createGoalMutation.isPending} className="rounded-lg bg-teal-400 px-4 py-2 text-[13px] font-medium text-black hover:bg-teal-300 disabled:opacity-50">
                   {createGoalMutation.isPending ? 'Creating…' : 'Create goal'}
                 </button>
               </div>
@@ -516,7 +541,7 @@ export function GoalsListPanel({ openCreateNonce }: { openCreateNonce?: number }
       })}
 
       {filteredGoals.length === 0 && !showCreate && (
-        <p className="py-8 text-[14px] text-zinc-500">{goals.length === 0 ? 'No goals yet.' : 'Nothing in this filter.'}</p>
+        <p className="py-8 text-[14px] text-zinc-500">{goals.length === 0 ? 'No goals yet.' : listQuery ? `No goals match "${listQuery}".` : 'Nothing in this filter.'}</p>
       )}
 
     </div>

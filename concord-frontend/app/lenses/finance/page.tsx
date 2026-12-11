@@ -323,7 +323,7 @@ function FinanceTerminal() {
 
 
         {group !== 'overview' && (
-          <button type="button" onClick={() => setGroup('overview')} className="text-[13px] text-zinc-400 hover:text-zinc-100">
+          <button type="button" onClick={() => setGroup('overview')} className="inline-flex min-h-11 items-center text-[13px] text-zinc-400 hover:text-zinc-100">
             Back to what you hold
           </button>
         )}

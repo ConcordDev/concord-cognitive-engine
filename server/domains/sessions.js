@@ -22,6 +22,7 @@
 // 1 MiB to prevent runaway growth.
 
 import { randomUUID } from "node:crypto";
+import { registerLensExportProvider } from "../lib/lens-export.js";
 
 const MAX_STATE_BYTES = 1024 * 1024;
 const MAX_EVENT_PAYLOAD_BYTES = 64 * 1024;
@@ -72,6 +73,36 @@ function safeParseJson(text, fallback) {
 }
 
 export default function registerSessionsMacros(register) {
+  // NT-sessions-export_nothing-136: sessions live in the `lens_sessions`
+  // table, which no export leg reached — the lens showed two sessions while
+  // Export reported nothing to export in both formats. Register a
+  // caller-scoped provider reading the same table list_mine reads, in the
+  // same order. Timestamps are unix seconds in the table; the export shape
+  // carries ISO strings, as the courtship provider does.
+  registerLensExportProvider("sessions", (ctx) => {
+    const db = ctx?.db;
+    const userId = ctx?.actor?.userId || ctx?.actor?.id || null;
+    if (!db || !userId) return [];
+    let rows = [];
+    try {
+      rows = db.prepare(`SELECT id, lens_id, title, status, current_step, step_count, created_at, updated_at, closed_at FROM lens_sessions WHERE user_id = ? ORDER BY updated_at DESC LIMIT 100`).all(userId);
+    } catch { return []; }
+    return rows.map((r) => ({
+      id: r.id,
+      type: "session",
+      title: r.title || r.lens_id || "Untitled session",
+      createdAt: r.created_at != null ? new Date(r.created_at * 1000).toISOString() : null,
+      updatedAt: r.updated_at != null ? new Date(r.updated_at * 1000).toISOString() : null,
+      data: {
+        lensId: r.lens_id,
+        status: r.status,
+        currentStep: r.current_step,
+        stepCount: r.step_count,
+        closedAt: r.closed_at != null ? new Date(r.closed_at * 1000).toISOString() : null,
+      },
+    }));
+  });
+
   /**
    * sessions.start — create a new session.
    * input: { lensId, title?, initialStep?, initialState? }

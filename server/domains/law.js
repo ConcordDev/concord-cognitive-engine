@@ -56,7 +56,9 @@ async function courtlistenerGet(pathAndQuery) {
     else if (r.status === 401 || r.status === 403) {message = token
       ? "Case law is unavailable — the configured CourtListener access was refused."
       : "Case law search is unavailable — CourtListener now requires an account key for search, and none is configured here.";}
-    else message = "Case law is unavailable right now — CourtListener returned an error. Try again shortly.";
+    else message = token
+      ? "Case law is unavailable right now — CourtListener returned an error. Try again shortly."
+      : "Case law search is unavailable — CourtListener now requires an account key for search, and none is configured here.";
     const err = new Error(message);
     err.unavailable = true;
     err.upstreamStatus = r.status;

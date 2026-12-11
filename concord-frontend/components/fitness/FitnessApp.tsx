@@ -20,6 +20,7 @@ import ActivityRings from '@/components/fitness/ActivityRings';
 import WorkoutPlanner from '@/components/fitness/WorkoutPlanner';
 import { useLensNav } from '@/hooks/useLensNav';
 import { useLensCommand } from '@/hooks/useLensCommand';
+import { lensRun } from '@/lib/api/client';
 import { useLensData, LensItem } from '@/lib/hooks/use-lens-data';
 import { useRunArtifact } from '@/lib/hooks/use-lens-artifacts';
 import { ds } from '@/lib/design-system';
@@ -330,6 +331,128 @@ function StatCard({ icon: Icon, label, value, sub, color = 'red-400' }: { icon: 
       <p className="text-2xl font-bold">{value}</p>
       <p className={ds.textMuted}>{label}</p>
       {sub && <p className="text-xs text-gray-400 mt-1">{sub}</p>}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/*  Per-view coach header (FIX-fitness-012)                            */
+/* ------------------------------------------------------------------ */
+// The CRM stat grid + Quick Actions are the coaching-business
+// dashboard — they belong on the CRM tabs only. On the training tabs
+// (Log, HRZones, Recovery, Activity, AIPlan, Finish, Routes) the
+// header shows that view's own data, loaded from the same read
+// actions the panels use (one lightweight read, only for the active
+// tab). The header never fabricates: a view with no data shows a
+// neutral "no data yet" state, and a failed read renders nothing
+// rather than a made-up figure. (The panels load their full data
+// separately, so the header's read is a second call for the same
+// action — a read, idempotent, and only for the active tab. Feed has
+// no summary data — it is a list, so it gets no stat header.)
+
+const TRAINING_TABS = new Set(['Log', 'HRZones', 'Recovery', 'Activity', 'AIPlan', 'Finish', 'Routes', 'Feed']);
+
+type CoachHeaderCard = { icon: React.ComponentType<{ className?: string; size?: number | string }>; label: string; value: string | number; sub?: string };
+
+export function CoachViewHeader({ activeTab, programCount, workoutCount }: { activeTab: string; programCount: number; workoutCount: number }) {
+  const [cards, setCards] = useState<CoachHeaderCard[] | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      setCards(null);
+      try {
+        let next: CoachHeaderCard[] | null = null;
+        if (activeTab === 'Log') {
+          const res = await lensRun({ domain: 'fitness', action: 'workout-list', input: {} });
+          const workouts = (res.data?.result?.workouts || []) as { id?: string; title?: string; startedAt?: string; exercises?: { sets?: unknown[] }[] }[];
+          const totalSets = workouts.reduce((s, w) => s + (w.exercises || []).reduce((a, e) => a + (e.sets || []).length, 0), 0);
+          const last = workouts[0];
+          next = [
+            { icon: Dumbbell, label: 'Workouts logged', value: workouts.length },
+            { icon: ListChecks, label: 'Total sets', value: totalSets },
+            { icon: CalendarDays, label: 'Last workout', value: last?.startedAt ? new Date(last.startedAt).toLocaleDateString() : '—' },
+          ];
+        } else if (activeTab === 'HRZones') {
+          // The panel's defaults (age 30, resting HR 60, Tanaka).
+          const res = await lensRun({ domain: 'fitness', action: 'hr-zones', input: { age: 30, restingHr: 60, method: 'tanaka' } });
+          const r = res.data?.result as { zones?: unknown[]; maxHr?: number; restingHr?: number } | null;
+          next = [
+            { icon: Activity, label: 'Max HR', value: r?.maxHr ? `${r.maxHr} bpm` : '—' },
+            { icon: Target, label: 'Zones', value: r?.zones?.length ?? 0 },
+            { icon: Timer, label: 'Resting HR', value: r?.restingHr ? `${r.restingHr} bpm` : '—' },
+          ];
+        } else if (activeTab === 'Recovery') {
+          const res = await lensRun({ domain: 'fitness', action: 'recovery-history', input: { days: 14 } });
+          const days = (res.data?.result?.days || []) as { date: string; recoveryScore: number; sleepDurationHours: number; hrv: number }[];
+          const latest = days[days.length - 1];
+          next = latest ? [
+            { icon: Activity, label: 'Latest recovery', value: `${Math.round(latest.recoveryScore)}%`, sub: latest.date },
+            { icon: Timer, label: 'Sleep', value: `${latest.sleepDurationHours.toFixed(1)}h` },
+            { icon: Zap, label: 'HRV', value: `${Math.round(latest.hrv)} ms` },
+          ] : [
+            { icon: Activity, label: 'Latest recovery', value: '—', sub: 'No recovery data yet' },
+            { icon: Timer, label: 'Sleep', value: '—' },
+            { icon: Zap, label: 'HRV', value: '—' },
+          ];
+        } else if (activeTab === 'Activity') {
+          const res = await lensRun({ domain: 'fitness', action: 'activity-summary', input: { days: 7 } });
+          const days = (res.data?.result?.days || []) as { date: string; moveCalories: number; moveGoal: number; exerciseMinutes: number; exerciseGoal: number; standHours: number; standGoal: number }[];
+          const today = days[days.length - 1];
+          next = today ? [
+            { icon: Flame, label: 'Move today', value: `${today.moveCalories} kcal`, sub: `Goal ${today.moveGoal} kcal` },
+            { icon: Timer, label: 'Exercise today', value: `${today.exerciseMinutes} min`, sub: `Goal ${today.exerciseGoal} min` },
+            { icon: Target, label: 'Stand today', value: `${today.standHours}h`, sub: `Goal ${today.standGoal}h` },
+          ] : [
+            { icon: Flame, label: 'Move today', value: '—', sub: 'No activity data yet' },
+            { icon: Timer, label: 'Exercise today', value: '—' },
+            { icon: Target, label: 'Stand today', value: '—' },
+          ];
+        } else if (activeTab === 'AIPlan') {
+          // AI plans are generated in the panel and saved as Programs;
+          // there is no server list of AI plans, so the header counts
+          // the saved plans (Programs) and the workouts they draw on.
+          next = [
+            { icon: Brain, label: 'Saved plans', value: programCount, sub: 'Programs from AI plans' },
+            { icon: Sparkles, label: 'AI plan', value: programCount > 0 ? 'Ready' : 'None saved', sub: 'Generate one below' },
+            { icon: Dumbbell, label: 'Workouts', value: workoutCount },
+          ];
+        } else if (activeTab === 'Finish') {
+          const res = await lensRun({ domain: 'fitness', action: 'workout-list', input: {} });
+          const workouts = (res.data?.result?.workouts || []) as { id?: string; title?: string; startedAt?: string; exercises?: { sets?: { weight?: number; reps?: number }[] }[] }[];
+          const totalVolume = workouts.reduce((s, w) => s + (w.exercises || []).reduce((a, e) => a + (e.sets || []).reduce((x, set) => x + (Number(set.weight) || 0) * (Number(set.reps) || 0), 0), 0), 0);
+          const last = workouts[0];
+          next = [
+            { icon: Award, label: 'Latest workout', value: last?.title || (last?.startedAt ? new Date(last.startedAt).toLocaleDateString() : '—'), sub: last?.startedAt ? new Date(last.startedAt).toLocaleDateString() : undefined },
+            { icon: TrendingUp, label: 'Total volume', value: `${Math.round(totalVolume)} kg` },
+            { icon: Dumbbell, label: 'Workouts', value: workouts.length },
+          ];
+        } else if (activeTab === 'Routes') {
+          const res = await lensRun({ domain: 'fitness', action: 'route-list', input: {} });
+          const routes = (res.data?.result?.routes || []) as { distanceKm?: number; name?: string }[];
+          const totalKm = routes.reduce((s, r) => s + (Number(r.distanceKm) || 0), 0);
+          const longest = routes.reduce((m, r) => Math.max(m, Number(r.distanceKm) || 0), 0);
+          next = [
+            { icon: MapPin, label: 'Routes', value: routes.length },
+            { icon: TrendingUp, label: 'Total distance', value: `${totalKm.toFixed(1)} km` },
+            { icon: Target, label: 'Longest route', value: `${longest.toFixed(1)} km` },
+          ];
+        }
+        if (!cancelled) setCards(next);
+      } catch {
+        if (!cancelled) setCards(null);
+      }
+    }
+    void load();
+    return () => { cancelled = true; };
+  }, [activeTab, programCount, workoutCount]);
+
+  if (!cards) return null;
+  return (
+    <div className="grid grid-cols-2 md:grid-cols-3 gap-3" data-testid="coach-view-header">
+      {cards.map((c) => (
+        <StatCard key={c.label} icon={c.icon} label={c.label} value={c.value} sub={c.sub} />
+      ))}
     </div>
   );
 }
@@ -851,6 +974,15 @@ export default function FitnessApp() {
 
       {surface === 'coaching' && (
       <>
+      {/* FIX-fitness-012: the CRM stat grid + Quick Actions are the
+          coaching-business dashboard — they belong on the CRM tabs
+          only. They used to render identically on every coach view
+          (Log, HRZones, Recovery, AIPlan, Finish…), so the header
+          said the same thing no matter which view was open. On the
+          training tabs the header is now the view's own data
+          (CoachViewHeader below); on the CRM tabs it stays as it was. */}
+      {!TRAINING_TABS.has(activeTab) && (
+      <>
       {/* ========== Enhanced Dashboard ========== */}
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
         {/* F13: "100% retention" at exactly one client was a longitudinal
@@ -885,6 +1017,11 @@ export default function FitnessApp() {
           </button>
         </div>
       </div>
+      </>
+      )}
+      {TRAINING_TABS.has(activeTab) && (
+        <CoachViewHeader activeTab={activeTab} programCount={stats.programs} workoutCount={stats.workouts} />
+      )}
 
       {/* ========== Parity-sprint surfaces ========== */}
       {activeTab === 'Log' && <div className="p-4"><WorkoutLogger /></div>}

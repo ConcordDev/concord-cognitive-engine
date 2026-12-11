@@ -130,13 +130,13 @@ export function BillReminders() {
                     <div className="flex items-center gap-1 shrink-0">
                       <button
                         onClick={() => snooze(r.billId)}
-                        className="inline-flex items-center gap-1 px-1.5 py-1 text-[10px] rounded bg-white/5 text-gray-400 hover:text-white"
+                        className="inline-flex min-h-11 items-center gap-1 px-1.5 py-1 text-[10px] rounded bg-white/5 text-gray-400 hover:text-white"
                       >
                         <CalendarClock className="w-3 h-3" /> Snooze
                       </button>
                       <button
                         onClick={() => pay(r.billId)}
-                        className="inline-flex items-center gap-1 px-1.5 py-1 text-[10px] rounded bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25"
+                        className="inline-flex min-h-11 items-center gap-1 px-1.5 py-1 text-[10px] rounded bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25"
                       >
                         <Check className="w-3 h-3" /> Mark paid
                       </button>

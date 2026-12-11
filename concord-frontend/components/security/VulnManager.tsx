@@ -32,6 +32,11 @@ export function VulnManager() {
   const [loading, setLoading] = useState(true);
   const [assetForm, setAssetForm] = useState({ name: '', type: 'service', vendor: '' });
   const [vulnForm, setVulnForm] = useState({ cveId: '', title: '', cvss: '' });
+  // FIX-security-005: the vuln Add form had no error state at all — a blank
+  // Add was a silent no-op and a rejected add surfaced only as a transient
+  // toast. The message renders inline under the Add row (the SOCConsole
+  // intelError idiom on this lens).
+  const [vulnError, setVulnError] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   // FIX-security-006: neither list had search; the vuln list had no sort.
   const [assetQuery, setAssetQuery] = useState('');
@@ -72,8 +77,15 @@ export function VulnManager() {
     await refresh();
   }
   async function addVuln() {
-    if (!vulnForm.title.trim()) return;
-    await lensRun('security', 'vuln-add', { cveId: vulnForm.cveId.trim(), title: vulnForm.title.trim(), cvss: vulnForm.cvss ? Number(vulnForm.cvss) : undefined });
+    if (!vulnForm.title.trim()) { setVulnError('A title is required to add a vulnerability.'); return; }
+    const res = await lensRun('security', 'vuln-add', { cveId: vulnForm.cveId.trim(), title: vulnForm.title.trim(), cvss: vulnForm.cvss ? Number(vulnForm.cvss) : undefined });
+    // FIX-security-005: lensRun returns the error envelope instead of
+    // throwing, so read it — the server's human message becomes the inline
+    // error. The form is cleared and refreshed only on success, so the
+    // user's input survives a rejection and the message stays actionable.
+    // The rejection itself is unchanged: no acceptance, no clamping.
+    if (!res.data?.ok) { setVulnError(res.data?.message || res.data?.error || 'Could not add vulnerability.'); return; }
+    setVulnError('');
     setVulnForm({ cveId: '', title: '', cvss: '' });
     await refresh();
   }
@@ -173,6 +185,7 @@ export function VulnManager() {
               className="w-12 bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-200" />
             <button aria-label="Add vulnerability" onClick={addVuln} className="px-2 rounded bg-rose-600 hover:bg-rose-500 text-white"><Plus className="w-3 h-3" /></button>
           </div>
+          {vulnError && <p role="alert" className="text-[11px] text-rose-400 mb-1.5">{vulnError}</p>}
           <ul className="space-y-1 max-h-48 overflow-y-auto">
             {visibleVulns.map(v => (
               <li key={v.id} className="group flex items-center gap-1.5 bg-zinc-900/60 border border-zinc-800 rounded px-2 py-1">

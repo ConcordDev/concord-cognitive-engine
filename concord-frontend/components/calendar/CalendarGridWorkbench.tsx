@@ -2054,8 +2054,21 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
       </div>
     );
   }
+  // FIX-calendar-010: size on the dynamic viewport, not the layout one.
+  // The shell is 100dvh; this workbench was 100vh, so a mobile dynamic
+  // toolbar pushed the "+ Event" button under the fixed bottom nav.
+  // Two height classes would NOT work here — Tailwind 3.4 emits the dvh
+  // rule before the vh rule, so vh would win. The inline style wins where
+  // dvh is supported and drops where it is not, leaving the 100vh class as
+  // the legacy fallback. The 640px floor is scoped to md and up (where the
+  // nav is hidden); below that it would re-impose the overlap whenever the
+  // visual viewport drops under 752px.
   return (
-    <div data-lens-theme="calendar" className="flex h-[calc(100vh-7rem)] min-h-[640px] flex-col">
+    <div
+      data-lens-theme="calendar"
+      className="flex h-[calc(100vh-7rem)] flex-col md:min-h-[640px]"
+      style={{ height: 'calc(100dvh - 7rem)' }}
+    >
       {/* Header — name heading, period label, quiet view switch */}
       <header className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3 px-4 pt-4 pb-5 sm:px-8">
         <div className="min-w-0">
@@ -2167,7 +2180,13 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
             {viewMode === 'agenda' && renderAgendaView()}
           </div>
 
-          <div className="pointer-events-none flex flex-col items-center gap-2 py-5">
+          {/* FIX-calendar-010: 64px bottom reserve under the "+ Event" button.
+              The button's clearance was exactly the row's 20px bottom
+              padding, and in-flow chrome above #main-content (e.g. the
+              OperatorErrorBanner, ~26px dismissed, ~50px full) pushes the
+              whole fixed-height workbench down by that much. 64px keeps the
+              button clear of the nav with margin in every chrome state. */}
+          <div className="pointer-events-none flex flex-col items-center gap-2 pt-5 pb-16">
             {events.length === 0 && (
               <p className="text-[13px] text-lattice-muted">No events scheduled yet. Double-click a day, or press N.</p>
             )}

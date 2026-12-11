@@ -49,6 +49,14 @@ export function RecentLensesStrip({ refreshKey }: { refreshKey: number }) {
   const frequentTabRef = useRef<HTMLButtonElement>(null);
   const onTabKeyDown = (e: React.KeyboardEvent) => {
     if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    // FIX-all-004: AppShell installs installOverlayKeyboard() as a
+    // document-level CAPTURE keydown listener, and it already handled
+    // this ArrowRight — it moved focus to the next tab, clicked it, and
+    // called preventDefault. By the time this bubble-phase handler runs,
+    // React has committed the mode change from that click, so reading
+    // `mode` here would toggle it BACK to the tab we came from. A key
+    // the capture handler already consumed is done — do nothing.
+    if (e.defaultPrevented) return;
     e.preventDefault();
     const next = mode === 'recent' ? 'frequent' : 'recent';
     setMode(next);
