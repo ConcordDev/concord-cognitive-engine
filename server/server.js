@@ -56035,15 +56035,20 @@ registerUniversalLensActions();
     return chemMod.gibbsFreeEnergy(p);
   });
 
-  // Quantum
-  registerLensAction('quantum', 'simulateCircuit', async (_ctx, artifact, params) => {
-    const p = { qubits: 2, gates: [], ...artifact?.data, ...params };
-    return quantMod.simulateCircuit(p);
-  });
-  registerLensAction('quantum', 'analyzeCircuit', async (_ctx, artifact, params) => {
-    const p = { qubits: 2, gates: [], ...artifact?.data, ...params };
-    return { ok: true, depth: quantMod.circuitDepth(p.gates), ...quantMod.simulateCircuit(p) };
-  });
+  // Quantum — FIX-quantum-003: the inline simulateCircuit/analyzeCircuit
+  // registrations used to sit here and silently overrode the domain handlers
+  // in server/domains/quantum.js. LENS_ACTIONS is a Map — the last
+  // registration wins — and this block runs after domains/index.js loads, so
+  // the flat lib/compute/quantum-compute.js handlers were the live macros.
+  // They take { qubits, gates: [{ type, target, ... }] } and return NO bloch
+  // or measurements, while the Quantum lens sends the nested { circuit:
+  // { qubits, gates: [{ gate, targets, controls }] } } shape — so every lens
+  // simulate ran an EMPTY 2-qubit circuit (gateCount 0) and the Bloch
+  // Spheres panel rendered heading-only with amplitudes reading NaN%.
+  // Removed so the domain handlers — the ones the lens actually calls —
+  // are the live macros, the same call the runFEA override removal above
+  // made for engineering. measureCircuit has NO domain equivalent, so its
+  // inline wrapper stays.
   registerLensAction('quantum', 'measureCircuit', async (_ctx, artifact, params) => {
     const p = { qubits: 2, gates: [], shots: 1000, ...artifact?.data, ...params };
     const sim = quantMod.simulateCircuit(p);

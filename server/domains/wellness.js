@@ -1151,6 +1151,10 @@ export default function registerWellnessMacros(_register) {
     steps: 'steps', stepCount: 'steps',
     weight: 'weight_kg', weight_kg: 'weight_kg',
     calories: 'calories', activeCalories: 'calories',
+    // FIX-wellness-002 (separate line): water was unmapped, so water
+    // readings skipped as unknown type and never reached any bounds
+    // check; water_ml is a first-class metric type with bounds [0, 20000].
+    water: 'water_ml', water_ml: 'water_ml',
   };
 
   register("wellness", "wearable-import", (ctx, input = {}) => {
@@ -1162,13 +1166,20 @@ export default function registerWellnessMacros(_register) {
       const readings = Array.isArray(input.readings) ? input.readings : [];
       if (readings.length === 0) return { ok: false, error: "readings[] required" };
       const metrics = listWl(s.metrics, userId);
-      let imported = 0, skipped = 0, invalidDates = 0, futureDates = 0;
+      let imported = 0, skipped = 0, invalidDates = 0, futureDates = 0, outOfRange = 0;
       const byType = {};
       for (const raw of readings) {
         if (!raw || typeof raw !== 'object') { skipped++; continue; }
         const mapped = WEARABLE_FIELD_MAP[String(raw.type || '')];
         const value = Number(raw.value);
         if (!mapped || !Number.isFinite(value) || value < -1e4 || value > 1e7) { skipped++; continue; }
+        // FIX-wellness-002: the import path had no range validation — the
+        // manual metrics-log handler enforces METRIC_BOUNDS, but imports
+        // bypassed it and stored out-of-range readings silently (sleep 30h,
+        // HRV -10). Range-rejected readings are skipped and counted by
+        // reason on the summary, the FIX-wellness-006 pattern.
+        const bounds = METRIC_BOUNDS[mapped];
+        if (value < bounds[0] || value > bounds[1]) { outOfRange++; skipped++; continue; }
         const date = String(raw.date || dayWl()).slice(0, 10);
         // FIX-wellness-006: a reading's date was taken as-is, so a
         // future-dated (or impossible) date imported silently. Such
@@ -1198,6 +1209,7 @@ export default function registerWellnessMacros(_register) {
         skipped,
         invalidDates,
         futureDates,
+        outOfRange,
         byType,
         at: isoWl(),
       };

@@ -31,7 +31,17 @@ interface Quake {
 async function runMacro<T>(name: string, input: Record<string, unknown> = {}): Promise<T | null> {
   try {
     const r = await api.post('/api/lens/run', { domain: 'geology', name, input });
-    return r?.data as T;
+    const data = r?.data as (T & { ok?: boolean; result?: T }) | null;
+    // FIX-geology-004: /api/lens/run wraps every successful macro return
+    // as {ok:true, result:<payload>} — unwrap the served envelope (mirrors
+    // EarthquakeList.callMacro) so the panel reads the quakes instead of
+    // failing with 'fetch_failed' precisely when the feed works. A failed
+    // macro keeps its reason at the top level, so the failure path is
+    // returned untouched.
+    if (data && data.ok && data.result && typeof data.result === 'object' && 'ok' in data.result) {
+      return data.result as T;
+    }
+    return data as T;
   } catch {
     return null;
   }

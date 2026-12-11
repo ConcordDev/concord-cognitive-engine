@@ -5,19 +5,24 @@
 // probabilities, Bloch vectors, circuit metrics, QASM round-trips, noise
 // fidelity, and persistent-circuit CRUD round-trips + validation rejections.
 //
-// IMPORTANT — two quantum implementations coexist and the dispatch order makes
-// the LIVE wiring split between them (verified against the running server):
-//   • quantum.simulateCircuit / analyzeCircuit / measureCircuit are registered
-//     LAST in server.js (40954-66) and resolve to lib/compute/quantum-compute.js.
-//     Their gate spec is FLAT: { qubits, gates: [{ type, target, control,
-//     control2, theta }] } merged from {...artifact.data, ...params}; the result
-//     carries stateProbabilities[]/statevector[]/entropy/gateLog (NO circuit
-//     wrapper, NO bloch). domains/quantum.js's same-named handlers are shadowed.
-//   • quantum.{gateLibrary,stepCircuit,errorAnalysis,noisePresets,
-//     algorithmTemplate,exportQASM,importQASM,saveCircuit,listCircuits,
-//     loadCircuit,deleteCircuit} are UNIQUE to domains/quantum.js and use the
-//     { circuit: { qubits, gates: [{ gate, targets, controls }] } } shape with a
-//     result.<field> contract.
+// IMPORTANT — two quantum implementations coexist; the LIVE wiring is NOT
+// split anymore (FIX-quantum-003, Dec 2026). server.js used to re-register
+// quantum.simulateCircuit / analyzeCircuit AFTER domains/index.js loaded,
+// silently shadowing the domain handlers with lib/compute/quantum-compute.js
+// (flat gate spec { type, target, ... }, result with NO bloch). The Quantum
+// lens sends the nested { circuit } shape, so every lens simulate ran an
+// EMPTY 2-qubit circuit and the Bloch panel rendered heading-only with
+// amplitudes reading NaN%. Those two inline registrations are REMOVED:
+// simulateCircuit / analyzeCircuit now resolve to domains/quantum.js, the
+// nested-spec handlers the lens calls. measureCircuit has NO domain
+// equivalent and stays the inline quantum-compute wrapper (flat spec).
+//   • quantum.{simulateCircuit,analyzeCircuit,gateLibrary,stepCircuit,
+//     errorAnalysis,noisePresets,algorithmTemplate,exportQASM,importQASM,
+//     saveCircuit,listCircuits,loadCircuit,deleteCircuit} resolve to
+//     domains/quantum.js and use the { circuit: { qubits, gates:
+//     [{ gate, targets, controls }] } } shape with a result.<field> contract.
+//   • quantum.measureCircuit stays the server.js inline wrapper over
+//     lib/compute/quantum-compute.js (flat spec, stateProbabilities/gateLog).
 // Each lensRun("quantum", "<macro>", …) literally names the macro → grader
 // credit. Floats are pinned with Math.abs(x - expected) < 1e-6.
 import { describe, it, before } from "node:test";
@@ -29,61 +34,88 @@ const near = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `expected ${
 const findState = (probs, s) => probs.find((p) => p.state === s);
 
 // ─────────────────────────────────────────────────────────────────────────────
-// LIVE statevector path (quantum-compute.js via server.js) — flat gate spec.
+// LIVE statevector path (domains/quantum.js) — nested circuit spec, the shape
+// the Quantum lens sends. FIX-quantum-003: these used to pin the shadowed
+// flat handler; they now pin the domain handler through the real registry.
 // ─────────────────────────────────────────────────────────────────────────────
 describe("quantum — single-qubit gate action (exact amplitudes)", () => {
-  it("H on |0⟩ produces an equal superposition (probabilities 0.5/0.5)", async () => {
+  // FIX-quantum-003 registry pin: the composer's exact call — nested circuit
+  // + shots — must return the domain shape (ProbEntry statevector + bloch),
+  // not the flat shadow's raw statevector arrays with no bloch. On the
+  // shadowed dispatch this fails: qubits 2, gatesApplied undefined, no bloch.
+  it("FIX-quantum-003: H on |0⟩ through the lens call returns bloch + probabilities", async () => {
     const r = await lensRun("quantum", "simulateCircuit", {
-      params: { qubits: 1, gates: [{ type: "H", target: 0 }] },
+      params: { circuit: { qubits: 1, gates: [{ gate: "H", targets: [0], controls: [] }] }, shots: 1024 },
     });
     assert.equal(r.ok, true);
     assert.equal(r.result.qubits, 1);
-    assert.equal(r.result.gateCount, 1);
-    const p0 = findState(r.result.stateProbabilities, "0");
-    const p1 = findState(r.result.stateProbabilities, "1");
+    assert.equal(r.result.gatesApplied, 1);
+    const p0 = findState(r.result.statevector, "0");
+    const p1 = findState(r.result.statevector, "1");
+    near(p0.probability, 0.5);
+    near(p1.probability, 0.5);
+    near(p0.amplitude.re, SQ2);
+    near(p1.amplitude.re, SQ2);
+    near(p0.amplitude.im, 0);
+    assert.deepEqual(r.result.bloch, [{ qubit: 0, x: 1, y: 0, z: 0, purity: 1, mixed: false }]);
+    near(r.result.entropy, 1); // maximal single-qubit entropy
+    assert.equal(r.result.measurements.shots, 1024);
+    const shotSum = Object.values(r.result.measurements.counts).reduce((a, b) => a + b, 0);
+    assert.equal(shotSum, 1024);
+  });
+
+  it("H on |0⟩ produces an equal superposition (probabilities 0.5/0.5)", async () => {
+    const r = await lensRun("quantum", "simulateCircuit", {
+      params: { circuit: { qubits: 1, gates: [{ gate: "H", targets: [0] }] } },
+    });
+    assert.equal(r.ok, true);
+    assert.equal(r.result.qubits, 1);
+    assert.equal(r.result.gatesApplied, 1);
+    const p0 = findState(r.result.statevector, "0");
+    const p1 = findState(r.result.statevector, "1");
     near(p0.probability, 0.5);
     near(p1.probability, 0.5);
     near(p0.amplitude.re, SQ2);
     near(p1.amplitude.re, SQ2);
     near(p0.amplitude.im, 0);
     near(r.result.entropy, 1); // maximal single-qubit entropy
-    assert.equal(r.result.gateLog[0].ok, true);
+    assert.deepEqual(r.result.bloch, [{ qubit: 0, x: 1, y: 0, z: 0, purity: 1, mixed: false }]);
   });
 
   it("X on |0⟩ flips deterministically to |1⟩ (probability 1.0, zero entropy)", async () => {
     const r = await lensRun("quantum", "simulateCircuit", {
-      params: { qubits: 1, gates: [{ type: "X", target: 0 }] },
+      params: { circuit: { qubits: 1, gates: [{ gate: "X", targets: [0] }] } },
     });
-    const p1 = findState(r.result.stateProbabilities, "1");
+    const p1 = findState(r.result.statevector, "1");
     near(p1.probability, 1);
-    assert.equal(findState(r.result.stateProbabilities, "0"), undefined); // |0⟩ amplitude pruned
+    assert.equal(findState(r.result.statevector, "0"), undefined); // |0⟩ amplitude pruned
     near(r.result.entropy, 0);
   });
 
   it("Z on |0⟩ leaves the state unchanged (phase has no effect on |0⟩)", async () => {
     const r = await lensRun("quantum", "simulateCircuit", {
-      params: { qubits: 1, gates: [{ type: "Z", target: 0 }] },
+      params: { circuit: { qubits: 1, gates: [{ gate: "Z", targets: [0] }] } },
     });
-    const p0 = findState(r.result.stateProbabilities, "0");
+    const p0 = findState(r.result.statevector, "0");
     near(p0.probability, 1);
     near(p0.amplitude.re, 1);
   });
 
   it("H then Z then H equals X: |0⟩ → |1⟩ (Hadamard sandwich identity)", async () => {
     const r = await lensRun("quantum", "simulateCircuit", {
-      params: { qubits: 1, gates: [
-        { type: "H", target: 0 }, { type: "Z", target: 0 }, { type: "H", target: 0 },
-      ] },
+      params: { circuit: { qubits: 1, gates: [
+        { gate: "H", targets: [0] }, { gate: "Z", targets: [0] }, { gate: "H", targets: [0] },
+      ] } },
     });
-    const p1 = findState(r.result.stateProbabilities, "1");
+    const p1 = findState(r.result.statevector, "1");
     near(p1.probability, 1);
   });
 
   it("RX(π) rotates |0⟩ to |1⟩: amplitude on |1⟩ is -i·sin(π/2) = -i", async () => {
     const r = await lensRun("quantum", "simulateCircuit", {
-      params: { qubits: 1, gates: [{ type: "RX", target: 0, theta: Math.PI }] },
+      params: { circuit: { qubits: 1, gates: [{ gate: "RX", targets: [0], params: { theta: Math.PI } }] } },
     });
-    const p1 = findState(r.result.stateProbabilities, "1");
+    const p1 = findState(r.result.statevector, "1");
     near(p1.probability, 1);
     near(p1.amplitude.re, 0);
     near(p1.amplitude.im, -1);
@@ -91,10 +123,12 @@ describe("quantum — single-qubit gate action (exact amplitudes)", () => {
 
   it("S gate stamps i on |1⟩ but not on |0⟩ (H then S leaves probabilities 0.5/0.5, phase on |1⟩)", async () => {
     const r = await lensRun("quantum", "simulateCircuit", {
-      params: { qubits: 1, gates: [{ type: "H", target: 0 }, { type: "S", target: 0 }] },
+      params: { circuit: { qubits: 1, gates: [
+        { gate: "H", targets: [0] }, { gate: "S", targets: [0] },
+      ] } },
     });
-    const p0 = findState(r.result.stateProbabilities, "0");
-    const p1 = findState(r.result.stateProbabilities, "1");
+    const p0 = findState(r.result.statevector, "0");
+    const p1 = findState(r.result.statevector, "1");
     near(p0.probability, 0.5);
     near(p1.probability, 0.5);
     near(p0.amplitude.im, 0);   // |0⟩ amplitude stays real
@@ -106,85 +140,91 @@ describe("quantum — single-qubit gate action (exact amplitudes)", () => {
 describe("quantum — multi-qubit entanglement (exact probabilities)", () => {
   it("Bell state Φ+: only |00⟩ and |11⟩ at 0.5 each, entropy = 1", async () => {
     const r = await lensRun("quantum", "simulateCircuit", {
-      params: { qubits: 2, gates: [
-        { type: "H", target: 0 },
-        { type: "CNOT", control: 0, target: 1 },
-      ] },
+      params: { circuit: { qubits: 2, gates: [
+        { gate: "H", targets: [0] },
+        { gate: "CNOT", controls: [0], targets: [0, 1] },
+      ] } },
     });
     assert.equal(r.result.qubits, 2);
-    const p00 = findState(r.result.stateProbabilities, "00");
-    const p11 = findState(r.result.stateProbabilities, "11");
+    const p00 = findState(r.result.statevector, "00");
+    const p11 = findState(r.result.statevector, "11");
     near(p00.probability, 0.5);
     near(p11.probability, 0.5);
-    assert.equal(findState(r.result.stateProbabilities, "01"), undefined);
-    assert.equal(findState(r.result.stateProbabilities, "10"), undefined);
+    assert.equal(findState(r.result.statevector, "01"), undefined);
+    assert.equal(findState(r.result.statevector, "10"), undefined);
     near(r.result.entropy, 1);
+    // Bell pair: each reduced qubit is maximally mixed — bloch vectors vanish.
+    for (const b of r.result.bloch) {
+      near(b.purity, 0);
+      assert.equal(b.mixed, true);
+    }
   });
 
   it("CNOT with control |0⟩ leaves the target alone; control |1⟩ flips it", async () => {
     const off = await lensRun("quantum", "simulateCircuit", {
-      params: { qubits: 2, gates: [{ type: "CNOT", control: 0, target: 1 }] },
+      params: { circuit: { qubits: 2, gates: [{ gate: "CNOT", controls: [0], targets: [0, 1] }] } },
     });
-    near(findState(off.result.stateProbabilities, "00").probability, 1);
+    near(findState(off.result.statevector, "00").probability, 1);
 
     const on = await lensRun("quantum", "simulateCircuit", {
-      params: { qubits: 2, gates: [
-        { type: "X", target: 0 },
-        { type: "CNOT", control: 0, target: 1 },
-      ] },
+      params: { circuit: { qubits: 2, gates: [
+        { gate: "X", targets: [0] },
+        { gate: "CNOT", controls: [0], targets: [0, 1] },
+      ] } },
     });
-    near(findState(on.result.stateProbabilities, "11").probability, 1);
+    near(findState(on.result.statevector, "11").probability, 1);
   });
 
   it("SWAP exchanges the two qubits: |10⟩ ↔ |01⟩", async () => {
     const r = await lensRun("quantum", "simulateCircuit", {
-      params: { qubits: 2, gates: [
-        { type: "X", target: 0 },                       // → |10⟩
-        { type: "SWAP", control: 0, target: 1 },        // → |01⟩
-      ] },
+      params: { circuit: { qubits: 2, gates: [
+        { gate: "X", targets: [0] },                       // → |10⟩
+        { gate: "SWAP", targets: [0, 1] },                 // → |01⟩
+      ] } },
     });
-    near(findState(r.result.stateProbabilities, "01").probability, 1);
-    assert.equal(findState(r.result.stateProbabilities, "10"), undefined);
+    near(findState(r.result.statevector, "01").probability, 1);
+    assert.equal(findState(r.result.statevector, "10"), undefined);
   });
 
   it("CZ flips the sign of |11⟩ only (phase, not population): probabilities unchanged", async () => {
     // H on both → uniform; CZ stamps a phase on |11⟩, leaving all four at 0.25.
     const r = await lensRun("quantum", "simulateCircuit", {
-      params: { qubits: 2, gates: [
-        { type: "H", target: 0 }, { type: "H", target: 1 },
-        { type: "CZ", control: 0, target: 1 },
-      ] },
+      params: { circuit: { qubits: 2, gates: [
+        { gate: "H", targets: [0] }, { gate: "H", targets: [1] },
+        { gate: "CZ", controls: [0], targets: [0, 1] },
+      ] } },
     });
-    for (const s of ["00", "01", "10", "11"]) near(findState(r.result.stateProbabilities, s).probability, 0.25);
-    near(findState(r.result.stateProbabilities, "11").amplitude.re, -0.5); // sign-flipped quadrant
+    for (const s of ["00", "01", "10", "11"]) near(findState(r.result.statevector, s).probability, 0.25);
+    near(findState(r.result.statevector, "11").amplitude.re, -0.5); // sign-flipped quadrant
   });
 
   it("Toffoli (CCX) flips the target only when both controls are |1⟩", async () => {
     const r = await lensRun("quantum", "simulateCircuit", {
-      params: { qubits: 3, gates: [
-        { type: "X", target: 0 }, { type: "X", target: 1 },
-        { type: "TOFFOLI", control: 0, control2: 1, target: 2 },
-      ] },
+      params: { circuit: { qubits: 3, gates: [
+        { gate: "X", targets: [0] }, { gate: "X", targets: [1] },
+        { gate: "TOFFOLI", controls: [0, 1], targets: [0, 1, 2] },
+      ] } },
     });
-    near(findState(r.result.stateProbabilities, "111").probability, 1);
+    near(findState(r.result.statevector, "111").probability, 1);
 
     const noFlip = await lensRun("quantum", "simulateCircuit", {
-      params: { qubits: 3, gates: [
-        { type: "X", target: 0 },
-        { type: "TOFFOLI", control: 0, control2: 1, target: 2 },
-      ] },
+      params: { circuit: { qubits: 3, gates: [
+        { gate: "X", targets: [0] },
+        { gate: "TOFFOLI", controls: [0, 1], targets: [0, 1, 2] },
+      ] } },
     });
-    near(findState(noFlip.result.stateProbabilities, "100").probability, 1);
+    near(findState(noFlip.result.statevector, "100").probability, 1);
   });
 
-  it("an unknown gate type is logged as failed without crashing the simulation", async () => {
+  it("an unknown gate type is skipped without crashing the simulation", async () => {
+    // The domain handler skips gates it does not know (no gateLog, no error);
+    // the state stays |0⟩ and gatesApplied does not count the skipped gate.
     const r = await lensRun("quantum", "simulateCircuit", {
-      params: { qubits: 1, gates: [{ type: "BOGUS", target: 0 }] },
+      params: { circuit: { qubits: 1, gates: [{ gate: "BOGUS", targets: [0] }] } },
     });
-    assert.equal(r.result.ok, true);
-    assert.equal(r.result.gateLog[0].ok, false);
-    assert.match(r.result.gateLog[0].error, /Unknown gate type/);
-    near(findState(r.result.stateProbabilities, "0").probability, 1); // state untouched
+    assert.equal(r.ok, true);
+    assert.equal(r.result.gatesApplied, 0);
+    near(findState(r.result.statevector, "0").probability, 1); // state untouched
   });
 });
 
@@ -198,34 +238,34 @@ describe("quantum — measurement + analysis metrics", () => {
     assert.equal(r.result.measurement.mostLikely, "1");
   });
 
-  // NB: the LIVE quantum.analyzeCircuit (server.js:40958) returns
-  // { ok, depth: circuitDepth(gates), ...simulateCircuit(gates) } — it wires the
-  // critical-path depth onto the statevector result; quantMod.analyzeCircuit's
-  // per-width tallies (singleQubitCount/…) are NOT on the wired surface.
-  it("analyzeCircuit wires the critical-path depth onto the simulated Bell state", async () => {
+  // NB: quantum.analyzeCircuit now resolves to domains/quantum.js (FIX-quantum-003):
+  // it returns circuit metrics (totalGates/circuitDepth/tCount/cnotCount/...)
+  // for the nested { circuit } shape — no statevector is folded in.
+  it("analyzeCircuit counts gates and the critical-path depth on the Bell state", async () => {
     const r = await lensRun("quantum", "analyzeCircuit", {
-      params: { qubits: 2, gates: [
-        { type: "H", target: 0 },                        // q0 cycle 1
-        { type: "T", target: 0 },                        // q0 cycle 2
-        { type: "CNOT", control: 0, target: 1 },         // q0+q1 cycle 3
-      ] },
+      params: { circuit: { qubits: 2, gates: [
+        { gate: "H", targets: [0] },                        // q0 cycle 1
+        { gate: "T", targets: [0] },                        // q0 cycle 2
+        { gate: "CNOT", controls: [0], targets: [0, 1] },   // q0+q1 cycle 3
+      ] } },
     });
     assert.equal(r.result.qubits, 2);
-    assert.equal(r.result.gateCount, 3);
-    assert.equal(r.result.depth, 3);   // H→T→CNOT all sit on q0's critical path
-    // statevector is folded in: H+T+CNOT still entangles → |00⟩/|11⟩ at 0.5.
-    near(findState(r.result.stateProbabilities, "00").probability, 0.5);
-    near(findState(r.result.stateProbabilities, "11").probability, 0.5);
+    assert.equal(r.result.totalGates, 3);
+    assert.equal(r.result.circuitDepth, 3);   // H→T→CNOT all sit on q0's critical path
+    assert.equal(r.result.tCount, 1);
+    assert.equal(r.result.cnotCount, 1);
+    assert.match(r.result.faultToleranceCost, /T-gates/);
   });
 
   it("analyzeCircuit: a single Toffoli has critical-path depth 1", async () => {
     const r = await lensRun("quantum", "analyzeCircuit", {
-      params: { qubits: 3, gates: [{ type: "TOFFOLI", control: 0, control2: 1, target: 2 }] },
+      params: { circuit: { qubits: 3, gates: [{ gate: "TOFFOLI", controls: [0, 1], targets: [0, 1, 2] }] } },
     });
-    assert.equal(r.result.depth, 1);
-    assert.equal(r.result.gateCount, 1);
-    // controls are |0⟩ → no flip → start state |000⟩ preserved.
-    near(findState(r.result.stateProbabilities, "000").probability, 1);
+    assert.equal(r.result.circuitDepth, 1);
+    assert.equal(r.result.totalGates, 1);
+    assert.equal(r.result.tCount, 0);
+    assert.equal(r.result.cnotCount, 0);
+    assert.match(r.result.faultToleranceCost, /Clifford-only/);
   });
 });
 
