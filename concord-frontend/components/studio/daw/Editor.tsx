@@ -58,6 +58,9 @@ import { MasterLoudness } from '../booth/MasterLoudness';
 import { ScoreWorld } from '../booth/ScoreWorld';
 import '../booth/booth.css';
 import { useTakeLane } from './useTakeLane';
+import { quietSiteMusic } from '@/lib/daw/quiet-music';
+import { isToggleControl, spacePlaysFrom } from '@/lib/daw/space-key';
+import { patchForInstrumentChange, roleFromFileName, uniqueTrackName } from '@/lib/daw/track-naming';
 
 export const LAST_PROJECT_KEY = 'concord-studio-last-project';
 
@@ -150,7 +153,9 @@ export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps)
       if (t && trackKind(t) === 'audio' && !rec.isOpen()) void rec.openInput(); // inside the click gesture (Safari/iOS)
       setSelTrack(id);
     }
-    edit((p) => ops.mapTrack(p, id, (t) => ({ ...t, ...patch })), key);
+    // A studio-picked name and role follow a new instrument; a typed name stays.
+    const full = typeof patch.instrumentId === 'string' ? { ...patch, ...patchForInstrumentChange(projectRef.current, id, patch.instrumentId) } : patch;
+    edit((p) => ops.mapTrack(p, id, (t) => ({ ...t, ...full })), key);
   }, [edit, rec]);
   const onClip = useCallback((patch: Partial<DAWClip>, key?: string) => {
     if (!selClip) return;
@@ -197,7 +202,11 @@ export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps)
     const lengthBeats = (meta.duration * bpmAt(projectTempoPoints(projectRef.current), Math.max(0, beat))) / 60;
     let target = trackId ? projectRef.current.tracks.find((t) => t.id === trackId && trackKind(t) === 'audio') : undefined;
     let newTrack: DAWTrack | null = null;
-    if (!target) { newTrack = createTrack('audio', projectRef.current.tracks.length, { name: name.replace(/\.[a-z0-9]+$/i, '').slice(0, 40), role }); target = newTrack; }
+    if (!target) {
+      const p0 = projectRef.current;
+      newTrack = createTrack('audio', p0.tracks.length, { name: uniqueTrackName(p0, name.replace(/\.[a-z0-9]+$/i, '').slice(0, 40)), role: role || roleFromFileName(name) });
+      target = newTrack;
+    }
     const tid = target.id;
     edit((p) => {
       let q: DAWProject = { ...p, audioAssets: { ...(p.audioAssets || {}), [id]: meta }, sampleRate: p.sampleRate || meta.sampleRate };
@@ -230,7 +239,11 @@ export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps)
       const empty = !p.tracks.some((t) => t.clips.length);
       let tracks = [...p.tracks];
       parsed.tracks.forEach((pt) => {
-        const t = createTrack(pt.isDrums ? 'drums' : 'instrument', tracks.length, { name: pt.name || name.replace(/\.[a-z]+$/i, '') });
+        const label = pt.name || name.replace(/\.[a-z]+$/i, '');
+        const t = createTrack(pt.isDrums ? 'drums' : 'instrument', tracks.length, {
+          name: uniqueTrackName({ tracks }, label),
+          role: pt.isDrums ? 'drums' : roleFromFileName(label) === 'other' ? 'keys' : roleFromFileName(label),
+        });
         const len = Math.max(bpb, Math.ceil(Math.max(...pt.notes.map((n) => n.startBeat + n.lengthBeats)) / bpb) * bpb);
         const c = createMidiClip(t, beat, len, pt.notes.map((n) => mkNote(n.pitch, n.startBeat, n.lengthBeats, n.velocity)));
         c.name = pt.name || name;
@@ -365,7 +378,7 @@ export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps)
         targets = [sel.id];
         edit((q) => ops.mapTrack(q, sel.id, (t) => ({ ...t, armed: true })));
       } else {
-        const t = { ...createTrack('audio', p.tracks.length, { name: 'Vocal' }), armed: true };
+        const t = { ...createTrack('audio', p.tracks.length, { name: uniqueTrackName(p, 'Vocal'), role: 'vocal' }), armed: true };
         edit((q) => ({ ...q, tracks: [...q.tracks, t] }));
         targets = [t.id];
         setSelTrack(t.id);
@@ -440,12 +453,16 @@ export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps)
   }, [edit, engine, rec, storeAudio]);
 
   // ── transport ──
-  const onPlay = useCallback(() => { void engine.play(shownView === 'session' ? 0 : engine.getBeat()); }, [engine, shownView]);
+  const onPlay = useCallback(() => { void quietSiteMusic(); void engine.play(shownView === 'session' ? 0 : engine.getBeat()); }, [engine, shownView]);
   const onStop = useCallback(() => {
     if (recordingRef.current) { void finishRecording(); return; }
     if (engine.isPlaying) engine.stop(); else engine.seek(0);
   }, [engine, finishRecording]);
-  const onRecord = useCallback(() => { if (recordingRef.current) void finishRecording(); else void startRecording(); }, [finishRecording, startRecording]);
+  const onRecord = useCallback(() => {
+    if (recordingRef.current) { void finishRecording(); return; }
+    void quietSiteMusic();
+    void startRecording();
+  }, [finishRecording, startRecording]);
   const toggleLoop = useCallback(() => edit((p) => {
     const t = p.transport;
     const end = t.loopEnd > t.loopStart ? t.loopEnd : t.loopStart + bpb * 4;
@@ -455,9 +472,16 @@ export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps)
   // ── keyboard ──
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || isTyping(e.target) || dialog) return;
+      if (e.defaultPrevented || dialog) return;
+      if (e.code === 'Space' && !e.metaKey && !e.ctrlKey && !e.altKey && spacePlaysFrom(e.target)) {
+        e.preventDefault();
+        // A clicked checkbox would still toggle on key-up; move focus off it.
+        if (e.target instanceof HTMLElement && isToggleControl(e.target)) e.target.blur();
+        if (engine.isPlaying || recordingRef.current) onStop(); else onPlay();
+        return;
+      }
+      if (isTyping(e.target)) return;
       const mod = e.metaKey || e.ctrlKey;
-      if (e.code === 'Space') { e.preventDefault(); if (engine.isPlaying || recordingRef.current) onStop(); else onPlay(); return; }
       if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) api.redo(); else api.undo(); return; }
       if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); api.redo(); return; }
       if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); void api.saveNow(); return; }
@@ -503,6 +527,8 @@ export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps)
   const armedTrack = project.tracks.find((t) => t.id === armedAudioId) || null;
   const vocalFx = (track?.type === 'audio' ? track : armedTrack)?.effectChain.find((e) => e.type === 'pitchCorrect' && e.enabled !== false)?.id ?? null;
   const loopRange = (s: number, e: number) => edit((p) => ({ ...p, transport: { ...p.transport, loopEnabled: true, loopStart: s, loopEnd: Math.max(e, s + 1) } }));
+  /** Picking another track drops a clip selected on a different track, so the inspector follows the track. */
+  const selectTrack = (id: string) => { setSelTrack(id); setSelClip((c) => ops.clipOnTrack(projectRef.current, c, id)); };
   const selectClip = (id: string | null) => { setSelClip(id); if (id) { const f = ops.findClip(projectRef.current, id); if (f) setSelTrack(f.track.id); setBottom('editor'); } };
 
   const arrange = (
@@ -512,10 +538,10 @@ export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps)
       selectedTrackId={selTrack}
       selectedClipId={selClip}
       recordingTrackIds={recording?.trackIds || []}
-      onSelectTrack={(id) => { setSelTrack(id); }}
+      onSelectTrack={selectTrack}
       onSelectClip={selectClip}
       onAddTrack={(k) => addTrackOf(k)}
-      onCreateClip={(tid, beat) => { const r = ops.addMidiClip(projectRef.current, tid, beat, bpb); if (r.clip) { edit(() => r.project); setSelClip(r.clip.id); setSelTrack(tid); setBottom('editor'); } }}
+      onCreateClip={(tid, clicked) => { const beat = ops.newClipStart(projectRef.current, tid, clicked); if (beat === null) return; const r = ops.addMidiClip(projectRef.current, tid, beat, bpb); if (r.clip) { edit(() => r.project); setSelClip(r.clip.id); setSelTrack(tid); setBottom('editor'); } }}
       onMoveClip={moveClip}
       onResizeClip={(cid, len) => edit((p) => ops.resizeClip(p, cid, len))}
       onPatchClip={(cid, patch) => edit((p) => ops.mapClip(p, cid, (c) => ({ ...c, ...patch })))}
@@ -543,7 +569,7 @@ export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps)
       launched={launched}
       selectedClipId={selClip}
       selectedTrackId={selTrack}
-      onSelectTrack={setSelTrack}
+      onSelectTrack={selectTrack}
       onSelectClip={(id) => selectClip(id)}
       onCreateClip={(tid, slot) => { const r = ops.addMidiClip(projectRef.current, tid, 0, bpb, slot); if (r.clip) { edit(() => r.project); setSelClip(r.clip.id); setSelTrack(tid); setBottom('editor'); } }}
       onLaunchClip={(tid, cid) => void engine.launchClip(tid, cid)}
@@ -784,7 +810,7 @@ export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps)
                 size="console"
                 project={project}
                 selectedTrackId={selTrack}
-                onSelectTrack={(id) => setSelTrack(id)}
+                onSelectTrack={selectTrack}
                 onTrack={onTrack}
                 onMasterVolume={(db) => edit((p) => ({ ...p, masterBus: { ...p.masterBus, volume: db } }), 'master-vol')}
                 onToggleMastering={() => edit((p) => ({ ...p, masteringChain: { ...p.masteringChain, enabled: !p.masteringChain.enabled } }))}

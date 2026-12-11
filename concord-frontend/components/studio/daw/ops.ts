@@ -3,6 +3,7 @@
 import type { DAWProject, DAWTrack, DAWClip, MIDINote, EffectInstance } from '@/lib/daw/types';
 import { createTrack, createMidiClip, createAudioClip, newId, type NewTrackKind } from '@/lib/daw/project';
 import { isDrumInstrument, resolveTrackPreset } from '@/lib/daw/presets';
+import { instrumentName, roleForInstrument, uniqueTrackName } from '@/lib/daw/track-naming';
 
 /**
  * Give one synth track its own copy of the sound it plays, so knob edits stop
@@ -51,7 +52,10 @@ export function findClip(p: DAWProject, clipId: string | null): { track: DAWTrac
 }
 
 export function addTrack(p: DAWProject, kind: NewTrackKind, instrumentId?: string): { project: DAWProject; track: DAWTrack } {
-  const track = createTrack(kind, p.tracks.length, { instrumentId });
+  const draft = createTrack(kind, p.tracks.length, { instrumentId });
+  const base = kind === 'audio' ? 'Audio' : instrumentName(draft.instrumentId, p.synthPresets) || (kind === 'drums' ? 'Drums' : 'Instrument');
+  const role = kind === 'audio' ? draft.role : roleForInstrument(draft.instrumentId, p.synthPresets);
+  const track: DAWTrack = { ...draft, name: uniqueTrackName(p, base), role };
   return { project: { ...p, tracks: [...p.tracks, track] }, track };
 }
 
@@ -91,7 +95,7 @@ export function duplicateTrack(p: DAWProject, id: string): DAWProject {
 
 export function addMidiClip(p: DAWProject, trackId: string, startBeat: number, lengthBeats = 4, slot?: number): { project: DAWProject; clip: DAWClip | null } {
   const t = p.tracks.find((x) => x.id === trackId);
-  if (!t || t.type === 'audio') return { project: p, clip: null };
+  if (!t || t.type !== 'midi') return { project: p, clip: null }; // audio, return and bus tracks take no MIDI
   const clip = createMidiClip(t, Math.max(0, startBeat), lengthBeats);
   if (slot !== undefined) clip.slot = slot;
   return { project: mapTrack(p, trackId, (x) => ({ ...x, clips: [...x.clips, clip] })), clip };
@@ -177,4 +181,23 @@ export function quantizeNotes(notes: MIDINote[], grid: number, lengths = false):
     startBeat: Math.max(0, Math.round(n.startBeat / grid) * grid),
     lengthBeats: lengths ? Math.max(grid, Math.round(n.lengthBeats / grid) * grid) : n.lengthBeats,
   }));
+}
+
+
+/**
+ * Where a double-clicked MIDI clip starts. The first clip on a track starts at
+ * bar 1, so a beat begins with the song; after that, clips land on the bar
+ * that was clicked. Returns and buses take no clips (null).
+ */
+export function newClipStart(p: DAWProject, trackId: string, clickedBeat: number): number | null {
+  const t = p.tracks.find((x) => x.id === trackId);
+  if (!t || t.type !== 'midi') return null;
+  if (!t.clips.some((c) => c.slot === undefined || c.slot === null)) return 0; // session-slot clips don't count
+  return Math.max(0, clickedBeat);
+}
+
+/** The selected clip if it sits on this track, otherwise nothing. */
+export function clipOnTrack(p: DAWProject, clipId: string | null, trackId: string): string | null {
+  if (!clipId) return null;
+  return findClip(p, clipId)?.track.id === trackId ? clipId : null;
 }

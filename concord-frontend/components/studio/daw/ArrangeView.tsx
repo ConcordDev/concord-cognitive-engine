@@ -52,6 +52,13 @@ export interface ArrangeViewProps {
 
 const snapTo = (b: number, grid: number) => Math.round(b / grid) * grid;
 
+/** What a lane says it takes, shown as its tooltip. */
+export function laneHint(type: DAWTrack['type'], hasClips: boolean): string {
+  if (type === 'audio') return 'Arm and record, or drop audio files here';
+  if (type !== 'midi') return 'Return and bus tracks process audio from sends. They hold no clips.';
+  return hasClips ? 'Double-click to add a MIDI clip at that bar' : 'Double-click to add a MIDI clip. The first clip on a track starts at bar 1.';
+}
+
 function TrackIcon({ t }: { t: DAWTrack }) {
   const k = trackKind(t);
   const I = k === 'audio' ? Mic : k === 'drums' ? Drum : Piano;
@@ -353,13 +360,13 @@ export function ArrangeView(p: ArrangeViewProps) {
               className={cn('relative border-b border-white/5', p.selectedTrackId === t.id ? 'bg-white/[0.02]' : '')}
               style={{ width, height: TRACK_H, backgroundImage: `repeating-linear-gradient(90deg, rgba(255,255,255,0.05) 0 1px, transparent 1px ${bw * bpb}px)` }}
               onDoubleClick={(e) => {
-                if (t.type === 'audio') return;
+                if (t.type !== 'midi') return; // audio lanes take recordings and files; returns and buses hold no clips
                 p.onCreateClip(t.id, Math.floor(beatFromClientX(e.clientX) / bpb) * bpb);
               }}
               onPointerDown={(e) => { if (e.target === e.currentTarget) { p.onSelectTrack(t.id); p.onSelectClip(null); } }}
               onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => onLaneDrop(e, t.id)}
-              title={t.type === 'audio' ? 'Arm and record, or drop audio files here' : 'Double-click to create a MIDI clip'}
+              title={laneHint(t.type, t.clips.length > 0)}
             >
               {drag?.mode === 'move' && drag.trackIndex === ti && drag.origTrackIndex !== ti && dropAction !== 'move' && (
                 <div className={cn('pointer-events-none absolute inset-0 z-[5] flex items-center justify-end px-3 text-[11px]', dropAction === 'sample' ? 'bg-violet-500/15 text-violet-100' : 'bg-rose-500/10 text-rose-200')} data-testid="studio-drop-hint">
