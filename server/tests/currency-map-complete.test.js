@@ -33,10 +33,18 @@ const EXCLUDED_FILES = new Set([
   "migrations/415_hermes_zero_balance.js",
 ]);
 
+// Source only: dependencies (node_modules) and runtime output (data/) are
+// not server files, and other suites create and delete files under data/
+// while this scan runs — statting one mid-delete threw ENOENT.
+const SKIP_DIRS = new Set(["node_modules", "data", ".git"]);
+
 function* walk(dir) {
   for (const name of readdirSync(dir)) {
+    if (SKIP_DIRS.has(name)) continue;
     const p = join(dir, name);
-    if (statSync(p).isDirectory()) yield* walk(p);
+    let st;
+    try { st = statSync(p); } catch (e) { if (e?.code === "ENOENT") continue; throw e; }
+    if (st.isDirectory()) yield* walk(p);
     else if (name.endsWith(".js") || name.endsWith(".mjs")) yield p;
   }
 }

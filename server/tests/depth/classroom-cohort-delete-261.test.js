@@ -51,10 +51,14 @@ function makeDb() {
     if (isSelect && s.includes("FROM homework_submissions WHERE cohort_id")) {
       return { all: (id) => tables.homework_submissions.filter((r) => r.cohort_id === Number(id)) };
     }
-    if (s.includes("DELETE FROM peer_reviews WHERE submission_id")) {
-      return run((sid) => {
+    // One statement: peer reviews of every homework submission in the cohort
+    // (DELETE ... WHERE submission_id IN (SELECT id FROM homework_submissions
+    // WHERE cohort_id = ?)), bound with the cohort id.
+    if (s.includes("DELETE FROM peer_reviews WHERE submission_id IN (SELECT id FROM homework_submissions WHERE cohort_id")) {
+      return run((cohortId) => {
+        const subIds = new Set(tables.homework_submissions.filter((h) => h.cohort_id === Number(cohortId)).map((h) => h.id));
         const before = tables.peer_reviews.length;
-        tables.peer_reviews = tables.peer_reviews.filter((r) => r.submission_id !== Number(sid));
+        tables.peer_reviews = tables.peer_reviews.filter((r) => !subIds.has(r.submission_id));
         return before - tables.peer_reviews.length;
       });
     }

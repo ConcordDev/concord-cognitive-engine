@@ -120,6 +120,15 @@ describe("fetchIcsText", () => {
     assert.equal(b.ok, false);
     assert.match(b.error, /unreachable/);
   });
+  it("a host that does not resolve is unreachable, not blocked (and nothing is requested)", async () => {
+    // .invalid is reserved (RFC 2606): it never resolves, online or offline.
+    const log = [];
+    const r = await fetchIcsText("https://feed.concord-test.invalid/a.ics", { fetchOpts: mk([], log) });
+    assert.equal(r.ok, false);
+    assert.match(r.error, /^feed unreachable: /);
+    assert.doesNotMatch(r.error, /blocked/);
+    assert.equal(log.length, 0, "an unresolved host is never requested");
+  });
   it("times out a hung feed", async () => {
     const r = await fetchIcsText("https://93.184.216.34/a.ics", { timeoutMs: 40, fetchOpts: { pinnedFetchImpl: (check, init) => new Promise((_res, rej) => init.signal.addEventListener("abort", () => rej(new Error("aborted")))) } });
     assert.equal(r.ok, false);
