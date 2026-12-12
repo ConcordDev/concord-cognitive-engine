@@ -251,6 +251,11 @@ export const LENS_STATE_KEYS = Object.freeze([
   // a restart 404'd every outstanding /api/esign/:token while the envelope
   // stayed out_for_signature. Root value is Map<token, entry>.
   "esignLinks",
+  // Frontier run log (capped at FRONTIER_RUN_LOG_CAP per user; the lens
+  // export carries it) and the per-user autosaved mail compose draft. Both
+  // domains were written for the snapshot but never registered here, so a
+  // restart dropped them.
+  "frontierLens", "mailLens",
   // Sparks prediction positions, inheritance pacts, agency AMS records,
   // and service-market listings/orders. See MONEY_SNAPSHOT_KEYS.
   ...MONEY_SNAPSHOT_KEYS,
@@ -267,6 +272,7 @@ export const SNAPSHOT_EXCLUDED_STATE_KEYS = Object.freeze({
   presenceHeartbeats: "ephemeral live presence; a heartbeat outside the online window is not a kept record",
   concordLinkFrontier: "SQLite is the restart record; the Map is a cache",
   stakingAprHistory: "intentionally memory-only: cosmetic APR chart samples, not positions; stake positions are ledger rows",
+  lensDomainIndex: "derived index over lensArtifacts (domain to artifact ids); server.js rebuilds it from lensArtifacts at every boot",
   lensArtifacts: "SQLite write-through store; _serializeState omits it on purpose so hydration does not replace the live store with a plain Map",
   meshConsensusDags: "excluded: each entry holds an Ed25519 keypair generated on first use; private keys must not enter the snapshot",
   meshChannels: "excluded: a channel record stores the pre-shared key in psk; credentials must not enter the snapshot. Nodes, messages, the outbound queue, and the id counter are snapshotted without it",
@@ -828,6 +834,12 @@ export function hydrateLensState(STATE, persisted) {
   for (const key of LENS_STATE_KEYS) {
     const lensPersisted = persisted[key];
     if (lensPersisted == null) continue;
+    // An empty bag carries no records. Installing it would make the
+    // domain's `if (!STATE.x)` initializer skip, leaving its Maps
+    // undefined (telecom.towers.has, wellnessLens.*, …) — and the next
+    // save would write the same {} back. Leave the key unset instead so
+    // the domain builds its real store on first use.
+    if (isPlainObject(lensPersisted) && Object.keys(lensPersisted).length === 0) continue;
     if (typeof lensPersisted !== "object") {
       STATE[key] = lensPersisted;
       continue;

@@ -20,7 +20,7 @@
     { "input": {}, "expect": { "ok": true } },
     { "input": { "type": "photo" }, "expect": { "ok": true } },
     { "input": { "type": "video", "scenes": [{ "type": "wide", "duration": 90 }, { "type": "close", "duration": 30 }] }, "expect": { "ok": true } },
-    { "input": { "type": "video", "scenes": [{ "type": "x", "duration": "1e999" }, { "type": "y", "duration": "NaN" }] }, "expect": { "ok": true } },
+    { "input": { "type": "video", "scenes": [{ "type": "x", "duration": "1e999" }, { "type": "y", "duration": "NaN" }] }, "expect": { "ok": false, "error": "invalid_input" } },
     { "input": { "scenes": "nope" }, "expect": { "ok": true } }
   ],
   "_note": "LENS_ACTIONS handler backing CreativeActionPanel.tsx 'Scenes JSON' → Shots. Component renders r.result.{totalShots, estimatedRuntime, equipmentList} + shots[].{shotNumber,type,duration}; field-aligned 2026-06. POISON: durations via cvNum (Number coercion + Number.isFinite gate) so '1e999'/'NaN' collapse to a finite default; estimatedRuntime stays finite. Deterministic pure compute. Pinned by server/tests/creative-lens-macros.test.js."

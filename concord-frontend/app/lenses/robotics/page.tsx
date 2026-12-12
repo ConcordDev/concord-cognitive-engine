@@ -17,7 +17,7 @@ import { UrdfViewer } from '@/components/robotics/UrdfViewer';
 import { TeleopConsole } from '@/components/robotics/TeleopConsole';
 import { SensorLogPanel } from '@/components/robotics/SensorLogPanel';
 import { PipingProvider } from '@/components/panel-polish';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { Plus } from 'lucide-react';
 import { useRealtimeLens } from '@/hooks/useRealtimeLens';
 import { LiveIndicator } from '@/components/lens/LiveIndicator';
@@ -45,6 +45,18 @@ export default function RoboticsLensPage() {
   const [robots, setRobots] = useState<RobotRow[]>([]);
   const [selected, setSelected] = useState<RobotRow | null>(null);
   const { latestData: realtimeData, isLive, lastUpdated, insights } = useRealtimeLens('robotics');
+
+  // FIX-robotics-001: selecting a tab swapped the content below the
+  // arXiv panel but never brought it into view — every tab's own
+  // content existed below the fold and the viewport did not move.
+  // Scroll the tab-content region into view on tab change (block
+  // 'nearest' so the page is not yanked when the content is already
+  // visible). Keyboard commands and the Register CTA funnel through
+  // setActiveTab, so they are covered by the same effect.
+  const tabContentRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    tabContentRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, [activeTab]);
 
   // Lens-scoped keyboard commands.
   useLensCommand(
@@ -108,6 +120,8 @@ export default function RoboticsLensPage() {
           <ArxivPanel domain="robotics" title="arXiv · Robotics (cs.RO)" />
         </div>
 
+        {/* Tab content — the region a tab change must bring into view. */}
+        <div ref={tabContentRef}>
         {/* Robot selector — shared across the per-robot tabs. */}
         {['telemetry', 'teleop', 'sensors'].includes(activeTab) && robots.length > 0 && (
           <div className="flex items-center gap-2">
@@ -154,6 +168,7 @@ export default function RoboticsLensPage() {
             ? <p className="text-gray-400 text-sm text-center py-6">Register a robot in the Fleet tab first.</p>
             : <SensorLogPanel robot={selected} />
         )}
+        </div>
 
         {/* Calculator workbench */}
         <PipingProvider>

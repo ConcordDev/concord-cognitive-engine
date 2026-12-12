@@ -1,11 +1,14 @@
 // Contract tests for household (Open Food Facts) + commonsense
 // (ConceptNet) + fork (GitHub) real-API macros.
 
-import { describe, it, before, beforeEach } from "node:test";
+import { describe, it, before, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import registerHouseholdActions from "../domains/household.js";
 import registerCommonsenseActions from "../domains/commonsense.js";
 import registerForkActions from "../domains/fork.js";
+import { __setPublicFetchTestTransport } from "../lib/public-fetch.js";
+import { _resetFeedCacheForTests, configureFeedCache } from "../lib/feed-cache.js";
+import { ensureFoodFeedSources } from "../lib/food-feed-sources.js";
 
 const ACTIONS = new Map();
 function register(domain, name, fn) { ACTIONS.set(`${domain}.${name}`, fn); }
@@ -24,6 +27,19 @@ before(() => {
 beforeEach(() => {
   globalThis.fetch = async () => { throw new Error("network disabled in tests"); };
   delete process.env.GITHUB_TOKEN;
+  // Open Food Facts now goes through feed-cache sources (cached, budgeted, SSRF-guarded). Each test
+  // gets a fresh cache — no cached product or upstream backoff carries over — and the guarded
+  // transport is routed to this test's mocked fetch, so egress stays fully mocked.
+  _resetFeedCacheForTests();
+  configureFeedCache({ sleep: async () => {}, log: () => {}, logUpstream: null });
+  ensureFoodFeedSources();
+  __setPublicFetchTestTransport((url, init) => globalThis.fetch(url, init));
+});
+
+afterEach(() => {
+  __setPublicFetchTestTransport(null);
+  _resetFeedCacheForTests();
+  ensureFoodFeedSources();
 });
 
 const ctxA = { actor: { userId: "user_a" }, userId: "user_a" };

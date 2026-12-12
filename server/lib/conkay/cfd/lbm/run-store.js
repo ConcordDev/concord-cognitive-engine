@@ -1,3 +1,4 @@
+// @sync-fs-ok: ConKay solvers run synchronously inside the physics registry; this reads a small local run receipt and its force series, the same pattern as the sibling OpenFOAM run-store (../run-store.js).
 // server/lib/conkay/cfd/lbm/run-store.js
 //
 // Recorded aero.lbm runs, one directory per cad.body kernel request hash, beside the OpenFOAM record:

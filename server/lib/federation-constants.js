@@ -60,7 +60,7 @@ export const FEDERATION = Object.freeze({
   CRI_OFFLINE_THRESHOLD_MS: 300_000,     // 5 minutes without heartbeat = offline
 
   // Fee rate (from economic spec)
-  UNIVERSAL_FEE_RATE: 0.0546,            // 5.46%
+  UNIVERSAL_FEE_RATE: 0.06,              // 6% marketplace total (4% + 2% coin fee)
 
   // Fee split: 80% reserves / 10% operating / 10% payroll
   FEE_SPLIT: { reserves: 0.80, operating: 0.10, payroll: 0.10 },

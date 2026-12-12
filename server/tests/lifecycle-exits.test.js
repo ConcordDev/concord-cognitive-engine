@@ -266,7 +266,9 @@ describe("insurance esign-void + esign-delete (FIX-insurance-012)", () => {
   it("a completed envelope can be neither voided nor deleted", async () => {
     const c = await call("insurance", "esign-create", ctxA, { title: "Bound", signers: [{ name: "Bo" }] });
     const id = c.result.envelope.id;
-    const sign = await call("insurance", "esign-sign", ctxA, { id, signerName: "Bo" });
+    // FIX-insurance-011: signing needs the signer's own token (shared at creation), not just the name.
+    const token = c.result.envelope.signers[0].signToken;
+    const sign = await call("insurance", "esign-sign", ctxA, { id, signerName: "Bo", token });
     assert.equal(sign.ok, true);
     assert.equal(sign.result.status, "completed");
 

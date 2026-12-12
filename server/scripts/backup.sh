@@ -1,7 +1,10 @@
 #!/bin/bash
 # NO_DUTCH_BACKUP_THROTTLE 2026-09-05 — avoid sqlite3 .backup temp-copy storms on low disk.
 # If a backup newer than 20h exists under BACKUP_DIR/today, skip. Prefer server runBackup stream.
-_THROTTLE_MARKER_DIR="${BACKUP_DIR:-./data/backups}"
+# Same folder the server's runBackup writes (server.js: BACKUP_DIR, else
+# DATA_DIR/backups) — resolved from DATA_DIR, never from whatever the current
+# directory happens to hold (a stray ./data/backups throttled the wrong box).
+_THROTTLE_MARKER_DIR="${BACKUP_DIR:-${DATA_DIR:-./data}/backups}"
 _TODAY=$(date +%F)
 if [ -d "$_THROTTLE_MARKER_DIR/$_TODAY" ]; then
   _newest=$(find "$_THROTTLE_MARKER_DIR/$_TODAY" -type f -name 'concord.db*' -mtime -1 2>/dev/null | head -1)
@@ -109,6 +112,6 @@ ls -t concord-*.db 2>/dev/null | tail -n +$((RETAIN_COUNT + 1)) | xargs -r rm -f
 # Prune artifact archives
 ls -t artifacts-*.tar.gz 2>/dev/null | tail -n +$((RETAIN_COUNT + 1)) | xargs -r rm -f || true
 
-echo "[Backup] $TIMESTAMP — OK ($COMPRESSED_SIZE)"
+echo "[Backup] $TIMESTAMP — OK (${COMPRESSED_SIZE:-no database backup})"
 echo "[Backup] Done. Backups in $BACKUP_DIR:"
 ls -lh "$BACKUP_DIR" 2>/dev/null || echo "  (empty)"

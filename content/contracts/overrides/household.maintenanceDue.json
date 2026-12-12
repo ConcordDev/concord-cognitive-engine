@@ -24,7 +24,7 @@
     { "input": { "maintenanceItems": [] }, "expect": { "ok": true } },
     { "input": { "maintenanceItems": [{ "name": "Smoke detector", "lastServiceDate": "2025-01-01", "intervalDays": 365 }], "lookaheadDays": 30 }, "expect": { "ok": true } },
     { "input": { "maintenanceItems": [{ "name": "Gutters" }] }, "expect": { "ok": true } },
-    { "input": { "maintenanceItems": [{ "name": "X", "lastServiceDate": "garbage", "intervalDays": "Infinity" }], "lookaheadDays": "NaN" }, "expect": { "ok": true } }
+    { "input": { "maintenanceItems": [{ "name": "X", "lastServiceDate": "garbage", "intervalDays": "Infinity" }], "lookaheadDays": "NaN" }, "expect": { "ok": false, "error": "invalid_input" } }
   ],
   "_note": "LENS_ACTIONS handler. Dispatch key 'household.maintenanceDue'. Reads artifact.data.maintenanceItems || params.maintenanceItems. Computes nextDue = lastServiceDate + intervalDays; buckets overdue / upcoming (within lookaheadDays) / current. Never-serviced items are overdue with daysOverdue:null. POISON: lastServiceDate via finiteDate (bad date → null → never-serviced, no NaN), intervalDays via finiteInt(...,365), lookaheadDays via finiteNum(...,30) — every count + day delta stays FINITE. Pinned by server/tests/household-lens-macros.test.js."
 }

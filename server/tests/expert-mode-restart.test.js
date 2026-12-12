@@ -16,6 +16,8 @@ import registerExpertModeMacros from "../domains/expert-mode.js";
 import { serializeLensState, hydrateLensState, LENS_STATE_KEYS } from "../lib/lens-state-persistence.js";
 import { httpStatusForLensFailure } from "../lib/lens-run-http.js";
 import { up as upMig170 } from "../migrations/170_byo_brain_overrides.js";
+import { up as upMig525 } from "../migrations/525_ai_cost_controls.js";
+import { __setPublicFetchTestTransport } from "../lib/public-fetch.js";
 
 const ACTIONS = new Map();
 function register(domain, name, fn) {
@@ -40,6 +42,7 @@ function setupDb() {
     );
   `);
   upMig170(db);
+  upMig525(db); // free-brain daily budget (ai_usage_daily); without it the brain call fails closed
   db.prepare(
     `INSERT INTO dtus (id, title, content, creator_id, scope, minted_by_provider, minted_by_model)
      VALUES (?, ?, ?, ?, ?, ?, ?)`,
@@ -92,6 +95,9 @@ before(() => {
 });
 
 beforeEach(() => {
+  // SB-07: robots.txt (and other scheduled fetches) go through the SSRF guard, which resolves DNS
+  // itself. Route that guarded transport to this file's mocked fetch so egress stays fully mocked.
+  __setPublicFetchTestTransport((url, init) => globalThis.fetch(url, init));
   globalThis.fetch = async () => {
     throw new Error("network disabled in tests");
   };
@@ -99,6 +105,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  __setPublicFetchTestTransport(null);
   delete globalThis.fetch;
 });
 

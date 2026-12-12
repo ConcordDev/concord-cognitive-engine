@@ -583,6 +583,9 @@ describe("council decisions — archive / search / delete", () => {
 });
 
 describe("council.budget-simulate — no invented projection", () => {
+  // Authoring requires membership (FIX-council-008 rider, d4e98ce068).
+  beforeEach(() => { call("member-join", ctxA, {}); });
+
   it("refuses an empty budget instead of storing confidence 0.5", () => {
     const created = call("proposal-create", ctxA, { title: "Road repair" });
     const id = created.result.proposal.id;

@@ -18,7 +18,7 @@
     { "input": {}, "expect": { "ok": true } },
     { "input": { "tasks": [] }, "expect": { "ok": true } },
     { "input": { "tasks": [{ "name": "A", "duration": 5, "dependencies": [] }, { "name": "B", "duration": 7, "dependencies": ["A"] }], "startDate": "2026-06-01" }, "expect": { "ok": true } },
-    { "input": { "tasks": [{ "name": "C", "duration": "NaN", "dependencies": ["ghost"] }], "startDate": "<script>alert(1)</script>" }, "expect": { "ok": true } },
+    { "input": { "tasks": [{ "name": "C", "duration": "NaN", "dependencies": ["ghost"] }], "startDate": "<script>alert(1)</script>" }, "expect": { "ok": false, "error": "invalid_input" } },
     { "input": { "tasks": [{ "name": "D", "duration": 1e308, "dependencies": [] }] }, "expect": { "ok": true } },
     { "input": { "tasks": "boom" }, "expect": {} }
   ],

@@ -20,6 +20,7 @@
 import { CREDIT_ROW_PREDICATE } from "../economy/balances.js";
 import { earnedWithdrawableBalance } from "../economy/withdrawals.js";
 import { getAncestorChain } from "../economy/royalty-cascade.js";
+import { minWithdrawCoins } from "../economy/fees.js";
 
 const TRENDING_WINDOW_MS = 24 * 60 * 60 * 1000;
 
@@ -322,7 +323,7 @@ export function computeWithdrawalEligibility(db, userId) {
       ).all(userId);
     } catch { /* table may not exist on minimal builds */ }
 
-    const minWithdraw = Number(process.env.MIN_WITHDRAW_TOKENS) || 10; // GB-1630: minimum is 10 CC (founder ruling, 2026-12-02)
+    const minWithdraw = minWithdrawCoins(); // spec D8: 15 coin, locked (config can only raise it)
 
     return {
       ok: true,

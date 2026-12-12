@@ -422,7 +422,7 @@ export const FILM_OWNERSHIP = Object.freeze({
 // ═══════════════════════════════════════════════════════════════════════════
 // MONETIZATION FLOW
 // Inherits core fee schedule from fees.js and royalty-cascade.js:
-//   Platform fee: 1.46%, Marketplace fee: 4%, Total: 5.46%
+//   Coin fee: 2%, Marketplace fee: 4%, Total: 6%
 //   Royalty cascade: 21% initial, halving, 0.05% floor
 // Film-specific: component sales auto-cite parent film DTU.
 // ═══════════════════════════════════════════════════════════════════════════

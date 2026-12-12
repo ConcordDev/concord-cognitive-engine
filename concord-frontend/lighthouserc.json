@@ -14,9 +14,9 @@
         "http://localhost:3000/lenses/expert-mode",
         "http://localhost:3000/lenses/byo-keys",
         "http://localhost:3000/lenses/event-timeline",
-        "http://localhost:3000/lenses/dtu",
+        "http://localhost:3000/lenses/dtus",
         "http://localhost:3000/lenses/world",
-        "http://localhost:3000/lenses/hub"
+        "http://localhost:3000/hub"
       ],
       "numberOfRuns": 3,
       "startServerCommand": "npm run start:ci",

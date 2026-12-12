@@ -2,8 +2,10 @@
 // society (World Bank Open Data), gallery (Cleveland Museum of Art +
 // Smithsonian Open Access), classroom (Open Library).
 
-import { describe, it, before, beforeEach } from "node:test";
+import { describe, it, before, beforeEach, after } from "node:test";
 import assert from "node:assert/strict";
+import { __setPublicFetchTestTransport } from "../lib/public-fetch.js";
+import { clearExternalFetchCache } from "../lib/external-fetch.js";
 import registerSocietyActions from "../domains/society.js";
 import registerGalleryActions from "../domains/gallery.js";
 import registerClassroomActions from "../domains/classroom.js";
@@ -17,12 +19,18 @@ function call(name, ctx, params = {}) {
 }
 
 before(() => {
+  // Domains reach the network through fetchPublicUrl (DNS + SSRF guard), not a bare
+  // fetch(); hand that transport to each subtest's globalThis.fetch mock.
+  __setPublicFetchTestTransport((url, init) => globalThis.fetch(url, init));
   registerSocietyActions(register);
   registerGalleryActions(register);
   registerClassroomActions(register);
 });
 
+after(() => __setPublicFetchTestTransport(null));
+
 beforeEach(() => {
+  clearExternalFetchCache();
   globalThis.fetch = async () => { throw new Error("network disabled in tests"); };
   delete process.env.DATA_GOV_API_KEY;
 });

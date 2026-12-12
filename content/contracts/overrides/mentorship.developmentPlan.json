@@ -19,11 +19,11 @@
     "output.ok === true || typeof (output.error || output.message) === 'string'"
   ],
   "fuzz_cases": [
-    { "input": {}, "expect": { "ok": true } },
+    { "input": {}, "expect": { "ok": false } },
     { "input": { "currentSkills": ["js", "ts"], "targetRole": "Lead", "skillGaps": ["architecture"] }, "expect": { "ok": true } },
-    { "input": { "skills": ["react"], "targetRole": "Staff" }, "expect": { "ok": true } },
-    { "input": { "currentSkills": "Infinity", "targetRole": 42, "skillGaps": "1e999" }, "expect": { "ok": true } },
-    { "input": { "targetRole": "" }, "expect": { "ok": true } }
+    { "input": { "skills": ["react"], "targetRole": "Staff" }, "expect": { "ok": false } },
+    { "input": { "currentSkills": "Infinity", "targetRole": 42, "skillGaps": "1e999" }, "expect": { "ok": false, "error": "invalid_input" } },
+    { "input": { "targetRole": "" }, "expect": { "ok": false } }
   ],
   "_note": "LENS_ACTIONS handler. Dispatch key 'mentorship.developmentPlan'. Deterministic pure compute. Accepts explicit currentSkills (component) OR relation skills[] (inline panel). Empty/blank targetRole → 'next level'. Empty skillGaps → guidance placeholder. Fixed 4-phase / 26-week milestone roadmap. POISON: non-array currentSkills/skillGaps coerce to []; currentSkillCount always FINITE. Authored spec pinned by server/tests/mentorship-lens-macros.test.js."
 }

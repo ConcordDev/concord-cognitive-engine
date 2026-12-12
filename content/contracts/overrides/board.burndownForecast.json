@@ -20,9 +20,9 @@
   "fuzz_cases": [
     { "input": { "sprints": [], "remainingPoints": 50 }, "expect": { "ok": true } },
     { "input": { "sprints": [{ "id": "s1", "completedPoints": 10 }, { "id": "s2", "completedPoints": 20 }, { "id": "s3", "completedPoints": 15 }], "remainingPoints": 60 }, "expect": { "ok": true } },
-    { "input": { "sprints": [{ "completedPoints": 10 }], "remainingPoints": "1e999" }, "expect": { "ok": true } },
-    { "input": { "sprints": [{ "completedPoints": "1e999" }, { "completedPoints": "Infinity" }, { "completedPoints": 15 }], "remainingPoints": 30 }, "expect": { "ok": true } },
-    { "input": { "sprints": [{ "completedPoints": 10 }], "remainingPoints": 5, "simulations": 1e999 }, "expect": { "ok": true } },
+    { "input": { "sprints": [{ "completedPoints": 10 }], "remainingPoints": "1e999" }, "expect": { "ok": false, "error": "invalid_input" } },
+    { "input": { "sprints": [{ "completedPoints": "1e999" }, { "completedPoints": "Infinity" }, { "completedPoints": 15 }], "remainingPoints": 30 }, "expect": { "ok": false, "error": "invalid_input" } },
+    { "input": { "sprints": [{ "completedPoints": 10 }], "remainingPoints": 5, "simulations": 1e999 }, "expect": { "ok": false, "error": "invalid_input" } },
     { "input": { "sprints": "nope", "remainingPoints": 10 }, "expect": { "ok": true } },
     { "input": {}, "expect": { "ok": true } }
   ],

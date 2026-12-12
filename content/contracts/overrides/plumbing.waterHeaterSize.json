@@ -24,7 +24,7 @@
     { "input": { "artifact": { "data": { "household": 4, "simultaneousFixtures": 2 } } }, "expect": { "ok": true } },
     { "input": { "artifact": { "data": { "household": 6, "simultaneousFixtures": 3 } } }, "expect": { "ok": true } },
     { "input": { "artifact": { "data": {} } }, "expect": { "ok": true } },
-    { "input": { "artifact": { "data": { "household": "x", "simultaneousFixtures": "NaN", "tempRiseF": "Infinity" } } }, "expect": { "ok": true } }
+    { "input": { "artifact": { "data": { "household": "x", "simultaneousFixtures": "NaN", "tempRiseF": "Infinity" } } }, "expect": { "ok": false, "error": "invalid_input" } }
   ],
   "_note": "Pure compute, reads artifact.data. peakGPM = simultaneous·2.5 ; tank = ceil(people·15/10)·10 gal ; tankless kW = round(peakGPM·8.33·60·ΔT/3412) (ΔT default 70°F, overridable via tempRiseF) ; firstHour = round(tank·1.5). Non-finite household/fixtures/ΔT fall to defaults (2/2/70) via Number.isFinite guards — Infinity ΔT no longer leaks an 'Infinity kW' card (2026-06-28). people > 4 → tankless recommendation. PlumbCalc.tsx WaterHeaterSizer renders household/peakDemandGPM/tankRecommendation/tanklessRecommendation/firstHourRating/recommendation EXACTLY — fields verified aligned, no phantoms."
 }

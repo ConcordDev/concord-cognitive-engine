@@ -8,7 +8,7 @@
 import { randomUUID } from "crypto";
 import { publish as publishRuntimeEvent } from "../lib/runtime/event-bus.js";
 import { recordTransactionBatch, generateTxId } from "./ledger.js";
-import { PLATFORM_ACCOUNT_ID } from "./fees.js";
+import { PLATFORM_ACCOUNT_ID, calculateFee } from "./fees.js";
 import { canCiteDtu, canCiteSpecificDtu } from "../lib/consent.js";
 import {
   grantEarnedStorage,
@@ -317,7 +317,7 @@ export function distributeRoyalties(db, { contentId, transactionAmount, sourceTx
 
   // Calculate payout amounts with 30% cap
   // Seller protection: royalties never exceed 30% of sale price
-  // Seller always keeps at least 64.54% (100% - 5.46% fees - 30% max royalties)
+  // Seller always keeps at least 64% (100% - 6% fees - 30% max royalties)
   const MAX_ROYALTY_RATE = 0.30;
   const maxRoyaltyPool = Math.round(transactionAmount * MAX_ROYALTY_RATE * 100) / 100;
   const payouts = [];
@@ -392,6 +392,10 @@ export function distributeRoyalties(db, { contentId, transactionAmount, sourceTx
   const doRoyalties = db.transaction(() => {
     const ledgerEntries = [];
     const payoutRecords = [];
+    // Spec D5: each royalty payout carries the 2% coin fee. The recipient
+    // keeps amount − fee; the fee is credited to __PLATFORM__. Fee rows go
+    // after every payout row so results[i] still maps to payoutRecords[i].
+    const feeEntries = [];
 
     for (const payout of payouts) {
       const txId = generateTxId();
@@ -409,14 +413,18 @@ export function distributeRoyalties(db, { contentId, transactionAmount, sourceTx
       const parentWorld = ancestorWorldIds.get(payout.contentId) ?? null;
       const crossWorldHop = !!(childWorldId && parentWorld && parentWorld !== childWorldId);
 
+      const { fee: royaltyFee, net: royaltyNet } = payout.recipientId === PLATFORM_ACCOUNT_ID
+        ? { fee: 0, net: payout.amount }
+        : calculateFee("ROYALTY_PAYOUT", payout.amount);
+
       ledgerEntries.push({
         id: txId,
         type: "ROYALTY_PAYOUT",
         from: sellerId || PLATFORM_ACCOUNT_ID,
         to: payout.recipientId,
         amount: payout.amount,
-        fee: 0,
-        net: payout.amount,
+        fee: royaltyFee,
+        net: royaltyNet,
         status: "complete",
         refId: royaltyRefId,
         metadata: {
@@ -437,6 +445,23 @@ export function distributeRoyalties(db, { contentId, transactionAmount, sourceTx
         ip,
       });
 
+      if (royaltyFee > 0) {
+        feeEntries.push({
+          id: generateTxId(),
+          type: "FEE",
+          from: null,
+          to: PLATFORM_ACCOUNT_ID,
+          amount: royaltyFee,
+          fee: 0,
+          net: royaltyFee,
+          status: "complete",
+          refId: royaltyRefId,
+          metadata: { batchId, role: "fee", sourceType: "ROYALTY_PAYOUT", royaltyTxId: txId, recipientId: payout.recipientId },
+          requestId,
+          ip,
+        });
+      }
+
       // Payout record for tracking
       payoutRecords.push({
         id: uid("rpy"),
@@ -450,7 +475,7 @@ export function distributeRoyalties(db, { contentId, transactionAmount, sourceTx
       });
     }
 
-    const results = recordTransactionBatch(db, ledgerEntries);
+    const results = recordTransactionBatch(db, [...ledgerEntries, ...feeEntries]);
 
     // Record payout details
     const stmt = db.prepare(`
@@ -526,10 +551,13 @@ export function distributeRoyalties(db, { contentId, transactionAmount, sourceTx
       ok: true,
       batchId,
       totalRoyalties,
-      payouts: payouts.map((p, i) => ({
-        ...p,
-        ledgerEntryId: results[i]?.id,
-      })),
+      payouts: payouts.map((p, i) => {
+        // The same fee/net the ledger row above recorded (spec D5).
+        const { fee, net } = p.recipientId === PLATFORM_ACCOUNT_ID
+          ? { fee: 0, net: p.amount }
+          : calculateFee("ROYALTY_PAYOUT", p.amount);
+        return { ...p, fee, net, ledgerEntryId: results[i]?.id };
+      }),
       transactionCount: results.length,
     };
   } catch (err) {

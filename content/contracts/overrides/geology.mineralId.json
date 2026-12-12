@@ -23,7 +23,7 @@
   "fuzz_cases": [
     { "input": { "artifact": { "data": { "name": "Quartz", "hardness": 7, "streak": "white", "cleavage": "none", "specificGravity": 2.65, "color": "clear" } } }, "expect": { "ok": true } },
     { "input": { "artifact": { "data": { "name": "Unknown", "hardness": 3 } } }, "expect": { "ok": true } },
-    { "input": { "artifact": { "data": { "hardness": "Infinity", "specificGravity": "1e999" } } }, "expect": { "ok": true } },
+    { "input": { "artifact": { "data": { "hardness": "Infinity", "specificGravity": "1e999" } } }, "expect": { "ok": false, "error": "invalid_input" } },
     { "input": { "artifact": { "data": { "hardness": -5 } } }, "expect": { "ok": true } },
     { "input": { "artifact": { "data": {} } }, "expect": { "ok": true } }
   ],

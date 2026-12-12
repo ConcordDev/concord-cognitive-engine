@@ -4,6 +4,9 @@
 import { describe, it, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { checkRobotsTxt } from "../emergent/entity-web-exploration.js";
+import { useFeedFetchStub } from "./lib/feed-fetch-stub.js";
+
+useFeedFetchStub();
 
 const realFetch = globalThis.fetch;
 const calls = [];

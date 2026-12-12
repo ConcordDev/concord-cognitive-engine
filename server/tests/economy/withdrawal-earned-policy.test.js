@@ -164,7 +164,7 @@ describe("C1 — mislabeled transfer rows never become withdrawable", () => {
   it("a peer transfer labelled ROYALTY_PAYOUT earns nothing (the C1 attack)", () => {
     executePurchase(db, { userId: "attacker", amount: 500 });
     // The exact pre-seal attack construction at the economy layer: a peer
-    // transfer whose credit row claims the 0%-fee royalty type.
+    // transfer whose credit row claims the royalty type (0% fee before spec D5).
     const res = executeTransfer(db, {
       from: "attacker",
       to: "attacker-alt",
@@ -176,7 +176,9 @@ describe("C1 — mislabeled transfer rows never become withdrawable", () => {
       "SELECT * FROM economy_ledger WHERE to_user_id = 'attacker-alt' AND type = 'ROYALTY_PAYOUT'",
     ).get();
     assert.ok(credit, "the mislabeled credit row exists");
-    assert.equal(credit.fee, 0); // the fee-evasion half of C1, as constructed
+    // Spec D5: royalties carry the 2% coin fee, so the label no longer evades
+    // the fee — the fee-evasion half of C1 is closed (200 × 2% = 4).
+    assert.equal(credit.fee, 4);
     backdateLedgerRow(credit.id); // let the 48h hold pass
 
     assert.equal(earnedWithdrawableBalance(db, "attacker-alt").eligible, 0);

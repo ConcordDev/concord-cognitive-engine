@@ -91,17 +91,25 @@ describe("ConKay envelope refusal — in-envelope regressions", () => {
       assert.ok(uncomputed.every((f) => /CAD body/.test(f)), "and they are all CAD-body checks");
     }
     const byId = Object.fromEntries(r.report.requirements.map((x) => [x.id, x.status]));
+    assert.equal(byId.REQ_seats, "PASS");
     if (uncomputed.length === 0) {
       assert.equal(byId.REQ_mass, "PASS");
       assert.equal(byId.REQ_topSpeed, "PASS");
+      assert.equal(r.report.topSpeed.kmh, 295);
     } else {
-      // The body shell's mass comes from the CAD solid, so without the kernel the mass (and the top
-      // speed, which needs the mass) are honestly not computed. They may never be a FAIL.
-      assert.ok(["PASS", "NOT_COMPUTED"].includes(byId.REQ_mass), `REQ_mass is ${byId.REQ_mass}`);
-      assert.ok(["PASS", "NOT_COMPUTED"].includes(byId.REQ_topSpeed), `REQ_topSpeed is ${byId.REQ_topSpeed}`);
+      // With the CAD body on, the body shell's mass and the frontal area come from the CAD kernel. Without it
+      // those two requirements are NOT_COMPUTED (never assumed to pass, never a FAIL), each naming the CAD body,
+      // and the top speed carries no number at all (not a fabricated 0).
+      assert.equal(byId.REQ_mass, "NOT_COMPUTED");
+      assert.equal(byId.REQ_topSpeed, "NOT_COMPUTED");
+      for (const id of ["REQ_mass", "REQ_topSpeed"]) {
+        assert.match(r.session.result(`requirement.check@${id}`).reason || "", /CAD body/, `${id} names the CAD body`);
+      }
+      assert.equal(r.report.topSpeed.status, "not_computed");
+      assert.equal(r.report.topSpeed.kmh, null);
+      assert.equal(r.report.topSpeed.mph, null);
+      assert.equal(r.report.topSpeed.unlimitedKmh, null);
     }
-    assert.equal(byId.REQ_seats, "PASS");
-    if (byId.REQ_topSpeed === "PASS") assert.equal(r.report.topSpeed.kmh, 295);
   });
 
   it("mass-only impossible variant still fails REQ_mass at acceptance (others PASS)", () => {

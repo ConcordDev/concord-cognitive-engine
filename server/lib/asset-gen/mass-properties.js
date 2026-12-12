@@ -68,6 +68,34 @@ export const MATERIAL_LIBRARY = Object.freeze({
     E: 3500, yield: 50, ultimate: 60, density: 1240, poisson: 0.36,
     cte: 68, thermalK: 0.13, costPerKg: 2.2,
   },
+  // The four below came with f72fbe03bd (beam-solver materials). Values are
+  // transcribed from the engine; its entries carry the full provenance text.
+  'hdpe': {
+    label: 'HDPE (high-density polyethylene)', category: 'polymer',
+    E: 1200, yield: 26, ultimate: 31, density: 955, poisson: 0.41,
+    cte: 200, thermalK: 0.40, costPerKg: null,
+    status: 'sourced',
+  },
+  'pet': {
+    label: 'PET (polyethylene terephthalate)', category: 'polymer',
+    E: 2900, yield: 57, ultimate: 65, density: 1370, poisson: 0.40,
+    cte: 70, thermalK: 0.24, costPerKg: null,
+    status: 'default-cited',
+  },
+  'recycled-pp': {
+    label: 'Recycled PP (impact-grade, post-consumer)', category: 'polymer',
+    E: 1100, yield: 20, ultimate: 25, density: 920, poisson: 0.36,
+    cte: 104, thermalK: 0.17, costPerKg: null,
+    status: 'sourced',
+  },
+  // Screening values only: the engine marks this blend's stiffness and
+  // strength assumed-bounded; its density is a rule-of-mixtures figure.
+  'blend-d-composite': {
+    label: 'Recycled-plastic composite (USB Blend D style)', category: 'composite',
+    E: 1500, yield: 25, ultimate: 30, density: 1110, poisson: 0.40,
+    cte: 150, thermalK: 0.45, costPerKg: null,
+    status: 'assumed-bounded',
+  },
   'cfrp': {
     label: 'Carbon Fiber Reinforced Polymer', category: 'composite',
     E: 70000, yield: 600, ultimate: 600, density: 1600, poisson: 0.28,

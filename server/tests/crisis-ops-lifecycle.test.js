@@ -328,10 +328,13 @@ describe("crisis — fail-CLOSED numeric guards (assassin V2 parity)", () => {
   it("rejects poisoned numerics instead of letting them through", async () => {
     const ctx = ctxFor(db);
     // resource_upsert.quantity
+    // 8b56e4a0ef: out-of-range quantities refuse in the house invalid_input shape (HTTP 400, message shown
+    // verbatim next to the field) — never coerced.
     const q = await call("resource_upsert", ctx, { name: "x", quantity: Infinity });
     assert.equal(q.ok, false);
-    assert.equal(q.error, "bad_numeric_field");
+    assert.equal(q.error, "invalid_input");
     assert.equal(q.field, "quantity");
+    assert.match(q.message, /whole number from 1 to 1,000,000/);
 
     // resource_deploy.amount (magnitude over cap)
     const u = await call("resource_upsert", ctx, { name: "y", quantity: 5 });

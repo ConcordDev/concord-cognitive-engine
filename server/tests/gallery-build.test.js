@@ -61,9 +61,18 @@ describe("gallery F7 — export provider", () => {
     const out = await collectLensExport({ runMacro: noArtifacts, domain: "gallery", ctx: ctxA, limit: 100 });
     assert.equal(out.ok, true);
     assert.equal(out.stateBacked, true);
-    assert.equal(out.sources.stateRecords, 1);
-    assert.equal(out.artifacts.length, 1);
-    const row = out.artifacts[0];
+    // Two caller-owned records ride: the hung work (provider row, keyed by its DTU id) and the
+    // caller's own default collection the save filed it into (state leg, bucket-object store since
+    // 7a46fa8e29). Nothing else.
+    assert.equal(out.sources.stateRecords, 2);
+    assert.equal(out.artifacts.length, 2);
+    const works = out.artifacts.filter((a) => a.type === "gallery-artwork");
+    assert.equal(works.length, 1);
+    const coll = out.artifacts.filter((a) => a.type !== "gallery-artwork");
+    assert.equal(coll.length, 1);
+    assert.equal(coll[0].title, "Favorites");
+    assert.ok(coll[0].data.artworks.some((a) => a.id === saved.result.artwork.id), "the collection holds the hung work");
+    const row = works[0];
     assert.equal(row.id, "dtu_gallery_1");
     assert.equal(row.type, "gallery-artwork");
     assert.equal(row.title, "Still Life");
@@ -83,9 +92,11 @@ describe("gallery F7 — export provider", () => {
     const saved = await call("artwork-save", ctxA, { title: "Unminted" });
     assert.equal(saved.result.artwork.dtuError, "dtu_create_unavailable");
     const out = await collectLensExport({ runMacro: noArtifacts, domain: "gallery", ctx: ctxA, limit: 100 });
-    assert.equal(out.artifacts.length, 1);
-    assert.equal(out.artifacts[0].id, saved.result.artwork.id);
-    assert.equal(out.artifacts[0].data.dtuId, null);
+    const works = out.artifacts.filter((a) => a.type === "gallery-artwork");
+    assert.equal(works.length, 1);
+    assert.equal(out.artifacts.length, 2, "the work and the caller's default collection");
+    assert.equal(works[0].id, saved.result.artwork.id);
+    assert.equal(works[0].data.dtuId, null);
   });
 
   it("an export read does not create state for a caller who never hung a work", async () => {

@@ -20,7 +20,7 @@
     { "input": { "artifact": { "data": { "shifts": [{ "startTime": "2026-06-28T08:00:00.000Z", "dutyHours": 8 }] } } }, "expect": { "ok": true } },
     { "input": { "artifact": { "data": { "shifts": [{ "startTime": "2026-06-28T08:00:00.000Z", "dutyHours": 12 }] } } }, "expect": { "ok": true } },
     { "input": { "artifact": { "data": {} } }, "expect": { "ok": true } },
-    { "input": { "artifact": { "data": { "shifts": [{ "startTime": "2026-06-28T08:00:00.000Z", "dutyHours": "NaN" }] } } }, "expect": { "ok": true } }
+    { "input": { "artifact": { "data": { "shifts": [{ "startTime": "2026-06-28T08:00:00.000Z", "dutyHours": "NaN" }] } } }, "expect": { "ok": false, "error": "invalid_input" } }
   ],
   "_note": "FAR 117 duty-time limits (10h flight duty / 60h 7-day / 190h 28-day). A poisoned 'NaN' dutyHours STRING is truthy and slipped past `||`, NaN-ing every reduction — fixed with a finiteHours(...) Number() guard so the limits stay finite. Returns limits.{flightDuty,sevenDay,twentyEightDay}.{limit,actual,exceeded} + compliant + remaining*. Fixed 2026-06-28."
 }

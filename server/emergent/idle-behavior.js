@@ -105,7 +105,7 @@ export function sampleSubstrate(lens, db, limit = 5, rand = Math.random) {
     const max = db.prepare("SELECT MAX(rowid) AS m FROM dtus").get()?.m;
     if (!Number.isFinite(max) || max < 1) return [];
     const probe = lens
-      ? db.prepare("SELECT rowid AS rid, id, title, content FROM dtus WHERE lens_domain = ? AND rowid >= ? ORDER BY rowid LIMIT 1")
+      ? db.prepare("SELECT rowid AS rid, id, title, content FROM dtus WHERE lens_id = ? AND rowid >= ? ORDER BY rowid LIMIT 1")
       : db.prepare("SELECT rowid AS rid, id, title, content FROM dtus WHERE rowid >= ? ORDER BY rowid LIMIT 1");
     const seen = new Set();
     const out = [];

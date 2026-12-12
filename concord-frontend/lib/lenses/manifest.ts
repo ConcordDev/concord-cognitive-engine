@@ -1041,8 +1041,10 @@ export const LENS_MANIFESTS: LensManifest[] = [
     dataTier: 'REAL_FREE',
     emptyState: {
       headline: "Draft + check + cite.",
-      caption: "Case + clause + precedent \u2014 live CourtListener case law and USPTO PatentsView patents.",
-      firstActionLabel: "Open the workspace",
+      // Law is folded into Chambers (2026-12-11): this route opens Chambers
+      // at the Contracts room. The law.* actions are unchanged.
+      caption: "Law is now part of Chambers — case law, contracts and e-signatures live in the Chambers rooms.",
+      firstActionLabel: "Open Chambers",
     },
     firstRunGuide: {
       steps: [
@@ -1721,7 +1723,7 @@ export const LENS_MANIFESTS: LensManifest[] = [
     },
   },
 
-  // === LEGAL ===
+  // === LEGAL — Chambers (lens rebuild, 2026-12-11; Law folded in) ===
   {
     domain: 'legal',
     accentColor: '#6366f1',
@@ -1748,7 +1750,7 @@ export const LENS_MANIFESTS: LensManifest[] = [
         { caption: 'Practice: open a matter, log time entries, and see the real unbilled total on the matter.' },
         { caption: 'Case law searches CourtListener opinions. Westlaw / LexisNexis are not connected yet.' },
         { caption: 'Keep a matter report as a private DTU, then draft it in Thread. Nothing is filed or published.' },
-        { caption: 'Legal is the practice surface of the legal domain; the Law lens is its document surface (versions, redlines, e-signatures).' },
+        { caption: 'Legal is now Chambers: matters, time and trust, contracts, research and docket in one set of rooms; Law’s contract depth lives in the Contracts room.' },
       ],
     },
   },

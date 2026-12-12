@@ -27,8 +27,14 @@ const lensRun = vi.fn(async (domain: string, action: string, input: Row = {}) =>
 });
 vi.mock('@/lib/api/client', () => ({ lensRun: (...a: unknown[]) => lensRun(...(a as [string, string, Row?])) }));
 vi.mock('@/lib/daw/collab-log', () => ({ logStudioCollabEdit: vi.fn() }));
+// The Studio lens entry dynamically imports the DAW and renders the agent
+// fab; both are stubbed so the mount test renders the entry cheaply and
+// asserts only the mounted Arrangement Sketch.
+vi.mock('@/components/studio/daw/StudioApp', () => ({ StudioApp: () => <div data-testid="studio-booth" /> }));
+vi.mock('@/components/lens/LensAgentFab', () => ({ default: () => null }));
 
 import { ArrangementSketch } from '@/components/studio/ArrangementSketch';
+import { StudioDawWorkspace } from '@/components/studio/StudioDawWorkspace';
 
 beforeEach(() => {
   db.markers = []; db.clips = []; db.calls = []; db.fail = ''; db.timeSignature = '4/4'; seq = 0;
@@ -134,5 +140,21 @@ describe('ArrangementSketch (Section Marker, Audio Pin, Arrangement Sketch)', ()
     await waitFor(() => expect(screen.getByTestId('arrangement-add-intro')).toBeTruthy());
     expect(screen.queryByTestId('arrangement-project')).toBeNull();
     expect(db.calls).not.toContain('studio.project-list');
+  });
+  it('MOUNT: the Arrangement Sketch is mounted on the Studio lens (pin — fails unmounted, passes mounted)', async () => {
+    render(<StudioDawWorkspace />);
+    // The booth is dynamically imported, so wait for the stub to resolve.
+    expect(await screen.findByTestId('studio-booth')).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Arrangement Sketch' })).toBeTruthy();
+    expect(screen.getByTestId('studio-arrangement-sketch')).toBeTruthy();
+    expect(screen.getByTestId('arrangement-sketch')).toBeTruthy();
+  });
+
+  it('PARITY: the mounted sketch reflects the selected project — its tracks and its summary', async () => {
+    render(<StudioDawWorkspace />);
+    await waitFor(() => expect(screen.getByTestId('arrangement-summary').textContent).toMatch(/0 sections · 0 bars · 4\/4 · 120 BPM/));
+    // The project's audio track is offered for pins; the MIDI track is not.
+    expect(screen.getByRole('combobox', { name: 'Pin track' }).textContent).toMatch(/Vocals/);
+    expect(screen.getByRole('combobox', { name: 'Pin track' }).textContent).not.toMatch(/Keys/);
   });
 });

@@ -9,7 +9,7 @@ import { exportProject, loopRange, rangeLabel, EXPORT_SAMPLE_RATES, MP3_SAMPLE_R
 import { downloadBlob, zipFiles, canShareFiles, shareFiles, type NamedBlob } from '@/lib/daw/export-share';
 import { MP3_BITRATES, MP3_VBR_SUPPORTED, type Mp3Bitrate } from '@/lib/daw/mp3-encode';
 import { LOUDNESS_TARGETS } from '@/lib/daw/dsp/limiter';
-import type { LoudnessReport } from '@/lib/daw/dsp/loudness';
+import { SHORT_TERM_SECONDS, type LoudnessReport } from '@/lib/daw/dsp/loudness';
 import { autoMixAndMaster, type AutoMixResult } from '@/lib/daw/automix';
 import { studioTransport } from '@/lib/daw/studio-api';
 import { fromServerRecord, type VersionMeta } from '@/lib/daw/persistence';
@@ -60,17 +60,45 @@ async function shareWithToast(files: NamedBlob[], title: string): Promise<void> 
   }
 }
 
+/** Share the rendered mix to another app or a phone, where the browser can hand over files. */
+export function ShareMix({ mix, title }: { mix: NamedBlob; title: string }) {
+  return (
+    <button onClick={() => void shareWithToast([mix], title)} className="flex items-center gap-1 rounded bg-white/10 px-3 py-1.5 text-xs hover:bg-white/20" title="Send to your phone or another app" data-testid="studio-export-share">
+      <Share2 className="h-3 w-3" /> Share mix
+    </button>
+  );
+}
+
+/**
+ * Most desktop browsers can't hand files to other apps, so Share mix only shows
+ * on phones and a few browsers. Say so, and give the way that works here.
+ */
+export function ShareMixNote() {
+  return (
+    <p className="flex items-start gap-1 text-[10px] leading-relaxed text-zinc-500" data-testid="studio-export-share-note">
+      <Share2 className="mt-0.5 h-3 w-3 shrink-0" />
+      <span>Share mix shows on phones and browsers that can send files to other apps. On this one, save the mix to your library below, then make a link from Sounds › My library to open it on your phone.</span>
+    </p>
+  );
+}
+
 const fmt = (v: number, unit: string) => (Number.isFinite(v) ? `${v.toFixed(1)} ${unit}` : `-∞ ${unit}`);
 
+/** Shown in place of short-term max and range when the render is too short to measure them. */
+function NeedsSeconds() {
+  return <span className="text-zinc-500" title="Short-term loudness and loudness range are measured over 3-second windows.">needs {SHORT_TERM_SECONDS} s of audio</span>;
+}
+
 export function LoudnessTable({ r, label }: { r: LoudnessReport; label?: string }) {
+  const short = r.seconds !== undefined && r.seconds < SHORT_TERM_SECONDS;
   return (
     <div className="rounded-lg bg-black/30 p-2 text-[11px]" data-testid="studio-loudness-report">
       {label && <div className="mb-1 text-[10px] uppercase tracking-wide text-zinc-500">{label}</div>}
       <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 tabular-nums">
         <span className="text-zinc-500">Integrated</span><span>{fmt(r.integratedLufs, 'LUFS')}</span>
         <span className="text-zinc-500">True peak</span><span className={r.truePeakDbtp > -0.95 ? 'text-amber-300' : ''}>{fmt(r.truePeakDbtp, 'dBTP')}</span>
-        <span className="text-zinc-500">Loudness range</span><span>{fmt(r.lra, 'LU')}</span>
-        <span className="text-zinc-500">Short-term max</span><span>{fmt(r.shortTermMaxLufs, 'LUFS')}</span>
+        <span className="text-zinc-500">Loudness range</span><span>{short ? <NeedsSeconds /> : fmt(r.lra, 'LU')}</span>
+        <span className="text-zinc-500">Short-term max</span><span>{short ? <NeedsSeconds /> : fmt(r.shortTermMaxLufs, 'LUFS')}</span>
         <span className="text-zinc-500">Sample peak</span><span>{fmt(r.samplePeakDbfs, 'dBFS')}</span>
       </div>
     </div>
@@ -227,12 +255,9 @@ export function ExportDialog({ project, getAudio, onClose }: { project: DAWProje
                 {zipping ? <Loader2 className="h-3 w-3 animate-spin" /> : <Archive className="h-3 w-3" />} Mix and {res.stems.length} stems as one zip
               </button>
             )}
-            {canShareFiles([res.mix]) && (
-              <button onClick={() => void shareWithToast([res.mix], project.title)} className="flex items-center gap-1 rounded bg-white/10 px-3 py-1.5 text-xs hover:bg-white/20" data-testid="studio-export-share">
-                <Share2 className="h-3 w-3" /> Share mix
-              </button>
-            )}
+            {canShareFiles([res.mix]) && <ShareMix mix={res.mix} title={project.title} />}
           </div>
+          {!canShareFiles([res.mix]) && <ShareMixNote />}
           {res.stems.length > 0 && (
             <ul className="max-h-32 overflow-y-auto text-[10px] text-zinc-400">
               {res.stems.map((s) => <li key={s.name} className="flex justify-between"><button className="truncate hover:text-white" onClick={() => download(s.name, s.blob)}>{s.name}</button><span className="tabular-nums">{fmt(s.report.integratedLufs, 'LUFS')} · {fmt(s.report.truePeakDbtp, 'dBTP')}</span></li>)}

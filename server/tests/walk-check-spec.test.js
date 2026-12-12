@@ -56,7 +56,13 @@ const PAGES = {
     <button onclick="if (confirm('Remove Engine 9?')) document.getElementById('unit').remove()">Remove</button>
   </body></html>`,
 };
-let server, base, browser;
+let server, base, browser, browserLaunchError;
+// The format tests need no browser. Launch once in before(); a browser test
+// rethrows a launch failure so it fails with the real reason.
+function useBrowser() {
+  if (browserLaunchError) throw browserLaunchError;
+  return browser;
+}
 let signIns = 0;
 before(async () => {
   server = http.createServer((req, res) => {
@@ -69,12 +75,12 @@ before(async () => {
   });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   base = `http://127.0.0.1:${server.address().port}`;
-  browser = await launchBrowser();
+  try { browser = await launchBrowser(); } catch (e) { browserLaunchError = e; }
 });
 after(async () => { await browser?.close(); server?.close(); });
 
 const spec = (over) => ({ id: "CS-calendar-test", lens: "calendar", why: "a check written the fixed way", path: "/good", account: "anon", viewport: "desktop", steps: [], expect: [{ noConsoleErrors: {} }], ...over });
-const run = (s) => runSpec(s, { browser, base });
+const run = (s) => runSpec(s, { browser: useBrowser(), base });
 
 test("the format refuses what it cannot run, and says why", () => {
   const cases = [
@@ -102,7 +108,7 @@ test("accounts come only from the environment; a missing one is an ERROR, never 
   assert.equal(credentialsFor("anon", {}), null);
   assert.match(credentialsFor("member", {}).missing, /CONCORD_WALK_MEMBER_USER/);
   assert.deepEqual(credentialsFor("admin", { CONCORD_WALK_ADMIN_USER: "a", CONCORD_WALK_ADMIN_PASS: "b" }), { user: "a", pass: "b" });
-  const r = await runSpec(spec({ account: "member" }), { browser, base, env: {} });
+  const r = await runSpec(spec({ account: "member" }), { browser: useBrowser(), base, env: {} });
   assert.equal(r.verdict, "ERROR");
   assert.match(r.error, /no credentials for account "member"/);
 });
@@ -146,7 +152,7 @@ test("a wrong page fails each expectation with its reason", async () => {
       { visible: { target: { text: "Saved" } } },
       { status: { path: "/bad", eq: 404 } },
     ],
-  }), { browser, base });
+  }), { browser: useBrowser(), base });
   assert.equal(r.verdict, "FAIL");
   const d = Object.fromEntries(r.expect.map((e) => [e.kind, e]));
   assert.ok(!d.noHorizontalScroll.ok); assert.match(d.noHorizontalScroll.detail, /page 600px in a 390px viewport; wider: div\[data-testid=wide\]/);
@@ -184,11 +190,11 @@ test("a run signs each account in once and reuses the session (the site counts e
   const s = spec({ account: "member", path: "/whoami", expect: [{ visible: { target: { text: "signed in" } } }] });
   signIns = 0;
   const sessions = new Map();
-  for (let i = 0; i < 3; i++) assert.equal((await runSpec(s, { browser, base, env, sessions })).verdict, "PASS", `spec ${i} runs signed in`);
+  for (let i = 0; i < 3; i++) assert.equal((await runSpec(s, { browser: useBrowser(), base, env, sessions })).verdict, "PASS", `spec ${i} runs signed in`);
   assert.equal(signIns, 1, "one sign-in for three specs");
   signIns = 0;
-  await runSpec(s, { browser, base, env });
-  await runSpec(s, { browser, base, env });
+  await runSpec(s, { browser: useBrowser(), base, env });
+  await runSpec(s, { browser: useBrowser(), base, env });
   assert.equal(signIns, 2, "without a session map each spec signs in, as before");
 });
 
@@ -208,7 +214,7 @@ test("a folder of specs includes its sub-folders", async () => {
 test("checks run as a returning visitor who answered the cookie notice, unless asked for a fresh one", async () => {
   const s = spec({ path: "/consent", expect: [{ hidden: { target: { text: "Cookie Notice" } } }] });
   assert.equal((await run(s)).verdict, "PASS", "the site-wide notice doesn't sit over the lens");
-  assert.equal((await runSpec(s, { browser, base, freshVisitor: true })).verdict, "FAIL", "a fresh visitor still sees it");
+  assert.equal((await runSpec(s, { browser: useBrowser(), base, freshVisitor: true })).verdict, "FAIL", "a fresh visitor still sees it");
 });
 
 test("an export that saves its file a moment after the click is still seen", async () => {

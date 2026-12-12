@@ -382,13 +382,15 @@ export default function registerWorldCreatorActions(registerLensAction) {
             try { mods = JSON.parse(row.rule_modulators || "{}"); } catch (_e) { mods = {}; }
             if (mods?.playtest?.draftId === removed.id) doomed.add(row.id);
           }
+          const worldById = db.prepare(`SELECT created_by, rule_modulators FROM worlds WHERE id = ?`);
+          const deleteWorld = db.prepare(`DELETE FROM worlds WHERE id = ?`);
           for (const id of doomed) {
-            const row = db.prepare(`SELECT created_by, rule_modulators FROM worlds WHERE id = ?`).get(id);
+            const row = worldById.get(id);
             if (!row || row.created_by !== uid) continue;
             let mods = {};
             try { mods = JSON.parse(row.rule_modulators || "{}"); } catch (_e) { mods = {}; }
             if (!mods?.playtest) continue;
-            db.prepare(`DELETE FROM worlds WHERE id = ?`).run(id);
+            deleteWorld.run(id);
           }
         }
       } catch (_e) { /* best-effort cascade */ }

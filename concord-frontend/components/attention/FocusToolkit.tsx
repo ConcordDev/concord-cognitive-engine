@@ -75,6 +75,7 @@ const shiftDateKey = (key: string, delta: number) => {
 
 export function FocusToolkit() {
   const [confirmReleaseId, setConfirmReleaseId] = useState<string | null>(null);
+  const [confirmRemoveTaskId, setConfirmRemoveTaskId] = useState<string | null>(null);
   // ── pomodoro ──
   const [timer, setTimer] = useState<PomTimer | null>(null);
   const [remaining, setRemaining] = useState(0);
@@ -502,9 +503,18 @@ export function FocusToolkit() {
               <span className="flex-shrink-0 text-xs text-gray-400">{t.durationMinutes}m</span>
               <button onClick={() => shiftTask(t, -30)} className="rounded px-1 text-xs text-gray-400 hover:text-neon-cyan" title="-30m">&minus;</button>
               <button onClick={() => shiftTask(t, 30)} className="rounded px-1 text-xs text-gray-400 hover:text-neon-cyan" title="+30m">+</button>
-              <button onClick={() => removePlannerTask(t.id)} className="flex-shrink-0 text-gray-600 hover:text-red-400" aria-label="Remove task">
-                <Trash2 className="h-3.5 w-3.5" />
-              </button>
+              {/* FIX-strategic-adds-007: removing a planner task deletes
+                  the record — two-step confirm, first click arms. */}
+              {confirmRemoveTaskId === t.id ? (
+                <span className="inline-flex flex-shrink-0 items-center gap-1">
+                  <button onClick={() => { setConfirmRemoveTaskId(null); void removePlannerTask(t.id); }} className="px-1.5 py-0.5 text-[11px] font-medium text-rose-300 hover:bg-rose-500/10 rounded">Remove?</button>
+                  <button onClick={() => setConfirmRemoveTaskId(null)} className="px-1.5 py-0.5 text-[11px] text-zinc-400 hover:bg-white/[0.05] rounded">Keep</button>
+                </span>
+              ) : (
+                <button onClick={() => setConfirmRemoveTaskId(t.id)} className="flex-shrink-0 text-gray-600 hover:text-red-400" aria-label="Remove task">
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              )}
             </div>
           ))}
           {(!day || day.tasks.length === 0) && (

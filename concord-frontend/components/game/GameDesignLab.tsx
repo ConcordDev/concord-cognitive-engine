@@ -310,6 +310,9 @@ function PlaytestSessions() {
   const { items, isLoading, create, update, remove, refetch } = useLensData<SessionData>('game', 'playtest', { noSeed: true });
   const runArtifact = useRunArtifact('game');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState('');
+  const [renameNote, setRenameNote] = useState<string | null>(null);
   const [newTitle, setNewTitle] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [turnForm, setTurnForm] = useState({ action: 'attack', difficulty: 1 });
@@ -321,6 +324,35 @@ function PlaytestSessions() {
   const [actNote, setActNote] = useState<string | null>(null);
 
   const selected = useMemo(() => items.find((i) => i.id === selectedId) || null, [items, selectedId]);
+
+  // FIX-game-002: rename used to open a native window.prompt, which is
+  // auto-dismissed in the automated browser the leg is walked in — the
+  // button looked inert and no name could ever be entered. The rename is
+  // now a DOM inline editor: Save persists through the existing update
+  // path and errors surface via setError; a blank Save is a cancellation
+  // said in words, never a silent no-op.
+  const openRename = (s: { id: string; title: string }) => {
+    setRenamingId(s.id);
+    setRenameDraft(s.title || '');
+    setRenameNote(null);
+  };
+  const saveRename = async (s: { id: string }) => {
+    const title = renameDraft.trim();
+    if (!title) {
+      setRenameNote('Rename cancelled — a session name cannot be blank.');
+      setRenamingId(null);
+      setRenameDraft('');
+      return;
+    }
+    setBusy(`rename-${s.id}`);
+    try {
+      await update(s.id, { title });
+      setRenamingId(null);
+      setRenameDraft('');
+      setRenameNote(null);
+    } catch (e) { setError(e instanceof Error ? e.message : 'rename failed'); }
+    setBusy(null);
+  };
 
   const createSession = async () => {
     if (!newTitle.trim()) return;
@@ -378,25 +410,41 @@ function PlaytestSessions() {
         <div className="flex gap-1.5 flex-wrap">
           {items.map((s) => (
             <span key={s.id} className="inline-flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => { setSelectedId(s.id); setAnalysis(null); }}
-                className={cn('text-xs px-3 py-1.5 rounded border', selectedId === s.id ? 'border-neon-purple/50 bg-neon-purple/15 text-neon-purple-bright' : 'border-lattice-border text-gray-400 hover:text-white')}
-              >
-                {s.title} · Lv {(s.data?.level as number) || 1}
-              </button>
-              <button type="button" className="text-[10px] text-zinc-400 hover:text-white" onClick={() => {
-                const next = window.prompt('Session name', s.title || '');
-                const title = (next || '').trim();
-                if (!title) return;
-                void update(s.id, { title });
-              }}>Rename</button>
+              {renamingId === s.id ? (
+                <>
+                  <input
+                    value={renameDraft}
+                    onChange={(e) => setRenameDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') void saveRename(s);
+                      if (e.key === 'Escape') { setRenamingId(null); setRenameDraft(''); }
+                    }}
+                    aria-label={`Rename ${s.title || 'session'}`}
+                    autoFocus
+                    className="input-lattice w-40 text-xs"
+                  />
+                  <button type="button" onClick={() => void saveRename(s)} disabled={busy === `rename-${s.id}`} className="text-[10px] text-neon-green hover:text-white disabled:opacity-40">Save</button>
+                  <button type="button" onClick={() => { setRenamingId(null); setRenameDraft(''); }} className="text-[10px] text-zinc-400 hover:text-white">Cancel</button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => { setSelectedId(s.id); setAnalysis(null); }}
+                    className={cn('text-xs px-3 py-1.5 rounded border', selectedId === s.id ? 'border-neon-purple/50 bg-neon-purple/15 text-neon-purple-bright' : 'border-lattice-border text-gray-400 hover:text-white')}
+                  >
+                    {s.title} · Lv {(s.data?.level as number) || 1}
+                  </button>
+                  <button type="button" className="text-[10px] text-zinc-400 hover:text-white" onClick={() => openRename(s)}>Rename</button>
+                </>
+              )}
               <StickyDeleteConfirm onConfirm={() => { void remove(s.id); if (selectedId === s.id) setSelectedId(null); }} armAriaLabel={`Delete ${s.title || 'session'}`} confirmAriaLabel={`Confirm delete ${s.title || 'session'}`} className="text-rose-300" />
             </span>
           ))}
         </div>
       )}
 
+      {renameNote && <p role="status" className="text-xs text-amber-200">{renameNote}</p>}
       {error && <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/30 rounded px-3 py-2">{error}</p>}
       {actNote && <p role="status" className="text-xs text-amber-200">{actNote}</p>}
 
@@ -404,7 +452,7 @@ function PlaytestSessions() {
         <div className="lens-card space-y-4">
           <div className="flex items-center justify-between flex-wrap gap-2">
             <div>
-              <h3 className="text-sm font-semibold text-white">{selected.title}</h3>
+              <h3 className="text-sm font-semibold text-white" onDoubleClick={() => openRename(selected)} title="Double-click to rename">{selected.title}</h3>
               <p className="text-[11px] text-gray-400 font-mono">Level {data.level || 1} · {data.xp || 0} XP · {turns.length} turn(s){data.status === 'completed' && ' · completed'}</p>
             </div>
             <div className="flex gap-1.5">

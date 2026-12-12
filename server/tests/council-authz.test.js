@@ -70,6 +70,8 @@ describe("council write authz", () => {
   });
 
   it("B cannot edit A's proposal", () => {
+    // Authoring requires membership (FIX-council-008 rider, d4e98ce068).
+    assert.equal(call("member-join", A, {}).ok, true);
     const p = call("proposal-create", A, { title: "Parks", description: "More parks" });
     assert.equal(p.ok, true, JSON.stringify(p));
     const id = p.result.proposal.id;

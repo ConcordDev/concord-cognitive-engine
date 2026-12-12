@@ -24,7 +24,7 @@
   "fuzz_cases": [
     { "input": {}, "expect": { "ok": false } },
     { "input": { "title": "Adopt remote-work policy", "summary": "Hybrid approved", "outcome": "passed", "votesFor": 7, "votesAgainst": 2, "tags": ["hr", "policy"] }, "expect": { "ok": true } },
-    { "input": { "title": "X", "votesFor": 1e999, "votesAgainst": -5 }, "expect": { "ok": true } },
+    { "input": { "title": "X", "votesFor": 1e999, "votesAgainst": -5 }, "expect": { "ok": false, "error": "invalid_input" } },
     { "input": { "title": "Y", "tags": "nope" }, "expect": { "ok": true } }
   ],
   "_note": "LENS_ACTIONS handler. Dispatch key 'council.decision-archive'. STATE-backed (per-user globalThis._concordSTATE.councilLens.decisions); whole body in try/catch → handler_error on any throw. DecisionArchive sends {title,summary,outcome,votesFor,votesAgainst,tags,decidedAt}; returns {decision:{id,title,summary,outcome,proposalId,meetingId,votesFor,votesAgainst,tags,decidedAt,createdAt}}. VALIDATION: missing title → ok:false. POISON: votesFor/votesAgainst via Math.max(0, parseInt||0) so 1e999/-5 collapse to a FINITE non-negative int; tags only kept when an array. Pinned by server/tests/council-lens-macros.test.js."

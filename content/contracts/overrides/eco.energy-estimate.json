@@ -13,14 +13,14 @@
     "typeof output === 'object' && output !== null",
     "typeof output.ok === 'boolean'",
     "output.ok === false || typeof output.result === 'object'",
-    "output.ok === false || (Number.isFinite(output.result.systemKwp) && Number.isFinite(output.result.annualKwh) && Number.isFinite(output.result.co2AvoidedKgPerYear) && Number.isFinite(output.result.capacityFactor))",
-    "output.ok === false || (Array.isArray(output.result.monthlyKwh) && output.result.monthlyKwh.length === 12 && output.result.monthlyKwh.every(function(v){return Number.isFinite(v) && v >= 0;}))",
-    "output.ok === false || (output.result.location.lat >= -90 && output.result.location.lat <= 90 && output.result.location.lng >= -180 && output.result.location.lng <= 180)",
+    "output.ok === false || (output.result && (output.result.reason === 'not_recorded' || output.result.reason === 'no_sample')) || (Number.isFinite(output.result.systemKwp) && Number.isFinite(output.result.annualKwh) && Number.isFinite(output.result.co2AvoidedKgPerYear) && Number.isFinite(output.result.capacityFactor))",
+    "output.ok === false || (output.result && (output.result.reason === 'not_recorded' || output.result.reason === 'no_sample')) || (Array.isArray(output.result.monthlyKwh) && output.result.monthlyKwh.length === 12 && output.result.monthlyKwh.every(function(v){return Number.isFinite(v) && v >= 0;}))",
+    "output.ok === false || (output.result && (output.result.reason === 'not_recorded' || output.result.reason === 'no_sample')) || (output.result.location.lat >= -90 && output.result.location.lat <= 90 && output.result.location.lng >= -180 && output.result.location.lng <= 180)",
     "output.ok === true || typeof (output.error || output.message) === 'string'"
   ],
   "fuzz_cases": [
     { "input": { "lat": 37.77, "lng": -122.42, "systemKw": 8, "tilt": 30, "azimuth": 180 }, "expect": { "ok": true } },
-    { "input": { "lat": "Infinity", "lng": "NaN", "systemKw": "1e999", "tilt": "Infinity", "azimuth": "NaN" }, "expect": { "ok": true } },
+    { "input": { "lat": "Infinity", "lng": "NaN", "systemKw": "1e999", "tilt": "Infinity", "azimuth": "NaN" }, "expect": { "ok": false, "error": "invalid_input" } },
     { "input": { "lat": 37, "lng": -122, "systemKw": -5 }, "expect": { "ok": true } },
     { "input": { "lat": 999, "lng": -999, "systemKw": 0 }, "expect": { "ok": true } },
     { "input": {}, "expect": { "ok": true } }

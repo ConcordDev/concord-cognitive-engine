@@ -19,6 +19,9 @@
  */
 import { isQuarantined } from "./dtu-quarantine.js";
 
+// DTU kinds that hold a user's own work and are private unless marked otherwise.
+const PRIVATE_BY_DEFAULT_KINDS = new Set(["code_snippet", "code_snapshot_bundle"]);
+
 export function privateDtuHiddenFrom(d, viewerId) {
   if (!d || typeof d !== "object") return true;
   const isPrivate =
@@ -26,12 +29,19 @@ export function privateDtuHiddenFrom(d, viewerId) {
     isQuarantined(d) ||
     // A user-sourced row with no visibility set is private.
     ((d.visibility == null || d.visibility === "") && typeof d.source === "string" && (d.source === "user" || d.source.startsWith("user:"))) ||
+    // A saved code snippet / snapshot with no visibility is private too
+    // (rows saved before code.js stamped visibility "private", GB-1536).
+    ((d.visibility == null || d.visibility === "") && PRIVATE_BY_DEFAULT_KINDS.has(d.machine?.kind)) ||
     d.privacy === "private" ||
     d.privacy === "followers-only" ||
     d.scope === "user" ||
-    d.visibility === "private";
+    d.visibility === "private" ||
+    // meta.visibility is the lens-side convention; honour it when no
+    // top-level visibility overrides it.
+    ((d.visibility == null || d.visibility === "") && d.meta?.visibility === "private");
   if (!isPrivate) return false;
-  const owner = d.author || d.ownerId || d.userId || d.createdBy;
+  // creator_id last, as dtuListedOwner reads it: older code-lens rows carry only that.
+  const owner = d.author || d.ownerId || d.userId || d.createdBy || d.creator_id;
   // FIX-platform-001: viewerId may carry every id form the session
   // stamps (see viewerIdFormsFromCtx). A row is the viewer's own when
   // its owner matches ANY form — create stamps ownerId from

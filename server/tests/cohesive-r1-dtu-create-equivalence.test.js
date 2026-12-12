@@ -161,13 +161,19 @@ describe("DTU create — REST route vs /api/lens/run", () => {
     const restDtu = extractDtu(viaRest);
     assert.ok(restDtu, `REST create returned no DTU: ${JSON.stringify(viaRest).slice(0, 300)}`);
 
+    // Read the REST DTU back, then delete it: a sourced create with the same
+    // title is refused as duplicate_blocked by the dedup gate (by design, see
+    // tests/creative-build.test.js), so the second surface needs the title free.
+    const readRest = await api("GET", `/api/dtus/${restDtu.id}`, null, { token: actor.token });
+    const del = await api("DELETE", `/api/dtus/${restDtu.id}`, null, { token: actor.token });
+    assert.ok(del.ok !== false, `deleting the REST DTU failed: ${JSON.stringify(del).slice(0, 300)}`);
+
     const viaRun = await api("POST", "/api/lens/run", { domain: "dtu", action: "create", input: FIXTURE }, { token: actor.token });
     const runDtu = extractDtu(viaRun);
     assert.ok(runDtu, `lens/run create returned no DTU: ${JSON.stringify(viaRun).slice(0, 300)}`);
 
     // The primary assertion: the resulting STATE, read back through one
     // fixed neutral read (GET /api/dtus/:id), canonical-compared.
-    const readRest = await api("GET", `/api/dtus/${restDtu.id}`, null, { token: actor.token });
     const readRun = await api("GET", `/api/dtus/${runDtu.id}`, null, { token: actor.token });
     const stateRest = extractDtu(readRest);
     const stateRun = extractDtu(readRun);

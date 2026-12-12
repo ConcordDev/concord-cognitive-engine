@@ -9,6 +9,7 @@
 import dynamic from 'next/dynamic';
 import { Loader2 } from 'lucide-react';
 import LensAgentFab from '@/components/lens/LensAgentFab';
+import { ArrangementSketch } from './ArrangementSketch';
 import { boothFontVars } from './booth/boothFonts';
 import './booth/booth.css';
 
@@ -23,14 +24,19 @@ const StudioApp = dynamic(() => import('./daw/StudioApp').then((m) => m.StudioAp
 
 export function StudioDawWorkspace() {
   return (
-    <div className={`booth ${boothFontVars} relative flex h-full min-h-[560px] w-full flex-col overflow-hidden`} data-lens="studio">
-      <div className="min-h-0 flex-1">
-        <StudioApp />
+    <div>
+      <div className={`booth ${boothFontVars} relative flex h-full min-h-[560px] w-full flex-col overflow-hidden`} data-lens="studio">
+        <div className="min-h-0 flex-1">
+          <StudioApp />
+        </div>
+        <LensAgentFab
+          lensId="studio"
+          lensPrompt="You're inside Concord Studio, a recording booth and DAW with three rooms: Write (record, comp, tune vocals, song sections), Produce (instruments, beats, piano roll, devices, groove) and Mix (console, inserts, mastering, controllers, export). Only help with music: songwriting, arrangement, sound design, mixing and mastering."
+        />
       </div>
-      <LensAgentFab
-        lensId="studio"
-        lensPrompt="You're inside Concord Studio, a recording booth and DAW with three rooms: Write (record, comp, tune vocals, song sections), Produce (instruments, beats, piano roll, devices, groove) and Mix (console, inserts, mastering, controllers, export). Only help with music: songwriting, arrangement, sound design, mixing and mastering."
-      />
+      <div className="mt-6" data-testid="studio-arrangement-sketch">
+        <ArrangementSketch />
+      </div>
     </div>
   );
 }

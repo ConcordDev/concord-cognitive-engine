@@ -79,7 +79,10 @@ const ctxProxy = (C: typeof FakeOffline) => new Proxy(C, {
   },
 });
 
-function song(): { p: DAWProject; lead: DAWTrack; bass: DAWTrack; verb: DAWTrack; group: DAWTrack } {
+// clipBeats sets how long the clips run (16 beats = 8 s at 120 BPM, plus the
+// 2.5 s tail). Tests that check routing rather than duration use a short song:
+// every render is real sample-by-sample work, slow under coverage.
+function song(clipBeats = 16): { p: DAWProject; lead: DAWTrack; bass: DAWTrack; verb: DAWTrack; group: DAWTrack } {
   const p = createProject('Night Drive', 120);
   const verb = createBus(1, 'Reverb');
   const group = createBus(2, 'Synth Group');
@@ -89,10 +92,10 @@ function song(): { p: DAWProject; lead: DAWTrack; bass: DAWTrack; verb: DAWTrack
     outputTarget: group.id,
     sendLevels: { [verb.id]: -10 },
     effectChain: [effect('filter', 'Filter', { frequency: 2000, resonance: 0.7 }, 1, 'fx-1')],
-    clips: [createMidiClip(leadBase, 0, 16, [{ id: 'n1', pitch: 60, startBeat: 0, duration: 1, velocity: 100 }] as never)],
+    clips: [createMidiClip(leadBase, 0, clipBeats, [{ id: 'n1', pitch: 60, startBeat: 0, duration: 1, velocity: 100 }] as never)],
   };
   const bassBase = createTrack('midi', 3, { name: 'Bass' });
-  const bass: DAWTrack = { ...bassBase, clips: [createMidiClip(bassBase, 0, 16)] };
+  const bass: DAWTrack = { ...bassBase, clips: [createMidiClip(bassBase, 0, clipBeats)] };
   return {
     p: { ...p, tracks: [lead, bass, verb, group], transport: { ...p.transport, loopStart: 16, loopEnd: 32 } },
     lead, bass, verb, group,
@@ -161,7 +164,7 @@ describe('exportProject', () => {
   });
 
   it('wet stems play through their buses, dry stems play the bare track, and all stems are one length', async () => {
-    const { p, lead, verb, group } = song();
+    const { p, lead, verb, group } = song(2);
     const wet = await exportProject(p, new Map(), { format: 'wav', bitDepth: 16, sampleRate: 44100, target: null, stems: true });
     const leadRender = renders.find((r) => r.only?.includes(lead.id));
     expect(new Set(leadRender!.only)).toEqual(new Set([lead.id, group.id, verb.id]));
