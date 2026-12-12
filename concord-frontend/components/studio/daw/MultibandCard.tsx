@@ -71,7 +71,7 @@ export function MultibandCard({ fx, onChange, onRemove, onMove }: {
           );
         })}
       </div>
-      <div className="grid grid-cols-3 gap-1.5">
+      <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-3">
         {MB_BANDS.map((b) => {
           const s = bandSettings(p, b);
           return (
@@ -92,7 +92,7 @@ export function MultibandCard({ fx, onChange, onRemove, onMove }: {
           );
         })}
       </div>
-      <div className="mt-1.5 grid grid-cols-3 gap-1.5">
+      <div className="mt-1.5 grid grid-cols-1 gap-1.5 sm:grid-cols-3">
         {([
           { key: 'attack', label: 'Attack', min: 0.001, max: 0.2, step: 0.001, d: 0.02, fmt: (v: number) => `${Math.round(v * 1000)}ms` },
           { key: 'release', label: 'Release', min: 0.02, max: 1, step: 0.01, d: 0.25, fmt: (v: number) => `${Math.round(v * 1000)}ms` },
