@@ -112,6 +112,6 @@ ls -t concord-*.db 2>/dev/null | tail -n +$((RETAIN_COUNT + 1)) | xargs -r rm -f
 # Prune artifact archives
 ls -t artifacts-*.tar.gz 2>/dev/null | tail -n +$((RETAIN_COUNT + 1)) | xargs -r rm -f || true
 
-echo "[Backup] $TIMESTAMP — OK ($COMPRESSED_SIZE)"
+echo "[Backup] $TIMESTAMP — OK (${COMPRESSED_SIZE:-no database backup})"
 echo "[Backup] Done. Backups in $BACKUP_DIR:"
 ls -lh "$BACKUP_DIR" 2>/dev/null || echo "  (empty)"

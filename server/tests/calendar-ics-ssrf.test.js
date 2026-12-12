@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import dns from "node:dns/promises";
 import { __setPublicFetchTestTransport } from "../lib/public-fetch.js";
 import { icsUrlProblem, fetchIcsText } from "../lib/ics-fetch.js";
 import registerCalendarActions from "../domains/calendar.js";
@@ -120,14 +121,33 @@ describe("fetchIcsText", () => {
     assert.equal(b.ok, false);
     assert.match(b.error, /unreachable/);
   });
-  it("a host that does not resolve is unreachable, not blocked (and nothing is requested)", async () => {
-    // .invalid is reserved (RFC 2606): it never resolves, online or offline.
+  // DNS is stubbed (the ssrf-guard resolves through node:dns/promises), so
+  // these never depend on the machine's resolver or network.
+  const withLookup = async (impl, fn) => {
+    const real = dns.lookup;
+    dns.lookup = impl;
+    try { return await fn(); } finally { dns.lookup = real; }
+  };
+  for (const [label, impl] of [
+    ["the lookup fails", async () => { const e = new Error("getaddrinfo ENOTFOUND"); e.code = "ENOTFOUND"; throw e; }],
+    ["the lookup returns no address", async () => []],
+  ]) {
+    it(`a host that does not resolve (${label}) is unreachable, not blocked, and nothing is requested`, async () => {
+      const log = [];
+      const r = await withLookup(impl, () => fetchIcsText("https://feed.concord-test.invalid/a.ics", { fetchOpts: mk([], log) }));
+      assert.equal(r.ok, false);
+      assert.match(r.error, /^feed unreachable: /);
+      assert.doesNotMatch(r.error, /blocked/);
+      assert.equal(log.length, 0, "an unresolved host is never requested");
+    });
+  }
+  it("a host that resolves to a private address is still blocked", async () => {
     const log = [];
-    const r = await fetchIcsText("https://feed.concord-test.invalid/a.ics", { fetchOpts: mk([], log) });
+    const r = await withLookup(async () => [{ address: "10.0.0.5", family: 4 }],
+      () => fetchIcsText("https://feed.concord-test.invalid/a.ics", { fetchOpts: mk([], log) }));
     assert.equal(r.ok, false);
-    assert.match(r.error, /^feed unreachable: /);
-    assert.doesNotMatch(r.error, /blocked/);
-    assert.equal(log.length, 0, "an unresolved host is never requested");
+    assert.match(r.error, /blocked/);
+    assert.equal(log.length, 0);
   });
   it("times out a hung feed", async () => {
     const r = await fetchIcsText("https://93.184.216.34/a.ics", { timeoutMs: 40, fetchOpts: { pinnedFetchImpl: (check, init) => new Promise((_res, rej) => init.signal.addEventListener("abort", () => rej(new Error("aborted")))) } });

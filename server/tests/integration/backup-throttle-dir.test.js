@@ -11,7 +11,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "scripts", "backup.sh");
-const today = () => new Date().toISOString().slice(0, 10);
+// backup.sh names today's folder with `date +%F` in the machine's local
+// timezone. Seed yesterday, today and tomorrow (UTC) so the script's "today"
+// is always among them, whatever the timezone or the time of day.
+const DAY = 24 * 60 * 60 * 1000;
+const aroundToday = () => [-1, 0, 1].map((o) => new Date(Date.now() + o * DAY).toISOString().slice(0, 10));
 let work;
 before(() => { work = mkdtempSync(path.join(tmpdir(), "concord-backup-throttle-")); });
 after(() => { rmSync(work, { recursive: true, force: true }); });
@@ -28,9 +32,11 @@ function run({ cwd, dataDir }) {
   }
 }
 const seedServerBackup = (root) => {
-  const d = path.join(root, "data", "backups", today());
-  mkdirSync(d, { recursive: true });
-  writeFileSync(path.join(d, "concord.db.gz"), "x");
+  for (const day of aroundToday()) {
+    const d = path.join(root, "data", "backups", day);
+    mkdirSync(d, { recursive: true });
+    writeFileSync(path.join(d, "concord.db.gz"), "x");
+  }
 };
 
 describe("backup.sh throttle folder", () => {
@@ -49,4 +55,16 @@ describe("backup.sh throttle folder", () => {
     const out = run({ cwd, dataDir: path.join(root, "data") });
     assert.match(out, /skip: recent backup exists/);
   });
+
+  it("with no database to back up the run still finishes (COMPRESSED_SIZE unset under set -u)", () => {
+    const dataDir = path.join(work, "empty-c", "data");
+    mkdirSync(dataDir, { recursive: true });
+    const env = { ...process.env, DATA_DIR: dataDir, DB_PATH: path.join(dataDir, "db", "concord.db"), BACKUP_DIR: path.join(work, "empty-c", "out"), TMPDIR: path.join(work, "lock") };
+    delete env.CONCORD_BACKUP_DIR;
+    mkdirSync(env.TMPDIR, { recursive: true });
+    const out = execFileSync("bash", [SCRIPT], { cwd: work, env, encoding: "utf-8", stdio: ["ignore", "pipe", "pipe"] });
+    assert.match(out, /No database found/);
+    assert.match(out, /OK \(no database backup\)/);
+  });
 });
+
