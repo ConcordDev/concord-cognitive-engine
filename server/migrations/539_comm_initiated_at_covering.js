@@ -1,4 +1,4 @@
-// server/migrations/536_comm_initiated_at_covering.js
+// server/migrations/539_comm_initiated_at_covering.js
 // GB-1767 item 3: /api/emergents/graph/relationships?limit=600 took 152 s.
 // computeRelationshipGraph runs `SELECT from_emergent_id, to_emergent_id,
 // intent, status, initiated_at FROM emergent_communications ORDER BY

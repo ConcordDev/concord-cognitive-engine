@@ -1,14 +1,14 @@
-// GB-1767 item 3 — migration 536 (covering initiated-at index). The
+// GB-1767 item 3 — migration 539 (covering initiated-at index). The
 // relationship-graph query (`ORDER BY initiated_at DESC LIMIT ?`, no WHERE)
 // had no index on initiated_at alone, so it full-scanned + sorted the
-// whole emergent_communications table. Migration 536 adds a covering
+// whole emergent_communications table. Migration 539 adds a covering
 // index (initiated_at first, then every selected column) so the query is
 // answered from the index alone. This migration ships ALONE per the
 // GB-1767 routing constraints. Uses a seeded in-memory DB.
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import Database from "better-sqlite3";
-import { up, down } from "../../migrations/536_comm_initiated_at_covering.js";
+import { up, down } from "../../migrations/539_comm_initiated_at_covering.js";
 
 const GRAPH_SQL = `SELECT from_emergent_id, to_emergent_id, intent, status, initiated_at
   FROM emergent_communications ORDER BY initiated_at DESC LIMIT ?`;
@@ -37,7 +37,7 @@ function planUsesCoveringIndex(db) {
   return { text, uses: text.includes("idx_comm_initiated_at_covering") };
 }
 
-describe("GB-1767 item 3: migration 536 covering initiated-at index", () => {
+describe("GB-1767 item 3: migration 539 covering initiated-at index", () => {
   it("creates the index and the graph query uses it (no full scan + sort)", () => {
     const db = makeDb();
     const before = planUsesCoveringIndex(db);
