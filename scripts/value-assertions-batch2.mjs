@@ -68,8 +68,8 @@ const BATCHES = {
   // ───────────────────────── ocean (time-independent only) ─────────────────────────
   ocean: [
     { dom: "ocean", act: "waveAnalysis", data: { waveHeightMeters: 2, wavePeriodSeconds: 8, windSpeedKnots: 12 },
-      // λ=1.56*8²=99.84→100; c=1.56*8=12.48; E=0.5*1025*9.81*2²=20110.5; Beaufort(12kn)=4
-      assert: r => near(numIn(r.wavelength), 100, 0.5) && near(numIn(r.speed), 12.48, 0.05) && near(numIn(r.energyDensity), 20111, 2) && r.beaufortScale === 4,
+      // λ=1.56*8²=99.84→100; c=1.56*8=12.48; E=⅛ρgH²=⅛*1025*9.81*2²=5027.6 (linear wave theory, H=significant height); Beaufort(12kn)=4
+      assert: r => near(numIn(r.wavelength), 100, 0.5) && near(numIn(r.speed), 12.48, 0.05) && near(numIn(r.energyDensity), 5028, 2) && r.beaufortScale === 4,
       show: r => `λ=${r.wavelength} c=${r.speed} E=${r.energyDensity} B=${r.beaufortScale}` },
     { dom: "ocean", act: "salinityProfile", data: { readings: [{ depth: 0, salinity: 34, temperature: 20 }, { depth: 50, salinity: 36, temperature: 15 }] },
       // avg salinity = (34+36)/2 = 35.0
@@ -391,8 +391,8 @@ const BATCHES = {
       assert: r => near(r.pieces?.[0]?.boardFeetEach, 8, 0.01) && near(r.totalBoardFeet, 40, 0.01) && near(r.totalWithWaste, 46, 0.02),
       show: r => `each=${r.pieces?.[0]?.boardFeetEach} total=${r.totalBoardFeet} +waste=${r.totalWithWaste}` },
     { dom: "carpentry", act: "jointStrength", data: { jointType: "mortise-tenon", species: "oak", glued: true },
-      // base=90; oak×1.2=108; +glue20=128
-      assert: r => near(r.effectiveStrength, 128),
+      // base=90; oak×1.2=108; +glue20=128 → score clamped to the /100 scale = 100
+      assert: r => near(r.effectiveStrength, 100),
       show: r => `eff=${r.effectiveStrength} base=${r.baseStrength} mult=${r.speciesMultiplier}` },
   ],
 
