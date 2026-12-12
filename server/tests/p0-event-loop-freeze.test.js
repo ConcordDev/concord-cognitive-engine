@@ -162,6 +162,17 @@ describe("idle-behavior sampleSubstrate", () => {
     assert.ok(sqls.every((s) => !/RANDOM\(\)/i.test(s)), "no ORDER BY RANDOM()");
   });
 
+  it("filters by lens on the real dtus.lens_id column", () => {
+    const db = new Database(":memory:");
+    db.exec(`CREATE TABLE dtus (id TEXT PRIMARY KEY, title TEXT, content TEXT, lens_id TEXT)`);
+    const ins = db.prepare(`INSERT INTO dtus (id, title, content, lens_id) VALUES (?, ?, ?, ?)`);
+    db.transaction(() => { for (let i = 0; i < 400; i++) ins.run(`d${i}`, `t${i}`, "x", i % 4 === 0 ? "music" : "code"); })();
+    const rows = sampleSubstrate("music", db, 5);
+    assert.ok(rows.length >= 1, "a lens-filtered sample finds rows (the old lens_domain query threw and returned [])");
+    for (const r of rows) assert.equal(Number(r.id.slice(1)) % 4, 0, "every row belongs to the music lens");
+    assert.deepEqual(sampleSubstrate("no-such-lens", db, 5), []);
+  });
+
   it("handles empty, tiny and gappy tables", () => {
     assert.deepEqual(sampleSubstrate(null, mkDtus(0), 5), []);
     assert.equal(sampleSubstrate(null, mkDtus(2), 5).length, 2);
