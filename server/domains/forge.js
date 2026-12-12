@@ -20,6 +20,7 @@
 // sandbox builds a runnable iframe document from the project files.
 
 import { guardAnonWrites } from "../lib/lens-authz.js";
+import { registerLensExportProvider } from "../lib/lens-export.js";
 import {
   generateForgeApp,
   validateForgeConfig,
@@ -296,6 +297,44 @@ function diffLines(oldCode, newCode) {
 
 export default function registerForgeActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
+  // NT-forge-export_nothing-124: forge projects live in
+  // STATE.forgeLens.projects, a per-user Map of projectId -> project,
+  // and the records carry projectId/appName — not id/title/name — so
+  // the generic state leg never reads them: the lens showed one project
+  // standing while Export reported nothing to export in both formats.
+  // Register a caller-scoped provider returning the caller's own
+  // projects. Timestamps are millisecond epochs; the workbench config
+  // and share tokens are not projects and stay out of the export.
+  registerLensExportProvider("forge", (ctx) => {
+    const uid = userId(ctx);
+    if (!uid || uid === "anon") return [];
+    const projects = userProjects(ctx);
+    if (!projects || projects.size === 0) return [];
+    const rows = [];
+    for (const p of projects.values()) {
+      if (!p || !p.projectId) continue;
+      const latest = Array.isArray(p.versions) && p.versions.length > 0
+        ? p.versions[p.versions.length - 1]
+        : null;
+      const createdAt = p.createdAt ? new Date(p.createdAt).toISOString() : null;
+      const updatedAt = latest && latest.createdAt ? new Date(latest.createdAt).toISOString() : createdAt;
+      rows.push({
+        id: p.projectId,
+        type: "project",
+        title: p.appName || "Untitled forge project",
+        createdAt,
+        updatedAt,
+        data: {
+          template: p.template,
+          currentVersion: p.currentVersion,
+          versions: Array.isArray(p.versions) ? p.versions.length : 0,
+          files: latest && Array.isArray(latest.files) ? latest.files.length : 0,
+          threadEntries: Array.isArray(p.thread) ? p.thread.length : 0,
+        },
+      });
+    }
+    return rows;
+  });
   // ── createProject — generate base app + open a refinement thread ───
   registerLensAction("forge", "createProject", (ctx, artifact, params) => {
     try {

@@ -34,9 +34,11 @@ const MODE_TABS = ARTIFACT_TABS.map((t) => ({
 export function ElectricalDeskPanel({
   mode,
   createOnMount = false,
+  onEditorOpenChange,
 }: {
   mode: 'dashboard' | 'jobs' | 'codes' | 'clients' | 'certs';
   createOnMount?: boolean;
+  onEditorOpenChange?: (open: boolean) => void;
 }) {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const createHandled = useRef(false);
@@ -46,6 +48,13 @@ export function ElectricalDeskPanel({
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<LensItem<TradeArtifact> | null>(null);
+  // FIX-electrical-011: let the parent hide the fixed '+ New job' FAB while
+  // the editor (Modal) is open — the FAB floats above the Modal's Save at
+  // 390px. Fires on every editor open/close so the FAB returns when the
+  // form closes (Save/Cancel/Modal close).
+  useEffect(() => {
+    onEditorOpenChange?.(editorOpen);
+  }, [editorOpen, onEditorOpenChange]);
 
   const [formName, setFormName] = useState('');
   const [formDescription, setFormDescription] = useState('');

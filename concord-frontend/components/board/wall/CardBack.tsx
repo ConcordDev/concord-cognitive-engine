@@ -6,7 +6,8 @@
  * and its history. A viewer reads and comments; an editor changes it.
  */
 import { useCallback, useEffect, useState } from 'react';
-import { Archive, CheckSquare, Copy, Link2, MessageSquare, Trash2, X } from 'lucide-react';
+import { Archive, CheckSquare, Copy, FileUp, Link2, MessageSquare, Trash2, X } from 'lucide-react';
+import { api } from '@/lib/api/client';
 import { ago, avatarColour, bx, canEdit, dueState, initials, tapeOf, type Board, type Card, type Member, type Role } from './wx';
 
 export function CardBack({ board, cardId, role, members, me, onClose, onChanged, onToast }: {
@@ -20,6 +21,8 @@ export function CardBack({ board, cardId, role, members, me, onClose, onChanged,
   const [item, setItem] = useState('');
   const [comment, setComment] = useState('');
   const [link, setLink] = useState('');
+  const [file, setFile] = useState<File | null>(null);
+  const [uploading, setUploading] = useState(false);
   const [confirm, setConfirm] = useState<null | 'delete'>(null);
   const edit = canEdit(role);
   const name = (uid: string | null | undefined) => members.find((m) => m.userId === uid)?.name || uid || '';
@@ -38,6 +41,30 @@ export function CardBack({ board, cardId, role, members, me, onClose, onChanged,
     if (ok) onToast(ok);
     await load(); onChanged();
     return true;
+  };
+
+  // FIX-board-006: upload a file to the card. The binary rides the existing
+  // platform media path (POST /api/media/upload, base64, MediaUpload
+  // pattern); the returned media DTU streams at /api/media/<id>/stream, and
+  // that URL is attached with the existing card-attachment-add macro and
+  // kind "file" — no new server macro. The server auto-detects mediaType
+  // from mimeType, so none is sent.
+  const uploadFile = async (f: File) => {
+    setUploading(true);
+    try {
+      const base64 = btoa(new Uint8Array(await f.arrayBuffer()).reduce((d, byte) => d + String.fromCharCode(byte), ''));
+      const res = await api.post('/api/media/upload', {
+        authorId: me, title: f.name, description: '', mimeType: f.type || 'application/octet-stream',
+        fileSize: f.size, originalFilename: f.name, data: base64,
+      });
+      const mediaId = (res.data as { mediaDTU?: { id?: string } } | undefined)?.mediaDTU?.id;
+      if (!mediaId) { onToast('Upload finished but returned no file — try again.'); return; }
+      if (await act('card-attachment-add', { url: `/api/media/${mediaId}/stream`, name: f.name.slice(0, 160), kind: 'file' }, 'File attached.')) setFile(null);
+    } catch {
+      onToast('Upload failed — try again.');
+    } finally {
+      setUploading(false);
+    }
   };
 
   const col = card ? board.columns.find((c) => c.id === card.columnId) : null;
@@ -128,7 +155,7 @@ export function CardBack({ board, cardId, role, members, me, onClose, onChanged,
             <div>
               <h3 className="mb-1 flex items-center gap-1 text-[12px] font-bold uppercase tracking-wide text-[var(--cw-ink-2)]"><Link2 className="h-3.5 w-3.5" /> Links</h3>
               <ul className="space-y-1 text-[13.5px]">
-                {(card.attachments || []).map((a) => (
+                {(card.attachments || []).filter((a) => a.kind !== 'file').map((a) => (
                   <li key={a.id} className="flex items-center gap-2">
                     <a href={a.url} target="_blank" rel="noopener noreferrer" className="truncate text-[#2c6aa0] underline">{a.name || a.url}</a>
                     {edit && <button type="button" className="text-[var(--cw-muted)] hover:text-[var(--cw-bad)]" aria-label="Remove link" onClick={() => void act('card-attachment-delete', { attachmentId: a.id })}>×</button>}
@@ -139,6 +166,25 @@ export function CardBack({ board, cardId, role, members, me, onClose, onChanged,
                 <form className="mt-2 flex gap-2" onSubmit={async (e) => { e.preventDefault(); const u = link.trim(); if (!/^https?:\/\//i.test(u)) { onToast('A link starts with http:// or https://'); return; } if (await act('card-attachment-add', { url: u, name: u.replace(/^https?:\/\//, '').slice(0, 80) })) setLink(''); }}>
                   <input className="cw-input" value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://…" aria-label="Add a link" />
                   <button type="submit" className="cw-btn" disabled={!link.trim()}>Attach</button>
+                </form>
+              )}
+            </div>
+
+            <div>
+              <h3 className="mb-1 flex items-center gap-1 text-[12px] font-bold uppercase tracking-wide text-[var(--cw-ink-2)]"><FileUp className="h-3.5 w-3.5" /> Files</h3>
+              <ul className="space-y-1 text-[13.5px]" data-testid="cw-files">
+                {(card.attachments || []).filter((a) => a.kind === 'file').map((a) => (
+                  <li key={a.id} className="flex items-center gap-2">
+                    <a href={a.url} download={a.name || true} className="truncate text-[#2c6aa0] underline">{a.name || a.url}</a>
+                    <span className="shrink-0 text-[11px] text-[var(--cw-muted)]">file</span>
+                    {edit && <button type="button" className="text-[var(--cw-muted)] hover:text-[var(--cw-bad)]" aria-label="Remove file" onClick={() => void act('card-attachment-delete', { attachmentId: a.id })}>×</button>}
+                  </li>
+                ))}
+              </ul>
+              {edit && (
+                <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (file && !uploading) void uploadFile(file); }}>
+                  <input type="file" className="cw-input" onChange={(e) => setFile(e.target.files?.[0] || null)} aria-label="Upload a file" />
+                  <button type="submit" className="cw-btn" disabled={!file || uploading}>{uploading ? 'Uploading…' : 'Upload'}</button>
                 </form>
               )}
             </div>

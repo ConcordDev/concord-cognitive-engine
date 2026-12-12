@@ -522,6 +522,19 @@ export function middleware(request: NextRequest): NextResponse | Promise<NextRes
         const missing = request.nextUrl.clone();
         missing.pathname = DTU_NOT_FOUND_PATH;
         missing.search = '';
+        // CB-1649 / FIX-010: the rewrite must carry the internal origin
+        // over http. Live, request.nextUrl arrives as https://localhost:3001
+        // (the outer TLS termination plus the internal proxy host), but the
+        // Next server on localhost:3001 is plain HTTP — a rewrite to
+        // https://localhost:3001 is treated as an external origin, proxied
+        // over TLS, and the handshake fails with EPROTO (the live
+        // /dtu/<missing-id> 500). Forcing a loopback origin to http makes
+        // the rewrite same-origin with the Next server itself, so it stays
+        // internal and no TLS is attempted. Non-loopback hosts are left
+        // alone, so other topologies keep their current behaviour.
+        if (missing.hostname === 'localhost' || missing.hostname === '127.0.0.1' || missing.hostname.endsWith('.localhost')) {
+          missing.protocol = 'http:';
+        }
         return withCspHeaders(NextResponse.rewrite(missing, { status: 404, ...passThroughOptions }));
       }
       return withCspHeaders(NextResponse.next(passThroughOptions));

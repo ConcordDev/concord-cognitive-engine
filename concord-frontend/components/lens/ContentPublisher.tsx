@@ -95,6 +95,11 @@ export function ContentPublisher({
   const [publishedPostId, setPublishedPostId] = useState<string | null>(null);
   const [publishError, setPublishError] = useState<string | null>(null);
   const [copiedPlatform, setCopiedPlatform] = useState<string | null>(null);
+  // FIX-paper-010: the Copy Link outcome — 'copied' or 'failed' — so
+  // the sheet can show it in words with the URL, instead of a 2-second
+  // check icon (success) or total silence (clipboard failure). Cleared
+  // by reset() when the sheet reopens.
+  const [linkCopy, setLinkCopy] = useState<'copied' | 'failed' | null>(null);
   const [postText, setPostText] = useState(description || title);
   const [selectedLens, setSelectedLens] = useState<string | null>(null);
   // Platform Chrome II (S-PA-3) — a lens declaring minorData gets the
@@ -121,6 +126,7 @@ export function ContentPublisher({
     setPublishError(null);
     setPublishing(false);
     setCopiedPlatform(null);
+    setLinkCopy(null);
     setSelectedLens(null);
   }, []);
 
@@ -254,8 +260,15 @@ export function ContentPublisher({
       try {
         await navigator.clipboard.writeText(shareUrl);
         setCopiedPlatform('link');
+        setLinkCopy('copied');
         setTimeout(() => setCopiedPlatform(null), 2000);
-      } catch { /* no-op */ }
+      } catch {
+        // FIX-paper-010: a failed clipboard write used to swallow
+        // silently — the click was observably nothing. Surface the
+        // failure and show the URL below so the user can copy it by
+        // hand instead.
+        setLinkCopy('failed');
+      }
       return;
     }
 
@@ -513,6 +526,23 @@ export function ContentPublisher({
                             )}
                           </button>
                         ))}
+                        {/* FIX-paper-010: the Copy Link outcome, in words
+                            with the URL — on success a persistent 'Copied'
+                            naming what was copied (the sheet never showed
+                            the link before); on clipboard failure the
+                            failure plus the URL as selectable text, so
+                            the user can copy it by hand. */}
+                        {linkCopy === 'copied' && (
+                          <p role="status" className="rounded-lg border border-green-400/30 bg-green-500/10 px-3 py-2 text-xs text-green-200">
+                            Copied: <span className="select-all break-all">{shareUrl}</span>
+                          </p>
+                        )}
+                        {linkCopy === 'failed' && (
+                          <div role="alert" className="rounded-lg border border-rose-400/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-200 space-y-1">
+                            <p>Could not copy automatically — copy the link below:</p>
+                            <p className="select-all break-all text-rose-100">{shareUrl}</p>
+                          </div>
+                        )}
                       </div>
                     )}
 

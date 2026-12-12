@@ -26,6 +26,22 @@
 
 const SAVED_SEARCH_LIMIT = 30;
 const ACTIVE_WINDOW_MS = 24 * 60 * 60 * 1000; // an emergent "active" if seen in last 24h
+// GB-1767 item 2: the feed typeBreakdown is TTL-cached per db — the
+// breakdown is a whole-table GROUP BY (pinned: it is independent of the
+// caller's `since` filter, so it cannot be time-windowed without changing
+// a product semantic), and re-running it over the whole (7.4M-row) feed
+// table on every call blocked the writer. Caching it bounds the scan to
+// once per TTL instead of per call. A WeakMap keyed by the db object keeps
+// each database's cache separate (and lets it go when the db does).
+const BREAKDOWN_CACHE_TTL_MS = 30_000;
+const breakdownCache = new WeakMap(); // db -> { at, value }
+// GB-1767 item 3: the relationship graph is TTL-cached per (db, limit) —
+// the comms scan + sort runs at most once per TTL instead of per call.
+// A WeakMap keyed by the db object keeps each database's cache separate
+// (and lets it go when the db does); the result is a dashboard view, so
+// up to a minute of staleness is acceptable.
+const GRAPH_CACHE_TTL_MS = 60_000;
+const graphCache = new WeakMap(); // db -> Map(limit -> { at, value })
 
 // ── per-user persistent state ────────────────────────────────────────────────
 
@@ -246,6 +262,14 @@ export function computeRosterSearch(db, params = {}) {
 export function computeRelationshipGraph(db, params = {}) {
   const STATE = params.STATE;
   const limit = clampLimit(params.limit, 500, 2000);
+  // GB-1767 item 3: serve a fresh-enough graph from the per-db TTL cache
+  // instead of re-scanning + re-sorting the whole communications table on
+  // every call (the /graph/relationships endpoint was taking 152 s).
+  if (db) {
+    const byLimit = graphCache.get(db);
+    const hit = byLimit?.get(limit);
+    if (hit && Date.now() - hit.at < GRAPH_CACHE_TTL_MS) return hit.value;
+  }
   let comms = [];
   try {
     comms = db.prepare(
@@ -253,9 +277,6 @@ export function computeRelationshipGraph(db, params = {}) {
        FROM emergent_communications ORDER BY initiated_at DESC LIMIT ?`
     ).all(limit);
   } catch { comms = []; }
-
-  const identities = allIdentities(db, STATE);
-  const nameById = new Map(identities.map((i) => [i.emergent_id, i.given_name || i.emergent_id]));
 
   const edgeMap = new Map();
   const nodeDegree = new Map();
@@ -274,21 +295,56 @@ export function computeRelationshipGraph(db, params = {}) {
 
   const connectedIds = new Set();
   for (const e of edgeMap.values()) { connectedIds.add(e.source); connectedIds.add(e.target); }
+
+  // GB-1767 item 3: fetch names ONLY for the connected ids (one targeted
+  // query) instead of loading every named identity per call. A label falls
+  // back to the in-memory name, then the id — the same precedence the old
+  // allIdentities merge gave (memEmergent overrides the DB row).
+  const nameById = new Map();
+  if (connectedIds.size) {
+    try {
+      const rows = db.prepare(
+        `SELECT emergent_id, given_name FROM emergent_identity
+         WHERE emergent_id IN (${[...connectedIds].map(() => "?").join(",")})
+         AND given_name IS NOT NULL`
+      ).all(...connectedIds);
+      for (const r of rows) nameById.set(r.emergent_id, r.given_name);
+    } catch { /* names stay id-only */ }
+  }
   const nodes = [...connectedIds].map((id) => ({
     id,
-    label: nameById.get(id) || id,
+    label: memEmergent(id, STATE)?.given_name || nameById.get(id) || id,
     degree: nodeDegree.get(id) || 0,
   }));
 
-  return {
+  // GB-1767 item 3: isolated = named identities minus connected named ids.
+  // The named count is a scalar COUNT(*) (fast); the connected named count
+  // comes from the targeted name query above, so no full identity load is
+  // needed. (A DB row with a NULL name but an in-memory name is not counted
+  // here — the count is defined on the DB name, matching the query above.)
+  let namedCount = 0;
+  try {
+    namedCount = db.prepare(
+      "SELECT COUNT(*) AS n FROM emergent_identity WHERE given_name IS NOT NULL"
+    ).get()?.n || 0;
+  } catch { namedCount = 0; }
+  const connectedNamedCount = [...connectedIds].filter((id) => nameById.has(id)).length;
+
+  const result = {
     ok: true,
     result: {
       nodes,
       edges: [...edgeMap.values()],
-      isolated: identities.filter((i) => !connectedIds.has(i.emergent_id)).length,
+      isolated: Math.max(0, namedCount - connectedNamedCount),
       totalCommunications: comms.length,
     },
   };
+  if (db) {
+    let byLimit = graphCache.get(db);
+    if (!byLimit) { byLimit = new Map(); graphCache.set(db, byLimit); }
+    byLimit.set(limit, { at: Date.now(), value: result });
+  }
+  return result;
 }
 
 /** Event-type-filtered activity feed + type breakdown. */
@@ -329,14 +385,26 @@ export function computeFeedFiltered(db, params = {}) {
     };
   });
 
+  // GB-1767 item 2: the breakdown is a whole-table GROUP BY (it is pinned
+  // as independent of the caller's `since` filter — see genesis-lens.test.js
+  // 'feed/filtered?since=now drops older events' — so it cannot be
+  // time-windowed without changing a product semantic). Serve it from the
+  // per-db TTL cache instead of re-running the whole-table scan on every
+  // call; the scan then runs at most once per TTL.
   let breakdown = {};
-  try {
-    const counts = db.prepare(
-      `SELECT event_type, COUNT(*) AS n FROM emergent_activity_feed
-       GROUP BY event_type ORDER BY n DESC`
-    ).all();
-    breakdown = Object.fromEntries(counts.map((c) => [c.event_type, c.n]));
-  } catch { breakdown = {}; }
+  const cachedBreakdown = db ? breakdownCache.get(db) : null;
+  if (cachedBreakdown && Date.now() - cachedBreakdown.at < BREAKDOWN_CACHE_TTL_MS) {
+    breakdown = cachedBreakdown.value;
+  } else {
+    try {
+      const counts = db.prepare(
+        `SELECT event_type, COUNT(*) AS n FROM emergent_activity_feed
+         GROUP BY event_type ORDER BY n DESC`
+      ).all();
+      breakdown = Object.fromEntries(counts.map((c) => [c.event_type, c.n]));
+    } catch { breakdown = {}; }
+    if (db) breakdownCache.set(db, { at: Date.now(), value: breakdown });
+  }
 
   return { ok: true, result: { events, total: events.length, typeBreakdown: breakdown } };
 }
@@ -429,16 +497,22 @@ export function computeMetrics(db, params = {}) {
     const key = new Date(windowStart + d * 86_400_000).toISOString().slice(0, 10);
     dayBuckets.set(key, 0);
   }
-  let feedRows = [];
+  // GB-1767 item 2: group by day in SQL instead of loading every
+  // created_at in the window into JS and bucketing there. The query returns
+  // at most one row per day; created_at is a ms timestamp, so DATE(ms/1000,
+  // 'unixepoch') is the same UTC day the JS toISOString() call produced.
+  let feedEventsInWindow = 0;
   try {
-    feedRows = db.prepare(
-      "SELECT created_at FROM emergent_activity_feed WHERE created_at > ?"
+    const rows = db.prepare(
+      `SELECT DATE(created_at / 1000, 'unixepoch') AS day, COUNT(*) AS n
+       FROM emergent_activity_feed WHERE created_at > ?
+       GROUP BY day`
     ).all(windowStart);
-  } catch { feedRows = []; }
-  for (const r of feedRows) {
-    const key = new Date(r.created_at).toISOString().slice(0, 10);
-    if (dayBuckets.has(key)) dayBuckets.set(key, dayBuckets.get(key) + 1);
-  }
+    for (const r of rows) {
+      if (dayBuckets.has(r.day)) dayBuckets.set(r.day, r.n);
+      feedEventsInWindow += r.n;
+    }
+  } catch { /* buckets stay zeroed */ }
   const activityOverTime = [...dayBuckets.entries()].map(([date, count]) => ({ date, count }));
 
   let eventTypeTotals = {};
@@ -488,7 +562,7 @@ export function computeMetrics(db, params = {}) {
         dormantEmergents: identities.length - activeCount,
         totalCommunications,
         totalObservations,
-        feedEventsInWindow: feedRows.length,
+        feedEventsInWindow,
       },
       focusDistribution,
       activityOverTime,
