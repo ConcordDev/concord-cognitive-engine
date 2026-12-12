@@ -98,7 +98,15 @@ export async function fetchIcsText(urlString, { fetchOpts = {}, maxBytes = ICS_M
       try {
         res = await fetchPublicUrl(url, { redirect: "manual", signal: ctl.signal, headers: { accept: "text/calendar, text/plain, */*" } }, fetchOpts);
       } catch (e) {
-        if (e?.code === "SSRF_BLOCKED") return { ok: false, error: PUBLIC_URL_BLOCKED };
+        if (e?.code === "SSRF_BLOCKED") {
+          // A host that does not resolve is unreachable, not a private
+          // address (same reading as assessPublicUrl): say so.
+          const msg = String(e.message || "");
+          if (msg.startsWith("DNS lookup failed") || msg === "Hostname did not resolve") {
+            return { ok: false, error: `feed unreachable: ${msg}` };
+          }
+          return { ok: false, error: PUBLIC_URL_BLOCKED };
+        }
         return { ok: false, error: `feed unreachable: ${e instanceof Error ? e.message : String(e)}` };
       }
       if (res.status >= 300 && res.status < 400) {
