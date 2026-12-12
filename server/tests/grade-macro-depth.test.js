@@ -60,4 +60,36 @@ describe("macro-depth grader — honesty invariants (real tree)", () => {
     assert.equal(dflt.mode, "default");
     assert.equal(honest.mode, "honest");
   });
+
+  // HONEST-FAILURE robustness (owner-authorized grader fix): a stateful,
+  // tested, >=40-LOC handler that returns `{ ok: false }` for failures it
+  // detects is robust by this codebase's own idiom. Pinned both ways.
+  const otherRobust = (m) => m.tryCatch || m.realtimeEmit || m.runsOtherMacro
+    || m.externalIO || m.heartbeatDelegate || m.artifactWrite;
+  const exercised = (m) => m.hasTest || m.frontendUse;
+
+  it("HONEST-FAILURE: credits stateful tested handlers that only return { ok:false }", () => {
+    const credited = dflt.macros.filter((m) => m.tier === "production-grade" && m.honestFailure && !otherRobust(m) && !m.delegates);
+    assert.ok(credited.length > 0, "at least one handler reaches production through the honest-failure signal");
+    for (const m of credited) {
+      assert.ok(m.stateTouch && m.combinedLoc >= 40 && exercised(m),
+        `${m.domain}.${m.macro} reached production via honest-failure without state + >=40 LOC + exercised`);
+    }
+  });
+
+  it("HONEST-FAILURE: does not open the pure-compute path (no state → still needs try/catch)", () => {
+    const leaked = dflt.macros.filter((m) => m.tier === "production-grade" && m.honestFailure && !m.stateTouch
+      && !otherRobust(m) && !m.delegates && !(m.combinedLoc <= 40 && exercised(m)));
+    assert.deepEqual(leaked.map((m) => `${m.domain}.${m.macro}`), []);
+    assert.ok(dflt.macros.some((m) => m.tier === "functional" && m.honestFailure && !m.stateTouch),
+      "a no-state handler with only an honest-failure branch stays functional");
+  });
+
+  it("HONEST-FAILURE: a stateful tested handler with no robustness signal at all stays functional", () => {
+    const bare = dflt.macros.filter((m) => m.stateTouch && m.combinedLoc > 40 && exercised(m)
+      && !m.honestFailure && !otherRobust(m) && !m.delegates);
+    assert.ok(bare.length > 0, "the tree still has such handlers to check against");
+    for (const m of bare) assert.equal(m.tier, "functional", `${m.domain}.${m.macro}`);
+  });
 });
+
