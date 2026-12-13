@@ -20,7 +20,7 @@ ea3dc18ba615b86c7704fe0028105f1f7680f585:LOCAL-FIXES.md:generic-api-key:155
 0c02e8dfb45dd64cd8561584a2520f1cb80bb949:apps/concordia-living-world/unity-client/Assets/Concordia/Generated/NativeBible/slices/S06_tunya_culture_sidequests/POLITICS.json:generic-api-key:412
 0c02e8dfb45dd64cd8561584a2520f1cb80bb949:apps/concordia-living-world/unity-client/Assets/Concordia/Generated/NativeBible/slices/S06_tunya_culture_sidequests/POLITICS.json:generic-api-key:467
 
-# Keyboard shortcut definitions (keys: 'mod+shift+enter').
+# Keyboard shortcut definitions (a modifier-key combo string, not a credential).
 2a2727afbc5374a17aae0617097a41c41890ed78:concord-frontend/components/quantum/ComposerPanel.tsx:generic-api-key:160
 e7e98be63799358a05ce8de2a0b2e4d663ce1412:concord-frontend/app/lenses/quantum/page.tsx:generic-api-key:233
 
