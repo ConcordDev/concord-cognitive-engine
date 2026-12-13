@@ -137,8 +137,13 @@ export function Rail() {
       <div aria-hidden="true" className="pointer-events-none absolute right-0 top-0 h-full w-px bg-gradient-to-b from-violet-300/40 via-teal-300/20 to-transparent" />
 
       <Link href="/" aria-label="Concord home" className="mb-4 flex h-10 w-10 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/logo-cosmic.svg" alt="" aria-hidden="true" width={30} height={30} className="animate-gem-drift motion-reduce:animate-none" />
+        {/* The gem drifts on transform and opacity only (tailwind.config.js). */}
+        <span aria-hidden="true" className="relative block h-[30px] w-[30px] animate-gem-drift [will-change:transform] motion-reduce:animate-none">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/logo-cosmic.svg" alt="" width={30} height={30} className="absolute inset-0 [filter:drop-shadow(0_0_6px_rgba(167,139,250,0.45))]" />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/logo-cosmic.svg" alt="" width={30} height={30} className="absolute inset-0 animate-gem-shift opacity-0 [filter:hue-rotate(-24deg)_drop-shadow(0_0_9px_rgba(45,212,191,0.45))] [will-change:opacity] motion-reduce:animate-none" />
+        </span>
       </Link>
 
       <ul className="flex flex-1 flex-col items-center gap-1">
