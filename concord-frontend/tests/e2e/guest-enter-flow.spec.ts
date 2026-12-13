@@ -28,6 +28,14 @@ const CHAT_PATH = '/lenses/chat';
 test.describe('GB-1536 guest entry', () => {
   test.beforeEach(async ({ page }) => {
     await blockUnmockedApi(page);
+    // These are guests: no session. blockUnmockedApi answers every /api call
+    // with 200, which made /api/auth/me read as signed in, so the landing's
+    // session probe fired window.location.replace('/hub') and raced the next
+    // page.goto (net::ERR_ABORTED whenever the replace landed first).
+    // Registered after blockUnmockedApi, so it takes precedence.
+    await page.route('**/api/auth/me', (route) =>
+      corsFulfill(route, { status: 401, contentType: 'application/json', body: JSON.stringify({ ok: false, error: 'not_authenticated' }) }),
+    );
   });
 
   test('Enter goes to signup; "Look around first" lands on /hub as a guest and stays there', async ({ page }) => {
