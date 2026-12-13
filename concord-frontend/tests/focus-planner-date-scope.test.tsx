@@ -82,8 +82,13 @@ describe('planner date scope (FIX-strategic-adds-005)', () => {
     // Scope is disclosed and reversible.
     expect(screen.getByRole('button', { name: 'Today' })).toBeInTheDocument();
 
-    // Cleanup — the exact act the walker could not perform.
+    // Cleanup — the exact act the walker could not perform. Removal is a
+    // two-step confirm (FIX-strategic-adds-007): the first click only arms.
     fireEvent.click(screen.getByRole('button', { name: 'Remove task' }));
+    expect(screen.getByText('qa-yesterday-task')).toBeInTheDocument();
+    const armed = serverCall('plannerGet', { date: yesterday }) as { result: { day: { tasks: unknown[] } } };
+    expect(armed.result.day.tasks).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove?' }));
     await until(() => screen.queryByText('qa-yesterday-task') == null);
     const stored = serverCall('plannerGet', { date: yesterday }) as { result: { day: { tasks: unknown[] } } };
     expect(stored.result.day.tasks).toHaveLength(0);

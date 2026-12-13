@@ -66,7 +66,7 @@ describe('batch 2 — outcomes that used to vanish', () => {
   });
   it('home-improvement-012: a tracked seasonal suggestion shows its state', () => {
     const src = read('components/home-improvement/MaintenanceReminders.tsx');
-    expect(src).toContain('reminders.some((r) => r.task === t)');
+    expect(src).toContain('reminders.find((r) => r.task === t)');
     expect(src).toContain('tracked</span>');
   });
 });
