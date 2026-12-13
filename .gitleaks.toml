@@ -24,6 +24,10 @@ paths = [
   '''pnpm-lock\.yaml''',
   '''.*test.*\.(js|ts|tsx|md)$''',
   '''.*fixture.*\.json$''',
+  # The ignore file itself holds only finding fingerprints and the reviewer's
+  # comments on them; its comments quote the matched text, which re-trips the
+  # generic-api-key rule (2026-12-13 nightly: .gitleaksignore:23).
+  '''^\.gitleaksignore$''',
 ]
 regexes = [
   # CI test-only JWT secret (clearly labelled).
