@@ -1,4 +1,3 @@
-'use strict';
 /**
  * FIX-manufacturing-007 — Escape must close the inline 'New Set' create
  * form in the manufacturing Shop Floor suite. Pristine ShopFloorSuite.tsx

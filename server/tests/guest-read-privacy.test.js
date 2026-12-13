@@ -35,6 +35,12 @@ process.env.ADMIN_PASSWORD ||= "gb1536-test-only-admin-password";
 if (String(process.env.SESSION_SECRET || "").length < 32) process.env.SESSION_SECRET = "gb1536-test-only-session-secret-0123456789abcdef";
 process.env.FRONTEND_URL ||= "https://concord.test"; // oauth routes refuse to mount without one in production
 process.env.AUTH_MODE = "jwt";
+// server.js refuses to boot in production without these (validateEnvironment:
+// JWT_SECRET/SESSION_SECRET >= 32 chars, ADMIN_PASSWORD >= 12). Test-only
+// values, set only when the runner has not already supplied real ones.
+process.env.JWT_SECRET ||= "test-only-jwt-secret-0123456789abcdef0123456789";
+process.env.SESSION_SECRET ||= "test-only-session-secret-0123456789abcdef01234";
+process.env.ADMIN_PASSWORD ||= "test-only-admin-password-123";
 process.env.EMBEDDINGS_ENABLED = "false";
 process.env.CONCORD_NO_LISTEN = "true";
 process.env.CONCORD_LOAD_SHED_ENABLED = "0";

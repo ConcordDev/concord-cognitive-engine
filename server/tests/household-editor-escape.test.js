@@ -1,4 +1,3 @@
-'use strict';
 /**
  * FIX-household-003 — Escape must close the Household editor (create/edit)
  * modal from any focus context. Pristine HouseholdHome.tsx contains no

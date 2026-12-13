@@ -1,4 +1,3 @@
-'use strict';
 /**
  * FIX-ux-suite-011 — arrow keys must move focus between the UX Suite
  * workbench tabs and the catalog groups (roving focus; Enter/Space still
