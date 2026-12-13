@@ -90,8 +90,12 @@ const BATCHES = {
       assert: r => near(r.echelons?.[0]?.safetyStock, 8) && near(r.echelons?.[0]?.reorderPoint, 58),
       show: r => `safety=${r.echelons?.[0]?.safetyStock} reorder=${r.echelons?.[0]?.reorderPoint}` },
     { dom: "supplychain", act: "demandForecast", data: { history: [{ demand: 100 }, { demand: 110 }, { demand: 120 }] }, params: { history: [{ demand: 100 }, { demand: 110 }, { demand: 120 }] },
-      // avg=110; trend=(120-100)/3=6.667; predicted[1]=110+6.667*3=130
-      assert: r => near(r.avgDemand, 110, 0.1) && near(r.forecast?.[0]?.predicted, 130, 1),
+      // Documented method is simple exponential smoothing, alpha 0.3 (pinned in
+      // server/tests/supplychain-build-slices.test.js F6): level 100 → 0.3·110+0.7·100
+      // = 103 → 0.3·120+0.7·103 = 108.1 → flat forecast 108. avg = 110.
+      // (Pre-fix pin assumed a linear-trend projection → 130.)
+      assert: r => r.method === "simple-exponential-smoothing" && near(r.avgDemand, 110, 0.1)
+        && near(r.forecast?.[0]?.predicted, 108, 0.5) && near(r.forecast?.[2]?.predicted, 108, 0.5),
       show: r => `avg=${r.avgDemand} f0=${r.forecast?.[0]?.predicted}` },
   ],
 };
