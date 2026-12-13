@@ -100,7 +100,7 @@ export function BillsCalendar({ startBalance = 2000 }: { startBalance?: number }
         <Calendar className="w-4 h-4 text-cyan-400" />
         <span className="text-xs uppercase font-semibold text-gray-300 tracking-wider">Bills & cash flow</span>
         <span className="ml-auto text-[10px] text-gray-400 font-mono">${monthlyTotal.toFixed(0)}/mo</span>
-        <button onClick={() => setCreating(v => !v)} className="p-1 text-gray-400 hover:text-white" title="New bill"><Plus className="w-4 h-4" /></button>
+        <button onClick={() => setCreating(v => !v)} className="inline-flex min-h-11 min-w-11 items-center justify-center p-1 text-gray-400 hover:text-white" title="New bill"><Plus className="w-4 h-4" /></button>
       </header>
 
       {creating && (

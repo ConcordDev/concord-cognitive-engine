@@ -93,7 +93,7 @@ describe("SB-20: atomic settlement", () => {
   it("(c) the split equals the fees.js calculation, not the old 0.8", async () => {
     const listing = listSkillForSale("seller", "skill1", 100, "", db);
     const { fee, net } = calculateFee("MARKETPLACE_PURCHASE", 100);
-    assert.equal(fee, 5.46);
+    assert.equal(fee, 6);
     const result = await purchaseSkill("buyer", listing.id, WORLD, db, noBrain);
     assert.equal(balance("buyer"), 900);
     assert.equal(balance("seller"), net);

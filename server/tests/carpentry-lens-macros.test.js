@@ -275,22 +275,23 @@ describe("carpentry lens — fail-closed on poisoned numeric inputs", () => {
     }
   });
 
-  it("materialTakeoff: NaN/negative quantity+cost never produce a NaN total", () => {
-    // A NaN quantity is refused outright (efa1dde7de "refuse blank and
-    // out-of-range values") rather than silently dropped.
-    const bad = call("materialTakeoff", ctxA, {
-      items: [{ name: "stud", quantity: 10, unitCost: "abc" }, { name: "junk", quantity: NaN, unitCost: 5 }],
+  it("materialTakeoff: a NaN quantity is refused by name, not silently dropped", () => {
+    // efa1dde7de: out-of-range values are refused instead of skipped.
+    const r = call("materialTakeoff", ctxA, {
+      items: [{ name: "stud", quantity: 10, unitCost: 4 }, { name: "junk", quantity: NaN, unitCost: 5 }],
     });
-    assert.equal(bad.ok, false);
-    assert.equal(bad.error, "invalid_input");
-    assert.match(String(bad.message ?? bad.reason ?? JSON.stringify(bad)), /quantity/);
+    assert.equal(r.ok, false);
+    assert.equal(r.error, "invalid_input");
+    assert.equal(r.field, "quantity");
+  });
 
+  it("materialTakeoff: garbage cost/labor/percent inputs never produce a NaN total", () => {
     const r = call("materialTakeoff", ctxA, {
       items: [{ name: "stud", quantity: 10, unitCost: "abc" }],
       laborHours: -4, laborRate: Infinity, wastePct: NaN, overheadPct: "x", marginPct: -99,
     });
     assert.equal(r.ok, true);
-    // unitCost "abc" → 0. Only the stud row exists.
+    // unitCost "abc" → 0.
     assert.equal(r.result.items.length, 1);
     assert.equal(r.result.materialSubtotal, 0);
     for (const k of ["materialWithWaste", "laborCost", "overhead", "margin", "total"]) {

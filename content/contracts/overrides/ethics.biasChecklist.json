@@ -18,7 +18,7 @@
   "fuzz_cases": [
     { "input": { "artifact": { "data": { "decision": "Promote candidate", "responses": { "confirmation": { "flagged": true }, "anchoring": { "flagged": true } } } } }, "expect": { "ok": true } },
     { "input": { "artifact": { "data": { "decision": "d", "responses": "not-an-object" } } }, "expect": { "ok": true } },
-    { "input": { "artifact": { "data": { "decision": "d", "responses": { "confirmation": { "flagged": "1e999", "note": 5 } } } } }, "expect": { "ok": true } },
+    { "input": { "artifact": { "data": { "decision": "d", "responses": { "confirmation": { "flagged": "1e999", "note": 5 } } } } }, "expect": { "ok": false, "error": "invalid_input" } },
     { "input": { "artifact": { "data": { "decision": "" } } }, "expect": { "ok": false } },
     { "input": {}, "expect": { "ok": false } }
   ],

@@ -19,7 +19,7 @@
     { "input": {}, "expect": { "ok": true } },
     { "input": { "phases": [] }, "expect": {} },
     { "input": { "phases": [{ "name": "Sitework", "plannedPercent": 90, "actualPercent": 95 }, { "name": "Foundation", "plannedPercent": 60, "actualPercent": 52 }, { "name": "Framing", "plannedPercent": 40, "actualPercent": 20 }] }, "expect": { "ok": true } },
-    { "input": { "phases": [{ "name": "P", "plannedPercent": "NaN", "actualPercent": "Infinity" }] }, "expect": { "ok": true } },
+    { "input": { "phases": [{ "name": "P", "plannedPercent": "NaN", "actualPercent": "Infinity" }] }, "expect": { "ok": false, "error": "invalid_input" } },
     { "input": { "phases": [{ "name": "Q", "plannedPercent": 1e308, "actualPercent": -1 }] }, "expect": { "ok": true } },
     { "input": { "phases": "boom" }, "expect": {} }
   ],

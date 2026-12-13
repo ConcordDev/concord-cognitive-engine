@@ -45,7 +45,7 @@ describe("invariant-guardian detector — constant audit", () => {
     const hit = r.findings.find((f) => f.id === "invariant_constant_unset" && f.evidence?.name === "PLATFORM_FEE_RATE");
     assert.ok(hit, "an undeclared required constant must be flagged");
     assert.equal(hit.severity, "high");
-    assert.equal(hit.evidence.expected, "0.0146");
+    assert.equal(hit.evidence.expected, "0.02");
   });
 
   it("FLAGS invariant_constant_drift (critical) when the constant's value doesn't match CLAUDE.md", async () => {
@@ -55,11 +55,11 @@ describe("invariant-guardian detector — constant audit", () => {
     assert.ok(hit, "a drifted constant value must be flagged");
     assert.equal(hit.severity, "critical");
     assert.equal(hit.evidence.actual, "0.05");
-    assert.equal(hit.evidence.expected, "0.0146");
+    assert.equal(hit.evidence.expected, "0.02");
   });
 
   it("does NOT flag a constant whose value matches the required invariant exactly", async () => {
-    dir = await tmpRepo({ "server/lib/creative-marketplace-constants.js": "const PLATFORM_FEE_RATE = 0.0146;\n" });
+    dir = await tmpRepo({ "server/lib/creative-marketplace-constants.js": "const PLATFORM_FEE_RATE = 0.02;\n" });
     const r = await runInvariantGuardian({ root: dir });
     const driftHit = r.findings.find((f) => f.id === "invariant_constant_drift" && f.evidence?.name === "PLATFORM_FEE_RATE");
     const unsetHit = r.findings.find((f) => f.id === "invariant_constant_unset" && f.evidence?.name === "PLATFORM_FEE_RATE");

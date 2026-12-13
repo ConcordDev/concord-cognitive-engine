@@ -326,9 +326,11 @@ export interface DevicePanelProps {
   onAudition?: (pitch: number) => void;
   /** Sampler tracks: a browser sound dropped on the sampler. */
   onDropItem?: (payload: string) => void;
+  /** Sampler tracks: an audio file picked with Import. */
+  onImportFile?: (file: File) => void;
 }
 
-export function DevicePanel({ project, track, sample, onTrack, onEffects, onPreset, onForkPreset, onLoadSample, onAudition, onDropItem }: DevicePanelProps) {
+export function DevicePanel({ project, track, sample, onTrack, onEffects, onPreset, onForkPreset, onLoadSample, onAudition, onDropItem, onImportFile }: DevicePanelProps) {
   const [menu, setMenu] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuWrapRef = useRef<HTMLDivElement>(null);
@@ -373,7 +375,7 @@ export function DevicePanel({ project, track, sample, onTrack, onEffects, onPres
   return (
     <div className="flex h-full gap-2 overflow-x-auto p-2" data-testid="studio-devices">
       {track.type !== 'audio' && <InstrumentCard project={project} track={track} onTrack={onTrack} onPreset={onPreset} onForkPreset={onForkPreset} />}
-      {track.instrumentId === 'drums:sampler' && <SamplerCard project={project} track={track} sample={sample || null} onTrack={onTrack} onLoadSample={onLoadSample} onAudition={onAudition} onDropItem={onDropItem} />}
+      {track.instrumentId === 'drums:sampler' && <SamplerCard project={project} track={track} sample={sample || null} onTrack={onTrack} onLoadSample={onLoadSample} onAudition={onAudition} onDropItem={onDropItem} onImportFile={onImportFile} />}
       {fxs.map((fx, i) => {
         const change = (nfx: EffectInstance, key?: string) => onEffects(fxs.map((x) => (x.id === fx.id ? nfx : x)), key);
         const remove = () => onEffects(fxs.filter((x) => x.id !== fx.id));

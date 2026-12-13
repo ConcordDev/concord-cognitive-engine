@@ -7,7 +7,7 @@
  * not move.
  */
 import { describe, it } from "node:test";
-import assert from "node:assert/strict";
+import { expect } from "./lib/expect.js";
 import registerMaterialsActions from "../domains/materials.js";
 
 const actions = new Map();
@@ -17,17 +17,17 @@ const risk = (data) => actions.get("materials:corrosionRisk")({}, { data }, {}).
 describe("corrosionRisk calibration", () => {
   it("6061-T6 outdoors, mild conditions: moderate, not high", () => {
     const r = risk({ name: "Aluminum 6061-T6", category: "metal", environment: "outdoor", temperature: 25, humidity: 50 });
-    assert.equal(r.corrosionResistance, 55);
-    assert.equal(r.riskLevel, "moderate");
-    assert.equal(r.estimatedLifespan, "10-20 years");
+    expect(r.corrosionResistance).toBe(55);
+    expect(r.riskLevel).toBe("moderate");
+    expect(r.estimatedLifespan).toBe("10-20 years");
   });
   it("marine exposure stays high for 6061", () => {
     const r = risk({ name: "6061-T6", category: "metal", environment: "marine", temperature: 25, humidity: 60 });
-    assert.equal(r.riskLevel, "high");
+    expect(r.riskLevel).toBe("high");
   });
   it("carbon steel outdoors stays critical (unchanged neighbour)", () => {
     const r = risk({ name: "carbon steel", category: "metal", environment: "outdoor", temperature: 25, humidity: 50 });
-    assert.equal(r.corrosionResistance, 10);
-    assert.equal(r.riskLevel, "critical");
+    expect(r.corrosionResistance).toBe(10);
+    expect(r.riskLevel).toBe("critical");
   });
 });

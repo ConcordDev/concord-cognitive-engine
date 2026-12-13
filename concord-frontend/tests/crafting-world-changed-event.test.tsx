@@ -11,8 +11,7 @@ import React from 'react';
 const apiGet = vi.fn();
 vi.mock('@/lib/api/client', () => ({
   api: { get: (...args: unknown[]) => apiGet(...args), post: vi.fn() },
-  // CraftingWorkbench loads saved grids through lensRun on mount; an empty
-  // answer keeps that load from throwing after the test ends.
+  // Lens macros the shell/panels load on mount answer 'not available'.
   lensRun: vi.fn(async () => ({ data: { ok: false } })),
 }));
 

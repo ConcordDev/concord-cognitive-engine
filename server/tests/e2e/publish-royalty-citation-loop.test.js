@@ -115,12 +115,15 @@ describe("Publish → royalty/citation E2E loop", () => {
     // Aria (the cited ancestor, who never listed anything herself) earned
     // exactly the gen-1 royalty — proving the citation registered at step 1
     // actually drives real money at purchase time, not just a lineage record.
-    assert.equal(r2(after.aria - before.aria), 21.00);
+    // The royalty carries the 2% coin fee (spec): 21.00 − 0.42 = 20.58 net.
+    const royaltyCoinFee = r2(21.00 * 0.02);
+    assert.equal(r2(after.aria - before.aria), 20.58);
 
-    // Marketplace fee is 5.46% of price (CLAUDE.md's constitutional fee
-    // constants: TOKEN_PURCHASE_FEE 1.46% + MARKETPLACE_FEE 4%) = 10.92 CC.
-    const marketplaceFee = r2(200 * 0.0546);
-    assert.equal(r2(after.platform - before.platform), marketplaceFee);
+    // Marketplace fee is 6% of price (4% marketplace + 2% coin fee) = 12 CC;
+    // the platform also books the royalty's 0.42 coin fee.
+    const marketplaceFee = r2(200 * 0.06);
+    assert.equal(marketplaceFee, 12);
+    assert.equal(r2(after.platform - before.platform), r2(marketplaceFee + royaltyCoinFee));
 
     // Vex (the seller) gets what's left: price - fee - royalty.
     const vexNet = r2(200 - marketplaceFee - 21.00);
@@ -151,11 +154,11 @@ describe("Publish → royalty/citation E2E loop", () => {
     // CREDIT_ROW_PREDICATE fixes double-counted CREDITS only — it is not
     // itself a net-balance computation (getBalance separately subtracts the
     // debit side, which is where the ROYALTY_PAYOUT's from_user_id='vex' row
-    // reduces vex's real balance to 168.08, asserted above). The honest
+    // reduces vex's real balance to 167.00, asserted above). The honest
     // credit-only sum is exactly the marketplace-purchase net BEFORE the
-    // royalty debit: price minus the 5.46% platform fee.
+    // royalty debit: price minus the 6% marketplace fee.
     assert.equal(r2(honestVexCredits), purchase.sellerNet);
-    assert.equal(r2(honestVexCredits), 189.08);
+    assert.equal(r2(honestVexCredits), 188);
   });
 
   it("a derivative with a non-consenting (private) parent cannot even be created as a citation — the marketplace never sees a royalty-evading listing", () => {

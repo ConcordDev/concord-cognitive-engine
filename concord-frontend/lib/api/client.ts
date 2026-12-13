@@ -972,7 +972,7 @@ export async function lensRun<T = any>(
   action?: string,
   input: Record<string, unknown> = {},
   runId?: string,
-): Promise<{ data: { ok: boolean; result: T | null; error: string | null; message?: string | null; reason?: string; envVar?: string; signupUrl?: string; code?: string; retryAfterS?: number; status?: number } }> {
+): Promise<{ data: { ok: boolean; result: T | null; error: string | null; message?: string | null; reason?: string; score?: number; minScore?: number; envVar?: string; signupUrl?: string; code?: string; retryAfterS?: number; status?: number } }> {
   try {
     let domain: string;
     let act: string;
@@ -1025,7 +1025,7 @@ export async function lensRun<T = any>(
     // missing_api_key also keeps envVar/signupUrl so the panel can render
     // the honest "needs a key" state instead of a stripped error string.
     if (node && typeof node === 'object' && (node as { ok?: boolean }).ok === false) {
-      const n = node as { error?: string; reason?: string; message?: string };
+      const n = node as { error?: string; reason?: string; message?: string; score?: number; minScore?: number };
       return {
         data: {
           ok: false,
@@ -1035,6 +1035,15 @@ export async function lensRun<T = any>(
           // `error` code (additive — `error` keeps the code for callers
           // that branch on it; `message` is the display text).
           message: typeof n.message === 'string' ? n.message : null,
+          // FIX-wellness-004 (layer 1): a Council rejection's reason /
+          // score / minScore reach the panel through lensRun, so the panel
+          // can name the rejection (councilRejectSentence) instead of
+          // masking it as 'No DTU id returned.'. Additive optional fields
+          // only; honestKeyFields still wins for missing_api_key (it is
+          // spread after, and returns {} for a Council rejection).
+          reason: typeof n.reason === 'string' ? n.reason : undefined,
+          score: typeof n.score === 'number' ? n.score : undefined,
+          minScore: typeof n.minScore === 'number' ? n.minScore : undefined,
           ...honestKeyFields(node),
         },
       };
@@ -1058,7 +1067,11 @@ export async function lensRun<T = any>(
     // "server busy, try later" from a refusal without parsing the message.
     const statusCode = (e as { statusCode?: unknown })?.statusCode ?? (e as { response?: { status?: unknown } })?.response?.status;
     const status = typeof statusCode === 'number' ? { status: statusCode } : {};
-    return { data: { ok: false, result: null, error: message, message: typeof bodyMsg === 'string' ? bodyMsg : null, ...honestKeyFields(body), ...status } };
+    // FIX-wellness-004 (layer 1): same carry-through as the unwrap path
+    // above — a shaped 4xx refusal (e.g. a Council rejection) keeps its
+    // reason / score / minScore so the panel can name it.
+    const bodyNode = body && typeof body === 'object' ? (body as { reason?: unknown; score?: unknown; minScore?: unknown }) : {};
+    return { data: { ok: false, result: null, error: message, message: typeof bodyMsg === 'string' ? bodyMsg : null, reason: typeof bodyNode.reason === 'string' ? bodyNode.reason : undefined, score: typeof bodyNode.score === 'number' ? bodyNode.score : undefined, minScore: typeof bodyNode.minScore === 'number' ? bodyNode.minScore : undefined, ...honestKeyFields(body), ...status } };
   }
 }
 

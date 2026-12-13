@@ -14,6 +14,7 @@ import { useLensNav } from '@/hooks/useLensNav';
 import { useLensCommand } from '@/hooks/useLensCommand';
 import { subscribe } from '@/lib/realtime/socket';
 import { WallBoard, type Filter } from './WallBoard';
+import { BggPanel } from './BggPanel';
 import { CardBack } from './CardBack';
 import { ActivityPanel, AutomationsPanel, FlowPanel, MyTasks, SharePanel, TableView, TimelineView } from './Panels';
 import { BoardKeepMenu } from '@/components/board/BoardKeepMenu';
@@ -22,7 +23,7 @@ import { avatarColour, bx, canEdit, initials, type Board, type BoardDetail, type
 import { wallFontVars } from './wallFonts';
 import './wall.css';
 
-type View = 'wall' | 'timeline' | 'table';
+type View = 'wall' | 'timeline' | 'table' | 'bgg';
 type Drawer = null | 'share' | 'automations' | 'activity' | 'flow';
 interface Changed { boardId: string; by?: { id: string; name: string }; words?: string; cardTitle?: string | null; toColumn?: string | null }
 
@@ -102,6 +103,7 @@ export default function CorkWall() {
     { id: 'board-wall', keys: '1', description: 'The wall', category: 'navigation', action: () => setView('wall') },
     { id: 'board-timeline', keys: '2', description: 'Timeline of due dates', category: 'navigation', action: () => setView('timeline') },
     { id: 'board-table', keys: '3', description: 'Table of cards', category: 'navigation', action: () => setView('table') },
+    { id: 'board-bgg', keys: '4', description: 'BoardGameGeek hot list', category: 'navigation', action: () => setView('bgg') },
     { id: 'board-mine', keys: 'm', description: 'My tasks across every board', category: 'navigation', action: () => setCurrent('mine') },
   ], { lensId: 'board' });
 
@@ -171,7 +173,7 @@ export default function CorkWall() {
               </header>
               <div className="flex flex-wrap items-end gap-2 px-4 pt-3">
                 <div role="tablist" aria-label="Views" className="flex gap-1">
-                  {(['wall', 'timeline', 'table'] as View[]).map((v, i) => <button key={v} type="button" role="tab" aria-selected={view === v} className="cw-tab" onClick={() => setView(v)}>{v === 'wall' ? 'Wall' : v === 'timeline' ? 'Timeline' : 'Table'} <span className="cw-mono text-[10px] opacity-60">{i + 1}</span></button>)}
+                  {(['wall', 'timeline', 'table', 'bgg'] as View[]).map((v, i) => <button key={v} type="button" role="tab" aria-selected={view === v} className="cw-tab" onClick={() => setView(v)}>{v === 'wall' ? 'Wall' : v === 'timeline' ? 'Timeline' : v === 'table' ? 'Table' : 'BGG'} <span className="cw-mono text-[10px] opacity-60">{i + 1}</span></button>)}
                 </div>
                 {view === 'wall' && (
                   <div className="ml-auto flex flex-wrap items-center gap-2 pb-1" data-testid="cw-filters">
@@ -187,6 +189,7 @@ export default function CorkWall() {
                   {view === 'wall' && <WallBoard board={board} role={role} members={members} filter={filter} onOpen={setOpenCard} onMoved={(b) => setDetail((d) => (d ? { ...d, board: b } : d))} onChanged={changed} onToast={setToast} />}
                   {view === 'timeline' && <TimelineView board={board} onOpen={setOpenCard} />}
                   {view === 'table' && <TableView board={board} members={members} onOpen={setOpenCard} />}
+                  {view === 'bgg' && <BggPanel />}
                   {!canEdit(role) && view === 'wall' && <p className="cw-on-cork px-4 pb-4 text-[12.5px]">You can look and comment on this board; ask its owner to make you an editor to move cards.</p>}
                 </div>
                 {drawer && (

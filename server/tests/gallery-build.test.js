@@ -61,20 +61,18 @@ describe("gallery F7 — export provider", () => {
     const out = await collectLensExport({ runMacro: noArtifacts, domain: "gallery", ctx: ctxA, limit: 100 });
     assert.equal(out.ok, true);
     assert.equal(out.stateBacked, true);
-    // Two caller records ride: the provider's artwork row, and the
-    // caller's own collection record from the lens-state leg (the
-    // collection is real user data — "Favorites" — not a duplicate of
-    // the artwork, whose provider row is keyed by its DTU id).
+    // Two caller-owned records ride: the hung work (provider row, keyed by its DTU id) and the
+    // caller's own default collection the save filed it into (state leg, bucket-object store since
+    // 7a46fa8e29). Nothing else.
     assert.equal(out.sources.stateRecords, 2);
     assert.equal(out.artifacts.length, 2);
-    const collectionRows = out.artifacts.filter((r) => r.type !== "gallery-artwork");
-    assert.equal(collectionRows.length, 1);
-    assert.equal(collectionRows[0].id, saved.result.collectionId);
-    assert.equal(collectionRows[0].data.artworks.length, 1);
-    assert.equal(collectionRows[0].data.artworks[0].id, saved.result.artwork.id);
-    const artworkRows = out.artifacts.filter((r) => r.type === "gallery-artwork");
-    assert.equal(artworkRows.length, 1);
-    const row = artworkRows[0];
+    const works = out.artifacts.filter((a) => a.type === "gallery-artwork");
+    assert.equal(works.length, 1);
+    const coll = out.artifacts.filter((a) => a.type !== "gallery-artwork");
+    assert.equal(coll.length, 1);
+    assert.equal(coll[0].title, "Favorites");
+    assert.ok(coll[0].data.artworks.some((a) => a.id === saved.result.artwork.id), "the collection holds the hung work");
+    const row = works[0];
     assert.equal(row.id, "dtu_gallery_1");
     assert.equal(row.type, "gallery-artwork");
     assert.equal(row.title, "Still Life");
@@ -94,12 +92,11 @@ describe("gallery F7 — export provider", () => {
     const saved = await call("artwork-save", ctxA, { title: "Unminted" });
     assert.equal(saved.result.artwork.dtuError, "dtu_create_unavailable");
     const out = await collectLensExport({ runMacro: noArtifacts, domain: "gallery", ctx: ctxA, limit: 100 });
-    const artworkRows = out.artifacts.filter((r) => r.type === "gallery-artwork");
-    assert.equal(artworkRows.length, 1);
-    assert.equal(artworkRows[0].id, saved.result.artwork.id);
-    assert.equal(artworkRows[0].data.dtuId, null);
-    // The caller's collection record rides from the lens-state leg.
-    assert.equal(out.artifacts.length, 2);
+    const works = out.artifacts.filter((a) => a.type === "gallery-artwork");
+    assert.equal(works.length, 1);
+    assert.equal(out.artifacts.length, 2, "the work and the caller's default collection");
+    assert.equal(works[0].id, saved.result.artwork.id);
+    assert.equal(works[0].data.dtuId, null);
   });
 
   it("an export read does not create state for a caller who never hung a work", async () => {

@@ -100,23 +100,27 @@ describe("POST /api/chat vision image gate", () => {
     assert.equal(calls.length, 0);
   });
 
-  it("lets a real PNG through the gate to the vision model (not chat.respond)", async () => {
-    // Vision mode goes straight to callVision (routes/chat.js) — never to the
-    // chat macro. Stub only the upstream vision-brain request; the test's own
-    // loopback requests keep using the real fetch.
+  // Since 1b4f4b16a5 a vision upload goes to the vision model itself,
+  // not through chat.respond. The vision endpoint is stubbed here; the
+  // test's own requests to the local app still go through.
+  function stubVision(handler) {
     const realFetch = globalThis.fetch;
-    const upstream = [];
+    const seen = [];
     globalThis.fetch = async (url, init) => {
-      if (String(url).startsWith("http://127.0.0.1:")) return realFetch(url, init);
-      const body = JSON.parse(init.body);
-      upstream.push({ url: String(url), body });
-      return new Response(JSON.stringify({ message: { content: "a one-pixel image" } }), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      });
+      const u = String(url);
+      if (u.endsWith("/api/chat") && !u.startsWith("http://127.0.0.1")) {
+        seen.push({ url: u, body: JSON.parse(init.body) });
+        return handler();
+      }
+      return realFetch(url, init);
     };
+    return { seen, restore: () => { globalThis.fetch = realFetch; } };
+  }
+
+  it("sends a real PNG to the vision model and returns its reply", async () => {
+    const { app, calls } = makeApp();
+    const v = stubVision(() => new Response(JSON.stringify({ message: { content: "a single pixel" } }), { status: 200 }));
     try {
-      const { app, calls } = makeApp();
       const { status, body } = await post(app, {
         message: "Analyze this image",
         images: [PNG_1X1],
@@ -124,13 +128,28 @@ describe("POST /api/chat vision image gate", () => {
       });
       assert.equal(status, 200);
       assert.equal(body.ok, true);
-      assert.equal(body.reply, "a one-pixel image");
-      assert.equal(calls.length, 0, "vision mode never invokes the chat macro");
-      assert.equal(upstream.length, 1, "exactly one vision-model request");
-      assert.deepEqual(upstream[0].body.messages[0].images, [PNG_1X1]);
-      assert.equal(upstream[0].body.messages[0].content, "Analyze this image");
-    } finally {
-      globalThis.fetch = realFetch;
-    }
+      assert.equal(body.reply, "a single pixel");
+      assert.equal(v.seen.length, 1);
+      assert.deepEqual(v.seen[0].body.messages[0].images, [PNG_1X1]);
+      assert.equal(v.seen[0].body.messages[0].content, "Analyze this image");
+      assert.equal(calls.length, 0, "vision mode does not route through chat.respond");
+    } finally { v.restore(); }
+  });
+
+  it("says so when the vision model fails, instead of inventing a reply", async () => {
+    const { app, calls } = makeApp();
+    const v = stubVision(() => new Response("down", { status: 503 }));
+    try {
+      const { status, body } = await post(app, {
+        message: "Analyze this image",
+        images: [PNG_1X1],
+        mode: "vision",
+      });
+      assert.equal(status, 200);
+      assert.equal(body.ok, false);
+      assert.match(body.error, /503/);
+      assert.equal(body.reply, undefined);
+      assert.equal(calls.length, 0);
+    } finally { v.restore(); }
   });
 });

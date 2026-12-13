@@ -14,6 +14,7 @@ import {
   checkTitle,
   checkPercent,
   checkQuantity,
+  checkPopulation,
   checkMoney,
   checkNumber,
   checkDuration,
@@ -56,6 +57,9 @@ test("quantity / money / number: negatives and over-cap refuse, caps pass", () =
   assert.equal(checkQuantity("affectedCount", 10000), null);
   assertRefusal(checkQuantity("affectedCount", 10001), "affectedCount");
   assertRefusal(checkQuantity("affectedCount", -1), "affectedCount"); // cri-008: -1 must NOT become 1
+  assert.equal(checkPopulation("affectedCount", 10000000000), null);
+  assertRefusal(checkPopulation("affectedCount", 10000000001), "affectedCount");
+  assertRefusal(checkPopulation("affectedCount", -1), "affectedCount");
   assert.equal(checkMoney("cost", 1000000), null);
   assertRefusal(checkMoney("cost", 1000001), "cost");
   assertRefusal(checkMoney("cost", -5), "cost"); // fashion-006
@@ -98,6 +102,7 @@ test("the ruled constant values are the founder's numbers", () => {
   assert.equal(BOUNDS.DOC, 50000);
   assert.equal(BOUNDS.PERCENT_MAX, 100);
   assert.equal(BOUNDS.QUANTITY_MAX, 10000);
+  assert.equal(BOUNDS.POPULATION_MAX, 10000000000);
   assert.equal(BOUNDS.MONEY_MAX, 1000000);
   assert.equal(BOUNDS.DURATION_YEARS, 10);
   assert.equal(BOUNDS.LIST_MAX, 500);

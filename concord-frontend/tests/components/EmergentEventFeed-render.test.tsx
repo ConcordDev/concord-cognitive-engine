@@ -46,14 +46,14 @@ describe('EmergentEventFeed (rendered)', () => {
     expect(screen.getByText('Queen Ilse · concordia-hub')).toBeTruthy();
   });
 
-  it('a dissolution is a crisis beat: marked critical and never batched', () => {
+  it('a dissolution is a world beat (3b3e1fd22c): not critical, a repeat batches', () => {
     render(<EmergentEventFeed />);
     expand();
     emit('kingdom:dissolved', { message: 'The Vale crown is no more' });
     emit('kingdom:dissolved', { message: 'The Vale crown is no more' });
-    expect(screen.getAllByText('Kingdom dissolved')).toHaveLength(2);
-    expect(screen.getAllByText('!')).toHaveLength(2);
-    expect(screen.getAllByText('The Vale crown is no more')).toHaveLength(2);
+    expect(screen.getByText('Kingdom dissolved ×2')).toBeTruthy();
+    expect(screen.queryAllByText('!')).toHaveLength(0);
+    expect(screen.getByText('The Vale crown is no more')).toBeTruthy();
   });
 
   it('a burst of the same ambient beat batches into one ×N row', () => {

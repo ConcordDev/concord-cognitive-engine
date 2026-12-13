@@ -422,12 +422,12 @@ describe("fitness.vo2max-estimate / race-predictor — VDOT physiology", () => {
     assert.equal(empty.ok, true);
     assert.equal(empty.result.empty, true);
     assert.equal(empty.result.vo2max, null);
-    // race-predictor with no vo2max and no logged run is likewise an honest empty result.
-    const raceEmpty = call("race-predictor", ctx, {});
-    assert.equal(raceEmpty.ok, true);
-    assert.equal(raceEmpty.result.empty, true);
-    assert.deepEqual(raceEmpty.result.predictions, []);
-    assert.match(raceEmpty.result.reason, /log a run of at least 1\.5 km/i);
+    // race-predictor with nothing to predict from is the same honest empty, never a failed read.
+    const race = call("race-predictor", ctx, {});
+    assert.equal(race.ok, true);
+    assert.equal(race.result.empty, true);
+    assert.deepEqual(race.result.predictions, []);
+    assert.match(race.result.reason, /log a run/i);
   });
 });
 

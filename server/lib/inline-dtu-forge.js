@@ -10,7 +10,7 @@
  *
  * Revenue flows from:
  *   1. Licensing (enterprise/institutional)
- *   2. Concord Coin transaction fee (1.46% on every CC transfer)
+ *   2. Concord Coin transaction fee (2% on every CC transfer)
  *   3. Marketplace transaction fee (4% on every DTU sale, creator keeps 96%)
  *
  * Integrates with:

@@ -37,20 +37,8 @@ function actorId(ctx, input) {
 function mailDraftStore() {
   const S = globalThis._concordSTATE || (globalThis._concordSTATE = {});
   if (!S.mailLens) S.mailLens = {};
-  if (!(S.mailLens.drafts instanceof Map)) {
-    // The snapshot revives a persisted Map as a plain object ({ userId: draft }); re-wrap so drafts survive a restart.
-    const revived = S.mailLens.drafts && typeof S.mailLens.drafts === "object" ? S.mailLens.drafts : {};
-    S.mailLens.drafts = new Map(Object.entries(revived));
-  }
+  if (!(S.mailLens.drafts instanceof Map)) S.mailLens.drafts = new Map();
   return S.mailLens.drafts;
-}
-
-// Drafts live in persisted STATE (they survive a restart), so every change to
-// them has to schedule a save; /api/lens/run does not save on its own.
-function saveMailState() {
-  if (typeof globalThis._concordSaveStateDebounced === "function") {
-    try { globalThis._concordSaveStateDebounced(); } catch (_e) { /* best effort */ }
-  }
 }
 
 // Reject a poisoned numeric input (NaN/Infinity/1e308/negative) before any
@@ -301,13 +289,16 @@ export default function registerMailMacros(register) {
       updatedAt: Date.now(),
     };
     const blank = !draft.toUserId && !draft.subject && !draft.body && draft.attachmentDtuIds.length === 0;
+    // The draft lives in persisted STATE (mailLens.drafts): request a save,
+    // or an autosaved draft only reaches disk when some other write does.
+    const persist = () => { try { globalThis._concordSaveStateDebounced?.(); } catch { /* best-effort */ } };
     if (blank) {
       mailDraftStore().delete(userId);
-      saveMailState();
+      persist();
       return { ok: true, draft: null };
     }
     mailDraftStore().set(userId, draft);
-    saveMailState();
+    persist();
     return { ok: true, draft };
   }, { note: "autosave the caller's compose draft (blank clears it)" });
 }

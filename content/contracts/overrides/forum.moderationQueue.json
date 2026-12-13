@@ -17,7 +17,7 @@
   "fuzz_cases": [
     { "input": { "reports": [] }, "expect": { "ok": true } },
     { "input": { "reports": [{ "status": "pending", "reason": "spam", "date": "2026-06-02T00:00:00Z" }, { "status": "resolved", "reason": "off_topic", "date": "2026-05-30T00:00:00Z" }] }, "expect": { "ok": true } },
-    { "input": { "reports": [{ "status": "pending", "date": "garbage" }, { "status": "pending", "date": "NaN" }] }, "expect": { "ok": true } },
+    { "input": { "reports": [{ "status": "pending", "date": "garbage" }, { "status": "pending", "date": "NaN" }] }, "expect": { "ok": false, "error": "invalid_input" } },
     { "input": { "reports": "nope" }, "expect": { "ok": true } },
     { "input": {}, "expect": { "ok": true } }
   ],

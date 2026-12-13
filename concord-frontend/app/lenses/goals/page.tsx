@@ -63,6 +63,9 @@ export default function GoalsLensPage() {
   // create form whenever the nonce changes (including on mount after a
   // view switch), so the action works from every view, not just the list.
   const [newGoalNonce, setNewGoalNonce] = useState(0);
+  // FIX-goals-009 GoalSearch: the list filter a picked Goal suggestion
+  // applies — the goals panel reads it, the other panels ignore it.
+  const [listQuery, setListQuery] = useState('');
   const navViews = omitCommunityRedditViews(VIEWS, ['feed']);
 
   useLensCommand(
@@ -134,7 +137,7 @@ export default function GoalsLensPage() {
             <Target className="h-4 w-4 text-violet-400" /> Set a weekly focus
           </button>
         </div>
-        <GoalSearch onNavigate={(v) => setActive(v)} />
+        <GoalSearch onNavigate={(v) => setActive(v)} onPickGoal={(title) => { setActive('goals'); setListQuery(title); }} />
         <nav className="mt-6 mb-2 flex flex-wrap gap-4 text-[13px]" aria-label="Goals views">
           {navViews.map((v) => {
             const on = active === v.id;
@@ -155,7 +158,11 @@ export default function GoalsLensPage() {
 
         <AnimatePresence mode="wait">
           <motion.div key={active} {...motionProps} className="pt-4">
-            {active === 'goals' ? <GoalsListPanel openCreateNonce={newGoalNonce} /> : <Panel />}
+            {active === 'goals' ? (
+              <GoalsListPanel openCreateNonce={newGoalNonce} listQuery={listQuery} onClearListQuery={() => setListQuery('')} />
+            ) : (
+              <Panel />
+            )}
           </motion.div>
         </AnimatePresence>
 

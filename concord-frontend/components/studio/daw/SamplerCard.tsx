@@ -1,7 +1,10 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { Upload } from 'lucide-react';
 import type { DAWProject, DAWTrack } from '@/lib/daw/types';
+import { STOCK_CATEGORIES, STOCK_SOUNDS } from '@/lib/daw/stock-sounds';
+import { browseMusicLibrary, type LibraryItem } from '@/lib/daw/studio-api';
 import { chopSlices, noteForSlice, samplePeaks, samplerAssetId, MAX_SLICES, type Chop, type SampleSlice } from '@/lib/daw/sampler';
 import { cn } from '@/lib/utils';
 
@@ -18,6 +21,11 @@ const CHOPS: Array<{ id: string; label: string; make: (bpm: number) => Chop }> =
   { id: '16', label: '16 equal slices', make: () => ({ kind: 'equal', count: 16 }) },
 ];
 
+/** Library files the sampler can load: audio with a file, not MIDI. */
+export function samplerLibraryItems(items: LibraryItem[]): LibraryItem[] {
+  return items.filter((i) => !!i.url && i.kind !== 'midi' && ['audio', 'loop', 'stem', 'sample'].includes(i.kind));
+}
+
 const clampPitch = (n: number) => Math.max(-24, Math.min(24, Math.round(n)));
 
 /**
@@ -25,7 +33,7 @@ const clampPitch = (n: number) => Math.max(-24, Math.min(24, Math.round(n)));
  * how to chop it, and pitch and envelope per slice. Slice N plays on the
  * drum grid's row N note, so the grid's rows trigger the slices in order.
  */
-export function SamplerCard({ project, track, sample, onTrack, onLoadSample, onAudition, onDropItem }: {
+export function SamplerCard({ project, track, sample, onTrack, onLoadSample, onAudition, onDropItem, onImportFile }: {
   project: DAWProject;
   track: DAWTrack;
   sample: { channel: Float32Array; sampleRate: number } | null;
@@ -34,13 +42,34 @@ export function SamplerCard({ project, track, sample, onTrack, onLoadSample, onA
   onLoadSample?: (assetId: string) => void;
   /** Play a note on this track. */
   onAudition?: (pitch: number) => void;
-  /** A sound dragged from the browser onto the card. */
+  /** A sound dragged from the browser onto the card, or picked in the Sample list. */
   onDropItem?: (payload: string) => void;
+  /** An audio file picked with Import, loaded into this sampler. */
+  onImportFile?: (file: File) => void;
 }) {
   const [chopId, setChopId] = useState('hits');
   const [sensitivity, setSensitivity] = useState(50);
   const [sliceIndex, setSliceIndex] = useState(0);
   const [over, setOver] = useState(false);
+  const [library, setLibrary] = useState<LibraryItem[] | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  // Fetch My library the first time the list opens, not on every render.
+  const loadLibrary = () => {
+    if (library !== null) return;
+    setLibrary([]);
+    void browseMusicLibrary().then((items) => setLibrary(samplerLibraryItems(items)));
+  };
+  const pickSource = (value: string) => {
+    if (!value) return;
+    if (value.startsWith('stock:')) {
+      onDropItem?.(JSON.stringify({ type: 'stock', stockId: value.slice(6) }));
+    } else if (value.startsWith('lib:')) {
+      const item = library?.find((i) => i.id === value.slice(4));
+      if (item) onDropItem?.(JSON.stringify({ type: 'library', item }));
+    } else {
+      onLoadSample?.(value);
+    }
+  };
   const slices: SampleSlice[] = (track.slices || []) as SampleSlice[];
   const at = Math.min(sliceIndex, Math.max(0, slices.length - 1));
   const slice = slices[at];
@@ -87,15 +116,63 @@ export function SamplerCard({ project, track, sample, onTrack, onLoadSample, onA
         {asset && <span className="truncate pl-2 text-zinc-300" title={asset.name}>{asset.name}</span>}
       </div>
 
-      <label className="flex items-center gap-1">Sample
-        <select aria-label="Sampler sample" value={assetId || ''} onChange={(e) => { if (e.target.value) onLoadSample?.(e.target.value); }} className="min-w-0 flex-1 rounded bg-black/40 px-1 py-0.5 text-zinc-100">
-          <option value="">{assets.length ? 'Pick audio from this song…' : 'No audio in this song yet'}</option>
-          {assets.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-        </select>
-      </label>
+      <div className="flex items-center gap-1">
+        <label className="flex min-w-0 flex-1 items-center gap-1">Sample
+          <select
+            aria-label="Sampler sample"
+            value={assetId || ''}
+            onFocus={loadLibrary}
+            onPointerDown={loadLibrary}
+            onChange={(e) => pickSource(e.target.value)}
+            className="min-w-0 flex-1 rounded bg-black/40 px-1 py-0.5 text-zinc-100"
+          >
+            <option value="">Pick a sound…</option>
+            {assets.length > 0 && (
+              <optgroup label="This song">
+                {assets.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+              </optgroup>
+            )}
+            {onDropItem && STOCK_CATEGORIES.map((c) => {
+              const sounds = STOCK_SOUNDS.filter((s) => s.category === c.id);
+              return sounds.length ? (
+                <optgroup key={c.id} label={`Stock ${c.label.toLowerCase()}`}>
+                  {sounds.map((s) => <option key={s.id} value={`stock:${s.id}`}>{s.name}</option>)}
+                </optgroup>
+              ) : null;
+            })}
+            {onDropItem && (
+              <optgroup label="My library">
+                {library === null || library.length === 0
+                  ? <option value="" disabled>{library === null ? 'Open the list to load your sounds' : 'No sounds saved yet'}</option>
+                  : library.map((i) => <option key={i.id} value={`lib:${i.id}`}>{i.title}</option>)}
+              </optgroup>
+            )}
+          </select>
+        </label>
+        {onImportFile && (
+          <>
+            <button type="button" onClick={() => fileRef.current?.click()} className="flex items-center gap-1 rounded bg-white/5 px-1.5 py-0.5 text-zinc-200 hover:bg-white/10" title="Load an audio file from your device into the sampler">
+              <Upload className="h-3 w-3" /> Import
+            </button>
+            <input
+              ref={fileRef}
+              type="file"
+              accept="audio/*,.wav,.mp3,.aif,.aiff,.flac,.ogg,.m4a"
+              className="hidden"
+              aria-label="Import a sound into the sampler"
+              data-testid="studio-sampler-import"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) onImportFile(f);
+                e.target.value = '';
+              }}
+            />
+          </>
+        )}
+      </div>
 
       {!sample && (
-        <p className="text-zinc-500">Drag an audio clip from the arrangement onto this track, or drop a sound from the browser here, to load it.</p>
+        <p className="text-zinc-500">Pick a sound above, import a file, or drag an audio clip or a browser sound onto this card.</p>
       )}
 
       {sample && (

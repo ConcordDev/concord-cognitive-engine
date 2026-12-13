@@ -124,7 +124,7 @@ export function ServicesDeskPanel() {
 
   /* secondary data for dashboard */
   const { items: appointments } = useLensData<AppointmentData>('services', 'Appointment', { seed: [] });
-  const { items: clients } = useLensData<ClientData>('services', 'Client', { seed: [] });
+  const { items: clients, create: createClient } = useLensData<ClientData>('services', 'Client', { seed: [] });
   const { items: serviceItems } = useLensData<ServiceItemData>('services', 'ServiceItem', { seed: [] });
   const { items: staff } = useLensData<StaffMemberData>('services', 'StaffMember', { seed: [] });
   const { items: transactions } = useLensData<TransactionData>('services', 'Transaction', { seed: [] });
@@ -163,6 +163,28 @@ export function ServicesDeskPanel() {
     const deskKeys = new Set(clients.map(c => normalizeClientKey(c.title)));
     return suiteProfiles.filter(p => !deskKeys.has(p.clientKey));
   }, [suiteProfiles, currentType, clients]);
+
+  // FIX-services-002: a Booking-suite client never becomes a Desk client
+  // on its own — clientProfileUpsert writes only the suite profile store,
+  // and the Desk clients list reads a different store. The orphan card
+  // gains a one-click link: create the Desk client from the suite profile
+  // (same normalized name, so it links at once and the orphan card goes
+  // away when the clients list refetches). The suite profile keeps the
+  // fields the Desk client has no room for (allergies, preferred
+  // provider); the Desk client carries the contact + preference fields.
+  const linkProfile = useCallback(async (p: SuiteClientProfile) => {
+    await createClient({
+      title: p.name,
+      data: {
+        phone: p.phone || '',
+        email: p.email || '',
+        visitHistory: 0,
+        preferences: p.preferences || '',
+        notes: p.notes || '',
+      },
+      meta: { status: 'active' },
+    });
+  }, [createClient]);
 
   /* ---- filtering ---- */
   const filtered = useMemo(() => {
@@ -1016,6 +1038,9 @@ export function ServicesDeskPanel() {
                         {p.preferredProvider && <p>Prefers {p.preferredProvider}</p>}
                         {p.preferences && <p className="text-gray-400">{p.preferences}</p>}
                       </div>
+                      <button type="button" onClick={() => linkProfile(p)} aria-label={`Create Desk client for ${p.name}`} className={cn(ds.btnPrimary, 'mt-3 w-full justify-center')}>
+                        Create Desk client
+                      </button>
                     </div>
                   ))}</div>
                 </div>

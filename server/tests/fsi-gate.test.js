@@ -153,9 +153,8 @@ describe("checkFsiGate — mesh convergence on a rigid-wall case (force-only lum
     const w = (DELTA_P / LENGTH) * CHANNEL_WIDTH;
     const analyticTipDeflection = (w * Math.pow(LENGTH, 4)) / (8 * E * momentI);
     const analyticRootMoment = (w * LENGTH * LENGTH) / 2;
-    // fea-solver's own extreme-fiber fallback when no depthIn is supplied: the
-    // rectangular identity c = sqrt(3I/A) (FIX-engineering-010), which keeps c
-    // consistent with the stated section inertia.
+    // fea-solver's extreme-fiber fallback with no depthIn: the rectangle consistent with BOTH A and I,
+    // d = sqrt(12I/A) so c = sqrt(3I/A) (e901e8479d; the old sqrt(A)/2 ignored I).
     const c = Math.sqrt((3 * momentI) / area);
     const analyticRootBendingStress = (analyticRootMoment * c) / momentI;
 

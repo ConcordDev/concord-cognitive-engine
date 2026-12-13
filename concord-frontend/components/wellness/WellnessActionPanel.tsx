@@ -12,7 +12,7 @@ import {
   Loader2, Check, AlertTriangle,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { api, apiHelpers, lensRun } from '@/lib/api/client';
+import { api, apiHelpers, councilRejectSentence, lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import { usePipe, useRecallableAction, RecallSlot } from '@/components/panel-polish';
 import { withContentLicense } from '@/components/dtu/ContentClassLicenseFields';
@@ -187,6 +187,15 @@ export function WellnessActionPanel() {
             meta: { visibility: 'public', consent: { allowCitations: true }, anonymized: true, trends: { hrv: hrvResult, recovery: recoveryResult } },
           }, 'knowledge', ['private', 'public_view', 'social_post']),
         });
+        // FIX-wellness-004 (layer 1): a failed create used to fall through
+        // to 'No DTU id returned.', masking the real refusal. Surface the
+        // Council rejection — reason / score / minScore through the
+        // existing councilRejectSentence mapping — instead.
+        if (r.data?.ok === false) {
+          const why = councilRejectSentence(r.data.reason, r.data.score, r.data.minScore);
+          const base = r.data.error ?? 'Council rejected DTU';
+          throw new Error(why ? `${base}. ${why}` : (r.data.message ?? base));
+        }
         const dtu = r.data?.result?.dtu ?? r.data?.result;
         const newId = dtu?.id ?? dtu?.dtuId;
         if (!newId) throw new Error('No DTU id returned.');

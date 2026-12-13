@@ -77,39 +77,16 @@ describe("import — in-grid error correction", () => {
     assert.equal(fix2.ok, true);
     assert.equal(fix2.result.validation.invalidRows, 0);
 
-    // commit is async (FIX-import-002 mints one DTU per row through ctx.macro.run).
-    // Without a macro runner it honestly reports that nothing was minted.
-    const commit = await call("commitCorrectionSession", ctxA, { id });
+    // FIX-import-002: commit is async — it mints one DTU per row through ctx.macro.run.
+    const created = [];
+    const mintCtx = { ...ctxA, macro: { run: async (d, n, spec) => { created.push({ d, n, spec }); return { ok: true, id: `dtu_row_${created.length}` }; } } };
+    const commit = await call("commitCorrectionSession", mintCtx, { id });
     assert.equal(commit.ok, true);
     assert.equal(commit.result.committedRows.length, 2);
     assert.equal(commit.result.correctedCount, 2);
-    assert.equal(commit.result.minting, "unavailable-no-macro-runner");
-    assert.equal(commit.result.imported, 0);
-  });
-
-  it("commit mints exactly one DTU per row when a macro runner is present", async () => {
-    const rows = [{ name: "Ada", age: "36" }, { name: "Bob", age: "41" }];
-    const start = call("startCorrectionSession", ctxA, { rows, schema, name: "Mint" });
-    const id = start.result.session.id;
-    const created = [];
-    const ctxRun = {
-      ...ctxA,
-      macro: {
-        run: async (domain, name, spec) => {
-          assert.equal(domain, "dtu");
-          assert.equal(name, "create");
-          created.push(spec);
-          return { ok: true, id: `dtu_${created.length}` };
-        },
-      },
-    };
-    const commit = await call("commitCorrectionSession", ctxRun, { id });
-    assert.equal(commit.ok, true);
     assert.equal(commit.result.minting, "per-row");
-    assert.equal(commit.result.imported, 2);
-    assert.deepEqual(commit.result.dtuIds, ["dtu_1", "dtu_2"]);
-    assert.deepEqual(created.map((c) => c.title), ["Ada", "Bob"]);
-    assert.equal(created[0].meta.importSessionId, id);
+    assert.deepEqual(commit.result.dtuIds, ["dtu_row_1", "dtu_row_2"]);
+    assert.deepEqual(created.map((c) => `${c.d}.${c.n}:${c.spec.title}`), ["dtu.create:Ada", "dtu.create:Bob"]);
   });
 
   it("commit refuses while rows still have errors unless forced", async () => {
@@ -118,6 +95,7 @@ describe("import — in-grid error correction", () => {
     const id = start.result.session.id;
     const blocked = await call("commitCorrectionSession", ctxA, { id });
     assert.equal(blocked.ok, false);
+    assert.match(blocked.error, /rows still have errors/);
     const forced = await call("commitCorrectionSession", ctxA, { id, force: true });
     assert.equal(forced.ok, true);
   });

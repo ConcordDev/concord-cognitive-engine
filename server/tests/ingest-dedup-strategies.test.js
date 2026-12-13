@@ -5,7 +5,7 @@
  * runs: exact / key-field / semantic-hash with a real threshold.
  */
 import { describe, it } from "node:test";
-import assert from "node:assert/strict";
+import { expect } from "./lib/expect.js";
 import registerIngestActions, { getApplyDedup } from "../domains/ingest.js";
 
 registerIngestActions(() => {});
@@ -20,25 +20,25 @@ const other = { id: "3", title: "Hiring plan", body: "two engineers join next mo
 describe("applyDedup strategies", () => {
   it("exact: key order does not matter, an edited copy is kept", () => {
     const r = applyDedup([a, aReordered, aEdited], { enabled: true, strategy: "exact", threshold: 1 });
-    assert.equal(r.removed, 1);
-    assert.equal(r.kept.length, 2);
+    expect(r.removed).toBe(1);
+    expect(r.kept).toHaveLength(2);
   });
   it("key-field: same key value dedupes, missing key is kept", () => {
     const r = applyDedup([a, { ...other, id: "1" }, { title: "No id" }], { enabled: true, strategy: "key-field", keyField: "id", threshold: 1 });
-    assert.equal(r.removed, 1);
-    assert.equal(r.kept.length, 2);
+    expect(r.removed).toBe(1);
+    expect(r.kept).toHaveLength(2);
   });
   it("semantic-hash: threshold decides whether a lightly edited copy is a duplicate", () => {
     const strict = applyDedup([a, aEdited], { enabled: true, strategy: "semantic-hash", threshold: 1 });
-    assert.equal(strict.removed, 0);
+    expect(strict.removed).toBe(0);
     const loose = applyDedup([a, aEdited], { enabled: true, strategy: "semantic-hash", threshold: 0.75 });
-    assert.equal(loose.removed, 1);
+    expect(loose.removed).toBe(1);
     const unrelated = applyDedup([a, other], { enabled: true, strategy: "semantic-hash", threshold: 0.75 });
-    assert.equal(unrelated.removed, 0);
+    expect(unrelated.removed).toBe(0);
   });
   it("disabled: nothing is removed", () => {
     const r = applyDedup([a, aReordered], { enabled: false, strategy: "exact", threshold: 1 });
-    assert.equal(r.removed, 0);
-    assert.equal(r.kept.length, 2);
+    expect(r.removed).toBe(0);
+    expect(r.kept).toHaveLength(2);
   });
 });

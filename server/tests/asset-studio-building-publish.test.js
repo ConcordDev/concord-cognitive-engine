@@ -52,19 +52,6 @@ before(async () => {
   otherCtx = await depthCtx(otherId);
 });
 
-// GB-1536: lens.run now scopes anonymous callers to published/public artifacts,
-// so an anon-owned private artifact is refused ("not found") before the
-// action handler runs. To pin the HANDLER's own anon refusal too, run the
-// action against a public artifact as the anon actor.
-async function anonLensRun(domain, action, params, anonCtx) {
-  const { runMacro, STATE } = await load();
-  const id = `anon-${domain}-${randomUUID()}`;
-  STATE.lensArtifacts.set(id, { id, domain, type: domain, data: {}, meta: { visibility: "public" }, ownerId: "anon", createdBy: "anon" });
-  const r = await runMacro("lens", "run", { id, action, params }, anonCtx);
-  if (r && typeof r === "object" && r.ok === false && !("result" in r)) return { ...r, result: r };
-  return r;
-}
-
 function validParams(overrides = {}) {
   return {
     name: "The Salty Anchor",
@@ -197,14 +184,15 @@ describe("game-design.building-publish — real DB round-trip", () => {
 
   it("rejects publish from an unauthenticated/anon caller", async () => {
     const anonCtx = { ...authorCtx, actor: { ...authorCtx.actor, userId: "anon" } };
-    // Gate layer: an anon-owned private artifact is refused before the handler.
-    const gated = await lensRun("game-design", "building-publish", { params: validParams() }, anonCtx);
-    assert.equal(gated.ok, false);
-    assert.equal(gated.result.error, "not found");
-    // Handler layer: even on a public artifact, the action itself refuses anon.
-    const r = await anonLensRun("game-design", "building-publish", validParams(), anonCtx);
+    // GB-1536 (a71f3fcb0d): lens.run scopes an anonymous caller to public
+    // artifacts first, so a private artifact answers "not found" (existence is
+    // not revealed) before the handler's own sign-in check runs. In production
+    // the outer anon gate refuses earlier still. Either way: refused, nothing written.
+    const dtusBefore = db.prepare("SELECT COUNT(*) AS n FROM dtus").get().n;
+    const r = await lensRun("game-design", "building-publish", { params: validParams() }, anonCtx);
     assert.equal(r.result.ok, false);
-    assert.equal(r.result.error, "auth_required");
+    assert.equal(r.result.error, "not found");
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM dtus").get().n, dtusBefore, "an anonymous caller must not write a DTU");
   });
 
   it("remixing a public authored building writes a REAL royalty_lineage row", async () => {

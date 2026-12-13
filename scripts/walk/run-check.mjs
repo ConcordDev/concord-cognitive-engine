@@ -18,6 +18,7 @@
 // data, the same rule the human walks follow.
 
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { validateSpec, VIEWPORTS } from "./check-spec.mjs";
@@ -255,53 +256,36 @@ export async function runSpec(spec, { browser, base, shotsDir = null, env = proc
 }
 
 /**
- * Playwright is a dependency of the repo root AND of server/ (whose CI job runs
- * the walk-check-spec test with only server/ installed). Resolve it from the
- * normal lookup first, then from server/node_modules, so either install works.
+ * Playwright from the repo root install, or else from the server's own install
+ * (server/package.json depends on it). The server test job installs only server/,
+ * and this file sits outside server/, so a bare import does not reach it there.
  */
-async function importPlaywright() {
-  try { return await import("playwright"); }
-  catch (e) {
+async function loadPlaywright() {
+  try {
+    return await import("playwright");
+  } catch (e) {
     if (e?.code !== "ERR_MODULE_NOT_FOUND") throw e;
-    const { createRequire } = await import("node:module");
     const serverRequire = createRequire(new URL("../../server/package.json", import.meta.url));
-    const mod = await import(pathToFileURL(serverRequire.resolve("playwright")).href);
-    return mod.chromium ? mod : mod.default; // playwright is CommonJS: named exports may sit on default
+    let resolved;
+    try { resolved = serverRequire.resolve("playwright"); } catch { throw e; }
+    const mod = await import(pathToFileURL(resolved).href);
+    return mod.chromium ? mod : mod.default;
   }
-}
-
-/**
- * Preinstalled Chromium-family browsers tried, in order, when Playwright's pinned build is
- * missing: the cloud-session browser, then the system Chrome / Chromium that CI images (e.g.
- * GitHub's ubuntu runners) ship without a `playwright install` step.
- */
-export const FALLBACK_BROWSERS = [
-  "/opt/pw-browsers/chromium",
-  "/usr/bin/google-chrome",
-  "/usr/bin/google-chrome-stable",
-  "/opt/google/chrome/chrome",
-  "/usr/bin/chromium",
-  "/usr/bin/chromium-browser",
-];
-
-/** The first fallback browser that exists, or null. */
-export function findFallbackBrowser(exists = fs.existsSync, candidates = FALLBACK_BROWSERS) {
-  return candidates.find((p) => exists(p)) ?? null;
 }
 
 /**
  * Launch Chromium. CONCORD_WALK_CHROMIUM names a browser binary when the Playwright a
  * project pins differs from the installed browsers; with none set and the pinned build
- * missing, the preinstalled browsers above are tried before giving up.
+ * missing, the common preinstalled path is tried before giving up.
  */
 export async function launchBrowser({ headless = true, env = process.env } = {}) {
-  const { chromium } = await importPlaywright();
+  const { chromium } = await loadPlaywright();
   const explicit = env.CONCORD_WALK_CHROMIUM;
   if (explicit) return chromium.launch({ headless, executablePath: explicit });
   try { return await chromium.launch({ headless }); }
   catch (e) {
-    const fallback = /Executable doesn't exist/.test(String(e?.message)) ? findFallbackBrowser() : null;
-    if (fallback) return chromium.launch({ headless, executablePath: fallback });
+    const fallback = "/opt/pw-browsers/chromium";
+    if (/Executable doesn't exist/.test(String(e?.message)) && fs.existsSync(fallback)) return chromium.launch({ headless, executablePath: fallback });
     throw e;
   }
 }

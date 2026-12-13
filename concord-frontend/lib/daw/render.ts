@@ -29,6 +29,11 @@ export interface RenderOptions {
   startBeat?: number;
   endBeat?: number;
   tailSec?: number;
+  /**
+   * Keep the whole startBeat..endBeat span even where it ends in silence, so a
+   * loop render is exactly the loop's length. Only the tail after it is trimmed.
+   */
+  keepSpan?: boolean;
   onlyTrackIds?: string[] | null;
   bypassMastering?: boolean;
   /** Override for tests. */
@@ -114,14 +119,17 @@ export async function renderProject(project: DAWProject, audio: Map<string, PcmA
       return next;
     });
   }
-  return { channels: trimTail(channels), sampleRate };
+  return { channels: trimTail(channels, opts.keepSpan ? Math.ceil(span * sampleRate) : 0), sampleRate };
 }
 
-/** Drop trailing digital silence (keeps reverb tails, removes the unused part of the tail window). */
-function trimTail(channels: Float32Array[], threshold = 1e-5): Float32Array[] {
+/**
+ * Drop trailing digital silence (keeps reverb tails, removes the unused part of the tail window).
+ * Never cuts below `minFrames`, so a kept span stays whole.
+ */
+export function trimTail(channels: Float32Array[], minFrames = 0, threshold = 1e-5): Float32Array[] {
   let last = 0;
   for (const ch of channels) for (let i = ch.length - 1; i > last; i--) if (Math.abs(ch[i]) > threshold) { last = i; break; }
-  const keep = Math.min(channels[0].length, last + 2048);
+  const keep = Math.min(channels[0].length, Math.max(last + 2048, minFrames));
   return channels.map((c) => c.slice(0, keep));
 }
 
@@ -249,7 +257,9 @@ export async function exportProject(project: DAWProject, audio: Map<string, PcmA
   const ext = o.format === 'flac' ? 'flac' : o.format === 'mp3' ? 'mp3' : 'wav';
   const range = o.range && o.range.endBeat > o.range.startBeat ? o.range : null;
   const base = safeName(range ? `${project.title} ${rangeLabel(project, range)}` : project.title);
-  const span = range ? { startBeat: range.startBeat, endBeat: range.endBeat } : {};
+  // A loop or range render keeps its full length, silent bars included, so the
+  // file loops cleanly and its loudness is measured over the whole range.
+  const span = range ? { startBeat: range.startBeat, endBeat: range.endBeat, keepSpan: true } : {};
   o.onProgress?.('Rendering mix', 0.05);
   const raw = await renderProject(project, audio, { sampleRate: o.sampleRate, signal: o.signal, ...span });
   let gainDb = 0;

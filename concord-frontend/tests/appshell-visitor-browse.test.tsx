@@ -40,7 +40,7 @@ vi.mock('@/hooks/useSocialNotificationToast', () => ({ useSocialNotificationToas
 vi.mock('@/hooks/useChannelInboundToast', () => ({ useChannelInboundToast: () => {} }));
 vi.mock('@/lib/api/client', () => ({
   api: { get: vi.fn(async () => ({ data: {} })), post: vi.fn(async () => ({ data: {} })) },
-  // TrainingConsentPrompt (mounted by AppShell) reads through lensRun.
+  // Lens macros the shell/panels load on mount answer 'not available'.
   lensRun: vi.fn(async () => ({ data: { ok: false } })),
 }));
 vi.mock('@/store/ui', () => {

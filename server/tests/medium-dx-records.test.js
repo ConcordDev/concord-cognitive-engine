@@ -9,7 +9,13 @@ function call(name, ctx, input = {}) {
   if (!fn) throw new Error(`dx-platform.${name} not registered`);
   return fn(ctx, input);
 }
-before(() => { registerDxPlatformActions(register); });
+// The brain is unavailable here, so Ask falls back to the honest
+// stored-text answer straight away.
+before(() => {
+  registerDxPlatformActions(register, {
+    selectBrain: async () => { throw new Error("brain_unavailable"); },
+  });
+});
 beforeEach(() => { globalThis._concordSTATE = {}; });
 const ctx = { actor: { userId: "user_a" } };
 
@@ -49,6 +55,7 @@ describe("dx-platform records", () => {
     const chat = await call("chatWithCodebase", ctx, { codebaseId: "cb1", question: "What does src/index.js do?" });
     assert.equal(chat.result.grounded, true);
     assert.ok(chat.result.citations.some((c) => c.path === "src/index.js" && /start/.test(c.text)));
+    assert.equal(chat.result.generated, false);
     assert.match(chat.result.answer, /stored text/);
   });
 });

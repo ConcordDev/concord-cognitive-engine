@@ -19,6 +19,7 @@ import { ContractVersions } from './ContractVersions';
 import { ContractRedline } from './ContractRedline';
 import { ApprovalWorkflow } from './ApprovalWorkflow';
 import { ContractEsign } from './ContractEsign';
+import { ContractStageStrip } from '@/components/legal/chambers/ContractStageStrip';
 import { ClauseExtractor } from './ClauseExtractor';
 import { StickyDeleteConfirm } from '../common/StickyDeleteConfirm';
 
@@ -28,8 +29,15 @@ interface ContractSummary {
 }
 interface Clause { id: string; category: string; title: string; text: string }
 interface Signature { party: string; signedAt: string }
+interface SignatureRequest { name: string; email: string; requestedAt: string }
+interface ContractVersion { version: number; label?: string }
+interface ContractApproval { reviewer: string; state: string }
 interface Contract extends ContractSummary {
   clauses: Clause[]; signatures: Signature[]; effectiveDate: string | null;
+  /** From contract-detail (lwPresentContract spreads the record). */
+  signatureRequest?: SignatureRequest | null;
+  versions?: ContractVersion[];
+  approvals?: ContractApproval[];
 }
 interface Review { riskScore: number; grade: string; findings: { severity: string; message: string }[] }
 interface Dash { total: number; totalValue: number; expiringSoon: number; unsigned: number; byStatus: Record<string, number> }
@@ -160,14 +168,13 @@ export const LawContracts = forwardRef<LawContractsHandle, { onContractsChange?:
     const r = await lensRun('law', 'contract-review', { id: active.id });
     if (r.data?.ok) setReview(r.data.result as Review);
   }
-  async function sign() {
-    if (!active) return;
-    const party = prompt('Your name — you sign your side; the counterparty signs from the link you send them');
-    if (!party?.trim()) return;
-    const r = await lensRun('law', 'contract-sign', { id: active.id, party: party.trim() });
-    if (!r.data?.ok) alert(r.data?.error || 'Could not sign.');
-    await reloadActive(); await refresh();
-  }
+  // CHAMBERS (2026-12-11): the old main Sign button called uncertified
+  // law.contract-sign — a plain ledger entry with no certificate, invisible
+  // to contract-verify. It is RETIRED from the UI. Signing happens only
+  // through the certified path (ContractEsign → law.contract-esign) in the
+  // E-Sign tab below. The contract-sign handler stays registered on the
+  // server as legacy; it must not be reachable from the Chambers UI.
+  // (Audit §4 step zero; backend pins in law-chambers-esign.test.js.)
   async function setStatus(status: string) {
     if (!active) return;
     await lensRun('law', 'contract-update', { id: active.id, status });
@@ -326,10 +333,22 @@ export const LawContracts = forwardRef<LawContractsHandle, { onContractsChange?:
               <button onClick={runReview} className="px-2.5 py-1 text-xs rounded bg-amber-500/20 text-amber-300 hover:bg-amber-500/30 inline-flex items-center gap-1">
                 <ShieldCheck className="w-3 h-3" />Review risk
               </button>
-              <button onClick={sign} className="px-2.5 py-1 text-xs rounded bg-neon-green/20 text-neon-green hover:bg-neon-green/30 inline-flex items-center gap-1">
+              {/* The only Sign path is the certified E-Sign tab (contract-esign).
+                  This button opens that tab — it signs nothing itself. */}
+              <button onClick={() => setTab('esign')} className="px-2.5 py-1 text-xs rounded bg-neon-green/20 text-neon-green hover:bg-neon-green/30 inline-flex items-center gap-1">
                 <PenLine className="w-3 h-3" />Sign ({active.signatures.length})
               </button>
             </div>
+
+            {/* Lifecycle strip — derived from the real status values, the
+                signature request and the version ledger (see ContractStageStrip). */}
+            <ContractStageStrip
+              status={active.status}
+              signatureRequest={active.signatureRequest ?? null}
+              signatureCount={active.signatures.length}
+              versionCount={(active.versions ?? []).length}
+              approvals={active.approvals ?? []}
+            />
 
             {review && (
               <div className={cn('rounded-lg p-2 border',
@@ -406,7 +425,12 @@ export const LawContracts = forwardRef<LawContractsHandle, { onContractsChange?:
               <ApprovalWorkflow contractId={active.id} onChange={() => { void reloadActive(); void refresh(); }} />
             )}
             {tab === 'esign' && (
-              <ContractEsign contractId={active.id} onSigned={() => { void reloadActive(); void refresh(); }} />
+              <ContractEsign
+                contractId={active.id}
+                onSigned={() => { void reloadActive(); void refresh(); }}
+                signatureRequest={active.signatureRequest ?? null}
+                onRequestChange={() => { void reloadActive(); void refresh(); }}
+              />
             )}
           </div>
         ) : (

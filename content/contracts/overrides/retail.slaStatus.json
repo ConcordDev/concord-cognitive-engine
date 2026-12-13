@@ -20,7 +20,7 @@
     { "input": { "incidents": [{ "responseMinutes": 30, "slaMinutes": 60, "priority": "high" }, { "responseMinutes": 120, "slaMinutes": 60 }, { "responseMinutes": 50 }] }, "expect": { "ok": true } },
     { "input": { "incidents": [{ "responseMinutes": 10, "slaMinutes": 60 }, { "responseMinutes": 20, "slaMinutes": 60 }] }, "expect": { "ok": true } },
     { "input": { "incidents": [{ "responseHours": 0.5, "slaHours": 1 }, { "priority": "high" }] }, "expect": { "ok": true } },
-    { "input": { "incidents": [{ "responseMinutes": "abc", "slaMinutes": "NaN" }, { "responseMinutes": "Infinity", "slaMinutes": "x" }, { "responseMinutes": 30, "slaMinutes": 60 }] }, "expect": { "ok": true } },
+    { "input": { "incidents": [{ "responseMinutes": "abc", "slaMinutes": "NaN" }, { "responseMinutes": "Infinity", "slaMinutes": "x" }, { "responseMinutes": 30, "slaMinutes": 60 }] }, "expect": { "ok": false, "error": "invalid_input" } },
     { "input": { "incidents": [] }, "expect": { "ok": true } },
     { "input": { "incidents": "boom" }, "expect": { "ok": true } }
   ],

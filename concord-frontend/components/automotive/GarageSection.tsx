@@ -38,6 +38,13 @@ export function GarageSection({ onDataChanged, openAddSignal = 0 }: { onDataChan
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [garageQuery, setGarageQuery] = useState('');
   const [garageSort, setGarageSort] = useState<'name' | 'miles'>('name');
+  // FIX-automotive-012: the child-record tabs (Fuel, Service, Expenses,
+  // Trips, Docs) had no search/filter/sort — the Garage vehicle list's
+  // Search + Sort were the only controls in the lens. One query + one
+  // sort apply to whichever child tab is active; switching tabs resets
+  // them, so a query for one list never silently filters another.
+  const [listQuery, setListQuery] = useState('');
+  const [listSort, setListSort] = useState<'newest' | 'oldest'>('newest');
   const [activeId, setActiveId] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('overview');
   const [loading, setLoading] = useState(true);
@@ -65,6 +72,15 @@ export function GarageSection({ onDataChanged, openAddSignal = 0 }: { onDataChan
   const [fuelFormError, setFuelFormError] = useState<string | null>(null);
   const [tripForm, setTripForm] = useState<{ mode: 'create' | 'edit'; id?: string; distance: string; purpose: string; from: string; to: string } | null>(null);
   const [tripFormError, setTripFormError] = useState<string | null>(null);
+  // FIX-automotive-006: the document editor was a window.prompt() chain
+  // — native dialogs automation/walker contexts suppress, so Add made a
+  // blank document and Edit did nothing, and the expiry field never
+  // existed in the DOM. Real inline form, same pattern as fuel/service/
+  // trip. Note: documents-update does not clear an expiry once set
+  // (server skips an empty expiry), so clearing the field keeps the
+  // stored date — the form sets and changes it, which is the defect.
+  const [docForm, setDocForm] = useState<{ mode: 'create' | 'edit'; id?: string; kind: string; title: string; provider: string; expiryDate: string } | null>(null);
+  const [docFormError, setDocFormError] = useState<string | null>(null);
 
   useEffect(() => {
     if (openAddSignal > 0) {
@@ -291,24 +307,37 @@ export function GarageSection({ onDataChanged, openAddSignal = 0 }: { onDataChan
     catch (e) { console.error('[Garage] delTrip', e); }
   }
 
-  async function addDoc() {
+  // FIX-automotive-006: Add / Edit open the real inline form (docForm),
+  // not window.prompt() — native dialogs are suppressed in automation /
+  // walker contexts, so the old Add made a blank document and the old
+  // Edit bailed out early and did nothing.
+  function addDoc() {
     if (!activeId) return;
-    const kind = prompt('Document kind (insurance/registration/inspection/warranty/title/other)?') || 'other';
-    const title = prompt('Title?') || kind;
-    const provider = prompt('Provider?') || '';
-    const expiryDate = prompt('Expiry date (YYYY-MM-DD, blank for none)?') || '';
-    try {
-      await lensRun({ domain: 'automotive', action: 'documents-create', input: { vehicleId: activeId, kind: kind.trim(), title, provider, expiryDate: expiryDate || undefined } });
-      await reloadAll();
-    } catch (e) { console.error('[Garage] addDoc', e); }
+    setDocForm({ mode: 'create', kind: 'other', title: '', provider: '', expiryDate: '' });
+    setDocFormError(null);
   }
-  async function editDoc(d: { id: string; title: string; provider: string; expiryDate?: string | null }) {
-    const title = prompt('Title?', d.title); if (title === null || !title.trim()) return;
-    const provider = prompt('Provider?', d.provider || '') ?? (d.provider || '');
-    const expiryDate = prompt('Expiry (YYYY-MM-DD)?', d.expiryDate || '') ?? '';
-    const r = await lensRun({ domain: 'automotive', action: 'documents-update', input: { id: d.id, title: title.trim(), provider, expiryDate: expiryDate.trim() || undefined } });
-    if (r.data?.ok === false) { alert(r.data?.message || r.data?.error || 'Could not update that document.'); return; }
-    await reloadAll();
+  function editDoc(d: { id: string; kind: string; title: string; provider: string; expiryDate?: string | null }) {
+    setDocForm({ mode: 'edit', id: d.id, kind: d.kind, title: d.title, provider: d.provider || '', expiryDate: d.expiryDate || '' });
+    setDocFormError(null);
+  }
+  async function submitDocForm() {
+    if (!docForm || !activeId) return;
+    const title = docForm.title.trim();
+    if (!title) { setDocFormError('Title is required.'); return; }
+    const expiryDate = docForm.expiryDate.trim();
+    if (expiryDate && !/^\d{4}-\d{2}-\d{2}$/.test(expiryDate)) { setDocFormError('Expiry must be a real date as YYYY-MM-DD.'); return; }
+    try {
+      if (docForm.mode === 'create') {
+        const r = await lensRun({ domain: 'automotive', action: 'documents-create', input: { vehicleId: activeId, kind: docForm.kind, title, provider: docForm.provider.trim(), expiryDate: expiryDate || undefined } });
+        if (r.data?.ok === false) { setDocFormError(r.data?.message || r.data?.error || 'Could not save that document.'); return; }
+      } else {
+        // documents-update takes title / provider / expiry only (no kind).
+        const r = await lensRun({ domain: 'automotive', action: 'documents-update', input: { id: docForm.id, title, provider: docForm.provider.trim(), expiryDate: expiryDate || undefined } });
+        if (r.data?.ok === false) { setDocFormError(r.data?.message || r.data?.error || 'Could not update that document.'); return; }
+      }
+      setDocForm(null); setDocFormError(null);
+      await reloadAll();
+    } catch (e) { console.error('[Garage] submitDocForm', e); setDocFormError('Could not save that document.'); }
   }
   async function delDoc(id: string) {
     try { await lensRun({ domain: 'automotive', action: 'documents-delete', input: { id } }); await reloadAll(); }
@@ -320,6 +349,35 @@ export function GarageSection({ onDataChanged, openAddSignal = 0 }: { onDataChan
     .filter((v) => `${v.name} ${v.make} ${v.model} ${v.year || ''}`.toLowerCase().includes(garageQuery.trim().toLowerCase()))
     .slice()
     .sort((a, b) => garageSort === 'miles' ? b.odometer - a.odometer : a.name.localeCompare(b.name));
+
+  // FIX-automotive-012: the child-record tabs get the same treatment as
+  // the Garage list — a text filter over the row's fields, then a date
+  // sort. Documents sort by expiry date (nulls last). The lists are
+  // computed once per render; the active tab renders its own.
+  const listMatches = (haystack: string) => haystack.toLowerCase().includes(listQuery.trim().toLowerCase());
+  const sortByDate = <T,>(rows: T[], key: (r: T) => string | null) =>
+    rows.slice().sort((a, b) => {
+      const ka = key(a) || ''; const kb = key(b) || '';
+      if (!ka && kb) return 1; if (ka && !kb) return -1;
+      return listSort === 'newest' ? kb.localeCompare(ka) : ka.localeCompare(kb);
+    });
+  const shownFuel = sortByDate(fuel.filter(f => listMatches(`${f.date} ${f.station} ${f.fuelGrade} ${f.volume} ${f.totalCost}`)), f => f.date);
+  const shownService = sortByDate(service.filter(sv => listMatches(`${sv.serviceType} ${sv.date} ${sv.shop} ${sv.notes} ${sv.cost}`)), sv => sv.date);
+  const shownExpenses = sortByDate((expenses?.expenses || []).filter(e => listMatches(`${e.category} ${e.date} ${e.note} ${e.amount}`)), e => e.date);
+  const shownTrips = sortByDate((trips?.trips || []).filter(t => listMatches(`${t.purpose} ${t.date} ${t.from} ${t.to} ${t.distance}`)), t => t.date);
+  const shownDocuments = sortByDate(documents.filter(d => listMatches(`${d.kind} ${d.title} ${d.provider} ${d.expiryDate || ''}`)), d => d.expiryDate);
+
+  // The search + sort row each child-record tab renders, in the Garage
+  // list's own control style (Search garage / Sort garage).
+  const listControls = (label: string) => (
+    <div className="flex gap-2">
+      <input value={listQuery} onChange={(e) => setListQuery(e.target.value)} placeholder={`Search ${label}`} aria-label={`Search ${label}`} className="w-full px-2 py-1 text-[11px] bg-black/40 border border-white/10 rounded text-white" />
+      <select value={listSort} onChange={(e) => setListSort(e.target.value as 'newest' | 'oldest')} aria-label={`Sort ${label}`} className="px-2 py-1 text-[11px] bg-black/40 border border-white/10 rounded text-white">
+        <option value="newest">Newest first</option>
+        <option value="oldest">Oldest first</option>
+      </select>
+    </div>
+  );
 
   return (
     <div className="flex h-[calc(100vh-180px)] min-h-[600px] bg-[#0d1117] border border-sky-500/15 rounded-lg overflow-hidden">
@@ -417,7 +475,7 @@ export function GarageSection({ onDataChanged, openAddSignal = 0 }: { onDataChan
               </button>
               <nav className="ml-3 flex items-center gap-1">
                 {([['overview','Overview',Gauge],['fuel','Fuel',Fuel],['service','Service',Wrench],['expenses','Expenses',Receipt],['trips','Trips',Route],['documents','Docs',FileText]] as const).map(([id,label,Icon]) => (
-                  <button key={id} onClick={() => setTab(id)} className={cn('inline-flex items-center gap-1 px-2 py-1 text-[11px] rounded', tab === id ? 'bg-sky-500/15 text-sky-300 border border-sky-500/30' : 'text-gray-400 hover:text-white border border-transparent')}>
+                  <button key={id} onClick={() => { setTab(id); setListQuery(''); setListSort('newest'); }} className={cn('inline-flex items-center gap-1 px-2 py-1 text-[11px] rounded', tab === id ? 'bg-sky-500/15 text-sky-300 border border-sky-500/30' : 'text-gray-400 hover:text-white border border-transparent')}>
                     <Icon className="w-3 h-3" />{label}
                   </button>
                 ))}
@@ -494,6 +552,7 @@ export function GarageSection({ onDataChanged, openAddSignal = 0 }: { onDataChan
                     <span className="text-[10px] uppercase tracking-wider text-gray-400 font-semibold">{fuel.length} fill-up(s)</span>
                     <button onClick={logFuel} className="ml-auto px-2.5 py-1 text-xs rounded bg-sky-500 text-white font-semibold hover:bg-sky-400 inline-flex items-center gap-1"><Plus className="w-3 h-3" />Log fill-up</button>
                   </div>
+                  {listControls('fuel')}
                   {fuelForm && (
                     <form
                       aria-label={fuelForm.mode === 'create' ? 'Log fill-up' : 'Edit fill-up'}
@@ -520,13 +579,13 @@ export function GarageSection({ onDataChanged, openAddSignal = 0 }: { onDataChan
                       </div>
                     </form>
                   )}
-                  {fuel.length === 0 ? <Empty icon={Fuel} label="No fill-ups logged." /> : (
+                  {fuel.length === 0 ? <Empty icon={Fuel} label="No fill-ups logged." /> : shownFuel.length === 0 ? <p className="text-xs text-gray-400">No fill-ups match your search.</p> : (
                     <table className="w-full text-xs">
                       <thead className="text-[10px] uppercase text-gray-400 border-b border-white/5">
                         <tr><th className="text-left py-1.5">Date</th><th className="text-right">Odometer</th><th className="text-right">Volume</th><th className="text-right">Cost</th><th className="text-right">$/unit</th><th className="text-right">MPG</th><th></th></tr>
                       </thead>
                       <tbody className="divide-y divide-white/5">
-                        {fuel.map(f => (
+                        {shownFuel.map(f => (
                           <tr key={f.id} className="hover:bg-white/[0.03] group">
                             <td className="py-1.5 text-gray-400 font-mono">{f.date}</td>
                             <td className="text-right font-mono text-gray-300">{f.odometer.toLocaleString()}</td>
@@ -551,6 +610,7 @@ export function GarageSection({ onDataChanged, openAddSignal = 0 }: { onDataChan
                     <button onClick={addSchedule} className="ml-auto px-2.5 py-1 text-xs rounded border border-sky-500/30 text-sky-300 hover:bg-sky-500/10 inline-flex items-center gap-1"><Bell className="w-3 h-3" />Add schedule</button>
                     <button onClick={logService} className="px-2.5 py-1 text-xs rounded bg-sky-500 text-white font-semibold hover:bg-sky-400 inline-flex items-center gap-1"><Plus className="w-3 h-3" />Log service</button>
                   </div>
+                  {listControls('service')}
                   {serviceForm && (
                     <form
                       aria-label={serviceForm.mode === 'create' ? 'Log service' : 'Edit service'}
@@ -577,9 +637,9 @@ export function GarageSection({ onDataChanged, openAddSignal = 0 }: { onDataChan
                       </div>
                     </form>
                   )}
-                  {service.length === 0 ? <Empty icon={Wrench} label="No service records." /> : (
+                  {service.length === 0 ? <Empty icon={Wrench} label="No service records." /> : shownService.length === 0 ? <p className="text-xs text-gray-400">No service records match your search.</p> : (
                     <ul className="divide-y divide-white/5">
-                      {service.map(sv => (
+                      {shownService.map(sv => (
                         <li key={sv.id} className="py-2 flex items-center gap-3 group">
                           <Wrench className="w-3.5 h-3.5 text-sky-400" />
                           <div className="flex-1 min-w-0">
@@ -603,9 +663,10 @@ export function GarageSection({ onDataChanged, openAddSignal = 0 }: { onDataChan
                     <span className="text-[10px] uppercase tracking-wider text-gray-400 font-semibold">${expenses?.total.toLocaleString() || 0} total</span>
                     <button onClick={logExpense} className="ml-auto px-2.5 py-1 text-xs rounded bg-sky-500 text-white font-semibold hover:bg-sky-400 inline-flex items-center gap-1"><Plus className="w-3 h-3" />Log expense</button>
                   </div>
-                  {!expenses || expenses.expenses.length === 0 ? <Empty icon={Receipt} label="No expenses logged." /> : (
+                  {listControls('expenses')}
+                  {!expenses || expenses.expenses.length === 0 ? <Empty icon={Receipt} label="No expenses logged." /> : shownExpenses.length === 0 ? <p className="text-xs text-gray-400">No expenses match your search.</p> : (
                     <ul className="divide-y divide-white/5">
-                      {expenses.expenses.map(e => (
+                      {shownExpenses.map(e => (
                         <li key={e.id} className="py-2 flex items-center gap-3 group">
                           <span className="w-2 h-2 rounded-full" style={{ background: CAT_COLOURS[e.category] || '#6b7280' }} />
                           <span className="text-[9px] uppercase px-1.5 py-0.5 rounded bg-white/5 text-gray-400 w-20 text-center">{e.category}</span>
@@ -628,6 +689,7 @@ export function GarageSection({ onDataChanged, openAddSignal = 0 }: { onDataChan
                     <span className="text-[10px] uppercase tracking-wider text-gray-400 font-semibold">{trips?.totalMiles || 0} mi · {trips?.businessMiles || 0} business</span>
                     <button onClick={logTrip} className="ml-auto px-2.5 py-1 text-xs rounded bg-sky-500 text-white font-semibold hover:bg-sky-400 inline-flex items-center gap-1"><Plus className="w-3 h-3" />Log trip</button>
                   </div>
+                  {listControls('trips')}
                   {tripForm && (
                     <form
                       aria-label={tripForm.mode === 'create' ? 'Log trip' : 'Edit trip'}
@@ -659,9 +721,9 @@ export function GarageSection({ onDataChanged, openAddSignal = 0 }: { onDataChan
                       </div>
                     </form>
                   )}
-                  {!trips || trips.trips.length === 0 ? <Empty icon={Route} label="No trips logged." /> : (
+                  {!trips || trips.trips.length === 0 ? <Empty icon={Route} label="No trips logged." /> : shownTrips.length === 0 ? <p className="text-xs text-gray-400">No trips match your search.</p> : (
                     <ul className="divide-y divide-white/5">
-                      {trips.trips.map(t => (
+                      {shownTrips.map(t => (
                         <li key={t.id} className="py-2 flex items-center gap-3 group">
                           <Route className="w-3.5 h-3.5 text-sky-400" />
                           <span className="text-[9px] uppercase px-1.5 py-0.5 rounded bg-white/5 text-gray-400 w-16 text-center">{t.purpose}</span>
@@ -684,9 +746,43 @@ export function GarageSection({ onDataChanged, openAddSignal = 0 }: { onDataChan
                     <span className="text-[10px] uppercase tracking-wider text-gray-400 font-semibold">{documents.length} document(s)</span>
                     <button onClick={addDoc} className="ml-auto px-2.5 py-1 text-xs rounded bg-sky-500 text-white font-semibold hover:bg-sky-400 inline-flex items-center gap-1"><Plus className="w-3 h-3" />Add document</button>
                   </div>
-                  {documents.length === 0 ? <Empty icon={FileText} label="No documents." /> : (
+                  {listControls('documents')}
+                  {docForm && (
+                    <form
+                      aria-label={docForm.mode === 'create' ? 'Add document' : 'Edit document'}
+                      className="max-w-md space-y-3 rounded border border-white/10 p-3"
+                      onSubmit={(e) => { e.preventDefault(); submitDocForm(); }}
+                    >
+                      <h3 className="text-sm font-semibold text-gray-100">{docForm.mode === 'create' ? 'Add document' : 'Edit document'}</h3>
+                      {docFormError && <p role="alert" className="text-xs text-rose-300">{docFormError}</p>}
+                      <label className="block text-xs text-gray-300">Kind
+                        <select aria-label="Kind" value={docForm.kind} onChange={(e) => setDocForm({ ...docForm, kind: e.target.value })} className="mt-1 w-full px-2 py-1.5 text-sm bg-black/40 border border-white/10 rounded text-white">
+                          <option value="insurance">insurance</option>
+                          <option value="registration">registration</option>
+                          <option value="inspection">inspection</option>
+                          <option value="warranty">warranty</option>
+                          <option value="title">title</option>
+                          <option value="other">other</option>
+                        </select>
+                      </label>
+                      <label className="block text-xs text-gray-300">Title
+                        <input aria-label="Title" value={docForm.title} onChange={(e) => setDocForm({ ...docForm, title: e.target.value })} className="mt-1 w-full px-2 py-1.5 text-sm bg-black/40 border border-white/10 rounded text-white" />
+                      </label>
+                      <label className="block text-xs text-gray-300">Provider
+                        <input aria-label="Provider" value={docForm.provider} onChange={(e) => setDocForm({ ...docForm, provider: e.target.value })} className="mt-1 w-full px-2 py-1.5 text-sm bg-black/40 border border-white/10 rounded text-white" />
+                      </label>
+                      <label className="block text-xs text-gray-300">Expiry date
+                        <input aria-label="Expiry date" type="date" value={docForm.expiryDate} onChange={(e) => setDocForm({ ...docForm, expiryDate: e.target.value })} className="mt-1 w-full px-2 py-1.5 text-sm bg-black/40 border border-white/10 rounded text-white" />
+                      </label>
+                      <div className="flex gap-2">
+                        <button type="submit" className="px-3 py-1.5 text-xs rounded bg-sky-500 text-white font-semibold hover:bg-sky-400">{docForm.mode === 'create' ? 'Save document' : 'Save changes'}</button>
+                        <button type="button" onClick={() => { setDocForm(null); setDocFormError(null); }} className="px-3 py-1.5 text-xs rounded border border-white/15 text-gray-300 hover:bg-white/5">Cancel</button>
+                      </div>
+                    </form>
+                  )}
+                  {documents.length === 0 ? <Empty icon={FileText} label="No documents." /> : shownDocuments.length === 0 ? <p className="text-xs text-gray-400">No documents match your search.</p> : (
                     <ul className="divide-y divide-white/5">
-                      {documents.map(d => (
+                      {shownDocuments.map(d => (
                         <li key={d.id} className="py-2 flex items-center gap-3 group">
                           <FileText className={cn('w-3.5 h-3.5', d.expired ? 'text-rose-400' : d.expiringSoon ? 'text-amber-400' : 'text-sky-400')} />
                           <span className="text-[9px] uppercase px-1.5 py-0.5 rounded bg-white/5 text-gray-400 w-20 text-center">{d.kind}</span>

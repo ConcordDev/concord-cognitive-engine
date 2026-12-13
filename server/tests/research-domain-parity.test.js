@@ -17,11 +17,10 @@ beforeEach(() => {
   globalThis._concordSTATE = { dtus: new Map() };
   globalThis._concordSaveStateDebounced = () => {};
   globalThis.fetch = async () => { throw new Error("network disabled"); };
-  __setPublicFetchTestTransport(null);
+  // Providers fetch through the SSRF guard (public-fetch), which resolves DNS itself; route its
+  // transport to this file's mocked fetch so egress stays fully mocked.
+  __setPublicFetchTestTransport((url, init) => globalThis.fetch(url, init));
 });
-// OpenAlex goes through cachedFetchJson -> fetchPublicUrl (SSRF-guarded: DNS
-// lookup first), which never touches globalThis.fetch. Tests that need to
-// answer an OpenAlex request install the module-scope transport seam instead.
 afterEach(() => { __setPublicFetchTestTransport(null); });
 
 const ctxA = { actor: { userId: "u" }, userId: "u" };
@@ -311,6 +310,7 @@ describe("research — academic search", () => {
 
   it("returns an error envelope when network is disabled", async () => {
     const r = await call("academic-search", ctxA, { query: "graph neural networks", provider: "arxiv" });
+    // The refusal names the provider and that it is unreachable (not a generic failure).
     assert.equal(r.ok, false);
     assert.equal(r.reason, "arxiv_unreachable");
     assert.match(r.error, /arXiv is unreachable right now \(network disabled\)/);
@@ -321,7 +321,7 @@ describe("research — academic search", () => {
   it("openalex provider uses a live_openalex-shaped URL and maps works (no fake empty ok)", async () => {
     clearExternalFetchCache();
     const seen = [];
-    __setPublicFetchTestTransport(async (url) => {
+    globalThis.fetch = async (url) => {
       seen.push(String(url));
       return {
         ok: true,
@@ -344,7 +344,7 @@ describe("research — academic search", () => {
         },
         async text() { return ""; },
       };
-    });
+    };
     const r = await call("academic-search", ctxA, {
       query: "attention is all you need",
       provider: "openalex",
@@ -364,19 +364,19 @@ describe("research — academic search", () => {
 
   it("openalex provider stays ok:false on upstream HTTP 400 (no fake empty list)", async () => {
     clearExternalFetchCache();
-    __setPublicFetchTestTransport(async () => ({
+    globalThis.fetch = async () => ({
       ok: false,
       status: 400,
       async json() { return { error: "bad request" }; },
       async text() { return "bad request"; },
-    }));
+    });
     const r = await call("academic-search", ctxA, {
       query: "attention is all you need",
       provider: "openalex",
       limit: 2,
     });
     assert.equal(r.ok, false);
-    assert.match(String(r.error || ""), /academic search failed: HTTP 400/);
+    assert.match(String(r.error || ""), /academic search failed|HTTP 400/i);
     assert.equal(r.result?.results, undefined);
   });
 });

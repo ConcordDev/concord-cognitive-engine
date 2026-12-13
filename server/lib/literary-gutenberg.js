@@ -101,11 +101,15 @@ export function createGutenbergIngest({
     const works = manifest.slice(0, Number.isFinite(max) ? Math.max(0, max) : manifest.length);
     const summary = { startedAt: now(), finishedAt: null, total: works.length, ingested: 0, skipped: 0, failed: 0, chunks: 0, works: [] };
     current = summary;
+    // Prepared once per run (lazily, so a missing table still lands in the
+    // per-work catch below), not once per work.
+    let chunkCountStmt = null;
+    const chunkCount = () => (chunkCountStmt ??= db.prepare("SELECT chunk_count FROM literary_sources WHERE id = ?"));
     try {
       for (const w of works) {
         const sid = `gut_${w.gutenbergId}`;
         try {
-          const existing = db.prepare("SELECT chunk_count FROM literary_sources WHERE id = ?").get(sid);
+          const existing = chunkCount().get(sid);
           if (existing && existing.chunk_count > 0) {
             summary.skipped++;
             summary.works.push({ gutenbergId: w.gutenbergId, title: w.title, status: "skipped", chunks: existing.chunk_count });

@@ -65,10 +65,10 @@ Atomic transactions. Economy operations. File operations. Complete or rollback. 
   // Marketplace awareness
   if (marketplace_mode) {
     parts.push(`MARKETPLACE AWARENESS:
-• Apply economic model constraints: 1.46% universal fee on all transactions.
+• Apply economic model constraints: 2% coin fee on transfers, cash-out and royalties.
 • Royalty cascade implications: derivatives trigger royalties to ancestor content.
 • Content type classification: DTU, mega, hyper, music, art, document, code.
-• 4% marketplace fee applies on top of universal fee (5.46% total).`);
+• 4% marketplace fee applies on top of the coin fee (6% total).`);
   }
 
   // Entity context

@@ -129,33 +129,19 @@ describe("assessCreation", () => {
     assert.equal(rows[1].decision, "reject");
   });
 
-  it("rejects identical text copied by a different emergent (fleet-window novelty, IDLE-03)", () => {
+  // IDLE-03 (GB-1540): the novelty gate compares against the fleet window,
+  // not only the emergent's own history, so a cross-citizen copy is caught.
+  it("rejects identical text from a different emergent as a near-duplicate (IDLE-03)", () => {
     const db = makeDb();
     const text = "A unique note only used in this test so the cross-emergent check is isolated.";
     const first = assessCreation({ kind: "communication", text, emergentId: "e1", db });
     assert.equal(first.status, "accepted");
-    // The exact-hash pass is per-emergent, but the similarity pass compares
-    // against the whole recorded fleet window: a cross-citizen copy is caught.
     const other = assessCreation({ kind: "communication", text, emergentId: "e2", db });
     assert.equal(other.status, "rejected");
     assert.ok(other.reasons.includes("near_duplicate"));
-  });
-
-  it("accepts different text from a different emergent", () => {
-    const db = makeDb();
-    const first = assessCreation({
-      kind: "communication",
-      text: "Harbor logs show the tide gauges drifting while the ferry schedule stayed unchanged today.",
-      emergentId: "e1", db,
-    });
-    assert.equal(first.status, "accepted");
-    const other = assessCreation({
-      kind: "communication",
-      text: "Completely separate observation about lattice drift and how the quest cycle responded overnight.",
-      emergentId: "e2", db,
-    });
-    assert.equal(other.status, "accepted");
-    assert.deepEqual(other.reasons, []);
+    const distinct = assessCreation({ kind: "communication", text: "A different emergent writes its own observation about the river crossing at dusk.", emergentId: "e2", db });
+    assert.equal(distinct.status, "accepted");
+    assert.deepEqual(distinct.reasons, []);
   });
 
   it("maps observation kinds to the observation task_type", () => {

@@ -11,14 +11,15 @@
 //   1. Unit tests for the pure reducers in lib/forum-interactions.js.
 //   2. Source assertions on the server.js handlers (auth gate first,
 //      removed-post refusal, reducer applied to the artifact only).
-//   3. BoardPanel.tsx (the original caller) was removed in #2032 when
-//      ForumSection de-stacked; the forum.post-* actions stay registered
-//      server-side. Layer 3 now pins that the dead panel stays gone, so
-//      reviving it forces its wiring assertions to be restored.
+//   3. Source assertions on the forum client. BoardPanel was removed as dead
+//      code in #2032 (orphaned by the ForumSection de-stack); the live panels
+//      (components/forum/Fm*.tsx) persist votes, saves and awards through the
+//      forum domain's own per-user actions. Layer 3 pins the Fix 7 intent
+//      against that live tree: no client path rewrites a whole forum post.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
@@ -33,7 +34,11 @@ import {
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SERVER_JS = readFileSync(path.join(__dirname, "..", "server.js"), "utf8");
-const BOARD_PANEL_PATH = path.join(__dirname, "..", "..", "concord-frontend", "components", "forum", "BoardPanel.tsx");
+const FORUM_DIR = path.join(__dirname, "..", "..", "concord-frontend", "components", "forum");
+const FORUM_CLIENT = readdirSync(FORUM_DIR)
+  .filter((f) => /\.tsx?$/.test(f))
+  .map((f) => ({ f, src: readFileSync(path.join(FORUM_DIR, f), "utf8") }));
+const forumSrc = (name) => FORUM_CLIENT.find((x) => x.f === name)?.src ?? "";
 
 describe("forum-interactions — applyBallot", () => {
   it("records one ballot per user and moves the score by the delta", () => {
@@ -157,8 +162,22 @@ describe("forum interaction actions — server.js handler wiring (source order)"
   });
 });
 
-describe("forum interaction actions — BoardPanel removal (#2032)", () => {
-  it("the retired BoardPanel stays removed; a revival must re-pin its interaction wiring", () => {
-    assert.equal(existsSync(BOARD_PANEL_PATH), false, "BoardPanel.tsx was deleted as dead code in #2032");
+describe("forum interaction actions — live forum client (source assertions)", () => {
+  it("the forum client is present to scan", () => {
+    assert.ok(FORUM_CLIENT.length >= 10, `expected the forum panels, found ${FORUM_CLIENT.length} files`);
+  });
+
+  it("votes, saves and awards go through the forum domain's per-user actions", () => {
+    const topics = forumSrc("FmTopicsPanel.tsx");
+    assert.ok(topics.includes("lensRun('forum', 'vote'"), "votes use forum.vote");
+    assert.ok(topics.includes("lensRun('forum', 'save-toggle'"), "saves use forum.save-toggle");
+    assert.ok(forumSrc("FmAwardPicker.tsx").includes("lensRun('forum', 'award-give'"), "awards use forum.award-give");
+  });
+
+  it("no forum client file rewrites a whole post (no updateForumPost, no generic lens update)", () => {
+    for (const { f, src } of FORUM_CLIENT) {
+      assert.ok(!src.includes("updateForumPost"), `${f} must not rewrite a post via updateForumPost`);
+      assert.ok(!/apiHelpers\.lens\.update\b/.test(src), `${f} must not rewrite a post via lens.update`);
+    }
   });
 });

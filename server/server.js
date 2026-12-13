@@ -3634,6 +3634,8 @@ import {
   waitForInflight,
 } from "./lib/shutdown-http.js";
 
+// Shutdowns these handlers start end in exit code 1 (see the end of gracefulShutdown).
+const CRASH_SHUTDOWN_SIGNALS = new Set(["uncaughtException", "unhandledRejection"]);
 async function gracefulShutdown(signal) {
   if (isShuttingDown) return;
   isShuttingDown = true;
@@ -3723,6 +3725,9 @@ async function gracefulShutdown(signal) {
   // CB-1507 item 3: a non-owner under the save guard skips the flush too.
   if (!SAVE_OWNER.isOwner()) {
     structuredLog("warn", "shutdown_save_skipped_not_owner", {});
+    // Record-backed stores still sync: the record store merges per
+    // record and never writes over another writer's change.
+    _syncLensRecords();
   } else {
     try {
       clearTimeout(_saveTimer); // Cancel any pending debounced save
@@ -3954,7 +3959,10 @@ async function gracefulShutdown(signal) {
     structuredLog(sp.dropped ? "error" : "info", "shutdown_write_spill_summary", { spilled: sp.spilled, dropped: sp.dropped });
   } catch { /* logging only */ }
   structuredLog("info", "shutdown_complete", {});
-  process.exit(0);
+  // A shutdown a crash started is still a crash: exit non-zero so the
+  // orchestrator, CI and test runners see the failure. Exit 0 here made a
+  // boot-time uncaught exception look like a clean stop.
+  process.exit(CRASH_SHUTDOWN_SIGNALS.has(signal) ? 1 : 0);
 }
 
 // Stability audit (2026-07-20) — a crash's memory footprint at the moment
@@ -13216,6 +13224,8 @@ try { LENS_RECORDS = createLensRecordStore(db); } catch (e) {
 }
 const _lensRecordBase = new Map();
 function _syncLensRecords() {
+  // A read-only replica never writes: the writer owns persistence.
+  if (READ_REPLICA) return;
   if (!LENS_RECORDS || RECORD_BACKED_LENS_KEYS.size === 0) return;
   try {
     const serialized = serializeLensState(STATE);
@@ -13864,6 +13874,10 @@ async function _runAsyncStateSave() {
   // CB-1507 item 3: a non-owner under the save guard never lands a save.
   if (!SAVE_OWNER.isOwner()) {
     structuredLog("warn", "state_save_skipped_not_owner", { saver: "async" });
+    // A non-owner's accepted writes in record-backed stores still land:
+    // the record store merges per record and reports, never overwrites,
+    // another writer's change (two-writer scenario 1).
+    _syncLensRecords();
     return;
   }
   // Already writing: come back after the coalesce window rather than drop
@@ -14011,6 +14025,7 @@ function saveStateSync() {
   // CB-1507 item 3: a non-owner under the save guard never lands a save.
   if (!SAVE_OWNER.isOwner()) {
     structuredLog("warn", "state_save_skipped_not_owner", { saver: "sync" });
+    _syncLensRecords();
     return;
   }
   try {
@@ -27485,8 +27500,16 @@ async function pipelineCommitDTU(ctx, dtu, opts={}) {
       structuredLog("debug", "dedup_blocked_template_pipeline", { title: dtu.title?.slice(0, 60) });
       return { ok: false, error: "template_blocked" };
     }
+    // The gate only weighs DTUs the caller may read. A refusal on a
+    // title held by another user's PRIVATE DTU would tell the caller
+    // that DTU exists (a probe: try titles, watch for duplicate_blocked).
+    // Server-internal callers (synthesis, promotion) see every DTU —
+    // there is no user on the other end to leak to.
+    const internalCaller = ctx?.internal === true || ctx?.actor?.internal === true;
+    const viewerForms = internalCaller ? null : viewerIdFormsFromCtx(ctx);
     for (const existing of STATE.dtus.values()) {
       if (existing.title === dtu.title) {
+        if (viewerForms && privateDtuHiddenFrom(existing, viewerForms)) continue;
         structuredLog("debug", "dedup_blocked_duplicate_pipeline", { title: dtu.title?.slice(0, 60) });
         return { ok: false, error: "duplicate_blocked" };
       }
@@ -41838,7 +41861,7 @@ startJobWorker();
 
 
 // startup banner
-structuredLog("info", "server_starting", { version: VERSION, port: PORT, dotenvLoaded: DOTENV.loaded, dotenvPath: DOTENV.path, llmReady: LLM_READY, authMode: AUTH_MODE, jwt: AUTH_USES_JWT, apikey: AUTH_USES_APIKEY });
+structuredLog("info", "server_starting", { version: VERSION, port: PORT, dotenvLoaded: DOTENV.loaded, dotenvPath: DOTENV.path, llmReady: LLM_READY, authMode: AUTH_MODE, jwtAuth: AUTH_USES_JWT, apikeyAuth: AUTH_USES_APIKEY });
 
 // ── Agentic infrastructure init ───────────────────────────────────────────────
 import { skillRegistry } from "./lib/agentic/skills.js";
@@ -45979,29 +46002,28 @@ const _remoteOrchSkips = {};
 // Causal-closure per-tick capture — remembers the prior tick's levels so the
 // capture can log real deltas (see the tick tail + lib/causal-closure.js).
 let _causalTickPrev = null;
-// One tick at a time for the WHOLE tick. The essential-liveness await at the
-// top of the tick body runs before _governorTickRunning is set (it has to run
-// even when the body returns early), so a second tick could pass the body's
-// check during that await and both ran at once. This outer guard is claimed
-// before anything awaits and released when the body finishes, however it ends.
-let _governorTickInFlight = false;
-async function governorTick(reason = "heartbeat") {
-  if (_governorTickInFlight) {
-    try { METRICS?.counters?.heartbeatSkipped?.inc(); } catch { /* metrics best-effort */ }
-    return { ok: false, reason: "tick_already_running" };
-  }
-  _governorTickInFlight = true;
-  try { return await _governorTickBody(reason); }
-  finally { _governorTickInFlight = false; }
-}
-
-async function _governorTickBody(reason="heartbeat") {
+async function governorTick(reason="heartbeat") {
   if (_governorTickRunning) {
     // Heartbeat overrun — a prior tick is still in flight. Bump the
     // observability counter so Prom can alert on sustained overrun.
     try { METRICS?.counters?.heartbeatSkipped?.inc(); } catch { /* metrics best-effort */ }
     return { ok: false, reason: "tick_already_running" };
   }
+  // Claim the overlap guard synchronously, in the same turn as the check, and
+  // hold it for the whole tick. It used to be claimed only after
+  // `await runEssentialLivenessIfDue(...)` (and, on the idle path, after
+  // `await _consolidationDue()`), so a second tick arriving during either
+  // await saw the guard clear and ran concurrently with the first
+  // (governor-boot-tick.test.js pins the guard).
+  _governorTickRunning = true;
+  try {
+    return await _governorTickBody(reason);
+  } finally {
+    _governorTickRunning = false;
+  }
+}
+
+async function _governorTickBody(reason) {
   // Loop-liveness stamp — set on EVERY firing, including an idle-skip below,
   // so "is the 15s interval alive" is observable separately from "did heavy
   // maintenance run this tick". Consumed by /api/system/health's heartbeat.
@@ -46040,9 +46062,7 @@ async function _governorTickBody(reason="heartbeat") {
     // runs so a restart during idle does not drop the wall-clock pass.
     try {
       if (shouldRunConsolidation() && await _consolidationDue()) {
-        _governorTickRunning = true;
-        try { await _runDtuConsolidationCycle(_governorCtx()); }
-        finally { _governorTickRunning = false; }
+        await _runDtuConsolidationCycle(_governorCtx());
       }
     } catch (e) { observe(e, "governor_consolidation_idle"); }
     // The world keeps living with nobody watching (docs/
@@ -46064,18 +46084,12 @@ async function _governorTickBody(reason="heartbeat") {
       if (g.mode === "killed" || g.breaker.state === "open") {
         registry = g.mode === "killed" ? "governor_killed" : "governor_open";
       } else {
-        _governorTickRunning = true;
-        try {
-          await _dispatchHeartbeatRegistry("idle", { skipCosts: ["cpu"] });
-          registry = "ran";
-        } finally {
-          _governorTickRunning = false;
-        }
+        await _dispatchHeartbeatRegistry("idle", { skipCosts: ["cpu"] });
+        registry = "ran";
       }
     }
     return { ok: true, skipped: "idle_no_users", registry };
   }
-  _governorTickRunning = true;
   // Sprint 32 - reset per-tick NPC quest generation budget so the
   // NPC_QUEST_TICK_LIMIT cap in npc-simulator.js resets to 0 every
   // heartbeat cycle. Without this reset the cap accumulates across
@@ -46088,7 +46102,7 @@ async function _governorTickBody(reason="heartbeat") {
   try { METRICS?.counters?.heartbeatTicks?.inc(); } catch { /* metrics best-effort */ }
   try {
     const s = STATE.settings || {};
-    if (s.heartbeatEnabled === false) { _governorTickRunning = false; return { ok:false, reason:"heartbeat_disabled" }; }
+    if (s.heartbeatEnabled === false) return { ok:false, reason:"heartbeat_disabled" };
     const ctx = _governorCtx();
     // Low-memory is a flag, not a return. The old return sat above jobs,
     // the queue, and consolidation, so a 16GB host never compressed and
@@ -47112,8 +47126,6 @@ async function _governorTickBody(reason="heartbeat") {
     return { ok:true };
   } catch (e) {
     return { ok:false, error:String(e?.message||e) };
-  } finally {
-    _governorTickRunning = false;
   }
 }
 
@@ -51302,7 +51314,20 @@ function _lensActorIsAnon(ctx) {
 }
 function _lensAnonVisible(artifact) {
   const vis = artifact?.meta?.visibility;
-  return vis === "published" || vis === "public";
+  if (vis !== "published" && vis !== "public") return false;
+  // Ownerless rows fall for anon (CB-0594): with no owner a row is not
+  // verifiably public content, whatever its visibility says.
+  const owner = artifact?.ownerId || artifact?.createdBy || artifact?.createdByUser || artifact?.meta?.ownerId;
+  return !!owner && !_LENS_ANON_IDS.has(String(owner).toLowerCase());
+}
+// Social domains are open to signed-in users, except a row its owner marked
+// private: that stays the owner's (and an admin's) only (GB-1536).
+function _lensPrivateHiddenFrom(ctx, artifact) {
+  // lens.create stamps "private" on every artifact by default, and social-domain
+  // rows have always been open to signed-in users; only a "private" the owner
+  // chose (visibilitySetByOwner) closes one to other accounts.
+  return artifact?.meta?.visibility === "private" && artifact.meta.visibilitySetByOwner === true
+    && !_lensIsOwnerActor(ctx, artifact) && !_lensIsAdminActor(ctx);
 }
 
 // Read visibility — same rule `lens.list`/`lens.get` already enforce: system/
@@ -51312,7 +51337,7 @@ function _lensAnonVisible(artifact) {
 // the social bypass and the ownerless-open branch never apply to them.
 function _lensArtifactVisible(ctx, artifact) {
   if (_lensActorIsAnon(ctx)) return _lensAnonVisible(artifact);
-  if (LENS_SOCIAL_DOMAINS.has(artifact.domain)) return true;
+  if (LENS_SOCIAL_DOMAINS.has(artifact.domain)) return !_lensPrivateHiddenFrom(ctx, artifact);
   if (!artifact.ownerId || artifact.ownerId === "anon") return true;
   if (_lensIsOwnerActor(ctx, artifact) || _lensIsAdminActor(ctx)) return true;
   const vis = artifact.meta?.visibility;
@@ -51544,7 +51569,7 @@ function _lensVisibilityFilter(ctx, domain, artifacts) {
       return false;
     });
   }
-  return artifacts;
+  return artifacts.filter(a => !_lensPrivateHiddenFrom(ctx, a));
 }
 
 register("lens", "list", (ctx, input={}) => {
@@ -51672,7 +51697,11 @@ register("lens", "create", async (ctx, input={}) => {
     ownerId: ctx.actor?.userId || "anon",
     title: trimmedTitle || `New ${type}`,
     data: enrichedData,
-    meta: { tags: meta.tags || [], status: meta.status || "draft", visibility: meta.visibility || "private", scope: meta.scope || "local", ...meta, consent: meta.consent || { publishToMarketplace: false, shareToFeed: false, allowCitations: false, allowAiTraining: false } },
+    meta: { tags: meta.tags || [], status: meta.status || "draft", visibility: meta.visibility || "private", scope: meta.scope || "local", ...meta, consent: meta.consent || { publishToMarketplace: false, shareToFeed: false, allowCitations: false, allowAiTraining: false },
+      // Server-owned (set after the caller's meta): did the owner choose this
+      // visibility, or is it the stamped "private" default? In a social domain
+      // only an owner-chosen "private" hides the row (_lensPrivateHiddenFrom).
+      visibilitySetByOwner: typeof meta.visibility === "string" && meta.visibility.length > 0 },
     createdAt: nowISO(),
     updatedAt: nowISO(),
     version: 1,
@@ -51749,7 +51778,11 @@ register("lens", "update", async (ctx, input={}) => {
     const merged = { ...artifact.data, ...data };
     artifact.data = computeFields(artifact.domain, artifact.type, merged);
   }
-  if (meta !== undefined) artifact.meta = { ...artifact.meta, ...meta };
+  if (meta !== undefined) {
+    artifact.meta = { ...artifact.meta, ...meta };
+    // An owner-supplied visibility is an owner choice (see lens.create).
+    if (typeof meta?.visibility === "string" && meta.visibility.length > 0) artifact.meta.visibilitySetByOwner = true;
+  }
   artifact.updatedAt = nowISO();
   artifact.version = (artifact.version || 1) + 1;
   artifact.qualityScore = scoreArtifact(artifact.domain, artifact.type, artifact.data);
@@ -56046,15 +56079,20 @@ registerUniversalLensActions();
     return chemMod.gibbsFreeEnergy(p);
   });
 
-  // Quantum
-  registerLensAction('quantum', 'simulateCircuit', async (_ctx, artifact, params) => {
-    const p = { qubits: 2, gates: [], ...artifact?.data, ...params };
-    return quantMod.simulateCircuit(p);
-  });
-  registerLensAction('quantum', 'analyzeCircuit', async (_ctx, artifact, params) => {
-    const p = { qubits: 2, gates: [], ...artifact?.data, ...params };
-    return { ok: true, depth: quantMod.circuitDepth(p.gates), ...quantMod.simulateCircuit(p) };
-  });
+  // Quantum — FIX-quantum-003: the inline simulateCircuit/analyzeCircuit
+  // registrations used to sit here and silently overrode the domain handlers
+  // in server/domains/quantum.js. LENS_ACTIONS is a Map — the last
+  // registration wins — and this block runs after domains/index.js loads, so
+  // the flat lib/compute/quantum-compute.js handlers were the live macros.
+  // They take { qubits, gates: [{ type, target, ... }] } and return NO bloch
+  // or measurements, while the Quantum lens sends the nested { circuit:
+  // { qubits, gates: [{ gate, targets, controls }] } } shape — so every lens
+  // simulate ran an EMPTY 2-qubit circuit (gateCount 0) and the Bloch
+  // Spheres panel rendered heading-only with amplitudes reading NaN%.
+  // Removed so the domain handlers — the ones the lens actually calls —
+  // are the live macros, the same call the runFEA override removal above
+  // made for engineering. measureCircuit has NO domain equivalent, so its
+  // inline wrapper stays.
   registerLensAction('quantum', 'measureCircuit', async (_ctx, artifact, params) => {
     const p = { qubits: 2, gates: [], shots: 1000, ...artifact?.data, ...params };
     const sim = quantMod.simulateCircuit(p);
@@ -62287,6 +62325,10 @@ register("vscode", "codeToDtu", async (ctx, input) => {
     human: { summary: `Code snippet from ${filename || "editor"}`, bullets: selection ? [`Lines ${selection.start}-${selection.end}`] : [] },
     core: { definitions: [`Language: ${language}`], examples: [code.slice(0, 1000)] },
     machine: { kind: "code_snippet", code, language, filename, selection, context },
+    // The importer's own code: owned and private (GB-1536). Unstamped, it was
+    // ownerless public substrate that any guest could list.
+    ownerId: (ctx?.actor?.userId && ctx.actor.userId !== "anon") ? ctx.actor.userId : undefined,
+    visibility: "private",
     source: "vscode",
     createdAt: nowISO()
   };
@@ -70767,8 +70809,8 @@ app.get("/api/economy/balance", requireAuth(), (req, res) => {
 
 // GET /api/economy/fees — return the public fee schedule.
 // GB-1630 (founder ruling, 2026-12-02): this endpoint serves the ONE public
-// model from server/economy/fees.js — a 1.46% Concord Coin fee plus a 4%
-// marketplace fee (5.46% combined on a marketplace purchase), charged only
+// model from server/economy/fees.js — a 2% Concord Coin fee plus a 4%
+// marketplace fee (6% combined on a marketplace purchase), charged only
 // at transaction, with fee revenue split 80/10/10. It previously served the
 // retired ECONOMIC_CONFIG schedule (4% plus a 70/20/10 seller split).
 // server/economy/routes.js serves the identical payload for the same path.
@@ -89518,14 +89560,14 @@ const STRIPE_ENABLED = _economyStripeSecretKey() !== '';
 // ---- Economic Constants ----
 const ECONOMIC_CONFIG = Object.freeze({
   TOKEN_PURCHASE_FEE: 0.0146,        // 1.46% fee on token purchases
-  MARKETPLACE_FEE: 0.04,              // 4% marketplace fee (second leg of the 5.46% marketplace total)
+  MARKETPLACE_FEE: 0.04,              // 4% marketplace fee (plus the 2% coin fee = 6% marketplace total)
 
   // GB-1630 (founder ruling, 2026-12-02): the Pro $12/mo and Teams
   // $29/seat subscription tiers are RETIRED — the platform has no
   // subscriptions and no ads; the only tier is free. The old 70/20/10
   // seller split and the royalty decay wheel are retired with them:
   // marketplace sales charge the one public model (server/economy/fees.js,
-  // 1.46% + 4% at transaction) and royalties run through
+  // 4% + 2% at transaction) and royalties run through
   // server/economy/royalty-cascade.js, the schedule of record.
 
   // Token packages (CT = Concord Tokens)
@@ -89737,7 +89779,7 @@ app.get('/api/economic/config', (req, res) => {
     fees: {
       tokenPurchase: FEES.TOKEN_PURCHASE,
       marketplace: FEES.MARKETPLACE_PURCHASE,
-      marketplaceTotal: FEES.MARKETPLACE_PURCHASE + UNIVERSAL_FEE_RATE,
+      marketplaceTotal: Math.round((FEES.MARKETPLACE_PURCHASE + UNIVERSAL_FEE_RATE) * 10000) / 10000,
       withdrawal: FEES.WITHDRAWAL,
     },
     feeSplit: FEE_SPLIT,
@@ -93478,6 +93520,11 @@ function _substrateSearch(req) {
     if (searchScope !== "local") {
       for (const [id, dtu] of STATE.dtus) {
         if (pool.has(id)) continue;
+        // The corpus privacy rule first (same predicate as lists and by-id
+        // reads): a private row whose owner sits in author / userId /
+        // creator_id rather than ownerId otherwise read as "system" below
+        // and reached every caller, guests included (GB-1536).
+        if (privateDtuHiddenFrom(dtu, userId)) continue;
         // User sovereignty: only include own, system, or published DTUs in global search
         const dtuOwner = dtu.ownerId || "system";
         const vis = dtu.visibility || dtu.meta?.visibility;
@@ -97057,6 +97104,16 @@ export const __TEST__ = Object.freeze({
   VERSION,
   STATE,
   app,
+  // Test-only: forget one client IP's counters in the anonymous and general
+  // limiters. A production-shape suite (NODE_ENV=production, where the CI
+  // bypass is hard-disabled) probes thousands of routes from one loopback IP;
+  // without this every probe past the 30th answers 429 before the auth gate
+  // it is checking ever runs.
+  resetRateLimitsForIp: async (ip) => {
+    for (const limiter of [unauthRateLimiter, rateLimiter]) {
+      try { await limiter?.resetKey?.(globalThis._ipKeyGenerator?.(ip) || ip); } catch { /* test hook */ }
+    }
+  },
   ensureQueues,
   enqueueNotification,
   realtimeEmit,

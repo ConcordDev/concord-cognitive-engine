@@ -49,8 +49,8 @@ describe("society — registration (canonical convention, all 17 macros visible)
       "wb-indicator", "wb-country", "wb-compare", "wb-common-indicators",
       "wb-chart-series", "wb-bubble-frames", "wb-choropleth", "wb-indicator-search",
       "wb-country-dashboard", "wb-export-csv", "wb-save-chart", "wb-load-chart",
-      "wb-list-charts", "wb-region-rankings", "wb-aggregate-codes", "wb-transform-series",
-      "wb-delete-chart",
+      "wb-list-charts", "wb-delete-chart", "wb-region-rankings", "wb-aggregate-codes",
+      "wb-transform-series",
     ]) {
       assert.equal(typeof ACTIONS.get(m), "function", `missing society.${m}`);
     }

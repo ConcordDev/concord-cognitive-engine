@@ -122,9 +122,10 @@ async function uploadReviewFile(file: File): Promise<{ src: string; kind: 'video
     },
     body: file,
   });
-  const body = await res.json().catch(() => ({})) as { ok?: boolean; dtuId?: string; artifact?: { type?: string }; error?: string };
+  // A JSON `null` body must read as a failed upload, not a TypeError.
+  const body = ((await res.json().catch(() => null)) ?? {}) as { ok?: boolean; dtuId?: string; artifact?: { type?: string }; error?: string };
   if (!res.ok || !body.ok || !body.dtuId) throw new Error(body.error || `Upload failed (${res.status})`);
-  const mime = String(body.artifact?.type || file.type || '');
+  const mime = String(body?.artifact?.type || file.type || '');
   return { src: `/api/artifact/${body.dtuId}/stream`, kind: mime.startsWith('video/') ? 'video' : 'image' };
 }
 

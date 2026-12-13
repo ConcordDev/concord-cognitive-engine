@@ -548,6 +548,11 @@ export default function registerCodeActions(registerLensAction) {
       // creator_id as a last fallback for rows saved before this stamp.
       creator_id: userId || undefined,
       ownerId: userId || undefined,
+      // GB-1536: a saved snippet / snapshot is the caller's private work.
+      // With no visibility and a non-"user" source the corpus predicate
+      // read it as public substrate, so guests saw it in /api/dtus/* and
+      // /api/search.
+      visibility: "private",
       source: "code-lens",
       createdAt: new Date().toISOString(),
     };
@@ -639,6 +644,11 @@ export default function registerCodeActions(registerLensAction) {
       // GB-1536: ownerId stamped alongside creator_id (see snippets-save).
       creator_id: userId || undefined,
       ownerId: userId || undefined,
+      // GB-1536: a saved snippet / snapshot is the caller's private work.
+      // With no visibility and a non-"user" source the corpus predicate
+      // read it as public substrate, so guests saw it in /api/dtus/* and
+      // /api/search.
+      visibility: "private",
       source: "code-lens",
       createdAt: new Date().toISOString(),
     };

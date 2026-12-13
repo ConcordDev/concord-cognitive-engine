@@ -84,11 +84,19 @@ describe("events ticketing — tiers + registration + capacity", () => {
 
 describe("events public page — publish + slug lookup", () => {
   it("publishes a page with a generated slug and share url", () => {
+    // FIX-events-003: only a public event's page can be published.
     const eventId = newEvent({ visibility: "public" });
     const pub = call("publish-page", ctxA, { eventId, headline: "Join us", blurb: "Great event" });
     assert.equal(pub.ok, true);
     assert.ok(pub.result.publicPage.slug);
     assert.ok(pub.result.shareUrl.startsWith("/e/"));
+  });
+
+  it("a private event's page refuses to publish (FIX-events-003)", () => {
+    const eventId = newEvent();
+    const pub = call("publish-page", ctxA, { eventId, headline: "Join us" });
+    assert.equal(pub.ok, false);
+    assert.match(pub.error, /private/);
   });
 
   it("public-page resolves event data by slug and increments views", () => {
@@ -98,13 +106,6 @@ describe("events public page — publish + slug lookup", () => {
     assert.equal(page.ok, true);
     assert.equal(page.result.event.name, "Test Summit");
     assert.equal(page.result.publicPage.views, 1);
-  });
-
-  it("a private event's page cannot be published (FIX-events-003)", () => {
-    const eventId = newEvent();
-    const pub = call("publish-page", ctxA, { eventId });
-    assert.equal(pub.ok, false);
-    assert.match(pub.error, /private/i);
   });
 
   it("public-page fails for unknown slug", () => {

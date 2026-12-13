@@ -22,9 +22,10 @@ describe("feed backoff rides HTTP 200", () => {
   });
 
   it("only that exact shape: other unavailable reasons and a bare backoff reason are unchanged", () => {
-    // Without the "upstream unavailable: <reason>" error string (FIX-suffering-001 sends that family to 200
-    // on the error channel alone), a non-backoff unavailable reason is still a plain failure.
+    // A non-backoff reason with the cache's status is not exempted by this rule.
     assert.notEqual(httpStatusForLensFailure("refused", { status: "unavailable", reason: "http_500" }), 200);
+    // The cache's own outage text is 200 for any reason since FIX-suffering-001
+    // (b4ff320344): an upstream being down is never bad input.
     assert.equal(httpStatusForLensFailure("upstream unavailable: http_500", { status: "unavailable", reason: "http_500" }), 200);
     assert.notEqual(httpStatusForLensFailure("refused", { reason: "key_backoff" }), 200);
     assert.equal(httpStatusForLensFailure("missing_api_key"), 200);

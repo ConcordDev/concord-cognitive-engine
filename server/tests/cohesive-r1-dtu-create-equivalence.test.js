@@ -143,10 +143,7 @@ const FIXTURE = {
   title: "R-1 equivalence fixture",
   content: "One logical action, two surfaces, one canonical result.",
   tags: ["equivalence", "r1"],
-  // User-initiated create. pipelineCommitDTU's dedup gate blocks exact-title
-  // repeats for system-generated sources only; the same fixture is created
-  // once per surface, so it must be a real user-sourced create.
-  source: "user",
+  source: "cohesive-r1-suite",
   human: { summary: "A DTU created to prove two surfaces agree." },
   core: {
     definitions: ["An equivalence fixture DTU."],
@@ -163,12 +160,13 @@ describe("DTU create — REST route vs /api/lens/run", () => {
     const viaRest = await api("POST", "/api/dtus", FIXTURE, { token: actor.token });
     const restDtu = extractDtu(viaRest);
     assert.ok(restDtu, `REST create returned no DTU: ${JSON.stringify(viaRest).slice(0, 300)}`);
-    // Read back BEFORE the second create: applyCrispnessDecay (server.js) by
-    // design decays older same-topic DTUs (authority.score, meta.decay*) when a
-    // newer one is created. The fixture is deliberately same-topic, so reading
-    // the first DTU after the second create would compare a decayed record to
-    // a fresh one — a topic-supersession effect, not surface drift.
+
+    // Read the REST DTU back, then delete it: a sourced create with the same
+    // title is refused as duplicate_blocked by the dedup gate (by design, see
+    // tests/creative-build.test.js), so the second surface needs the title free.
     const readRest = await api("GET", `/api/dtus/${restDtu.id}`, null, { token: actor.token });
+    const del = await api("DELETE", `/api/dtus/${restDtu.id}`, null, { token: actor.token });
+    assert.ok(del.ok !== false, `deleting the REST DTU failed: ${JSON.stringify(del).slice(0, 300)}`);
 
     const viaRun = await api("POST", "/api/lens/run", { domain: "dtu", action: "create", input: FIXTURE }, { token: actor.token });
     const runDtu = extractDtu(viaRun);

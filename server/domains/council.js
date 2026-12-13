@@ -9,6 +9,7 @@
 // macro is the lightweight analytical lens that doesn't pay LLM cost.
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { isAdmin } from "../lib/lens-authz.js";
+import { registerLensExportProvider } from "../lib/lens-export.js";
 function _voiceScoreFromLens(proposalText, lens) {
   const text = String(proposalText || "").toLowerCase();
   const tokens = String(lens || "general governance").toLowerCase().split(/\s+/).filter(t => t.length >= 4);
@@ -366,6 +367,74 @@ export default function registerCouncilActions(registerLensAction) {
       try { globalThis._concordSaveStateDebounced(); } catch (_e) { /* best effort */ }
     }
   }
+
+  // NT-council-export_nothing-147: council records live in
+  // STATE.councilLens under the "_shared" key — one shared council — so
+  // the generic state leg, which reads per-user-keyed bags, never sees
+  // them: the lens showed a 48-entry Audit Trail while Export reported
+  // nothing to export in both formats. Register a caller-scoped
+  // provider returning the caller's own records only (authorId ===
+  // caller): the shared council's other members' records stay out, as
+  // the export contract requires. Timestamps are already ISO strings.
+  registerLensExportProvider("council", (ctx) => {
+    const userId = cUser(ctx);
+    if (!userId) return [];
+    const s = getCouncilState();
+    if (!s) return [];
+    const own = (arr) => (Array.isArray(arr) ? arr : []).filter((r) => r && r.authorId === userId);
+    const rows = [];
+    for (const e of own(cShared(s.audit))) {
+      rows.push({
+        id: e.id,
+        type: "audit-entry",
+        title: `${e.action || "Noted"}${e.target ? ` — ${e.target}` : ""}`,
+        createdAt: e.timestamp || null,
+        updatedAt: e.timestamp || null,
+        data: { action: e.action, target: e.target, details: e.details, category: e.category, actor: e.actor },
+      });
+    }
+    for (const p of own(cShared(s.proposals))) {
+      rows.push({
+        id: p.id,
+        type: "proposal",
+        title: p.title || "Untitled proposal",
+        createdAt: p.createdAt || null,
+        updatedAt: p.updatedAt || p.createdAt || null,
+        data: { status: p.status, type: p.type, description: p.description },
+      });
+    }
+    for (const m of own(cShared(s.meetings))) {
+      rows.push({
+        id: m.id,
+        type: "meeting",
+        title: m.title || "Untitled meeting",
+        createdAt: m.createdAt || null,
+        updatedAt: m.updatedAt || m.createdAt || null,
+        data: { scheduledAt: m.scheduledAt, status: m.status },
+      });
+    }
+    for (const a of own(cShared(s.actions))) {
+      rows.push({
+        id: a.id,
+        type: "action",
+        title: a.description || "Untitled action",
+        createdAt: a.createdAt || null,
+        updatedAt: a.updatedAt || a.createdAt || null,
+        data: { status: a.status, owner: a.owner, dueDate: a.dueDate, meetingId: a.meetingId },
+      });
+    }
+    for (const d of own(cShared(s.decisions))) {
+      rows.push({
+        id: d.id,
+        type: "decision",
+        title: d.title || "Untitled decision",
+        createdAt: d.createdAt || null,
+        updatedAt: d.createdAt || null,
+        data: { outcome: d.outcome, summary: d.summary, decidedAt: d.decidedAt },
+      });
+    }
+    return rows;
+  });
 
   // ── Meetings: agenda builder + scheduling + attendance/RSVP ──
 

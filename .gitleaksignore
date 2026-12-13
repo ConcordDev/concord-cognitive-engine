@@ -1,0 +1,55 @@
+# gitleaks: reviewed false positives, suppressed by exact fingerprint
+# (commit:file:rule:line). A fingerprint only matches that one finding in
+# that one commit, so a NEW secret in any of these files is still caught.
+# Reviewed 2026-12-12; each group says why it is not a live credential.
+# Reproduce: gitleaks detect -c .gitleaks.toml  (needs full history, not a shallow clone)
+
+# CI-only JWT secret for a throwaway test server ("ci-secret-must-be-at-least-32-characters").
+83b2230cb189924b414b152adda8babf3f511d10:.github/workflows/audits.yml:generic-api-key:109
+
+# RFC 6455 sample Sec-WebSocket-Key ("the sample nonce"), in a curl example.
+ea3dc18ba615b86c7704fe0028105f1f7680f585:LOCAL-FIXES.md:generic-api-key:155
+
+# Unity asset-path manifest: "skin:..." / "freepacks:..." are asset keys, not credentials.
+61eae9057b50d015f1c7d2a66e4db03d3b0e36e1:apps/concordia-living-world/unity-client/Assets/Concordia/Generated/BuildAssets/used-paths.txt:generic-api-key:178
+61eae9057b50d015f1c7d2a66e4db03d3b0e36e1:apps/concordia-living-world/unity-client/Assets/Concordia/Generated/BuildAssets/used-paths.txt:generic-api-key:182
+61eae9057b50d015f1c7d2a66e4db03d3b0e36e1:apps/concordia-living-world/unity-client/Assets/Concordia/Generated/BuildAssets/used-paths.txt:generic-api-key:211
+61eae9057b50d015f1c7d2a66e4db03d3b0e36e1:apps/concordia-living-world/unity-client/Assets/Concordia/Generated/BuildAssets/used-paths.txt:generic-api-key:221
+
+# Quest-bible IDs (tunya_bloc_secret_*): story content, not credentials.
+0c02e8dfb45dd64cd8561584a2520f1cb80bb949:apps/concordia-living-world/unity-client/Assets/Concordia/Generated/NativeBible/slices/S06_tunya_culture_sidequests/POLITICS.json:generic-api-key:412
+0c02e8dfb45dd64cd8561584a2520f1cb80bb949:apps/concordia-living-world/unity-client/Assets/Concordia/Generated/NativeBible/slices/S06_tunya_culture_sidequests/POLITICS.json:generic-api-key:467
+
+# Keyboard shortcut definitions (keys: 'mod+shift+enter').
+2a2727afbc5374a17aae0617097a41c41890ed78:concord-frontend/components/quantum/ComposerPanel.tsx:generic-api-key:160
+e7e98be63799358a05ce8de2a0b2e4d663ce1412:concord-frontend/app/lenses/quantum/page.tsx:generic-api-key:233
+
+# Hardcoded fake demo key in a mock-data panel. Real csk_ keys are random per user
+# (server/lib/api-keys.js) and stored hashed; this constant was never issued.
+fe4938ec13c1e5d2401f7c4453771102cedeea42:concord-frontend/components/world-lens/SensorDashboard.tsx:generic-api-key:149
+
+# k8s Secret template: every value is base64 of a CHANGE_ME_* placeholder.
+a80fa41e092eb9e73cc5190ed71c8e43b56e6958:k8s/secrets.yaml:generic-api-key:21
+a80fa41e092eb9e73cc5190ed71c8e43b56e6958:k8s/secrets.yaml:generic-api-key:23
+a80fa41e092eb9e73cc5190ed71c8e43b56e6958:k8s/secrets.yaml:generic-api-key:25
+a80fa41e092eb9e73cc5190ed71c8e43b56e6958:k8s/secrets.yaml:generic-api-key:29
+
+# Public mainnet ERC-20 contract addresses (USDC, WETH, DAI).
+01639cf5baf9953aa8ca39e236dd6daf71f3efe0:server/domains/crypto.js:generic-api-key:701
+01639cf5baf9953aa8ca39e236dd6daf71f3efe0:server/domains/crypto.js:generic-api-key:710
+01639cf5baf9953aa8ca39e236dd6daf71f3efe0:server/domains/crypto.js:generic-api-key:719
+9fe4b5144fae59467f9043df39e8db018713c30f:server/domains/crypto.js:generic-api-key:701
+9fe4b5144fae59467f9043df39e8db018713c30f:server/domains/crypto.js:generic-api-key:710
+9fe4b5144fae59467f9043df39e8db018713c30f:server/domains/crypto.js:generic-api-key:719
+
+# Redaction self-test fixtures: deliberately fake secret-shaped strings.
+576dccbe1525a47ba061abaf5636820b87adcee5:walker/selftest/test_wiring_capture.py:generic-api-key:42
+f01f6e685f5720d4e81dd8ef1aa268ef0e31ab6f:walker/selftest/test_wiring_capture.py:generic-api-key:42
+
+# Expired dev-session cookies for 127.0.0.1 (exp 2026-10-09 / 2026-11-01), already
+# removed from the tree in 3b44bdc07f; they remain only in history.
+973e21412dfa79a1d3723942d9e22fb4e75f93aa:docs/lens-northstar/implement-shots/storage.json:jwt:15
+973e21412dfa79a1d3723942d9e22fb4e75f93aa:docs/lens-northstar/implement-shots/storage.json:jwt:5
+
+# The secret scanner's own detection regex for a PEM header, not a key.
+1db19e6d62b72c29821a926a7384ec87936eaca7:server/lib/code/secret-scan.js:private-key:19

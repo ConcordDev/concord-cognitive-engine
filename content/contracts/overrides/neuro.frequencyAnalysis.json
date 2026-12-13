@@ -24,7 +24,7 @@
     { "input": { "artifact": { "data": { "channels": [{ "name": "CH1", "samples": [0,0.38,0.71,0.92,1,0.92,0.71,0.38,0,-0.38,-0.71,-0.92,-1,-0.92,-0.71,-0.38], "sampleRate": 16 }] } } }, "expect": { "ok": true } },
     { "input": { "artifact": { "data": { "signal": { "channel": "Fz", "samples": [0,1,0,-1,0,1,0,-1,0,1,0,-1,0,1,0,-1], "sampleRate": 16 } } } }, "expect": { "ok": true } },
     { "input": { "artifact": { "data": {} } }, "expect": { "ok": false } },
-    { "input": { "artifact": { "data": { "channels": [{ "name": "CH1", "samples": ["abc", null, "NaN", "Infinity", 0.5, 1, 0, -1], "sampleRate": 16 } ] } } }, "expect": { "ok": true } }
+    { "input": { "artifact": { "data": { "channels": [{ "name": "CH1", "samples": ["abc", null, "NaN", "Infinity", 0.5, 1, 0, -1], "sampleRate": 16 } ] } } }, "expect": { "ok": false, "error": "invalid_input" } }
   ],
   "_note": "Pure compute, reads artifact.data. Hanning-windowed radix-2 FFT → single-sided PSD → per-band power. The arousal/attention ratios (alphaBetaRatio, thetaBetaRatio) are CLAMPED to a finite sentinel (999) so a pure low-frequency signal with ~0 beta power never leaks Infinity into the rendered 'α/β …' value (fixed 2026-06-28). NeuroActionPanel's freq card maps over channels[].{channel,peakFrequency,dominantBand.{name,relativePower,association},bands.*.{label,relativePower},indices.{alphaBetaRatio,thetaBetaRatio,arousalLevel,attentionIndex}} EXACTLY."
 }

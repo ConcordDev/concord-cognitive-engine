@@ -22,7 +22,7 @@
     { "input": {}, "expect": { "ok": true } },
     { "input": { "baseColor": "#3498db", "harmony": "complementary", "count": 5 }, "expect": { "ok": true } },
     { "input": { "baseColor": "#ff0000" }, "expect": { "ok": true } },
-    { "input": { "baseColor": "#3498db", "harmony": "analogous", "count": "1e999" }, "expect": { "ok": true } },
+    { "input": { "baseColor": "#3498db", "harmony": "analogous", "count": "1e999" }, "expect": { "ok": false, "error": "invalid_input" } },
     { "input": { "baseColor": "not-a-color", "count": 4 }, "expect": { "ok": false } },
     { "input": { "baseColor": "#zzz", "count": 3 }, "expect": { "ok": false } }
   ],

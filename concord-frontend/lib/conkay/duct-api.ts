@@ -163,5 +163,6 @@ export function downloadText(filename: string, text: string, type: string) {
   const a = document.createElement('a');
   a.href = url; a.download = filename; a.rel = 'noopener';
   document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 0);
+  // The click has already handed the blob to the download, so the URL can go now.
+  URL.revokeObjectURL(url);
 }

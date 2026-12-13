@@ -231,8 +231,8 @@ describe("materials.mp-structure", () => {
   it("requires an API key", async () => {
     delete process.env.MATERIALS_PROJECT_API_KEY;
     const r = await call("mp-structure", ctxA, { materialId: "mp-149" });
+    // FIX-materials-006: the platform's key-gated shape (key-required-live.js), shown as an operator note.
     assert.equal(r.ok, false);
-    // FIX-materials-006: key-gated platform shape, not a plain error string.
     assert.equal(r.reason, "missing_api_key");
     assert.equal(r.envVar, "MATERIALS_PROJECT_API_KEY");
     assert.match(r.message, /MATERIALS_PROJECT_API_KEY/);

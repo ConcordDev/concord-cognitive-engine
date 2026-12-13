@@ -103,18 +103,12 @@ describe("goddess — archive", () => {
     const r = call("archive", withDb(ctxA), { worldId: "concordia-hub", tone: "warm" });
     assert.equal(r.ok, true);
     assert.equal(r.result.count, 1);
-    // The distribution summarizes the RETURNED list (Pair 4 / goddess A3),
-    // so a tone filter leaves only that tone in the counts.
+    // goddess A3 (da5b2899cd): the distribution is OF THE RETURNED LIST, so the chart agrees with the
+    // dispatches above it — a warm filter charts warm only.
     assert.deepEqual(r.result.toneCounts, { warm: 1 });
-
-    // Unfiltered, the counts cover every tone in the list.
     const all = call("archive", withDb(ctxA), { worldId: "concordia-hub" });
-    assert.equal(all.result.toneCounts.warm, 1);
-    assert.equal(all.result.toneCounts.exalted, 1);
-    assert.equal(
-      Object.values(all.result.toneCounts).reduce((a, b) => a + b, 0),
-      all.result.count,
-    );
+    assert.deepEqual(all.result.toneCounts, { warm: 1, mourning: 1, exalted: 1 });
+    assert.equal(Object.values(all.result.toneCounts).reduce((a, b) => a + b, 0), all.result.count);
   });
 
   it("filters by time window", () => {

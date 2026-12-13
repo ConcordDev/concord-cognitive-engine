@@ -22,7 +22,7 @@
   "fuzz_cases": [
     { "input": {}, "expect": { "ok": true } },
     { "input": { "client": "Acme", "hourlyRate": 250, "deliverables": [{ "name": "Discovery", "hours": 10 }] }, "expect": { "ok": true } },
-    { "input": { "hourlyRate": "1e999", "deliverables": [{ "name": "X", "hours": "Infinity" }] }, "expect": { "ok": true } },
+    { "input": { "hourlyRate": "1e999", "deliverables": [{ "name": "X", "hours": "Infinity" }] }, "expect": { "ok": false, "error": "invalid_input" } },
     { "input": { "hourlyRate": "1e308", "deliverables": [{ "name": "X", "hours": "1e308" }] }, "expect": { "ok": true } },
     { "input": { "deliverables": "nope" }, "expect": { "ok": true } }
   ],

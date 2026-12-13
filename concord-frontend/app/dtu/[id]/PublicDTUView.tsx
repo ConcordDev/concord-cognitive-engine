@@ -274,7 +274,7 @@ export function PublicDTUView({ dtu: seeded, dtuId }: PublicDTUViewProps) {
               <>
                 <span className="text-sm text-gray-400">Signed in as {user.username}</span>
                 <Link
-                  href="/lenses"
+                  href="/hub"
                   className="text-sm px-3 py-1.5 bg-neon-cyan/20 text-neon-cyan rounded-lg hover:bg-neon-cyan/30 transition-colors"
                 >
                   Open Concord

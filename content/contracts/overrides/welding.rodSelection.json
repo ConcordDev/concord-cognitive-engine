@@ -24,7 +24,7 @@
     { "input": { "artifact": { "data": { "baseMetal": "stainless-steel", "position": "vertical-up", "jointType": "fillet", "thickness": 4 } } }, "expect": { "ok": true } },
     { "input": { "artifact": { "data": { "baseMetal": "aluminum", "position": "flat", "thickness": 10 } } }, "expect": { "ok": true } },
     { "input": { "artifact": { "data": {} } }, "expect": { "ok": true } },
-    { "input": { "artifact": { "data": { "baseMetal": "made-up", "position": "overhead", "thickness": "NaN" } } }, "expect": { "ok": true } }
+    { "input": { "artifact": { "data": { "baseMetal": "made-up", "position": "overhead", "thickness": "NaN" } } }, "expect": { "ok": false, "error": "invalid_input" } }
   ],
   "_note": "Pure compute, reads artifact.data. Returns recommended{rod,process,diameter,amperageRange,notes} + alternatives[]{rod,process,notes} + tips[]. diameter band: ≤3→2.4mm, ≤6→3.2mm, ≤12→4mm, else 5mm. Unknown baseMetal falls to the mild-steel rod set. Non-finite thickness → default 6 (wFinite). Overhead position adds a lower-amperage tip. The result cards render recommended + alternatives + tips EXACTLY (the prior recommendations[].electrode/awsClass/suitability/tensileKsi fields were never returned — fixed 2026-06-28)."
 }

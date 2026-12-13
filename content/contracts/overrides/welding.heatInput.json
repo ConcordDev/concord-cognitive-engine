@@ -23,7 +23,7 @@
     { "input": { "artifact": { "data": { "voltage": 28, "amperage": 200, "travelSpeed": 4, "efficiency": 0.85 } } }, "expect": { "ok": true } },
     { "input": { "artifact": { "data": { "voltage": 30, "amperage": 250, "travelSpeed": 2, "efficiency": 0.9 } } }, "expect": { "ok": true } },
     { "input": { "artifact": { "data": {} } }, "expect": { "ok": true } },
-    { "input": { "artifact": { "data": { "voltage": "abc", "amperage": "NaN", "travelSpeed": 0, "efficiency": "Infinity" } } }, "expect": { "ok": true } }
+    { "input": { "artifact": { "data": { "voltage": "abc", "amperage": "NaN", "travelSpeed": 0, "efficiency": "Infinity" } } }, "expect": { "ok": false, "error": "invalid_input" } }
   ],
   "_note": "Pure compute, reads artifact.data. heatInput = (V × I × η) / travelSpeed, in kJ/mm (2dp). Distortion risk: >3.0 high, >1.5 moderate, else low. Accepts `current` as an amperage alias. Non-finite V/I/η fall to defaults 25/150/0.8; a zero/negative travelSpeed floors to 5 so the division never emits Infinity (wFinite + positive-guard). Result card renders heatInput/heatInputJoules/maxInterpassTemp/distortionRisk/recommendations EXACTLY (the prior heatInputJmm/heatInputKjPerInch/classification/hazRisk fields were never returned — fixed 2026-06-28)."
 }
