@@ -82,11 +82,13 @@ test.describe('User Profile', () => {
 
     expect(response?.status()).toBeLessThan(500);
 
-    // Profile should show user info
-    const profileContent = page.locator('text=/profile|user|settings/i');
-    if (await profileContent.first().isVisible().catch(() => false)) {
-      await expect(profileContent.first()).toBeVisible();
-    }
+    // The profile's heading is the display name the profile API returned.
+    // (This used to check "is the first /profile|user|settings/ match
+    // visible, then expect it visible" — racy: by the second look the first
+    // match could be the hidden topbar "Profile" title, which failed CI on
+    // #3250/#3251/#3154, and it never checked the name at all. getByRole
+    // only matches visible, accessible elements.)
+    await expect(page.getByRole('heading', { level: 1, name: 'Test User' })).toBeVisible({ timeout: 15_000 });
   });
 
   test('profile tabs are present', async ({ page }) => {
