@@ -65,7 +65,7 @@ describe('Electrical north-star workspace', () => {
     const { getByText, getByTestId } = render(<ElectricalLensPage />);
     fireEvent.click(getByText('+ New job'));
     expect(getByTestId('desk-jobs')).toBeInTheDocument();
-    expect(deskProps).toHaveBeenLastCalledWith({ mode: 'jobs', createOnMount: true });
+    expect(deskProps).toHaveBeenLastCalledWith({ mode: 'jobs', createOnMount: true, onEditorOpenChange: expect.any(Function) });
     expect(persist).toHaveBeenCalledWith({ opened: true, tool: 'jobs' });
   });
 
