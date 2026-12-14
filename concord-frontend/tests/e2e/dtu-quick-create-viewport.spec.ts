@@ -39,7 +39,12 @@ test.describe('DTU quick-create submit stays in the viewport', () => {
       await expect(page).not.toHaveURL(/\/login/);
 
       // The DTUs lens is the Binder; its New card opens the same dialog.
-      const open = page.getByTestId('bd-new');
+      // React can leave the server-streamed copy of the page in a hidden <div>
+      // for a moment while it re-renders the page on the client (a context
+      // change above a still-streaming Suspense boundary does this). That copy
+      // is never shown, so match only visible elements; two visible copies
+      // still fail strict mode.
+      const open = page.getByTestId('bd-new').filter({ visible: true });
       await expect(open).toBeVisible({ timeout: 60_000 });
       const dialog = page.getByRole('dialog', { name: 'Create New DTU' });
       // A click before hydration does nothing; retry until the dialog opens.

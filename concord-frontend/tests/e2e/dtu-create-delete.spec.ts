@@ -37,7 +37,12 @@ test.describe('Binder create and delete', () => {
     await page.goto('/lenses/dtus', { waitUntil: 'domcontentloaded' });
     await expect(page).not.toHaveURL(/\/login/);
 
-    const create = page.getByTestId('bd-new');
+    // React can leave the server-streamed copy of the page in a hidden <div>
+    // for a moment while it re-renders the page on the client (a context
+    // change above a still-streaming Suspense boundary does this). That copy
+    // is never shown, so match only visible elements; two visible copies
+    // still fail strict mode.
+    const create = page.getByTestId('bd-new').filter({ visible: true });
     await expect(create).toBeVisible({ timeout: 60_000 });
     const dialog = page.getByRole('dialog', { name: 'Create New DTU' });
     await expect(async () => {
@@ -62,7 +67,7 @@ test.describe('Binder create and delete', () => {
     await expect(page.getByRole('button', { name: 'Open Reload note' })).toHaveCount(0);
 
     await page.reload({ waitUntil: 'domcontentloaded' });
-    await expect(page.getByTestId('bd-new')).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByTestId('bd-new').filter({ visible: true })).toBeVisible({ timeout: 60_000 });
     await expect(page.getByRole('button', { name: 'Open Reload note' })).toHaveCount(0);
   });
 
