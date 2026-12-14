@@ -446,6 +446,7 @@ describe("podcast — remaining listening-app round-trips, prefs, sync & discove
     // Listened show in "science"; candidate also "science" should be recommended.
     const listened = await lensRun("podcast", "show-add", { params: { title: "Listened Sci", category: "science" } }, rctx);
     const candidate = await lensRun("podcast", "show-add", { params: { title: "Candidate Sci", category: "science" } }, rctx);
+    await lensRun("podcast", "episode-add", { params: { showId: candidate.result.show.id, title: "C1", durationSec: 900 } }, rctx);
     const ep = await lensRun("podcast", "episode-add", { params: { showId: listened.result.show.id, title: "L1", durationSec: 1000 } }, rctx);
     await lensRun("podcast", "playback-update", { params: { episodeId: ep.result.episode.id, positionSec: 1000 } }, rctx); // played → affinity weight 3
     await lensRun("podcast", "show-subscribe", { params: { id: listened.result.show.id } }, rctx); // subscribed excludes it from recs

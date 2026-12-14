@@ -355,3 +355,37 @@ describe("music releases — publish, storefront, buy, own", () => {
     assert.ok((stored.license?.scopes || []).includes("marketplace_sale"));
   });
 });
+
+describe("music releases — QA accounts stay out of public discovery", () => {
+  let qa, fan;
+  before(async () => {
+    ({ STATE } = await load());
+    // "Tester" is listed in server/config/qa-accounts.json; its probe releases are test data.
+    STATE.db.prepare(
+      `INSERT OR IGNORE INTO users (id, username, email, password_hash, created_at) VALUES (?, ?, ?, 'x', datetime('now'))`,
+    ).run("ln-qa-tester", "Tester", "ln-qa-tester@example.test");
+    qa = await depthCtx("ln-qa-tester");
+    fan = await depthCtx("ln-qa-fan");
+    const t = upload("ln-qa-tester", "Probe Walk");
+    const r = await lensRun("music", "release-create", { params: { title: "Probe Walk Release", genre: "qa-probe" } }, qa);
+    await lensRun("music", "release-add-track", { params: { id: r.result.release.id, mediaId: t } }, qa);
+    const p = await lensRun("music", "release-publish", { params: { id: r.result.release.id } }, qa);
+    assert.equal(p.result.release.status, "published");
+  });
+
+  it("other listeners never see a QA account's release in New releases or search", async () => {
+    const nw = await lensRun("music", "releases-new", { params: { limit: 50 } }, fan);
+    const titles = nw.result.releases.map((r) => r.title);
+    assert.ok(!titles.includes("Probe Walk Release"));
+    assert.ok(!nw.result.genres.includes("qa-probe"));
+    const found = await lensRun("music", "catalog-search", { params: { q: "probe walk" } }, fan);
+    assert.deepEqual([found.result.releases.length, found.result.tracks.length], [0, 0]);
+  });
+
+  it("the QA account still sees its own release, so nothing is lost", async () => {
+    const nw = await lensRun("music", "releases-new", { params: { limit: 50 } }, qa);
+    assert.ok(nw.result.releases.map((r) => r.title).includes("Probe Walk Release"));
+    const found = await lensRun("music", "catalog-search", { params: { q: "probe walk" } }, qa);
+    assert.deepEqual(found.result.releases.map((r) => r.title), ["Probe Walk Release"]);
+  });
+});

@@ -3,7 +3,8 @@
 // the retired "receipts" tagline.
 import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { SplashHome, SPLASH_ENTER_HREF, SPLASH_TRY_LENSES } from '@/components/splash/SplashHome';
+import { SplashHome, SPLASH_ENTER_HREF, SPLASH_TRY_LENSES, SPLASH_SHOWCASE_HREF } from '@/components/splash/SplashHome';
+import { isPublicPagePath } from '@/lib/public-pages';
 
 const quote = { text: 'Test quote', author: 'Someone' };
 
@@ -32,6 +33,12 @@ describe('landing purpose', () => {
     expect(SPLASH_TRY_LENSES.map((l) => l.name)).toEqual(
       ['Chat', 'Music', 'Art', 'Podcast', 'Paper', 'ConKay', 'Code', 'Marketplace'],
     );
+  });
+
+  it('links logged-out visitors to the public ConKay showcase', () => {
+    const { getByTestId } = render(<SplashHome quote={quote as never} />);
+    expect(getByTestId('splash-showcase').getAttribute('href')).toBe(SPLASH_SHOWCASE_HREF);
+    expect(isPublicPagePath(SPLASH_SHOWCASE_HREF)).toBe(true);
   });
 
   it('never prints a lens count, receipts tagline, Concordia or fee rates', () => {

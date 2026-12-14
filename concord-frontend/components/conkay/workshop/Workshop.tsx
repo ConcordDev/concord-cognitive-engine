@@ -26,7 +26,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import {
-  ArrowLeft, Boxes, Ruler, Eye, EyeOff, Loader2, MessageSquare, PanelLeft, Save, SlidersHorizontal, LayoutGrid, Cpu, Box, ChevronUp, ChevronDown, PanelRightOpen,
+  ArrowLeft, Boxes, PanelLeftClose, PanelLeftOpen, Ruler, Eye, EyeOff, Loader2, MessageSquare, PanelLeft, Save, SlidersHorizontal, LayoutGrid, Cpu, Box, ChevronUp, ChevronDown, PanelRightOpen,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { DISPLAY_LABELS, VIEW_LABELS, utilizationColor, type DisplayMode, type ViewPreset } from '@/lib/conkay/beam-view';
@@ -42,12 +42,13 @@ import { LiveBuild } from '../designs/LiveBuild';
 import type { BeamCallouts } from '../workspace/BeamViewport';
 import { KayLog, SweepTable } from './KayLog';
 import { KayHome } from './KayHome';
-import { useWorkshopController, type WorkshopController } from './useWorkshopController';
+import { useWorkshopController, type LiveBuild as LiveBuildState, type WorkshopController } from './useWorkshopController';
 import { BuildReportCard } from './BuildReportCard';
 import { DuctTakeoffPanel } from '../sheetmetal/DuctTakeoffPanel';
 import { isBuildReport } from '@/lib/conkay/build-report';
 import './workshop.css';
 import { workshopFontVars } from './workshopFonts';
+import { ConKayBarStrip } from './ConKayBarStrip';
 
 const BeamViewport = dynamic(() => import('../workspace/BeamViewport'), {
   ssr: false,
@@ -91,6 +92,8 @@ function WorkshopInner({ guest = false, initialView, designId: initialDesign = n
   const [view, setViewState] = useState<WorkshopView>(initialView ?? 'table');
   const [designId, setDesignId] = useState<string | null>(initialDesign);
   const [logOpen, setLogOpen] = useState(true);
+  // The rail folds to an icon strip while a model is on the table, so the model gets the width.
+  const [railOpen, setRailOpen] = useState(true);
   const [stage, setStage] = useState<Stage>(initialView || initialDesign ? 'workshop' : 'kay');
   const stageRef = useRef<Stage>(stage);
   stageRef.current = stage;
@@ -146,6 +149,9 @@ function WorkshopInner({ guest = false, initialView, designId: initialDesign = n
     // Once shown, the build has been seen: going back to the conversation stays there.
     if (stage === 'kay' && asked.current && built) { asked.current = false; go('table', null); }
   }, [built, stage, go]);
+  const modelOnTable = Boolean(c.viewMesh || c.build || c.design);
+  const [railFor, setRailFor] = useState(modelOnTable);
+  if (railFor !== modelOnTable) { setRailFor(modelOnTable); if (modelOnTable) setRailOpen(false); }
   const openDesign = useCallback((id: string) => go('table', id), [go]);
   const closeDesign = useCallback(() => go('wall', null), [go]);
 
@@ -161,6 +167,8 @@ function WorkshopInner({ guest = false, initialView, designId: initialDesign = n
       {stage === 'kay' ? (
         <KayHome c={c} onSend={sendFromKay} draft={draft} onDraft={(t) => setDraft({ id: Date.now(), text: t })} onOpenWorkshop={() => go('table', null)} />
       ) : (<>
+      {/* The drawing title block in the shell's lens bar (concept B). */}
+      <ConKayBarStrip c={c} />
       {/* Phone / tablet: the three panes as tabs */}
       <div role="tablist" aria-label="Workspace panels" className="m-2 flex gap-1 rounded-full border border-[color:var(--ws-line)] p-1 lg:hidden">
         {([['model', 'Table', Boxes], ['chat', 'Kay', MessageSquare], ['browse', 'Browse', PanelLeft]] as const).map(([id, label, Icon]) => (
@@ -171,12 +179,34 @@ function WorkshopInner({ guest = false, initialView, designId: initialDesign = n
         ))}
       </div>
 
-      <div className={cn('grid min-h-0 flex-1 grid-cols-1 gap-3 p-2 sm:p-3', logOpen && !(view === 'table' && designId) ? 'lg:grid-cols-[216px_minmax(0,1fr)_340px] xl:grid-cols-[228px_minmax(0,1fr)_370px]' : 'lg:grid-cols-[216px_minmax(0,1fr)] xl:grid-cols-[228px_minmax(0,1fr)]')}>
+      <div className={cn('grid min-h-0 flex-1 grid-cols-1 gap-3 p-2 sm:p-3', railOpen
+          ? (logOpen && !(view === 'table' && designId) ? 'lg:grid-cols-[216px_minmax(0,1fr)_340px] xl:grid-cols-[228px_minmax(0,1fr)_370px]' : 'lg:grid-cols-[216px_minmax(0,1fr)] xl:grid-cols-[228px_minmax(0,1fr)]')
+          : (logOpen && !(view === 'table' && designId) ? 'lg:grid-cols-[52px_minmax(0,1fr)_340px] xl:grid-cols-[52px_minmax(0,1fr)_370px]' : 'lg:grid-cols-[52px_minmax(0,1fr)]'))}>
+        {/* Folded rail (desktop): the views as icons, one click to unfold. */}
+        {!railOpen && (
+          <aside data-testid="workshop-rail-folded" className="ws-glass hidden min-h-0 flex-col items-center gap-1 rounded-xl py-2 lg:flex">
+            <button type="button" onClick={() => setRailOpen(true)} aria-label="Show the workshop menu" title="Show the workshop menu" data-testid="workshop-rail-open"
+              className="rounded-md p-2 text-[color:var(--ws-arc)] hover:bg-[color:var(--ws-arc-soft)]"><PanelLeftOpen className="h-4 w-4" aria-hidden /></button>
+            <button type="button" onClick={toKay} aria-label="Back to the conversation" title="Back to the conversation"
+              className="rounded-md p-2 text-[color:var(--ws-muted)] hover:bg-[color:var(--ws-arc-soft)] hover:text-[color:var(--ws-text)]"><ArrowLeft className="h-4 w-4" aria-hidden /></button>
+            <span aria-hidden className="my-1 h-px w-6 bg-[color:var(--ws-line)]" />
+            {VIEWS.map((v) => (
+              <button key={v.id} type="button" onClick={() => go(v.id)} aria-label={v.label} title={v.label} aria-current={view === v.id ? 'page' : undefined}
+                className={cn('rounded-md p-2 transition-colors', view === v.id ? 'bg-[color:var(--ws-arc-soft)] text-[color:var(--ws-arc)]' : 'text-[color:var(--ws-muted)] hover:bg-[color:var(--ws-arc-soft)] hover:text-[color:var(--ws-text)]')}>
+                <v.icon className="h-4 w-4" aria-hidden />
+              </button>
+            ))}
+          </aside>
+        )}
         {/* Rail */}
-        <aside className={cn(c.mobileTab === 'browse' ? 'flex' : 'hidden', 'ws-glass min-h-0 flex-col gap-3 overflow-y-auto rounded-xl p-2 lg:flex')}>
-          <div className="px-2 pt-1">
-            <div className="ws-glow-text text-[17px] font-semibold tracking-[0.32em] text-[color:var(--ws-arc)]">CONKAY</div>
-            <div className="ws-label mt-0.5">The workshop</div>
+        <aside className={cn(c.mobileTab === 'browse' ? 'flex' : 'hidden', 'ws-glass min-h-0 flex-col gap-3 overflow-y-auto rounded-xl p-2', railOpen ? 'lg:flex' : 'lg:hidden')}>
+          <div className="flex items-start justify-between gap-2 px-2 pt-1">
+            <div>
+              <div className="ws-glow-text text-[17px] font-semibold tracking-[0.32em] text-[color:var(--ws-arc)]">CONKAY</div>
+              <div className="ws-label mt-0.5">The workshop</div>
+            </div>
+            <button type="button" onClick={() => setRailOpen(false)} aria-label="Fold the workshop menu" title="Fold the workshop menu" data-testid="workshop-rail-fold"
+              className="hidden rounded-md p-1.5 text-[color:var(--ws-muted)] hover:bg-[color:var(--ws-arc-soft)] hover:text-[color:var(--ws-text)] lg:block"><PanelLeftClose className="h-4 w-4" aria-hidden /></button>
           </div>
           <button type="button" onClick={toKay} data-testid="back-to-kay"
             className="flex items-center gap-2 rounded-md border border-[color:var(--ws-line-strong)] px-2.5 py-1.5 text-[13px] text-[color:var(--ws-text)] transition-colors hover:bg-[color:var(--ws-arc-soft)]">
@@ -303,6 +333,7 @@ function StudyTable({ c, logOpen, onOpenLog }: { c: WorkshopController; logOpen:
         {c.buildError ? <p role="alert" className="absolute inset-x-3 top-11 z-20 rounded-md border border-[color:var(--ws-line-strong)] bg-[color:var(--ws-deep)] px-3 py-2 text-[12px] text-[color:var(--ws-amber)]">{c.buildError}</p> : null}
 
         {design && <DesignPane design={design} onClose={() => c.setDesign(null)} />}
+        {!report && c.liveBuild ? <LiveBuildStrip live={c.liveBuild} parts={viewMesh?.partRanges?.length ?? c.liveBuild.parts ?? 0} /> : null}
         {!design && !viewMesh && !report && ws.fresh && status !== 'loading' && (
           <StartScreen busy={busy} onPick={(t) => void c.send(t)} onBeam={ws.startBeam} />
         )}
@@ -312,35 +343,17 @@ function StudyTable({ c, logOpen, onOpenLog }: { c: WorkshopController; logOpen:
               positions={viewMesh.positions} indices={viewMesh.indices} url={viewMesh.url} color={viewMesh.color} title={viewMesh.title}
               units={viewMesh.units} geometryUnits={viewMesh.geometryUnits} bbox_mm={viewMesh.bbox_mm} scaleNote={viewMesh.scaleNote}
               extents_mm={viewMesh.extents_mm} partList={viewMesh.partList} partRanges={viewMesh.partRanges} engineering={viewMesh.engineering}
-              partStatus={report?.partStatus} selectedPart={report ? c.selectedPart : undefined} onPickPart={report ? c.setSelectedPart : undefined}
+              partStatus={report?.partStatus ?? c.liveBuild?.partStatus} selectedPart={report ? c.selectedPart : undefined} onPickPart={report ? c.setSelectedPart : undefined}
+              blueprint={!report && !!c.liveBuild}
               className="absolute inset-x-0 bottom-0 top-10" testId="viewport-model"
+              partsPanel={!report}
+              partsHeader={<button type="button" data-testid="viewport-back" onClick={() => c.setViewMesh(null)} className="shrink-0 rounded px-1.5 py-0.5 text-[11px] text-[color:var(--ws-arc)] hover:bg-[color:var(--ws-arc-soft)]">Back to study</button>}
             />
             {report ? (
               <BuildReportCard report={report} title={build?.title} onClose={closeBuild}
                 selected={c.selectedPart} onSelect={c.setSelectedPart} onEdit={c.editBuild} onSize={c.sizeBuild} onUncertainty={c.checkUncertainty} lastSizing={build?.sizing ?? null} busy={c.buildBusy} stepHref={stepHref}
                 className="absolute z-20 bg-[color:var(--ws-glass-strong)] max-sm:inset-x-2 max-sm:bottom-2 max-sm:max-h-[48%] sm:right-3 sm:top-[4.75rem] sm:max-h-[calc(100%-5.5rem)] sm:w-72 sm:max-w-[calc(100%-1.5rem)]" />
-            ) : (
-            <div className="ws-glass absolute right-3 top-[4.75rem] z-20 flex max-h-[calc(100%-5.5rem)] w-60 max-w-[calc(100%-1.5rem)] flex-col rounded-lg" data-testid="viewport-parts">
-              <div className="flex items-center justify-between gap-2 border-b border-[color:var(--ws-line)] px-3 py-2 text-xs font-medium text-[color:var(--ws-text)]">
-                <span className="flex items-center gap-1.5"><Boxes className="h-3.5 w-3.5" aria-hidden /> Parts{viewMesh.partList?.length ? ` (${viewMesh.partList.length})` : ''}</span>
-                <button type="button" onClick={() => c.setViewMesh(null)} className="rounded px-1.5 py-0.5 text-[11px] text-[color:var(--ws-arc)] hover:bg-[color:var(--ws-arc-soft)]">Back to study</button>
-              </div>
-              {viewMesh.partList?.length ? (
-                <ul className="min-h-0 overflow-y-auto px-3 py-2 text-[11px] text-[color:var(--ws-muted)]">
-                  {viewMesh.partList.map((pt, i) => (
-                    <li key={`${pt.name}-${i}`} className="flex justify-between gap-2 py-0.5">
-                      <span className="truncate capitalize">{pt.name}</span>
-                      {Array.isArray(pt.size_mm) && <span className="ws-num shrink-0 text-[color:var(--ws-faint)]">{pt.size_mm.join('×')}</span>}
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-              <p className="border-t border-[color:var(--ws-line)] px-3 py-1.5 text-[10px] text-[color:var(--ws-faint)]">
-                {viewMesh.bbox_mm ? `Overall ${viewMesh.bbox_mm.length}×${viewMesh.bbox_mm.height}×${viewMesh.bbox_mm.width} mm (L×H×W) · ` : ''}
-                {typeof viewMesh.triangleCount === 'number' ? `${viewMesh.triangleCount} triangles · ` : ''}drag to orbit
-              </p>
-            </div>
-            )}
+            ) : null}
           </>
         ) : report ? (
           <div className="absolute inset-0 flex items-start justify-center overflow-y-auto px-3 pb-3 pt-11">
@@ -609,3 +622,28 @@ function List({ title, items, tone }: { title?: string; items: string[]; tone?: 
 }
 
 export default Workshop;
+
+/**
+ * What the build is doing right now, one line, from its real stages only:
+ * no timer moves it. Planning → planned → checking (blueprint on the table)
+ * → checked (each part coloured), then the report replaces it.
+ */
+function LiveBuildStrip({ live, parts }: { live: LiveBuildState; parts: number }) {
+  const n = (k: number, one: string) => `${k} ${one}${k === 1 ? '' : 's'}`;
+  let text: string;
+  if (live.stage === 'planning') text = 'Kay is planning the parts…';
+  else if (live.stage === 'planned') text = `Planned ${n(live.parts ?? 0, 'part')}${live.name ? ` for ${live.name}` : ''}. Opening the model…`;
+  else if (live.stage === 'shape') text = `Checking ${n(parts, 'part')} with the solvers…`;
+  else {
+    const counts = { pass: 0, warn: 0, fail: 0, unchecked: 0 };
+    for (const s of Object.values(live.partStatus || {})) counts[s] += 1;
+    text = [`Checked: ${counts.pass} pass`, counts.warn ? `${counts.warn} warn` : '', counts.fail ? `${counts.fail} fail` : '', counts.unchecked ? `${counts.unchecked} not checked` : '']
+      .filter(Boolean).join(' · ');
+  }
+  return (
+    <p role="status" aria-live="polite" data-testid="live-build-strip" data-stage={live.stage}
+      className="absolute left-1/2 top-12 z-20 max-w-[calc(100%-1.5rem)] -translate-x-1/2 truncate rounded-full border border-[color:var(--ws-line-strong)] bg-[color:var(--ws-glass-strong)] px-3 py-1 text-[12px] text-[color:var(--ws-text)] backdrop-blur">
+      {text}
+    </p>
+  );
+}

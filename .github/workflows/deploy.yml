@@ -78,15 +78,23 @@ jobs:
           # first (fixed in the same PR that added this comment).
           node-version: '22'
       - name: Install server deps
+        id: server_deps
         working-directory: ./server
         run: npm ci || (sleep 5 && npm ci) || (sleep 10 && npm ci)
       - name: Install frontend deps
+        id: frontend_deps
         working-directory: ./concord-frontend
         run: npm ci || (sleep 5 && npm ci) || (sleep 10 && npm ci)
+      # Each check below runs even when an earlier one failed (a failed step
+      # still turns the job red). The gate used to stop at its first red step,
+      # which hid four more layers of failures (SQL ratchet, depth honesty,
+      # security ratchet, a stale test) behind one lint failure on main.
       - name: Server lint (0 warnings)
+        if: ${{ !cancelled() && steps.server_deps.outcome == 'success' && steps.frontend_deps.outcome == 'success' }}
         working-directory: ./server
         run: npm run lint:ci
       - name: Frontend type-check
+        if: ${{ !cancelled() && steps.server_deps.outcome == 'success' && steps.frontend_deps.outcome == 'success' }}
         working-directory: ./concord-frontend
         # type-check:ci (not the plain script) — tsc --noEmit OOM'd on a
         # standard runner at V8's default old-space limit (~4GB heap, exit
@@ -95,11 +103,14 @@ jobs:
         # --max-old-space-size pattern in package.json.
         run: npm run type-check:ci
       - name: Prophet-check (build-blocker analysis — M5; skipped by the frontend image)
+        if: ${{ !cancelled() && steps.server_deps.outcome == 'success' && steps.frontend_deps.outcome == 'success' }}
         working-directory: ./concord-frontend
         run: node ../server/scripts/prophet-check.js
       - name: Depth-honesty gate
+        if: ${{ !cancelled() && steps.server_deps.outcome == 'success' && steps.frontend_deps.outcome == 'success' }}
         run: node scripts/check-depth-tests.mjs --ci
       - name: Depth behavioral tests
+        if: ${{ !cancelled() && steps.server_deps.outcome == 'success' && steps.frontend_deps.outcome == 'success' }}
         working-directory: ./server
         # Run with the SAME invocation the depth tests were authored under
         # (docs/DEPTH_FLEET_PLAN.md "run recipe (mandatory preload)"), via
@@ -123,6 +134,7 @@ jobs:
         #   still hard-fails the gate.
         run: npm run test:depth:ci
       - name: Security detector ratchet
+        if: ${{ !cancelled() && steps.server_deps.outcome == 'success' && steps.frontend_deps.outcome == 'success' }}
         working-directory: ./server
         run: node scripts/run-detectors.js --consumer security --diff --ci
 

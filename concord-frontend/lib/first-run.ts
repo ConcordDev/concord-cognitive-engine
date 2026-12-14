@@ -51,6 +51,29 @@ export function onboardingDoneLocally(): boolean {
 }
 
 /**
+ * The day-one rule: on a visitor's first day only the cookie notice may ask
+ * them anything. The first call records when this device first saw them;
+ * later asks (training-data consent, the install banner) wait a day. Fails
+ * open (true) when storage is unreadable, so a question is never lost.
+ */
+export const FIRST_SEEN_KEY = 'concord_first_seen_at';
+export const FIRST_DAY_MS = 24 * 60 * 60 * 1000;
+
+export function pastFirstDay(now: number = Date.now()): boolean {
+  try {
+    const raw = localStorage.getItem(FIRST_SEEN_KEY);
+    const seen = raw === null ? NaN : Number(raw);
+    if (!Number.isFinite(seen)) {
+      localStorage.setItem(FIRST_SEEN_KEY, String(now));
+      return false;
+    }
+    return now - seen >= FIRST_DAY_MS;
+  } catch {
+    return true;
+  }
+}
+
+/**
  * Reactive: is the CookieConsent notice currently occupying the bottom-left
  * corner? CookieConsent's own visibility is exactly `!cookieAnswered()` (see
  * its `useEffect`), and it calls `advanceFirstRun()` the moment the user

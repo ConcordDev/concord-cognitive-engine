@@ -2,6 +2,7 @@
 
 import { useCallback } from 'react';
 import { LinerNotesApp } from '@/components/music/liner/LinerNotesApp';
+import { MusicBarStrip } from '@/components/music/MusicBarStrip';
 import { MusicLibraryPanel } from '@/components/music/MusicLibraryPanel';
 import { MusicRadioPanel } from '@/components/music/MusicRadioPanel';
 import { SignedOutMusicBrowse } from '@/components/public/SignedOutMusicBrowse';
@@ -16,6 +17,7 @@ export function MusicLensEntry() {
   if (anon) return <SignedOutMusicBrowse />;
   return (
     <div>
+      <MusicBarStrip />
       <LinerNotesApp />
       <div className="mt-6" data-testid="music-library">
         <MusicLibraryPanel onChange={refresh} />

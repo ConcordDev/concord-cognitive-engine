@@ -18,6 +18,7 @@
 
 import crypto from "node:crypto";
 import { getMediaDTU, setMediaSaleTerms, grantMediaEntitlement } from "../lib/media-dtu.js";
+import { isQaUsername } from "../lib/qa-accounts.js";
 
 const mediaRecord = (STATE, id) => getMediaDTU(STATE, id)?.mediaDTU || null;
 
@@ -93,6 +94,14 @@ export default function registerMusicReleases(registerLensAction, { getMusicStat
       name: handle || "Artist",
       isMe: viewer(ctx) === artistId,
     };
+  }
+
+  // Public discovery leaves out releases by the team's QA accounts
+  // (server/config/qa-accounts.json): their probe releases are test data.
+  // The artist still sees their own; direct links are unaffected.
+  function discoverable(ctx, r) {
+    if (r.artistId === viewer(ctx)) return true;
+    return !isQaUsername(userRow(ctx, { id: r.artistId })?.username);
   }
 
   function resolveArtist(ctx, s, params) {
@@ -523,7 +532,7 @@ export default function registerMusicReleases(registerLensAction, { getMusicStat
     const genre = clean(params.genre, 40).toLowerCase();
     const me = viewer(ctx);
     const followed = new Set(me ? [...s.artistFollowers.entries()].filter(([, us]) => us.includes(me)).map(([a]) => a) : []);
-    const list = [...s.releases.values()].filter((r) => r.status === "published" && (!genre || (r.genre || "").toLowerCase() === genre))
+    const list = [...s.releases.values()].filter((r) => r.status === "published" && discoverable(ctx, r) && (!genre || (r.genre || "").toLowerCase() === genre))
       .sort((a, b) => (b.publishedAt || "").localeCompare(a.publishedAt || ""));
     return {
       ok: true,
@@ -539,7 +548,7 @@ export default function registerMusicReleases(registerLensAction, { getMusicStat
     const s = store(); if (!s) return { ok: false, error: "STATE unavailable" };
     const q = clean(params.q, 80).toLowerCase();
     if (q.length < 1) return { ok: true, result: { releases: [], tracks: [], artists: [] } };
-    const pub = [...s.releases.values()].filter((r) => r.status === "published");
+    const pub = [...s.releases.values()].filter((r) => r.status === "published" && discoverable(ctx, r));
     const views = pub.map((r) => releaseView(ctx, s, r));
     const releases = views.filter((v) => v.title.toLowerCase().includes(q) || v.artist.name.toLowerCase().includes(q) || (v.genre || "").toLowerCase().includes(q)).slice(0, 20);
     const tracks = views.flatMap((v) => v.tracks.filter((t) => t.title.toLowerCase().includes(q)).map((t) => ({ ...t, releaseId: v.id, releaseTitle: v.title, coverUrl: v.coverUrl, artist: v.artist }))).slice(0, 20);

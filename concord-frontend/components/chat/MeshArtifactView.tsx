@@ -7,10 +7,12 @@
  * A TRELLIS mesh with no requested size stays unitless.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Canvas, useThree } from '@react-three/fiber';
-import { Bounds, Edges, Grid, OrbitControls } from '@react-three/drei';
-import { BufferAttribute, BufferGeometry, Mesh, MeshStandardMaterial, Plane, Raycaster, Vector2, Vector3, type Group, type Material } from 'three';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Boxes, ChevronDown, ChevronUp, Crosshair, Eye, EyeOff } from 'lucide-react';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { Bounds, ContactShadows, Edges, Environment, Grid, Html, Lightformer, Line, OrbitControls, type EdgesRef } from '@react-three/drei';
+import { Box3, BufferAttribute, BufferGeometry, Mesh, MeshStandardMaterial, Plane, Raycaster, Vector2, Vector3, type Group, type Material, type MeshBasicMaterial } from 'three';
+import { boundsOf, dimensionCallouts, revealProgress, type Bounds3, type DimensionCallout } from '@/lib/mesh/dimension-callouts';
 import { dimensionLabel, displayScale, gridStep, isUnitless, scaleBarLength, spanMm, type MeshSize } from '@/lib/mesh/scale-readout';
 import {
   applySectionClip, massLabel, measureDistance, partVisibility, pushMeasurePoint, sectionAt, STEP_EXPORT, VIEW_DIRECTION, visibleIndices,
@@ -30,11 +32,21 @@ export interface MeshArtifact extends MeshSize {
   engineering?: { massKg?: number | null; massNote?: string | null };
   /** A ConKay build: each part's worst check (by node id) colours it, and parts can be picked. */
   partStatus?: Record<string, PartCheckStatus>;
+  /**
+   * The build is planned and its solvers are still running: parts with no
+   * status yet draw as a wireframe blueprint, and each part takes its colour
+   * when its check arrives (a real `checked` stage, never a timer).
+   */
+  blueprint?: boolean;
   selectedPart?: string | null;
   onPickPart?: (id: string | null) => void;
   /** Container classes; defaults to the chat card size. */
   className?: string;
   testId?: string;
+  /** Show the viewer's own parts panel (hide / isolate / pick). A host that docks its own parts list turns it off. */
+  partsPanel?: boolean;
+  /** Extra control for the parts panel header, e.g. the Workshop's "Back to study". */
+  partsHeader?: ReactNode;
 }
 
 const MEDIA_URL = /^\/api\/media\/[^/]+\/stream$/;
@@ -47,9 +59,16 @@ function sizeText(size: number[] | { x?: number; y?: number; z?: number } | unde
   return '';
 }
 
-function Part({ positions, indices, color, scale, clip, selected, onPick, testId }: {
+function prefersReducedMotion(): boolean {
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+function Part({ positions, indices, color, scale, clip, selected, onPick, testId, wire }: {
   positions: number[]; indices: number[]; color?: string | null; scale: number; clip: Plane[];
   selected?: boolean; onPick?: () => void; testId?: string;
+  /** Blueprint: planned but not yet checked, drawn as outline edges over a faint fill. */
+  wire?: boolean;
 }) {
   const geometry = useMemo(() => {
     const src = scale === 1 ? positions : positions.map((n) => n * scale);
@@ -59,13 +78,94 @@ function Part({ positions, indices, color, scale, clip, selected, onPick, testId
     g.computeVertexNormals();
     return g;
   }, [positions, indices, scale]);
+  // Blueprint → solid: the reveal starts only when this part's real check
+  // arrives (wire flips to false). The frame loop just reads revealProgress.
+  const [revealing, setRevealing] = useState(false);
+  const wasWire = useRef(!!wire);
+  const start = useRef<number | null>(null);
+  const solidMat = useRef<MeshStandardMaterial>(null);
+  const wireMat = useRef<MeshBasicMaterial>(null);
+  const wireEdges = useRef<EdgesRef>(null);
+  useEffect(() => {
+    if (wasWire.current && !wire && !prefersReducedMotion()) {
+      start.current = null;
+      setRevealing(true);
+    }
+    wasWire.current = !!wire;
+  }, [wire]);
+  useFrame((state) => {
+    if (!revealing) return;
+    if (start.current == null) start.current = state.clock.elapsedTime;
+    const p = revealProgress(state.clock.elapsedTime - start.current);
+    if (solidMat.current) solidMat.current.opacity = p;
+    if (wireMat.current) wireMat.current.opacity = 0.08 * (1 - p);
+    if (wireEdges.current?.material) wireEdges.current.material.opacity = 0.9 * (1 - p);
+    if (p >= 1) setRevealing(false);
+  });
+  const showWire = !!wire || revealing;
   return (
-    <mesh geometry={geometry} name={testId}
-      onClick={onPick ? (e) => { e.stopPropagation(); onPick(); } : undefined}>
-      <meshStandardMaterial color={color || '#94a3b8'} metalness={0.3} roughness={0.5} clippingPlanes={clip}
-        emissive={selected ? '#38bdf8' : '#000000'} emissiveIntensity={selected ? 0.35 : 0} />
-      <Edges threshold={20} color={selected ? '#e0f2fe' : '#0f172a'} />
-    </mesh>
+    <group>
+      {!wire && (
+        <mesh geometry={geometry} name={testId} castShadow
+          onClick={onPick ? (e) => { e.stopPropagation(); onPick(); } : undefined}>
+          <meshStandardMaterial ref={solidMat} color={color || '#94a3b8'} metalness={0.35} roughness={0.42} clippingPlanes={clip}
+            transparent={revealing} opacity={revealing ? 0 : 1}
+            emissive={selected ? '#38bdf8' : '#000000'} emissiveIntensity={selected ? 0.35 : 0} />
+          <Edges threshold={20} color={selected ? '#e0f2fe' : '#0f172a'} />
+        </mesh>
+      )}
+      {showWire && (
+        <mesh geometry={geometry} name={wire ? testId : undefined}
+          onClick={wire && onPick ? (e) => { e.stopPropagation(); onPick(); } : undefined}>
+          {/* Blueprint: a faint fill with the part's feature edges, not every triangle. */}
+          <meshBasicMaterial ref={wireMat} color="#7dd3fc" transparent opacity={0.08} depthWrite={false} clippingPlanes={clip} />
+          <Edges ref={wireEdges} threshold={20} color="#7dd3fc" transparent opacity={0.9} />
+        </mesh>
+      )}
+    </group>
+  );
+}
+
+/** A lit studio stage: local light panels (no HDR download), key and rim lights, and a soft shadow under the model. */
+function StudioStage({ bounds, span }: { bounds: Bounds3 | null; span: number }) {
+  const s = Math.max(span, 1);
+  const floorY = bounds ? bounds.min[1] - s * 0.002 : 0;
+  const cx = bounds ? (bounds.min[0] + bounds.max[0]) / 2 : 0;
+  const cz = bounds ? (bounds.min[2] + bounds.max[2]) / 2 : 0;
+  return (
+    <>
+      <hemisphereLight args={['#e0f2fe', '#0b1220', 0.55]} />
+      <directionalLight position={[s, s * 1.6, s * 1.2]} intensity={1.35} />
+      <directionalLight position={[-s, s * 0.6, -s]} intensity={0.4} color="#a5b4fc" />
+      <Environment resolution={64} frames={1}>
+        <Lightformer form="rect" intensity={2} position={[0, 5, -5]} scale={[10, 5, 1]} />
+        <Lightformer form="rect" intensity={0.8} position={[-5, 1, 1]} rotation-y={Math.PI / 2} scale={[10, 2, 1]} />
+        <Lightformer form="rect" intensity={0.8} position={[5, 1, 1]} rotation-y={-Math.PI / 2} scale={[10, 2, 1]} />
+      </Environment>
+      {bounds ? (
+        <ContactShadows position={[cx, floorY, cz]} scale={s * 2.4} far={s} blur={2.4} opacity={0.5} resolution={512} color="#020617" />
+      ) : null}
+    </>
+  );
+}
+
+/** CAD-style dimension lines with extension lines and a millimetre label on each. */
+function DimensionLines({ callouts }: { callouts: DimensionCallout[] }) {
+  return (
+    <group>
+      {callouts.map((d) => (
+        <group key={d.axis}>
+          <Line points={[d.from, d.to]} color="#fbbf24" lineWidth={1.25} />
+          <Line points={d.extFrom} color="#fbbf24" lineWidth={0.75} transparent opacity={0.6} />
+          <Line points={d.extTo} color="#fbbf24" lineWidth={0.75} transparent opacity={0.6} />
+          <Html position={d.labelAt} center zIndexRange={[5, 0]}>
+            <span data-testid={`mesh-dim-${d.axis}`} className="pointer-events-none whitespace-nowrap rounded bg-black/70 px-1 py-px font-mono text-[10px] tabular-nums text-amber-200 ring-1 ring-amber-300/40">
+              {d.label}
+            </span>
+          </Html>
+        </group>
+      ))}
+    </group>
   );
 }
 
@@ -107,33 +207,34 @@ function useGlbScene(url: string | undefined, color?: string | null) {
   return { scene, failed };
 }
 
-function Readout({ mesh, partList }: { mesh: MeshSize; partList?: MeshArtifact['partList'] }) {
+// One quiet line along the bottom: overall size, grid, a real scale bar, the mass note and
+// the STEP note. Everything is laid out in a row so nothing stacks over anything else.
+function Readout({ mesh, massText, stepNote }: { mesh: MeshSize; massText: string; stepNote: string | null }) {
   const label = dimensionLabel(mesh);
   const span = spanMm(mesh);
   const unitless = isUnitless(mesh);
   const step = span > 0 ? gridStep(span) : 0;
   const bar = span > 0 ? scaleBarLength(span) : 0;
-  if (!label && !unitless && step <= 0) return null;
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-[var(--nb-paper,rgba(0,0,0,0.8))] to-transparent px-3 pb-2 pt-6 text-[11px] text-[color:var(--nb-ink,#e4e4e7)]">
-      {label ? <div data-testid="mesh-dimensions">{label}</div> : null}
-      {unitless ? (
-        <div data-testid="mesh-unit-grid">grid (mesh units)</div>
-      ) : step > 0 ? (
-        <div data-testid="mesh-unit-grid">grid {step} mm</div>
-      ) : null}
-      {unitless ? (
-        <div data-testid="mesh-scale-bar">mesh units</div>
-      ) : bar > 0 ? (
-        <div data-testid="mesh-scale-bar" style={{ width: '4rem' }}>{bar} mm</div>
-      ) : null}
-      {partList && partList.length > 0 ? (
-        <ul data-testid="mesh-part-sizes" className="mt-1 max-h-16 overflow-hidden">
-          {partList.map((p, i) => (
-            <li key={`${p.name}-${i}`}>{p.name}{sizeText(p.size_mm) ? ` ${sizeText(p.size_mm)}` : ''}</li>
-          ))}
-        </ul>
-      ) : null}
+    <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex min-w-0 items-end gap-3 bg-gradient-to-t from-black/70 to-transparent px-3 pb-2 pt-6 text-[10.5px] leading-tight text-zinc-300">
+      <div className="flex min-w-0 shrink items-center gap-2 rounded-md bg-black/45 px-2 py-1 ring-1 ring-white/10 backdrop-blur-sm">
+        {label ? <span data-testid="mesh-dimensions" className="truncate font-medium text-zinc-100 tabular-nums">{label}</span> : null}
+        {unitless ? (
+          <span data-testid="mesh-unit-grid" className="shrink-0 text-zinc-400">grid (mesh units)</span>
+        ) : step > 0 ? (
+          <span data-testid="mesh-unit-grid" className="shrink-0 text-zinc-400 tabular-nums">grid {step} mm</span>
+        ) : null}
+        {unitless ? (
+          <span data-testid="mesh-scale-bar" className="shrink-0 text-zinc-400">mesh units</span>
+        ) : bar > 0 ? (
+          <span className="flex shrink-0 items-center gap-1 text-zinc-400 tabular-nums">
+            <span aria-hidden className="inline-block h-1.5 w-10 border-x border-b border-zinc-300/80" />
+            <span data-testid="mesh-scale-bar">{bar} mm</span>
+          </span>
+        ) : null}
+      </div>
+      {massText ? <span data-testid="mesh-mass" title={massText} className="min-w-0 max-w-[16rem] truncate pb-1 text-zinc-400">{massText}</span> : null}
+      {stepNote ? <span data-testid="step-note" title={stepNote} className="ml-auto min-w-0 max-w-[14rem] truncate pb-1 text-right text-[10px] text-zinc-500">{stepNote}</span> : null}
     </div>
   );
 }
@@ -183,7 +284,7 @@ function downloadBytes(bytes: ArrayBuffer | Uint8Array, filename: string, mime: 
 export default function MeshArtifactView({
   positions, indices, url, color, className, testId,
   units, geometryUnits, bbox_mm, scaleNote, extents_mm, partList, partRanges, engineering,
-  partStatus, selectedPart, onPickPart,
+  partStatus, selectedPart, onPickPart, partsPanel = true, partsHeader, blueprint = false,
 }: MeshArtifact) {
   const hasPositions = Array.isArray(positions) && positions.length >= 9 && Array.isArray(indices) && indices.length >= 3;
   const mediaUrl = typeof url === 'string' && MEDIA_URL.test(url) ? url : '';
@@ -205,6 +306,8 @@ export default function MeshArtifactView({
   const [measurePts, setMeasurePts] = useState<Vec3[]>([]);
   const [hidden, setHidden] = useState<string[]>([]);
   const [isolated, setIsolated] = useState<string | null>(null);
+  const [partsOpen, setPartsOpen] = useState(true);
+  const [dimsOn, setDimsOn] = useState(true);
   const hiddenSet = useMemo(() => new Set(hidden), [hidden]);
   const xMax = bbox_mm?.length && bbox_mm.length > 0 ? bbox_mm.length : (extents_mm?.x && extents_mm.x > 0 ? extents_mm.x : span);
   const cut = sectionAt(0, xMax || 1, sectionT);
@@ -215,11 +318,16 @@ export default function MeshArtifactView({
   );
   const onPoint = useCallback((p: Vec3) => setMeasurePts((cur) => pushMeasurePoint(cur, p)), []);
   const distance = measurePts.length === 2 ? measureDistance(measurePts[0], measurePts[1]) : null;
-  const parts: Array<{ id: string; label: string; pick?: string }> = partStatus && partRanges?.length
-    ? partRanges.map((r, i) => ({ id: r.nodeName || r.name || String(i), label: r.name || r.id || `part ${i + 1}`, pick: r.id || r.nodeName || r.name || String(i) }))
-    : (partList && partList.length > 0 ? partList : [{ name: 'model' }]).map((p, i) => ({
+  const sizeOf = (name: string | undefined, nodeName?: string) => {
+    const hit = partList?.find((q) => (nodeName && q.nodeName === nodeName) || q.name === name);
+    return hit ? sizeText(hit.size_mm) : '';
+  };
+  const parts: Array<{ id: string; label: string; pick?: string; size?: string }> = (partStatus || blueprint) && partRanges?.length
+    ? partRanges.map((r, i) => ({ id: r.nodeName || r.name || String(i), label: r.name || r.id || `part ${i + 1}`, pick: r.id || r.nodeName || r.name || String(i), size: sizeOf(r.name, r.nodeName) }))
+    : (partList && partList.length > 0 ? partList : [{ name: 'model' } as { name: string; size_mm?: number[]; nodeName?: string }]).map((p, i) => ({
       id: p.nodeName || partRanges?.[i]?.nodeName || p.name,
       label: p.name,
+      size: sizeText(p.size_mm),
     }));
   const exportPositions = hasPositions ? (scale === 1 ? positions! : positions!.map((n) => n * scale)) : null;
   const exportIndices = hasPositions ? indices! : null;
@@ -236,6 +344,18 @@ export default function MeshArtifactView({
       VIEW_DIRECTION[view].position[1] * Math.max(span, 1) * 2,
       VIEW_DIRECTION[view].position[2] * Math.max(span, 1) * 2,
     ];
+  // Bounds of what is actually drawn: the inline geometry, or the loaded GLB.
+  const drawnBounds = useMemo<Bounds3 | null>(() => {
+    if (showPositions && positions) return boundsOf(positions, scale);
+    if (scene) {
+      const box = new Box3().setFromObject(scene);
+      if (box.isEmpty()) return null;
+      return { min: [box.min.x, box.min.y, box.min.z], max: [box.max.x, box.max.y, box.max.z] };
+    }
+    return null;
+  }, [showPositions, positions, scale, scene]);
+  // A unitless mesh has no real size, so it gets no dimension lines.
+  const callouts = useMemo(() => (unitless ? [] : dimensionCallouts(drawnBounds)), [unitless, drawnBounds]);
   if (!hasPositions && !mediaUrl) return null;
   return (
     <div className={shell} data-testid={testId ?? 'mesh-artifact'}>
@@ -254,8 +374,7 @@ export default function MeshArtifactView({
           dpr={1}
           gl={{ localClippingEnabled: true }}
         >
-          <ambientLight intensity={0.6} />
-          <directionalLight position={[3, 5, 4]} intensity={1.1} />
+          <StudioStage bounds={drawnBounds} span={span || (drawnBounds ? Math.max(...drawnBounds.max.map((m, i) => m - drawnBounds.min[i])) : 1)} />
           {step > 0 ? (
             <Grid
               args={[span * 2, span * 2]}
@@ -270,7 +389,7 @@ export default function MeshArtifactView({
           <SectionApplier planes={planes} />
           <MeasureProbe enabled={measuring} onPoint={onPoint} />
           <Bounds fit clip observe margin={1.3}>
-            {showPositions && partStatus && partRanges?.length ? (
+            {showPositions && (partStatus || blueprint) && partRanges?.length ? (
               // A build: one mesh per part, coloured by its worst check; click to inspect it.
               partRanges.map((r, i) => {
                 const pid = r.id || r.nodeName || r.name || String(i);
@@ -278,59 +397,93 @@ export default function MeshArtifactView({
                 if (!Number.isFinite(r.i0) || !Number.isFinite(r.i1) || (r.i1 as number) - (r.i0 as number) < 3) return null;
                 return (
                   <Part key={pid} positions={positions!} indices={indices!.slice(r.i0, r.i1)} scale={scale} clip={planes}
-                    color={PART_STATUS_COLOR[partStatus[pid] || 'unchecked']} selected={selectedPart === pid}
+                    color={PART_STATUS_COLOR[partStatus?.[pid] || 'unchecked']} selected={selectedPart === pid}
+                    wire={!!blueprint && !partStatus?.[pid]}
                     onPick={onPickPart && !measuring ? () => onPickPart(selectedPart === pid ? null : pid) : undefined} testId={`part-mesh-${pid}`} />
                 );
               })
             ) : showPositions && shownIndices.length >= 3 ? <Part positions={positions!} indices={shownIndices} color={color} scale={scale} clip={planes} /> : scene ? <primitive object={scene} /> : null}
           </Bounds>
+          {dimsOn && callouts.length ? <DimensionLines callouts={callouts} /> : null}
           <OrbitControls makeDefault enableDamping />
         </Canvas>
       )}
-      <Readout mesh={size} partList={partList} />
-      <div className="pointer-events-auto absolute inset-x-0 top-0 z-10 flex flex-wrap items-center gap-1 bg-[var(--nb-paper,rgba(0,0,0,0.55))] px-2 py-1 text-[11px] text-[color:var(--nb-ink,#f4f4f5)]">
-        <button type="button" data-testid="mesh-measure" aria-pressed={measuring} className="rounded px-1.5 py-0.5 hover:bg-[var(--nb-wash,rgba(255,255,255,0.1))]" onClick={() => { setMeasuring((v) => !v); setMeasurePts([]); }}>Measure</button>
-        <button type="button" data-testid="mesh-section-toggle" aria-pressed={sectionOn} className="rounded px-1.5 py-0.5 hover:bg-[var(--nb-wash,rgba(255,255,255,0.1))]" onClick={() => setSectionOn((v) => !v)}>Section</button>
-        {(Object.keys(VIEW_DIRECTION) as StandardView[]).map((id) => (
-          <button key={id} type="button" data-testid={`view-${id}`} aria-pressed={view === id} className="rounded px-1.5 py-0.5 hover:bg-[var(--nb-wash,rgba(255,255,255,0.1))]" onClick={() => setView(id)}>{VIEW_DIRECTION[id].label}</button>
-        ))}
-        <button type="button" data-testid="view-orbit" aria-pressed={view === 'orbit'} className="rounded px-1.5 py-0.5 hover:bg-[var(--nb-wash,rgba(255,255,255,0.1))]" onClick={() => setView('orbit')}>Orbit</button>
-        <span data-testid="mesh-mass">{massLabel(engineering) || (unitless ? '' : '')}</span>
-        <button type="button" data-testid="export-stl" disabled={!exportPositions} className="rounded px-1.5 py-0.5 hover:bg-[var(--nb-wash,rgba(255,255,255,0.1))] disabled:opacity-40" onClick={() => save('stl')}>STL</button>
-        <button type="button" data-testid="export-glb" disabled={!exportPositions} className="rounded px-1.5 py-0.5 hover:bg-[var(--nb-wash,rgba(255,255,255,0.1))] disabled:opacity-40" onClick={() => save('glb')}>GLB</button>
-        <button type="button" data-testid="export-step" title={STEP_EXPORT.note} disabled={!exportPositions} className="rounded px-1.5 py-0.5 hover:bg-[var(--nb-wash,rgba(255,255,255,0.1))] disabled:opacity-40" onClick={() => save('step')}>{STEP_EXPORT.label}</button>
+      <Readout mesh={size} massText={massLabel(engineering) || ''} stepNote={partStatus ? null : STEP_EXPORT.note} />
+      <div className="pointer-events-auto absolute inset-x-0 top-0 z-10 flex items-center gap-1 overflow-x-auto border-b border-white/10 bg-black/50 px-2 py-1 text-[11px] backdrop-blur-sm [scrollbar-width:none]">
+        <div role="group" aria-label="Tools" className="flex shrink-0 items-center gap-0.5">
+          <button type="button" data-testid="mesh-measure" aria-pressed={measuring} className="rounded px-1.5 py-0.5 whitespace-nowrap text-zinc-300 hover:bg-white/10 hover:text-white aria-pressed:bg-sky-400/20 aria-pressed:text-sky-200 disabled:opacity-40" onClick={() => { setMeasuring((v) => !v); setMeasurePts([]); }}>Measure</button>
+          {callouts.length ? (
+            <button type="button" data-testid="mesh-dims-toggle" aria-pressed={dimsOn} title="Dimension lines measured from the model" className="rounded px-1.5 py-0.5 whitespace-nowrap text-zinc-300 hover:bg-white/10 hover:text-white aria-pressed:bg-amber-400/20 aria-pressed:text-amber-200" onClick={() => setDimsOn((v) => !v)}>Dims</button>
+          ) : null}
+          <button type="button" data-testid="mesh-section-toggle" aria-pressed={sectionOn} className="rounded px-1.5 py-0.5 whitespace-nowrap text-zinc-300 hover:bg-white/10 hover:text-white aria-pressed:bg-sky-400/20 aria-pressed:text-sky-200 disabled:opacity-40" onClick={() => setSectionOn((v) => !v)}>Section</button>
+        </div>
+        <span aria-hidden className="mx-1 h-3.5 w-px shrink-0 bg-white/15" />
+        <div role="group" aria-label="View" className="flex shrink-0 items-center gap-0.5">
+          {(Object.keys(VIEW_DIRECTION) as StandardView[]).map((id) => (
+            <button key={id} type="button" data-testid={`view-${id}`} aria-pressed={view === id} className="rounded px-1.5 py-0.5 whitespace-nowrap text-zinc-300 hover:bg-white/10 hover:text-white aria-pressed:bg-sky-400/20 aria-pressed:text-sky-200 disabled:opacity-40" onClick={() => setView(id)}>{VIEW_DIRECTION[id].label}</button>
+          ))}
+          <button type="button" data-testid="view-orbit" aria-pressed={view === 'orbit'} className="rounded px-1.5 py-0.5 whitespace-nowrap text-zinc-300 hover:bg-white/10 hover:text-white aria-pressed:bg-sky-400/20 aria-pressed:text-sky-200 disabled:opacity-40" onClick={() => setView('orbit')}>Orbit</button>
+        </div>
+        <div role="group" aria-label="Export" className="ml-auto flex shrink-0 items-center gap-0.5 pl-2">
+          <button type="button" data-testid="export-stl" disabled={!exportPositions} className="rounded px-1.5 py-0.5 whitespace-nowrap text-zinc-300 hover:bg-white/10 hover:text-white aria-pressed:bg-sky-400/20 aria-pressed:text-sky-200 disabled:opacity-40" onClick={() => save('stl')}>STL</button>
+          <button type="button" data-testid="export-glb" disabled={!exportPositions} className="rounded px-1.5 py-0.5 whitespace-nowrap text-zinc-300 hover:bg-white/10 hover:text-white aria-pressed:bg-sky-400/20 aria-pressed:text-sky-200 disabled:opacity-40" onClick={() => save('glb')}>GLB</button>
+          <button type="button" data-testid="export-step" title={STEP_EXPORT.note} disabled={!exportPositions} className="rounded px-1.5 py-0.5 whitespace-nowrap text-zinc-300 hover:bg-white/10 hover:text-white aria-pressed:bg-sky-400/20 aria-pressed:text-sky-200 disabled:opacity-40" onClick={() => save('step')}>{STEP_EXPORT.label}</button>
+        </div>
       </div>
       {sectionOn ? (
-        <label className="pointer-events-auto absolute left-2 top-8 z-10 text-[11px] text-[color:var(--nb-ink,#e4e4e7)]">
-          section x = {unitless ? cut.toFixed(2) : `${Math.round(cut)} mm`}
+        <label className="pointer-events-auto absolute left-2 top-9 z-10 flex items-center gap-2 rounded-md bg-black/55 px-2 py-1 text-[11px] text-zinc-200 ring-1 ring-white/10 backdrop-blur-sm">
+          <span className="tabular-nums">section x = {unitless ? cut.toFixed(2) : `${Math.round(cut)} mm`}</span>
           <input data-testid="mesh-section" type="range" min={0} max={1000} value={Math.round(sectionT * 1000)} onChange={(e) => setSectionT(Number(e.target.value) / 1000)} />
         </label>
       ) : null}
       {measuring ? (
-        <div data-testid="mesh-measure-readout" className="pointer-events-none absolute right-2 top-8 z-10 text-[11px] text-[color:var(--nb-ink,#f4f4f5)]">
+        <div data-testid="mesh-measure-readout" className="pointer-events-none absolute left-1/2 top-9 z-10 -translate-x-1/2 rounded-md bg-black/55 px-2 py-1 text-[11px] text-zinc-100 ring-1 ring-white/10 backdrop-blur-sm tabular-nums">
           {distance == null ? 'Click two points on the model.' : `${Math.round(distance * 1000) / 1000} ${unitless ? 'mesh units' : 'mm'}`}
         </div>
       ) : null}
-      <ul data-testid="mesh-parts-tree" className="pointer-events-auto absolute bottom-16 left-2 z-10 max-h-24 overflow-auto text-[11px] text-[color:var(--nb-ink,#e4e4e7)]">
-        {parts.map((p) => {
-          const shown = partVisibility(p.id, hiddenSet, isolated);
-          return (
-            <li key={p.id} className="flex items-center gap-1">
-              {p.pick && onPickPart ? (
-                <button type="button" data-testid={`part-pick-${p.pick}`} aria-pressed={selectedPart === p.pick}
-                  onClick={() => onPickPart(selectedPart === p.pick ? null : p.pick!)}
-                  className={selectedPart === p.pick ? 'font-semibold text-sky-300' : ''}>
-                  <span aria-hidden className="mr-1 inline-block h-2 w-2 rounded-full" style={{ background: PART_STATUS_COLOR[partStatus?.[p.pick] || 'unchecked'] }} />
-                  {p.label}
-                </button>
-              ) : <span>{p.label}</span>}
-              <button type="button" data-testid={`part-hide-${p.id}`} aria-pressed={!shown} onClick={() => setHidden((cur) => cur.includes(p.id) ? cur.filter((x) => x !== p.id) : [...cur, p.id])}>{shown ? 'Hide' : 'Show'}</button>
-              <button type="button" data-testid={`part-isolate-${p.id}`} aria-pressed={isolated === p.id} onClick={() => setIsolated((cur) => cur === p.id ? null : p.id)}>Isolate</button>
-            </li>
-          );
-        })}
-      </ul>
-      {partStatus ? null : <p data-testid="step-note" className="pointer-events-none absolute bottom-10 right-2 z-10 max-w-[14rem] text-[10px] text-[color:var(--nb-muted,#a1a1aa)]">{STEP_EXPORT.note}</p>}
+      {partsPanel ? (
+        <div data-testid="mesh-part-sizes" className="pointer-events-auto absolute right-2 top-9 z-10 flex max-h-[calc(100%-5.25rem)] w-[min(15rem,calc(100%-1rem))] flex-col overflow-hidden rounded-lg bg-black/55 text-[11px] text-zinc-200 ring-1 ring-white/10 backdrop-blur-md">
+          <div className="flex items-center gap-1.5 border-b border-white/10 px-2.5 py-1.5">
+            <button type="button" data-testid="mesh-parts-toggle" aria-expanded={partsOpen} onClick={() => setPartsOpen((v) => !v)} className="flex min-w-0 flex-1 items-center gap-1.5 text-left font-medium text-zinc-100">
+              <Boxes className="h-3.5 w-3.5 shrink-0 text-sky-300" aria-hidden />
+              <span className="truncate">Parts ({parts.length})</span>
+              {partsOpen ? <ChevronUp className="h-3 w-3 shrink-0 text-zinc-400" aria-hidden /> : <ChevronDown className="h-3 w-3 shrink-0 text-zinc-400" aria-hidden />}
+            </button>
+            {partsHeader}
+          </div>
+          {partsOpen ? (
+            <ul data-testid="mesh-parts-tree" className="min-h-0 overflow-y-auto py-1">
+              {parts.map((p) => {
+                const shown = partVisibility(p.id, hiddenSet, isolated);
+                const picked = Boolean(p.pick && selectedPart === p.pick);
+                return (
+                  <li key={p.id} className={`group flex items-center gap-1.5 px-2.5 py-1 ${picked ? 'bg-sky-400/15' : 'hover:bg-white/5'} ${shown ? '' : 'opacity-50'}`}>
+                    {p.pick && onPickPart ? (
+                      <button type="button" data-testid={`part-pick-${p.pick}`} aria-pressed={picked}
+                        onClick={() => onPickPart(picked ? null : p.pick!)}
+                        className={`flex min-w-0 flex-1 items-center gap-1.5 text-left ${picked ? 'font-semibold text-sky-200' : ''}`}>
+                        <span aria-hidden className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ background: PART_STATUS_COLOR[partStatus?.[p.pick] || 'unchecked'] }} />
+                        <span className="truncate capitalize">{p.label}</span>
+                      </button>
+                    ) : <span className="min-w-0 flex-1 truncate capitalize">{p.label}</span>}
+                    {p.size ? <span className="shrink-0 text-[10px] text-zinc-400 tabular-nums">{p.size}</span> : null}
+                    <button type="button" data-testid={`part-hide-${p.id}`} aria-pressed={!shown} aria-label={`${shown ? 'Hide' : 'Show'} ${p.label}`} title={shown ? 'Hide' : 'Show'}
+                      onClick={() => setHidden((cur) => cur.includes(p.id) ? cur.filter((x) => x !== p.id) : [...cur, p.id])}
+                      className="shrink-0 rounded p-0.5 text-zinc-400 hover:bg-white/10 hover:text-white">
+                      {shown ? <Eye className="h-3 w-3" aria-hidden /> : <EyeOff className="h-3 w-3" aria-hidden />}
+                    </button>
+                    <button type="button" data-testid={`part-isolate-${p.id}`} aria-pressed={isolated === p.id} aria-label={`Isolate ${p.label}`} title="Isolate"
+                      onClick={() => setIsolated((cur) => cur === p.id ? null : p.id)}
+                      className={`shrink-0 rounded p-0.5 hover:bg-white/10 ${isolated === p.id ? 'text-sky-300' : 'text-zinc-400 hover:text-white'}`}>
+                      <Crosshair className="h-3 w-3" aria-hidden />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }

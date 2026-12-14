@@ -5,8 +5,10 @@ import { TrainingConsentPrompt, TrainingConsentSection } from './TrainingConsent
 
 const lensRunMock = vi.hoisted(() => vi.fn());
 const cookieVisible = vi.hoisted(() => ({ value: false }));
+const laterVisit = vi.hoisted(() => ({ value: true }));
 vi.mock('@/lib/api/client', () => ({ lensRun: (...a: unknown[]) => lensRunMock(...a) }));
-vi.mock('@/lib/first-run', () => ({ useCookieConsentVisible: () => cookieVisible.value }));
+vi.mock('@/lib/first-run', () => ({ useCookieConsentVisible: () => cookieVisible.value, pastFirstDay: () => laterVisit.value }));
+import { useUIStore } from '@/store/ui';
 
 const QUESTION = {
   title: "Help improve Concord's repair brain and coding?",
@@ -25,7 +27,23 @@ function serve(initial: ReturnType<typeof state>, setResult: unknown = { choice:
 }
 
 describe('TrainingConsentPrompt', () => {
-  beforeEach(() => { lensRunMock.mockReset(); cookieVisible.value = false; });
+  beforeEach(() => { lensRunMock.mockReset(); cookieVisible.value = false; laterVisit.value = true; useUIStore.setState({ installBannerFootprint: 0 }); });
+
+  it('does not ask on the first day', async () => {
+    laterVisit.value = false;
+    serve(state());
+    render(<TrainingConsentPrompt />);
+    await waitFor(() => expect(lensRunMock).toHaveBeenCalled());
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('waits while the install banner is up', async () => {
+    useUIStore.setState({ installBannerFootprint: 80 });
+    serve(state());
+    render(<TrainingConsentPrompt />);
+    await waitFor(() => expect(lensRunMock).toHaveBeenCalled());
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
 
   it('asks a signed-in user who has not answered, and saves "no"', async () => {
     serve(state());

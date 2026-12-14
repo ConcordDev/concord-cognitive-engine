@@ -1,4 +1,4 @@
-// CB-1595/1596: one signup form at /register; a new account lands in Chat.
+// CB-1595: one signup form at /register; a new account lands on the Dashboard.
 import React from 'react';
 import { describe, it, expect, afterEach } from 'vitest';
 import { render, cleanup, act } from '@testing-library/react';
@@ -8,9 +8,9 @@ import { GuestAuthProvider, useGuestAuth } from '@/lib/guest';
 afterEach(cleanup);
 
 describe('signup destination', () => {
-  it('lands in Chat by default and keeps a safe return-to', () => {
-    expect(SIGNUP_LANDING).toBe('/lenses/chat');
-    expect(signupDestination(null)).toBe('/lenses/chat');
+  it('lands on the Dashboard by default and keeps a safe return-to', () => {
+    expect(SIGNUP_LANDING).toBe('/hub');
+    expect(signupDestination(null)).toBe('/hub');
     expect(signupDestination('/lenses/music')).toBe('/lenses/music');
     expect(signupDestination('https://evil.example')).toBe('/hub');
   });

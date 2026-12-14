@@ -16,7 +16,7 @@ export async function defaultChat({ db, userId }) {
   const { brainChat } = await import("../../byo-router.js");
   return async (messages) => {
     try {
-      const r = await brainChat({ db, userId, slot: "conscious", messages, opts: { temperature: 0.2, maxTokens: 3500, timeoutMs: 120000 } });
+      const r = await brainChat({ db, userId, slot: "conscious", messages, opts: { temperature: 0.2, maxTokens: 12000, timeoutMs: 180000 } });
       return r?.ok ? { ok: true, text: r.text } : { ok: false, error: r?.error || "model unavailable" };
     } catch (e) { return { ok: false, error: e.message }; }
   };
@@ -56,15 +56,20 @@ export function buildMesh(graph, title) {
 }
 
 /** Run a planned IR through every solver (and external kernels) and report. */
-export async function checkBuild(ir, { text, plan, settle = true }) {
+export async function checkBuild(ir, { text, plan, settle = true, onStage = null }) {
+  const stage = (name, payload) => { if (typeof onStage === "function") { try { onStage(name, payload); } catch { /* a listener never breaks a build */ } } };
   // The plan keeps the person's units; the solvers read SI.
   const ready = checkPlan(ir);
   if (!ready.ok) return { ok: false, error: "compile", errors: ready.errors };
   const opened = openDesign(ready.ir);
   if (!opened.ok) return { ok: false, error: "compile", errors: opened.errors };
+  // The shape is known as soon as the design opens: send it before the
+  // solvers run, so the person sees the parts while they are being checked.
+  const mesh = buildMesh(opened.session.graph, ir.design?.name);
+  if (mesh.artifact) stage("shape", { artifact: mesh.artifact });
   if (settle) { try { await opened.session.settle(); } catch { /* kernel failures stay NOT_COMPUTED with their reason */ } }
   const report = buildReport(opened.session, { text, plan: { ...plan, ir } });
-  const mesh = buildMesh(opened.session.graph, ir.design?.name);
+  stage("checked", { partStatus: report.partStatus || {}, headline: report.headline || "" });
   if (mesh.skipped?.length) for (const s of mesh.skipped) report.gaps.push({ target: s.id, targetName: s.name, reason: `not drawn in 3D: ${s.reason}` });
   return { ok: true, session: opened.session, report, artifact: mesh.artifact };
 }
@@ -73,15 +78,18 @@ export async function checkBuild(ir, { text, plan, settle = true }) {
  * brief → plan → solvers → report. deps: { chat, lookup } (injected in tests;
  * defaults route through the person's model and the textbook index).
  */
-export async function buildFromBrief({ brief, answers = [], previous = null, db = null, userId = null, chat = null, lookup = null, settle = true }) {
+export async function buildFromBrief({ brief, answers = [], previous = null, db = null, userId = null, chat = null, lookup = null, settle = true, onStage = null }) {
   const text = [brief, ...answers.map((a) => a.answer)].join("\n");
+  const stage = (name, payload) => { if (typeof onStage === "function") { try { onStage(name, payload); } catch { /* a listener never breaks a build */ } } };
+  stage("planning", {});
   const plan = await planBuild({
     brief, answers, previous,
     chat: chat || (await defaultChat({ db, userId })),
     lookup: lookup === null ? defaultLookup : lookup,
   });
   if (!plan.ok) return plan;
-  const ran = await checkBuild(plan.ir, { text, plan, settle });
+  stage("planned", { name: plan.ir?.design?.name || "", parts: (plan.ir?.nodes || []).length });
+  const ran = await checkBuild(plan.ir, { text, plan, settle, onStage });
   if (!ran.ok) return { ok: false, error: "compile", errors: ran.errors };
   return { ok: true, summary: plan.summary, ir: plan.ir, plan, report: ran.report, artifact: ran.artifact, session: ran.session };
 }

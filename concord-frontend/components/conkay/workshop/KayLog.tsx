@@ -136,7 +136,7 @@ export function KayLog({ c, onClose, variant = 'side', empty }: {
                 {m.text || (m.pending ? 'Thinking…' : '')}
               </p>
             )}
-            {m.role === 'assistant' && <ChatArtifacts artifacts={m.artifacts} />}
+            {m.role === 'assistant' && <ChatArtifacts artifacts={m.artifacts} onShowMesh={variant === 'side' ? (a) => { c.setDesign(null); c.setViewMesh(a); c.setMobileTab('model'); } : undefined} />}
             {m.role === 'assistant' && <LowConfidenceTag confidence={m.confidence} reason={m.confidenceReason} />}
             {m.pending && (
               <div className="mt-2 h-0.5 overflow-hidden rounded bg-[color:var(--ws-line)]" role="progressbar" aria-label="Working">
