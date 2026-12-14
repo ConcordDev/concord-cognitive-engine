@@ -317,16 +317,6 @@ export function AppShell({ children }: AppShellProps) {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [commandPaletteOpen, setCommandPaletteOpen]);
 
-  if (!mounted) {
-    // Keep children in the tree during hydration so first paint is the
-    // page (not an empty main). Chrome waits until mounted.
-    return (
-      <div className="flex app-viewport-h overflow-hidden bg-lattice-void">
-        <main id="main-content" role="main" className="flex-1">{children}</main>
-      </div>
-    );
-  }
-
   // Full page mode OR standalone route OR diegetic (in-world station) frame:
   // render children without shell chrome.
   // GB-1536: guests are NOT standalone — a signed-out visitor on any
@@ -334,12 +324,24 @@ export function AppShell({ children }: AppShellProps) {
   // the guest banner; read-only is enforced at the action layer, not
   // by hiding the chrome.
   const isStandalone = STANDALONE_PREFIXES.some((p) => pathname.startsWith(p));
-  if (fullPageMode || isStandalone || diegetic) {
+  if (mounted && (fullPageMode || isStandalone || diegetic)) {
     return <>{children}</>;
   }
 
+  // During hydration (mounted === false) this renders the SAME tree with the
+  // chrome left out, so the page keeps its place when the chrome arrives.
+  // An earlier version returned a different wrapper before mount, and the
+  // flip to the full shell remounted the whole page. When that happened
+  // while streamed Suspense content was still arriving, the E2E suite saw
+  // the page twice in the DOM (one copy hidden, later in document order,
+  // which matches a streamed segment left behind in <body>), and strict-mode
+  // locators broke (bd-new on Binder, the chat composer). Keep every
+  // chrome element behind `mounted &&` in its own slot, never as an early
+  // return with a different wrapper.
   return (
     <div className="flex app-viewport-h overflow-hidden bg-lattice-void">
+      {mounted && (
+      <>
       <ConnectionStatus />
       {/*
         FE-013: Skip-to-content link for keyboard navigation.
@@ -375,11 +377,14 @@ export function AppShell({ children }: AppShellProps) {
       {sessionSidebarEverOpened && (
         <SessionSidebar isOpen={sessionSidebarOpen} onClose={() => setSessionSidebarOpen(false)} />
       )}
+      </>
+      )}
 
       <div className="flex-1 flex flex-col min-w-0">
         {/* The lens bar, at every width (concept A + B, 2026-12-10): the
             rail navigates, the bar carries the open lens's identity, its
             own strip (LensBarSlot), ask/jump, and the account. */}
+        {mounted && (
         <div>
         <Topbar
             trailing={
@@ -399,9 +404,10 @@ export function AppShell({ children }: AppShellProps) {
             }
           />
         </div>
+        )}
         {/* CB-1594: the guest banner duplicated the Topbar's Log in / Sign up
             and was clipped by the sidebar; the Topbar carries them alone. */}
-        <OperatorErrorBanner />
+        {mounted && <OperatorErrorBanner />}
 
         <main
           id="main-content"
@@ -410,16 +416,18 @@ export function AppShell({ children }: AppShellProps) {
           className={`flex-1 overflow-auto transition-all duration-300 mobile-nav-pad focus-visible:ring-inset focus-visible:ring-offset-0 ${
             'lg:ml-16'
           }`}
-          style={installBannerFootprint > 0 ? { paddingBottom: `${installBannerFootprint + 16}px` } : undefined}
+          style={mounted && installBannerFootprint > 0 ? { paddingBottom: `${installBannerFootprint + 16}px` } : undefined}
         >
           <LensErrorBoundary name="Main Content">{children}</LensErrorBoundary>
           {/* Phase P — shared legal footer. Lives outside the world
               lens (whose pathname-based exclusion happens above) and
               shows Terms / Privacy / DMCA. */}
-          {!isFullHeightLens(pathname) && <LegalFooter />}
+          {mounted && !isFullHeightLens(pathname) && <LegalFooter />}
         </main>
       </div>
 
+      {mounted && (
+      <>
       <CommandPalette />
       <Toasts />
       {!worldHudHidden && <SystemStatus />}
@@ -444,6 +452,8 @@ export function AppShell({ children }: AppShellProps) {
       )}
       {showNowPlaying && <NowPlayingBar />}
       <MobileNav />
+      </>
+      )}
     </div>
   );
 }
