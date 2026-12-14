@@ -6,6 +6,11 @@
 import { describe, it, before, after } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
+// Static import on purpose: the harness's teardown after() only attaches to the
+// file root when the harness is evaluated at the file root (see
+// tests/depth/_harness.js). Imported inside a hook, its force-exit can end the
+// run mid-suite while still reporting a pass.
+import { load } from "./depth/_harness.js";
 
 process.env.NODE_ENV = "test";
 process.env.AUTH_MODE = "public";
@@ -22,7 +27,6 @@ describe("law DTU title cap (F2)", { timeout: 180000 }, () => {
   let makeInternalCtx;
 
   before(async () => {
-    const { load } = await import("./depth/_harness.js");
     const t = await load();
     runMacro = t.runMacro;
     makeInternalCtx = t.makeInternalCtx;

@@ -38,6 +38,11 @@ import {
 } from "../lib/dtu-protection.js";
 import { initDTUStore, createDTUStore } from "../lib/dtu-store.js";
 import { runForgettingCycle, protectDTU, unprotectDTU } from "../emergent/forgetting-engine.js";
+// Static import on purpose: the harness's teardown after() only attaches to the
+// file root when the harness is evaluated at the file root (see
+// tests/depth/_harness.js). Imported inside a hook, its force-exit can end the
+// run mid-suite while still reporting a pass.
+import { macroRuntime } from "./depth/_harness.js";
 
 // ── Fixtures ────────────────────────────────────────────────────────────────
 
@@ -347,7 +352,7 @@ describe("evolution.dedupe — the hard-delete path now checks protection", () =
   let originalDtus;
 
   before(async () => {
-    ({ runMacro, STATE, ctx } = await (await import("./depth/_harness.js")).macroRuntime("dtu-protection"));
+    ({ runMacro, STATE, ctx } = await macroRuntime("dtu-protection"));
   });
 
   // The macro sweeps EVERY DTU in STATE (~2,000 after a normal boot), so each

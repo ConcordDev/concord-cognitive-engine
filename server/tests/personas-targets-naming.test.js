@@ -1,4 +1,3 @@
-'use strict';
 /**
  * FIX-personas-010 — Personas lens tap targets measured 33px (tabs),
  * 27px (reference chips) and 28px (sort select), and the Create form's

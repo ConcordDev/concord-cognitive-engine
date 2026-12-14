@@ -23,6 +23,11 @@ import assert from "node:assert/strict";
 import express from "express";
 import { actorIdentityGuard, claimedActors, LENS_TARGET_FIELDS, LENS_ACTOR_FIELDS } from "../lib/actor-identity.js";
 import { scanLensActorFields } from "../scripts/scan-lens-actor-fields.mjs";
+// Static import on purpose: the harness's teardown after() only attaches to the
+// file root when the harness is evaluated at the file root (see
+// tests/depth/_harness.js). Imported inside a hook, its force-exit can end the
+// run mid-suite while still reporting a pass.
+import { load } from "./depth/_harness.js";
 
 // ── 1. The guard ─────────────────────────────────────────────────────────
 
@@ -148,7 +153,6 @@ describe("lens dispatch guard — the target list matches the code", () => {
 // ── 3. Two real accounts, the real macros ────────────────────────────────
 
 describe("two accounts — the macros act only for the signed-in account", async () => {
-  const { load } = await import("./depth/_harness.js");
   const { runMacro, makeInternalCtx, STATE } = await load();
   // A signed-in member, the way an HTTP request's ctx looks (not the internal owner ctx).
   const member = (userId) => { const c = makeInternalCtx(userId); c.actor = { userId, orgId: "default", role: "member", scopes: ["read", "write"] }; c.internal = false; return c; };

@@ -1,4 +1,3 @@
-'use strict';
 /**
  * FIX-household-006 — the Family/Pets empty state must not stack a THIRD
  * create button ('Add {currentType}') on top of the header 'New

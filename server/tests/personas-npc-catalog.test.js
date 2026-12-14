@@ -1,4 +1,3 @@
-'use strict';
 /**
  * FIX-personas-014 — the NPC Packaging form demanded a raw NPC id that no
  * surface listed (any name -> npc_not_found). The fix adds an
