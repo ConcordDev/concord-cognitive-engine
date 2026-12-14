@@ -11,7 +11,7 @@ import { hydrateRoot } from "react-dom/client";
 
 // --- next/navigation -------------------------------------------------------
 const mockPush = vi.fn();
-let mockPathname = '/lenses/dashboard';
+const mockPathname = '/lenses/dashboard';
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: mockPush }),
   usePathname: () => mockPathname,
