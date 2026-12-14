@@ -387,6 +387,15 @@ jobs:
           # can't silently regress.
           node scripts/author/census.mjs --ci
 
+      # tests/walk-check-spec.test.js drives a real Chromium through
+      # scripts/walk/run-check.mjs, which loads Playwright from the server
+      # install. Without the browser binary every one of its checks fails with
+      # "Executable doesn't exist" (12 failures on the 2026-12-14 nightly).
+      # full-suite.yml installs it the same way for the shard that holds it.
+      - name: Install Chromium for browser-driven server tests
+        working-directory: server
+        run: npx playwright install --with-deps chromium || (sleep 10 && npx playwright install --with-deps chromium)
+
       - name: Server test suite
         working-directory: server
         # CONCORD_DISABLE_HEARTBEAT=true: the behavior smoke suite imports the live
