@@ -239,7 +239,7 @@ export function DecisionJournal() {
       window.dispatchEvent(new Event('metacognition:record-changed'));
     }
     if (biasReport) void runBiasDetection();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [load, biasReport]);
 
   const submitDecision = async () => {

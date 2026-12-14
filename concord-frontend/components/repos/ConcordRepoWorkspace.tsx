@@ -1684,7 +1684,7 @@ function AnalysisTab({ repoId }: { repoId: string }) {
       setRanOnce(true);
     })();
     return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [repoId]);
 
   useEffect(() => {

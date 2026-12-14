@@ -32,7 +32,7 @@ function extractBadgeClaim(rawSrc: string): (a: { isLive: boolean; hasBeenLive: 
   const fnText = src.slice(start, end).replace('export function badgeClaim', 'function badgeClaim');
   const constLine = rawSrc.match(/export const BADGE_SETTLE_MS = \d+;/)?.[0].replace('export ', '') || '';
   assert.ok(constLine, 'BADGE_SETTLE_MS const present');
-  // eslint-disable-next-line @typescript-eslint/no-implied-eval
+   
   return new Function(`${constLine}\n${fnText}; return badgeClaim;`)() as never;
 }
 

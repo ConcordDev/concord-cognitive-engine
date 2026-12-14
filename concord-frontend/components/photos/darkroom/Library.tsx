@@ -132,7 +132,7 @@ export function Library({ onDevelop, onChanged, onToast, selectedId, setSelected
     if (!r.ok) { patchLocal(before); onToast(r.error || 'That did not save.'); return; }
     patchLocal(r.result!.photos);
     if (albumPhotos) setAlbumPhotos((a) => a && a.map((p) => r.result!.photos.find((x) => x.id === p.id) || p));
-  }, [targets, albumPhotos, onToast]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [targets, albumPhotos, onToast]);  
 
   const doImport = async (files: File[]) => {
     const list = files.filter((f) => f.size > 0);

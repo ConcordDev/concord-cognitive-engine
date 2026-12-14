@@ -47,7 +47,7 @@
    *        { type: 'done', id, exitCode }
    *        { type: 'unavailable', id, text }      runtime files could not be loaded (nothing ran)
    */
-  /* eslint-disable @typescript-eslint/no-explicit-any */
+   
   const scope = self;
   let pyodide = null;
   let loadingPromise = null;

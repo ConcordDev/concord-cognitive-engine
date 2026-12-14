@@ -11,7 +11,7 @@
 // Browsers drop ASCII tab / newline / carriage return anywhere in a URL and
 // ignore leading C0 controls and spaces, so "java\nscript:" is still
 // `javascript:`. Strip them before looking at the scheme.
-// eslint-disable-next-line no-control-regex
+ 
 const STRIP = /[\u0000- \u007f]/g;
 const SCHEME = /^([a-z][a-z0-9+.-]*):/i;
 

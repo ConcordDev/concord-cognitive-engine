@@ -496,7 +496,7 @@ function CommsTab({ donors, reloadDonors }: { donors: Donor[]; reloadDonors: () 
       if (d.subject) setSubject(d.subject);
       if (d.body) setBody(d.body);
     } catch { /* a corrupt draft is just no draft */ }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, []);
   useEffect(() => {
     try {

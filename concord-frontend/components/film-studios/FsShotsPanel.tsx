@@ -281,7 +281,7 @@ export function FsShotsPanel({ projectId }: { projectId: string }) {
                 {/* Per-shot video generation: the generated video, its takes, and the regenerate loop. */}
                 {sh.generation?.videoUrl && (
                   <div className="mt-2">
-                    {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
+                    { }
                     <video src={sh.generation.videoUrl} controls className="w-full max-w-sm rounded-lg bg-black" />
                     {sh.generation.takes.length > 1 && (
                       <p className="text-[10px] text-[var(--fo-muted,#a1a1aa)] mt-1">
@@ -359,7 +359,7 @@ export function FsShotsPanel({ projectId }: { projectId: string }) {
               <div key={f.shotId} className="bg-[var(--fo-paper-2,rgba(24,24,27,0.7))] border border-[var(--fo-rule,#27272a)] rounded-lg overflow-hidden">
                 <div className="relative aspect-video bg-[var(--fo-input,#09090b)] flex items-center justify-center">
                   {f.generation?.videoUrl ? (
-                    /* eslint-disable-next-line jsx-a11y/media-has-caption */
+                     
                     <video src={f.generation.videoUrl} controls className="w-full h-full object-cover" />
                   ) : f.hasFrame && f.storyboardUrl ? (
                     /* eslint-disable-next-line @next/next/no-img-element */

@@ -1,6 +1,6 @@
 'use client';
 
-/* eslint-disable react-hooks/exhaustive-deps */
+ 
 
 /**
  * MetricsAndAlerts — Datadog-style time-series metric charts plus

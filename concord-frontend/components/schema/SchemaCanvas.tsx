@@ -1,5 +1,5 @@
 'use client';
-/* eslint-disable @typescript-eslint/no-explicit-any */
+ 
 
 /**
  * The Schema lens canvas: every registered schema as an entity card (fields +

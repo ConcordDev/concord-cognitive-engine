@@ -101,7 +101,7 @@ export function CookingActionPanel() {
       } catch { /* the recipe-box group remains available */ }
     })();
     return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, []);
 
   function loadPicked() {

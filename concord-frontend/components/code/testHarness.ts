@@ -55,8 +55,8 @@ export function createAssertShim() {
   const fail = (message: string): never => { throw new Error(`AssertionError: ${message}`); };
   return {
     ok: (v: unknown, m?: string) => { if (!v) fail(m || `expected a truthy value, got ${show(v)}`); },
-    equal: (a: unknown, b: unknown, m?: string) => { if (!(a == b)) fail(m || `expected ${show(a)} == ${show(b)}`); }, // eslint-disable-line eqeqeq
-    notEqual: (a: unknown, b: unknown, m?: string) => { if (!(a != b)) fail(m || `expected ${show(a)} != ${show(b)}`); }, // eslint-disable-line eqeqeq
+    equal: (a: unknown, b: unknown, m?: string) => { if (!(a == b)) fail(m || `expected ${show(a)} == ${show(b)}`); },  
+    notEqual: (a: unknown, b: unknown, m?: string) => { if (!(a != b)) fail(m || `expected ${show(a)} != ${show(b)}`); },  
     strictEqual: (a: unknown, b: unknown, m?: string) => { if (!Object.is(a, b)) fail(m || `expected ${show(a)} to strictly equal ${show(b)}`); },
     notStrictEqual: (a: unknown, b: unknown, m?: string) => { if (Object.is(a, b)) fail(m || `expected values to differ, both were ${show(a)}`); },
     deepStrictEqual: (a: unknown, b: unknown, m?: string) => { if (!deepEqual(a, b)) fail(m || `expected deep equality: ${show(a)} vs ${show(b)}`); },

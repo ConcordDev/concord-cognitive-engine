@@ -57,7 +57,7 @@ export class LensErrorBoundary extends React.Component<Props, State> {
   };
 
   retry = () => {
-    // eslint-disable-next-line no-console
+     
     console.error(`[LensErrorBoundary:${this.props.lensId}] retry requested`);
     this.reset();
     // Do not reload the page; let React re-render the children so callers

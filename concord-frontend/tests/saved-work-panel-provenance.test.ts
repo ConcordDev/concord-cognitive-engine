@@ -23,7 +23,7 @@ function extractProvenance(src: string): (dtu: { ownerId?: string }, viewerId?: 
   }
   assert.ok(end > start);
   const fnText = clean.slice(start, end).replace('export function dtuProvenance', 'function dtuProvenance');
-  // eslint-disable-next-line @typescript-eslint/no-implied-eval
+   
   return new Function(`${fnText}; return dtuProvenance;`)() as never;
 }
 

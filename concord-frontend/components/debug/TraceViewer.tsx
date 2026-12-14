@@ -1,6 +1,6 @@
 'use client';
 
-/* eslint-disable react-hooks/exhaustive-deps */
+ 
 
 /**
  * TraceViewer — Datadog-style distributed trace / span waterfall.

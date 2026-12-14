@@ -77,9 +77,9 @@
             ok: (v, m) => { if (!v)
                 fail(m || `expected a truthy value, got ${show(v)}`); },
             equal: (a, b, m) => { if (!(a == b))
-                fail(m || `expected ${show(a)} == ${show(b)}`); }, // eslint-disable-line eqeqeq
+                fail(m || `expected ${show(a)} == ${show(b)}`); },  
             notEqual: (a, b, m) => { if (!(a != b))
-                fail(m || `expected ${show(a)} != ${show(b)}`); }, // eslint-disable-line eqeqeq
+                fail(m || `expected ${show(a)} != ${show(b)}`); },  
             strictEqual: (a, b, m) => { if (!Object.is(a, b))
                 fail(m || `expected ${show(a)} to strictly equal ${show(b)}`); },
             notStrictEqual: (a, b, m) => { if (Object.is(a, b))
