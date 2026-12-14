@@ -9,6 +9,11 @@ import {
 } from "../lib/public-feed-sources.js";
 import { consolidatedVisibility, backfillConsolidatedVisibility } from "../lib/consolidated-visibility.js";
 import { runAsFeedIngest } from "../lib/feed-ingest-provenance.js";
+// Static import on purpose: the harness's teardown after() only attaches to the
+// file root when the harness is evaluated at the file root (see
+// tests/depth/_harness.js). Imported inside a hook, its force-exit can end the
+// run mid-suite while still reporting a pass.
+import { load } from "./depth/_harness.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, "..");
@@ -119,7 +124,6 @@ describe("dtu.create through the macro runtime", () => {
   const req = (user) => ({ user, ip: "127.0.0.1", method: "POST", path: "/api/dtus", headers: {}, query: {}, get: () => "" });
   const userCtx = (id) => makeCtx(req({ id, role: "member" }));
   before(async () => {
-    const { load } = await import("./depth/_harness.js");
     ({ runMacro, makeCtx, STATE } = await load());
   });
 
