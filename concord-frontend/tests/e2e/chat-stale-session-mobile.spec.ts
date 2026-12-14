@@ -35,7 +35,12 @@ test('stale session from another account: new chat + answer, never "misconfigure
   });
 
   await page.goto('/lenses/chat');
-  const composer = page.getByPlaceholder(/^Message /);
+  // React can leave the server-streamed copy of the page in a hidden <div>
+  // for a moment while it re-renders the page on the client (a context
+  // change above a still-streaming Suspense boundary does this). That copy
+  // is never shown, so match only visible elements; two visible copies
+  // still fail strict mode.
+  const composer = page.getByPlaceholder(/^Message /).filter({ visible: true });
   await composer.fill('hi');
   await page.getByLabel('Send message').click();
 
