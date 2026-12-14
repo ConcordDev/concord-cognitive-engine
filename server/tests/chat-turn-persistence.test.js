@@ -18,6 +18,11 @@ import {
 import { persistChatTurn } from "../lib/chat-session-store.js";
 import { readChatMessages } from "../lib/chat-messages-read.js";
 import Database from "better-sqlite3";
+// Static import on purpose: the harness's teardown after() only attaches to the
+// file root when the harness is evaluated at the file root (see
+// tests/depth/_harness.js). Imported inside a hook, its force-exit can end the
+// run mid-suite while still reporting a pass.
+import { macroRuntime } from "./depth/_harness.js";
 
 function freshDb() {
   const db = new Database(":memory:");
@@ -112,7 +117,6 @@ describe("chat.respond plain question: one user + one reply after double invoke"
   let runMacro, ctx, STATE;
 
   before(async () => {
-    const { macroRuntime } = await import("./depth/_harness.js");
     ({ runMacro, ctx, STATE } = await macroRuntime("chat-turn-persist-f1"));
   });
 
