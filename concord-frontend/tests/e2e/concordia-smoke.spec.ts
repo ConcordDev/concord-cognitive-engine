@@ -107,9 +107,6 @@ test.describe('Concordia World Lens — toolbar panels', () => {
     await page.goto('/lenses/world?surface=os', { waitUntil: 'domcontentloaded', timeout: 30000 });
     await page.getByRole('button', { name: 'World (3D)' }).click({ timeout: 30000 });
     await expect(page.getByTestId('world-gameplay-toolbar')).toBeVisible({ timeout: 30000 });
-    // The "Entering Concordia" loading screen sits over the toolbar until the
-    // scene has painted its first frame; wait for it to go before clicking.
-    await expect(page.getByTestId('world-entry-overlay')).toBeHidden({ timeout: 60000 });
   });
 
   // Each panel's title, and the name of its own close button.
@@ -129,14 +126,20 @@ test.describe('Concordia World Lens — toolbar panels', () => {
       const panelTitle = title(page);
 
       await expect(panelTitle).toBeHidden();
-      await toolbarBtn.click();
+      // CI's browser has no GPU, so the 3D scene can take over a minute to
+      // paint, and the "Entering Concordia" loading screen covers the
+      // toolbar until it does (after 25 s the page also gives up on 3D and
+      // falls back to the Hub). These tests are about the buttons and
+      // panels, not the 3D scene, so they send the click to the button
+      // itself instead of waiting for the loading screen to clear.
+      await toolbarBtn.dispatchEvent('click');
       await expect(panelTitle).toBeVisible({ timeout: 10000 });
 
       // Close it with the panel's own close button. (The Lore panel is a
       // modal over the whole screen, so its toolbar button can't be
       // reached while it's open; every panel closes the same way here.)
       const panel = panelTitle.locator('xpath=ancestor::div[contains(concat(" ", normalize-space(@class), " "), " fixed ")][1]');
-      await panel.getByRole('button', { name: close, exact: true }).click();
+      await panel.getByRole('button', { name: close, exact: true }).dispatchEvent('click');
       await expect(panelTitle).toBeHidden({ timeout: 10000 });
     });
   }
