@@ -431,7 +431,9 @@ async function postWithRetry(
  *  concord_auth / concord_refresh cookies; the backend's bot timing
  *  check rejects forms submitted in < 2s of "load", so we wait. */
 export async function makeTestSession(request: APIRequestContext): Promise<{ cookies: { name: string; value: string; domain: string; path: string }[] }> {
-  const password = 'PlaywrightSmoke!9912';
+  // A fresh password per run: these are throwaway accounts on the CI
+  // backend, so no fixed credential needs to live in the source.
+  const password = `Smoke-${Math.random().toString(36).slice(2, 10)}-Pw9!`;
 
   // Register is NOT safe to retry with the same payload: postWithRetry only
   // retries on a thrown (network/timeout) exception, not on an HTTP-level
