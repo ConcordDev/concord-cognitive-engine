@@ -6252,7 +6252,7 @@ export default function WorldOsSurface() {
           <SchemeOverhearBargeIn />
 
           {/* Gameplay toolbar */}
-          <div style={hudCornerStyle('gameplay-toolbar')} className={`absolute left-1/2 -translate-x-1/2 z-20 flex items-center gap-1 bg-black/70 border border-white/10 rounded-xl px-2 py-1.5 pointer-events-auto ${hudHidden ? 'hidden' : ''}`}>
+          <div data-testid="world-gameplay-toolbar" style={hudCornerStyle('gameplay-toolbar')} className={`absolute left-1/2 -translate-x-1/2 z-20 flex items-center gap-1 bg-black/70 border border-white/10 rounded-xl px-2 py-1.5 pointer-events-auto ${hudHidden ? 'hidden' : ''}`}>
             {(
               [
                 { key: 'inventory', label: 'Inventory', icon: Layers },

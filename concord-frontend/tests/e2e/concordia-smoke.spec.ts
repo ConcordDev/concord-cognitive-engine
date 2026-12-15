@@ -5,7 +5,8 @@
  * are reachable without uncaught JS errors.
  */
 
-import { test, expect } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
+import { mockAuthSuccess } from './_helpers';
 
 test.use({ browserName: 'chromium' });
 
@@ -71,65 +72,55 @@ test.describe('Concordia World Lens — Smoke', () => {
       await expect(canvas.first()).toBeVisible();
     }
   });
+});
 
-  test('Leaderboard panel opens and closes', async ({ page }) => {
-    const boardBtn = page.locator('button', { hasText: 'Board' });
-    if (!await boardBtn.isVisible({ timeout: 5000 }).catch(() => false)) {
-      test.skip();
-      return;
-    }
-    await boardBtn.click();
-    await page.waitForTimeout(300);
+/**
+ * Gameplay-toolbar panels (Board, Events, Arena, Jobs, Lore).
+ *
+ * The world lens now opens on the Unity shell (components/world/WorldUnityShell),
+ * and the toolbar that opens these panels lives on the OS world surface
+ * (components/world/WorldOsSurface), reached with ?surface=os and then the
+ * "World (3D)" view. These tests used to look for the buttons on the default
+ * page, found none, and skipped themselves on every run, so they checked
+ * nothing. They now go where the buttons are, and fail if a button or its
+ * panel is missing instead of skipping.
+ */
+test.describe('Concordia World Lens — toolbar panels', () => {
+  // The toolbar is a single row of ~30 buttons centred over the scene; a
+  // 1920px window keeps the whole row on screen so the clicks are real ones.
+  test.use({ viewport: { width: 1920, height: 1080 } });
 
-    // Panel should be open — look for tab text
-    await expect(page.locator('text=Sparks').first()).toBeVisible({ timeout: 5000 });
-
-    // Dismiss with Escape
-    await page.keyboard.press('Escape');
-    // Panel might still be visible depending on implementation — just verify no crash
+  test.beforeEach(async ({ page }) => {
+    // Signed-in session with the first-run overlays dismissed, so no
+    // onboarding or cookie banner sits over the toolbar.
+    await mockAuthSuccess(page);
+    await page.goto('/lenses/world?surface=os', { waitUntil: 'domcontentloaded', timeout: 30000 });
+    await page.getByRole('button', { name: 'World (3D)' }).click({ timeout: 30000 });
+    await expect(page.getByTestId('world-gameplay-toolbar')).toBeVisible({ timeout: 30000 });
   });
 
-  test('Events+ panel opens', async ({ page }) => {
-    const eventsBtn = page.locator('button', { hasText: 'Events+' });
-    if (!await eventsBtn.isVisible({ timeout: 5000 }).catch(() => false)) {
-      test.skip();
-      return;
-    }
-    await eventsBtn.click();
-    await page.waitForTimeout(300);
-    await expect(page.locator('text=/active/i').first()).toBeVisible({ timeout: 5000 });
-  });
+  const panels: Array<{ button: string; title: (page: Page) => Locator }> = [
+    { button: 'Board', title: (page) => page.getByRole('heading', { name: 'Leaderboard', exact: true }) },
+    { button: 'Events', title: (page) => page.getByText('Event board', { exact: true }) },
+    { button: 'Arena', title: (page) => page.getByRole('heading', { name: 'Arena', exact: true }) },
+    { button: 'Jobs', title: (page) => page.getByRole('heading', { name: 'Jobs Board', exact: true }) },
+    { button: 'Lore', title: (page) => page.getByRole('heading', { name: 'World Chronicle', exact: true }) },
+  ];
 
-  test('Arena panel opens', async ({ page }) => {
-    const arenaBtn = page.locator('button', { hasText: 'Arena' });
-    if (!await arenaBtn.isVisible({ timeout: 5000 }).catch(() => false)) {
-      test.skip();
-      return;
-    }
-    await arenaBtn.click();
-    await page.waitForTimeout(300);
-    await expect(page.locator('text=/arena/i').first()).toBeVisible({ timeout: 5000 });
-  });
+  for (const { button, title } of panels) {
+    test(`${button} panel opens and closes from the toolbar`, async ({ page }) => {
+      const toolbarBtn = page
+        .getByTestId('world-gameplay-toolbar')
+        .getByRole('button', { name: button, exact: true });
+      const panelTitle = title(page);
 
-  test('Jobs panel opens', async ({ page }) => {
-    const jobsBtn = page.locator('button', { hasText: 'Jobs' });
-    if (!await jobsBtn.isVisible({ timeout: 5000 }).catch(() => false)) {
-      test.skip();
-      return;
-    }
-    await jobsBtn.click();
-    await page.waitForTimeout(300);
-    await expect(page.locator('text=Available').first()).toBeVisible({ timeout: 5000 });
-  });
+      await expect(panelTitle).toBeHidden();
+      await toolbarBtn.click();
+      await expect(panelTitle).toBeVisible({ timeout: 10000 });
 
-  test('Lore panel opens', async ({ page }) => {
-    const loreBtn = page.locator('button', { hasText: 'Lore' });
-    if (!await loreBtn.isVisible({ timeout: 5000 }).catch(() => false)) {
-      test.skip();
-      return;
-    }
-    await loreBtn.click();
-    await page.waitForTimeout(300);
-    await expect(page.locator('text=/chronicle|oracle|lore/i').first()).toBeVisible({ timeout: 5000 });
-  });
+      // The toolbar button toggles its panel.
+      await toolbarBtn.click();
+      await expect(panelTitle).toBeHidden({ timeout: 10000 });
+    });
+  }
 });
