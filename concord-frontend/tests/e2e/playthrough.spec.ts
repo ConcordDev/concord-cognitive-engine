@@ -20,7 +20,8 @@
  * Screenshots committed to docs/smoke-screenshots/<world>/<action>.png.
  */
 
-import { test, expect, type APIRequestContext } from '@playwright/test';
+import { test, expect } from '@playwright/test';
+import { makeTestSession } from './_helpers';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
@@ -31,94 +32,6 @@ test.use({ browserName: 'chromium' });
 // here owns its own session/auth flow and is independent — serial wasn't
 // load-bearing, just an artefact of the original scaffold.
 test.describe.configure({ mode: 'parallel' });
-
-// Force IPv4. playwright's `request` (undici) can resolve `localhost` to
-// the IPv6 `::1` on a GitHub runner; the server's dual-stack listen
-// socket is reachable in theory, but the runner's IPv6 path is flaky and
-// the connection then HANGS to the action timeout instead of failing
-// fast. `127.0.0.1` removes the ambiguity. (Same fix as
-// tests/e2e-infra/auth.setup.ts.)
-const BACKEND = (process.env.CONCORD_API_BASE || 'http://localhost:5050')
-  .replace(/\/$/, '')
-  .replace('//localhost:', '//127.0.0.1:');
-
-/** POST with bounded retries — a single unbounded request.post burns the
- *  whole action timeout on one transient hang; 3 attempts at 20s each
- *  with a short backoff recovers from a momentary hiccup and fails fast
- *  with a clear error otherwise. */
-async function postWithRetry(
-  request: APIRequestContext,
-  url: string,
-  opts: Parameters<APIRequestContext['post']>[1],
-) {
-  let lastErr: unknown = null;
-  for (let attempt = 1; attempt <= 3; attempt++) {
-    try {
-      return await request.post(url, { timeout: 20_000, ...opts });
-    } catch (err) {
-      lastErr = err;
-      await new Promise((r) => setTimeout(r, 2_000 * attempt));
-    }
-  }
-  throw new Error(`POST ${url} failed after 3 attempts: ${String(lastErr)}`);
-}
-
-/** Register + log in a fresh test user, return a cookie header value
- *  the page context can replay. The frontend's middleware checks
- *  concord_auth / concord_refresh cookies; the backend's bot timing
- *  check rejects forms submitted in < 2s of "load", so we wait. */
-async function makeTestSession(request: APIRequestContext): Promise<{ cookies: { name: string; value: string; domain: string; path: string }[] }> {
-  const password = 'PlaywrightSmoke!9912';
-
-  // Register is NOT safe to retry with the same payload: postWithRetry only
-  // retries on a thrown (network/timeout) exception, not on an HTTP-level
-  // response — so a retry only ever fires when the client didn't get a
-  // response, not when it got a real failure. If the first attempt actually
-  // succeeded server-side but the client-side promise timed out (plausible
-  // under CI resource contention), a retry with the SAME username
-  // legitimately 409s ("Username taken") on an account we ourselves just
-  // created — that's not a real failure, it's the retry racing its own
-  // prior success. Regenerating a fresh username+email on every attempt
-  // sidesteps the whole class of problem instead of trying to special-case
-  // "was that 409 actually us."
-  let registerRes: Awaited<ReturnType<typeof postWithRetry>> | null = null;
-  let email = '';
-  for (let attempt = 1; attempt <= 3; attempt++) {
-    // Date.now() alone collides: mode:'parallel' fires every per-world
-    // beforeAll near-simultaneously, so two worlds can stamp the identical
-    // millisecond and register the same username. A random suffix makes
-    // each attempt's username unique regardless of timing.
-    const uniq = `smoke_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
-    email = `${uniq}@concord-smoke.test`;
-    const loadedAt = Date.now() - 3_500; // satisfy the 2s timing check.
-    registerRes = await postWithRetry(request, `${BACKEND}/api/auth/register`, {
-      data: { username: uniq, email, password, dateOfBirth: '1990-01-01', _t: loadedAt },
-      headers: { 'content-type': 'application/json' },
-    });
-    if (registerRes.ok() || registerRes.status() !== 409) break;
-  }
-  if (!registerRes || !registerRes.ok()) {
-    throw new Error(`Register failed: status=${registerRes?.status()} body=${await registerRes?.text()}`);
-  }
-  const loginRes = await postWithRetry(request, `${BACKEND}/api/auth/login`, {
-    data: { email, password },
-    headers: { 'content-type': 'application/json' },
-  });
-  const headers = loginRes.headers();
-  // Backend returns Set-Cookie; we re-parse to set on the browser ctx.
-  const rawCookies = (loginRes.headersArray() as Array<{ name: string; value: string }>)
-    .filter((h) => h.name.toLowerCase() === 'set-cookie')
-    .map((h) => h.value);
-  if (rawCookies.length === 0) {
-    throw new Error(`No Set-Cookie on /api/auth/login. status=${loginRes.status()} headers=${JSON.stringify(headers)}`);
-  }
-  const cookies = rawCookies.map((raw) => {
-    const [pair] = raw.split(';');
-    const [name, value] = pair.split('=');
-    return { name: name.trim(), value: value?.trim() ?? '', domain: 'localhost', path: '/' };
-  });
-  return { cookies };
-}
 
 const CANON_WORLDS = [
   'concordia-hub',

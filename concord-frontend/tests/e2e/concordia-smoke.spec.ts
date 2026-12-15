@@ -6,7 +6,7 @@
  */
 
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { mockAuthSuccess } from './_helpers';
+import { dismissFirstRunOverlays, makeTestSession } from './_helpers';
 
 test.use({ browserName: 'chromium' });
 
@@ -90,25 +90,36 @@ test.describe('Concordia World Lens — toolbar panels', () => {
   // 1920px window keeps the whole row on screen so the clicks are real ones.
   test.use({ viewport: { width: 1920, height: 1080 } });
 
-  test.beforeEach(async ({ page }) => {
-    // Signed-in session with the first-run overlays dismissed, so no
-    // onboarding or cookie banner sits over the toolbar.
-    await mockAuthSuccess(page);
+  // A real signed-in user on the real backend, made once per worker. A
+  // mocked session doesn't hold up here: the page saves and loads the
+  // player's appearance with a POST as it opens, the backend answers the
+  // fake cookie with 401, and the app sends a failed POST to /login, which
+  // took the page away mid-test.
+  let session: Awaited<ReturnType<typeof makeTestSession>> | null = null;
+  test.beforeAll(async ({ request }) => {
+    session = await makeTestSession(request);
+  });
+
+  test.beforeEach(async ({ page, context }) => {
+    if (session) await context.addCookies(session.cookies);
+    // No onboarding or cookie banner over the toolbar.
+    await dismissFirstRunOverlays(page);
     await page.goto('/lenses/world?surface=os', { waitUntil: 'domcontentloaded', timeout: 30000 });
     await page.getByRole('button', { name: 'World (3D)' }).click({ timeout: 30000 });
     await expect(page.getByTestId('world-gameplay-toolbar')).toBeVisible({ timeout: 30000 });
   });
 
-  const panels: Array<{ button: string; title: (page: Page) => Locator }> = [
-    { button: 'Board', title: (page) => page.getByRole('heading', { name: 'Leaderboard', exact: true }) },
-    { button: 'Events', title: (page) => page.getByText('Event board', { exact: true }) },
-    { button: 'Arena', title: (page) => page.getByRole('heading', { name: 'Arena', exact: true }) },
-    { button: 'Jobs', title: (page) => page.getByRole('heading', { name: 'Jobs Board', exact: true }) },
-    { button: 'Lore', title: (page) => page.getByRole('heading', { name: 'World Chronicle', exact: true }) },
+  // Each panel's title, and the name of its own close button.
+  const panels: Array<{ button: string; title: (page: Page) => Locator; close: string }> = [
+    { button: 'Board', title: (page) => page.getByRole('heading', { name: 'Leaderboard', exact: true }), close: 'Close' },
+    { button: 'Events', title: (page) => page.getByText('Event board', { exact: true }), close: 'Close event board' },
+    { button: 'Arena', title: (page) => page.getByRole('heading', { name: 'Arena', exact: true }), close: 'Close' },
+    { button: 'Jobs', title: (page) => page.getByRole('heading', { name: 'Jobs Board', exact: true }), close: 'Close' },
+    { button: 'Lore', title: (page) => page.getByRole('heading', { name: 'World Chronicle', exact: true }), close: 'Close' },
   ];
 
-  for (const { button, title } of panels) {
-    test(`${button} panel opens and closes from the toolbar`, async ({ page }) => {
+  for (const { button, title, close } of panels) {
+    test(`${button} panel opens from the toolbar and closes`, async ({ page }) => {
       const toolbarBtn = page
         .getByTestId('world-gameplay-toolbar')
         .getByRole('button', { name: button, exact: true });
@@ -118,8 +129,11 @@ test.describe('Concordia World Lens — toolbar panels', () => {
       await toolbarBtn.click();
       await expect(panelTitle).toBeVisible({ timeout: 10000 });
 
-      // The toolbar button toggles its panel.
-      await toolbarBtn.click();
+      // Close it with the panel's own close button. (The Lore panel is a
+      // modal over the whole screen, so its toolbar button can't be
+      // reached while it's open; every panel closes the same way here.)
+      const panel = panelTitle.locator('xpath=ancestor::div[contains(concat(" ", normalize-space(@class), " "), " fixed ")][1]');
+      await panel.getByRole('button', { name: close, exact: true }).click();
       await expect(panelTitle).toBeHidden({ timeout: 10000 });
     });
   }
