@@ -119,9 +119,27 @@ test.describe('Concordia World Lens — toolbar panels', () => {
     // "Retry 3D" is pressed, so the view then stays put.
     const gaveUp = page.getByText('The 3D scene hit an error', { exact: false });
     const loading = page.getByTestId('world-entry-overlay');
-    await expect
-      .poll(async () => (await gaveUp.isVisible()) || !(await loading.isVisible()), { timeout: 60000 })
-      .toBe(true);
+    // If neither happens, fail with what the page was showing, so the CI
+    // log says which loading stage it was stuck on.
+    let last: Record<string, unknown> = {};
+    const settled = async () => {
+      last = {
+        gaveUp: await gaveUp.isVisible(),
+        loading: await loading.isVisible(),
+        dataState: await page
+          .locator('[data-world-data-state]')
+          .first()
+          .getAttribute('data-world-data-state', { timeout: 1000 })
+          .catch(() => null),
+        overlay: await loading.innerText({ timeout: 1000 }).catch(() => null),
+      };
+      return Boolean(last.gaveUp) || !last.loading;
+    };
+    try {
+      await expect.poll(settled, { timeout: 60000 }).toBe(true);
+    } catch {
+      throw new Error(`World view never finished loading or gave up after 60 s: ${JSON.stringify(last)}`);
+    }
     if (await gaveUp.isVisible()) {
       await toWorld.click({ timeout: 30000 });
       await expect(toolbar).toBeVisible({ timeout: 30000 });
