@@ -105,8 +105,27 @@ test.describe('Concordia World Lens — toolbar panels', () => {
     // No onboarding or cookie banner over the toolbar.
     await dismissFirstRunOverlays(page);
     await page.goto('/lenses/world?surface=os', { waitUntil: 'domcontentloaded', timeout: 30000 });
-    await page.getByRole('button', { name: 'World (3D)' }).click({ timeout: 30000 });
-    await expect(page.getByTestId('world-gameplay-toolbar')).toBeVisible({ timeout: 30000 });
+    const toWorld = page.getByRole('button', { name: 'World (3D)' });
+    const toolbar = page.getByTestId('world-gameplay-toolbar');
+    await toWorld.click({ timeout: 30000 });
+    await expect(toolbar).toBeVisible({ timeout: 30000 });
+
+    // CI's browser has no GPU, so the 3D scene may never paint. 25 s after
+    // the world data loads, the page gives up on it and goes back to the Hub
+    // with a "3D scene hit an error" note, which also closes any open panel.
+    // Wait until the scene has either painted or given up, so that switch
+    // can't happen in the middle of a test. If it gave up, go back to the
+    // world view; the page doesn't start that 25 s timer again until
+    // "Retry 3D" is pressed, so the view then stays put.
+    const gaveUp = page.getByText('The 3D scene hit an error', { exact: false });
+    const loading = page.getByTestId('world-entry-overlay');
+    await expect
+      .poll(async () => (await gaveUp.isVisible()) || !(await loading.isVisible()), { timeout: 60000 })
+      .toBe(true);
+    if (await gaveUp.isVisible()) {
+      await toWorld.click({ timeout: 30000 });
+      await expect(toolbar).toBeVisible({ timeout: 30000 });
+    }
   });
 
   // Each panel's title, and the name of its own close button.
@@ -126,12 +145,9 @@ test.describe('Concordia World Lens — toolbar panels', () => {
       const panelTitle = title(page);
 
       await expect(panelTitle).toBeHidden();
-      // CI's browser has no GPU, so the 3D scene can take over a minute to
-      // paint, and the "Entering Concordia" loading screen covers the
-      // toolbar until it does (after 25 s the page also gives up on 3D and
-      // falls back to the Hub). These tests are about the buttons and
-      // panels, not the 3D scene, so they send the click to the button
-      // itself instead of waiting for the loading screen to clear.
+      // Without a GPU the "Entering Concordia" loading screen can stay over
+      // the toolbar. These tests are about the buttons and panels, not the
+      // 3D scene, so they send the click to the button itself.
       await toolbarBtn.dispatchEvent('click');
       await expect(panelTitle).toBeVisible({ timeout: 10000 });
 
