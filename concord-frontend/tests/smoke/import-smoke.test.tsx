@@ -45,6 +45,12 @@ function loadAllowlist(): Record<string, string> {
 }
 
 async function importEach(targets: Target[]): Promise<Array<{ rel: string; err: string }>> {
+  // Load `three` once, fully, before the parallel imports below. Dozens of
+  // modules import it, and when two of them reach it at the same moment
+  // Node can throw "Cannot require() ES Module ... not yet fully loaded"
+  // (a load race it names itself). That made this test fail at random
+  // with ~33 three.js modules listed as "newly" broken.
+  await import('three');
   const settled = await Promise.all(
     targets.map(async (t) => {
       try {

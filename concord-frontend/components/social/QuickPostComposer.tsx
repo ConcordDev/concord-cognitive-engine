@@ -22,7 +22,7 @@
  *   - Loading spinner during the round-trip
  */
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Send, Hash, Sparkles, Loader2, AlertTriangle, Check,
@@ -88,6 +88,14 @@ export function QuickPostComposer({ currentUserId, username, onPosted, className
   const [mode, setMode] = useState<'post' | 'story'>('post');
   const [storySeen, setStorySeen] = useState(storyRequest);
   const [showSuccess, setShowSuccess] = useState(false);
+  // Clear the "Posted" flash after 1.5s. The timer lives in an effect so it
+  // is cancelled if the composer unmounts first (a closed sheet, a route
+  // change) instead of setting state on a component that is gone.
+  useEffect(() => {
+    if (!showSuccess) return;
+    const t = setTimeout(() => setShowSuccess(false), 1500);
+    return () => clearTimeout(t);
+  }, [showSuccess]);
   const [mentionedUsers, setMentionedUsers] = useState<string[]>([]);
   const privacyKey = `concord.social.composerPrivacy.${currentUserId}`;
   const readPrivacy = useCallback((): 'public' | 'followers' | 'private' => {
@@ -154,7 +162,6 @@ export function QuickPostComposer({ currentUserId, username, onPosted, className
       // Public default after every successful post.
       choosePrivacy('public');
       setShowSuccess(true);
-      setTimeout(() => setShowSuccess(false), 1500);
       useUIStore.getState().addToast({ type: 'success', message: 'Posted.' });
       // Refresh every surface that shows the viewer's posts — the feeds,
       // You > Posts, the profile post count, stories. Prefix keys only
