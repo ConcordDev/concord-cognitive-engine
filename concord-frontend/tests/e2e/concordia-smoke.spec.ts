@@ -107,6 +107,9 @@ test.describe('Concordia World Lens — toolbar panels', () => {
     await page.goto('/lenses/world?surface=os', { waitUntil: 'domcontentloaded', timeout: 30000 });
     await page.getByRole('button', { name: 'World (3D)' }).click({ timeout: 30000 });
     await expect(page.getByTestId('world-gameplay-toolbar')).toBeVisible({ timeout: 30000 });
+    // The "Entering Concordia" loading screen sits over the toolbar until the
+    // scene has painted its first frame; wait for it to go before clicking.
+    await expect(page.getByTestId('world-entry-overlay')).toBeHidden({ timeout: 60000 });
   });
 
   // Each panel's title, and the name of its own close button.

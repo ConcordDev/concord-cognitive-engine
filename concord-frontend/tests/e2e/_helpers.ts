@@ -140,6 +140,8 @@ export async function dismissFirstRunOverlays(page: Page) {
       localStorage.setItem('concord_cookie_consent', 'accepted');
       localStorage.setItem('world_lens_visited', '1');
       localStorage.setItem('concord_entered', 'true');
+      // The world lens's one-time intro cinematic covers the whole screen.
+      localStorage.setItem('concordia:tutorial:cinematic-seen', '1');
     } catch { /* private mode */ }
   });
 }
