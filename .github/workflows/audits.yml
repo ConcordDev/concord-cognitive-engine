@@ -51,7 +51,13 @@ jobs:
     # run cancelled at 45m13s with `npm run test:behavior` still an orphaned,
     # unfinished child process, not a real failure. 65 leaves real margin
     # over the documented worst case instead of matching the optimistic one.
-    timeout-minutes: 65
+    # Bumped 65→100 (2026-12-15): the suite has grown past that margin. On
+    # 2026-12-14 `test:main` alone took 61.5 min here (duration_ms 3693216,
+    # 53,115 tests) and the job ended at 64m34s; on 2026-12-15 the job hit
+    # 65 min and was cancelled with `test:main` still reporting results,
+    # before `test:behavior` or the tolerant runner's isolated re-runs could
+    # start. A cancelled job reports nothing, so the audit gave no verdict.
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
