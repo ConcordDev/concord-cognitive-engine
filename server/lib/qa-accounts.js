@@ -10,27 +10,33 @@
 // is reviewable in a diff, never inferred from a name pattern. Match is by
 // exact username, case-insensitive.
 
-import fs from "node:fs";
 import path from "node:path";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const QA_ACCOUNTS_PATH = path.join(here, "..", "config", "qa-accounts.json");
 
-export function loadQaUsernames(file = QA_ACCOUNTS_PATH) {
-  try {
-    const parsed = JSON.parse(fs.readFileSync(file, "utf8"));
-    if (!Array.isArray(parsed)) return new Set();
-    return new Set(parsed.map((e) => String(e?.username || "").trim().toLowerCase()).filter(Boolean));
-  } catch {
-    return new Set();
-  }
+/** Lower-cased username set from the parsed qa-accounts.json list. */
+export function toQaUsernameSet(list) {
+  if (!Array.isArray(list)) return new Set();
+  return new Set(list.map((e) => String(e?.username || "").trim().toLowerCase()).filter(Boolean));
 }
 
-let _cache = null;
+// The list is read once, when this module is imported at boot, so no request
+// ever waits on the disk for it. A missing or malformed file means no QA
+// accounts, the same as an empty list.
+let _bootList = [];
+try {
+  _bootList = createRequire(import.meta.url)(QA_ACCOUNTS_PATH);
+} catch {
+  _bootList = [];
+}
+const QA_USERNAMES = toQaUsernameSet(_bootList);
+
 /** True when `username` is a committed QA account. */
 export function isQaUsername(username, names = null) {
   if (!username) return false;
-  const set = names || (_cache ??= loadQaUsernames());
+  const set = names || QA_USERNAMES;
   return set.has(String(username).trim().toLowerCase());
 }
