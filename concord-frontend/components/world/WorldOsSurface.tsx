@@ -2188,6 +2188,12 @@ export default function WorldOsSurface() {
   const SCENE_BUILD_STALL_MS = 25000;
   useEffect(() => {
     if (sceneReady || sceneCrashed) return;
+    // Only time the scene while the player is actually in the 3D view. On
+    // the Hub (the default view) nothing is trying to paint, so the timer
+    // used to fire there anyway and show a false "3D scene hit an error"
+    // note; and if it was already running when the player switched to 3D,
+    // it could pull them back out well before 25 s of real loading.
+    if (viewMode !== 'explore') return;
     if (!engineChunkReady || worldDataState === 'loading') return;
     const t = setTimeout(() => {
       reportFrontendError(
@@ -2198,7 +2204,7 @@ export default function WorldOsSurface() {
       setViewMode('concordia');
     }, SCENE_BUILD_STALL_MS);
     return () => clearTimeout(t);
-  }, [engineChunkReady, worldDataState, sceneReady, sceneCrashed]);
+  }, [engineChunkReady, worldDataState, sceneReady, sceneCrashed, viewMode]);
 
   // 2026 parity polish — slide-overs surfacing existing simulation.
   // Mirrors the systemsPanel pattern from the chat lens.
