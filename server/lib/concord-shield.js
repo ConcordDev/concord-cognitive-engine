@@ -31,7 +31,9 @@
  */
 
 import crypto from "crypto";
-import { exec as execCb } from "child_process";
+import fs from "fs";
+import path from "path";
+import { exec as execCb, execFile } from "child_process";
 import { promisify } from "util";
 import logger from '../logger.js';
 import { LruMap, LruSet } from "./lru-map.js";
@@ -63,6 +65,73 @@ function clamp(v, min, max) {
 function safeExec(cmd, timeoutMs = 15000) {
   return execAsync(cmd, { timeout: timeoutMs, maxBuffer: 5 * 1024 * 1024 })
     .catch(err => ({ stdout: "", stderr: String(err?.message || err), failed: true }));
+}
+
+/**
+ * Find the file behind one of the caller's own uploads, for a shield scan.
+ * Members may only scan their own uploads (owner ruling, 2026-12-16), never an
+ * arbitrary server path. The DTU must exist, belong to the caller by its
+ * server-set owner, carry an artifact, and that artifact's file must resolve
+ * inside the artifact store (a DTU's artifact object can come from a client
+ * payload, so its diskPath alone is never trusted).
+ *
+ * @returns {{ ok: true, filePath: string } | { ok: false, error: string }}
+ */
+export function resolveOwnUploadForScan(dtu, userId, artifactRoot) {
+  if (!dtu) return { ok: false, error: "upload_not_found" };
+  const ownerId = dtu.ownerId || dtu.owner_user_id || null;
+  if (!userId || !ownerId || String(ownerId) !== String(userId)) {
+    return { ok: false, error: "not_your_upload" };
+  }
+  const diskPath = dtu.artifact?.diskPath;
+  if (typeof diskPath !== "string" || !diskPath) return { ok: false, error: "no_uploaded_file" };
+  let realFile, realRoot;
+  try {
+    realRoot = fs.realpathSync(artifactRoot);
+    realFile = fs.realpathSync(diskPath);
+  } catch {
+    return { ok: false, error: "no_uploaded_file" };
+  }
+  if (!realFile.startsWith(realRoot + path.sep)) return { ok: false, error: "not_your_upload" };
+  return { ok: true, filePath: realFile };
+}
+
+// Run one tool with an argument array, never through a shell, so a file path
+// or scanned content can't be read as shell syntax. Same result shape as
+// safeExec: on failure stdout is "" and stderr carries the error.
+function runTool(file, args, { timeoutMs = 15000, input } = {}) {
+  return new Promise((resolve) => {
+    let child;
+    try {
+      child = execFile(file, args, { timeout: timeoutMs, maxBuffer: 5 * 1024 * 1024 }, (err, stdout) => {
+        if (err) resolve({ stdout: "", stderr: String(err?.message || err), failed: true, partialStdout: String(stdout || "") });
+        else resolve({ stdout: String(stdout || ""), stderr: "", failed: false });
+      });
+    } catch (err) {
+      resolve({ stdout: "", stderr: String(err?.message || err), failed: true, partialStdout: "" });
+      return;
+    }
+    if (child.stdin) {
+      child.stdin.on("error", () => {});
+      if (input != null) child.stdin.end(input);
+      else child.stdin.end();
+    }
+  });
+}
+
+// `a || b` without a shell: try the first tool, fall back to the second.
+// Like the shell form, a successful fallback keeps the first tool's output too.
+async function runEither(first, second, opts) {
+  const a = await runTool(first[0], first[1], opts);
+  if (!a.failed) return a;
+  const b = await runTool(second[0], second[1], opts);
+  if (!b.failed) return { ...b, stdout: a.partialStdout + b.stdout };
+  return b;
+}
+
+// A scan target must be an absolute path: it starts with "/", so a tool can't read it as an option.
+function isSafeScanPath(p) {
+  return typeof p === "string" && p.startsWith("/") && !p.includes("\0") && !p.includes("\n");
 }
 
 // ── Constants ───────────────────────────────────────────────────────────────
@@ -422,10 +491,14 @@ export async function scanWithClamAV(filePath) {
   }
 
   try {
-    // Try clamd first (faster — daemon mode)
-    const { stdout, stderr, failed } = await safeExec(
-      `clamdscan --no-summary --stdout "${filePath}" 2>/dev/null || clamscan --no-summary --stdout "${filePath}" 2>/dev/null`,
-      30000
+    if (!isSafeScanPath(filePath)) {
+      return { clean: true, skipped: true, reason: "invalid_scan_path" };
+    }
+    // Try clamd first (faster — daemon mode). Argument arrays, no shell.
+    const { stdout, stderr, failed } = await runEither(
+      ["clamdscan", ["--no-summary", "--stdout", filePath]],
+      ["clamscan", ["--no-summary", "--stdout", filePath]],
+      { timeoutMs: 30000 }
     );
 
     const output = stdout || stderr || "";
@@ -597,13 +670,21 @@ export async function classifyWithYARA(filePath, content) {
   }
 
   try {
-    // YARA-X or classic YARA
-    const target = filePath ? `"${filePath}"` : "-";
-    const cmd = filePath
-      ? `yara -r /etc/yara/rules/ "${filePath}" 2>/dev/null || yara-x scan /etc/yara/rules/ "${filePath}" 2>/dev/null`
-      : `echo "${content?.slice(0, 10000)}" | yara -r /etc/yara/rules/ - 2>/dev/null`;
-
-    const { stdout, failed } = await safeExec(cmd, 20000);
+    // YARA-X or classic YARA. Argument arrays and stdin, no shell: the path
+    // and the scanned content are data, never shell syntax.
+    if (filePath && !isSafeScanPath(filePath)) {
+      return classifyWithHeuristics(content);
+    }
+    const { stdout, failed } = filePath
+      ? await runEither(
+          ["yara", ["-r", "/etc/yara/rules/", filePath]],
+          ["yara-x", ["scan", "/etc/yara/rules/", filePath]],
+          { timeoutMs: 20000 }
+        )
+      : await runTool("yara", ["-r", "/etc/yara/rules/", "-"], {
+          timeoutMs: 20000,
+          input: `${String(content ?? "").slice(0, 10000)}\n`,
+        });
 
     if (failed || !stdout.trim()) {
       return classifyWithHeuristics(content);
