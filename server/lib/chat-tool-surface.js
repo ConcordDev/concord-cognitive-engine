@@ -216,6 +216,7 @@ export const AGENT_LOOP_TOOLS = Object.freeze([
   { name: "conkay_design", description: "ConKay sizing check: hand calc + FEA + safety-factor pass/fail from a plain-language spec.", params: { text: { type: "string", required: true } } },
   { name: "conkay_solve", description: "Run one ConKay solver against a Design IR (MCP bridge).", params: { solver_id: { type: "string", required: true }, ir: { type: "object", required: false } } },
   { name: "conkay_solver_list", description: "List ConKay solvers (MCP bridge).", params: { domain: { type: "string", required: false } } },
+  { name: "conkay_engine_list", description: "List ConKay external engines (MCP bridge).", params: {} },
   { name: "conkay_ir_schema", description: "Worked Design IR example + contract hints (MCP bridge).", params: {} },
   { name: "conkay_compile_brief", description: "Compile a short design brief into Design IR (MCP bridge). Missing sizes stay missing.", params: { brief: { type: "string", required: false }, text: { type: "string", required: false } } },
   { name: "run_python", description: "Python in the isolated Pyodide worker.", params: { code: { type: "string", required: true } } },

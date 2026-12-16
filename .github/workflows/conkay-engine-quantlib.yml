@@ -26,5 +26,6 @@ jobs:
         env:
           CONKAY_ENGINE_QUANTLIB_BIN: /opt/concord-engines/quantlib/bin/python
         run: |
+          set -o pipefail  # a failing test fails the lane, not only a skipped one
           node --test server/tests/conkay/engines/quantlib.test.js 2>&1 | tee /tmp/engine-tests.log
           grep -q "ℹ skipped 0" /tmp/engine-tests.log

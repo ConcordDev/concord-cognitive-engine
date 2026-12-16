@@ -34,5 +34,6 @@ jobs:
         run: |
           source /opt/openfoam2406/etc/bashrc || source /usr/lib/openfoam/openfoam2406/etc/bashrc
           which blockMesh icoFoam postProcess
+          set -o pipefail  # a failing test fails the lane, not only a skipped one
           node --test server/tests/conkay/engines/openfoam.test.js 2>&1 | tee /tmp/engine-tests.log
           grep -q "ℹ skipped 0" /tmp/engine-tests.log

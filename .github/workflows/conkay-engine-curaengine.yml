@@ -28,5 +28,6 @@ jobs:
           CONKAY_ENGINE_CURAENGINE_BIN: /opt/concord-engines/curaengine/bin/python
           CONKAY_CURAENGINE_DEFJSON: /usr/share/cura/resources/definitions/fdmprinter.def.json
         run: |
+          set -o pipefail  # a failing test fails the lane, not only a skipped one
           node --test server/tests/conkay/engines/curaengine.test.js 2>&1 | tee /tmp/engine-tests.log
           grep -q "ℹ skipped 0" /tmp/engine-tests.log

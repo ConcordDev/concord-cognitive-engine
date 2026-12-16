@@ -74,6 +74,9 @@ const VERIFIED_TRUTHFUL = [
   "schema_status", "pod_status", "reflect_stats", "reflect_rescan",
   "vault_stats", "dila_status", "dila_skill_list", "dila_repair",
   "dhtp_stats", "dtu_retrieval_eval",
+  // added after the Addendum: the engine framework's inventory (SXE-00) —
+  // conkayEngineListMcp reads only internal actor args, like conkay_ir_schema
+  "conkay_engine_list",
   // organ forwarders — no caller passes args, no record names a field
   "browser_check_coins", "browser_check_incidents", "browser_check_rate_limits",
   "sentinel_watch", "sentinel_review_alerts", "sentinel_health_snapshot", "sentinel_gate_diff",
@@ -89,11 +92,13 @@ const VERIFIED_TRUTHFUL = [
 ];
 
 describe("56-schema tail", () => {
-  it("the tail is fully accounted: 7 derived + 49 verified-truthful = the 56 of Addendum 7 §3", () => {
+  // The Addendum's 56 = 7 derived + 49 verified-truthful; conkay_engine_list
+  // (SXE-00) joined the verified-truthful list afterwards, so 50 stay empty.
+  it("the tail is fully accounted: 7 derived + 49 verified-truthful = the 56 of Addendum 7 §3, plus conkay_engine_list", () => {
     assert.equal(Object.keys(DERIVED).length, 7);
-    assert.equal(VERIFIED_TRUTHFUL.length, 49);
+    assert.equal(VERIFIED_TRUTHFUL.length, 50);
     const empty = MCP_TOOLS.filter((t) => Object.keys(t.inputSchema?.properties || {}).length === 0);
-    assert.equal(empty.length, 49, "empty-schema count falls by exactly the derived set (56 → 49)");
+    assert.equal(empty.length, 50, "empty-schema count: the Addendum's 49 plus conkay_engine_list");
     assert.deepEqual(empty.map((t) => t.name).sort(), [...VERIFIED_TRUTHFUL].sort(),
       "the remaining empty schemas are exactly the verified-truthful list, by name");
   });
@@ -127,7 +132,8 @@ describe("56-schema tail", () => {
 
   // embedding_search joined the real-auth set in #1785 (FIX-ALL Q34), moving one tool anonymous -> real (99/25 -> 100/24).
   // walk_guide joined anonymous-by-design with the Walk → Registry Merge Pilot (2026-11-06), moving the census 100/24 of 127 -> 100/25 of 128; CONCORD_WALK_OVERLAY=off unregisters it (back to 127).
-  it("boundaries: tier census (100 real / 3 local / 25 anonymous of 128)", () => {
+  // conkay_engine_list joined the MCP Execution Bridge real-auth set with the engine framework (SXE-00), moving the census 100/25 of 128 -> 101/25 of 129.
+  it("boundaries: tier census (101 real / 3 local / 25 anonymous of 129)", () => {
     const start = SERVER_SRC.indexOf("const MCP_TOOLS_REQUIRE_REAL_AUTH = new Set([");
     assert.ok(start >= 0);
     const block = SERVER_SRC.slice(start, SERVER_SRC.indexOf("]);", start));
@@ -136,8 +142,8 @@ describe("56-schema tail", () => {
     for (const t of MCP_TOOLS) {
       counts[realSet.has(t.name) ? "real" : MCP_TOOLS_LOCAL_OR_REAL_AUTH.has(t.name) ? "local" : "anonymous"]++;
     }
-    assert.equal(MCP_TOOLS.length, 128);
-    assert.deepEqual(counts, { real: 100, local: 3, anonymous: 25 });
+    assert.equal(MCP_TOOLS.length, 129);
+    assert.deepEqual(counts, { real: 101, local: 3, anonymous: 25 });
   });
 
   it("boundaries: validation still fires where it did before the tail pass", async () => {

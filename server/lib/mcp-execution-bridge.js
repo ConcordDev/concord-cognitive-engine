@@ -324,6 +324,18 @@ export async function conkaySolverListMcp(db, args = {}, STATE = null, callCtx =
   // Side-effect import registers every solver on the registry
   const { listSolvers } = await import("./conkay/index.js");
   let solvers = listSolvers();
+  // SX-XC-01: annotate with the fidelity router's tier table — every
+  // solver is listed with its engineDependent flag and per-tier
+  // availability, so a caller can see an engine tier is out of reach
+  // before it asks for it.
+  const { listTieredSolvers } = await import("./conkay/select.js");
+  const tiered = new Map(listTieredSolvers().map((t) => [t.id, t]));
+  solvers = solvers.map((s) => {
+    const t = tiered.get(s.id);
+    return t
+      ? { ...s, engineDependent: t.engineDependent, tiers: t.tiers }
+      : { ...s, engineDependent: false };
+  });
   if (clean.domain) {
     const d = String(clean.domain);
     solvers = solvers.filter((s) => s.domain === d || (s.domains || []).includes(d));
@@ -340,6 +352,35 @@ export async function conkaySolverListMcp(db, args = {}, STATE = null, callCtx =
     actor_id: imp.actorId,
     audited: true,
     note: "screening=true means screening-level, not a design check; unknown stays unknown",
+  };
+}
+
+/**
+ * conkay_engine_list — ConKay engine framework inventory (SXE-00).
+ * Serves the same engineListReport as GET /api/conkay/engines.
+ */
+export async function conkayEngineListMcp(db, args = {}, STATE = null, callCtx = null) {
+  const clean = stripInternalArgs(args);
+  const actor = actorFromCallCtx(callCtx, args);
+  const imp = rejectImpersonation(actor, clean);
+  if (!imp.ok) return { ok: false, ...imp };
+
+  const auth = authorizeBridgeCall({
+    actor,
+    tool: "conkay_engine_list",
+    risk: BRIDGE_RISK.READ,
+  });
+  if (!auth.ok) return { ok: false, ...auth };
+
+  const { engineListReport } = await import("./conkay/engines/index.js");
+  const report = engineListReport();
+  return {
+    ok: true,
+    total: report.total,
+    engines: report.engines,
+    actor_id: imp.actorId,
+    audited: true,
+    note: "present=false means the engine binary is not installed on this host; solvers that need it return NOT_COMPUTED engine_unavailable:<id>, never a fallback number",
   };
 }
 
