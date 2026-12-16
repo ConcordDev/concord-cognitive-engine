@@ -33,6 +33,12 @@ kept for provenance and should not be read as current counts.
 
 ---
 
+## 2026-12-16 — owner-authorized single-finding baseline add (PR #3279, heavy engines)
+
+One finding added to `audit/detectors/BASELINE.json` (828 fingerprints, totals 0 critical / 446 high / 256 medium / 68 low / 72 info = 842; `BUDGET.json` v15 `maxTotal` 1000 unchanged). Authorized by the owner on 2026-12-16 ("Accept in baseline"). No other finding was added or removed.
+
+- `raw-fetch-egress` / `raw_fetch_dynamic_url` (high) at `server/lib/conkay/engines/rpc.js:109`: the ConKay engine RPC client's `fetch(endpoint, …)` in `runRemoteEngine`. The endpoint comes only from operator configuration (`CONKAY_ENGINE_RPC_URL_<ENGINE>` via `resolveRpcEndpoint`), never from a request, and the call carries the engine host's bearer token. The detector's suggested fix, `fetchPublicUrl`, rejects private addresses, so routing through it would block the private compute host this client exists to reach. This is the same class as the already-baselined operator-configured brain and vision calls (`server/lib/vision-inference.js:127`, `server/lib/inference/ollama-client.js`, `server/lib/brain-router.js`, `server/lib/repair-brain.js`). A narrower guard for operator-configured endpoints was the alternative the owner did not take for now.
+
 ## 2026-12-11 — owner-authorized BASELINE + BUDGET refresh (CI green)
 
 > **LIVE.** Supersedes the 2026-09-10 entry below as the current picture.

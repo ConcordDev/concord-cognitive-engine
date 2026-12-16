@@ -3,11 +3,11 @@
   "generatedAt": "2026-12-11T22:17:00.779Z",
   "totals": {
     "critical": 0,
-    "high": 445,
+    "high": 446,
     "medium": 256,
     "low": 68,
     "info": 72,
-    "total": 841
+    "total": 842
   },
   "detectorCount": 53,
   "fingerprints": {
@@ -6626,6 +6626,14 @@
       "kind": "static",
       "location": "docs/lens-specs/photography-capability-map.md:125",
       "message": "docs/lens-specs/photography-capability-map.md:125 claims something is fixed/closed, referencing \"components/photography/LightroomDarkroomPanel.tsx\", but that file no longer exists — verify the claim i"
+    },
+    "2b9f43f072ad7947": {
+      "detector": "raw-fetch-egress",
+      "id": "raw_fetch_dynamic_url",
+      "severity": "high",
+      "kind": "static",
+      "location": "server/lib/conkay/engines/rpc.js:109",
+      "message": "Raw fetch on a non-literal URL outside the SSRF guard — route through fetchPublicUrl (server/lib/public-fetch.js) or the connector guard"
     }
   }
 }
