@@ -43236,7 +43236,7 @@ const ALL_LENS_DOMAINS = [
 ];
 const UNIVERSAL_ACTIONS = ["analyze", "generate", "suggest"];
 import createLDKRouter from "./routes/ldk.js";
-app.use("/api/ldk", createLDKRouter({ ALL_LENS_DOMAINS, registerLensAction }));
+app.use("/api/ldk", createLDKRouter({ ALL_LENS_DOMAINS, registerLensAction, requireRole }));
 
 // ===== MARKETPLACE LENS REGISTRY (112 LENSES) =====
 import createMarketplaceLensRegistryRouter from "./routes/marketplace-lens-registry.js";

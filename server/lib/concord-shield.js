@@ -31,7 +31,7 @@
  */
 
 import crypto from "crypto";
-import { exec as execCb } from "child_process";
+import { exec as execCb, execFile } from "child_process";
 import { promisify } from "util";
 import logger from '../logger.js';
 import { LruMap, LruSet } from "./lru-map.js";
@@ -63,6 +63,44 @@ function clamp(v, min, max) {
 function safeExec(cmd, timeoutMs = 15000) {
   return execAsync(cmd, { timeout: timeoutMs, maxBuffer: 5 * 1024 * 1024 })
     .catch(err => ({ stdout: "", stderr: String(err?.message || err), failed: true }));
+}
+
+// Run one tool with an argument array, never through a shell, so a file path
+// or scanned content can't be read as shell syntax. Same result shape as
+// safeExec: on failure stdout is "" and stderr carries the error.
+function runTool(file, args, { timeoutMs = 15000, input } = {}) {
+  return new Promise((resolve) => {
+    let child;
+    try {
+      child = execFile(file, args, { timeout: timeoutMs, maxBuffer: 5 * 1024 * 1024 }, (err, stdout) => {
+        if (err) resolve({ stdout: "", stderr: String(err?.message || err), failed: true, partialStdout: String(stdout || "") });
+        else resolve({ stdout: String(stdout || ""), stderr: "", failed: false });
+      });
+    } catch (err) {
+      resolve({ stdout: "", stderr: String(err?.message || err), failed: true, partialStdout: "" });
+      return;
+    }
+    if (child.stdin) {
+      child.stdin.on("error", () => {});
+      if (input != null) child.stdin.end(input);
+      else child.stdin.end();
+    }
+  });
+}
+
+// `a || b` without a shell: try the first tool, fall back to the second.
+// Like the shell form, a successful fallback keeps the first tool's output too.
+async function runEither(first, second, opts) {
+  const a = await runTool(first[0], first[1], opts);
+  if (!a.failed) return a;
+  const b = await runTool(second[0], second[1], opts);
+  if (!b.failed) return { ...b, stdout: a.partialStdout + b.stdout };
+  return b;
+}
+
+// A scan target must be an absolute path: it starts with "/", so a tool can't read it as an option.
+function isSafeScanPath(p) {
+  return typeof p === "string" && p.startsWith("/") && !p.includes("\0") && !p.includes("\n");
 }
 
 // ── Constants ───────────────────────────────────────────────────────────────
@@ -422,10 +460,14 @@ export async function scanWithClamAV(filePath) {
   }
 
   try {
-    // Try clamd first (faster — daemon mode)
-    const { stdout, stderr, failed } = await safeExec(
-      `clamdscan --no-summary --stdout "${filePath}" 2>/dev/null || clamscan --no-summary --stdout "${filePath}" 2>/dev/null`,
-      30000
+    if (!isSafeScanPath(filePath)) {
+      return { clean: true, skipped: true, reason: "invalid_scan_path" };
+    }
+    // Try clamd first (faster — daemon mode). Argument arrays, no shell.
+    const { stdout, stderr, failed } = await runEither(
+      ["clamdscan", ["--no-summary", "--stdout", filePath]],
+      ["clamscan", ["--no-summary", "--stdout", filePath]],
+      { timeoutMs: 30000 }
     );
 
     const output = stdout || stderr || "";
@@ -597,13 +639,21 @@ export async function classifyWithYARA(filePath, content) {
   }
 
   try {
-    // YARA-X or classic YARA
-    const target = filePath ? `"${filePath}"` : "-";
-    const cmd = filePath
-      ? `yara -r /etc/yara/rules/ "${filePath}" 2>/dev/null || yara-x scan /etc/yara/rules/ "${filePath}" 2>/dev/null`
-      : `echo "${content?.slice(0, 10000)}" | yara -r /etc/yara/rules/ - 2>/dev/null`;
-
-    const { stdout, failed } = await safeExec(cmd, 20000);
+    // YARA-X or classic YARA. Argument arrays and stdin, no shell: the path
+    // and the scanned content are data, never shell syntax.
+    if (filePath && !isSafeScanPath(filePath)) {
+      return classifyWithHeuristics(content);
+    }
+    const { stdout, failed } = filePath
+      ? await runEither(
+          ["yara", ["-r", "/etc/yara/rules/", filePath]],
+          ["yara-x", ["scan", "/etc/yara/rules/", filePath]],
+          { timeoutMs: 20000 }
+        )
+      : await runTool("yara", ["-r", "/etc/yara/rules/", "-"], {
+          timeoutMs: 20000,
+          input: `${String(content ?? "").slice(0, 10000)}\n`,
+        });
 
     if (failed || !stdout.trim()) {
       return classifyWithHeuristics(content);

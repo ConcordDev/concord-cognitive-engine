@@ -330,7 +330,12 @@ export function publishLens(lensData) {
     return { ok: false, error: "lensData.handler (source code) is required" };
   }
 
-  const domain = lensData.domain.toLowerCase().replace(/\s+/g, "-");
+  const domain = String(lensData.domain).toLowerCase().replace(/\s+/g, "-");
+  // The domain becomes a file name under server/domains and a folder under
+  // app/lenses, so it must be a plain slug: no dots, slashes or other path parts.
+  if (!/^[a-z][a-z0-9-]{0,63}$/.test(domain)) {
+    return { ok: false, error: "lensData.domain must be lowercase letters, digits and hyphens, starting with a letter" };
+  }
 
   // Lint check before writing
   const lintResult = lintLens(lensData.handler);
