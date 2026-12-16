@@ -154,6 +154,16 @@ function screenshotPath(worldId: string, action: string): string {
   return path.join(dir, `${action}.png`);
 }
 
+// The world screenshots are docs artefacts, not assertions (see the catch
+// blocks below). Without a GPU, a screenshot taken while the 3D scene is
+// still loading waits for a frame the busy renderer can take minutes to
+// produce: each "open panel via command palette" test, which shoots ~3 s
+// after load, took 2.2-2.4 min on CI against ~31 s for its sibling that
+// waits 10 s first, and those five tests alone pushed E2E Core past its
+// 20-minute limit. Give each shot a bounded wait; a timeout lands in the
+// same catch as a crash and is written down as a skipped screenshot.
+const SCREENSHOT_TIMEOUT_MS = 15_000;
+
 let _session: Awaited<ReturnType<typeof makeTestSession>> | null = null;
 
 test.beforeAll(async ({ request }) => {
@@ -248,7 +258,7 @@ for (const worldId of CANON_WORLDS) {
         if (!page.isClosed() && !renderedCrashed) {
           try {
             await page.waitForTimeout(400);
-            await page.screenshot({ path: screenshotPath(worldId, 'load'), fullPage: false });
+            await page.screenshot({ path: screenshotPath(worldId, 'load'), fullPage: false, timeout: SCREENSHOT_TIMEOUT_MS });
           } catch (err) {
             const msg = (err as Error)?.message ?? String(err);
             fs.writeFileSync(
@@ -321,7 +331,7 @@ for (const worldId of CANON_WORLDS) {
         // sibling `load + scene-ready` test. Skip cleanly if the tab died.
         if (!page.isClosed() && !renderedCrashed) {
           try {
-            await page.screenshot({ path: screenshotPath(worldId, 'panel-open'), fullPage: false });
+            await page.screenshot({ path: screenshotPath(worldId, 'panel-open'), fullPage: false, timeout: SCREENSHOT_TIMEOUT_MS });
             await page.keyboard.press('Escape');
           } catch (err) {
             const msg = (err as Error)?.message ?? String(err);

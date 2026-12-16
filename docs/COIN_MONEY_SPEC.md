@@ -303,7 +303,7 @@ Add a test that greps production route registration for any mint/credit path out
 
 ## 6. Required tests (ES modules, `node:test` + `node:assert/strict`, in-memory better-sqlite3 + `runMigrations`, fake Stripe via `_setStripeClientForTest`). Each must fail on `d04af5b998` unless marked.
 
-File `server/tests/economy/coin-money-spec.test.js`:
+File `server/tests/economy/coin-money-spec.test.js` (planned, not written yet):
 1. **P0 min $5**: 4 coins → `below_minimum_purchase`; 5 accepted. Web and mobile minimums = 5.
 2. **P0 daily cap**: $2,000 accepted; a purchase that takes the rolling 24h total over $2,000 → `daily_purchase_cap`.
 3. **D1 quote**: `quoteCoinPurchase(5|20|100)` totals **557 / 2101 / 10340**; fee line 57 / 101 / 340; `taxCents === 0`. For coins 5..2000, `total == ceil((coins×100 + 40)/0.971)` and `total − stripeFee(total) − coins×100 ≥ 10`.
