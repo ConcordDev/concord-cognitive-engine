@@ -5,6 +5,10 @@ lens ("The Stall", 2026-11-18, branch `claude/modest-allen-u4breb`,
 commits `f2b756286` → `992460ac2`, follow-ups in issue #2392). Follow it in
 order. Each step has a gate, and a step isn't done until its gate passes.
 
+Run this inside `docs/LENS_ASSEMBLY_LINE.md`, which adds the product stages
+(users and jobs, parity with depth, first run, in and out, an outside role walk)
+around these steps so a lens comes out finished in one pass.
+
 Companion docs: `docs/LENS_CONSOLIDATION_PLAYBOOK.md` (un-stacking a welded
 page; do it first if the lens scores heavy in `audit/lens-stacking-report.md`),
 `docs/UI_QUALITY_RUBRIC.md` (the premium bar), CLAUDE.md "How we work here"
