@@ -26,5 +26,6 @@ jobs:
         env:
           CONKAY_ENGINE_PLASMAPY_BIN: /opt/concord-engines/plasmapy/bin/python
         run: |
+          set -o pipefail  # a failing test fails the lane, not only a skipped one
           node --test server/tests/conkay/engines/plasmapy.test.js 2>&1 | tee /tmp/engine-tests.log
           grep -q "ℹ skipped 0" /tmp/engine-tests.log

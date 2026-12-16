@@ -30,5 +30,6 @@ jobs:
           exit 1
       - name: Run engine tests (skips fail the lane)
         run: |
+          set -o pipefail  # a failing test fails the lane, not only a skipped one
           node --test server/tests/conkay/engines/<ENGINE_ID>/ 2>&1 | tee /tmp/engine-tests.log
           grep -q "ℹ skipped 0" /tmp/engine-tests.log

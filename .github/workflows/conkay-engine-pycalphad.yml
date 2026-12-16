@@ -28,5 +28,6 @@ jobs:
           CONKAY_ENGINE_PYCALPHAD_BIN: /opt/concord-engines/pycalphad/bin/python
           CONKAY_PYCALPHAD_TDB: /opt/concord-engines/pycalphad/alzn.tdb
         run: |
+          set -o pipefail  # a failing test fails the lane, not only a skipped one
           node --test server/tests/conkay/engines/pycalphad.test.js 2>&1 | tee /tmp/engine-tests.log
           grep -q "ℹ skipped 0" /tmp/engine-tests.log
