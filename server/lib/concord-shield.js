@@ -31,6 +31,8 @@
  */
 
 import crypto from "crypto";
+import fs from "fs";
+import path from "path";
 import { exec as execCb, execFile } from "child_process";
 import { promisify } from "util";
 import logger from '../logger.js';
@@ -63,6 +65,35 @@ function clamp(v, min, max) {
 function safeExec(cmd, timeoutMs = 15000) {
   return execAsync(cmd, { timeout: timeoutMs, maxBuffer: 5 * 1024 * 1024 })
     .catch(err => ({ stdout: "", stderr: String(err?.message || err), failed: true }));
+}
+
+/**
+ * Find the file behind one of the caller's own uploads, for a shield scan.
+ * Members may only scan their own uploads (owner ruling, 2026-12-16), never an
+ * arbitrary server path. The DTU must exist, belong to the caller by its
+ * server-set owner, carry an artifact, and that artifact's file must resolve
+ * inside the artifact store (a DTU's artifact object can come from a client
+ * payload, so its diskPath alone is never trusted).
+ *
+ * @returns {{ ok: true, filePath: string } | { ok: false, error: string }}
+ */
+export function resolveOwnUploadForScan(dtu, userId, artifactRoot) {
+  if (!dtu) return { ok: false, error: "upload_not_found" };
+  const ownerId = dtu.ownerId || dtu.owner_user_id || null;
+  if (!userId || !ownerId || String(ownerId) !== String(userId)) {
+    return { ok: false, error: "not_your_upload" };
+  }
+  const diskPath = dtu.artifact?.diskPath;
+  if (typeof diskPath !== "string" || !diskPath) return { ok: false, error: "no_uploaded_file" };
+  let realFile, realRoot;
+  try {
+    realRoot = fs.realpathSync(artifactRoot);
+    realFile = fs.realpathSync(diskPath);
+  } catch {
+    return { ok: false, error: "no_uploaded_file" };
+  }
+  if (!realFile.startsWith(realRoot + path.sep)) return { ok: false, error: "not_your_upload" };
+  return { ok: true, filePath: realFile };
 }
 
 // Run one tool with an argument array, never through a shell, so a file path

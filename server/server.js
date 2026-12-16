@@ -2349,7 +2349,7 @@ import { reconcileArtifactTypes } from "./lib/lens-artifact-types.js";
 import { pickLegacyShadow } from "./lib/whiteboard-board-artifacts.js";
 import { accumulate as accumulateSessionContext, getContextSnapshot, getAccumulatorMetrics, cleanupExpiredSessions as cleanupAccumulatorSessions } from "./lib/session-context-accumulator.js";
 import { detectForge, runForgePipeline, saveForgedDTU, deleteForgedDTU, saveAndList, iterateForge, recordForgeMetric, getForgeMetrics, recordEmergentContribution } from "./lib/inline-dtu-forge.js";
-import { initializeShield, scanContent as shieldScanContent, scanHashAgainstLattice, runAnalysisPipeline as shieldAnalyze, classifyWithYARA, runProphet as shieldProphet, runSurgeon as shieldSurgeon, runGuardian as shieldGuardian, propagateThreatToLattice, shieldHeartbeatTick, computeSecurityScore, detectShieldIntent, performSweep, processUserReport, retractUserReport, getThreatFeed, getFirewallRules, getPredictions, getShieldMetrics, queueScan as shieldQueueScan, createThreatDTU, THREAT_SUBTYPES, SCAN_MODES } from "./lib/concord-shield.js";
+import { initializeShield, resolveOwnUploadForScan, scanContent as shieldScanContent, scanHashAgainstLattice, runAnalysisPipeline as shieldAnalyze, classifyWithYARA, runProphet as shieldProphet, runSurgeon as shieldSurgeon, runGuardian as shieldGuardian, propagateThreatToLattice, shieldHeartbeatTick, computeSecurityScore, detectShieldIntent, performSweep, processUserReport, retractUserReport, getThreatFeed, getFirewallRules, getPredictions, getShieldMetrics, queueScan as shieldQueueScan, createThreatDTU, THREAT_SUBTYPES, SCAN_MODES } from "./lib/concord-shield.js";
 import registerShieldRoutes from "./routes/shield.js";
 import { initializeMesh, detectChannels as meshDetectChannels, getChannelStatus as meshGetChannelStatus, getNodeId as meshGetNodeId, sendDTU as meshSendDTU, receiveDTU as meshReceiveDTU, initiateTransfer as meshInitiateTransfer, getTransferStatus as meshGetTransferStatus, registerPeer as meshRegisterPeer, getPeers as meshGetPeers, getTopology as meshGetTopology, getMeshMetrics, getTransmissionStats as meshGetTransmissionStats, getPendingQueue as meshGetPendingQueue, configureRelay as meshConfigureRelay, detectMeshIntent, meshHeartbeatTick, planOfflineSync as meshPlanOfflineSync, TRANSPORT_LAYERS, TRANSPORT_LIST, RELAY_PRIORITIES } from "./lib/concord-mesh.js";
 import registerMeshRoutes from "./routes/mesh.js";
@@ -33145,8 +33145,28 @@ function requireShieldAdminRole(ctx) {
 }
 
 register("shield", "scan", async (ctx, input) => {
-  const content = input.content || input.data || "";
+  let content = input.content || input.data || "";
   const fileHash = input.hash || input.fileHash || input.sha256 || "";
+
+  // File scans: a member may scan only one of their own uploads, named by its
+  // DTU id (owner ruling, 2026-12-16). A raw server path is honoured only for
+  // trusted internal callers.
+  let scanFilePath = null;
+  if (input.filePath && ctx?.internal !== true) {
+    return { ok: false, error: "file_path_not_allowed: scan one of your own uploads by its dtuId" };
+  }
+  if (input.filePath) scanFilePath = String(input.filePath);
+  if (input.dtuId) {
+    const { ARTIFACT_ROOT } = await import("./lib/artifact-store.js");
+    const own = resolveOwnUploadForScan(STATE.dtus.get(String(input.dtuId)), ctx?.actor?.userId, ARTIFACT_ROOT);
+    if (!own.ok) return own;
+    scanFilePath = own.filePath;
+    if (!content) {
+      const buf = retrieveArtifact(String(input.dtuId), STATE.dtus.get(String(input.dtuId)).artifact);
+      content = buf ? buf.toString("utf8") : "";
+    }
+    if (!content) return { ok: false, error: "no_uploaded_file" };
+  }
 
   // Hash-only lookup (instant)
   if (fileHash && !content) {
@@ -33171,13 +33191,13 @@ register("shield", "scan", async (ctx, input) => {
       source: input.source || "api",
       scanMode: SCAN_MODES.USER_INITIATED,
       userId: ctx?.actor?.userId || input.userId,
-      filePath: input.filePath || null,
+      filePath: scanFilePath,
     });
     return result;
   }
 
   return { ok: false, error: "Provide content or hash to scan" };
-}, { description: "Submit file content or hash for security analysis." });
+}, { description: "Submit content, a hash, or one of your own uploads (dtuId) for security analysis." });
 
 register("shield", "status", (ctx, input) => {
   const userId = ctx?.actor?.userId || input.userId || "anonymous";
