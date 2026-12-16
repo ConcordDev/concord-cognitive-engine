@@ -394,13 +394,25 @@ jobs:
           node scripts/author/census.mjs --ci
 
       # tests/walk-check-spec.test.js drives a real Chromium through
-      # scripts/walk/run-check.mjs, which loads Playwright from the server
-      # install. Without the browser binary every one of its checks fails with
-      # "Executable doesn't exist" (12 failures on the 2026-12-14 nightly).
-      # full-suite.yml installs it the same way for the shard that holds it.
+      # scripts/walk/run-check.mjs. Without the browser binary every one of its
+      # checks fails with "Executable doesn't exist" (12 failures on the
+      # 2026-12-14 nightly).
+      #
+      # run-check.mjs loads the repo-root Playwright first and only falls back
+      # to the server one when the root package is missing. This job installs
+      # both (`npm ci` at the root above, `npm ci` in server/), and they pin
+      # different Playwright versions, so each expects a different Chromium
+      # build. Installing only server's build left the root Playwright looking
+      # for a browser that was never downloaded (2026-12-16 nightly: wanted
+      # chromium_headless_shell-1187, found 1255). Install the browser for both,
+      # so whichever Playwright run-check loads finds its own build.
+      # full-suite.yml installs only the server one because it never installs
+      # the root packages, so run-check always falls back to server there.
       - name: Install Chromium for browser-driven server tests
-        working-directory: server
-        run: npx playwright install --with-deps chromium || (sleep 10 && npx playwright install --with-deps chromium)
+        run: |
+          install_chromium() { npx playwright install --with-deps chromium || (sleep 10 && npx playwright install --with-deps chromium); }
+          (cd server && install_chromium)
+          install_chromium
 
       - name: Server test suite
         working-directory: server
