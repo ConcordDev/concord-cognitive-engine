@@ -59,14 +59,14 @@ function parseMatrix(inputs, field) {
   if (!Array.isArray(M) || M.length !== 3 || !M.every((r) => Array.isArray(r) && r.length === 3)) {
     return { error: `missing_input:${field} (a 3x3 matrix as [[a,b,c],[d,e,f],[g,h,i]])` };
   }
-  for (let i = 0; i < 3; i += 1) for (let j = 0; j < 3; j += 1) {
+  for (let i = 0; i < 3; i += 1) {for (let j = 0; j < 3; j += 1) {
     if (typeof M[i][j] !== "number" || !Number.isFinite(M[i][j])) {
       return { error: `invalid_input:${field} entry [${i}][${j}] is not a finite number` };
     }
     if (Math.abs(M[i][j]) > ENTRY_CAP) {
       return { error: `invalid_input:${field} entry [${i}][${j}] exceeds the 1e150 envelope — products of entries would overflow double precision` };
     }
-  }
+  }}
   return { matrix: M.map((r) => [...r]) };
 }
 
@@ -123,10 +123,10 @@ function verifyPairs(T, pairs) {
     const n = Math.hypot(...vector);
     if (Math.abs(n - 1) > TOL) return `principal direction norm ${n} is not 1 within the gate`;
   }
-  for (let i = 0; i < 3; i += 1) for (let j = i + 1; j < 3; j += 1) {
+  for (let i = 0; i < 3; i += 1) {for (let j = i + 1; j < 3; j += 1) {
     const d = pairs[i].vector.reduce((s, v, k) => s + v * pairs[j].vector[k], 0);
     if (Math.abs(d) > TOL) return `principal directions ${i},${j} are not orthogonal (dot ${d})`;
-  }
+  }}
   return null;
 }
 

@@ -277,7 +277,7 @@ function jacobiEigenSym(Ain) {
     let off = 0;
     for (let i = 0; i < n; i += 1) for (let j = i + 1; j < n; j += 1) off += A[i][j] ** 2;
     if (Math.sqrt(off) < 1e-14) break;
-    for (let p = 0; p < n; p += 1) for (let q = p + 1; q < n; q += 1) {
+    for (let p = 0; p < n; p += 1) {for (let q = p + 1; q < n; q += 1) {
       if (A[p][q] === 0) continue;
       const theta = 0.5 * Math.atan2(2 * A[p][q], A[q][q] - A[p][p]);
       const c = Math.cos(theta);
@@ -300,7 +300,7 @@ function jacobiEigenSym(Ain) {
         V[k][p] = c * vkp - s * vkq;
         V[k][q] = s * vkp + c * vkq;
       }
-    }
+    }}
   }
   const pairs = Array.from({ length: n }, (_, i) => ({ value: A[i][i], vector: V.map((row) => row[i]) }));
   pairs.sort((a, b) => b.value - a.value);

@@ -109,7 +109,7 @@ function solvePoisson2D(sol, n) {
     K.get(r).set(c, (K.get(r).get(c) || 0) + v);
   };
   const h = 1 / n;
-  for (let j = 0; j < n; j += 1) for (let i = 0; i < n; i += 1) {
+  for (let j = 0; j < n; j += 1) {for (let i = 0; i < n; i += 1) {
     const tris = [
       [idx(i, j), idx(i + 1, j), idx(i, j + 1)],
       [idx(i + 1, j), idx(i + 1, j + 1), idx(i, j + 1)],
@@ -121,9 +121,9 @@ function solvePoisson2D(sol, n) {
       const area = Math.abs(area2) / 2;
       const bvec = [by - cy, cy - ay, ay - by];
       const cvec = [cx - bx, ax - cx, bx - ax];
-      for (let p = 0; p < 3; p += 1) for (let q = 0; q < 3; q += 1) {
+      for (let p = 0; p < 3; p += 1) {for (let q = 0; q < 3; q += 1) {
         addK(tri[p], tri[q], (bvec[p] * bvec[q] + cvec[p] * cvec[q]) / (4 * area));
-      }
+      }}
       // load: 3-point edge-midpoint quadrature (exact for quadratics);
       // phi_p is 1/2 at the two edge midpoints touching p, 0 at the third
       const mids = [[(ax + bx) / 2, (ay + by) / 2], [(bx + cx) / 2, (by + cy) / 2], [(cx + ax) / 2, (cy + ay) / 2]];
@@ -132,7 +132,7 @@ function solvePoisson2D(sol, n) {
       F[tri[1]] += (area / 6) * (fm[0] + fm[1]);
       F[tri[2]] += (area / 6) * (fm[1] + fm[2]);
     }
-  }
+  }}
   // boundary: u = 0 — solve the interior system
   const interior = [];
   const pos = new Map();
@@ -172,7 +172,7 @@ function solvePoisson2D(sol, n) {
   // errors by 3-point quadrature per element
   let l2 = 0;
   let h1 = 0;
-  for (let j = 0; j < n; j += 1) for (let i = 0; i < n; i += 1) {
+  for (let j = 0; j < n; j += 1) {for (let i = 0; i < n; i += 1) {
     const tris = [
       [idx(i, j), idx(i + 1, j), idx(i, j + 1)],
       [idx(i + 1, j), idx(i + 1, j + 1), idx(i, j + 1)],
@@ -195,7 +195,7 @@ function solvePoisson2D(sol, n) {
         h1 += (area / 3) * ((guh[0] - g[0]) ** 2 + (guh[1] - g[1]) ** 2);
       });
     }
-  }
+  }}
   return { h, l2Error: Math.sqrt(l2), h1Error: Math.sqrt(h1) };
 }
 

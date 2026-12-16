@@ -47,9 +47,9 @@ const MODELS = {
         || !A.every((row) => Array.isArray(row) && row.length === A.length && row.every(Number.isFinite)) || !b.every(Number.isFinite)) {
         return { error: "invalid_input:quadratic needs matrix (n x n finite) and vector (n) with n in [1, 8]" };
       }
-      for (let i = 0; i < A.length; i += 1) for (let j = 0; j < A.length; j += 1) {
+      for (let i = 0; i < A.length; i += 1) {for (let j = 0; j < A.length; j += 1) {
         if (A[i][j] !== A[j][i]) return { error: "invalid_input:quadratic matrix must be symmetric" };
-      }
+      }}
       return {
         dims: A.length,
         f: (x) => 0.5 * x.reduce((s, xi, i) => s + xi * A[i].reduce((s2, aij, j) => s2 + aij * x[j], 0), 0) - b.reduce((s, bi, i) => s + bi * x[i], 0),
