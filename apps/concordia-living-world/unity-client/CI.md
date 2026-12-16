@@ -5,6 +5,14 @@ The Unity client's CI lives in `.github/workflows/unity-ci.yml`
 that contract: what the runner must provide, and what the workflow
 expects from the tickets around it.
 
+## When it runs
+
+Only when started by hand (Actions → Unity CI → Run workflow), until
+the `concordia-build` runner is online. With no runner taking that
+label, push and pull-request runs only queued for a day and were
+cancelled. When the build machine is up, restore the path-filtered
+push and pull-request triggers noted at the top of the workflow.
+
 ## Runner contract
 
 - **One self-hosted runner, label `concordia-build`.** Every job in

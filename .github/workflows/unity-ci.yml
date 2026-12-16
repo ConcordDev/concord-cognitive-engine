@@ -31,18 +31,19 @@ name: Unity CI
 # bring-up (P0-30) — this file is authored and pin-tested, and its
 # first green run happens on the concordia-build runner.
 
+# Manual dispatch only, until the concordia-build runner is online
+# (owner decision, 2026-12-15). With push and pull_request triggers
+# and no runner taking the label, every Unity change queued a run
+# that waited the full day and was then cancelled. When the build
+# machine is up, restore the path-filtered push + pull_request
+# triggers below and the matching test in unity-ci-workflow.test.js.
+#
+#   push:
+#     branches: [main]
+#     paths: [unity client, scripts/assets, this file]
+#   pull_request:
+#     paths: [same three]
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'apps/concordia-living-world/unity-client/**'
-      - 'scripts/assets/**'
-      - '.github/workflows/unity-ci.yml'
-  pull_request:
-    paths:
-      - 'apps/concordia-living-world/unity-client/**'
-      - 'scripts/assets/**'
-      - '.github/workflows/unity-ci.yml'
   workflow_dispatch:
 
 # Least-privilege token scope: these jobs check out code and upload
