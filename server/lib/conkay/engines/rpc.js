@@ -50,6 +50,16 @@ import { runProcessKernel } from "./run-engine.js";
 
 const DEFAULT_TIMEOUT_MS = 180_000; // covers queue wait + run
 const DEFAULT_QUEUE_TIMEOUT_MS = 120_000;
+// A caller may ask for a shorter or longer queue budget, never an unbounded
+// one: each queued request holds a timer for this long.
+const MAX_QUEUE_TIMEOUT_MS = 10 * 60_000;
+
+/** The queue budget the host honours for a requested value. */
+export function clampQueueTimeout(requested) {
+  return Number.isFinite(requested)
+    ? Math.min(Math.max(requested, 1), MAX_QUEUE_TIMEOUT_MS)
+    : DEFAULT_QUEUE_TIMEOUT_MS;
+}
 const MAX_BODY_BYTES = 16 * 1024 * 1024;
 
 const envKeyFor = (engineId) => `CONKAY_ENGINE_${engineId.toUpperCase().replace(/-/g, "_")}_RPC_URL`;
@@ -180,7 +190,7 @@ export function createEngineHost({ token, maxQueue = 16 } = {}) {
       const entry = typeof engineId === "string" ? getEngine(engineId) : null;
       if (!entry) { send(404, { error: `engine_unavailable:${engineId}` }); return; }
       if (waiting >= maxQueue) { send(503, { error: "queue_full" }); return; }
-      const queueTimeoutMs = Number.isFinite(call.queueTimeoutMs) ? call.queueTimeoutMs : DEFAULT_QUEUE_TIMEOUT_MS;
+      const queueTimeoutMs = clampQueueTimeout(call.queueTimeoutMs);
       const state = { enqueuedAt: Date.now(), started: false, settled: false };
       waiting += 1;
       const settle = () => {

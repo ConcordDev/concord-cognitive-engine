@@ -23,7 +23,7 @@
 
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { closeSync, existsSync, fstatSync, mkdtempSync, openSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getEngine } from "./manifest.js";
@@ -52,22 +52,29 @@ export function resolveEngineBinary(entry, env = process.env) {
 }
 
 export function kernelHash(entry) {
-  let st;
+  // One open file descriptor for both the stat and the read, so the cached
+  // mtime/size always describe the same bytes that were hashed.
+  let fd;
   try {
-    st = statSync(entry.kernel);
+    fd = openSync(entry.kernel, "r");
   } catch {
     return null;
   }
-  const hit = kernelHashCache.get(entry.kernel);
-  if (hit && hit.mtimeMs === st.mtimeMs && hit.size === st.size) return hit.hash;
-  let hash = null;
   try {
-    hash = sha256(readFileSync(entry.kernel));
-  } catch {
-    hash = null;
+    const st = fstatSync(fd);
+    const hit = kernelHashCache.get(entry.kernel);
+    if (hit && hit.mtimeMs === st.mtimeMs && hit.size === st.size) return hit.hash;
+    let hash = null;
+    try {
+      hash = sha256(readFileSync(fd));
+    } catch {
+      hash = null;
+    }
+    kernelHashCache.set(entry.kernel, { mtimeMs: st.mtimeMs, size: st.size, hash });
+    return hash;
+  } finally {
+    closeSync(fd);
   }
-  kernelHashCache.set(entry.kernel, { mtimeMs: st.mtimeMs, size: st.size, hash });
-  return hash;
 }
 
 function typeOk(value, type) {

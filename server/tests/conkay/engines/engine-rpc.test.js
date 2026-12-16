@@ -14,7 +14,7 @@ import { mkdtempSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { defineEngine, _clearEngines } from "../../../lib/conkay/engines/manifest.js";
-import { createEngineHost, runRemoteEngine, resolveRpcEndpoint } from "../../../lib/conkay/engines/rpc.js";
+import { createEngineHost, runRemoteEngine, resolveRpcEndpoint, clampQueueTimeout } from "../../../lib/conkay/engines/rpc.js";
 
 const KERNEL = `
 let raw = "";
@@ -147,4 +147,12 @@ test("a run that cannot start within its queue budget is refused by name", async
   assert.equal(done.status, "PASS");
   // the timed-out run never executed late
   assert.ok(!readFileSync(markerPath, "utf8").includes("late"));
+});
+
+test("host: a caller's queue budget is bounded (CodeQL resource exhaustion)", () => {
+  assert.equal(clampQueueTimeout(120), 120);
+  assert.equal(clampQueueTimeout(1e12), 10 * 60_000);
+  assert.equal(clampQueueTimeout(-5), 1);
+  assert.equal(clampQueueTimeout(undefined), 120_000);
+  assert.equal(clampQueueTimeout(Number.NaN), 120_000);
 });
