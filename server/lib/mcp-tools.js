@@ -1061,21 +1061,23 @@ export async function dtuSearch(db, args) {
   } catch (_e) { /* FTS5 unavailable, fall through */ }
 
   if (!fts5) {
-    const like = "%" + query.replace(/[%_]/g, "\\$&") + "%";
+    // Escape \, % and _ so a query containing them matches literally;
+    // SQLite LIKE treats \ as an escape character only with ESCAPE '\'.
+    const like = "%" + query.replace(/[\\%_]/g, "\\$&") + "%";
     try {
       if (tier) {
         rows = db.prepare(
-          "SELECT id, title, tier, " + kindExpr + ", substr(coalesce(content, ''), 1, 200) AS snippet, created_at FROM dtus WHERE (title LIKE ? OR content LIKE ?) AND tier = ? ORDER BY created_at DESC LIMIT ?"
+          "SELECT id, title, tier, " + kindExpr + ", substr(coalesce(content, ''), 1, 200) AS snippet, created_at FROM dtus WHERE (title LIKE ? ESCAPE '\\' OR content LIKE ? ESCAPE '\\') AND tier = ? ORDER BY created_at DESC LIMIT ?"
         ).all(like, like, tier, limit);
         total = Number(db.prepare(
-          "SELECT COUNT(*) AS n FROM dtus WHERE (title LIKE ? OR content LIKE ?) AND tier = ?"
+          "SELECT COUNT(*) AS n FROM dtus WHERE (title LIKE ? ESCAPE '\\' OR content LIKE ? ESCAPE '\\') AND tier = ?"
         ).get(like, like, tier)?.n ?? rows.length);
       } else {
         rows = db.prepare(
-          "SELECT id, title, tier, " + kindExpr + ", substr(coalesce(content, ''), 1, 200) AS snippet, created_at FROM dtus WHERE title LIKE ? OR content LIKE ? ORDER BY created_at DESC LIMIT ?"
+          "SELECT id, title, tier, " + kindExpr + ", substr(coalesce(content, ''), 1, 200) AS snippet, created_at FROM dtus WHERE title LIKE ? ESCAPE '\\' OR content LIKE ? ESCAPE '\\' ORDER BY created_at DESC LIMIT ?"
         ).all(like, like, limit);
         total = Number(db.prepare(
-          "SELECT COUNT(*) AS n FROM dtus WHERE title LIKE ? OR content LIKE ?"
+          "SELECT COUNT(*) AS n FROM dtus WHERE title LIKE ? ESCAPE '\\' OR content LIKE ? ESCAPE '\\'"
         ).get(like, like)?.n ?? rows.length);
       }
     } catch (e) {
@@ -1296,9 +1298,11 @@ export async function cslProofsRun(db, args) {
   const validNames = Object.keys(PROOF_OBLIGATIONS);
   const resolveName = (name) => {
     if (typeof name !== "string") return null;
-    if (PROOF_OBLIGATIONS[name]) return name;
+    // Own keys only: "constructor", "toString" or "__proto__" must never
+    // resolve to an inherited Object method.
+    if (Object.hasOwn(PROOF_OBLIGATIONS, name)) return name;
     const camel = name.replace(/_([a-z])/g, (_m, c) => c.toUpperCase());
-    return PROOF_OBLIGATIONS[camel] ? camel : null;
+    return Object.hasOwn(PROOF_OBLIGATIONS, camel) ? camel : null;
   };
 
   const results = [];
@@ -1378,14 +1382,16 @@ export async function atlasSearch(db, args) {
   if (!query) return { ok: false, error: "query is required" };
 
   try {
-    const like = "%" + query.replace(/[%_]/g, "\\$&") + "%";
+    // Escape \, % and _ so a query containing them matches literally;
+    // SQLite LIKE treats \ as an escape character only with ESCAPE '\'.
+    const like = "%" + query.replace(/[\\%_]/g, "\\$&") + "%";
     // Search across atlas-store tables.
     // Subquery alias: the outer SELECT reads "name" from the inner derived
     // table, NOT from dtus.name (dtus only has "title"). Safe by construction.
     // @drift-ok detector trips on naive string-match of the outer column name.
     /* @drift-ok: outer SELECT reads "name" from inner derived table alias; dtus only has "title" */ const rows = db.prepare(
       `SELECT id, name, type FROM (
-         SELECT id, title AS name, 'dtu' AS type FROM dtus WHERE title LIKE ? LIMIT ?
+         SELECT id, title AS name, 'dtu' AS type FROM dtus WHERE title LIKE ? ESCAPE '\\' LIMIT ?
        ) ORDER BY name LIMIT ?`
     ).all(like, limit, limit);
     // Total labelling (MCP Platform lane follow-on spec, 2026-10-30;
@@ -1396,7 +1402,7 @@ export async function atlasSearch(db, args) {
     // corpus, never an ownership count. The two tools' corpora differ,
     // so their counts are not comparable (see the description).
     const totalRow = db.prepare(
-      "SELECT COUNT(*) AS n FROM dtus WHERE title LIKE ?"
+      "SELECT COUNT(*) AS n FROM dtus WHERE title LIKE ? ESCAPE '\\'"
     ).get(like);
     const count = Number(totalRow?.n ?? rows.length);
     return { ok: true, results: rows, count, returned: rows.length, truncated: count > rows.length, totalKind: "search_hits" };
