@@ -43663,6 +43663,7 @@ const MCP_TOOLS_REQUIRE_REAL_AUTH = new Set([
   "list_lens_actions",
   "conkay_solve",
   "conkay_solver_list",
+  "conkay_engine_list",
   "conkay_ir_schema",
   "conkay_compile_brief",
   // Tools that return operator, account, vault, financial, or personal
