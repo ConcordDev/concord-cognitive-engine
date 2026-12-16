@@ -43,7 +43,21 @@ function rerunSet(a, b) {
   return out.sort();
 }
 
-export async function orchestrate({ evaluate, rules, initialState, budget = {}, pick = null, now = () => Date.now(), onEvent = null, locked = [] }) {
+export async function orchestrate({ evaluate, rules, initialState, budget = {}, pick = null, now = () => Date.now(), onEvent = null, locked = [], stopRuleV2 = process.env.CONCORD_CONKAY_STOP_RULE_V2 === "1", verifyProof = null }) {
+  // The stop-rule split (CK-SR-01; Sentinel plan SS2.4), behind the flag: with it OFF, an exhausted search is
+  // "proven-infeasible" exactly as before. With it ON, "physically-infeasible" may be emitted only with a
+  // proof object the injected verifier accepts (proof/verify.js, CK-SR-02; an unverified or absent proof
+  // never counts), and every other exhaustion is "search-exhausted" -- non-terminal (terminal: false): the
+  // handler (CK-SR-04) researches, widens, asks and resumes from it; budget ends in a pause, never a failure.
+  const stopOutcome = (base, proof = null) => {
+    if (!stopRuleV2) return { kind: "proven-infeasible", ...base };
+    if (proof && verifyProof) {
+      let verdict = null;
+      try { verdict = verifyProof(proof); } catch { verdict = null; }
+      if (verdict === true || verdict?.ok === true) return { kind: "physically-infeasible", ...base, proof };
+    }
+    return { kind: "search-exhausted", terminal: false, ...base };
+  };
   // locked design variables (the Workbench): never moved; a rule on one reports it as binding instead
   const lockedSet = new Set(locked);
   const lockedHash0 = sha256(locked.map((v) => [v, initialState[v] ?? null]).sort());
@@ -60,7 +74,7 @@ export async function orchestrate({ evaluate, rules, initialState, budget = {}, 
     // the design cannot even be built from what the library holds (a component selection fails before any check
     // runs): proven infeasible at the build, with the binding constraint the compiler names
     if (e?.code !== "build-infeasible") throw e;
-    const outcome = { kind: "proven-infeasible", stage: "build", failing: [], binding: [{ rule: "component-selection", variable: e.variable || null, why: e.message }], requirementOptions: e.requirementOptions || [] };
+    const outcome = stopOutcome({ stage: "build", failing: [], binding: [{ rule: "component-selection", variable: e.variable || null, why: e.message }], requirementOptions: e.requirementOptions || [] }, e.proof || null);
     const body = { orchestratorVersion: ORCHESTRATOR_VERSION, initialState, finalState: state, outcome, log: [], finalDesignHash: null, requirementsHash: null };
     const receiptSha256 = sha256(body);
     emit({ type: "done", outcome, finalState: state, receiptSha256, snapshot: null, envelopes: {} });
@@ -131,11 +145,11 @@ export async function orchestrate({ evaluate, rules, initialState, budget = {}, 
       snapshot: (chosen?._res || cur).snapshot || null,
     });
     if (!chosen) {
-      outcome = {
-        kind: "proven-infeasible", failing: fails,
+      outcome = stopOutcome({
+        failing: fails,
         binding: [...binding, ...tried.filter((t) => t.regressions.length).map((t) => ({ rule: t.rule, variable: t.variable, why: `${t.label} would newly fail ${t.regressions.join(", ")}` }))],
         requirementOptions: fails.filter((id) => /^requirement\.check@/.test(id)).map((id) => ({ runId: id, option: `relax ${id.replace(/^requirement\.check@/, "")} to what the design reaches (${cur.report?.topSpeed?.mph != null && /topSpeed/.test(id) ? `${cur.report.topSpeed.mph} mph` : "see its envelope"})`, applied: false })),
-      };
+      });
       break;
     }
     state = chosen._state;

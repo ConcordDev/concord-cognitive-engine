@@ -19,6 +19,8 @@ interface OAuthButtonsProps {
    * the server validates it again before redirecting.
    */
   returnTo?: string;
+  /** Called with how many sign-in providers are switched on (0 = none render). */
+  onProvidersLoaded?: (count: number) => void;
 }
 
 interface ProviderConfig {
@@ -81,6 +83,7 @@ export function OAuthButtons({
   onError,
   className = '',
   returnTo,
+  onProvidersLoaded,
 }: OAuthButtonsProps) {
   const [availableProviders, setAvailableProviders] = useState<string[]>([]);
   const [loadingProvider, setLoadingProvider] = useState<string | null>(null);
@@ -98,6 +101,7 @@ export function OAuthButtons({
         const data = await resp.json();
         if (mounted && data.ok && Array.isArray(data.providers)) {
           setAvailableProviders(data.providers);
+          onProvidersLoaded?.(data.providers.length);
         }
       } catch {
         // Silently fail — OAuth buttons won't show if providers can't be fetched

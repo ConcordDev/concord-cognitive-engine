@@ -81,9 +81,16 @@ interface SeasonalResult {
 interface ExceptionAlert {
   id: string; severity: string; kind: string; subject: string; message: string; detail: string;
 }
+interface ExceptionRow {
+  name: string; currentStock: number; rop: number; ropDerived: boolean;
+}
 interface ExceptionResult {
   alerts: ExceptionAlert[]; critical: number; warning: number; byKind: Record<string, number>;
   ropModel?: string;
+  rows?: ExceptionRow[];
+  emptyInput?: boolean;
+  message?: string;
+  stateOnly?: boolean;
 }
 
 interface WorkOrder {
@@ -144,7 +151,7 @@ function ExampleBlock({ lines, onLoad }: { lines: string; onLoad: () => void }) 
     <div className="rounded border border-dashed border-zinc-800 bg-zinc-900/20 px-2 py-1.5">
       <div className="flex items-center justify-between gap-2">
         <span className="text-[9px] uppercase tracking-wider text-zinc-400 font-semibold">Example — not your data</span>
-        <button type="button" onClick={onLoad} className="text-[10px] font-semibold text-teal-300 hover:text-teal-200">Load example</button>
+        <button type="button" onClick={onLoad} className="inline-flex min-h-6 items-center text-[10px] font-semibold text-teal-300 hover:text-teal-200">Load example</button>
       </div>
       <pre className="mt-1 whitespace-pre-wrap font-mono text-[10px] text-zinc-400">{lines}</pre>
     </div>
@@ -220,7 +227,7 @@ function ShipmentsPanel({ notify }: { notify: (f: Feedback) => void }) {
         </div>
       )}
 
-      {(data?.shipments?.length ?? 0) > 1 && (
+      {(
         <input
           type="search" value={shipQuery} onChange={(e) => setShipQuery(e.target.value)}
           placeholder="Search shipments by reference, carrier, origin, or destination…"
@@ -247,7 +254,7 @@ function ShipmentsPanel({ notify }: { notify: (f: Feedback) => void }) {
                       : s.health === 'exception' ? 'bg-rose-500/20 text-rose-300'
                         : 'bg-blue-500/20 text-blue-300')}>{s.status.replace(/_/g, ' ')}</span>
               </div>
-              <button onClick={() => del(s.id)} className="text-zinc-400 hover:text-rose-400" aria-label="Delete shipment"><Trash2 className="w-3.5 h-3.5" /></button>
+              <button onClick={() => del(s.id)} className="inline-flex min-h-6 min-w-6 items-center justify-center text-zinc-400 hover:text-rose-400" aria-label="Delete shipment"><Trash2 className="w-3.5 h-3.5" /></button>
             </div>
             <div className="text-[10px] text-zinc-400 mt-0.5">
               {s.origin || '?'} <ArrowRight className="inline w-2.5 h-2.5" /> {s.destination || '?'}
@@ -269,7 +276,7 @@ function ShipmentsPanel({ notify }: { notify: (f: Feedback) => void }) {
               <div className="flex flex-wrap gap-1 mt-1.5">
                 {STATUSES.map((st) => (
                   <button key={st} onClick={() => checkpoint(s.id, st, st === 'delivered' ? s.destination : 'in transit')}
-                    className="rounded bg-zinc-800 px-1.5 py-0.5 text-[9px] text-zinc-400 hover:bg-zinc-700 hover:text-white">
+                    className="inline-flex min-h-6 items-center rounded bg-zinc-800 px-2 py-0.5 text-[9px] text-zinc-400 hover:bg-zinc-700 hover:text-white">
                     {st.replace(/_/g, ' ')}
                   </button>
                 ))}
@@ -443,7 +450,7 @@ function EchelonPanel({ notify }: { notify: (f: Feedback) => void }) {
         />
         <div className="flex items-center gap-2">
           <div className="w-40"><div className={LABEL}>Service-level Z (1.65 ≈ 95%)</div><input className={INPUT} type="number" step="0.01" value={zText} onChange={(e) => setZText(e.target.value)} /></div>
-          <button onClick={optimize} disabled={busy} className={cn(BTN, 'bg-emerald-600 text-white hover:bg-emerald-500 mt-3')}>
+          <button onClick={optimize} disabled={busy} className={cn(BTN, 'bg-emerald-700 text-white hover:bg-emerald-600 mt-3')}>
             {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Layers className="w-3.5 h-3.5" />} Optimize network
           </button>
         </div>
@@ -527,8 +534,14 @@ function ScenarioPanel({ notify }: { notify: (f: Feedback) => void }) {
       await load(); notify({ kind: 'ok', text: 'Scenario simulated.' });
     } catch (e) { notify({ kind: 'err', text: (e as Error).message }); } finally { setBusy(false); }
   };
-  const del = async (id: string) => {
-    try { await run('scenarioDelete', { scenarioId: id }); await load(); }
+  const del = async (id: string, name: string) => {
+    try {
+      await run('scenarioDelete', { scenarioId: id }); await load();
+      // FIX-supplychain-001: a confirmed delete gave no feedback — the
+      // card vanished silently. Name the deleted scenario, like the
+      // simulate path names its outcome.
+      notify({ kind: 'ok', text: `Scenario "${name}" deleted.` });
+    }
     catch (e) { notify({ kind: 'err', text: (e as Error).message }); }
   };
 
@@ -552,7 +565,7 @@ function ScenarioPanel({ notify }: { notify: (f: Feedback) => void }) {
         </button>
       </div>
 
-      {scenarios.length > 1 && (
+      {(
         <input
           type="search" value={scenarioQuery} onChange={(e) => setScenarioQuery(e.target.value)}
           placeholder="Search scenarios by name or disruption…"
@@ -576,7 +589,7 @@ function ScenarioPanel({ notify }: { notify: (f: Feedback) => void }) {
                   {s.resilient ? 'resilient' : 'at risk'}
                 </span>
               </div>
-              <ScenarioDelete name={s.name} onConfirm={() => del(s.id)} />
+              <ScenarioDelete name={s.name} onConfirm={() => del(s.id, s.name)} />
             </div>
             <div className="text-[10px] text-emerald-300 mt-0.5">Recommendation: {s.recommendation}</div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2 mt-1.5">
@@ -650,7 +663,7 @@ function ForecastPanel({ notify }: { notify: (f: Feedback) => void }) {
         <div className="flex items-center gap-2">
           <div className="w-32"><div className={LABEL}>Season length</div><input className={INPUT} type="number" value={season} onChange={(e) => setSeason(e.target.value)} /></div>
           <div className="w-32"><div className={LABEL}>Horizon</div><input className={INPUT} type="number" value={horizon} onChange={(e) => setHorizon(e.target.value)} /></div>
-          <button onClick={forecast} disabled={busy} className={cn(BTN, 'bg-cyan-600 text-white hover:bg-cyan-500 mt-3')}>
+          <button onClick={forecast} disabled={busy} className={cn(BTN, 'bg-cyan-700 text-white hover:bg-cyan-500 mt-3')}>
             {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <TrendingUp className="w-3.5 h-3.5" />} Forecast
           </button>
         </div>
@@ -693,9 +706,12 @@ function ExceptionsPanel({ notify }: { notify: (f: Feedback) => void }) {
 
   // inventory line: name | currentStock | dailyDemand | leadTimeDays | reorderPoint
   // supplier line:  name | qualityScore | onTimePercent
-  // The mount scan reads live STATE only (no persist — it must not
-  // overwrite a real scan). The Scan button persists, so its inventory /
-  // supplier alerts feed the control tower via exceptionLatest.
+  // The mount scan reads live STATE only (stateOnly, no persist — it must
+  // not overwrite a real scan): its empty-input render is the live-state
+  // result, labelled as such. The Scan button persists, so its inventory /
+  // supplier alerts feed the control tower via exceptionLatest; pressed
+  // with both textboxes empty it declines with the server's empty-input
+  // message instead of reporting an all-clear on no input.
   const scan = useCallback(async (persist: boolean) => {
     const inventory = invText.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
       const [name, cur, dd, lt, rop] = l.split('|').map((x) => x.trim());
@@ -707,7 +723,9 @@ function ExceptionsPanel({ notify }: { notify: (f: Feedback) => void }) {
     });
     setBusy(true);
     try {
-      setResult(await run<ExceptionResult>('exceptionScan', { inventory, suppliers, persist }));
+      const stateOnly = !persist && inventory.length === 0 && suppliers.length === 0;
+      const r = await run<ExceptionResult>('exceptionScan', { inventory, suppliers, persist, ...(stateOnly ? { stateOnly: true } : {}) });
+      setResult(stateOnly && r ? { ...r, stateOnly: true } : r);
     } catch (e) { notify({ kind: 'err', text: (e as Error).message }); } finally { setBusy(false); }
   }, [invText, supText, notify]);
 
@@ -732,13 +750,26 @@ function ExceptionsPanel({ notify }: { notify: (f: Feedback) => void }) {
         <p className="text-[10px] text-zinc-400 md:col-span-2">Scan results also update the Overview control tower.</p>
       </div>
 
-      {result && (
+      {result && result.emptyInput && (
+        <p className="text-[11px] text-zinc-400 py-2">{result.message}</p>
+      )}
+
+      {result && !result.emptyInput && (
         <>
           <div className="grid grid-cols-2 gap-2">
             <Stat label="Critical" value={result.critical} tone="text-rose-300" />
             <Stat label="Warnings" value={result.warning} tone="text-amber-300" />
           </div>
           {result.ropModel && <p className="text-[10px] text-zinc-400">{result.ropModel}</p>}
+          {result.rows && result.rows.length > 0 && (
+            <div className="space-y-1">
+              {result.rows.map((r) => (
+                <p key={r.name} className="text-[10px] text-zinc-400">
+                  {r.name}: {r.currentStock} on hand vs ROP {r.rop}{r.ropDerived ? ' (derived)' : ''}
+                </p>
+              ))}
+            </div>
+          )}
           <div className="space-y-1.5">
             {result.alerts.map((a) => (
               <div key={a.id} className={cn('rounded-md border px-2.5 py-1.5',
@@ -754,7 +785,7 @@ function ExceptionsPanel({ notify }: { notify: (f: Feedback) => void }) {
             ))}
             {result.alerts.length === 0 && (
               <p className="text-[11px] text-emerald-400 py-3 text-center flex items-center justify-center gap-1.5">
-                <Check className="w-3.5 h-3.5" /> No exceptions — all clear.
+                <Check className="w-3.5 h-3.5" /> No exceptions — all clear.{result.stateOnly ? ' (from your live shipments & POs — add inventory or supplier rows to scan those too)' : ''}
               </p>
             )}
           </div>
@@ -811,7 +842,7 @@ function WorkOrdersPanel({ notify }: { notify: (f: Feedback) => void }) {
         <div><div className={LABEL}>Quantity</div><input className={INPUT} type="number" value={qty} onChange={(e) => setQty(e.target.value)} /></div>
         <div><div className={LABEL}>Unit cost</div><input className={INPUT} type="number" value={cost} onChange={(e) => setCost(e.target.value)} /></div>
         <div><div className={LABEL}>Lead time (days)</div><input className={INPUT} type="number" value={lead} onChange={(e) => setLead(e.target.value)} /></div>
-        <button onClick={create} disabled={busy} className={cn(BTN, 'bg-teal-600 text-white hover:bg-teal-500 col-span-2 md:col-span-3 justify-center')}>
+        <button onClick={create} disabled={busy} className={cn(BTN, 'bg-teal-700 text-white hover:bg-teal-500 col-span-2 md:col-span-3 justify-center')}>
           {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />} New requisition
         </button>
       </div>
@@ -824,7 +855,7 @@ function WorkOrdersPanel({ notify }: { notify: (f: Feedback) => void }) {
             <Stat label="Ordered" value={data.byStage.ordered || 0} />
             <Stat label="Received" value={data.byStage.received || 0} tone="text-emerald-300" />
           </div>
-          {data.workOrders.length > 1 && (
+          {(
             <input
               type="search" value={poQuery} onChange={(e) => setPoQuery(e.target.value)}
               placeholder="Search purchase orders by number, item, or supplier…"
@@ -848,7 +879,7 @@ function WorkOrdersPanel({ notify }: { notify: (f: Feedback) => void }) {
                   </div>
                   <div className="flex items-center gap-1.5">
                     <span className="text-[10px] text-emerald-300 font-mono">${wo.totalCost.toLocaleString()}</span>
-                    <button onClick={() => del(wo.id)} className="text-zinc-400 hover:text-rose-400" aria-label="Delete work order"><Trash2 className="w-3.5 h-3.5" /></button>
+                    <button onClick={() => del(wo.id)} className="inline-flex min-h-6 min-w-6 items-center justify-center text-zinc-400 hover:text-rose-400" aria-label="Delete work order"><Trash2 className="w-3.5 h-3.5" /></button>
                   </div>
                 </div>
                 <div className="mt-1.5 flex items-center gap-1">
@@ -921,7 +952,7 @@ function SpendPanel({ notify }: { notify: (f: Feedback) => void }) {
           lines={'Acme Corp | raw materials | 500 | 4.20\nGlobex | packaging | 1200 | 0.85\nAcme Corp | raw materials | 300 | 4.50'}
           onLoad={() => setText('Acme Corp | raw materials | 500 | 4.20\nGlobex | packaging | 1200 | 0.85\nAcme Corp | raw materials | 300 | 4.50')}
         />
-        <button onClick={analyze} disabled={busy} className={cn(BTN, 'bg-amber-600 text-white hover:bg-amber-500')}>
+        <button onClick={analyze} disabled={busy} className={cn(BTN, 'bg-amber-700 text-white hover:bg-amber-500')}>
           {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <DollarSign className="w-3.5 h-3.5" />} Analyze spend
         </button>
       </div>
@@ -1050,7 +1081,7 @@ function ScenarioDelete({ name, onConfirm }: { name: string; onConfirm: () => vo
       armLabel={<Trash2 className="w-3.5 h-3.5" />}
       confirmLabel={`Delete scenario “${name}”?`}
       armAriaLabel="Delete scenario"
-      className="text-zinc-400 hover:text-rose-400"
+      className="inline-flex min-h-6 min-w-6 items-center justify-center text-zinc-400 hover:text-rose-400"
     />
   );
 }

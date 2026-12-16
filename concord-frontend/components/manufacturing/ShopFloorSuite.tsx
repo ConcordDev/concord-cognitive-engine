@@ -9,7 +9,7 @@
  * Every value rendered comes from a real macro call — no seed/mock data.
  */
 
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useId } from 'react';
 import { lensRun } from '@/lib/api/client';
 import { ChartKit } from '@/components/viz';
 import { ConfirmDeleteButton, useDeleteSafety } from './DeleteSafety';
@@ -37,7 +37,7 @@ const SUITE_TABS: { id: SuiteTab; label: string; icon: typeof Cpu }[] = [
 
 const card = 'rounded-xl border border-zinc-800 bg-zinc-950/50 p-4';
 const btn = 'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors';
-const btnPrimary = `${btn} bg-amber-600 hover:bg-amber-500 text-white`;
+const btnPrimary = `${btn} bg-amber-700 hover:bg-amber-500 text-white`;
 const btnGhost = `${btn} border border-zinc-700 text-zinc-300 hover:bg-zinc-800`;
 const input = 'w-full rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-sm text-zinc-100 focus:border-amber-500 focus:outline-none';
 const label = 'mb-1 block text-xs font-medium text-zinc-400';
@@ -45,10 +45,15 @@ const label = 'mb-1 block text-xs font-medium text-zinc-400';
 function Field({ name, value, onChange, type = 'text', placeholder }: {
   name: string; value: string; onChange: (v: string) => void; type?: string; placeholder?: string;
 }) {
+  // FIX-manufacturing-013: every Field in the suite shared one junk id
+  // ("manufacturing-value-2") and its <label> was never associated, so
+  // all 36 suite fields had no accessible name. Each field now gets a
+  // unique id and the label points at it.
+  const id = useId();
   return (
     <div>
-      <label className={label}>{name}</label>
-      <input id="manufacturing-value-2" name="value-2"
+      <label className={label} htmlFor={id}>{name}</label>
+      <input id={id}
         className={input}
         type={type}
         value={value}
@@ -76,6 +81,13 @@ async function run<T = any>(action: string, params: Record<string, unknown> = {}
 function WorkInstructionsTab() {
   const [sets, setSets] = useState<any[]>([]);
   const [showNew, setShowNew] = useState(false);
+  // FIX-manufacturing-007: Escape closes the inline New Set create form.
+  useEffect(() => {
+    if (!showNew) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setShowNew(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showNew]);
   const [title, setTitle] = useState('');
   const [product, setProduct] = useState('');
   const [stepText, setStepText] = useState('');
@@ -289,7 +301,7 @@ function IoTTab() {
         <p className="mb-2 text-xs font-medium text-zinc-400">Log a machine reading (manual entry — the readings you type in here are what the OEE board derives from)</p>
         <div className="grid gap-3 sm:grid-cols-3">
           <div>
-            <label className={label}>Machine state</label>
+            <label className={label} htmlFor="manufacturing-machinestate">Machine state</label>
             <select id="manufacturing-machinestate" name="machinestate" className={input} value={ingest.machineState} onChange={(e) => setIngest({ ...ingest, machineState: e.target.value })}>
               <option value="running">running</option>
               <option value="idle">idle</option>
@@ -439,14 +451,14 @@ function SchedulingTab() {
         <div className="grid gap-3 sm:grid-cols-3">
           <Field name="Job / product" value={form.name} onChange={(v) => setForm({ ...form, name: v })} placeholder="WO-0301 Pump body" />
           <div>
-            <label className={label}>Resource</label>
+            <label className={label} htmlFor="manufacturing-resource">Resource</label>
             <select id="manufacturing-resource" name="resource" className={input} value={form.resource} onChange={(e) => setForm({ ...form, resource: e.target.value })}>
               {['Line A', 'Line B', 'Line C', 'CNC Cell', 'Weld Bay'].map((r) => <option key={r}>{r}</option>)}
             </select>
           </div>
           <Field name="Duration (hours)" type="number" value={form.durationHours} onChange={(v) => setForm({ ...form, durationHours: v })} />
           <div>
-            <label className={label}>Priority (1=high)</label>
+            <label className={label} htmlFor="manufacturing-priority">Priority (1=high)</label>
             <select id="manufacturing-priority" name="priority" className={input} value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })}>
               {[1, 2, 3, 4, 5].map((p) => <option key={p}>{p}</option>)}
             </select>
@@ -483,7 +495,7 @@ function SchedulingTab() {
                       return (
                         <div
                           key={j.id}
-                          className={`absolute top-0.5 flex h-7 items-center overflow-hidden rounded px-1.5 text-[10px] text-white ${j.late ? 'bg-rose-600' : 'bg-amber-600'}`}
+                          className={`absolute top-0.5 flex h-7 items-center overflow-hidden rounded px-1.5 text-[10px] text-white ${j.late ? 'bg-rose-600' : 'bg-amber-700'}`}
                           style={{ left: `${left}%`, width: `${Math.max(width, 4)}%` }}
                           title={`${j.name} · ${j.durationHours}h${j.late ? ` · ${j.lateHours}h late` : ''}`}
                         >
@@ -517,7 +529,10 @@ function SchedulingTab() {
                         : <span className="text-emerald-400">on time</span>}
                     </td>
                     <td className="py-1.5">
-                      <select id="manufacturing-resource-2" name="resource-2"
+                      {/* FIX-manufacturing-013: the per-row reschedule
+                          select had no label at all; its name names the
+                          job it reschedules. */}
+                      <select id="manufacturing-resource-2" name="resource-2" aria-label={`Resource for ${j.name}`}
                         className="rounded border border-zinc-700 bg-zinc-900 px-1.5 py-0.5 text-xs text-zinc-200"
                         value={j.resource}
                         onChange={(e) => reschedule(j.id, e.target.value)}
@@ -633,7 +648,7 @@ function TraceabilityTab() {
           <Field name="Lot number" value={form.lotNumber} onChange={(v) => setForm({ ...form, lotNumber: v })} placeholder="LOT-A1024" />
           <Field name="Material" value={form.material} onChange={(v) => setForm({ ...form, material: v })} placeholder="6061-T6 Aluminium" />
           <div>
-            <label className={label}>Kind</label>
+            <label className={label} htmlFor="manufacturing-kind">Kind</label>
             <select id="manufacturing-kind" name="kind" className={input} value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })}>
               <option value="raw_material">raw_material</option>
               <option value="wip">wip</option>
@@ -776,13 +791,13 @@ function AndonTab() {
           <Field name="Station / machine" value={form.station} onChange={(v) => setForm({ ...form, station: v })} placeholder="CNC-01" />
           <Field name="Reason" value={form.reason} onChange={(v) => setForm({ ...form, reason: v })} placeholder="Coolant low" />
           <div>
-            <label className={label}>Category</label>
+            <label className={label} htmlFor="manufacturing-category">Category</label>
             <select id="manufacturing-category" name="category" className={input} value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
               {['downtime', 'quality', 'material', 'safety'].map((c) => <option key={c}>{c}</option>)}
             </select>
           </div>
           <div>
-            <label className={label}>Severity</label>
+            <label className={label} htmlFor="manufacturing-severity">Severity</label>
             <select id="manufacturing-severity" name="severity" className={input} value={form.severity} onChange={(e) => setForm({ ...form, severity: e.target.value })}>
               {['low', 'medium', 'high', 'critical'].map((c) => <option key={c}>{c}</option>)}
             </select>
@@ -891,7 +906,7 @@ function NCRTab() {
           <Field name="Product" value={form.product} onChange={(v) => setForm({ ...form, product: v })} />
           <Field name="Defect type" value={form.defectType} onChange={(v) => setForm({ ...form, defectType: v })} placeholder="cosmetic" />
           <div>
-            <label className={label}>Severity</label>
+            <label className={label} htmlFor="manufacturing-severity-2">Severity</label>
             <select id="manufacturing-severity-2" name="severity-2" className={input} value={form.severity} onChange={(e) => setForm({ ...form, severity: e.target.value })}>
               {['minor', 'major', 'critical'].map((c) => <option key={c}>{c}</option>)}
             </select>
@@ -1098,8 +1113,15 @@ function InventoryTab() {
 
   const upsert = async () => {
     setErr('');
+    // FIX-manufacturing-011 (WIP leg): the name went out as
+    // `form.name || form.sku`, so a blank Name silently produced an
+    // item named after its SKU. The form now requires a name in words
+    // (see the hint under Save item) and sends what was typed. The
+    // server keeps its name-omitted default for programmatic callers
+    // (in-tree suites upsert by SKU alone); the silence was the
+    // form's, and the form is where it is cured.
     const d = await run('inventory-upsert', {
-      sku: form.sku, name: form.name || form.sku, kind: form.kind,
+      sku: form.sku, name: form.name.trim(), kind: form.kind,
       onHand: form.onHand ? Number(form.onHand) : 0,
       reorderPoint: form.reorderPoint ? Number(form.reorderPoint) : 0,
       unitCost: form.unitCost ? Number(form.unitCost) : 0,
@@ -1142,7 +1164,7 @@ function InventoryTab() {
           <Field name="SKU" value={form.sku} onChange={(v) => setForm({ ...form, sku: v })} placeholder="RM-AL6061" />
           <Field name="Name" value={form.name} onChange={(v) => setForm({ ...form, name: v })} />
           <div>
-            <label className={label}>Kind</label>
+            <label className={label} htmlFor="manufacturing-kind-2">Kind</label>
             <select id="manufacturing-kind-2" name="kind-2" className={input} value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })}>
               <option value="raw_material">raw_material</option>
               <option value="wip">wip</option>
@@ -1153,9 +1175,16 @@ function InventoryTab() {
           <Field name="Reorder point" type="number" value={form.reorderPoint} onChange={(v) => setForm({ ...form, reorderPoint: v })} />
           <Field name="Unit cost" type="number" value={form.unitCost} onChange={(v) => setForm({ ...form, unitCost: v })} />
         </div>
-        <button className={`${btnPrimary} mt-3`} disabled={!form.sku.trim()} onClick={upsert}>
+        <button className={`${btnPrimary} mt-3`} disabled={!form.sku.trim() || !form.name.trim()} onClick={upsert} aria-describedby={(!form.sku.trim() || !form.name.trim()) ? 'mfg-inventory-hint' : undefined}>
           <Plus className="h-4 w-4" /> Save item
         </button>
+        {(!form.sku.trim() || !form.name.trim()) && (
+          <p role="note" id="mfg-inventory-hint" className="mt-2 text-[11px] text-zinc-500">
+            {!form.sku.trim()
+              ? 'Give the item a SKU and a name — Save item unlocks once both are filled.'
+              : 'Give the item a name — Save item unlocks once it has one. An item is not named after its SKU.'}
+          </p>
+        )}
       </div>
 
       <div className={card}>

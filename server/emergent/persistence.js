@@ -21,6 +21,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { getEmergentState } from "./store.js";
+import { createSaveOwnerGuard, saveOwnerGuardEnabled } from "../lib/save-owner.js";
 import logger from '../logger.js';
 
 // ── Configuration ───────────────────────────────────────────────────────────
@@ -275,6 +276,12 @@ export function deserializeEmergentState(STATE, saved) {
 export function persistEmergentState(STATE, opts = {}) {
   const dir = opts.dataDir || _dataDir;
   const filepath = path.join(dir, STATE_FILE);
+  // CB-1507 item 3: the owner-only save guard (lib/save-owner.js),
+  // enabled only by CONCORD_SAVE_OWNER_GUARD. A non-owner never writes
+  // the shared emergent state; the skip mirrors the read-replica shape.
+  if (!_saveOwnerAllows(dir)) {
+    return { ok: false, skipped: "not_save_owner", path: filepath };
+  }
   const tempPath = filepath + ".tmp";
 
   try {
@@ -375,6 +382,10 @@ export function loadEmergentState(STATE, opts = {}) {
 let _asyncPersistRunning = false;
 export async function persistEmergentStateAsync(STATE, opts = {}) {
   if (_asyncPersistRunning) return { ok: false, error: "already_running" };
+  // CB-1507 item 3: owner-only save guard — see persistEmergentState.
+  if (!_saveOwnerAllows(opts.dataDir || _dataDir)) {
+    return { ok: false, skipped: "not_save_owner" };
+  }
   _asyncPersistRunning = true;
   const dir = opts.dataDir || _dataDir;
   const filepath = path.join(dir, STATE_FILE);
@@ -403,6 +414,19 @@ export async function persistEmergentStateAsync(STATE, opts = {}) {
 /**
  * Start periodic auto-persistence.
  */
+// CB-1507 item 3: one lazily-built owner guard per data dir. Disabled
+// (the default), it allows everything and creates nothing.
+let _saveOwnerGuard = null;
+let _saveOwnerDir = null;
+function _saveOwnerAllows(dir) {
+  if (!saveOwnerGuardEnabled()) return true;
+  if (!_saveOwnerGuard || _saveOwnerDir !== dir) {
+    _saveOwnerGuard = createSaveOwnerGuard({ dataDir: dir });
+    _saveOwnerDir = dir;
+  }
+  return _saveOwnerGuard.isOwner();
+}
+
 function _isReadReplica() {
   const v = process.env.CONCORD_READ_REPLICA;
   return v === "1" || v === "true";
@@ -418,6 +442,11 @@ export function startAutoPersist(STATE, opts = {}) {
   // primary's emergent-state.json with the replica's copy. The primary owns it.
   if (_isReadReplica()) {
     return { ok: true, skipped: "read_replica", intervalMs: interval };
+  }
+
+  // CB-1507 item 3: a non-owner under the save guard never auto-persists.
+  if (!_saveOwnerAllows(_dataDir)) {
+    return { ok: true, skipped: "not_save_owner", intervalMs: interval };
   }
 
   if (_persistTimer) {

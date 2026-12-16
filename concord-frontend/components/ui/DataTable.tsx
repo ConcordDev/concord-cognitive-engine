@@ -25,6 +25,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronUp, ChevronDown, ChevronsUpDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { ds } from '@/lib/design-system';
+import { useEdgeFade } from '@/hooks/useEdgeFade';
 
 export type SortDirection = 'asc' | 'desc';
 
@@ -121,6 +122,13 @@ export function DataTable<T,>({
   const [internalSort, setInternalSort] = useState<DataTableSortState | null>(defaultSort);
   const [focusedRowIndex, setFocusedRowIndex] = useState<number>(-1);
   const rowRefs = useRef<Map<number, HTMLTableRowElement>>(new Map());
+  // FIX-garage-005 (table leg): a table wider than its card scrolls
+  // inside this container, but nothing advertised the fact — at phone
+  // width the last column (Garage's Position) read as clipped off the
+  // card. The fleet's scroll cue (useEdgeFade, the NorthStarFrame
+  // strip form) now binds the scroller: while more columns sit
+  // off-screen right, the right edge fades; at the end it lifts.
+  const { ref: fadeRef, style: fadeStyle } = useEdgeFade<HTMLDivElement>();
 
   const isControlledSort = sort !== undefined;
   const activeSort = isControlledSort ? sort : internalSort;
@@ -221,6 +229,7 @@ export function DataTable<T,>({
       )}
     >
       <div
+        ref={fadeRef}
         role="grid"
         aria-rowcount={sortedRows.length}
         aria-colcount={columns.length}
@@ -228,7 +237,7 @@ export function DataTable<T,>({
         tabIndex={0}
         onKeyDown={handleGridKeyDown}
         className={cn('overflow-auto', ds.focusRing)}
-        style={maxHeight ? { maxHeight } : undefined}
+        style={{ ...fadeStyle, ...(maxHeight ? { maxHeight } : undefined) }}
       >
         <table className={cn('w-full border-collapse text-sm', fixedLayout && 'table-fixed')}>
           {caption && <caption className="sr-only">{caption}</caption>}

@@ -15,6 +15,15 @@ type Tab = 'mortgage' | 'afford' | 'rentbuy' | 'searches';
 export function RealEstateWorkbench({ open, onClose }: Props) {
   const [tab, setTab] = useState<Tab>('mortgage');
 
+  // FIX-realestate-005: Escape closes the Workbench sheet (it had only
+  // the X button; no key handling).
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   return (

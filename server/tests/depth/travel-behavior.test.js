@@ -147,7 +147,7 @@ describe("travel — trip CRUD round-trips + validation (shared ctx)", () => {
   });
 
   it("trip-delete removes the trip so trip-detail no longer finds it", async () => {
-    const add = await lensRun("travel", "trip-create", { params: { name: "Temp", destination: "X" } }, ctx);
+    const add = await lensRun("travel", "trip-create", { params: { name: "Temp", destination: "Lisbon" } }, ctx);
     const id = add.result.trip.id;
     const del = await lensRun("travel", "trip-delete", { params: { id } }, ctx);
     assert.equal(del.result.deleted, id);

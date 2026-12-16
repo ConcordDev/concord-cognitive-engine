@@ -10,6 +10,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { lensRun } from '@/lib/api/client';
+import { onRovingTabsKeyDown, rovingTabIndex } from '@/lib/a11y/roving-tabs';
 import { ChartKit } from '@/components/viz';
 import {
   Plug, CalendarClock, Wand2, ScrollText, Filter, ScanLine, Webhook,
@@ -149,12 +150,21 @@ export function PipelinePanel() {
         </span>
       </div>
 
-      {/* Tab bar */}
-      <div className="flex items-center gap-1 flex-wrap border-b border-white/10 pb-2">
-        {TABS.map((t) => (
+      {/* Tab bar — FIX-ingest-005: the strip was Tab-stop-per-button
+          with no arrow navigation (B6's live walk: focus stayed on
+          'Schedules' through ArrowRight). It now follows the fleet
+          tablist contract (lib/a11y/roving-tabs, the answers-005 /
+          inference form): one Tab stop, Left/Right/Home/End move
+          focus and open the tab they land on. */}
+      <div
+        className="flex items-center gap-1 flex-wrap border-b border-white/10 pb-2"
+        onKeyDown={onRovingTabsKeyDown}
+      >
+        {TABS.map((t, i) => (
           <button
             key={t.id}
             onClick={() => setTab(t.id)}
+            tabIndex={rovingTabIndex(tab === t.id, i, true)}
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
               tab === t.id
                 ? 'bg-neon-cyan/20 text-neon-cyan border border-neon-cyan/40'
@@ -293,7 +303,7 @@ function ConnectorsTab({
               <div className="flex items-center justify-between">
                 <span className="text-sm font-medium text-white">{c.name}</span>
                 {c.requiresOAuth && (
-                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-neon-purple/20 text-neon-purple">OAuth</span>
+                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-neon-purple/20 text-neon-purple-bright">OAuth</span>
                 )}
               </div>
               <p className="text-xs text-gray-400 capitalize">{c.category} · {c.auth}</p>
@@ -321,7 +331,7 @@ function ConnectorsTab({
             </button>
           </div>
           {selected.requiresOAuth && selected.oauth && (
-            <p className="text-xs text-neon-purple bg-neon-purple/10 rounded p-2">
+            <p className="text-xs text-neon-purple-bright bg-neon-purple/10 rounded p-2">
               OAuth ({selected.oauth.provider}) — saving creates a pending connection with an authorize URL.
             </p>
           )}
@@ -452,12 +462,23 @@ function SchedulesTab({
   const [mode, setMode] = useState<'incremental' | 'full'>('incremental');
 
   // FIX-ingest-004: the inline New Sync Schedule form had no way to
-  // dismiss it — no Cancel, and Escape did nothing. Cancel (and Escape
-  // while the form has focus) now reset it to its defaults.
+  // dismiss it — no Cancel, and Escape did nothing. A first pass added
+  // Cancel and Escape as field resets, but the ticket's expected is
+  // that they CLOSE the form (B6's live walk: after Esc x2 and after
+  // Cancel the form still stood, fields and all). The form now has a
+  // real lifecycle: Cancel and Escape reset it AND close it, and a
+  // 'New Sync Schedule' button — the form's own heading as the
+  // affordance — reopens it. It starts open, so the tab's first
+  // paint is unchanged.
+  const [formOpen, setFormOpen] = useState(true);
   const resetScheduleForm = () => {
     setConnId('');
     setCadence('daily');
     setMode('incremental');
+  };
+  const closeScheduleForm = () => {
+    resetScheduleForm();
+    setFormOpen(false);
   };
 
   const create = async () => {
@@ -498,9 +519,20 @@ function SchedulesTab({
 
   return (
     <div className="space-y-4">
+      {!formOpen && (
+        <button
+          type="button"
+          onClick={() => setFormOpen(true)}
+          className="px-4 py-2 bg-neon-cyan/20 border border-neon-cyan/40 rounded-lg text-xs font-medium text-neon-cyan hover:bg-neon-cyan/30 flex items-center gap-1.5"
+        >
+          <Plus className="w-3.5 h-3.5" />
+          New Sync Schedule
+        </button>
+      )}
+      {formOpen && (
       <div
         className="p-4 rounded-lg bg-black/40 border border-white/10 space-y-3"
-        onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); resetScheduleForm(); } }}
+        onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); closeScheduleForm(); } }}
       >
         <h3 className="text-sm font-semibold text-white">New Sync Schedule</h3>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -544,7 +576,7 @@ function SchedulesTab({
           </button>
           <button
             type="button"
-            onClick={resetScheduleForm}
+            onClick={closeScheduleForm}
             disabled={busy}
             className="px-3 py-2 rounded-lg border border-white/10 text-xs text-gray-300 hover:bg-white/5 disabled:opacity-40"
           >
@@ -552,6 +584,7 @@ function SchedulesTab({
           </button>
         </div>
       </div>
+      )}
 
       <div className="space-y-2">
         {schedules.map((s) => (
@@ -559,6 +592,8 @@ function SchedulesTab({
             <button
               onClick={() => toggle(s.id)}
               disabled={busy}
+              aria-pressed={s.enabled}
+              aria-label={`Schedule for ${s.connectorName}: ${s.enabled ? 'enabled' : 'paused'} — activate to ${s.enabled ? 'pause' : 'resume'}`}
               className={`text-[10px] px-2 py-0.5 rounded font-medium ${
                 s.enabled ? 'bg-neon-green/20 text-neon-green' : 'bg-gray-500/20 text-gray-400'
               }`}
@@ -593,7 +628,7 @@ function SchedulesTab({
                           ? `drain error: ${s.lastDrainReason}`
                           : `skipped: ${s.lastDrainReason}`}
                   </span>
-                  {s.lastDrainAt && <span className="text-gray-600"> · {fmtTime(s.lastDrainAt)}</span>}
+                  {s.lastDrainAt && <span className="text-gray-400"> · {fmtTime(s.lastDrainAt)}</span>}
                 </p>
               )}
             </div>
@@ -849,7 +884,7 @@ function TransformsTab({
         <button
           onClick={runPreview}
           disabled={busy}
-          className="px-4 py-2 bg-neon-purple/20 border border-neon-purple/40 rounded-lg text-xs font-medium text-neon-purple hover:bg-neon-purple/30 disabled:opacity-40 flex items-center gap-1.5"
+          className="px-4 py-2 bg-neon-purple/20 border border-neon-purple/40 rounded-lg text-xs font-medium text-neon-purple-bright hover:bg-neon-purple/30 disabled:opacity-40 flex items-center gap-1.5"
         >
           {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Wand2 className="w-3.5 h-3.5" />}
           Preview Transform
@@ -1092,7 +1127,7 @@ function RunsTab({
             <button
               onClick={() => replay(r.id)}
               disabled={busy}
-              className="text-[11px] px-2 py-1 rounded bg-neon-purple/15 text-neon-purple hover:bg-neon-purple/25 disabled:opacity-40 flex items-center gap-1"
+              className="text-[11px] px-2 py-1 rounded bg-neon-purple/15 text-neon-purple-bright hover:bg-neon-purple/25 disabled:opacity-40 flex items-center gap-1"
             >
               <RefreshCw className="w-3 h-3" /> Replay
             </button>
@@ -1183,7 +1218,7 @@ function DedupTab({
         {/* FIX-ingest-009: the strategies and threshold were bare names
             with no explanation. These lines describe what the sync
             actually does with each choice. */}
-        <p className="text-[11px] text-gray-500 mt-1.5" data-testid="dedup-strategy-help">
+        <p className="text-[11px] text-gray-400 mt-1.5" data-testid="dedup-strategy-help">
           {cfg.strategy === 'exact'
             ? 'exact: only records identical in every field count as duplicates (field order does not matter).'
             : cfg.strategy === 'key-field'
@@ -1216,7 +1251,7 @@ function DedupTab({
           onChange={(e) => setCfg({ ...cfg, threshold: Number(e.target.value) })}
           className="w-full"
         />
-        <p className="text-[11px] text-gray-500 mt-1">
+        <p className="text-[11px] text-gray-400 mt-1">
           Applies to semantic-hash only: 1.00 means content must match word-for-word; lower values also catch lightly edited copies.
         </p>
       </div>
@@ -1337,8 +1372,8 @@ function OcrTab({
               <h4 className="text-xs font-semibold text-white">Detected Headings</h4>
               {result.headings.slice(0, 12).map((h, i) => (
                 <div key={i} className="flex items-center gap-1.5 text-[11px] text-gray-300">
-                  <ChevronRight className="w-3 h-3 text-gray-600" />
-                  <span className="text-gray-600">p{h.page}</span>
+                  <ChevronRight className="w-3 h-3 text-gray-400" />
+                  <span className="text-gray-400">p{h.page}</span>
                   <span className="truncate">{h.text}</span>
                 </div>
               ))}
@@ -1354,13 +1389,13 @@ function OcrTab({
               <h4 className="text-xs font-semibold text-white">Pages</h4>
               {result.perPage.map((p) => (
                 <div key={p.page} className="flex flex-wrap items-center gap-x-2 text-[11px] text-gray-300">
-                  <span className="text-gray-600">p{p.page}</span>
+                  <span className="text-gray-400">p{p.page}</span>
                   <span>{p.wordCount} words</span>
-                  <span className="text-gray-600">·</span>
+                  <span className="text-gray-400">·</span>
                   <span>{p.lineCount} lines</span>
-                  <span className="text-gray-600">·</span>
+                  <span className="text-gray-400">·</span>
                   <span>{p.headingCount} headings</span>
-                  <span className="text-gray-600">·</span>
+                  <span className="text-gray-400">·</span>
                   <span>{p.confidence != null ? `${(p.confidence * 100).toFixed(0)}% confidence` : 'no confidence reported'}</span>
                   {p.empty && <span className="text-yellow-400">· empty page</span>}
                 </div>
@@ -1373,7 +1408,7 @@ function OcrTab({
               <div className="space-y-1.5 max-h-64 overflow-y-auto">
                 {result.chunks.map((c, i) => (
                   <div key={i} className="rounded border border-lattice-border bg-lattice-surface px-2.5 py-2">
-                    <p className="text-[10px] uppercase tracking-wider text-gray-500">Chunk {i + 1} · {c.length} chars</p>
+                    <p className="text-[10px] uppercase tracking-wider text-gray-400">Chunk {i + 1} · {c.length} chars</p>
                     <p className="mt-1 whitespace-pre-wrap text-[11px] text-gray-300">{c}</p>
                   </div>
                 ))}
@@ -1476,7 +1511,7 @@ function WebhookTab({
                 <button
                   onClick={rotate}
                   disabled={busy}
-                  className="px-2 py-0.5 rounded bg-neon-purple/20 text-neon-purple hover:bg-neon-purple/30 disabled:opacity-40"
+                  className="px-2 py-0.5 rounded bg-neon-purple/20 text-neon-purple-bright hover:bg-neon-purple/30 disabled:opacity-40"
                 >
                   Confirm rotate
                 </button>

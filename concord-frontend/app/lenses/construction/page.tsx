@@ -24,6 +24,7 @@ import { ConstructionActionPanel } from '@/components/construction/ConstructionA
 import { FieldManagementPanel } from '@/components/construction/FieldManagementPanel';
 import { ProjectRegistryPanel } from '@/components/construction/ProjectRegistryPanel';
 import { BenchStoreProvider } from '@/components/construction/bench-store';
+import { DTUExportButton } from '@/components/lens/DTUExportButton';
 import {
   SHELL_VIEWS,
   type ConstrView,
@@ -104,6 +105,13 @@ export default function ConstructionLensPage() {
           title: 'Open the job board (J)',
         }}
       >
+        {/* FIX-construction-006: the lens offered JSON/CSV through the shared
+            export menu but no .dtu anywhere. The standard DTU export control
+            loads the lens's own export rows (field records included) when
+            clicked, like every peer lens page. */}
+        <div className="flex justify-end pt-2">
+          <DTUExportButton domain="construction" data={{}} compact />
+        </div>
         <main id="construction-main" className="pt-4 min-w-0">
           <BenchStoreProvider>
           <AnimatePresence mode="wait">

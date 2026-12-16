@@ -1,0 +1,23 @@
+{
+  "id": "CS-electrical-fits-390",
+  "lens": "electrical",
+  "ticket": "FIX-electrical-009",
+  "why": "At 390px nothing is wider than the phone, and + New job isn't covered by the help button or bottom bar",
+  "path": "/lenses/electrical",
+  "account": "member",
+  "viewport": "mobile",
+  "steps": [],
+  "expect": [
+    {
+      "noHorizontalScroll": {}
+    },
+    {
+      "visible": {
+        "target": {
+          "role": "button",
+          "name": "+ New job"
+        }
+      }
+    }
+  ]
+}

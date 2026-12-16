@@ -30,11 +30,11 @@ const row = (db, id) => db.prepare("SELECT * FROM users WHERE id = ?").get(id);
 describe("boot grant (applyVerifyAdmins)", () => {
   let db; beforeEach(() => { db = mkDb(); });
 
-  it("listed + matching username AND id -> admin + is_test_account 1", () => {
+  it("listed + matching username AND id -> admin, and never the test-credit flag (even where the column exists)", () => {
     const r = applyVerifyAdmins({ db, entries: [ENTRY] });
     assert.deepEqual(r.granted, ["zuko3_admin_verify"]);
     assert.equal(row(db, VID).role, "admin");
-    assert.equal(row(db, VID).is_test_account, 1);
+    assert.equal(row(db, VID).is_test_account, 0, "an admin grant is not a test-credit grant");
     assert.equal(row(db, VID).scopes, '["read","write"]', "scopes untouched");
   });
   it("username match but id mismatch -> unchanged", () => {
@@ -126,15 +126,15 @@ describe("POST /api/admin/users/:id/role", () => {
       assert.equal(row(db, VID).role, "member");
     } finally { srv.close(); }
   });
-  it("owner promotes (200), sets the test flag for the allowlisted verify account, busts the cache, audit-logs", async () => {
+  it("owner promotes (200) without touching the test-credit flag, busts the cache, audit-logs", async () => {
     const logs = await start();
     try {
       const r = await post(VID, "owner", { role: "admin" });
       assert.equal(r.status, 200);
       assert.equal(r.body.role, "admin");
-      assert.equal(r.body.testFlagSet, true);
+      assert.equal("testFlagSet" in r.body, false);
       assert.equal(row(db, VID).role, "admin");
-      assert.equal(row(db, VID).is_test_account, 1);
+      assert.equal(row(db, VID).is_test_account, 0);
       assert.deepEqual(busted, [VID]);
       const l = logs.find((x) => x[1] === "user_role_changed");
       assert.equal(l[2].actor, "actor1"); assert.equal(l[2].from, "member"); assert.equal(l[2].to, "admin");
@@ -166,7 +166,6 @@ describe("POST /api/admin/users/:id/role", () => {
       assert.equal((await post("nope", "owner", { role: "admin" })).status, 404);
       const r = await post("id-bob", "owner", { role: "admin" });
       assert.equal(r.status, 200);
-      assert.equal(r.body.testFlagSet, false);
       assert.equal(row(db, "id-bob").is_test_account, 0);
     } finally { srv.close(); }
   });

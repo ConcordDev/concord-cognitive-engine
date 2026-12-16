@@ -20,6 +20,7 @@ import dynamic from 'next/dynamic';
 import { setGuestMode, registerGuestAuthOpener } from './guest-bridge';
 import { currentReturnTo, validateReturnTo } from './return-to';
 import { stashDraft, takeDraft } from './draft-stash';
+import { registerHref } from './signup-destination';
 
 export { GUEST_HEADER } from './guest-constants';
 
@@ -60,6 +61,12 @@ export function GuestAuthProvider({ children }: { children: React.ReactNode }) {
   const lastTriggerRef = useRef<HTMLElement | null>(null);
 
   const openAuth = useCallback((mode: 'signin' | 'signup' = 'signup', returnTo?: string) => {
+    // CB-1595: one signup form — sign-up goes to /register (carrying the
+    // return-to); only sign-in uses the modal.
+    if (mode === 'signup' && typeof window !== 'undefined') {
+      window.location.href = registerHref(returnTo ?? currentReturnTo());
+      return;
+    }
     if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
       lastTriggerRef.current = document.activeElement;
     }

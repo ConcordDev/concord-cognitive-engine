@@ -24,6 +24,7 @@ import { DTUExportButton } from '@/components/lens/DTUExportButton';
 import { RealtimeDataPanel } from '@/components/lens/RealtimeDataPanel';
 import { cn } from '@/lib/utils';
 import { onRovingTabsKeyDown, rovingTabIndex } from '@/lib/a11y/roving-tabs';
+import { useEdgeFade } from '@/hooks/useEdgeFade';
 import { InferenceDeskPanel, type DeskMode } from '@/components/inference/InferenceDeskPanel';
 import { RuleEnginePanel } from '@/components/inference/RuleEnginePanel';
 import { FrameworksPanel } from '@/components/inference/FrameworksPanel';
@@ -59,6 +60,12 @@ export default function InferenceLensPage() {
   const { latestData: realtimeData, alerts: realtimeAlerts, insights: realtimeInsights, isLive, lastUpdated } =
     useRealtimeLens('inference');
   const [active, setActive] = useState<View>('facts');
+  // FIX-inference-007: the view strip scrolls sideways at phone width
+  // with no cue — the walk measured the Rule engine tab entirely
+  // off-viewport at 390px with nothing signalling more tabs. The
+  // fleet's edge fade (useEdgeFade) is the cue: the right edge fades
+  // while tabs sit off-screen and lifts at the end of the scroll.
+  const { ref: tabNavRef, style: tabNavStyle } = useEdgeFade<HTMLElement>();
 
   useLensCommand(
     TABS.map((t) => ({
@@ -91,7 +98,7 @@ export default function InferenceLensPage() {
           </div>
         </div>
 
-        <nav className="mb-6 inline-flex max-w-full items-center gap-1 overflow-x-auto no-scrollbar rounded-full border border-white/10 bg-white/[0.03] p-1" aria-label="Inference views" onKeyDown={onRovingTabsKeyDown}>
+        <nav ref={tabNavRef} style={tabNavStyle} className="mb-6 inline-flex max-w-full items-center gap-1 overflow-x-auto no-scrollbar rounded-full border border-white/10 bg-white/[0.03] p-1" aria-label="Inference views" onKeyDown={onRovingTabsKeyDown}>
           {TABS.map((t, i) => {
             const Icon = t.icon;
             const on = active === t.id;

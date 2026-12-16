@@ -17,6 +17,7 @@ import { api, lensRun } from '@/lib/api/client';
 import { ErrorState } from '@/components/common/EmptyState';
 import { Skeleton } from '@/components/ui';
 import { EventActionRail } from '@/components/calendar/EventActionRail';
+import { CalendarEventSearch } from '@/components/calendar/CalendarEventSearch';
 import { eventIdFromResult, eventNotSavedSentence, eventOnCalendarSentence, eventSavedSentence, eventUpdatedSentence } from '@/components/calendar/calendarKeep';
 import { browserTimeZone, calendarDateKey, COMMON_TIME_ZONES, fromZonedInputValue, nextHourSlotInZone, profileTimeZone, resolveCalendarTimeZone, shiftDateKey, toZonedInputValue, zoneAbbrev, zoneCityLabel } from '@/lib/calendar-date';
 import { RecurrenceEditor, RecurrenceScopeDialog, describeRecurrence, type RecurrenceScope, type UiRecurrence } from '@/components/calendar/RecurrenceEditor';
@@ -471,6 +472,7 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
   };
   const [showEventModal, setShowEventModal] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const createModalRef = useRef<HTMLDivElement>(null);
   const [editingEventId, setEditingEventId] = useState<string | null>(null);
   const [editingOriginal, setEditingOriginal] = useState<CalendarEvent | null>(null);
   const [scopePrompt, setScopePrompt] = useState<{ action: 'save' | 'delete'; run: (scope: RecurrenceScope) => void } | null>(null);
@@ -706,6 +708,19 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
     const today = new Date();
     setCurrentDate(today);
     setSelectedDate(today);
+  };
+
+  // FIX-calendar-008 (jump leg): the chevrons step one month at a time,
+  // so a far month is ~192 clicks away. Jump straight to a chosen month
+  // instead — the header's month input lands the grid and the selection
+  // on the first of that month in one action.
+  const jumpToMonth = (value: string) => {
+    const m = /^(\d{4})-(\d{2})$/.exec(value || '');
+    if (!m) return;
+    const target = new Date(Number(m[1]), Number(m[2]) - 1, 1);
+    if (Number.isNaN(target.getTime())) return;
+    setCurrentDate(target);
+    setSelectedDate(target);
   };
 
   const formatTime = (date: Date) => {
@@ -1208,7 +1223,7 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
         )}
         <div className="grid grid-cols-7 border-b border-white/[0.06]">
           {DAY_NAMES.map((day) => (
-            <div key={day} className="py-3 text-center text-[12px] uppercase tracking-[0.12em] text-zinc-500">
+            <div key={day} className="py-3 text-center text-[12px] uppercase tracking-[0.12em] text-lattice-muted">
               {day}
             </div>
           ))}
@@ -1242,7 +1257,7 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
                 <span
                   className={cn(
                     'font-vault text-[20px] leading-8 tabular-nums',
-                    today ? 'text-violet-300 [text-shadow:0_0_18px_rgba(167,139,250,0.7)]' : isCurrentMonth ? 'text-zinc-200' : 'text-zinc-600',
+                    today ? 'text-violet-300 [text-shadow:0_0_18px_rgba(167,139,250,0.7)]' : isCurrentMonth ? 'text-zinc-200' : 'text-lattice-muted',
                   )}
                 >
                   {date.getDate()}
@@ -1280,7 +1295,7 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
                         <span className="truncate">{event.title}</span>
                       </span>
                       {!event.allDay && (
-                        <span className="block truncate pl-3 text-[11px] tabular-nums text-zinc-500">
+                        <span className="block truncate pl-3 text-[11px] tabular-nums text-lattice-muted">
                           {formatTime(new Date(event.startDate))} – {formatTime(new Date(event.endDate))}
                         </span>
                       )}
@@ -1290,7 +1305,7 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
                     <button
                       type="button"
                       onClick={(e) => { e.stopPropagation(); setSelectedDate(date); setCurrentDate(date); setViewMode('day'); }}
-                      className="block w-full text-center text-[11px] tabular-nums text-zinc-500 transition-colors hover:text-zinc-100"
+                      className="block w-full text-center text-[11px] tabular-nums text-lattice-muted transition-colors hover:text-zinc-100"
                     >
                       +{dayEvents.length - 2} more
                     </button>
@@ -1894,7 +1909,7 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
                       confirmDeleteCalId === cal.id ? (
                         <button onClick={() => void deleteCalendar(cal)} aria-label={`Confirm delete calendar ${cal.name}`} className="px-2 py-1 text-[11px] rounded bg-rose-500/15 text-rose-300">Delete?</button>
                       ) : (
-                        <button onClick={() => setConfirmDeleteCalId(cal.id)} aria-label={`Delete calendar ${cal.name}`} title="Delete calendar (its events are removed too)" className="opacity-0 group-hover:opacity-100 p-1 text-gray-500 hover:text-rose-300"><Trash2 className="w-3.5 h-3.5" /></button>
+                        <button onClick={() => setConfirmDeleteCalId(cal.id)} aria-label={`Delete calendar ${cal.name}`} title="Delete calendar (its events are removed too)" className="opacity-0 group-hover:opacity-100 p-1 text-lattice-muted hover:text-rose-300"><Trash2 className="w-3.5 h-3.5" /></button>
                       )
                     )}
                   </div>
@@ -2039,8 +2054,21 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
       </div>
     );
   }
+  // FIX-calendar-010: size on the dynamic viewport, not the layout one.
+  // The shell is 100dvh; this workbench was 100vh, so a mobile dynamic
+  // toolbar pushed the "+ Event" button under the fixed bottom nav.
+  // Two height classes would NOT work here — Tailwind 3.4 emits the dvh
+  // rule before the vh rule, so vh would win. The inline style wins where
+  // dvh is supported and drops where it is not, leaving the 100vh class as
+  // the legacy fallback. The 640px floor is scoped to md and up (where the
+  // nav is hidden); below that it would re-impose the overlap whenever the
+  // visual viewport drops under 752px.
   return (
-    <div data-lens-theme="calendar" className="flex h-[calc(100vh-7rem)] min-h-[640px] flex-col">
+    <div
+      data-lens-theme="calendar"
+      className="flex h-[calc(100vh-7rem)] flex-col md:min-h-[640px]"
+      style={{ height: 'calc(100dvh - 7rem)' }}
+    >
       {/* Header — name heading, period label, quiet view switch */}
       <header className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3 px-4 pt-4 pb-5 sm:px-8">
         <div className="min-w-0">
@@ -2049,7 +2077,7 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
             <button
               type="button"
               onClick={() => { if (viewMode === 'month') navigateMonth(-1); else if (viewMode === 'week') navigateWeek(-1); else navigateDay(-1); }}
-              className="rounded-md p-1 text-zinc-500 hover:bg-white/[0.06] hover:text-zinc-200"
+              className="rounded-md p-1 text-lattice-muted hover:bg-white/[0.06] hover:text-zinc-200"
               aria-label="Previous"
             >
               <ChevronLeft className="h-4 w-4" />
@@ -2062,14 +2090,22 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
             <button
               type="button"
               onClick={() => { if (viewMode === 'month') navigateMonth(1); else if (viewMode === 'week') navigateWeek(1); else navigateDay(1); }}
-              className="rounded-md p-1 text-zinc-500 hover:bg-white/[0.06] hover:text-zinc-200"
+              className="rounded-md p-1 text-lattice-muted hover:bg-white/[0.06] hover:text-zinc-200"
               aria-label="Next"
             >
               <ChevronRight className="h-4 w-4" />
             </button>
-            <button type="button" onClick={goToToday} className="ml-2 rounded-md px-2 py-0.5 text-[13px] text-zinc-500 hover:bg-white/[0.06] hover:text-zinc-200">
+            <button type="button" onClick={goToToday} className="ml-2 rounded-md px-2 py-0.5 text-[13px] text-lattice-muted hover:bg-white/[0.06] hover:text-zinc-200">
               Today
             </button>
+            <input
+              type="month"
+              aria-label="Jump to month"
+              title="Jump to month"
+              value={`${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(2, '0')}`}
+              onChange={(e) => jumpToMonth(e.target.value)}
+              className="ml-1 rounded-md bg-transparent px-1 py-0.5 text-[13px] text-lattice-muted [color-scheme:dark] hover:bg-white/[0.06] hover:text-zinc-200"
+            />
           </div>
           <style>{`@keyframes cal-settle{from{transform:translateY(-4px);opacity:.55}to{transform:translateY(0);opacity:1}}@keyframes cal-view-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}@keyframes cal-note-flash{0%{box-shadow:inset 0 0 0 0 rgba(45,212,191,0)}30%{box-shadow:inset 0 0 0 1px rgba(45,212,191,.55)}100%{box-shadow:inset 0 0 0 0 rgba(45,212,191,0)}}.cal-settle{animation:cal-settle 140ms ease-out}.cal-view-in{animation:cal-view-in 220ms ease-out}.cal-note-flash{animation:cal-note-flash 650ms ease-out;border-radius:6px;padding-left:6px;margin-left:-6px}@media (prefers-reduced-motion: reduce){.cal-settle,.cal-view-in,.cal-note-flash{animation:none}}`}</style>
           {activityNote && (
@@ -2079,7 +2115,7 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
             <div className="mt-2 flex items-center gap-2 rounded-lg border border-white/10 bg-lattice-elevated px-3 py-1.5 text-[13px] text-zinc-300" role="status">
               <span className="flex-1 truncate">Deleted “{lastDeleted.title}”.</span>
               <button onClick={() => void undoDelete()} className="shrink-0 rounded px-2 py-0.5 text-[11px] font-semibold bg-white/[0.08] hover:bg-white/[0.16] text-white">Undo</button>
-              <button onClick={() => setLastDeleted(null)} className="shrink-0 rounded px-1.5 py-0.5 text-[11px] text-zinc-500 hover:text-zinc-300" aria-label="Dismiss">✕</button>
+              <button onClick={() => setLastDeleted(null)} className="shrink-0 rounded px-1.5 py-0.5 text-[11px] text-lattice-muted hover:text-zinc-300" aria-label="Dismiss">✕</button>
             </div>
           )}
           {dueReminders.length > 0 && (
@@ -2105,10 +2141,11 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
 
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pb-1">
           {headerExtra}
+          <CalendarEventSearch onPick={(d) => { setSelectedDate(d); setCurrentDate(d); setViewMode('day'); }} />
           <button
             type="button"
             onClick={() => setShowSidebar(!showSidebar)}
-            className={cn('text-[14px] transition-colors', showSidebar ? 'text-zinc-100' : 'text-zinc-500 hover:text-zinc-200')}
+            className={cn('text-[14px] transition-colors', showSidebar ? 'text-zinc-100' : 'text-lattice-muted hover:text-zinc-200')}
             aria-pressed={showSidebar}
           >
             Calendars
@@ -2122,7 +2159,7 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
                 aria-current={viewMode === mode ? 'true' : undefined}
                 className={cn(
                   'border-b pb-1 text-[15px] capitalize transition-colors',
-                  viewMode === mode ? 'border-zinc-100 text-zinc-100' : 'border-transparent text-zinc-500 hover:text-zinc-200',
+                  viewMode === mode ? 'border-zinc-100 text-zinc-100' : 'border-transparent text-lattice-muted hover:text-zinc-200',
                 )}
               >
                 {mode}
@@ -2143,14 +2180,20 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
             {viewMode === 'agenda' && renderAgendaView()}
           </div>
 
-          <div className="pointer-events-none flex flex-col items-center gap-2 py-5">
+          {/* FIX-calendar-010: 64px bottom reserve under the "+ Event" button.
+              The button's clearance was exactly the row's 20px bottom
+              padding, and in-flow chrome above #main-content (e.g. the
+              OperatorErrorBanner, ~26px dismissed, ~50px full) pushes the
+              whole fixed-height workbench down by that much. 64px keeps the
+              button clear of the nav with margin in every chrome state. */}
+          <div className="pointer-events-none flex flex-col items-center gap-2 pt-5 pb-16">
             {events.length === 0 && (
-              <p className="text-[13px] text-zinc-500">No events scheduled yet. Double-click a day, or press N.</p>
+              <p className="text-[13px] text-lattice-muted">No events scheduled yet. Double-click a day, or press N.</p>
             )}
             <button
               type="button"
               onClick={() => openCreateFor(selectedDate)}
-              className="pointer-events-auto inline-flex items-center gap-2 rounded-full bg-teal-500/90 px-8 py-3 text-[15px] font-medium text-white shadow-[0_8px_32px_rgba(45,212,191,0.2)] transition-colors hover:bg-teal-400"
+              className="pointer-events-auto inline-flex items-center gap-2 rounded-full bg-teal-700/90 px-8 py-3 text-[15px] font-medium text-white shadow-[0_8px_32px_rgba(45,212,191,0.2)] transition-colors hover:bg-teal-600"
               title="New event (N)"
             >
               <Plus className="h-4 w-4" />
@@ -2227,7 +2270,7 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
                       {formatDateRange(new Date(selectedEvent.startDate), new Date(selectedEvent.endDate), selectedEvent.allDay)}
                     </p>
                     {selectedEvent.tz && selectedEvent.tz !== browserTimeZone() && (
-                      <p className="text-xs text-gray-500 tabular-nums">
+                      <p className="text-xs text-lattice-muted tabular-nums">
                         {new Date(selectedEvent.startDate).toLocaleTimeString('en-US', { timeZone: selectedEvent.tz, hour: 'numeric', minute: '2-digit' })} {zoneAbbrev(selectedEvent.tz, new Date(selectedEvent.startDate))} in {zoneCityLabel(selectedEvent.tz)} · {new Date(selectedEvent.startDate).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })} your time
                       </p>
                     )}
@@ -2358,11 +2401,35 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
             onClick={() => setShowCreateModal(false)}
           >
             <motion.div
+              ref={createModalRef}
+              role="dialog"
+              aria-modal="true"
+              aria-label="Schedule Event"
               initial={{ scale: 0.9, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.9, opacity: 0 }}
               className="bg-lattice-surface border border-lattice-border rounded-xl p-6 max-w-lg w-full max-h-[85vh] overflow-y-auto"
               onClick={(e) => e.stopPropagation()}
+              onKeyDown={(e) => {
+                if (e.key !== 'Tab') return;
+                const root = createModalRef.current;
+                if (!root) return;
+                const focusable = Array.from(
+                  root.querySelectorAll<HTMLElement>(
+                    'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+                  ),
+                ).filter((el) => el.getClientRects().length > 0);
+                if (focusable.length === 0) return;
+                const first = focusable[0];
+                const last = focusable[focusable.length - 1];
+                if (e.shiftKey && document.activeElement === first) {
+                  e.preventDefault();
+                  last.focus();
+                } else if (!e.shiftKey && document.activeElement === last) {
+                  e.preventDefault();
+                  first.focus();
+                }
+              }}
             >
               <div className="flex items-center justify-between mb-6">
                 <h2 className="text-xl font-bold">Schedule Event</h2>
@@ -2411,7 +2478,7 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
                     value={newEvent.title || ''}
                     onChange={(e) => setNewEvent({ ...newEvent, title: e.target.value })}
                     placeholder="Add title"
-                    className="w-full bg-transparent text-xl font-semibold focus:outline-none placeholder-gray-500"
+                    className="w-full bg-transparent text-xl font-semibold focus:outline-none placeholder:text-lattice-muted"
                   />
                 </div>
 

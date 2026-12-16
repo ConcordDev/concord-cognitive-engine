@@ -92,7 +92,7 @@ export function MarketingSocialPanel() {
       </h3>
 
       {/* Composer */}
-      <div className="bg-zinc-900/70 border border-zinc-800 rounded-xl p-3 space-y-2">
+      <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-3 space-y-2">
         <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={3}
           placeholder="Compose your post…" className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-xs text-zinc-100" />
         <div className="grid grid-cols-2 gap-2">
@@ -126,7 +126,7 @@ export function MarketingSocialPanel() {
       ) : (
         <ul className="space-y-2">
           {posts.map((p) => (
-            <li key={p.id} className="bg-zinc-900/70 border border-zinc-800 rounded-xl p-3">
+            <li key={p.id} className="bg-zinc-900 border border-zinc-800 rounded-xl p-3">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="text-xs text-zinc-200 whitespace-pre-wrap">{p.body}</p>

@@ -238,7 +238,7 @@ export function AdvisoryActionMenu({ advisory, onClose }: { advisory: AdvisoryLi
 
   const panes: { id: PaneId; label: string; icon: React.ComponentType<{ className?: string }>; accent: string }[] = [
     { id: 'incident',   label: 'Incident',    icon: Sparkles,    accent: '#06b6d4' },
-    { id: 'escalate',   label: 'Escalate',    icon: Send,        accent: '#ec4899' },
+    { id: 'escalate',   label: 'Escalate',    icon: Send,        accent: '#f472b6' },
     { id: 'patch',      label: 'Patch plan',  icon: FileText,    accent: '#8b5cf6' },
     { id: 'postmortem', label: 'Post-mortem', icon: Globe,       accent: '#22c55e' },
     { id: 'agent',      label: 'Exposure',    icon: Wand2,       accent: '#eab308' },
@@ -253,6 +253,9 @@ export function AdvisoryActionMenu({ advisory, onClose }: { advisory: AdvisoryLi
       <motion.div
         initial={{ y: 30, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 30, opacity: 0 }}
         className="w-full max-w-2xl bg-zinc-950 border border-rose-500/30 rounded-t-2xl md:rounded-xl overflow-hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Advisory actions"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="p-4 border-b border-rose-500/20 flex items-start gap-3">

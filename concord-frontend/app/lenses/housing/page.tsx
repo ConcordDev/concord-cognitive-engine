@@ -55,19 +55,23 @@ export default function HousingLensPage() {
         onTab={(id) => setActive(id as HousingView)}
         cta={{ label: 'Claim & build', icon: Hammer, onClick: () => setActive('mine'), title: 'Claim land and build (N)' }}
       >
-        {flash && (
-          <div
-            role="status"
-            className={`mb-4 rounded-xl px-3 py-2 text-[12px] ${flash.kind === 'ok' ? 'border border-emerald-500/30 bg-emerald-500/10 text-emerald-200' : 'border border-rose-500/30 bg-rose-500/10 text-rose-200'}`}
-          >
-            {flash.msg}
-          </div>
-        )}
-        {active === 'mine' ? (
-          <MineHousesPanel flash={flash} onFlash={onFlash} />
-        ) : (
-          <VisitHousesPanel onFlash={onFlash} />
-        )}
+        {/* FIX-housing-008: mobile bottom clearance so the room place
+            controls can scroll clear of the fixed Claim & build CTA. */}
+        <div data-testid="housing-content-clearance" className="pb-24 sm:pb-0">
+          {flash && (
+            <div
+              role="status"
+              className={`mb-4 rounded-xl px-3 py-2 text-[12px] ${flash.kind === 'ok' ? 'border border-emerald-500/30 bg-emerald-500/10 text-emerald-200' : 'border border-rose-500/30 bg-rose-500/10 text-rose-200'}`}
+            >
+              {flash.msg}
+            </div>
+          )}
+          {active === 'mine' ? (
+            <MineHousesPanel flash={flash} onFlash={onFlash} />
+          ) : (
+            <VisitHousesPanel onFlash={onFlash} />
+          )}
+        </div>
       </NorthStarFrame>
     </LensShell>
   );

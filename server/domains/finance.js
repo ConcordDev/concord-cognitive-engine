@@ -202,11 +202,22 @@ export default function registerFinanceActions(registerLensAction) {
   registerLensAction("finance", "net-worth-snapshot", (ctx, _artifact, params = {}) => {
     const state = getFinState(); if (!state) return { ok: false, error: "STATE unavailable" };
     const userId = ctx?.actor?.userId || ctx?.userId || "anon";
-    const cash = Math.max(0, Number(params.cash) || 0);
-    const investments = Math.max(0, Number(params.investments) || 0);
-    const realEstate = Math.max(0, Number(params.realEstate) || 0);
-    const crypto = Math.max(0, Number(params.crypto) || 0);
-    const liabilities = Math.max(0, Number(params.liabilities) || 0);
+    // FIX-finance-005: refuse junk in words instead of silently clamping it
+    // to 0 — a negative field used to be recorded as 0 with no message, and
+    // an all-empty submit recorded a $0 snapshot.
+    const NW_FIELDS = [["cash", "Cash"], ["investments", "Investments"], ["realEstate", "Real estate"], ["crypto", "Crypto"], ["liabilities", "Liabilities"]];
+    const nwValues = {};
+    for (const [key, label] of NW_FIELDS) {
+      const raw = params[key];
+      if (raw === undefined || raw === null || raw === "") { nwValues[key] = 0; continue; }
+      const n = Number(raw);
+      if (!Number.isFinite(n) || n < 0) return { ok: false, error: `${label} can't be negative.` };
+      nwValues[key] = n;
+    }
+    const { cash, investments, realEstate, crypto, liabilities } = nwValues;
+    if (cash + investments + realEstate + crypto + liabilities === 0) {
+      return { ok: false, error: "Enter at least one value to record a snapshot." };
+    }
     const total = cash + investments + realEstate + crypto - liabilities;
     if (!state.snapshots.has(userId)) state.snapshots.set(userId, []);
     // A bare YYYY-MM-DD is the client's local calendar day. Do not run it

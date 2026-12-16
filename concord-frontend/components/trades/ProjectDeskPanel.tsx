@@ -2,11 +2,11 @@
 
 import { motion } from 'framer-motion';
 import { DraftedTextarea } from '@/components/lens/DraftedTextarea';
-import { useState, useMemo, useCallback, useRef } from 'react';
+import { useState, useMemo, useCallback, useRef, useEffect } from 'react';
 import { useLensCommand } from '@/hooks/useLensCommand';
 import { useLensData, LensItem } from '@/lib/hooks/use-lens-data';
 import { useRunArtifact } from '@/lib/hooks/use-lens-artifacts';
-import { apiHelpers } from '@/lib/api/client';
+import { apiHelpers, lensRun } from '@/lib/api/client';
 import { ds } from '@/lib/design-system';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import {
@@ -327,8 +327,53 @@ export default function ProjectDeskPanel() {
 
   const runAction = useRunArtifact('trades');
 
+  // Workbench jobs live in the trades domain store (job-list), not the
+  // generic lens-artifact store this panel reads; merge them into the Jobs
+  // tab so a Workbench job appears here (FIX-trades-002).
+  const [domainJobs, setDomainJobs] = useState<LensItem<TradesArtifact>[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const r = await lensRun('trades', 'job-list', {});
+        const jobs = ((r.data as { result?: { jobs?: Array<Record<string, unknown>> } })?.result?.jobs) || [];
+        if (cancelled) return;
+        const statusMap: Record<string, Status> = {
+          unassigned: 'quoted', dispatched: 'approved', 'en-route': 'in_progress',
+          'on-site': 'in_progress', completed: 'completed', invoiced: 'invoiced', cancelled: 'quoted',
+        };
+        setDomainJobs(jobs.map((j) => ({
+          id: String(j.id),
+          title: `${String(j.number || '')} ${String(j.description || '')}`.trim(),
+          createdAt: String(j.scheduledFor || new Date().toISOString()),
+          updatedAt: String(j.scheduledFor || new Date().toISOString()),
+          version: 1,
+          // FIX-trades-002: mark the row as a domain-store job so handleDelete
+          // routes it to the job-delete macro instead of the artifact store.
+          meta: { tags: [], status: statusMap[String(j.status)] || 'quoted', visibility: 'private', domainJob: true },
+          data: {
+            name: `${String(j.number || '')} ${String(j.description || '')}`.trim(),
+            type: 'Job' as ArtifactType,
+            status: statusMap[String(j.status)] || 'quoted',
+            description: String(j.description || ''),
+            client: String(j.customerName || ''),
+            address: '', phone: '', value: 0,
+            startDate: String(j.scheduledFor || ''), endDate: '', notes: '',
+          },
+        })));
+      } catch { /* domain jobs are additive; artifact jobs still render */ }
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
+  const displayItems = useMemo(() => {
+    if (activeTab !== 'jobs') return items;
+    const seen = new Set(items.map((i) => i.id));
+    return [...items, ...domainJobs.filter((d) => !seen.has(d.id))];
+  }, [items, domainJobs, activeTab]);
+
   const filtered = useMemo(() => {
-    let result = items;
+    let result = displayItems;
     if (searchQuery) {
       const q = searchQuery.toLowerCase();
       result = result.filter(i =>
@@ -341,12 +386,12 @@ export default function ProjectDeskPanel() {
       result = result.filter(i => (i.data as unknown as TradesArtifact).status === filterStatus);
     }
     return result;
-  }, [items, searchQuery, filterStatus]);
+  }, [displayItems, searchQuery, filterStatus]);
 
   const selectedJob = useMemo(() => {
     if (!selectedJobId) return null;
-    return items.find(i => i.id === selectedJobId) || null;
-  }, [items, selectedJobId]);
+    return displayItems.find(i => i.id === selectedJobId) || null;
+  }, [displayItems, selectedJobId]);
 
   // ---------------------------------------------------------------------------
   // Editor helpers
@@ -434,8 +479,21 @@ export default function ProjectDeskPanel() {
     setEditorOpen(false);
   };
 
-  const handleDelete = async (id: string) => {
-    await remove(id);
+  // FIX-trades-002: domain-store jobs (merged in from job-list) do not exist
+  // in the generic lens-artifact store, so deleting one through remove()
+  // answered 'not found'. Route them to the job-delete macro instead, and
+  // only drop the row from the merged list when the server confirms the
+  // delete — a failed delete must leave the row standing. Artifact-store
+  // jobs (created in this panel's editor) still delete through remove().
+  const handleDelete = async (item: LensItem<TradesArtifact>) => {
+    const isDomainJob = (item.meta as { domainJob?: boolean } | undefined)?.domainJob === true;
+    if (isDomainJob) {
+      const res = await lensRun('trades', 'job-delete', { id: item.id });
+      if (res?.data?.ok === false) throw new Error(String(res.data.error || 'job-delete failed'));
+      setDomainJobs((prev) => prev.filter((d) => d.id !== item.id));
+    } else {
+      await remove(item.id);
+    }
   };
 
   const handleAction = async (action: string, artifactId?: string) => {
@@ -1664,6 +1722,7 @@ export default function ProjectDeskPanel() {
         <select
           value={filterStatus}
           onChange={e => setFilterStatus(e.target.value as Status | 'all')}
+          aria-label="Filter by status"
           className={cn(ds.select, 'w-44')}
         >
           <option value="all">All statuses</option>
@@ -1740,7 +1799,7 @@ export default function ProjectDeskPanel() {
                     <Edit2 className="w-3 h-3" /> Edit
                   </button>
                   <span onClick={e => e.stopPropagation()}>
-                    <StickyDeleteConfirm onConfirm={() => handleDelete(item.id)} armLabel={<><Trash2 className="w-3 h-3" /> Delete</>} armAriaLabel="Delete job" confirmLabel="Delete this job?" className={cn(ds.btnSmall, 'text-red-400 hover:text-red-300')} />
+                    <StickyDeleteConfirm onConfirm={() => handleDelete(item)} armLabel={<><Trash2 className="w-3 h-3" /> Delete</>} armAriaLabel="Delete job" confirmLabel="Delete this job?" className={cn(ds.btnSmall, 'text-red-400 hover:text-red-300')} />
                   </span>
                   {activeTab === 'jobs' && (
                     <button onClick={e => { e.stopPropagation(); selectJobForDetail(item); }} className={cn(ds.btnSmall, 'text-neon-cyan hover:text-white ml-auto')}>
@@ -1767,10 +1826,18 @@ export default function ProjectDeskPanel() {
 
   const renderEditor = () => {
     if (!editorOpen) return null;
+    // FIX-trades-009: the backdrop and panel used to be role="button" tab
+    // stops with onKeyDown={activateOnEnterOrSpace} — the backdrop was the
+    // FIRST tab stop in the dialog, so a keyboard user pressing Enter on it
+    // closed the dialog silently, bypassing handleSave's 'A job needs a
+    // name.' validation. Neither is a control: the backdrop keeps mouse
+    // click-to-close only, the panel keeps its click stopPropagation, and
+    // Tab now runs Close -> Title -> ... -> Cancel -> Create, where Enter
+    // on Create runs the validation.
     return (
-      <div className={ds.modalBackdrop} onClick={() => setEditorOpen(false)} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
+      <div className={ds.modalBackdrop} onClick={() => setEditorOpen(false)}>
         <div className={ds.modalContainer}>
-          <div className={cn(ds.modalPanel, 'max-w-2xl max-h-[85vh] overflow-y-auto')} onClick={e => e.stopPropagation()} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
+          <div className={cn(ds.modalPanel, 'max-w-2xl max-h-[85vh] overflow-y-auto')} onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between p-6 border-b border-lattice-border">
               <h2 className={ds.heading2}>
                 {editingItem ? `Edit ${activeArtifactType}` : `New ${activeArtifactType}`}

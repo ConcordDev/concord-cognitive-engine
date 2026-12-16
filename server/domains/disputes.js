@@ -12,6 +12,7 @@
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { isAdmin } from "../lib/lens-authz.js";
 import { lookupUserIdentity } from "../lib/user-identity.js";
+import { registerLensExportProvider } from "../lib/lens-export.js";
 
 export default function registerDisputesActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
@@ -64,6 +65,27 @@ export default function registerDisputesActions(registerLensAction) {
   function actId(ctx) {
     return ctx?.actor?.userId || ctx?.userId || "anon";
   }
+
+  // NT-disputes-export_nothing-215: cases live in a case-id-keyed
+  // shared Map, which the generic panel-state export never reads
+  // (it only descends per-user buckets), so the lens export reported
+  // nothing over standing cases. Register a caller-scoped provider:
+  // the caller's party cases, presented through publicCase so party
+  // ids stay opaque exactly as the lens surfaces them.
+  registerLensExportProvider("disputes", (ctx) => {
+    const s = getDisputesState();
+    if (!s) return [];
+    const userId = actId(ctx);
+    if (!userId || userId === "anon") return [];
+    return casesForUser(s, userId).map((c) => ({
+      id: c.id,
+      type: "dispute-case",
+      title: c.title || `Case ${c.caseNumber}`,
+      createdAt: c.openedAt || null,
+      updatedAt: c.updatedAt || c.openedAt || null,
+      data: publicCase(s, ctx, c, userId),
+    }));
+  });
 
   function nextSeq(s) {
     const n = s.seq || 1;
@@ -459,7 +481,7 @@ export default function registerDisputesActions(registerLensAction) {
       const c = s.casesById.get(String(params.id || params.caseId || ""));
       if (!c) return { ok: false, error: "case not found" };
       if (c.claimantId !== userId) return { ok: false, error: "only the filer can withdraw" };
-      if (["resolved", "dismissed", "withdrawn"].includes(c.status)) return { ok: false, error: "case already closed" };
+      if (!["open", "under_review", "mediation", "escalated"].includes(c.status)) return { ok: false, error: "case already closed" }; // GB-1649: active-only allowlist, as in the REST withdraw
       c.status = "withdrawn";
       c.updatedAt = nowIso();
       c.history.push({ at: nowIso(), event: "withdrawn", actor: userId });

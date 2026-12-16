@@ -308,12 +308,6 @@ test.describe('Authentication Flow', () => {
       await expect(passwordInput).toBeVisible();
     }
 
-    // Confirm password field
-    const confirmInput = page.locator('#confirm-password');
-    if (await confirmInput.isVisible().catch(() => false)) {
-      await expect(confirmInput).toBeVisible();
-    }
-
     // Submit button
     const submitButton = page.locator('button[type="submit"]');
     if (await submitButton.isVisible().catch(() => false)) {
@@ -344,65 +338,34 @@ test.describe('Authentication Flow', () => {
     }
   });
 
-  test('register page shows password mismatch error', async ({ page }) => {
-    // Mock CSRF to allow the form to actually submit
-    await page.route('**/api/auth/csrf-token', (route) =>
-      route.fulfill({ status: 200, body: JSON.stringify({ token: 'mock' }) })
-    );
-
+  test('register page has one password field, no confirm box', async ({ page }) => {
     const response = await page.goto('/register');
-
     expect(response?.status()).toBeLessThan(500);
-
-    const usernameInput = page.locator('#username');
-    if (await usernameInput.isVisible().catch(() => false)) {
-      await usernameInput.fill('newuser');
-      await page.locator('#email').fill('new@example.com');
-      await page.locator('#password').fill('password12345678');
-      await page.locator('#confirm-password').fill('differentpassword');
-      // Submit is disabled={loading || !agreedToTerms}; without ticking
-      // the terms checkbox the click below waits out the full action
-      // timeout on a permanently-disabled node.
-      await page.locator('input[type="checkbox"]').check();
-
-      await page.locator('button[type="submit"]').click({ timeout: 15000 });
-
-      // Client-side validation: "Passwords do not match"
-      const mismatchError = page.locator('text=Passwords do not match');
-      if (await mismatchError.isVisible().catch(() => false)) {
-        await expect(mismatchError).toBeVisible();
-      }
-    }
+    // CB-1595: one signup form; the password is typed once (with a show/hide toggle).
+    await expect(page.locator('#password')).toBeVisible();
+    await expect(page.locator('#confirm-password')).toHaveCount(0);
   });
 
   test('register page enforces minimum password length', async ({ page }) => {
-    await page.route('**/api/auth/csrf-token', (route) =>
-      route.fulfill({ status: 200, body: JSON.stringify({ token: 'mock' }) })
-    );
-
+    const registerCalls: string[] = [];
+    page.on('request', (req) => { if (req.url().includes('/api/auth/register')) registerCalls.push(req.url()); });
     const response = await page.goto('/register');
-
     expect(response?.status()).toBeLessThan(500);
 
-    const usernameInput = page.locator('#username');
-    if (await usernameInput.isVisible().catch(() => false)) {
-      await usernameInput.fill('newuser');
-      await page.locator('#email').fill('new@example.com');
-      await page.locator('#password').fill('short');
-      await page.locator('#confirm-password').fill('short');
-      // Submit is disabled={loading || !agreedToTerms} — tick the terms
-      // checkbox so the click can land instead of timing out on a
-      // permanently-disabled node.
-      await page.locator('input[type="checkbox"]').check();
+    const fields: Array<[string, string]> = [
+      ['#username', 'newuser'], ['#email', 'new@example.com'], ['#date-of-birth', '2000-01-01'], ['#password', 'short'],
+    ];
+    await expect(async () => {
+      for (const [sel, value] of fields) await page.locator(sel).fill(value);
+      for (const [sel, value] of fields) await expect(page.locator(sel)).toHaveValue(value, { timeout: 1000 });
+    }).toPass({ timeout: 30000 });
+    await page.locator('input[type="checkbox"]').check();
+    await page.locator('button[type="submit"]').click({ timeout: 15000 });
 
-      await page.locator('button[type="submit"]').click({ timeout: 15000 });
-
-      // Client-side validation: password must be at least 12 characters
-      const lengthError = page.locator('text=/at least 12 characters|Password must be/i');
-      if (await lengthError.isVisible().catch(() => false)) {
-        await expect(lengthError).toBeVisible();
-      }
-    }
+    // A password under 12 characters never reaches the server: the field reports it too short.
+    expect(await page.locator('#password').evaluate((el) => (el as HTMLInputElement).validity.tooShort)).toBe(true);
+    await expect(page).toHaveURL(/\/register/);
+    expect(registerCalls).toEqual([]);
   });
 
   test('register form shows password visibility toggle', async ({ page }) => {
@@ -411,15 +374,11 @@ test.describe('Authentication Flow', () => {
     expect(response?.status()).toBeLessThan(500);
 
     const passwordInput = page.locator('#password');
-    const confirmInput = page.locator('#confirm-password');
 
-    // Both start as password type
-    if (await passwordInput.isVisible().catch(() => false)) {
-      await expect(passwordInput).toHaveAttribute('type', 'password');
-    }
-    if (await confirmInput.isVisible().catch(() => false)) {
-      await expect(confirmInput).toHaveAttribute('type', 'password');
-    }
+    // The password starts hidden; the toggle shows it.
+    await expect(passwordInput).toHaveAttribute('type', 'password');
+    await page.getByRole('button', { name: 'Show password' }).click();
+    await expect(passwordInput).toHaveAttribute('type', 'text');
   });
 
   test('register page mentions first-user admin privilege', async ({ page }) => {
@@ -455,25 +414,21 @@ test.describe('Authentication Flow', () => {
 
     expect(response?.status()).toBeLessThan(500);
 
-    const usernameInput = page.locator('#username');
-    if (await usernameInput.isVisible().catch(() => false)) {
-      await usernameInput.fill('newuser');
-      await page.locator('#email').fill('new@example.com');
-      await page.locator('#password').fill('securepassword12');
-      await page.locator('#confirm-password').fill('securepassword12');
-      // 18+ age gate (migration 335): the form now requires a date of birth
-      // and rejects under-18 before it will submit. Fill a clearly-adult DOB.
-      await page.locator('#date-of-birth').fill('2000-01-01');
-      // Submit is disabled={loading || !agreedToTerms} — tick the terms
-      // checkbox so the click can land instead of timing out on a
-      // permanently-disabled node.
-      await page.locator('input[type="checkbox"]').check();
+    const fields: Array<[string, string]> = [
+      ['#username', 'newuser'], ['#email', 'new@example.com'],
+      // 18+ age gate (migration 335): a clearly-adult date of birth.
+      ['#date-of-birth', '2000-01-01'], ['#password', 'securepassword12'],
+    ];
+    await expect(async () => {
+      for (const [sel, value] of fields) await page.locator(sel).fill(value);
+      for (const [sel, value] of fields) await expect(page.locator(sel)).toHaveValue(value, { timeout: 1000 });
+    }).toPass({ timeout: 30000 });
+    // Submit is disabled until the 18+/terms box is ticked.
+    await page.locator('input[type="checkbox"]').check();
+    await page.locator('button[type="submit"]').click({ timeout: 15000 });
 
-      await page.locator('button[type="submit"]').click({ timeout: 15000 });
-
-      // Should redirect away from /register (auto-login → /onboarding)
-      await expect(page).not.toHaveURL(/\/register/);
-    }
+    // Auto-login, then once through brain-mode (GB-1536 founder ruling).
+    await expect(page).not.toHaveURL(/\/register/, { timeout: 30000 });
   });
 
   // ── Protected Routes / Middleware ────────────────────────────────

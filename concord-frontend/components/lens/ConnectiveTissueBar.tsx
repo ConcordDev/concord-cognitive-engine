@@ -574,7 +574,7 @@ function BountyForm({
           );
         }}
         disabled={postBountyMutation.isPending || !bountyDesc.trim() || !amountOk}
-        className="px-3 py-1 bg-neon-purple/20 text-neon-purple rounded text-sm hover:bg-neon-purple/30 transition disabled:opacity-50"
+        className="px-3 py-1 bg-neon-purple/20 text-neon-purple-bright rounded text-sm hover:bg-neon-purple/30 transition disabled:opacity-50"
       >
         {postBountyMutation.isPending ? 'Posting...' : 'Post Bounty'}
       </button>
@@ -591,6 +591,14 @@ function Panel({
   onClose: () => void;
   children: React.ReactNode;
 }) {
+  // FIX-transfer-010: Escape closes the open panel (Search DTUs drawer).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
   return (
     <div className="px-3 pb-3 space-y-2">
       <div className="flex items-center justify-between">

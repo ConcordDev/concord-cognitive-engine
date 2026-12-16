@@ -87,8 +87,16 @@ export function handlerFailure(err) {
 export async function invokeLensHandler(handler, ctx, artifact, input, spec) {
   const rejected = rejectInvalidLensInput(spec, input, ctx);
   if (rejected) return rejected;
+  // The dispatch contract hands every handler a virtual artifact
+  // ({ id: null, domain, type: "domain_action", data: <input>, meta: {} });
+  // the MCP execution bridge (the chat ask path) passes null instead, and
+  // handlers that read artifact.data (e.g. hvac.loadCalculation) died on it
+  // with a TypeError the catch below rewrites as invalid_input — the ask
+  // then fell back to no-answer (FIX-hvac-004). Synthesize the standard
+  // shape when a caller passes none; a real artifact passes through as-is.
+  const art = artifact ?? { id: null, type: "domain_action", data: input ?? {}, meta: {} };
   try {
-    return await handler(ctx, artifact, input ?? {});
+    return await handler(ctx, art, input ?? {});
   } catch (err) {
     const typed = invalidInputFromThrow(err);
     if (typed) return typed;

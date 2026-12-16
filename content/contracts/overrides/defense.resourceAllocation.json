@@ -19,7 +19,7 @@
     { "input": { "artifact": { "data": { "resources": ["sqd-1", "sqd-2", "sqd-3"], "missions": [ { "name": "Hold ridge", "priority": "critical", "resourcesNeeded": 2 } ] } } }, "expect": { "ok": true } },
     { "input": { "artifact": { "data": { "resources": [], "missions": [] } } }, "expect": { "ok": true } },
     { "input": { "artifact": { "data": {} } }, "expect": { "ok": true } },
-    { "input": { "artifact": { "data": { "resources": ["sqd-1"], "missions": [ { "name": "x", "resourcesNeeded": "Infinity" }, null, 42 ] } } }, "expect": { "ok": true } }
+    { "input": { "artifact": { "data": { "resources": ["sqd-1"], "missions": [ { "name": "x", "resourcesNeeded": "Infinity" }, null, 42 ] } } }, "expect": { "ok": false, "error": "invalid_input" } }
   ],
   "_note": "Pure compute, reads artifact.data. Greedy priority-ordered allocation (critical→low) of the available resource pool against each mission's resourcesNeeded. Fail-closed: resourcesNeeded goes through finiteNum (clamped 1..100000) so an Infinity can't drain availableAfter to -Infinity; non-array inputs default to []; non-object missions filtered. Empty resources → honest CTA message. Result renders totalResources/totalMissions/availableAfter/allocations[]/fullyStaffed/understaffed."
 }

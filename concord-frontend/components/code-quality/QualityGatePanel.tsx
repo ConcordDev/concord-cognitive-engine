@@ -5,8 +5,8 @@ import { lensRun } from '@/lib/api/client';
 import type { CQGate, CQGateVerdict, CQScan } from './types';
 
 const NUM_FIELDS: Array<{ key: keyof CQGate; label: string; max: number }> = [
-  { key: 'maxCritical', label: 'Max critical', max: 1000000 },
-  { key: 'maxHigh', label: 'Max high', max: 1000000 },
+  { key: 'maxCritical', label: 'Max critical', max: 1000 },
+  { key: 'maxHigh', label: 'Max high', max: 1000 },
   { key: 'maxBlockerDebtHours', label: 'Max debt (h)', max: 1000000 },
   { key: 'minMaintainability', label: 'Min maintainability', max: 100 },
   { key: 'maxDuplicationPct', label: 'Max duplication %', max: 100 },

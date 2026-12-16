@@ -124,7 +124,9 @@ describe("materials.mp-search (Materials Project)", () => {
   it("rejects missing key", async () => {
     const r = await call("materials.mp-search", ctxA, { formula: "SiO2" });
     assert.equal(r.ok, false);
-    assert.match(r.error, /MATERIALS_PROJECT_API_KEY/);
+    // FIX-materials-006: the key-gated shape (reason + envVar), not an error string.
+    assert.equal(r.reason, "missing_api_key");
+    assert.equal(r.envVar, "MATERIALS_PROJECT_API_KEY");
   });
 
   it("rejects when neither formula nor elements supplied", async () => {

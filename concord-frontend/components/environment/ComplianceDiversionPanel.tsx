@@ -59,11 +59,11 @@ export function ComplianceDiversionPanel() {
             </div>
             {params.map((p, i) => (
               <div key={i} className="grid grid-cols-[1fr_80px_70px_70px_70px_30px] gap-1.5">
-                <input className="rounded border border-zinc-800 bg-zinc-950 px-1.5 py-1 text-xs text-white" placeholder="pH" value={p.name} onChange={(e) => updateParam(i, 'name', e.target.value)} />
-                <input className="rounded border border-zinc-800 bg-zinc-950 px-1.5 py-1 text-xs text-white font-mono" value={p.value} onChange={(e) => updateParam(i, 'value', e.target.value)} />
-                <input className="rounded border border-zinc-800 bg-zinc-950 px-1.5 py-1 text-xs text-white font-mono" value={p.unit} onChange={(e) => updateParam(i, 'unit', e.target.value)} />
-                <input className="rounded border border-zinc-800 bg-zinc-950 px-1.5 py-1 text-xs text-white font-mono" value={p.min} onChange={(e) => updateParam(i, 'min', e.target.value)} />
-                <input className="rounded border border-zinc-800 bg-zinc-950 px-1.5 py-1 text-xs text-white font-mono" value={p.max} onChange={(e) => updateParam(i, 'max', e.target.value)} />
+                <input aria-label="Parameter name" className="rounded border border-zinc-800 bg-zinc-950 px-1.5 py-1 text-xs text-white" placeholder="pH" value={p.name} onChange={(e) => updateParam(i, 'name', e.target.value)} />
+                <input aria-label="Parameter value" className="rounded border border-zinc-800 bg-zinc-950 px-1.5 py-1 text-xs text-white font-mono" value={p.value} onChange={(e) => updateParam(i, 'value', e.target.value)} />
+                <input aria-label="Parameter unit" className="rounded border border-zinc-800 bg-zinc-950 px-1.5 py-1 text-xs text-white font-mono" value={p.unit} onChange={(e) => updateParam(i, 'unit', e.target.value)} />
+                <input aria-label="Parameter minimum" className="rounded border border-zinc-800 bg-zinc-950 px-1.5 py-1 text-xs text-white font-mono" value={p.min} onChange={(e) => updateParam(i, 'min', e.target.value)} />
+                <input aria-label="Parameter maximum" className="rounded border border-zinc-800 bg-zinc-950 px-1.5 py-1 text-xs text-white font-mono" value={p.max} onChange={(e) => updateParam(i, 'max', e.target.value)} />
                 <button type="button" onClick={() => removeParam(i)} className="rounded border border-zinc-800 text-xs text-zinc-400 hover:text-rose-300" aria-label="Remove"><Trash2 className="mx-auto h-3 w-3" /></button>
               </div>
             ))}

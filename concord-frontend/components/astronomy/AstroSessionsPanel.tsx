@@ -5,7 +5,7 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
-import { Loader2, Plus, Moon, ChevronRight, Radio } from 'lucide-react';
+import { Loader2, Plus, Moon, ChevronRight, Radio, Pencil } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import { calendarDateKey } from '@/lib/calendar-date';
@@ -30,6 +30,8 @@ export function AstroSessionsPanel({ onChange }: { onChange: () => void }) {
   const [showAdd, setShowAdd] = useState(false);
   const [form, setForm] = useState({ date: calendarDateKey(), location: '', bortle: '5', seeing: 'average', transparency: 'average' });
   const [open, setOpen] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editForm, setEditForm] = useState({ date: '', location: '', bortle: '5', seeing: 'average', transparency: 'average' });
   const [openObs, setOpenObs] = useState<Observation[]>([]);
 
   const refresh = useCallback(async () => {
@@ -63,6 +65,28 @@ export function AstroSessionsPanel({ onChange }: { onChange: () => void }) {
     if (r.data?.ok === false) { setError(r.data?.message || r.data?.error || 'Could not delete that session.'); return; }
     if (open === id) { setOpen(null); setOpenObs([]); }
     setError(null);
+    await refresh();
+  };
+
+  // FIX-astronomy-008: sessions were create/delete only — a mistyped
+  // date or location meant delete-and-recreate. Edit loads the session
+  // into the same field grid as create and saves via session-update.
+  const beginEdit = (ses: Session) => {
+    setEditingId(ses.id);
+    setEditForm({
+      date: ses.date, location: ses.location || '', bortle: String(ses.bortle),
+      seeing: ses.seeing, transparency: ses.transparency,
+    });
+    setError(null);
+  };
+  const saveEdit = async () => {
+    if (!editingId) return;
+    const r = await lensRun('astronomy', 'session-update', {
+      id: editingId, date: editForm.date, location: editForm.location.trim(),
+      bortle: Number(editForm.bortle) || 5, seeing: editForm.seeing, transparency: editForm.transparency,
+    });
+    if (r.data?.ok === false) { setError(r.data?.error || 'Failed'); return; }
+    setEditingId(null); setError(null);
     await refresh();
   };
 
@@ -140,7 +164,39 @@ export function AstroSessionsPanel({ onChange }: { onChange: () => void }) {
                 </div>
                 <ChevronRight className={cn('w-4 h-4 text-zinc-600 ml-auto transition-transform', open === ses.id && 'rotate-90')} />
               </button>
-              <StickyDeleteConfirm onConfirm={() => void removeSession(ses.id)} armAriaLabel={`Delete session ${ses.date}`} confirmAriaLabel={`Confirm delete session ${ses.date}`} className="mr-2 text-rose-400" />
+              <div className="flex items-center justify-end gap-2 pr-1 pb-1">
+                <button type="button" onClick={() => beginEdit(ses)} aria-label={`Edit session ${ses.date}`}
+                  className="flex items-center gap-1 text-[11px] text-indigo-300 hover:text-indigo-200 px-1.5 py-1">
+                  <Pencil className="w-3 h-3" /> Edit
+                </button>
+                <StickyDeleteConfirm onConfirm={() => void removeSession(ses.id)} armAriaLabel={`Delete session ${ses.date}`} confirmAriaLabel={`Confirm delete session ${ses.date}`} className="mr-2 text-rose-400" />
+              </div>
+              {editingId === ses.id && (
+                <div className="grid grid-cols-2 gap-2 bg-zinc-950/60 border-t border-zinc-800 p-3">
+                  <input type="date" value={editForm.date} onChange={(e) => setEditForm({ ...editForm, date: e.target.value })}
+                    className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
+                  <input placeholder="Location" value={editForm.location} onChange={(e) => setEditForm({ ...editForm, location: e.target.value })}
+                    className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
+                  <select value={editForm.bortle} onChange={(e) => setEditForm({ ...editForm, bortle: e.target.value })}
+                    className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100">
+                    {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((b) => <option key={b} value={b}>Bortle {b}</option>)}
+                  </select>
+                  <select value={editForm.seeing} onChange={(e) => setEditForm({ ...editForm, seeing: e.target.value })}
+                    className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100">
+                    {QUALITY.map((q) => <option key={q} value={q}>Seeing: {q}</option>)}
+                  </select>
+                  <select value={editForm.transparency} onChange={(e) => setEditForm({ ...editForm, transparency: e.target.value })}
+                    className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100">
+                    {QUALITY.map((q) => <option key={q} value={q}>Transparency: {q}</option>)}
+                  </select>
+                  <div className="flex gap-2">
+                    <button type="button" onClick={saveEdit}
+                      className="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium rounded-lg px-2 py-1.5">Save session</button>
+                    <button type="button" onClick={() => setEditingId(null)}
+                      className="text-zinc-400 hover:text-zinc-200 text-xs px-2 py-1.5">Cancel</button>
+                  </div>
+                </div>
+              )}
               {open === ses.id && (
                 <div className="border-t border-zinc-800 px-3 py-2 bg-zinc-950/50">
                   {openObs.length === 0 ? (

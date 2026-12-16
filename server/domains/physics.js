@@ -1100,7 +1100,19 @@ export default function registerPhysicsActions(registerLensAction) {
           const speed = Math.hypot(b.vx, b.vy);
           if (!b.isStatic) {
             ke += 0.5 * b.mass * speed * speed;
-            pe += b.mass * gy * Math.max(0, bounds.h - b.y);
+            // FIX-physics-004 (the phantom-drift leg): potential energy
+            // is height above the floor datum, SIGNED — a body below
+            // the floor (wall bounce off, falling out of the world)
+            // holds negative PE. The old Math.max(0, …) clamp froze PE
+            // at 0 while KE kept growing, manufacturing the ticket's
+            // thousands-of-joules 'drift' in a no-collision free fall:
+            // measured at this seat, the walk's exact configuration
+            // (2 kg, 15 s, bounce off, floor at 600) reported
+            // +10,910 J, while the identical fall kept in bounds
+            // (floor at 2000) drifts −6 J — the integrator's true
+            // residual. Unclamped, the out-of-world fall reports the
+            // same honest residual.
+            pe += b.mass * gy * (bounds.h - b.y);
           }
           series.get(b.id).push({
             t, x: rnd(b.x), y: rnd(b.y),

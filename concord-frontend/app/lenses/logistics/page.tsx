@@ -5,7 +5,7 @@
  * Thin shell + single `active` union. Accordion workbench/visibility folded into tabs.
  */
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useLensCommand } from '@/hooks/useLensCommand';
 import { useLensNav } from '@/hooks/useLensNav';
 import { LensShell } from '@/components/lens/LensShell';
@@ -60,6 +60,11 @@ export default function LogisticsLensPage() {
   const { latestData: realtimeData, isLive, lastUpdated } = useRealtimeLens('logistics');
   const { data: summary, isLoading, isError, refetch } = useDashboardSummary();
   useEffect(() => { void refetch(); }, [active, refetch]);
+  // logistics-013: the header figures previously moved only on view
+  // switches (the refetch above) — a mutation inside the active view
+  // left them stale for the whole session. Every panel whose data
+  // feeds the summary now reports its mutations through this callback.
+  const refreshSummary = useCallback(() => { void refetch(); }, [refetch]);
 
   useLensCommand(
     VIEWS.map((v) => ({
@@ -115,14 +120,14 @@ export default function LogisticsLensPage() {
         {!isLoading && <DashboardKpisPanel summary={summary} />}
 
         <div className="pt-4">
-          {active === 'fleet' && <FleetVehiclesPanel />}
-          {active === 'shipments' && <ShipmentsPanel createSignal={createSignal} />}
+          {active === 'fleet' && <FleetVehiclesPanel onDataChanged={refreshSummary} />}
+          {active === 'shipments' && <ShipmentsPanel createSignal={createSignal} onDataChanged={refreshSummary} />}
           {active === 'tracker' && <ShipmentTracker />}
           {active === 'warehouse' && <WarehouseInventory />}
           {active === 'routes' && <RouteOptimizer />}
           {active === 'compliance' && <ComplianceReportsPanel />}
           {active === 'map' && <FleetMapPanel />}
-          {active === 'workbench' && <TmsWorkbenchPanel />}
+          {active === 'workbench' && <TmsWorkbenchPanel onDataChanged={refreshSummary} />}
           {active === 'visibility' && <VisibilityPanel />}
         </div>
 

@@ -148,10 +148,13 @@ import electrical from './electrical.js';
 import emergencyservices from './emergencyservices.js';
 import energy from './energy.js';
 import engineering from './engineering.js';
+import conkaySheetmetalGauge from './conkay-sheetmetal-gauge.js';
+import conkaySheetmetalDuct from './conkay-sheetmetal-duct.js';
 import conkayDesign from './conkay-design.js';
 import conkayKnowledge from './conkay-knowledge.js';
 import conkayNorthstar from './conkay-northstar.js';
 import conkaySafety from './conkay-safety.js';
+import conkaySheetmetal from './conkay-sheetmetal.js';
 import experience from './experience.js';
 import exportdomain from './exportdomain.js';
 import fashion from './fashion.js';
@@ -179,6 +182,8 @@ import ocean from './ocean.js';
 import pharmacy from './pharmacy.js';
 import philosophy from './philosophy.js';
 import photography from './photography.js';
+import photosDarkroom from './photos-darkroom.js';
+import readingRoom from './reading-room.js';
 import plumbing from './plumbing.js';
 import podcast from './podcast.js';
 import poetry from './poetry.js';
@@ -244,6 +249,7 @@ import uxSuite from './ux-suite.js';
 import worldCreator from './world-creator.js';
 import expeditionJournal from './expedition-journal.js';
 import bounties from './bounties.js';
+import frontier from './frontier.js';
 import subWorlds from './sub-worlds.js';
 import sentinelLens from './sentinel.js';
 import tournamentsLens from './tournaments.js';
@@ -290,6 +296,7 @@ import concordia from './concordia.js';
 import constellation from './constellation.js';
 // Universal Silver registry, read-only (phase 1): every compute surface scored against the solver contract.
 import silver from './silver.js';
+import aiCost from './ai-cost.js';
 import video from './video.js';
 // Civic Bonds lives primarily in MACROS (`registerCivicBondsMacros(register)`
 // in server.js). Bridge the same handlers into LENS_ACTIONS so COMMON_ACTIONS
@@ -478,10 +485,13 @@ export default [
   emergencyservices,
   energy,
   engineering,
+  conkaySheetmetalGauge,
+  conkaySheetmetalDuct,
   conkayDesign,
   conkayKnowledge,
   conkayNorthstar,
   conkaySafety,
+  conkaySheetmetal,
   experience,
   exportdomain,
   fashion,
@@ -509,6 +519,8 @@ export default [
   pharmacy,
   philosophy,
   photography,
+  photosDarkroom,
+  readingRoom,
   plumbing,
   podcast,
   poetry,
@@ -563,6 +575,7 @@ export default [
   uxSuite,
   worldCreator,
   bounties,
+  frontier,
   expeditionJournal,
   subWorlds,
   inheritance,
@@ -619,5 +632,6 @@ export default [
   constellation,
   registerCivicBondsLensActions,
   silver,
+  aiCost,
   video,
 ];

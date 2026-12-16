@@ -88,7 +88,8 @@ async function waitForDtuLoaded() {
 }
 
 async function openLineageTab() {
-  const tabBtn = await screen.findByRole('button', { name: 'Lineage' });
+  // FIX-dtus-002: the detail tabs are now role="tab", not buttons.
+  const tabBtn = await screen.findByRole('tab', { name: 'Lineage' });
   fireEvent.click(tabBtn);
 }
 

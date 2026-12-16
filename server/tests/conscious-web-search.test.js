@@ -13,6 +13,9 @@ import {
   isWebSourceRelevant,
   webSearchForChat,
 } from "../emergent/conscious-web-search.js";
+import { useFeedFetchStub } from "./lib/feed-fetch-stub.js";
+
+useFeedFetchStub();
 
 const FRANCE_QUESTION = "What is the capital of France? Answer in one sentence.";
 const FRANCE_PREFIXED = "EM18610 What is the capital of France? Answer in one sentence.";

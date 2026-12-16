@@ -102,11 +102,13 @@ describe('SystemGuidePanel — Expand Guide hit target (F2)', () => {
     expect(btn.className).not.toMatch(/lg:left-6\b/);
   });
 
-  it('places the bulb clear of the expanded lg:w-64 sidebar', () => {
+  it('keeps the bulb clear of the fixed 4rem desktop rail even when the old expanded-sidebar flag is set', () => {
+    // The desktop rail (Rail.tsx) is always 4rem; the persisted sidebarCollapsed flag no longer moves it.
     mockSidebarCollapsed = false;
     renderGuide();
     const btn = screen.getByTitle('Expand Guide');
-    expect(btn.className).toMatch(/lg:left-\[17\.5rem\]/);
+    expect(btn.className).toMatch(/lg:left-20/);
+    expect(btn.className).not.toMatch(/lg:left-\[17\.5rem\]/);
   });
 
   it('opens the guide rail on a real pointer click', () => {

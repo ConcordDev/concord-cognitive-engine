@@ -21,9 +21,9 @@
   ],
   "fuzz_cases": [
     { "input": { "cohortId": 1, "title": "Essay", "points": 80, "topic": "Week 1" }, "expect": { "ok": true } },
-    { "input": { "cohortId": 1, "title": "Big", "points": 5000 }, "expect": { "ok": true } },
-    { "input": { "cohortId": 1, "title": "Poison", "points": "1e999" }, "expect": { "ok": true } },
-    { "input": { "cohortId": 1, "title": "Neg", "points": -7 }, "expect": { "ok": true } },
+    { "input": { "cohortId": 1, "title": "Big", "points": 5000 }, "expect": { "ok": false } },
+    { "input": { "cohortId": 1, "title": "Poison", "points": "1e999" }, "expect": { "ok": false, "error": "invalid_input" } },
+    { "input": { "cohortId": 1, "title": "Neg", "points": -7 }, "expect": { "ok": false } },
     { "input": { "cohortId": 1 }, "expect": { "ok": false } },
     { "input": { "title": "Orphan" }, "expect": { "ok": false } }
   ],

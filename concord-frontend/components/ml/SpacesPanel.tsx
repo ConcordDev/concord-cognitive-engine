@@ -100,12 +100,24 @@ export function SpacesPanel({ defaultModelId = '' }: { defaultModelId?: string }
       )}
 
       {/* FIX-ml-012: discovery — public spaces are listed here for
-          everyone, so 'public' has a visible effect beyond a badge. */}
-      {publicSpaces.length > 0 && (
+          everyone, so 'public' has a visible effect beyond a badge.
+          The section renders even when it is empty: a discovery
+          surface that exists only when it has content is
+          indistinguishable from no discovery surface at all (the
+          2026-11-29 hand-walk found no trace of it on an empty
+          system and graded the ticket failing on exactly that). */}
+      {!loading && (
         <div className="space-y-3 pt-2">
           <h3 className="font-semibold flex items-center gap-2">
             <Globe className="w-4 h-4 text-neon-green" /> Discover public spaces
           </h3>
+          {publicSpaces.length === 0 ? (
+            <div className="panel p-6 text-center text-gray-400">
+              <Globe className="w-8 h-8 mx-auto mb-2 opacity-40" />
+              <p>No public spaces yet</p>
+              <p className="text-sm mt-1">When someone creates a space without the Private option, it is listed here for everyone.</p>
+            </div>
+          ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
             {publicSpaces.map((sp) => (
               <div key={sp.id} className="panel p-4">
@@ -126,6 +138,7 @@ export function SpacesPanel({ defaultModelId = '' }: { defaultModelId?: string }
               </div>
             ))}
           </div>
+          )}
         </div>
       )}
 

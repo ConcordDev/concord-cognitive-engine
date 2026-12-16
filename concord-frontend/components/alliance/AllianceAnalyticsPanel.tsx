@@ -35,7 +35,7 @@ import {
 import { apiHelpers } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import { ds } from '@/lib/design-system';
-import { dependencyPctError, parseCsvList } from '@/lib/form-guards';
+import { dependencyPctError, parseCsvList, revenueError } from '@/lib/form-guards';
 import { DataTable } from '@/components/ui';
 import type { DataTableColumn } from '@/components/ui';
 
@@ -289,7 +289,7 @@ function NetworkTool() {
           </div>
           <div className="flex flex-wrap gap-1">
             {nodes.map((n) => (
-              <span key={n.id} className="inline-flex items-center gap-1 text-[11px] px-1.5 py-0.5 rounded bg-neon-purple/10 text-neon-purple border border-neon-purple/20">
+              <span key={n.id} className="inline-flex items-center gap-1 text-[11px] px-1.5 py-0.5 rounded bg-neon-purple/10 text-neon-purple-bright border border-neon-purple/20">
                 {n.name}
                 <button type="button" onClick={() => setNodes((p) => p.filter((x) => x.id !== n.id))} aria-label={`Remove ${n.name}`}><X className="w-3 h-3" /></button>
               </span>
@@ -392,6 +392,8 @@ function RiskTool() {
     if (!draft.partnerName.trim() || !draft.dependencyPct.trim()) { setError('Partner name and dependency % are required.'); return; }
     const pctProblem = dependencyPctError(draft.dependencyPct);
     if (pctProblem) { setError(pctProblem); return; }
+    const revProblem = revenueError(draft.revenue);
+    if (revProblem) { setError(revProblem); return; }
     setRows((p) => [...p, { ...draft, partnerId: draft.partnerId || `partner_${p.length + 1}` }]);
     setDraft({ partnerId: '', partnerName: '', dependencyPct: '', categories: '', revenue: '', critical: false });
     setError(null);
@@ -442,7 +444,7 @@ function RiskTool() {
           <div className="flex flex-wrap gap-1 pt-1">
             {rows.map((r, i) => (
               <span key={`${r.partnerId}-${i}`} className="inline-flex items-center gap-1 text-[11px] px-1.5 py-0.5 rounded bg-white/5 text-gray-300 border border-white/10">
-                {r.partnerName} ({r.dependencyPct}%)
+                {r.partnerName} ({r.dependencyPct}%{r.revenue ? ` · rev ${r.revenue}` : ''})
                 <button type="button" onClick={() => setRows((p) => p.filter((_, ix) => ix !== i))} aria-label={`Remove ${r.partnerName}`}><X className="w-3 h-3" /></button>
               </span>
             ))}
@@ -516,7 +518,7 @@ export function AllianceAnalyticsPanel() {
             onClick={() => setTool(t.id)}
             className={cn(
               'flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all',
-              tool === t.id ? 'bg-neon-purple/20 text-neon-purple border border-neon-purple/30' : 'text-gray-400 hover:text-white hover:bg-lattice-surface'
+              tool === t.id ? 'bg-neon-purple/20 text-neon-purple-bright border border-neon-purple/30' : 'text-gray-400 hover:text-white hover:bg-lattice-surface'
             )}
             title={t.desc}
           >

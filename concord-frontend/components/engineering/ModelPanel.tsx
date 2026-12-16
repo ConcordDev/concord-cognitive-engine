@@ -171,6 +171,7 @@ export function ModelPanel() {
                 <th className="text-left py-1 px-2">Node J</th>
                 <th className="text-right py-1 px-2">A (in²)</th>
                 <th className="text-right py-1 px-2">I (in⁴)</th>
+                <th className="text-right py-1 px-2">Depth (in)</th>
                 <th className="text-left py-1 px-2">Material</th>
                 <th />
               </tr>
@@ -217,6 +218,14 @@ export function ModelPanel() {
                       value={m.momentI}
                       ariaLabel={`${m.id} moment of inertia`}
                       onCommit={(v) => updateMember(i, 'momentI', String(v))}
+                    />
+                  </td>
+                  <td className="py-1 px-2 text-right">
+                    <NumCell
+                      className="w-16 bg-black/30 border border-white/10 rounded px-1 text-right font-mono"
+                      value={m.depthIn ?? 0}
+                      ariaLabel={`${m.id} depth`}
+                      onCommit={(v) => updateMember(i, 'depthIn', String(v))}
                     />
                   </td>
                   <td className="py-1 px-2">

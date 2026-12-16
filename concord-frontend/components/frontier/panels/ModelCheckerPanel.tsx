@@ -29,7 +29,7 @@ import { ds } from '@/lib/design-system';
 import { cn } from '@/lib/utils';
 import { lensRun } from '@/lib/api/client';
 import { useLensCommand } from '@/hooks/useLensCommand';
-import { ComputeCell, VerifyCell, BoundaryCell, type VerifyStatus } from '@/components/frontier/FrontierEngineShell';
+import { ComputeCell, VerifyCell, BoundaryCell, recordFrontierRun, type VerifyStatus } from '@/components/frontier/FrontierEngineShell';
 import type { FrontierEngineDef } from '@/lib/frontier-engines';
 
 type ModelId = 'ledger' | 'treasury' | 'royalty';
@@ -122,6 +122,7 @@ export function ModelCheckerPanel({ engine }: { engine: FrontierEngineDef }) {
           : { predicate, maxStates, maxDepth };
 
       const res = await lensRun<CheckModelResult>('audit', macro, input);
+      if (res.data?.ok) recordFrontierRun('audit', macro, input, res.data.result ?? null);
       setRunCount((n) => n + 1);
 
       if (!res.data?.ok || !res.data.result) {
@@ -303,7 +304,7 @@ function ResultView({ result }: { result: CheckModelResult }) {
             )}
             {result.trace.map((action, i) => (
               <li key={i}>
-                <span className="text-gray-500">Step {i + 1}:</span> {action}
+                <span className="text-lattice-muted">Step {i + 1}:</span> {action}
               </li>
             ))}
             <li className="text-red-400">→ invariant broke in the state shown below</li>

@@ -134,6 +134,9 @@ export function MhMoodPanel({ onChange }: { onChange: () => void }) {
           <p className="text-[11px] text-zinc-400 italic py-8 text-center">Check in for a few days to see your trend.</p>
         )}
       </div>
+      {/* FIX-mental-health-004 — mood records are owner-only by construction
+          (mood-history is scoped to the signed-in account); each record
+          carries its visibility on its face. */}
       {series.length > 0 && (
         <ul className="space-y-1">
           {[...series].reverse().map((m) => (
@@ -154,6 +157,7 @@ export function MhMoodPanel({ onChange }: { onChange: () => void }) {
                 <span className="text-zinc-200">{m.date} · mood {m.mood}{m.note ? ` · ${m.note}` : ''}</span>
               )}
               <span className="flex shrink-0 items-center gap-2">
+              <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-400">Private · only you</span>
               {editingId !== m.id && (
                 <button type="button" className="text-[11px] text-zinc-300 underline" onClick={() => { setEditingId(m.id); setEditMood(String(m.mood)); setEditNote(m.note || ''); }}>Edit</button>
               )}

@@ -122,9 +122,10 @@ async function uploadReviewFile(file: File): Promise<{ src: string; kind: 'video
     },
     body: file,
   });
-  const body = await res.json().catch(() => ({})) as { ok?: boolean; dtuId?: string; artifact?: { type?: string }; error?: string };
+  // A JSON `null` body must read as a failed upload, not a TypeError.
+  const body = ((await res.json().catch(() => null)) ?? {}) as { ok?: boolean; dtuId?: string; artifact?: { type?: string }; error?: string };
   if (!res.ok || !body.ok || !body.dtuId) throw new Error(body.error || `Upload failed (${res.status})`);
-  const mime = String(body.artifact?.type || file.type || '');
+  const mime = String(body?.artifact?.type || file.type || '');
   return { src: `/api/artifact/${body.dtuId}/stream`, kind: mime.startsWith('video/') ? 'video' : 'image' };
 }
 
@@ -1045,7 +1046,7 @@ function DeliverableTab() {
                 <div className="space-y-2">
                   <textarea className={INPUT} rows={2} placeholder="Decision note (optional)" value={decisionNote} onChange={(e) => setDecisionNote(e.target.value)} />
                   <div className="flex gap-2">
-                    <button onClick={() => decide('approved')} className={`${BTN} bg-emerald-600 hover:bg-emerald-500 text-white`}>
+                    <button onClick={() => decide('approved')} className={`${BTN} bg-emerald-700 hover:bg-emerald-600 text-white`}>
                       <CheckCircle2 className="w-3.5 h-3.5" /> Approve
                     </button>
                     <button onClick={() => decide('changes_requested')} className={`${BTN} bg-orange-600 hover:bg-orange-500 text-white`}>

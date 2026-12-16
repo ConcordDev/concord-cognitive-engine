@@ -11,7 +11,7 @@ import { serializeLensState, hydrateLensState } from "../../lib/lens-state-persi
 
 const MODEL = {
   nodes: [{ id: "N1", x: 0, y: 0, z: 0 }, { id: "N2", x: 10, y: 0, z: 0 }],
-  members: [{ id: "M1", nodeI: "N1", nodeJ: "N2", area: 8.25, momentI: 82.8, elasticModulus: 29e6, allowableStress: 21600, material: "A36 Steel" }],
+  members: [{ id: "M1", nodeI: "N1", nodeJ: "N2", area: 8.25, momentI: 82.8, depthIn: 8.06, elasticModulus: 29e6, allowableStress: 21600, material: "A36 Steel" }],
   supports: [{ nodeId: "N1", type: "fixed", fixedDOF: ["x", "y", "z", "rx", "ry", "rz"] }],
   loads: [{ nodeId: "N2", Fy: -1000 }],
 };

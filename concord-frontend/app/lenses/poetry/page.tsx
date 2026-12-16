@@ -25,6 +25,11 @@
  * through poetry.js's registered export provider (see
  * lib/lens-export.js); the ↓.dtu control itself is the DTUExportButton
  * below.
+ * D6 (FIX-poetry-002): every poem card carries its visibility — "Private
+ * — only you" or "Shared to workshop" — from poem-list's
+ * sharedToWorkshop flag, with a Share to workshop / Unshare control
+ * wired to workshop-share / workshop-unshare. Poems start private;
+ * sharing is an explicit per-poem act, never a default.
  */
 
 import { useCallback, useEffect, useState } from 'react';
@@ -33,11 +38,13 @@ import { DTUExportButton } from '@/components/lens/DTUExportButton';
 import { useLensCommand } from '@/hooks/useLensCommand';
 import { useLensNav } from '@/hooks/useLensNav';
 import { lensRun } from '@/lib/api/client';
+import { PoetryWorkshop } from '@/components/poetry/PoetryWorkshop';
 
 interface Poem {
   id: string;
   title: string;
   body: string;
+  sharedToWorkshop: boolean;
 }
 
 type Phase = 'loading' | 'ready' | 'error';
@@ -80,16 +87,16 @@ function counts(body: string): { lines: number; words: number } {
   return { lines, words };
 }
 
-function poemsFrom(rows: unknown): { id: string; title: string }[] {
+function poemsFrom(rows: unknown): { id: string; title: string; sharedToWorkshop: boolean }[] {
   if (!Array.isArray(rows)) return [];
-  const out: { id: string; title: string }[] = [];
+  const out: { id: string; title: string; sharedToWorkshop: boolean }[] = [];
   for (const row of rows) {
     if (!row || typeof row !== 'object') continue;
     const id = (row as { id?: string }).id;
     const title = (row as { title?: string }).title;
     if (typeof id !== 'string' || !id) continue;
     if (typeof title !== 'string' || !title.trim()) continue;
-    out.push({ id, title: title.trim() });
+    out.push({ id, title: title.trim(), sharedToWorkshop: (row as { sharedToWorkshop?: unknown }).sharedToWorkshop === true });
   }
   return out;
 }
@@ -113,19 +120,23 @@ async function runPoetry<T>(name: string, input: Record<string, unknown>, fallba
 // poem-list is a small read. A 503 here is the admission gate refusing
 // PROTECTED calls while boot lag is over 900ms, not a failed poem query.
 // Retry on that gate only. Any other error surfaces immediately.
-async function readPoems(): Promise<Poem[]> {
-  const listed = await runPoetry<{ poems?: unknown }>('poem-list', {}, 'Could not read the poem.');
+async function readPoems(query?: string): Promise<Poem[]> {
+  const q = (query || '').trim();
+  const listed = await runPoetry<{ poems?: unknown }>('poem-list', q ? { query: q } : {}, 'Could not read the poem.');
   const slim = poemsFrom(listed.poems);
   const out: Poem[] = [];
   for (const poem of slim) {
-    const detail = await runPoetry<{ poem?: { body?: unknown; title?: unknown } }>(
+    const detail = await runPoetry<{ poem?: { body?: unknown; title?: unknown; sharedToWorkshop?: unknown } }>(
       'poem-detail',
       { id: poem.id },
       'Could not read the poem.',
     );
     const body = detail.poem?.body;
     if (typeof body !== 'string') throw new Error('Could not read the poem.');
-    out.push({ id: poem.id, title: poem.title, body });
+    const sharedToWorkshop = typeof detail.poem?.sharedToWorkshop === 'boolean'
+      ? detail.poem.sharedToWorkshop
+      : poem.sharedToWorkshop;
+    out.push({ id: poem.id, title: poem.title, body, sharedToWorkshop });
   }
   return out;
 }
@@ -158,9 +169,15 @@ export default function PoetryPage() {
   const [editBusy, setEditBusy] = useState(false);
   const [editError, setEditError] = useState('');
 
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState<{ q: string; rows: Poem[] } | null>(null);
   const [deleteArmedId, setDeleteArmedId] = useState<string | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState('');
+
+  const [shareBusyId, setShareBusyId] = useState<string | null>(null);
+  const [shareError, setShareError] = useState('');
+  const [shareErrorId, setShareErrorId] = useState<string | null>(null);
 
   const pull = useCallback(async () => readPoems(), []);
 
@@ -195,6 +212,35 @@ export default function PoetryPage() {
     if (!composing) return;
     writeDraft(title, body);
   }, [composing, title, body]);
+
+  // poetry-004: Escape dismisses the New poem form. The draft
+  // mirror above keeps the in-progress text, so nothing is lost.
+  useEffect(() => {
+    if (!composing) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setComposing(false);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [composing]);
+
+  // FIX-poetry-001: the page's own search — re-queries poem-list
+  // server-side with the typed query (the CollectionPanel contract),
+  // debounced. Re-runs when the underlying list changes so a mutation
+  // made from a filtered view never leaves stale results on screen.
+  const activeQuery = searchQuery.trim();
+  useEffect(() => {
+    if (!activeQuery) return;
+    let cancelled = false;
+    const t = setTimeout(() => {
+      readPoems(activeQuery).then((rows) => {
+        if (!cancelled) setSearchResults({ q: activeQuery, rows });
+      }).catch(() => {
+        if (!cancelled) setSearchResults({ q: activeQuery, rows: [] });
+      });
+    }, 250);
+    return () => { cancelled = true; clearTimeout(t); };
+  }, [activeQuery, poems]);
 
   const load = useCallback(() => {
     setPhase('loading');
@@ -356,7 +402,47 @@ export default function PoetryPage() {
     }
   }, [deleteBusy]);
 
-  const empty = phase === 'ready' && poems.length === 0 && !composing;
+  // D6: share / unshare one poem with the workshop. Verified by read-back
+  // the same way save and delete are: the poem must come back from
+  // poem-list carrying the new sharedToWorkshop state.
+  const toggleShare = useCallback(async (poem: Poem) => {
+    if (shareBusyId) return;
+    setShareBusyId(poem.id);
+    setShareError('');
+    setShareErrorId(null);
+    const target = !poem.sharedToWorkshop;
+    try {
+      if (target) {
+        const res = await runPoetry<{ share?: { id?: string } }>(
+          'workshop-share',
+          { poemId: poem.id },
+          'Could not share that poem.',
+        );
+        if (!res.share?.id) throw new Error('Could not share that poem.');
+      } else {
+        await runPoetry<{ unshared?: string }>(
+          'workshop-unshare',
+          { poemId: poem.id },
+          'Could not unshare that poem.',
+        );
+      }
+      const rows = await readPoems();
+      const row = rows.find((item) => item.id === poem.id);
+      if (!row || row.sharedToWorkshop !== target) {
+        throw new Error(target ? 'Shared, but the poem did not read it back.' : 'Unshared, but the poem did not read it back.');
+      }
+      setPoems(rows);
+    } catch (err) {
+      setShareError(err instanceof Error ? err.message : 'Could not change that sharing state.');
+      setShareErrorId(poem.id);
+    } finally {
+      setShareBusyId(null);
+    }
+  }, [shareBusyId]);
+
+  const displayPoems = activeQuery !== '' && searchResults?.q === activeQuery ? searchResults.rows : poems;
+  const noMatch = phase === 'ready' && !composing && activeQuery !== '' && displayPoems.length === 0;
+  const empty = phase === 'ready' && poems.length === 0 && !composing && !noMatch;
 
   return (
     <LensShell lensId="poetry" asMain={false}>
@@ -395,9 +481,23 @@ export default function PoetryPage() {
               </div>
             </div>
           )}
-          {phase === 'ready' && poems.length > 0 && (
+          {phase === 'ready' && !composing && (poems.length > 0 || activeQuery !== '') && (
+            <div className="px-6 pt-5">
+              <input
+                value={searchQuery}
+                onChange={(event) => setSearchQuery(event.target.value)}
+                placeholder="Search poems by title or text…"
+                aria-label="Search poems"
+                className="w-full rounded border border-white/10 bg-zinc-900 px-3 py-2 text-[14px] text-zinc-200"
+              />
+            </div>
+          )}
+          {noMatch && (
+            <p className="px-6 py-5 text-[14px] text-zinc-500">No poems match &ldquo;{activeQuery}&rdquo;.</p>
+          )}
+          {phase === 'ready' && displayPoems.length > 0 && (
             <ul data-testid="po-poems">
-              {poems.map((poem) => {
+              {displayPoems.map((poem) => {
                 const lines = poem.body.split('\n');
                 const stats = counts(poem.body);
                 const editingThis = editingId === poem.id;
@@ -409,11 +509,13 @@ export default function PoetryPage() {
                           Title
                           <input
                             data-testid="po-edit-title"
+                            maxLength={200}
                             value={editTitle}
                             onChange={(event) => setEditTitle(event.target.value)}
                             className="mt-1 w-full border-b border-white/15 bg-transparent pb-2 font-vault text-[1.25rem] text-zinc-100 outline-none"
                             autoFocus
                           />
+                          <span data-testid="po-edit-title-count" className="mt-1 block text-right text-[12px] text-zinc-500">{editTitle.length}/200</span>
                         </label>
                         <label className="block text-[14px] text-zinc-400">
                           Lines
@@ -446,6 +548,17 @@ export default function PoetryPage() {
                         <div className="flex items-start justify-between gap-4">
                           <h2 className="font-vault text-[1.5rem] leading-8 text-zinc-100">{poem.title}</h2>
                           <div className="flex shrink-0 items-center gap-3">
+                            <button
+                              type="button"
+                              data-testid={poem.sharedToWorkshop ? 'po-unshare' : 'po-share'}
+                              onClick={() => { void toggleShare(poem); }}
+                              disabled={shareBusyId === poem.id}
+                              className="text-[13px] text-zinc-400 underline disabled:opacity-60"
+                            >
+                              {shareBusyId === poem.id
+                                ? (poem.sharedToWorkshop ? 'Unsharing…' : 'Sharing…')
+                                : (poem.sharedToWorkshop ? 'Unshare' : 'Share to workshop')}
+                            </button>
                             <button type="button" data-testid="po-edit" onClick={() => startEdit(poem)} className="text-[13px] text-zinc-400 underline">
                               Edit
                             </button>
@@ -474,6 +587,12 @@ export default function PoetryPage() {
                         <p data-testid="po-counts" className="mt-1 text-[12px] text-zinc-500">
                           {stats.lines} line{stats.lines === 1 ? '' : 's'} · {stats.words} word{stats.words === 1 ? '' : 's'}
                         </p>
+                        <p data-testid="po-visibility" className="mt-1 text-[12px] text-zinc-500">
+                          {poem.sharedToWorkshop ? 'Shared to workshop' : 'Private — only you'}
+                        </p>
+                        {shareError && shareErrorId === poem.id ? (
+                          <p role="alert" className="mt-1 text-[13px] text-zinc-300">{shareError}</p>
+                        ) : null}
                         {deleteError && deleteArmedId === poem.id ? (
                           <p role="alert" className="mt-1 text-[13px] text-zinc-300">{deleteError}</p>
                         ) : null}
@@ -498,11 +617,13 @@ export default function PoetryPage() {
                 Title
                 <input
                   data-testid="po-title"
+                  maxLength={200}
                   value={title}
                   onChange={(event) => setTitle(event.target.value)}
                   className="mt-1 w-full border-b border-white/15 bg-transparent pb-2 font-vault text-[1.25rem] text-zinc-100 outline-none"
                   autoFocus
                 />
+                <span data-testid="po-title-count" className="mt-1 block text-right text-[12px] text-zinc-500">{title.length}/200</span>
               </label>
               <label className="block text-[14px] text-zinc-400">
                 Lines
@@ -520,6 +641,10 @@ export default function PoetryPage() {
             </div>
           )}
         </section>
+
+        <div className="mt-6" data-testid="poetry-workshop">
+          <PoetryWorkshop />
+        </div>
 
         {actionError ? (
           <p role="alert" className="mt-4 text-[14px] text-zinc-300">{actionError}</p>

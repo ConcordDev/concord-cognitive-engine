@@ -68,6 +68,18 @@ export function formatRoiPct(roi: number): string {
 export function InterventionPlanner({ onTracked }: { onTracked: () => void }) {
   const [causes, setCauses] = useState<CauseDraft[]>([blankCause(), blankCause()]);
   const [interventions, setInterventions] = useState<InterventionDraft[]>([blankIntv()]);
+  // FIX-suffering-010: the server refuses an out-of-policy Days to
+  // implement at submit (GB-1539 checkDuration, "timeToImplement must
+  // be between 0 and 3650 days (10 years)"), but the field spoke no
+  // bound — a huge value sat silently (the number input even rounded
+  // it) with Design & Rank enabled. Invalidity is now derived per
+  // render, named at the field in the guard's words, and Design &
+  // Rank is blocked while any candidate is out of range; the server
+  // refusal stands as backstop.
+  const DAYS_MAX = BOUNDS.DURATION_YEARS * 365;
+  const daysInvalid = (v: number) => !Number.isFinite(v) || v < 0 || v > DAYS_MAX;
+  const DAYS_ERROR = `Days to implement must be between 0 and ${DAYS_MAX} days (${BOUNDS.DURATION_YEARS} years).`;
+  const anyDaysInvalid = interventions.some((i) => daysInvalid(i.timeToImplement));
   const [busy, setBusy] = useState(false);
   const [tracking, setTracking] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -98,6 +110,7 @@ export function InterventionPlanner({ onTracked }: { onTracked: () => void }) {
     const validIntvs = interventions.filter((i) => i.description.trim());
     if (validCauses.length === 0) { setErr('Add at least one cause.'); return; }
     if (validIntvs.length === 0) { setErr('Add at least one candidate intervention.'); return; }
+    if (validIntvs.some((i) => daysInvalid(i.timeToImplement))) { setErr(DAYS_ERROR); return; }
     setBusy(true);
     setErr(null);
     const res = await lensRun<DesignResult>('suffering', 'interventionDesign', {
@@ -186,6 +199,9 @@ export function InterventionPlanner({ onTracked }: { onTracked: () => void }) {
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
               </div>
+              {daysInvalid(iv.timeToImplement) && (
+                <p role="note" className="pl-1 text-[10px] text-rose-300">{DAYS_ERROR}</p>
+              )}
               {causes.filter((c) => c.description.trim()).length > 0 && (
                 <div className="flex flex-wrap gap-1.5 pl-1">
                   {causes.filter((c) => c.description.trim()).map((c) => (
@@ -209,7 +225,7 @@ export function InterventionPlanner({ onTracked }: { onTracked: () => void }) {
 
         <button
           onClick={design}
-          disabled={busy}
+          disabled={busy || anyDaysInvalid}
           className="flex items-center gap-1.5 px-3 py-1.5 bg-neon-blue/20 text-neon-blue rounded-lg text-sm hover:bg-neon-blue/30 disabled:opacity-50"
         >
           <ListChecks className="w-4 h-4" /> Design &amp; Rank

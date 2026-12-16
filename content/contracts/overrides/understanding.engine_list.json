@@ -10,7 +10,7 @@
   "invariants": [
     "typeof output === 'object' && output !== null",
     "output.ok === true",
-    "Array.isArray(output.rows)"
+    "Array.isArray(output.rows) || Array.isArray(output.result && output.result.rows)"
   ],
   "fuzz_cases": [
     { "input": {}, "expect": { "ok": true } },

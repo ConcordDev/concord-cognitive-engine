@@ -85,9 +85,12 @@ export function PlatformGrowth() {
       {(growth.isError || marketplace.isError) && <div className="rounded border border-red-500/20 bg-red-500/5 px-3 py-2 text-xs text-red-300">Analytics unreachable.</div>}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Cell label="Users" value={g.totals?.users?.toLocaleString() || '—'} icon={Users2} />
-        <Cell label="Active" value={g.totals?.activeUsers?.toLocaleString() || '—'} icon={TrendingUp} />
+        {/* FIX-analytics-007 — the growth contract returns activeUsers/revenueUsd
+            as null (snapshots do not capture them); say so honestly instead of a
+            bare dash under the Live label. */}
+        <Cell label="Active" value={g.totals?.activeUsers != null ? g.totals.activeUsers.toLocaleString() : 'Not tracked yet'} icon={TrendingUp} />
         <Cell label="DTUs" value={g.totals?.dtus?.toLocaleString() || '—'} icon={FileText} />
-        <Cell label="Revenue" value={g.totals?.revenueUsd != null ? `$${g.totals.revenueUsd.toLocaleString()}` : '—'} icon={Coins} />
+        <Cell label="Revenue" value={g.totals?.revenueUsd != null ? `$${g.totals.revenueUsd.toLocaleString()}` : 'Not tracked yet'} icon={Coins} />
       </div>
       <div className="rounded-md border border-zinc-800 bg-zinc-950/40 p-3">
         <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-zinc-200">Time series <span className="text-[10px] text-cyan-300">users</span> + <span className="text-[10px] text-orange-300">dtus</span></div>

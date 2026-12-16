@@ -174,6 +174,19 @@ function BookingGrid() {
 
   const slots: number[] = [];
   for (let t = GRID_OPEN; t < GRID_CLOSE; t += 30) slots.push(t);
+  // SV-F1: a booking whose start is not exactly on a rendered slot
+  // (before 09:00, from 19:00, or off the half-hour) has no cell in
+  // the grid — and the grid cell held its only cancel control, so it
+  // was counted by the dashboard yet unreachable for cancellation.
+  // Those bookings render in the list under the grid instead.
+  const onSlot = (x: Booking) => {
+    const [h, m] = x.time.split(':').map(Number);
+    const t = h * 60 + m;
+    return t >= GRID_OPEN && t < GRID_CLOSE && t % 30 === 0;
+  };
+  const outsideGrid = [...bookings, ...deskBookings]
+    .filter(x => x.status !== 'cancelled' && !onSlot(x))
+    .sort((a, b) => a.time.localeCompare(b.time));
   const fmt = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
   const laneList = [...new Set([...lanes, ...deskBookings.map(b => b.staff)])];
   if (laneList.length === 0 && form.staff.trim()) laneList.push(form.staff.trim());
@@ -248,6 +261,31 @@ function BookingGrid() {
               ))}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {outsideGrid.length > 0 && (
+        <div className={cn(ds.panel, 'space-y-2')}>
+          <p className={ds.heading3}>Outside grid hours</p>
+          <p className={ds.textMuted}>
+            These bookings fall outside the grid&apos;s rendered hours (09:00–18:30) or off its
+            half-hour slots, so they have no cell above — they are listed here so they stay
+            reachable, including for cancellation.
+          </p>
+          {outsideGrid.map(b => (
+            <div key={b.id} className="flex items-center gap-2 text-xs border-t border-lattice-border/40 pt-2">
+              <span className="font-mono text-gray-300">{b.time}</span>
+              <span className="font-semibold text-white truncate">{b.client}</span>
+              <span className="text-gray-400 truncate">{b.service} · {b.staff} · {b.duration}m</span>
+              {b.source === 'desk' ? (
+                <span className="ml-auto text-[10px] text-purple-300">Desk appointment — manage in the Desk view</span>
+              ) : (
+                <button onClick={() => cancel(b.id)} className="ml-auto text-red-400 hover:underline inline-flex items-center gap-1" title="Cancel">
+                  <X className="w-3 h-3" /> Cancel
+                </button>
+              )}
+            </div>
+          ))}
         </div>
       )}
     </div>

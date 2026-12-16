@@ -1,0 +1,66 @@
+{
+  "id": "CS-law-billing-negative-rate",
+  "lens": "law",
+  "ticket": "FIX-law-005",
+  "why": "A negative hourly rate is refused, not counted into the total",
+  "path": "/lenses/law",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Analytics & Tools"
+      }
+    },
+    {
+      "do": "fill",
+      "target": {
+        "role": "textbox",
+        "name": "Attorney"
+      },
+      "value": "walkcheck"
+    },
+    {
+      "do": "fill",
+      "target": {
+        "role": "spinbutton",
+        "name": "Hours"
+      },
+      "value": "2"
+    },
+    {
+      "do": "fill",
+      "target": {
+        "role": "spinbutton",
+        "name": "Rate/hr"
+      },
+      "value": "-100"
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Calculate"
+      }
+    }
+  ],
+  "expect": [
+    {
+      "visible": {
+        "target": {
+          "text": "Rate must be a number that is 0 or greater"
+        }
+      }
+    },
+    {
+      "count": {
+        "target": {
+          "text": "-$200"
+        },
+        "eq": 0
+      }
+    }
+  ]
+}

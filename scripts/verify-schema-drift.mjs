@@ -28,6 +28,7 @@
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
+import { columnExists, isWithoutRowid } from "./lib/schema-drift-columns.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SERVER = path.join(ROOT, "server");
@@ -38,6 +39,9 @@ const ciMode = ciIdx !== -1;
 const ciFloor = ciMode ? Number(args[ciIdx + 1] || 0) : 0;
 
 // ── 1. Ground truth: real columns per table (runMigrations → PRAGMA) ─────────
+// Tables declared WITHOUT ROWID: the only tables where `rowid` is not a column
+// (see scripts/lib/schema-drift-columns.mjs).
+const WITHOUT_ROWID = new Set();
 async function buildSchema() {
   const Database = (await import(path.join(SERVER, "node_modules/better-sqlite3/lib/index.js"))).default;
   const { runMigrations } = await import(path.join(SERVER, "migrate.js"));
@@ -48,9 +52,10 @@ async function buildSchema() {
   process.stdout.write = () => true;
   try { await runMigrations(db); } finally { Object.assign(console, { log: orig.log, warn: orig.warn, info: orig.info }); process.stdout.write = orig.write; }
   const schema = new Map(); // table -> Set(cols) — authoritative migration columns
-  for (const { name } of db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all()) {
+  for (const { name, sql } of db.prepare("SELECT name, sql FROM sqlite_master WHERE type='table'").all()) {
     try { schema.set(name, new Set(db.pragma(`table_info(${name})`).map((c) => c.name))); }
     catch { /* skip */ }
+    if (isWithoutRowid(sql)) WITHOUT_ROWID.add(name);
   }
   db.close();
   return schema;
@@ -78,6 +83,7 @@ function mergeLibCreateTables(schema, files) {
         if (cm && !["PRIMARY", "FOREIGN", "UNIQUE", "CHECK", "CONSTRAINT", "KEY"].includes(cm[1].toUpperCase())) set.add(cm[1]);
       }
       schema.set(table, set);
+      if (isWithoutRowid(src.slice(i, i + 40))) WITHOUT_ROWID.add(table);
     }
   }
   return schema;
@@ -128,11 +134,9 @@ function validateSql({ sql, dynamic }, schema, file, line, findings, stats) {
   const low = s.toLowerCase();
   if (!s || low.includes("__dyn__") && /from\s+__dyn__|into\s+__dyn__|update\s+__dyn__/.test(low)) { stats.unverified++; return; }
 
-  const colExists = (table, col) => {
-    const set = schema.get(table);
-    if (!set) return null;               // unknown table → can't judge
-    return set.has(col);
-  };
+  // Unknown table → null (can't judge). SQLite's implicit rowid counts as a
+  // column on every table not declared WITHOUT ROWID.
+  const colExists = (table, col) => columnExists(schema, WITHOUT_ROWID, table, col);
   const flag = (table, col, kind) => {
     if (SQL_KEYWORDS.has(col.toLowerCase()) || col === "__DYN__" || /^\d/.test(col)) return;
     const ex = colExists(table, col);

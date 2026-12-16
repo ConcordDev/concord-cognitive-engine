@@ -10,7 +10,7 @@ import { showToast } from '@/components/common/Toasts';
 import { artifactTitleError } from '@/lib/form-guards';
 import { ArtifactBench } from './ArtifactBench';
 import {
-  OpsKind, getTypeForKind, getStatusesForKind, computeWbTotals, type FormFields,
+  OpsKind, getTypeForKind, getStatusesForKind, computeWbTotals, wbNegativeWeightStations, type FormFields,
 } from './aviation-ops';
 import {
   FlightCard, PilotCard, AircraftOpsCard, MaintenanceCard, CharterCard,
@@ -127,6 +127,11 @@ export function OpsRecordsPanel({ kind }: { kind: OpsKind }) {
       data.arrival = arrival;
     }
     if (kind === 'wb') {
+      const negStations = wbNegativeWeightStations(form);
+      if (negStations.length > 0) {
+        showToast('error', `Weights can't be negative: ${negStations.join(', ')}`);
+        return;
+      }
       data = { ...data, ...computeWbTotals(form) };
     }
     try {

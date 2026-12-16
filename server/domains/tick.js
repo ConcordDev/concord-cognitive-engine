@@ -3,6 +3,7 @@
 // load prediction, and rhythm/periodicity analysis.
 
 import { guardAnonWrites } from "../lib/lens-authz.js";
+import { registerLensExportProvider } from "../lib/lens-export.js";
 export default function registerTickActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
   // The latency histogram's fallback reads the heartbeat registry's
@@ -453,6 +454,104 @@ export default function registerTickActions(registerLensAction) {
   const tkClean = (v, max = 120) => String(v == null ? "" : v).trim().slice(0, max);
   const tkList = (map, k) => { if (!map.has(k)) map.set(k, []); return map.get(k); };
 
+  // FIX-tick-004: the Export menu answered "Nothing to export yet"
+  // while the lens showed a live stream. The caller's samples DO sit
+  // in STATE.tickLens where the generic state-bag export looks, but
+  // a sample carries no id/title/name, so the bag leg's record test
+  // refuses every one of them (and the caller's alerts ride only
+  // when a heartbeat happened to error). Register the provider the
+  // export module documents: the caller's own tick stream (most
+  // recent samples), their alerts, and one statistics row computed
+  // over their full recorded history, each row export-shaped here.
+  const TK_EXPORT_MAX_SAMPLES = 500;
+  registerLensExportProvider("tick", (ctx) => {
+    const s = getTickState();
+    if (!s) return [];
+    const uid = tkAid(ctx);
+    if (!uid || uid === "anon") return [];
+    const samples = s.samples.get(uid) || [];
+    const alerts = s.alerts.get(uid) || [];
+    // tick-004 (GB-1763): the lens renders the heartbeat registry's
+    // modules and the governor's ticks whether or not this caller
+    // ever recorded a sample — a caller with no samples still sat
+    // in front of 150 modules while both export paths refused.
+    // Feed the loaded registry modules into the export source so
+    // export is enabled whenever the lens has rows; the empty
+    // refusal now requires samples, alerts AND modules all empty.
+    const STATE = globalThis._concordSTATE;
+    const disabled = new Set(
+      (STATE && STATE.settings && Array.isArray(STATE.settings.disabledHeartbeats))
+        ? STATE.settings.disabledHeartbeats
+        : []
+    );
+    const registered = heartbeatRegistry?.listHeartbeatModules?.() || [];
+    if (samples.length === 0 && alerts.length === 0 && registered.length === 0) return [];
+    const rows = [];
+    const first = samples[0] || null;
+    const last = samples[samples.length - 1] || null;
+    rows.push({
+      id: `tick-statistics-${uid}`,
+      type: "tick_statistics",
+      title: "Tick stream statistics",
+      createdAt: first ? new Date(first.at).toISOString() : null,
+      updatedAt: last ? new Date(last.at).toISOString() : null,
+      data: {
+        samplesRecorded: samples.length,
+        sampleRowsIncluded: Math.min(samples.length, TK_EXPORT_MAX_SAMPLES),
+        alertsRecorded: alerts.length,
+        modulesRegistered: registered.length,
+        firstSampleAt: first ? first.at : null,
+        lastSampleAt: last ? last.at : null,
+        lastTicks: last ? last.ticks : null,
+        lastSkipped: last ? last.skipped : null,
+        lastUptimeSec: last ? last.uptimeSec : null,
+        lastErrorCount: last ? last.errorCount : null,
+      },
+    });
+    for (const m of registered) {
+      const ctrl = s.controls.get(m.id);
+      let enabled = !disabled.has(m.id);
+      if (ctrl && !m.neverDisable && typeof ctrl.enabled === "boolean") enabled = ctrl.enabled;
+      rows.push({
+        id: `tick-module-${m.id}`,
+        type: "tick_module",
+        title: `Heartbeat module ${m.id}`,
+        createdAt: null,
+        updatedAt: null,
+        data: {
+          id: m.id,
+          frequency: m.frequency || 1,
+          periodMs: (m.frequency || 1) * TK_GOVERNOR_INTERVAL,
+          enabled,
+          neverDisable: !!m.neverDisable,
+          scope: m.scope || null,
+          cost: m.cost || null,
+        },
+      });
+    }
+    for (const a of alerts) {
+      rows.push({
+        id: a.id,
+        type: "tick_alert",
+        title: a.message || `Tick alert: ${a.kind || "alert"}`,
+        createdAt: a.at ? new Date(a.at).toISOString() : null,
+        updatedAt: a.at ? new Date(a.at).toISOString() : null,
+        data: a,
+      });
+    }
+    for (const smp of samples.slice(-TK_EXPORT_MAX_SAMPLES)) {
+      rows.push({
+        id: `tick-sample-${smp.at}`,
+        type: "tick_sample",
+        title: `Tick sample ${new Date(smp.at).toISOString()}`,
+        createdAt: new Date(smp.at).toISOString(),
+        updatedAt: new Date(smp.at).toISOString(),
+        data: smp,
+      });
+    }
+    return rows;
+  });
+
   /**
    * recordSample
    * Persist one observed tick sample from `/api/perf/metrics`. The frontend
@@ -738,10 +837,40 @@ export default function registerTickActions(registerLensAction) {
       const cutoff = Date.now() - windowMs;
       const limit = Math.min(2000, Math.max(1, tkNum(params.limit, 600)));
       const win = all.filter((x) => x.at >= cutoff).slice(-limit);
+      // TK-F1 remainder: the Tick Rate tile read the latest sample's
+      // tickDurationMs, but recorded samples carry a client-supplied
+      // duration (default 0 — the client cannot measure governor
+      // block time), so the tile read "—" while every other tile
+      // populated. Surface the latest REAL duration: the last
+      // in-window sample with a positive duration, else the
+      // heartbeat registry's most recent per-module block timing
+      // (the same pooled source latencyHistogram falls back to),
+      // else the governor tick dispatch duration itself — recorded
+      // on every tick, so it is present even when no module has
+      // run since restart and the per-module pool is empty.
+      let latestTickDurationMs = null;
+      let tickDurationSource = null;
+      for (let i = win.length - 1; i >= 0; i--) {
+        if (win[i].tickDurationMs > 0) { latestTickDurationMs = win[i].tickDurationMs; tickDurationSource = "recorded-samples"; break; }
+      }
+      if (latestTickDurationMs == null) {
+        const stats = heartbeatRegistry?.getHeartbeatTimingStats?.() || [];
+        let best = null;
+        for (const st of stats) {
+          if (st.lastMs > 0 && (!best || st.lastAt > best.lastAt)) best = st;
+        }
+        if (best) { latestTickDurationMs = best.lastMs; tickDurationSource = "heartbeat-timing"; }
+      }
+      if (latestTickDurationMs == null) {
+        const dispatch = heartbeatRegistry?.getLastTickDispatch?.();
+        if (dispatch && dispatch.ms > 0) { latestTickDurationMs = dispatch.ms; tickDurationSource = "governor-tick"; }
+      }
       return {
         ok: true,
         result: {
           windowMs,
+          latestTickDurationMs,
+          tickDurationSource,
           samples: win.map((x) => ({
             at: x.at,
             tickDelta: x.tickDelta,
@@ -793,7 +922,50 @@ export default function registerTickActions(registerLensAction) {
         }
       }
       if (durations.length === 0) {
-        return { ok: true, result: { message: "No latency samples in window.", buckets: [], percentiles: {}, sampleCount: 0, source } };
+        // GB-1852 (desk reply 2026-12-08 20:58 ET, CB-1651): P95
+        // still returned sampleCount 0 / "—" — the pooled timings
+        // are empty until a module runs after restart, but the
+        // governor tick itself is a real measured duration recorded
+        // on every pass. Same third leg as the stream macro: one
+        // real sample, never synthetic, and the source field says so.
+        // The dispatch is the latest measured pass, not a windowed
+        // sample — P95 reads that measured ms, sampleCount is 1.
+        const dispatch = heartbeatRegistry?.getLastTickDispatch?.();
+        if (dispatch && dispatch.ms > 0) {
+          durations = [dispatch.ms];
+          source = "governor-tick";
+        }
+      }
+      if (durations.length === 0) {
+        // TK-003 follow-up (Review 5 re-walk dossier 8701, 2026-12-10):
+        // the histogram returned sampleCount 0 with source
+        // "recorded-samples" and no indication of why — a silent empty
+        // that three re-walks could not distinguish from a stale build
+        // or a dead governor. The empty result now names the cause.
+        // The registry is reachable (its dynamic import resolved) but
+        // no dispatch has ever been recorded in this process since
+        // restart, so legs 2 and 3 never had anything to read: the
+        // governor has not dispatched here. The sample itself still
+        // needs a live governor dispatch; this is the diagnosability
+        // half — the next walk can tell a dead governor from a stale
+        // build at a glance. source "none": no leg produced a sample.
+        const registryAvailable = heartbeatRegistry != null;
+        const dispatch = registryAvailable
+          ? heartbeatRegistry.getLastTickDispatch?.()
+          : null;
+        return {
+          ok: true,
+          result: {
+            message: "No latency samples in window.",
+            buckets: [],
+            percentiles: {},
+            sampleCount: 0,
+            source: "none",
+            reason: registryAvailable ? "governor-dispatch-none" : "registry-unavailable",
+            registryAvailable,
+            dispatchAt: dispatch?.at ?? null,
+          },
+        };
       }
       // Fixed buckets relative to the 15s governor budget.
       const edges = [0, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 15000, Infinity];

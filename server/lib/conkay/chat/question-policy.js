@@ -15,6 +15,7 @@ export const MAX_QUESTIONS = 3;
 
 export const STATUS = Object.freeze({
   INPUT: "design input", DEFAULT: "default", UNKNOWN: "unknown", COMPUTED: "computed", SOURCED: "sourced",
+  ASSUMED_BOUNDED: "assumed-bounded", RESEARCH: "research",
 });
 
 export const CITED_DEFAULTS = Object.freeze({
@@ -87,6 +88,76 @@ export const FIELDS = Object.freeze({
     { field: "robot", label: "robot", ask: null, blocks: [] },
   ],
 });
+
+/**
+ * The research disposition of every field (CK-RS-10): UNKNOWN is never
+ * terminal -- it routes to RESEARCH, and research resolves it to
+ * SOURCED, to ASSUMED-BOUNDED (its checks run at the interval's worst
+ * end), or, only for ask-class fields once research is exhausted or
+ * its result rejected, to ASK. A non-ask field research cannot settle
+ * stays unknown NON-TERMINALLY: it blocks only the checks that read
+ * it, never the design.
+ *
+ * outcomes[field] is the research result for that field, in the
+ * cross-check's vocabulary (research/crosscheck.js):
+ *   { status: "sourced", value, unit, sourceId, locator }
+ *   { status: "conflict", interval: { min, max } }   (credible dispute)
+ *   { status: "assumed-bounded", interval: { min, max } }
+ *   { status: "rejected", reason }                  (not credible)
+ *   { status: "exhausted" }                         (research ran out)
+ * No outcome yet means research has not run: disposition RESEARCH.
+ */
+export function researchPlan(domain, claims, outcomes = {}) {
+  const fields = FIELDS[domain] || [];
+  const dispositions = [];
+  const questions = [];
+  const researchQueue = [];
+  const running = [];
+  for (const f of fields) {
+    if (f.note) {
+      // Solver-derived fields (e.g. a bracket's section) are not
+      // unknowns: never asked, never researched (questionsFor agrees).
+      dispositions.push({ field: f.field, disposition: "derived", note: f.note, blocks: f.blocks });
+      continue;
+    }
+    const claim = claims[f.field];
+    if (claim && claim.status !== STATUS.UNKNOWN) {
+      dispositions.push({ field: f.field, disposition: "resolved", status: claim.status, blocks: f.blocks });
+      running.push(f.field);
+      continue;
+    }
+    const out = outcomes[f.field];
+    if (out?.status === "sourced") {
+      dispositions.push({ field: f.field, disposition: STATUS.SOURCED, value: out.value, unit: out.unit, sourceId: out.sourceId, locator: out.locator, blocks: f.blocks });
+      running.push(f.field);
+      continue;
+    }
+    if (out?.status === "conflict" || out?.status === "assumed-bounded") {
+      dispositions.push({ field: f.field, disposition: STATUS.ASSUMED_BOUNDED, interval: out.interval, runsAtWorstEnd: true, blocks: f.blocks });
+      running.push(f.field);
+      continue;
+    }
+    const researchSpent = out?.status === "exhausted" || out?.status === "rejected";
+    if (!researchSpent) {
+      dispositions.push({ field: f.field, disposition: STATUS.RESEARCH, blocks: f.blocks });
+      researchQueue.push(f.field);
+      continue;
+    }
+    if (f.ask) {
+      dispositions.push({ field: f.field, disposition: "ask", question: f.question, reason: f.ask, blocks: f.blocks });
+      questions.push({ field: f.field, question: f.question, reason: f.ask, unblocks: f.blocks });
+      continue;
+    }
+    dispositions.push({ field: f.field, disposition: STATUS.UNKNOWN, terminal: false, blocks: f.blocks });
+  }
+  return {
+    dispositions,
+    questions: questions.slice(0, MAX_QUESTIONS),
+    laterQuestions: questions.slice(MAX_QUESTIONS),
+    researchQueue,
+    running,
+  };
+}
 
 /** The questions to ask now and the unknowns left, from the claims (field -> claim). */
 export function questionsFor(domain, claims) {

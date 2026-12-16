@@ -72,6 +72,8 @@ export function KingdomListPanel({ onPick }: { onPick: (id: string) => void }) {
                 <span className="text-xs text-slate-400">{k.world_id}</span>
               </div>
               <div className="mt-1 flex items-center gap-3 text-xs text-slate-400">
+                <span className="font-mono text-[10px] text-slate-500">{k.id}</span>
+                <span>·</span>
                 <span>Ruler: {k.ruler_display_name || k.ruler_faction_id || 'None'}</span>
                 <span>·</span>
                 <span>{k.region_polygon?.length ?? 0} vertices</span>

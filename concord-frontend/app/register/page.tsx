@@ -1,11 +1,12 @@
 'use client';
 
-import { Suspense, useState, useRef, FormEvent } from 'react';
+import { serverErrorMessage } from '@/lib/errors';
+import { Suspense, useState, useRef, useEffect, FormEvent } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { api } from '@/lib/api/client';
-import { Brain, UserPlus, Eye, EyeOff } from 'lucide-react';
-import { validateReturnTo } from '@/lib/return-to';
+import { UserPlus, Eye, EyeOff } from 'lucide-react';
+import { signupDestination } from '@/lib/signup-destination';
 
 export default function RegisterPage() {
   return (
@@ -21,22 +22,24 @@ function RegisterForm() {
   const [email, setEmail] = useState('');
   const [dateOfBirth, setDateOfBirth] = useState('');
   const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [agreedToTerms, setAgreedToTerms] = useState(false);
-  const pageLoadTime = useRef(Date.now());
+  // Form-shown marks, set once on mount (not during render). `pageLoadMark` is
+  // monotonic, so the server can time the fill on one clock.
+  const pageLoadTime = useRef(0);
+  const pageLoadMark = useRef(0);
+  useEffect(() => {
+    pageLoadTime.current = Date.now();
+    pageLoadMark.current = performance.now();
+  }, []);
   const [honeypot, setHoneypot] = useState('');
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError('');
 
-    if (password !== confirmPassword) {
-      setError('Passwords do not match');
-      return;
-    }
     if (password.length < 12) {
       setError('Password must be at least 12 characters');
       return;
@@ -69,6 +72,7 @@ function RegisterForm() {
       const res = await api.post('/api/auth/register', {
         username, email, password, dateOfBirth,
         _t: pageLoadTime.current,
+        _elapsed: Math.round(performance.now() - pageLoadMark.current),
         ...(honeypot && { website: honeypot }),
       });
       // A REAL registration returns a `token` (and auto-sets the auth cookies). The
@@ -85,7 +89,7 @@ function RegisterForm() {
         // the choice it hard-lands back exactly where the visitor was
         // (default /hub).
         localStorage.setItem('concord_entered', 'true');
-        window.location.href = `/onboarding/brain-mode?from=${encodeURIComponent(validateReturnTo(searchParams.get('from')))}`;
+        window.location.href = `/onboarding/brain-mode?from=${encodeURIComponent(signupDestination(searchParams.get('from')))}`;
       } else if (res.data?.ok) {
         // Silently rejected by a bot-defense (most often: form submitted too fast).
         setError('Registration could not be completed. Please wait a moment, then try again.');
@@ -93,8 +97,7 @@ function RegisterForm() {
         setError(res.data?.error || 'Registration failed');
       }
     } catch (err: unknown) {
-      const axErr = err as { response?: { data?: { error?: string } } };
-      setError(axErr?.response?.data?.error || 'Registration failed. Please try again.');
+      setError(serverErrorMessage(err, 'Registration failed. Please try again.'));
     } finally {
       setLoading(false);
     }
@@ -112,12 +115,11 @@ function RegisterForm() {
         {/* Logo */}
         <div className="text-center mb-8">
           <Link href="/" className="inline-flex items-center gap-3">
-            <div className="w-12 h-12 rounded-lg bg-gradient-to-br from-neon-cyan to-neon-blue flex items-center justify-center">
-              <Brain className="w-7 h-7 text-white" />
-            </div>
-            <span className="text-3xl font-bold text-white">Concordos</span>
+            {/* eslint-disable-next-line @next/next/no-img-element -- the shared brand mark, a tiny static SVG */}
+            <img src="/logo-cosmic.svg" alt="" aria-hidden="true" width={48} height={48} />
+            <span className="text-3xl font-bold text-white">Concord</span>
           </Link>
-          <p className="text-gray-300 mt-3">Create your sovereign account</p>
+          <p className="text-gray-300 mt-3">Create your free account</p>
           <div className="flex items-center justify-center gap-3 mt-4 text-xs font-semibold">
             <span className="px-2.5 py-1 rounded bg-neon-cyan/10 border border-neon-cyan/20 text-neon-cyan">No ads</span>
             <span className="px-2.5 py-1 rounded bg-neon-blue/10 border border-neon-blue/20 text-neon-blue">No subscriptions</span>
@@ -194,7 +196,7 @@ function RegisterForm() {
                 aria-describedby="dob-hint"
                 className="w-full px-4 py-3 bg-lattice-deep border border-lattice-border rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-neon-blue/50 focus:ring-1 focus:ring-neon-blue/30 transition-colors [color-scheme:dark]"
               />
-              <p id="dob-hint" className="text-gray-300 text-xs mt-1">You must be 18 or older. Concordia contains mature, violent content.</p>
+              <p id="dob-hint" className="text-gray-300 text-xs mt-1">Only used to confirm you're 18 or older.</p>
             </div>
 
             <div>
@@ -225,24 +227,6 @@ function RegisterForm() {
               </div>
             </div>
 
-            <div>
-              <label htmlFor="confirm-password" className="block text-sm font-medium text-gray-300 mb-2">
-                Confirm Password
-              </label>
-              <input
-                id="confirm-password"
-                type={showPassword ? 'text' : 'password'}
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                required
-                minLength={12}
-                autoComplete="new-password"
-                aria-invalid={!!error}
-                className="w-full px-4 py-3 bg-lattice-deep border border-lattice-border rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-neon-blue/50 focus:ring-1 focus:ring-neon-blue/30 transition-colors"
-                placeholder="Re-enter password"
-              />
-            </div>
-
             <label className="flex items-start gap-2 cursor-pointer">
               <input
                 type="checkbox"
@@ -252,7 +236,7 @@ function RegisterForm() {
                 className="mt-1 rounded border-lattice-border bg-lattice-deep accent-neon-cyan"
               />
               <span className="text-xs text-gray-400">
-                I confirm I am at least 18 years old and agree to the{' '}
+                I&apos;m 18 or older and agree to the{' '}
                 <Link href="/legal/terms" target="_blank" className="text-neon-cyan hover:underline">Terms of Service</Link>
                 {' '}and{' '}
                 <Link href="/legal/privacy" target="_blank" className="text-neon-cyan hover:underline">Privacy Policy</Link>
@@ -282,12 +266,16 @@ function RegisterForm() {
                 Sign in
               </Link>
             </p>
+            <p className="text-gray-400 text-sm mt-1.5">
+              Just curious?{' '}
+              {/* Full page load so middleware marks this a guest visit (CB-1593). */}
+              <a href="/hub" className="text-neon-cyan hover:text-neon-blue transition-colors font-medium">
+                Look around first
+              </a>
+            </p>
           </div>
         </div>
 
-        <p className="text-center text-gray-400 text-xs mt-6">
-          First user becomes the owner with full administrative access.
-        </p>
       </div>
     </div>
   );

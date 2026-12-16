@@ -51,6 +51,11 @@ export function ElectricalWorkspace() {
   const [opened, setOpened] = useState(() => initialState?.opened === true);
   const [tool, setTool] = useState<ElectricalTool>(() => isElectricalTool(initialState?.tool) ? initialState.tool : 'jobs');
   const [createJob, setCreateJob] = useState(false);
+  // FIX-electrical-011: the fixed '+ New job' FAB floats above the editor
+  // Modal's Save at 390px. Hide it while the editor is open; it returns
+  // when the form closes. (Gating on createJob alone is wrong — createJob
+  // stays true after the form closes, so the FAB would stay hidden.)
+  const [jobEditorOpen, setJobEditorOpen] = useState(false);
 
   const selectTool = useCallback((next: ElectricalTool) => {
     setOpened(true);
@@ -79,7 +84,7 @@ export function ElectricalWorkspace() {
 
   let body: ReactNode;
   if (tool === 'jobs' || tool === 'codes' || tool === 'clients' || tool === 'certs') {
-    body = <ElectricalDeskPanel mode={tool} createOnMount={tool === 'jobs' && createJob} />;
+    body = <ElectricalDeskPanel mode={tool} createOnMount={tool === 'jobs' && createJob} onEditorOpenChange={setJobEditorOpen} />;
   } else if (tool === 'panels') {
     body = <PanelScheduleBuilder />;
   } else if (tool === 'calculators') {
@@ -125,7 +130,7 @@ export function ElectricalWorkspace() {
                 >
                   <Icon className="h-4 w-4" />
                   <span>{item.label}</span>
-                  <kbd aria-hidden="true" className="ml-auto hidden font-mono text-[10px] text-white/25 lg:inline">{item.key}</kbd>
+                  <kbd aria-hidden="true" className="ml-auto hidden font-mono text-[10px] text-white/50 lg:inline">{item.key}</kbd>
                 </button>
               );
             })}
@@ -136,7 +141,7 @@ export function ElectricalWorkspace() {
         </div>
       )}
 
-      {opened && tool === 'jobs' && (
+      {opened && tool === 'jobs' && !jobEditorOpen && (
         <button
           type="button"
           onClick={newJob}

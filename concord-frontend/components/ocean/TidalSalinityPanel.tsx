@@ -31,7 +31,12 @@ interface SalinityResult {
 const emptyReading = (): Reading => ({ depth: 0, salinity: 35, temperature: 15 });
 
 export function TidalSalinityPanel() {
-  const [tide, setTide] = useState<TideInput>({ location: '', stationId: '' });
+  // The field's standing value is BOUND (Ocean S4 remainder): the
+  // panel presents 9414290 (San Francisco — the verb's own example),
+  // so the state initialises to it and the first Analyze sends it.
+  // Initialising empty while the field displayed the value made the
+  // first Analyze refuse a station the panel itself was showing.
+  const [tide, setTide] = useState<TideInput>({ location: '', stationId: '9414290' });
   const [readings, setReadings] = useState<Reading[]>([emptyReading(), { depth: 50, salinity: 34.5, temperature: 12 }]);
 
   const addReading = () => setReadings((rs) => [...rs, emptyReading()]);

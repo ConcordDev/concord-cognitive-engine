@@ -37,6 +37,7 @@ import { useLensCommand } from '@/hooks/useLensCommand';
 import { useLensNav } from '@/hooks/useLensNav';
 import { lensRun } from '@/lib/api/client';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
+import { CwBinderPanel } from '@/components/creative-writing/CwBinderPanel';
 
 interface PageRow {
   id: string;
@@ -61,7 +62,7 @@ function downloadFile(filename: string, content: string, mime: string) {
   a.download = filename;
   document.body.appendChild(a);
   a.click();
-  document.body.removeChild(a);
+  a.remove();
   URL.revokeObjectURL(url);
 }
 
@@ -136,7 +137,7 @@ async function readPages(): Promise<PageRow[]> {
 function LineNumbers({ lines }: { lines: number }) {
   const n = Math.max(1, lines);
   return (
-    <ol className="w-10 shrink-0 select-none border-r border-white/10 py-4 text-right font-mono text-[13px] text-zinc-600">
+    <ol className="w-10 shrink-0 select-none border-r border-white/10 py-4 text-right font-mono text-[13px] text-lattice-muted">
       {Array.from({ length: n }, (_, i) => i + 1).map((num) => (
         <li key={num} className="h-7 px-2 leading-7">{num}</li>
       ))}
@@ -148,6 +149,7 @@ export default function CreativeWritingPage() {
   useLensNav('creative-writing');
   const [phase, setPhase] = useState<Phase>('loading');
   const [pages, setPages] = useState<PageRow[]>([]);
+  const [pageQuery, setPageQuery] = useState('');
   const [loadError, setLoadError] = useState('');
   const [actionError, setActionError] = useState('');
   const [composing, setComposing] = useState(false);
@@ -161,6 +163,14 @@ export default function CreativeWritingPage() {
   const [armedId, setArmedId] = useState<string | null>(null);
 
   const pull = useCallback(async () => readPages(), []);
+
+  // The binder calls onChange after its own refreshes (and once on
+  // mount); re-read the cabinet so the page list stays in sync. Kept
+  // stable (pull is stable) so the binder's refresh effect does not
+  // re-run on every render.
+  const refreshPages = useCallback(() => {
+    void pull().then((rows) => setPages(rows));
+  }, [pull]);
 
   useEffect(() => {
     let cancelled = false;
@@ -322,11 +332,15 @@ export default function CreativeWritingPage() {
     }
   }, [exportingId]);
 
+  const visiblePages = pageQuery.trim()
+    ? pages.filter((item) => item.title.toLowerCase().includes(pageQuery.trim().toLowerCase()))
+    : pages;
+
   return (
     <LensShell lensId="creative-writing" asMain={false}>
       <div data-lens-theme="creative-writing" className="relative min-h-full bg-black px-8 pb-28 pt-6">
         <h1 className="mb-5 mt-1 font-vault text-[2.25rem] leading-tight text-zinc-100 sm:text-5xl">Creative Writing</h1>
-        <p data-testid="creative-writing-trail-note" className="mb-5 -mt-3 font-mono text-[12px] text-zinc-600">
+        <p data-testid="creative-writing-trail-note" className="mb-5 -mt-3 font-mono text-[12px] text-lattice-muted">
           Narrative trail (above) is a separate, authored story walk — pages written here do not appear there.
         </p>
 
@@ -338,7 +352,7 @@ export default function CreativeWritingPage() {
             {phase === 'ready' && composing && <LineNumbers lines={bodyLineCount} />}
             <div className="min-w-0 flex-1 py-4 pl-4 pr-6">
               {phase === 'loading' && (
-                <p data-testid="creative-writing-loading" role="status" aria-busy="true" className="font-mono text-[14px] leading-7 text-zinc-500">
+                <p data-testid="creative-writing-loading" role="status" aria-busy="true" className="font-mono text-[14px] leading-7 text-lattice-muted">
                   Opening the page.
                 </p>
               )}
@@ -351,8 +365,19 @@ export default function CreativeWritingPage() {
                 </div>
               )}
               {phase === 'ready' && !composing && pages.length > 0 && (
+                <>
+                <input
+                  value={pageQuery}
+                  onChange={(e) => setPageQuery(e.target.value)}
+                  placeholder="Filter pages by title…"
+                  aria-label="Filter pages by title"
+                  className="mb-4 w-full rounded border border-white/10 bg-zinc-900 px-3 py-2 font-mono text-[13px] text-zinc-200"
+                />
+                {visiblePages.length === 0 ? (
+                  <p className="font-mono text-[13px] text-lattice-muted">No pages match &ldquo;{pageQuery.trim()}&rdquo;.</p>
+                ) : (
                 <ul data-testid="creative-writing-pages" className="space-y-6">
-                  {pages.map((item) => (
+                  {visiblePages.map((item) => (
                     <li key={item.id} className="flex items-baseline justify-between gap-4">
                       <h2 className="font-vault text-[1.5rem] leading-8 text-zinc-100">{item.title}</h2>
                       {item.body ? (
@@ -366,9 +391,9 @@ export default function CreativeWritingPage() {
                           </pre>
                         </div>
                       ) : (
-                        <p className="mt-1 font-mono text-[13px] text-zinc-600">{'// no body yet.'}</p>
+                        <p className="mt-1 font-mono text-[13px] text-lattice-muted">{'// no body yet.'}</p>
                       )}
-                      <span className="flex shrink-0 gap-3 font-mono text-[12px] text-zinc-500">
+                      <span className="flex shrink-0 gap-3 font-mono text-[12px] text-lattice-muted">
                         <button
                           type="button"
                           data-testid={`export-json-${item.id}`}
@@ -423,6 +448,8 @@ export default function CreativeWritingPage() {
                     </li>
                   ))}
                 </ul>
+                )}
+                </>
               )}
               {phase === 'ready' && composing && (
                 <div className="flex flex-col gap-3">
@@ -457,10 +484,15 @@ export default function CreativeWritingPage() {
                     />
                   </label>
                   {pages.length > 0 && (
-                    <button type="button" onClick={cancelCompose} className="self-start text-[13px] text-zinc-500 underline">
+                    <button type="button" onClick={cancelCompose} className="self-start text-[13px] text-lattice-muted underline">
                       Cancel
                     </button>
                   )}
+                </div>
+              )}
+              {phase === 'ready' && composing && editingId && (
+                <div className="mt-6" data-testid="creative-writing-binder">
+                  <CwBinderPanel projectId={editingId} onChange={refreshPages} />
                 </div>
               )}
               {actionError ? (

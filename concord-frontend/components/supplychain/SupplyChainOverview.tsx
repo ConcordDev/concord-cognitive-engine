@@ -32,6 +32,7 @@ interface Overview {
     alerts: Array<{ id: string; severity: string; kind: string; message: string; detail: string }>;
     byKind: Record<string, number>;
     scan: { scannedAt: number } | null;
+    scanRows: Array<{ name: string; currentStock: number; rop: number; ropDerived: boolean }>;
   };
 }
 
@@ -64,8 +65,8 @@ export function SupplyChainOverview({ onJump }: { onJump: (destination: 'tower' 
         run<{ shipments: unknown[]; inTransit: number; delivered: number; delayed: number }>('shipmentList'),
         run<{ counts: { supplier: number; factory: number; warehouse: number; customer: number }; edgeCount: number; criticalLeadTime: number }>('networkGraph'),
         run<{ openValue: number; overdueCount: number; workOrders: unknown[] }>('workOrderList'),
-        run<{ critical: number; warning: number; alerts: Overview['exceptions']['alerts']; byKind: Record<string, number> }>('exceptionScan', { inventory: [], suppliers: [] }),
-        run<{ scan: { scannedAt: number; alerts: Overview['exceptions']['alerts']; critical: number; warning: number } | null }>('exceptionLatest'),
+        run<{ critical: number; warning: number; alerts: Overview['exceptions']['alerts']; byKind: Record<string, number> }>('exceptionScan', { inventory: [], suppliers: [], stateOnly: true }),
+        run<{ scan: { scannedAt: number; alerts: Overview['exceptions']['alerts']; critical: number; warning: number; rows?: Overview['exceptions']['scanRows'] } | null }>('exceptionLatest'),
       ]);
       // One exception system behind the tile: shipment/PO alerts are live
       // from STATE; inventory/supplier alerts join from the last Planner
@@ -80,6 +81,7 @@ export function SupplyChainOverview({ onJump }: { onJump: (destination: 'tower' 
         alerts: mergedAlerts,
         byKind: mergedByKind,
         scan: latest?.scan ? { scannedAt: latest.scan.scannedAt } : null,
+        scanRows: latest?.scan?.rows ?? [],
       };
       setData({
         shipments: {
@@ -145,7 +147,7 @@ export function SupplyChainOverview({ onJump }: { onJump: (destination: 'tower' 
         </span>
         <button type="button" onClick={refresh} disabled={refreshing}
           title="Refresh (r)"
-          className="flex items-center gap-1.5 text-[11px] text-zinc-400 hover:text-teal-300 disabled:opacity-50 transition-colors">
+          className="flex min-h-6 items-center gap-1.5 text-[11px] text-zinc-400 hover:text-teal-300 disabled:opacity-50 transition-colors">
           <RefreshCw className={cn('w-3 h-3', refreshing && 'animate-spin')} /> Refresh
         </button>
       </div>
@@ -186,7 +188,7 @@ export function SupplyChainOverview({ onJump }: { onJump: (destination: 'tower' 
           <div className="flex items-center gap-2 text-sm font-semibold text-white">
             <AlertTriangle className="w-4 h-4 text-amber-400" /> Exceptions
           </div>
-          <button onClick={() => onJump('tower')} className="flex items-center gap-1 text-[11px] text-teal-300 hover:text-teal-200">
+          <button onClick={() => onJump('tower')} className="flex min-h-6 items-center gap-1 text-[11px] text-teal-300 hover:text-teal-200">
             Manage in Control Tower <ArrowRight className="w-3 h-3" />
           </button>
         </div>
@@ -195,6 +197,11 @@ export function SupplyChainOverview({ onJump }: { onJump: (destination: 'tower' 
             ? <>Shipment &amp; PO alerts are live. Inventory &amp; supplier alerts are from your last Control Tower scan · {timeAgo(data.exceptions.scan.scannedAt)}.</>
             : <>Shipment &amp; PO alerts are live. Run a scan in the Control Tower to add inventory &amp; supplier alerts here.</>}
         </p>
+        {data.exceptions.scanRows.length > 0 && (
+          <p className="text-[10px] text-zinc-400 mb-2">
+            Last scan judged: {data.exceptions.scanRows.map((r) => `${r.name} ${r.currentStock} on hand vs ROP ${r.rop}${r.ropDerived ? ' (derived)' : ''}`).join(' · ')}
+          </p>
+        )}
         {kinds.length > 1 && (
           <div className="flex flex-wrap gap-1 mb-2">
             <button type="button" onClick={() => setKindFilter(null)}

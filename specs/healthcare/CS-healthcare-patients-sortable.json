@@ -1,0 +1,27 @@
+{
+  "id": "CS-healthcare-patients-sortable",
+  "lens": "healthcare",
+  "ticket": "FIX-healthcare-011",
+  "why": "The patient list can be sorted",
+  "path": "/lenses/healthcare",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Patients"
+      }
+    }
+  ],
+  "expect": [
+    {
+      "visible": {
+        "target": {
+          "label": "Sort patients"
+        }
+      }
+    }
+  ]
+}

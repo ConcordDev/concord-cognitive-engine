@@ -545,9 +545,14 @@ export default function registerElectricalActions(registerLensAction) {
     try {
       const st = getState(); if (!st) return { ok: false, error: 'state unavailable' };
       const data = { ...(artifact?.data || {}), ...(params || {}) };
+      // FIX-electrical-002: an estimate with no client is a meaningless
+      // record - refuse blank/whitespace client names instead of silently
+      // creating a 'New Client' shell (mirrors the job-name refusal below).
+      const clientName = String(data.client || '').trim();
+      if (!clientName) return { ok: false, error: 'client name required', message: 'A client name is required.' };
       const est = {
         id: gid('est', st),
-        client: data.client || 'New Client',
+        client: clientName,
         address: data.address || '',
         title: data.title || 'Electrical Estimate',
         status: 'draft',

@@ -11,6 +11,9 @@ import { getStudioEngine } from '@/lib/daw/playback-engine';
 import { useBeatFrame } from './engine-hooks';
 import { MidiThumb, WaveThumb } from './ClipShapes';
 import { TakesLanes } from './TakesLanes';
+import { AutomationLaneRow } from './AutomationLaneRow';
+import { clipDropAction } from './ops';
+import { meterZone } from '../booth/tokens';
 
 export const HEADER_W = 208;
 export const RULER_H = 26;
@@ -49,6 +52,13 @@ export interface ArrangeViewProps {
 
 const snapTo = (b: number, grid: number) => Math.round(b / grid) * grid;
 
+/** What a lane says it takes, shown as its tooltip. */
+export function laneHint(type: DAWTrack['type'], hasClips: boolean): string {
+  if (type === 'audio') return 'Arm and record, or drop audio files here';
+  if (type !== 'midi') return 'Return and bus tracks process audio from sends. They hold no clips.';
+  return hasClips ? 'Double-click to add a MIDI clip at that bar' : 'Double-click to add a MIDI clip. The first clip on a track starts at bar 1.';
+}
+
 function TrackIcon({ t }: { t: DAWTrack }) {
   const k = trackKind(t);
   const I = k === 'audio' ? Mic : k === 'drums' ? Drum : Piano;
@@ -62,18 +72,17 @@ const TrackMeter = memo(function TrackMeter({ trackId }: { trackId: string }) {
     const pct = Math.max(0, Math.min(100, ((db + 60) / 60) * 100));
     if (ref.current) {
       ref.current.style.height = `${pct}%`;
-      ref.current.style.background = db > -0.5 ? '#ef4444' : db > -6 ? '#f59e0b' : '#22c55e';
+      ref.current.dataset.zone = meterZone(db);
     }
   });
-  return <div className="relative h-10 w-1.5 overflow-hidden rounded-sm bg-black/50"><div ref={ref} className="absolute bottom-0 w-full" /></div>;
+  return <div className="relative h-10 w-1.5 overflow-hidden rounded-sm bg-black/50"><div ref={ref} className="bo-meter-fill absolute bottom-0 w-full" /></div>;
 });
 
-function TrackHeader({ t, selected, recording, takesOpen, onToggleTakes, onSelect, onChange }: { t: DAWTrack; selected: boolean; recording: boolean; takesOpen: boolean; onToggleTakes: () => void; onSelect: () => void; onChange: (patch: Partial<DAWTrack>, key?: string) => void }) {
+function TrackHeader({ t, selected, recording, takesOpen, onToggleTakes, autoOpen, onToggleAuto, onSelect, onChange }: { t: DAWTrack; selected: boolean; recording: boolean; takesOpen: boolean; onToggleTakes: () => void; autoOpen: boolean; onToggleAuto: () => void; onSelect: () => void; onChange: (patch: Partial<DAWTrack>, key?: string) => void }) {
   const [editing, setEditing] = useState(false);
   return (
     <div
-      onClick={onSelect}
-      className={cn('flex items-stretch border-b border-white/5', selected ? 'bg-white/[0.07]' : 'bg-[#14141b] hover:bg-white/[0.04]')}
+      className={cn('flex items-stretch border-b border-white/5', selected ? 'bg-white/[0.07]' : 'bg-[var(--bo-panel)] hover:bg-white/[0.04]')}
       style={{ height: TRACK_H }}
       data-testid="studio-track-header"
     >
@@ -90,7 +99,19 @@ function TrackHeader({ t, selected, recording, takesOpen, onToggleTakes, onSelec
               className="min-w-0 flex-1 rounded bg-black/40 px-1 text-xs text-white outline-none"
             />
           ) : (
-            <span onDoubleClick={() => setEditing(true)} className="truncate text-xs font-medium text-zinc-200">{t.name}</span>
+            <button
+              type="button"
+              onClick={onSelect}
+              onDoubleClick={() => setEditing(true)}
+              onKeyDown={(e) => { if (e.key === 'F2') { e.preventDefault(); setEditing(true); } }}
+              aria-pressed={selected}
+              aria-label={`Select ${t.name}`}
+              title="Select (double-click or F2 to rename)"
+              className="bo-scribble min-w-0 truncate px-1.5 text-left text-sm leading-5"
+              data-testid="studio-track-name"
+            >
+              {t.name}
+            </button>
           )}
         </div>
         <div className="flex items-center gap-1">
@@ -106,6 +127,17 @@ function TrackHeader({ t, selected, recording, takesOpen, onToggleTakes, onSelec
               Takes
             </button>
           )}
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); onToggleAuto(); }}
+            className={cn('h-5 rounded px-1 text-[10px]', autoOpen ? 'bg-white/20 text-white' : 'bg-white/5 text-zinc-400', !autoOpen && t.automationLanes?.some((l) => l.points?.length) && 'text-violet-300')}
+            aria-pressed={autoOpen}
+            aria-label={`${t.name} automation`}
+            title="Show automation: volume, pan, sends and device knobs"
+            data-testid="studio-automation-toggle"
+          >
+            Auto
+          </button>
           <input
             type="range" min={-60} max={6} step={0.5}
             value={Number.isFinite(t.volume) ? Math.max(-60, t.volume) : -60}
@@ -134,6 +166,29 @@ interface DragState {
   len: number;
   offset: number;
   trackIndex: number;
+  /** Vertical offset of the target lane from the clip's own lane, in px. */
+  dy: number;
+  clip: Pick<DAWClip, 'type' | 'audioBufferId' | 'trackId'>;
+}
+
+const DROP_HINT: Record<'sample' | 'none-audio' | 'none-midi', string> = {
+  sample: 'Load into this sampler',
+  'none-audio': 'Audio clips go on audio tracks or into a sampler',
+  'none-midi': 'MIDI clips go on instrument and drum tracks',
+};
+
+/**
+ * Where the arrange view should scroll so the playhead at lane x stays in view,
+ * or null to leave it. The track headers cover the first HEADER_W pixels, so
+ * only clientWidth - HEADER_W of lane is visible from scrollLeft.
+ */
+export function followScrollLeft(x: number, scrollLeft: number, clientWidth: number, headerW = HEADER_W): number | null {
+  const view = Math.max(0, clientWidth - headerW);
+  if (view <= 0) return null;
+  const lead = Math.min(80, view / 4);
+  const right = Math.max(lead + 1, view - Math.min(40, view / 8));
+  if (x < scrollLeft || x - scrollLeft > right) return Math.max(0, x - lead);
+  return null;
 }
 
 export function ArrangeView(p: ArrangeViewProps) {
@@ -141,25 +196,44 @@ export function ArrangeView(p: ArrangeViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const playheadRef = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<DragState | null>(null);
+  const laneRefs = useRef<Array<HTMLDivElement | null>>([]);
   const [addOpen, setAddOpen] = useState(false);
   const [takesOpen, setTakesOpen] = useState<Record<string, boolean>>({});
+  /** Open automation lane per track: the parameter path it shows. */
+  const [autoLane, setAutoLane] = useState<Record<string, string | undefined>>({});
   const bpb = beatsPerBar(project.timeSignature);
   const [grid, setGrid] = useState(0.25);
   const tracks = project.tracks.filter((t) => t.type !== 'master');
+  const dropAction = drag?.mode === 'move' ? clipDropAction(tracks[drag.trackIndex], drag.clip) : 'move';
   const endBeat = Math.max(project.arrangement.lengthBars * bpb, ...tracks.flatMap((t) => t.clips.filter((c) => c.slot === undefined).map((c) => c.startBeat + c.lengthBeats + bpb * 4)));
   const width = endBeat * bw;
 
+  const lastBeatRef = useRef<number | null>(null);
   useBeatFrame((beat) => {
     const el = playheadRef.current;
     if (!el) return;
     const x = Math.max(0, beat) * bw;
     el.style.transform = `translateX(${x}px)`;
     const sc = scrollRef.current;
-    if (sc && getStudioEngine().isPlaying) {
-      const view = sc.clientWidth - HEADER_W;
-      if (x - sc.scrollLeft > view - 40 || x < sc.scrollLeft) sc.scrollLeft = Math.max(0, x - 80);
+    if (!sc) return;
+    // Follow while playing, and also when the playhead jumps while stopped
+    // (Stop returning to the start, a seek), so it never ends up hidden.
+    const moved = lastBeatRef.current !== null && Math.abs(beat - lastBeatRef.current) > 1e-6;
+    lastBeatRef.current = beat;
+    if (getStudioEngine().isPlaying || moved) {
+      const next = followScrollLeft(x, sc.scrollLeft, sc.clientWidth);
+      if (next !== null) sc.scrollLeft = next;
     }
+    // Never draw the playhead over the track headers.
+    el.style.visibility = x < sc.scrollLeft - 0.5 ? 'hidden' : '';
   });
+
+  // Open every project at bar 1, right after the track headers.
+  useEffect(() => {
+    const sc = scrollRef.current;
+    if (sc) sc.scrollLeft = 0;
+    lastBeatRef.current = null;
+  }, [project.id]);
 
   const beatFromClientX = useCallback((clientX: number) => {
     const sc = scrollRef.current;
@@ -178,8 +252,18 @@ export function ArrangeView(p: ArrangeViewProps) {
       const dx = snapTo(dxBeats, step);
       if (drag.mode === 'move') {
         const beat = Math.max(0, drag.origStart + dx);
-        const ti = Math.max(0, Math.min(tracks.length - 1, drag.origTrackIndex + Math.round((e.clientY - drag.startY) / TRACK_H)));
-        setDrag((d) => (d ? { ...d, beat, trackIndex: ti } : d));
+        // Lanes differ in height when takes are open, so find the lane under the pointer.
+        const lanes = laneRefs.current;
+        let ti = -1;
+        for (let i = 0; i < tracks.length; i++) {
+          const r = lanes[i]?.getBoundingClientRect();
+          if (r && r.height > 0 && e.clientY >= r.top && e.clientY < r.bottom) { ti = i; break; }
+        }
+        if (ti < 0) ti = Math.max(0, Math.min(tracks.length - 1, drag.origTrackIndex + Math.round((e.clientY - drag.startY) / TRACK_H)));
+        const top = (i: number) => lanes[i]?.getBoundingClientRect().top;
+        const a = top(drag.origTrackIndex), b = top(ti);
+        const dy = a !== undefined && b !== undefined && (a !== 0 || b !== 0) ? b - a : (ti - drag.origTrackIndex) * TRACK_H;
+        setDrag((d) => (d ? { ...d, beat, trackIndex: ti, dy } : d));
       } else if (drag.mode === 'trim') {
         const beat = Math.max(0, Math.min(drag.origStart + drag.origLen - 0.25, drag.origStart + dx));
         const delta = beat - drag.origStart;
@@ -213,7 +297,8 @@ export function ArrangeView(p: ArrangeViewProps) {
     setDrag({
       clipId: clip.id, mode: picked, startX: e.clientX, startY: e.clientY,
       origStart: clip.startBeat, origLen: clip.lengthBeats, origOffset: clip.offset || 0, origTrackIndex: trackIndex,
-      beat: clip.startBeat, len: clip.lengthBeats, offset: clip.offset || 0, trackIndex,
+      beat: clip.startBeat, len: clip.lengthBeats, offset: clip.offset || 0, trackIndex, dy: 0,
+      clip: { type: clip.type, audioBufferId: clip.audioBufferId, trackId: clip.trackId },
     });
   };
 
@@ -256,11 +341,21 @@ export function ArrangeView(p: ArrangeViewProps) {
   const bars = Math.ceil(endBeat / bpb);
 
   return (
-    <div ref={scrollRef} className="relative h-full overflow-auto bg-[#0e0e13]" onWheel={onWheel} data-testid="studio-arrange">
+    <div
+      ref={scrollRef}
+      className="relative h-full overflow-auto bg-[var(--bo-room)]"
+      // The track headers and ruler stay pinned over the lanes, so anything the
+      // browser scrolls into view (a focused clip, a lane, find-in-page) must
+      // land beside them, not under them. Without this, revealing a lane parks
+      // bar 1 under the headers and the view opens around bar 3.
+      style={{ scrollPaddingLeft: HEADER_W, scrollPaddingTop: RULER_H }}
+      onWheel={onWheel}
+      data-testid="studio-arrange"
+    >
       <div style={{ width: width + HEADER_W, minHeight: '100%' }} className="relative">
         {/* Ruler */}
         <div className="sticky top-0 z-20 flex" style={{ height: RULER_H }}>
-          <div className="sticky left-0 z-30 flex items-center gap-1 border-b border-r border-white/5 bg-[#101016] px-2 text-[10px] text-zinc-500" style={{ width: HEADER_W }}>
+          <div className="sticky left-0 z-30 flex items-center gap-1 border-b border-r border-white/5 bg-[var(--bo-console)] px-2 text-[10px] text-zinc-500" style={{ width: HEADER_W }}>
             <select aria-label="Snap" value={grid} onChange={(e) => setGrid(Number(e.target.value))} className="rounded bg-white/5 px-1 py-0.5 text-[10px] text-zinc-300" title="Alt-drag a clip to slip the audio. Shift-drag the ruler to loop.">
               <option value={bpb}>Bar</option>
               <option value={1}>Beat</option>
@@ -268,7 +363,7 @@ export function ArrangeView(p: ArrangeViewProps) {
               <option value={0.25}>1/16</option>
             </select>
           </div>
-          <div className="relative cursor-pointer border-b border-white/5 bg-[#101016]" style={{ width }} onPointerDown={onRulerDown}>
+          <div className="relative cursor-pointer border-b border-white/5 bg-[var(--bo-console)]" style={{ width }} onPointerDown={onRulerDown}>
             {Array.from({ length: bars }, (_, i) => (
               <div key={i} className="absolute top-0 h-full border-l border-white/10 pl-1 text-[10px] leading-[26px] text-zinc-500" style={{ left: i * bpb * bw }}>{i + 1}</div>
             ))}
@@ -285,34 +380,44 @@ export function ArrangeView(p: ArrangeViewProps) {
         {tracks.map((t, ti) => (
           <div key={t.id}>
           <div className="flex">
-            <div className="sticky left-0 z-10 border-r border-white/5" style={{ width: HEADER_W }}>
+            <div className="sticky left-0 z-10 border-r border-white/5 bg-[var(--bo-panel)]" style={{ width: HEADER_W }} data-testid="studio-track-header-cell">
               <TrackHeader
                 t={t}
                 selected={p.selectedTrackId === t.id}
                 recording={p.recordingTrackIds.includes(t.id)}
                 takesOpen={!!takesOpen[t.id]}
                 onToggleTakes={() => setTakesOpen((s) => ({ ...s, [t.id]: !s[t.id] }))}
+                autoOpen={!!autoLane[t.id]}
+                onToggleAuto={() => setAutoLane((s) => ({ ...s, [t.id]: s[t.id] ? undefined : (t.automationLanes?.find((l) => l.points?.length)?.parameterPath || 'volume') }))}
                 onSelect={() => p.onSelectTrack(t.id)}
                 onChange={(patch, key) => p.onTrackChange(t.id, patch, key)}
               />
             </div>
             <div
+              ref={(el) => { laneRefs.current[ti] = el; }}
+              data-testid="studio-lane"
               className={cn('relative border-b border-white/5', p.selectedTrackId === t.id ? 'bg-white/[0.02]' : '')}
               style={{ width, height: TRACK_H, backgroundImage: `repeating-linear-gradient(90deg, rgba(255,255,255,0.05) 0 1px, transparent 1px ${bw * bpb}px)` }}
               onDoubleClick={(e) => {
-                if (t.type === 'audio') return;
+                if (t.type !== 'midi') return; // audio lanes take recordings and files; returns and buses hold no clips
                 p.onCreateClip(t.id, Math.floor(beatFromClientX(e.clientX) / bpb) * bpb);
               }}
-              onClick={() => { p.onSelectTrack(t.id); p.onSelectClip(null); }}
+              onPointerDown={(e) => { if (e.target === e.currentTarget) { p.onSelectTrack(t.id); p.onSelectClip(null); } }}
               onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => onLaneDrop(e, t.id)}
-              title={t.type === 'audio' ? 'Arm and record, or drop audio files here' : 'Double-click to create a MIDI clip'}
+              title={laneHint(t.type, t.clips.length > 0)}
             >
+              {drag?.mode === 'move' && drag.trackIndex === ti && drag.origTrackIndex !== ti && dropAction !== 'move' && (
+                <div className={cn('pointer-events-none absolute inset-0 z-[5] flex items-center justify-end px-3 text-[11px]', dropAction === 'sample' ? 'bg-violet-500/15 text-violet-100' : 'bg-rose-500/10 text-rose-200')} data-testid="studio-drop-hint">
+                  {DROP_HINT[dropAction === 'sample' ? 'sample' : drag.clip.type === 'audio' ? 'none-audio' : 'none-midi']}
+                </div>
+              )}
               {t.clips.filter((c) => c.slot === undefined).map((c) => {
                 const isDrag = drag?.clipId === c.id;
                 const start = isDrag && (drag.mode === 'move' || drag.mode === 'trim') ? drag.beat : c.startBeat;
                 const len = isDrag && (drag.mode === 'resize' || drag.mode === 'trim') ? drag.len : c.lengthBeats;
-                const dy = isDrag && drag.mode === 'move' ? (drag.trackIndex - ti) * TRACK_H : 0;
+                const dy = isDrag && drag.mode === 'move' ? drag.dy : 0;
+                const refused = isDrag && drag.mode === 'move' && drag.trackIndex !== ti && dropAction === 'none';
                 const w = Math.max(6, len * bw);
                 const sel = p.selectedClipId === c.id;
                 return (
@@ -321,8 +426,12 @@ export function ArrangeView(p: ArrangeViewProps) {
                     onPointerDown={(e) => startDrag(e, c, ti, 'move')}
                     onDoubleClick={(e) => { e.stopPropagation(); p.onSelectClip(c.id); }}
                     onClick={(e) => e.stopPropagation()}
-                    className={cn('absolute top-1 cursor-grab overflow-hidden rounded-md border text-[10px] active:cursor-grabbing', sel ? 'border-white ring-1 ring-white/60' : 'border-black/30', isDrag && 'z-10 opacity-80')}
-                    style={{ left: start * bw, width: w, height: TRACK_H - 8, transform: `translateY(${dy}px)`, background: `${c.color || t.color}cc` }}
+                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); p.onSelectClip(c.id); } }}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`${c.name}, bar ${Math.floor(start / bpb) + 1}. Enter opens it; arrows move it once open.`}
+                    className={cn('absolute top-1 cursor-grab overflow-hidden rounded-md border text-[10px] active:cursor-grabbing', sel ? 'border-white ring-1 ring-white/60' : 'border-black/30', isDrag && 'z-[6] opacity-80', refused && 'border-rose-400 ring-1 ring-rose-400')}
+                    style={{ left: start * bw, width: w, height: TRACK_H - 8, transform: `translateY(${dy}px)`, background: `${t.color}cc` }}
                     data-testid="studio-clip"
                   >
                     {c.type === 'audio'
@@ -356,12 +465,25 @@ export function ArrangeView(p: ArrangeViewProps) {
               onFlatten={() => p.onFlattenComp(t.id)}
             />
           )}
+          {autoLane[t.id] && (
+            <AutomationLaneRow
+              project={project}
+              track={t}
+              path={autoLane[t.id] as string}
+              headerWidth={HEADER_W}
+              width={width}
+              beatWidth={bw}
+              grid={grid}
+              onPath={(path) => setAutoLane((s) => ({ ...s, [t.id]: path }))}
+              onLanes={(automationLanes, key) => p.onTrackChange(t.id, { automationLanes }, key)}
+            />
+          )}
           </div>
         ))}
 
         {/* Add track — always visible under the last track */}
         <div className="flex">
-          <div className="sticky left-0 z-10 border-r border-white/5 bg-[#101016] p-2" style={{ width: HEADER_W }}>
+          <div className="sticky left-0 z-10 border-r border-white/5 bg-[var(--bo-console)] p-2" style={{ width: HEADER_W }}>
             {addOpen ? (
               <div className="grid grid-cols-1 md:grid-cols-3 gap-1">
                 {([['audio', 'Audio', Mic], ['instrument', 'Instrument', Piano], ['drums', 'Drums', Drum]] as const).map(([k, label, Icon]) => (
@@ -430,7 +552,7 @@ function TempoLane({
   const poly = tempoPolyline(points, beatWidth, yFor);
   return (
     <div className="flex border-b border-white/5" style={{ height: TEMPO_H }} data-testid="studio-tempo-lane">
-      <div className="sticky left-0 z-30 flex flex-col justify-center gap-1 border-r border-white/5 bg-[#101016] px-2" style={{ width: HEADER_W }}>
+      <div className="sticky left-0 z-30 flex flex-col justify-center gap-1 border-r border-white/5 bg-[var(--bo-console)] px-2" style={{ width: HEADER_W }}>
         <div className="flex items-center justify-between text-[10px] text-zinc-500">
           <span>Tempo</span>
           <span className="font-mono text-zinc-300">{Math.round(bpmAt(points, sel.beat))} BPM</span>
@@ -470,7 +592,7 @@ function TempoLane({
         </div>
       </div>
       <div
-        className="relative cursor-crosshair bg-[#0c0c12]"
+        className="relative cursor-crosshair bg-[var(--bo-room)]"
         style={{ width }}
         title="Double-click to add a tempo point (20–999 BPM). Drag a point to move it. Alt snaps to quarter beats."
         onDoubleClick={(e) => {

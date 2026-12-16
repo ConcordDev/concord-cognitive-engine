@@ -124,6 +124,15 @@ export function MeetingsWorkspace() {
   const [quorum, setQuorum] = useState<QuorumResult | null>(null);
 
   const [showCreate, setShowCreate] = useState(false);
+  // FIX-council-004: Escape closes the Schedule Meeting dialog. Focus stays
+  // on the trigger after a click, so a handler on the modal alone never sees
+  // the key — listen on the document while the dialog is open.
+  useEffect(() => {
+    if (!showCreate) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setShowCreate(false); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [showCreate]);
   const [form, setForm] = useState({
     title: '', scheduledAt: '', location: '', description: '', quorumThreshold: '3',
   });

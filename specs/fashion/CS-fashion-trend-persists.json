@@ -1,0 +1,59 @@
+{
+  "id": "CS-fashion-trend-persists",
+  "lens": "fashion",
+  "ticket": "FIX-fashion-001",
+  "why": "A trend row you add survives a reload",
+  "path": "/lenses/fashion",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Trends"
+      }
+    },
+    {
+      "do": "fill",
+      "target": {
+        "role": "textbox",
+        "name": "Trend name…"
+      },
+      "value": "walkcheck-fashion-trend"
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Add trend row"
+      }
+    },
+    {
+      "do": "wait",
+      "for": {
+        "text": "walkcheck-fashion-trend"
+      }
+    },
+    {
+      "do": "goto",
+      "path": "/lenses/fashion"
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Trends"
+      }
+    }
+  ],
+  "expect": [
+    {
+      "visible": {
+        "target": {
+          "text": "walkcheck-fashion-trend"
+        }
+      }
+    }
+  ]
+}

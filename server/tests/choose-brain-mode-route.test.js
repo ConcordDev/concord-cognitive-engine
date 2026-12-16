@@ -127,6 +127,10 @@ after(() => {
   server?.close();
 });
 
+// High Power is closed unless the allowlist opens it (since 2026-12-03); these
+// write-path tests run with it explicitly open, the gate block below resets it.
+process.env.CONCORD_HIGH_POWER_ALLOWLIST = "*";
+
 describe("POST /api/auth/choose-brain-mode", () => {
   it("rejects an unauthenticated request", async () => {
     currentUserId = null;
@@ -190,10 +194,11 @@ describe("GET /api/auth/me — brainMode + needsBrainModeChoice surfacing", () =
     assert.equal(r.body.user.needsBrainModeChoice, false);
   });
 
-  it("surfaces highPowerAllowed: true when CONCORD_HIGH_POWER_ALLOWLIST is unset", async () => {
+  it("surfaces highPowerAllowed: false when CONCORD_HIGH_POWER_ALLOWLIST is unset (fails closed)", async () => {
     delete process.env.CONCORD_HIGH_POWER_ALLOWLIST;
     const r = await get("/api/auth/me");
-    assert.equal(r.body.user.highPowerAllowed, true);
+    assert.equal(r.body.user.highPowerAllowed, false);
+    process.env.CONCORD_HIGH_POWER_ALLOWLIST = "*";
   });
 });
 

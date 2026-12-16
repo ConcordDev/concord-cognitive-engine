@@ -821,7 +821,7 @@ export function SecurityOpsPanel({ openCaseNonce = 0 }: { openCaseNonce?: number
 
       {/* Open incidents by severity */}
       <div className={ds.panel}>
-        <h3 className={cn(ds.heading3, 'mb-4')}>Open Incidents by Severity</h3>
+        <h2 className={cn(ds.heading3, 'mb-4')}>Open Incidents by Severity</h2>
         <div className="grid grid-cols-5 gap-3">
           {SEVERITY_LIST.map(s => (
             <div key={s} className="text-center p-3 rounded-lg bg-lattice-elevated/30">
@@ -836,7 +836,7 @@ export function SecurityOpsPanel({ openCaseNonce = 0 }: { openCaseNonce?: number
 
       {/* Incident status pipeline */}
       <div className={ds.panel}>
-        <h3 className={cn(ds.heading3, 'mb-4')}>Incident Pipeline</h3>
+        <h2 className={cn(ds.heading3, 'mb-4')}>Incident Pipeline</h2>
         <div className="flex items-center gap-2 flex-wrap pb-2">
           {INCIDENT_STATUSES.map((s, idx) => {
             const count = incidents.filter(i => i.meta.status === s).length;
@@ -856,7 +856,7 @@ export function SecurityOpsPanel({ openCaseNonce = 0 }: { openCaseNonce?: number
       {/* Active threats */}
       <div className={ds.panel}>
         <div className={ds.sectionHeader}>
-          <h3 className={ds.heading3}>Active Threats</h3>
+          <h2 className={ds.heading3}>Active Threats</h2>
           <span className={ds.badge('red-400')}>{dashboardStats.activeThreats} active</span>
         </div>
         <div className="space-y-2 mt-3">
@@ -885,7 +885,7 @@ export function SecurityOpsPanel({ openCaseNonce = 0 }: { openCaseNonce?: number
 
       {/* Asset status */}
       <div className={ds.panel}>
-        <h3 className={cn(ds.heading3, 'mb-3')}>Asset Patch Status</h3>
+        <h2 className={cn(ds.heading3, 'mb-3')}>Asset Patch Status</h2>
         <div className="space-y-2">
           {PATCH_STATUSES.map(ps => {
             const count = assets.filter(i => {
@@ -1310,7 +1310,7 @@ export function SecurityOpsPanel({ openCaseNonce = 0 }: { openCaseNonce?: number
       {showEditor && (
         <div className={ds.modalBackdrop} onClick={() => setShowEditor(false)} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
           <div className={ds.modalContainer}>
-            <div className={cn(ds.modalPanel, 'max-w-2xl max-h-[85vh] overflow-hidden flex flex-col')} onClick={e => e.stopPropagation()} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
+            <div className={cn(ds.modalPanel, 'max-w-2xl max-h-[85vh] overflow-hidden flex flex-col')} onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={`${editingId ? 'Edit' : 'New'} ${currentType}`}>
               <div className="p-6 border-b border-lattice-border">
                 <div className={ds.sectionHeader}>
                   <h2 className={ds.heading2}>{editingId ? 'Edit' : 'New'} {currentType}</h2>

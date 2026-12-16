@@ -77,6 +77,7 @@ const nextClientId = () => `godot_${Date.now().toString(36)}_${(++_clientCounter
  * @param {(input:object)=>object|Promise<object>} [deps.composeDialogue]  dialogue:request → Concord 2B; omit → built-in composeTwoBDialogue.
  * @param {any} [deps.db]  passed verbatim to exportScene / exportKingdom.
  * @param {string} [deps.path="/godot-ws"]  upgrade path this gateway claims.
+ * @param {()=>object} [deps.getHelloFlags]  optional Concordia client-flag provider (P0-20): when a mount supplies one, its returned object rides the hello as `flags`; when none is supplied the hello carries no flags key at all.
  * @param {(client:object, evt:string, data:object)=>void} [deps.onClientMessage]  fallback for unknown post-auth events.
  * @param {(client:object)=>void} [deps.onClientClose]  called when a socket closes (before it leaves its rooms).
  * @param {(verifyApiKeyPair:Function)} [deps.verifyApiKeyPair]  optional apiKey auth (see api-key note).
@@ -101,6 +102,7 @@ export function mountGodotGateway(httpServer, deps = {}) {
     onClientMessage = null,
     onClientClose = null,
     verifyApiKeyPair = null,
+    getHelloFlags = null,
     authTimeoutMs = 10_000,
     heartbeatMs = Number(process.env.CONCORD_GODOT_HEARTBEAT_MS) || 25_000,
     maxMissedPongs = Number(process.env.CONCORD_GODOT_MAX_MISSED_PONGS) || 2,
@@ -123,6 +125,19 @@ export function mountGodotGateway(httpServer, deps = {}) {
   // frame between our 64KB limit and 128KB gets an honest `message_too_large`
   // error frame (connection survives) rather than an abrupt 1009 close.
   const wss = new WebSocketServer({ noServer: true, maxPayload: maxMessageBytes * 2 });
+
+  // P0-20 (MST-W3-11): a mount may advertise Concordia client flags in the
+  // hello via deps.getHelloFlags (the Unity bridge does — see
+  // unity-bridge.js). Mounts that pass no provider — the Godot mount — get
+  // the hello exactly as before: no flags key is added, so the Godot hello
+  // stays byte-identical. A throwing or non-object provider advertises
+  // nothing rather than breaking the hello.
+  const helloWithFlags = (payload) => {
+    if (typeof getHelloFlags !== "function") return payload;
+    let flags = null;
+    try { flags = getHelloFlags(); } catch { flags = null; }
+    return flags && typeof flags === "object" ? { ...payload, flags } : payload;
+  };
 
   /** @type {Map<string, Set<object>>} room name → set of client states */
   const rooms = new Map();
@@ -449,12 +464,12 @@ function isBinaryMovePayload(p) {
       client.username = result.username;
       if (client._authTimer) { clearTimeout(client._authTimer); client._authTimer = null; }
       joinRoom(client, `user:${result.userId}`);
-      send(client.ws, "hello", {
+      send(client.ws, "hello", helloWithFlags({
         clientId: client.id,
         authenticated: true,
         userId: result.userId,
         username: result.username,
-      });
+      }));
       return;
     }
 
@@ -466,12 +481,12 @@ function isBinaryMovePayload(p) {
 
       case "auth":
         // Already authenticated; idempotent ack (do not re-auth).
-        send(client.ws, "hello", {
+        send(client.ws, "hello", helloWithFlags({
           clientId: client.id,
           authenticated: true,
           userId: client.userId,
           username: client.username,
-        });
+        }));
         return;
 
       case "room:join": {

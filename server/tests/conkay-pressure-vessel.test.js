@@ -13,7 +13,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { thinWall, lame, wallStress, burstPressure, requiredBurstRatio, thicknessForBurst, crashStrain, R134_BURST, withPressureVessel, THIN_WALL_LIMIT } from "../lib/conkay/knowledge/pressure-vessel.js";
+import { thinWall, lame, wallStress, burstPressure, requiredBurstRatio, thicknessForBurst, thicknessForBurstResult, crashStrain, R134_BURST, withPressureVessel, THIN_WALL_LIMIT } from "../lib/conkay/knowledge/pressure-vessel.js";
 import { DOCUMENTS } from "../lib/conkay/knowledge/sources.js";
 import { openDesign, listSolvers } from "../lib/conkay/index.js";
 import { buildCarFromLibrary } from "../lib/conkay/compiler/car-from-library.js";
@@ -71,7 +71,8 @@ describe("[R134] burst requirement", () => {
   it("[EXX][LYB] a monolithic HDPE wall can never reach 200 % of 35 or 70 MPa: the burst is below the yield stress at any thickness → Type IV", () => {
     for (const nwp of [35 * MPA, 70 * MPA]) {
       for (const S of [HDPE_YIELD.lo, HDPE_YIELD.hi]) {
-        assert.equal(thicknessForBurst({ strength: S, innerRadius: 0.15, nwp, ratio: 2 }), Infinity);
+        assert.equal(thicknessForBurst({ strength: S, innerRadius: 0.15, nwp, ratio: 2 }), null);
+        assert.equal(thicknessForBurstResult({ strength: S, innerRadius: 0.15, nwp, ratio: 2 }).reachable, false);
         assert.ok(burstPressure({ strength: S, innerRadius: 0.15, thickness: 10 }) < S);
       }
     }

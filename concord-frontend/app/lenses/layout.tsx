@@ -14,7 +14,7 @@ import { LensErrorBoundary } from '@/components/common/LensErrorBoundary';
 import { RepairBoundary } from '@/components/RepairBoundary';
 import { QuickCapture } from '@/components/common/QuickCapture';
 import { LensToolbar } from '@/components/lens/LensToolbar';
-import { DepthBadge, DepthBadgeHostContext } from '@/components/lens/DepthBadge';
+import { DepthBadge, DepthBadgeHostContext, DepthTierBanner } from '@/components/lens/DepthBadge';
 import { ActivityTimeline } from '@/components/common/ActivityTimeline';
 import DomainAssistant from '@/components/common/DomainAssistant';
 import { CrossDomainConnections } from '@/components/common/CrossDomainConnections';
@@ -107,14 +107,20 @@ function UniversalLensFeatures({ children }: { children: React.ReactNode }) {
       {/* One quiet header row (lens north stars): lens label + data tier +
           workspace tabs on the left; share / export / ⋯ tools on the right. */}
       <div className="flex h-11 flex-shrink-0 items-center gap-2 px-3 sm:h-12 sm:gap-3 sm:px-4">
-        {/* Below sm the Topbar already shows the lens name: one compact row. */}
-        <span className="hidden flex-shrink-0 text-[13px] text-zinc-500 sm:inline">{label}</span>
+        {/* No lens name here: the shell's lens bar carries it (with the
+            lens's artwork mark) at every width, so it would only repeat. */}
         <DepthBadge lensId={slug} size="sm" inToolbar />
         <div className="min-w-0 flex-1">
           <CoreLensNavWrapper />
         </div>
         <LensToolbar domain={slug} domainLabel={label} />
       </div>
+
+      {/* Visible tier banner bar: the pill above shows the tier label;
+          this bar prints the tier sentence itself as visible text
+          (Pair 2 banner-bar build — the sentence previously reached
+          sighted users only as the pill's hover tooltip). */}
+      <DepthTierBanner lensId={slug} />
 
       {/* Main lens content — per-lens Suspense boundary.
           LensStateProvider preserves scroll/filter/draft state across
@@ -192,7 +198,7 @@ function DiegeticLensLayout({ children }: { children: React.ReactNode }) {
  * working surface alike.
  */
 function FullBleedLensLayout({ children }: { children: React.ReactNode }) {
-  const { slug, label } = useLensMeta();
+  const { slug } = useLensMeta();
   useLensIdentity(slug);
   return (
     <LensErrorBoundary name="Lens">
@@ -200,9 +206,9 @@ function FullBleedLensLayout({ children }: { children: React.ReactNode }) {
         <DepthBadgeHostContext.Provider value={true}>
           <div className="flex flex-col h-full min-h-0">
             <div className="flex h-12 flex-shrink-0 items-center gap-3 px-4">
-              <span className="flex-shrink-0 text-[13px] text-zinc-500">{label}</span>
               <DepthBadge lensId={slug} size="sm" inToolbar />
             </div>
+            <DepthTierBanner lensId={slug} />
             <LensStateProvider domain={slug} className="flex-1 min-h-0">
               <Suspense
                 fallback={
@@ -287,3 +293,4 @@ export default function LensLayout({ children }: { children: React.ReactNode }) 
     </>
   );
 }
+

@@ -60,6 +60,13 @@ export function VehicleHistory() {
   const [schedule, setSchedule] = useState<ScheduleResult | null>(null);
   const [expandedRecall, setExpandedRecall] = useState<string | null>(null);
   const [savedNote, setSavedNote] = useState<string | null>(null);
+  // S2 partial-decode path: some VINs decode without a model (older
+  // VINs — exactly the fleet-history use case). The recall search
+  // legitimately requires make/model/year, so a model-less decode
+  // must yield an honest partial report, not a refused pull or a
+  // false "no recalls" claim.
+  const [recallsChecked, setRecallsChecked] = useState(false);
+  const [partialNote, setPartialNote] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -79,12 +86,28 @@ export function VehicleHistory() {
       const v = await callAuto<VinData>('vin-decode', { vin: vin.trim() });
       setVinData(v);
       const make = v?.make; const model = v?.model; const year = v?.year;
+      const canRecall = Boolean(make && model && year);
+      const canSchedule = odometer > 0;
       const [recallsEnv, schedEnv] = await Promise.all([
-        callAuto<{ recalls?: Recall[] }>('recall-lookup', { make, model, year }),
-        callAuto<ScheduleResult>('maintenanceSchedule', { artifact: { data: { mileage: odometer, year } } }),
+        canRecall
+          ? callAuto<{ recalls?: Recall[] }>('recall-lookup', { make, model, year })
+          : Promise.resolve(null),
+        canSchedule
+          ? callAuto<ScheduleResult>('maintenanceSchedule', { artifact: { data: { mileage: odometer, year } } })
+          : Promise.resolve(null),
       ]);
       setRecalls(recallsEnv?.recalls || []);
+      setRecallsChecked(canRecall);
       setSchedule(schedEnv);
+      setPartialNote(
+        !v
+          ? 'The VIN decode returned no vehicle record, so no report could be pulled.'
+          : !canRecall
+            ? `Partial report: NHTSA's decode for this VIN carries no ${!model ? 'model' : !make ? 'make' : 'year'}, so the make/model/year recall search cannot run. Recalls are not checked — not zero. Identification${canSchedule ? ' and maintenance' : ''} below come from the decode${canSchedule ? ' and your odometer reading' : ''}.`
+            : !canSchedule
+              ? 'Partial report: add an odometer reading above 0 to include the maintenance timeline.'
+              : null,
+      );
       return { v, recallsEnv, schedEnv };
     },
   });
@@ -124,7 +147,7 @@ export function VehicleHistory() {
               {savedNote && <p className="text-[10px] text-zinc-400">{savedNote}</p>}
               {vinData && (
                 <div className="text-[12px] text-zinc-300">
-                  <span className="font-semibold text-white">{vinData.year} {vinData.make} {vinData.model}</span>
+                  <span className="font-semibold text-white">{joinParts([vinData.year, vinData.make, vinData.model])}</span>
                   {vinData.trim && <span className="text-zinc-400"> · {vinData.trim}</span>}
                 </div>
               )}
@@ -136,15 +159,15 @@ export function VehicleHistory() {
               <input type="number" min={0} value={odometer} onChange={(e) => setOdometer(Math.max(0, Number(e.target.value) || 0))} className="w-20 bg-transparent text-right text-xs text-white font-mono focus:outline-none" />
               <span className="text-[10px] text-zinc-400">mi</span>
             </label>
-            <button type="button" onClick={() => pull.mutate()} disabled={pull.isPending || vin.trim().length < 11} className="rounded bg-blue-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-400 disabled:opacity-50">
+            <button type="button" onClick={() => pull.mutate()} disabled={pull.isPending || vin.trim().length < 11} className="rounded bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-400 disabled:opacity-50">
               {pull.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Pull report'}
             </button>
             {(vinData || recalls.length > 0 || schedule) && (
               <SaveAsDtuButton
                 compact
                 apiSource="concord-auto-vehicle-history"
-                title={`${vinData?.year ?? ''} ${vinData?.make ?? ''} ${vinData?.model ?? ''} VIN ${vin} — ${recalls.length} recalls · ${overdueCount} overdue services`}
-                content={`VIN: ${vin}\nVehicle: ${vinData?.year} ${vinData?.make} ${vinData?.model} ${vinData?.trim || ''}\nEngine: ${vinData?.engine || 'unknown'}\nOdometer: ${odometer.toLocaleString()} mi\n\nRecalls (${recalls.length}):\n${recalls.map((r) => `  [${r.recallDate || 'undated'}] ${r.component} — ${r.summary}`).join('\n') || '  None'}\n\nMaintenance (${overdueCount} overdue, ${upcomingCount} upcoming):\n${(schedule?.services || []).filter((i) => i.status !== 'ok').map((i) => `  ${i.status === 'due-now' ? '⚠' : '○'} ${i.service} (${i.milesUntilDue} mi)`).join('\n') || '  All caught up'}`}
+                title={`${joinParts([vinData?.year, vinData?.make, vinData?.model])} VIN ${vin} — ${recallsChecked ? `${recalls.length} recalls` : 'recalls not checked (partial decode)'} · ${overdueCount} overdue services`}
+                content={`VIN: ${vin}\nVehicle: ${joinParts([vinData?.year, vinData?.make, vinData?.model, vinData?.trim])}\nEngine: ${vinData?.engine || 'unknown'}\nOdometer: ${odometer.toLocaleString()} mi\n\nRecalls (${recallsChecked ? recalls.length : 'not checked — partial decode'}):\n${recallsChecked ? (recalls.map((r) => `  [${r.recallDate || 'undated'}] ${r.component} — ${r.summary}`).join('\n') || '  None') : '  Not checked: the decode carries no model for the make/model/year recall search.'}\n\nMaintenance (${overdueCount} overdue, ${upcomingCount} upcoming):\n${(schedule?.services || []).filter((i) => i.status !== 'ok').map((i) => `  ${i.status === 'due-now' ? '⚠' : '○'} ${i.service} (${i.milesUntilDue} mi)`).join('\n') || '  All caught up'}`}
                 extraTags={['automotive', 'vin', vinData?.make?.toLowerCase() || 'unknown']}
                 rawData={{ vin, odometer, vinData, recalls, schedule }}
               />
@@ -163,9 +186,9 @@ export function VehicleHistory() {
           </div>
           <div className="rounded border border-zinc-800 bg-zinc-950/40 px-2 py-1.5">
             <div className="text-[9px] uppercase tracking-wider text-zinc-400">Recalls</div>
-            <div className={`flex items-baseline gap-1 ${recalls.length > 0 ? 'text-rose-300' : 'text-emerald-300'}`}>
-              {recalls.length > 0 ? <ShieldAlert className="h-3.5 w-3.5" /> : <ShieldCheck className="h-3.5 w-3.5" />}
-              <span className="font-mono text-lg">{recalls.length}</span>
+            <div className={`flex items-baseline gap-1 ${!recallsChecked && vinData ? 'text-zinc-400' : recalls.length > 0 ? 'text-rose-300' : 'text-emerald-300'}`}>
+              {recallsChecked && recalls.length > 0 ? <ShieldAlert className="h-3.5 w-3.5" /> : <ShieldCheck className="h-3.5 w-3.5" />}
+              <span className="font-mono text-lg">{!recallsChecked && vinData ? '—' : recalls.length}</span>
             </div>
           </div>
           <div className="rounded border border-zinc-800 bg-zinc-950/40 px-2 py-1.5">
@@ -199,8 +222,15 @@ export function VehicleHistory() {
         {!pull.isPending && events.length === 0 && !vinData && (
           <div className="rounded border border-dashed border-zinc-800 p-6 text-center text-[11px] text-zinc-400">Enter a VIN and odometer above, then "Pull report".</div>
         )}
+        {partialNote && !pull.isPending && (
+          <div role="note" className="mb-3 rounded border border-amber-500/30 bg-amber-500/5 p-3 text-[11px] text-amber-200">{partialNote}</div>
+        )}
         {!pull.isPending && events.length === 0 && vinData && (
-          <div className="rounded border border-emerald-500/20 bg-emerald-500/5 p-6 text-center text-[11px] text-emerald-200">No active recalls. All maintenance current.</div>
+          recallsChecked && schedule ? (
+            <div className="rounded border border-emerald-500/20 bg-emerald-500/5 p-6 text-center text-[11px] text-emerald-200">No active recalls. All maintenance current.</div>
+          ) : (
+            <div className="rounded border border-zinc-800 bg-zinc-900/40 p-6 text-center text-[11px] text-zinc-300">Report pulled. The note above names what could not be checked for this VIN.</div>
+          )
         )}
         {pull.isPending && (
           <div className="flex items-center gap-2 text-xs text-zinc-400"><Loader2 className="h-4 w-4 animate-spin" />Pulling NHTSA data…</div>
@@ -215,7 +245,7 @@ export function VehicleHistory() {
                 const expanded = expandedRecall === id;
                 return (
                   <div key={id} className="relative">
-                    <span className="absolute -left-[19px] top-2 grid h-4 w-4 place-items-center rounded-full border-2 border-zinc-950 bg-rose-500"><AlertTriangle className="h-2.5 w-2.5 text-white" /></span>
+                    <span className="absolute -left-[19px] top-2 grid h-4 w-4 place-items-center rounded-full border-2 border-zinc-950 bg-rose-600"><AlertTriangle className="h-2.5 w-2.5 text-white" /></span>
                     <button type="button" onClick={() => setExpandedRecall(expanded ? null : id)} className="block w-full rounded-lg border border-rose-500/30 bg-rose-500/5 px-3 py-2 text-left hover:bg-rose-500/10">
                       <div className="flex items-center justify-between gap-2">
                         <div className="min-w-0 flex-1">

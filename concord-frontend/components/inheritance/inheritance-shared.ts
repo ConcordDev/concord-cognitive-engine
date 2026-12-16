@@ -7,12 +7,12 @@ import type { TimelineEvent } from '@/components/viz';
 
 export const DOMAIN = 'inheritance';
 
-/** A typed heir-slot price. 0 is a real price. Blank or junk is not. */
+/** A typed heir-slot price. It must be above 0; blank or junk is not a price. */
 export function heirSlotPriceCc(raw: string): number | null {
   const text = raw.trim();
   if (!text) return null;
   const n = Number(text);
-  if (!Number.isFinite(n) || n < 0 || n > 1_000_000) return null;
+  if (!Number.isFinite(n) || n <= 0 || n > 1_000_000) return null;
   return n;
 }
 

@@ -23,6 +23,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Radio, BellRing } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { BOUNDS } from '@/lib/bounds';
+import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import { useSocket } from '@/hooks/useSocket';
 import { useUIStore } from '@/store/ui';
 
@@ -90,6 +91,7 @@ export function AlertSubscriptions({ worldId }: { worldId: string }) {
   const [weatherKinds, setWeatherKinds] = useState('');
   const [busy, setBusy] = useState(false);
   const [checked, setChecked] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [liveFired, setLiveFired] = useState<LiveFiredEntry[]>([]);
   const { on, off, isConnected } = useSocket({ autoConnect: true });
   const addToast = useUIStore((s) => s.addToast);
@@ -156,6 +158,40 @@ export function AlertSubscriptions({ worldId }: { worldId: string }) {
     if (r.data?.ok && (r.data.result as { ok?: boolean })?.ok) await loadSubs();
   };
 
+  // Edit path (FIX-forecast-004): a subscription can be edited in place —
+  // the form loads the row's values and Save calls updateAlert, which
+  // preserves the subscription's id and fire history server-side.
+  const startEdit = (s: Subscription) => {
+    setEditingId(s.id);
+    setKind(s.kind);
+    setMinConfidence(s.minConfidence);
+    setWeatherKinds(s.weatherKinds.join(', '));
+  };
+
+  const cancelEdit = () => {
+    setEditingId(null);
+    setKind('severe_event');
+    setMinConfidence(0.7);
+    setWeatherKinds('');
+  };
+
+  const saveEdit = async () => {
+    if (!editingId) return;
+    setBusy(true);
+    const wk = weatherKinds.split(',').map((s) => s.trim()).filter(Boolean);
+    const r = await lensRun('forecast', 'updateAlert', {
+      subscriptionId: editingId,
+      kind,
+      minConfidence,
+      weatherKinds: wk,
+    });
+    if (r.data?.ok && (r.data.result as { ok?: boolean })?.ok) {
+      cancelEdit();
+      await loadSubs();
+    }
+    setBusy(false);
+  };
+
   const check = async () => {
     setBusy(true);
     setChecked(false);
@@ -174,7 +210,7 @@ export function AlertSubscriptions({ worldId }: { worldId: string }) {
     <div className="space-y-4">
       <div className="rounded-xl border border-zinc-800 bg-zinc-950/50 p-3">
         <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-indigo-300">
-          New subscription
+          {editingId ? 'Edit subscription' : 'New subscription'}
         </h3>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <label className="text-xs text-zinc-400">
@@ -206,21 +242,42 @@ export function AlertSubscriptions({ worldId }: { worldId: string }) {
                 type="text"
                 value={weatherKinds}
                 maxLength={BOUNDS.TITLE}
-                onChange={(e) => setWeatherKinds(e.target.value)}
+                onChange={(e) => setWeatherKinds(e.target.value.slice(0, BOUNDS.TITLE))}
                 placeholder="storm, snow, fog"
                 className="mt-1 w-full rounded border border-zinc-700 bg-zinc-950 px-2 py-1 text-xs text-zinc-100"
               />
+              {/* FIX-forecast-004: the 200-char cap was silent — the browser
+                  enforces maxLength with no message, so a 600-char paste
+                  landed as 200 chars and saved with no indication that 400
+                  chars were dropped. The cap stands (BOUNDS.TITLE); the
+                  message below appears the moment the field reaches it, so
+                  the truncation is disclosed, not silent. */}
+              {weatherKinds.length >= BOUNDS.TITLE && (
+                <p className="mt-1 text-[11px] text-amber-300">
+                  Weather kinds are capped at {BOUNDS.TITLE} characters — anything past that is not saved.
+                </p>
+              )}
             </label>
           )}
         </div>
         <button
           type="button"
-          onClick={create}
+          onClick={editingId ? saveEdit : create}
           disabled={busy}
           className="mt-2 rounded bg-indigo-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-600 disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-amber-500"
         >
-          Add subscription
+          {editingId ? 'Save changes' : 'Add subscription'}
         </button>
+        {editingId && (
+          <button
+            type="button"
+            onClick={cancelEdit}
+            disabled={busy}
+            className="mt-2 ml-2 rounded border border-zinc-700 px-3 py-1.5 text-xs font-medium text-zinc-300 hover:bg-zinc-800 disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-amber-500"
+          >
+            Cancel edit
+          </button>
+        )}
       </div>
 
       {/* Honest live-vs-manual delivery labeling */}
@@ -297,11 +354,24 @@ export function AlertSubscriptions({ worldId }: { worldId: string }) {
                       </span>
                       <button
                         type="button"
-                        onClick={() => remove(s.id)}
-                        className="rounded px-1.5 py-0.5 text-[10px] text-rose-300 hover:bg-rose-500/15 focus:outline-none focus:ring-1 focus:ring-rose-500"
+                        onClick={() => startEdit(s)}
+                        className="rounded px-1.5 py-0.5 text-[10px] text-indigo-300 hover:bg-indigo-500/15 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                       >
-                        remove
+                        edit
                       </button>
+                      {/* FIX-forecast-004: removal is a two-step arm/confirm
+                          (the fleet StickyDeleteConfirm), never a bare
+                          one-click delete — a misclick used to unsubscribe
+                          instantly with no way back. */}
+                      <StickyDeleteConfirm
+                        onConfirm={() => void remove(s.id)}
+                        armLabel="remove"
+                        armAriaLabel={`Remove ${KINDS.find((k) => k.value === s.kind)?.label ?? s.kind} subscription`}
+                        confirmLabel="Confirm remove?"
+                        confirmAriaLabel="Confirm remove subscription"
+                        cancelAriaLabel="Cancel remove"
+                        className="rounded px-1.5 py-0.5 text-[10px] text-rose-300 hover:bg-rose-500/15 focus:outline-none focus:ring-1 focus:ring-rose-500"
+                      />
                     </div>
                   </div>
                   {s.lastFiredAt && (

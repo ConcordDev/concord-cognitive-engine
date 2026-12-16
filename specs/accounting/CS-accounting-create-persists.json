@@ -1,0 +1,51 @@
+{
+  "id": "CS-accounting-create-persists",
+  "lens": "accounting",
+  "why": "What Accounting's New invoice form saves is listed after a reload",
+  "path": "/lenses/accounting/redesign",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "New invoice"
+      }
+    },
+    {
+      "do": "fill",
+      "target": {
+        "label": "Customer"
+      },
+      "value": "walkcheck-customer"
+    },
+    {
+      "do": "fill",
+      "target": {
+        "label": "Total (USD)"
+      },
+      "value": "120"
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Save"
+      }
+    },
+    {
+      "do": "goto",
+      "path": "/lenses/accounting/redesign"
+    }
+  ],
+  "expect": [
+    {
+      "visible": {
+        "target": {
+          "text": "walkcheck-customer"
+        }
+      }
+    }
+  ]
+}

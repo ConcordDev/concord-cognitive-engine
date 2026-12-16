@@ -210,10 +210,10 @@ export default function BioLensPage() {
               <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
                 <div className={`${card} space-y-4`}>
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="flex items-center gap-2 font-semibold">
+                    <h2 className="flex items-center gap-2 font-semibold">
                       <Activity className="h-4 w-4 text-neon-green" />
                       {systems.find((s) => s.id === selectedSystem)?.name} Metrics
-                    </h3>
+                    </h2>
                     <button type="button" onClick={runSimulation} disabled={simBusy}
                       className="px-2.5 py-1 rounded-md border border-neon-green/40 bg-neon-green/10 text-xs text-neon-green hover:bg-neon-green/20 disabled:opacity-40">
                       {simBusy ? 'Simulating…' : 'Run simulation'}
@@ -239,10 +239,10 @@ export default function BioLensPage() {
                 </div>
 
                 <div className={`${card} space-y-3`}>
-                  <h3 className="flex items-center gap-2 font-semibold">
+                  <h2 className="flex items-center gap-2 font-semibold">
                     <Dna className="h-4 w-4 text-neon-purple" />
                     Growth Organs
-                  </h3>
+                  </h2>
                   {(growthData?.organs ?? []).length === 0 && <p className="py-4 text-center text-gray-400">No growth organs reported yet.</p>}
                   {growthData?.organs?.map((organ: GrowthOrgan) => (
                     <div key={organ.name} className={`rounded-xl border border-white/10 bg-white/[0.03] p-3 ${organ.active ? 'border-neon-green/40' : 'opacity-60'}`}>
@@ -262,10 +262,10 @@ export default function BioLensPage() {
 
               {homeoRows.length > 0 && (
                 <div className={card}>
-                  <h3 className="mb-4 flex items-center gap-2 font-semibold">
+                  <h2 className="mb-4 flex items-center gap-2 font-semibold">
                     <Heart className="h-4 w-4 text-neon-pink" />
                     Homeostasis Balance
-                  </h3>
+                  </h2>
                   <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
                     {homeoRows.map((indicator) => (
                       <div key={indicator.name} className="rounded-xl border border-white/10 bg-white/[0.03] p-3 text-center">

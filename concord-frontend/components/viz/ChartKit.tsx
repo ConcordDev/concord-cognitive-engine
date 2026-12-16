@@ -92,6 +92,7 @@ export function ChartKit({
           {series.map((s, i) => (
             <Area key={s.key} type="monotone" dataKey={s.key} name={s.label || s.key}
               stroke={color(s, i)} fill={color(s, i)} fillOpacity={0.25}
+              isAnimationActive={false}
               stackId={stacked ? 'a' : undefined} />
           ))}
         </AreaChart>
@@ -106,8 +107,15 @@ export function ChartKit({
         <LineChart data={data}>
           {common}
           {series.map((s, i) => (
+            // NU-F1: no draw-in animation on data traces. Recharts'
+            // default 1.5 s progressive draw renders a PARTIAL trace
+            // on first paint (and a different partial fraction on every
+            // re-render), so a waveform/ERP chart reads as truncated
+            // data — the neuro workbench's traces stopped mid-axis
+            // while the underlying points were complete. A data chart's
+            // first paint must be its full data.
             <Line key={s.key} type="monotone" dataKey={s.key} name={s.label || s.key}
-              stroke={color(s, i)} strokeWidth={2} dot={false} />
+              stroke={color(s, i)} strokeWidth={2} dot={false} isAnimationActive={false} />
           ))}
         </LineChart>
       )}

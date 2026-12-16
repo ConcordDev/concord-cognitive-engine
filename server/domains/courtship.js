@@ -29,6 +29,7 @@ import {
   ROMANCE_CONSTANTS,
 } from "../lib/romance-engine.js";
 import { reactToPlayerEvent, getSpouses } from "../lib/spouse-reactivity.js";
+import { registerLensExportProvider } from "../lib/lens-export.js";
 
 const PARTNER_KINDS = new Set(["player", "npc"]);
 
@@ -49,6 +50,44 @@ function badSentiment(input) {
 }
 
 export default function registerCourtshipMacros(register) {
+  // NT-courtship-export_nothing-108: courtships live in the
+  // `player_courtship` table and marriages in `player_marriages`, which no
+  // export leg reached — the panel showed 3 courtships + 1 marriage while
+  // Export reported nothing to export in both formats. Register a
+  // caller-scoped provider reading the same lib calls courtship.list and
+  // courtship.marriages read. Courtship rows carry no id column, so the
+  // export id is the stable (partner_kind, partner_id) composite; marriage
+  // rows carry their table id. Both kinds are presented through the lib's
+  // own present functions, so the other party's raw account id never rides.
+  registerLensExportProvider("courtship", (ctx) => {
+    const db = ctx?.db;
+    const userId = ctx?.actor?.userId || ctx?.actor?.id || null;
+    if (!db || !userId) return [];
+    const rows = [];
+    for (const row of listMyCourtships(db, userId)) {
+      const c = presentCourtship(row, userId, db);
+      rows.push({
+        id: `courtship:${c.partner_kind}:${c.partner_id}`,
+        type: "courtship",
+        title: c.partner_name ? `${c.partner_name} — ${c.status}` : `Courtship — ${c.status}`,
+        createdAt: c.last_interaction ? new Date(c.last_interaction * 1000).toISOString() : null,
+        updatedAt: c.last_interaction ? new Date(c.last_interaction * 1000).toISOString() : null,
+        data: c,
+      });
+    }
+    for (const row of listMyMarriages(db, userId, true)) {
+      rows.push({
+        id: row.id,
+        type: "marriage",
+        title: row.partner_name ? `Marriage to ${row.partner_name}` : "Marriage",
+        createdAt: row.married_at ? new Date(row.married_at * 1000).toISOString() : null,
+        updatedAt: row.married_at ? new Date(row.married_at * 1000).toISOString() : null,
+        data: row,
+      });
+    }
+    return rows;
+  });
+
   /**
    * courtship.list — the player's active courtships (read).
    * input: { status? }

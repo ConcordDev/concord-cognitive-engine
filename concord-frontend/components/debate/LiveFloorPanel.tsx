@@ -232,7 +232,7 @@ function PhaseProgressBar({ phase, onPhaseSelect }: { phase: DebatePhase; onPhas
           <button key={p} onClick={() => onPhaseSelect(p)}
             className={cn(
               'flex-1 py-1.5 text-[10px] font-semibold uppercase tracking-wider rounded transition-all text-center',
-              isCurrent ? 'bg-neon-purple/30 text-neon-purple border border-neon-purple/40' :
+              isCurrent ? 'bg-neon-purple/30 text-neon-purple-bright border border-neon-purple/40' :
               isPast ? 'bg-white/5 text-gray-400 border border-white/5' :
               'bg-white/[0.02] text-gray-600 border border-white/5'
             )}>
@@ -353,7 +353,7 @@ function DebateRoundTimer({ onTimeUp, turnKey, autoStart, phase, currentTurn }: 
             <button onClick={() => finished ? reset() : setRunning(r => !r)}
               className={cn('px-3 py-1 rounded text-xs font-medium transition-colors',
                 running ? 'bg-orange-500/20 text-orange-400 border border-orange-500/30'
-                        : 'bg-neon-purple/20 text-neon-purple border border-neon-purple/30')}>
+                        : 'bg-neon-purple/20 text-neon-purple-bright border border-neon-purple/30')}>
               {finished ? 'Reset' : running ? 'Pause' : 'Start'}
             </button>
             {finished && (
@@ -445,6 +445,8 @@ export function LiveFloorPanel() {
   const [createError, setCreateError] = useState<string | null>(null);
   const [newArgument, setNewArgument] = useState('');
   const [editingArg, setEditingArg] = useState<string | null>(null);
+  const [editingTopic, setEditingTopic] = useState(false);
+  const [topicDraft, setTopicDraft] = useState<{ topic: string; description: string; format: DebateData['format'] }>({ topic: '', description: '', format: 'open' });
   const [editText, setEditText] = useState('');
   const [argumentSide, setArgumentSide] = useState<'pro' | 'con'>('pro');
 
@@ -570,26 +572,52 @@ export function LiveFloorPanel() {
     if (selectedDebate) sessionStorage.setItem('concord:debate:selected', selectedDebate);
   }, [debatePhase, selectedDebate]);
 
+  // FIX-debate-004: Escape dismisses the inline Start a Debate form —
+  // the form has no Cancel/Close control, so the keyboard is the only
+  // way out of it.
+  useEffect(() => {
+    if (!showCreate) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setShowCreate(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showCreate]);
+
   const handleCreate = useCallback(async () => {
     const topic = newDebate.topic.trim();
     if (!topic) { setCreateError('A debate topic is required.'); return; }
+    // FIX-debate-001: the lens-data create refuses titles over 200 chars.
+    // Validate BEFORE the mapped domain write below — a refusal after
+    // debate-create has run leaves an orphaned domain record that the
+    // Floor never lists but the lens export keeps carrying.
+    if (topic.length > 200) { setCreateError('Input too long: a debate topic can be at most 200 characters.'); return; }
     setCreateError(null);
     let mapDebateId: string | undefined;
     if (topic.length >= 8) {
       const mapped = await lensRun<{ debate?: { id: string } }>('debate', 'debate-create', { thesis: topic });
       mapDebateId = mapped.data?.result?.debate?.id;
     }
-    await create({
-      title: topic,
-      data: {
-        topic, description: newDebate.description,
-        status: 'open', format: newDebate.format,
-        proArguments: [], conArguments: [],
-        proVotes: 0, conVotes: 0, moderator: '',
-        timeLimit: newDebate.timeLimit, createdAt: new Date().toISOString(),
-        mapDebateId,
-      },
-    });
+    try {
+      await create({
+        title: topic,
+        data: {
+          topic, description: newDebate.description,
+          status: 'open', format: newDebate.format,
+          proArguments: [], conArguments: [],
+          proVotes: 0, conVotes: 0, moderator: '',
+          timeLimit: newDebate.timeLimit, createdAt: new Date().toISOString(),
+          mapDebateId,
+        },
+      });
+    } catch (e) {
+      // The lens-data create refused after the domain twin was written —
+      // roll the twin back so a refused create leaves no record anywhere,
+      // and surface the refusal inline instead of losing it.
+      if (mapDebateId) {
+        try { await lensRun('debate', 'debate-delete', { id: mapDebateId }); } catch { /* best effort */ }
+      }
+      setCreateError(e instanceof Error ? e.message : 'Could not start the debate. Nothing was saved.');
+      return;
+    }
     setNewDebate({ topic: '', description: '', format: 'open', timeLimit: 30 });
     setShowCreate(false);
   }, [newDebate, create]);
@@ -621,7 +649,26 @@ export function LiveFloorPanel() {
     const key = side === 'pro' ? 'proArguments' : 'conArguments';
     data[key] = (data[key] || []).map((arg, i) => i === index ? { ...arg, text: text.trim() } : arg);
     await update(selectedDebate, { data });
+    // debate-011: mirror the edit into the argument-map store so
+    // both surfaces read the same text after a hard reload.
+    const mapDebateId = data.mapDebateId;
+    if (mapDebateId && text.trim().length >= 4) {
+      const detail = await lensRun<{ debate?: { claims?: { id: string; text: string }[] } }>('debate', 'debate-detail', { id: mapDebateId });
+      const claims = detail.data?.result?.debate?.claims || [];
+      const oldText = (item.data as DebateData)[key]?.[index]?.text;
+      const match = claims.find((c) => c.text === oldText);
+      if (match) await lensRun('debate', 'claim-edit', { debateId: mapDebateId, claimId: match.id, text: text.trim() });
+    }
   }, [selectedDebate, items, update]);
+
+  const saveTopicEdit = useCallback(async () => {
+    if (!selectedDebate || !topicDraft.topic.trim()) return;
+    const item = items.find((i) => i.id === selectedDebate);
+    if (!item) return;
+    const data = { ...(item.data as DebateData), topic: topicDraft.topic.trim(), description: topicDraft.description.trim(), format: topicDraft.format };
+    await update(selectedDebate, { data });
+    setEditingTopic(false);
+  }, [selectedDebate, items, update, topicDraft]);
 
   const removeArgument = useCallback(async (side: 'pro' | 'con', index: number) => {
     if (!selectedDebate) return;
@@ -660,7 +707,7 @@ export function LiveFloorPanel() {
               key={action}
               onClick={() => handleDebateAction(action)}
               disabled={activeAction !== null || !items[0]?.id}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs rounded bg-neon-purple/10 border border-neon-purple/30 text-neon-purple hover:bg-neon-purple/20 disabled:opacity-50 transition-colors"
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs rounded bg-neon-purple/10 border border-neon-purple/30 text-neon-purple-bright hover:bg-neon-purple/20 disabled:opacity-50 transition-colors"
             >
               {activeAction === action ? <Loader2 className="w-3 h-3 animate-spin" /> : <Zap className="w-3 h-3" />}
               {action === 'evaluateArgument' ? 'Evaluate Argument' : action === 'steelmanPosition' ? 'Steelman Position' : action === 'scoreDebate' ? 'Score Debate' : 'Fallacy Check'}
@@ -983,7 +1030,7 @@ export function LiveFloorPanel() {
                     <span>{d.format}</span>
                   </div>
                 </button>
-                <StickyDeleteConfirm onConfirm={() => remove(d.id)} disabled={deleteMut.isPending} armLabel={<><Trash2 className="w-3 h-3" /> Remove</>} armAriaLabel={`Remove ${d.topic}`} confirmAriaLabel={`Confirm remove ${d.topic}`} className="mt-2 text-gray-400 hover:text-red-400 text-xs flex items-center gap-1" />
+                <StickyDeleteConfirm onConfirm={async () => { if (d.mapDebateId) { try { await lensRun('debate', 'debate-delete', { id: d.mapDebateId }); } catch { /* best effort — the lens-data remove below still runs */ } } await remove(d.id); }} disabled={deleteMut.isPending} armLabel={<><Trash2 className="w-3 h-3" /> Remove</>} armAriaLabel={`Remove ${d.topic}`} confirmAriaLabel={`Confirm remove ${d.topic}`} className="mt-2 text-gray-400 hover:text-red-400 text-xs flex items-center gap-1" />
               </div>
             ))}
           </div>
@@ -994,8 +1041,28 @@ export function LiveFloorPanel() {
           {selectedDebateData ? (
             <>
               <div className="panel p-4">
-                <h2 className="font-semibold text-lg mb-2">{selectedDebateData.topic}</h2>
-                {selectedDebateData.description && <p className="text-sm text-gray-400 mb-4">{selectedDebateData.description}</p>}
+                {editingTopic ? (
+                  <div className="space-y-2 mb-4">
+                    <input aria-label="Debate topic" value={topicDraft.topic} onChange={(e) => setTopicDraft((d) => ({ ...d, topic: e.target.value }))} className="input-lattice w-full" />
+                    <input aria-label="Debate description" value={topicDraft.description} onChange={(e) => setTopicDraft((d) => ({ ...d, description: e.target.value }))} className="input-lattice w-full" />
+                    <select aria-label="Debate format" value={topicDraft.format} onChange={(e) => setTopicDraft((d) => ({ ...d, format: e.target.value as DebateData['format'] }))} className="input-lattice">
+                      <option value="open">Open</option>
+                      <option value="structured">Structured</option>
+                      <option value="oxford">Oxford</option>
+                      <option value="lincoln-douglas">Lincoln-Douglas</option>
+                    </select>
+                    <div className="flex gap-2">
+                      <button type="button" onClick={() => void saveTopicEdit()} className="btn-neon text-xs">Save debate</button>
+                      <button type="button" onClick={() => setEditingTopic(false)} className="text-xs text-gray-400">Cancel</button>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <h2 className="font-semibold text-lg mb-2">{selectedDebateData.topic}</h2>
+                    {selectedDebateData.description && <p className="text-sm text-gray-400 mb-4">{selectedDebateData.description}</p>}
+                    <button type="button" aria-label="Edit debate" onClick={() => { setTopicDraft({ topic: selectedDebateData.topic || '', description: selectedDebateData.description || '', format: selectedDebateData.format || 'open' }); setEditingTopic(true); }} className="mb-4 text-xs text-gray-400 hover:text-gray-200">Edit debate</button>
+                  </>
+                )}
 
                 <div className="grid grid-cols-2 gap-4">
                   {/* Pro side */}

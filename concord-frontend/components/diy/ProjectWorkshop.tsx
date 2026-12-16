@@ -2,8 +2,9 @@
 'use client';
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { lensRun } from '@/lib/api/client';
+import { lensRun, api } from '@/lib/api/client';
 import { ChartKit } from '@/components/viz';
+import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import { ds } from '@/lib/design-system';
 import { cn } from '@/lib/utils';
 import {
@@ -217,19 +218,66 @@ export function ProjectWorkshop() {
     const plr = unwrap<{ projects: DProject[]; count: number }>(pl.data);
     const fcr = unwrap<DFacets>(fc.data);
     const catr = unwrap<{ catalog: DCatalogEntry[] }>(cat.data);
-    if (plr) setProjects(plr.projects);
+    if (plr) {
+      // Bridge (F-cycle-2): notebook projects live in the artifact
+      // store and never reached My Builds. Merge them in as
+      // library rows; a name already in the workshop supersedes
+      // its notebook original (the brought-in copy).
+      let libraryRows: DProject[] = [];
+      try {
+        const res = await api.get('/api/lens/diy?type=Project&limit=200');
+        const artifacts = (res.data?.artifacts || []) as Array<Record<string, any>>;
+        const workshopNames = new Set(plr.projects.map((p) => p.name.trim().toLowerCase()));
+        libraryRows = artifacts
+          .filter((a) => !workshopNames.has(String(a.data?.name || a.title || '').trim().toLowerCase()))
+          .map((a) => ({
+            id: `library:${a.id}`,
+            name: String(a.data?.name || a.title || 'Notebook project'),
+            category: String(a.data?.category || 'Other'),
+            difficulty: String(a.data?.difficulty || 'intermediate').toLowerCase(),
+            description: String(a.data?.description || ''),
+            estimatedHours: typeof a.data?.estimatedHours === 'number' ? a.data.estimatedHours : 0,
+            tags: [],
+            steps: [],
+            bom: [],
+            cutList: null,
+            status: 'planning',
+            published: false,
+            forkedFrom: null,
+            createdAt: String(a.createdAt || ''),
+            stepCount: 0,
+            completeSteps: 0,
+            progressPct: 0,
+            bomLineCount: 0,
+            bomOwnedCount: 0,
+            materialsCost: 0,
+            toBuyCost: 0,
+          }));
+      } catch {
+        libraryRows = [];
+      }
+      setProjects([...plr.projects, ...libraryRows]);
+    }
     if (fcr) setFacets(fcr);
     if (catr) setCatalog(catr.catalog);
   }, []);
 
   const loadProject = useCallback(async (id: string) => {
+    if (id.startsWith('library:')) {
+      const local = projects.find((p) => p.id === id);
+      if (local) {
+        setActive(local);
+        setActiveId(id);
+      }
+      return;
+    }
     const r = await lensRun('diy', 'project-get', { projectId: id });
     const res = unwrap<{ project: DProject }>(r.data);
     if (res) {
       setActive(res.project);
       setActiveId(id);
     }
-  }, []);
+  }, [projects]);
 
   useEffect(() => {
     (async () => {
@@ -289,6 +337,20 @@ export function ProjectWorkshop() {
       setNpName('');
       setNpHours('');
       setNpDesc('');
+      await refreshList();
+      await loadProject(res.project.id);
+    }
+  };
+
+  const bringIntoWorkshop = async (p: DProject) => {
+    const res = await run('project-create', {
+      name: p.name,
+      category: p.category,
+      difficulty: DIFFICULTIES.includes(p.difficulty) ? p.difficulty : 'intermediate',
+      estimatedHours: p.estimatedHours || 0,
+      description: p.description,
+    });
+    if (res?.project) {
       await refreshList();
       await loadProject(res.project.id);
     }
@@ -375,6 +437,11 @@ export function ProjectWorkshop() {
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="truncate text-sm text-white">{p.name}</span>
+                    {p.id.startsWith('library:') && (
+                      <span className="shrink-0 rounded-full bg-zinc-500/20 px-1.5 py-0.5 text-[9px] text-zinc-300">
+                        Projects
+                      </span>
+                    )}
                     {p.published && <Globe className="h-3 w-3 shrink-0 text-cyan-400" />}
                   </div>
                   <div className="mt-1 flex items-center gap-2 text-[10px] text-zinc-400">
@@ -406,7 +473,23 @@ export function ProjectWorkshop() {
                 Select a project to open the workshop.
               </div>
             )}
-            {active && (
+            {active && active.id.startsWith('library:') && (
+              <div className="rounded-lg border border-zinc-800 bg-zinc-950 p-6 text-center space-y-3">
+                <p className="text-sm text-white font-medium">{active.name}</p>
+                {active.description && <p className="text-xs text-zinc-400">{active.description}</p>}
+                <p className="text-xs text-zinc-400">
+                  This project lives in the Projects notebook. Bring it into the workshop to add steps and a materials list.
+                </p>
+                <button
+                  onClick={() => bringIntoWorkshop(active)}
+                  disabled={busy}
+                  className="rounded bg-orange-600 hover:bg-orange-500 disabled:opacity-50 px-3 py-1.5 text-xs text-white"
+                >
+                  Bring into workshop
+                </button>
+              </div>
+            )}
+            {active && !active.id.startsWith('library:') && (
               <ProjectDetail
                 project={active}
                 tab={tab}
@@ -662,9 +745,14 @@ function ProjectDetail({
           <button onClick={togglePublish} disabled={busy} className={cn(ds.btnSecondary, 'text-xs')}>
             <Globe className="h-3.5 w-3.5" /> {project.published ? 'Unpublish' : 'Publish'}
           </button>
-          <button onClick={onDelete} disabled={busy} className={ds.btnGhost} aria-label="Delete project">
-            <Trash2 className="h-4 w-4 text-red-400" />
-          </button>
+          <StickyDeleteConfirm
+            onConfirm={onDelete}
+            disabled={busy}
+            armLabel={<Trash2 className="h-4 w-4 text-red-400" />}
+            armAriaLabel="Delete project"
+            confirmAriaLabel="Confirm delete project"
+            className={ds.btnGhost}
+          />
         </div>
       </div>
 
@@ -907,14 +995,14 @@ function StepBuilder({
                 >
                   <ArrowDown className="h-3.5 w-3.5" />
                 </button>
-                <button
-                  onClick={() => run('step-delete', { projectId: project.id, stepId: s.id }, apply)}
+                <StickyDeleteConfirm
+                  onConfirm={() => run('step-delete', { projectId: project.id, stepId: s.id }, apply)}
                   disabled={busy}
-                  aria-label="Delete step"
+                  armLabel={<Trash2 className="h-3.5 w-3.5 text-red-400" />}
+                  armAriaLabel="Delete step"
+                  confirmAriaLabel="Confirm delete step"
                   className={ds.btnGhost}
-                >
-                  <Trash2 className="h-3.5 w-3.5 text-red-400" />
-                </button>
+                />
               </div>
             </div>
           </li>
@@ -1130,13 +1218,14 @@ function BomEditor({
                 </div>
               </td>
               <td>
-                <button
-                  onClick={() => run('bom-delete', { projectId: project.id, lineId: l.id }, apply)}
+                <StickyDeleteConfirm
+                  onConfirm={() => run('bom-delete', { projectId: project.id, lineId: l.id }, apply)}
                   disabled={busy}
-                  aria-label="Delete material"
-                >
-                  <Trash2 className="h-3.5 w-3.5 text-red-400" />
-                </button>
+                  armLabel={<Trash2 className="h-3.5 w-3.5 text-red-400" />}
+                  armAriaLabel="Delete material"
+                  confirmAriaLabel="Confirm delete material"
+                  className={ds.btnGhost}
+                />
               </td>
             </tr>
           ))}

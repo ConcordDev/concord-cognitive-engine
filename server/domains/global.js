@@ -847,24 +847,44 @@ export default function registerGlobalActions(registerLensAction) {
       const query = String(params.query || "").trim().toLowerCase();
       if (query.length < 2) return { ok: false, error: "Search query must be at least 2 characters." };
       const limit = Math.min(Math.max(Number(params.limit) || 25, 1), 60);
-      // World Bank has no server-side text search; pull a page of the catalog
-      // and filter client-side. The catalog is large so pull a generous slab.
-      const url = `${WB_BASE}/indicator?format=json&per_page=20000`;
-      const data = await cachedFetchJson(url, { ttlMs: 6 * 60 * 60 * 1000 });
-      const all = Array.isArray(data) && data.length >= 2 ? data[1] || [] : [];
+      // World Bank has no server-side text search; page through the
+      // catalog and filter as each page lands. The single-slab pull this
+      // replaces (per_page=20000, ~20 MB of JSON) exceeded the guarded
+      // fetch's 5 MB body cap, so EVERY catalog search failed with
+      // SSRF_BODY_TOO_LARGE — the catalog was dead for every query
+      // (Pair 1 Batch 1, Review 3 capture). One page at per_page=1000
+      // is ~1 MB (measured live: 29,544 indicators, 30 pages), safely
+      // under the cap; pages are cached per URL for 6h, so repeat
+      // searches are warm. Matches are collected across ALL pages —
+      // stopping early would bias results toward the alphabetically
+      // first indicator ids and misreport totalMatches.
+      const PAGE_SIZE = 1000;
+      const MAX_PAGES = 40; // the live catalog reports 30; headroom, never a silent cut (pages beyond are reported via catalogPages)
+      const pageUrl = (p) => `${WB_BASE}/indicator?format=json&per_page=${PAGE_SIZE}&page=${p}`;
+      const first = await cachedFetchJson(pageUrl(1), { ttlMs: 6 * 60 * 60 * 1000 });
+      const reportedPages = Number(Array.isArray(first) ? first[0]?.pages : 0) || 1;
+      const pages = Math.min(reportedPages, MAX_PAGES);
+      const pageRows = [Array.isArray(first) && first.length >= 2 ? first[1] || [] : []];
+      for (let start = 2; start <= pages; start += 6) {
+        const batch = [];
+        for (let p = start; p <= Math.min(start + 5, pages); p++) batch.push(p);
+        const fetched = await Promise.all(batch.map((p) => cachedFetchJson(pageUrl(p), { ttlMs: 6 * 60 * 60 * 1000 })));
+        for (const data of fetched) pageRows.push(Array.isArray(data) && data.length >= 2 ? data[1] || [] : []);
+      }
       const matches = [];
-      for (const ind of all) {
-        const id = (ind.id || "").toLowerCase();
-        const name = (ind.name || "").toLowerCase();
-        if (id.includes(query) || name.includes(query)) {
-          matches.push({
-            code: ind.id,
-            name: ind.name,
-            sourceNote: ind.sourceNote ? String(ind.sourceNote).slice(0, 280) : "",
-            sourceOrg: ind.sourceOrganization || "",
-            topics: (ind.topics || []).map((t) => t.value).filter(Boolean),
-          });
-          if (matches.length >= limit * 3) break;
+      for (const all of pageRows) {
+        for (const ind of all) {
+          const id = (ind.id || "").toLowerCase();
+          const name = (ind.name || "").toLowerCase();
+          if (id.includes(query) || name.includes(query)) {
+            matches.push({
+              code: ind.id,
+              name: ind.name,
+              sourceNote: ind.sourceNote ? String(ind.sourceNote).slice(0, 280) : "",
+              sourceOrg: ind.sourceOrganization || "",
+              topics: (ind.topics || []).map((t) => t.value).filter(Boolean),
+            });
+          }
         }
       }
       // Rank: name-startswith > name-includes > id-includes.
@@ -879,6 +899,8 @@ export default function registerGlobalActions(registerLensAction) {
         result: {
           query,
           totalMatches: matches.length,
+          catalogPages: reportedPages,
+          catalogScanned: pages,
           indicators: matches.slice(0, limit),
           source: "World Bank Open Data",
         },

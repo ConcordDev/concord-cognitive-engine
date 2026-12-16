@@ -114,7 +114,14 @@ export default function MLLensPage() {
           </div>
         </div>
 
-        <nav className="mb-6 inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-white/10 bg-white/[0.03] p-1" aria-label="ML views">
+        {/* FIX-ml-009 (a)+(b): the strip scrolled but gave no cue that
+            it could — the edge tab sat clipped mid-label — and the tab
+            buttons measured 33px high, under the 44px tap standard.
+            The wrapper's right-edge fade is the scroll affordance
+            (small screens only; the strip fits whole on desktop), and
+            the buttons carry a 44px minimum height on phones. */}
+        <div className="relative mb-6 max-w-full">
+          <nav className="inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-white/10 bg-white/[0.03] p-1" aria-label="ML views">
           {TABS.map((t) => {
             const on = tab === t.id;
             return (
@@ -125,7 +132,7 @@ export default function MLLensPage() {
                 aria-current={on ? 'page' : undefined}
                 title={`${t.label} (${t.key})`}
                 className={cn(
-                  'inline-flex items-center gap-2 whitespace-nowrap rounded-full px-4 py-1.5 text-[14px] transition-colors',
+                  'inline-flex min-h-11 items-center gap-2 whitespace-nowrap rounded-full px-4 py-1.5 text-[14px] transition-colors sm:min-h-0',
                   on ? 'bg-white/10 text-zinc-50' : 'text-zinc-500 hover:text-zinc-200',
                 )}
               >
@@ -135,7 +142,9 @@ export default function MLLensPage() {
               </button>
             );
           })}
-        </nav>
+          </nav>
+          <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 w-10 rounded-r-full bg-gradient-to-l from-[#14141c] to-transparent sm:hidden" />
+        </div>
 
         {/* Tab content — every panel wired to real backend macros */}
         {tab === 'hub' && <ModelHubPanel onUseInPlayground={useInPlayground} />}
@@ -176,11 +185,14 @@ export default function MLLensPage() {
 
         <CrossLensRecentsPanel lensId="ml" sinceDays={7} limit={6} hideWhenEmpty className="mt-8" />
 
+        {/* FIX-ml-009 (d): on phones the shared Help button anchors the
+            bottom-right corner and covered this FAB's label; the FAB
+            rides one row higher on small screens (desktop unchanged). */}
         <button
           type="button"
           onClick={() => setTab('playground')}
           title="Run a model (N)"
-          className="fixed bottom-8 right-8 z-30 inline-flex items-center gap-2 rounded-full bg-teal-400 px-6 py-3.5 text-[15px] font-medium text-black shadow-[0_8px_32px_rgba(45,212,191,0.25)] transition-colors hover:bg-teal-300"
+          className="fixed bottom-28 right-4 z-30 inline-flex items-center gap-2 rounded-full bg-teal-400 px-6 py-3.5 text-[15px] font-medium text-black shadow-[0_8px_32px_rgba(45,212,191,0.25)] transition-colors hover:bg-teal-300 sm:bottom-8 sm:right-8"
         >
           <TestTube className="h-4 w-4" />
           Run a model

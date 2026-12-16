@@ -228,6 +228,11 @@ export function executeMarketplacePurchase(db, { buyerId, sellerId, amount, list
   const amtCheck = validateAmount(amount);
   if (!amtCheck.ok) return amtCheck;
   if (!buyerId) return { ok: false, error: "missing_buyer_id" };
+  if (!sellerId) return { ok: false, error: "missing_seller_id" };
+  // A sale's seller credit counts as EARNED, withdrawable CC (withdrawals.js).
+  // A buyer paying themselves would launder purchased, spend-only CC into
+  // cash-out-able earnings, so no marketplace path may settle a self-sale.
+  if (String(buyerId) === String(sellerId)) return { ok: false, error: "cannot_buy_from_self" };
 
   const { fee, net } = calculateFee("MARKETPLACE_PURCHASE", amount);
   const batchId = generateTxId();

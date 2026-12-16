@@ -143,6 +143,7 @@ export function registerHeartbeat(id, { frequency, handler, neverDisable = false
  * @param {{ state: object, db: object, tickCount: number, reason?: string, scope?: 'global'|'world'|'all' }} ctx
  */
 export async function tickAllRegistered(ctx) {
+  const dispatchStartNs = process.hrtime.bigint();
   const tickCount = Number.isInteger(ctx?.tickCount) ? ctx.tickCount : 0;
   const reason = ctx?.reason ?? "heartbeat";
   const filterScope = ctx?.scope ?? "all";
@@ -198,6 +199,15 @@ export async function tickAllRegistered(ctx) {
     await _runOne(entry, moduleCtx);
     await _yieldToEventLoop();
   }
+
+  // TK-F1 remainder: record the dispatch itself as a real measured
+  // duration (see getLastTickDispatch above). Runs on every pass —
+  // even when no module was due — so the tick lens always has a
+  // fresh duration to show.
+  try {
+    const dispatchMs = Number(process.hrtime.bigint() - dispatchStartNs) / 1e6;
+    if (dispatchMs > 0) _lastTickDispatch = { ms: dispatchMs, at: Date.now() };
+  } catch { /* timing best-effort */ }
 }
 
 /**
@@ -253,6 +263,15 @@ async function _runOne(entry, moduleCtx) {
   if (_onMain) { try { _loopJobToken = loopJobs.beginJob(`heartbeat:${entry.id}`); } catch { /* attribution best-effort */ } }
   let timedOut = false;
   let timeoutHandle = null;
+  let result;
+  // FIX-world-observatory-001 return (B6): _runOne must report its real
+  // outcome. It used to return nothing while runHeartbeatModuleNow
+  // reported ok:true unconditionally — so a failed module read as a
+  // success to every caller (the liveness loop stamped a full cadence
+  // window for a run that never healed, and repair-remediation stamped
+  // a failed apply as "applied"). The catch still swallows the throw
+  // (a module must never stop the tick); the outcome is returned.
+  let failure = null;
   try {
     const timeoutPromise = new Promise((_resolve, reject) => {
       timeoutHandle = setTimeout(() => {
@@ -268,8 +287,9 @@ async function _runOne(entry, moduleCtx) {
       workPromise = Promise.resolve().then(() => entry.handler(moduleCtx));
     }
 
-    await Promise.race([workPromise, timeoutPromise]);
+    result = await Promise.race([workPromise, timeoutPromise]);
   } catch (err) {
+    failure = err;
     const tag = timedOut ? "module_timeout" : "module_failed";
     try {
       logger.warn("heartbeat-registry", `${tag}:${entry.id}`, {
@@ -293,6 +313,8 @@ async function _runOne(entry, moduleCtx) {
     try { globalThis._concordPromMetrics?.heartbeatBlockMs?.observe({ module: entry.id }, elapsedMs); } catch { /* prom best-effort */ }
     try { _recordTiming(entry.id, elapsedMs); } catch { /* timing best-effort */ }
   }
+  if (failure) return { ok: false, error: failure?.message ?? String(failure), timedOut };
+  return { ok: true, result };
 }
 
 // ── In-process rolling timing ring (last N samples per module) ──────────────
@@ -304,6 +326,10 @@ const TIMING_HISTORY_LIMIT = Number(process.env.CONCORD_HEARTBEAT_TIMING_HISTORY
 const _timingHistory = new Map();
 /** @type {Map<string, { lastMs: number, lastAt: number, totalRuns: number, totalErrors: number }>} */
 const _timingMeta = new Map();
+/** Latest governor-tick dispatch duration ({ ms, at } | null) — see
+ * getLastTickDispatch below. Declared with the timing state it sits
+ * beside; reset alongside it in _resetHeartbeatRegistry. */
+let _lastTickDispatch = null;
 
 // Module-level skip accounting for optional cost/id filtering (PR-5 remote orchestration).
 const _skipStats = { byReason: new Map(), lastSkipped: [] };
@@ -338,6 +364,17 @@ function _recordError(moduleId) {
   let meta = _timingMeta.get(moduleId);
   if (!meta) { meta = { lastMs: 0, lastAt: 0, totalRuns: 0, totalErrors: 0 }; _timingMeta.set(moduleId, meta); }
   meta.totalErrors += 1;
+}
+
+/** Latest governor-tick dispatch duration ({ ms, at } | null).
+ * TK-F1 remainder: the tick dispatch itself is a real measured
+ * duration, recorded on every tickAllRegistered pass. The
+ * per-module timing pool is empty in a real deployment when no
+ * module has run since restart (modules run rarely — hours to
+ * days per run) — the dispatch runs every tick, so this is the
+ * duration source that is actually present when the lens asks. */
+export function getLastTickDispatch() {
+  return _lastTickDispatch ? { ..._lastTickDispatch } : null;
 }
 
 /** Pooled raw timing samples across every registered module. */
@@ -470,13 +507,75 @@ export function getRegistryScheduleSummary({ tickMs, now = Date.now() }) {
 export async function runHeartbeatModuleNow(id, { state, db, reason = "manual-trigger" } = {}) {
   const entry = REGISTRY.get(id);
   if (!entry) return { ok: false, error: `unknown_heartbeat_module:${id}` };
-  await _runOne(entry, { state, db, tickCount: -1, reason });
-  return { ok: true };
+  // FIX-world-observatory-001 return (B6): return _runOne's real outcome.
+  // This used to return { ok: true } unconditionally, so a failed module
+  // read as a success to the liveness loop (which then stamped a full
+  // cadence window for a run that never healed) and to repair-remediation
+  // (which stamped a failed apply as "applied").
+  return _runOne(entry, { state, db, tickCount: -1, reason });
 }
+
+// FIX-world-observatory-001 — essential liveness (B6).
+//
+// On a paused host the governor returns early on every non-boot tick
+// (idle room, or the low-memory profile on a ≤16 GiB box) BEFORE the tick
+// counter advances and BEFORE tickAllRegistered dispatches — so the
+// counter sits at the boot tick's 1 and no module with frequency > 1 is
+// ever due. world-health-monitor (freq 960, ~4h) and faction-strategy-cycle
+// (freq 200, ~50min) starve forever: faction next_move_at froze ~901h ago
+// live and the monitor never heals the stuck rows. The lens faithfully
+// reports the frozen state; the defect is the starved dispatch, not the
+// display.
+//
+// These two modules are cheap, bounded, and the only writers that heal
+// stuck schedulers / advance faction clocks, so they run here on
+// wall-clock cadence whenever a tick is attempted — including paused
+// ticks. The registry's full dispatch (when it runs) is untouched and
+// both modules are idempotent, so a double-run is harmless. Never throws.
+export const ESSENTIAL_LIVENESS_MODULES = [
+  { id: "world-health-monitor", cadenceMs: 4 * 3600_000 },
+  { id: "faction-strategy-cycle", cadenceMs: 50 * 60_000 },
+];
+
+const _essentialLastRun = new Map();
+
+// FIX-world-observatory-001 return (B6): a failed liveness attempt must
+// not consume the cadence window. The first cure stamped _essentialLastRun
+// BEFORE the run, so the boot attempt's silent failure locked the monitor
+// out for 4h and the cycle for 50min while B9's walk still showed 93 stuck
+// schedulers. Retry a failed module on a short backoff instead.
+const ESSENTIAL_LIVENESS_RETRY_MS = 60_000;
+
+export async function runEssentialLivenessIfDue({ state, db, now = Date.now() } = {}) {
+  const ran = [];
+  for (const m of ESSENTIAL_LIVENESS_MODULES) {
+    const last = _essentialLastRun.get(m.id) ?? 0;
+    if (now - last < m.cadenceMs) continue;
+    const r = await runHeartbeatModuleNow(m.id, { state, db, reason: "essential-liveness" });
+    if (r.ok) {
+      // Stamp only a run that really happened — a success consumes the
+      // cadence; a failure retries on the next tick instead of locking
+      // the module out for hours.
+      _essentialLastRun.set(m.id, now);
+    } else {
+      _essentialLastRun.set(m.id, now - m.cadenceMs + ESSENTIAL_LIVENESS_RETRY_MS);
+    }
+    const entry = { id: m.id, ok: r.ok, error: r.error ?? null };
+    // Carry the monitor's healed count so the caller (and the desk's
+    // verification) can see the heal happened, not just that the module ran.
+    if (r.ok && r.result && typeof r.result.healed === "number") entry.healed = r.result.healed;
+    ran.push(entry);
+  }
+  return ran;
+}
+
+/** Test-only helper: clear the wall-clock last-run map between tests. */
+export function _resetEssentialLivenessForTest() { _essentialLastRun.clear(); }
 
 /** Test-only helper: clear the registry between tests. */
 export function _resetHeartbeatRegistry() {
   REGISTRY.clear();
   _timingHistory.clear();
   _timingMeta.clear();
+  _lastTickDispatch = null;
 }

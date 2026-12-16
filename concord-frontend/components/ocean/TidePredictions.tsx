@@ -51,6 +51,7 @@ export function TidePredictions() {
           <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-zinc-400">noaa co-ops</span>
         </div>
       </header>
+      <p className="text-[10px] text-zinc-500">Prediction times are GMT · datum MLLW (NOAA CO-OPS).</p>
 
       <div className="flex items-center gap-2 flex-wrap">
         <select value={stationId} onChange={(e) => setStationId(e.target.value)} className="rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-white">

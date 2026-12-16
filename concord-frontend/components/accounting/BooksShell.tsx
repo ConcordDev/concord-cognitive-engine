@@ -28,6 +28,7 @@ export type BooksNav =
   | 'vendors'
   | 'reports'
   | 'pl'
+  | 'balance'
   | 'cashflow'
   | 'runway'
   | 'ledger'
@@ -73,6 +74,7 @@ const NAV: NavItem[] = [
   { id: 'expenses',  label: 'Expenses',    icon: Receipt,  group: 'expenses' },
   { id: 'vendors',   label: 'Vendors',     icon: Truck,    group: 'expenses' },
   { id: 'pl',        label: 'P&L',         icon: PieIcon,  group: 'reports' },
+  { id: 'balance',   label: 'Balance sheet', icon: PieIcon, group: 'reports' },
   { id: 'cashflow',  label: 'Cash flow',   icon: PieIcon,  group: 'reports' },
   { id: 'runway',    label: 'Runway',      icon: PieIcon,  group: 'reports' },
   { id: 'payroll',   label: 'Payroll',     icon: Users,    group: 'expenses' },

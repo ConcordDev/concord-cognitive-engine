@@ -70,8 +70,29 @@ interface GraphForceResponse {
 // ---------------------------------------------------------------------------
 
 /**
+ * FIX-suffering-011 (strengthening the FIX-privacy-011 floor): the
+ * weakest similarity a corpus item may carry and still be presented
+ * as a "connection". The first floor only excluded zero/unscored
+ * hits, but the semantic endpoint's scores compress into a narrow
+ * band — sampled live 2026-11-30, the unrelated feed/paper cluster
+ * noise tops out at 0.383 (suffering) and 0.367 (physics), while
+ * genuine matches score 0.417 (music), 0.447 (gardening) and 0.444
+ * (a topical pain query). At walk time the suffering panel's top
+ * "connections" were ML-paper clusters at 38/33/31%. 0.40 sits
+ * between every sampled noise item and every sampled genuine
+ * match; below it the panel shows its honest empty state (or the
+ * lens's own Registered work) instead of noise dressed as
+ * connections. The lens's Registered items are exempt — they are
+ * the lens's own saved work, not similarity claims.
+ */
+const MIN_CONNECTION_SIMILARITY = 0.4;
+
+/**
  * Normalise raw graph nodes into a list of ConnectionItems, filtering out
  * nodes that belong to the current domain so we only show cross-domain hits.
+ * The same relevance floor as the semantic path applies (FIX-suffering-011):
+ * the graph fallback must not refill the panel with the weak items the
+ * semantic floor just removed.
  */
 function normaliseGraphNodes(nodes: GraphNode[], currentDomain: string): ConnectionItem[] {
   return nodes
@@ -86,6 +107,7 @@ function normaliseGraphNodes(nodes: GraphNode[], currentDomain: string): Connect
       similarity: n.score ?? n.weight ?? n.similarity ?? 0,
       origin: 'corpus' as const,
     }))
+    .filter((i) => i.similarity >= MIN_CONNECTION_SIMILARITY)
     .sort((a, b) => b.similarity - a.similarity);
 }
 
@@ -177,12 +199,16 @@ function CrossDomainConnections({ domain, domainLabel }: CrossDomainConnectionsP
           // presented as a "connection", including zero- and un-scored hits —
           // the panels filled with unrelated items (28 on Privacy, 18 on
           // Suffering at walk time). A corpus item is a connection only when
-          // the search actually measured similarity: keep positive scores,
-          // strongest first, capped at the 20 strongest. If the floor empties
-          // the list, fall through to the graph neighbours below rather than
-          // presenting noise as connections.
+          // the search measured real similarity: keep scores at or above
+          // MIN_CONNECTION_SIMILARITY (the measured floor defined with the
+          // helpers above — the original positive-only floor still let the
+          // 0.28–0.38 cluster noise through as the panel's top items),
+          // strongest first, capped at the 20 strongest. If the floor
+          // empties the list, fall through to the graph neighbours below
+          // (which carry the same floor) rather than presenting noise as
+          // connections.
           const relevant = items
-            .filter((i) => i.similarity > 0)
+            .filter((i) => i.similarity >= MIN_CONNECTION_SIMILARITY)
             .sort((a, b) => b.similarity - a.similarity)
             .slice(0, 20);
           if (relevant.length > 0) {

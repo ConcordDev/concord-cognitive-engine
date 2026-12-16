@@ -51,7 +51,13 @@ jobs:
     # run cancelled at 45m13s with `npm run test:behavior` still an orphaned,
     # unfinished child process, not a real failure. 65 leaves real margin
     # over the documented worst case instead of matching the optimistic one.
-    timeout-minutes: 65
+    # Bumped 65→100 (2026-12-15): the suite has grown past that margin. On
+    # 2026-12-14 `test:main` alone took 61.5 min here (duration_ms 3693216,
+    # 53,115 tests) and the job ended at 64m34s; on 2026-12-15 the job hit
+    # 65 min and was cancelled with `test:main` still reporting results,
+    # before `test:behavior` or the tolerant runner's isolated re-runs could
+    # start. A cancelled job reports nothing, so the audit gave no verdict.
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -69,6 +75,29 @@ jobs:
       - name: Install server deps
         working-directory: server
         run: npm ci --no-audit --no-fund
+
+      # ConKay's kernels in one venv (chemistry falls back to CONKAY_OCC_PYTHON,
+      # so Cantera must sit beside OpenCascade): real solids, the cad.solid-check
+      # cross-check, STEP export, and the chem.* solvers. Without them those
+      # checks are NOT_COMPUTED and tests that need them fail.
+      # Python for the ConKay venv is pinned to 3.11, the same Python the
+      # production image has (server/Dockerfile: node:26-bookworm-slim ->
+      # Debian bookworm python3 3.11), so CI checks the kernels that ship.
+      # Do NOT drop this for the runner's own python3: ubuntu-latest moved to
+      # 26.04 (Python 3.14) and cadquery-ocp 7.8.1.1.post1 has no 3.14 wheel,
+      # which broke this job's install on every scheduled run.
+      - uses: actions/setup-python@v6
+        id: conkay-python
+        with:
+          python-version: '3.11'
+
+      - name: Install ConKay kernels (cadquery-ocp, cantera)
+        run: |
+          sudo apt-get install -y --no-install-recommends libgl1 libx11-6
+          "${{ steps.conkay-python.outputs.python-path }}" -m venv /opt/conkay-occ
+          /opt/conkay-occ/bin/pip install --no-cache-dir cadquery-ocp==7.8.1.1.post1 cantera==3.2.0
+          /opt/conkay-occ/bin/python -c "from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox; import cantera; print('OCP + cantera', cantera.__version__)"
+          echo "CONKAY_OCC_PYTHON=/opt/conkay-occ/bin/python" >> "$GITHUB_ENV"
 
       - name: Install repo deps (audit scripts)
         run: npm ci --no-audit --no-fund || npm install --no-audit --no-fund
@@ -363,6 +392,15 @@ jobs:
           # AT TARGET — fails the build on any below-target surface so content
           # can't silently regress.
           node scripts/author/census.mjs --ci
+
+      # tests/walk-check-spec.test.js drives a real Chromium through
+      # scripts/walk/run-check.mjs, which loads Playwright from the server
+      # install. Without the browser binary every one of its checks fails with
+      # "Executable doesn't exist" (12 failures on the 2026-12-14 nightly).
+      # full-suite.yml installs it the same way for the shard that holds it.
+      - name: Install Chromium for browser-driven server tests
+        working-directory: server
+        run: npx playwright install --with-deps chromium || (sleep 10 && npx playwright install --with-deps chromium)
 
       - name: Server test suite
         working-directory: server

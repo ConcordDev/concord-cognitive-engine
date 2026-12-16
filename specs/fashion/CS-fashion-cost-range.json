@@ -1,0 +1,59 @@
+{
+  "id": "CS-fashion-cost-range",
+  "lens": "fashion",
+  "ticket": "FIX-fashion-006",
+  "why": "A negative cost is refused with a message, and no item is added",
+  "path": "/lenses/fashion",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Add"
+      }
+    },
+    {
+      "do": "fill",
+      "target": {
+        "role": "textbox",
+        "name": "Item name"
+      },
+      "value": "walkcheck-fashion-cost"
+    },
+    {
+      "do": "fill",
+      "target": {
+        "role": "textbox",
+        "name": "Cost ($)"
+      },
+      "value": "-5"
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Add to closet"
+      }
+    }
+  ],
+  "expect": [
+    {
+      "visible": {
+        "target": {
+          "text": "Cost must be between"
+        }
+      }
+    },
+    {
+      "count": {
+        "target": {
+          "role": "button",
+          "name": "Delete walkcheck-fashion-cost"
+        },
+        "eq": 0
+      }
+    }
+  ]
+}

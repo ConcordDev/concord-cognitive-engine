@@ -1,3 +1,4 @@
+import { isPublicPagePath } from '@/lib/public-pages';
 import axios, { AxiosInstance, AxiosError, InternalAxiosRequestConfig } from 'axios';
 import { updateClockOffset } from '../offline/db';
 import { useUIStore } from '@/store/ui';
@@ -12,6 +13,7 @@ import {
   isGuestMode,
   lensRunAllowedForGuest,
   openGuestAuth,
+  hasUserActivation,
 } from '@/lib/guest-bridge';
 import { currentReturnTo } from '@/lib/return-to';
 
@@ -60,6 +62,23 @@ if (typeof window !== 'undefined') {
       BASE_URL
     );
   }
+}
+
+/**
+ * A request nobody is waiting on (an autosave, a file upload in the
+ * background). The caller owns its retries and shows its own status, so the
+ * client sends X-Concord-Background (the server sheds it before anyone's
+ * interactive work), does not retry it here, and raises no toast or busy banner.
+ */
+declare module 'axios' {
+  interface AxiosRequestConfig {
+    concordBackground?: boolean;
+  }
+}
+
+/** True when the request was sent with `concordBackground`. */
+export function isBackgroundRequest(config: { concordBackground?: boolean } | undefined | null): boolean {
+  return config?.concordBackground === true;
 }
 
 // Create axios instance with defaults
@@ -282,6 +301,14 @@ const QUIET_LENS_ERRORS = new Set([
   // Voice TTS is gated behind an explicit session opt-in. A 422 here just means
   // the user has not turned voice on; it is not an action failure to toast.
   'session voice opt-in required',
+  // FIX-agents-015 leg 2: the fork panel (ForkPreviewPanel) renders the
+  // friendly inline copy for dtu_not_found itself ('One or more of those DTU
+  // ids do not exist — check the ids and try again.'). The global toast
+  // would only duplicate the raw code ('dtu not found') on top of it.
+  'dtu_not_found',
+  // The GitHub trending feed is a read-only discovery card; when GitHub is in
+  // backoff the card itself says so, so a global toast only repeats it.
+  'github unavailable',
 ]);
 
 /** True when the server is shedding/warming (not a permission gate). */
@@ -363,6 +390,9 @@ const restartWindow: RestartWindow<RequestErrorEntry> = createRestartWindow<Requ
 api.interceptors.response.use(undefined, async (error: AxiosError) => {
   const config = error.config as InternalAxiosRequestConfig & { _retryCount?: number; _retried?: boolean };
   if (!config) return Promise.reject(error);
+  // Background work backs off on its own schedule; retrying here would only
+  // add load while the server is already shedding.
+  if (isBackgroundRequest(config)) return Promise.reject(error);
 
   const status = error.response?.status;
   const warmingOrOverloaded = isServiceWarmingOrOverloaded(error);
@@ -433,6 +463,7 @@ api.interceptors.request.use(
     // Only ever skips GETs (background polls); mutations always go through
     // so a real user action still gets an honest, visible result.
     const isGet = (config.method || 'get').toLowerCase() === 'get';
+    if (isBackgroundRequest(config)) config.headers['X-Concord-Background'] = '1';
     if (isGet && Date.now() < _globalReadBackoffUntil) {
       // Single-arg form only: CanceledError's runtime constructor takes
       // (message, config, request), but its .d.ts inherits AxiosError's
@@ -460,7 +491,7 @@ api.interceptors.request.use(
       }
       if (!allowed) {
         const returnTo = currentReturnTo();
-        openGuestAuth(returnTo);
+        if (hasUserActivation()) openGuestAuth(returnTo);
         return Promise.reject(new GuestActionBlocked(returnTo));
       }
     }
@@ -586,6 +617,11 @@ api.interceptors.response.use(
     if (axios.isCancel(error)) {
       return Promise.reject(error);
     }
+    // CB-1594: a guest write refused by the backstop never reached the
+    // network — it is not a "Concord did not respond" failure.
+    if (isGuestActionBlocked(error)) {
+      return Promise.reject(error);
+    }
     if (error.response) {
       const status = error.response.status;
 
@@ -631,7 +667,7 @@ api.interceptors.response.use(
         // this client) opens the signup modal with the return-to; a
         // guest read just rejects. Never a login-page bounce.
         if (isGuestMode()) {
-          if (error.config?.method?.toUpperCase() !== 'GET') {
+          if (error.config?.method?.toUpperCase() !== 'GET' && hasUserActivation()) {
             openGuestAuth(currentReturnTo());
           }
           return Promise.reject(error);
@@ -678,14 +714,7 @@ api.interceptors.response.use(
           return Promise.reject(error);
         }
         // Don't redirect on public pages that don't require auth.
-        const path = window.location.pathname;
-        const isPublicPage =
-          path.startsWith('/legal/') ||
-          path === '/' ||
-          path === '/login' ||
-          path === '/register' ||
-          path === '/forgot-password';
-        if (!isPublicPage) {
+        if (!isPublicPagePath(window.location.pathname)) {
           // Clear entered flag to prevent redirect loop on next visit.
           // GB-1536: carry where the user was — /login?from=<here> —
           // instead of the old bare /login that stranded them at '/'.
@@ -734,12 +763,36 @@ api.interceptors.response.use(
       const isExpectedAuthRead = (requestStatus === 401 || requestStatus === 403) && requestMethod === 'GET';
       const isExpectedError = isExpected404 || isExpectedAuthRead;
 
+      // NU-F3: an answered lens business refusal is not a request error.
+      // /api/lens/run answers a refused macro at 4xx with { ok:false,
+      // error } — e.g. Neuro Epoch on a recording with no event markers:
+      // "Recording has no event markers to epoch around." The server
+      // answered correctly, so recording it inflates the "Issues"
+      // counter (OperatorErrorBanner counts requestErrorTotal raw) for
+      // a non-error. Handler defects are the exception: a server
+      // handler TypeError rewritten as invalid_input (reason type_error /
+      // not_a_function / invalid_time) is a genuine server defect and
+      // stays recorded, stamped reason 'handler_defect' so System
+      // Status keeps counting it. 408 timeouts and 429 rate limits are
+      // not business refusals and still record; 5xx and network
+      // failures never reach this branch as 4xx and are untouched.
+      const isLensRun = requestPath.includes('/api/lens/run');
+      const isLens4xx =
+        isLensRun &&
+        requestStatus != null &&
+        requestStatus >= 400 &&
+        requestStatus < 500 &&
+        requestStatus !== 408 &&
+        requestStatus !== 429;
+      const isLensHandlerDefect = isLens4xx && isHandlerDefectRefusal(data?.error, data?.reason);
+      const isLensBusinessRefusal = isLens4xx && data?.ok === false && !isLensHandlerDefect;
+
       // Restart windows: a shutting-down 503 is not an issue (and opens the
       // window); 502/503/504 or a no-response network failure inside the window
       // is held until the backend is known to be back or still down at the end.
       if (isShuttingDownResponse(error)) {
         restartWindow.open();
-      } else if (!isExpectedError) {
+      } else if (!isExpectedError && !isLensBusinessRefusal) {
         const entry = {
           path: error.config?.url,
           method: error.config?.method?.toUpperCase(),
@@ -747,7 +800,7 @@ api.interceptors.response.use(
           code: data?.code,
           requestId,
           message: data?.error || error.message,
-          reason,
+          reason: isLensHandlerDefect ? 'handler_defect' : reason,
         };
         if (!axios.isCancel(error) && isRestartFailure(error.response?.status, Boolean(error.response))) {
           restartWindow.hold(entry);
@@ -762,7 +815,8 @@ api.interceptors.response.use(
       const toastStatus = error.response?.status;
       const isBackgroundFetch = error.config?.method?.toUpperCase() === 'GET';
       const existingToastCount = store.toasts.filter(t => t.type === 'error' || t.type === 'warning').length;
-      const shouldThrottle = existingToastCount >= 2;
+      // A background request's caller shows its own status (e.g. the studio's save badge).
+      const shouldThrottle = existingToastCount >= 2 || isBackgroundRequest(error.config);
 
       if (!shouldThrottle) {
         const warmingOrOverloaded = isServiceOverloadedPayload(data);
@@ -840,6 +894,8 @@ interface LensRunSpec {
   name?: string;
   input?: Record<string, unknown>;
   signal?: AbortSignal;
+  /** Nobody is waiting on this call (an autosave): see `concordBackground`. */
+  background?: boolean;
   /**
    * Opt into the honest macro lifecycle (ConKay event spine). When set, the
    * server emits macro:started/completed to the caller's user:<id> room tagged
@@ -909,7 +965,7 @@ export async function lensRun<T = any>(
   action?: string,
   input: Record<string, unknown> = {},
   runId?: string,
-): Promise<{ data: { ok: boolean; result: T | null; error: string | null; message?: string | null; reason?: string; envVar?: string; signupUrl?: string; code?: string; retryAfterS?: number } }> {
+): Promise<{ data: { ok: boolean; result: T | null; error: string | null; message?: string | null; reason?: string; score?: number; minScore?: number; envVar?: string; signupUrl?: string; code?: string; retryAfterS?: number; status?: number } }> {
   try {
     let domain: string;
     let act: string;
@@ -917,6 +973,7 @@ export async function lensRun<T = any>(
     let signal: AbortSignal | undefined;
     let rid: string | undefined = runId;
     let intent: string | undefined;
+    let background = false;
     if (typeof domainOrSpec === 'string') {
       domain = domainOrSpec;
       act = action || '';
@@ -928,11 +985,13 @@ export async function lensRun<T = any>(
       signal = domainOrSpec.signal;
       rid = rid || domainOrSpec.runId;
       intent = domainOrSpec.intentType;
+      background = domainOrSpec.background === true;
     }
     // axios config: thread the abort signal and (when opted in) the ConKay
     // correlation id header so the server scopes its honest lifecycle emits.
-    const config: { signal?: AbortSignal; headers?: Record<string, string> } = {};
+    const config: { signal?: AbortSignal; headers?: Record<string, string>; concordBackground?: boolean } = {};
     if (signal) config.signal = signal;
+    if (background) config.concordBackground = true;
     if (rid) config.headers = { 'x-conkay-run-id': rid };
     const body: Record<string, unknown> = { domain, action: act, input: inp };
     // Phase 6 advisory intent tag — sent only when the caller opted in, so the
@@ -959,7 +1018,7 @@ export async function lensRun<T = any>(
     // missing_api_key also keeps envVar/signupUrl so the panel can render
     // the honest "needs a key" state instead of a stripped error string.
     if (node && typeof node === 'object' && (node as { ok?: boolean }).ok === false) {
-      const n = node as { error?: string; reason?: string; message?: string };
+      const n = node as { error?: string; reason?: string; message?: string; score?: number; minScore?: number };
       return {
         data: {
           ok: false,
@@ -969,6 +1028,15 @@ export async function lensRun<T = any>(
           // `error` code (additive — `error` keeps the code for callers
           // that branch on it; `message` is the display text).
           message: typeof n.message === 'string' ? n.message : null,
+          // FIX-wellness-004 (layer 1): a Council rejection's reason /
+          // score / minScore reach the panel through lensRun, so the panel
+          // can name the rejection (councilRejectSentence) instead of
+          // masking it as 'No DTU id returned.'. Additive optional fields
+          // only; honestKeyFields still wins for missing_api_key (it is
+          // spread after, and returns {} for a Council rejection).
+          reason: typeof n.reason === 'string' ? n.reason : undefined,
+          score: typeof n.score === 'number' ? n.score : undefined,
+          minScore: typeof n.minScore === 'number' ? n.minScore : undefined,
           ...honestKeyFields(node),
         },
       };
@@ -988,7 +1056,15 @@ export async function lensRun<T = any>(
     // has only the code to show the user (the F15 "network error"
     // banner pattern in the repos workspace).
     const bodyMsg = body && typeof body === 'object' ? (body as { message?: unknown }).message : undefined;
-    return { data: { ok: false, result: null, error: message, message: typeof bodyMsg === 'string' ? bodyMsg : null, ...honestKeyFields(body) } };
+    // HTTP status of a failed call (0 = no response), so a caller can tell
+    // "server busy, try later" from a refusal without parsing the message.
+    const statusCode = (e as { statusCode?: unknown })?.statusCode ?? (e as { response?: { status?: unknown } })?.response?.status;
+    const status = typeof statusCode === 'number' ? { status: statusCode } : {};
+    // FIX-wellness-004 (layer 1): same carry-through as the unwrap path
+    // above — a shaped 4xx refusal (e.g. a Council rejection) keeps its
+    // reason / score / minScore so the panel can name it.
+    const bodyNode = body && typeof body === 'object' ? (body as { reason?: unknown; score?: unknown; minScore?: unknown }) : {};
+    return { data: { ok: false, result: null, error: message, message: typeof bodyMsg === 'string' ? bodyMsg : null, reason: typeof bodyNode.reason === 'string' ? bodyNode.reason : undefined, score: typeof bodyNode.score === 'number' ? bodyNode.score : undefined, minScore: typeof bodyNode.minScore === 'number' ? bodyNode.minScore : undefined, ...honestKeyFields(body), ...status } };
   }
 }
 
@@ -1730,8 +1806,12 @@ export const apiHelpers = {
     curricula: () => api.get('/api/metalearning/curricula'),
     deleteStrategy: (strategyId: string) =>
       api.delete(`/api/metalearning/strategies/${strategyId}`),
+    updateStrategy: (strategyId: string, data: { name?: string; domain?: string }) =>
+      api.patch(`/api/metalearning/strategies/${strategyId}`, data),
     deleteCurriculum: (curriculumId: string) =>
       api.delete(`/api/metalearning/curricula/${curriculumId}`),
+    updateCurriculum: (curriculumId: string, data: { topic: string }) =>
+      api.patch(`/api/metalearning/curricula/${curriculumId}`, data),
   },
 
   // Reasoning chains — field names match the real backend contract
@@ -2133,7 +2213,9 @@ export const apiHelpers = {
         get: (id: string) => api.get(`/api/artistry/marketplace/splits/${id}`),
       },
       licenses: () => api.get('/api/artistry/marketplace/licenses'),
-      purchase: (data: { buyerId: string; listingId: string; listingType?: string; licenseType?: string }) =>
+      // The buyer is the signed-in account; the server ignores and the actor
+      // guard refuses a body buyerId naming anyone else.
+      purchase: (data: { listingId: string; listingType?: string; licenseType?: string }) =>
         api.post('/api/artistry/marketplace/purchase', data),
       // Buyer's own purchase history — real read of the purchase state
       // machine (server/economy/purchases.js), auth-scoped to the caller.
@@ -2148,9 +2230,9 @@ export const apiHelpers = {
           api.get('/api/artistry/collab/sessions', { params }),
         create: (data: { projectId: string; hostId?: string; maxParticipants?: number; mode?: string }) =>
           api.post('/api/artistry/collab/sessions', data),
-        join: (sessionId: string, data: { userId: string }) =>
+        join: (sessionId: string, data: { userId?: string } = {}) =>
           api.post(`/api/artistry/collab/sessions/${sessionId}/join`, data),
-        leave: (sessionId: string, data: { userId: string }) =>
+        leave: (sessionId: string, data: { userId?: string } = {}) =>
           api.post(`/api/artistry/collab/sessions/${sessionId}/leave`, data),
         action: (sessionId: string, data: { userId: string; action: string; data?: unknown }) =>
           api.post(`/api/artistry/collab/sessions/${sessionId}/action`, data),
@@ -2595,6 +2677,7 @@ export const apiHelpers = {
     get: (id: string) => api.get(`/api/webhooks/${id}`),
     delete: (id: string) => api.delete(`/api/webhooks/${id}`),
     deactivate: (id: string) => api.post(`/api/webhooks/${id}/deactivate`),
+    toggle: (id: string) => api.post(`/api/webhooks/${id}/toggle`),
     deliveries: (id: string) => api.get(`/api/webhooks/${id}/deliveries`),
     metrics: () => api.get('/api/webhooks-metrics'),
   },

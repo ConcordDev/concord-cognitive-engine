@@ -144,6 +144,14 @@ export function useKeyboard() {
   return context;
 }
 
+// FIX-crafting-007: the command palette reads the registered lens
+// commands to render them as findable actions. It mounts in surfaces
+// that may sit outside the KeyboardProvider (bare palette tests), so
+// it must degrade to "no lens actions" instead of throwing.
+export function useKeyboardOptional() {
+  return useContext(KeyboardContext);
+}
+
 // Hook to register a shortcut
 export function useShortcut(
   id: string,
@@ -251,7 +259,11 @@ export function useGlobalShortcuts(handlers: Record<string, () => void>) {
 
 // Keyboard shortcuts help modal
 function KeyboardShortcutsModal({ onClose }: { onClose: () => void }) {
-  const { shortcuts } = useKeyboard();
+  const { shortcuts: allShortcuts } = useKeyboard();
+  // FIX-crafting-007: palette-only commands carry no hotkey (keys
+  // omitted). This modal lists keyboard shortcuts, so keyless commands
+  // are not shown here — formatKey below requires a key string.
+  const shortcuts = allShortcuts.filter((s) => s.keys);
 
   // Group by category
   const grouped = shortcuts.reduce((acc, shortcut) => {

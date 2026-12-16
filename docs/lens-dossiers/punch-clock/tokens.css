@@ -1,0 +1,142 @@
+/*
+ * The Punch Clock — HR lens identity (CONCEPT TOKENS).
+ * PENDING FOUNDER APPROVAL – do not build visuals yet.
+ *
+ * A shop-floor time clock: manila time cards in a steel rack, a rubber stamp
+ * that prints the time in carbon-copy blue only when the server confirms,
+ * an enamel-black wall clock. Every colour the lens uses is a token here;
+ * components reference var(--pc-*) only (playbook §5: one token file,
+ * colours as CSS variables, textures, motion keyframes, reduced-motion off-switch,
+ * no inline hex in TSX). Intended repo location once approved:
+ * concord-frontend/components/hr/app/punchclock.css
+ *
+ * Fonts load through next/font/google in one module (e.g. punchclockFonts.ts):
+ *   Big_Shoulders_Display -> --pc-font-display
+ *   Mulish                -> --pc-font-sans
+ *   Sometype_Mono         -> --pc-font-mono
+ * Load the real faces: the concept images rendered a Courier-like mono.
+ */
+
+.pc {
+  /* Palette (from the concept) */
+  --pc-manila: #e8d5a3;        /* card stock, the main surface */
+  --pc-carbon: #2b4c9b;        /* carbon-copy blue: the one action colour (stamps, primary buttons) */
+  --pc-steel: #5e6b63;         /* steel grey-green: rack, rail. Keep mid tone; the concept rail rendered too dark */
+  --pc-enamel: #1c1c1a;        /* enamel black: ink, clock case */
+
+  /* Derived surfaces and lines (tints/shades of the palette only) */
+  --pc-manila-2: #f1e3be;      /* lighter card face / paper panels */
+  --pc-manila-3: #dcc793;      /* card edge, printed grid lines */
+  --pc-steel-dark: #4a554e;    /* rack frame depth */
+  --pc-steel-slot: #3f4943;    /* inside of a rack slot */
+  --pc-on-steel: #e8d5a3;      /* manila text/icons on the steel rail */
+  --pc-on-steel-muted: #c9d1cb;/* inactive room labels on the steel rail */
+  --pc-on-carbon: #ffffff;     /* label on a carbon primary button */
+  --pc-ink: var(--pc-enamel);
+  --pc-ink-2: #3a3f3b;         /* secondary text on manila (steel #5e6b63 on manila is 3.85:1, below AA for small text) */
+  --pc-rule: rgba(28, 28, 26, 0.35);
+  --pc-rule-2: rgba(28, 28, 26, 0.18);
+  --pc-carbon-soft: rgba(43, 76, 155, 0.12);
+  --pc-focus: rgba(43, 76, 155, 0.55);
+  --pc-shadow: 0 1px 0 rgba(28, 28, 26, 0.08), 0 2px 6px rgba(28, 28, 26, 0.22);
+  --pc-lift: 0 8px 20px rgba(28, 28, 26, 0.28), 0 2px 4px rgba(28, 28, 26, 0.18);
+
+  /* Shape: small, square corners like a card, never pill-shaped */
+  --pc-radius: 2px;
+  --pc-radius-card: 3px;
+  --pc-control: 44px;          /* kit minimum touch target */
+
+  /* Type */
+  --pc-font-display-stack: var(--pc-font-display), 'Big Shoulders Display', 'Arial Narrow', sans-serif;
+  --pc-font-ui: var(--pc-font-sans), 'Mulish', system-ui, sans-serif;
+  --pc-font-mono-stack: var(--pc-font-mono), 'Sometype Mono', ui-monospace, monospace;
+
+  color: var(--pc-ink);
+  background-color: var(--pc-manila);
+  font-family: var(--pc-font-ui);
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Textures */
+/* fine manila grain */
+.pc {
+  background-image:
+    radial-gradient(rgba(28, 28, 26, 0.05) 1px, transparent 1.4px),
+    radial-gradient(rgba(255, 250, 235, 0.25) 1px, transparent 1.6px);
+  background-size: 5px 5px, 9px 9px;
+  background-position: 0 0, 3px 2px;
+}
+/* printed day grid on each card */
+.pc-card-grid {
+  background-image: linear-gradient(var(--pc-rule-2) 1px, transparent 1px);
+  background-size: 100% 28px;
+}
+/* pressed rubber-stamp edge on every time stamp */
+.pc-stamp {
+  display: inline-block;
+  padding: 2px 8px;
+  border: 2px solid var(--pc-carbon);
+  border-radius: var(--pc-radius);
+  color: var(--pc-carbon);
+  font-family: var(--pc-font-mono-stack);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  transform: rotate(-2deg);
+  mix-blend-mode: multiply;
+  -webkit-mask-image: radial-gradient(rgba(0, 0, 0, 0.92) 60%, rgba(0, 0, 0, 0.6) 100%);
+  mask-image: radial-gradient(rgba(0, 0, 0, 0.92) 60%, rgba(0, 0, 0, 0.6) 100%);
+}
+
+/* Type roles */
+.pc-display { font-family: var(--pc-font-display-stack); font-weight: 700; text-transform: uppercase; letter-spacing: 0.02em; }
+.pc-mono { font-family: var(--pc-font-mono-stack); font-variant-numeric: tabular-nums; }
+
+/* Layout pieces */
+.pc-rail { background: var(--pc-steel); color: var(--pc-on-steel); }   /* mid steel grey-green, never enamel black */
+.pc-rack { background: var(--pc-steel); border: 4px solid var(--pc-steel-dark); border-radius: var(--pc-radius); }
+.pc-slot { background: var(--pc-steel-slot); border-radius: var(--pc-radius); }
+.pc-card {
+  position: relative;
+  background: var(--pc-manila-2);
+  color: var(--pc-ink);
+  border: 1px solid var(--pc-manila-3);
+  border-radius: var(--pc-radius-card);
+  box-shadow: var(--pc-shadow);
+  transition: transform 180ms ease, box-shadow 180ms ease;
+}
+.pc-btn { min-height: var(--pc-control); padding: 0 14px; border-radius: var(--pc-radius); border: 1px solid var(--pc-rule); background: var(--pc-manila-2); color: var(--pc-ink); font-weight: 600; }
+.pc-btn-punch { background: var(--pc-carbon); border-color: var(--pc-carbon); color: var(--pc-on-carbon); }
+.pc-btn:focus-visible, .pc-card:focus-visible { outline: 3px solid var(--pc-focus); outline-offset: 2px; }
+/* in-flight: the button says "sending"; nothing is stamped yet */
+.pc-pending { opacity: 0.7; cursor: progress; }
+/* refusal: the server's reason in words on the card; no stamp */
+.pc-refused { border-left: 3px solid var(--pc-enamel); color: var(--pc-ink); font-family: var(--pc-font-ui); }
+/* missing number (e.g. state tax with no rate): a dash plus the reason, never zero */
+.pc-missing { color: var(--pc-ink-2); }
+
+/*
+ * Motion — every keyframe here is triggered by a confirmed server event only:
+ * clock-in / clock-out / timeoff-approve / onboarding-complete / applicant-advance returning ok.
+ * No optimistic stamp.
+ */
+@keyframes pc-stamp-in {
+  0% { opacity: 0; transform: rotate(-2deg) scale(1.5); }
+  70% { opacity: 1; transform: rotate(-2deg) scale(0.95); }
+  100% { opacity: 1; transform: rotate(-2deg) scale(1); }
+}
+.pc-stamp-in { animation: pc-stamp-in 320ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+
+@keyframes pc-card-move {
+  from { opacity: 0.4; transform: translateY(-10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.pc-card-move { animation: pc-card-move 260ms ease-out both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .pc-stamp-in, .pc-card-move { animation: none; }
+  .pc-card { transition: none; }
+}
+[data-reduced-motion='true'] .pc-stamp-in,
+[data-reduced-motion='true'] .pc-card-move { animation: none; }
+[data-reduced-motion='true'] .pc-card { transition: none; }

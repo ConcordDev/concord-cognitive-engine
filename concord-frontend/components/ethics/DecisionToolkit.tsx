@@ -20,7 +20,7 @@
  * see the real computed result," not a fabricated history list.
  */
 
-import { useState, useEffect, useCallback, type ReactNode } from 'react';
+import { useState, useEffect, useCallback, useRef, type ReactNode } from 'react';
 import { lensRun } from '@/lib/api/client';
 import { ChartKit } from '@/components/viz';
 import { ds } from '@/lib/design-system';
@@ -54,6 +54,7 @@ interface MfaOption {
   unscored?: boolean;
   reason?: string;
   scores?: { utilitarian: number; deontological: number; virtue: number };
+  reasoning?: { utilitarian: string; deontological: string; virtue: string };
   composite?: number;
   agreement?: string;
   benefit?: number;
@@ -91,7 +92,8 @@ interface SmapRecord {
   options: string[];
   stakeholders: SmapStakeholder[];
   optionTotals: SmapOptionTotal[];
-  bestOption?: string;
+  bestOption?: string | null;
+  tie?: string[];
   createdAt: string;
 }
 
@@ -105,7 +107,8 @@ interface MtxRecord {
     total: number;
     percent: number;
   }[];
-  winner?: string;
+  winner?: string | null;
+  tie?: string[];
   createdAt: string;
 }
 
@@ -293,7 +296,7 @@ export function DecisionToolkit({
             className={cn(
               'flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm transition-colors',
               tab === t.id
-                ? 'bg-neon-purple/20 text-neon-purple'
+                ? 'bg-neon-purple/20 text-neon-purple-bright'
                 : 'text-gray-400 hover:text-white hover:bg-lattice-elevated',
             )}
           >
@@ -321,6 +324,7 @@ export function DecisionToolkit({
 /* ───────────────────────── Multi-Framework ───────────────────────── */
 
 function MultiFrameworkPanel() {
+  const dilemmaRef = useRef<HTMLTextAreaElement>(null);
   const [dilemma, setDilemma] = useState('');
   const [options, setOptions] = useState([
     { name: '', description: '', harmScore: '', benefitScore: '' },
@@ -374,6 +378,12 @@ function MultiFrameworkPanel() {
       { name: '', description: '', harmScore: '', benefitScore: '' },
     ]);
     load();
+    // FIX-ethics-005: focus was stranded on the Analyze button after a
+    // run, where the lens's bare-letter tool hotkeys (m/s/d/…) ate the
+    // user's next keystrokes and switched tools mid-entry. Return focus
+    // to the dilemma field so typing lands in the form — the hotkey
+    // guard (shouldIgnoreLensHotkey) covers field keystrokes already.
+    dilemmaRef.current?.focus();
   };
 
   return (
@@ -381,6 +391,7 @@ function MultiFrameworkPanel() {
       <div className={SECTION}>
         <h4 className={ds.heading3}>Run a dilemma through three lenses</h4>
         <textarea
+          ref={dilemmaRef}
           className={ds.textarea}
           rows={2}
           placeholder="Describe the ethical dilemma..."
@@ -492,23 +503,32 @@ function MultiFrameworkPanel() {
                   />
                 );
               })()}
-              <div className="space-y-1">
+              <div className="space-y-2">
                 {rec.options.map((o) => (
-                  <div key={o.name} className="flex items-center justify-between text-sm">
-                    <span className="text-gray-300">{o.name}</span>
-                    {o.unscored ? (
-                      <span className="text-gray-500">unscored — insufficient input</span>
-                    ) : (
-                      <span className="flex items-center gap-3">
-                        <span className="text-gray-400">composite {o.composite}</span>
-                        <span className={
-                          o.agreement === 'consensus' ? 'text-green-400'
-                            : o.agreement === 'frameworks-conflict' ? 'text-red-400'
-                            : 'text-yellow-400'
-                        }>
-                          {o.agreement}
+                  <div key={o.name} className="space-y-1">
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="text-gray-300">{o.name}</span>
+                      {o.unscored ? (
+                        <span className="text-gray-500">unscored — insufficient input</span>
+                      ) : (
+                        <span className="flex items-center gap-3">
+                          <span className="text-gray-400">composite {o.composite}</span>
+                          <span className={
+                            o.agreement === 'consensus' ? 'text-green-400'
+                              : o.agreement === 'frameworks-conflict' ? 'text-red-400'
+                              : 'text-yellow-400'
+                          }>
+                            {o.agreement}
+                          </span>
                         </span>
-                      </span>
+                      )}
+                    </div>
+                    {o.reasoning && (
+                      <div className="space-y-0.5 pl-2">
+                        <p className="text-xs text-gray-500"><span className="text-gray-400">Utilitarian:</span> {o.reasoning.utilitarian}</p>
+                        <p className="text-xs text-gray-500"><span className="text-gray-400">Deontological:</span> {o.reasoning.deontological}</p>
+                        <p className="text-xs text-gray-500"><span className="text-gray-400">Virtue:</span> {o.reasoning.virtue}</p>
+                      </div>
                     )}
                   </div>
                 ))}
@@ -659,7 +679,7 @@ function StakeholderMapPanel() {
           <div className="flex items-start justify-between gap-3">
             <p className="text-white font-medium">{rec.title}</p>
             <div className="flex items-center gap-2 shrink-0">
-              <span className="text-xs text-neon-cyan">Best: {rec.bestOption}</span>
+              <span className="text-xs text-neon-cyan">{rec.tie ? `Best: tie — ${rec.tie.join(' · ')}` : `Best: ${rec.bestOption}`}</span>
               <SavedRecordDelete label="Delete stakeholder map" onDelete={() => remove(rec.id)} />
             </div>
           </div>
@@ -764,6 +784,17 @@ function DecisionMatrixPanel() {
       .filter((c) => c.name.trim())
       .map((c) => ({ name: c.name.trim(), weight: Number(c.weight) || 0 }));
     if (critPayload.length === 0) { setErr('Add at least one criterion.'); return; }
+    // A blank rating is not a 0: refuse in words, naming the gap,
+    // instead of coercing the empty cell to a numeric zero (which
+    // manufactured ties the surface then awarded to Option A).
+    for (const o of options.filter((x) => x.name.trim())) {
+      for (const c of critPayload) {
+        if ((o.scores[c.name] ?? '') === '') {
+          setErr(`"${o.name.trim()}" has no ${c.name} rating — a blank rating is not a 0. Rate every criterion, or remove the criterion.`);
+          return;
+        }
+      }
+    }
     const optPayload = options
       .filter((o) => o.name.trim())
       .map((o) => {
@@ -846,7 +877,7 @@ function DecisionMatrixPanel() {
           <div className="flex items-start justify-between gap-3">
             <p className="text-white font-medium">{rec.title}</p>
             <div className="flex items-center gap-2 shrink-0">
-              <span className="text-xs text-neon-cyan">Winner: {rec.winner}</span>
+              <span className="text-xs text-neon-cyan">{rec.tie ? `Tie: ${rec.tie.join(' · ')}` : `Winner: ${rec.winner}`}</span>
               <SavedRecordDelete label="Delete decision matrix" onDelete={() => remove(rec.id)} />
             </div>
           </div>
@@ -1118,6 +1149,23 @@ function ReviewCard({
     if (message) setErr(message);
   };
 
+  const [archived, setArchived] = useState(false);
+  const archive = async () => {
+    if (!review.verdict) return;
+    setErr('');
+    setBusy(true);
+    const r = await lensRun('ethics', 'archiveCase', {
+      title: review.title,
+      dilemma: review.dilemma,
+      reasoning: review.verdict.rationale || '',
+      resolution: review.verdict.decision,
+      sourceReviewId: review.id,
+    });
+    setBusy(false);
+    if (!r.data.ok) { setErr(r.data.error || 'Archive failed.'); return; }
+    setArchived(true);
+  };
+
   const finalize = async () => {
     setErr('');
     if (!verdictText.trim()) { setErr('Verdict decision required.'); return; }
@@ -1180,6 +1228,15 @@ function ReviewCard({
             amend {review.verdict.tally.amend || 0} ·
             abstain {review.verdict.tally.abstain || 0}
           </p>
+          <div className="mt-2">
+            {archived ? (
+              <span className="text-xs text-green-400">Archived to the Case Library ✓</span>
+            ) : (
+              <button type="button" className={ds.btnSecondary} onClick={archive} disabled={busy}>
+                <Archive className="w-4 h-4" /> Archive as case
+              </button>
+            )}
+          </div>
         </div>
       ) : (
         <>
@@ -1237,6 +1294,21 @@ function CaseLibraryPanel() {
   const [cFramework, setCFramework] = useState('');
   const [cTags, setCTags] = useState('');
 
+  // FIX-ethics-006: Escape closes the archive form — it otherwise
+  // dismisses only via its Close button — and focus returns to the
+  // Archive Case button that opened it (the field being edited
+  // unmounts, so without this focus drops to the page body). The draft
+  // is preserved, as it already is across a Close/reopen.
+  const archiveBtnRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!creating) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { setCreating(false); archiveBtnRef.current?.focus(); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [creating]);
+
   const load = useCallback(async () => {
     setLoading(true); setLoadErr('');
     const r = await lensRun('ethics', 'searchCases', {
@@ -1286,7 +1358,7 @@ function CaseLibraryPanel() {
             <option value="">All tags</option>
             {allTags.map((t) => <option key={t} value={t}>{t}</option>)}
           </select>
-          <button className={ds.btnPrimary} onClick={() => setCreating(true)}>
+          <button ref={archiveBtnRef} className={ds.btnPrimary} onClick={() => setCreating(true)}>
             <Plus className="w-4 h-4" /> Archive Case
           </button>
         </div>
@@ -1343,7 +1415,7 @@ function CaseLibraryPanel() {
           {c.tags.length > 0 && (
             <div className="flex flex-wrap gap-1">
               {c.tags.map((t) => (
-                <span key={t} className="text-xs px-2 py-0.5 rounded-full bg-neon-purple/20 text-neon-purple">
+                <span key={t} className="text-xs px-2 py-0.5 rounded-full bg-neon-purple/20 text-neon-purple-bright">
                   {t}
                 </span>
               ))}
@@ -1545,7 +1617,7 @@ function FrameworkAnalysisPanel() {
                     {Object.entries(f.details.virtueScores as Record<string, number>)
                       .filter(([, v]) => v > 0)
                       .map(([vk, vv]) => (
-                        <span key={vk} className="text-[10px] px-1.5 py-0.5 rounded bg-neon-purple/10 text-neon-purple">
+                        <span key={vk} className="text-[10px] px-1.5 py-0.5 rounded bg-neon-purple/10 text-neon-purple-bright">
                           {vk}: {vv}
                         </span>
                       ))}
@@ -1581,6 +1653,8 @@ interface SiStakeholder {
   urgency: number;
   legitimacy: number;
   salience: number;
+  salienceClass?: string;
+  salienceNote?: string;
   quadrant: string;
   weightedImpact: number;
   priority: string;
@@ -1603,6 +1677,7 @@ interface StakeholderImpactResult {
     highPriority: number;
   };
   equityScore: number;
+  equityNote?: string;
   equityAssessment: string;
   quadrantDistribution: Record<string, number>;
 }
@@ -1694,6 +1769,7 @@ function StakeholderImpactPanel() {
               {result.summary.vulnerableHarmed} vulnerable harmed · {result.summary.highPriority} high priority
             </span>
           </div>
+          {result.equityNote && <p className="text-xs text-gray-500">{result.equityNote}</p>}
           <ChartKit
             kind="bar"
             xKey="quadrant"
@@ -1707,6 +1783,7 @@ function StakeholderImpactPanel() {
                 <tr className="text-left text-gray-400 border-b border-lattice-border">
                   <th className="py-1 pr-3">Stakeholder</th>
                   <th className="py-1 pr-3">Quadrant</th>
+                  <th className="py-1 pr-3">Class (MAW)</th>
                   <th className="py-1 pr-3">Salience</th>
                   <th className="py-1 pr-3">Priority</th>
                   <th className="py-1">Weighted impact</th>
@@ -1719,6 +1796,7 @@ function StakeholderImpactPanel() {
                       {s.name} {s.group && <span className="text-gray-600">({s.group})</span>}
                     </td>
                     <td className="py-1 pr-3 text-gray-400">{s.quadrant.replace(/-/g, ' ')}</td>
+                    <td className="py-1 pr-3 text-gray-400">{s.salienceClass || '—'}</td>
                     <td className="py-1 pr-3 text-gray-400">{s.salience}</td>
                     <td className={cn(
                       'py-1 pr-3',
@@ -1731,6 +1809,11 @@ function StakeholderImpactPanel() {
                 ))}
               </tbody>
             </table>
+          </div>
+          <div className="space-y-0.5">
+            {result.stakeholders.map((s) => (
+              s.salienceNote ? <p key={s.name} className="text-xs text-gray-500">{s.name}: {s.salienceNote}</p> : null
+            ))}
           </div>
           {Object.keys(result.groups).length > 1 && (
             <div className="grid grid-cols-2 md:grid-cols-4 gap-2">

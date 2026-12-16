@@ -1,0 +1,14 @@
+{
+  "id": "CS-graph-fits-390",
+  "lens": "graph",
+  "why": "Graph fits a 390px phone: nothing wider than the screen",
+  "path": "/lenses/graph",
+  "account": "member",
+  "viewport": "mobile",
+  "steps": [],
+  "expect": [
+    {
+      "noHorizontalScroll": {}
+    }
+  ]
+}

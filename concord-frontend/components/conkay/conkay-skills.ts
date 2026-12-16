@@ -144,6 +144,27 @@ function formatMathAnswer(res: Record<string, unknown>, q: string): string {
   }
 }
 
+const MATH_WORDS = new Set([
+  'sqrt', 'cbrt', 'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'sinh', 'cosh', 'tanh',
+  'log', 'ln', 'exp', 'pi', 'tau', 'phi',
+]);
+
+/**
+ * A math expression is digits/operators plus single-letter variables or
+ * known function/constant names. Prose words (including hyphenated
+ * compounds like "2-inch") are not expression-shaped and must fall
+ * through to the brain or a domain skill instead of being tokenized
+ * by the CAS as variables.
+ */
+function isExpressionShaped(expr: string): boolean {
+  const e = expr.trim();
+  if (!e || !/\d/.test(e)) return false;
+  const words = e.match(/[A-Za-z]+/g) || [];
+  if (words.some((w) => w.length > 1 && !MATH_WORDS.has(w.toLowerCase()))) return false;
+  if (!/[+\-*/^%!]/.test(e) && !words.some((w) => MATH_WORDS.has(w.toLowerCase()))) return false;
+  return /^[\d\s().,+\-*/^%!a-z]+$/i.test(e);
+}
+
 // ── the skill registry ──────────────────────────────────────────────────────
 // Order matters: specific skills before the greedy `search` catch-all.
 
@@ -285,6 +306,44 @@ export const CONKAY_SKILLS: ConKaySkill[] = [
     },
   },
   {
+    // Trade code lookup, not CAS prose: a drain-slope question routes to
+    // the plumbing engine (IPC Table 704.1), never to math tokenization.
+    id: 'plumbing-drain-slope',
+    label: 'Drain slope (IPC)',
+    hint: 'minimum slope for a 2-inch drain',
+    match: (u) => {
+      const t = u.toLowerCase();
+      if (!t.includes('drain') || !t.includes('slope')) return null;
+      const size = Number((t.match(/(\d+(?:\.\d+)?)\s*[- ]?\s*(?:inch|in\b|")/) || [])[1]);
+      if (!Number.isFinite(size) || size <= 0) return null;
+      const len = Number((t.match(/(\d+(?:\.\d+)?)\s*(?:ft|feet|foot)\b/) || [])[1]);
+      const hasLength = Number.isFinite(len) && len > 0;
+      return {
+        pipeSizeInches: String(size),
+        lengthFeet: String(hasLength ? len : 1),
+        hasLength: hasLength ? '1' : '',
+      };
+    },
+    run: async (a, ctx) => {
+      if (!ctx.runMacro) {
+        return { spoken: "I can check that drain slope, but the macro bridge isn't available here.", acting: false };
+      }
+      const input = { pipeSizeInches: Number(a.pipeSizeInches), lengthFeet: Number(a.lengthFeet) };
+      const env = await ctx.runMacro('plumbing', 'drainSlope', input) as
+        { ok?: boolean; result?: Record<string, unknown>; error?: string } | null;
+      const res = env && typeof env === 'object' ? (env.result ?? null) : null;
+      if (!env || env.ok === false || !res) {
+        return { spoken: `I couldn't compute that drain slope with the plumbing engine${env?.error ? ` (${env.error})` : ''}. I won't guess at a code minimum.`, acting: true };
+      }
+      const drop = a.hasLength ? ` Over ${String(res.length)}, total drop is ${String(res.totalDrop)}.` : '';
+      return {
+        spoken: `For a ${String(res.pipeSize)} horizontal drain, the minimum slope is ${String(res.slopePerFoot)}. ${String(res.ipcCode)}.${drop}`,
+        toolCalls: [{ tool: 'plumbing.drainSlope', params: input, result: res, ok: true }],
+        acting: true,
+      };
+    },
+  },
+  {
     // COMPUTE, DON'T GUESS. Math is deterministic — routing it to the real CAS
     // (server/domains/math.js#naturalQuery: parser, symbolic diff/integrate,
     // solve, factor, primality, unit convert) gives a CORRECT, grounded answer
@@ -303,11 +362,12 @@ export const CONKAY_SKILLS: ConKaySkill[] = [
       const m = t.match(/^(?:please\s+)?(?:calculate|compute|evaluate|work out|what(?:'s| is)|how much is)\s+(.+)$/i);
       if (m) {
         const expr = m[1].trim();
-        if (/\d/.test(expr) && (/[+\-*/^%!]/.test(expr) || /\b(sqrt|cbrt|sin|cos|tan|asin|acos|atan|sinh|cosh|tanh|log|ln|exp|pi|tau|phi)\b/i.test(expr))) return { query: expr };
+        if (/\b(?:derivative of|integral of|antiderivative of|differentiate|integrate|solve|simplify|expand|factor|factorize|convert)\b/i.test(expr)) return { query: expr };
+        if (isExpressionShaped(expr)) return { query: expr };
         return null;
       }
       // A bare arithmetic/function expression: "2+2*3", "sqrt(16)", "3!".
-      if (/\d/.test(t) && /[+\-*/^%!]/.test(t) && /^[\d\s().,+\-*/^%!a-z]+$/i.test(t)) return { query: t };
+      if (isExpressionShaped(t)) return { query: t };
       return null;
     },
     run: async (a, ctx) => {

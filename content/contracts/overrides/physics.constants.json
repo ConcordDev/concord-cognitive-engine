@@ -12,7 +12,7 @@
   ],
   "fuzz_cases": [
     { "input": {}, "expect": { "ok": true } },
-    { "input": { "junk": "1e999" }, "expect": { "ok": true } }
+    { "input": { "junk": "1e999" }, "expect": { "ok": false, "error": "invalid_input" } }
   ],
   "_note": "LENS_ACTIONS handler (dispatch key 'physics.constants'; 3-arg). Deterministic static catalog of 15 CODATA physical constants, each { value, units, name }. Drives PhysicsActionPanel.actConst + PhysicsWorkbench.ConstantsTab; component renders constants[sym].value.toExponential(...) + .units + .name. Ignores input entirely (degrade-graceful). Not assassin-driven (LENS_ACTIONS); authored spec pinned by server/tests/physics-lens-macros.test.js."
 }

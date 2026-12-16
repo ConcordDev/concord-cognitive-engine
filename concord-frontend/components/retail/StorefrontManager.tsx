@@ -129,12 +129,14 @@ export function StorefrontManager() {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <input id="retail-store-name" name="store-name" aria-label="Store name" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="Store name" className="px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
             <input id="retail-tagline" name="tagline" aria-label="Tagline" value={form.tagline} onChange={e => setForm({ ...form, tagline: e.target.value })} placeholder="Tagline" className="px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
-            <select id="retail-theme" name="theme" value={form.theme} onChange={e => setForm({ ...form, theme: e.target.value })} className="px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white">
+            {/* FIX-retail-012: the theme select was the Store view's
+                unnamed field — its sibling inputs carry aria-labels. */}
+            <select id="retail-theme" name="theme" aria-label="Theme" value={form.theme} onChange={e => setForm({ ...form, theme: e.target.value })} className="px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white">
               {THEMES.map(t => <option key={t} value={t}>{t}</option>)}
             </select>
           </div>
           <div className="flex items-center gap-2">
-            <button onClick={saveConfig} disabled={busy || !form.name.trim()} className="px-3 py-1.5 text-xs rounded bg-emerald-500 text-black font-bold hover:bg-emerald-400 disabled:opacity-40">Save storefront</button>
+            <button onClick={saveConfig} disabled={busy || !form.name.trim()} className="inline-flex min-h-11 items-center justify-center px-3 py-1.5 text-xs rounded bg-emerald-500 text-black font-bold hover:bg-emerald-400 disabled:opacity-40">Save storefront</button>
             {storefront?.slug && (
               <button onClick={() => togglePublish(!storefront.published)} disabled={busy} className={cn('px-3 py-1.5 text-xs rounded font-bold disabled:opacity-40', storefront.published ? 'bg-amber-500/20 text-amber-300 hover:bg-amber-500/30' : 'bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30')}>
                 {storefront.published ? 'Unpublish' : 'Publish'}

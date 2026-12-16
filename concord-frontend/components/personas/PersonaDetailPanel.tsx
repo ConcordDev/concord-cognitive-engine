@@ -171,6 +171,14 @@ export function PersonaDetailPanel({
               : <span className="text-[10px] text-zinc-400 bg-zinc-800 rounded px-1.5 py-0.5">draft</span>}
           </div>
           {persona.tagline && <p className="text-sm text-zinc-400">{persona.tagline}</p>}
+          {/* PS-F1: the detail never displayed the entered voice or
+              category, though both are collected at create, persist,
+              and ride the remix/save paths — the header now shows
+              them beside the other identity facts. */}
+          <p className="mt-1 text-xs text-zinc-400">
+            Voice: <span className="text-zinc-200">{persona.voice || 'warm'}</span>
+            {persona.category && <> · Category: <span className="text-zinc-200">{persona.category}</span></>}
+          </p>
           <p className="mt-1 text-xs text-zinc-400">
             ★ {persona.rating || '—'} ({persona.ratingCount}) · {persona.installCount} installs · {persona.chatCount} chats
           </p>

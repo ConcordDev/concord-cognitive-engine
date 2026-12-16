@@ -133,13 +133,15 @@ function ensureForecastTable(db) {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       world_id TEXT NOT NULL,
       forecast_json TEXT NOT NULL,
-      composed_at INTEGER NOT NULL DEFAULT (unixepoch())
+      composed_at INTEGER NOT NULL DEFAULT (unixepoch()),
+      composed_by TEXT
     )
   `);
   db.exec(`CREATE INDEX IF NOT EXISTS idx_forecasts_world ON world_forecasts(world_id, composed_at DESC)`);
   // FIX-forecast-002: archived forecasts are owned by their creator
   // (founder ruling, DUTCH-DECISIONS-46 #12). The table predates the
-  // ruling and has no creator column — add it in place. Rows persisted
+  // ruling: a table created before it has no creator column, so add it in
+  // place (a new table is created with it, above). Rows persisted
   // before the stamp carry NULL: they belong to no one, and no owner's
   // export may claim them.
   const cols = db.prepare(`PRAGMA table_info(world_forecasts)`).all();
@@ -588,7 +590,15 @@ export function createAlertSub(db, userId, params = {}) {
     const minConfidence = Math.max(0, Math.min(1,
       typeof params.minConfidence === "number" ? params.minConfidence : 0.6));
     const weatherKinds = Array.isArray(params.weatherKinds)
-      ? params.weatherKinds.map(String).slice(0, 12) : [];
+      ? params.weatherKinds.map(String).map((s) => s.trim()).filter(Boolean).slice(0, 12) : [];
+    // FIX-forecast-004 (live-walk clause): a weather-kind subscription
+    // with no weather kinds is a blank subscription — it can never
+    // match a kind, yet it was accepted and stored with a null kinds
+    // list (walked live 2026-11-29: 'Weather kind' + empty kinds field
+    // added a bare subscription). Refuse it in the bad_kind shape.
+    if (kind === "weather" && weatherKinds.length === 0) {
+      return { ok: false, reason: "weather_kinds_required" };
+    }
     const id = `fas_${Date.now().toString(36)}_${String(strHash(`${userId}:${Date.now()}:${kind}`)).slice(2, 8)}`;
     db.prepare(`
       INSERT INTO forecast_alert_subs (id, user_id, world_id, kind, min_confidence, weather_kinds_json)
@@ -630,6 +640,46 @@ export function deleteAlertSub(db, userId, subId) {
     ensureAlertTable(db);
     const info = db.prepare(`DELETE FROM forecast_alert_subs WHERE id = ? AND user_id = ?`).run(subId, userId);
     return { ok: info.changes > 0, removed: info.changes };
+  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+}
+
+// Edit a subscription in place (FIX-forecast-004's "no edit" leg). The id,
+// world and fire history are the subscription's identity and never change;
+// only kind / minConfidence / weatherKinds are editable. Validation mirrors
+// createAlertSub exactly: an explicitly invalid kind refuses (bad_kind), an
+// out-of-range confidence floor refuses in the bounds policy shape, and
+// absent fields keep their current values. Ownership is enforced by the
+// (id, user_id) scope on every read and write, as in deleteAlertSub.
+export function updateAlertSub(db, userId, subId, params = {}) {
+  if (!db || !userId || !subId) return { ok: false, reason: "missing_inputs" };
+  try {
+    ensureAlertTable(db);
+    const row = db.prepare(`SELECT * FROM forecast_alert_subs WHERE id = ? AND user_id = ?`).get(subId, userId);
+    if (!row) return { ok: false, reason: "not_found" };
+    let kind = row.kind;
+    if (params.kind != null) {
+      kind = String(params.kind).toLowerCase();
+      if (!["severe_event", "drift", "weather", "any"].includes(kind)) {
+        return { ok: false, reason: "bad_kind" };
+      }
+    }
+    let minConfidence = row.min_confidence;
+    if (typeof params.minConfidence === "number") {
+      const badConf = checkPercent("minConfidence", params.minConfidence * 100);
+      if (badConf) return badConf;
+      minConfidence = Math.max(0, Math.min(1, params.minConfidence));
+    }
+    let existingKinds = [];
+    try { existingKinds = row.weather_kinds_json ? JSON.parse(row.weather_kinds_json) : []; } catch { /* keep [] */ }
+    const weatherKinds = Array.isArray(params.weatherKinds)
+      ? params.weatherKinds.map(String).slice(0, 12) : existingKinds;
+    db.prepare(`
+      UPDATE forecast_alert_subs SET kind = ?, min_confidence = ?, weather_kinds_json = ?
+      WHERE id = ? AND user_id = ?
+    `).run(kind, minConfidence,
+      weatherKinds.length ? JSON.stringify(weatherKinds) : null, subId, userId);
+    const updated = db.prepare(`SELECT * FROM forecast_alert_subs WHERE id = ? AND user_id = ?`).get(subId, userId);
+    return { ok: true, subscription: rowToSub(updated) };
   } catch (err) { return { ok: false, error: String(err?.message || err) }; }
 }
 

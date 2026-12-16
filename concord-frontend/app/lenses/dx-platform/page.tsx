@@ -121,12 +121,12 @@ export default function DxPlatformPage() {
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               <ExtCard
                 title="VS Code"
-                href="https://marketplace.visualstudio.com/items?itemName=concord-os.concord-dx"
+                unavailable="The Concord DX extension is not published yet — use the web editor (no install) to try DX now. When it ships it will be listed on the VS Code Marketplace as 'Concord DX'."
                 helper="search 'Concord DX' in the Extensions tab"
               />
               <ExtCard
                 title="JetBrains"
-                href="https://plugins.jetbrains.com/plugin/concord-dx"
+                unavailable="The Concord DX plugin is not published yet — use the web editor (no install) to try DX now. When it ships it will be listed on the JetBrains Marketplace."
                 helper="IntelliJ / WebStorm / PyCharm / GoLand / etc."
               />
               <ExtCard
@@ -288,7 +288,21 @@ function Step({
   );
 }
 
-function ExtCard({ title, href, helper }: { title: string; href: string; helper: string }) {
+function ExtCard({ title, href, helper, unavailable }: { title: string; href?: string; helper: string; unavailable?: string }) {
+  // FIX-dx-platform-011 (Get Started leg): an unpublished extension gets
+  // no link at all — the card states the not-published truth and routes
+  // to the web editor instead of sending users to a marketplace 404.
+  // (The panels' half of this ticket landed in the audit sweep; these
+  // cards still carried the dead listings.)
+  if (unavailable || !href) {
+    return (
+      <div className="block rounded-2xl border border-white/10 bg-[#111] p-3 opacity-80">
+        <div className="font-medium text-stone-100">{title}</div>
+        <div className="text-xs text-zinc-400 mt-1">{unavailable}</div>
+        <div className="text-xs text-zinc-500 mt-1">{helper}</div>
+      </div>
+    );
+  }
   const isExternal = href.startsWith("http");
   return (
     <a

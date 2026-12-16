@@ -319,6 +319,8 @@ describe("council — decision archive + search", () => {
 
 describe("council — shared proposals, votes, quorum, audit", () => {
   it("A proposes, B sees and votes, quorum updates, audit shows A's name", () => {
+    // Authoring requires membership (FIX-council-008 rider, d4e98ce068).
+    assert.equal(call("member-join", ctxA, {}).ok, true);
     const created = call("proposal-create", ctxA, {
       title: "Adopt the shared charter",
       description: "One council, real members.",
@@ -332,6 +334,11 @@ describe("council — shared proposals, votes, quorum, audit", () => {
     assert.equal(created.result.proposal.eligible, 1);
     assert.equal(created.result.proposal.quorumRequired, 1);
     assert.equal(created.result.proposal.quorumMet, false);
+
+    // A new proposal is a draft, visible to its author alone (FIX-council-001);
+    // the author opens it to the council before anyone else can see or vote.
+    const opened = call("proposal-update", ctxA, { id, status: "voting" });
+    assert.equal(opened.ok, true);
 
     const seen = call("proposal-list", ctxB);
     assert.equal(seen.result.total, 1);
@@ -388,6 +395,8 @@ describe("council — shared proposals, votes, quorum, audit", () => {
   });
 
   it("rejects the Council Chair label and records the account instead", () => {
+    const chairCtx = { actor: { userId: "user_a", displayName: "Council Chair" }, userId: "user_a" };
+    assert.equal(call("member-join", chairCtx, {}).ok, true);
     const created = call("proposal-create", {
       actor: { userId: "user_a", displayName: "Council Chair" },
       userId: "user_a",

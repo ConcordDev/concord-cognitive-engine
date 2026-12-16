@@ -1,0 +1,58 @@
+{
+  "id": "CS-crypto-create-persists",
+  "lens": "crypto",
+  "why": "What Crypto's Add holding form saves is listed after a reload",
+  "path": "/lenses/crypto/redesign",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Add holding"
+      }
+    },
+    {
+      "do": "fill",
+      "target": {
+        "label": "Coin"
+      },
+      "value": "walkcheck-coin"
+    },
+    {
+      "do": "fill",
+      "target": {
+        "label": "Quantity"
+      },
+      "value": "2"
+    },
+    {
+      "do": "fill",
+      "target": {
+        "label": "Total paid (USD)"
+      },
+      "value": "100"
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Save"
+      }
+    },
+    {
+      "do": "goto",
+      "path": "/lenses/crypto/redesign"
+    }
+  ],
+  "expect": [
+    {
+      "visible": {
+        "target": {
+          "text": "WALKCHECK-COIN"
+        }
+      }
+    }
+  ]
+}

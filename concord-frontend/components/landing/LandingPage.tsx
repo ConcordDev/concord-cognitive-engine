@@ -35,7 +35,7 @@ export function LandingPage(_props: LandingPageProps) {
           <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-neon-cyan to-neon-blue flex items-center justify-center">
             <Brain className="w-6 h-6 text-white" />
           </div>
-          <span className="text-2xl font-bold text-white">Concordos</span>
+          <span className="text-2xl font-bold text-white">Concord</span>
         </div>
         <nav className="hidden md:flex items-center gap-6">
           <a href="#features" className="text-gray-400 hover:text-white transition-colors">Features</a>
@@ -58,7 +58,7 @@ export function LandingPage(_props: LandingPageProps) {
 
       {/* Hero Section */}
       <section className="relative z-10 px-8 pt-20 pb-32 max-w-6xl mx-auto text-center">
-        <div className="inline-flex items-center gap-2 px-4 py-2 bg-neon-purple/20 border border-neon-purple/30 rounded-full text-sm text-neon-purple mb-8">
+        <div className="inline-flex items-center gap-2 px-4 py-2 bg-neon-purple/20 border border-neon-purple/30 rounded-full text-sm text-neon-purple-bright mb-8">
           <Zap className="w-4 h-4" />
           <span>Engineering first: checked answers, not guesses</span>
         </div>
@@ -88,7 +88,7 @@ export function LandingPage(_props: LandingPageProps) {
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm font-semibold">
             <span className="px-4 py-2 rounded-lg bg-neon-cyan/10 border border-neon-cyan/20 text-neon-cyan text-center">No ads. Ever.</span>
             <span className="px-4 py-2 rounded-lg bg-neon-blue/10 border border-neon-blue/20 text-neon-blue text-center">No subscriptions.</span>
-            <span className="px-4 py-2 rounded-lg bg-neon-purple/10 border border-neon-purple/20 text-neon-purple text-center">No data extraction.</span>
+            <span className="px-4 py-2 rounded-lg bg-neon-purple/10 border border-neon-purple/20 text-neon-purple-bright text-center">No data extraction.</span>
             <span className="px-4 py-2 rounded-lg bg-neon-green/10 border border-neon-green/20 text-neon-green text-center">Free for all services.</span>
           </div>
         </div>
@@ -125,7 +125,7 @@ export function LandingPage(_props: LandingPageProps) {
             One engine, many workspaces
           </h2>
           <p className="text-gray-400 text-center max-w-2xl mx-auto mb-16">
-            Concordos puts knowledge, AI and real computation in one system, and shows
+            Concord puts knowledge, AI and real computation in one system, and shows
             the working behind what it computes.
           </p>
 
@@ -277,10 +277,10 @@ export function LandingPage(_props: LandingPageProps) {
             <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-neon-cyan to-neon-blue flex items-center justify-center">
               <Brain className="w-4 h-4 text-white" />
             </div>
-            <span className="text-gray-400">Concordos</span>
+            <span className="text-gray-400">Concord</span>
           </div>
           <p className="text-gray-400 text-sm">
-            AI that shows its receipts.
+            A system for the people.
           </p>
         </div>
       </footer>
@@ -313,8 +313,8 @@ function FeatureCard({
   const colorClasses = {
     cyan: 'border-neon-cyan/30 bg-neon-cyan/10 text-neon-cyan',
     blue: 'border-neon-blue/30 bg-neon-blue/10 text-neon-blue',
-    purple: 'border-neon-purple/30 bg-neon-purple/10 text-neon-purple',
-    pink: 'border-neon-pink/30 bg-neon-pink/10 text-neon-pink',
+    purple: 'border-neon-purple/30 bg-neon-purple/10 text-neon-purple-bright',
+    pink: 'border-neon-pink/30 bg-neon-pink/10 text-neon-pink-bright',
     green: 'border-neon-green/30 bg-neon-green/10 text-neon-green',
     orange: 'border-neon-orange/30 bg-neon-orange/10 text-neon-orange',
   };

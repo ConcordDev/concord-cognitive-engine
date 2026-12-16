@@ -100,7 +100,7 @@ export default function VoiceLensPage() {
               </span>
             )}
             <LiveIndicator isLive={isLive} lastUpdated={lastUpdated} compact />
-            <DTUExportButton domain="voice" data={realtimeData || {}} compact />
+            <DTUExportButton domain="voice" data={{}} compact />
           </div>
         </div>
 

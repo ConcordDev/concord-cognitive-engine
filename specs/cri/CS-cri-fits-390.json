@@ -1,0 +1,14 @@
+{
+  "id": "CS-cri-fits-390",
+  "lens": "cri",
+  "why": "CRI fits a 390px phone: nothing wider than the screen",
+  "path": "/lenses/cri",
+  "account": "member",
+  "viewport": "mobile",
+  "steps": [],
+  "expect": [
+    {
+      "noHorizontalScroll": {}
+    }
+  ]
+}

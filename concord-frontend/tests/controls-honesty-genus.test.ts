@@ -56,7 +56,7 @@ describe('logistics-008 — the CTA opens the form; the form sends the date', ()
   const panel = read('components/logistics/ShipmentsPanel.tsx');
   it('the CTA bumps the create signal while switching tabs', () => {
     expect(page).toContain('setCreateSignal((n) => n + 1)');
-    expect(page).toContain('<ShipmentsPanel createSignal={createSignal} />');
+    expect(page).toContain('<ShipmentsPanel createSignal={createSignal} onDataChanged={refreshSummary} />');
   });
   it('the panel opens its form when the signal fires', () => {
     expect(panel).toContain('if (createSignal && createSignal > 0) setCreating(true)');

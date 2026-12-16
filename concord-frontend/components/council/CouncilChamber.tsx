@@ -1,7 +1,7 @@
 'use client';
 
 import { motion } from 'framer-motion';
-import { useState, useMemo, useCallback, useRef } from 'react';
+import { useState, useMemo, useCallback, useRef, useEffect } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { useLensNav } from '@/hooks/useLensNav';
 import { LensShell } from '@/components/lens/LensShell';
@@ -483,6 +483,15 @@ export default function CouncilLensPage() {
   // ----- UI State -----
   const [selectedProposalId, setSelectedProposalId] = useState<string | null>(null);
   const [showCreateProposal, setShowCreateProposal] = useState(false);
+  // FIX-council-004: Escape closes the New Proposal dialog. Focus stays on
+  // the trigger after a click, so a handler on the modal alone never sees
+  // the key — listen on the document while the dialog is open.
+  useEffect(() => {
+    if (!showCreateProposal) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setShowCreateProposal(false); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [showCreateProposal]);
   const [createError, setCreateError] = useState<string | null>(null);
   const [showCreateBudgetItem, setShowCreateBudgetItem] = useState(false);
   const [showCreateCommittee, setShowCreateCommittee] = useState(false);
@@ -503,6 +512,7 @@ export default function CouncilLensPage() {
     impactAssessment: '',
     tags: '',
     votingMethod: 'simple_majority' as VotingMethod,
+    visibility: 'draft' as 'draft' | 'submit',
   });
   const [newBudgetItem, setNewBudgetItem] = useState({
     category: 'Operations',
@@ -684,10 +694,26 @@ export default function CouncilLensPage() {
       tags,
       votingMethod: newProposal.votingMethod,
       authorName: actorName || undefined,
-    }).then((r) => {
+    }).then(async (r) => {
       if (!r.data.ok) {
         setCreateError(r.data.error || 'That proposal could not be created.');
         return;
+      }
+      // FIX-council-001 — the server creates every proposal as a private
+      // draft (author-only until submitted). "Submit now" is the member's
+      // explicit choice: move the fresh draft into discussion. If that
+      // move fails, the proposal still exists as a private draft and we
+      // say so rather than closing as if it had been submitted.
+      if (newProposal.visibility === 'submit') {
+        const createdId = r.data.result?.proposal?.id;
+        const sub = createdId
+          ? await lensRun('council', 'proposal-update', { id: createdId, status: 'discussion' })
+          : null;
+        if (!sub || !sub.data.ok) {
+          setCreateError('Your proposal was saved as a private draft, but submitting it to the council failed. You can submit it later with "Open Discussion" on the proposal.');
+          void reloadShared();
+          return;
+        }
       }
       setCreateError(null);
       setShowCreateProposal(false);
@@ -698,6 +724,7 @@ export default function CouncilLensPage() {
         impactAssessment: '',
         tags: '',
         votingMethod: 'simple_majority',
+        visibility: 'draft',
       });
       return reloadShared();
     });
@@ -3119,6 +3146,22 @@ export default function CouncilLensPage() {
                     placeholder="governance, policy, transparency"
                     className={ds.input}
                   />
+                </div>
+                <div>
+                  <label className={ds.label}>Visibility</label>
+                  <select aria-label="Visibility"
+                    value={newProposal.visibility}
+                    onChange={(e) =>
+                      setNewProposal((p) => ({ ...p, visibility: e.target.value as 'draft' | 'submit' }))
+                    }
+                    className={ds.select}
+                  >
+                    <option value="draft">Private draft — only you can see it until you submit it</option>
+                    <option value="submit">Submit to the council now — visible to all members</option>
+                  </select>
+                  <p className="text-xs text-zinc-400">
+                    Every proposal starts as a private draft. You can also submit a draft later with “Open Discussion” on the proposal.
+                  </p>
                 </div>
               </div>
               <div className="flex justify-end gap-3 px-5 py-4 border-t border-lattice-border">

@@ -76,6 +76,7 @@ import ChatRouteOverlay from './ChatRouteOverlay';
 import ForgeCard from './ForgeCard';
 import { ConfidenceBadge } from '@/components/common/ConfidenceBadge';
 import LowConfidenceTag from '@/components/chat/LowConfidenceTag';
+import ByoFallbackNotice, { readByoNotice, type ByoFallback } from '@/components/chat/ByoFallbackNotice';
 import { showToast } from '@/components/common/Toasts';
 
 // ── Types ──────────────────────────────────────────────────────
@@ -151,6 +152,8 @@ interface ChatMessage {
   // local model answered because the GPU brain was offline.
   answerConfidence?: string | null;
   answerConfidenceReason?: string | null;
+  // The user's own key failed and Concord's free brain answered.
+  byoFallback?: ByoFallback;
 }
 
 interface LensRecommendation {
@@ -492,6 +495,8 @@ export function PersistentChatRail({
         confidence?: { score: number; level: string; factors?: Record<string, { score: number }> } | null;
         answerConfidence?: string;
         answerConfidenceReason?: string;
+        byoFallback?: unknown;
+        byoLimit?: unknown;
       };
       if (d.sessionId === sessionId) {
         const msg: ChatMessage = {
@@ -511,6 +516,7 @@ export function PersistentChatRail({
           confidence: d.confidence || null,
           answerConfidence: d.answerConfidence || null,
           answerConfidenceReason: d.answerConfidenceReason || null,
+          byoFallback: readByoNotice(d.byoFallback, d.byoLimit),
         };
         setMessages(prev => [...prev, msg]);
         setStreamingText('');
@@ -628,6 +634,7 @@ export function PersistentChatRail({
           confidence: data?.confidence || null,
           answerConfidence: data?.answerConfidence || null,
           answerConfidenceReason: data?.answerConfidenceReason || null,
+          byoFallback: readByoNotice(data?.byoFallback, data?.byoLimit),
         };
         setMessages(prev => [...prev, assistantMsg]);
         if (data?.dtuCount != null) setLastDtuCount(data.dtuCount);
@@ -1088,6 +1095,7 @@ export function PersistentChatRail({
                   {msg.role === 'assistant' && (
                     <LowConfidenceTag confidence={msg.answerConfidence} reason={msg.answerConfidenceReason} />
                   )}
+                  {msg.role === 'assistant' && <ByoFallbackNotice fallback={msg.byoFallback} />}
 
                   {/* Confidence score indicator */}
                   {msg.role === 'assistant' && msg.confidence && msg.confidence.score > 0 && (

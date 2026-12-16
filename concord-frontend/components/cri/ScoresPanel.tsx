@@ -8,11 +8,11 @@
  * same three macros with caller-supplied crisis descriptions.
  */
 
-import { useState, useMemo, useCallback } from 'react';
+import { useState, useMemo, useCallback, useEffect } from 'react';
 import { QualityDistribution } from '@/components/cri/QualityDistribution';
 import { useRunArtifact, useArtifacts, useCreateArtifact } from '@/lib/hooks/use-lens-artifacts';
 import { useQuery } from '@tanstack/react-query';
-import { api } from '@/lib/api/client';
+import { api, apiHelpers } from '@/lib/api/client';
 import { motion } from 'framer-motion';
 import {
   BarChart3, TrendingUp, AlertTriangle, Star, ArrowUpDown, Search, FileText,
@@ -77,6 +77,55 @@ export function ScoresPanel() {
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [selectedDtu, setSelectedDtu] = useState<DTUWithCRETI | null>(null);
   const [thresholdFilter, setThresholdFilter] = useState(0);
+
+  // CR-F1: the DTU lifecycle ended at create/use — the detail offered
+  // no edit and no delete, so a minted DTU (including a test mint)
+  // could never be corrected or removed from this lens. The platform
+  // verbs exist (PATCH/DELETE /api/dtus/:id, owner-gated server-side
+  // with protected seeds refused); the detail now surfaces them:
+  // Edit rewrites title + summary, Delete is a two-step confirm, and
+  // a server refusal (protected seed, not the owner) surfaces by name.
+  const [editingDtu, setEditingDtu] = useState(false);
+  const [editForm, setEditForm] = useState({ title: '', summary: '' });
+  const [deleteArm, setDeleteArm] = useState(false);
+  const [dtuBusy, setDtuBusy] = useState(false);
+  const [dtuMsg, setDtuMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  useEffect(() => {
+    setEditingDtu(false);
+    setDeleteArm(false);
+    setDtuMsg(null);
+    if (selectedDtu) setEditForm({ title: selectedDtu.title || '', summary: selectedDtu.summary || '' });
+  }, [selectedDtu?.id]);
+
+  const dtuErrorText = (e: unknown, data?: { error?: string }): string => {
+    const ax = e as { response?: { data?: { error?: string } }; message?: string } | null;
+    return data?.error || ax?.response?.data?.error || ax?.message || 'request failed';
+  };
+  const saveDtuEdit = async () => {
+    if (!selectedDtu) return;
+    setDtuBusy(true); setDtuMsg(null);
+    try {
+      const r = await apiHelpers.dtus.update(selectedDtu.id, { title: editForm.title, summary: editForm.summary });
+      const data = r.data as { ok?: boolean; error?: string };
+      if (data?.ok === false) throw new Error(dtuErrorText(null, data));
+      setDtuMsg({ kind: 'ok', text: 'DTU updated.' });
+      setEditingDtu(false);
+      await refetch();
+    } catch (e) { setDtuMsg({ kind: 'err', text: dtuErrorText(e) }); }
+    finally { setDtuBusy(false); }
+  };
+  const deleteDtu = async () => {
+    if (!selectedDtu) return;
+    setDtuBusy(true); setDtuMsg(null);
+    try {
+      const r = await apiHelpers.dtus.delete(selectedDtu.id);
+      const data = r.data as { ok?: boolean; error?: string };
+      if (data?.ok === false) throw new Error(dtuErrorText(null, data));
+      setSelectedDtu(null);
+      await refetch();
+    } catch (e) { setDtuMsg({ kind: 'err', text: dtuErrorText(e) }); setDeleteArm(false); }
+    finally { setDtuBusy(false); }
+  };
 
   useLensCommand(
     [
@@ -487,6 +536,63 @@ export function ScoresPanel() {
                   This DTU has not been CRETI-scored yet — its record carries the CRETI text, not dimension scores.
                 </p>
               )}
+              {/* CR-F1: the lifecycle controls — edit + delete for this
+                  DTU, owner-gated by the server; refusals surface. */}
+              <div className="mb-3 space-y-2">
+                {!editingDtu ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      onClick={() => { setEditForm({ title: selectedDtu.title || '', summary: selectedDtu.summary || '' }); setEditingDtu(true); }}
+                      className="rounded-md border border-zinc-700 bg-zinc-800/60 px-2.5 py-1 text-[11px] text-zinc-200 hover:border-cyan-500/40 hover:text-cyan-200"
+                    >
+                      Edit DTU
+                    </button>
+                    <button
+                      onClick={() => { if (deleteArm) { void deleteDtu(); } else setDeleteArm(true); }}
+                      disabled={dtuBusy}
+                      className={`rounded-md border px-2.5 py-1 text-[11px] disabled:opacity-50 ${
+                        deleteArm
+                          ? 'border-red-500/50 bg-red-500/15 text-red-300'
+                          : 'border-zinc-700 bg-zinc-800/60 text-zinc-200 hover:border-red-500/40 hover:text-red-300'
+                      }`}
+                    >
+                      {deleteArm ? 'Confirm delete' : 'Delete DTU'}
+                    </button>
+                    {deleteArm && (
+                      <button onClick={() => setDeleteArm(false)} className="text-[11px] text-zinc-400 hover:text-zinc-200">Cancel</button>
+                    )}
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <input
+                      id="cri-dtu-edit-title" name="title" value={editForm.title}
+                      onChange={(e) => setEditForm({ ...editForm, title: e.target.value })}
+                      placeholder="DTU title"
+                      className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-sm text-white placeholder-zinc-600 focus:border-cyan-500/40 focus:outline-none"
+                    />
+                    <textarea
+                      id="cri-dtu-edit-summary" name="summary" value={editForm.summary} rows={3}
+                      onChange={(e) => setEditForm({ ...editForm, summary: e.target.value })}
+                      placeholder="Summary"
+                      className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-sm text-white placeholder-zinc-600 focus:border-cyan-500/40 focus:outline-none"
+                    />
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={() => { void saveDtuEdit(); }} disabled={dtuBusy}
+                        className="rounded-md border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-1 text-[11px] text-cyan-200 hover:bg-cyan-500/20 disabled:opacity-50"
+                      >
+                        Save changes
+                      </button>
+                      <button onClick={() => setEditingDtu(false)} className="text-[11px] text-zinc-400 hover:text-zinc-200">Cancel</button>
+                    </div>
+                  </div>
+                )}
+                {dtuMsg && (
+                  <p role={dtuMsg.kind === 'err' ? 'alert' : undefined} className={`text-[11px] ${dtuMsg.kind === 'err' ? 'text-red-300' : 'text-emerald-300'}`}>
+                    {dtuMsg.text}
+                  </p>
+                )}
+              </div>
               <div className="grid grid-cols-5 gap-3">
                 {CRETI_KEYS.map(key => {
                   const val = cretiScores(selectedDtu)?.[key];

@@ -3,6 +3,7 @@ import { findLensActions } from "../chat-agent.js";
 import { compileToolUniverse } from "../runtime/tool-universe-compiler.js";
 import { MODEL_PROFILES } from "./model-caps.js";
 import { cockpitAgentToolIds, getToolSpec } from "./tool-spec.js";
+import { LANE_SURFACE, LANE_TOOL_SPECS } from "../concord-code/lane-tool-specs.js";
 
 const LENS_INTENT_RE = /\b(lens|log|add|create|schedule|track|record|plan)\b/i;
 const ALWAYS_LENS = new Set(["find_lens_actions", "list_lens_actions", "run_lens_action"]);
@@ -22,7 +23,7 @@ export async function buildToolMenu(a) {
     if (!id || ids.includes(id) || exclude.has(id)) return;
     let spec = specs.get(id);
     if (!spec) {
-      spec = getToolSpec(id, { lensActions: a.lensActions, role: a.role });
+      spec = getToolSpec(id, { lensActions: a.lensActions, role: a.role, surface: a.surface });
       if (!spec) return;
       specs.set(id, spec);
     }
@@ -30,6 +31,13 @@ export async function buildToolMenu(a) {
     reasons[id] = why;
   };
   const goal = String(a.goal || "");
+
+  // A Concord Code lane run sees only its lane tools (the tier gate still checks each call).
+  if (a.surface === LANE_SURFACE) {
+    if (a.declaredTool) add(a.declaredTool, "declared");
+    for (const id of Object.keys(LANE_TOOL_SPECS)) add(id, "lane");
+    return { menu: ids.map((id) => { const s = specs.get(id); return { id, description: s.description, inputSchema: s.inputSchema }; }), reasons };
+  }
 
   // 1-2. The step's own tool and its first fallback.
   if (a.declaredTool) {

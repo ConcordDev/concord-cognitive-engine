@@ -90,3 +90,32 @@ export function dependencyPctError(raw: string): string | null {
   }
   return null;
 }
+
+/** Optional revenue: blank is fine, a negative value is not. */
+export function revenueError(raw: string): string | null {
+  if (!raw.trim()) return null;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 0) return 'Revenue cannot be negative.';
+  return null;
+}
+
+/**
+ * F6 silent-coercion fix (bounties-002, sub-worlds-003, masonry-002): a
+ * controlled <input type="number"> whose state is a NUMBER silently drops
+ * the minus sign — two layers eat it: the number input's own value
+ * sanitization clears the intermediate "-" keystroke, and Number("-") is
+ * NaN so React clears it. The negative never reaches validation or the
+ * server and the saved value is quietly positive. The fix is both halves:
+ * keep the raw string in state (parse only at validation/submit time with
+ * this helper) AND render the field as type="text" inputMode="decimal" so
+ * the "-" survives to state. Blank → null (the caller decides whether
+ * blank is allowed); a numeric string parses to its number with the sign
+ * preserved ("-5" → -5); anything else → null.
+ */
+export function numericValueOrNull(raw: string): number | null {
+  if (raw === null || raw === undefined) return null;
+  const s = String(raw).trim();
+  if (s === '') return null;
+  const n = Number(s);
+  return Number.isFinite(n) ? n : null;
+}

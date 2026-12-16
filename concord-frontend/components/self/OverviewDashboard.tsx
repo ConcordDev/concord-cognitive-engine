@@ -162,7 +162,7 @@ export function OverviewDashboard({ refreshKey, onChanged }: { refreshKey: numbe
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
             {overview.cards.map((c) => (
               <div key={c.metric} className="rounded-lg border border-rose-900/40 bg-rose-950/10 p-3">
-                <div className="text-[10px] uppercase tracking-wider text-rose-400">{c.label}</div>
+                <div className="text-[10px] uppercase tracking-wider font-semibold text-rose-400">{c.label}</div>
                 <div className="mt-1 font-mono text-xl font-semibold text-rose-200">
                   {c.value == null ? '—' : `${c.value}${c.unit}`}
                 </div>

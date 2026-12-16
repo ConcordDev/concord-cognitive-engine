@@ -1327,6 +1327,10 @@ export default function registerPetsActions(registerLensAction) {
     const symptoms = (s.symptoms.get(pet.id) || [])
       .map((x) => ({ date: x.date, symptom: x.symptom, severity: x.severity, note: x.note }))
       .sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    // pets-001: the exported record carries the reminder text too.
+    const reminders = (s.reminders.get(pet.id) || [])
+      .map((r) => ({ title: r.title, kind: r.kind, dueDate: r.dueDate, done: !!r.done }))
+      .sort((a, b) => String(a.dueDate || "9999").localeCompare(String(b.dueDate || "9999")));
     const age = petAge(pet.birthdate);
     const record = {
       spec: "concord-pet-health-record/v1",
@@ -1337,7 +1341,7 @@ export default function registerPetsActions(registerLensAction) {
         ageYears: age ? age.years : null, ageMonths: age ? age.months : null,
         weightKg: pet.weightKg, microchipId: pet.microchipId, neutered: pet.neutered,
       },
-      vaccines, medications, vetVisits, weights, symptoms,
+      vaccines, medications, vetVisits, weights, symptoms, reminders,
       summary: {
         vaccineCount: vaccines.length,
         overdueVaccines: vaccines.filter((v) => v.status === "overdue").length,
@@ -1366,6 +1370,9 @@ export default function registerPetsActions(registerLensAction) {
     tx.push("");
     tx.push(`SYMPTOM HISTORY (${symptoms.length})`);
     for (const x of symptoms) tx.push(`  - ${x.date || "-"}: ${x.symptom} [${x.severity}]`);
+    tx.push("");
+    tx.push(`REMINDERS (${reminders.length})`);
+    for (const r of reminders) tx.push(`  - ${r.title}${r.dueDate ? ` (due ${r.dueDate})` : ""}${r.done ? " [done]" : ""}`);
     return { ok: true, result: { record, text: tx.join("\n"), filename: `health-record-${pet.name.replace(/\s+/g, "-").toLowerCase()}.json` } };
     } catch (e) { return handlerFailure(e); }
 });

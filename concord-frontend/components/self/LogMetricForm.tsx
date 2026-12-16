@@ -64,6 +64,11 @@ export function LogMetricForm({ onLogged }: { onLogged: () => void }) {
 
   const submit = async () => {
     setErr(null);
+    // An untouched field is not a zero reading: Number('') is 0, so
+    // without this check an empty value silently logged a 0 reading
+    // and the server's own "value required" refusal never fired
+    // (FIX-self-002 empty leg, re-walked 2026-12-01).
+    if (value.trim() === '') { setErr('Enter a value'); return; }
     const num = Number(value);
     if (!Number.isFinite(num)) { setErr('Enter a number'); return; }
     setBusy(true);
@@ -77,7 +82,7 @@ export function LogMetricForm({ onLogged }: { onLogged: () => void }) {
 
   return (
     <div className="rounded-lg border border-rose-900/40 bg-rose-950/10 p-3">
-      <div className="mb-2 text-[11px] uppercase tracking-wider text-rose-400">Log a reading</div>
+      <div className="mb-2 text-[11px] uppercase tracking-wider font-semibold text-rose-400">Log a reading</div>
       <div className="flex flex-wrap items-center gap-2">
         <label className="text-[11px] text-rose-200">
           Metric
@@ -118,7 +123,7 @@ export function LogMetricForm({ onLogged }: { onLogged: () => void }) {
       {recent.length > 0 && (
         <div className="mt-3">
           <div className="mb-1.5 flex flex-wrap items-center gap-2">
-            <span className="text-[11px] uppercase tracking-wider text-rose-400">Reading history</span>
+            <span className="text-[11px] uppercase tracking-wider font-semibold text-rose-400">Reading history</span>
             <select aria-label="Filter history by metric" value={historyMetric} onChange={(e) => setHistoryMetric(e.target.value)}
               className="rounded border border-rose-900/40 bg-black px-1.5 py-1 text-[11px] text-rose-100">
               <option value="">All metrics</option>
@@ -140,6 +145,10 @@ export function LogMetricForm({ onLogged }: { onLogged: () => void }) {
             <li key={row.id} className="flex items-center justify-between gap-2 text-xs text-rose-200">
               {editId === row.id ? (
                 <input value={editValue} onChange={(e) => setEditValue(e.target.value)} aria-label={`Edit ${row.metric}`} className="w-24 rounded border border-rose-900/40 bg-black px-1 py-0.5 text-rose-100" onBlur={async () => {
+                  // Same empty-is-not-zero rule as the log path: an
+                  // emptied edit field must not rewrite the reading
+                  // to 0 on blur (FIX-self-002 empty leg).
+                  if (editValue.trim() === '') { setErr('Enter a value'); setEditId(null); return; }
                   const n = Number(editValue);
                   const d = await lensRun('self', 'reading-update', { id: row.id, value: n });
                   if (d.data?.ok) { setEditId(null); await loadRecent(); onLogged(); }

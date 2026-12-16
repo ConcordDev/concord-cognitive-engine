@@ -161,27 +161,6 @@ export function BillingWorkbench({ tab }: { tab: BillingView }) {
     },
   });
 
-  // Subscribe
-  const subscribeMutation = useMutation({
-    mutationFn: async (tier: string) => {
-      const amount = tier === 'pro' ? 1000 : tier === 'teams' ? 5000 : 100;
-      const res = await apiHelpers.economy.buy({ amount, source: `subscription-${tier}` });
-      return res.data;
-    },
-    onSuccess: (data) => {
-      if (data?.url) {
-        window.location.href = data.url;
-      } else {
-        queryClient.invalidateQueries({ queryKey: ['wallet'] });
-        queryClient.invalidateQueries({ queryKey: ['economy-config'] });
-        queryClient.invalidateQueries({ queryKey: ['economy-history'] });
-      }
-    },
-    onError: (err) => {
-      console.error('Subscription failed:', err instanceof Error ? err.message : err);
-    },
-  });
-
   const tokenPackages: TokenPackage[] = config?.tokenPackages || [];
   const transactions: Transaction[] = useMemo(() => historyData?.transactions || [], [historyData]);
 
@@ -276,7 +255,7 @@ export function BillingWorkbench({ tab }: { tab: BillingView }) {
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         {[
           { icon: Coins, color: 'bg-neon-cyan/20', iconColor: 'text-neon-cyan', label: 'Token Balance', value: walletLoading ? '...' : `${(wallet?.balance || 0).toLocaleString()} CT` },
-          { icon: Crown, color: 'bg-neon-purple/20', iconColor: 'text-neon-purple', label: 'Current Tier', value: walletLoading ? '...' : (wallet?.tier || 'free'), capitalize: true },
+          { icon: Crown, color: 'bg-neon-purple/20', iconColor: 'text-neon-purple-bright', label: 'Current Tier', value: walletLoading ? '...' : (wallet?.tier || 'free'), capitalize: true },
           { icon: Zap, color: 'bg-neon-green/20', iconColor: 'text-neon-green', label: 'Daily Ingest', value: walletLoading ? '...' : (wallet?.ingestStatus?.limit === -1 ? 'Unlimited' : `${wallet?.ingestStatus?.remaining || 0}/${wallet?.ingestStatus?.limit || 10}`) },
           { icon: Receipt, color: 'bg-amber-500/20', iconColor: 'text-amber-400', label: 'Transactions', value: `${transactions.length}` },
         ].map((stat, i) => (
@@ -483,10 +462,10 @@ export function BillingWorkbench({ tab }: { tab: BillingView }) {
                   const typeColors: Record<string, string> = {
                     purchase: 'bg-neon-green/20 text-neon-green',
                     credit: 'bg-neon-cyan/20 text-neon-cyan',
-                    usage: 'bg-neon-pink/20 text-neon-pink',
-                    spend: 'bg-neon-pink/20 text-neon-pink',
-                    debit: 'bg-neon-pink/20 text-neon-pink',
-                    transfer: 'bg-neon-purple/20 text-neon-purple',
+                    usage: 'bg-neon-pink/20 text-neon-pink-bright',
+                    spend: 'bg-neon-pink/20 text-neon-pink-bright',
+                    debit: 'bg-neon-pink/20 text-neon-pink-bright',
+                    transfer: 'bg-neon-purple/20 text-neon-purple-bright',
                   };
                   return (
                     <div key={tx.id} className="grid grid-cols-12 gap-4 px-4 py-3 text-sm hover:bg-lattice-elevated/50 transition-colors">
@@ -521,61 +500,18 @@ export function BillingWorkbench({ tab }: { tab: BillingView }) {
       {/* ============ SUBSCRIPTIONS & TOKENS TAB ============ */}
       {tab === 'subscriptions' && (
         <div className="space-y-8">
-          {/* Subscription Tiers */}
+          {/* Plan — GB-1630 (2026-12-02): the platform has ONE plan, Free.
+              The Pro $12 and Teams $29 subscription tiers are retired;
+              nothing is paywalled and there is nothing to subscribe to. */}
           <div>
-            <h2 className="text-xl font-semibold text-white mb-4">Subscription Plans</h2>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {/* Free Tier */}
-              <TierCard
-                name="Free"
-                price={0}
-                features={[
-                  'All 62 lenses',
-                  'Unlimited DTUs',
-                  'Marketplace access',
-                  '10 pages/day ingest',
-                  '100 tokens/month',
-                ]}
-                current={wallet?.tier === 'free'}
-                onSelect={() => subscribeMutation.mutate('free')}
-                disabled={wallet?.tier === 'free'}
-              />
-
-              {/* Pro Tier */}
-              <TierCard
-                name="Pro"
-                price={12}
-                features={[
-                  'Everything in Free',
-                  'Unlimited ingest',
-                  'Cloud sync',
-                  'Priority support',
-                  '2,000 tokens/month',
-                ]}
-                current={wallet?.tier === 'pro'}
-                popular={true}
-                onSelect={() => subscribeMutation.mutate('pro')}
-                loading={subscribeMutation.isPending}
-                disabled={!config?.stripeEnabled}
-              />
-
-              {/* Teams Tier */}
-              <TierCard
-                name="Teams"
-                price={29}
-                priceNote="/seat"
-                features={[
-                  'Everything in Pro',
-                  'Team collaboration',
-                  'Shared vaults',
-                  'Analytics dashboard',
-                  '5,000 tokens/month',
-                ]}
-                current={wallet?.tier === 'teams'}
-                onSelect={() => subscribeMutation.mutate('teams')}
-                loading={subscribeMutation.isPending}
-                disabled={!config?.stripeEnabled}
-              />
+            <h2 className="text-xl font-semibold text-white mb-4">Your Plan</h2>
+            <div className="bg-lattice-surface border border-lattice-border rounded-xl p-6">
+              <p className="text-white font-medium">Free — the whole platform</p>
+              <p className="text-gray-400 text-sm mt-1">
+                Every lens, marketplace access and unlimited DTUs are free, forever.
+                Concord earns only when you transact: a 2% coin fee and a 4%
+                marketplace fee, charged at transaction — never a subscription.
+              </p>
             </div>
           </div>
 
@@ -648,9 +584,9 @@ export function BillingWorkbench({ tab }: { tab: BillingView }) {
                 <h3 className="font-semibold text-white mb-2">Marketplace Fees</h3>
                 <ul className="space-y-1 text-gray-400">
                   <li>* 4% marketplace fee on sales</li>
-                  <li>* 70% goes to the creator</li>
-                  <li>* 20% goes to referenced DTUs (royalties)</li>
-                  <li>* 10% goes to Concord treasury</li>
+                  <li>* Of the fees collected, 80% goes to treasury reserves</li>
+                  <li>* 10% goes to operating costs</li>
+                  <li>* 10% goes to payroll</li>
                 </ul>
               </div>
 
@@ -976,91 +912,3 @@ export function BillingWorkbench({ tab }: { tab: BillingView }) {
   );
 }
 
-// ---------------------------------------------------------------------------
-// Tier Card Component
-// ---------------------------------------------------------------------------
-
-function TierCard({
-  name,
-  price,
-  priceNote,
-  features,
-  current,
-  popular,
-  onSelect,
-  loading,
-  disabled,
-}: {
-  name: string;
-  price: number;
-  priceNote?: string;
-  features: string[];
-  current?: boolean;
-  popular?: boolean;
-  onSelect: () => void;
-  loading?: boolean;
-  disabled?: boolean;
-}) {
-  return (
-    <div
-      className={`relative bg-lattice-surface border rounded-xl p-6 ${
-        popular ? 'border-neon-purple shadow-lg shadow-neon-purple/20' : 'border-lattice-border'
-      } ${current ? 'ring-2 ring-neon-green' : ''}`}
-    >
-      {popular && (
-        <div className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-1 bg-neon-purple text-white text-xs font-bold rounded-full flex items-center gap-1">
-          <Sparkles className="w-3 h-3" />
-          Popular
-        </div>
-      )}
-
-      {current && (
-        <div className="absolute -top-3 right-4 px-3 py-1 bg-neon-green text-white text-xs font-bold rounded-full">
-          Current
-        </div>
-      )}
-
-      <h3 className="text-xl font-bold text-white mb-2">{name}</h3>
-
-      <div className="mb-4">
-        <span className="text-4xl font-bold text-white">${price}</span>
-        <span className="text-gray-400">/mo{priceNote}</span>
-      </div>
-
-      <ul className="space-y-2 mb-6">
-        {features.map((feature, i) => (
-          <li key={i} className="flex items-center gap-2 text-sm text-gray-300">
-            <Check className="w-4 h-4 text-neon-green flex-shrink-0" />
-            {feature}
-          </li>
-        ))}
-      </ul>
-
-      <button
-        onClick={onSelect}
-        disabled={current || loading || disabled}
-        className={`w-full py-3 rounded-lg font-medium transition-all flex items-center justify-center gap-2 ${
-          current
-            ? 'bg-neon-green/20 text-neon-green cursor-default'
-            : popular
-            ? 'bg-neon-purple text-white hover:bg-neon-purple/80'
-            : 'bg-lattice-elevated text-white hover:bg-lattice-border'
-        } disabled:opacity-50 disabled:cursor-not-allowed`}
-      >
-        {current ? (
-          <>
-            <Check className="w-4 h-4" />
-            Current Plan
-          </>
-        ) : loading ? (
-          'Processing...'
-        ) : (
-          <>
-            {price === 0 ? 'Get Started' : 'Upgrade'}
-            <ArrowRight className="w-4 h-4" />
-          </>
-        )}
-      </button>
-    </div>
-  );
-}

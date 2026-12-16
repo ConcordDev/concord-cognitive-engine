@@ -201,7 +201,7 @@ export function TideActionStack() {
 
   const actions: Array<{ id: ActionId; label: string; desc: string; icon: React.ComponentType<{ className?: string }>; accent: string; handler: () => void; disabled?: boolean }> = [
     { id: 'mint',    label: windowDtuId   ? 'Window saved'   : 'Mint window',     desc: windowDtuId   ? `DTU ${windowDtuId.slice(0, 8)}…`   : 'Private DTU with full predictions',         icon: Sparkles, accent: '#06b6d4', handler: actMint,    disabled: !preds.length || !!windowDtuId },
-    { id: 'dm',      label: 'DM boating brief',                                    desc: preds.length ? 'DM the day\'s high/low window' : 'Load tides first',                              icon: Send,     accent: '#ec4899', handler: actDm,      disabled: !preds.length },
+    { id: 'dm',      label: 'DM boating brief',                                    desc: preds.length ? 'DM the day\'s high/low window' : 'Load tides first',                              icon: Send,     accent: '#f472b6', handler: actDm,      disabled: !preds.length },
     { id: 'publish', label: publishedDtuId ? 'Brief published' : 'Publish mariner', desc: publishedDtuId ? `DTU ${publishedDtuId.slice(0, 8)}…` : 'Public DTU + federation flag',          icon: Globe,    accent: '#22c55e', handler: actPublish, disabled: !preds.length || !!publishedDtuId },
     { id: 'agent',   label: 'Best window (agent)',                                  desc: 'Agent picks the safest 2-3h window for your activity',                                          icon: Wand2,    accent: '#eab308', handler: actAgent,   disabled: !preds.length },
     { id: 'csv',     label: 'Copy CSV',                                             desc: preds.length ? `${preds.length} predictions → clipboard` : '—',                                  icon: FileDown, accent: '#3b82f6', handler: actCsv,     disabled: !preds.length },
@@ -249,7 +249,7 @@ export function TideActionStack() {
             <span className="text-[10px] text-zinc-400 font-mono">{stationName}</span>
           </div>
           <div className="mt-1 text-[11px] text-zinc-400">
-            Next: {new Date(next.time).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })}
+            Next: {new Date(next.time).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })} GMT
             {after && ` · after that: ${after.type} ${after.height.toFixed(2)}m at ${new Date(after.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`}
           </div>
         </div>

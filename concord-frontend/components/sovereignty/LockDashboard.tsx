@@ -26,6 +26,13 @@ const defaultInvariants = [
   { id: '5', name: 'OWNER_CONTROL', status: 'enforced' as const, description: 'Owner maintains full control' },
 ];
 
+function formatAuditStamp(value: string): string {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return new Date(`${value}T12:00:00`).toLocaleDateString();
+  }
+  return new Date(value).toLocaleString();
+}
+
 export function LockDashboard({ status, compact = false }: LockDashboardProps) {
   const lockPercentage = status?.overallLock ?? 70;
   const invariants = status?.invariants ?? defaultInvariants;
@@ -139,7 +146,13 @@ export function LockDashboard({ status, compact = false }: LockDashboardProps) {
       {/* Last Audit */}
       {status?.lastAudit && (
         <p className="text-xs text-gray-400 text-center">
-          Last audit: {new Date(status.lastAudit).toLocaleString()}
+          {/* The history title is a date-only string ("2026-12-02").
+              new Date() parses that as UTC midnight, so a locale
+              rendering west of UTC showed the PREVIOUS day ("12/1,
+              7:00 PM") for the same audit the History row dates
+              2026-12-02. Anchor date-only values at local noon so the
+              rendered day is the recorded day. */}
+          Last audit: {formatAuditStamp(status.lastAudit)}
         </p>
       )}
     </div>

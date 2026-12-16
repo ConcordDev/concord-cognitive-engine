@@ -41,6 +41,7 @@ import { isTopologyRideable } from "./ecosystem/mount-eligibility.js";
 import { resolveVariant } from "./creature-breed-alchemy.js";
 import { announceCreatureBorn } from "./concordia-creatures.js";
 import { HUB_WORLD_ID } from "./world-ids.js";
+import { taxonomyForSpecies } from "./species-taxonomy.js";
 
 /**
  * WS4: derive a normalized skill descriptor { name, element, maxDamage, rangeM }
@@ -286,6 +287,30 @@ export function generateHybrid(db, { a, b, environment = null, generation = 1 })
     } catch { /* breed-alchemy best-effort — neutral pass-through */ }
   }
 
+  // Pair-4 F2 — a bred hybrid is a new SPECIES and gets a real species id:
+  // deterministic from the parent species, so the same cross always names
+  // the same species (wolf x deer = wolf_deer_hybrid). Stamped on the
+  // blueprint so it persists inside creature_lineage.blueprint, where
+  // bredSpeciesRecord() resolves it for the taxonomy verb and for
+  // creature-publish. Parents whose species cannot be determined leave the
+  // hybrid unregistered (honest — the pen path always carries species ids).
+  const parentSpeciesOf = (p) => {
+    const raw = p?.species_id || p?.speciesId || null;
+    return raw ? String(raw).toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") : null;
+  };
+  const spA = parentSpeciesOf(a);
+  const spB = parentSpeciesOf(b);
+  if (spA && spB) {
+    blueprint.species_id = `${spA}_${spB}_hybrid`;
+    const taxA = taxonomyForSpecies(spA);
+    const taxB = taxonomyForSpecies(spB);
+    blueprint.taxonomy = {
+      clade: taxA.clade,
+      topology,
+      diet: taxA.diet === taxB.diet ? taxA.diet : "omnivore",
+    };
+  }
+
   // Stability — measure parent divergence:
   //   topology distance + world difference + mass ratio
   const massRatio = Math.abs(a.massKg - b.massKg) / Math.max(a.massKg, b.massKg);
@@ -422,6 +447,32 @@ export function maybeCrossbreed(db, { a, b, environment, sameEnvironmentBonus = 
     catch { /* presentation optional */ }
   }
   return hybrid;
+}
+
+/**
+ * Resolve a bred species id to its registered record — the most recent
+ * lineage blueprint minted under that species id. Returns
+ * { species_id, childId, blueprint, taxonomy } or null. This is the registry
+ * the taxonomy verb and creature-publish consult for bred species; authored
+ * species never resolve here (the authored catalog answers first). Bred
+ * records are few, so a newest-first scan of lineage blueprints is
+ * proportionate.
+ */
+export function bredSpeciesRecord(db, speciesId) {
+  if (!db || !speciesId) return null;
+  try {
+    ensureCrossbreedingTables(db);
+    const rows = db.prepare(`SELECT child_id, blueprint FROM creature_lineage WHERE blueprint IS NOT NULL ORDER BY created_at DESC`).all();
+    for (const r of rows) {
+      try {
+        const bp = JSON.parse(r.blueprint);
+        if (bp?.species_id === speciesId) {
+          return { species_id: speciesId, childId: r.child_id, blueprint: bp, taxonomy: bp.taxonomy || null };
+        }
+      } catch { /* skip unparseable blueprint */ }
+    }
+  } catch { /* no lineage table */ }
+  return null;
 }
 
 /** Read lineage for a creature — direct parents and children. */

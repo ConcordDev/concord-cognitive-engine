@@ -110,4 +110,13 @@ ignore = [
     "RUSTSEC-2024-0414", # gdkx11-sys 0.18.2
     "RUSTSEC-2024-0415", # gtk 0.18.2
     "RUSTSEC-2024-0420", # gtk-sys 0.18.2
+
+    # ── RUSTSEC-2026-0543 — chrono 0.4.45, `unmaintained` ─────────────────────
+    # Not a vulnerability; the advisory states no fixed upgrade exists.
+    # Reached ONLY as `tauri-utils -> serde_with -> chrono` (traced through
+    # Cargo.lock 2026-12-10: serde_with is chrono's sole dependent, and
+    # tauri-utils is serde_with's sole dependent). concord-shell has no direct
+    # chrono dependency and no call into it. Delete when tauri-utils or
+    # serde_with drops it.
+    "RUSTSEC-2026-0543",
 ]

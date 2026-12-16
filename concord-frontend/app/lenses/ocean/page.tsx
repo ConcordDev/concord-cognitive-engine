@@ -110,13 +110,13 @@ export default function OceanLensPage() {
         {visited.includes('tides') && (
           <div className="space-y-4" hidden={activeTab !== 'tides'}>
             <NoaaTidesPanel />
-            <section className="rounded-2xl border border-white/10 bg-[#111] p-4">
+            <section className="rounded-2xl border border-lattice-border bg-lattice-surface p-4">
               <TidePredictions />
             </section>
             <section>
               <TideActionStack />
             </section>
-            <section className="rounded-2xl border border-white/10 bg-[#111] p-4">
+            <section className="rounded-2xl border border-lattice-border bg-lattice-surface p-4">
               <NoaaStationExplorer />
             </section>
           </div>
@@ -124,10 +124,10 @@ export default function OceanLensPage() {
 
         {visited.includes('waves') && (
           <div className="space-y-4" hidden={activeTab !== 'waves'}>
-            <section className="rounded-2xl border border-white/10 bg-[#111] p-4">
+            <section className="rounded-2xl border border-lattice-border bg-lattice-surface p-4">
               <WaveEcosystemPanel />
             </section>
-            <section className="rounded-2xl border border-white/10 bg-[#111] p-4">
+            <section className="rounded-2xl border border-lattice-border bg-lattice-surface p-4">
               <TidalSalinityPanel />
             </section>
           </div>
@@ -147,7 +147,7 @@ export default function OceanLensPage() {
         )}
 
         {activeTab === 'map' && (
-          <div className="rounded-2xl border border-white/10 bg-[#111] p-4">
+          <div className="rounded-2xl border border-lattice-border bg-lattice-surface p-4">
             <h3 className="text-sm font-semibold text-white mb-3 flex items-center gap-2">
               <Map className="w-4 h-4 text-cyan-400" /> Logged Spots
             </h3>

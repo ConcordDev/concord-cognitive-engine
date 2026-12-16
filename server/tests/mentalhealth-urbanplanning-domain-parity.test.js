@@ -1,5 +1,10 @@
 // Contract tests for mental-health (crisis hotlines + CDC BRFSS) +
 // urban-planning (Census ACS + HUD Income Limits) real-data macros.
+// Disclosed update (FIX-urban-planning-001 honest-message build,
+// office-ruled 2026-12-01): census-acs-county refuses with "Census
+// API key not configured" when CENSUS_API_KEY is unset, so the ACS
+// leg below sets a dummy key to reach its stubbed fetch; its parsing
+// and percentage assertions are unchanged.
 
 import { describe, it, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
@@ -104,16 +109,23 @@ describe("urban-planning.census-acs-county", () => {
           // carries the corrected variable set. Bachelor's-or-higher is
           // 022+023+024+025 (60000+30000+20000+10000 = 120000 → the 20%
           // pin below now proves the SUM, where the old mock's single
-          // _022 column priced the bachelor's-only misread). 60+ commute
-          // is _014+_015 (40000+20000 = 60000 → the 15% pin); _013 (the
-          // 45–59 bucket) carries a decoy 250000 — if the code read the
-          // wrong bucket again the pin would read 62.5%, not 15%.
-          ["B01003_001E", "B19013_001E", "B01002_001E", "B15003_022E", "B15003_023E", "B15003_024E", "B15003_025E", "B15003_001E", "B25003_002E", "B25003_003E", "B08303_001E", "B08303_013E", "B08303_014E", "B08303_015E", "NAME", "state", "county"],
+          // _022 column priced the bachelor's-only misread).
+          // CORRECTED AGAIN (FIX-urban-planning-001 variables build,
+          // desk diagnosis GB-1618, 2026-12-01): the F2-era names were
+          // themselves wrong — B08303_014E/_015E do not exist (the table
+          // ends at _013E; Census's published B08303 metadata: _011E is
+          // 45–59, _012E is 60–89, _013E is 90+). 60+ commute is now
+          // _012+_013 (40000+20000 = 60000 → the same 15% pin); _011
+          // (the true 45–59 bucket) carries the decoy 250000 — if the
+          // code read the wrong bucket the pin would read 62.5%, not 15%.
+          ["B01003_001E", "B19013_001E", "B01002_001E", "B15003_022E", "B15003_023E", "B15003_024E", "B15003_025E", "B15003_001E", "B25003_002E", "B25003_003E", "B08303_001E", "B08303_011E", "B08303_012E", "B08303_013E", "NAME", "state", "county"],
           ["873965", "126187", "40.4", "60000", "30000", "20000", "10000", "600000", "150000", "200000", "400000", "250000", "40000", "20000", "San Francisco County, California", "06", "075"],
         ]),
       };
     };
+    process.env.CENSUS_API_KEY = "test-key-not-real";
     const r = await call("urban-planning.census-acs-county", ctxA, { stateFips: "06", countyFips: "075" });
+    delete process.env.CENSUS_API_KEY;
     assert.equal(r.ok, true);
     assert.match(capturedUrl, /api\.census\.gov\/data\/2023\/acs\/acs5/);
     assert.match(capturedUrl, /for=county:075/);

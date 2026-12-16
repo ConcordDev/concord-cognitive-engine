@@ -305,10 +305,28 @@ function Viewport({ scene, selectedId, onSelect, canvasRef, simRunning, meshRefs
 // ---------------------------------------------------------------------------
 // Main studio surface.
 // ---------------------------------------------------------------------------
-export function SceneStudio({ onCountsStale }: { onCountsStale?: () => void } = {}) {
+export function SceneStudio({ onCountsStale, onSceneChange }: { onCountsStale?: () => void; onSceneChange?: (s: { id: string; name: string } | null) => void } = {}) {
   const [scenes, setScenes] = useState<SceneSummary[]>([]);
   const [scene, setScene] = useState<SceneModel | null>(null);
+
+  // FIX-ar-004: report the loaded scene to the page so its fixed
+  // "Start preview" button can render the saved scene. The button
+  // previously only toggled the viewport and the scene never reached
+  // the preview — this studio held the only reference to it. Reports
+  // only on id/name change, not on every object edit (patchScene
+  // replaces the scene object on each edit).
+  const reportedSceneRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!onSceneChange) return;
+    const key = scene ? `${scene.id} ${scene.name}` : null;
+    if (key === reportedSceneRef.current) return;
+    reportedSceneRef.current = key;
+    onSceneChange(scene ? { id: scene.id, name: scene.name } : null);
+  }, [scene, onSceneChange]);
   const [transformDraft, setTransformDraft] = useState<Record<string, string>>({});
+  // FIX-ar-002: refused transform entries name their refusal inline; the
+  // last valid value stays applied.
+  const [transformError, setTransformError] = useState<Record<string, string>>({});
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [panel, setPanel] = useState<'inspector' | 'behaviors' | 'animation' | 'targets' | 'publish' | 'capture'>('inspector');
   // The real react-three-fiber WebGL canvas the Viewport renders into —
@@ -764,7 +782,7 @@ export function SceneStudio({ onCountsStale }: { onCountsStale?: () => void } = 
                 className={cn(
                   'text-xs px-2 py-1 rounded-md border flex items-center gap-1',
                   o.id === selectedId
-                    ? 'border-neon-purple text-neon-purple bg-neon-purple/10'
+                    ? 'border-neon-purple text-neon-purple-bright bg-neon-purple/10'
                     : 'border-lattice-border text-gray-400 hover:text-white',
                 )}
               >
@@ -796,7 +814,7 @@ export function SceneStudio({ onCountsStale }: { onCountsStale?: () => void } = 
                 onClick={() => setPanel(id)}
                 className={cn(
                   'flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs',
-                  panel === id ? 'bg-neon-purple/20 text-neon-purple' : 'text-gray-400 hover:text-white',
+                  panel === id ? 'bg-neon-purple/20 text-neon-purple-bright' : 'text-gray-400 hover:text-white',
                 )}
               >
                 <Icon className="w-3.5 h-3.5" /> {label}
@@ -850,32 +868,50 @@ export function SceneStudio({ onCountsStale }: { onCountsStale?: () => void } = 
                       <label className={ds.label}>{field}</label>
                       <div className="grid grid-cols-1 md:grid-cols-3 gap-1">
                         {(['x', 'y', 'z'] as const).map((axis) => (
-                          <input
-                            key={axis}
-                            type="number"
-                            step={field === 'rotation' ? 0.1 : 0.1}
-                            className={cn(ds.input, 'text-xs px-2 py-1')}
-                            value={transformDraft[`${field}.${axis}`] ?? selectedObject[field][axis]}
-                            onChange={(e) => {
-                              const raw = e.target.value;
-                              const key = `${field}.${axis}`;
-                              if (raw === '' || raw === '-' || raw === '.' || raw === '-.' || raw.endsWith('.')) {
-                                setTransformDraft((d) => ({ ...d, [key]: raw }));
-                                return;
-                              }
-                              const n = Number(raw);
-                              if (!Number.isFinite(n)) return;
-                              setTransformDraft((d) => {
-                                const next = { ...d };
-                                delete next[key];
-                                return next;
-                              });
-                              patchObject(selectedObject.id, {
-                                [field]: { ...selectedObject[field], [axis]: n },
-                              } as Partial<SceneObject>);
-                            }}
-                            aria-label={`${field} ${axis}`}
-                          />
+                          <span key={axis} className="block">
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              className={cn(ds.input, 'text-xs px-2 py-1')}
+                              value={transformDraft[`${field}.${axis}`] ?? selectedObject[field][axis]}
+                              onChange={(e) => {
+                                const raw = e.target.value;
+                                const key = `${field}.${axis}`;
+                                const refuse = (msg: string) => {
+                                  setTransformDraft((d) => ({ ...d, [key]: raw }));
+                                  setTransformError((d) => ({ ...d, [key]: msg }));
+                                };
+                                if (!/^-?\d*\.?\d*$/.test(raw)) { refuse('Enter a number.'); return; }
+                                if (raw === '' || raw === '-' || raw === '.' || raw === '-.' || raw.endsWith('.')) {
+                                  setTransformDraft((d) => ({ ...d, [key]: raw }));
+                                  setTransformError((d) => { const next = { ...d }; delete next[key]; return next; });
+                                  return;
+                                }
+                                const n = Number(raw);
+                                if (!Number.isFinite(n)) { refuse('Enter a number.'); return; }
+                                if (field === 'scale' && n < 0) { refuse("Scale can't be negative."); return; }
+                                setTransformDraft((d) => {
+                                  const next = { ...d };
+                                  delete next[key];
+                                  return next;
+                                });
+                                setTransformError((d) => { const next = { ...d }; delete next[key]; return next; });
+                                patchObject(selectedObject.id, {
+                                  [field]: { ...selectedObject[field], [axis]: n },
+                                } as Partial<SceneObject>);
+                              }}
+                              onBlur={() => {
+                                const key = `${field}.${axis}`;
+                                setTransformDraft((d) => { const next = { ...d }; delete next[key]; return next; });
+                                setTransformError((d) => { const next = { ...d }; delete next[key]; return next; });
+                              }}
+                              aria-label={`${field} ${axis}`}
+                              aria-invalid={transformError[`${field}.${axis}`] ? true : undefined}
+                            />
+                            {transformError[`${field}.${axis}`] && (
+                              <span role="alert" className="block text-[11px] text-red-400">{transformError[`${field}.${axis}`]}</span>
+                            )}
+                          </span>
                         ))}
                       </div>
                     </div>

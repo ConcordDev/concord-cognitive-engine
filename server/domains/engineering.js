@@ -137,6 +137,34 @@ const MATERIAL_LIBRARY = {
     E: 3500, yield: 50, ultimate: 60, density: 1240, poisson: 0.36,
     cte: 68, thermalK: 0.13, costPerKg: 2.2,
   },
+  'hdpe': {
+    label: 'HDPE (high-density polyethylene)', category: 'polymer',
+    E: 1200, yield: 26, ultimate: 31, density: 955, poisson: 0.41,
+    cte: 200, thermalK: 0.40, costPerKg: null,
+    status: 'sourced',
+    source: 'HDPE grades as read in server/lib/conkay/knowledge (constituent-properties.js, constituents.js): density 941–970 kg/m3 (ASTM D4976 classes; ExxonMobil HMA 016); E 970–1410 MPa, tensile 1200 (INEOS Rigidex HD5218EA, ISO 527-2); yield 23–29.1 MPa (HMA 016; LyondellBasell Alathon H6011); Poisson 0.41 (Sahu 2023, single source); thermal conductivity 0.37–0.431 W/mK; CTE 180–220 um/mK. Nominals are span representatives for screening, not a grade datasheet.',
+  },
+  'pet': {
+    label: 'PET (polyethylene terephthalate)', category: 'polymer',
+    E: 2900, yield: 57, ultimate: 65, density: 1370, poisson: 0.40,
+    cte: 70, thermalK: 0.24, costPerKg: null,
+    status: 'default-cited',
+    source: 'Typical published ranges for semi-crystalline PET (handbook aggregate values; no single grade datasheet read): density 1330–1400 kg/m3, E 2800–3100 MPa, yield 55–60 MPa.',
+  },
+  'recycled-pp': {
+    label: 'Recycled PP (impact-grade, post-consumer)', category: 'polymer',
+    E: 1100, yield: 20, ultimate: 25, density: 920, poisson: 0.36,
+    cte: 104, thermalK: 0.17, costPerKg: null,
+    status: 'sourced',
+    source: 'Recycled impact-grade PP as read in server/lib/conkay/knowledge/copolymer-candidates.js: density 902–940 kg/m3 (MBA PP 2143; Vinmar VERDANT RRPI1520K / VINPOL RRPI50Y); E 900–1305 MPa, tensile 1100 (MBA PP 2143, ISO 527); yield 19–22.2 MPa; Poisson 0.341–0.370 (Takayama 2025); CTE 104 um/mK and thermal conductivity 0.17 W/mK are a generic PP\'s (Yun 2023), flagged there. Recycled streams vary by lot: measure (ASTM D792, D638).',
+  },
+  'blend-d-composite': {
+    label: 'Recycled-plastic composite (USB Blend D style)', category: 'composite',
+    E: 1500, yield: 25, ultimate: 30, density: 1110, poisson: 0.40,
+    cte: 150, thermalK: 0.45, costPerKg: null,
+    status: 'assumed-bounded',
+    source: 'Formulation per server/lib/conkay/knowledge/fixtures/usb-blend-d.txt (HDPE 65–70 %, HDPE/HC co-polymer 10–15 %, basalt fibre 5–8 %, CaCO3 3–5 %, graphene 2–3 %, silica 1–2 %). Density 1110 kg/m3 is computed by rule of mixtures over the sourced constituent densities (knowledge/constituents.js). Stiffness and strength are assumed-bounded screening values near the HDPE matrix span: the knowledge layer does not compute this six-constituent blend\'s stiffness (see demos/blend-d-candidates.js) — results with this material are a screen, never a design value.',
+  },
   'cfrp': {
     label: 'Carbon Fiber Reinforced Polymer', category: 'composite',
     E: 70000, yield: 600, ultimate: 600, density: 1600, poisson: 0.28,
@@ -153,6 +181,11 @@ const MATERIAL_LIBRARY = {
     cte: 4.5, thermalK: 0.12, costPerKg: 0.6,
   },
 };
+
+// Caller spellings that name a library entry (the desk's run: 'polyethylene'
+// was rejected as unknown). Resolved at both lookup sites.
+const MATERIAL_ALIASES = { polyethylene: 'hdpe' };
+const resolveMaterialId = (id) => MATERIAL_ALIASES[id] || id;
 
 // ── Parametric primitives — geometry + section properties ──────────────────
 // Returns volume (m³), mass (kg), surface area, and section props where
@@ -387,7 +420,7 @@ export function beamRequiredSafetyFactor(data = {}) {
 
 export function solveBeamStudy(data = {}, { onStage } = {}) {
   const matId = egClean(data.material || 'steel-a992', 40);
-  const mat = MATERIAL_LIBRARY[matId];
+  const mat = MATERIAL_LIBRARY[resolveMaterialId(matId)];
   if (!mat) return { ok: false, error: `unknown material: ${matId}` };
   const study = buildBeamStudy({ dims: data.dims, material: mat, support: data.support, loadN: data.loadN, segments: data.segments });
   if (!study.ok) return { ok: false, error: study.error };
@@ -413,6 +446,14 @@ export function solveBeamStudy(data = {}, { onStage } = {}) {
       elapsedMs,
       dims: study.dims, support: study.support, loadN: study.loadN, loadNode: study.loadNode,
       material: { id: matId, label: mat.label, E: mat.E, yield: mat.yield },
+      // Five-gap 5: provenance in the RS-01 vocabulary — the material
+      // properties carry the library entry's own status (the gap-1 entries
+      // carry theirs; the older entries are handbook values, default-cited),
+      // and everything the solver produced is computed.
+      provenance: {
+        material: { status: mat.status || "default-cited", ...(mat.source ? { source: mat.source } : {}) },
+        results: "computed",
+      },
       section: study.section,
       ...summary,
       utilizationByMember,
@@ -435,7 +476,7 @@ export function solveBeamSweep(data = {}) {
   const values = (Array.isArray(data.values) ? data.values : []).map(Number).filter((v) => Number.isFinite(v) && v > 0);
   if (values.length < 2 || values.length > 12) return { ok: false, error: 'values: 2 to 12 positive numbers' };
   const matId = egClean(data.material || 'steel-a992', 40);
-  const mat = MATERIAL_LIBRARY[matId];
+  const mat = MATERIAL_LIBRARY[resolveMaterialId(matId)];
   if (!mat) return { ok: false, error: `unknown material: ${matId}` };
   const t0 = Date.now();
   const rows = [];
@@ -920,7 +961,7 @@ export default function registerEngineeringActions(registerLensAction) {
       })),
       members: arr(m.members, MODEL_LIMITS.members).map((x) => ({
         id: egClean(x?.id, 40), nodeI: egClean(x?.nodeI, 40), nodeJ: egClean(x?.nodeJ, 40),
-        area: num(x?.area), momentI: num(x?.momentI), elasticModulus: num(x?.elasticModulus),
+        area: num(x?.area), momentI: num(x?.momentI), depthIn: num(x?.depthIn), elasticModulus: num(x?.elasticModulus),
         allowableStress: num(x?.allowableStress), material: egClean(x?.material, 60),
       })),
       loads: arr(m.loads, MODEL_LIMITS.loads).map((l) => {
@@ -1139,6 +1180,7 @@ export default function registerEngineeringActions(registerLensAction) {
             nodeJ: nodeId,
             area: m.area,
             momentI: m.momentI,
+            depthIn: m.depthIn,
             elasticModulus: m.elasticModulus,
             allowableStress: m.allowableStress,
             material: m.material,
@@ -1787,6 +1829,8 @@ export default function registerEngineeringActions(registerLensAction) {
           combinedStress: stress ? stress.combinedStress : 0,
           axialStress: stress ? stress.axialStress : 0,
           bendingStress: stress ? stress.bendingStress : 0,
+          cIn: stress ? stress.cIn : null,
+          cBasis: stress ? stress.cBasis : null,
           allowableStress: util ? util.allowableStress : null,
         };
       });
@@ -2124,6 +2168,13 @@ export default function registerEngineeringActions(registerLensAction) {
       const data = { ...(artifact?.data || {}), ...(params || {}) };
       const K = Number.isFinite(Number(data.K ?? data.kFactor)) ? Number(data.K ?? data.kFactor) : 1;
 
+      // FIX-engineering-003 (CB-1451): the negative-load refusal runs
+      // BEFORE the compute call — columnBuckling now also refuses a
+      // negative load with its own per-calc error, and this action's
+      // bounds-shape refusal (GB-1539) must stay the one that answers.
+      const badLoadEarly = negativeLoadFailure("loadKips", data.loadKips) || negativeLoadFailure("loadN", data.loadN);
+      if (badLoadEarly) return badLoadEarly;
+
       // Prefer SI inputs when present; else imperial (existing columnBuckling).
       const hasSi = [data.lengthM, data.E_Pa ?? data.E, data.I_m4 ?? data.I].every((v) => Number.isFinite(Number(v)));
       let pcrN = null;
@@ -2157,8 +2208,6 @@ export default function registerEngineeringActions(registerLensAction) {
         units = { Pcr: 'kips', length: 'ft', E: 'psi', I: 'in^4' };
       }
 
-      const badLoad = negativeLoadFailure("loadKips", data.loadKips) || negativeLoadFailure("loadN", data.loadN);
-      if (badLoad) return badLoad;
       const loadN = Number.isFinite(Number(data.loadN)) ? Number(data.loadN) : null;
       const loadKips = Number.isFinite(Number(data.loadKips))
         ? Number(data.loadKips)
@@ -2233,6 +2282,9 @@ export default function registerEngineeringActions(registerLensAction) {
           loadKips: loadKips,
           axialUtilizationEuler,
           factorOfSafety,
+          factorOfSafetyNote: factorOfSafety == null
+            ? 'no positive axial load supplied — factor of safety not computed; Pcr is the load-independent Euler critical load'
+            : null,
           passBuckling,
           feaAxialUtilization,
           feaContrast,

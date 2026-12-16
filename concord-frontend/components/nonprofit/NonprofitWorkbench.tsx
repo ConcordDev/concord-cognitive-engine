@@ -161,6 +161,7 @@ function CRMTab({ donors, loaded, loading, reload }: { donors: Donor[]; loaded: 
   // gifts entered the CRM undated and unattributed while the Tax Receipts
   // machinery summarised them by calendar year).
   const [gift, setGift] = useState({ amount: '', fund: 'General', method: 'check', date: new Date().toISOString().slice(0, 10), campaign: '' });
+  const [giftError, setGiftError] = useState('');
   const [campaignNames, setCampaignNames] = useState<string[]>([]);
   useEffect(() => {
     let cancelled = false;
@@ -183,9 +184,19 @@ function CRMTab({ donors, loaded, loading, reload }: { donors: Donor[]; loaded: 
   };
   const delDonor = async (id: string) => { await lensRun('nonprofit', 'donor-delete', { id }); await reload(); };
   const logGift = async (donorId: string) => {
-    if (!gift.amount || Number(gift.amount) <= 0) return;
+    // FIX-nonprofit-006: a negative amount used to return silently — the
+    // guard swallowed the refusal, no message appeared, and the request
+    // never even fired (a non-numeric amount slipped past the same guard
+    // and only the server's refusal, surfaced by the shell, told the
+    // user anything). Refuse in the open with the server's own wording,
+    // and surface a server refusal the same way instead of dropping the
+    // lensRun result on the floor.
+    const amount = Number(gift.amount);
+    if (!gift.amount || !Number.isFinite(amount) || amount <= 0) { setGiftError('gift amount must be positive'); return; }
     setBusy(true);
-    await lensRun('nonprofit', 'donor-gift-log', { donorId, amount: Number(gift.amount), fund: gift.fund, method: gift.method, date: gift.date || undefined, campaign: gift.campaign || undefined });
+    const r = await lensRun('nonprofit', 'donor-gift-log', { donorId, amount, fund: gift.fund, method: gift.method, date: gift.date || undefined, campaign: gift.campaign || undefined });
+    if (r.data?.ok === false) { setGiftError(r.data.error || 'Could not log the gift.'); setBusy(false); return; }
+    setGiftError('');
     setGift({ amount: '', fund: 'General', method: 'check', date: new Date().toISOString().slice(0, 10), campaign: '' });
     await reload(); setBusy(false);
   };
@@ -341,6 +352,7 @@ function CRMTab({ donors, loaded, loading, reload }: { donors: Donor[]; loaded: 
                     {['check', 'credit_card', 'ach', 'cash', 'stock', 'daf'].map(m => <option key={m} value={m}>{m.replace(/_/g, ' ')}</option>)}
                   </select>
                   <button onClick={() => logGift(d.id)} className={btnS}><Plus className="w-3 h-3 inline" /> Log gift</button>
+                  {giftError && <p className="text-[11px] text-rose-400 w-full">{giftError}</p>}
                 </div>
               </div>
             )}
@@ -542,6 +554,9 @@ function CommsTab({ donors, reloadDonors }: { donors: Donor[]; reloadDonors: () 
       <div className={`${card} p-2.5`}>
         <p className="text-xs font-semibold text-zinc-200 mb-1.5">Thank-you automation</p>
         <p className="text-[10px] text-zinc-400 mb-1.5">Emails a thank-you from your linked Gmail for every gift that has not been acknowledged. Gifts stay unacknowledged until Gmail accepts the message.</p>
+        {/* FIX-nonprofit-012: the connect route stands on the surface,
+            not only after a send fails for the connect reason. */}
+        <p className="text-[11px] text-zinc-300 mb-1.5">Sending runs through your own Gmail. <Link href="/lenses/integrations" className="text-sky-300 underline">Connect Gmail in the Integrations lens</Link> if it is not linked yet.</p>
         <button onClick={runThankYou} disabled={busy} className={btnP}>{busy ? <Loader2 className="w-3 h-3 animate-spin inline" /> : <><Send className="w-3 h-3 inline" /> Run thank-you sweep</>}</button>
         {autoLines && (
           <div className="mt-2 text-[11px] text-zinc-300" role="status">

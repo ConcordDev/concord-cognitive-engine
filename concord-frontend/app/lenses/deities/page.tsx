@@ -132,10 +132,19 @@ export default function DeitiesPage() {
     window.setTimeout(() => setStatus(null), 4000);
   };
 
-  const pilgrimage = async (deityId: string) => {
+  const pilgrimage = async (deityId: string, deityName?: string) => {
+    // Pair 4 (deities F2): Pilgrimage returned no receipt of any kind —
+    // success silently bumped the count and failure went to the console.
+    // Receipt it on the page's status line, the lens's own standard
+    // (Compose's "Born:" line).
     const r = await lensRun('deity', 'pilgrimage', { deityId });
-    if (!r.data.ok) console.error('pilgrimage failed', r.data.error);
-    bumpRefresh();
+    if (!r.data.ok) {
+      setStatus(`Pilgrimage failed: ${r.data.error || 'unknown'}`);
+    } else {
+      setStatus(`Pilgrimage made to ${deityName || 'the deity'}.`);
+      bumpRefresh();
+    }
+    window.setTimeout(() => setStatus(null), 4000);
   };
 
 
@@ -319,7 +328,7 @@ export default function DeitiesPage() {
                     </button>
                     <div className="mt-3 flex gap-2">
                       <button
-                        type="button" onClick={() => pilgrimage(d.id)}
+                        type="button" onClick={() => pilgrimage(d.id, d.name)}
                         className="flex-1 rounded bg-purple-700 hover:bg-purple-600 py-1.5 text-xs font-medium text-white"
                       >
                         Pilgrimage

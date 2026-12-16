@@ -108,12 +108,12 @@ export function GisPitMap() {
         <div>
           <label className="text-[9px] text-zinc-400 block mb-0.5">Latitude</label>
           <input value={lat} onChange={(e) => setLat(e.target.value.replace(/[^\d.-]/g, ''))} placeholder="-23.45"
-            className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-[11px] text-white font-mono" />
+            className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-[11px] text-white font-mono placeholder:text-lattice-text/70" />
         </div>
         <div>
           <label className="text-[9px] text-zinc-400 block mb-0.5">Longitude</label>
           <input value={lng} onChange={(e) => setLng(e.target.value.replace(/[^\d.-]/g, ''))} placeholder="119.7"
-            className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-[11px] text-white font-mono" />
+            className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-[11px] text-white font-mono placeholder:text-lattice-text/70" />
         </div>
         <button type="button" onClick={setLocation} disabled={!!busy || !siteId}
           className="flex items-center justify-center gap-1.5 px-3 py-1.5 bg-rose-700 hover:bg-rose-600 disabled:opacity-40 text-white rounded text-[12px]">

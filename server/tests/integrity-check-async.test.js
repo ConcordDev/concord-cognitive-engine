@@ -17,7 +17,7 @@ function mkState(n = 400) {
   const dtus = new Map(); const lens = new Map();
   for (let i = 0; i < n; i++) {
     const parents = i > 4 ? ["d" + (i - 2), i % 7 === 0 ? "ghost" + i : "d" + (i - 4)] : [];
-    dtus.set("d" + i, { id: "d" + i, tags: [DOMS[i % 4], "t" + (i % 5)], lineage: { parents }, parentId: i % 11 === 0 && i > 0 ? "ghostP" + i : null, tier: "regular", title: "T" + i });
+    dtus.set("d" + i, { id: "d" + i, tags: [DOMS[i % 4], "t" + (i % 5)], lineage: { parents }, parentId: i % 11 === 0 && i > 0 ? "ghostP" + i : null, tier: "regular", title: "T" + i, ownerId: "u" + (i % 3), visibility: "public" });
     if (i % 3) lens.set(`dtu_lens_${DOMS[i % 4]}_d${i}`, { id: i });
   }
   const citedBy = new Map([["d1", new Set(["d2", "nope1"])], ["goneCited", new Set(["d3", "d4"])], ["d5", new Set(["d6"])]]);
@@ -64,6 +64,28 @@ describe("runIntegrityCheckAsync == runIntegrityCheck", () => {
       }
     });
   }
+});
+
+describe("integrity repair never mints a mirror for private activity (7d522b4542)", () => {
+  it("re-mints public owned DTUs with their real owner; skips private, lens_exhaust and ownerless ones", () => {
+    const S = mkState(40);
+    // mkState leaves every DTU whose index is a multiple of 3 without a lens artifact.
+    const unsynced = [...S.dtus.keys()].filter((id) => Number(id.slice(1)) % 3 === 0);
+    assert.ok(unsynced.length >= 4);
+    const [priv, exhaust, ownerless, pub] = unsynced;
+    S.dtus.get(priv).visibility = "private";
+    S.dtus.get(exhaust).machine = { kind: "lens_exhaust" };
+    delete S.dtus.get(ownerless).ownerId;
+    runIntegrityCheck(S, () => {}, { fix: true, verbose: false });
+    const mirrorOf = (id) => [...S.lensArtifacts.values()].find((a) => a?.data?.dtuId === id);
+    assert.equal(mirrorOf(priv), undefined, "private DTU stays unmirrored");
+    assert.equal(mirrorOf(exhaust), undefined, "lens_exhaust DTU stays unmirrored");
+    assert.equal(mirrorOf(ownerless), undefined, "ownerless DTU is never minted as a system artifact");
+    const pubMirror = mirrorOf(pub);
+    assert.ok(pubMirror, "public owned DTU is re-mirrored");
+    assert.equal(pubMirror.ownerId, S.dtus.get(pub).ownerId);
+    assert.equal(pubMirror.meta.visibility, "public");
+  });
 });
 
 describe("time slicing", () => {

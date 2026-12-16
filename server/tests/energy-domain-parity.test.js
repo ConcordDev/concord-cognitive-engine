@@ -127,19 +127,24 @@ describe("energy.eia-generation-mix (EIA API)", () => {
 
   it("groups latest period by fuel + computes renewable share", async () => {
     process.env.EIA_API_KEY = "test-key";
+    // EN-F1: the fixture carries the REAL v2 row shape (fueltypeid +
+    // fuelTypeDescription, string generation, the ALL rollup row) —
+    // the previous fixture's invented `fueltypeDescription` field is
+    // what let the degenerate "Other: 100%" mix pass this suite.
     globalThis.fetch = async () => ({
       ok: true,
       json: async () => ({
         response: {
           data: [
-            { period: "2026-04", fueltypeDescription: "Natural Gas", generation: 150000 },
-            { period: "2026-04", fueltypeDescription: "Nuclear", generation: 70000 },
-            { period: "2026-04", fueltypeDescription: "Solar", generation: 40000 },
-            { period: "2026-04", fueltypeDescription: "Wind", generation: 60000 },
-            { period: "2026-04", fueltypeDescription: "Hydroelectric", generation: 20000 },
-            { period: "2026-04", fueltypeDescription: "Coal", generation: 60000 },
+            { period: "2026-04", fueltypeid: "ALL", fuelTypeDescription: "all fuels", generation: "400000" },
+            { period: "2026-04", fueltypeid: "NG", fuelTypeDescription: "natural gas", generation: "150000" },
+            { period: "2026-04", fueltypeid: "NUC", fuelTypeDescription: "nuclear", generation: "70000" },
+            { period: "2026-04", fueltypeid: "SUN", fuelTypeDescription: "solar", generation: "40000" },
+            { period: "2026-04", fueltypeid: "WND", fuelTypeDescription: "wind", generation: "60000" },
+            { period: "2026-04", fueltypeid: "HYC", fuelTypeDescription: "conventional hydroelectric", generation: "20000" },
+            { period: "2026-04", fueltypeid: "COW", fuelTypeDescription: "coal", generation: "60000" },
             // Older period — should be filtered out
-            { period: "2026-03", fueltypeDescription: "Natural Gas", generation: 140000 },
+            { period: "2026-03", fueltypeid: "NG", fuelTypeDescription: "natural gas", generation: "140000" },
           ],
         },
       }),
@@ -147,8 +152,8 @@ describe("energy.eia-generation-mix (EIA API)", () => {
     const r = await call("eia-generation-mix", ctxA, { region: "US" });
     assert.equal(r.ok, true);
     assert.equal(r.result.latestPeriod, "2026-04");
-    // Latest only: total = 400,000 MWh; mix sorted by mwh desc
-    assert.equal(r.result.mix[0].fuel, "Natural Gas");
+    // Latest only: total = 400,000 MWh (the ALL row); mix sorted by mwh desc
+    assert.equal(r.result.mix[0].fuel, "Natural gas");
     assert.equal(r.result.mix[0].sharePct, 37.5);
     assert.equal(r.result.totalMWh, 400000);
     const shareSum = r.result.mix.reduce((s, row) => s + row.sharePct, 0);

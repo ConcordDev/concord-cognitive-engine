@@ -70,7 +70,11 @@ export function ContactPreferenceGraph() {
   const load = useCallback(async () => {
     try {
       const profile = await fetch('/api/social/profile', { credentials: 'include' }).then((r) => r.json());
-      const me: string | undefined = profile?.userId || profile?.id;
+      // The profile route answers { ok, profile: { userId, ... } } — the id
+      // lives on the nested profile object (FIX-strategic-adds-002: reading
+      // it at the top level left `me` undefined for every caller, so the
+      // panel always fell through to the empty state).
+      const me: string | undefined = profile?.profile?.userId || profile?.userId || profile?.id;
       if (!me || me === 'anon') {
         setNodes([]);
         return;
@@ -205,7 +209,7 @@ export function ContactPreferenceGraph() {
             </span>
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm text-zinc-100">{nameOf(n)}</span>
-              {n.username && <span className="block truncate text-sm text-zinc-500">@{n.username}</span>}
+              {n.username && <span className="block truncate text-sm text-zinc-400">@{n.username}</span>}
             </span>
             <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[13px] ${n.rel === 'mutual' ? 'border-cyan-400/40 text-cyan-200' : 'border-white/15 text-zinc-300'}`}>
               {REL_LABEL[n.rel]}

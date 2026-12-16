@@ -4,35 +4,19 @@ on:
   push:
     branches: [main]
   # The `gate` job (lint, type-check, depth-honesty, the depth test suite,
-  # security-detector ratchet) is the ONLY job that should also run here — a
-  # regression could otherwise reach main via a merged PR with no CI having
-  # ever run the depth suite against it, since this was previously the sole
-  # workflow that runs it. `build-and-push`/`deploy-staging`/`deploy-production`
-  # stay push/workflow_dispatch-only (see their own `if:` conditions below) so
-  # a PR never builds+pushes an image or attempts a deploy.
+  # security-detector ratchet) runs on PRs too — a regression could otherwise
+  # reach main via a merged PR with no CI having ever run the depth suite
+  # against it, since this is the sole workflow that runs it.
   pull_request:
     branches: [main]
   workflow_dispatch:
-    inputs:
-      environment:
-        description: "Target environment"
-        required: true
-        default: "staging"
-        type: choice
-        options:
-          - staging
-          - production
 
-env:
-  REGISTRY: ghcr.io
-  NODE_VERSION: '22'
-  # BACKEND_IMAGE/FRONTEND_IMAGE deliberately NOT defined here: Docker repository
-  # names must be all-lowercase, but `github.repository_owner` for this repo is
-  # "ConcordDev" (mixed case) and GitHub Actions expressions have no built-in
-  # lowercase function. build-and-push's `vars` step computes the lowercased
-  # owner via bash and exposes it as the `owner-lower` job output; every image
-  # reference below is built from `${{ env.REGISTRY }}/${{ ...owner-lower }}/concord-{backend,frontend}`
-  # instead of a workflow-level env var (which can't reference step outputs).
+# This workflow used to also build Docker images, push them to ghcr.io and
+# deploy them to a Kubernetes cluster (build-and-push / deploy-staging /
+# deploy-production). Concord deploys by hand to its RunPod box, so nothing
+# ever used those images and neither deploy job ever ran; they were removed.
+# The Kubernetes manifests under k8s/ are left in place. The workflow and job
+# names are unchanged so any required status check keeps matching.
 
 # One group per workflow per PR, or per ref for push/schedule/dispatch.
 # A newer pull_request run cancels the older in-flight run. Push, schedule,
@@ -49,15 +33,14 @@ jobs:
   # Detectors) is the authoritative gate and MUST also be enabled on `main` —
   # nothing in-repo can enforce that repo setting, and it's how a red main shipped
   # before. This job runs the fast, high-signal blocking checks (lint, type-check,
-  # the depth-honesty gate, the depth test suite, and the security-detector ratchet),
-  # and every downstream job `needs` it. It also includes the prophet-check build
-  # gate (M5) that the frontend Docker image skips.
+  # the depth-honesty gate, the depth test suite, and the security-detector ratchet).
+  # It also includes the prophet-check build gate (M5) that the frontend Docker
+  # image skips.
   gate:
     name: CI gate (block deploy on red)
     runs-on: ubuntu-latest
-    # Job-level (not workflow-level) so this never leaks into build-and-push/
-    # deploy-staging/deploy-production — those are real build/deploy
-    # operations, not tests. Without this, tests/preload/no-egress.mjs's
+    # Job-level, as the workflow once also held build/deploy jobs that must
+    # not run with NODE_ENV=test. Without this, tests/preload/no-egress.mjs's
     # NODE_ENV==='test' gate never engages here, so the depth suite's
     # network/LLM cases could reach the live network during this gate run
     # instead of skipping deterministically.
@@ -67,7 +50,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          # MUST be 22, not the workflow-wide NODE_VERSION (20): `node --test`
+          # MUST be 22, not Node 20: `node --test`
           # only expands glob-pattern file arguments (e.g. 'tests/depth/*.test.js'
           # below) on Node >= 21 — on Node 20 it fails immediately with
           # "Could not find '<literal glob string>'" instead of matching any
@@ -78,15 +61,23 @@ jobs:
           # first (fixed in the same PR that added this comment).
           node-version: '22'
       - name: Install server deps
+        id: server_deps
         working-directory: ./server
         run: npm ci || (sleep 5 && npm ci) || (sleep 10 && npm ci)
       - name: Install frontend deps
+        id: frontend_deps
         working-directory: ./concord-frontend
         run: npm ci || (sleep 5 && npm ci) || (sleep 10 && npm ci)
+      # Each check below runs even when an earlier one failed (a failed step
+      # still turns the job red). The gate used to stop at its first red step,
+      # which hid four more layers of failures (SQL ratchet, depth honesty,
+      # security ratchet, a stale test) behind one lint failure on main.
       - name: Server lint (0 warnings)
+        if: ${{ !cancelled() && steps.server_deps.outcome == 'success' && steps.frontend_deps.outcome == 'success' }}
         working-directory: ./server
         run: npm run lint:ci
       - name: Frontend type-check
+        if: ${{ !cancelled() && steps.server_deps.outcome == 'success' && steps.frontend_deps.outcome == 'success' }}
         working-directory: ./concord-frontend
         # type-check:ci (not the plain script) — tsc --noEmit OOM'd on a
         # standard runner at V8's default old-space limit (~4GB heap, exit
@@ -95,11 +86,14 @@ jobs:
         # --max-old-space-size pattern in package.json.
         run: npm run type-check:ci
       - name: Prophet-check (build-blocker analysis — M5; skipped by the frontend image)
+        if: ${{ !cancelled() && steps.server_deps.outcome == 'success' && steps.frontend_deps.outcome == 'success' }}
         working-directory: ./concord-frontend
         run: node ../server/scripts/prophet-check.js
       - name: Depth-honesty gate
+        if: ${{ !cancelled() && steps.server_deps.outcome == 'success' && steps.frontend_deps.outcome == 'success' }}
         run: node scripts/check-depth-tests.mjs --ci
       - name: Depth behavioral tests
+        if: ${{ !cancelled() && steps.server_deps.outcome == 'success' && steps.frontend_deps.outcome == 'success' }}
         working-directory: ./server
         # Run with the SAME invocation the depth tests were authored under
         # (docs/DEPTH_FLEET_PLAN.md "run recipe (mandatory preload)"), via
@@ -123,355 +117,6 @@ jobs:
         #   still hard-fails the gate.
         run: npm run test:depth:ci
       - name: Security detector ratchet
+        if: ${{ !cancelled() && steps.server_deps.outcome == 'success' && steps.frontend_deps.outcome == 'success' }}
         working-directory: ./server
         run: node scripts/run-detectors.js --consumer security --diff --ci
-
-  # ═══════════════════════════════════════════════════════════════════════
-  # Build Docker images and push to GitHub Container Registry
-  # ═══════════════════════════════════════════════════════════════════════
-  build-and-push:
-    name: Build & Push Images
-    needs: [gate]
-    # PRs should exercise `gate` (added above) but never build+push a
-    # registry image — that stays push-to-main/workflow_dispatch-only.
-    if: github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
-
-    outputs:
-      sha-short: ${{ steps.vars.outputs.sha_short }}
-      owner-lower: ${{ steps.vars.outputs.owner_lower }}
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v7
-
-      - name: Set variables
-        id: vars
-        run: |
-          echo "sha_short=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
-          # Docker repository names must be lowercase; github.repository_owner
-          # is "ConcordDev" (mixed case) for this repo and GitHub Actions
-          # expressions have no built-in lowercase function.
-          echo "owner_lower=$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
-      - name: Log in to GitHub Container Registry
-        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
-        with:
-          registry: ${{ env.REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Build and push backend image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: ./server
-          push: true
-          tags: |
-            ${{ env.REGISTRY }}/${{ steps.vars.outputs.owner_lower }}/concord-backend:${{ steps.vars.outputs.sha_short }}
-            ${{ env.REGISTRY }}/${{ steps.vars.outputs.owner_lower }}/concord-backend:latest
-          cache-from: type=gha,scope=backend
-          cache-to: type=gha,mode=max,scope=backend
-          labels: |
-            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            org.opencontainers.image.revision=${{ github.sha }}
-
-      # public/unity-client/Build/*.unityweb are Git LFS objects; a plain
-      # checkout leaves pointer files and the image would serve a broken
-      # Unity player. Pull just that folder into the build context.
-      - name: Fetch the Unity WebGL player from LFS
-        run: git lfs pull --include="concord-frontend/public/unity-client/**"
-
-      - name: Build and push frontend image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: ./concord-frontend
-          push: true
-          tags: |
-            ${{ env.REGISTRY }}/${{ steps.vars.outputs.owner_lower }}/concord-frontend:${{ steps.vars.outputs.sha_short }}
-            ${{ env.REGISTRY }}/${{ steps.vars.outputs.owner_lower }}/concord-frontend:latest
-          cache-from: type=gha,scope=frontend
-          cache-to: type=gha,mode=max,scope=frontend
-          build-args: |
-            NEXT_PUBLIC_API_URL=https://concord-os.org
-            NEXT_PUBLIC_SOCKET_URL=https://concord-os.org
-          labels: |
-            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            org.opencontainers.image.revision=${{ github.sha }}
-
-  # ═══════════════════════════════════════════════════════════════════════
-  # Deploy to staging (automatic on push to main)
-  # ═══════════════════════════════════════════════════════════════════════
-  deploy-staging:
-    name: Deploy to Staging
-    runs-on: ubuntu-latest
-    needs: [build-and-push]
-    environment:
-      name: staging
-      url: https://staging.concord-os.org
-    # Deploy staging on push to main, or when manually triggered with staging.
-    # ALSO gates on KUBE_CONFIG_STAGING being non-empty so the job skips
-    # cleanly when the infra hasn't been provisioned yet (was failing every
-    # main push with `secrets.KUBE_CONFIG_STAGING` empty → kubeconfig
-    # decode silently produces an invalid file → kubectl auth fails).
-    if: |
-      (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'staging'))
-      && vars.STAGING_DEPLOY_ENABLED == 'true'
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v7
-
-      - name: Set up kubectl
-        uses: azure/setup-kubectl@bda439f5f36b99b262ebdcd3613869bddb064c8e # v5.2.0
-
-      - name: Configure kubeconfig
-        run: |
-          mkdir -p "$HOME/.kube"
-          echo "${{ secrets.KUBE_CONFIG_STAGING }}" | base64 -d > "$HOME/.kube/config"
-          chmod 600 "$HOME/.kube/config"
-
-      - name: Deploy to staging
-        env:
-          IMAGE_TAG: ${{ needs.build-and-push.outputs.sha-short }}
-        run: |
-          echo "Deploying to staging with image tag: $IMAGE_TAG"
-
-          # Apply namespace and config first
-          kubectl apply -f k8s/namespace.yaml
-          kubectl apply -f k8s/configmap.yaml
-          kubectl apply -f k8s/secrets.yaml
-          kubectl apply -f k8s/pvc.yaml
-          kubectl apply -f k8s/network-policies.yaml
-
-          # Apply deployments, then set the pinned image tag
-          kubectl apply -f k8s/backend-deployment.yaml
-          kubectl apply -f k8s/backend-service.yaml
-          kubectl set image deployment/concord-backend \
-            backend="${{ env.REGISTRY }}/${{ needs.build-and-push.outputs.owner-lower }}/concord-backend:${IMAGE_TAG}" \
-            -n concord
-
-          kubectl apply -f k8s/frontend-deployment.yaml
-          kubectl apply -f k8s/frontend-service.yaml
-          kubectl set image deployment/concord-frontend \
-            frontend="${{ env.REGISTRY }}/${{ needs.build-and-push.outputs.owner-lower }}/concord-frontend:${IMAGE_TAG}" \
-            -n concord
-
-          # Apply ingress, autoscaling, and backup
-          kubectl apply -f k8s/ingress.yaml
-          kubectl apply -f k8s/hpa.yaml
-          kubectl apply -f k8s/cronjob-backup.yaml
-
-      - name: Wait for rollout
-        run: |
-          echo "Waiting for backend rollout..."
-          kubectl rollout status deployment/concord-backend -n concord --timeout=300s
-
-          echo "Waiting for frontend rollout..."
-          kubectl rollout status deployment/concord-frontend -n concord --timeout=180s
-
-      - name: Run smoke tests against staging
-        run: |
-          echo "Running smoke tests against staging..."
-
-          # Wait for backend pods to be ready
-          kubectl wait --for=condition=ready pod \
-            -l app.kubernetes.io/name=concord-backend \
-            -n concord --timeout=120s
-
-          # Port-forward and run health checks
-          kubectl port-forward svc/concord-backend 5050:5050 -n concord &
-          PF_PID=$!
-          sleep 5
-
-          # Health check
-          HEALTH=$(curl -sf http://localhost:5050/health 2>/dev/null || echo "FAIL")
-          echo "Health check: $HEALTH"
-
-          # Readiness check
-          READY=$(curl -sf http://localhost:5050/ready 2>/dev/null || echo "FAIL")
-          echo "Readiness check: $READY"
-
-          kill $PF_PID 2>/dev/null || true
-
-          if echo "$HEALTH" | grep -qi "fail"; then
-            echo "Smoke test FAILED -- initiating rollback"
-            kubectl rollout undo deployment/concord-backend -n concord
-            kubectl rollout undo deployment/concord-frontend -n concord
-            exit 1
-          fi
-
-          if echo "$READY" | grep -qi "fail"; then
-            echo "Readiness check FAILED -- initiating rollback"
-            kubectl rollout undo deployment/concord-backend -n concord
-            kubectl rollout undo deployment/concord-frontend -n concord
-            exit 1
-          fi
-
-          echo "Staging smoke tests passed"
-
-      - name: Rollback on failure
-        if: failure()
-        run: |
-          echo "Deploy failed -- rolling back staging..."
-          kubectl rollout undo deployment/concord-backend -n concord || true
-          kubectl rollout undo deployment/concord-frontend -n concord || true
-          echo "Rollback complete"
-
-  # ═══════════════════════════════════════════════════════════════════════
-  # Deploy to production (manual approval required)
-  # ═══════════════════════════════════════════════════════════════════════
-  deploy-production:
-    name: Deploy to Production
-    runs-on: ubuntu-latest
-    needs: [build-and-push, deploy-staging]
-    # Only deploy to production when manually triggered with production
-    # selected AND production deploy is explicitly enabled via repo var.
-    # Mirrors the staging gate so neither deploy attempts to run with
-    # missing infra.
-    if: |
-      github.event_name == 'workflow_dispatch'
-      && github.event.inputs.environment == 'production'
-      && vars.PRODUCTION_DEPLOY_ENABLED == 'true'
-    environment:
-      name: production
-      url: https://concord-os.org
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v7
-
-      - name: Set up kubectl
-        uses: azure/setup-kubectl@bda439f5f36b99b262ebdcd3613869bddb064c8e # v5.2.0
-
-      - name: Configure kubeconfig
-        run: |
-          mkdir -p "$HOME/.kube"
-          echo "${{ secrets.KUBE_CONFIG_PRODUCTION }}" | base64 -d > "$HOME/.kube/config"
-          chmod 600 "$HOME/.kube/config"
-
-      - name: Pre-deploy snapshot
-        run: |
-          echo "Recording current deployment state before production deploy..."
-
-          BACKEND_REV=$(kubectl rollout history deployment/concord-backend -n concord 2>/dev/null \
-            | tail -2 | head -1 | awk '{print $1}' || echo "0")
-          FRONTEND_REV=$(kubectl rollout history deployment/concord-frontend -n concord 2>/dev/null \
-            | tail -2 | head -1 | awk '{print $1}' || echo "0")
-
-          echo "Current backend revision: $BACKEND_REV"
-          echo "Current frontend revision: $FRONTEND_REV"
-          echo "BACKEND_REV=$BACKEND_REV" >> "$GITHUB_ENV"
-          echo "FRONTEND_REV=$FRONTEND_REV" >> "$GITHUB_ENV"
-
-      - name: Deploy to production
-        env:
-          IMAGE_TAG: ${{ needs.build-and-push.outputs.sha-short }}
-        run: |
-          echo "Deploying to PRODUCTION with image tag: $IMAGE_TAG"
-
-          # Apply manifests (secrets are NOT applied -- managed externally in prod)
-          kubectl apply -f k8s/namespace.yaml
-          kubectl apply -f k8s/configmap.yaml
-          kubectl apply -f k8s/pvc.yaml
-          kubectl apply -f k8s/network-policies.yaml
-
-          # Apply deployments then pin to the exact sha tag
-          kubectl apply -f k8s/backend-deployment.yaml
-          kubectl apply -f k8s/backend-service.yaml
-          kubectl set image deployment/concord-backend \
-            backend="${{ env.REGISTRY }}/${{ needs.build-and-push.outputs.owner-lower }}/concord-backend:${IMAGE_TAG}" \
-            -n concord
-
-          kubectl apply -f k8s/frontend-deployment.yaml
-          kubectl apply -f k8s/frontend-service.yaml
-          kubectl set image deployment/concord-frontend \
-            frontend="${{ env.REGISTRY }}/${{ needs.build-and-push.outputs.owner-lower }}/concord-frontend:${IMAGE_TAG}" \
-            -n concord
-
-          kubectl apply -f k8s/ingress.yaml
-          kubectl apply -f k8s/hpa.yaml
-          kubectl apply -f k8s/cronjob-backup.yaml
-
-      - name: Wait for rollout
-        run: |
-          echo "Waiting for production backend rollout..."
-          kubectl rollout status deployment/concord-backend -n concord --timeout=600s
-
-          echo "Waiting for production frontend rollout..."
-          kubectl rollout status deployment/concord-frontend -n concord --timeout=300s
-
-      - name: Production health verification
-        run: |
-          echo "Verifying production health..."
-
-          # Wait for all pods to be ready
-          kubectl wait --for=condition=ready pod \
-            -l app.kubernetes.io/name=concord-backend \
-            -n concord --timeout=120s
-
-          kubectl wait --for=condition=ready pod \
-            -l app.kubernetes.io/name=concord-frontend \
-            -n concord --timeout=120s
-
-          # Port-forward and verify health
-          kubectl port-forward svc/concord-backend 5050:5050 -n concord &
-          PF_PID=$!
-          sleep 5
-
-          RETRIES=5
-          HEALTH_OK=false
-          for i in $(seq 1 $RETRIES); do
-            HEALTH=$(curl -sf http://localhost:5050/health 2>/dev/null || echo "")
-            if [ -n "$HEALTH" ]; then
-              echo "Health check passed on attempt $i"
-              HEALTH_OK=true
-              break
-            fi
-            echo "Health check attempt $i/$RETRIES failed, retrying..."
-            sleep 5
-          done
-
-          kill $PF_PID 2>/dev/null || true
-
-          if [ "$HEALTH_OK" = false ]; then
-            echo "CRITICAL: Production health check failed after $RETRIES attempts"
-            echo "Initiating automatic rollback..."
-            exit 1
-          fi
-
-          echo "Production deploy verified successfully"
-
-      - name: Rollback on failure
-        if: failure()
-        run: |
-          echo "PRODUCTION DEPLOY FAILED -- initiating rollback..."
-
-          if [ -n "$BACKEND_REV" ] && [ "$BACKEND_REV" != "0" ]; then
-            echo "Rolling back backend to revision $BACKEND_REV"
-            kubectl rollout undo deployment/concord-backend -n concord \
-              --to-revision="$BACKEND_REV"
-          else
-            echo "Rolling back backend to previous revision"
-            kubectl rollout undo deployment/concord-backend -n concord
-          fi
-
-          if [ -n "$FRONTEND_REV" ] && [ "$FRONTEND_REV" != "0" ]; then
-            echo "Rolling back frontend to revision $FRONTEND_REV"
-            kubectl rollout undo deployment/concord-frontend -n concord \
-              --to-revision="$FRONTEND_REV"
-          else
-            echo "Rolling back frontend to previous revision"
-            kubectl rollout undo deployment/concord-frontend -n concord
-          fi
-
-          # Wait for rollback to complete
-          kubectl rollout status deployment/concord-backend -n concord --timeout=300s || true
-          kubectl rollout status deployment/concord-frontend -n concord --timeout=180s || true
-
-          echo "Rollback complete. Please investigate the failure."

@@ -208,8 +208,8 @@ describe("Utility Brain Prompt", () => {
   it("should include marketplace awareness when flagged", () => {
     const prompt = buildUtilityPrompt({ marketplace_mode: true });
     assert.ok(prompt.includes("MARKETPLACE AWARENESS"));
-    assert.ok(prompt.includes("1.46%"));
-    assert.ok(prompt.includes("5.46%"));
+    assert.ok(prompt.includes("2% coin fee"));
+    assert.ok(prompt.includes("6% total"));
   });
 
   it("should include entity context", () => {

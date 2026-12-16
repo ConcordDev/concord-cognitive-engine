@@ -1,0 +1,31 @@
+{
+  "id": "CS-home-improvement-fits-390",
+  "lens": "home-improvement",
+  "ticket": "FIX-home-improvement-016",
+  "why": "At 390px the tab strip reaches Maintenance, nothing is wider than the phone, and New Project isn't covered",
+  "path": "/lenses/home-improvement",
+  "account": "member",
+  "viewport": "mobile",
+  "steps": [],
+  "expect": [
+    {
+      "noHorizontalScroll": {}
+    },
+    {
+      "visible": {
+        "target": {
+          "role": "button",
+          "name": "Maintenance"
+        }
+      }
+    },
+    {
+      "visible": {
+        "target": {
+          "role": "button",
+          "name": "New Project"
+        }
+      }
+    }
+  ]
+}

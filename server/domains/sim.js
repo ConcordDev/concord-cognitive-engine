@@ -731,6 +731,16 @@ export default function registerSimActions(registerLensAction) {
         const preyBreed = Number(cfg.preyBreedRate ?? 0.3);
         const predDeath = Number(cfg.predatorStarveRate ?? 0.2);
         const huntSuccess = Number(cfg.huntSuccess ?? 0.5);
+        // FIX-sim-005: the grid is the carrying capacity. Breeding had
+        // no ceiling, so once the predators starved off the prey grew
+        // x(1 + preyBreedRate) every step with the whole herd iterated
+        // per step — the panel's default run (80 steps, grid 40) never
+        // returned and the button sat on "Stepping agents…" forever
+        // (reproduced at handler level: no result within 60 s).
+        // Offspring are now admitted only while the next generation
+        // fits the grid — the same grid*grid bound the intake clamps
+        // and the SIR model already apply.
+        const capacity = grid * grid;
         agents = [];
         for (let i = 0; i < prey; i++) agents.push({ x: ri(grid), y: ri(grid), type: "prey" });
         for (let i = 0; i < predators; i++) agents.push({ x: ri(grid), y: ri(grid), type: "predator", energy: 4 });
@@ -765,17 +775,29 @@ export default function registerSimActions(registerLensAction) {
               }
               if (a.energy > 0 && rng() > predDeath * 0.3) {
                 next.push(a);
-                if (a.energy >= 8 && rng() < 0.4) {
-                  next.push({ x: a.x, y: a.y, type: "predator", energy: 4 });
-                  a.energy -= 4;
-                }
               }
             }
           }
           for (const a of agents) {
             if (a.type === "prey" && !eaten.has(a)) {
               next.push(a);
-              if (rng() < preyBreed) next.push({ x: a.x, y: a.y, type: "prey" });
+            }
+          }
+          // Breeding fills only the room the survivors leave under the
+          // carrying capacity. (Gating offspring inline, mid-loop,
+          // does not cap anything: survivors keep pushing past the
+          // check and the herd ratchets up by the offspring count
+          // every step.) Offspring never breed in their birth step —
+          // the pass iterates a snapshot of the survivors.
+          if (next.length < capacity) {
+            for (const a of next.slice()) {
+              if (next.length >= capacity) break;
+              if (a.type === "predator" && a.energy >= 8 && rng() < 0.4) {
+                next.push({ x: a.x, y: a.y, type: "predator", energy: 4 });
+                a.energy -= 4;
+              } else if (a.type === "prey" && rng() < preyBreed) {
+                next.push({ x: a.x, y: a.y, type: "prey" });
+              }
             }
           }
           agents = next;

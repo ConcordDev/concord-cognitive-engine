@@ -17,6 +17,7 @@
 // by userId. Every handler returns { ok, result?, error? } and never throws.
 
 import { guardAnonWrites } from "../lib/lens-authz.js";
+import { registerLensExportProvider } from "../lib/lens-export.js";
 import { badNumber } from "../lib/finite-input.js";
 import { assessPublicUrl, fetchPublicUrl, PUBLIC_URL_BLOCKED } from "../lib/public-fetch.js";
 
@@ -906,6 +907,35 @@ export default function registerObserveActions(registerLensAction) {
       save();
       return { ok: true, result: { page, routesMatched: fired.length, routesDelivered: fired.filter((f) => f.delivered).length } };
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+  });
+
+  // FIX-observe-005: the shared Export read found nothing in this
+  // lens even with telemetry present — metrics live in a nested
+  // time-series shape (userId -> metricName -> point array) that the
+  // generic state read cannot flatten into rows, and no provider was
+  // registered. One row per metric, titled by its name, carrying the
+  // latest point — caller-scoped, read-only.
+  registerLensExportProvider("observe", (ctx) => {
+    const s = getObserveState();
+    if (!s || !(s.metrics instanceof Map)) return [];
+    const uid = actor(ctx);
+    if (!uid || uid === "anon") return [];
+    const userMetrics = s.metrics.get(uid);
+    if (!userMetrics) return [];
+    const rows = [];
+    for (const [name, series] of userMetrics.entries()) {
+      const points = Array.isArray(series) ? series : [];
+      const last = points.length ? points[points.length - 1] : null;
+      rows.push({
+        id: `metric:${name}`,
+        type: "metric",
+        title: name,
+        points: points.length,
+        latestValue: last && typeof last === "object" ? (last.value ?? null) : null,
+        latestAt: last && typeof last === "object" ? (last.ts ?? null) : null,
+      });
+    }
+    return rows;
   });
 
   /** acknowledgePage — acknowledge a paged incident. */

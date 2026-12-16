@@ -148,8 +148,12 @@ describe('SystemStatus', () => {
   });
 
   it('shows recent errors in expanded view', () => {
+    // NU-F3: the fixture is a 500 — the counter's scope is server
+    // errors, timeouts and network failures; a 400 business refusal
+    // no longer lists here (pinned in
+    // tests/system-status-counter-scope-nuf3.test.tsx).
     mockUIStoreState.requestErrors = [
-      { id: 'err-1', at: new Date().toISOString(), message: 'Bad request', status: 400, method: 'POST', path: '/api/dtus', reason: 'Invalid payload' },
+      { id: 'err-1', at: new Date().toISOString(), message: 'Server error', status: 500, method: 'POST', path: '/api/dtus', reason: 'Invalid payload' },
     ];
 
     render(<SystemStatus />);
@@ -159,7 +163,7 @@ describe('SystemStatus', () => {
     fireEvent.click(header.closest('button')!);
 
     expect(screen.getByText('Recent Errors')).toBeInTheDocument();
-    expect(screen.getByText('400')).toBeInTheDocument();
+    expect(screen.getByText('500')).toBeInTheDocument();
     expect(screen.getByText('Invalid payload')).toBeInTheDocument();
   });
 

@@ -507,6 +507,10 @@ export default function registerFederationActions(registerLensAction) {
       const fs = fedState();
       const samples = userMap(fs.metrics, userId(ctx), () => []);
       const sample = {
+        // FD-F2: samples carry an id so each one is addressable —
+        // without it no sample could ever be removed (the dashboard
+        // was chart-only and the record had no exit).
+        id: newId("met"),
         at: now(),
         inbound,
         outbound,
@@ -515,6 +519,25 @@ export default function registerFederationActions(registerLensAction) {
       samples.push(sample);
       if (samples.length > 500) samples.shift();
       return { ok: true, result: { sample, total: samples.length } };
+    } catch (e) {
+      return { ok: false, error: String(e?.message || e) };
+    }
+  });
+
+  // deleteMetric — { sampleId } — remove one of the caller's samples
+  registerLensAction("federation", "deleteMetric", (ctx, artifact, params = {}) => {
+    try {
+      const p = { ...(artifact?.data || {}), ...params };
+      const sampleId = String(p.sampleId || p.id || "");
+      if (!sampleId) return { ok: false, error: "sampleId required" };
+      const fs = fedState();
+      const samples = userMap(fs.metrics, userId(ctx), () => []);
+      // Samples recorded before ids existed are addressed by their
+      // timestamp string, so the standing records keep an exit too.
+      const idx = samples.findIndex((s) => s.id === sampleId || String(s.at) === sampleId);
+      if (idx < 0) return { ok: false, error: "metric sample not found" };
+      const [removed] = samples.splice(idx, 1);
+      return { ok: true, result: { deleted: true, sample: removed, total: samples.length } };
     } catch (e) {
       return { ok: false, error: String(e?.message || e) };
     }
@@ -607,9 +630,14 @@ export default function registerFederationActions(registerLensAction) {
       const entry = map.get(domain);
       if (!entry) return { ok: false, error: "no registered key for domain" };
       const presentedKeyId = String(p.keyId || "");
-      const presentedFp = String(p.signedFingerprint || "").toUpperCase();
+      // FD-F1: the comparison must accept the fingerprint in the form
+      // the lens itself displays it — "fp: 83:63:…" with its prefix —
+      // as well as the bare colon form and bare hex. The old verbatim
+      // compare rejected the displayed string, so the lens's own copy
+      // failed its own check. Both sides normalize to bare hex.
+      const normFp = (v) => String(v || "").replace(/^\s*fp:\s*/i, "").replace(/[\s:]/g, "").toUpperCase();
       const keyIdMatch = !presentedKeyId || presentedKeyId === entry.keyId;
-      const fpMatch = presentedFp === entry.fingerprint;
+      const fpMatch = normFp(p.signedFingerprint) === normFp(entry.fingerprint);
       const verified = keyIdMatch && fpMatch;
       entry.verified = verified;
       entry.lastVerifiedAt = verified ? now() : entry.lastVerifiedAt ?? null;
@@ -656,6 +684,25 @@ export default function registerFederationActions(registerLensAction) {
           verified: entries.filter((e) => e.verified).length,
         },
       };
+    } catch (e) {
+      return { ok: false, error: String(e?.message || e) };
+    }
+  });
+
+  // removeActorKey — { domain } — remove one of the caller's
+  // registered keys (FD-F2: the row had no Remove; a key registered
+  // in error, or for a peer that is gone, stood forever).
+  registerLensAction("federation", "removeActorKey", (ctx, artifact, params = {}) => {
+    try {
+      const p = { ...(artifact?.data || {}), ...params };
+      const domain = normDomain(p.domain);
+      if (!domain) return { ok: false, error: "domain required" };
+      const fs = fedState();
+      const map = userMap(fs.actorKeys, userId(ctx), () => new Map());
+      const entry = map.get(domain);
+      if (!entry) return { ok: false, error: "no registered key for domain" };
+      map.delete(domain);
+      return { ok: true, result: { deleted: true, domain, keyId: entry.keyId } };
     } catch (e) {
       return { ok: false, error: String(e?.message || e) };
     }

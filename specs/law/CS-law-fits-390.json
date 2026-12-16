@@ -1,0 +1,23 @@
+{
+  "id": "CS-law-fits-390",
+  "lens": "law",
+  "ticket": "FIX-law-006",
+  "why": "At 390px nothing is wider than the phone and Save a search is reachable",
+  "path": "/lenses/law",
+  "account": "member",
+  "viewport": "mobile",
+  "steps": [],
+  "expect": [
+    {
+      "noHorizontalScroll": {}
+    },
+    {
+      "visible": {
+        "target": {
+          "role": "button",
+          "name": "Save a search"
+        }
+      }
+    }
+  ]
+}

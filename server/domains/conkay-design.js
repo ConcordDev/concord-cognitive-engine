@@ -17,6 +17,9 @@
 //   conkay_design.from-brief  { brief }             → open a design: system tree + wired requirements
 //   conkay_design.export      { designId }          → the Realization Package (files as text)
 //   conkay_design.car-acceptance { brief }          → the brief built from the component library: mass by state, critical-placeholder gate, tyre and top-speed status (computed, not saved)
+//   conkay_design.from-duct-output { dtuId, material? } → open a design from a saved sheet-metal duct output (its cut list,
+//                           job sheet or flat patterns; conkay_sheetmetal.save-duct-output) without re-entering it:
+//                           one shell part per duct part, with the output's evidence trail (see ductOutputDesign)
 
 import crypto from "node:crypto";
 import { attestReceipt, attestReport } from "../lib/receipts/attest.js";
@@ -29,6 +32,7 @@ import { compileBrief } from "../lib/conkay/compiler/architectures.js";
 // this solver does not collide with in-flight ConKay solver PRs.
 import "../lib/conkay/physics/solvers/bracket-plate.js";
 import { carAcceptanceAsync } from "../lib/conkay/compiler/car-from-library.js";
+import { getMaterial } from "../lib/conkay/materials/index.js";
 
 const SESSION_CACHE_MAX = 64;
 const sessions = new Map(); // designId -> session (LRU by insertion order)
@@ -72,6 +76,60 @@ function view(id, row, session) {
     coverage: session.coverage(),
     graph: session.graph.toJSON(),
   };
+}
+
+const MAX_DUCT_PARTS = 400;
+const AREA_TO_SI = { in: "in^2", mm: "mm^2" };
+
+/**
+ * The Design IR for a saved duct output (meta.conkaySheetmetalOutput, written by
+ * conkay_sheetmetal.save-duct-output), and the evidence trail it came from.
+ * One Plate node per duct part, a shell of the part's true area times its total quantity
+ * (the design graph has no part count) at the chart's thickness. Nothing is re-entered and
+ * nothing is filled in: the material is a ConKay library material only when the caller names
+ * one by id (the chart's own material, e.g. galvanized sheet, has no library entry, so with
+ * none the parts carry no material and the checks that need one say so).
+ */
+export function ductOutputDesign(dtu, { material = null } = {}) {
+  const out = dtu?.meta?.conkaySheetmetalOutput;
+  if (!out || !Array.isArray(out.parts) || !out.parts.length) return { ok: false, error: "not_duct_output", message: "that DTU is not a saved duct output (conkay_sheetmetal.save-duct-output) with parts" };
+  if (out.parts.length > MAX_DUCT_PARTS) return { ok: false, error: "too_many_parts", message: `at most ${MAX_DUCT_PARTS} parts` };
+  const lu = out.units?.length;
+  if (!AREA_TO_SI[lu]) return { ok: false, error: "duct_output_units", message: `the saved output's length unit (${lu}) is not in or mm` };
+  let mat = null;
+  if (material !== null && material !== undefined && material !== "") {
+    mat = getMaterial(String(material));
+    if (!mat) return { ok: false, error: "material_not_in_library", message: `${String(material)} is not a ConKay material library id; name one exactly (nothing is matched by a loose name)` };
+  }
+  const nodes = [{ id: "duct_job", kind: "Assembly", name: String(dtu.title || "Duct job").slice(0, 200) }];
+  const edges = [];
+  out.parts.forEach((p, i) => {
+    const id = `part_${i + 1}`;
+    const qty = Number(p.qty) || 1;
+    nodes.push({
+      id, kind: "Plate", name: `piece ${p.piece} ${p.part} ×${qty}`,
+      ...(mat ? { material: mat.id } : {}),
+      geometry: { shape: "shell", area: `${p.area * qty} ${AREA_TO_SI[lu]}`, thickness: `${p.thickness} ${lu}` },
+      props: { fromDtu: dtu.id, sourcePart: `piece ${p.piece}: ${p.part}`, quantity: qty, gauge: p.gauge, chartMaterial: p.material, blank: p.blank, areaEach: p.area, units: lu },
+    });
+    edges.push({ type: "CONTAINS", from: "duct_job", to: id });
+  });
+  const ir = { design: { id: `duct_${String(dtu.id).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 60)}`, name: `Duct job from ${String(dtu.title || dtu.id).slice(0, 160)}` }, nodes, edges };
+  const evidence = {
+    source: { dtuId: dtu.id, title: dtu.title ?? null, kind: out.kind, format: out.format, ownerOnly: true },
+    chart: out.chart ?? null,
+    ...(out.label ? { label: out.label } : {}),
+    inputs: out.inputs ?? null,
+    totals: out.totals ?? null,
+    note: out.note ?? null,
+    parts: out.parts.map((p, i) => ({ node: `part_${i + 1}`, piece: p.piece, part: p.part, qty: p.qty, gauge: p.gauge, thickness: p.thickness, areaEach: p.area, blank: p.blank })),
+    mapping: [
+      `each duct part is one Plate node: a shell of area = the part's area × its total quantity, at the chart thickness (${lu}); the design graph has no part count`,
+      mat ? `material: ConKay library ${mat.id} (${mat.label}), named by the caller; the chart's own material is ${out.chart?.material ?? "not stated"}` : `no material: the chart's material is ${out.chart?.material ?? "not stated"}, which has no entry in ConKay's material library, so checks that need one say so; name a library material by id to run them on it`,
+      "no loads: the saved output carries no load case, so structural checks that need one do not apply and the coverage says so",
+    ],
+  };
+  return { ok: true, ir, evidence, material: mat ? { id: mat.id, label: mat.label, source: mat.source } : null };
 }
 
 /** Tests only: drop cached sessions so the next read replays from the database. */
@@ -139,6 +197,36 @@ export default function registerConkayDesignActions(registerLensActionRaw) {
       return opened;
     }
     return { ok: true, result: { ...opened.result, architecture: c.architecture, parsed: c.parsed, unmapped: c.unmapped, ...solvedFields, saved: true } };
+  });
+
+  registerLensAction("conkay_design", "from-duct-output", async (ctx, artifact, params) => {
+    const id = String(params?.dtuId || "").trim();
+    if (!id) return { ok: false, error: "give the dtuId of a saved duct output (its cut list, job sheet or flat patterns)" };
+    // Read it as the caller: dtu.get applies the owner check, so someone else's private output reads as not found.
+    const run = typeof ctx?.macro?.run === "function" ? (d, n, i) => ctx.macro.run(d, n, i)
+      : typeof ctx?.runMacro === "function" ? (d, n, i) => ctx.runMacro(d, n, i, ctx) : null;
+    if (!run) return { ok: false, error: "saved outputs cannot be read here" };
+    const got = await run("dtu", "get", { id });
+    const dtu = got?.dtu || got?.result?.dtu;
+    if (!got?.ok || !dtu) return { ok: false, error: "duct_output_not_found", message: `no saved duct output ${id} that you can read` };
+    const built = ductOutputDesign(dtu, { material: params?.material });
+    if (!built.ok) return built;
+    const opened = await actions.open(ctx, artifact, { ir: built.ir });
+    if (!opened.ok) return opened;
+    const structural = opened.result.coverage.flatMap((c) => c.domains.filter((d) => /^structural/.test(d.domain)).map((d) => ({ node: c.node, ...d })));
+    return {
+      ok: true,
+      result: {
+        ...opened.result,
+        evidence: built.evidence,
+        material: built.material,
+        structural: {
+          ran: structural.filter((d) => !/not computed/i.test(String(d.status))),
+          notApplicable: structural.filter((d) => /not computed/i.test(String(d.status))),
+          note: "ConKay's structural checks run on what the saved output carries. It carries part geometry and the chart, not a load case, so a check that needs a load reports not computed with its reason. Nothing here certifies the duct.",
+        },
+      },
+    };
   });
 
   registerLensAction("conkay_design", "car-acceptance", async (_ctx, _artifact, params) => {

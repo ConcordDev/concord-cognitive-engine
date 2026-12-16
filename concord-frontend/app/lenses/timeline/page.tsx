@@ -159,6 +159,27 @@ export default function TimelineLensPage() {
 
   const loadMore = useCallback(() => setLimit((n) => n + 30), []);
 
+  // TL-F2: an Alerts click opens the post the notification is about.
+  // The target may sit beyond the loaded page of the feed, so the
+  // effect loads deeper until the post is present, then scrolls to
+  // its anchored card; the highlight clears itself after a few
+  // seconds.
+  const [focusPostId, setFocusPostId] = useState<string | null>(null);
+  const openPost = useCallback((postId: string) => {
+    setFocusPostId(postId);
+    setTab('feed');
+  }, []);
+  useEffect(() => {
+    if (tab !== 'feed' || !focusPostId) return;
+    if (!posts.some((p) => p.id === focusPostId)) {
+      if (posts.length < (feed?.total ?? 0)) loadMore();
+      return;
+    }
+    document.getElementById(`post-${focusPostId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const t = setTimeout(() => setFocusPostId(null), 4000);
+    return () => clearTimeout(t);
+  }, [tab, focusPostId, posts, feed?.total, loadMore]);
+
   const compose = useCallback(() => {
     setTab((t) => (t === 'feed' || t === 'timeline' ? t : 'feed'));
     let tries = 0;
@@ -214,7 +235,7 @@ export default function TimelineLensPage() {
                   title={`${t.hint} (${t.keys})`}
                   className={cn(
                     'inline-flex items-center gap-2 whitespace-nowrap rounded-full px-4 py-1.5 text-[14px] transition-colors',
-                    on ? 'bg-white/10 text-zinc-50' : 'text-zinc-500 hover:text-zinc-200',
+                    on ? 'bg-white/10 text-zinc-50' : 'text-lattice-muted hover:text-zinc-200',
                   )}
                 >
                   <Icon className="h-3.5 w-3.5" />
@@ -237,7 +258,7 @@ export default function TimelineLensPage() {
           {tab === 'profile' && <ProfilePanel viewerId={viewerId} />}
           {tab === 'albums' && <AlbumsPanel />}
           {tab === 'memories' && <MemoriesPanel />}
-          {tab === 'notifications' && <NotificationsPanel />}
+          {tab === 'notifications' && <NotificationsPanel onOpenPost={openPost} />}
 
           {(tab === 'feed' || tab === 'timeline') && (
             <>
@@ -288,7 +309,10 @@ export default function TimelineLensPage() {
               ) : tab === 'timeline' ? (
                 timelineEvents.length > 0 ? (
                   <div className="bg-[#242526] rounded-lg p-4">
-                    <TimelineView events={timelineEvents} height={360} />
+                    {/* FIX-timeline-001: the Post history axis had no zoom
+                        control — pass zoomable so Zoom in / Zoom out /
+                        Reset render above the axis. */}
+                    <TimelineView events={timelineEvents} height={360} zoomable />
                   </div>
                 ) : (
                   <div className="bg-[#242526] rounded-lg p-8 text-center text-gray-400">
@@ -303,7 +327,7 @@ export default function TimelineLensPage() {
                       value={search}
                       onChange={(e) => setSearch(e.target.value)}
                       placeholder="Search feed by author or content…"
-                      className="flex-1 bg-[#3a3b3c] rounded px-3 py-1.5 text-sm text-white placeholder-gray-500 outline-none focus:ring-1 focus:ring-blue-500"
+                      className="flex-1 bg-[#3a3b3c] rounded px-3 py-1.5 text-sm text-white placeholder:text-lattice-muted outline-none focus:ring-1 focus:ring-blue-500"
                     />
                     <span className="text-xs text-gray-400 whitespace-nowrap">
                       {debouncedSearch
@@ -325,7 +349,7 @@ export default function TimelineLensPage() {
                     </div>
                   ) : (
                     visiblePosts.map((post) => (
-                      <PostCard key={post.id} post={post} viewerId={viewerId} />
+                      <PostCard key={post.id} post={post} viewerId={viewerId} highlighted={post.id === focusPostId} />
                     ))
                   )}
 
@@ -361,7 +385,7 @@ export default function TimelineLensPage() {
             type="button"
             onClick={compose}
             title="New post (C)"
-            className="fixed bottom-8 right-8 z-30 inline-flex items-center gap-2 rounded-full bg-teal-400 px-6 py-3.5 text-[15px] font-medium text-black shadow-[0_8px_32px_rgba(45,212,191,0.25)] transition-colors hover:bg-teal-300"
+            className="fixed bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] right-[4.75rem] z-30 inline-flex items-center gap-2 rounded-full bg-teal-400 md:bottom-8 md:right-8 px-6 py-3.5 text-[15px] font-medium text-black shadow-[0_8px_32px_rgba(45,212,191,0.25)] transition-colors hover:bg-teal-300"
           >
             <Plus className="h-4 w-4" />
             New post

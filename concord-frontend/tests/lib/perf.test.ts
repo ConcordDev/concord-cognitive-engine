@@ -1,10 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { setMetricReporter, observeWebVitals, markLensLoad } from '@/lib/perf';
+import { setMetricReporter, observeWebVitals, markLensLoad, flushWebVitals, __resetPerfForTest } from '@/lib/perf';
 import type { PerfMetric } from '@/lib/perf';
 
 describe('perf utilities', () => {
   beforeEach(() => {
     vi.useFakeTimers();
+    __resetPerfForTest(); // observeWebVitals now observes once per page
   });
 
   afterEach(() => {
@@ -162,6 +163,7 @@ describe('perf utilities', () => {
       const lcpCb = callbacksByType['largest-contentful-paint'];
       expect(lcpCb).toBeDefined();
       lcpCb({ getEntries: () => [{ startTime: 1200 }] });
+      flushWebVitals(); // LCP is held and sent when the page is hidden
 
       expect(reporter).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -296,6 +298,7 @@ describe('perf utilities', () => {
           { hadRecentInput: false, value: 0.05 },
         ],
       });
+      flushWebVitals(); // CLS is held and sent when the page is hidden
 
       expect(reporter).toHaveBeenCalledWith(
         expect.objectContaining({

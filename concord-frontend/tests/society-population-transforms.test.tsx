@@ -16,12 +16,13 @@ describe('FIX-society-008 — transforms do not apply to population', () => {
   const s = read('components/society/DataExplorer.tsx');
 
   it('toggles disable on the population indicator', () => {
-    expect(s).toContain("disabled={indicator === 'population'}");
+    expect(s).toContain('disabled={isPopulation}');
+    expect(s).toContain("const isPopulation = indicator === 'population' || indicator === 'SP.POP.TOTL' || aliases[indicator] === 'SP.POP.TOTL';");
     expect(s).toContain('Not applicable to the population series');
   });
 
   it('the recompute effect uses effective flags', () => {
-    expect(s).toContain("const effPerCapita = perCapita && indicator !== 'population';");
+    expect(s).toContain('const effPerCapita = perCapita && !isPopulation;');
     expect(s).toContain('perCapita: effPerCapita, inflationAdjust: effInflation');
   });
 });

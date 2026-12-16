@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils';
 interface Pickup { id: string; carrierId: string; carrierName: string; address: string; date: string; timeWindow: string; packageCount: number; status: string; confirmationNumber: string | null }
 interface Carrier { id: string; name: string; code: string }
 
-export function PickupsPanel() {
+export function PickupsPanel({ onDataChanged }: { onDataChanged?: () => void } = {}) {
   const [pickups, setPickups] = useState<Pickup[]>([]);
   const [carriers, setCarriers] = useState<Carrier[]>([]);
   const [loading, setLoading] = useState(true);
@@ -46,6 +46,7 @@ export function PickupsPanel() {
       await lensRun({ domain: 'logistics', action: 'pickups-schedule', input: { ...form, packageCount: Number(form.packageCount) || 1 } });
       setForm({ carrierId: '', address: '', date: '', timeWindow: '9am-5pm', packageCount: '1', confirmationNumber: '' });
       await refresh();
+      onDataChanged?.();
     } catch (e) { console.error('[Pickups] schedule', e); }
   }
 
@@ -53,6 +54,7 @@ export function PickupsPanel() {
     try {
       await lensRun({ domain: 'logistics', action: 'pickups-delete', input: { id } });
       await refresh();
+      onDataChanged?.();
     } catch (e) { console.error('[Pickups] delete', e); }
   }
 
@@ -115,6 +117,7 @@ export function PickupsPanel() {
                     if (confirmationNumber === (p.confirmationNumber || '')) return;
                     await lensRun({ domain: 'logistics', action: 'pickups-update', input: { id: p.id, confirmationNumber } });
                     await refresh();
+                    onDataChanged?.();
                   }} className="mt-1 w-full bg-transparent text-[10px] text-gray-300 border-b border-transparent focus:border-cyan-500/40 outline-none" />
                 </div>
                 <StickyDeleteConfirm onConfirm={() => remove(p.id)} armLabel={<X className="w-3 h-3" />} armAriaLabel="Delete pickup" confirmLabel="Delete pickup?" className="p-1 text-rose-400 hover:text-rose-300" />

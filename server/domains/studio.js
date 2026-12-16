@@ -213,6 +213,25 @@ export default function registerStudioActions(registerLensAction) {
       try { globalThis._concordSaveStateDebounced(); } catch (_e) { /* best effort */ }
     }
   }
+  /**
+   * Save one project without rewriting the whole server state. Autosaves come
+   * every few seconds, and each whole-state save serializes ~28 MB; when one
+   * lands mid-save the server re-serializes atomically and stalls, which is
+   * what shed studio requests with "Server busy". The per-project store
+   * (lib/studio-project-store.js) writes just this project; the snapshot
+   * still carries studioLens and refreshes on the next save of anything else.
+   * When the store is off, not the save owner, or a write fails, this falls
+   * back to the whole-state save, so a project is never left unsaved.
+   */
+  function persistStudioProject(ownerUserId, project) {
+    const store = globalThis._concordStudioProjectStore;
+    if (store && typeof store.persist === "function") {
+      try {
+        if (store.persist(ownerUserId, project, { onFail: saveStudioState })) return;
+      } catch (_e) { /* fall through to the whole-state save */ }
+    }
+    saveStudioState();
+  }
   function studioActor(ctx) { return ctx?.actor?.userId || ctx?.userId || "anon"; }
   function nextStudioId(p) { return `${p}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`; }
   function nowIsoStudio() { return new Date().toISOString(); }
@@ -334,7 +353,7 @@ export default function registerStudioActions(registerLensAction) {
     };
     if (!s.projects.has(userId)) s.projects.set(userId, new Map());
     s.projects.get(userId).set(project.id, project);
-    saveStudioState();
+    persistStudioProject(userId, project);
     return { ok: true, result: { project: publicStudioProject(project) } };
   });
 
@@ -440,10 +459,54 @@ export default function registerStudioActions(registerLensAction) {
     };
   }
 
+  // Generation audit item (1): element-level compose inputs. These helpers
+  // validate + clamp, falling back to the genre default on bad input, so a
+  // bad element-level value never fails the compose — it just doesn't steer.
+  function cleanComposeSteps(value) {
+    if (!Array.isArray(value)) return null;
+    const steps = [...new Set(value.filter((s) => Number.isInteger(s) && s >= 0 && s < 16))].sort((a, b) => a - b);
+    return steps.slice(0, 16);
+  }
+  function clampComposeNum(value, min, max, fallback) {
+    const n = Number(value);
+    if (!Number.isFinite(n)) return fallback;
+    return Math.max(min, Math.min(max, n));
+  }
+  function normalizeComposeMixer(mixer) {
+    const m = mixer && typeof mixer === "object" && !Array.isArray(mixer) ? mixer : {};
+    const eq = m.eq && typeof m.eq === "object" ? m.eq : {};
+    const comp = m.compressor && typeof m.compressor === "object" ? m.compressor : {};
+    const levels = m.levels && typeof m.levels === "object" ? m.levels : {};
+    const sat = m.saturation;
+    const satObj = sat && typeof sat === "object" ? sat : {};
+    const drive = clampComposeNum(sat != null && typeof sat !== "object" ? sat : satObj.drive, 0, 1, 0);
+    return {
+      eq: {
+        lowGain: clampComposeNum(eq.lowGain, -24, 24, 0),
+        midGain: clampComposeNum(eq.midGain, -24, 24, 0),
+        highGain: clampComposeNum(eq.highGain, -24, 24, 0),
+      },
+      saturation: { drive, mix: clampComposeNum(satObj.mix, 0, 1, 1) },
+      compressor: {
+        threshold: clampComposeNum(comp.threshold, -60, 0, -12),
+        ratio: clampComposeNum(comp.ratio, 1, 20, 2),
+        attack: clampComposeNum(comp.attack, 0, 1, 0.01),
+        release: clampComposeNum(comp.release, 0, 1, 0.1),
+      },
+      levels: {
+        master: clampComposeNum(levels.master, -60, 6, 0),
+        chords: clampComposeNum(levels.chords, -60, 6, 0),
+        bass: clampComposeNum(levels.bass, -60, 6, 0),
+        melody: clampComposeNum(levels.melody, -60, 6, 0),
+      },
+    };
+  }
+
   function composeSong(params) {
     const genre = COMPOSE_GENRE_DEFAULTS[params.genre] ? params.genre : "lofi";
     const defaults = COMPOSE_GENRE_DEFAULTS[genre];
-    const title = String(params.title || "").trim() || `Untitled ${genre.charAt(0).toUpperCase() + genre.slice(1)}`;
+    const prompt = String(params.prompt || "").trim().slice(0, 200) || null;
+    const title = String(params.title || prompt || "").trim() || `Untitled ${genre.charAt(0).toUpperCase() + genre.slice(1)}`;
     const key = String(params.key || defaults.key).trim();
     const scale = String(params.scale || defaults.scale).trim().toLowerCase();
     let bpm = Number(params.bpm) || defaults.bpm;
@@ -457,6 +520,35 @@ export default function registerStudioActions(registerLensAction) {
     const rootSemi = KEY_SEMITONES[key] ?? 0;
     const progression = COMPOSE_PROGRESSIONS[genre] || COMPOSE_PROGRESSIONS.lofi;
     const scaleIntervals = scaleSemitones(scale);
+
+    // Element-level inputs (generation audit item 1). A kit names a drum
+    // pattern from the COMPOSE_DRUMS table, independent of the song genre;
+    // there is no separate sample library in compose, so the kit IS the
+    // drum-pattern set. Explicit step arrays override the kit per lane.
+    const kit = COMPOSE_DRUMS[params.kit] ? params.kit : genre;
+    const kitPattern = COMPOSE_DRUMS[kit] || COMPOSE_DRUMS.lofi;
+    const drumOverride = params.drums && typeof params.drums === "object" && !Array.isArray(params.drums) ? params.drums : {};
+    // The only synth presets compose knows; a role keeps its default preset
+    // when the caller names one that does not exist.
+    const PRESET_IDS = ["pad-warm", "sub-bass", "saw-lead"];
+    const rolePreset = { chords: "pad-warm", bass: "sub-bass", melody: "saw-lead" };
+    const presetsIn = params.presets && typeof params.presets === "object" && !Array.isArray(params.presets) ? params.presets : {};
+    const presets = {};
+    for (const role of Object.keys(rolePreset)) {
+      presets[role] = PRESET_IDS.includes(presetsIn[role]) ? presetsIn[role] : rolePreset[role];
+    }
+    // Melody octave/range: the range is octave bounds (inclusive). A single
+    // octave reproduces the old fixed-octave-5 behaviour exactly, including
+    // the seeded RNG sequence (no extra draw when the range spans one octave).
+    const melodyOctave = Math.floor(clampComposeNum(params.melodyOctave, 2, 7, 5));
+    const rangeIn = Array.isArray(params.melodyRange) ? params.melodyRange : null;
+    let melodyRange = [melodyOctave, melodyOctave];
+    if (rangeIn && rangeIn.length === 2) {
+      const lo = Math.floor(clampComposeNum(rangeIn[0], 2, 7, melodyOctave));
+      const hi = Math.floor(clampComposeNum(rangeIn[1], 2, 7, melodyOctave));
+      melodyRange = [Math.min(lo, hi), Math.max(lo, hi)];
+    }
+    const mixer = normalizeComposeMixer(params.mixer);
 
     const beatsPerBar = 4;
     const totalBeats = bars * beatsPerBar;
@@ -508,7 +600,7 @@ export default function registerStudioActions(registerLensAction) {
     // Melody track (scale-constrained, rests allowed, resolves to tonic)
     const melodyNotes = [];
     const tonicSemi = (rootSemi + scaleIntervals[0]) % 12;
-    const tonicOctave5 = 5 * 12 + tonicSemi;
+    const tonicPitch = melodyRange[0] * 12 + tonicSemi;
     for (let beat = 0; beat < totalBeats;) {
       const bar = Math.floor(beat / beatsPerBar);
       const isLastBar = bar === bars - 1;
@@ -529,12 +621,16 @@ export default function registerStudioActions(registerLensAction) {
         noteIdx = Math.floor(rng() * scaleIntervals.length);
       }
       const semi = scaleIntervals[noteIdx];
-      const octave = 5;
-      const pitch = (octave + 1) * 12 + ((rootSemi + semi) % 12);
+      // One octave by default (no extra RNG draw, so the old seeded output
+      // is unchanged); a wider range picks the note octave from the seed.
+      const noteOctave = melodyRange[1] === melodyRange[0]
+        ? melodyRange[0]
+        : melodyRange[0] + Math.floor(rng() * (melodyRange[1] - melodyRange[0] + 1));
+      const pitch = (noteOctave + 1) * 12 + ((rootSemi + semi) % 12);
       const length = rng() < 0.6 ? 1 : 0.5;
       melodyNotes.push({
         id: makeNoteId(),
-        pitch: isLastBeat ? tonicOctave5 : Math.max(0, Math.min(127, pitch)),
+        pitch: isLastBeat ? tonicPitch : Math.max(0, Math.min(127, pitch)),
         velocity: 80 + Math.floor(rng() * 40),
         startBeat: beat,
         lengthBeats: Math.min(length, totalBeats - beat),
@@ -543,26 +639,26 @@ export default function registerStudioActions(registerLensAction) {
       beat += length;
     }
 
-    // Drum pattern
-    const drumPattern = COMPOSE_DRUMS[genre] || COMPOSE_DRUMS.lofi;
-    const lanes = [
-      { pad: "kick",  hits: drumPattern.kick || [] },
-      { pad: "snare", hits: drumPattern.snare || [] },
-      { pad: "hat",   hits: drumPattern.hat || [] },
-    ];
+    // Drum pattern: explicit step arrays win per lane, then the named kit,
+    // then the song genre's pattern.
+    const lanes = ["kick", "snare", "hat"].map((pad) => ({
+      pad,
+      hits: cleanComposeSteps(drumOverride[pad]) ?? (kitPattern[pad] || []),
+    }));
 
     const durationSec = (bars * beatsPerBar * 60) / bpm;
 
     const tracks = [
-      { name: "Chords", role: "chords", preset: "pad-warm", notes: chordNotes },
-      { name: "Bass",   role: "bass",   preset: "sub-bass", notes: bassNotes },
-      { name: "Melody", role: "melody", preset: "saw-lead", notes: melodyNotes },
+      { name: "Chords", role: "chords", preset: presets.chords, notes: chordNotes },
+      { name: "Bass",   role: "bass",   preset: presets.bass, notes: bassNotes },
+      { name: "Melody", role: "melody", preset: presets.melody, notes: melodyNotes },
     ];
 
     return {
       title, genre, bpm, key, scale, bars, durationSec,
       tracks,
       drums: { steps: 16, stepBeats: 0.25, lanes },
+      kit, melodyOctave, melodyRange, presets, prompt, mixer,
     };
   }
 
@@ -576,7 +672,7 @@ export default function registerStudioActions(registerLensAction) {
         name: t.name,
         type: "midi",
         color: trackColors[i % trackColors.length],
-        volume: 0,
+        volume: song.mixer?.levels?.[t.role] ?? 0,
         pan: 0,
         mute: false,
         solo: false,
@@ -611,6 +707,20 @@ export default function registerStudioActions(registerLensAction) {
       };
     });
 
+    // The compose mixer (generation audit item 1) steers the master bus:
+    // EQ + compressor params land on the existing inserts, saturation adds a
+    // Master Saturation insert only when a drive is given, and levels set
+    // the master + per-track volumes. Without a mixer the bus is unchanged.
+    const mixer = song.mixer || null;
+    const masterInserts = [
+      { id: "master-eq", type: "eq3", name: "Master EQ", enabled: true, wet: 1, params: mixer ? { ...mixer.eq } : { lowGain: 0, midGain: 0, highGain: 0 } },
+      { id: "master-comp", type: "compressor", name: "Master Comp", enabled: true, wet: 1, params: mixer ? { ...mixer.compressor } : { threshold: -12, ratio: 2, attack: 0.01, release: 0.1 } },
+    ];
+    if (mixer && mixer.saturation && mixer.saturation.drive > 0) {
+      masterInserts.push({ id: "master-sat", type: "overdrive", name: "Master Saturation", enabled: true, wet: 1, params: { drive: mixer.saturation.drive, mix: mixer.saturation.mix } });
+    }
+    masterInserts.push({ id: "master-lim", type: "limiter", name: "Master Limiter", enabled: true, wet: 1, params: { ceiling: -1, release: 0.1 } });
+
     return {
       id: nextStudioId("proj"),
       title: song.title,
@@ -621,12 +731,8 @@ export default function registerStudioActions(registerLensAction) {
       genre: song.genre,
       tracks,
       masterBus: {
-        volume: 0,
-        inserts: [
-          { id: "master-eq", type: "eq3", name: "Master EQ", enabled: true, wet: 1, params: { lowGain: 0, midGain: 0, highGain: 0 } },
-          { id: "master-comp", type: "compressor", name: "Master Comp", enabled: true, wet: 1, params: { threshold: -12, ratio: 2, attack: 0.01, release: 0.1 } },
-          { id: "master-lim", type: "limiter", name: "Master Limiter", enabled: true, wet: 1, params: { ceiling: -1, release: 0.1 } },
-        ],
+        volume: mixer ? mixer.levels.master : 0,
+        inserts: masterInserts,
         metering: { peakL: -60, peakR: -60, rmsL: -60, rmsR: -60, lufs: -14 },
       },
       masteringChain: {
@@ -667,7 +773,7 @@ export default function registerStudioActions(registerLensAction) {
     const rawGenre = String(params.genre || "").toLowerCase().trim();
     const genre = COMPOSE_GENRE_DEFAULTS[rawGenre] ? rawGenre : "lofi";
     const defaults = COMPOSE_GENRE_DEFAULTS[genre];
-    const title = String(params.title || "").trim() || `Untitled ${genre.charAt(0).toUpperCase() + genre.slice(1)}`;
+    const title = String(params.title || "").trim();
     // Accept "C", "c#", "Eb", "E minor", "Am", "F# major" — brains rarely send
     // the bare canonical form. A mode suffix overrides the scale param.
     const rawKey = String(params.key || defaults.key).trim().replace(/♯/g, "#").replace(/♭/g, "b");
@@ -683,7 +789,12 @@ export default function registerStudioActions(registerLensAction) {
     let bars = Number(params.bars) || 8;
     bars = Math.max(4, Math.min(16, bars));
 
-    const song = composeSong({ genre, title, key, scale, bpm, bars, seed: params.seed });
+    const song = composeSong({
+      genre, title, key, scale, bpm, bars, seed: params.seed,
+      drums: params.drums, kit: params.kit, presets: params.presets,
+      melodyOctave: params.melodyOctave, melodyRange: params.melodyRange,
+      mixer: params.mixer, prompt: params.prompt,
+    });
     const daw = buildDawSnapshot(song);
     const created = studioProjectCreateHandler(ctx, null, {
       name: song.title,
@@ -751,7 +862,7 @@ export default function registerStudioActions(registerLensAction) {
       project.rev = currentRev + 1;
     }
     project.updatedAt = nowIsoStudio();
-    saveStudioState();
+    persistStudioProject(resolved.ownerUserId, project);
     return { ok: true, result: { project: publicStudioProject(project, { includeDaw: false }), conflict } };
   });
 
@@ -861,7 +972,7 @@ export default function registerStudioActions(registerLensAction) {
     project.daw = v.daw;
     project.rev = (Number(project.rev) || 0) + 1;
     project.updatedAt = nowIsoStudio();
-    saveStudioState();
+    persistStudioProject(resolved.ownerUserId, project);
     return { ok: true, result: { project: publicStudioProject(project) } };
   });
 
@@ -881,6 +992,9 @@ export default function registerStudioActions(registerLensAction) {
     const resolved = resolveStudioProject(s, ctx, id);
     if (!resolved.ok) return { ok: false, error: "not found" };
     s.projects.get(resolved.ownerUserId).delete(id);
+    // Record the delete so a restart can't bring back a stored copy, and save
+    // the whole state as before (deletes are rare).
+    try { globalThis._concordStudioProjectStore?.remove?.(resolved.ownerUserId, resolved.project); } catch (_e) { /* snapshot save below still runs */ }
     saveStudioState();
     return { ok: true, result: { deleted: id } };
   });
@@ -1010,6 +1124,30 @@ export default function registerStudioActions(registerLensAction) {
     if (!state[key].has(userId)) state[key].set(userId, []);
     return state[key].get(userId);
   }
+  // Booth input hygiene (sections, MIDI learn, saved chains): strip control
+  // characters, cap length, and read numbers only when they are genuinely
+  // finite (booleans and "1e999" are not numbers here).
+  function cleanStuText(v, max) {
+    // eslint-disable-next-line no-control-regex
+    return String(v ?? "").replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, max);
+  }
+  function finiteStu(v) {
+    if (typeof v === "boolean" || v === null || v === undefined || v === "") return null;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  }
+  // Beat positions clamp (the Arrangement Sketch drags past zero on purpose):
+  // junk reads as 0, negatives as 0, anything huge as the ceiling. Never NaN.
+  function clampBeatsStu(v) {
+    const n = finiteStu(v);
+    return n === null ? 0 : Math.max(0, Math.min(STU_MAX_BEATS, n));
+  }
+  const STU_HEX = /^#[0-9a-fA-F]{6}$/;
+  const STU_MAX_BEATS = 100000;
+  const STU_MAX_MARKERS_PER_PROJECT = 256;
+  const STU_MAX_MIDI_MAPS_PER_PROJECT = 128;
+  const STU_MAX_RACKS_PER_USER = 100;
+  const STU_MAX_RACK_UNITS = 24;
   // ── Collaborator-aware project/asset resolution ───────────────────
   //
   // `collab-join` lets a second user seat themselves on another user's
@@ -1458,17 +1596,22 @@ export default function registerStudioActions(registerLensAction) {
   registerLensAction("studio", "markers-add", (ctx, _a, params = {}) => {
     const s = getStudioState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const projectId = String(params.projectId || "");
-    const name = String(params.name || "").trim();
-    const timeBeats = Math.max(0, Number(params.timeBeats) || 0);
+    const name = cleanStuText(params.name, 60);
     if (!projectId || !name) return { ok: false, error: "projectId and name required" };
+    const t = clampBeatsStu(params.timeBeats);
+    const lengthBeats = params.lengthBeats != null ? clampBeatsStu(params.lengthBeats) : undefined;
+    const bucket = ensureStuBucket(s, "markers", resolveStudioProjectOwnerOrSelf(s, ctx, projectId));
+    if (bucket.filter(m => m.projectId === projectId).length >= STU_MAX_MARKERS_PER_PROJECT) {
+      return { ok: false, error: `a project holds at most ${STU_MAX_MARKERS_PER_PROJECT} markers` };
+    }
     const marker = {
-      id: uidStu("mk"), projectId, name, timeBeats,
-      colour: String(params.colour || "#fbbf24"),
+      id: uidStu("mk"), projectId, name, timeBeats: t,
+      colour: STU_HEX.test(String(params.colour || "")) ? String(params.colour) : "#fbbf24",
       kind: ["section", "cue", "loop_start", "loop_end"].includes(params.kind) ? params.kind : "section",
       // A section's own length (the Arrangement Sketch reads it); absent = "until the next marker".
-      ...(params.lengthBeats != null ? { lengthBeats: Math.max(0, Number(params.lengthBeats) || 0) } : {}),
+      ...(lengthBeats !== undefined ? { lengthBeats } : {}),
     };
-    ensureStuBucket(s, "markers", resolveStudioProjectOwnerOrSelf(s, ctx, projectId)).push(marker);
+    bucket.push(marker);
     saveStudioState();
     return { ok: true, result: { marker } };
   });
@@ -1479,14 +1622,21 @@ export default function registerStudioActions(registerLensAction) {
     const resolved = resolveOwnerBucketItem(s, ctx, "markers", id);
     if (!resolved.ok) return { ok: false, error: "marker not found" };
     const m = resolved.item;
+    // Validate everything before writing anything: a refused update changes nothing.
+    const next = {};
     if (params.name != null) {
-      const name = String(params.name).trim();
+      const name = cleanStuText(params.name, 60);
       if (!name) return { ok: false, error: "name cannot be empty" };
-      m.name = name;
+      next.name = name;
     }
-    if (params.timeBeats != null) m.timeBeats = Math.max(0, Number(params.timeBeats) || 0);
-    if (params.lengthBeats != null) m.lengthBeats = Math.max(0, Number(params.lengthBeats) || 0);
-    if (params.colour != null) m.colour = String(params.colour);
+    for (const k of ["timeBeats", "lengthBeats"]) {
+      if (params[k] != null) next[k] = clampBeatsStu(params[k]);
+    }
+    if (params.colour != null) {
+      if (!STU_HEX.test(String(params.colour))) return { ok: false, error: "colour must be #rrggbb" };
+      next.colour = String(params.colour);
+    }
+    Object.assign(m, next);
     saveStudioState();
     return { ok: true, result: { marker: m } };
   });
@@ -1844,25 +1994,46 @@ export default function registerStudioActions(registerLensAction) {
   registerLensAction("studio", "fx-rack-save", (ctx, _a, params = {}) => {
     const s = getStudioState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = studioActor(ctx);
-    const name = String(params.name || "").trim();
+    const name = cleanStuText(params.name, 60);
     if (!name) return { ok: false, error: "name required" };
     const units = Array.isArray(params.units) ? params.units : [];
     if (units.length === 0) return { ok: false, error: "at least one effect unit required" };
-    const VALID = ["eq", "compressor", "reverb", "delay"];
+    if (units.length > STU_MAX_RACK_UNITS) return { ok: false, error: `a rack holds at most ${STU_MAX_RACK_UNITS} units` };
+    // The four classic rack types plus every device the Studio DAW runs, so
+    // the Booth can save a track's real chain and load it back unchanged.
+    const VALID = [
+      "eq", "compressor", "reverb", "delay",
+      "eq3", "eq8", "parametricEQ", "multibandCompressor", "limiter", "gate", "deesser",
+      "convolutionReverb", "pingPongDelay", "distortion", "overdrive", "bitcrusher", "waveshaper",
+      "chorus", "phaser", "flanger", "tremolo", "vibrato", "filter", "autoFilter", "autoWah",
+      "stereoWidener", "pan", "utility", "pitchShift", "frequencyShifter", "pitchCorrect",
+    ];
+    const cleanUnits = [];
     for (const u of units) {
-      if (!VALID.includes(u.type)) return { ok: false, error: `unit type must be ${VALID.join(" | ")}` };
-    }
-    const rack = {
-      id: uidStu("fxrack"), name,
-      units: units.map(u => ({
+      if (!u || typeof u !== "object" || !VALID.includes(u.type)) return { ok: false, error: `unit type must be ${VALID.join(" | ")}` };
+      const p = {};
+      const src = u.params && typeof u.params === "object" && !Array.isArray(u.params) ? u.params : {};
+      for (const [k, v] of Object.entries(src).slice(0, 48)) {
+        if (!/^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(k)) continue;
+        if (typeof v === "boolean") p[k] = v;
+        else if (typeof v === "number") { if (Number.isFinite(v)) p[k] = v; }
+        else if (typeof v === "string") p[k] = cleanStuText(v, 64);
+        else if (k === "bands" && Array.isArray(v)) p[k] = v.slice(0, 16).filter(b => b && typeof b === "object");
+      }
+      const wet = finiteStu(u.wet);
+      cleanUnits.push({
         id: uidStu("fxu"),
         type: u.type,
+        ...(u.name != null && cleanStuText(u.name, 40) ? { name: cleanStuText(u.name, 40) } : {}),
         bypassed: u.bypassed === true,
-        params: typeof u.params === "object" && u.params ? u.params : {},
-      })),
-      createdAt: new Date().toISOString(),
-    };
-    ensureStuBucket(s, "fxRacks", userId).push(rack);
+        wet: wet === null ? 1 : Math.max(0, Math.min(1, wet)),
+        params: p,
+      });
+    }
+    const racks = ensureStuBucket(s, "fxRacks", userId);
+    if (racks.length >= STU_MAX_RACKS_PER_USER) return { ok: false, error: `you can keep at most ${STU_MAX_RACKS_PER_USER} saved chains` };
+    const rack = { id: uidStu("fxrack"), name, units: cleanUnits, createdAt: new Date().toISOString() };
+    racks.push(rack);
     saveStudioState();
     return { ok: true, result: { rack } };
   });
@@ -1896,22 +2067,38 @@ export default function registerStudioActions(registerLensAction) {
   registerLensAction("studio", "midi-map-add", (ctx, _a, params = {}) => {
     const s = getStudioState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const projectId = String(params.projectId || "");
-    const target = String(params.target || "").trim();
+    const target = cleanStuText(params.target, 120);
     if (!projectId || !target) return { ok: false, error: "projectId and target required" };
     const msgType = ["cc", "note", "pitchbend", "program"].includes(params.msgType) ? params.msgType : "cc";
+    const int = (v, hi) => { const n = finiteStu(v); return n === null ? 0 : Math.max(0, Math.min(hi, Math.round(n))); };
+    const lo = finiteStu(params.rangeMin);
+    const hi = finiteStu(params.rangeMax);
     const map = {
       id: uidStu("mmap"), projectId, target,
       msgType,
-      controller: Math.max(0, Math.min(127, Number(params.controller) || 0)),
-      channel: Math.max(0, Math.min(15, Number(params.channel) || 0)),
-      rangeMin: Number.isFinite(Number(params.rangeMin)) ? Number(params.rangeMin) : 0,
-      rangeMax: Number.isFinite(Number(params.rangeMax)) ? Number(params.rangeMax) : 1,
-      deviceName: params.deviceName ? String(params.deviceName) : "any",
+      controller: int(params.controller, 127),
+      channel: int(params.channel, 15),
+      rangeMin: lo === null ? 0 : lo,
+      rangeMax: hi === null ? 1 : hi,
+      deviceName: cleanStuText(params.deviceName, 80) || "any",
       createdAt: new Date().toISOString(),
     };
-    ensureStuBucket(s, "midiMaps", resolveStudioProjectOwnerOrSelf(s, ctx, projectId)).push(map);
+    const bucket = ensureStuBucket(s, "midiMaps", resolveStudioProjectOwnerOrSelf(s, ctx, projectId));
+    // MIDI learn semantics: one control drives one target and one target
+    // listens to one control, so re-learning either replaces the old map.
+    let replaced = 0;
+    for (let i = bucket.length - 1; i >= 0; i--) {
+      const m = bucket[i];
+      if (m.projectId !== projectId) continue;
+      const sameControl = m.msgType === map.msgType && m.controller === map.controller && m.channel === map.channel;
+      if (sameControl || m.target === map.target) { bucket.splice(i, 1); replaced++; }
+    }
+    if (bucket.filter(m => m.projectId === projectId).length >= STU_MAX_MIDI_MAPS_PER_PROJECT) {
+      return { ok: false, error: `a project holds at most ${STU_MAX_MIDI_MAPS_PER_PROJECT} MIDI maps` };
+    }
+    bucket.push(map);
     saveStudioState();
-    return { ok: true, result: { map } };
+    return { ok: true, result: { map, replaced } };
   });
 
   registerLensAction("studio", "midi-map-delete", (ctx, _a, params = {}) => {
@@ -2374,7 +2561,9 @@ export default function registerStudioActions(registerLensAction) {
     const op = String(params.op || "").trim();
     if (!s.collab) s.collab = new Map();
     const session = s.collab.get(projectId);
-    if (!session) return { ok: false, error: "no active session" };
+    // Edits are logged to a live session only. With no session open there is
+    // nothing to log, which is the normal solo case, not a failure.
+    if (!session) return { ok: true, result: { logged: false, reason: "no active session" } };
     if (!session.collaborators.find(c => c.userId === userId)) return { ok: false, error: "not a collaborator" };
     if (!op) return { ok: false, error: "op required" };
     const entry = {
@@ -2387,7 +2576,7 @@ export default function registerStudioActions(registerLensAction) {
     session.editLog.push(entry);
     if (session.editLog.length > 500) session.editLog.splice(0, session.editLog.length - 500);
     saveStudioState();
-    return { ok: true, result: { entry, logLength: session.editLog.length } };
+    return { ok: true, result: { logged: true, entry, logLength: session.editLog.length } };
   });
 
   registerLensAction("studio", "collab-since", (ctx, _a, params = {}) => {
@@ -2625,7 +2814,7 @@ export default function registerStudioActions(registerLensAction) {
       SELECT id, owner_user_id, title, body_json, tags_json, created_at
       FROM dtus
       WHERE tags_json LIKE '%adaptive_music%'
-        AND visibility != 'private'
+        AND visibility IN ('public', 'internal', 'marketplace')
       ORDER BY created_at DESC
       LIMIT 200
     `).all();

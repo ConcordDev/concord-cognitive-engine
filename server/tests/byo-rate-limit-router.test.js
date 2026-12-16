@@ -33,8 +33,12 @@ import { describe, it, beforeEach, after } from "node:test";
 import assert from "node:assert/strict";
 import Database from "better-sqlite3";
 
-import { setKey } from "../lib/byo-keys.js";
+import { setKey, __setByoKeyValidatorForTests } from "../lib/byo-keys.js";
+// These tests are about storage and routing, not key validation, so saving
+// skips the provider call (validation is pinned in tests/byok-any-provider.test.js).
+__setByoKeyValidatorForTests(async () => ({ ok: true }));
 import { up as upMig170 } from "../migrations/170_byo_brain_overrides.js";
+import { up as upMig527 } from "../migrations/527_byok_any_provider.js";
 import { brainChat } from "../lib/byo-router.js";
 import { setRateLimit, getRateLimitStatus } from "../lib/byo-rate-limit.js";
 
@@ -53,6 +57,7 @@ function setup() {
   const db = new Database(":memory:");
   db.exec(`CREATE TABLE dtus (id TEXT PRIMARY KEY, title TEXT, content TEXT);`);
   upMig170(db);
+  upMig527(db);
   return db;
 }
 

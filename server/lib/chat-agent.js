@@ -113,6 +113,10 @@ export const TOOL_REQUIRED_PARAMS = {
   list_recipes:      [],
   run_recipe:        ["recipe", "inputs"],
   conkay_design:     ["text"],
+  conkay_build:      ["brief"],
+  conkay_build_edit: ["buildId", "edits"],
+  conkay_build_size: ["buildId", "variables"],
+  conkay_build_uncertainty: ["buildId"],
   conkay_solve:      ["solver_id"],
   conkay_solver_list: [],
   conkay_engine_list: [],
@@ -326,7 +330,12 @@ Available tools (with one working example each):
 - list_recipes: List tested multi-step recipes (beam sizing, column buckling, unit conversion, material comparison, wall conduction, pipe flow) and their inputs. Check this FIRST for an engineering calculation. Params: {"query": "what you want to do"}
   Example: [TOOL_CALL: {"tool": "list_recipes", "params": {"query": "size a beam"}}]
 - run_recipe: Run a recipe in SI; returns the result, pass/fail checks and a receipt. Quote only numbers from its result. Params: {"recipe": "beam_sizing", "inputs": {"spanM": 4, "loadN": 10000, "widthM": "60 mm", "material": "steel-a36", "safetyFactor": 2}}
-- conkay_design: Size or check a structural part (beam, cantilever, I-beam, bracket, shaft, column) from a plain-language spec. For a car or other road vehicle it returns ConKay's vehicle concept assembly (body and tyres in 3D). For a robot (base, torso, arms, head...) or an everyday CAD object (phone stand, truss, gearbox, shelf, table, chair, enclosure) it returns a concept 3D assembly with its parts list instead. This is the tool for "make a 3D/CAD model of X", STL and printable-part asks. Runs the deterministic hand calc and FEA and checks the stated safety factor (pass/fail with margin). If the user asked for one sub-assembly (torso, arm, head, leg, hand, or a single part), set "scope" to that part so only that sub-assembly is built. Params: {"text": "the design in words, with span, load, material, supports and safety factor", "scope": "torso"}
+- conkay_build: Design anything physical and check it with ConKay's solvers: Kay breaks the request into parts and puts on them every check that applies (frames and supports, pressure, pipe flow, heat, DC power, mixtures and concentrations, mass and cost), the solvers run, and you get what passed, what failed, what was NOT checked and why, plus questions only the person can answer and a 3D model shown below your reply. Any units. Use it for shelves, brackets, stands, tables, planters, tanks, plumbing, coolers, battery packs, recipes and solutions. Params: {"brief": "what to build in the person's own words and units", "answers": [{"ask": "a question it asked", "answer": "the person's answer"}]}
+  Example: [TOOL_CALL: {"tool": "conkay_build", "params": {"brief": "a 3 ft pine wall shelf that holds 40 lb of books"}}]
+- conkay_build_edit: Change values on the person's open build (only the ids listed for it) and re-run every check. Params: {"buildId": "bld_...", "edits": [{"id": "<value id>", "value": "<value in any unit>"}]}
+- conkay_build_uncertainty: How sure the open build's checks are: re-runs every solver over sampled material scatter (cited), load scatter and size tolerance; returns per check the 5–95 % utilization range and the probability it is not met, as written and with safety factors at 1. Read-only. Params: {"buildId": "bld_...", "loadCoV"?: 0.1, "dimensionCoV"?: 0.01, "samples"?: 1000}
+- conkay_build_size: Let ConKay's solvers size the open build: the lightest design where every check passes, varying only the size ids you name within bounds (or stock sizes). Params: {"buildId": "bld_...", "variables": [{"id": "<size id>", "min": "3 mm", "max": "25 mm"} | {"id": "<size id>", "stock": ["1/4 in", "3/8 in", "1/2 in"]}]}
+- conkay_design: Size or check a structural part (beam, cantilever, I-beam, bracket, shaft, column) from a plain-language spec. For a car or other road vehicle it returns ConKay's vehicle concept assembly (body and tyres in 3D). For an HVAC sheet-metal duct ("a 24x12 duct with a 90 and a transition to 18 round") it runs the duct takeoff on the user's saved shop chart and returns the job sheet and what to confirm, or what is still needed: pass the user's words with every value they gave (sizes, lengths, elbow style, pressure class, seam, connector, stock sheet). For a robot (base, torso, arms, head...) or an everyday CAD object (phone stand, truss, gearbox, shelf, table, chair, enclosure) it returns a concept 3D assembly with its parts list instead. This is the tool for "make a 3D/CAD model of X", STL and printable-part asks. Runs the deterministic hand calc and FEA and checks the stated safety factor (pass/fail with margin). If the user asked for one sub-assembly (torso, arm, head, leg, hand, or a single part), set "scope" to that part so only that sub-assembly is built. Params: {"text": "the design in words, with span, load, material, supports and safety factor", "scope": "torso"}
   Example: [TOOL_CALL: {"tool": "conkay_design", "params": {"text": "steel cantilever beam 2 m long, 10 kN at the tip, safety factor of 2"}}]
 - conkay_ir_schema: Worked Design IR example + contract hints before conkay_solve. Params: {}
   Example: [TOOL_CALL: {"tool": "conkay_ir_schema", "params": {}}]
@@ -349,6 +358,7 @@ Available tools (with one working example each):
   - productivity tasks: productivity.task-add, task-list, task-update, task-complete, today-view
   - calendar: events-create, events-list, events-update, availability-find, conflicts-check
   - music — pick by intent. (a) REAL / EXISTING music (the user says "real", "existing", "actual", names an artist or song, or asks to play/find/listen to some kind of music without asking you to make it): [TOOL_CALL: {"tool": "run_lens_action", "params": {"domain": "music", "action": "ingest-itunes", "params": {"term": "lofi", "limit": 3}}}] — returns real tracks with 30-second iTunes previews that play inline. Never compose for these. (b) A NEW song (the user asks you to make/compose/write/create/generate one): [TOOL_CALL: {"tool": "run_lens_action", "params": {"domain": "studio", "action": "compose", "params": {"genre": "lofi", "key": "C", "bpm": 85, "bars": 8, "title": "..."}}}] — an instrumental arrangement made with Concord's Studio synths; the user can play it inline, save it, and open it in Studio. track-add only creates a library entry with no audio.
+  Drive the exact substrate: prefer element-level actions over coarse generate entries. studio.compose makes a whole song from genre/key/scale/bpm/bars/seed only, and art.generate makes one image from a prompt/size/seed only — neither takes element-level detail. When the user asks for something specific, call the action that does exactly that; do not route through compose/generate and hope the detail survives. Studio: add notes to a clip with studio midi-notes-add {clipId, pitch 0-127, velocity, startBeats, lengthBeats}; assign a drum pad with studio drumrack-pad-assign {rackId, padIndex, label/sampleUrl/gainDb/pan/tuneSemitones}; make or change a clip with studio clips-create {projectId, trackId, startBeats, lengthBeats}, clips-update, clip-slice, clip-fade-set; add an effect with studio effect-add. Art: commit a stroke with art stroke-commit {artworkId, layerId, stroke}; work on layers with art layer-add, layer-update, layer-duplicate, layer-transform. Photos: save a develop edit with photos edit-save {id, edit, label}. Once a song or canvas exists, edit it with these; only compose or generate a new one from scratch. If you do not know the exact action name or params, call list_lens_actions with the domain or find_lens_actions with the intent — do not guess.
 - list_lens_actions: Look up the REAL action names and their input fields for a domain — use this before run_lens_action when you're not certain of the exact action name/params, instead of guessing. Results rank top-level and common actions first. Params: {"domain": "domain_name"}
   Example: [TOOL_CALL: {"tool": "list_lens_actions", "params": {"domain": "dtu"}}]
 - textbook_lookup: Look up a fact or explanation in OpenStax open textbooks (physics, chemistry, biology, anatomy, microbiology, astronomy, calculus, statistics, computer science, additive manufacturing). Use it for textbook, science and engineering facts (material constants, laws, definitions, derivations) and whenever the user asks for a textbook or OpenStax source. Returns book, section, link and the passage. Params: {"query": "the fact in a few words", "book": "optional OpenStax book slug, e.g. college-physics-2e"}
@@ -895,6 +905,42 @@ export async function validComputeKeys(modName = "") {
 export { GEN_3D_FALLBACK_RESERVE_MS } from "./chat/gen-budget.js";
 
 export async function executeToolCall(ctx, runMacro, lensActions, call) {
+  // Lens-ask domain pin (FIX-feed-009 / FIX-hypothesis-006): a thread opened
+  // from a lens's "Ask about this lens" entry declares its scope on the turn
+  // (chat.respond body.lens → ctx.scopedDomain). When a scope is set, a
+  // list_lens_actions / run_lens_action call naming a DIFFERENT domain is
+  // pinned to the scoped domain before dispatch: a list returns the scoped
+  // lens's own actions, and a run of an action the scoped lens does not own
+  // fails by name inside that domain — a scoped thread can never describe
+  // or execute another lens's actions as its own. The result is annotated
+  // (domainPinnedFrom / domainNote) so the model can see the pin happened.
+  // Unscoped turns pass through untouched.
+  const _scopedDomain = typeof ctx?.scopedDomain === "string" && ctx.scopedDomain ? ctx.scopedDomain : null;
+  let _pinnedFrom = null;
+  if (_scopedDomain) {
+    // Normalize first (idempotent — the impl normalizes again, as recursive
+    // calls already do) so aliased shapes ({lens: …}, "lens.action") are
+    // pinned on their canonical domain too, not just the {domain: …} form.
+    const _norm = normalizeToolCall(call, AGENT_TOOL_NAMES) || call;
+    const _params = _norm?.params && typeof _norm.params === "object" ? _norm.params : {};
+    if (
+      (_norm?.tool === "list_lens_actions" || _norm?.tool === "run_lens_action") &&
+      typeof _params.domain === "string" && _params.domain &&
+      _params.domain !== _scopedDomain
+    ) {
+      _pinnedFrom = _params.domain;
+      call = { ..._norm, params: { ..._params, domain: _scopedDomain } };
+    }
+  }
+  const _result = await _executeToolCallImpl(ctx, runMacro, lensActions, call);
+  if (_pinnedFrom && _result && typeof _result === "object") {
+    _result.domainPinnedFrom = _pinnedFrom;
+    _result.domainNote = `This thread is scoped to the ${_scopedDomain} lens; the requested domain "${_pinnedFrom}" was pinned to "${_scopedDomain}".`;
+  }
+  return _result;
+}
+
+async function _executeToolCallImpl(ctx, runMacro, lensActions, call) {
   // Every path (agent loop, chat.respond, ConKay, native tool calls) lands
   // here: map aliased shapes ({lens, actionName}, "fitness.plan-create",
   // JSON-string arguments, tool "lens.action") onto the schema first.
@@ -1276,6 +1322,61 @@ export async function executeToolCall(ctx, runMacro, lensActions, call) {
         const { dispatchChatRecipe } = await import("./chat-tool-surface.js");
         return dispatchChatRecipe(call.tool, call.params);
       }
+      case "conkay_build_uncertainty": {
+        const buildId = String(call.params.buildId || call.params.id || "").slice(0, 64);
+        if (!buildId) return { tool: call.tool, ok: false, error: "conkay_build_uncertainty needs the open build's id" };
+        const { uncertaintyForSavedBuild } = await import("./conkay/build/index.js");
+        const n = (v) => (v == null || v === "" ? undefined : Number(v));
+        const input = { buildId, loadCoV: n(call.params.loadCoV), dimensionCoV: n(call.params.dimensionCoV), samples: n(call.params.samples) };
+        const r = await uncertaintyForSavedBuild(ctx?.db || null, { id: buildId, userId: ctx?.userId || null, samples: input.samples, loadCoV: input.loadCoV, dimensionCoV: input.dimensionCoV });
+        if (!r.ok) return { tool: call.tool, ok: false, error: r.error === "not_found" ? "that build is not open for this person" : (r.errors || [r.error]).join("; ") };
+        const brief = (run) => run && ({ samples: run.samples, mode: run.mode, anyCheckNotMet: run.probabilityAnyNotMet, checks: run.checks.slice(0, 10).map((c) => ({ check: c.check, utilization: c.nominalUtilization, range90: [c.utilization.p05, c.utilization.p95], probabilityNotMet: c.probabilityNotMet, movedMostBy: c.driver?.input || null })), varied: run.inputs.map((i) => `${i.input}: CoV ${i.cov} (${i.source})`), notVaried: run.warnings });
+        return { tool: call.tool, ok: true, key: "conkay_build_uncertainty", input, result: { asWritten: brief(r.asWritten), withoutSafetyFactors: brief(r.withoutSafetyFactors) } };
+      }
+      case "conkay_build_edit":
+      case "conkay_build_size": {
+        const buildId = String(call.params.buildId || call.params.id || "").slice(0, 64);
+        if (!buildId) return { tool: call.tool, ok: false, error: `${call.tool} needs the open build's id` };
+        const { editBuild, sizeSavedBuild, buildToolSummary } = await import("./conkay/build/index.js");
+        const userId = ctx?.userId || null;
+        if (call.tool === "conkay_build_edit") {
+          const edits = (Array.isArray(call.params.edits) ? call.params.edits : []).slice(0, 20).map((e) => ({ id: String(e?.id || ""), value: String(e?.value ?? "") }));
+          if (!edits.length) return { tool: call.tool, ok: false, error: "conkay_build_edit needs edits [{ id, value }]" };
+          const r = await editBuild(ctx?.db || null, { id: buildId, userId, edits });
+          if (!r.ok) return { tool: call.tool, ok: false, error: r.error === "not_found" ? "that build is not open for this person" : (r.errors || [r.error]).join("; ") };
+          return { tool: call.tool, ok: true, key: "conkay_build_edit", input: { buildId, edits }, result: { applied: r.applied, ...buildToolSummary({ summary: r.summary, report: r.report }) }, artifact: r.artifact };
+        }
+        const variables = (Array.isArray(call.params.variables) ? call.params.variables : []).slice(0, 12);
+        const r = await sizeSavedBuild(ctx?.db || null, { id: buildId, userId, variables });
+        if (!r.ok) return { tool: call.tool, ok: false, error: r.error === "not_found" ? "that build is not open for this person" : (r.errors || [r.error]).join("; ") };
+        if (!r.feasible) return { tool: call.tool, ok: true, key: "conkay_build_size", input: { buildId, variables }, result: { feasible: false, message: r.sizing.message, failingAtLimits: r.sizing.failingAtLimits } };
+        return { tool: call.tool, ok: true, key: "conkay_build_size", input: { buildId, variables }, result: { feasible: true, changes: r.sizing.changes, massBefore: r.sizing.before.mass, massAfter: r.sizing.after.mass, binding: r.sizing.binding, evaluations: r.sizing.evaluations, headline: r.report.headline }, artifact: r.artifact };
+      }
+      case "conkay_build": {
+        const brief = String(call.params.brief || call.params.text || call.params.prompt || "").slice(0, 4000);
+        if (!brief.trim()) return { tool: call.tool, ok: false, error: "conkay_build requires a brief: what to build" };
+        const { buildFromBrief, saveBuild, buildToolSummary } = await import("./conkay/build/index.js");
+        const answers = (Array.isArray(call.params.answers) ? call.params.answers : []).filter((a) => a?.answer).slice(0, 12)
+          .map((a) => ({ ask: String(a.ask || "").slice(0, 400), answer: String(a.answer).slice(0, 1000) }));
+        // Live stages (planning → planned → shape → checked), each fired by the
+        // real step finishing, so the Workshop can show the parts as they're
+        // planned and colour them as the solvers report.
+        const onStage = typeof ctx?.onToolProgress === "function"
+          ? (stage, payload) => ctx.onToolProgress({ tool: "conkay_build", stage, ...payload })
+          : null;
+        const result = await buildFromBrief({ brief, answers, db: ctx?.db || null, userId: ctx?.userId || null, onStage });
+        const id = saveBuild(ctx?.db || null, { userId: ctx?.userId || null, brief, answers, result });
+        if (!result.ok) {
+          return { tool: call.tool, ok: false, terminal: result.error === "no_model", error: result.message || result.error,
+            ...(result.errors ? { detail: result.errors.slice(0, 6) } : {}) };
+        }
+        const summary = buildToolSummary(result);
+        return {
+          tool: call.tool, ok: true, key: "conkay_build", input: { brief }, result: { id, ...summary },
+          // Always an artifact: the report (and the 3D parts when any part has geometry).
+          artifact: { ...(result.artifact || { kind: "build", source: "conkay_build", title: result.ir?.design?.name || "build" }), buildId: id, report: result.report, summary: result.summary },
+        };
+      }
       case "conkay_design": {
         // Deterministic ConKay sizing check: parse → hand calc + FEA → safety
         // factor pass/fail. Same code as POST /api/conkay/design, without mesh arrays.
@@ -1289,6 +1390,30 @@ export async function executeToolCall(ctx, runMacro, lensActions, call) {
             ? { tool: call.tool, ok: false, terminal: true, reason: "not_a_substitute", error: THREE_D_UNAVAILABLE_REPLY }
             : null
         );
+        // A sheet-metal duct ("make me a 24x12 duct with a 90 and a transition to 18 round"): the duct
+        // takeoff and shop output on the user's own saved chart, or exactly what is still needed. The user's
+        // own words decide when they are a duct ask; a follow-up that only adds values comes through text.
+        {
+          const { detectDuctRequest, ductChatTurn } = await import("./conkay/sheetmetal/duct-chat.js");
+          const ductAsk = detectDuctRequest(userAsk) ? userAsk : (detectDuctRequest(text) ? text : null);
+          if (ductAsk) {
+            const { shopOutput, NO_GALVANIZED_CHART } = await import("../domains/conkay-sheetmetal-duct.js");
+            const { listMyTables } = await import("../domains/conkay-sheetmetal-gauge.js");
+            // Nested macro calls (dtu.list / dtu.get of the user's charts) run as this user.
+            const smCtx = { ...ctx, macro: { run: (d, n, i) => runMacro(d, n, i, ctx) } };
+            let turn;
+            try {
+              turn = await ductChatTurn({ text: ductAsk, runOutput: (params) => shopOutput(smCtx, params), listCharts: () => listMyTables(smCtx, "galvanized"), noChartMessage: NO_GALVANIZED_CHART });
+            } catch (err) {
+              return { tool: call.tool, ok: false, terminal: true, key: "conkay_sheetmetal.duct-takeoff", input: { text: ductAsk },
+                error: `ConKay could not run that duct takeoff: ${String(err?.message || err).slice(0, 300)}` };
+            }
+            const instruction = turn.status === "complete"
+              ? `Say the duct takeoff ran on the shop chart "${turn.evidence.chart.name}" (${turn.evidence.chart.source.citation}). List the pieces with their gauge and reinforcement, the totals (sheets, scrap, weight) and the cleats, quoting only figures in this result. Then list every item in toConfirm. Say plainly it is an estimating takeoff from the shop's chart, not a check against any construction standard and not a certification. Offer to save the cut list, flat patterns (SVG and DXF) and job sheet: run_lens_action conkay_sheetmetal.save-duct-output with request.job and request.pieces.`
+              : "Do not run anything else and do not invent values. Say what was understood (understood, with the words it came from), then ask for each item in needs in plain words. If the shop chart is missing, say plainly that the shop's galvanized chart has to be saved first (conkay_sheetmetal.save-table) and that ConKay does not use a made-up or built-in table.";
+            return { tool: call.tool, ok: true, key: "conkay_sheetmetal.duct-takeoff", input: { text: ductAsk }, result: { ...turn, instruction } };
+          }
+        }
         // A robot / multi-part machine: a concept assembly the UI can show in 3D.
         const { ROBOT_RE, buildRobotAssembly } = await import("./conkay/robot-assembly.js");
         if (ROBOT_RE.test(text) || ROBOT_RE.test(ctx?.userPrompt || "")) {
@@ -1401,6 +1526,15 @@ export async function executeToolCall(ctx, runMacro, lensActions, call) {
             if (asm) {
               const refused = refuseSubstitute(`${asm.kind} ${asm.mesh?.kind || ""}`);
               if (refused) return refused;
+              const { layoutIgnoresSizes } = await import("./chat/route-3d-ask.js");
+              if (layoutIgnoresSizes(userAsk || text, asm.bbox_mm)) {
+                const b = asm.bbox_mm;
+                return {
+                  tool: call.tool, ok: false, reason: "layout_ignores_sizes",
+                  error: `The stock ${asm.kind.replace(/-/g, " ")} layout is ${b.length} x ${b.height} x ${b.width} mm, which is not the size asked for, so it was not shown.`,
+                  retryHint: "Call conkay_build with the person's request in their own words and units: it plans the real parts at their sizes and runs the solvers.",
+                };
+              }
               const { mesh, ...rest } = asm;
               return {
                 tool: call.tool, ok: true, key: `conkay_design.concept-${asm.kind}`,
@@ -2155,6 +2289,16 @@ export function formatToolResults(results) {
   return results.map(r => {
     if (r && r.repeated) return `[TOOL_RESULT: ${r.tool}] ${r.note}`;
     if (!r.ok) {
+      // FIX-system-003: a permission failure must not hand the model the
+      // raw tool name — it echoes it into the user-facing answer ("I
+      // couldn't complete run_lens_action: Insufficient permissions").
+      // The refusal is honest (the lens is gated), so replace the tool
+      // name and the internal error with a plain-language refusal the
+      // model can explain. Retrying cannot help a permission denial, so
+      // no tool name, valid-actions list, or retry hint is needed.
+      if (String(r.error || "") === "Insufficient permissions") {
+        return "[TOOL_RESULT] This action is not available to your account — you do not have permission for it. Explain the refusal in plain language; do not name the tool or repeat its internal error.";
+      }
       // Param-validator error: include the worked example so the model
       // self-corrects next turn instead of giving up.
       let line = `[TOOL_RESULT: ${r.tool}] Error: ${r.error}`;
@@ -2183,13 +2327,31 @@ export function formatToolResults(results) {
         : (r.artifact?.units === "unitless" ? " It is unitless (not to scale). Do not invent dimensions." : "");
       return `[TOOL_RESULT: generate_3d source=${r.source}] A real 3D model (${r.triangleCount} triangles, decimated from the GPU pod mesh) and its concept image are attached below for "${r.prompt}". Say the model is shown below and can be rotated; it is an AI-generated shape, not an engineered part.${sized}`;
     }
+    if (r.tool === "conkay_build_uncertainty") {
+      return `[TOOL_RESULT: ${r.tool}] Report exactly these values (Monte Carlo solver outputs): for the main checks, the utilization, its 90 % range and the probability it is not met (with the interval; when no sample failed say "under" the bound, never zero), both as written and with safety factors at 1 (whether it really breaks), what moves it most, and what was NOT varied and why. Never round a probability to zero.\n${JSON.stringify(r.result).slice(0, 6000)}`;
+    }
+    if (r.tool === "conkay_build_edit" || r.tool === "conkay_build_size") {
+      return `[TOOL_RESULT: ${r.tool}] Report exactly these values (they are solver outputs, in the person's units): what changed, which checks pass or fail now${r.tool === "conkay_build_size" ? ", the mass before and after (kg), and which checks set the answer" : ""}. The updated model is shown in the Workshop.\n${JSON.stringify(r.result).slice(0, 5000)}`;
+    }
+    if (r.tool === "conkay_build") {
+      return `[TOOL_RESULT: conkay_build] ${r.result?.headline || ""}. Report: what was built (parts), each check with its numbers and pass/fail exactly as given (these are in the person's units), what was NOT checked and why, the assumptions, and the questions (ask the blocking ones). Say the 3D model is shown below. Never add a number that is not here.\n${JSON.stringify(r.result).slice(0, 6000)}`;
+    }
     if (r.tool === "conkay_design") {
       const v = r.result?.safety?.verdict;
       const b = specBbox(r);
       const size = b
         ? `OVERALL SIZE (quote these millimetres exactly; do not convert or invent another overall height, length, or width): length ${b.length} mm, height ${b.height} mm, width ${b.width} mm.\n`
         : "";
-      return `[TOOL_RESULT: conkay_design]${v ? ` ${v}` : ""} ${size}Report these numbers and the pass/fail exactly; list the assumptions.\n${JSON.stringify(r.result).slice(0, 4000)}`;
+      // CK-RS-10's disposition, lifted like the verdict and size above:
+      // the summary's research block rides the JSON below, but a model
+      // left to itself treats it as bookkeeping and the user never hears
+      // that a value was defaulted (the replay's acceptance failure).
+      // State the defaulted inputs in the imperative header instead.
+      const queued = Array.isArray(r.result?.research) ? r.result.research.filter((q) => q && q.disposition === "research") : [];
+      const defaults = queued.length
+        ? `DEFAULTED INPUTS (state these plainly; never present a defaulted value as the user's choice or as sourced): ${queued.map((q) => `${q.field} — the checks ran on ${q.usedValue}${q.usedUnit ? ` ${q.usedUnit}` : ""}, an uncited default; a research step is queued for it (it blocks ${Array.isArray(q.blocks) && q.blocks.length ? q.blocks.join(", ") : "the checks named in the summary"})`).join("; ")}.\n`
+        : "";
+      return `[TOOL_RESULT: conkay_design]${v ? ` ${v}` : ""} ${size}${defaults}Report these numbers and the pass/fail exactly; list the assumptions.\n${JSON.stringify(r.result).slice(0, 4000)}`;
     }
     if (r.tool === "run_python") {
       const parts = [];
@@ -2531,9 +2693,16 @@ export async function runAgentLoop({ db, userId, message, runMacro, lensActions,
   // this is "" — byte-identical to the pre-existing prompt composition, so
   // nothing here changes behavior for any caller that doesn't opt in.
   const extraSystemBlock = typeof opts.extraSystemBlock === "string" ? opts.extraSystemBlock : "";
+  // Lens-ask scope (FIX-feed-009 / FIX-hypothesis-006): when the turn is
+  // scoped to a lens, say so in the prompt as well as pinning the tool
+  // calls — questions about "this lens" mean the scoped lens, and its
+  // actions live under its own domain. Absent = "" (byte-identical prompt).
+  const _scopeBlock = typeof opts.scopedDomain === "string" && opts.scopedDomain
+    ? `\n\nThis conversation is scoped to the ${opts.scopedDomain} lens — the user opened it from that lens's "Ask about this lens" entry. Questions about "this lens", what it does, or its features refer to the ${opts.scopedDomain} lens, and its actions live under the domain "${opts.scopedDomain}". Do not describe another lens's actions or purpose as this lens's. This thread stays scoped to ${opts.scopedDomain}; if the user wants a different lens, tell them to open that lens's Ask entry or clear the domain context (the chip above the composer).`
+    : "";
 
   const messages = [
-    { role: "system", content: TASK_PROMPTS.agentMode({ toolSchemaBlock: TOOL_SCHEMA_BLOCK, shadowContextBlock: shadowContextBlock + memoryBlock + actionRecallBlock + _agentTodayBlock(opts) + `\n\n${DONT_INVENT_LINE}` + extraSystemBlock }) },
+    { role: "system", content: TASK_PROMPTS.agentMode({ toolSchemaBlock: TOOL_SCHEMA_BLOCK, shadowContextBlock: shadowContextBlock + memoryBlock + actionRecallBlock + _agentTodayBlock(opts) + `\n\n${DONT_INVENT_LINE}` + extraSystemBlock + _scopeBlock }) },
     // Client history: user/assistant only, capped; server notes keep "system".
     ...sanitizeAgentHistory(history),
     { role: "user", content: message },
@@ -2605,6 +2774,8 @@ export async function runAgentLoop({ db, userId, message, runMacro, lensActions,
   }
   const ctx = {
     db,
+    // Mid-tool progress from a long tool (conkay_build stages) to the stream.
+    onToolProgress: (payload) => emit("tool_progress", payload),
     // Tests inject a fixed OpenStax lookup; production uses openstax-lookup.js.
     ...(typeof opts.textbookLookup === "function" ? { textbookLookup: opts.textbookLookup } : {}),
     // Original user sentence — create_dtu reads this to keep an explicit
@@ -2619,6 +2790,10 @@ export async function runAgentLoop({ db, userId, message, runMacro, lensActions,
     // inside a marathon tick, the session id (start_long_task is refused there).
     surface: opts.surface || null,
     marathonSessionId: opts.marathonSessionId || null,
+    // Lens-ask scope (FIX-feed-009 / FIX-hypothesis-006): the domain this
+    // thread is scoped to, when the turn declared one. executeToolCall pins
+    // lens tool calls to it; null = unscoped (every other surface).
+    scopedDomain: typeof opts.scopedDomain === "string" && opts.scopedDomain ? opts.scopedDomain : null,
     actor: {
       userId,
       sessionId: opts.sessionId || null,
@@ -2697,6 +2872,16 @@ export async function runAgentLoop({ db, userId, message, runMacro, lensActions,
     // Tool use is the default for asks that need one (ConKay: web search,
     // design/FEA, music). When the model answers the first turn from memory
     // instead, run the caller's planned call and continue from its result.
+    // A forced call (ConKay: a physical brief the router has classified as a
+    // build) runs on the first turn whatever the model chose. Live 2026-12-10:
+    // the model skipped conkay_build for a shelf brief, reached for a
+    // single-part sizer, and the person got a stock bookcase instead of
+    // their 900 mm shelf. The brief is the person's own words, so the
+    // planned call is the faithful one.
+    if (turn === 0 && allToolCalls.length === 0 && opts.fallbackCall?.tool && opts.fallbackCall.force
+      && !calls.some((c) => c?.tool === opts.fallbackCall.tool)) {
+      calls.length = 0;
+    }
     if (calls.length === 0 && turn === 0 && allToolCalls.length === 0 && opts.fallbackCall?.tool) {
       calls.push({ tool: String(opts.fallbackCall.tool), params: opts.fallbackCall.params || {} });
       r = { ...r, text: `[TOOL_CALL: ${JSON.stringify({ tool: opts.fallbackCall.tool, params: opts.fallbackCall.params || {} })}]` };

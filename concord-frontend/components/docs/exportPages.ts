@@ -44,12 +44,21 @@ export function pageExportFilename(page: Page): string {
   return `${slug}.page.json`;
 }
 
-export function downloadPageExport(page: Page): void {
+export function downloadPageExport(page: Page): string {
+  const filename = pageExportFilename(page);
   const blob = new Blob([JSON.stringify(pageExportPayload(page), null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = pageExportFilename(page);
+  a.download = filename;
+  // FIX-docs-013: the anchor must be in the document when clicked. The
+  // previous version clicked a detached anchor and revoked the URL at
+  // once, which fires no download in the live app shell — the button
+  // sat dead on both methods while the header export (which appends
+  // first; see DTUExportButton) worked. Append, click, remove, revoke.
+  document.body.appendChild(a);
   a.click();
+  a.remove();
   URL.revokeObjectURL(url);
+  return filename;
 }

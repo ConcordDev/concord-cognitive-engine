@@ -6,6 +6,7 @@
 // audit log.
 
 import { guardAnonWrites } from "../lib/lens-authz.js";
+import { registerLensExportProvider } from "../lib/lens-export.js";
 import dns from "node:dns/promises";
 import { handlerFailure } from "../lib/lens-action-dispatch.js";
 import { requireList } from "../lib/lens-inputs.js";
@@ -1112,5 +1113,34 @@ export default function registerPlatformActions(registerLensAction) {
     } catch (e) {
       return { ok: false, error: e instanceof Error ? e.message : String(e) };
     }
+  });
+
+  // FIX-platform-006: the console's records live in this domain's own
+  // per-user maps, which the shared export's generic state read cannot
+  // flatten, and the domain registered no export provider — so the
+  // header Export declared "Nothing to export yet" while the caller's
+  // deployments, domains, alerts and channels sat in the panels.
+  // Register a caller-scoped provider over those collections. The envs
+  // collection is deliberately excluded: its rows carry config values,
+  // some marked secret, and an export file is not a place for them.
+  // The audit log is the caller's own activity record and rides too.
+  registerLensExportProvider("platform", (ctx) => {
+    const userId = pfAid(ctx);
+    if (!userId || userId === "anon") return [];
+    const s = getPlatformState();
+    if (!s) return [];
+    const rows = [];
+    const push = (type, r, title) => rows.push({
+      id: `${type}:${r.id}`, type, title,
+      service: r.service || undefined,
+      createdAt: r.createdAt || undefined,
+      data: r,
+    });
+    for (const d of s.deployments.get(userId) || []) push("deployment", d, `${d.service} @ ${d.ref} (${d.environment})`);
+    for (const d of s.domains.get(userId) || []) push("domain", d, d.host);
+    for (const a of s.alerts.get(userId) || []) push("alert", a, `${a.metric} ${a.op} ${a.threshold}`);
+    for (const c of s.channels.get(userId) || []) push("channel", c, c.label || c.kind);
+    for (const e of s.audit.get(userId) || []) push("audit", e, `${e.action} ${e.target || ""}`.trim());
+    return rows;
   });
 }

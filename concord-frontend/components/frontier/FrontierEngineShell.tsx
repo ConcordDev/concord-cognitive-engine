@@ -45,6 +45,7 @@ import { Play, Loader2, AlertCircle } from 'lucide-react';
 import { ds } from '@/lib/design-system';
 import { cn } from '@/lib/utils';
 import { api } from '@/lib/api/client';
+import { useEdgeFade } from '@/hooks/useEdgeFade';
 import type { FrontierEngineDef } from '@/lib/frontier-engines';
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -97,20 +98,50 @@ function isRefusalEnvelope(payload: unknown): payload is { ok: false; error: str
   );
 }
 
+// FIX-frontier-003: record a completed run in the caller's frontier
+// run log so the lens export carries the run results. Fire-and-forget
+// — a recording failure never masks the run's own outcome. Every
+// frontier panel records through here: panels on runFrontierMacro get
+// it built in, panels on the generic lensRun call it after a
+// successful run (the reopened proof found lensRun panels' runs
+// missing from the export while runFrontierMacro panels' recorded).
+export function recordFrontierRun(
+  domain: string,
+  name: string,
+  input: Record<string, unknown>,
+  result: unknown,
+): void {
+  void api
+    .post('/api/lens/run', {
+      domain: 'frontier',
+      action: 'recordRun',
+      input: { engineDomain: domain, macro: name, input, result },
+    })
+    .catch(() => undefined);
+}
+
 export async function runFrontierMacro<T = unknown>(
   domain: string,
   name: string,
   input: Record<string, unknown>,
+  opts?: { record?: boolean },
 ): Promise<FrontierMacroResult<T>> {
   try {
     const res = await api.post('/api/lens/run', { domain, action: name, input });
     const payload: unknown = res?.data?.result;
+    // Transport failures (no payload) record nothing: no run happened.
+    // Mount-time fetches pass { record: false }: they are not user runs.
+    const recordRun = (result: unknown) => {
+      if (opts?.record !== false) recordFrontierRun(domain, name, input, result);
+    };
     if (isRefusalEnvelope(payload)) {
+      recordRun(payload);
       return { ok: false, result: null, error: payload.error, refusal: payload };
     }
     if (res?.data?.ok === false) {
       return { ok: false, result: null, error: String(res?.data?.error || 'request failed'), refusal: null };
     }
+    recordRun(payload ?? null);
     return { ok: true, result: (payload ?? null) as T, error: null, refusal: null };
   } catch (e) {
     return { ok: false, result: null, error: e instanceof Error ? e.message : String(e), refusal: null };
@@ -130,8 +161,17 @@ export function FrontierEngineTabs({
   activeId: string;
   onSelect: (id: string) => void;
 }) {
+  // FIX-frontier-006: this strip is hand-rolled (not NorthStarFrame's),
+  // and at 390px seven of its ten engines sit off-screen with no cue
+  // that the strip scrolls. The fleet's edge fade (useEdgeFade, the
+  // schema-009 / inference-007 form) is the cue: the right edge fades
+  // while more strip remains, and the fade lifts at the end.
+  const { ref: tabsNavRef, style: tabsNavStyle } = useEdgeFade<HTMLElement>();
+
   return (
     <nav
+      ref={tabsNavRef}
+      style={tabsNavStyle}
       className="mx-8 mb-2 inline-flex max-w-[calc(100%-4rem)] items-center gap-1 self-start overflow-x-auto rounded-full border border-white/10 bg-white/[0.03] p-1 no-scrollbar"
       aria-label="Frontier engine workspace navigation"
     >
@@ -148,7 +188,7 @@ export function FrontierEngineTabs({
             title={engine.name}
             className={cn(
               'inline-flex items-center gap-2 whitespace-nowrap rounded-full px-4 py-1.5 text-[14px] transition-colors',
-              isActive ? 'bg-white/10 text-zinc-50' : 'text-zinc-500 hover:text-zinc-200',
+              isActive ? 'bg-white/10 text-zinc-50' : 'text-lattice-muted hover:text-zinc-200',
             )}
           >
             <Icon className="h-3.5 w-3.5" aria-hidden="true" />
@@ -208,7 +248,7 @@ function NotebookCell({
     >
       <div className="flex items-baseline justify-between gap-3 mb-2">
         <div className="flex items-baseline gap-2">
-          <span className={cn(ds.monoXs, 'text-gray-500 select-none')}>
+          <span className={cn(ds.monoXs, 'text-lattice-muted select-none')}>
             {PROMPT_LABEL[kind]} [{cellNumber}]:
           </span>
           <h3 className={cn(ds.heading3, 'text-sm')}>{title}</h3>
@@ -252,7 +292,7 @@ export function ComputeCell({
       kind="compute"
       cellNumber={cellNumber}
       title="Compute"
-      headerRight={<span className={cn(ds.monoXs, 'text-gray-500')}>{macroLabel}</span>}
+      headerRight={<span className={cn(ds.monoXs, 'text-lattice-muted')}>{macroLabel}</span>}
     >
       <div className="space-y-4">{children}</div>
       <div className="mt-4 flex items-center gap-3">
@@ -273,7 +313,7 @@ export function ComputeCell({
           <kbd
             className={cn(
               ds.monoXs,
-              'px-1.5 py-0.5 rounded border border-lattice-border text-gray-500 bg-lattice-elevated',
+              'px-1.5 py-0.5 rounded border border-lattice-border text-lattice-muted bg-lattice-elevated',
             )}
           >
             {hotkey}
@@ -352,7 +392,7 @@ export function BoundaryCell({
   return (
     <NotebookCell kind="boundary" cellNumber={cellNumber} title="Honest boundary">
       <p className={cn(ds.textBody, 'text-sm leading-relaxed')}>{text}</p>
-      <p className={cn(ds.monoXs, 'text-gray-500 mt-2')}>Source: {source}</p>
+      <p className={cn(ds.monoXs, 'text-lattice-muted mt-2')}>Source: {source}</p>
     </NotebookCell>
   );
 }

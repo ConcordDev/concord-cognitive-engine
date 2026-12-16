@@ -14,6 +14,14 @@ import { guardAnonWrites } from "../lib/lens-authz.js";
 import { publicActor, presentOwnedId } from "../lib/public-actor.js";
 
 import { saveAfterWrites } from "../lib/lens-save-on-write.js";
+import {
+  collabRoomLevel,
+  collabAclAvailable,
+  collabRoomGrantEverExisted,
+  grantCollabRoom,
+  revokeCollabRoom,
+  installCollabAclWiring,
+} from "../lib/collab-acl.js";
 export default function registerCollabActions(registerLensAction) {
   registerLensAction = saveAfterWrites(guardAnonWrites(registerLensAction)); // anonymous callers can read, not write (lib/lens-authz.js)
   // ─────────────────────────────────────────────────────────────────
@@ -83,6 +91,12 @@ export default function registerCollabActions(registerLensAction) {
   const cbNow = () => Date.now();
   const cbId = (p) => `${p}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
   const cbClean = (v, max = 8000) => String(v == null ? "" : v).trim().slice(0, max);
+  // CO-F1: op text is document content, not a label — whitespace is
+  // data in a text op. cbClean trims, which silently deleted every
+  // space typed as its own keystroke (a " " insert stored as "") and
+  // the edge spaces of any multi-char insert. Op text is capped in
+  // length only, never trimmed.
+  const cbOpText = (v, max = 20_000) => String(v == null ? "" : v).slice(0, max);
   // Deterministic presence color from a user id.
   const PRESENCE_COLORS = ["#3b82f6", "#22c55e", "#f59e0b", "#a855f7", "#06b6d4", "#ec4899", "#ef4444", "#14b8a6"];
   function colorFor(userId) {
@@ -276,6 +290,26 @@ export default function registerCollabActions(registerLensAction) {
     } catch (e) { return { ok: false, error: e.message }; }
   });
 
+  // CO-F3: documents had no delete path anywhere — no macro, no
+  // control — so a document (including test and mistaken ones) could
+  // never be removed. The owner deletes; the document's presence and
+  // comment threads go with it. Anyone else is refused by name.
+  registerLensAction("collab", "docDelete", (ctx, _artifact, params) => {
+    try {
+      const s = getCollabState();
+      const doc = s.documents.get(cbClean(params?.docId, 80));
+      if (!doc) return { ok: false, error: "document not found" };
+      const uid = cbUid(ctx);
+      if (doc.ownerId !== uid) return { ok: false, error: "permission denied: only the owner can delete this document" };
+      s.documents.delete(doc.id);
+      s.presence.delete(doc.id);
+      s.comments.delete(doc.id);
+      saveCollabState();
+      emitToDoc(doc.id, "collab:doc-deleted", { docId: doc.id });
+      return { ok: true, result: { deleted: doc.id } };
+    } catch (e) { return { ok: false, error: e.message }; }
+  });
+
   // List documents the caller can see (owner or has a permission entry).
   registerLensAction("collab", "docList", (ctx, _artifact, _params) => {
     try {
@@ -334,7 +368,7 @@ export default function registerCollabActions(registerLensAction) {
         pos: Math.max(0, parseInt(params?.pos) || 0),
         lamport: doc.lamport, ts: cbNow(),
       };
-      if (type === "insert") op.text = cbClean(params?.text, 20_000);
+      if (type === "insert") op.text = cbOpText(params?.text, 20_000);
       else op.len = Math.max(0, parseInt(params?.len) || 0);
       doc.ops.push(op);
       doc.updatedAt = cbNow();
@@ -934,6 +968,39 @@ export default function registerCollabActions(registerLensAction) {
     } catch (e) { return { ok: false, error: e.message }; }
   });
 
+  // CO-F2: the host ends the session. The close rides the same
+  // lens-action path as sessionJoin/sessionLeave (POST /api/lens/run)
+  // instead of a raw PUT /api/lens/collab/:id — live, that PUT was
+  // refused 403 CSRF_FAILED and the record never closed, so the
+  // session stood "Open" forever and never reached History. Host-only:
+  // the artifact owner or the recorded host. Idempotent — closing an
+  // already-closed session answers ok with the standing record.
+  registerLensAction("collab", "sessionClose", (ctx, _artifact, params) => {
+    try {
+      const sessionId = cbClean(params?.sessionId, 80);
+      if (!sessionId) return { ok: false, error: "sessionId is required" };
+      const art = getSessionArtifact(sessionId);
+      if (!art) return { ok: false, error: "session not found" };
+      const uid = cbUid(ctx);
+      const hostId = art.data?.host?.id;
+      if (art.ownerId !== uid && hostId !== uid) {
+        return { ok: false, error: "permission denied: only the host can end this session" };
+      }
+      if (art.data?.status !== "closed") {
+        const endedAt = Number.isFinite(Number(params?.endedAt)) && Number(params.endedAt) > 0 ? Number(params.endedAt) : cbNow();
+        const filesShared = Number.isFinite(Number(params?.filesShared)) && Number(params.filesShared) >= 0
+          ? Math.floor(Number(params.filesShared))
+          : (Number.isFinite(Number(art.data?.filesShared)) ? Number(art.data.filesShared) : 0);
+        art.data = { ...art.data, status: "closed", endedAt, filesShared };
+        art.updatedAt = new Date().toISOString();
+        art.version = (art.version || 1) + 1;
+        saveCollabState();
+        emitToSession(sessionId, "collab:session-closed", { sessionId, endedAt });
+      }
+      return { ok: true, result: { sessionId, status: "closed", endedAt: art.data.endedAt ?? null, filesShared: art.data.filesShared ?? 0 } };
+    } catch (e) { return { ok: false, error: e.message }; }
+  });
+
   // ═══════════════════════════════════════════════════════════════════
   //  Targeted (1:1) session invitations — the Discord/Teams-style
   //  "invite a specific person to this session" producer for the frontend's
@@ -1080,9 +1147,28 @@ export default function registerCollabActions(registerLensAction) {
     if (!s.rooms.has(userId)) s.rooms.set(userId, []);
     return s.rooms.get(userId);
   }
+  // The archive column (migration 522) exists only once that migration
+  // has run; every read/write below includes archived_at only when the
+  // column is there, so a pre-522 store behaves exactly as before.
+  function roomArchiveReady(db) {
+    if (!db || typeof db.prepare !== "function") return false;
+    try {
+      return db.prepare("PRAGMA table_info(collab_rooms)").all().some((c) => c.name === "archived_at");
+    } catch (_e) {
+      return false;
+    }
+  }
   function writeRoomRow(ctx, room, ownerId = roomActor(ctx)) {
     const db = roomDb(ctx);
     if (!roomsReady(db)) return;
+    if (roomArchiveReady(db)) {
+      db.prepare(`
+        INSERT INTO collab_rooms (id, user_id, title, note, created_at, archived_at)
+        VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET title = excluded.title, note = excluded.note, archived_at = excluded.archived_at
+      `).run(room.id, ownerId, room.title, room.note, room.createdAt, room.archivedAt || null);
+      return;
+    }
     db.prepare(`
       INSERT INTO collab_rooms (id, user_id, title, note, created_at)
       VALUES (?, ?, ?, ?, ?)
@@ -1092,8 +1178,11 @@ export default function registerCollabActions(registerLensAction) {
   function readRoomRows(ctx) {
     const db = roomDb(ctx);
     if (!roomsReady(db)) return [];
+    const cols = roomArchiveReady(db)
+      ? "id, title, note, created_at, archived_at"
+      : "id, title, note, created_at";
     return db.prepare(
-      "SELECT id, title, note, created_at FROM collab_rooms WHERE user_id = ? ORDER BY created_at DESC",
+      `SELECT ${cols} FROM collab_rooms WHERE user_id = ? ORDER BY created_at DESC`,
     ).all(roomActor(ctx));
   }
 
@@ -1229,32 +1318,74 @@ export default function registerCollabActions(registerLensAction) {
     const db = roomDb(ctx);
     if (roomsReady(db)) {
       const row = db.prepare(
-        "SELECT id, user_id, title, note, created_at FROM collab_rooms WHERE id = ?",
+        `SELECT id, user_id, title, note, created_at${roomArchiveReady(db) ? ", archived_at" : ""} FROM collab_rooms WHERE id = ?`,
       ).get(roomId);
       if (row && typeof row.title === "string" && row.title.trim()) {
         return {
           ownerId: row.user_id,
-          room: { id: row.id, title: row.title.trim(), note: typeof row.note === "string" ? row.note : "", createdAt: row.created_at || "" },
+          room: { id: row.id, title: row.title.trim(), note: typeof row.note === "string" ? row.note : "", createdAt: row.created_at || "", archivedAt: row.archived_at || null },
         };
       }
     }
     return null;
   }
+  // The platform-ACL owner resolver's lookup (lib/collab-acl.js): the
+  // room's owner by id, resolved ctx-free — STATE first, then the SQL
+  // read-back on the platform db. The resolver runs inside the ACL
+  // model, which carries no request ctx.
+  function roomOwnerById(roomId) {
+    const s = getCollabState();
+    for (const [ownerId, arr] of s.rooms.entries()) {
+      if ((arr || []).some((item) => item.id === roomId)) return ownerId;
+    }
+    const db = roomDb({});
+    if (roomsReady(db)) {
+      const row = db.prepare("SELECT user_id FROM collab_rooms WHERE id = ?").get(roomId);
+      if (row?.user_id) return row.user_id;
+    }
+    return null;
+  }
+  installCollabAclWiring(roomOwnerById);
+
   // The one access resolution every member-aware verb uses. A caller who
   // is neither the owner nor an ACCEPTED member gets room_not_found —
   // the same answer a stranger gets today, so membership never leaks a
   // room's existence to a pending invitee or an outsider.
+  //
+  // The Collab migration (Lead determination, fleet log 38,193): the
+  // platform ACL is the admission authority for members. When the
+  // platform can answer, an accepted member is admitted at their
+  // platform level (view / edit) — the local row contributes only the
+  // comment capability, which the platform vocabulary cannot express
+  // (a view grant plus tier "comment" on the row). A pre-migration
+  // accepted row with no grant history is adopted into a grant at
+  // first access, in the domain's adoption idiom; a grant that existed
+  // and was revoked is never resurrected by adoption. When the platform
+  // cannot answer (no db / no table / partial boot) the row alone
+  // decides, exactly as before the migration.
   function roomAccess(ctx, roomId) {
     const userId = roomActor(ctx);
     if (!userId) return { error: "no_actor" };
     const found = findRoomAny(ctx, roomId);
     if (!found) return { error: "room_not_found" };
     if (found.ownerId === userId) {
-      return { ...found, userId, isOwner: true, myTier: "edit", member: null };
+      return { ...found, userId, isOwner: true, myTier: "edit", member: null, archived: !!found.room.archivedAt };
     }
     const member = getMember(ctx, roomId, userId);
     if (!member || member.status !== "accepted") return { error: "room_not_found" };
-    return { ...found, userId, isOwner: false, myTier: member.tier, member };
+    const db = roomDb(ctx);
+    if (collabAclAvailable(db)) {
+      let level = collabRoomLevel(roomId, userId, db);
+      if (level === null && !collabRoomGrantEverExisted(roomId, userId, db)) {
+        if (grantCollabRoom(roomId, found.ownerId, userId, member.tier, db).ok) {
+          level = collabRoomLevel(roomId, userId, db);
+        }
+      }
+      if (level === null) return { error: "room_not_found" };
+      const myTier = level === "edit" ? "edit" : member.tier === "comment" ? "comment" : "view";
+      return { ...found, userId, isOwner: false, myTier, member, archived: !!found.room.archivedAt };
+    }
+    return { ...found, userId, isOwner: false, myTier: member.tier, member, archived: !!found.room.archivedAt };
   }
   // Member presentation with the documents' privacy shape: a raw user id
   // is shown only to the owner or to that member themself; everyone else
@@ -1313,9 +1444,10 @@ export default function registerCollabActions(registerLensAction) {
           title: row.title.trim(),
           note: typeof row.note === "string" ? row.note : "",
           createdAt: row.created_at || "",
+          archivedAt: row.archived_at || null,
         });
       }
-      const own = rooms.map((item) => ({ id: item.id, title: item.title }));
+      const own = rooms.map((item) => ({ id: item.id, title: item.title, ...(item.archivedAt ? { archived: true } : {}) }));
       // Rooms the caller belongs to as an accepted member (C2) ride the
       // same list, marked shared with the caller's tier — this is how a
       // member's lens finds the room at all. Pending/declined invites
@@ -1327,7 +1459,7 @@ export default function registerCollabActions(registerLensAction) {
         const found = findRoomAny(ctx, row.roomId);
         if (!found) continue;
         seenIds.add(row.roomId);
-        shared.push({ id: found.room.id, title: found.room.title, shared: true, myTier: row.tier });
+        shared.push({ id: found.room.id, title: found.room.title, shared: true, myTier: row.tier, ...(found.room.archivedAt ? { archived: true } : {}) });
       }
       const all = [...own, ...shared];
       return {
@@ -1347,12 +1479,12 @@ export default function registerCollabActions(registerLensAction) {
       const id = cbClean(params?.id || params?.roomId, 80);
       if (!id) return { ok: false, error: "missing_room_id" };
       const live = roomList(userId).find((item) => item.id === id);
-      if (live) return { ok: true, result: { room: { id: live.id, title: live.title, note: live.note } } };
+      if (live) return { ok: true, result: { room: { id: live.id, title: live.title, note: live.note }, ...(live.archivedAt ? { archived: true } : {}) } };
       const row = readRoomRows(ctx).find((item) => item.id === id);
       if (row && typeof row.title === "string" && row.title.trim()) {
         return {
           ok: true,
-          result: { room: { id: row.id, title: row.title.trim(), note: typeof row.note === "string" ? row.note : "" } },
+          result: { room: { id: row.id, title: row.title.trim(), note: typeof row.note === "string" ? row.note : "" }, ...(row.archived_at ? { archived: true } : {}) },
         };
       }
       // An accepted member reads the room through their membership (C2).
@@ -1366,6 +1498,7 @@ export default function registerCollabActions(registerLensAction) {
             room: { id: access.room.id, title: access.room.title, note: access.room.note },
             shared: true,
             myTier: access.myTier,
+            ...(access.archived ? { archived: true } : {}),
           },
         };
       }
@@ -1390,12 +1523,14 @@ export default function registerCollabActions(registerLensAction) {
       if (title !== null && !title) return { ok: false, error: "room title required" };
       if (note !== null && !note) return { ok: false, error: "room note required" };
       if (title === null && note === null) return { ok: false, error: "nothing_to_update" };
+      const updateFound = findRoomAny(ctx, id);
+      if (updateFound?.room.archivedAt) return { ok: false, error: "room_archived" };
       let room = roomList(userId).find((item) => item.id === id);
       let memberEdit = null;
       if (!room) {
         const row = readRoomRows(ctx).find((item) => item.id === id);
         if (row && typeof row.title === "string" && row.title.trim()) {
-          room = { id: row.id, title: row.title.trim(), note: typeof row.note === "string" ? row.note : "", createdAt: row.created_at || "" };
+          room = { id: row.id, title: row.title.trim(), note: typeof row.note === "string" ? row.note : "", createdAt: row.created_at || "", archivedAt: row.archived_at || null };
           roomList(userId).unshift(room);
         }
       }
@@ -1475,6 +1610,87 @@ export default function registerCollabActions(registerLensAction) {
   });
 
   // ═══════════════════════════════════════════════════════════════════
+  //  Room archive (FIX-collab-001, D1 lifecycle remainder) — the state
+  //  between active and closed. Archiving freezes a room without
+  //  destroying it: the room and its membership stand in both stores,
+  //  reads keep working for the owner and accepted members with the
+  //  archived flag showing, and every write verb refuses with
+  //  room_archived. room-close keeps its delete semantics entire and
+  //  remains the lifecycle's end, on active and archived rooms alike.
+  // ═══════════════════════════════════════════════════════════════════
+  // Resolve the caller's OWN room for an owner-only lifecycle act, with
+  // room-close's refusal shape: an accepted member's refusal is named;
+  // everyone else keeps room_not_found (existence never leaked).
+  function ownRoomForLifecycle(ctx, id, verb) {
+    const userId = roomActor(ctx);
+    let room = roomList(userId).find((item) => item.id === id) || null;
+    if (!room) {
+      const row = readRoomRows(ctx).find((item) => item.id === id);
+      if (row && typeof row.title === "string" && row.title.trim()) {
+        room = {
+          id: row.id,
+          title: row.title.trim(),
+          note: typeof row.note === "string" ? row.note : "",
+          createdAt: row.created_at || "",
+          archivedAt: row.archived_at || null,
+        };
+        roomList(userId).unshift(room);
+      }
+    }
+    if (room) return { room };
+    const access = roomAccess(ctx, id);
+    if (!access.error && !access.isOwner) {
+      return { error: `only the owner can ${verb} the room` };
+    }
+    return { error: "room_not_found" };
+  }
+
+  registerLensAction("collab", "room-archive", (ctx, _artifact, params) => {
+    try {
+      const userId = roomActor(ctx);
+      if (!userId) return { ok: false, error: "no_actor" };
+      const id = cbClean(params?.id || params?.roomId, 80);
+      if (!id) return { ok: false, error: "missing_room_id" };
+      const resolved = ownRoomForLifecycle(ctx, id, "archive");
+      if (resolved.error) return { ok: false, error: resolved.error };
+      const room = resolved.room;
+      if (room.archivedAt) return { ok: false, error: "room_archived" };
+      room.archivedAt = new Date().toISOString();
+      try {
+        writeRoomRow(ctx, room);
+      } catch (err) {
+        room.archivedAt = null;
+        return { ok: false, error: "room_not_saved", detail: String(err?.message || err) };
+      }
+      saveCollabState();
+      return { ok: true, result: { archived: id, archivedAt: room.archivedAt } };
+    } catch (e) { return { ok: false, error: e.message }; }
+  });
+
+  registerLensAction("collab", "room-unarchive", (ctx, _artifact, params) => {
+    try {
+      const userId = roomActor(ctx);
+      if (!userId) return { ok: false, error: "no_actor" };
+      const id = cbClean(params?.id || params?.roomId, 80);
+      if (!id) return { ok: false, error: "missing_room_id" };
+      const resolved = ownRoomForLifecycle(ctx, id, "unarchive");
+      if (resolved.error) return { ok: false, error: resolved.error };
+      const room = resolved.room;
+      if (!room.archivedAt) return { ok: false, error: "room_not_archived" };
+      const prev = room.archivedAt;
+      room.archivedAt = null;
+      try {
+        writeRoomRow(ctx, room);
+      } catch (err) {
+        room.archivedAt = prev;
+        return { ok: false, error: "room_not_saved", detail: String(err?.message || err) };
+      }
+      saveCollabState();
+      return { ok: true, result: { unarchived: id } };
+    } catch (e) { return { ok: false, error: e.message }; }
+  });
+
+  // ═══════════════════════════════════════════════════════════════════
   //  Room invites + membership verbs (FIX-collab-001 C2)
   // ═══════════════════════════════════════════════════════════════════
 
@@ -1493,6 +1709,7 @@ export default function registerCollabActions(registerLensAction) {
       if (!(tier in TIER_RANK)) return { ok: false, error: "tier must be view, comment, or edit" };
       const found = findRoomAny(ctx, id);
       if (!found) return { ok: false, error: "room_not_found" };
+      if (found.room.archivedAt) return { ok: false, error: "room_archived" };
       if (found.ownerId !== userId) {
         // A member can see the room, so their refusal is named; a
         // stranger's is room_not_found (existence never leaked).
@@ -1562,6 +1779,8 @@ export default function registerCollabActions(registerLensAction) {
       }
       if (!invite) return { ok: false, error: "invitation not found" };
       if (invite.userId !== userId) return { ok: false, error: "forbidden: not your invitation" };
+      const respondFound = findRoomAny(ctx, invite.roomId);
+      if (respondFound?.room.archivedAt) return { ok: false, error: "room_archived" };
       if (invite.status !== "pending") {
         return { ok: false, error: `invitation already ${invite.status}` };
       }
@@ -1575,6 +1794,15 @@ export default function registerCollabActions(registerLensAction) {
       putMember(ctx, invite);
       saveCollabState();
       const found = findRoomAny(ctx, invite.roomId);
+      // The migration: acceptance issues the platform grant at the
+      // invited tier (the room's owner issues it, satisfying the model's
+      // owner gate); a decline revokes any grant that exists (defensive
+      // — a pending invite normally holds none).
+      if (accept) {
+        grantCollabRoom(invite.roomId, found?.ownerId || invite.invitedBy, userId, invite.tier, roomDb(ctx));
+      } else {
+        revokeCollabRoom(invite.roomId, found?.ownerId || invite.invitedBy, userId, roomDb(ctx));
+      }
       emitToUser(invite.invitedBy, accept ? "collab:room-invite-accepted" : "collab:room-invite-declined", {
         inviteId: invite.id, roomId: invite.roomId, byId: userId, byName: cbName(ctx),
       });
@@ -1646,6 +1874,7 @@ export default function registerCollabActions(registerLensAction) {
       if (!target) return { ok: false, error: "userId is required" };
       const found = findRoomAny(ctx, id);
       if (!found) return { ok: false, error: "room_not_found" };
+      if (found.room.archivedAt) return { ok: false, error: "room_archived" };
       if (target === found.ownerId) return { ok: false, error: "the owner cannot be removed" };
       const isOwner = found.ownerId === userId;
       if (!isOwner && target !== userId) {
@@ -1656,6 +1885,9 @@ export default function registerCollabActions(registerLensAction) {
       const row = getMember(ctx, id, target);
       if (!row) return { ok: false, error: "not a member" };
       deleteMember(ctx, id, target);
+      // The migration: removal revokes the platform grant too, whoever
+      // initiated it (the owner issues the revoke — the model's gate).
+      revokeCollabRoom(id, found.ownerId, target, roomDb(ctx));
       saveCollabState();
       if (isOwner && target !== userId) {
         emitToUser(target, "collab:room-member-removed", { roomId: id, roomTitle: found.room.title });
@@ -1687,6 +1919,7 @@ export default function registerCollabActions(registerLensAction) {
       if (!id) return { ok: false, error: "missing_room_id" };
       const access = roomAccess(ctx, id);
       if (access.error) return { ok: false, error: access.error };
+      if (access.archived) return { ok: false, error: "room_archived" };
       if (TIER_RANK[access.myTier] < TIER_RANK.comment) {
         return { ok: false, error: "your tier cannot comment in this room" };
       }
@@ -1765,6 +1998,7 @@ export default function registerCollabActions(registerLensAction) {
       if (!id) return { ok: false, error: "missing_room_id" };
       const access = roomAccess(ctx, id);
       if (access.error) return { ok: false, error: access.error };
+      if (access.archived) return { ok: false, error: "room_archived" };
       const s = getCollabState();
       const key = roomKey(id);
       if (!s.presence.has(key)) s.presence.set(key, new Map());

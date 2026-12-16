@@ -238,15 +238,65 @@ export function specsFromRecipesList(data: unknown): Map<string, unknown> {
   return out;
 }
 
-export function pieceDesignBody(name: string): {
+export type PieceDesignInput = {
+  /** The kind of thing being made. Defaults to 'piece' (no set kind). */
+  outputSubtype?: string;
+  /** Enchantments to apply. Only the names the server knows are kept. */
+  enchantments?: string[];
+  /** Free-text constraints for the piece (e.g. "must be one-handed"). */
+  constraints?: string;
+};
+
+/**
+ * Generation audit item 4 — the bench no longer builds a spec from the
+ * name alone. The caller passes the full spec (kind, enchantments,
+ * constraints) and pieceDesignBody carries it into the spec sent to
+ * POST /api/crafting/design, so the recipe DTU holds a real design
+ * instead of a deliberately unknown 'piece' with no materials.
+ *
+ * The one-arg call is unchanged: pieceDesignBody(name) still returns the
+ * name-only 'piece' spec, so a new bench that picks no kind keeps the
+ * no-skill-gate, no-invented-materials path the bench header documents.
+ */
+export const CRAFTING_OUTPUT_SUBTYPES = [
+  'sword', 'bow', 'staff', 'shield', 'armor', 'potion', 'spell',
+  'ability', 'building_plan', 'gadget', 'explosive',
+] as const;
+
+export const CRAFTING_ENCHANTMENTS = [
+  'fire', 'ice', 'lightning', 'poison', 'healing', 'speed', 'strength', 'stealth',
+] as const;
+
+export function pieceDesignBody(name: string, opts: PieceDesignInput = {}): {
   name: string;
-  spec: { name: string; output_type: 'piece'; output_subtype: 'piece' };
+  spec: {
+    name: string;
+    output_type: string;
+    output_subtype: string;
+    enchantments?: string[];
+    constraints?: string;
+  };
 } {
   const title = name.trim();
-  return {
-    name: title,
-    spec: { name: title, output_type: 'piece', output_subtype: 'piece' },
-  };
+  const subtype = opts.outputSubtype && (CRAFTING_OUTPUT_SUBTYPES as readonly string[]).includes(opts.outputSubtype)
+    ? opts.outputSubtype
+    : 'piece';
+  const enchantments = Array.isArray(opts.enchantments)
+    ? opts.enchantments.filter((e) => (CRAFTING_ENCHANTMENTS as readonly string[]).includes(e))
+    : [];
+  const constraints = typeof opts.constraints === 'string' && opts.constraints.trim()
+    ? opts.constraints.trim()
+    : '';
+  const spec: {
+    name: string;
+    output_type: string;
+    output_subtype: string;
+    enchantments?: string[];
+    constraints?: string;
+  } = { name: title, output_type: subtype, output_subtype: subtype };
+  if (enchantments.length > 0) spec.enchantments = enchantments;
+  if (constraints) spec.constraints = constraints;
+  return { name: title, spec };
 }
 
 export function recipesFromList(data: unknown): BenchRecipe[] {

@@ -1,0 +1,31 @@
+{
+  "id": "CS-law-enforcement-fix-law-enforcement-008-title",
+  "lens": "law-enforcement",
+  "ticket": "FIX-law-enforcement-008",
+  "why": "Completion of the title leg: both Title fields (create and edit) capped a long title silently at 200 (maxLength), satisfying neither branch of the ticket's expected ('rejected or truncated with a visible maxlength or inline error'). The fields now hold the typed value, note the bound at the field, and create/save refuse in the same words; the server's checkTitle refusal stands behind them.",
+  "path": "/lenses/law-enforcement",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "goto",
+      "path": "/lenses/law-enforcement"
+    },
+    {
+      "do": "fill",
+      "target": {
+        "label": "Title"
+      },
+      "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    }
+  ],
+  "expect": [
+    {
+      "visible": {
+        "target": {
+          "text": "Case title must be at most 200 characters."
+        }
+      }
+    }
+  ]
+}

@@ -1065,6 +1065,38 @@ export default function registerAnonActions(registerLensAction) {
   });
 
   /**
+   * deleteConversation — remove a conversation from the CALLER's list
+   * (FIX-anon-003: conversations could not be deleted or archived at all;
+   * the only control was Sweep, which purges expired messages, not the
+   * conversation). Caller-scoped: the caller's membership entry is
+   * dropped; other members keep their view untouched. The conversation
+   * record itself is removed only when no member still holds it.
+   * params: { conversationId }
+   */
+  registerLensAction("anon", "deleteConversation", (ctx, _artifact, params) => {
+    try {
+      const s = getAnonState();
+      const userId = anUid(ctx);
+      ensureIdentity(s, userId);
+      const convId = anClean(params?.conversationId, 80);
+      const mine = s.userConvs.get(userId);
+      if (!convId || !mine || !mine.has(convId)) {
+        return { ok: false, error: "conversation not found" };
+      }
+      mine.delete(convId);
+      let stillHeld = false;
+      for (const held of s.userConvs.values()) {
+        if (held.has(convId)) { stillHeld = true; break; }
+      }
+      if (!stillHeld) s.conversations.delete(convId);
+      saveAnonState();
+      return { ok: true, result: { conversationId: convId, recordRemoved: !stillHeld } };
+    } catch (e) {
+      return { ok: false, error: e.message };
+    }
+  });
+
+  /**
    * sendMessage — persist a message into a conversation.
    * Server-held identities: the request carries plaintext (`content`). Concord
    * seals a per-recipient AES-256-GCM envelope and stores only ciphertext.

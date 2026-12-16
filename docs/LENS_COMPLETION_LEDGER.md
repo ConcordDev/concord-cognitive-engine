@@ -506,7 +506,7 @@ and a long tail of Infinity/NaN fail-opens — every one in a lens that "looked 
 56 lenses now through the non-score gate (batches 1–13). The loop continues.
 
 ### Phase-2 batches 14–18 DONE (2026-06-28): the calculator-family completion sweep
-**103 lenses now carry the UX-states gate marker** (`ls concord-frontend/tests/*-lens-states.test.tsx | wc -l`).
+**111 lenses now carry the UX-states gate marker** (`ls concord-frontend/tests/*-lens-states.test.tsx | wc -l`).
 *(This line read **120** when written on 2026-06-28, and that was true then. The
 count is lower today because commit `6a523449` deliberately deleted 17 of these
 files — "Remove 17 stale lens-states test files with broken component/fixture
@@ -744,5 +744,5 @@ legitimately client-offloaded. **Exactly two genuine fakes found, both fixed:**
   pending/failed render an honest note (no dead button). No real project→audio renderer exists
   (`player.ts` is playback-only), so the not-produced path is the correct honest fix — stated plainly.
 - Pinned: `server/tests/studio-bounce-honest.test.js` (6 — asserts real bytes in `route_artifacts`
-  OR honest not-produced with no URL), `concord-frontend/tests/studio-bounce-panel-states.test.tsx` (2),
+  OR honest not-produced with no URL), `studio-bounce-panel-states.test.tsx` (2; removed with `BouncePanel` in the studio Booth redesign, bd649214b),
   `studio-domain-parity.test.js` updated off the old fake contract (71/71 studio green).

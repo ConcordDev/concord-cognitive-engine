@@ -70,6 +70,11 @@ export default function registerChatAgentMacros(register) {
         ...(typeof input.selfContinue === "boolean" ? { selfContinue: input.selfContinue } : {}),
         // Which surface asked (chat | conkay | agent): start_long_task posts its result back there.
         ...(["chat", "conkay", "agent"].includes(input.surface) ? { surface: input.surface } : {}),
+        // Lens-ask scope (FIX-feed-009 / FIX-hypothesis-006): chat.respond
+        // forwards the turn's declared lens (the Ask thread's domain) so the
+        // loop can pin lens tool calls to it. Free-form string, length-capped;
+        // anything else is ignored.
+        ...(typeof input.lens === "string" && input.lens.trim() ? { scopedDomain: input.lens.trim().slice(0, 64) } : {}),
         // Chat turn deadline (lib/chat/gen-budget.js); runAgentLoop ignores
         // anything that is not a near-future epoch ms. JSON is the default
         // when a deadline arrives without a transport. Stream design turns

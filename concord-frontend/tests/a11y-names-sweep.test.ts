@@ -64,8 +64,11 @@ describe('accessible names & labels (CB-0440)', () => {
     expect(arrange).toContain('aria-label={`${t.name} mute`}');
     expect(arrange).toContain('aria-label={`${t.name} solo`}');
     const transport = read('components/studio/daw/TransportBar.tsx');
-    for (const name of ['aria-label="Undo"', 'aria-label="Redo"', 'aria-label="Loop"', 'aria-label="Metronome"', 'aria-label="Count-in before recording"']) expect(transport).toContain(name);
-    expect(transport).toContain('text-zinc-400">0:00.0</span>');
+    for (const name of ['aria-label="Undo"', 'aria-label="Redo"', 'aria-label="Loop"', 'aria-label="Metronome"']) expect(transport).toContain(name);
+    // The Booth redesign moved the count-in select into the editor's record strip.
+    expect(read('components/studio/daw/Editor.tsx')).toContain('aria-label="Count-in before recording"');
+    // The time readout is the amber LED on the dark counter well (AA), not a muted class.
+    expect(transport).toContain('bo-led w-12 text-[11px] opacity-70">0:00.0</span>');
   });
 
   it('healthcare new-patient DOB and sex fields are named', () => {

@@ -19,6 +19,9 @@
  */
 import { isQuarantined } from "./dtu-quarantine.js";
 
+// DTU kinds that hold a user's own work and are private unless marked otherwise.
+const PRIVATE_BY_DEFAULT_KINDS = new Set(["code_snippet", "code_snapshot_bundle"]);
+
 export function privateDtuHiddenFrom(d, viewerId) {
   if (!d || typeof d !== "object") return true;
   const isPrivate =
@@ -26,14 +29,28 @@ export function privateDtuHiddenFrom(d, viewerId) {
     isQuarantined(d) ||
     // A user-sourced row with no visibility set is private.
     ((d.visibility == null || d.visibility === "") && typeof d.source === "string" && (d.source === "user" || d.source.startsWith("user:"))) ||
+    // A saved code snippet / snapshot with no visibility is private too
+    // (rows saved before code.js stamped visibility "private", GB-1536).
+    ((d.visibility == null || d.visibility === "") && PRIVATE_BY_DEFAULT_KINDS.has(d.machine?.kind)) ||
     d.privacy === "private" ||
     d.privacy === "followers-only" ||
     d.scope === "user" ||
-    d.visibility === "private";
+    d.visibility === "private" ||
+    // meta.visibility is the lens-side convention; honour it when no
+    // top-level visibility overrides it.
+    ((d.visibility == null || d.visibility === "") && d.meta?.visibility === "private");
   if (!isPrivate) return false;
-  const owner = d.author || d.ownerId || d.userId || d.createdBy;
-  if (!viewerId) return true;
-  return owner !== viewerId;
+  // creator_id last, as dtuListedOwner reads it: older code-lens rows carry only that.
+  const owner = d.author || d.ownerId || d.userId || d.createdBy || d.creator_id;
+  // FIX-platform-001: viewerId may carry every id form the session
+  // stamps (see viewerIdFormsFromCtx). A row is the viewer's own when
+  // its owner matches ANY form — create stamps ownerId from
+  // actor.userId while list reads resolve actor.id first, and for
+  // accounts whose two forms differ (e.g. username-id accounts) the
+  // single-form compare hid the owner's own rows from every list.
+  const forms = (Array.isArray(viewerId) ? viewerId : [viewerId]).filter((v) => v && v !== "anon");
+  if (!forms.length) return true;
+  return !forms.includes(owner);
 }
 
 /**
@@ -50,6 +67,67 @@ export function viewerIdFromCtx(ctx) {
   const uid = actor?.userId || ctx.user?.userId;
   if (uid && uid !== "anon") return uid;
   return null;
+}
+
+/**
+ * FIX-platform-001: every distinct id form the session stamps for the
+ * viewer (actor.id / odId / userId and the ctx.user mirrors), in
+ * viewerIdFromCtx's preference order. Owner checks in the list paths
+ * compare against the whole set: dtu.create stamps ownerId from
+ * `actor.userId || actor.id` — the opposite preference — so a viewer
+ * whose forms differ would otherwise never match their own rows.
+ */
+export function viewerIdFormsFromCtx(ctx) {
+  if (!ctx) return [];
+  const actor = ctx.actor || null;
+  const raw = [actor?.id, actor?.odId, ctx.user?.id, actor?.userId, ctx.user?.userId];
+  const out = [];
+  for (const v of raw) {
+    if (v && v !== "anon" && !out.includes(v)) out.push(v);
+  }
+  return out;
+}
+
+/**
+ * FIX-platform-001-remainder2: complete a ctx form set from a user store
+ * (a Map keyed by username whose rows carry id + username — the STATE.users
+ * shape). The list surfaces complete the set from the account DB inside
+ * server.js; surfaces that only hold STATE (the emergent macros) complete
+ * it here, so a viewer whose ctx stamps one form still matches rows
+ * stamped under their other form. Returns a new array; the input set is
+ * not mutated. A form that resolves to no account row passes through
+ * unchanged — completion is best-effort, never inventive.
+ */
+export function completeViewerFormsFromUsers(forms, users) {
+  const out = Array.isArray(forms) ? [...forms] : [];
+  if (!out.length || !users) return out;
+  let acct = null;
+  try {
+    if (typeof users.get === "function") acct = users.get(out[0]) || null;
+    if (!acct && typeof users.values === "function") {
+      for (const u of users.values()) {
+        if (u && (u.id === out[0] || u.username === out[0])) { acct = u; break; }
+      }
+    }
+  } catch { /* best-effort */ }
+  if (acct) {
+    if (acct.id && !out.includes(acct.id)) out.push(acct.id);
+    if (acct.username && !out.includes(acct.username)) out.push(acct.username);
+  }
+  return out;
+}
+
+// ── Platform-ACL grant consultation (ACL surfacing build) ─────────────
+// The artifact-acl model's grants live behind a database handle this
+// module deliberately does not own. The ACL wiring (lib/dtu-acl.js)
+// installs a hook — (dtuId, viewerId) -> "view" | "edit" | "owner" |
+// null — and a private DTU hidden by the predicate below becomes
+// readable by an account holding a live grant on it. No hook
+// installed (unit contexts, partial boots) means behaviour is
+// byte-identical to before the surfacing existed.
+let _grantReadHook = null;
+export function setDtuGrantReadHook(fn) {
+  _grantReadHook = typeof fn === "function" ? fn : null;
 }
 
 function authMode() {
@@ -80,7 +158,20 @@ export function ctxMayReadDtu(ctx, dtu) {
     const owner = dtu?.author || dtu?.ownerId || dtu?.userId || dtu?.createdBy || null;
     if (!owner || owner === "anon" || owner === "anonymous") return true;
   }
-  return !privateDtuHiddenFrom(dtu, viewerIdFromCtx(ctx));
+  if (!privateDtuHiddenFrom(dtu, viewerIdFromCtx(ctx))) return true;
+  // The DTU is private and this viewer is not its owner. A live
+  // platform-ACL grant (view or edit) is the one other way in; the
+  // internal-visibility refusal above is NOT overridden by a grant.
+  if (_grantReadHook && dtu?.id) {
+    const viewerId = viewerIdFromCtx(ctx);
+    if (viewerId) {
+      try {
+        const level = _grantReadHook(String(dtu.id), viewerId);
+        if (level === "view" || level === "edit" || level === "owner") return true;
+      } catch { /* a failing grant lookup fails closed */ }
+    }
+  }
+  return false;
 }
 
 /**

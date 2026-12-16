@@ -937,11 +937,19 @@ export default function registerNeuroActions(registerLensAction) {
       if (!rec) return { ok: false, error: "Recording not found." };
       const sr = rec.sampleRate;
       const preMs = Math.max(0, Number(params.preMs) || 200);
-      const postMs = Math.max(50, Number(params.postMs) || 800);
+      // NU-F2: postMs used to be silently floored at 50 ms, so a
+      // requested window that FIT the recording (pre 10 ms / post
+      // 20 ms around sample 10 of a 20-sample 256 Hz recording —
+      // samples ~7–15) was widened past the recording's end and then
+      // refused as "out of bounds": the refusal blamed the bounds for
+      // a window the handler itself had inflated. The requested
+      // window is the window; no silent floor.
+      const postMs = Math.max(0, Number(params.postMs) || 800);
       const baselineMs = Math.max(0, Math.min(preMs, Number(params.baselineMs) || preMs));
       const preSamp = Math.round((preMs / 1000) * sr);
       const postSamp = Math.round((postMs / 1000) * sr);
       const epochLen = preSamp + postSamp;
+      if (epochLen < 1) return { ok: false, error: "Epoch window must span at least one sample." };
       const condition = params.condition ? String(params.condition) : null;
       const channelName = params.channel ? String(params.channel)
         : (rec.channels[0] && rec.channels[0].name);

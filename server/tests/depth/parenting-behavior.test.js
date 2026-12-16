@@ -341,11 +341,13 @@ describe("parenting — WHO growth percentiles + chart", () => {
     assert.equal(r.result.weight.whoMedian, 3.3);
   });
 
-  it("growth-percentile: no measurements logged yet is rejected", async () => {
+  it("growth-percentile: no measurements yet is an empty state, not an error (FIX-parenting-006)", async () => {
     const add = await lensRun("parenting", "child-add", { params: { name: "Unmeasured", birthDate: birthDateMonthsAgo(2) } }, ctx);
     const r = await lensRun("parenting", "growth-percentile", { params: { childId: add.result.child.id } }, ctx);
-    assert.equal(r.result.ok, false);
-    assert.ok(r.result.error.includes("no growth measurements"));
+    assert.equal(r.ok, true);
+    assert.equal(r.result.empty, true);
+    assert.equal(r.result.measuredOn, null);
+    assert.equal(r.result.note, "No growth measurements logged yet.");
   });
 
   it("growth-log: providing no measurement is rejected", async () => {

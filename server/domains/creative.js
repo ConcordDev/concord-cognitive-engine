@@ -363,7 +363,7 @@ export default function registerCreativeActions(registerLensAction) {
   // ── Boards ──────────────────────────────────────────────────────────
   registerLensAction("creative", "board-create", (ctx, _a, params = {}) => {
     const s = getCrState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const title = crClean(params.title, 120);
+    const title = crClean(params.title, 200);
     if (!title) return { ok: false, error: "board title required" };
     const board = { id: crId("brd"), title, createdAt: crNow(), updatedAt: crNow() };
     crListB(s.boards, crAid(ctx)).push(board);
@@ -400,7 +400,7 @@ export default function registerCreativeActions(registerLensAction) {
     const s = getCrState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const board = crBoard(s, crAid(ctx), params.id);
     if (!board) return { ok: false, error: "board not found" };
-    const title = crClean(params.title, 120);
+    const title = crClean(params.title, 200);
     if (!title) return { ok: false, error: "title required" };
     board.title = title;
     board.updatedAt = crNow();
@@ -567,7 +567,7 @@ export default function registerCreativeActions(registerLensAction) {
     const userId = crAid(ctx);
     const board = {
       id: crId("brd"),
-      title: crClean(params.title, 120) || tpl.name,
+      title: crClean(params.title, 200) || tpl.name,
       createdAt: crNow(), updatedAt: crNow(),
     };
     crListB(s.boards, userId).push(board);
@@ -727,7 +727,9 @@ export default function registerCreativeActions(registerLensAction) {
     const sheet = {
       id: crId("cs"), project,
       shootDate: crClean(params.shootDate, 40) || crNow().slice(0, 10),
-      dayNumber: Math.max(1, Math.round(crNum(params.dayNumber, 1))),
+      // FIX-creative-001: no silent coercion — the input schema refuses
+      // dayNumber < 1 by name (int>=1); a stored day is the day given.
+      dayNumber: Math.round(crNum(params.dayNumber, 1)),
       generalCall: crClean(params.generalCall, 20) || "08:00",
       cast: [], crew: [], locations: [], schedule: [],
       notes: crClean(params.notes, 1000) || "",

@@ -63,6 +63,19 @@ export function HeartRateZones() {
           </select>
         </label>
       </div>
+      {/* FIX-fitness-005: the server clamps out-of-range age / resting HR
+          (age 5–100, resting HR 30–120) — disclose the value actually used
+          instead of silently showing zones for a different input. */}
+      {(age < 5 || age > 100 || restingHr < 30 || restingHr > 120) && (
+        <p className="px-4 pb-2 text-[11px] text-amber-300" role="alert">
+          {age < 5 || age > 100
+            ? `Age must be between 5 and 100 — zones are calculated for age ${Math.max(5, Math.min(100, age))}. `
+            : ''}
+          {restingHr < 30 || restingHr > 120
+            ? `Resting HR must be between 30 and 120 — zones are calculated for ${Math.max(30, Math.min(120, restingHr))} bpm.`
+            : ''}
+        </p>
+      )}
       <div className="px-4 pb-4 space-y-2">
         {loading ? (
           <div className="flex items-center gap-2 text-xs text-gray-400"><Loader2 className="w-4 h-4 animate-spin" /> Computing…</div>

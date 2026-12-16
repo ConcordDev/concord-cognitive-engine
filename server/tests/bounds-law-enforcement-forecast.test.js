@@ -70,7 +70,7 @@ describe("forecast alert bounds (FIX-forecast-004, bounds legs)", () => {
 
   it("an in-range minConfidence subscribes", () => {
     const db = new Database(":memory:");
-    const r = createAlertSub(db, "bnd_fc_a", { kind: "weather", minConfidence: 0.8 });
+    const r = createAlertSub(db, "bnd_fc_a", { kind: "weather", weatherKinds: ["storm"], minConfidence: 0.8 });
     assert.equal(r.ok, true);
     assert.equal(r.subscription.minConfidence, 0.8);
   });

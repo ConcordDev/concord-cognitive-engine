@@ -19,6 +19,8 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { LensShell } from '@/components/lens/LensShell';
+import { DTUExportButton } from '@/components/lens/DTUExportButton';
+import { ContentPublisher } from '@/components/lens/ContentPublisher';
 import { useLensCommand } from '@/hooks/useLensCommand';
 import { useLensNav } from '@/hooks/useLensNav';
 import { lensRun } from '@/lib/api/client';
@@ -400,6 +402,30 @@ export default function CommonsenseLensPage() {
     }
   }, [busy, phase]);
 
+  // Ask-mode exit (Pair 2 Batch 1): the ask/finding/exception modes
+  // hid the thread entire and offered no way back — submit or reload
+  // were the only exits, and Escape did nothing. Every non-view mode
+  // now carries a Cancel control, and Escape returns to the thread
+  // from any of them. Cancelling discards nothing saved: the modes
+  // only hold unsaved input, which is cleared on the way out.
+  const cancelMode = useCallback(() => {
+    if (busy) return;
+    setMode('view');
+    setActionError('');
+    setQuestion('');
+    setFinding('');
+    setException('');
+  }, [busy]);
+
+  useEffect(() => {
+    if (mode === 'view') return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') cancelMode();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('keydown', onKey); };
+  }, [mode, cancelMode]);
+
   useLensCommand(
     [{ id: 'cs-ask', keys: 'a', description: 'Ask', category: 'actions', action: () => { void ask(); } }],
     { lensId: 'commonsense' },
@@ -415,6 +441,9 @@ export default function CommonsenseLensPage() {
         <p className="mb-5 text-[15px] text-zinc-400">
           State the obvious. Note the exception. Your common sense, written down — you state it, you date it, you keep it.
         </p>
+        <div className="mb-5 flex items-center gap-2">
+          <DTUExportButton domain="commonsense" data={{ checks }} title="Commonsense thread" tags={['commonsense', 'export']} />
+        </div>
 
         <section aria-label="Thread" className="min-h-[22rem] rounded-2xl border border-white/10 bg-zinc-950 px-6 py-5">
           {phase === 'loading' && (
@@ -433,7 +462,7 @@ export default function CommonsenseLensPage() {
           {empty && (
             <div data-testid="cs-empty" className="flex min-h-[16rem] flex-col items-center justify-center gap-2 text-center">
               <p className="text-[15px] text-zinc-300">The thread is empty.</p>
-              <p className="max-w-md text-[14px] text-zinc-500">
+              <p className="max-w-md text-[14px] text-zinc-400">
                 Ask a question below. Then state the obvious answer, in your own words — and note the exception, where the obvious breaks.
                 The thread answers from what you stated: your words, dated. Nothing else answers for you.
               </p>
@@ -564,16 +593,40 @@ export default function CommonsenseLensPage() {
                   Delete this entry
                 </button>
               )}
+              <ContentPublisher
+                domain="commonsense"
+                title={selected.question}
+                description={selected.finding
+                  ? `${selected.finding}${selected.exception ? `\n\nIts boundary: ${selected.exception}` : ''}`
+                  : selected.question}
+                contentType="post"
+                tags={['commonsense']}
+              />
             </div>
           )}
           {phase === 'ready' && mode === 'finding' && (
-            <button type="button" onClick={() => { void saveFinding(); }} disabled={busy} className="mt-6 text-[14px] text-zinc-100 underline disabled:opacity-60">
-              Save the finding
-            </button>
+            <div className="mt-6 flex gap-4">
+              <button type="button" onClick={() => { void saveFinding(); }} disabled={busy} className="text-[14px] text-zinc-100 underline disabled:opacity-60">
+                Save the finding
+              </button>
+              <button type="button" onClick={cancelMode} disabled={busy} className="text-[14px] text-zinc-400 underline disabled:opacity-60">
+                Cancel
+              </button>
+            </div>
           )}
           {phase === 'ready' && mode === 'exception' && (
-            <button type="button" onClick={() => { void saveException(); }} disabled={busy} className="mt-6 text-[14px] text-zinc-100 underline disabled:opacity-60">
-              Save the exception
+            <div className="mt-6 flex gap-4">
+              <button type="button" onClick={() => { void saveException(); }} disabled={busy} className="text-[14px] text-zinc-100 underline disabled:opacity-60">
+                Save the exception
+              </button>
+              <button type="button" onClick={cancelMode} disabled={busy} className="text-[14px] text-zinc-400 underline disabled:opacity-60">
+                Cancel
+              </button>
+            </div>
+          )}
+          {phase === 'ready' && mode === 'ask' && (
+            <button type="button" onClick={cancelMode} disabled={busy} className="mt-6 text-[14px] text-zinc-400 underline disabled:opacity-60">
+              Cancel
             </button>
           )}
         </section>
@@ -584,7 +637,7 @@ export default function CommonsenseLensPage() {
             {answer.answers.map((item) => (
               <div key={item.checkId} className="mt-3">
                 <p className="text-[15px] text-zinc-300">{item.finding}</p>
-                <p className="mt-1 text-[12px] text-zinc-500">
+                <p className="mt-1 text-[12px] text-zinc-400">
                   {item.disputed
                     ? <>You disputed this finding{answerDate(item.statedAt) ? ` — stated by you, ${answerDate(item.statedAt)}` : ''}. It stands contested, not settled.</>
                     : <>You stated the obvious{answerDate(item.statedAt) ? ` on ${answerDate(item.statedAt)}` : ''}.</>}
@@ -596,7 +649,7 @@ export default function CommonsenseLensPage() {
             ))}
           </section>
         ) : null}
-        {answerMiss ? <p data-testid="cs-answer-miss" className="mt-4 text-[13px] text-zinc-500">{answerMiss}</p> : null}
+        {answerMiss ? <p data-testid="cs-answer-miss" className="mt-4 text-[13px] text-zinc-400">{answerMiss}</p> : null}
         {actionError ? <p role="alert" className="mt-4 text-[14px] text-zinc-300">{actionError}</p> : null}
         {savedNote ? <p data-testid="cs-saved" className="mt-4 text-[13px] text-zinc-400">{savedNote}</p> : null}
 

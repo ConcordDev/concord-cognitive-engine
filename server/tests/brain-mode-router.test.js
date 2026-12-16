@@ -23,9 +23,14 @@ import { describe, it, beforeEach, after } from "node:test";
 import assert from "node:assert/strict";
 import Database from "better-sqlite3";
 
-import { setKey } from "../lib/byo-keys.js";
+import { setKey, __setByoKeyValidatorForTests } from "../lib/byo-keys.js";
+// These tests are about storage and routing, not key validation, so saving
+// skips the provider call (validation is pinned in tests/byok-any-provider.test.js).
+__setByoKeyValidatorForTests(async () => ({ ok: true }));
 import { up as upMig170 } from "../migrations/170_byo_brain_overrides.js";
+import { up as upMig527 } from "../migrations/527_byok_any_provider.js";
 import { up as upMig397 } from "../migrations/397_brain_mode.js";
+import { up as upMig525 } from "../migrations/525_ai_cost_controls.js";
 
 const ORIGINAL_FETCH = globalThis.fetch;
 const ORIGINAL_ENV = { ...process.env };
@@ -76,7 +81,9 @@ function setup() {
     CREATE TABLE users (id TEXT PRIMARY KEY);
   `);
   upMig170(db);
+  upMig527(db);
   upMig397(db);
+  upMig525(db); // the free conscious-brain budget (AI cost 4/9)
   db.prepare(`INSERT INTO users (id) VALUES ('u1')`).run();
   return db;
 }
@@ -88,6 +95,8 @@ beforeEach(() => {
   delete process.env.CONCORD_PLATFORM_GOOGLE_API_KEY;
   delete process.env.CONCORD_PLATFORM_MISTRAL_API_KEY;
   delete process.env.CONCORD_PLATFORM_PROVIDER_CONSCIOUS;
+  delete process.env.CONCORD_HIGH_POWER_ALLOWLIST;
+  delete process.env.CONCORD_PLATFORM_FREE_TIER_PROVIDERS;
   stubFetch();
 });
 
@@ -142,7 +151,10 @@ describe("brainChat() — High Power Mode: BYO -> platform -> Ollama precedence"
     assert.equal(calls.groq, 0, "platform provider must not be reached when BYO succeeded in being attempted");
   });
 
-  it("with NO BYO override, a configured platform provider (groq) is used", async () => {
+  it("with NO BYO override, a configured platform provider (groq) is used once the operator opts in", async () => {
+    // Closed by default since 2026-12-03: allowlisted account + key declared free tier.
+    process.env.CONCORD_HIGH_POWER_ALLOWLIST = "u1";
+    process.env.CONCORD_PLATFORM_FREE_TIER_PROVIDERS = "groq";
     // groq is platform-providers.js's default for utility/subconscious/
     // repair, NOT conscious (which defaults to google) -- use the
     // matching slot, or this would need CONCORD_PLATFORM_PROVIDER_CONSCIOUS
@@ -158,7 +170,9 @@ describe("brainChat() — High Power Mode: BYO -> platform -> Ollama precedence"
     assert.equal(calls.ollama, 0);
   });
 
-  it("with NO BYO override and google configured for the slot, google is used", async () => {
+  it("with NO BYO override and google configured for the slot, google is used once the operator opts in", async () => {
+    process.env.CONCORD_HIGH_POWER_ALLOWLIST = "u1";
+    process.env.CONCORD_PLATFORM_FREE_TIER_PROVIDERS = "google";
     process.env.CONCORD_PLATFORM_GOOGLE_API_KEY = "test-operator-key";
     process.env.CONCORD_PLATFORM_PROVIDER_CONSCIOUS = "google";
     const db = setup();
@@ -169,7 +183,9 @@ describe("brainChat() — High Power Mode: BYO -> platform -> Ollama precedence"
     assert.equal(calls.google, 1);
   });
 
-  it("with NO BYO override and mistral configured for the slot, mistral is used", async () => {
+  it("with NO BYO override and mistral configured for the slot, mistral is used once the operator opts in", async () => {
+    process.env.CONCORD_HIGH_POWER_ALLOWLIST = "u1";
+    process.env.CONCORD_PLATFORM_FREE_TIER_PROVIDERS = "mistral";
     process.env.CONCORD_PLATFORM_MISTRAL_API_KEY = "test-operator-key";
     process.env.CONCORD_PLATFORM_PROVIDER_CONSCIOUS = "mistral";
     const db = setup();
@@ -197,6 +213,8 @@ describe("brainChat() — brain_mode lookup fails CLOSED to 'private'", () => {
     const db = new Database(":memory:");
     db.exec(`CREATE TABLE dtus (id TEXT PRIMARY KEY, title TEXT, content TEXT);`);
     upMig170(db);
+    upMig527(db);
+    upMig525(db);
     // Deliberately NOT running upMig397 — users table (and brain_mode
     // column) simply doesn't exist in this db.
     await setKey(db, "u1", { slot: "conscious", provider: "anthropic", apiKey: "sk-ant-fake-key-1234567890" });
@@ -213,7 +231,10 @@ describe("brainChat() — brain_mode lookup fails CLOSED to 'private'", () => {
     process.env.CONCORD_PLATFORM_GROQ_API_KEY = "test-operator-key";
     const r = await brainChat({ db: null, userId: "u1", slot: "conscious", messages: [{ role: "user", content: "hi" }] });
     assert.equal(calls.groq, 0);
-    assert.equal(calls.ollama, 1);
+    // With no db the free conscious brain's daily budget cannot be checked,
+    // so it refuses too (AI cost 4/9): no cloud call and no uncounted local call.
+    assert.equal(calls.ollama, 0);
+    assert.equal(r.error, "free_brain_budget_unavailable");
     assert.equal(r.provider, "concord_default");
   });
 

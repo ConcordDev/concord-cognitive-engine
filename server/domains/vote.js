@@ -833,6 +833,31 @@ export default function registerVoteActions(registerLensAction) {
     return { ok: true, result: { poll: { ...poll, status: "closed" } } };
   });
 
+  /**
+   * poll-update — edit a poll's title/description (owner only).
+   * FIX-vote-001: the creator's own poll had no edit control. Method,
+   * options, quorum and deadline are NOT editable after creation —
+   * changing them once ballots exist would corrupt results — so only
+   * the title and description can change, with the same validation
+   * as poll-create (title required, description 2,000-char limit).
+   */
+  registerLensAction("vote", "poll-update", (ctx, _a, params = {}) => {
+    const s = getVoteState();
+    if (!s) return { ok: false, error: "STATE unavailable" };
+    const poll = findPoll(s, vtclean(params.pollId || params.id, 80));
+    if (!poll) return { ok: false, error: "poll not found" };
+    if (poll.owner !== vtaid(ctx)) return { ok: false, error: "only the poll owner can edit it" };
+    const title = vtclean(params.title, 160);
+    if (!title) return { ok: false, error: "poll title required" };
+    if (params.description != null && String(params.description).length > 2000) {
+      return { ok: false, error: "description must be 2,000 characters or fewer" };
+    }
+    poll.title = title;
+    if (params.description != null) poll.description = String(params.description);
+    saveVoteState();
+    return { ok: true, result: { poll: { ...poll, status: pollStatus(poll) } } };
+  });
+
   registerLensAction("vote", "poll-delete", (ctx, _a, params = {}) => {
     const s = getVoteState();
     if (!s) return { ok: false, error: "STATE unavailable" };

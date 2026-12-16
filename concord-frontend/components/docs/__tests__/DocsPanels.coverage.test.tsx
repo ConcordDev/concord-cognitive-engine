@@ -146,6 +146,21 @@ describe('docs flows', () => {
     expect(a.some((x) => /page-update|block-add|block-update|block-reorder|version-snapshot|page-create|docs-search/.test(x))).toBe(true);
   });
 
+  it('a second New doc while the first is still being created makes no second page (FIX-docs-002)', async () => {
+    render(<DocsWorkspace />);
+    await settle();
+    const creates = () => sent().filter((x) => x === 'page-create').length;
+    const before = creates();
+    // New doc, then Enter on the still-focused button, before the first page has opened.
+    act(() => { requestNewDoc(); requestNewDoc(); });
+    await settle(); await settle();
+    expect(creates() - before).toBe(1);
+    // Once that page is open, New doc works again.
+    await act(async () => { requestNewDoc(); await new Promise((r) => setTimeout(r, 0)); });
+    await settle();
+    expect(creates() - before).toBe(2);
+  });
+
   it('a page delete goes through the arm-and-confirm gate', async () => {
     render(<DocsWorkspace />);
     await settle();

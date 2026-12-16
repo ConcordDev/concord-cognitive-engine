@@ -1,0 +1,39 @@
+{
+  "id": "CS-fashion-fix-fashion-006-name",
+  "lens": "fashion",
+  "ticket": "FIX-fashion-006",
+  "why": "Completion of the name leg: both closet name fields (add and edit) capped a long name silently at 200 (maxLength), so the item saved under a cut name and the server's checkTitle refusal never fired. The fields now hold the typed value, note the bound at the field, and the submit paths refuse in the same words. (The cost leg already worked and is covered by the ticket's original evidence.)",
+  "path": "/lenses/fashion",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "goto",
+      "path": "/lenses/fashion"
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Add",
+        "match": "exact"
+      }
+    },
+    {
+      "do": "fill",
+      "target": {
+        "label": "Item name"
+      },
+      "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    }
+  ],
+  "expect": [
+    {
+      "visible": {
+        "target": {
+          "text": "Name must be 200 characters or less."
+        }
+      }
+    }
+  ]
+}

@@ -27,7 +27,6 @@ const DATA_WIDGETS = {
   "events/NasaEarthEvents.tsx": "eonet-events",
   "world/EarthEventsLive.tsx": "eonet-events",
   "creative-writing/GutendexSearch.tsx": "gutendex-books",
-  "education/GutenbergCurriculum.tsx": "gutendex-books",
   "ar/SketchfabModels.tsx": "sketchfab-search",
   "emergency-services/QuakeFeed.tsx": "usgs-quakes",
   "crisis-ops/FemaDisasters.tsx": "fema-disasters",
@@ -39,7 +38,25 @@ const DATA_WIDGETS = {
   "byo-keys/OpenRouterCatalog.tsx": "openrouter-models",
 };
 
+// education/GutenbergCurriculum.tsx was here; the education redesign
+// (12093ad79, the Reading Room) deleted it. The repo-wide upstream-endpoint
+// scan below still covers anything education adds.
 const read = (rel) => fs.readFileSync(path.join(COMPONENTS, rel), "utf8");
+
+// A direct network call: `fetch(`, `window.fetch(`, `globalThis.fetch (`.
+// Not React Query's `refetch()` (a retry through the same server action),
+// which a plain substring check counted as a direct fetch.
+const DIRECT_FETCH = /(?<![\w$])fetch\s*\(/;
+const fetchesDirectly = (src) => DIRECT_FETCH.test(src);
+
+test("the direct-fetch check catches fetch calls and ignores refetch()", () => {
+  for (const src of ["fetch(url)", "await window.fetch(u)", "globalThis.fetch (u)", "x = fetch(\n u)"]) {
+    assert.equal(fetchesDirectly(src), true, src);
+  }
+  for (const src of ["coins.refetch()", "onRetry={() => cves.refetch()}", "prefetch(key)", "const fetcher = 1"]) {
+    assert.equal(fetchesDirectly(src), false, src);
+  }
+});
 
 test("static: CoinGecko panels read through the crypto domain's cached actions", () => {
   for (const rel of CG_WIDGETS) {
@@ -48,7 +65,7 @@ test("static: CoinGecko panels read through the crypto domain's cached actions",
     assert.ok(src.includes("'coingecko-"), `${rel} should call a coingecko-* action`);
     assert.ok(src.includes('DataAttribution provider="coingecko"'), `${rel} must keep the visible CoinGecko attribution`);
     assert.equal(src.includes("api.coingecko.com"), false, `${rel} must not reference the CoinGecko API host`);
-    assert.equal(src.includes("fetch("), false, `${rel} must not fetch directly`);
+    assert.equal(fetchesDirectly(src), false, `${rel} must not fetch directly`);
   }
 });
 
@@ -57,7 +74,7 @@ test("static: public-data widgets call their public-lookup action", () => {
     const src = read(rel);
     assert.ok(src.includes("publicLookup"), `${rel} should use the public-lookup client`);
     assert.ok(src.includes(`'${action}'`), `${rel} should call the ${action} action`);
-    assert.equal(src.includes("fetch("), false, `${rel} must not fetch directly`);
+    assert.equal(fetchesDirectly(src), false, `${rel} must not fetch directly`);
   }
 });
 

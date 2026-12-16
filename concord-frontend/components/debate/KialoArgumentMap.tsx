@@ -19,6 +19,7 @@ import {
   ChevronRight, ChevronDown, Gauge, Layers, Eye, Share2, X, ExternalLink, Pencil, Check,
 } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
+import { useLensData } from '@/lib/hooks/use-lens-data';
 import { cn } from '@/lib/utils';
 
 /* ── shapes ─────────────────────────────────────────────────────── */
@@ -103,6 +104,11 @@ const VERDICT_COLOR: Record<string, string> = {
 /* ── component ──────────────────────────────────────────────────── */
 
 export function KialoArgumentMap() {
+  // FIX-debate-002: the map reads the domain store (debate-list) while
+  // the Floor reads the lens-data collection — a Floor debate without a
+  // mapped twin is invisible here. The empty state below must not claim
+  // the lens has no debates when the Floor has some.
+  const { items: floorItems } = useLensData<Record<string, unknown>>('debate', 'debate', { seed: [] });
   const [debates, setDebates] = useState<DebateMeta[]>([]);
   const [active, setActive] = useState<Debate | null>(null);
   const [score, setScore] = useState<Score | null>(null);
@@ -350,7 +356,7 @@ export function KialoArgumentMap() {
         <button
           onClick={createDebate}
           disabled={busy}
-          className="px-3 py-1.5 text-xs rounded bg-cyan-600 hover:bg-cyan-500 text-white font-semibold disabled:opacity-40"
+          className="px-3 py-1.5 text-xs rounded bg-cyan-700 hover:bg-cyan-500 text-white font-semibold disabled:opacity-40"
         >
           New debate
         </button>
@@ -361,7 +367,9 @@ export function KialoArgumentMap() {
         {/* ── debate list ─────────────────────────────────────────── */}
         <ul className="space-y-1">
           {debates.length === 0 && (
-            <li className="text-[11px] text-gray-400 italic">No debates yet. Create one above.</li>
+            <li className="text-[11px] text-gray-400 italic">{floorItems.length > 0
+              ? `No argument maps yet — the Floor has ${floorItems.length} debate${floorItems.length === 1 ? '' : 's'} with no mapped claims. Create one above to start its map.`
+              : 'No debates yet. Create one above.'}</li>
           )}
           {debates.map((d) => (
             <li key={d.id} className="group flex items-center gap-1">
@@ -762,6 +770,7 @@ function ClaimCard({
   const isPro = claim.stance === 'pro';
   const sources = claim.sources || [];
   const [draft, setDraft] = useState(claim.text);
+  const [armedDelete, setArmedDelete] = useState(false);
   useEffect(() => { if (editing) setDraft(claim.text); }, [editing, claim.text]);
   async function saveEdit() {
     const ok = await onEdit(claim.id, draft);
@@ -834,18 +843,19 @@ function ClaimCard({
         >
           <BookOpen className="w-3 h-3" />
           {sources.length > 0 && (
-            <span className="absolute -top-1.5 -right-1.5 text-[8px] bg-cyan-600 rounded-full px-1 text-white">
+            <span className="absolute -top-1.5 -right-1.5 text-[8px] bg-cyan-700 rounded-full px-1 text-white">
               {sources.length}
             </span>
           )}
         </button>
         <button
-          onClick={() => onDelete(claim.id)}
+          onClick={() => { if (armedDelete) { onDelete(claim.id); } else { setArmedDelete(true); } }}
+          onBlur={() => setArmedDelete(false)}
           disabled={busy}
-          aria-label="Delete claim"
-          className="opacity-0 group-hover:opacity-100 text-gray-600 hover:text-rose-400"
+          aria-label={armedDelete ? 'Confirm delete claim' : 'Delete claim'}
+          className={armedDelete ? 'text-rose-300 text-[10px] font-semibold' : 'opacity-0 group-hover:opacity-100 text-gray-600 hover:text-rose-400'}
         >
-          <Trash2 className="w-3 h-3" />
+          {armedDelete ? 'Delete?' : <Trash2 className="w-3 h-3" />}
         </button>
       </div>
 
@@ -979,7 +989,7 @@ function SourceForm({
         <button
           onClick={submit}
           disabled={title.trim().length < 3 || busy}
-          className="px-2 py-1 text-[10px] rounded bg-cyan-600 hover:bg-cyan-500 text-white font-semibold disabled:opacity-40"
+          className="px-2 py-1 text-[10px] rounded bg-cyan-700 hover:bg-cyan-500 text-white font-semibold disabled:opacity-40"
         >
           Add source
         </button>
@@ -1030,7 +1040,7 @@ function InlineComposer({
         onClick={submit}
         disabled={draft.trim().length < 4 || busy}
         aria-label="Add sub-claim"
-        className="px-1.5 py-0.5 rounded bg-cyan-600 hover:bg-cyan-500 text-white disabled:opacity-40"
+        className="px-1.5 py-0.5 rounded bg-cyan-700 hover:bg-cyan-500 text-white disabled:opacity-40"
       >
         <Plus className="w-3 h-3" />
       </button>
@@ -1090,7 +1100,7 @@ function RootComposer({
       <button
         onClick={submit}
         disabled={draft.trim().length < 4 || busy}
-        className="px-2.5 py-1 text-[11px] rounded bg-cyan-600 hover:bg-cyan-500 text-white font-semibold disabled:opacity-40"
+        className="px-2.5 py-1 text-[11px] rounded bg-cyan-700 hover:bg-cyan-500 text-white font-semibold disabled:opacity-40"
       >
         <Plus className="w-3 h-3 inline" /> Add claim
       </button>

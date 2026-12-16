@@ -134,6 +134,13 @@ function FlowCalculatorCard() {
 
   const addState = () => {
     if (!draft.name.trim()) { setError('Beat name is required.'); return; }
+    // A type="number" input reports '' for non-numeric text ('abc'), and
+    // Number('') === 0 would sail through the finite/range guard below,
+    // silently adding a chal 0 beat. Reject empty drafts first, routing
+    // each to the inline message its guard already shows.
+    if (draft.challenge.trim() === '') { setError('Challenge must be a number from 0 to 100.'); return; }
+    if (draft.skillRequired.trim() === '') { setError('Skill must be a number from 0 to 100.'); return; }
+    if (draft.durationMinutes.trim() === '') { setError('Minutes must be a number from 1 to 240.'); return; }
     const challenge = Number(draft.challenge);
     const skillRequired = Number(draft.skillRequired);
     const durationMinutes = Number(draft.durationMinutes);

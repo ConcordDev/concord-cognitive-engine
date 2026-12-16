@@ -1,3 +1,10 @@
+> **FROZEN — Unity is canonical (CONCORDIA_PLAN.md P0-29).** This Godot
+> client is retired in place: retained for reference, not deleted, and no
+> longer a supported way to run Concordia. The canonical client is the
+> Unity project (`apps/concordia-living-world/unity-client/`). The server
+> gateway this client used (`/godot-ws`) is untouched and remains live —
+> the freeze covers this client only.
+
 # How to run the Concord Godot client
 
 This is the Godot 4 client for Concord's 3D layer. It talks to the Concord

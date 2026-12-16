@@ -231,7 +231,7 @@ export default function OnboardingPage() {
             <Brain className="w-9 h-9 text-white" />
           </div>
           <h1 className="text-4xl font-bold mb-3">
-            Welcome to <span className="bg-gradient-to-r from-neon-cyan to-neon-blue bg-clip-text text-transparent">Concordos</span>
+            Welcome to <span className="bg-gradient-to-r from-neon-cyan to-neon-blue bg-clip-text text-transparent">Concord</span>
           </h1>
           <p className="text-gray-400 text-lg max-w-xl mx-auto">
             Choose how to start: an empty universe, or one with a starter pack.

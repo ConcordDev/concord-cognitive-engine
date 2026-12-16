@@ -192,19 +192,19 @@ export function GeologyWorkbench() {
       {/* drill-hole creation */}
       <div className="grid grid-cols-2 md:grid-cols-8 gap-2">
         <input value={hName} onChange={(e) => setHName(e.target.value)} placeholder="Hole ID (e.g. DDH-001)"
-          className="md:col-span-2 bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-[12px] text-white" />
+          className="md:col-span-2 bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-[12px] text-white placeholder:text-lattice-text/70" />
         <input value={hX} onChange={(e) => setHX(e.target.value.replace(/[^\d.-]/g, ''))} placeholder="Collar X"
-          className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-[12px] text-white font-mono" />
+          className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-[12px] text-white font-mono placeholder:text-lattice-text/70" />
         <input value={hY} onChange={(e) => setHY(e.target.value.replace(/[^\d.-]/g, ''))} placeholder="Collar Y"
-          className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-[12px] text-white font-mono" />
+          className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-[12px] text-white font-mono placeholder:text-lattice-text/70" />
         <input value={hZ} onChange={(e) => setHZ(e.target.value.replace(/[^\d.-]/g, ''))} placeholder="Collar Z"
-          className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-[12px] text-white font-mono" />
+          className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-[12px] text-white font-mono placeholder:text-lattice-text/70" />
         <input value={hAz} onChange={(e) => setHAz(e.target.value.replace(/[^\d.]/g, ''))} placeholder="Azimuth°"
-          className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-[12px] text-white font-mono" />
+          className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-[12px] text-white font-mono placeholder:text-lattice-text/70" />
         <input value={hDip} onChange={(e) => setHDip(e.target.value.replace(/[^\d.-]/g, ''))} placeholder="Dip°"
-          className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-[12px] text-white font-mono" />
+          className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-[12px] text-white font-mono placeholder:text-lattice-text/70" />
         <input value={hDepth} onChange={(e) => setHDepth(e.target.value.replace(/[^\d.]/g, ''))} placeholder="Depth m"
-          className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-[12px] text-white font-mono" />
+          className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-[12px] text-white font-mono placeholder:text-lattice-text/70" />
       </div>
       <div className="flex items-center gap-2">
         <button type="button" onClick={editHoleId ? saveHole : addHole} disabled={!!busy}
@@ -262,17 +262,17 @@ export function GeologyWorkbench() {
             <>
               <div className="grid grid-cols-3 md:grid-cols-5 gap-1.5">
                 <input value={ivFrom} onChange={(e) => setIvFrom(e.target.value.replace(/[^\d.]/g, ''))} placeholder="From m"
-                  className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white font-mono" />
+                  className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white font-mono placeholder:text-lattice-text/70" />
                 <input value={ivTo} onChange={(e) => setIvTo(e.target.value.replace(/[^\d.]/g, ''))} placeholder="To m"
-                  className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white font-mono" />
+                  className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white font-mono placeholder:text-lattice-text/70" />
                 <select value={ivLith} onChange={(e) => setIvLith(e.target.value)}
                   className="bg-zinc-900 border border-zinc-800 rounded px-1 py-1 text-[11px] text-white">
                   {LITHOLOGIES.map((l) => <option key={l} value={l}>{l}</option>)}
                 </select>
                 <input value={ivGrade} onChange={(e) => setIvGrade(e.target.value.replace(/[^\d.]/g, ''))} placeholder="Grade %"
-                  className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white font-mono" />
+                  className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white font-mono placeholder:text-lattice-text/70" />
                 <input value={ivRec} onChange={(e) => setIvRec(e.target.value.replace(/[^\d.]/g, ''))} placeholder="Rec %"
-                  className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white font-mono" />
+                  className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white font-mono placeholder:text-lattice-text/70" />
               </div>
               <div className="flex items-center gap-2">
                 <button type="button" onClick={editIvId ? saveInterval : logInterval} disabled={!!busy}

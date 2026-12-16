@@ -5,9 +5,14 @@ import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { platformProviderConfigured, platformProviderIdForSlot, platformSlotPinnedLocal, platformProviderChat } from "../lib/platform-providers.js";
 
-const KEYS = ["CONCORD_PLATFORM_GOOGLE_API_KEY", "CONCORD_PLATFORM_PROVIDER_CONSCIOUS", "CONCORD_PLATFORM_PROVIDER_VISION"];
+const KEYS = ["CONCORD_HIGH_POWER_ALLOWLIST", "CONCORD_PLATFORM_FREE_TIER_PROVIDERS", "CONCORD_PLATFORM_GOOGLE_API_KEY", "CONCORD_PLATFORM_PROVIDER_CONSCIOUS", "CONCORD_PLATFORM_PROVIDER_VISION"];
 let saved;
-beforeEach(() => { saved = Object.fromEntries(KEYS.map((k) => [k, process.env[k]])); });
+beforeEach(() => {
+  saved = Object.fromEntries(KEYS.map((k) => [k, process.env[k]]));
+  // Opt in to the funded platform path (closed by default since 2026-12-03).
+  process.env.CONCORD_HIGH_POWER_ALLOWLIST = "*";
+  process.env.CONCORD_PLATFORM_FREE_TIER_PROVIDERS = "google";
+});
 afterEach(() => { for (const k of KEYS) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; } });
 
 test("a configured slot is routed to its platform provider by default", () => {
@@ -27,7 +32,7 @@ for (const v of ["local", "none", "off", " LOCAL "]) {
     assert.equal(platformProviderConfigured("conscious"), false);
     assert.equal(platformProviderIdForSlot("conscious"), null);
     assert.equal(platformProviderConfigured("vision"), true);
-    const r = await platformProviderChat({ slot: "conscious", messages: [{ role: "user", content: "hi" }] });
+    const r = await platformProviderChat({ userId: "u1", slot: "conscious", messages: [{ role: "user", content: "hi" }] });
     assert.equal(r.ok, false);
     assert.equal(r.error, "no_platform_provider_for_slot");
   });

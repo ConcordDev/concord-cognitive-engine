@@ -19,6 +19,7 @@ import { embed, cosineSimilarity } from "../embeddings.js";
 import { getResonanceEdges, resonanceSalience, salienceFrom } from "../lib/literary-resonance.js";
 import { searchVec } from "../lib/literary-vec.js";
 import { createDTU } from "../economy/dtu-pipeline.js";
+import { registerLensExportProvider } from "../lib/lens-export.js";
 import { rerankHits } from "../lib/literary-rerank.js";
 
 const RRF_K = 60; // standard Reciprocal Rank Fusion constant
@@ -177,6 +178,49 @@ async function searchLiterary(db, input = {}) {
 
 export default function registerLiteraryMacros(register) {
   register = guardAnonWrites(register); // anonymous callers can read, not write (lib/lens-authz.js)
+
+  // Gate 2 exporter family (CB-0808): a reader's annotations crystallize
+  // into DTUs written by the pipeline (economy/dtu-pipeline createDTU)
+  // into the SQLITE dtus table — a store none of the shared exporter's
+  // legs read (they read the in-memory STATE stores), so a reader whose
+  // literary content is their annotations exported total 0: the lens's
+  // "export produces no file". This provider is the exporter's read of
+  // that store, scoped creator == caller, the hub-provider shape
+  // (CB-0797). The corpus itself is public-domain and system-owned; it
+  // never rides a personal export — only the caller's own annotation
+  // DTUs (lens_id 'literary', status 'published') do.
+  registerLensExportProvider("literary", (ctx) => {
+    const db = ctx?.db;
+    const userId = ctx?.actor?.userId || ctx?.userId || null;
+    if (!db || !userId) return [];
+    let rows;
+    try {
+      rows = db.prepare(`
+        SELECT id, title, content, tags_json, metadata_json, created_at, updated_at
+        FROM dtus
+        WHERE lens_id = 'literary' AND creator_id = ? AND status = 'published'
+        ORDER BY created_at DESC
+        LIMIT 1000
+      `).all(userId);
+    } catch {
+      return [];
+    }
+    const ts = (v) => (typeof v === "number" ? new Date(v * 1000).toISOString() : (v ?? null));
+    const parse = (s) => { try { return JSON.parse(s); } catch { return null; } };
+    return rows.map((r) => ({
+      id: r.id,
+      type: "annotation",
+      title: r.title,
+      createdAt: ts(r.created_at),
+      updatedAt: ts(r.updated_at),
+      data: {
+        title: r.title,
+        content: r.content,
+        tags: parse(r.tags_json) || [],
+        metadata: parse(r.metadata_json) || {},
+      },
+    }));
+  });
   register("literary", "search", async (ctx, input = {}) => {
     const db = ctx?.db;
     if (!db) return { ok: false, reason: "no_db" };

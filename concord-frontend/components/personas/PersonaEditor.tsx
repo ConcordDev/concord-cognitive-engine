@@ -110,6 +110,7 @@ export function PersonaEditor({
         <label className="space-y-1">
           <span className="text-[11px] uppercase tracking-wider text-zinc-400">Name *</span>
           <input
+            id="persona-name" name="name"
             type="text" value={name} onChange={(e) => setName(e.target.value)}
             placeholder="Persona name"
             className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-zinc-100"
@@ -118,6 +119,7 @@ export function PersonaEditor({
         <label className="space-y-1">
           <span className="text-[11px] uppercase tracking-wider text-zinc-400">Tagline</span>
           <input
+            id="persona-tagline" name="tagline"
             type="text" value={tagline} onChange={(e) => setTagline(e.target.value)}
             placeholder="One-line hook"
             className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-zinc-100"
@@ -128,6 +130,7 @@ export function PersonaEditor({
       <label className="block space-y-1">
         <span className="text-[11px] uppercase tracking-wider text-zinc-400">Personality</span>
         <textarea
+          id="persona-personality" name="personality"
           value={personality} onChange={(e) => setPersonality(e.target.value)}
           rows={3} placeholder="Describe who this character is, how they think, what they value."
           className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-zinc-100"
@@ -138,6 +141,7 @@ export function PersonaEditor({
         <label className="space-y-1">
           <span className="text-[11px] uppercase tracking-wider text-zinc-400">Voice</span>
           <select
+            id="persona-voice" name="voice"
             value={voice} onChange={(e) => setVoice(e.target.value)}
             className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-zinc-100"
           >
@@ -147,6 +151,7 @@ export function PersonaEditor({
         <label className="space-y-1">
           <span className="text-[11px] uppercase tracking-wider text-zinc-400">Category</span>
           <input
+            id="persona-category" name="category"
             type="text" value={category} onChange={(e) => setCategory(e.target.value)}
             placeholder="original, helper, mentor…"
             className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-zinc-100"
@@ -157,6 +162,7 @@ export function PersonaEditor({
       <label className="block space-y-1">
         <span className="text-[11px] uppercase tracking-wider text-zinc-400">Greeting</span>
         <textarea
+          id="persona-greeting" name="greeting"
           value={greeting} onChange={(e) => setGreeting(e.target.value)}
           rows={2} placeholder="The first thing this persona says when a chat opens."
           className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-zinc-100"
@@ -166,6 +172,7 @@ export function PersonaEditor({
       <label className="block space-y-1">
         <span className="text-[11px] uppercase tracking-wider text-zinc-400">Tags (comma separated)</span>
         <input
+          id="persona-tags" name="tags"
           type="text" value={tags} onChange={(e) => setTags(e.target.value)}
           placeholder="strategist, witty, sci-fi"
           className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-zinc-100"
@@ -188,12 +195,14 @@ export function PersonaEditor({
         {dialogue.map((d, i) => (
           <div key={i} className="rounded-lg border border-zinc-800 bg-zinc-950/60 p-2 space-y-1.5">
             <input
+              id={`persona-dialogue-${i}-prompt`} name="dialoguePrompt"
               type="text" value={d.prompt}
               onChange={(e) => setDialogueAt(i, 'prompt', e.target.value)}
               placeholder="User says…"
               className="w-full bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-100"
             />
             <textarea
+              id={`persona-dialogue-${i}-response`} name="dialogueResponse"
               value={d.response} rows={2}
               onChange={(e) => setDialogueAt(i, 'response', e.target.value)}
               placeholder="Persona replies…"
@@ -213,6 +222,7 @@ export function PersonaEditor({
             Changelog (publishing a revision notifies installers)
           </span>
           <input
+            id="persona-changelog" name="changelog"
             type="text" value={changelog} onChange={(e) => setChangelog(e.target.value)}
             placeholder="What changed in this version?"
             className="w-full bg-zinc-950 border border-amber-800/50 rounded-lg px-3 py-2 text-sm text-zinc-100"
@@ -229,7 +239,7 @@ export function PersonaEditor({
       <div className="flex gap-2">
         <button
           type="button" onClick={save} disabled={busy || !name.trim()}
-          className="flex-1 bg-purple-700 hover:bg-purple-600 disabled:opacity-50 text-white text-sm py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500"
+          className="flex-1 min-h-11 bg-purple-700 hover:bg-purple-600 disabled:opacity-50 text-white text-sm py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500"
         >
           {busy ? 'Saving…' : editing
             ? (existing?.published && changelog.trim() ? 'Publish revision' : 'Save changes')
@@ -237,7 +247,7 @@ export function PersonaEditor({
         </button>
         <button
           type="button" onClick={onCancel}
-          className="px-4 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-sm py-2 rounded-lg"
+          className="min-h-11 px-4 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-sm py-2 rounded-lg"
         >Cancel</button>
       </div>
       {!busy && !name.trim() && (

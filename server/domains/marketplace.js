@@ -131,7 +131,7 @@ export default function registerMarketplaceActions(registerLensAction) {
         slug: String(userId).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 20),
         tagline: "",
         bio: "",
-        currency: "USD",
+        currency: "CC",
         country: "",
         bannerUrl: "",
         avatarUrl: "",
@@ -151,7 +151,7 @@ export default function registerMarketplaceActions(registerLensAction) {
     const userId = aidS(ctx);
     if (!s.shops.has(userId)) {
       // auto-bootstrap via shop-get path
-      s.shops.set(userId, { id: uidS("shop"), ownerId: userId, name: 'New shop', slug: userId, tagline: '', bio: '', currency: 'USD', country: '', bannerUrl: '', avatarUrl: '', socials: { web: '', instagram: '', twitter: '' }, policies: { shipping: '', returns: '', custom: '' }, active: true, createdAt: isoS() });
+      s.shops.set(userId, { id: uidS("shop"), ownerId: userId, name: 'New shop', slug: userId, tagline: '', bio: '', currency: 'CC', country: '', bannerUrl: '', avatarUrl: '', socials: { web: '', instagram: '', twitter: '' }, policies: { shipping: '', returns: '', custom: '' }, active: true, createdAt: isoS() });
     }
     const shop = s.shops.get(userId);
     for (const k of ['name','tagline','bio','currency','country','bannerUrl','avatarUrl','slug']) {
@@ -210,7 +210,7 @@ export default function registerMarketplaceActions(registerLensAction) {
       slug: title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60),
       kind: LISTING_KINDS.includes(params.kind) ? params.kind : 'digital_download',
       priceUsd,
-      currency: String(params.currency || 'USD'),
+      currency: String(params.currency || 'CC'),
       description: String(params.description || ""),
       tags: Array.isArray(params.tags) ? params.tags.map(String).slice(0, 13) : [],
       images: Array.isArray(params.images) ? params.images.map(String).slice(0, 10) : [],

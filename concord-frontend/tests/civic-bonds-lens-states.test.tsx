@@ -13,7 +13,7 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, act, fireEvent, waitFor } from '@testing-library/react';
+import { render, act, fireEvent, waitFor, within } from '@testing-library/react';
 
 const lensRunMock = vi.fn();
 vi.mock('@/components/lens/CrossLensRecentsPanel', () => ({ CrossLensRecentsPanel: () => null }));
@@ -145,13 +145,14 @@ describe('civic-bonds lens — four UX states', () => {
     let view: ReturnType<typeof render>;
     await act(async () => { view = render(<CivicBondsLens />); });
     await waitFor(() => expect(view!.getByText('New Aqueduct')).toBeInTheDocument());
-    expect(view!.getByText('proposed')).toBeInTheDocument();
+    // the status filter <select> now repeats each status as an option; pin the card's status pill
+    expect(within(view!.getByTestId('civic-bonds-list')).getByText('proposed')).toBeInTheDocument();
 
     await act(async () => { fireEvent.click(view!.getByLabelText('Open New Aqueduct for voting')); });
     await waitFor(() =>
       expect(lensRunMock.mock.calls.some((c) => c[1] === 'open' && c[2]?.bondId === 'b_1')).toBe(true),
     );
-    await waitFor(() => expect(view!.getByText('voting')).toBeInTheDocument());
+    await waitFor(() => expect(within(view!.getByTestId('civic-bonds-list')).getByText('voting')).toBeInTheDocument());
     expect(view!.queryByLabelText('Open New Aqueduct for voting')).not.toBeInTheDocument();
     expect(view!.getByLabelText('Vote for New Aqueduct')).toBeInTheDocument();
   });
@@ -177,7 +178,7 @@ describe('civic-bonds lens — four UX states', () => {
     await waitFor(() =>
       expect(lensRunMock.mock.calls.some((c) => c[1] === 'cancel' && c[2]?.bondId === 'b_1')).toBe(true),
     );
-    await waitFor(() => expect(view!.getByText('cancelled')).toBeInTheDocument());
+    await waitFor(() => expect(within(view!.getByTestId('civic-bonds-list')).getByText('cancelled')).toBeInTheDocument());
     confirm.mockRestore();
   });
 

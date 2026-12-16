@@ -129,9 +129,10 @@ describe('DTUDetailView content and edit', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/unauthorized/);
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Lineage' }));
+    // FIX-dtus-002: the detail tabs are now role="tab", not buttons.
+    fireEvent.click(screen.getByRole('tab', { name: 'Lineage' }));
     expect(await screen.findByText('Parent')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Metadata' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Metadata' }));
     expect(await screen.findByText('dtu-42')).toBeTruthy();
   });
 });

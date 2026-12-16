@@ -56,9 +56,12 @@ function planSchema(candidateIds) {
   };
 }
 
-const single = (goal) => ({
+const single = (goal, answerOnly = false) => ({
   ok: true, source: "single",
-  steps: [{ key: "s1", goal: String(goal).slice(0, 200), tool: null, args: null, expects: [{ kind: "ok" }], dependsOn: [], required: true }],
+  // CC-PRE-06: a run with no usable tools gets an "answer" step — the engine
+  // completes it from the model's written reply. A plan-failure fallback step
+  // keeps tool: null (an auto step; the run's tools may still serve it).
+  steps: [{ key: "s1", goal: String(goal).slice(0, 200), tool: answerOnly ? "answer" : null, args: null, expects: [{ kind: "ok" }], dependsOn: [], required: true }],
 });
 
 /**
@@ -70,7 +73,7 @@ export async function planRun(a) {
 
   const allow = Array.isArray(a.allowTools) ? new Set(a.allowTools) : null;
   // A tool-less agent never calls a tool: one step, no tool, the engine answers in writing.
-  if (allow && allow.size === 0) return single(goal);
+  if (allow && allow.size === 0) return single(goal, true);
 
   for (const t of PLAN_TEMPLATES) {
     let hit = false;
@@ -85,7 +88,7 @@ export async function planRun(a) {
   try {
     const { menu } = await buildToolMenu({ goal, profile: "local-30b", lensContext: a.lensContext, lensActions: a.lensActions });
     const allowed = allow ? menu.filter((m) => allow.has(m.id)) : menu;
-    if (allow && allowed.length === 0) return single(goal);
+    if (allow && allowed.length === 0) return single(goal, true);
     const candidateIds = allowed.map((m) => m.id).slice(0, 8);
     const slot = (MODEL_PROFILES[a.profile] || MODEL_PROFILES["local-2b"]).slot;
     const messages = [

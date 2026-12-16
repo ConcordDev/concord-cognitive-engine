@@ -1,0 +1,46 @@
+{
+  "id": "CS-home-improvement-escape-activity",
+  "lens": "home-improvement",
+  "ticket": "FIX-home-improvement-006",
+  "why": "Escape closes the activity overlay",
+  "path": "/lenses/home-improvement",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Lens tools"
+      }
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "menuitem",
+        "name": "Activity"
+      }
+    },
+    {
+      "do": "wait",
+      "for": {
+        "role": "region",
+        "name": "Activity timeline"
+      }
+    },
+    {
+      "do": "press",
+      "key": "Escape"
+    }
+  ],
+  "expect": [
+    {
+      "hidden": {
+        "target": {
+          "role": "region",
+          "name": "Activity timeline"
+        }
+      }
+    }
+  ]
+}

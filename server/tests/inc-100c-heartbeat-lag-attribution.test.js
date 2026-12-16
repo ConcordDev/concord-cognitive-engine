@@ -47,7 +47,9 @@ describe("INC-100c heartbeat lag attribution", () => {
   it("records a span even when the handler throws", async () => {
     registerHeartbeat("boom", { frequency: 1, scope: "global", handler: async () => { spin(80); throw new Error("x"); } });
     const r = await runHeartbeatModuleNow("boom", { state: {}, db: null });
-    assert.equal(r.ok, true);
+    // FIX-world-observatory-001 (B6): the manual run returns the module's REAL outcome — a throw is a
+    // failure, never a silent ok:true. The lag span is still recorded for it.
+    assert.equal(r.ok, false);
     assert.match(P.getLagCulprit({ windowMs: 30_000, stallMs: 80 }).heartbeats[0] || "", /^boom \(/);
   });
 });

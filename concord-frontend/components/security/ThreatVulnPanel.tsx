@@ -138,7 +138,7 @@ export function ThreatVulnPanel() {
               <span className="text-[10px] text-zinc-400">/</span>
               <input aria-label="Total controls" type="number" min={0} className="w-12 rounded border border-zinc-800 bg-zinc-950 px-1 py-1 text-xs text-white font-mono" value={t.totalControls} onChange={(e) => updateThreat(i, 'totalControls', Math.max(0, Number(e.target.value) || 0))} />
             </div>
-            <button type="button" onClick={() => removeThreat(i)} className="rounded border border-zinc-800 text-xs text-zinc-400 hover:text-rose-300" aria-label="Remove"><Trash2 className="mx-auto h-3 w-3" /></button>
+            <button type="button" onClick={() => removeThreat(i)} className="rounded border border-zinc-800 text-xs text-zinc-400 hover:text-rose-300" aria-label={`Remove threat ${t.name || i + 1}`}><Trash2 className="mx-auto h-3 w-3" /></button>
           </div>
         ))}
         <button type="button" onClick={addThreat} className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-zinc-300 hover:border-red-500/40 hover:text-red-200"><Plus className="h-3 w-3" />Add threat</button>
@@ -156,7 +156,7 @@ export function ThreatVulnPanel() {
             <label className="flex items-center justify-center rounded border border-zinc-800 bg-zinc-950"><input aria-label="Encryption" type="checkbox" checked={s.encryption} onChange={(e) => updateSystem(i, 'encryption', e.target.checked)} /></label>
             <label className="flex items-center justify-center rounded border border-zinc-800 bg-zinc-950"><input aria-label="MFA" type="checkbox" checked={s.mfa} onChange={(e) => updateSystem(i, 'mfa', e.target.checked)} /></label>
             <label className="flex items-center justify-center rounded border border-zinc-800 bg-zinc-950"><input aria-label="Default credentials" type="checkbox" checked={s.defaultCredentials} onChange={(e) => updateSystem(i, 'defaultCredentials', e.target.checked)} /></label>
-            <button type="button" onClick={() => removeSystem(i)} className="rounded border border-zinc-800 text-xs text-zinc-400 hover:text-rose-300" aria-label="Remove"><Trash2 className="mx-auto h-3 w-3" /></button>
+            <button type="button" onClick={() => removeSystem(i)} className="rounded border border-zinc-800 text-xs text-zinc-400 hover:text-rose-300" aria-label={`Remove system ${s.hostname || i + 1}`}><Trash2 className="mx-auto h-3 w-3" /></button>
           </div>
         ))}
         <button type="button" onClick={addSystem} className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-zinc-300 hover:border-red-500/40 hover:text-red-200"><Plus className="h-3 w-3" />Add system</button>

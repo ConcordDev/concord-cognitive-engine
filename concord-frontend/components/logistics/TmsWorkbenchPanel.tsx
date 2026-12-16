@@ -11,7 +11,7 @@ import LoadBoardPanel from '@/components/logistics/LoadBoardPanel';
 import DeliveryProofPanel from '@/components/logistics/DeliveryProofPanel';
 import ShipmentEventsTimeline from '@/components/logistics/ShipmentEventsTimeline';
 
-export function TmsWorkbenchPanel() {
+export function TmsWorkbenchPanel({ onDataChanged }: { onDataChanged?: () => void } = {}) {
   const [active, setActive] = useState<'shipments' | 'carriers' | 'rates' | 'pickups' | 'docks' | 'fleet' | 'loads' | 'pod' | 'events'>('shipments');
   const TABS = [
     { id: 'shipments', label: 'Shipments' },
@@ -43,14 +43,14 @@ export function TmsWorkbenchPanel() {
         ))}
       </nav>
       <div>
-        {active === 'shipments' && <ShipmentsPanel />}
-        {active === 'carriers' && <CarriersPanel />}
+        {active === 'shipments' && <ShipmentsPanel onDataChanged={onDataChanged} />}
+        {active === 'carriers' && <CarriersPanel onDataChanged={onDataChanged} />}
         {active === 'rates' && <RateQuoter />}
-        {active === 'pickups' && <PickupsPanel />}
-        {active === 'docks' && <DockAppointmentsPanel />}
-        {active === 'fleet' && <FleetVehiclesPanel />}
-        {active === 'loads' && <LoadBoardPanel />}
-        {active === 'pod' && <DeliveryProofPanel />}
+        {active === 'pickups' && <PickupsPanel onDataChanged={onDataChanged} />}
+        {active === 'docks' && <DockAppointmentsPanel onDataChanged={onDataChanged} />}
+        {active === 'fleet' && <FleetVehiclesPanel onDataChanged={onDataChanged} />}
+        {active === 'loads' && <LoadBoardPanel onDataChanged={onDataChanged} />}
+        {active === 'pod' && <DeliveryProofPanel onDataChanged={onDataChanged} />}
         {active === 'events' && <ShipmentEventsTimeline />}
       </div>
     </section>

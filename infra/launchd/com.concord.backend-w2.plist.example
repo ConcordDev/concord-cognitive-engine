@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  CB-1507 item 8 — SECOND WRITER (NODE_APP_INSTANCE=2) on port 5052.
+  OFF BY DEFAULT: this is an example with placeholders; nothing runs
+  until the desk fills it in, installs it, and loads it. Never commit
+  a filled copy (secrets stay in the local plist / .env).
+
+  What makes this a writer and not just a second worker: items 1–7.
+  Its record-backed stores write record by record with version
+  checks (item 6), its DTU and user-cache changes ride pub/sub
+  (item 7), and the read-your-writes floor survives restarts
+  (item 1). What it must never do is fight the primary for the
+  legacy whole snapshot: CONCORD_SAVE_OWNER_GUARD=1 with the STABLE
+  id "writer-2" means that while the primary holds the save claim,
+  this copy's snapshot saves are refused (it serves and writes
+  through the safe paths only), and after a crash-restart it
+  re-claims under the same id instead of looking foreign to itself.
+  Handing snapshot ownership over is an operations act (stop the
+  primary's claim first) — see server/lib/save-owner.js.
+
+  Prerequisites before loading: items 1–7 merged and deployed;
+  REDIS_URL set in the shared .env (item 7's wiring is inert
+  without it); the router does NOT send this port traffic until
+  the desk adds it (sticky hash, item 4).
+
+  Memory (real Mac): this process shape — secondary instance,
+  3 GB heap, --expose-gc, 60k-DTU database — idles at ~1.35 GB RSS
+  (measured 2026-11-29; infra/launchd/com.concord.backend-i1.plist.example
+  and docs/MULTI_INSTANCE_LAUNCHD.md). FIRST-LOAD CHECKLIST for the
+  desk: record this copy's own idle RSS after 5 minutes
+  (ps -o rss= -p <pid>) in the deploy notes; if RAM is tight, drop
+  the heap to 2048 before loading.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.concord.backend-w2</string>
+  <key>WorkingDirectory</key>
+  <string>PLACEHOLDER_REPO/server</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/local/bin/node</string>
+    <string>--max-old-space-size=3072</string>
+    <string>--expose-gc</string>
+    <string>PLACEHOLDER_REPO/server/server.js</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>NODE_ENV</key>
+    <string>production</string>
+    <key>PORT</key>
+    <string>5052</string>
+    <key>NODE_APP_INSTANCE</key>
+    <string>2</string>
+    <key>CONCORD_SAVE_OWNER_GUARD</key>
+    <string>1</string>
+    <key>CONCORD_SAVE_OWNER_ID</key>
+    <string>writer-2</string>
+    <key>CONCORD_DTU_SIDECAR</key>
+    <string>1</string>
+    <key>CONCORD_WALLET_SIDECAR</key>
+    <string>1</string>
+    <key>CONCORD_SESSION_SIDECAR</key>
+    <string>1</string>
+    <key>CONCORD_STICKY_REDIS</key>
+    <string>1</string>
+    <key>DATA_DIR</key>
+    <string>PLACEHOLDER_REPO/server/data</string>
+    <key>ENV_PATH</key>
+    <string>PLACEHOLDER_REPO/.env</string>
+    <key>PATH</key>
+    <string>/usr/local/bin:/usr/bin:/bin</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>PLACEHOLDER_LOG_DIR/backend-w2.log</string>
+  <key>StandardErrorPath</key>
+  <string>PLACEHOLDER_LOG_DIR/backend-w2.err</string>
+</dict>
+</plist>

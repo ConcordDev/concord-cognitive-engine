@@ -10,8 +10,9 @@ interface Candidate {
   rank: string;
   kingdom: string | null;
   family: string | null;
-  confidence: number;
+  confidence: number | null;
   matchType: string;
+  status: string | null;
   taxonKey: number | null;
 }
 
@@ -29,7 +30,7 @@ function confidenceTone(c: number): string {
 }
 
 function CandidateRow({ c, primary }: { c: Candidate; primary?: boolean }) {
-  const pct = Math.round(c.confidence * 100);
+  const pct = c.confidence == null ? null : Math.round(c.confidence * 100);
   return (
     <div
       className={`rounded border p-2.5 ${
@@ -41,19 +42,28 @@ function CandidateRow({ c, primary }: { c: Candidate; primary?: boolean }) {
           <div className="text-sm text-white truncate">{c.commonName}</div>
           <div className="text-[11px] italic text-gray-400 truncate">{c.scientificName}</div>
         </div>
-        <span className={`text-sm font-bold ${confidenceTone(c.confidence)}`}>{pct}%</span>
+        {pct != null ? (
+          <span className={`text-sm font-bold ${confidenceTone(c.confidence ?? 0)}`}>{pct}%</span>
+        ) : (
+          <span className="text-[11px] font-medium text-gray-400">unscored</span>
+        )}
       </div>
-      <div className="mt-1 h-1.5 bg-white/5 rounded-full overflow-hidden">
-        <div
-          className="h-full rounded-full bg-green-500"
-          style={{ width: `${Math.max(2, pct)}%` }}
-        />
-      </div>
+      {pct != null && (
+        <div className="mt-1 h-1.5 bg-white/5 rounded-full overflow-hidden">
+          <div
+            className="h-full rounded-full bg-green-500"
+            style={{ width: `${Math.max(2, pct)}%` }}
+          />
+        </div>
+      )}
       <div className="mt-1 flex flex-wrap gap-2 text-[10px] text-gray-400">
         <span>{c.rank}</span>
         {c.kingdom && <span>{c.kingdom}</span>}
         {c.family && <span>{c.family}</span>}
         <span>{c.matchType.toLowerCase()}</span>
+        {c.status && c.status !== 'ACCEPTED' && (
+          <span className="text-amber-400">{c.status.toLowerCase()}</span>
+        )}
       </div>
     </div>
   );

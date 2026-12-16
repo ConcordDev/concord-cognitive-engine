@@ -30,6 +30,19 @@ export function PatientsPanel({ onSelect }: { onSelect: (patientId: string) => v
 
   useEffect(() => { refresh(); }, []);
 
+  // FIX-healthcare-007: the New patient form is an inline panel, not a
+  // dialog, so the shared dialog Escape handling never reached it — it
+  // had no Cancel/Close control and Escape did nothing. While the form
+  // is open, Escape closes it; the form also carries its own Cancel.
+  useEffect(() => {
+    if (!creating) return;
+    function onKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') setCreating(false);
+    }
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [creating]);
+
   async function refresh(query = '') {
     setLoading(true);
     try {
@@ -41,8 +54,12 @@ export function PatientsPanel({ onSelect }: { onSelect: (patientId: string) => v
     finally { setLoading(false); }
   }
 
+  // FIX-healthcare-001: a blank submit refuses by name instead of silently doing nothing.
+  const [formError, setFormError] = useState('');
+
   async function create() {
-    if (!draft.firstName.trim() || !draft.lastName.trim()) return;
+    if (!draft.firstName.trim() || !draft.lastName.trim()) { setFormError('First and last name are required to register a patient.'); return; }
+    setFormError('');
     try {
       const r = await lensRun({ domain: 'healthcare', action: 'patients-create', input: draft });
       if (r.data?.ok === false) { alert(r.data?.error); return; }
@@ -105,19 +122,34 @@ export function PatientsPanel({ onSelect }: { onSelect: (patientId: string) => v
         <div className="px-4 py-3 border-b border-white/10 grid grid-cols-12 gap-2">
           <input value={draft.firstName} onChange={e => setDraft({ ...draft, firstName: e.target.value })} aria-label="First name" placeholder="First name *" className="col-span-3 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
           <input value={draft.lastName} onChange={e => setDraft({ ...draft, lastName: e.target.value })} aria-label="Last name" placeholder="Last name *" className="col-span-3 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
-          <input type="date" aria-label="Date of birth" value={draft.dob} onChange={e => setDraft({ ...draft, dob: e.target.value })} className="col-span-3 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white font-mono" />
-          <select aria-label="Sex" value={draft.sex} onChange={e => setDraft({ ...draft, sex: e.target.value as typeof draft.sex })} className="col-span-3 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white">
-            <option value="U">Unknown</option>
-            <option value="F">Female</option>
-            <option value="M">Male</option>
-            <option value="X">Non-binary</option>
-          </select>
+          {/* FIX-healthcare-013: DOB and Sex carried aria-labels (the
+              screen-reader leg was cured) but no VISIBLE label — a date
+              input shows no placeholder and the select shows only its
+              current value, so sighted users met two unlabelled fields
+              in a form where every other field's placeholder names it.
+              Both now carry the visible caption the SymptomChecker form
+              uses, wrapped in a real <label>. */}
+          <label className="col-span-3 block">
+            <span className="block text-[10px] uppercase text-gray-400 mb-0.5">Date of birth</span>
+            <input type="date" aria-label="Date of birth" value={draft.dob} onChange={e => setDraft({ ...draft, dob: e.target.value })} className="w-full px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white font-mono" />
+          </label>
+          <label className="col-span-3 block">
+            <span className="block text-[10px] uppercase text-gray-400 mb-0.5">Sex</span>
+            <select aria-label="Sex" value={draft.sex} onChange={e => setDraft({ ...draft, sex: e.target.value as typeof draft.sex })} className="w-full px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white">
+              <option value="U">Unknown</option>
+              <option value="F">Female</option>
+              <option value="M">Male</option>
+              <option value="X">Non-binary</option>
+            </select>
+          </label>
           <input value={draft.phone} onChange={e => setDraft({ ...draft, phone: e.target.value })} aria-label="Phone" placeholder="Phone" className="col-span-3 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
           <input value={draft.email} onChange={e => setDraft({ ...draft, email: e.target.value })} aria-label="Email" placeholder="Email" className="col-span-4 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
           <input value={draft.insurancePlan} onChange={e => setDraft({ ...draft, insurancePlan: e.target.value })} aria-label="Insurance plan" placeholder="Insurance plan" className="col-span-3 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
           <input value={draft.insuranceMemberId} onChange={e => setDraft({ ...draft, insuranceMemberId: e.target.value })} aria-label="Member ID" placeholder="Member ID" className="col-span-2 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white font-mono" />
           <input value={draft.address} onChange={e => setDraft({ ...draft, address: e.target.value })} aria-label="Address" placeholder="Address" className="col-span-12 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
-          <button onClick={create} className="col-span-12 px-3 py-1.5 text-xs rounded bg-cyan-500 text-black font-bold hover:bg-cyan-400">Register patient</button>
+          {formError && <p role="alert" className="col-span-12 text-xs text-rose-300">{formError}</p>}
+          <button onClick={create} className="col-span-9 px-3 py-1.5 text-xs rounded bg-cyan-500 text-black font-bold hover:bg-cyan-400">Register patient</button>
+          <button type="button" onClick={() => setCreating(false)} className="col-span-3 px-3 py-1.5 text-xs rounded border border-white/15 text-gray-300 hover:bg-white/5">Cancel</button>
         </div>
       )}
 

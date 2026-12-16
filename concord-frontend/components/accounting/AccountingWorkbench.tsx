@@ -726,7 +726,7 @@ interface BalanceSheet {
   imbalance: number;
 }
 
-function BalanceSheetTab() {
+export function BalanceSheetTab() {
   const [bs, setBs] = useState<BalanceSheet | null>(null);
   const [loading, setLoading] = useState(true);
   const [asOf, setAsOf] = useState(() => calendarDateKey());

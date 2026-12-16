@@ -336,6 +336,50 @@ export default function registerMasonryActions(registerLensAction) {
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
   });
 
+  // masonry-001: draft proposals are editable. proposal-update rewrites
+  // a draft's fields with the same validation + pricing as create;
+  // non-draft proposals refuse (their status history is the record).
+  registerLensAction("masonry", "proposal-update", (ctx, _a, params = {}) => {
+    try {
+      const s = getMasonState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const list = mlist(s.proposals, maid(ctx));
+      const p = list.find((x) => x.id === params.id);
+      if (!p) return { ok: false, error: "Proposal not found" };
+      if (p.status !== "draft") return { ok: false, error: "Only draft proposals can be edited" };
+      const client = mclean(params.client, 120);
+      if (!client) return { ok: false, error: "Client name required" };
+      const lineItems = params.lineItems;
+      if (!Array.isArray(lineItems) || lineItems.length === 0) {
+        return { ok: false, error: "lineItems must be a non-empty array" };
+      }
+      const numericOk = (v) =>
+        (typeof v === "number" && Number.isFinite(v)) ||
+        (typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)));
+      for (const li of lineItems) {
+        if (!li || typeof li !== "object" || Array.isArray(li)) {
+          return { ok: false, error: "lineItems must be a non-empty array" };
+        }
+        const hasDescription = (typeof li.description === "string" && li.description.trim() !== "") ||
+          (typeof li.name === "string" && li.name.trim() !== "");
+        const quantityOk = li.quantity != null && numericOk(li.quantity);
+        const unitCostOk = li.unitCost != null && numericOk(li.unitCost);
+        if (!hasDescription || !quantityOk || !unitCostOk) {
+          return { ok: false, error: "each line item needs a description and numeric quantity/unitCost" };
+        }
+      }
+      const priced = priceProposal(lineItems, params.taxPct, params.marginPct);
+      p.client = client;
+      p.projectTitle = mclean(params.projectTitle, 160) || "Masonry project";
+      p.scopeOfWork = mclean(params.scopeOfWork, 2000);
+      if (params.terms != null) p.terms = mclean(params.terms, 1000) || p.terms;
+      if (params.validDays != null) p.validDays = mnum(params.validDays, 30);
+      Object.assign(p, priced);
+      p.updatedAt = mnow();
+      saveMasonState();
+      return { ok: true, result: p };
+    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+  });
+
   registerLensAction("masonry", "proposal-update-status", (ctx, _a, params = {}) => {
     try {
       const s = getMasonState(); if (!s) return { ok: false, error: "STATE unavailable" };
@@ -562,6 +606,33 @@ export default function registerMasonryActions(registerLensAction) {
       const removed = list.splice(idx, 1)[0];
       saveMasonState();
       return { ok: true, result: { deleted: removed.id, number: removed.number } };
+    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+  });
+
+  // FIX-masonry-015: a pending change order can be edited in place. Only
+  // pending — an approved CO is a client-signed record (change-order-sign
+  // stamps signedOffAt/signedBy) and a rejected one is closed; editing either
+  // would rewrite the signing contract. Amounts recompute exactly as create.
+  registerLensAction("masonry", "change-order-update", (ctx, _a, params = {}) => {
+    try {
+      const s = getMasonState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const list = mlist(s.changeOrders, maid(ctx));
+      const co = list.find((c) => c.id === params.id);
+      if (!co) return { ok: false, error: "Change order not found" };
+      if (co.status !== "pending") return { ok: false, error: "Only a pending change order can be edited" };
+      const desc = params.description !== undefined ? mclean(params.description, 1000) : co.description;
+      if (!desc) return { ok: false, error: "Description required" };
+      co.description = desc;
+      if (params.jobId !== undefined) co.jobId = mclean(params.jobId, 60) || "general";
+      if (params.laborHours !== undefined) co.laborHours = mnum(params.laborHours);
+      if (params.laborRate !== undefined) co.laborRate = mnum(params.laborRate, 55);
+      if (params.materialCost !== undefined) co.materialCost = Math.round(mnum(params.materialCost) * 100) / 100;
+      if (params.scheduleImpactDays !== undefined) co.scheduleImpactDays = mnum(params.scheduleImpactDays, 0);
+      co.laborCost = Math.round(co.laborHours * co.laborRate * 100) / 100;
+      co.amount = Math.round((co.laborCost + co.materialCost) * 100) / 100;
+      co.updatedAt = mnow();
+      saveMasonState();
+      return { ok: true, result: co };
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
   });
 
@@ -858,6 +929,51 @@ export default function registerMasonryActions(registerLensAction) {
       const list = mlist(s.inspections, maid(ctx));
       const insp = list.find((i) => i.id === params.id);
       if (!insp) return { ok: false, error: "Inspection not found" };
+      // FIX-masonry-017 (remainder): field edits are for pending
+      // inspections only — once a result is recorded the record is
+      // final, exactly as change-order-update refuses non-pending
+      // orders. A call carrying a result (and no field edits) is the
+      // record-result flow and is not gated here.
+      const wantsFieldEdit = ["inspectionType", "inspector", "scheduledDate", "notes", "jobId"].some((k) => params[k] !== undefined);
+      if (wantsFieldEdit && insp.result !== "pending") {
+        return { ok: false, error: "Only a pending inspection can be edited" };
+      }
+      // FIX-masonry-017: the inspection's own fields can be corrected in
+      // place, validated exactly as inspection-add. A call carrying fields
+      // but no result edits the fields alone; the result flow below is
+      // unchanged for the Record-result caller.
+      let fieldsEdited = false;
+      if (params.inspectionType !== undefined) {
+        const t = mclean(params.inspectionType, 40).toLowerCase();
+        if (!INSPECTION_TYPES.includes(t)) {
+          return { ok: false, error: `invalid inspectionType; must be one of ${INSPECTION_TYPES.join(", ")}` };
+        }
+        insp.inspectionType = t; fieldsEdited = true;
+      }
+      if (params.inspector !== undefined) {
+        const v = mclean(params.inspector, 120);
+        if (!v) return { ok: false, error: "inspector required" };
+        insp.inspector = v; fieldsEdited = true;
+      }
+      if (params.scheduledDate !== undefined) {
+        const v = mclean(params.scheduledDate, 10);
+        if (!v) return { ok: false, error: "scheduledDate required" };
+        insp.scheduledDate = v; fieldsEdited = true;
+      }
+      if (params.notes !== undefined) { insp.notes = mclean(params.notes, 500); fieldsEdited = true; }
+      if (params.jobId !== undefined) {
+        const jid = mclean(params.jobId, 60);
+        if (!mlist(s.schedule, maid(ctx)).some((j) => j.id === jid)) {
+          return { ok: false, error: "job not found on schedule" };
+        }
+        insp.jobId = jid; fieldsEdited = true;
+      }
+      if (params.result === undefined) {
+        if (!fieldsEdited) return { ok: false, error: `result required; must be one of ${INSPECTION_RESULTS.join(", ")}` };
+        insp.updatedAt = mnow();
+        saveMasonState();
+        return { ok: true, result: insp };
+      }
       const result = INSPECTION_RESULTS.includes(params.result) ? params.result : null;
       if (!result) return { ok: false, error: `result required; must be one of ${INSPECTION_RESULTS.join(", ")}` };
       if (result === "fail") {

@@ -201,7 +201,7 @@ describe('HomeClient', () => {
     enterAsClassicUser();
     renderHome();
     await waitFor(() => expect(screen.getByLabelText(/Loading your dashboard/i)).toBeInTheDocument());
-    await waitFor(() => expect(screen.getByText('Concordos Dashboard')).toBeInTheDocument(), { timeout: 5000 });
+    await waitFor(() => expect(screen.getByText('Your dashboard')).toBeInTheDocument(), { timeout: 5000 });
   });
 
   it('redirects to /login when the auth check fails outside the just-logged-in grace window', async () => {
@@ -224,7 +224,7 @@ describe('HomeClient', () => {
       return defaultApiGet(url);
     });
     renderHome();
-    await waitFor(() => expect(screen.getByText('Concordos Dashboard')).toBeInTheDocument(), { timeout: 5000 });
+    await waitFor(() => expect(screen.getByText('Your dashboard')).toBeInTheDocument(), { timeout: 5000 });
     expect(window.location.href).toBe('');
   });
 
@@ -246,7 +246,7 @@ describe('HomeClient', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(10_000);
     });
-    await waitFor(() => expect(screen.getByText('Concordos Dashboard')).toBeInTheDocument(), { timeout: 5000 });
+    await waitFor(() => expect(screen.getByText('Your dashboard')).toBeInTheDocument(), { timeout: 5000 });
   }, 15000);
 
   it('renders the metrics row, DTU tier stats, and Core 5 quick links with real data', async () => {

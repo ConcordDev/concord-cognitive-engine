@@ -122,13 +122,25 @@ export function OpenLibrarySearch() {
     finally { setAgentBusy(false); }
   }
 
+  // CL-F6: a failed or refused lookup used to settle in silence — the
+  // grid just emptied (or, against a stalled upstream, the button spun
+  // forever). The failure now surfaces by name above the grid and the
+  // search can be retried.
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const settleWorks = (env: MacroEnvelope<{ works: Work[] }>) => {
+    if (env.ok && env.result) { setWorks(env.result.works); setSearchError(null); }
+    else { setWorks([]); setSearchError(env.error || 'Open Library lookup failed — try again.'); }
+  };
+  const failWorks = (e: unknown) => { setWorks([]); setSearchError(pickMessage(e)); };
   const searchMutation = useMutation({
     mutationFn: async (params: Record<string, unknown>) => callMacro<{ works: Work[] }>('ol-search', { ...params, limit: 24 }),
-    onSuccess: (env) => { if (env.ok && env.result) setWorks(env.result.works); else setWorks([]); },
+    onSuccess: settleWorks,
+    onError: failWorks,
   });
   const subjectMutation = useMutation({
     mutationFn: async (subject: string) => callMacro<{ works: Work[] }>('ol-subject', { subject, limit: 24 }),
-    onSuccess: (env) => { if (env.ok && env.result) setWorks(env.result.works); else setWorks([]); },
+    onSuccess: settleWorks,
+    onError: failWorks,
   });
 
   const submit = (e: React.FormEvent) => {
@@ -136,6 +148,7 @@ export function OpenLibrarySearch() {
     const q = query.trim();
     if (!q) return;
     setFocus(null);
+    setSearchError(null);
     searchMutation.mutate({ query: q });
   };
 
@@ -163,11 +176,18 @@ export function OpenLibrarySearch() {
       <div className="flex flex-wrap gap-1.5">
         <span className="text-[10px] uppercase tracking-wider text-zinc-400">Subjects:</span>
         {POPULAR_SUBJECTS.map((s) => (
-          <button key={s} type="button" onClick={() => { setFocus(null); subjectMutation.mutate(s); }} className="rounded-full border border-zinc-800 bg-zinc-900/60 px-2 py-0.5 text-[10px] text-zinc-400 transition-colors hover:border-cyan-500/30 hover:text-cyan-200">
+          <button key={s} type="button" onClick={() => { setFocus(null); setSearchError(null); subjectMutation.mutate(s); }} className="rounded-full border border-zinc-800 bg-zinc-900/60 px-2 py-0.5 text-[10px] text-zinc-400 transition-colors hover:border-cyan-500/30 hover:text-cyan-200">
             {s.replace(/_/g, ' ')}
           </button>
         ))}
       </div>
+
+      {searchError && !focus && (
+        <div role="alert" className="flex items-start gap-2 rounded-md border border-red-500/30 bg-red-500/10 px-2.5 py-1.5 text-[11px] text-red-300">
+          <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
+          <span>{searchError}</span>
+        </div>
+      )}
 
       {works.length > 0 && !focus && (
         <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">

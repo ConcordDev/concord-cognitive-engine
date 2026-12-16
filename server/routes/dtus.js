@@ -187,16 +187,73 @@ export default function registerDtuRoutes(app, { STATE, makeCtx, runMacro, dtuFo
   }));
 
   app.get("/api/dtus/search", asyncHandler(async (req, res) => {
-    const q = (req.query.q || "").toLowerCase();
-    if (!q) return res.json({ ok: true, results: [], total: 0 });
-    const results = dtusArray().filter(d =>
-      ctxMayReadDtu(req, d) && (
-        (d.title || "").toLowerCase().includes(q) ||
-        (d.human?.summary || "").toLowerCase().includes(q) ||
-        (d.tags || []).some(t => t.toLowerCase().includes(q))
-      )
-    ).slice(0, 50).map(d => ({ id: d.id, title: d.title, tier: d.tier, domain: d.domain }));
-    res.json({ ok: true, results, total: results.length });
+    // FIX-search-001 (re-walk repair): this handler registers before the
+    // substrate route in server.js, so it IS the live /api/dtus/search.
+    // It must search the same pool as /api/search — the viewer's local
+    // universe DTUs plus readable global DTUs — over the same fields.
+    // The prior body searched STATE.dtus title/summary/tags only, so
+    // local substrate hits (the panel's whole point) returned total 0.
+    const rawQ = String(req.query.q || "").trim();
+    if (!rawQ) return res.json({ ok: true, results: [], total: 0 });
+    const terms = rawQ.toLowerCase().split(/\s+/).filter(t => t.length >= 2);
+    if (terms.length === 0) return res.json({ ok: true, results: [], total: 0 });
+    const { limit, offset } = parsePagination(req.query, 30, 200);
+    const searchScope = req.query.scope;
+    const domain = req.query.domain;
+    const ctx = makeCtx(req);
+    const userId = viewerIdFromCtx(ctx);
+    const pool = new Map();
+    const localIds = new Set();
+    if (searchScope !== "global" && userId) {
+      const universe = STATE.userUniverses?.get?.(userId) || null;
+      if (universe?.localDTUs?.size > 0) {
+        for (const [id, dtu] of universe.localDTUs) {
+          pool.set(id, dtu);
+          localIds.add(id);
+        }
+      }
+    }
+    if (searchScope !== "local") {
+      for (const dtu of dtusArray()) {
+        if (pool.has(dtu.id)) continue;
+        const dtuOwner = dtu.ownerId || "system";
+        const vis = dtu.visibility || dtu.meta?.visibility;
+        const inGlobalPool = dtuOwner === "system" || dtuOwner === "anon" || dtuOwner === userId ||
+          vis === "published" || vis === "public";
+        if (inGlobalPool && ctxMayReadDtu(req, dtu)) pool.set(dtu.id, dtu);
+      }
+    }
+    const scored = [];
+    for (const [id, dtu] of pool) {
+      if (domain && !(dtu.tags || []).includes(domain)) continue;
+      const searchable = [
+        dtu.title || "",
+        (dtu.tags || []).join(" "),
+        dtu.cretiHuman || "",
+        dtu.human?.summary || "",
+        (dtu.human?.bullets || []).join(" "),
+        (dtu.core?.claims || []).join(" ").slice(0, 500),
+        (dtu.core?.definitions || []).join(" ").slice(0, 500),
+        dtu.notes || "",
+      ].join(" ").toLowerCase();
+      const matchCount = terms.filter(t => searchable.includes(t)).length;
+      if (matchCount === 0) continue;
+      const tierBoost = dtu.tier === "hyper" ? 0.15 : dtu.tier === "mega" ? 0.10 : 0;
+      scored.push({
+        id: dtu.id,
+        title: dtu.title,
+        content: (dtu.cretiHuman || dtu.human?.summary || "").slice(0, 200),
+        tags: dtu.tags || [],
+        kind: dtu.tier || undefined,
+        domain: dtu.domain,
+        source: localIds.has(id) ? "local" : "global",
+        createdAt: dtu.createdAt,
+        _relevance: Math.min(matchCount / terms.length + tierBoost, 1),
+      });
+    }
+    scored.sort((a, b) => b._relevance - a._relevance);
+    const results = scored.slice(offset, offset + limit).map(({ _relevance, ...hit }) => hit);
+    res.json({ ok: true, results, total: scored.length, limit, offset });
   }));
 
   // Literal segment: must precede /api/dtus/:id so "mine" is not parsed as a DTU id.

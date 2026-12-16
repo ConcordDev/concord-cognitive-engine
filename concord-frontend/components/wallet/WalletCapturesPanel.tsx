@@ -11,29 +11,26 @@
 // lens API calls (GET/PUT/DELETE /api/lens/wallet) — the same shape
 // the productivity lens adopted for the same defect
 // (ProductivityCapturesPanel), with edit added.
+//
+// FIX-wallet-009 (staleness leg): the panel originally fetched once on
+// mount through the REST helper, outside the shared query cache — so a
+// capture saved from the Quick Capture dialog never appeared here until
+// a full page reload, and the panel read as if captures had no home at
+// all. It now reads through useLensData, the same query the dialog's
+// save invalidates, so a new capture lands in this list as soon as it
+// is filed; edit/delete ride the hook's mutations for the same reason.
 
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Inbox, Loader2, Pencil, Trash2 } from 'lucide-react';
-import { apiHelpers } from '@/lib/api/client';
+import { useLensData, type LensItem } from '@/lib/hooks/use-lens-data';
 
-interface CaptureRow {
-  id: string;
-  title?: string;
-  createdAt?: string;
-  data?: { content?: string; capturedAt?: string; source?: string; tags?: string[] };
-}
-
-function rowsFrom(data: unknown): CaptureRow[] {
-  if (!data || typeof data !== 'object') return [];
-  const d = data as { artifacts?: unknown; items?: unknown };
-  const rows = Array.isArray(d.artifacts) ? d.artifacts : Array.isArray(d.items) ? d.items : [];
-  return (rows as CaptureRow[]).filter((r) => r && typeof r.id === 'string');
-}
+type CaptureData = { content?: string; capturedAt?: string; source?: string; tags?: string[] };
+type CaptureRow = LensItem<CaptureData>;
 
 export function WalletCapturesPanel() {
-  const [captures, setCaptures] = useState<CaptureRow[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { items: captures, isLoading: loading, isError, remove, update } =
+    useLensData<CaptureData>('wallet', 'capture', { noSeed: true, limit: 100 });
+  const error = isError ? 'Your captures could not be loaded — try again.' : null;
   const [confirming, setConfirming] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
@@ -41,25 +38,9 @@ export function WalletCapturesPanel() {
   const [editContent, setEditContent] = useState('');
   const [saving, setSaving] = useState(false);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const r = await apiHelpers.lens.list('wallet', { type: 'capture', limit: 100 });
-      setCaptures(rowsFrom(r.data));
-    } catch {
-      setError('Your captures could not be loaded — try again.');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => { void load(); }, [load]);
-
   const del = async (id: string) => {
     try {
-      await apiHelpers.lens.delete('wallet', id);
-      setCaptures((prev) => prev.filter((c) => c.id !== id));
+      await remove(id);
       setNote('Capture deleted.');
     } catch {
       setNote('That capture could not be deleted — try again.');
@@ -78,13 +59,10 @@ export function WalletCapturesPanel() {
   const saveEdit = async (c: CaptureRow) => {
     setSaving(true);
     try {
-      await apiHelpers.lens.update('wallet', c.id, {
+      await update(c.id, {
         title: editTitle.trim() || editContent.slice(0, 80),
         data: { ...(c.data || {}), content: editContent },
       });
-      setCaptures((prev) => prev.map((x) => (x.id === c.id
-        ? { ...x, title: editTitle.trim() || editContent.slice(0, 80), data: { ...(x.data || {}), content: editContent } }
-        : x)));
       setEditing(null);
       setNote('Capture updated.');
     } catch {

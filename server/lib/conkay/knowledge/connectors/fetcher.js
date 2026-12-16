@@ -16,7 +16,10 @@
 //     serves recorded documents by URL; an unrecorded URL is an error, so a
 //     test or demo cannot silently fall back to the network.
 //   EvidenceStore: the original documents, content-addressed by SHA-256
-//     (CONKAY_EVIDENCE_DIR, or an in-memory store).
+//     (CONKAY_EVIDENCE_DIR, default ~/.cache/conkay-evidence -- durable
+//     and outside server/data, CK-RS-12; an attached db also indexes
+//     each document in the conkay_evidence table, migration 520; or an
+//     in-memory store when no dir is given).
 
 import { createHash } from "node:crypto";
 import { fetchPublicUrl } from "../../../public-fetch.js";
@@ -27,13 +30,22 @@ import path from "node:path";
 export const sha256 = (s) => createHash("sha256").update(s).digest("hex");
 
 export class EvidenceStore {
-  constructor(dir = null) {
+  constructor(dir = null, { db = null } = {}) {
     this.dir = dir;
+    this.db = db;
     this.mem = new Map();
   }
 
-  static default() {
-    return new EvidenceStore(process.env.CONKAY_EVIDENCE_DIR || path.join(os.tmpdir(), "conkay-evidence"));
+  /**
+   * The durable default (CK-RS-12): the body dir is configurable via
+   * CONKAY_EVIDENCE_DIR and otherwise follows the ConKay durable-dir
+   * convention (~/.cache/conkay-evidence, cf. cfd/run-store.js) --
+   * never under server/data, never the ephemeral tmpdir. Pass a db
+   * handle to also index each stored document in the conkay_evidence
+   * table (migration 520).
+   */
+  static default({ db = null } = {}) {
+    return new EvidenceStore(process.env.CONKAY_EVIDENCE_DIR || path.join(os.homedir(), ".cache", "conkay-evidence"), { db });
   }
 
   /** Store a document's body under its SHA-256 (async file I/O); returns the stored record. */
@@ -45,6 +57,10 @@ export class EvidenceStore {
       await fsp.writeFile(path.join(this.dir, `${doc.sha256}.json`), JSON.stringify(rec, null, 2));
     } else {
       this.mem.set(doc.sha256, { ...rec, body: doc.body });
+    }
+    if (this.db) {
+      this.db.prepare(`INSERT OR REPLACE INTO conkay_evidence (sha256, url, status, retrieved, content_type, bytes)
+        VALUES (?, ?, ?, ?, ?, ?)`).run(rec.sha256, rec.url, rec.status, rec.retrieved, rec.contentType, rec.bytes);
     }
     return rec;
   }

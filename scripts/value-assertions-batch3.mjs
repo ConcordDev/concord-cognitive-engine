@@ -196,8 +196,12 @@ const BATCHES = {
       assert: r => near(numIn(r.populationDensity), 10000) && near(numIn(r.housingDensity), 4000),
       show: r => `popD=${r.populationDensity} houseD=${r.housingDensity}` },
     { dom: "urban-planning", act: "trafficImpact", data: { newHousingUnits: 100, newCommercialSqFt: 10000, currentADT: 5000 },
-      // newTrips=800+100=900; peak=90; %inc=18
-      assert: r => near(r.newDailyTrips, 900) && near(r.peakHourTrips, 90) && near(r.percentIncrease, 18, 0.1),
+      // ITE Trip Generation average weekday rates (server/domains/urbanplanning.js):
+      // housing 100 × 7.32 (LU 220) = 732; commercial 10,000 sq ft × 37.75/1,000
+      // (LU 820) = 377.5 → 378; newTrips = 1110; peak = 10% = 111; %inc =
+      // 1110/5000 = 22.2 → 22. (Pre-fix pin was 8/unit + 0.01/sqft → 900/90/18.)
+      assert: r => near(r.newDailyTrips, 1110) && near(r.housingTrips, 732) && near(r.commercialTrips, 378)
+        && near(r.peakHourTrips, 111) && near(r.percentIncrease, 22, 0.1),
       show: r => `trips=${r.newDailyTrips} peak=${r.peakHourTrips} inc=${r.percentIncrease}%` },
   ],
 

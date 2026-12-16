@@ -183,9 +183,18 @@ export function bestPassage(text, terms, size = 700) {
   return text.slice(start, start + size).trim();
 }
 
-export function scorePage(row, terms) {
+export function scorePage(row, terms, topic = null) {
   const title = String(row.t || "").toLowerCase();
   const hay = String(row.x || "").toLowerCase();
+  if (topic) {
+    // A mapped topic's known off-topic sections never score: word overlap
+    // alone ranked electron deflection for a beam question and Colloids
+    // for a polymer-toughness question (the desk's five-gap run).
+    if ((topic.demoteSections || []).some((re) => re.test(title))) return 0;
+    // And a page must speak the topic's own language, not just share a
+    // word with the question.
+    if ((topic.require || []).length && !topic.require.some((t) => hay.includes(t) || title.includes(t))) return 0;
+  }
   let distinct = 0; let hits = 0; let titleHits = 0;
   for (const t of terms) {
     const c = countOf(hay, t);
@@ -193,7 +202,41 @@ export function scorePage(row, terms) {
     if (title.includes(t)) titleHits++;
   }
   if (!distinct) return 0;
-  return distinct * distinct * 20 + titleHits * 25 + hits;
+  let score = distinct * distinct * 20 + titleHits * 25 + hits;
+  if (topic && (topic.preferSections || []).some((re) => re.test(title))) score += 40;
+  return score;
+}
+
+// Per-topic source map (five-gap 3): engineering questions whose plain
+// word overlap mis-ranks. A topic names the companion terms a page must
+// contain, the section titles that are on-topic (preferred) and the ones
+// that are known traps (never scored). Unmapped queries are untouched.
+export const TOPIC_SOURCES = [
+  {
+    id: "beam-mechanics",
+    match: /\b(?:beam|cantilever|bending|deflection)\b/i,
+    unless: /\b(?:electron|electric|magnetic|cathode|photoelectric)\b/i,
+    require: ["stress", "strain", "elastic", "modulus", "moment", "shear"],
+    preferSections: [/elasticit/i, /stress/i, /strain/i, /static equilibrium/i],
+    demoteSections: [/electron/i, /cathode/i, /photoelectric/i],
+  },
+  {
+    id: "polymer-materials",
+    match: /\b(?:polymer|plastic|toughness|impact strength)\b/i,
+    unless: null,
+    require: ["modulus", "stress", "strain", "tensile", "fracture", "elastic", "toughness"],
+    preferSections: [/elasticit/i, /stress/i, /strain/i, /material/i, /polymer/i],
+    demoteSections: [/colloid/i, /suspension/i, /emulsion/i],
+  },
+];
+
+/** The topic a query belongs to, or null when no map entry claims it. */
+export function topicForQuery(query) {
+  const q = String(query || "");
+  for (const t of TOPIC_SOURCES) {
+    if (t.match.test(q) && !(t.unless && t.unless.test(q))) return t;
+  }
+  return null;
 }
 
 function booksFor(query, meta) {
@@ -216,6 +259,7 @@ export async function textbookLookup(query, opts = {}) {
   if (String(process.env.CONCORD_OPENSTAX || "1") === "0") return { ok: false, error: "textbook lookup is turned off" };
   const terms = queryTerms(query);
   if (!terms.length) return { ok: false, error: "textbook_lookup needs a topic" };
+  const topic = topicForQuery(query);
   let meta;
   try { meta = await catalog(opts); } catch (e) { return { ok: false, error: `OpenStax catalog unavailable: ${e.message}` }; }
   const slugs = (opts.books && opts.books.length ? opts.books : booksFor(query, meta)).filter((s) => meta.books.has(s));
@@ -239,7 +283,7 @@ export async function textbookLookup(query, opts = {}) {
     for await (const line of rl) {
       if (!line) continue;
       let row; try { row = JSON.parse(line); } catch { continue; }
-      const score = scorePage(row, terms);
+      const score = scorePage(row, terms, topic);
       if (!score) continue;
       if (top.length < 3 || score > top[top.length - 1].score) {
         top.push({ score, row, b });
@@ -258,6 +302,7 @@ export async function textbookLookup(query, opts = {}) {
   }));
   return {
     ok: true, query: String(query), terms, results,
+    ...(topic ? { topic: topic.id } : {}),
     ...(pending.length ? { pending, note: `Still indexing ${pending.length} OpenStax book(s); they will be searchable on the next ask.` } : {}),
   };
 }

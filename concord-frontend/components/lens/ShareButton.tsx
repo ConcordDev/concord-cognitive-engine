@@ -58,7 +58,7 @@ export function ShareButton({
       document.body.appendChild(input);
       input.select();
       document.execCommand('copy');
-      document.body.removeChild(input);
+      input.remove();
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     }

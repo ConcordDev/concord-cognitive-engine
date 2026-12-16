@@ -11,6 +11,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Truck, Loader2, Plus, Trash2, Save, X } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
+import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import { SkeletonTableRows } from '@/components/ui/Skeleton';
 
 interface Zone {
@@ -132,7 +133,6 @@ export function ShippingProfilesPanel() {
   }
 
   async function remove(id: string) {
-    if (!confirm('Delete this shipping profile?')) return;
     try {
       await lensRun('marketplace', 'shipping-profiles-delete', { id });
       await refresh();
@@ -301,13 +301,14 @@ export function ShippingProfilesPanel() {
                     >
                       Edit
                     </button>
-                    <button
-                      onClick={() => remove(p.id)}
+                    <StickyDeleteConfirm
+                      onConfirm={() => void remove(p.id)}
                       className="p-1.5 rounded hover:bg-rose-500/20 text-rose-300"
-                      aria-label="Delete profile"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                      armLabel={<Trash2 className="w-3.5 h-3.5" />}
+                      armAriaLabel="Delete profile"
+                      confirmLabel={`Delete "${p.name}"?`}
+                      confirmAriaLabel="Confirm delete"
+                    />
                   </div>
                   {p.zones.length > 0 && (
                     <ul className="mt-1.5 flex flex-wrap gap-1.5">

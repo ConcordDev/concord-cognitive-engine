@@ -10,7 +10,8 @@
  *  2. Proposals           — proposal-create / proposal-list / proposal-update-status / proposal-render
  *  3. Job scheduling      — schedule-add / schedule-list / schedule-delete
  *  4. Photo documentation — photo-add / photo-list / photo-delete
- *  5. Change orders       — change-order-create / change-order-list / change-order-sign
+ *  5. Change orders       — change-order-create / change-order-list / change-order-sign /
+ *                            change-order-update (pending change orders edited in place)
  *  6. Material price book — pricebook-list / pricebook-save / pricebook-delete
  *  7. Invoicing           — invoice-create / invoice-list / invoice-record-payment / invoice-delete
  *  8. Code library        — code-search / code-for-check
@@ -33,6 +34,7 @@ import {
 } from 'lucide-react';
 import Image from 'next/image';
 import { lensRun } from '@/lib/api/client';
+import { numericValueOrNull } from '@/lib/form-guards';
 import { ChartKit } from '@/components/viz';
 import { TimelineView, type TimelineEvent } from '@/components/viz';
 
@@ -121,8 +123,15 @@ const btnS = 'inline-flex items-center gap-1 rounded border border-zinc-700 bg-z
 const money = (n: number | undefined) => `$${(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 // ───────────────────────── 1. Visual takeoff ─────────────────────────
-interface Segment { id: string; label: string; lengthFeet: number; heightFeet: number; }
-interface Opening { id: string; label: string; widthFeet: number; heightFeet: number; }
+// F6 (masonry-002): dimension fields hold the RAW input string, not a
+// number. A numeric state + Number(e.target.value) silently drops the minus
+// sign (the "-" keystroke parses to NaN and React clears it), so a length
+// of -2 was computed and saved as 2 and the takeoffError range check below
+// could never fire for a negative. Parse only at validation/save via
+// numericValueOrNull. (Server Takeoff rows keep numeric dimensions; the
+// form draft is the only string shape — see beginEdit's String() calls.)
+interface Segment { id: string; label: string; lengthFeet: string; heightFeet: string; }
+interface Opening { id: string; label: string; widthFeet: string; heightFeet: string; }
 interface Takeoff {
   id: string; name: string; material: string; materialLabel: string;
   segments: Array<Segment & { areaSqFt: number }>;
@@ -132,8 +141,8 @@ interface Takeoff {
   mortarBags80lb: number; materialCost: number; mortarCost: number; totalMaterialCost: number;
 }
 let segSeq = 0;
-const newSeg = (): Segment => ({ id: `s${++segSeq}`, label: 'Wall', lengthFeet: 0, heightFeet: 0 });
-const newOpen = (): Opening => ({ id: `o${++segSeq}`, label: 'Window', widthFeet: 0, heightFeet: 0 });
+const newSeg = (): Segment => ({ id: `s${++segSeq}`, label: 'Wall', lengthFeet: '0', heightFeet: '0' });
+const newOpen = (): Opening => ({ id: `o${++segSeq}`, label: 'Window', widthFeet: '0', heightFeet: '0' });
 
 function TakeoffTab() {
   const [name, setName] = useState('');
@@ -147,12 +156,12 @@ function TakeoffTab() {
   const [preview, setPreview] = useState<Takeoff | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
-  const dims = [...segments.map((s) => [s.lengthFeet, s.heightFeet]), ...openings.map((o) => [o.widthFeet, o.heightFeet])].flat();
+  const dims = [...segments.map((s) => [numericValueOrNull(s.lengthFeet), numericValueOrNull(s.heightFeet)]), ...openings.map((o) => [numericValueOrNull(o.widthFeet), numericValueOrNull(o.heightFeet)])].flat();
   const takeoffError = !name.trim()
     ? 'A takeoff name is required.'
     : name.trim().length > 120
       ? 'Name must be at most 120 characters.'
-      : dims.some((n) => !Number.isFinite(n) || n < 0 || n > 1000)
+      : dims.some((n) => n === null || !Number.isFinite(n) || n < 0 || n > 1000)
         ? 'Each length and height must be a number from 0 to 1000 feet.'
         : null;
 
@@ -178,8 +187,8 @@ function TakeoffTab() {
     setName(t.name);
     setMaterial(t.material);
     setWaste(t.wastePct);
-    setSegments(t.segments.map((s) => ({ id: s.id, label: s.label, lengthFeet: s.lengthFeet, heightFeet: s.heightFeet })));
-    setOpenings((t.openings || []).map((o) => ({ id: o.id, label: o.label, widthFeet: o.widthFeet, heightFeet: o.heightFeet })));
+    setSegments(t.segments.map((s) => ({ id: s.id, label: s.label, lengthFeet: String(s.lengthFeet), heightFeet: String(s.heightFeet) })));
+    setOpenings((t.openings || []).map((o) => ({ id: o.id, label: o.label, widthFeet: String(o.widthFeet), heightFeet: String(o.heightFeet) })));
     setPreview(t);
     setFormError(null);
   };
@@ -218,8 +227,8 @@ function TakeoffTab() {
         {segments.map((sg, i) => (
           <div key={sg.id} className="mt-2 grid grid-cols-[1fr_60px_60px_28px] gap-1.5">
             <input className={inp} value={sg.label} onChange={(e) => setSegments((s) => s.map((x, idx) => idx === i ? { ...x, label: e.target.value } : x))} />
-            <input type="number" className={inp} placeholder="L ft" value={sg.lengthFeet} onChange={(e) => setSegments((s) => s.map((x, idx) => idx === i ? { ...x, lengthFeet: e.target.value === '' ? 0 : Number(e.target.value) } : x))} />
-            <input type="number" className={inp} placeholder="H ft" value={sg.heightFeet} onChange={(e) => setSegments((s) => s.map((x, idx) => idx === i ? { ...x, heightFeet: e.target.value === '' ? 0 : Number(e.target.value) } : x))} />
+            <input type="text" inputMode="decimal" className={inp} placeholder="L ft" value={sg.lengthFeet} onChange={(e) => setSegments((s) => s.map((x, idx) => idx === i ? { ...x, lengthFeet: e.target.value } : x))} />
+            <input type="text" inputMode="decimal" className={inp} placeholder="H ft" value={sg.heightFeet} onChange={(e) => setSegments((s) => s.map((x, idx) => idx === i ? { ...x, heightFeet: e.target.value } : x))} />
             <button className="rounded border border-zinc-800 text-zinc-400 hover:text-rose-300" onClick={() => setSegments((s) => s.filter((_, idx) => idx !== i))} aria-label="Remove segment"><Trash2 className="mx-auto h-3 w-3" /></button>
           </div>
         ))}
@@ -231,8 +240,8 @@ function TakeoffTab() {
         {openings.map((op, i) => (
           <div key={op.id} className="mt-2 grid grid-cols-[1fr_60px_60px_28px] gap-1.5">
             <input className={inp} value={op.label} onChange={(e) => setOpenings((s) => s.map((x, idx) => idx === i ? { ...x, label: e.target.value } : x))} />
-            <input type="number" className={inp} placeholder="W ft" value={op.widthFeet} onChange={(e) => setOpenings((s) => s.map((x, idx) => idx === i ? { ...x, widthFeet: e.target.value === '' ? 0 : Number(e.target.value) } : x))} />
-            <input type="number" className={inp} placeholder="H ft" value={op.heightFeet} onChange={(e) => setOpenings((s) => s.map((x, idx) => idx === i ? { ...x, heightFeet: e.target.value === '' ? 0 : Number(e.target.value) } : x))} />
+            <input type="text" inputMode="decimal" className={inp} placeholder="W ft" value={op.widthFeet} onChange={(e) => setOpenings((s) => s.map((x, idx) => idx === i ? { ...x, widthFeet: e.target.value } : x))} />
+            <input type="text" inputMode="decimal" className={inp} placeholder="H ft" value={op.heightFeet} onChange={(e) => setOpenings((s) => s.map((x, idx) => idx === i ? { ...x, heightFeet: e.target.value } : x))} />
             <button className="rounded border border-zinc-800 text-zinc-400 hover:text-rose-300" onClick={() => setOpenings((s) => s.filter((_, idx) => idx !== i))} aria-label="Remove opening"><Trash2 className="mx-auto h-3 w-3" /></button>
           </div>
         ))}
@@ -315,6 +324,7 @@ function ProposalsTab() {
   const [rendered, setRendered] = useState<{ number: string; document: string } | null>(null);
   const [renderError, setRenderError] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const invalidateStats = useInvalidateStats();
 
   const load = useCallback(async () => {
@@ -333,6 +343,28 @@ function ProposalsTab() {
     });
     setBusy(false);
     if (r) { setClient(''); setTitle(''); setScope(''); setLines([newLine()]); await load(); invalidateStats(); }
+  };
+  // masonry-001: draft rows carry an Edit control that loads the draft
+  // into the form; saving writes through proposal-update.
+  const startEdit = (p: Proposal) => {
+    setEditingId(p.id);
+    setClient(p.client || '');
+    setTitle(p.projectTitle || '');
+    setScope(p.scopeOfWork || '');
+    setMargin(p.marginPct ?? 15);
+    setTax(p.taxPct ?? 0);
+    setLines((p.lines && p.lines.length ? p.lines : [newLine()]).map((l) => ({ id: l.id || `l${++liSeq}`, description: l.description || '', unit: l.unit || 'each', quantity: l.quantity ?? 1, unitCost: l.unitCost ?? 0 })));
+  };
+  const cancelEdit = () => { setEditingId(null); setClient(''); setTitle(''); setScope(''); setLines([newLine()]); };
+  const saveEdit = async () => {
+    if (!editingId) return;
+    setBusy(true);
+    const r = await run<Proposal>('proposal-update', {
+      id: editingId, client, projectTitle: title, scopeOfWork: scope, marginPct: margin, taxPct: tax,
+      lineItems: lines.filter((l) => l.description.trim()),
+    });
+    setBusy(false);
+    if (r) { cancelEdit(); await load(); invalidateStats(); }
   };
   const setStatus = async (id: string, status: string) => { await run('proposal-update-status', { id, status }); await load(); invalidateStats(); };
   const del = async (id: string) => { await run('proposal-delete', { id }); await load(); invalidateStats(); };
@@ -356,7 +388,7 @@ function ProposalsTab() {
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_1fr]">
       <div className={card}>
-        <h4 className="mb-3 text-sm font-semibold text-white">New proposal</h4>
+        <h4 className="mb-3 text-sm font-semibold text-white">{editingId ? 'Edit proposal' : 'New proposal'}</h4>
         <div className="grid grid-cols-2 gap-3">
           <div><label className={lbl}>Client</label><input className={inp} value={client} onChange={(e) => setClient(e.target.value)} /></div>
           <div><label className={lbl}>Project</label><input className={inp} value={title} onChange={(e) => setTitle(e.target.value)} /></div>
@@ -380,9 +412,18 @@ function ProposalsTab() {
           <div><label className={lbl}>Overhead/profit %</label><input type="number" className={inp} value={margin} onChange={(e) => setMargin(Number(e.target.value) || 0)} /></div>
           <div><label className={lbl}>Tax %</label><input type="number" className={inp} value={tax} onChange={(e) => setTax(Number(e.target.value) || 0)} /></div>
         </div>
-        <button className={`${btnP} mt-4`} onClick={create} disabled={busy || !client.trim()}>
-          {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileText className="h-3.5 w-3.5" />}Create proposal
-        </button>
+        {editingId ? (
+          <div className="mt-4 flex gap-2">
+            <button className={btnP} onClick={saveEdit} disabled={busy || !client.trim()}>
+              {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileText className="h-3.5 w-3.5" />}Save changes
+            </button>
+            <button className={btnS} onClick={cancelEdit} disabled={busy}>Cancel</button>
+          </div>
+        ) : (
+          <button className={`${btnP} mt-4`} onClick={create} disabled={busy || !client.trim()}>
+            {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileText className="h-3.5 w-3.5" />}Create proposal
+          </button>
+        )}
       </div>
 
       <div className={card}>
@@ -399,6 +440,9 @@ function ProposalsTab() {
               <span className="rounded bg-zinc-800 px-2 py-0.5 text-[10px] uppercase text-amber-300">{p.status}</span>
             </div>
             <div className="mt-2 flex flex-wrap gap-1.5">
+              {p.status === 'draft' && (
+                <button className={btnS} onClick={() => startEdit(p)} aria-label={`Edit proposal ${p.number}`}>Edit</button>
+              )}
               {(['sent', 'accepted', 'declined'] as const).map((st) => (
                 <button key={st} className={btnS} onClick={() => setStatus(p.id, st)}>{st}</button>
               ))}
@@ -629,6 +673,7 @@ function ChangeOrdersTab() {
   const [list, setList] = useState<ChangeOrder[]>([]);
   const [totals, setTotals] = useState({ approvedTotal: 0, pendingTotal: 0 });
   const [busy, setBusy] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const r = await run<{ changeOrders: ChangeOrder[]; approvedTotal: number; pendingTotal: number }>('change-order-list');
@@ -639,11 +684,27 @@ function ChangeOrdersTab() {
 
   const create = async () => {
     setBusy(true);
-    const r = await run('change-order-create', {
-      jobId, description: desc, laborHours: hours, laborRate: rate, materialCost: matCost, scheduleImpactDays: impact,
-    });
+    const r = editingId
+      ? await run('change-order-update', {
+        id: editingId, jobId, description: desc, laborHours: hours, laborRate: rate, materialCost: matCost, scheduleImpactDays: impact,
+      })
+      : await run('change-order-create', {
+        jobId, description: desc, laborHours: hours, laborRate: rate, materialCost: matCost, scheduleImpactDays: impact,
+      });
     setBusy(false);
-    if (r) { setDesc(''); setHours(0); setMatCost(0); setImpact(0); await load(); }
+    if (r) {
+      if (editingId) { setEditingId(null); setJobId(''); setRate(55); }
+      setDesc(''); setHours(0); setMatCost(0); setImpact(0); await load();
+    }
+  };
+  const beginEdit = (co: ChangeOrder) => {
+    setEditingId(co.id);
+    setJobId(co.jobId === 'general' ? '' : co.jobId);
+    setDesc(co.description);
+    setHours(co.laborHours);
+    setRate(co.laborRate);
+    setMatCost(co.materialCost);
+    setImpact(co.scheduleImpactDays);
   };
   const sign = async (id: string, status: string) => { await run('change-order-sign', { id, status, signedBy: 'Client' }); await load(); };
   const del = async (id: string) => { await run('change-order-delete', { id }); await load(); };
@@ -651,7 +712,7 @@ function ChangeOrdersTab() {
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_1.1fr]">
       <div className={card}>
-        <h4 className="mb-3 text-sm font-semibold text-white">New change order</h4>
+        <h4 className="mb-3 text-sm font-semibold text-white">{editingId ? 'Edit change order' : 'New change order'}</h4>
         <label className={lbl}>Job ID / name</label>
         <input className={inp} value={jobId} onChange={(e) => setJobId(e.target.value)} />
         <label className={`${lbl} mt-3`}>Scope addition</label>
@@ -663,7 +724,7 @@ function ChangeOrdersTab() {
           <div><label className={lbl}>Schedule impact (days)</label><input type="number" className={inp} value={impact} onChange={(e) => setImpact(Number(e.target.value) || 0)} /></div>
         </div>
         <button className={`${btnP} mt-4`} onClick={create} disabled={busy || !desc.trim()}>
-          {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ClipboardEdit className="h-3.5 w-3.5" />}Create change order
+          {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ClipboardEdit className="h-3.5 w-3.5" />}{editingId ? 'Save change order' : 'Create change order'}
         </button>
       </div>
 
@@ -685,6 +746,7 @@ function ChangeOrdersTab() {
             <div className="mt-1.5 flex flex-wrap gap-1.5">
               {co.status === 'pending' && (
                 <>
+                  <button className={btnS} onClick={() => beginEdit(co)}><ClipboardEdit className="h-3 w-3" />Edit</button>
                   <button className={btnS} onClick={() => sign(co.id, 'approved')}><CheckCircle2 className="h-3 w-3" />Approve & sign</button>
                   <button className={btnS} onClick={() => sign(co.id, 'rejected')}>Reject</button>
                 </>
@@ -1069,6 +1131,7 @@ function InspectionsTab() {
   const [counts, setCounts] = useState({ passCount: 0, failCount: 0, pendingCount: 0 });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [resultFor, setResultFor] = useState<Inspection | null>(null);
   const [resultChoice, setResultChoice] = useState<'pass' | 'fail'>('pass');
   const [deficiencyNotes, setDeficiencyNotes] = useState('');
@@ -1088,10 +1151,20 @@ function InspectionsTab() {
   const add = async () => {
     setErr(null);
     setBusy(true);
-    const r = await run<Inspection>('inspection-add', { jobId, inspectionType, inspector, scheduledDate, notes });
+    const r = editingId
+      ? await run<Inspection>('inspection-update', { id: editingId, jobId, inspectionType, inspector, scheduledDate, notes })
+      : await run<Inspection>('inspection-add', { jobId, inspectionType, inspector, scheduledDate, notes });
     setBusy(false);
-    if (r) { setInspector(''); setScheduledDate(''); setNotes(''); await load(); }
-    else setErr('Could not schedule the inspection — check the job, inspector, and date.');
+    if (r) { setEditingId(null); setInspector(''); setScheduledDate(''); setNotes(''); await load(); }
+    else setErr(editingId ? 'Could not save the inspection — check the job, inspector, and date.' : 'Could not schedule the inspection — check the job, inspector, and date.');
+  };
+  const beginEdit = (i: Inspection) => {
+    setEditingId(i.id);
+    setJobId(i.jobId);
+    setInspectionType(i.inspectionType);
+    setInspector(i.inspector);
+    setScheduledDate(i.scheduledDate);
+    setNotes(i.notes || '');
   };
 
   const openResult = (i: Inspection) => {
@@ -1122,7 +1195,7 @@ function InspectionsTab() {
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_1.2fr]">
       <div className={card}>
-        <h4 className="mb-3 text-sm font-semibold text-white">Schedule an inspection</h4>
+        <h4 className="mb-3 text-sm font-semibold text-white">{editingId ? 'Edit inspection' : 'Schedule an inspection'}</h4>
         <label className={lbl}>Job</label>
         <select className={inp} value={jobId} onChange={(e) => setJobId(e.target.value)} aria-label="Job">
           <option value="">Select a scheduled job…</option>
@@ -1140,7 +1213,7 @@ function InspectionsTab() {
         <label className={`${lbl} mt-3`}>Notes</label>
         <textarea className={inp} rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
         <button className={`${btnP} mt-4`} onClick={add} disabled={busy || !jobId || !inspector.trim() || !scheduledDate}>
-          {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ClipboardCheck className="h-3.5 w-3.5" />}Schedule inspection
+          {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ClipboardCheck className="h-3.5 w-3.5" />}{editingId ? 'Save inspection' : 'Schedule inspection'}
         </button>
         {err && <p className="mt-2 text-[11px] text-rose-400">{err}</p>}
       </div>
@@ -1168,6 +1241,9 @@ function InspectionsTab() {
               </div>
             )}
             <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {i.result === 'pending' && (
+                <button className={btnS} onClick={() => beginEdit(i)}><ClipboardEdit className="h-3 w-3" />Edit</button>
+              )}
               <button className={btnS} onClick={() => openResult(i)}><CheckCircle2 className="h-3 w-3" />Record result</button>
               <ConfirmDelete name={`inspection ${i.number}`} ariaLabel={`Delete inspection ${i.number}`} className={btnS} onConfirm={() => del(i.id)}><Trash2 className="h-3 w-3" />Delete</ConfirmDelete>
             </div>
@@ -1373,12 +1449,18 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
 export function ContractorSuite() {
   const [tab, setTab] = useState<SuiteTab>('takeoff');
   return (
-    <div className="rounded-xl border border-amber-700/30 bg-gradient-to-br from-zinc-950 via-amber-950/10 to-zinc-950 p-4">
-      <h3 className="mb-3 text-sm font-bold uppercase tracking-wider text-amber-300">Contractor Suite</h3>
+    // FIX-masonry-009: the suite canvas sits on bg-zinc-950, a utility
+    // the light-theme cascade flips; the old gradient stops compiled to
+    // literal dark rgb and stayed dark under Light. The heading uses
+    // text-amber-400, the shade the cascade flips to a light-safe ink,
+    // and the active nav tab uses text-lattice-text so its label stays
+    // at 4.5:1 or better on the amber tint in both themes.
+    <div className="rounded-xl border border-amber-700/30 bg-zinc-950 p-4">
+      <h3 className="mb-3 text-sm font-bold uppercase tracking-wider text-amber-400">Contractor Suite</h3>
       <nav className="mb-4 flex flex-wrap gap-1.5 border-b border-zinc-800 pb-3">
         {TABS.map((t) => (
           <button key={t.id} onClick={() => setTab(t.id)}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs transition-colors ${tab === t.id ? 'bg-amber-500/20 text-amber-200' : 'text-zinc-400 hover:bg-zinc-800/60 hover:text-white'}`}>
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs transition-colors ${tab === t.id ? 'bg-amber-500/20 font-semibold text-lattice-text' : 'text-zinc-400 hover:bg-zinc-800/60 hover:text-white'}`}>
             <t.icon className="h-3.5 w-3.5" />{t.label}
           </button>
         ))}

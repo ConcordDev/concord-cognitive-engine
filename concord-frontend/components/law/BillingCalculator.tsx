@@ -155,7 +155,12 @@ export function BillingCalculator() {
       {status === 'done' && result && (
         <div className="space-y-3 pt-2 border-t border-white/10">
           <StatTileGrid columns={4}>
-            <StatTile label="Billable hours" value={result.totals.billableHours} />
+            {/* FIX-law-005 (display leg): the shared StatTile formatter
+                rounds sub-1000 numbers to integers, so the headline tile
+                showed 1.25 hours as "1" and 3.75 as "4" while the tables
+                below it showed the exact figures. Hours are not counts —
+                format them exactly, the way the tables do. */}
+            <StatTile label="Billable hours" value={result.totals.billableHours} formatValue={(v) => Number(v).toFixed(2)} />
             <StatTile label="Subtotal" value={fmtUsd(result.totals.subtotal)} />
             <StatTile label="Discount" value={fmtUsd(result.totals.discount)} />
             <StatTile label="Grand total" value={fmtUsd(result.totals.grandTotal)} tone="positive" icon={<Receipt className="w-3.5 h-3.5" />} />

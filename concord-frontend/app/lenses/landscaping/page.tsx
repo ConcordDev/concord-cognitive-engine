@@ -65,7 +65,7 @@ export default function LandscapingLensPage() {
         {tab === 'finder' && (
           <div className="space-y-5">
             <section className={card}><PlantFinder /></section>
-            <LensFeedButton domain="landscaping" label="Live plant species feed" />
+            <LensFeedButton domain="landscaping" label="GBIF plant species feed" />
           </div>
         )}
         {tab === 'calculators' && <ProLandscape />}

@@ -309,7 +309,7 @@ export default function CommandCenterPage() {
 
   return (
     <LensShell lensId="command-center" asMain={false}>
-      <div data-lens-theme="command-center" className="relative min-h-full bg-black px-8 pb-28 pt-6">
+      <div data-lens-theme="command-center" className="relative min-h-full bg-lattice-bg px-8 pb-28 pt-6">
         <h1 className="mb-5 mt-1 font-vault text-[2.25rem] leading-tight text-zinc-100 sm:text-5xl">Command Center</h1>
 
         <section aria-label="Alert" className="min-h-[22rem] rounded-2xl border border-white/10 bg-zinc-950 px-6 py-5">

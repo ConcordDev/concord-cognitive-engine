@@ -8,11 +8,13 @@ import assert from "node:assert/strict";
 import Database from "better-sqlite3";
 
 import { plannerBrainChat } from "../lib/byo-router.js";
+import { up as up525 } from "../migrations/525_ai_cost_controls.js";
 import { chatAgentRoute, isCodeAsk } from "../lib/chat/agent-route.js";
 import { conkayTurnPlan } from "../lib/conkay/agent-turn.js";
 import { runAgentLoop } from "../lib/chat-agent.js";
 
-function db0() { return new Database(":memory:"); }
+// Migration 525 carries the free conscious-brain budget the planner model draws on.
+function db0() { const d = new Database(":memory:"); up525(d); return d; }
 
 describe("plannerBrainChat", () => {
   const msgs = [{ role: "user", content: "plan it" }];

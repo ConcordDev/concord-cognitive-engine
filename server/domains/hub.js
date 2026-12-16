@@ -18,6 +18,7 @@
 // Macros: activity-feed, activity-record, district-stats, hub-totals.
 
 import { guardAnonWrites } from "../lib/lens-authz.js";
+import { registerLensExportProvider } from "../lib/lens-export.js";
 export default function registerHubActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
   // ── STATE plumbing ───────────────────────────────────────────────
@@ -34,6 +35,31 @@ export default function registerHubActions(registerLensAction) {
     }
   }
   const aid = (ctx) => ctx?.actor?.userId || ctx?.userId || "anon";
+
+  // MST-W1-23 (CB-0797): the caller's own hub activity rows are their
+  // content — the ownership test is attribution, not storage shape.
+  // STATE.hubActivity is a shared, capped log, but every event is
+  // actor-stamped (activity-record defaults actor to the recording
+  // caller), so the shared exporter gathers the caller's events
+  // through this provider: actor == caller only, anonymous gets
+  // nothing, every other actor's rows never ride, and the log's own
+  // cap bounds what can ever be returned. No /hub UI surface is
+  // added — backend wiring on the existing export path only.
+  registerLensExportProvider("hub", (ctx) => {
+    const userId = ctx?.actor?.userId || ctx?.userId || null;
+    if (!userId) return [];
+    const s = store();
+    return s.hubActivity
+      .filter((e) => e && e.actor != null && String(e.actor) === String(userId))
+      .map((e) => ({
+        id: e.id,
+        type: "hub-activity",
+        title: e.summary || "Hub activity",
+        createdAt: e.at || null,
+        updatedAt: e.at || null,
+        data: e,
+      }));
+  });
   const sid = (prefix) => `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 
   // Recognised activity kinds (kept open — anything else normalises to "event").
@@ -288,5 +314,27 @@ export default function registerHubActions(registerLensAction) {
         },
       };
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+  });
+  // export.no_file.hub (§D remainder, B11): the hub's recorded activity
+  // lives in STATE.hubActivity — a flat event array, not a <domain>Lens
+  // bag — so the shared STATE gather cannot reach it and the Export menu
+  // produced no file for the hub at all. The provider emits the caller's
+  // OWN recorded activity events (actor === the caller, the attribution
+  // activity-record itself stamps). World-generated rows carry no caller
+  // actor and never ride a personal export; another user's events never
+  // leak. An anonymous caller has no takeout.
+  registerLensExportProvider("hub", (ctx) => {
+    const userId = ctx?.actor?.userId || ctx?.actor?.id || ctx?.userId || null;
+    if (!userId || userId === "anon") return [];
+    const events = store().hubActivity;
+    if (!Array.isArray(events)) return [];
+    return events
+      .filter((e) => e && e.actor != null && String(e.actor) === String(userId))
+      .map((e) => ({
+        id: e.id, type: "activity",
+        title: e.summary || e.id,
+        createdAt: e.at || null, updatedAt: e.at || null,
+        data: e,
+      }));
   });
 }

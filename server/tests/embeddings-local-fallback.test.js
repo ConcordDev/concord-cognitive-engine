@@ -60,6 +60,8 @@ test("registering the local embedder activates it, in its own table", async () =
 
   assert.equal(await emb.embedDTU({ id: "dtu-a", title: "hello world" }), "embedded");
   assert.equal(emb.getEmbedding("dtu-a").length, 384);
+  // Vectors are written in batches (embeddings.js#flushEmbeddingWrites); land this one.
+  emb.flushEmbeddingWrites();
   const rows = db.prepare("SELECT dtu_id, length(embedding) AS n FROM embedding_cache__xenova_all_minilm_l6_v2").all();
   assert.deepEqual(rows, [{ dtu_id: "dtu-a", n: 384 * 4 }]);
   assert.equal(db.prepare("SELECT count(*) AS c FROM embedding_cache").get().c, 1, "primary table untouched");

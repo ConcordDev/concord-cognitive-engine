@@ -392,6 +392,14 @@ console.error(`  ${frontendRefs.size} (domain.macro) refs in frontend`);
 const STATE_RE = /\b(?:ctx\.db|ctx\.state|STATE\b|getWorkspaceState|ensureFiles|ensureSessions|getHealthState|globalThis\._concord|saveStateIfAvailable|saveWS|bucketH|aidH|aidC|s\.db|state\.db|(?:_?db|database|conn)\.(?:prepare|exec|run|transaction|pragma))\b/;
 const EXTERNAL_RE = /\b(?:await\s+fetch|ctx\.llm\.chat|withTimeout|process\.env\.\w+_API_KEY|fetch\s*\(\s*['"`]https?:\/\/)/;
 const TRY_RE = /\btry\s*\{/;
+// Honest-failure branch: the handler itself returns `{ ok: false, ... }` for a
+// failure it detects (missing state, bad input, upstream unavailable) instead
+// of throwing or fabricating success. That is the codebase's own robustness
+// idiom (CLAUDE.md §3, "honest by construction"), so it counts as a robustness
+// signal for the stateful production path (A) only — the ≥40 LOC, stateTouch
+// and exercised bars still apply, and it does NOT stand in for try/catch on the
+// pure-compute (C) or external-API (B) paths.
+const HONEST_FAIL_RE = /\breturn\s*\{\s*ok\s*:\s*false\b/;
 const REALTIME_RE = /\b(?:realtimeEmit|io\.to|REALTIME\?\.io|req\.app\.locals\.io|app\.locals\.io|broadcastTo)\b/;
 const RUNMACRO_RE = /\brunMacro\s*\(/;
 // A3: heartbeat-module delegations + artifact-global writes. Handlers that
@@ -403,7 +411,8 @@ const ARTIFACT_GLOBAL_RE = /\b(?:STATE\.lensArtifacts|globalThis\.__concord|STAT
 
 function classifyTier(s) {
   const robustness = s.tryCatch || s.realtimeEmit || s.runsOtherMacro
-                  || s.externalIO || s.heartbeatDelegate || s.artifactWrite;
+                  || s.externalIO || s.heartbeatDelegate || s.artifactWrite
+                  || s.honestFailure;
   const exercised = s.hasTest || s.frontendUse;
   // Delegation pattern: a one-line handler that just calls a cross-module
   // method (e.g. `() => agents.listAgents()`). The grader can't see the
@@ -573,6 +582,7 @@ for (const f of macroSourceFiles) {
       stateTouch: STATE_RE.test(combined),
       externalIO: EXTERNAL_RE.test(combined),
       tryCatch: TRY_RE.test(combined),
+      honestFailure: HONEST_FAIL_RE.test(combined),
       realtimeEmit: REALTIME_RE.test(signalText),
       runsOtherMacro: RUNMACRO_RE.test(signalText),
       heartbeatDelegate: HEARTBEAT_DELEGATE_RE.test(signalText),

@@ -417,6 +417,19 @@ export function HvacDeskPanel({ mode }: { mode: ModeTab | 'dashboard' }) {
     setEditorOpen(true);
   };
 
+  // FIX-hvac-008: handleSave already refuses out-of-range labor hours /
+  // material cost with a toast, but Save stayed enabled until the click
+  // (the ticket's Save-disabled clause). The same ranges now gate the
+  // button while the values are in the form, and the reason renders
+  // inline under the fields in the toast's own words.
+  const laborHoursInvalid = formLaborHours.trim() !== '' && (!Number.isFinite(Number(formLaborHours)) || Number(formLaborHours) < 0 || Number(formLaborHours) > 1000);
+  const materialCostInvalid = formMaterialCost.trim() !== '' && (!Number.isFinite(Number(formMaterialCost)) || Number(formMaterialCost) < 0 || Number(formMaterialCost) > 1e12);
+  const rangeError = laborHoursInvalid
+    ? 'Labor hours must be a number from 0 to 1000.'
+    : materialCostInvalid
+      ? 'Material cost must be a number from 0 to 1000000000000.'
+      : null;
+
   const handleSave = async () => {
     if (formLaborHours.trim()) {
       const hours = Number(formLaborHours);
@@ -597,6 +610,9 @@ export function HvacDeskPanel({ mode }: { mode: ModeTab | 'dashboard' }) {
                     <input type="number" className={ds.input} value={formMaterialCost} onChange={(e) => setFormMaterialCost(e.target.value)} />
                   </div>
                 </div>
+                {rangeError && (
+                  <p className="text-xs text-rose-400" role="alert">{rangeError}</p>
+                )}
               </>
             )}
             {activeArtifactType === 'Material' && (
@@ -724,7 +740,7 @@ export function HvacDeskPanel({ mode }: { mode: ModeTab | 'dashboard' }) {
           </div>
           <div className="flex justify-end gap-2 mt-4">
             <button onClick={() => setEditorOpen(false)} className={ds.btnSecondary}>Cancel</button>
-            <button onClick={handleSave} className={ds.btnPrimary} disabled={!formName.trim()}>Save</button>
+            <button onClick={handleSave} className={ds.btnPrimary} disabled={!formName.trim() || laborHoursInvalid || materialCostInvalid}>Save</button>
           </div>
         </div>
       </div>

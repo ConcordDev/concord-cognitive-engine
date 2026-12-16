@@ -24,11 +24,33 @@ import { useLensCommand } from '@/hooks/useLensCommand';
 import { useLensNav } from '@/hooks/useLensNav';
 import { api, lensRun } from '@/lib/api/client';
 import { rawPhotoUploadQuery, describePhotoUploadError } from '@/lib/photography/upload';
+import { readPhotoExif } from '@/components/photography/exif';
+import { EditingPanel } from '@/components/photography/EditingPanel';
 
 interface Frame {
   id: string;
   filename: string;
   mediaId: string | null;
+  camera: string | null;
+  lens: string | null;
+  iso: number | null;
+  aperture: number | null;
+  shutter: string | null;
+  focalLength: number | null;
+  captureDate: string | null;
+}
+
+function frameMetaLine(frame: Frame): string {
+  const parts: string[] = [];
+  if (frame.camera) parts.push(frame.camera);
+  if (frame.captureDate) parts.push(frame.captureDate.slice(0, 10));
+  const exposure: string[] = [];
+  if (frame.aperture != null) exposure.push(`f/${frame.aperture}`);
+  if (frame.shutter) exposure.push(`${frame.shutter}s`);
+  if (frame.iso != null) exposure.push(`ISO ${frame.iso}`);
+  if (frame.focalLength != null) exposure.push(`${frame.focalLength}mm`);
+  if (exposure.length) parts.push(exposure.join(' · '));
+  return parts.join(' — ');
 }
 
 interface Roll {
@@ -51,7 +73,16 @@ function framesFrom(rows: unknown): Frame[] {
     if (typeof id !== 'string' || !id) continue;
     if (typeof filename !== 'string' || !filename.trim()) continue;
     const mediaId = (row as { mediaId?: unknown }).mediaId;
-    out.push({ id, filename: filename.trim(), mediaId: typeof mediaId === 'string' && mediaId ? mediaId : null });
+    const str = (v: unknown) => (typeof v === 'string' && v ? v : null);
+    const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+    const r = row as Record<string, unknown>;
+    out.push({
+      id, filename: filename.trim(),
+      mediaId: typeof mediaId === 'string' && mediaId ? mediaId : null,
+      camera: str(r.camera), lens: str(r.lens), iso: num(r.iso),
+      aperture: num(r.aperture), shutter: str(r.shutter),
+      focalLength: num(r.focalLength), captureDate: str(r.captureDate),
+    });
   }
   return out;
 }
@@ -177,10 +208,11 @@ export default function PhotographyPage() {
     setActionError('');
     try {
       const mediaId = await uploadPhoto(file);
+      const exif = await readPhotoExif(file).catch(() => null);
       const created = await lensRun<{ shoot?: { id?: string; name?: string } }>(
         'photography',
         'shoot-create',
-        { name: trimmed, frames: [{ mediaId }] },
+        { name: trimmed, frames: [{ mediaId, exif }] },
       );
       const id = created.data?.result?.shoot?.id;
       if (!created.data?.ok || !id) {
@@ -207,7 +239,8 @@ export default function PhotographyPage() {
     setActionError('');
     try {
       const mediaId = await uploadPhoto(picked);
-      const added = await lensRun('photography', 'shoot-add-frame', { rollId, mediaId });
+      const exif = await readPhotoExif(picked).catch(() => null);
+      const added = await lensRun('photography', 'shoot-add-frame', { rollId, mediaId, exif });
       if (!added.data?.ok) throw new Error(added.data?.error || 'Could not add that photo.');
       const rows = await readRolls();
       const row = rows.find((item) => item.id === rollId);
@@ -296,7 +329,7 @@ export default function PhotographyPage() {
           className="min-h-[22rem] rounded-2xl border border-white/10 bg-zinc-950 px-6 py-5"
         >
           {phase === 'loading' && (
-            <p data-testid="ph-loading" role="status" aria-busy="true" className="text-[14px] text-zinc-500">
+            <p data-testid="ph-loading" role="status" aria-busy="true" className="text-[14px] text-lattice-muted">
               Opening the roll.
             </p>
           )}
@@ -310,16 +343,16 @@ export default function PhotographyPage() {
           )}
           {empty && (
             <div data-testid="ph-empty" className="flex min-h-[20rem] items-center justify-center">
-              <p className="text-[14px] text-zinc-500">No roll loaded.</p>
+              <p className="text-[14px] text-lattice-muted">No roll loaded.</p>
             </div>
           )}
           {phase === 'ready' && rolls.length > 1 && (
             <input value={rollQuery} onChange={(e) => setRollQuery(e.target.value)}
               placeholder="Search rolls by name or date" aria-label="Search rolls"
-              className="mb-5 w-full rounded-lg border border-white/10 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500" />
+              className="mb-5 w-full rounded-lg border border-white/10 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 placeholder:text-lattice-muted" />
           )}
           {phase === 'ready' && rolls.length > 0 && visibleRolls.length === 0 && (
-            <p className="text-[14px] text-zinc-500">No rolls match &ldquo;{rollQuery}&rdquo;.</p>
+            <p className="text-[14px] text-lattice-muted">No rolls match &ldquo;{rollQuery}&rdquo;.</p>
           )}
           {phase === 'ready' && rolls.length > 0 && (
             <ul data-testid="ph-rolls" className="space-y-8">
@@ -369,7 +402,7 @@ export default function PhotographyPage() {
                           type="button"
                           onClick={() => setConfirmDeleteId(roll.id)}
                           disabled={busy}
-                          className="text-[13px] text-zinc-500 underline hover:text-zinc-300"
+                          className="text-[13px] text-lattice-muted underline hover:text-zinc-300"
                         >
                           Delete
                         </button>
@@ -393,6 +426,9 @@ export default function PhotographyPage() {
                               {frame.filename}
                             </div>
                           )}
+                          {frameMetaLine(frame) ? (
+                            <p className="mt-1 text-[11px] text-zinc-400">{frameMetaLine(frame)}</p>
+                          ) : null}
                           <button
                             type="button"
                             onClick={() => void removeFrame(roll.id, frame.id)}
@@ -416,11 +452,13 @@ export default function PhotographyPage() {
                 Name
                 <input
                   data-testid="ph-name"
+                  maxLength={120}
                   value={name}
                   onChange={(event) => setName(event.target.value)}
                   className="mt-1 w-full border-b border-white/15 bg-transparent pb-2 font-vault text-[1.25rem] text-zinc-100 outline-none"
                   autoFocus
                 />
+               <span className="mt-1 block text-right text-[11px] text-zinc-400">{name.length}/120</span>
               </label>
               <label className="block text-[14px] text-zinc-400">
                 Photo
@@ -433,10 +471,12 @@ export default function PhotographyPage() {
                   className="mt-1 block w-full text-[14px] text-zinc-300"
                 />
               </label>
-              {file ? <p className="text-[13px] text-zinc-500">{file.name}</p> : null}
+              {file ? <p className="text-[13px] text-lattice-muted">{file.name}</p> : null}
             </div>
           )}
         </section>
+
+        <EditingPanel />
 
         {actionError ? (
           <p role="alert" className="mt-4 text-[14px] text-zinc-300">{actionError}</p>

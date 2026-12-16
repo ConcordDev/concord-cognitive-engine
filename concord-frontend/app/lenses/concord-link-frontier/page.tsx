@@ -21,6 +21,11 @@ import { BOUNDS } from '@/lib/bounds';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import { CrossWorldFeed } from '@/components/concord-link-frontier/CrossWorldFeed';
 
+// FIX-concord-link-frontier-008 (completion): the server refuses a link
+// name over the title bound (checkTitle at link-open / link-rename); the
+// fields speak the same bound instead of silently capping the value.
+const NAME_TOO_LONG = `Name must be at most ${BOUNDS.TITLE} characters.`;
+
 interface LinkRow {
   id: string;
   name: string;
@@ -154,6 +159,10 @@ export default function ConcordLinkFrontierPage() {
       setActionError('A name is required.');
       return;
     }
+    if (trimmed.length > BOUNDS.TITLE) {
+      setActionError(NAME_TOO_LONG);
+      return;
+    }
     setBusy(true);
     setActionError('');
     try {
@@ -255,6 +264,10 @@ export default function ConcordLinkFrontierPage() {
       setActionError('A name is required.');
       return;
     }
+    if (next.length > BOUNDS.TITLE) {
+      setActionError(NAME_TOO_LONG);
+      return;
+    }
     setBusy(true);
     setActionError('');
     try {
@@ -327,6 +340,8 @@ export default function ConcordLinkFrontierPage() {
     ? links.filter((item) => item.name.toLowerCase().includes(lq) || (item.bearing || '').toLowerCase().includes(lq) || (item.mark || '').toLowerCase().includes(lq))
     : links;
   const empty = phase === 'ready' && mode === 'view' && links.length === 0;
+  const nameTooLong = name.trim().length > BOUNDS.TITLE;
+  const renameTooLong = rename.trim().length > BOUNDS.TITLE;
 
   return (
     <LensShell lensId="concord-link-frontier" asMain={false}>
@@ -399,11 +414,13 @@ export default function ConcordLinkFrontierPage() {
               <input
                 data-testid="clf-name"
                 value={name}
-                maxLength={BOUNDS.TITLE}
                 onChange={(event) => setName(event.target.value)}
                 className="mt-1 w-full border-b border-white/15 bg-transparent pb-2 font-vault text-[1.25rem] text-zinc-100 outline-none"
                 autoFocus
               />
+              {nameTooLong ? (
+                <span role="note" className="mt-1 block text-[13px] text-zinc-400">{NAME_TOO_LONG}</span>
+              ) : null}
             </label>
           )}
           {phase === 'ready' && mode === 'rename' && (
@@ -412,11 +429,13 @@ export default function ConcordLinkFrontierPage() {
               <input
                 data-testid="clf-rename-input"
                 value={rename}
-                maxLength={BOUNDS.TITLE}
                 onChange={(event) => setRename(event.target.value)}
                 className="mt-1 w-full border-b border-white/15 bg-transparent pb-2 text-[15px] text-zinc-100 outline-none"
                 autoFocus
               />
+              {renameTooLong ? (
+                <span role="note" className="mt-1 block text-[13px] text-zinc-400">{NAME_TOO_LONG}</span>
+              ) : null}
             </label>
           )}
           {phase === 'ready' && mode === 'bearing' && (

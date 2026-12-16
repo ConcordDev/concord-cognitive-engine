@@ -8,7 +8,11 @@
  * (choropleth-style) point layer.
  */
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+// FIX-society-010: real land geometry (Natural Earth via world-atlas,
+// already a dependency) so the map reads as a map, not a dot scatter.
+import { feature as topojsonFeature } from 'topojson-client';
+import countriesTopo from 'world-atlas/countries-110m.json';
 
 export interface MapMarker {
   id: string;
@@ -47,6 +51,26 @@ export function MapView({
   const x = (lon: number) => ((lon + 180) / 360) * W;
   const y = (lat: number) => ((90 - lat) / 180) * H;
 
+  const landPath = useMemo(() => {
+    try {
+      const topo = countriesTopo as unknown as { objects: { countries: unknown } };
+      const geo = topojsonFeature(topo as never, topo.objects.countries as never) as unknown as {
+        features: { geometry: { type: string; coordinates: number[][][] | number[][][][] } }[];
+      };
+      const ring = (pts: number[][]) => pts.map(([lon, lat], i) => `${i === 0 ? 'M' : 'L'}${x(lon).toFixed(1)},${y(lat).toFixed(1)}`).join('') + 'Z';
+      const parts: string[] = [];
+      for (const f of geo.features) {
+        const g = f.geometry;
+        if (!g) continue;
+        if (g.type === 'Polygon') for (const r of g.coordinates as number[][][]) parts.push(ring(r));
+        else if (g.type === 'MultiPolygon') for (const poly of g.coordinates as number[][][][]) for (const r of poly) parts.push(ring(r));
+      }
+      return parts.join('');
+    } catch {
+      return '';
+    }
+  }, []);
+
   return (
     <div className="rounded-lg border border-zinc-800 bg-zinc-950/40 p-2">
       <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height }} role="img" aria-label="map">
@@ -59,6 +83,7 @@ export function MapView({
           <line key={`h${i}`} x1={0} y1={(i / 6) * H} x2={W} y2={(i / 6) * H} stroke="#1f1f29" strokeWidth={1} />
         ))}
         <line x1={0} y1={H / 2} x2={W} y2={H / 2} stroke="#2f2f3a" strokeWidth={1.5} />
+        {landPath && <path data-testid="map-land" d={landPath} fill="#1c2b1e" stroke="#3f5a43" strokeWidth={0.5} />}
         {markers.map((m) => {
           const fill = m.value != null ? ramp(m.value) : TONE[m.tone || 'default'];
           const r = active === m.id ? 7 : 4.5;

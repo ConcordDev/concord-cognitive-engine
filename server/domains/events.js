@@ -97,6 +97,10 @@ export default function registerEventsActions(registerLensAction) {
 
   registerLensAction("events", "event-create", (ctx, _a, params = {}) => {
     const s = getEventsState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    // FIX-events-011: reject over-long names — evClean truncated silently at 200.
+    if (params.name != null && String(params.name).trim().length > 200) {
+      return { ok: false, error: "event name too long (max 200 characters)" };
+    }
     const name = evClean(params.name, 200);
     if (!name) return { ok: false, error: "event name required" };
     const event = {
@@ -126,7 +130,14 @@ export default function registerEventsActions(registerLensAction) {
     };
     evList(s, evActor(ctx)).push(event);
     saveEvents();
-    return { ok: true, result: { event } };
+    // FIX-events-009: a past date was accepted without a word. Creation
+    // stays possible (past events are real — the dashboard classifies
+    // them), but the result carries a named warning the UI surfaces.
+    const d = String(event.date || "").slice(0, 10);
+    const warning = /^\d{4}-\d{2}-\d{2}$/.test(d) && d < new Date().toISOString().slice(0, 10)
+      ? "event date is in the past"
+      : null;
+    return { ok: true, result: warning ? { event, warning } : { event } };
   });
 
   registerLensAction("events", "event-list", (ctx, _a, params = {}) => {
@@ -162,6 +173,11 @@ export default function registerEventsActions(registerLensAction) {
     const s = getEventsState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const event = evList(s, evActor(ctx)).find((e) => e.id === params.id);
     if (!event) return { ok: false, error: "event not found" };
+    // FIX-events-011: same named rejection as event-create (a rename
+    // past the cap truncated silently too).
+    if (params.name != null && String(params.name).trim().length > 200) {
+      return { ok: false, error: "event name too long (max 200 characters)" };
+    }
     if (params.name != null) event.name = evClean(params.name, 200) || event.name;
     if (params.date != null) event.date = evClean(params.date, 30) || null;
     if (params.venue != null) event.venue = evClean(params.venue, 200) || null;
@@ -356,6 +372,12 @@ export default function registerEventsActions(registerLensAction) {
       id: evId("tier"),
       name,
       price: Math.max(0, evNum(params.price)),
+      // FIX-events-006: quantity 0 is this platform's "no cap set"
+      // value (the convention the workbench tier cards already use:
+      // blank Total Available = NO CAP, never instantly sold out). A
+      // blank quantity therefore stores 0 = uncapped; the defect was
+      // downstream, where tier-list/EventOps rendered that 0 as
+      // "0 left" (sold out). See tier-list's remaining.
       quantity: Math.max(0, Math.round(evNum(params.quantity))),
       sold: 0,
       description: evClean(params.description, 400),
@@ -377,7 +399,10 @@ export default function registerEventsActions(registerLensAction) {
     ensureEventCollections(event);
     const tiers = event.tiers.map((t) => ({
       ...t,
-      remaining: Math.max(0, t.quantity - t.sold),
+      // FIX-events-006: an uncapped tier (quantity 0) has no remaining
+      // count — remaining is null, never 0 ("0 left" read as sold out
+      // with nothing sold). soldOut already requires quantity > 0.
+      remaining: t.quantity > 0 ? Math.max(0, t.quantity - t.sold) : null,
       soldOut: t.quantity > 0 && t.sold >= t.quantity,
       revenue: t.sold * t.price,
     }));
@@ -403,7 +428,11 @@ export default function registerEventsActions(registerLensAction) {
     if (!tier) return { ok: false, error: "tier not found" };
     if (params.name != null) tier.name = evClean(params.name, 120) || tier.name;
     if (params.price != null) tier.price = Math.max(0, evNum(params.price));
-    if (params.quantity != null) tier.quantity = Math.max(tier.sold, Math.round(evNum(params.quantity)));
+    // FIX-events-006: clearing the quantity field clears the cap
+    // (0 = no cap set). Without this, a cleared field became
+    // max(sold, 0) = sold — a tier capped at exactly what it had
+    // already sold, i.e. instantly sold out.
+    if (params.quantity != null) tier.quantity = params.quantity === "" ? 0 : Math.max(tier.sold, Math.round(evNum(params.quantity)));
     if (params.description != null) tier.description = evClean(params.description, 400);
     if (params.perks != null) tier.perks = evClean(params.perks, 400);
     if (params.saleStart != null) tier.saleStart = evClean(params.saleStart, 30) || null;

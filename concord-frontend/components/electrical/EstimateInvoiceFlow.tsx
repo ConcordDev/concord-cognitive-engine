@@ -57,14 +57,22 @@ export function EstimateInvoiceFlow() {
 
   const active = estimates.find((e) => e.id === activeId) || null;
 
+  const [createError, setCreateError] = useState('');
   const createEstimate = useMutation({
     mutationFn: async () => {
+      // FIX-electrical-002: send the client as entered (no 'New Client'
+      // mask) and surface the server's refusal instead of closing silently.
       const r = await lensRun<Estimate>('electrical', 'estimateCreate', {
-        client: newEst.client || 'New Client',
+        client: newEst.client,
         address: newEst.address,
         title: newEst.title || 'Electrical Estimate',
         taxRate: parseFloat(newEst.taxRate) || 0,
       });
+      if (!r.data.ok) {
+        setCreateError(r.data.message || r.data.error || 'Could not create the estimate.');
+        return;
+      }
+      setCreateError('');
       await refreshEstimates();
       if (r.data.result) setActiveId(r.data.result.id);
       setShowNew(false);
@@ -188,10 +196,11 @@ export function EstimateInvoiceFlow() {
                 <input value={newEst.address} onChange={(e) => setNewEst({ ...newEst, address: e.target.value })} placeholder="Service address" className="rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-white" />
                 <div className="flex gap-2">
                   <input type="number" value={newEst.taxRate} onChange={(e) => setNewEst({ ...newEst, taxRate: e.target.value })} placeholder="Tax %" className="w-20 rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-white font-mono" />
-                  <button type="button" onClick={() => createEstimate.mutate()} disabled={createEstimate.isPending} className="flex-1 rounded bg-teal-500 px-2 py-1 text-xs font-semibold text-black hover:bg-teal-400 disabled:opacity-50">
+                  <button type="button" onClick={() => createEstimate.mutate()} disabled={createEstimate.isPending || !newEst.client.trim()} className="flex-1 rounded bg-teal-500 px-2 py-1 text-xs font-semibold text-black hover:bg-teal-400 disabled:opacity-50">
                     {createEstimate.isPending ? <Loader2 className="mx-auto h-3.5 w-3.5 animate-spin" /> : 'Create estimate'}
                   </button>
                 </div>
+                {createError && <p className="col-span-2 text-[11px] text-red-300">{createError}</p>}
               </div>
             )}
 

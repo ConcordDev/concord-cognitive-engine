@@ -64,6 +64,20 @@ const TIER_INFO: Record<DataTier, DepthBadgeInfo> = {
  * chip names the two surfaces that actually are simulations.
  */
 const LENS_DEPTH_OVERRIDE: Record<string, Pick<DepthBadgeInfo, 'label' | 'caption'>> = {
+  /**
+   * News (FIX-news-001): the headlines action polls the GDELT Project and
+   * vetted RSS feeds, but arrival is variable — the action reports
+   * fresh | stale | unavailable and the Situation Room shows that status
+   * (including its degraded chip). REAL_LIVE's generic label ("Live") and
+   * caption ("Real, polled live from an external source") assert that live
+   * data is arriving even when the latest pull is stale or nothing is
+   * cached yet. The chip names the sources and points at the room's own
+   * freshness status instead of asserting arrival.
+   */
+  news: {
+    label: 'External feed',
+    caption: 'Headlines polled from the GDELT Project and vetted RSS feeds. Arrival varies — the room’s status shows whether the latest pull is fresh, stale, or unavailable.',
+  },
   'event-timeline': {
     label: 'Live',
     // Event-Timeline reads the platform's OWN substrate event log
@@ -84,6 +98,19 @@ const LENS_DEPTH_OVERRIDE: Record<string, Pick<DepthBadgeInfo, 'label' | 'captio
     label: 'Simulated',
     caption: 'Simulated canon-world expeditions. Your stage progress and journal entries are your own records, kept on the server; the base-camp almanac is real sunrise-sunset data.',
   },
+  /**
+   * Supply Chain's workspace records (shipments, the saved network,
+   * scenarios, team records) are the account's own persisted data — the
+   * substrate writes and persists live, so REAL_FREE's generic "static /
+   * open-access dataset" caption misdescribes it (Review 5's re-pass F1
+   * remainder on #2182). The override names the workspace as it is; the
+   * lens's two-layer truth (a simulation layer beside the real dataset)
+   * is disclosed standing in the lens's own header note.
+   */
+  supplychain: {
+    label: 'Real',
+    caption: 'Your supply chain workspace: shipments, network, scenarios and team records you enter, saved to your account.',
+  },
   'collab': {
     label: 'Live',
     // Collab's rooms are the caller's OWN records (title + note kept on
@@ -92,6 +119,16 @@ const LENS_DEPTH_OVERRIDE: Record<string, Pick<DepthBadgeInfo, 'label' | 'captio
     // generic "polled live from an external source" caption would
     // misdescribe the source. Declared REAL_LIVE in the registry.
     caption: 'Live — your rooms and sessions, kept on your account.',
+  },
+  'creatures': {
+    label: 'Live',
+    // Creatures' roster is the world's live creature population (world
+    // state, persisted server-side) — not an external feed, so REAL_LIVE's
+    // generic "polled live from an external source" caption would
+    // misdescribe the source. The codex half is the authored taxonomy, and
+    // the caption says so. Declared REAL_LIVE in the manifest (Pair-4 F1:
+    // this lens's entry missed the 2026-11-08 declaration flip entirely).
+    caption: 'Live — the world’s creature populations, read from live world state. The species codex is the authored taxonomy; creatures you breed or publish are kept as real records.',
   },
   /**
    * Urban Planning's workspace records (parcels, scenarios, projects,
@@ -736,6 +773,17 @@ const LENS_DEPTH_OVERRIDE: Record<string, Pick<DepthBadgeInfo, 'label' | 'captio
   manufacturing: {
     label: 'Real',
     caption: 'Your shop-floor workspace: machines, work orders and readings you enter, saved to your account.',
+  },
+  /**
+   * Landscaping (Pair 2 draw 2): the lens declared Simulated over a
+   * probe-live substrate — per-user beds/jobs/invoices persist, and
+   * plant/climate data is fetched live. The caption names the two
+   * plant-data providers separately (Trefle search, GBIF feed) so
+   * the surfaces stop crediting one for the other.
+   */
+  landscaping: {
+    label: 'Live',
+    caption: 'Your beds, jobs and business records are your own, saved to your account. Plant data is fetched live: species search from Trefle, the species feed from GBIF, climate from Open-Meteo.',
   },
 };
 

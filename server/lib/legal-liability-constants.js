@@ -546,7 +546,7 @@ export const LEGAL_CONSTANTS = Object.freeze({
   DMCA_STATUSES: ["pending", "reviewed", "content_removed", "counter_filed", "restored", "resolved"],
 
   // Dispute statuses
-  DISPUTE_STATUSES: ["open", "under_review", "mediation", "resolved", "escalated", "dismissed"],
+  DISPUTE_STATUSES: ["open", "under_review", "mediation", "resolved", "escalated", "dismissed", "withdrawn"],
 
   // Strike suspension duration
   STRIKE_2_SUSPENSION_DAYS: 30,

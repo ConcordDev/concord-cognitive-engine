@@ -246,6 +246,39 @@ const MODEL_TEMPLATES: ModelTemplate[] = [
 
 // ─── Utility Functions ───────────────────────────────────────────────────────
 
+// FIX-sim-007: the Scenario Builder and Import modals let Tab walk out
+// into the page behind the backdrop (focus reached the skip link and the
+// shell nav). modalKeyDown keeps Tab cycling among the dialog's visible
+// focusable descendants, closes on Escape, and still defers Enter/Space
+// to activateOnEnterOrSpace when the wrapper itself is the target.
+function modalKeyDown(e: React.KeyboardEvent<HTMLElement>, close: () => void) {
+  if (e.key === 'Escape') {
+    e.stopPropagation();
+    close();
+    return;
+  }
+  if (e.key === 'Tab') {
+    const items = Array.from(
+      e.currentTarget.querySelectorAll<HTMLElement>(
+        'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+      ),
+    ).filter((el) => !el.hasAttribute('disabled') && el.offsetParent !== null);
+    if (items.length === 0) return;
+    const first = items[0];
+    const last = items[items.length - 1];
+    const active = document.activeElement as HTMLElement | null;
+    if (e.shiftKey && (active === first || !e.currentTarget.contains(active))) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && (active === last || !e.currentTarget.contains(active))) {
+      e.preventDefault();
+      first.focus();
+    }
+    return;
+  }
+  if (e.target === e.currentTarget) activateOnEnterOrSpace(e);
+}
+
 function generateId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 }
@@ -720,7 +753,13 @@ export function SimConsole() {
     }
   }, [removeScenarioArtifact, selectedScenarioId, setSelectedScenarioId, setDetailPanelOpen]);
 
-  const handleCloneScenario = useCallback((scenario: Scenario) => {
+  // FIX-simulation-006: Clone only prefilled the Scenario Builder
+  // with a draft — nothing was persisted unless the user then saved
+  // in the builder, so the scenario list (UI and API alike) never
+  // gained a copy and the action read as a no-op. Clone now persists
+  // the copy immediately through the same artifact path Save uses,
+  // with the lens's save receipt (M7), and the list shows it.
+  const handleCloneScenario = useCallback(async (scenario: Scenario) => {
     const cloned = {
       ...scenario,
       id: generateId(),
@@ -728,9 +767,20 @@ export function SimConsole() {
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
-    setEditingScenario(cloned);
-    setShowScenarioBuilder(true);
-  }, []);
+    try {
+      await createScenarioArtifact({
+        title: cloned.name,
+        data: { ...cloned },
+        meta: { tags: [cloned.modelType], status: 'draft' },
+      });
+      useUIStore.getState().addToast({ type: 'success', message: `Cloned scenario "${cloned.name}".` });
+    } catch (err) {
+      useUIStore.getState().addToast({
+        type: 'error',
+        message: err instanceof Error ? err.message : 'Clone scenario failed',
+      });
+    }
+  }, [createScenarioArtifact]);
 
   const handleRunSimulation = useCallback(async (scenario: Scenario) => {
     if (!scenario.variables || scenario.variables.length === 0) {
@@ -1335,8 +1385,8 @@ export function SimConsole() {
       {/* ── Scenario Builder Modal ──────────────────────────────────────── */}
       {/* ═══════════════════════════════════════════════════════════════════ */}
       {showScenarioBuilder && editingScenario && (
-        <div className={ds.modalBackdrop} onClick={() => setShowScenarioBuilder(false)} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
-          <div className={ds.modalContainer} onClick={(e) => e.stopPropagation()} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
+        <div className={ds.modalBackdrop} onClick={() => setShowScenarioBuilder(false)} role="button" tabIndex={0} onKeyDown={(e) => modalKeyDown(e, () => setShowScenarioBuilder(false))}>
+          <div className={ds.modalContainer} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Scenario Builder" tabIndex={0} onKeyDown={(e) => modalKeyDown(e, () => setShowScenarioBuilder(false))}>
             <div className={cn(ds.modalPanel, 'max-w-4xl max-h-[90vh] overflow-y-auto')}>
               {/* Modal Header */}
               <div className="flex items-center justify-between p-6 border-b border-lattice-border">
@@ -1579,8 +1629,8 @@ export function SimConsole() {
 
       {/* ── Import Modal ──────────────────────────────────────────────────── */}
       {showImportModal && (
-        <div className={ds.modalBackdrop} onClick={() => setShowImportModal(false)} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
-          <div className={ds.modalContainer} onClick={e => e.stopPropagation()} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
+        <div className={ds.modalBackdrop} onClick={() => setShowImportModal(false)} role="button" tabIndex={0} onKeyDown={(e) => modalKeyDown(e, () => setShowImportModal(false))}>
+          <div className={ds.modalContainer} onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Import Scenario" tabIndex={0} onKeyDown={(e) => modalKeyDown(e, () => setShowImportModal(false))}>
             <div className={cn(ds.modalPanel, 'max-w-lg')}>
               <div className="flex items-center justify-between p-6 border-b border-lattice-border">
                 <h2 className={ds.heading2}>Import Scenario</h2>
@@ -1633,15 +1683,17 @@ export function SimConsole() {
           </div>
         )}
       </section>
-      <button
-        type="button"
-        onClick={() => { setEditingScenario(createDefaultScenario()); setShowScenarioBuilder(true); }}
-        title="New scenario (N)"
-        className="fixed bottom-8 right-8 z-30 inline-flex items-center gap-2 rounded-full bg-teal-400 px-6 py-3.5 text-[15px] font-medium text-black shadow-[0_8px_32px_rgba(45,212,191,0.25)] transition-colors hover:bg-teal-300"
-      >
-        <Plus className="h-4 w-4" />
-        New scenario
-      </button>
+      {!showScenarioBuilder && !showImportModal && (
+        <button
+          type="button"
+          onClick={() => { setEditingScenario(createDefaultScenario()); setShowScenarioBuilder(true); }}
+          title="New scenario (N)"
+          className="fixed bottom-[calc(7.5rem+env(safe-area-inset-bottom,0px))] right-4 z-30 inline-flex items-center gap-2 rounded-full bg-teal-400 px-6 py-3.5 text-[15px] font-medium text-black shadow-[0_8px_32px_rgba(45,212,191,0.25)] transition-colors hover:bg-teal-300 md:bottom-8 md:right-8"
+        >
+          <Plus className="h-4 w-4" />
+          New scenario
+        </button>
+      )}
     </div>
 
       <a href="#sim-skip" className="sr-only focus:not-sr-only focus:ring-2 focus:ring-amber-500 focus:outline-none">Skip to sim content</a>          <CrossLensRecentsPanel lensId="sim" sinceDays={7} limit={6} hideWhenEmpty className="mt-3" />
@@ -2179,7 +2231,13 @@ function ResultsTab({
                   {r.severity.toUpperCase()}
                 </span>
                 <span className={cn(ds.textMono, 'text-sm text-white')}>
-                  {(r.probability * 100).toFixed(1)}%
+                  {/* FIX-simulation-003: riskAssessment.probability is
+                      already a percent (the P5/P95 entries store 5,
+                      the volatility entry stores round(CV * 100) = 58);
+                      multiplying by 100 again printed impossible
+                      figures (500.0% / 5800.0%) contradicted by the
+                      run's own distribution on the same page. */}
+                  {r.probability.toFixed(1)}%
                 </span>
               </div>
             </div>

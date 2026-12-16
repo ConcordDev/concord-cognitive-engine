@@ -1,0 +1,14 @@
+{
+  "id": "CS-suffering-fits-390",
+  "lens": "suffering",
+  "why": "Suffering fits a 390px phone: nothing wider than the screen",
+  "path": "/lenses/suffering",
+  "account": "member",
+  "viewport": "mobile",
+  "steps": [],
+  "expect": [
+    {
+      "noHorizontalScroll": {}
+    }
+  ]
+}

@@ -101,22 +101,22 @@ describe("photos — list (the caller's gallery)", () => {
 describe("photos — get (single photo, privacy-gated)", () => {
   it("owner reads their own photo; missing/unknown id rejected", async () => {
     const saved = await savePhoto(db, "u1", { worldId: "tunya", dataUrl: TINY_PNG, caption: "mine" });
-    const r = call("get", ctxFor("u1"), { id: saved.id });
+    const r = await call("get", ctxFor("u1"), { id: saved.id });
     assert.equal(r.ok, true);
     assert.equal(r.photo.id, saved.id);
     assert.equal(r.photo.caption, "mine");
 
-    assert.equal(call("get", ctxFor("u1"), {}).reason, "missing_id");
-    assert.equal(call("get", ctxFor("u1"), { id: "nope" }).reason, "not_found");
+    assert.equal((await call("get", ctxFor("u1"), {})).reason, "missing_id");
+    assert.equal((await call("get", ctxFor("u1"), { id: "nope" })).reason, "not_found");
   });
 
   it("hides another user's PRIVATE photo (reports not_found), reveals once public", async () => {
     const saved = await savePhoto(db, "u1", { worldId: "tunya", dataUrl: TINY_PNG, visibility: "private" });
     // u2 can't see u1's private photo
-    assert.equal(call("get", ctxFor("u2"), { id: saved.id }).reason, "not_found");
+    assert.equal((await call("get", ctxFor("u2"), { id: saved.id })).reason, "not_found");
     // u1 shares it → public
     assert.equal((await call("share", ctxFor("u1"), { photoId: saved.id })).ok, true);
-    const seen = call("get", ctxFor("u2"), { id: saved.id });
+    const seen = await call("get", ctxFor("u2"), { id: saved.id });
     assert.equal(seen.ok, true);
     assert.equal(seen.photo.visibility, "public");
   });

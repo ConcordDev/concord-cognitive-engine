@@ -134,6 +134,26 @@ export function CommandPalette() {
     if (!open) { setQuery(''); setHover(0); }
   }, [open]);
 
+  // FIX-sub-worlds-006: closing the palette used to drop focus to the
+  // page root — the input unmounts and nothing handed focus back to
+  // the control the player was on (the Search control they came from).
+  // Capture the focused element as the palette opens and restore it on
+  // close. Same pattern the global common/CommandPalette.tsx already
+  // carries (FIX-engineering-015 / FIX-ingest-005).
+  const prevFocusRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (open) {
+      const a = document.activeElement;
+      if (a instanceof HTMLElement && a !== document.body && !inputRef.current?.contains(a)) {
+        prevFocusRef.current = a;
+      }
+    } else if (prevFocusRef.current) {
+      const target = prevFocusRef.current;
+      prevFocusRef.current = null;
+      requestAnimationFrame(() => { if (target.isConnected) target.focus(); });
+    }
+  }, [open]);
+
   const commands: CommandItem[] = useMemo(() => [
     ...PANEL_COMMANDS.map((p): CommandItem => ({
       ...p,

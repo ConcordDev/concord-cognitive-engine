@@ -355,7 +355,19 @@ function RegistryPanel({
         </div>
       )}
 
-      {!loading && !err && registry.length > 1 && (
+      {/* FIX-schema-004: the search/sort row existed but was gated on
+          registry.length > 1, so on a registry holding exactly one
+          schema the controls vanished — B6's live walk (one seeded
+          schema) found no search at all, while B11's walk (a fuller
+          registry) found search and sort present; both readings were
+          true for their own account state. The ticket's expected is
+          that the control is there, so the row now renders whenever
+          the registry is non-empty and the surface's capabilities
+          stop depending on how much data the account happens to
+          hold. (A separate filter control was never part of this
+          surface: search covers name + description, sort covers
+          name/recency.) */}
+      {!loading && !err && registry.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
           <input value={registryQuery} onChange={(e) => setRegistryQuery(e.target.value)} placeholder="Search schemas…"
             aria-label="Search schemas"
@@ -578,9 +590,25 @@ function VisualEditor({
           rows={2}
           className="w-full rounded border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-300"
         />
+        {/* FIX-schema-003: the button disabled on an empty name (or
+            zero named fields) with no message or hint anywhere — the
+            walk found a dead button and no explanation. Name the
+            blocking reason beside the button (the repos-007 note
+            form); the hint tracks whichever condition is unmet and
+            clears when the form can submit. */}
+        {!name.trim() ? (
+          <p role="note" id="schema-create-hint" className="text-[11px] text-amber-300/90">
+            Give the schema a name — {selectedId ? 'Save New Version' : 'Create Schema'} unlocks once it has one.
+          </p>
+        ) : namedCount === 0 ? (
+          <p role="note" id="schema-create-hint" className="text-[11px] text-amber-300/90">
+            Name at least one field — {selectedId ? 'Save New Version' : 'Create Schema'} unlocks once the schema has a named field.
+          </p>
+        ) : null}
         <button
           onClick={save}
           disabled={saving || !name.trim() || namedCount === 0}
+          aria-describedby={!name.trim() || namedCount === 0 ? 'schema-create-hint' : undefined}
           className="flex w-full items-center justify-center gap-1.5 rounded bg-cyan-500/20 border border-cyan-500/40 py-2 text-sm text-cyan-200 hover:bg-cyan-500/30 disabled:opacity-50"
         >
           {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}

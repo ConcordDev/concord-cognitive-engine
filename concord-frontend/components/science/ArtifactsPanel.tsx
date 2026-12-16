@@ -5,7 +5,7 @@
  * Owns CRUD via useLensData. Extracted from the fat science page (no behavior invented).
  */
 
-import { useMemo, useState, useRef } from 'react';
+import { useMemo, useState, useRef, useCallback, useEffect } from 'react';
 import {
   FlaskConical,
   Plus,
@@ -44,7 +44,6 @@ import {
   REPRODUCIBILITY,
   getStatusesForArtifact,
 } from '@/components/science/science-types';
-import { activateOnEnterOrSpace } from '@/lib/a11y/editable-target';
 
 function statusBadge(status: string) {
   const color = STATUS_COLORS[status] || 'gray-400';
@@ -1153,6 +1152,18 @@ export function ArtifactsPanel({ artifactType }: { artifactType: ArtifactType })
   const { items, isLoading, isError, error, refetch, create, update, remove } =
     useLensData<ArtifactDataUnion>('science', currentType, { seed: [] });
 
+  // FIX-science-007: an experiment whose End Date precedes its Start Date
+  // used to save silently. Both fields are ISO date strings, so they
+  // compare lexicographically; only the Experiment form carries both.
+  const startDateStr = typeof formData.startDate === 'string' ? formData.startDate : '';
+  const endDateStr = typeof formData.endDate === 'string' ? formData.endDate : '';
+  const dateOrderInvalid = Boolean(startDateStr && endDateStr && endDateStr < startDateStr);
+
+  // FIX-science-009 (undo leg) state — declared before `filtered`, which
+  // reads pendingDelete. The handlers live further down, next to handleSave.
+  const [pendingDelete, setPendingDelete] = useState<{ id: string; title: string } | null>(null);
+  const [deleteTimer, setDeleteTimer] = useState<ReturnType<typeof setTimeout> | null>(null);
+
   const filtered = useMemo(() => {
     let list = items;
     if (searchQuery) {
@@ -1162,10 +1173,38 @@ export function ArtifactsPanel({ artifactType }: { artifactType: ArtifactType })
     if (statusFilter !== 'all') {
       list = list.filter((i) => i.meta.status === statusFilter);
     }
+    if (pendingDelete) {
+      list = list.filter((i) => i.id !== pendingDelete.id);
+    }
     return list;
-  }, [items, searchQuery, statusFilter]);
+  }, [items, searchQuery, statusFilter, pendingDelete]);
+
+  // FIX-science-008: the editor modal had no dialog semantics and Escape
+  // did not close it. Remember the trigger so closing returns focus.
+  const editorReturnFocusRef = useRef<HTMLElement | null>(null);
+  const rememberEditorTrigger = () => {
+    editorReturnFocusRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  };
+  const closeEditor = useCallback(() => {
+    setShowEditor(false);
+    const target = editorReturnFocusRef.current;
+    if (target && document.contains(target)) target.focus();
+  }, []);
+  useEffect(() => {
+    if (!showEditor) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeEditor();
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [showEditor, closeEditor]);
 
   const openNew = () => {
+    rememberEditorTrigger();
     setEditingId(null);
     setFormTitle('');
     setFormStatus(getStatusesForArtifact(currentType)[0] || 'planned');
@@ -1174,6 +1213,7 @@ export function ArtifactsPanel({ artifactType }: { artifactType: ArtifactType })
   };
 
   const openEdit = (item: LensItem<ArtifactDataUnion>) => {
+    rememberEditorTrigger();
     setEditingId(item.id);
     setFormTitle(item.title);
     setFormStatus((item.meta.status as string) || 'planned');
@@ -1182,22 +1222,51 @@ export function ArtifactsPanel({ artifactType }: { artifactType: ArtifactType })
   };
 
   const handleSave = async () => {
+    if (dateOrderInvalid) return;
     const payload = { title: formTitle, data: formData, meta: { status: formStatus } };
     if (editingId) {
       await update(editingId, payload);
     } else {
       await create(payload);
     }
-    setShowEditor(false);
-  };
-
-  const handleDelete = async (id: string) => {
-    await remove(id);
+    closeEditor();
   };
 
   // FIX-science-009 (delete leg): artifact deletes were one-click with no
   // confirm and no undo — the card delete is now two-step.
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  // FIX-science-009 (undo leg): a confirmed delete used to commit at once —
+  // final, with no way back. It now sits in a short undo window first: the
+  // card hides, a toast offers Undo, and the server delete fires only when
+  // the window lapses (confirming a second delete commits the pending one
+  // first). Leaving the lens inside the window leaves the record intact —
+  // the manufacturing board's undo-window semantics.
+  const DELETE_UNDO_WINDOW_MS = 6000;
+
+  const handleDelete = (id: string) => {
+    // Confirming a second delete commits the one still in its undo window.
+    if (pendingDelete) {
+      if (deleteTimer) clearTimeout(deleteTimer);
+      setDeleteTimer(null);
+      setPendingDelete(null);
+      void remove(pendingDelete.id);
+    }
+    const item = items.find((i) => i.id === id);
+    const p = { id, title: item?.title || 'item' };
+    setPendingDelete(p);
+    setDeleteTimer(setTimeout(() => {
+      setPendingDelete(null);
+      setDeleteTimer(null);
+      void remove(p.id);
+    }, DELETE_UNDO_WINDOW_MS));
+  };
+
+  const undoPendingDelete = () => {
+    if (deleteTimer) clearTimeout(deleteTimer);
+    setDeleteTimer(null);
+    setPendingDelete(null);
+  };
 
   const exportCSV = () => {
     const headers = ['Title', 'Status', 'Created'];
@@ -1281,28 +1350,31 @@ export function ArtifactsPanel({ artifactType }: { artifactType: ArtifactType })
         </div>
       )}
 
+      {pendingDelete && (
+        <div role="status" className="flex items-center gap-3 rounded border border-white/10 bg-zinc-900 px-3 py-2 text-xs text-zinc-200">
+          <span>Deleted “{pendingDelete.title}”.</span>
+          <button type="button" className={cn(ds.btnGhost, ds.btnSmall)} onClick={undoPendingDelete}>
+            Undo
+          </button>
+        </div>
+      )}
+
       {showEditor && (
-        <div
-          className={ds.modalBackdrop}
-          onClick={() => setShowEditor(false)}
-          role="button"
-          tabIndex={0}
-          onKeyDown={activateOnEnterOrSpace}
-        >
+        <div className={ds.modalBackdrop} onClick={closeEditor}>
           <div className={ds.modalContainer}>
             <div
               className={cn(ds.modalPanel, 'max-w-2xl max-h-[85vh] overflow-hidden flex flex-col')}
               onClick={(e) => e.stopPropagation()}
-              role="button"
-              tabIndex={0}
-              onKeyDown={activateOnEnterOrSpace}
+              role="dialog"
+              aria-modal="true"
+              aria-label={`${editingId ? 'Edit' : 'New'} ${currentType}`}
             >
               <div className="p-6 border-b border-lattice-border">
                 <div className={ds.sectionHeader}>
                   <h2 className={ds.heading2}>
                     {editingId ? 'Edit' : 'New'} {currentType}
                   </h2>
-                  <button type="button" className={ds.btnGhost} onClick={() => setShowEditor(false)} aria-label="Close">
+                  <button type="button" className={ds.btnGhost} onClick={closeEditor} aria-label="Close">
                     <X className="w-5 h-5" />
                   </button>
                 </div>
@@ -1331,11 +1403,14 @@ export function ArtifactsPanel({ artifactType }: { artifactType: ArtifactType })
                 </div>
                 {renderFormFields(currentType, formData, setFormData)}
               </div>
+              {dateOrderInvalid && (
+                <p role="alert" className="px-6 pt-3 text-xs text-red-400">End Date is before Start Date — fix the dates to save.</p>
+              )}
               <div className="p-6 border-t border-lattice-border flex items-center justify-end gap-3">
-                <button type="button" className={ds.btnSecondary} onClick={() => setShowEditor(false)}>
+                <button type="button" className={ds.btnSecondary} onClick={closeEditor}>
                   Cancel
                 </button>
-                <button type="button" className={ds.btnPrimary} onClick={handleSave} disabled={!formTitle.trim()}>
+                <button type="button" className={ds.btnPrimary} onClick={handleSave} disabled={!formTitle.trim() || dateOrderInvalid}>
                   <CheckCircle2 className="w-4 h-4" /> {editingId ? 'Update' : 'Create'}
                 </button>
               </div>

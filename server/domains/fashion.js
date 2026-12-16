@@ -476,6 +476,32 @@ export default function registerFashionActions(registerLensAction) {
     return { ok: true, result: { deleted: params.id } };
   });
 
+  // FIX-fashion-005: a wear-log entry could be deleted but never edited,
+  // so correcting a mistyped date meant delete + re-log. The entry's date
+  // is editable in place; the target's lastWorn is recomputed from the
+  // log afterwards so the derived field stays truthful after the move.
+  registerLensAction("fashion", "calendar-update", (ctx, _a, params = {}) => {
+    const s = getFashionState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = fsAid(ctx);
+    const date = fsDay(params.date);
+    if (!date) return { ok: false, error: "date required" };
+    const log = s.wearLog.get(userId) || [];
+    const entry = log.find((w) => w.id === params.id);
+    if (!entry) return { ok: false, error: "wear log entry not found" };
+    entry.date = date;
+    const lastWornOf = (pred) => log.filter(pred).map((w) => w.date).sort().pop() || null;
+    if (entry.itemId) {
+      const item = findItem(s, userId, entry.itemId);
+      if (item) item.lastWorn = lastWornOf((w) => w.itemId === entry.itemId);
+    }
+    if (entry.outfitId) {
+      const outfit = findOutfit(s, userId, entry.outfitId);
+      if (outfit) outfit.lastWorn = lastWornOf((w) => w.outfitId === entry.outfitId);
+    }
+    saveFashionState();
+    return { ok: true, result: { entry } };
+  });
+
   // ── Packing lists ───────────────────────────────────────────────────
   registerLensAction("fashion", "packing-create", (ctx, _a, params = {}) => {
     const s = getFashionState(); if (!s) return { ok: false, error: "STATE unavailable" };
@@ -694,7 +720,18 @@ export default function registerFashionActions(registerLensAction) {
         headers: { "X-Api-Key": apiKey, "Content-Type": "application/json" },
         body: JSON.stringify({ image_url: sourceUrl, size: "auto", format: "png" }),
       });
-      if (!r.ok) return { ok: false, error: `remove.bg ${r.status}` };
+      if (!r.ok) {
+        // KEY-SWEEP (b): Remove.bg refusals carry an errors[] array with a
+        // title and detail (insufficient credits, unsupported image, ...).
+        // Surface them instead of a bare status that reads as a key problem.
+        let detail = "";
+        try {
+          const body = await r.json();
+          const first = Array.isArray(body?.errors) ? body.errors[0] : null;
+          detail = String([first?.title, first?.detail].filter(Boolean).join(" — ") || body?.error || "").trim();
+        } catch { /* non-JSON refusal body — the status alone is the truth */ }
+        return { ok: false, error: detail ? `remove.bg ${r.status}: ${detail}` : `remove.bg ${r.status}` };
+      }
       const buf = Buffer.from(await r.arrayBuffer());
       const dataUrl = `data:image/png;base64,${buf.toString("base64")}`;
       item.photo = dataUrl;

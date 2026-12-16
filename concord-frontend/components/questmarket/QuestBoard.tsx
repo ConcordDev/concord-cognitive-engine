@@ -103,6 +103,18 @@ export function QuestBoard({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { load(); }, [kind, sort, difficulty, status, minReward, tag, mine, guildId]);
 
+  // Escape closes the Post dialog from anywhere inside it (focus in a
+  // field included) — the overlay's Enter/Space handler only fires when
+  // the overlay itself holds focus.
+  useEffect(() => {
+    if (!showPost) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowPost(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showPost]);
+
   useEffect(() => {
     if (!showPost) return;
     let cancel = false;

@@ -14,7 +14,7 @@
  */
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { KeyboardProvider } from '@/lib/keyboard';
 
@@ -110,5 +110,45 @@ describe('research lens page — ManifestActionBar removed + Workbench shortcut'
     expect(screen.queryByTestId('research-workbench')).not.toBeInTheDocument();
     fireEvent.keyDown(document.body, { key: 'n', code: 'KeyN' });
     expect(await screen.findByTestId('research-workbench')).toBeInTheDocument();
+  });
+
+  it('FIX-research-004: ArrowRight moves between the Research view tabs', async () => {
+    renderPage();
+    await screen.findAllByText('Research');
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs.length).toBeGreaterThan(1);
+    const selected = tabs.find((t) => t.getAttribute('aria-selected') === 'true');
+    expect(selected).toBeTruthy();
+    selected!.focus();
+    fireEvent.keyDown(selected!, { key: 'ArrowRight' });
+    const idx = tabs.indexOf(selected!);
+    const next = screen.getAllByRole('tab')[(idx + 1) % tabs.length];
+    expect(next.getAttribute('aria-selected')).toBe('true');
+    expect(document.activeElement).toBe(next);
+  });
+
+  it('FIX-research-004 double-step: an ArrowRight the app-wide handler already claimed must not move the view again', async () => {
+    renderPage();
+    await screen.findAllByText('Research');
+    const tabs = screen.getAllByRole('tab');
+    const selected = tabs.find((t) => t.getAttribute('aria-selected') === 'true');
+    expect(selected).toBeTruthy();
+    selected!.focus();
+    // Live, AppShell's document-level overlay keyboard (lib/a11y/
+    // overlay-keyboard) preventDefaults the keydown when it steps a
+    // tablist (focus + click). The page handler must stand down on an
+    // already-claimed key, or the same press steps twice (Library ->
+    // CrossRef -> arXiv). The full live ordering cannot be reproduced
+    // under test — the act environment queues the overlay's click-driven
+    // setActive until the dispatch returns, hiding the mid-press flush
+    // that causes the second step — so this pins the guard directly with
+    // a pre-claimed key: on pre-fix bytes the page handler ignores the
+    // flag and moves; on cured bytes it stands down and the view stays.
+    const ev = new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true });
+    ev.preventDefault();
+    selected!.dispatchEvent(ev);
+    await act(async () => {});
+    expect(selected!.getAttribute('aria-selected')).toBe('true');
+    expect(document.activeElement).toBe(selected!);
   });
 });

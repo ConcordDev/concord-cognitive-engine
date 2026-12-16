@@ -107,6 +107,22 @@ export function ClaimVerificationPanel() {
       });
       if (!r.data.ok) { err(r.data.error ?? 'fact check failed'); return; }
       const res = r.data.result;
+      // FIX-grounding-008: with no evidence rows the handler answers
+      // from its no-evidence branch — a verdict-shaped "unverifiable"
+      // with the message "No evidence provided." (that contract is
+      // pinned in server/tests/grounding-verification-input.test.js).
+      // But no check ran: nothing was scored. Announcing "Verdict:
+      // unverifiable" and recording the non-check in the audit trail
+      // (the walk's symptom: a bare Unverifiable with 0 sources,
+      // filed in the trail as a finding) presents a decline as a
+      // result. Surface the handler's own message with the remedy
+      // instead, and keep the phantom check out of the trail and
+      // off the verdict card. A scored "unverifiable" (evidence was
+      // supplied and weighed) keeps the verdict path below.
+      if (res?.verdict && evidenceRows.length === 0) {
+        err(`${res.message || 'No evidence provided.'} Add at least one evidence item to score this claim.`);
+        return;
+      }
       setFactResult(res);
       if (res?.verdict) {
         ok(`Verdict: ${res.verdict}${res.confidence != null ? ` · evidence score ${Math.round(res.confidence * 100)}%` : ''}.`);
@@ -312,7 +328,7 @@ export function ClaimVerificationPanel() {
     { id: 'credibility', label: 'Source tier',    desc: 'Score the source below',                   icon: FileBadge,   accent: '#06b6d4', handler: actCredibility, disabled: !srcUrl.trim() && !srcName.trim() },
     { id: 'decompose',   label: 'Decompose',      desc: 'Break claim into atomic, verifiable parts', icon: ListTree,   accent: '#8b5cf6', handler: actDecompose,   disabled: !ready },
     { id: 'mint',        label: mintedDtuId      ? 'Saved'     : 'Mint',         desc: mintedDtuId      ? 'Saved — full DTU ID below'          : 'Private verification DTU',                  icon: Sparkles,    accent: '#3b82f6', handler: actMint,        disabled: !ready || !!mintedDtuId },
-    { id: 'dm',          label: 'DM',             desc: 'Send verdict + sources to another user',   icon: Send,        accent: '#ec4899', handler: actDm,          disabled: !ready },
+    { id: 'dm',          label: 'DM',             desc: 'Send verdict + sources to another user',   icon: Send,        accent: '#f472b6', handler: actDm,          disabled: !ready },
     { id: 'publish',     label: publishedDtuId ? 'Published' : 'Publish',        desc: publishedDtuId ? 'Published — full DTU ID below'      : 'Public reviewed-claim DTU + federation',    icon: Globe,       accent: '#15803d', handler: actPublish,     disabled: !ready || !!publishedDtuId },
     { id: 'agent',       label: 'Counter (agent)', desc: 'Strongest counter-evidence + biases',     icon: Wand2,       accent: '#eab308', handler: actAgent,       disabled: !ready },
   ];

@@ -7,7 +7,7 @@ import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
 import { DepthBadge } from '@/components/lens/DepthBadge';
 import { useState, useCallback, useRef, useMemo, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { GitFork, GitBranch, GitMerge, Layers, Loader2, ArrowLeftRight, RefreshCw, Network, Eye, FlaskConical } from 'lucide-react';
+import { GitFork, GitBranch, GitMerge, Layers, Loader2, ArrowLeftRight, RefreshCw, Network, Eye, FlaskConical, Trash2 } from 'lucide-react';
 import { ConnectiveTissueBar } from '@/components/lens/ConnectiveTissueBar';
 import { useLensData } from '@/lib/hooks/use-lens-data';
 import { ErrorState } from '@/components/common/EmptyState';
@@ -93,7 +93,7 @@ export default function ForkLensPage() {
     { lensId: 'fork' }
   );
 
-  const { items: forkItems, isLoading, isError: isError, error: error, refetch: refetch, create, update } = useLensData<ForkData>('fork', 'fork', {
+  const { items: forkItems, isLoading, isError: isError, error: error, refetch: refetch, create, update, remove } = useLensData<ForkData>('fork', 'fork', {
     seed: FORKS_FALLBACK,
   });
 
@@ -123,6 +123,23 @@ export default function ForkLensPage() {
     if (!forkItem) return;
     await update(forkItem.id, { data: { ...forkItem.data, status: 'merged' as const } });
   }, [selectedFork, forkItems, update]);
+
+  // FIX-fork-009 (delete element): the lens offered no unfork/delete
+  // at all — a fork record, once listed, could never be removed from
+  // the surface. Delete sits beside Merge/Fork in the details panel
+  // with the fleet's arm/confirm idiom: the first click arms, the
+  // second removes the record and clears the selection.
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  useEffect(() => { setConfirmingDelete(false); }, [selectedFork]);
+  const handleDelete = useCallback(async () => {
+    if (!selectedFork) return;
+    const forkItem = forkItems.find((f) => (f.title || f.id) === selectedFork);
+    if (!forkItem) return;
+    if (!confirmingDelete) { setConfirmingDelete(true); return; }
+    await remove(forkItem.id);
+    setConfirmingDelete(false);
+    setSelectedFork(null);
+  }, [selectedFork, forkItems, remove, confirmingDelete]);
 
   const [forkNote, setForkNote] = useState<string | null>(null);
 
@@ -169,7 +186,7 @@ export default function ForkLensPage() {
           }`}
         >
           {level > 0 && <GitBranch className="w-4 h-4 text-gray-400" />}
-          {level === 0 && <GitFork className="w-4 h-4 text-neon-purple" />}
+          {level === 0 && <GitFork className="w-4 h-4 text-neon-purple-bright" />}
           <div className="flex-1 text-left">
             <p className="font-medium">{fork.workspace}</p>
             <p className="text-xs text-gray-400">{fork.entityName}</p>
@@ -299,13 +316,13 @@ export default function ForkLensPage() {
           </select>
           <button
             onClick={() => setLayout('tree')}
-            className={`rounded-full px-3 py-1.5 text-sm ${layout === 'tree' ? 'bg-neon-purple/20 text-neon-purple' : 'bg-white/[0.03] text-gray-400'}`}
+            className={`rounded-full px-3 py-1.5 text-sm ${layout === 'tree' ? 'bg-neon-purple/20 text-neon-purple-bright' : 'bg-white/[0.03] text-gray-400'}`}
           >
             Tree
           </button>
           <button
             onClick={() => setLayout('list')}
-            className={`rounded-full px-3 py-1.5 text-sm ${layout === 'list' ? 'bg-neon-purple/20 text-neon-purple' : 'bg-white/[0.03] text-gray-400'}`}
+            className={`rounded-full px-3 py-1.5 text-sm ${layout === 'list' ? 'bg-neon-purple/20 text-neon-purple-bright' : 'bg-white/[0.03] text-gray-400'}`}
           >
             List
           </button>
@@ -484,6 +501,14 @@ export default function ForkLensPage() {
                 <button onClick={handleFork} className="btn-neon purple flex-1 text-sm">
                   <GitFork className="w-3 h-3 mr-1 inline" />
                   Fork
+                </button>
+                <button
+                  onClick={handleDelete}
+                  aria-label={confirmingDelete ? 'Confirm delete fork' : 'Delete fork'}
+                  className="btn-neon flex-1 text-sm focus:outline-none focus:ring-2 focus:ring-rose-500"
+                >
+                  <Trash2 className="w-3 h-3 mr-1 inline" />
+                  {confirmingDelete ? 'Confirm delete' : 'Delete'}
                 </button>
               </div>
             </div>

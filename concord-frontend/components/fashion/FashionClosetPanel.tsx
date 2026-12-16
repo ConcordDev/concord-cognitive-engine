@@ -12,6 +12,7 @@ import { Loader2, Plus, Trash2, Repeat, Scissors, Eye, Shirt, Pencil } from 'luc
 import { lensRun } from '@/lib/api/client';
 import { BOUNDS } from '@/lib/bounds';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
+import { onRovingTabsKeyDown, rovingTabIndex } from '@/lib/a11y/roving-tabs';
 import { cn } from '@/lib/utils';
 import { ErrorState } from '@/components/ui';
 import { closetItemEditInput, CLOSET_COST_MAX } from './closet-item-edit';
@@ -76,10 +77,14 @@ export function FashionClosetPanel({ onChange }: { onChange: () => void }) {
 
   const add = async () => {
     if (!form.name.trim()) { setError('Item name is required.'); return; }
+    // FIX-fashion-006 completion (CB-1451): the name's TITLE bound is a
+    // spoken refusal here, like the cost below — the field's old
+    // maxLength cap truncated silently and the item saved cut at 200.
+    if (form.name.trim().length > BOUNDS.TITLE) { setError('Name must be 200 characters or less.'); return; }
     const costText = form.cost.trim();
     if (costText !== '') {
       const c = Number(costText);
-      if (!Number.isFinite(c) || c < 0 || c > CLOSET_COST_MAX) { setError('Cost must be between $0 and $10,000,000.'); return; }
+      if (!Number.isFinite(c) || c < 0 || c > CLOSET_COST_MAX) { setError('Cost must be between $0 and $1,000,000.'); return; }
     }
     const r = await lensRun('fashion', 'item-add', {
       name: form.name.trim(), category: form.category, brand: form.brand.trim(),
@@ -147,13 +152,19 @@ export function FashionClosetPanel({ onChange }: { onChange: () => void }) {
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <div className="flex flex-wrap gap-1">
-          <button type="button" onClick={() => setFilter('')}
+        {/* FIX-fashion-011 (remainder): the category strip the ticket names
+            is THIS one — PR #2502 wired the section nav above it instead, so
+            live these nine controls were plain buttons: nine Tab stops, no
+            arrows, no tab semantics. The strip now carries the shared
+            roving-tabs contract (lib/a11y/roving-tabs): a tablist with one
+            Tab stop, Left/Right/Home/End move focus and open the category. */}
+        <div className="flex flex-wrap gap-1" role="tablist" aria-label="Closet categories" onKeyDown={onRovingTabsKeyDown}>
+          <button type="button" role="tab" aria-selected={filter === ''} tabIndex={rovingTabIndex(filter === '', 0, true)} onClick={() => setFilter('')}
             className={cn('text-[11px] px-2 py-0.5 rounded-full border', filter === '' ? 'border-fuchsia-700/50 bg-fuchsia-950/40 text-fuchsia-300' : 'border-zinc-700 text-zinc-400')}>
             All
           </button>
-          {CATEGORIES.map((c) => (
-            <button key={c} type="button" onClick={() => setFilter(c)}
+          {CATEGORIES.map((c, i) => (
+            <button key={c} type="button" role="tab" aria-selected={filter === c} tabIndex={rovingTabIndex(filter === c, i + 1, true)} onClick={() => setFilter(c)}
               className={cn('text-[11px] px-2 py-0.5 rounded-full border capitalize', filter === c ? 'border-fuchsia-700/50 bg-fuchsia-950/40 text-fuchsia-300' : 'border-zinc-700 text-zinc-400')}>
               {c}
             </button>
@@ -188,8 +199,9 @@ export function FashionClosetPanel({ onChange }: { onChange: () => void }) {
 
       {showAdd && (
         <div className="grid grid-cols-3 gap-2 bg-zinc-900/70 border border-zinc-800 rounded-xl p-3">
-          <input placeholder="Item name" maxLength={BOUNDS.TITLE} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })}
+          <input placeholder="Item name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })}
             className="col-span-2 bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
+          {form.name.trim().length > BOUNDS.TITLE && <span role="note" className="col-span-full text-xs text-rose-300">Name must be 200 characters or less.</span>}
           <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}
             className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100">
             {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
@@ -201,7 +213,7 @@ export function FashionClosetPanel({ onChange }: { onChange: () => void }) {
           <input placeholder="Cost ($)" inputMode="decimal" value={form.cost} onChange={(e) => setForm({ ...form, cost: e.target.value })}
             className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
           {form.cost.trim() !== '' && Number(form.cost) < 0 && <span role="note" className="col-span-full text-xs text-rose-300">Cost can&apos;t be negative.</span>}
-          {form.cost.trim() !== '' && Number(form.cost) > CLOSET_COST_MAX && <span role="note" className="col-span-full text-xs text-rose-300">Cost must be $10,000,000 or less.</span>}
+          {form.cost.trim() !== '' && Number(form.cost) > CLOSET_COST_MAX && <span role="note" className="col-span-full text-xs text-rose-300">Cost must be $1,000,000 or less.</span>}
           <input placeholder="Photo URL (optional)" value={form.photo} onChange={(e) => { setForm({ ...form, photo: e.target.value }); setVisionNote(null); }}
             className="col-span-2 bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
           <button type="button" onClick={analyzePhoto} disabled={visionBusy || !form.photo.trim()}
@@ -263,8 +275,9 @@ export function FashionClosetPanel({ onChange }: { onChange: () => void }) {
               </div>
               {editingId === i.id && (
                 <div className="mt-2 grid grid-cols-2 gap-1.5">
-                  <input aria-label={`Name for ${i.name}`} maxLength={BOUNDS.TITLE} value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                  <input aria-label={`Name for ${i.name}`} value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
                     className="col-span-2 bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1 text-xs text-zinc-100" />
+                  {editForm.name.trim().length > BOUNDS.TITLE && <span role="note" className="col-span-2 text-xs text-rose-300">Name must be 200 characters or less.</span>}
                   <select aria-label={`Category for ${i.name}`} value={editForm.category} onChange={(e) => setEditForm({ ...editForm, category: e.target.value })}
                     className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1 text-xs text-zinc-100">
                     {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}

@@ -256,6 +256,25 @@ export function scoreAdmission(dtu, opts = {}) {
     else if (dtu?.title || dtu?.human?.summary) score += 1; // title-only media draft
   }
 
+  // Marketplace listing payload: a priced offer is the listing's substance,
+  // the same way a media asset is a media DTU's. The listing's content lives
+  // in meta.listing (title / price / description), which the academic-core
+  // count never sees — without this signal every real listing scored as a
+  // title-only save (1) and failed the public bar (2), so no listing could
+  // ever be published (FIX-marketplace-001). A bare title with no listing
+  // payload still scores title-only and is refused.
+  const _listing = dtu?.meta?.listing;
+  if (
+    _listing &&
+    typeof _listing === "object" &&
+    String(_listing.title || "").trim() &&
+    Number.isFinite(Number(_listing.price)) &&
+    Number(_listing.price) > 0
+  ) {
+    score += 1;
+    if (String(_listing.description || "").trim()) score += 1;
+  }
+
   if (contentClass === "formula") {
     if (_hasComposition(dtu)) score += 2;
   }

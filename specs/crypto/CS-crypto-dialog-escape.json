@@ -1,0 +1,36 @@
+{
+  "id": "CS-crypto-dialog-escape",
+  "lens": "crypto",
+  "why": "Escape closes Crypto's Add holding form",
+  "path": "/lenses/crypto/redesign",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Add holding"
+      }
+    },
+    {
+      "do": "wait",
+      "for": {
+        "role": "dialog"
+      }
+    },
+    {
+      "do": "press",
+      "key": "Escape"
+    }
+  ],
+  "expect": [
+    {
+      "hidden": {
+        "target": {
+          "role": "dialog"
+        }
+      }
+    }
+  ]
+}

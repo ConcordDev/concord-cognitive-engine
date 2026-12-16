@@ -10,6 +10,7 @@ import { guardAnonWrites } from "../lib/lens-authz.js";
 import { lookupUserIdentity } from "../lib/user-identity.js";
 import { handlerFailure } from "../lib/lens-action-dispatch.js";
 import { requireList } from "../lib/lens-inputs.js";
+import { registerLensExportProvider } from "../lib/lens-export.js";
 
 export default function registerQuestmarketActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
@@ -37,6 +38,40 @@ export default function registerQuestmarketActions(registerLensAction) {
     }
   }
   function qmActor(ctx) { return ctx?.actor?.userId || ctx?.userId || "anon"; }
+
+  // NT-questmarket-export_nothing-024: quests/claims live in Maps keyed
+  // by record id, so the generic panel-state export (which reads only
+  // the caller's bucket of a userId-keyed Map) never sees them. Register
+  // the caller-scoped provider: quests the caller posted and claims the
+  // caller made. Read-only; a missing store or signed-out caller
+  // exports nothing.
+  registerLensExportProvider("questmarket", (ctx) => {
+    const s = qmState();
+    const uid = ctx?.actor?.userId || ctx?.userId || null;
+    if (!s || !uid || uid === "anon") return [];
+    const valuesOf = (m) => (m instanceof Map ? [...m.values()] : m && typeof m === "object" ? Object.values(m) : []);
+    const rows = [];
+    for (const q of valuesOf(s.quests)) {
+      if (!q || String(q.poster) !== String(uid)) continue;
+      rows.push({
+        id: q.id, type: "quest",
+        title: q.title || q.id,
+        createdAt: q.createdAt ?? null,
+        data: { ...q },
+      });
+    }
+    for (const c of valuesOf(s.claims)) {
+      if (!c || String(c.claimant) !== String(uid)) continue;
+      const quest = s.quests instanceof Map ? s.quests.get(c.questId) : s.quests?.[c.questId];
+      rows.push({
+        id: c.id, type: "claim",
+        title: quest?.title || c.questId || c.id,
+        createdAt: c.acceptedAt ?? null,
+        data: { ...c },
+      });
+    }
+    return rows;
+  });
   function qmId(p) { return `${p}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`; }
 
   // Public label for a user id. lookupUserIdentity prefers display_name, then

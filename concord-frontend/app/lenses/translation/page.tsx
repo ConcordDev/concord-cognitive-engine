@@ -151,7 +151,7 @@ export default function TranslationLens() {
     <LensShell lensId="translation" asMain={false}>
 
       <DepthBadge lensId="translation" size="sm" className="ml-2" />
-      <div data-lens-theme="translation" className="relative min-h-full px-8 pb-28 pt-6">
+      <div data-lens-theme="translation" className="relative min-h-full px-8 pb-40 pt-6 sm:pb-28">
         <h1 className="mb-2 mt-1 font-vault text-[2.25rem] leading-tight text-zinc-100 sm:text-5xl">Translation</h1>
         <p className="mb-6 max-w-2xl text-[14px] text-zinc-400">
           Machine translation on your own hardware — powered by the local LLM. Text never leaves your server.
@@ -264,7 +264,7 @@ export default function TranslationLens() {
           type="button"
           onClick={focusInput}
           title="Write something to translate (N)"
-          className="fixed bottom-8 right-8 z-30 inline-flex items-center gap-2 rounded-full bg-teal-400 px-6 py-3.5 text-[15px] font-medium text-black shadow-[0_8px_32px_rgba(45,212,191,0.25)] transition-colors hover:bg-teal-300"
+          className="fixed bottom-8 right-8 z-30 hidden items-center gap-2 rounded-full bg-teal-400 px-6 py-3.5 text-[15px] font-medium text-black shadow-[0_8px_32px_rgba(45,212,191,0.25)] transition-colors hover:bg-teal-300 sm:inline-flex"
         >
           <Languages className="h-4 w-4" />
           Translate

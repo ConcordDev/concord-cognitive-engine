@@ -15,6 +15,7 @@ import {
   getGitHubFileContent,
   commitGitHubFile,
   createGitHubBranch,
+  createGitHubPullRequest,
 } from "../lib/connector-client.js";
 
 const GITHUB_ENABLED = process.env.CONCORD_GITHUB_ENABLED !== "0";
@@ -137,6 +138,22 @@ export default function registerGithubActions(registerLensAction) {
       const res = await createGitHubBranch(ctx.db, uid(ctx), params.repo, { branchName: params.branchName, fromRef: params.fromRef });
       if (!res.ok) return fail(res, "branch_create_failed");
       return { ok: true, result: { ref: res.ref, sha: res.sha } };
+    } catch (e) {
+      return { ok: false, error: "handler_error", message: String(e?.message || e) };
+    }
+  });
+
+  // Open a pull request. params: { repo, head, base, title, body?, draft? }.
+  // GitHub's own answer: the PR number and url, or its refusal.
+  registerLensAction("github", "pr-create", async (ctx, _a, params = {}) => {
+    const bad = guard(ctx); if (bad) return bad;
+    if (!params.repo) return { ok: false, error: "repo required" };
+    if (!params.head || !params.base) return { ok: false, error: "head and base required" };
+    if (!params.title) return { ok: false, error: "title required" };
+    try {
+      const res = await createGitHubPullRequest(ctx.db, uid(ctx), params.repo, { head: params.head, base: params.base, title: params.title, body: params.body, draft: params.draft === true });
+      if (!res.ok) return fail(res, "pr_create_failed");
+      return { ok: true, result: { number: res.number, url: res.url, state: res.state, draft: res.draft } };
     } catch (e) {
       return { ok: false, error: "handler_error", message: String(e?.message || e) };
     }

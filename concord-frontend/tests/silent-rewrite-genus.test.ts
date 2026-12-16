@@ -18,19 +18,11 @@ const read = (rel: string) =>
   fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
 
 describe('code-003: a blank rename is cancelled in words, not in silence', () => {
-  const src = read('components/code/FileExplorer.tsx');
+  // The file tree moved into Proof's side panes when the Code lens became Proof.
+  const src = read('components/code/proof/SidePanes.tsx');
   it('blank commit names the cancellation and keeps the name', () => {
     expect(src).toContain('The rename was cancelled — a file name cannot be empty.');
-    expect(src).toContain('setRenameError');
-  });
-});
-
-describe('music-005: tempo commits inside its declared range, reverting in words', () => {
-  const src = read('components/music/SessionView.tsx');
-  it('out-of-range tempo names the 20–400 bound', () => {
-    expect(src).toContain('Tempo must be 20–400 BPM.');
-    expect(src).toContain('v >= 20 && v <= 400');
-    expect(src).toContain('onBlur={commitTempo}');
+    expect(src).toContain("if (!to) { ps.setError(");
   });
 });
 

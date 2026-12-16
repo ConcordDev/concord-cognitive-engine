@@ -15,7 +15,7 @@
  * Every value rendered comes from a real macro response — no mock data.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   TrendingUp, Plus, Loader2, X, Trophy, BarChart3, Tag, Search, Clock,
   Flame, ListOrdered, LogOut, Gavel, ShieldCheck,
@@ -197,6 +197,18 @@ export default function PredictionMarkets() {
     if (selected) document.getElementById('market-detail')?.scrollIntoView({ block: 'start' });
   }, [selected]);
 
+  // Escape closes the market detail, matching the Share dialog
+  // (FIX-markets-007: the detail previously closed only via its
+  // Close button).
+  useEffect(() => {
+    if (!selected) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSelected(null);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [selected]);
+
   useEffect(() => {
     if (tab === 'positions') void loadPositions();
     if (tab === 'leaderboard') void loadLeaderboard();
@@ -211,20 +223,20 @@ export default function PredictionMarkets() {
       <header className="mb-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <TrendingUp className="h-4 w-4 text-indigo-400" />
-          <h2 className="text-sm font-bold uppercase tracking-wider text-indigo-200">Prediction Markets</h2>
-          <span className="text-[10px] text-indigo-500">Polymarket-style · SPARKS · non-extractive</span>
+          <h2 className="text-sm font-bold uppercase tracking-wider text-indigo-200 [.light_&]:text-indigo-700">Prediction Markets</h2>
+          <span className="text-[10px] text-indigo-500 [.light_&]:text-indigo-700">Polymarket-style · SPARKS · non-extractive</span>
         </div>
         <button
           type="button"
           onClick={() => setShowCreate((v) => !v)}
-          className="inline-flex items-center gap-1 rounded-md border border-indigo-500/40 bg-indigo-500/15 px-2.5 py-1 text-xs text-indigo-100 hover:bg-indigo-500/25"
+          className="inline-flex items-center gap-1 rounded-md border border-indigo-500/40 bg-indigo-500/15 px-2.5 py-1 text-xs text-indigo-100 [.light_&]:text-indigo-700 hover:bg-indigo-500/25"
         >
           <Plus className="h-3 w-3" /> Propose market
         </button>
       </header>
 
       {status && (
-        <div className="mb-3 rounded-lg border border-indigo-700/50 bg-indigo-950/60 px-3 py-2 text-xs text-indigo-200">
+        <div className="mb-3 rounded-lg border border-indigo-700/50 bg-indigo-950/60 px-3 py-2 text-xs text-indigo-200 [.light_&]:text-indigo-700">
           {status}
         </div>
       )}
@@ -252,8 +264,8 @@ export default function PredictionMarkets() {
               onClick={() => setTab(t.id)}
               className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs transition ${
                 active
-                  ? 'border border-indigo-500/40 bg-indigo-500/15 text-indigo-200'
-                  : 'border border-transparent text-gray-400 hover:text-gray-200'
+                  ? 'border border-indigo-500/40 bg-indigo-500/15 text-indigo-200 [.light_&]:text-indigo-700'
+                  : 'border border-transparent text-lattice-text/70 hover:text-lattice-text'
               }`}
             >
               <Icon className="h-3 w-3" /> {t.label}
@@ -312,6 +324,28 @@ function CreateMarketForm({
   const [seedSparks, setSeed] = useState('10');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const formRef = useRef<HTMLDivElement>(null);
+
+  // FIX-markets-008: Tab and Shift+Tab wrap inside the dialog instead
+  // of leaving for the page controls behind it.
+  const trapTab = (e: React.KeyboardEvent) => {
+    if (e.key !== 'Tab') return;
+    const root = formRef.current;
+    if (!root) return;
+    const focusables = Array.from(
+      root.querySelectorAll<HTMLElement>('button, input, textarea, select, [tabindex]:not([tabindex="-1"])'),
+    ).filter((el) => !el.hasAttribute('disabled'));
+    if (focusables.length === 0) return;
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  };
 
   const submit = async () => {
     setBusy(true);
@@ -331,10 +365,10 @@ function CreateMarketForm({
   };
 
   return (
-    <div className="mb-3 rounded-lg border border-indigo-500/30 bg-indigo-950/40 p-3">
+    <div ref={formRef} role="dialog" aria-label="Propose a new market" onKeyDown={trapTab} className="mb-3 rounded-lg border border-indigo-500/30 bg-indigo-950/40 p-3">
       <div className="mb-2 flex items-center justify-between">
-        <span className="text-xs font-semibold text-indigo-200">Propose a new market</span>
-        <button type="button" onClick={onClose} className="text-gray-400 hover:text-gray-300" aria-label="Close">
+        <span className="text-xs font-semibold text-indigo-200 [.light_&]:text-indigo-700">Propose a new market</span>
+        <button type="button" onClick={onClose} className="text-lattice-text/70 hover:text-lattice-text" aria-label="Close">
           <X className="h-3.5 w-3.5" />
         </button>
       </div>
@@ -342,42 +376,42 @@ function CreateMarketForm({
         <input
           type="text" value={question} onChange={(e) => setQuestion(e.target.value)}
           placeholder="Question (e.g. Will the raid succeed tonight?)" maxLength={240}
-          className="w-full rounded border border-white/10 bg-black/40 px-2 py-1.5 text-xs text-white"
+          className="w-full rounded border border-lattice-border bg-lattice-void px-2 py-1.5 text-xs text-lattice-text"
         />
         <textarea
           value={resolutionCriteria} onChange={(e) => setCriteria(e.target.value)}
           placeholder="Resolution criteria — exactly how this resolves YES vs NO" rows={2}
-          className="w-full rounded border border-white/10 bg-black/40 px-2 py-1.5 text-xs text-white"
+          className="w-full rounded border border-lattice-border bg-lattice-void px-2 py-1.5 text-xs text-lattice-text"
         />
         <textarea
           value={description} onChange={(e) => setDescription(e.target.value)}
           placeholder="Description / context (optional)" rows={2}
-          className="w-full rounded border border-white/10 bg-black/40 px-2 py-1.5 text-xs text-white"
+          className="w-full rounded border border-lattice-border bg-lattice-void px-2 py-1.5 text-xs text-lattice-text"
         />
         <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
           <select
             value={category} onChange={(e) => setCategory(e.target.value)}
-            className="rounded border border-white/10 bg-black/40 px-2 py-1.5 text-xs text-white"
+            className="rounded border border-lattice-border bg-lattice-void px-2 py-1.5 text-xs text-lattice-text"
           >
             {categories.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
           <input
             type="number" min={0} value={closesIn} onChange={(e) => setClosesIn(e.target.value)}
             placeholder="Closes in (days)"
-            className="rounded border border-white/10 bg-black/40 px-2 py-1.5 text-xs text-white"
+            className="rounded border border-lattice-border bg-lattice-void px-2 py-1.5 text-xs text-lattice-text"
             title="Days until the market closes (0 = no close)"
           />
           <input
             type="number" min={2} max={200} value={seedSparks} onChange={(e) => setSeed(e.target.value)}
             placeholder="Seed ⚡"
-            className="rounded border border-white/10 bg-black/40 px-2 py-1.5 text-xs text-white"
+            className="rounded border border-lattice-border bg-lattice-void px-2 py-1.5 text-xs text-lattice-text"
             title="Creator-funded seed liquidity (SPARKS)"
           />
         </div>
-        {err && <p className="text-[11px] text-rose-400">{err}</p>}
+        {err && <p className="text-[11px] text-rose-400 [.light_&]:text-rose-700">{err}</p>}
         <button
           type="button" onClick={submit} disabled={busy}
-          className="rounded-md border border-indigo-500/40 bg-indigo-500/20 px-3 py-1.5 text-xs text-indigo-100 disabled:opacity-50"
+          className="rounded-md border border-indigo-500/40 bg-indigo-500/20 px-3 py-1.5 text-xs text-indigo-100 [.light_&]:text-indigo-700 disabled:opacity-50"
         >
           {busy ? <Loader2 className="h-3 w-3 animate-spin" /> : 'Create market'}
         </button>
@@ -409,17 +443,17 @@ function BrowseTab({
     <div>
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <div className="relative flex-1 min-w-[160px]">
-          <Search className="pointer-events-none absolute left-2 top-1/2 h-3 w-3 -translate-y-1/2 text-gray-400" />
+          <Search className="pointer-events-none absolute left-2 top-1/2 h-3 w-3 -translate-y-1/2 text-lattice-text/70" />
           <input
             type="text" value={search} onChange={(e) => setSearch(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') onApply(); }}
             placeholder="Search markets…"
-            className="w-full rounded border border-white/10 bg-black/40 py-1.5 pl-7 pr-2 text-xs text-white"
+            className="w-full rounded border border-lattice-border bg-lattice-void py-1.5 pl-7 pr-2 text-xs text-lattice-text"
           />
         </div>
         <select
           value={sort} onChange={(e) => setSort(e.target.value)}
-          className="rounded border border-white/10 bg-black/40 px-2 py-1.5 text-xs text-white"
+          className="rounded border border-lattice-border bg-lattice-void px-2 py-1.5 text-xs text-lattice-text"
         >
           <option value="newest">Newest</option>
           <option value="trending">Trending</option>
@@ -428,7 +462,7 @@ function BrowseTab({
         </select>
         <button
           type="button" onClick={onApply}
-          className="rounded-md border border-indigo-500/40 bg-indigo-500/15 px-2.5 py-1.5 text-xs text-indigo-100"
+          className="rounded-md border border-indigo-500/40 bg-indigo-500/15 px-2.5 py-1.5 text-xs text-indigo-100 [.light_&]:text-indigo-700"
         >
           Apply
         </button>
@@ -438,7 +472,7 @@ function BrowseTab({
         <button
           type="button" onClick={() => { setCategory(''); onApply(); }}
           className={`min-h-11 rounded-full px-3 text-[10px] ${
-            category === '' ? 'bg-indigo-500/25 text-indigo-100' : 'bg-lattice-elevated/60 text-gray-400'
+            category === '' ? 'bg-indigo-500/25 text-indigo-100 [.light_&]:text-indigo-700' : 'bg-lattice-elevated/60 text-lattice-text/70'
           }`}
         >
           all
@@ -447,11 +481,11 @@ function BrowseTab({
           <button
             key={c} type="button" onClick={() => { setCategory(c); onApply(); }}
             className={`inline-flex min-h-11 items-center gap-1 rounded-full px-3 text-[10px] ${
-              category === c ? 'bg-indigo-500/25 text-indigo-100' : 'bg-lattice-elevated/60 text-gray-400'
+              category === c ? 'bg-indigo-500/25 text-indigo-100 [.light_&]:text-indigo-700' : 'bg-lattice-elevated/60 text-lattice-text/70'
             }`}
           >
             <Tag className="h-2.5 w-2.5" />{c}
-            <span className="text-gray-400">{facets[c] ?? 0}</span>
+            <span className="text-lattice-text/70">{facets[c] ?? 0}</span>
           </button>
         ))}
       </div>
@@ -478,15 +512,15 @@ function BrowseTab({
                 className="w-full rounded-lg border border-lattice-border/50 bg-lattice-surface/70 p-3 text-left hover:border-indigo-600/50"
               >
                 <div className="mb-1 flex items-start justify-between gap-2">
-                  <span className="text-sm font-semibold text-white">{m.question}</span>
+                  <span className="text-sm font-semibold text-lattice-text">{m.question}</span>
                   <span className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] ${
-                    m.status === 'open' ? 'bg-emerald-900/50 text-emerald-300'
+                    m.status === 'open' ? 'bg-emerald-900/50 text-emerald-300 [.light_&]:text-emerald-700'
                       : m.status === 'resolved' ? 'bg-indigo-900/50 text-indigo-300'
-                        : 'bg-lattice-elevated text-gray-400'
+                        : 'bg-lattice-elevated text-lattice-text/70'
                   }`}>{m.status}</span>
                 </div>
                 <ProbabilityBar yesPercent={m.yesPercent} />
-                <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono tabular-nums text-[10px] text-gray-400">
+                <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono tabular-nums text-[10px] text-lattice-text/70">
                   <span className="inline-flex items-center gap-1"><Tag className="h-2.5 w-2.5" />{m.category}</span>
                   <span>pool {m.totalPool} ⚡</span>
                   <span>{m.tradeCount} trades</span>
@@ -499,7 +533,7 @@ function BrowseTab({
                     </span>
                   )}
                   {sort === 'trending' && m.tradeCount > 0 && (
-                    <span className="inline-flex items-center gap-1 text-amber-400"><Flame className="h-2.5 w-2.5" />hot</span>
+                    <span className="inline-flex items-center gap-1 text-amber-400 [.light_&]:text-amber-700"><Flame className="h-2.5 w-2.5" />hot</span>
                   )}
                 </p>
               </button>
@@ -519,8 +553,8 @@ function ProbabilityBar({ yesPercent }: { yesPercent: number }) {
         <div className="bg-rose-600" style={{ width: `${100 - yesPercent}%` }} />
       </div>
       <div className="mt-0.5 flex justify-between text-[10px] font-mono tabular-nums">
-        <span className="text-emerald-400">YES {yesPercent}%</span>
-        <span className="text-rose-400">NO {100 - yesPercent}%</span>
+        <span className="text-emerald-400 [.light_&]:text-emerald-700">YES {yesPercent}%</span>
+        <span className="text-rose-400 [.light_&]:text-rose-700">NO {100 - yesPercent}%</span>
       </div>
     </div>
   );
@@ -650,31 +684,31 @@ function MarketDetail({
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/70 p-4">
       <div className="my-8 w-full max-w-2xl rounded-xl border border-indigo-700/50 bg-lattice-deep p-5">
         <div className="mb-3 flex items-start justify-between gap-3">
-          <h3 className="text-base font-bold text-white">{market?.question || 'Loading…'}</h3>
-          <button type="button" onClick={onClose} className="shrink-0 text-gray-400 hover:text-gray-300" aria-label="Close">
+          <h3 className="text-base font-bold text-lattice-text">{market?.question || 'Loading…'}</h3>
+          <button type="button" onClick={onClose} className="shrink-0 text-lattice-text/70 hover:text-lattice-text" aria-label="Close">
             <X className="h-4 w-4" />
           </button>
         </div>
 
         {!market ? (
-          <div className="flex items-center justify-center py-10 text-xs text-gray-400">
+          <div className="flex items-center justify-center py-10 text-xs text-lattice-text/70">
             <Loader2 className="mr-2 h-4 w-4 animate-spin" />Loading market…
           </div>
         ) : (
           <div className="space-y-4">
             <ProbabilityBar yesPercent={market.yesPercent} />
-            <p className="text-[11px] text-gray-400">
-              <span className="font-semibold text-gray-300">Resolution criteria: </span>
+            <p className="text-[11px] text-lattice-text/70">
+              <span className="font-semibold text-lattice-text">Resolution criteria: </span>
               {market.resolutionCriteria}
             </p>
-            {market.description && <p className="text-[11px] text-gray-400">{market.description}</p>}
-            <p className="font-mono tabular-nums text-[10px] text-gray-400">
+            {market.description && <p className="text-[11px] text-lattice-text/70">{market.description}</p>}
+            <p className="font-mono tabular-nums text-[10px] text-lattice-text/70">
               {market.category} · pool {market.totalPool} ⚡ · {market.tradeCount} trades · status {market.status}
             </p>
 
             {/* Price-history chart */}
             <div>
-              <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-gray-400">
+              <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-lattice-text/70">
                 Odds over time (YES %)
               </p>
               <ChartKit
@@ -695,7 +729,7 @@ function MarketDetail({
                     <button
                       type="button" onClick={() => setSide('yes')}
                       className={`flex-1 min-h-11 rounded py-1.5 text-xs font-medium ${
-                        side === 'yes' ? 'bg-emerald-700 text-white' : 'bg-lattice-elevated text-gray-400'
+                        side === 'yes' ? 'bg-emerald-700 text-white' : 'bg-lattice-elevated text-lattice-text/70'
                       }`}
                     >
                       YES {odds ? `· ${odds.yesMultiple}×` : ''}
@@ -703,23 +737,23 @@ function MarketDetail({
                     <button
                       type="button" onClick={() => setSide('no')}
                       className={`flex-1 min-h-11 rounded py-1.5 text-xs font-medium ${
-                        side === 'no' ? 'bg-rose-700 text-white' : 'bg-lattice-elevated text-gray-400'
+                        side === 'no' ? 'bg-rose-700 text-white' : 'bg-lattice-elevated text-lattice-text/70'
                       }`}
                     >
                       NO {odds ? `· ${odds.noMultiple}×` : ''}
                     </button>
                   </div>
                   <div className="flex items-center gap-2">
-                    <label className="text-[10px] text-gray-400">Stake ⚡</label>
+                    <label className="text-[10px] text-lattice-text/70">Stake ⚡</label>
                     <input
                       type="number" min={1} value={stake}
                       onChange={(e) => setStake(Math.max(1, Number(e.target.value) || 1))}
-                      className="w-20 rounded border border-lattice-border bg-lattice-void px-2 py-1 text-xs text-white font-mono tabular-nums text-right"
+                      className="w-20 rounded border border-lattice-border bg-lattice-void px-2 py-1 text-xs text-lattice-text font-mono tabular-nums text-right"
                     />
                     {odds && (
-                      <span className="text-[10px] text-gray-400">
+                      <span className="text-[10px] text-lattice-text/70">
                         payout if win:{' '}
-                        <span className="text-amber-400">
+                        <span className="text-amber-400 [.light_&]:text-amber-700">
                           {side === 'yes' ? odds.yesStakePayoutIfWin : odds.noStakePayoutIfWin} ⚡
                         </span>
                       </span>
@@ -736,7 +770,7 @@ function MarketDetail({
                       <input
                         type="number" min={0.01} max={0.99} step={0.01} value={limitPrice}
                         onChange={(e) => setLimitPrice(e.target.value)}
-                        className="w-16 rounded border border-lattice-border bg-lattice-void px-1.5 py-1 text-xs text-white font-mono tabular-nums text-right"
+                        className="w-16 rounded border border-lattice-border bg-lattice-void px-1.5 py-1 text-xs text-lattice-text font-mono tabular-nums text-right"
                         title="Limit price (probability 0-1)"
                       />
                       <button
@@ -752,21 +786,21 @@ function MarketDetail({
                 {/* Order book depth */}
                 {book && (
                   <div>
-                    <p className="mb-1 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-gray-400">
+                    <p className="mb-1 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-lattice-text/70">
                       <ListOrdered className="h-3 w-3" /> Order book depth · {book.restingCount} resting
                     </p>
                     <DepthChart yesBids={book.yesBids} noBids={book.noBids} midProbability={book.currentYesProbability} />
                     {book.myOrders.filter((o) => o.status === 'open').length > 0 && (
                       <div className="mt-2 space-y-1">
-                        <p className="text-[10px] uppercase text-gray-400">My resting orders</p>
+                        <p className="text-[10px] uppercase text-lattice-text/70">My resting orders</p>
                         {book.myOrders.filter((o) => o.status === 'open').map((o) => (
-                          <div key={o.id} className="flex items-center justify-between rounded border border-white/5 bg-black/30 px-2 py-1 text-[11px]">
-                            <span className="font-mono text-gray-300">
+                          <div key={o.id} className="flex items-center justify-between rounded border border-lattice-border bg-lattice-void px-2 py-1 text-[11px]">
+                            <span className="font-mono text-lattice-text">
                               {o.side.toUpperCase()} {o.stakeSparks} ⚡ @ {o.limitPrice}
                             </span>
                             <button
                               type="button" onClick={() => cancelOrder(o.id)}
-                              className="text-gray-400 hover:text-rose-400"
+                              className="text-lattice-text/70 hover:text-rose-400 [.light_&]:text-rose-700"
                             >
                               cancel
                             </button>
@@ -779,28 +813,28 @@ function MarketDetail({
 
                 {authLoading ? null : isCreator ? (
                   <div className="rounded-lg border border-lattice-border bg-lattice-void/40 p-3">
-                    <p className="text-[11px] text-gray-300">
+                    <p className="text-[11px] text-lattice-text">
                       A neutral resolver settles this market. You can edit the description while it is open. Cancel stays available until someone holds a position.
                     </p>
-                    <label className="mt-2 block text-[10px] uppercase text-gray-400">
+                    <label className="mt-2 block text-[10px] uppercase text-lattice-text/70">
                       Description
                       <textarea
                         value={editDescription}
                         onChange={(e) => setEditDescription(e.target.value)}
                         rows={2}
-                        className="mt-1 w-full rounded border border-white/10 bg-black/30 px-2 py-1 text-xs normal-case text-gray-200"
+                        className="mt-1 w-full rounded border border-lattice-border bg-lattice-void px-2 py-1 text-xs normal-case text-lattice-text"
                       />
                     </label>
                     <div className="mt-2 flex gap-2">
                       <button
                         type="button" onClick={saveDescription} disabled={busy}
-                        className="rounded-md border border-white/15 bg-white/5 px-3 py-1.5 text-xs text-gray-100 disabled:opacity-50"
+                        className="rounded-md border border-white/15 bg-white/5 px-3 py-1.5 text-xs text-lattice-text disabled:opacity-50"
                       >
                         Save description
                       </button>
                       <button
                         type="button" onClick={cancelMarket} disabled={busy}
-                        className="rounded-md border border-rose-500/40 bg-rose-500/15 px-3 py-1.5 text-xs text-rose-100 disabled:opacity-50"
+                        className="rounded-md border border-rose-500/40 bg-rose-500/15 px-3 py-1.5 text-xs text-rose-100 [.light_&]:text-rose-800 disabled:opacity-50"
                       >
                         Cancel market
                       </button>
@@ -808,20 +842,20 @@ function MarketDetail({
                   </div>
                 ) : me ? (
                 <details className="rounded-lg border border-lattice-border bg-lattice-void/40 p-3">
-                  <summary className="flex cursor-pointer items-center gap-1.5 text-[11px] font-semibold text-gray-300">
+                  <summary className="flex cursor-pointer items-center gap-1.5 text-[11px] font-semibold text-lattice-text">
                     <Gavel className="h-3 w-3" /> Resolve market
                   </summary>
                   <div className="mt-2 space-y-2">
                     <div className="flex gap-2">
                       <button
                         type="button" onClick={() => setResolveOutcome('yes')}
-                        className={`min-h-11 flex-1 rounded py-1 text-xs ${resolveOutcome === 'yes' ? 'bg-emerald-700 text-white' : 'bg-lattice-elevated text-gray-400'}`}
+                        className={`min-h-11 flex-1 rounded py-1 text-xs ${resolveOutcome === 'yes' ? 'bg-emerald-700 text-white' : 'bg-lattice-elevated text-lattice-text/70'}`}
                       >
                         YES
                       </button>
                       <button
                         type="button" onClick={() => setResolveOutcome('no')}
-                        className={`min-h-11 flex-1 rounded py-1 text-xs ${resolveOutcome === 'no' ? 'bg-rose-700 text-white' : 'bg-lattice-elevated text-gray-400'}`}
+                        className={`min-h-11 flex-1 rounded py-1 text-xs ${resolveOutcome === 'no' ? 'bg-rose-700 text-white' : 'bg-lattice-elevated text-lattice-text/70'}`}
                       >
                         NO
                       </button>
@@ -829,23 +863,23 @@ function MarketDetail({
                     <textarea
                       value={evidence} onChange={(e) => setEvidence(e.target.value)}
                       placeholder="Evidence — how was this verified? (>= 8 chars)" rows={2}
-                      className="w-full rounded border border-white/10 bg-black/40 px-2 py-1.5 text-xs text-white"
+                      className="w-full rounded border border-lattice-border bg-lattice-void px-2 py-1.5 text-xs text-lattice-text"
                     />
                     <input
                       type="text" value={evidenceUrl} onChange={(e) => setEvidenceUrl(e.target.value)}
                       placeholder="Evidence URL (optional)"
-                      className="w-full rounded border border-white/10 bg-black/40 px-2 py-1.5 text-xs text-white"
+                      className="w-full rounded border border-lattice-border bg-lattice-void px-2 py-1.5 text-xs text-lattice-text"
                     />
                     <button
                       type="button" onClick={resolve} disabled={busy}
-                      className="rounded-md border border-amber-500/40 bg-amber-500/15 px-3 py-1.5 text-xs text-amber-100 disabled:opacity-50"
+                      className="rounded-md border border-amber-500/40 bg-amber-500/15 px-3 py-1.5 text-xs text-amber-100 [.light_&]:text-amber-800 disabled:opacity-50"
                     >
                       Resolve &amp; settle
                     </button>
                   </div>
                 </details>
                 ) : (
-                  <p className="text-[11px] text-gray-400">Sign in to resolve this market.</p>
+                  <p className="text-[11px] text-lattice-text/70">Sign in to resolve this market.</p>
                 )}
               </>
             )}
@@ -853,10 +887,10 @@ function MarketDetail({
             {/* Resolution / dispute view */}
             {resolution?.resolved && (
               <div className="rounded-lg border border-indigo-700/40 bg-indigo-950/40 p-3">
-                <p className="flex items-center gap-1.5 text-[11px] font-semibold text-indigo-200">
+                <p className="flex items-center gap-1.5 text-[11px] font-semibold text-indigo-200 [.light_&]:text-indigo-700">
                   <ShieldCheck className="h-3.5 w-3.5" /> Resolved {resolution.resolution.outcome?.toUpperCase()}
                 </p>
-                <p className="mt-1 text-[11px] text-gray-300">{resolution.resolution.evidence}</p>
+                <p className="mt-1 text-[11px] text-lattice-text">{resolution.resolution.evidence}</p>
                 {resolution.resolution.evidenceUrl && (
                   <a
                     href={resolution.resolution.evidenceUrl} target="_blank" rel="noreferrer"
@@ -865,7 +899,7 @@ function MarketDetail({
                     evidence source
                   </a>
                 )}
-                <p className="mt-1 font-mono tabular-nums text-[10px] text-gray-400">
+                <p className="mt-1 font-mono tabular-nums text-[10px] text-lattice-text/70">
                   {resolution.winners} winners · {resolution.losers} losers · settled {resolution.settledPositions}
                   {' · '}final YES {Math.round((resolution.finalYesProbability || 0) * 100)}%
                 </p>
@@ -916,19 +950,19 @@ function PositionsTab({
       {positions.map((p) => (
         <li key={p.id} className="rounded-lg border border-lattice-border bg-lattice-surface/60 p-3">
           <div className="flex items-start justify-between gap-2">
-            <span className="text-xs text-white">{p.question || `Market ${p.marketId}`}</span>
-            <span className={`shrink-0 text-xs font-semibold ${p.side === 'yes' ? 'text-emerald-400' : 'text-rose-400'}`}>
+            <span className="text-xs text-lattice-text">{p.question || `Market ${p.marketId}`}</span>
+            <span className={`shrink-0 text-xs font-semibold ${p.side === 'yes' ? 'text-emerald-400 [.light_&]:text-emerald-700' : 'text-rose-400 [.light_&]:text-rose-700'}`}>
               {p.side.toUpperCase()} · {p.stakeSparks} ⚡
             </span>
           </div>
-          <p className="mt-1 font-mono tabular-nums text-[10px] text-gray-400">
+          <p className="mt-1 font-mono tabular-nums text-[10px] text-lattice-text/70">
             entry {Math.round(p.entryPrice * 100)}% · status {p.status}
             {p.status === 'open' && p.currentValue != null && (
               <>
                 {' · mkt value '}
-                <span className="text-gray-300">{p.currentValue} ⚡</span>
+                <span className="text-lattice-text">{p.currentValue} ⚡</span>
                 {' · uPnL '}
-                <span className={(p.unrealizedPnl ?? 0) >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
+                <span className={(p.unrealizedPnl ?? 0) >= 0 ? 'text-emerald-400 [.light_&]:text-emerald-700' : 'text-rose-400 [.light_&]:text-rose-700'}>
                   {(p.unrealizedPnl ?? 0) >= 0 ? '+' : ''}{p.unrealizedPnl}
                 </span>
               </>
@@ -936,11 +970,11 @@ function PositionsTab({
             {p.status !== 'open' && p.realizedPnl != null && (
               <>
                 {' · realized '}
-                <span className={p.realizedPnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
+                <span className={p.realizedPnl >= 0 ? 'text-emerald-400 [.light_&]:text-emerald-700' : 'text-rose-400 [.light_&]:text-rose-700'}>
                   {p.realizedPnl >= 0 ? '+' : ''}{p.realizedPnl} ⚡
                 </span>
                 {p.payoutSparks != null && p.payoutSparks > 0 && (
-                  <span className="text-amber-400"> · paid {p.payoutSparks} ⚡</span>
+                  <span className="text-amber-400 [.light_&]:text-amber-700"> · paid {p.payoutSparks} ⚡</span>
                 )}
               </>
             )}
@@ -948,7 +982,7 @@ function PositionsTab({
           {p.status === 'open' && p.marketStatus === 'open' && (
             <button
               type="button" onClick={() => cashOut(p.id)} disabled={busy === p.id}
-              className="mt-2 inline-flex items-center gap-1 rounded border border-amber-500/40 bg-amber-500/15 px-2 py-1 text-[11px] text-amber-100 disabled:opacity-50"
+              className="mt-2 inline-flex items-center gap-1 rounded border border-amber-500/40 bg-amber-500/15 px-2 py-1 text-[11px] text-amber-100 [.light_&]:text-amber-800 disabled:opacity-50"
             >
               {busy === p.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <LogOut className="h-3 w-3" />}
               Cash out
@@ -977,7 +1011,7 @@ function LeaderboardTab({ rows }: { rows: PMLeaderRow[] }) {
   return (
     <div className="overflow-hidden rounded-lg border border-lattice-border">
       <table className="w-full text-xs">
-        <thead className="bg-black/40 text-[10px] uppercase text-gray-400">
+        <thead className="bg-lattice-void text-[10px] uppercase text-lattice-text/70">
           <tr>
             <th className="px-2 py-1.5 text-left">#</th>
             <th className="px-2 py-1.5 text-left">Forecaster</th>
@@ -989,19 +1023,19 @@ function LeaderboardTab({ rows }: { rows: PMLeaderRow[] }) {
         </thead>
         <tbody>
           {rows.map((r) => (
-            <tr key={r.userId} className="border-t border-white/5">
-              <td className="px-2 py-1.5 font-mono tabular-nums text-gray-400">{r.rank}</td>
-              <td className="px-2 py-1.5 font-mono tabular-nums text-gray-200">{r.userId}</td>
-              <td className={`px-2 py-1.5 text-right font-mono tabular-nums ${r.realizedPnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+            <tr key={r.userId} className="border-t border-lattice-border">
+              <td className="px-2 py-1.5 font-mono tabular-nums text-lattice-text/70">{r.rank}</td>
+              <td className="px-2 py-1.5 font-mono tabular-nums text-lattice-text">{r.userId}</td>
+              <td className={`px-2 py-1.5 text-right font-mono tabular-nums ${r.realizedPnl >= 0 ? 'text-emerald-400 [.light_&]:text-emerald-700' : 'text-rose-400 [.light_&]:text-rose-700'}`}>
                 {r.realizedPnl >= 0 ? '+' : ''}{r.realizedPnl} ⚡
               </td>
-              <td className="px-2 py-1.5 text-right font-mono tabular-nums text-gray-400">
+              <td className="px-2 py-1.5 text-right font-mono tabular-nums text-lattice-text/70">
                 {r.winRate != null ? `${Math.round(r.winRate * 100)}%` : '—'}
               </td>
-              <td className="px-2 py-1.5 text-right font-mono tabular-nums text-gray-400">
+              <td className="px-2 py-1.5 text-right font-mono tabular-nums text-lattice-text/70">
                 {r.roi != null ? `${r.roi >= 0 ? '+' : ''}${Math.round(r.roi * 100)}%` : '—'}
               </td>
-              <td className="px-2 py-1.5 text-right font-mono tabular-nums text-gray-400">{r.wins}/{r.losses}</td>
+              <td className="px-2 py-1.5 text-right font-mono tabular-nums text-lattice-text/70">{r.wins}/{r.losses}</td>
             </tr>
           ))}
         </tbody>

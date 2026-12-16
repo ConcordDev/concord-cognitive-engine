@@ -48,7 +48,10 @@ describe('DTUExportButton (Q16)', () => {
     const body = post.mock.calls[0][1] as { data: { source?: string; items?: { title: string }[] } };
     expect(body.data.source).toBe('lens-export');
     expect(body.data.items?.[0].title).toBe('Dentist appointment');
-    expect(addToast).not.toHaveBeenCalled();
+    // A successful export raises one confirmation toast naming the file (paper-012) — and no error.
+    expect(addToast).toHaveBeenCalledTimes(1);
+    expect(addToast.mock.calls[0][0].type).toBe('success');
+    expect(addToast.mock.calls[0][0].message).toMatch(/Exported calendar-\d+\.dtu/);
   });
 
   it('empty data and zero export rows: honest toast, no download', async () => {
@@ -92,5 +95,15 @@ describe('DTUExportButton (Q16)', () => {
     await waitFor(() => expect(addToast).toHaveBeenCalledTimes(1));
     expect(addToast.mock.calls[0][0].message).toMatch(/could not load/);
     expect(post).not.toHaveBeenCalled();
+  });
+
+  it('FIX-platform-008: the compact .dtu button carries the 44px touch-target floor', () => {
+    render(<DTUExportButton domain="platform" data={{}} compact />);
+    expect(screen.getByRole('button', { name: /Export platform data as .dtu/ }).className).toContain('min-h-11');
+  });
+
+  it('FIX-platform-008: the full-size .dtu button carries the same 44px floor', () => {
+    render(<DTUExportButton domain="platform" data={{}} />);
+    expect(screen.getByRole('button', { name: 'Export .dtu' }).className).toContain('min-h-11');
   });
 });

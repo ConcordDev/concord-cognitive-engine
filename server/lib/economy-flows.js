@@ -76,7 +76,18 @@ export function factionEconomyState(db, worldId, factionId) {
     `SELECT debtor_id, amount, collateral_id FROM extraction_loans WHERE world_id = ? AND creditor_id = ? AND status = 'active'`,
     worldId, factionId
   );
-  return { ok: true, factionId, treasury: realm?.treasury ?? null, fundedBy, liensAgainst, funds, liensHeld };
+  // FIX-ledger-001 (CB-1451 hand-walk leg): a funder holds no realm
+  // treasury of its own, so a funder dossier's economy data is the funded
+  // factions' treasuries — the war chests the parity keeps lit. Surface
+  // them per funded faction (same realms lookup shape as the treasury
+  // read above) so the dossier shows the parity flow's money instead of
+  // a blanket 'unknown' on the funder's own side.
+  const fundedTreasuries = funds.map((fid) => {
+    const r = safeAll(db, `SELECT treasury FROM realms WHERE world_id = ? AND faction_id = ?`, worldId, fid)[0]
+      || safeAll(db, `SELECT treasury FROM realms WHERE id = ?`, fid)[0] || null;
+    return { factionId: fid, treasury: r?.treasury ?? null };
+  });
+  return { ok: true, factionId, treasury: realm?.treasury ?? null, fundedBy, liensAgainst, funds, liensHeld, fundedTreasuries };
 }
 
 /** Generic recent-flow rollup from the economy ledger (best-effort; the world has no per-row world_id). */

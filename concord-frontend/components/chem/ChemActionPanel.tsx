@@ -244,7 +244,7 @@ export function ChemActionPanel() {
     { id: 'ph' as ActionId, label: 'pH', desc: 'calc-ph from conc.', icon: FlaskConical, accent: '#f59e0b', handler: actPh },
     { id: 'dilution' as ActionId, label: 'Dilution', desc: 'M1V1=M2V2', icon: Droplets, accent: '#06b6d4', handler: actDilution },
     { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Mint', desc: mintedDtuId || 'Private lab DTU', icon: Sparkles, accent: '#8b5cf6', handler: actMint },
-    { id: 'dm' as ActionId, label: 'DM', desc: 'Send bench results', icon: Send, accent: '#ec4899', handler: actDm },
+    { id: 'dm' as ActionId, label: 'DM', desc: 'Send bench results', icon: Send, accent: '#f472b6', handler: actDm },
     { id: 'publish' as ActionId, label: publishedDtuId ? 'Published' : 'Publish', desc: publishedDtuId || 'Public compound', icon: Globe, accent: '#15803d', handler: actPublish },
     { id: 'agent' as ActionId, label: 'Brief', desc: 'Agent: use + safety', icon: Wand2, accent: '#eab308', handler: actAgent },
   ];
@@ -329,7 +329,7 @@ export function ChemActionPanel() {
         </div>
       </div>
 
-      <div className="grid grid-cols-4 gap-2">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
         <div className="text-[10px] uppercase tracking-wider text-red-400 font-semibold col-span-4">Flame temperature (Turns 3e reference at CH4, phi 1, 300 K, 1 atm)</div>
         <select aria-label="Equilibrium fuel" value={eqFuel} onChange={(e) => setEqFuel(e.target.value as 'CH4' | 'H2')} className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white"><option value="CH4">CH4</option><option value="H2">H2</option></select>
         <input type="text" aria-label="Equivalence ratio phi" value={eqPhi} onChange={(e) => setEqPhi(e.target.value)} className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white font-mono" placeholder="phi" />

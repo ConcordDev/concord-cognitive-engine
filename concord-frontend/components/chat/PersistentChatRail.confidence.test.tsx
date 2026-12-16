@@ -128,3 +128,59 @@ describe('PersistentChatRail — low-confidence label (INC-152)', () => {
     expect(screen.queryByText('Low confidence, backup model')).not.toBeInTheDocument();
   });
 });
+
+describe('PersistentChatRail — failed BYO key notice', () => {
+  afterEach(() => { vi.clearAllMocks(); });
+  const NOTICE = "Your DeepSeek key didn't work: the provider rejected the key (deepseek_401). Concord's free brain answered instead.";
+
+  it('says the key failed and links to the keys page when chat:complete carries byoFallback', () => {
+    render(<PersistentChatRail currentLens="chat" />);
+    act(() => {
+      emitSocket('chat:complete', {
+        sessionId: 'test-session',
+        response: 'Free brain reply.',
+        byoFallback: { provider: 'deepseek', error: 'deepseek_401', message: NOTICE },
+      });
+    });
+    expect(screen.getByRole('status')).toHaveTextContent(NOTICE);
+    expect(screen.getByRole('link', { name: 'Check your key' })).toHaveAttribute('href', '/lenses/byo-keys');
+  });
+
+  it('shows nothing for a normal reply or a malformed byoFallback', () => {
+    render(<PersistentChatRail currentLens="chat" />);
+    act(() => {
+      emitSocket('chat:complete', { sessionId: 'test-session', response: 'Normal reply.' });
+      emitSocket('chat:complete', { sessionId: 'test-session', response: 'Odd reply.', byoFallback: { provider: 'x' } });
+    });
+    expect(screen.getByText('Odd reply.')).toBeInTheDocument();
+    expect(screen.queryByText(/key didn't work/)).not.toBeInTheDocument();
+  });
+});
+
+describe('PersistentChatRail — the user\'s own limit stopped the call', () => {
+  afterEach(() => { vi.clearAllMocks(); });
+  const MSG = "You're over your cap: the $5.00 monthly budget you set for your OpenAI key ($5.12 spent this month, estimated). Nothing was sent to OpenAI and no other model answered. Raise or clear the budget, or wait for next month.";
+  const LIMIT = { provider: 'openai', error: 'byo_budget_exceeded', message: MSG, action: { label: 'Change your limits', href: '/lenses/byo-keys' } };
+
+  it('shows the reason as the reply and one link to change the limit', () => {
+    render(<PersistentChatRail currentLens="chat" />);
+    act(() => { emitSocket('chat:complete', { sessionId: 'test-session', response: MSG, byoLimit: LIMIT }); });
+    expect(screen.getByText(MSG)).toBeInTheDocument();
+    const link = screen.getByTestId('byo-limit-action');
+    expect(link).toHaveTextContent('Change your limits');
+    expect(link).toHaveAttribute('href', '/lenses/byo-keys');
+    expect(screen.queryByText(/free brain answered/)).not.toBeInTheDocument();
+  });
+
+  it('ignores a limit whose link is not a same-site path', () => {
+    render(<PersistentChatRail currentLens="chat" />);
+    act(() => {
+      emitSocket('chat:complete', {
+        sessionId: 'test-session', response: 'Odd limit.',
+        byoLimit: { ...LIMIT, action: { label: 'Change your limits', href: '//evil.example/x' } },
+      });
+    });
+    expect(screen.getByText('Odd limit.')).toBeInTheDocument();
+    expect(screen.queryByTestId('byo-limit-action')).not.toBeInTheDocument();
+  });
+});

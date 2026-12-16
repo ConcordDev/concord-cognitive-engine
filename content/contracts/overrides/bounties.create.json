@@ -25,7 +25,7 @@
     { "input": { "title": "Fix the auth bug", "description": "sessions drop on refresh; needs a patch", "category": "security", "rewardCc": 250 }, "expect": { "ok": true } },
     { "input": { "title": "short", "description": "long enough description here", "rewardCc": 10 }, "expect": { "ok": false, "error": "title must be at least 6 characters" } },
     { "input": { "title": "Valid title here", "description": "tiny", "rewardCc": 10 }, "expect": { "ok": false, "error": "description must be at least 12 characters" } },
-    { "input": { "title": "Poisoned reward bounty", "description": "absurd reward must reject", "rewardCc": 1e308 }, "expect": { "ok": false, "error": "invalid numeric field: rewardCc" } }
+    { "input": { "title": "Poisoned reward bounty", "description": "absurd reward must reject", "rewardCc": 1e308 }, "expect": { "ok": false, "error": "Reward must be a whole number between 1 and 1,000,000 CC" } }
   ],
   "_note": "bounties.create posts a custom bounty into globalThis._concordSTATE.bountiesLens scoped to the caller (the assassin's internal owner actor). title >= 6 chars + description >= 12 chars required. rewardCc is fail-CLOSED via badNumericField BEFORE any state write — a poisoned value (NaN/Infinity/-1/1e308/>1e6) returns ok:false 'invalid numeric field: rewardCc', never a fabricated pool. When milestones[] are supplied the pool is their reward sum and rewardCc is overridden to match; a poisoned milestone reward rejects with 'invalid numeric field: milestones[i].rewardCc'. poolCc always equals rewardCc on a fresh bounty; paidCc starts at 0; status starts 'open'. No real wallet/CC is minted — earnings are an in-memory leaderboard counter only."
 }

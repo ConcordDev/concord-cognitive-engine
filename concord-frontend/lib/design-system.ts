@@ -95,8 +95,13 @@ const btnNeon = (color: 'blue' | 'purple' | 'cyan' | 'green' | 'pink' = 'blue') 
   `${btnBase} px-4 py-2 bg-neon-${color}/20 text-neon-${color} border border-neon-${color}/50 hover:bg-neon-${color}/30 focus:ring-neon-${color}`;
 
 /** Inputs */
+// FIX-ar-009 (shared root cause): was `text-white` — a hardcoded Tailwind
+// utility that stays white regardless of theme, so light mode rendered
+// white-on-white typed text (bg-lattice-surface flips to #ffffff in light
+// theme: 1.0:1). `text-lattice-text` flips with the theme (#e4e4e7 dark /
+// #18181b light): typed-text contrast 14.68:1 dark, 17.72:1 light.
 const input =
-  'w-full px-3 py-2 bg-lattice-surface border border-lattice-border rounded-lg text-white placeholder:text-gray-500 outline-none focus:border-neon-blue transition-colors';
+  'w-full px-3 py-2 bg-lattice-surface border border-lattice-border rounded-lg text-lattice-text placeholder:text-gray-500 outline-none focus:border-neon-blue transition-colors';
 
 const textarea = `${input} resize-none`;
 

@@ -134,6 +134,8 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 
+import type { LensIdentityMeta } from './lens-world';
+
 export type LensCategory =
   | 'core'
   | 'knowledge'
@@ -150,6 +152,8 @@ export type LensCategory =
   | 'world';
 
 export interface LensEntry {
+  /** Optional visual identity (artwork, palette, atmosphere, mood). See lib/lens-world.ts. */
+  identity?: LensIdentityMeta;
   /** Unique identifier matching the route directory name */
   id: string;
   /** Display name */
@@ -391,6 +395,7 @@ export const LENS_REGISTRY: LensEntry[] = [
     showInSidebar: true,
     showInCommandPalette: true,
     path: '/lenses/chat',
+    identity: { mood: 'Ask anything, brainstorm, get unstuck.' },
     order: 1,
     keywords: ['message', 'talk', 'ai', 'forum', 'daily'],
   },
@@ -427,6 +432,7 @@ export const LENS_REGISTRY: LensEntry[] = [
     showInSidebar: true,
     showInCommandPalette: true,
     path: '/lenses/code',
+    identity: { mood: 'Write a change and watch it run.' },
     order: 4,
     keywords: ['editor', 'programming', 'dev', 'debug', 'database'],
     permissions: ['dtu:read', 'dtu:write', 'code:execute'],
@@ -808,6 +814,7 @@ export const LENS_REGISTRY: LensEntry[] = [
     showInSidebar: false,
     showInCommandPalette: true,
     path: '/lenses/music',
+    identity: { mood: 'Start a track, or listen to one.' },
     order: 50,
     keywords: ['audio', 'composition', 'sound'],
     coreLens: 'studio',
@@ -826,6 +833,7 @@ export const LENS_REGISTRY: LensEntry[] = [
     showInSidebar: false,
     showInCommandPalette: true,
     path: '/lenses/art',
+    identity: { mood: 'Make a picture, or show one off.' },
     order: 51,
     keywords: ['artwork', 'gallery', 'visual', 'illustration'],
     coreLens: 'studio',
@@ -896,6 +904,7 @@ export const LENS_REGISTRY: LensEntry[] = [
     showInSidebar: false,
     showInCommandPalette: true,
     path: '/lenses/podcast',
+    identity: { mood: 'Start a show and keep every episode.' },
     order: 56,
     keywords: ['podcast', 'audio', 'episode', 'rss', 'show'],
     coreLens: 'studio',
@@ -936,6 +945,7 @@ export const LENS_REGISTRY: LensEntry[] = [
     showInSidebar: false,
     showInCommandPalette: true,
     path: '/lenses/paper',
+    identity: { mood: 'Write something and keep it.' },
     order: 102,
     keywords: ['research', 'writing', 'academic'],
   },
@@ -1069,6 +1079,7 @@ export const LENS_REGISTRY: LensEntry[] = [
     showInSidebar: false,
     showInCommandPalette: true,
     path: '/lenses/marketplace',
+    identity: { mood: "Browse what's made here. Selling isn't on yet." },
     order: 121,
     keywords: ['plugins', 'extensions', 'store'],
   },
@@ -1573,7 +1584,7 @@ export const LENS_REGISTRY: LensEntry[] = [
     id: 'law',
     name: 'Law',
     icon: Scale,
-    description: 'Legal and compliance tools',
+    description: 'Law — folded into Chambers (Legal); this route opens Chambers at Contracts',
     category: 'specialized',
     showInSidebar: false,
     showInCommandPalette: true,
@@ -1755,13 +1766,13 @@ export const LENS_REGISTRY: LensEntry[] = [
     showInCommandPalette: true,
     path: '/lenses/education',
     order: 208,
-    keywords: ['school', 'student', 'course', 'teaching'],
+    keywords: ['school', 'student', 'course', 'teaching', 'genome', 'knowledge', 'learning engine'],
   },
   {
     id: 'legal',
     name: 'Legal',
     icon: Briefcase,
-    description: 'Legal & compliance',
+    description: 'Chambers — run a legal practice end to end: matters, time and trust, contracts, research, docket',
     category: 'superlens',
     showInSidebar: false,
     showInCommandPalette: true,
@@ -2269,6 +2280,7 @@ export const LENS_REGISTRY: LensEntry[] = [
     showInSidebar: false,
     showInCommandPalette: true,
     path: '/lenses/conkay',
+    identity: { mood: 'Describe what you want to build.' },
     order: 2,
     keywords: ['conkay', 'kay', 'assistant', 'cad', 'fea', 'beam', 'structural', 'voice', 'workspace'],
   },

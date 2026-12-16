@@ -214,12 +214,12 @@ export default function BlackMarketPage() {
         <>
         {reputation.length > 0 && (
           <section className="rounded-2xl border border-white/10 bg-[#111] p-4">
-            <p className="mb-2 text-[10px] uppercase tracking-wider text-slate-400">Your standing</p>
+            <p className="mb-2 text-[10px] uppercase tracking-wider text-zinc-400">Your standing</p>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3">
               {reputation.map((r) => (
                 <div key={r.fence_npc_id} className="flex items-center justify-between rounded border border-slate-800 bg-slate-950/50 px-2 py-1.5">
                   <span className="font-mono text-xs text-slate-300">{r.fence_npc_id}</span>
-                  <span className={`text-xs font-semibold ${r.buyer_rep > 0 ? 'text-emerald-300' : r.buyer_rep < 0 ? 'text-rose-300' : 'text-slate-400'}`}>
+                  <span className={`text-xs font-semibold ${r.buyer_rep > 0 ? 'text-emerald-300' : r.buyer_rep < 0 ? 'text-rose-300' : 'text-zinc-400'}`}>
                     rep {r.buyer_rep > 0 ? '+' : ''}{r.buyer_rep} · {r.purchases} buys
                   </span>
                 </div>
@@ -253,7 +253,7 @@ export default function BlackMarketPage() {
           <div
             role="status"
             aria-live="polite"
-            className="mb-4 rounded border border-slate-800 bg-slate-900/40 px-3 py-2 text-sm text-slate-400"
+            className="mb-4 rounded border border-slate-800 bg-slate-900/40 px-3 py-2 text-sm text-zinc-400"
           >
             Loading fictional intercepts…
           </div>
@@ -270,7 +270,7 @@ export default function BlackMarketPage() {
             <div className="mb-2 flex items-baseline justify-between gap-2">
               <h2 className="text-sm font-semibold text-emerald-200">Revealed</h2>
               <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-emerald-300">Fiction — NPC message</span>
-              <button onClick={() => setRevealed(null)} className="text-xs text-slate-400 hover:text-slate-200" aria-label="Dismiss">
+              <button onClick={() => setRevealed(null)} className="text-xs text-zinc-400 hover:text-slate-200" aria-label="Dismiss">
                 dismiss
               </button>
             </div>
@@ -290,7 +290,7 @@ export default function BlackMarketPage() {
 
         <section>
           <div className="mb-3 flex items-center justify-between gap-2 flex-wrap">
-            <p className="text-[10px] uppercase tracking-wider text-slate-400">
+            <p className="text-[10px] uppercase tracking-wider text-zinc-400">
               {loading ? 'Loading…' : encFilter === 'all'
                 ? `${visibleListings.length} active listing${visibleListings.length === 1 ? '' : 's'}`
                 : `${visibleListings.length} of ${listings.length} · ${encFilter}`}
@@ -303,7 +303,7 @@ export default function BlackMarketPage() {
                   className={`px-2 py-0.5 rounded border transition-colors ${
                     encFilter === t
                       ? 'border-rose-500/60 bg-rose-950/50 text-rose-200'
-                      : 'border-slate-700 bg-slate-900/40 text-slate-400 hover:bg-slate-800/60'
+                      : 'border-slate-700 bg-slate-900/40 text-zinc-400 hover:bg-slate-800/60'
                   }`}
                 >
                   {t}<kbd className="text-[8px] opacity-60 ml-0.5">{i}</kbd>
@@ -312,7 +312,7 @@ export default function BlackMarketPage() {
               <select
                 value={sortMode}
                 onChange={(e) => setSortMode(e.target.value as SortMode)}
-                className="ml-1 bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-slate-300"
+                className="ml-1 bg-zinc-900 border border-zinc-700 rounded px-1.5 py-0.5 text-zinc-300"
                 title="Sort listings"
               >
                 <option value="newest">newest</option>
@@ -322,7 +322,7 @@ export default function BlackMarketPage() {
               </select>
               <button
                 onClick={reload}
-                className="px-2 py-0.5 rounded border border-slate-700 bg-slate-900/40 text-slate-400 hover:bg-slate-800/60 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                className="px-2 py-0.5 rounded border border-slate-700 bg-slate-900/40 text-zinc-400 hover:bg-slate-800/60 focus:outline-none focus:ring-2 focus:ring-amber-500"
                 title="Refresh (r)"
               >
                 ↻
@@ -330,12 +330,12 @@ export default function BlackMarketPage() {
             </div>
           </div>
           {!loading && !loadError && listings.length === 0 && (
-            <p className="rounded border border-slate-800 bg-slate-900/40 p-4 text-center text-sm text-slate-400">
+            <p className="rounded border border-slate-800 bg-slate-900/40 p-4 text-center text-sm text-zinc-400">
               No intercepted messages on the market right now. Check back after a Walker journey gets interrupted.
             </p>
           )}
           {!loading && listings.length > 0 && visibleListings.length === 0 && (
-            <p className="rounded border border-slate-800 bg-slate-900/40 p-4 text-center text-sm text-slate-400">
+            <p className="rounded border border-slate-800 bg-slate-900/40 p-4 text-center text-sm text-zinc-400">
               No <span className="text-rose-300">{encFilter}</span>-tier listings right now. Try a wider filter.
             </p>
           )}
@@ -366,7 +366,7 @@ export default function BlackMarketPage() {
           </div>
         </section>
 
-        <p className="pt-2 text-center text-[10px] text-slate-400">All prices in sparks. No real-money codepaths.</p>
+        <p className="pt-2 text-center text-[10px] text-zinc-400">All prices in sparks. No real-money codepaths.</p>
         </>
         )}
       </div>

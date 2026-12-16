@@ -71,6 +71,11 @@ const WRITE_SEGMENTS = new Set([
   "release", "lock", "unlock", "upvote", "downvote", "react", "pin", "unpin", "block", "unblock",
   "mute", "unmute", "dismiss", "resolve", "refund", "void", "settle", "mint", "burn", "stake",
   "unstake", "bid", "unlist",
+  // ACL state changes (GB-1678): granting or revoking access is an
+  // unambiguous write wherever it appears (dtu-grant, board-revoke, …).
+  // Segment match is exact, so reads like dtu-grantee-search ("grantee")
+  // and dtu-grants-list ("grants") stay reads.
+  "grant", "revoke",
 ]);
 
 // Lens actions reached anonymously ON PURPOSE by server.js public routes

@@ -112,6 +112,34 @@ describe("FIX-billing-008 — edit and delete exist, owner-scoped", () => {
     assert.equal(call("dunning-list", ctxA).result.cases.length, 0);
   });
 
+  it("subscription-update edits customer/seats; coupon-update edits terms; dunning-update edits an open case", () => {
+    const p = plan();
+    const s = sub(ctxA, p.id);
+    const updSub = call("subscription-update", ctxA, { subscriptionId: s.id, customerName: "Acme II", quantity: 5 });
+    assert.equal(updSub.ok, true);
+    assert.equal(updSub.result.subscription.customerName, "Acme II");
+    assert.equal(updSub.result.subscription.quantity, 5);
+    assert.equal(call("subscription-update", ctxA, { subscriptionId: s.id, quantity: 0 }).ok, false);
+    assert.equal(call("subscription-update", ctxB, { subscriptionId: s.id, quantity: 9 }).ok, false);
+
+    const c = call("coupon-create", ctxA, { code: "X10", kind: "percent", value: 10 }).result.coupon;
+    const updCoupon = call("coupon-update", ctxA, { couponId: c.id, code: "X15", value: 15, duration: "repeating", maxRedemptions: 3 });
+    assert.equal(updCoupon.ok, true);
+    assert.equal(updCoupon.result.coupon.code, "X15");
+    assert.equal(updCoupon.result.coupon.value, 15);
+    assert.equal(updCoupon.result.coupon.maxRedemptions, 3);
+    assert.equal(call("coupon-update", ctxA, { couponId: c.id, value: 150 }).ok, false);
+
+    const d = call("dunning-open", ctxA, { amount: 50, reason: "card_declined" }).result.dunning;
+    const updCase = call("dunning-update", ctxA, { dunningId: d.id, amount: 75, reason: "expired_card", subscriptionId: s.id });
+    assert.equal(updCase.ok, true);
+    assert.equal(updCase.result.dunning.amount, 75);
+    assert.equal(updCase.result.dunning.subscriptionId, s.id);
+    assert.equal(call("dunning-update", ctxA, { dunningId: d.id, subscriptionId: "sub_missing" }).ok, false);
+    assert.equal(call("dunning-retry", ctxA, { dunningId: d.id, outcome: "succeeded" }).ok, true);
+    assert.equal(call("dunning-update", ctxA, { dunningId: d.id, amount: 80 }).ok, false);
+  });
+
   it("another account cannot edit or delete the owner's records", () => {
     const p = plan();
     assert.equal(call("plan-update", ctxB, { planId: p.id, name: "Hijack" }).ok, false);

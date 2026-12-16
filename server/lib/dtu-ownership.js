@@ -290,6 +290,17 @@ export function normalizeOwnerlessDtus(store) {
   return { migrated, publicKept, internalized, userStamped, skipped, errors };
 }
 
+// ── Platform-ACL grant consultation (ACL surfacing build) ─────────────
+// Installed by lib/dtu-acl.js: (dtuId, userId) -> level | null. An
+// "edit" grant clears the owner-mismatch denial for UPDATE below —
+// never for DELETE (deleting someone else's DTU is not editing it)
+// and never for ownerless/system DTUs (the admin gate above stands).
+// No hook installed means behaviour is byte-identical to before.
+let _grantEditHook = null;
+export function setDtuGrantEditHook(fn) {
+  _grantEditHook = typeof fn === "function" ? fn : null;
+}
+
 /**
  * Secured modes: anonymous → 401, a non-admin on an ownerless/system DTU
  * or on someone else's DTU → 403, the owner or an admin → allowed.
@@ -318,6 +329,14 @@ export function dtuMutationDenial(dtu, ctx, opts = {}) {
     };
   }
   if (concreteUserOwner(dtu) !== actor.userId) {
+    // A live platform-ACL "edit" grant makes this account an editor of
+    // the owner's DTU: updates are allowed, deletes are not.
+    if (verb !== "delete" && _grantEditHook && dtu?.id) {
+      try {
+        const level = _grantEditHook(String(dtu.id), actor.userId);
+        if (level === "edit" || level === "owner") return null;
+      } catch { /* a failing grant lookup fails closed */ }
+    }
     return {
       status: 403,
       code: "FORBIDDEN",

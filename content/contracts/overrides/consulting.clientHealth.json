@@ -22,7 +22,7 @@
   "fuzz_cases": [
     { "input": {}, "expect": { "ok": true } },
     { "input": { "client": "Acme", "nps": 50, "invoicesPaid": 9, "invoicesTotal": 10, "avgResponseDays": 2 }, "expect": { "ok": true } },
-    { "input": { "nps": "Infinity", "invoicesPaid": "1e999", "invoicesTotal": "NaN", "avgResponseDays": "1e308" }, "expect": { "ok": true } },
+    { "input": { "nps": "Infinity", "invoicesPaid": "1e999", "invoicesTotal": "NaN", "avgResponseDays": "1e308" }, "expect": { "ok": false, "error": "invalid_input" } },
     { "input": { "invoicesPaid": 3, "invoicesTotal": 0 }, "expect": { "ok": true } },
     { "input": { "nps": -200 }, "expect": { "ok": true } }
   ],

@@ -11,7 +11,8 @@
  * - Quick actions
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { OPEN_GUIDE_EVENT } from './guide-events';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api/client';
 import {
@@ -25,7 +26,6 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Z_INDEX } from '@/lib/ui/z-index';
-import { useUIStore } from '@/store/ui';
 
 interface HealthData {
   ok: boolean;
@@ -76,35 +76,43 @@ function SystemGuidePanel() {
   const [collapsed, setCollapsed] = useState(true);
   // Sidebar rail is fixed z-50 (lg:w-16 collapsed / lg:w-64 expanded). The bulb
   // must sit in the main-content gutter so the rail avatar never steals its hit target.
-  const sidebarCollapsed = useUIStore((s) => s.sidebarCollapsed);
 
+  // Collapsed, the panel is one button and shows none of this: don't poll for it.
+  const open = !collapsed;
+  // Other surfaces (the Help menu on phones) can open the guide.
+  useEffect(() => {
+    const onOpen = () => setCollapsed(false);
+    window.addEventListener(OPEN_GUIDE_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_GUIDE_EVENT, onOpen);
+  }, []);
   const { data: health } = useQuery<HealthData>({
     queryKey: ['system-health'],
     queryFn: async () => (await api.get('/api/system/health')).data,
-    refetchInterval: 15_000,
-    retry: 1,
+    refetchInterval: shellPoll(15_000, { authRequired: false }),
+    retry: shellRetry,
+    enabled: open,
   });
 
   const { data: suggestionsData } = useQuery<{ suggestions: Suggestion[] }>({
     queryKey: ['guidance-suggestions'],
     queryFn: async () => (await api.get('/api/guidance/suggestions')).data,
-    refetchInterval: 30_000,
+    refetchInterval: shellPoll(30_000),
+    retry: shellRetry,
+    enabled: open,
   });
 
   const { data: firstWin } = useQuery<FirstWinData>({
     queryKey: ['guidance-first-win'],
     queryFn: async () => (await api.get('/api/guidance/first-win')).data,
-    refetchInterval: 30_000,
+    refetchInterval: shellPoll(30_000),
+    retry: shellRetry,
+    enabled: open,
   });
 
-  const { data: eventsData } = useQuery<{ items: EventItem[] }>({
-    queryKey: ['guidance-events-recent'],
-    queryFn: async () => (await api.get('/api/events/paginated', { params: { limit: 8 } })).data,
-    refetchInterval: 10_000,
-  });
+  // One shared poll with the notification bell and the undo timeline (hooks/useRecentEvents).
+  const { items: events } = useRecentEvents<EventItem>(8, { enabled: open });
 
   const suggestions = suggestionsData?.suggestions || [];
-  const events = eventsData?.items || [];
   const showFirstWin = firstWin && !firstWin.allDone;
 
   if (collapsed) {
@@ -115,9 +123,11 @@ function SystemGuidePanel() {
         style={{ zIndex: Z_INDEX.GUIDE_PASSIVE }}
         data-testid="expand-guide"
         className={cn(
-          'fixed bottom-6 p-2 rounded-lg bg-lattice-surface border border-lattice-border hover:bg-lattice-border/50 transition-colors',
-          // Mobile: sidebar is off-canvas. Desktop: clear collapsed (4rem) or expanded (16rem) rail + 1.5rem gap.
-          sidebarCollapsed ? 'left-6 lg:left-20' : 'left-6 lg:left-[17.5rem]',
+          // Not shown on phones: there the bulb floated over page content
+          // (hub cards, lens text). The guide opens from the Help menu instead.
+          'fixed bottom-6 p-2 rounded-lg bg-lattice-surface border border-lattice-border hover:bg-lattice-border/50 transition-colors max-md:hidden',
+          // Mobile: the drawer is off-canvas. Desktop: clear the 4rem rail + 1.5rem gap.
+          'left-6 lg:left-20',
         )}
         title="Expand Guide"
       >
@@ -128,6 +138,8 @@ function SystemGuidePanel() {
 
   return (
     <div
+      role="dialog"
+      aria-label="Guide"
       style={{ zIndex: Z_INDEX.GUIDE_PASSIVE }}
       className="fixed top-16 right-0 w-72 h-[calc(100vh-4rem)] bg-lattice-surface border-l border-lattice-border overflow-y-auto"
       /* This expanded rail genuinely covers the top-right corner
@@ -147,6 +159,7 @@ function SystemGuidePanel() {
           onClick={() => setCollapsed(true)}
           className="text-gray-400 hover:text-white"
           aria-label="Collapse guide panel"
+          data-overlay-close
         >
           <Minimize2 className="w-3.5 h-3.5" />
         </button>
@@ -284,5 +297,7 @@ export function formatTime(iso: string | null | undefined): string {
 }
 
 import { withErrorBoundary } from '@/components/common/ErrorBoundary';
+import { useRecentEvents } from '@/hooks/useRecentEvents';
+import { shellPoll, shellRetry } from '@/lib/shell-poll';
 const _WrappedSystemGuidePanel = withErrorBoundary(SystemGuidePanel);
 export { _WrappedSystemGuidePanel as SystemGuidePanel };

@@ -56,8 +56,8 @@ export class SessionExpiredError extends AuthError {
 
 /** Forbidden - user lacks permission */
 export class ForbiddenError extends ConcordError {
-  constructor(message = 'You do not have permission to perform this action', code = 'FORBIDDEN') {
-    super(message, code, 403);
+  constructor(message = 'You do not have permission to perform this action', code = 'FORBIDDEN', context?: Record<string, unknown>) {
+    super(message, code, 403, context);
     this.name = 'ForbiddenError';
   }
 }
@@ -191,7 +191,8 @@ export function fromAxiosError(error: unknown): ConcordError {
       if (data?.code === 'CSRF_FAILED') {
         return new ForbiddenError('CSRF token expired. Please retry.');
       }
-      return new ForbiddenError(msg);
+      // Keep the server's own code (e.g. AGE_RESTRICTED) beside the generic FORBIDDEN.
+      return new ForbiddenError(msg, 'FORBIDDEN', body?.code ? { apiCode: body.code } : undefined);
     case 404:
       // The server's 404 body already carries a COMPLETE message
       // (e.g. "DTU not found"). Pass it through verbatim as a
@@ -218,4 +219,32 @@ export function getUserMessage(error: unknown): string {
   if (error instanceof ConcordError) return error.message;
   if (error instanceof Error) return error.message;
   return 'An unexpected error occurred';
+}
+
+/**
+ * The words the server sent for a refused request (409 "Username already taken",
+ * 401 "Invalid credentials"), whichever shape the error arrives in: a raw axios
+ * error, or the ConcordError the API client converts it to. Server faults and
+ * network failures fall back to the caller's own sentence.
+ */
+export function serverErrorMessage(error: unknown, fallback: string): string {
+  const raw = (error as { response?: { data?: { error?: unknown } } } | null)?.response?.data?.error;
+  if (typeof raw === 'string' && raw.trim()) return raw;
+  // A 401 becomes the client's generic "Session expired" — never the reason for a refused sign-in.
+  if (error instanceof ConcordError && error.statusCode >= 400 && error.statusCode < 500 && error.statusCode !== 401 && error.message.trim()) {
+    return error.message;
+  }
+  return fallback;
+}
+
+/** The server's own error code (e.g. AGE_RESTRICTED), from a raw axios error or a converted ConcordError. */
+export function serverErrorCode(error: unknown): string | undefined {
+  const raw = (error as { response?: { data?: { code?: unknown } } } | null)?.response?.data?.code;
+  if (typeof raw === 'string' && raw) return raw;
+  if (error instanceof ConcordError) {
+    const api = error.context?.apiCode;
+    if (typeof api === 'string' && api) return api;
+    return error.code && error.code !== 'UNKNOWN' ? error.code : undefined;
+  }
+  return undefined;
 }

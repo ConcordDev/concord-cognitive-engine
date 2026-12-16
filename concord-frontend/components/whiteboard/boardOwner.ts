@@ -18,7 +18,15 @@ export function ownerMutationNote(status: number | undefined, fallback: string):
 
 export function axiosStatus(err: unknown): number | undefined {
   const response = (err as { response?: { status?: number } } | null)?.response;
-  return typeof response?.status === 'number' ? response.status : undefined;
+  if (typeof response?.status === 'number') return response.status;
+  // The api client's response interceptor converts every AxiosError via
+  // fromAxiosError into a ConcordError, which carries the HTTP status as
+  // `statusCode` and has no `.response`. Reading only `.response.status`
+  // made every status check in this module blind in production — the
+  // studio's 404 tolerance never fired and a missing board took the
+  // whole lens down (MST-W1-20, capture run 20261117-080754).
+  const statusCode = (err as { statusCode?: number } | null)?.statusCode;
+  return typeof statusCode === 'number' ? statusCode : undefined;
 }
 
 /**

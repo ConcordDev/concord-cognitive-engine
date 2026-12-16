@@ -89,7 +89,7 @@ export function MarketingChannelsPanel() {
         ) : (
           <ul className="space-y-2">
             {channels.map((c) => (
-              <li key={c.channel} className="bg-zinc-900/70 border border-zinc-800 rounded-xl p-3">
+              <li key={c.channel} className="bg-zinc-900 border border-zinc-800 rounded-xl p-3">
                 <div className="flex items-center justify-between">
                   <span className="text-sm font-semibold text-zinc-100 capitalize">{c.channel}</span>
                   <span className="text-[11px] text-zinc-400">
@@ -131,7 +131,7 @@ export function MarketingChannelsPanel() {
         ) : (
           <ul className="space-y-1">
             {segments.map((s) => (
-              <li key={s.id} className="flex items-center justify-between bg-zinc-900/70 border border-zinc-800 rounded-lg px-3 py-2">
+              <li key={s.id} className="flex items-center justify-between bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-2">
                 <div>
                   <p className="text-xs text-zinc-200">{s.name}</p>
                   {s.criteria && <p className="text-[10px] text-zinc-400">{s.criteria}</p>}

@@ -501,10 +501,43 @@ function inheritSkills(parentSkillsByPerson) {
   return merged;
 }
 
+function ensureChildrenTable(db) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS player_children (
+      id              TEXT PRIMARY KEY,
+      parent_user_id  TEXT NOT NULL,
+      other_parent_kind TEXT NOT NULL CHECK (other_parent_kind IN ('player','npc','unknown')),
+      other_parent_id TEXT,
+      name            TEXT NOT NULL,
+      born_at         INTEGER NOT NULL DEFAULT (unixepoch()),
+      age_days        INTEGER NOT NULL DEFAULT 0,
+      maturity        TEXT NOT NULL DEFAULT 'infant'
+                       CHECK (maturity IN ('infant','child','adolescent','adult')),
+      inherited_skills_json TEXT NOT NULL DEFAULT '{}',
+      personality_json TEXT NOT NULL DEFAULT '{}'
+    );
+    CREATE INDEX IF NOT EXISTS idx_player_children_parent
+      ON player_children (parent_user_id, born_at DESC);
+  `);
+}
+
 export function listChildren(db, parentUserId) {
-  return db.prepare(`
-    SELECT * FROM player_children WHERE parent_user_id = ? ORDER BY born_at DESC LIMIT 50
-  `).all(parentUserId);
+  // player_children is migration-206-owned, unlike the consent tables this
+  // module ensures itself. On a database where that table is absent, the
+  // bare SELECT throws — and because callers compose children beside a
+  // primary result (the marriages list, in the /marriages/mine route and
+  // the courtship.marriages macro), the throw zeroed the primary result
+  // too: an active marriage read as "No active marriages." (CB-1451
+  // courtship-003). Ensure the table (migration 206's definition), and
+  // never let this leg throw.
+  try {
+    ensureChildrenTable(db);
+    return db.prepare(`
+      SELECT * FROM player_children WHERE parent_user_id = ? ORDER BY born_at DESC LIMIT 50
+    `).all(parentUserId);
+  } catch {
+    return [];
+  }
 }
 
 export function advanceChildMaturity(db, childId) {

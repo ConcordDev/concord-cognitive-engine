@@ -41,6 +41,8 @@ describe('client.ts guest backstop (GB-1536)', () => {
     adapterCalls.length = 0;
     api.defaults.adapter = okAdapter;
     window.history.pushState({}, '', '/lenses/chem');
+    // The guest acts on this page (a click), so the backstop answers them.
+    window.dispatchEvent(new Event('pointerdown'));
   });
   afterEach(() => {
     setGuestMode(false);

@@ -12,18 +12,17 @@
 // Mode to everyone, without needing a migration to remove the gate later.
 //
 // Values of CONCORD_HIGH_POWER_ALLOWLIST:
-//   - unset (the env var does not exist at all)  -> everyone allowed.
-//     This is the "gate removed" state: an operator who never configures
-//     it, or later deletes the var, gets the fully-open feature with zero
-//     code/migration changes — matching the plan's own framing.
-//   - "*"                                         -> everyone allowed,
-//     explicit (identical effect to unset; useful when an ops config
-//     wants this stated rather than implied by omission).
-//   - "" (present but empty string)               -> NOBODY allowed. An
-//     explicit hard-lockout switch, distinct from simply not setting the
-//     var — lets an operator kill the feature without also having to
-//     remember to unset a value elsewhere.
+//   - unset (the env var does not exist at all)  -> NOBODY allowed. Fails
+//     closed (2026-12-03): an unconfigured deployment must never open a
+//     cloud path that spends Concord's credentials.
+//   - "" or whitespace                            -> NOBODY allowed.
+//   - "*"                                         -> everyone allowed. The
+//     only way to open it to all accounts, and it must be written out.
 //   - a comma-separated list of user ids           -> only those ids.
+//
+// Being allowed here never by itself spends Concord's paid keys: the
+// platform path also needs the operator to declare the provider's key as
+// free tier (platform-providers.js#platformProviderFunded).
 //
 // Re-checked SERVER-SIDE on every write path (routes/auth.js's
 // choose-brain-mode, domains/byo-keys.js's set_brain_mode) — never only
@@ -32,8 +31,8 @@
 
 export function isHighPowerModeAllowed(userId) {
   const raw = process.env.CONCORD_HIGH_POWER_ALLOWLIST;
-  if (raw === undefined) return true; // gate never configured / removed
-  if (raw === "*") return true;
+  if (raw === undefined || raw === null) return false; // never configured: closed
+  if (raw.trim() === "*") return true;
   if (raw.trim() === "") return false; // explicit hard lockout
   if (!userId) return false;
   const list = raw.split(",").map((s) => s.trim()).filter(Boolean);
@@ -49,8 +48,11 @@ export function isHighPowerModeAllowed(userId) {
  */
 export function describeAllowlistMode() {
   const raw = process.env.CONCORD_HIGH_POWER_ALLOWLIST;
-  if (raw === undefined || raw === "*") {
+  if (raw !== undefined && raw !== null && raw.trim() === "*") {
     return { mode: "open", note: "everyone can opt into High Power Mode" };
+  }
+  if (raw === undefined || raw === null) {
+    return { mode: "closed", note: "CONCORD_HIGH_POWER_ALLOWLIST is unset, so High Power Mode is closed for every account" };
   }
   if (raw.trim() === "") {
     return { mode: "closed", note: "High Power Mode is hard-disabled for every account" };

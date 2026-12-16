@@ -168,7 +168,18 @@ function SearchTab() {
       const data = (r.data as { result?: { added?: number; total?: number } }).result;
       if (data) {
         setTotalIndexed(data.total || 0);
-        setIndexNote(data.added ? `Indexed ${data.added} more message${data.added === 1 ? '' : 's'} from your channels.` : 'Your channel history is already fully indexed.');
+        // FIX-message-008 (residual): "already fully indexed" was the
+        // note for every added === 0, including an account whose
+        // channels hold no messages at all — where it contradicts the
+        // "0 messages indexed / Nothing is indexed yet" lines directly
+        // above it (the walk's filing). The note now discriminates on
+        // the corpus total the handler returns: nothing found to index
+        // is a different fact from everything already indexed.
+        setIndexNote(data.added
+          ? `Indexed ${data.added} more message${data.added === 1 ? '' : 's'} from your channels.`
+          : (data.total || 0) > 0
+            ? 'Your channel history is already fully indexed.'
+            : 'No messages found in your channels to index yet — messages are indexed as they are sent.');
       }
     } catch (e) { console.error(e); setIndexNote('Indexing failed — try again.'); }
     finally { setIndexing(false); }

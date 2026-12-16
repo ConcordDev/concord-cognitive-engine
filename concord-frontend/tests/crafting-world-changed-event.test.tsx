@@ -11,7 +11,8 @@ import React from 'react';
 const apiGet = vi.fn();
 vi.mock('@/lib/api/client', () => ({
   api: { get: (...args: unknown[]) => apiGet(...args), post: vi.fn() },
-  lensRun: vi.fn(),
+  // Lens macros the shell/panels load on mount answer 'not available'.
+  lensRun: vi.fn(async () => ({ data: { ok: false } })),
 }));
 
 vi.mock('@/components/lens/LensShell', () => ({

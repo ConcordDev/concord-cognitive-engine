@@ -866,9 +866,9 @@ function acceptanceReport(brief, b, s) {
       criticalComponents: acc.outputs.criticalComponents.value.map((c) => ({ category: c.category, status: c.status, parts: (c.parts || []).map((p) => `${p.id}:${p.state}`), ...(c.reason ? { reason: c.reason } : {}) })),
       tyreSpeed: { status: tyre?.status ?? "not run", demandBasis: tyre?.outputs?.demandBasis?.value ?? null, failures: tyre?.failures || [], margins: (tyre?.margins || []).map((m) => ({ check: m.check, demandKmh: r1(m.demand * 3.6), establishedKmh: r1(m.capacity * 3.6), pass: m.utilization <= 1, ...(m.reason ? { reason: m.reason } : {}) })) },
       topSpeed: {
-        mph: r1(claim.mph), kmh: r1(claim.value * 3.6), status: claim.status, basis: claim.basis,
+        mph: r1(claim.mph), kmh: Number.isFinite(claim.value) ? r1(claim.value * 3.6) : null, status: claim.status, basis: claim.basis,
         limitedBy: claim.limitedBy,
-        unlimitedMph: r1(claim.unlimitedMph), unlimitedKmh: r1(claim.unlimitedMph * 1.609344), unlimitedStatus: claim.unlimitedStatus,
+        unlimitedMph: r1(claim.unlimitedMph), unlimitedKmh: Number.isFinite(claim.unlimitedMph) ? r1(claim.unlimitedMph * 1.609344) : null, unlimitedStatus: claim.unlimitedStatus,
         speedLimiter: claim.speedLimiter,
         dragLimitedMph: r1(claim.dragLimitedMph), gearLimitedMph: r1(claim.gearLimitedMph),
         ...(claim.gearLimitedMphRange ? { gearLimitedMphRange: { low: r1(claim.gearLimitedMphRange.low), high: r1(claim.gearLimitedMphRange.high), rpm: claim.gearLimitedMphRange.rpm } } : {}),

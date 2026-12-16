@@ -308,11 +308,17 @@ describe("game-design.asset-fuse", () => {
     const p1 = await publishOriginal(aCtx, { name: "Anon Fuse P1" });
     const p2 = await publishOriginal(bCtx, { name: "Anon Fuse P2" });
     const anonCtx = { ...fuserCtx, actor: { ...fuserCtx.actor, userId: "anon" } };
+    // GB-1536 (a71f3fcb0d): lens.run scopes an anonymous caller to public
+    // artifacts first, so a private artifact answers "not found" (existence is
+    // not revealed) before the handler's own sign-in check runs. In production
+    // the outer anon gate refuses earlier still. Either way: refused, nothing written.
+    const dtusBefore = db.prepare("SELECT COUNT(*) AS n FROM dtus").get().n;
     const r = await lensRun("game-design", "asset-fuse", {
       params: { name: "Anon Fusion", parentDtuIds: [p1, p2] },
     }, anonCtx);
     assert.equal(r.result.ok, false);
-    assert.equal(r.result.error, "auth_required");
+    assert.equal(r.result.error, "not found");
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM dtus").get().n, dtusBefore, "an anonymous caller must not write a DTU");
   });
 
   it("spawns a real world_buildings row when archetype/dimensions/world/position are all supplied", async () => {

@@ -5,7 +5,7 @@
 import express from "express";
 import { getBalance, getBalancePreferSidecar, CREDIT_ROW_PREDICATE } from "./balances.js";
 import { getTransactions, getAllTransactions } from "./ledger.js";
-import { FEES, PLATFORM_ACCOUNT_ID } from "./fees.js";
+import { FEES, FEE_SPLIT, PLATFORM_ACCOUNT_ID } from "./fees.js";
 import { executeTransfer, executePurchase, executeMarketplacePurchase, executeReversal } from "./transfer.js";
 import { attachWalletClarityRoutes, coerceTransferRecipient } from "./wallet-clarity.js";
 import {
@@ -17,7 +17,7 @@ import { isCcBlockedForActor } from "../lib/agent-guardrails.js";
 import { economyAudit, auditCtx } from "./audit.js";
 import {
   createCheckoutSession, handleWebhook, createConnectOnboarding,
-  getConnectStatus, processStripeWithdrawal, STRIPE_ENABLED,
+  getConnectStatus, refreshConnectStatus, processStripeWithdrawal, stripeEnabled,
   MIN_WITHDRAW_TOKENS, MAX_WITHDRAW_TOKENS_PER_DAY,
 } from "./stripe.js";
 import {
@@ -41,6 +41,7 @@ import {
   delistListing, updateListingPrice, checkWashTrading,
 } from "./marketplace-service.js";
 import { mountStudioMarketplaceRoutes } from "./studio-publish.js";
+import { mountMarketHousePublicRoutes } from "../domains/market-house.js";
 import { distributeFee, getFeeSplitBalances, getFeeDistributions } from "./fee-split.js";
 import { runTreasuryReconciliation, getReconciliationHistory } from "./treasury-reconciliation.js";
 import { getSystemBalanceSummary } from "./balances.js";
@@ -247,15 +248,41 @@ export function registerEconomyRoutes(app, db, opts = {}) {
     try {
        
       const buyerId = req.user?.id;
-      // eslint-disable-next-line no-restricted-syntax
-      const sellerId = req.body.seller_id; // safe: target-identifier
-      const amount = Math.round(parseFloat(req.body.amount) * 100) / 100;
-      const listingId = req.body.listing_id;
+      // This route used to take seller_id and amount straight from the body,
+      // so any account could "buy" from any other for any sum — and the
+      // seller credit counts as earned, withdrawable CC. That turned it into
+      // a cash-out path for purchased coin (buy CC, pay your own second
+      // account, withdraw after 48h). A sale now has to be a real published
+      // listing: the seller and the price come from the listing, never the
+      // client, and a buyer can never be its own seller.
+      const listingId = String(req.body.listing_id || req.body.listingId || "");
 
       if (!buyerId) return res.status(400).json({ ok: false, error: "missing_buyer_id" });
-      if (!sellerId) return res.status(400).json({ ok: false, error: "missing_seller_id" });
+      if (!listingId) return res.status(400).json({ ok: false, error: "missing_listing_id" });
+      let listing = null;
+      try {
+        listing = db.prepare(
+          "SELECT id, owner_user_id, price_cents, visibility FROM marketplace_listings WHERE id = ?",
+        ).get(listingId);
+      } catch { /* table missing on minimal builds → not found */ }
+      if (!listing || listing.visibility !== "published") {
+        return res.status(404).json({ ok: false, error: "listing_not_found" });
+      }
+      const sellerId = listing.owner_user_id;
+      const amount = Math.round(Number(listing.price_cents)) / 100;
       if (!Number.isFinite(amount) || amount <= 0) {
-        return res.status(400).json({ ok: false, error: "invalid_amount" });
+        return res.status(400).json({ ok: false, error: "listing_not_for_sale" });
+      }
+      if (String(sellerId) === String(buyerId)) {
+        return res.status(400).json({ ok: false, error: "cannot_buy_from_self" });
+      }
+      // A client-sent amount or seller that disagrees with the listing is refused, not silently overridden.
+      if (req.body.amount !== undefined && Math.round(parseFloat(req.body.amount) * 100) !== Math.round(amount * 100)) {
+        return res.status(409).json({ ok: false, error: "price_mismatch", price: amount });
+      }
+      // eslint-disable-next-line no-restricted-syntax
+      if (req.body.seller_id !== undefined && String(req.body.seller_id) !== String(sellerId)) { // safe: target-identifier
+        return res.status(409).json({ ok: false, error: "seller_mismatch" });
       }
 
       const ctx = auditCtx(req);
@@ -264,7 +291,10 @@ export function registerEconomyRoutes(app, db, opts = {}) {
         sellerId,
         amount,
         listingId,
-        metadata: req.body.metadata || {},
+        refId: (req.body.purchase_id || req.body.purchaseId)
+          ? `marketplace_listing_purchase:${listingId}:${buyerId}:${req.body.purchase_id || req.body.purchaseId}`
+          : undefined,
+        metadata: { ...(req.body.metadata || {}), listingSource: "marketplace_listings" },
         requestId: ctx.requestId,
         ip: ctx.ip,
       });
@@ -308,7 +338,7 @@ export function registerEconomyRoutes(app, db, opts = {}) {
   // WITHDRAWALS
   // ═══════════════════════════════════════════════════════════════════════════
 
-  app.post("/api/economy/withdraw", authRequired, (req, res) => {
+  app.post("/api/economy/withdraw", authRequired, async (req, res) => {
     try {
       const userId = req.user?.id;
       const amount = Math.round(parseFloat(req.body.amount) * 100) / 100;
@@ -329,8 +359,13 @@ export function registerEconomyRoutes(app, db, opts = {}) {
       }
 
       // Check Stripe Connect account if Stripe is enabled
-      if (STRIPE_ENABLED) {
-        const connectStatus = getConnectStatus(db, userId);
+      if (stripeEnabled()) {
+        let connectStatus = getConnectStatus(db, userId);
+        // The onboarding webhook only reaches a Connect endpoint; ask Stripe
+        // directly before telling a creator they are not set up.
+        if (connectStatus.connected && !connectStatus.onboardingComplete) {
+          connectStatus = await refreshConnectStatus(db, userId);
+        }
         if (!connectStatus.connected || !connectStatus.onboardingComplete) {
           return res.status(400).json({ ok: false, error: "stripe_connect_required" });
         }
@@ -338,7 +373,7 @@ export function registerEconomyRoutes(app, db, opts = {}) {
 
       const ctx = auditCtx(req);
       const result = requestWithdrawal(db, { userId, amount });
-      if (!result.ok) return res.status(400).json(result);
+      if (!result.ok) return res.status(result.error === "daily_cap_exceeded" ? 429 : 400).json(result);
 
       economyAudit(db, {
         action: "withdrawal_requested",
@@ -449,7 +484,7 @@ export function registerEconomyRoutes(app, db, opts = {}) {
 
       // Use Stripe Connect if enabled, otherwise local-only processing
       let result;
-      if (STRIPE_ENABLED) {
+      if (stripeEnabled()) {
         result = await processStripeWithdrawal(db, {
           withdrawalId: req.params.id,
           requestId: ctx.requestId,
@@ -463,7 +498,7 @@ export function registerEconomyRoutes(app, db, opts = {}) {
         });
       }
 
-      if (!result.ok) return res.status(400).json(result);
+      if (!result.ok) return res.status(result.error === "payouts_not_configured" ? 503 : 400).json(result);
       res.json(result);
     } catch (err) {
 
@@ -533,7 +568,7 @@ export function registerEconomyRoutes(app, db, opts = {}) {
   // ═══════════════════════════════════════════════════════════════════════════
 
   app.get("/api/economy/fees", (_req, res) => {
-    res.json({ ok: true, fees: FEES, platformAccount: PLATFORM_ACCOUNT_ID });
+    res.json({ ok: true, fees: FEES, feeSplit: FEE_SPLIT, platformAccount: PLATFORM_ACCOUNT_ID });
   });
 
   app.get("/api/economy/platform-balance", adminOnly, (_req, res) => {
@@ -617,7 +652,7 @@ export function registerEconomyRoutes(app, db, opts = {}) {
 
   app.post("/api/economy/buy/checkout", authRequired, async (req, res) => {
     try {
-      if (!STRIPE_ENABLED) {
+      if (!stripeEnabled()) {
         return res.status(503).json({ ok: false, error: "stripe_not_configured" });
       }
 
@@ -677,7 +712,7 @@ export function registerEconomyRoutes(app, db, opts = {}) {
 
   app.post("/api/stripe/connect/onboard", authRequired, async (req, res) => {
     try {
-      if (!STRIPE_ENABLED) {
+      if (!stripeEnabled()) {
         return res.status(503).json({ ok: false, error: "stripe_not_configured" });
       }
 
@@ -702,7 +737,7 @@ export function registerEconomyRoutes(app, db, opts = {}) {
     }
   });
 
-  app.get("/api/stripe/connect/status", authRequired, (req, res) => {
+  app.get("/api/stripe/connect/status", authRequired, async (req, res) => {
     try {
       const userId = req.user?.id;
       // AUTH_MODE=public lets authRequired pass through anonymous probes;
@@ -711,7 +746,14 @@ export function registerEconomyRoutes(app, db, opts = {}) {
       if (!userId) {
         return res.json({ ok: true, userId: null, configured: false, anonymous: true });
       }
-      const result = getConnectStatus(db, userId);
+      let result = getConnectStatus(db, userId);
+      // A creator returning from Stripe onboarding lands on Billing, which
+      // reads this route: refresh from Stripe so a finished onboarding shows
+      // as finished even when no Connect webhook endpoint is configured.
+      if (stripeEnabled() && result.connected && !result.onboardingComplete) {
+        const fresh = await refreshConnectStatus(db, userId);
+        result = { ...result, onboardingComplete: Boolean(fresh.onboardingComplete) };
+      }
       res.json({ ok: true, userId, ...result });
     } catch (err) {
 
@@ -727,7 +769,7 @@ export function registerEconomyRoutes(app, db, opts = {}) {
   app.get("/api/economy/config", (_req, res) => {
     res.json({
       ok: true,
-      stripeEnabled: STRIPE_ENABLED,
+      stripeEnabled: stripeEnabled(),
       fees: FEES,
       minWithdrawal: MIN_WITHDRAW_TOKENS,
       maxWithdrawalPerDay: MAX_WITHDRAW_TOKENS_PER_DAY,
@@ -1508,6 +1550,7 @@ export function registerEconomyRoutes(app, db, opts = {}) {
   // ═══════════════════════════════════════════════════════════════════════════
 
   mountStudioMarketplaceRoutes(app, db);
+  mountMarketHousePublicRoutes(app, db);
 
   app.post("/api/economy/marketplace/list", (req, res) => {
     try {

@@ -1,0 +1,14 @@
+{
+  "id": "CS-metalearning-fits-390",
+  "lens": "metalearning",
+  "why": "Meta-learning fits a 390px phone: nothing wider than the screen",
+  "path": "/lenses/metalearning",
+  "account": "member",
+  "viewport": "mobile",
+  "steps": [],
+  "expect": [
+    {
+      "noHorizontalScroll": {}
+    }
+  ]
+}

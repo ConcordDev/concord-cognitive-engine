@@ -1,0 +1,20 @@
+{
+  "id": "CS-grounding-reload-clean",
+  "lens": "grounding",
+  "ticket": "FIX-grounding-001",
+  "why": "A hard reload records no /api/lens/run failures in the console",
+  "path": "/lenses/grounding",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "goto",
+      "path": "/lenses/grounding"
+    }
+  ],
+  "expect": [
+    {
+      "noConsoleErrors": {}
+    }
+  ]
+}

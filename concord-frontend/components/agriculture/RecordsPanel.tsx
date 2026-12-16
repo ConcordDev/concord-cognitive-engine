@@ -250,13 +250,28 @@ function payloadFromForm(form: FormState, type: AgricultureArtifact['type']): Ag
   return base;
 }
 
+// FIX-agriculture-007: each Records tab filters on its own
+// relevant field — previously every tab listed the crop
+// lifecycle statuses, which mean nothing for livestock,
+// equipment, water, harvest or certifications.
+const FILTER_BY_KIND: Record<RecordKind, { field: keyof AgricultureArtifact; label: string; allLabel: string; options: { value: string; label: string }[] }> = {
+  fields: { field: 'soilType', label: 'soil type', allLabel: 'All soil types', options: SOIL_TYPES.map((s) => ({ value: s, label: s })) },
+  crops: { field: 'status', label: 'status', allLabel: 'All statuses', options: Object.entries(STATUS_CONFIG).map(([k, v]) => ({ value: k, label: v.label })) },
+  livestock: { field: 'species', label: 'species', allLabel: 'All species', options: SPECIES_LIST.map((s) => ({ value: s, label: s })) },
+  equipment: { field: 'equipmentType', label: 'equipment type', allLabel: 'All equipment types', options: EQUIPMENT_TYPES.map((s) => ({ value: s, label: s })) },
+  water: { field: 'systemType', label: 'system type', allLabel: 'All system types', options: WATER_SYSTEMS.map((s) => ({ value: s, label: s })) },
+  harvest: { field: 'quality', label: 'quality', allLabel: 'All quality grades', options: QUALITY_GRADES.map((s) => ({ value: s, label: s })) },
+  certs: { field: 'certType', label: 'certification type', allLabel: 'All certification types', options: CERT_TYPES.map((s) => ({ value: s, label: s })) },
+};
+
 export function RecordsPanel({ kind }: { kind: RecordKind }) {
   const artifactType = artifactTypeFor(kind);
+  const filterCfg = FILTER_BY_KIND[kind];
   const { tokens } = useDensity();
   const { handleAction } = useFarmDesk();
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [filterStatus, setFilterStatus] = useState<Status | 'all'>('all');
+  const [filterValue, setFilterValue] = useState<string>('all');
   const [sortKey, setSortKey] = useState<'default' | 'newest' | 'oldest' | 'name-asc' | 'name-desc'>('default');
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<LensItem<AgricultureArtifact> | null>(null);
@@ -270,7 +285,7 @@ export function RecordsPanel({ kind }: { kind: RecordKind }) {
     setEditorOpen(false);
     setEditingItem(null);
     setSearchQuery('');
-    setFilterStatus('all');
+    setFilterValue('all');
     setSortKey('default');
   }, [kind]);
 
@@ -284,8 +299,8 @@ export function RecordsPanel({ kind }: { kind: RecordKind }) {
           i.data.description?.toLowerCase().includes(q),
       );
     }
-    if (filterStatus !== 'all') {
-      result = result.filter((i) => i.data.status === filterStatus);
+    if (filterValue !== 'all') {
+      result = result.filter((i) => i.data[filterCfg.field] === filterValue);
     }
     const sorted = [...result];
     if (sortKey === 'default') return sorted;
@@ -294,7 +309,7 @@ export function RecordsPanel({ kind }: { kind: RecordKind }) {
     else if (sortKey === 'newest') sorted.sort((a, b) => String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? '')));
     else if (sortKey === 'oldest') sorted.sort((a, b) => String(a.createdAt ?? '').localeCompare(String(b.createdAt ?? '')));
     return sorted;
-  }, [items, searchQuery, filterStatus, sortKey]);
+  }, [items, searchQuery, filterValue, filterCfg.field, sortKey]);
 
   const setField = <K extends keyof FormState>(key: K, value: FormState[K]) =>
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -316,6 +331,38 @@ export function RecordsPanel({ kind }: { kind: RecordKind }) {
   const handleSave = async () => {
     setSaveError(null);
     if (!form.name.trim()) { setSaveError('Name is required.'); return; }
+    // FIX-agriculture-003: the Nov 10 sweep (76cac608a) cured the
+    // FarmWorkbench/PassesPanel surfaces, but this Records editor —
+    // the surface the Dec 8 re-walk used — validated only the name
+    // (and Crop yield). A non-positive acreage and negative harvest
+    // quantity/price sailed straight through to the generic create
+    // and were stored with no message. Refuse them with named
+    // messages, in the same shape as the existing checks. A blank
+    // number is 'not provided' (numOrUndef drops it) and stays
+    // allowed; only a present-but-invalid value refuses.
+    if (artifactType === 'Field' && form.acreage.trim()) {
+      const acreageN = Number(form.acreage);
+      if (!Number.isFinite(acreageN) || acreageN <= 0) {
+        setSaveError('Acreage must be a number greater than 0.');
+        return;
+      }
+    }
+    if (artifactType === 'Harvest') {
+      if (form.quantity.trim()) {
+        const quantityN = Number(form.quantity);
+        if (!Number.isFinite(quantityN) || quantityN < 0) {
+          setSaveError('Quantity must be a number that is 0 or greater.');
+          return;
+        }
+      }
+      if (form.pricePerUnit.trim()) {
+        const priceN = Number(form.pricePerUnit);
+        if (!Number.isFinite(priceN) || priceN < 0) {
+          setSaveError('Price must be a number that is 0 or greater.');
+          return;
+        }
+      }
+    }
     if (artifactType === 'Crop' && form.estimatedYield.trim()) {
       const yieldN = Number(form.estimatedYield);
       if (!Number.isFinite(yieldN) || yieldN < 0) {
@@ -386,15 +433,15 @@ export function RecordsPanel({ kind }: { kind: RecordKind }) {
           />
         </div>
         <select
-          value={filterStatus}
-          onChange={(e) => setFilterStatus(e.target.value as Status | 'all')}
+          value={filterValue}
+          onChange={(e) => setFilterValue(e.target.value)}
           className={cn(ds.select, 'w-40')}
-          aria-label="Filter by status"
+          aria-label={`Filter by ${filterCfg.label}`}
         >
-          <option value="all">All statuses</option>
-          {Object.entries(STATUS_CONFIG).map(([k, v]) => (
-            <option key={k} value={k}>
-              {v.label}
+          <option value="all">{filterCfg.allLabel}</option>
+          {filterCfg.options.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
             </option>
           ))}
         </select>
@@ -414,7 +461,7 @@ export function RecordsPanel({ kind }: { kind: RecordKind }) {
           type="button"
           onClick={() => {
             setSearchQuery('');
-            setFilterStatus('all');
+            setFilterValue('all');
           }}
           className={ds.btnGhost}
         >

@@ -46,6 +46,19 @@
 // the fetched shortlist — that's the honest scope; this is not corpus-wide
 // IDF over the whole repo, which would need fetching every file to compute).
 //
+// ── LOCAL PROJECTS: A CACHED INDEX OVER EVERY FILE ───────────────────────
+// For a project whose files are already in memory (candidatesFromLocalFiles),
+// the phase-1 path prefilter is skipped: on a large repo it dropped every file
+// whose NAME didn't match the question (asking about "session expiry" never
+// reached src/lib/tokens.js). Instead every file's content is scored, with IDF
+// over ALL files (true corpus-wide IDF), plus a bonus when a question term
+// names something a file DECLARES (function/class/const/def/type...). Token
+// counts are cached per project and per file, and a file is re-tokenized only
+// when its content changes, so repeated Asks on a big repo stay cheap. Each
+// file is indexed up to CONCORD_CODE_INDEX_MAX_CHARS (default 100000) chars.
+// The result reports `idfScope: "all-files"` (or "path-shortlist" for the
+// GitHub-tree path, which still prefilters to bound API calls).
+//
 // ── HONEST CAPS ──────────────────────────────────────────────────────────
 // `limit` (file count) and `maxTotalChars` (character budget) are both real
 // and enforced — retrieval stops filling slots the moment either is hit, it
@@ -96,6 +109,49 @@ function pathScore(queryTokens, path) {
   return Math.min(2, hits / Math.max(1, queryTokens.length) + exactBaseBonus);
 }
 
+// Names a file declares: JS/TS function, class, const/let/var, interface,
+// type, enum; Python def/class; Go func/type; Rust fn/struct/enum/trait.
+const DECL_RE = /\b(?:function\*?|class|const|let|var|interface|type|enum|def|func|fn|struct|trait)\s+([A-Za-z_$][\w$]*)/g;
+
+function declaredTokens(content) {
+  const out = new Set();
+  for (const m of content.matchAll(DECL_RE)) for (const t of tokenize(m[1])) out.add(t);
+  return out;
+}
+
+// filesMap (or any source object) → { files: Map<path, entry>, df: Map<token, count> }
+const LOCAL_INDEX = new WeakMap();
+
+function indexEntry(content) {
+  const max = Math.max(1000, Number(process.env.CONCORD_CODE_INDEX_MAX_CHARS || 100000));
+  const toks = tokenize(content.slice(0, max));
+  const tf = new Map();
+  for (const t of toks) tf.set(t, (tf.get(t) || 0) + 1);
+  return { content, len: toks.length, tf, decl: declaredTokens(content.slice(0, max)) };
+}
+
+/** The cached index for a local source, brought up to date with `cands`. */
+function localIndex(source, cands) {
+  let idx = LOCAL_INDEX.get(source);
+  if (!idx) { idx = { files: new Map(), df: new Map() }; LOCAL_INDEX.set(source, idx); }
+  const dfAdd = (tf, d) => { for (const t of tf.keys()) { const n = (idx.df.get(t) || 0) + d; if (n > 0) idx.df.set(t, n); else idx.df.delete(t); } };
+  const seen = new Set();
+  for (const c of cands) {
+    seen.add(c.path);
+    const content = String(c.content ?? "");
+    const old = idx.files.get(c.path);
+    if (old && old.content === content) continue;
+    if (old) dfAdd(old.tf, -1);
+    const e = indexEntry(content);
+    idx.files.set(c.path, e);
+    dfAdd(e.tf, +1);
+  }
+  for (const [path, e] of idx.files) {
+    if (!seen.has(path)) { dfAdd(e.tf, -1); idx.files.delete(path); }
+  }
+  return idx;
+}
+
 /** Recency decay 1.0 → 0.1 with a ~21-day half-life. Optional signal — only used when a caller supplies timestamps. */
 function recencyScore(timestampMs) {
   if (!Number.isFinite(timestampMs) || timestampMs <= 0) return 0;
@@ -128,6 +184,8 @@ export function candidatesFromLocalFiles(filesMap) {
     const modifiedAtMs = blob?.modifiedAt ? Date.parse(blob.modifiedAt) : NaN;
     out.push({
       path,
+      content,
+      source: filesMap, // the cached full index is kept per source
       getContent: () => content,
       size: content.length,
       modifiedAtMs: Number.isFinite(modifiedAtMs) ? modifiedAtMs : null,
@@ -224,6 +282,36 @@ export async function retrieveRelevantFiles({
     (c) => c?.path && !DEFAULT_SKIP_RE.test(c.path) && !BINARY_EXT_RE.test(c.path),
   );
 
+  // Local, in-memory project: score every file from the cached full index.
+  const source = filtered[0]?.source;
+  const allLocal = filtered.length > 0 && source && filtered.every((c) => c.source === source && typeof c.content === "string");
+  if (allLocal) {
+    const idx = localIndex(source, filtered);
+    const N = idx.files.size || 1;
+    const qSet = [...new Set(queryTokens)];
+    const ranked = [];
+    for (const c of filtered) {
+      if (explicitSet.has(c.path)) continue;
+      const e = idx.files.get(c.path);
+      let kw = 0;
+      if (e && e.len && qSet.length) {
+        for (const qt of queryTokens) {
+          const f = e.tf.get(qt) || 0;
+          if (!f) continue;
+          kw += (f / e.len) * (Math.log((N + 1) / ((idx.df.get(qt) || 0) + 1)) + 1);
+        }
+      }
+      const declHits = e ? qSet.filter((t) => e.decl.has(t)) : [];
+      const declBonus = qSet.length ? declHits.length / qSet.length : 0;
+      const combined = kw * 0.6 + pathScore(queryTokens, c.path) * 0.25 + recencyScore(c.modifiedAtMs) * 0.15 + declBonus;
+      const reason = matchReason(queryTokens, c.path, e ? [...e.tf.keys()] : [])
+        + (declHits.length ? `; declares: ${declHits.slice(0, 6).join(", ")}` : "");
+      ranked.push({ path: c.path, content: c.content, score: combined, matchedBy: "keyword-tfidf", reason });
+    }
+    ranked.sort((a, b) => b.score - a.score);
+    return assemble(ranked, { idfScope: "all-files", shortlisted: ranked.length });
+  }
+
   // Phase 1 — cheap path-only prefilter (no content fetch), bounds phase 2 cost.
   const prescored = filtered
     .filter((c) => !explicitSet.has(c.path))
@@ -304,9 +392,11 @@ export async function retrieveRelevantFiles({
     } catch { /* embeddings module unavailable/offline — stay on keyword ranking, honestly */ }
   }
   ranked = ranked.sort((a, b) => b.score - a.score);
+  return assemble(ranked, { idfScope: "path-shortlist", shortlisted: shortlisted.length, rankingMethod });
 
   // Assemble the final, budget-capped selection: explicit mentions always win a
   // slot first, then ranked fill until `limit` files or `maxTotalChars` is hit.
+  async function assemble(ranked, { idfScope, shortlisted: shortlistedCount, rankingMethod = "keyword-tfidf" }) {
   const selected = [];
   let totalChars = 0;
 
@@ -348,9 +438,11 @@ export async function retrieveRelevantFiles({
   return {
     selected,
     candidatesConsidered: filtered.length,
-    candidatesShortlisted: shortlisted.length,
+    candidatesShortlisted: shortlistedCount,
+    idfScope,
     totalChars,
     budget: { limit: cappedLimit, maxCharsPerFile: cappedPerFile, maxTotalChars: totalBudget },
     rankingMethod,
   };
+  }
 }

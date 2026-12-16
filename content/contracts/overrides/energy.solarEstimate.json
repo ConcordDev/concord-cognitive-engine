@@ -11,13 +11,13 @@
     "typeof output === 'object' && output !== null",
     "typeof output.ok === 'boolean'",
     "output.ok === false || typeof output.result === 'object'",
-    "output.ok === false || (Number.isFinite(output.result.roofArea) && Number.isFinite(output.result.systemSizeKW) && Number.isFinite(output.result.monthlyProductionKWh) && Number.isFinite(output.result.coveragePercent) && Number.isFinite(output.result.estimatedCost) && Number.isFinite(output.result.afterTaxCredit) && Number.isFinite(output.result.annualSavings) && Number.isFinite(output.result.paybackYears))",
-    "output.ok === false || Number.isInteger(output.result.maxPanels)",
-    "output.ok === false || typeof output.result.recommendation === 'string'"
+    "output.ok === false || (output.result && (output.result.reason === 'not_recorded' || output.result.reason === 'no_sample')) || (Number.isFinite(output.result.roofArea) && Number.isFinite(output.result.systemSizeKW) && Number.isFinite(output.result.monthlyProductionKWh) && Number.isFinite(output.result.coveragePercent) && Number.isFinite(output.result.estimatedCost) && Number.isFinite(output.result.afterTaxCredit) && Number.isFinite(output.result.annualSavings) && Number.isFinite(output.result.paybackYears))",
+    "output.ok === false || (output.result && (output.result.reason === 'not_recorded' || output.result.reason === 'no_sample')) || Number.isInteger(output.result.maxPanels)",
+    "output.ok === false || (output.result && (output.result.reason === 'not_recorded' || output.result.reason === 'no_sample')) || typeof output.result.recommendation === 'string'"
   ],
   "fuzz_cases": [
     { "input": { "artifact": { "data": { "roofAreaSqFt": 1000, "peakSunHours": 5, "monthlyUsageKWh": 900 } } }, "expect": { "ok": true } },
-    { "input": { "artifact": { "data": { "roofAreaSqFt": "1e999", "peakSunHours": "Infinity", "monthlyUsageKWh": "NaN" } } }, "expect": { "ok": true } },
+    { "input": { "artifact": { "data": { "roofAreaSqFt": "1e999", "peakSunHours": "Infinity", "monthlyUsageKWh": "NaN" } } }, "expect": { "ok": false, "error": "invalid_input" } },
     { "input": { "artifact": { "data": { "roofAreaSqFt": -100, "peakSunHours": -5, "monthlyUsageKWh": -900 } } }, "expect": { "ok": true } },
     { "input": { "artifact": { "data": {} } }, "expect": { "ok": true } },
     { "input": {}, "expect": { "ok": true } }

@@ -102,7 +102,24 @@ export function BioActionPanel() {
   async function actMint() {
     setBusy('mint'); setFeedback(null);
     try {
-      const r = await api.post('/api/lens/run', { domain: 'dtu', name: 'create', input: withContentLicense({ title: `${seqKind.toUpperCase()} — ${seqResult?.length ?? sequence.length} ${seqKind === 'protein' ? 'aa' : 'bp'}`, tags: ['bio', seqKind, 'sequence'], source: 'bio:seq:mint', meta: { visibility: 'private', consent: { allowCitations: false }, bio: { sequence: sequence.slice(0, 1000), kind: seqKind, analyze: seqResult, primers: primerResult, align: alignResult, restrict: restrictResult } } }, 'knowledge', ['private']) });
+      // The minted DTU carries a readable body, not only meta: a
+      // title-and-meta mint shelves as a hidden "short note" in the
+      // Binder, so the id this receipt hands back cannot be found
+      // there (R2 batch check part 2, 2026-12-03). The body states
+      // the sequence and the bench results actually in hand.
+      const unit = seqKind === 'protein' ? 'aa' : 'bp';
+      const len = seqResult?.length ?? sequence.trim().length;
+      const bodyLines = [
+        `${seqKind.toUpperCase()} sequence, ${len} ${unit}.`,
+        `Sequence: ${sequence.trim().slice(0, 1000)}`,
+      ];
+      if (seqResult) bodyLines.push(`GC ${seqResult.gcPercent ?? '-'}% · Tm ${seqResult.tm ?? '-'}°C${seqResult.orfs?.length ? ` · ${seqResult.orfs.length} ORF(s)` : ''}.`);
+      if (primerResult) bodyLines.push(`Primers: forward ${primerResult.forward.sequence}, reverse ${primerResult.reverse.sequence}, product ${primerResult.productSize} bp.`);
+      if (alignResult) bodyLines.push(`Alignment identity ${alignResult.identity}% over ${alignResult.alignmentLength} bp.`);
+      if (restrictResult) bodyLines.push(`${enzyme}: ${restrictResult.sites?.length ?? 0} cut site(s).`);
+      bodyLines.push('Minted from the Bio bench sequence workbench.');
+      const body = bodyLines.join(' ');
+      const r = await api.post('/api/lens/run', { domain: 'dtu', name: 'create', input: withContentLicense({ title: `${seqKind.toUpperCase()} — ${len} ${unit}`, body, summary: body, tags: ['bio', seqKind, 'sequence'], source: 'bio:seq:mint', meta: { visibility: 'private', consent: { allowCitations: false }, bio: { sequence: sequence.slice(0, 1000), kind: seqKind, analyze: seqResult, primers: primerResult, align: alignResult, restrict: restrictResult } } }, 'knowledge', ['private']) });
       const id = r.data?.result?.dtu?.id ?? r.data?.dtu?.id ?? r.data?.result?.id;
       // The FULL id renders — a truncated "dtu_6f2f…" is not a usable
       // receipt (the Grounding F2 shape); the id is the artefact's address.
@@ -162,10 +179,10 @@ export function BioActionPanel() {
   const actions = [
     { id: 'analyze' as ActionId, label: 'Analyze', desc: 'GC% / Tm / ORFs', icon: Microscope, accent: '#22c55e', handler: actAnalyze },
     { id: 'primer' as ActionId, label: 'Primers', desc: 'F+R 18-28 bp', icon: GitMerge, accent: '#06b6d4', handler: actPrimer },
-    { id: 'align' as ActionId, label: 'Align', desc: 'Needleman-Wunsch', icon: Dna, accent: '#a855f7', handler: actAlign },
+    { id: 'align' as ActionId, label: 'Align', desc: 'Needleman-Wunsch', icon: Dna, accent: '#c084fc', handler: actAlign },
     { id: 'restrict' as ActionId, label: 'Restrict', desc: `restriction-map ${enzyme}`, icon: Scissors, accent: '#f59e0b', handler: actRestrict },
     { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Mint', desc: mintedDtuId ? mintedDtuId : 'Private seq DTU', icon: Sparkles, accent: '#3b82f6', handler: actMint },
-    { id: 'dm' as ActionId, label: 'DM', desc: 'Send bench results', icon: Send, accent: '#ec4899', handler: actDm },
+    { id: 'dm' as ActionId, label: 'DM', desc: 'Send bench results', icon: Send, accent: '#f472b6', handler: actDm },
     { id: 'publish' as ActionId, label: publishedDtuId ? 'Published' : 'Publish', desc: publishedDtuId ? publishedDtuId : 'Public seq profile', icon: Globe, accent: '#15803d', handler: actPublish },
     { id: 'agent' as ActionId, label: 'Brief', desc: 'Agent: purpose + opt', icon: Wand2, accent: '#eab308', handler: actAgent },
   ];
@@ -174,7 +191,7 @@ export function BioActionPanel() {
     <div className="rounded-lg border border-green-500/20 bg-zinc-950/60 p-3 space-y-3">
       <header className="flex items-center gap-2 border-b border-green-500/10 pb-2">
         <Dna className="h-4 w-4 text-green-400" />
-        <h3 className="text-sm font-semibold text-white">Bio bench</h3>
+        <h2 className="text-sm font-semibold text-white">Bio bench</h2>
         <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-zinc-400">FASTA · primer · align · digest</span>
       </header>
 

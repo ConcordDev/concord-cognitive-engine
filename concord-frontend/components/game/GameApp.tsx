@@ -32,6 +32,7 @@ import { useRealtimeLens } from '@/hooks/useRealtimeLens';
 import { LiveIndicator } from '@/components/lens/LiveIndicator';
 import { DTUExportButton } from '@/components/lens/DTUExportButton';
 import { RealtimeDataPanel } from '@/components/lens/RealtimeDataPanel';
+import { rememberOverlayOpener } from '@/lib/a11y/overlay-keyboard';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -183,7 +184,7 @@ const rarityColor: Record<string, string> = {
 const difficultyStyle: Record<string, string> = {
   easy: 'bg-neon-green/20 text-neon-green',
   medium: 'bg-neon-blue/20 text-neon-blue',
-  hard: 'bg-neon-pink/20 text-neon-pink',
+  hard: 'bg-neon-pink/20 text-neon-pink-bright',
 };
 
 function _xpForLevel(lv: number) {
@@ -291,6 +292,7 @@ export default function GameApp() {
   const [mgCombo, setMgCombo] = useState(0);
   const [mgBestCombo, setMgBestCombo] = useState(0);
   const [mgXpAwarded, setMgXpAwarded] = useState(0);
+  const [mgTargets, setMgTargets] = useState<Array<{ id: number; x: number; y: number; radius: number; points: number; color: string }>>([]);
 
   // Simulation refs -- mutated directly inside requestAnimationFrame
   const simRef = useRef({
@@ -319,7 +321,24 @@ export default function GameApp() {
     setMgMisses(s.misses);
     setMgCombo(s.combo);
     setMgBestCombo(s.bestCombo);
+    setMgTargets(s.targets.map((t) => ({ id: t.id, x: t.x, y: t.y, radius: t.radius, points: t.points, color: t.color })));
   }, []);
+
+  // Operable DOM target controls: canvas targets are mirrored as buttons so
+  // keyboard and assistive users can register hits, not only pointer clicks.
+  const registerTargetHit = useCallback((targetId: number) => {
+    const s = simRef.current;
+    const hitIndex = s.targets.findIndex((t) => t.id === targetId);
+    if (hitIndex < 0) return;
+    const target = s.targets[hitIndex];
+    s.combo++;
+    s.hits++;
+    if (s.combo > s.bestCombo) s.bestCombo = s.combo;
+    const comboMultiplier = 1 + (s.combo - 1) * 0.25;
+    s.score += Math.round(target.points * comboMultiplier);
+    s.targets.splice(hitIndex, 1);
+    syncStateFromSim();
+  }, [syncStateFromSim]);
 
   const startMiniGame = useCallback(() => {
     // Reset React state
@@ -1100,7 +1119,7 @@ export default function GameApp() {
           <div className="flex items-center justify-between flex-wrap gap-2">
             <div className="flex gap-1">
               {(['all', 'daily', 'weekly', 'challenge'] as const).map((f) => (
-                <button key={f} onClick={() => setQuestFilter(f)} className={cn('px-3 py-1.5 rounded text-xs font-medium transition-colors', questFilter === f ? 'bg-neon-purple/20 text-neon-purple' : 'text-gray-400 hover:text-white')}>
+                <button key={f} onClick={() => setQuestFilter(f)} className={cn('px-3 py-1.5 rounded text-xs font-medium transition-colors', questFilter === f ? 'bg-neon-purple/20 text-neon-purple-bright' : 'text-gray-400 hover:text-white')}>
                   {f.charAt(0).toUpperCase() + f.slice(1)}
                 </button>
               ))}
@@ -1132,7 +1151,7 @@ export default function GameApp() {
                     {quest.difficulty && (
                       <span className={cn('text-xs px-2 py-0.5 rounded', difficultyStyle[quest.difficulty])}>{quest.difficulty}</span>
                     )}
-                    <span className={cn('text-xs px-2 py-0.5 rounded', quest.type === 'daily' ? 'bg-neon-cyan/15 text-neon-cyan' : quest.type === 'weekly' ? 'bg-neon-purple/15 text-neon-purple' : 'bg-neon-yellow/15 text-neon-yellow')}>
+                    <span className={cn('text-xs px-2 py-0.5 rounded', quest.type === 'daily' ? 'bg-neon-cyan/15 text-neon-cyan' : quest.type === 'weekly' ? 'bg-neon-purple/15 text-neon-purple-bright' : 'bg-neon-yellow/15 text-neon-yellow')}>
                       {quest.type}
                     </span>
                   </div>
@@ -1247,7 +1266,7 @@ export default function GameApp() {
         <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="space-y-4">
           <div className="flex gap-2">
             {(['weekly', 'monthly', 'alltime'] as LeaderboardPeriod[]).map((p) => (
-              <button key={p} onClick={() => setLbPeriod(p)} className={cn('px-4 py-1.5 rounded text-sm transition-colors', lbPeriod === p ? 'bg-neon-purple/20 text-neon-purple' : 'text-gray-400 hover:text-white')}>
+              <button key={p} onClick={() => setLbPeriod(p)} className={cn('px-4 py-1.5 rounded text-sm transition-colors', lbPeriod === p ? 'bg-neon-purple/20 text-neon-purple-bright' : 'text-gray-400 hover:text-white')}>
                 {p === 'alltime' ? 'All Time' : p.charAt(0).toUpperCase() + p.slice(1)}
               </button>
             ))}
@@ -1481,17 +1500,39 @@ export default function GameApp() {
                 </motion.div>
               </div>
             )}
-            <canvas
-              ref={canvasRef}
-              width={800}
-              height={450}
-              onClick={handleCanvasClick}
-              className={cn(
-                'w-full rounded-lg',
-                mgState === 'playing' ? 'cursor-crosshair' : 'cursor-default',
-              )}
-              style={{ aspectRatio: '16/9', imageRendering: 'auto' }}
-            />
+            <div className="relative">
+              <canvas
+                ref={canvasRef}
+                width={800}
+                height={450}
+                onClick={handleCanvasClick}
+                className={cn(
+                  'w-full rounded-lg',
+                  mgState === 'playing' ? 'cursor-crosshair' : 'cursor-default',
+                )}
+                style={{ aspectRatio: '16/9', imageRendering: 'auto' }}
+              />
+              {mgState === 'playing' && mgTargets.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  data-testid="mg-target-button"
+                  aria-label={`Hit target worth ${t.points} points`}
+                  onClick={() => registerTargetHit(t.id)}
+                  className="absolute rounded-full focus:outline-none focus:ring-2 focus:ring-amber-400"
+                  style={{
+                    left: `${(t.x / 800) * 100}%`,
+                    top: `${(t.y / 450) * 100}%`,
+                    width: `${Math.max(40, (t.radius * 2 / 800) * 100)}%`,
+                    minWidth: 40,
+                    minHeight: 40,
+                    aspectRatio: '1',
+                    transform: 'translate(-50%, -50%)',
+                    background: 'transparent',
+                  }}
+                />
+              ))}
+            </div>
           </div>
 
           {/* How to play */}
@@ -1536,6 +1577,9 @@ export default function GameApp() {
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.9, opacity: 0 }}
               onClick={(e) => e.stopPropagation()}
+              role="dialog"
+              aria-modal="true"
+              aria-label="Create Challenge"
               className="panel w-full max-w-lg p-6 space-y-4"
             >
               <div className="flex items-center justify-between">
@@ -1632,7 +1676,7 @@ export default function GameApp() {
       )}      <CrossLensRecentsPanel lensId="game" sinceDays={7} limit={6} hideWhenEmpty className="mt-3" />
       <button
         type="button"
-        onClick={() => { setActiveTab('quests'); setShowCreateChallenge(true); }}
+        onClick={(e) => { rememberOverlayOpener(e.currentTarget); setActiveTab('quests'); setShowCreateChallenge(true); }}
         title="Create a challenge (N)"
         className="fixed bottom-8 right-8 z-30 inline-flex items-center gap-2 rounded-full bg-teal-400 px-6 py-3.5 text-[15px] font-medium text-black shadow-[0_8px_32px_rgba(45,212,191,0.25)] transition-colors hover:bg-teal-300"
       >

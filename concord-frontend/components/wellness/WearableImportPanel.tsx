@@ -16,7 +16,7 @@ import { lensRun } from '@/lib/api/client';
 
 interface SyncSummary {
   id: string; source: string; imported: number; skipped: number;
-  invalidDates?: number; futureDates?: number;
+  invalidDates?: number; futureDates?: number; outOfRange?: number;
   byType: Record<string, number>; at: string;
 }
 interface SyncHistory { syncs: SyncSummary[]; lastSyncAt: string | null }
@@ -124,7 +124,7 @@ export function WearableImportPanel() {
             {parsed.length > 0 ? `${parsed.length} reading${parsed.length > 1 ? 's' : ''} parsed` : 'no readings parsed yet'}
           </span>
           <button type="button" onClick={importNow} disabled={busy || parsed.length === 0}
-            className="ml-auto inline-flex items-center gap-1.5 bg-teal-600 hover:bg-teal-500 disabled:opacity-50 text-white text-xs px-3 py-1.5 rounded font-semibold">
+            className="ml-auto inline-flex items-center gap-1.5 bg-teal-700 hover:bg-teal-500 disabled:opacity-50 text-white text-xs px-3 py-1.5 rounded font-semibold">
             {busy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Upload className="w-3 h-3" />}
             Import {parsed.length || ''}
           </button>
@@ -139,10 +139,12 @@ export function WearableImportPanel() {
             <span className="font-mono">{lastResult.skipped}</span> from {lastResult.source.replace(/_/g, ' ')}
           </div>
           {/* FIX-wellness-006: date-rejected readings are named, not just counted. */}
-          {((lastResult.futureDates ?? 0) > 0 || (lastResult.invalidDates ?? 0) > 0) && (
+          {/* FIX-wellness-002: range-rejected readings are named the same way. */}
+          {((lastResult.futureDates ?? 0) > 0 || (lastResult.invalidDates ?? 0) > 0 || (lastResult.outOfRange ?? 0) > 0) && (
             <div role="note" className="mt-1 text-[11px] text-amber-300">
               {(lastResult.futureDates ?? 0) > 0 && <>{lastResult.futureDates} reading{(lastResult.futureDates ?? 0) === 1 ? '' : 's'} dated in the future {(lastResult.futureDates ?? 0) === 1 ? 'was' : 'were'} not imported. </>}
-              {(lastResult.invalidDates ?? 0) > 0 && <>{lastResult.invalidDates} reading{(lastResult.invalidDates ?? 0) === 1 ? '' : 's'} with an unreadable date {(lastResult.invalidDates ?? 0) === 1 ? 'was' : 'were'} not imported.</>}
+              {(lastResult.invalidDates ?? 0) > 0 && <>{lastResult.invalidDates} reading{(lastResult.invalidDates ?? 0) === 1 ? '' : 's'} with an unreadable date {(lastResult.invalidDates ?? 0) === 1 ? 'was' : 'were'} not imported. </>}
+              {(lastResult.outOfRange ?? 0) > 0 && <>{lastResult.outOfRange} reading{(lastResult.outOfRange ?? 0) === 1 ? '' : 's'} outside the valid range {(lastResult.outOfRange ?? 0) === 1 ? 'was' : 'were'} not imported.</>}
             </div>
           )}
           {Object.keys(lastResult.byType).length > 0 && (

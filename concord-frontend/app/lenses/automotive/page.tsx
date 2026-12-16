@@ -83,6 +83,10 @@ export default function AutomotiveLensPage() {
   // mutations they must reflect without a reload — GarageSection bumps this
   // epoch after every successful mutation and both fetches re-run.
   const [garageEpoch, setGarageEpoch] = useState(0);
+  // Bumped by the "Add a vehicle" CTA so GarageSection opens its add
+  // form even when the garage view is already showing (S1: the CTA
+  // previously only re-set the view, a no-op on the garage view).
+  const [addVehicleSignal, setAddVehicleSignal] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -120,7 +124,7 @@ export default function AutomotiveLensPage() {
         activeTab={view}
         onTab={(id) => setView(id as AutoView)}
         tabsLabel="Automotive views"
-        cta={{ label: 'Add a vehicle', icon: Plus, onClick: () => setView('garage'), title: 'Open your garage to add a vehicle' }}
+        cta={{ label: 'Add a vehicle', icon: Plus, onClick: () => { setView('garage'); setAddVehicleSignal(s => s + 1); }, title: 'Add a vehicle to your garage' }}
       >
         <div className="space-y-5">
         {view === 'garage' && (<>
@@ -197,7 +201,7 @@ export default function AutomotiveLensPage() {
           </section>
         )}
 
-        <GarageSection onDataChanged={() => setGarageEpoch(e => e + 1)} />
+        <GarageSection onDataChanged={() => setGarageEpoch(e => e + 1)} openAddSignal={addVehicleSignal} />
         </>)}
 
         {view === 'service' && (

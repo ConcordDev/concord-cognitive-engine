@@ -50,6 +50,7 @@ export default function PersonasPage() {
   const [packages, setPackages] = useState<PersonaPackage[]>([]);
   const [packForm, setPackForm] = useState({ npcId: '', summary: '' });
   const [installForm, setInstallForm] = useState({ dtuId: '', worldId: 'concordia-hub' });
+  const [npcCatalog, setNpcCatalog] = useState<{ id: string; world_id: string }[]>([]);
   const [status, setStatus] = useState<string | null>(null);
 
   const refreshMine = useCallback(async () => {
@@ -90,6 +91,12 @@ export default function PersonasPage() {
       .then((raw) => {
         const r = readEnvelope(raw);
         if (!cancelled && r.ok) setPackages(((r.data as any)?.packages || []) as PersonaPackage[]);
+      })
+      .catch(() => {});
+    lensRun('npc_persona', 'catalog', {})
+      .then((raw) => {
+        const r = readEnvelope(raw);
+        if (!cancelled && r.ok) setNpcCatalog(((r.data as any)?.npcs || []) as { id: string; world_id: string }[]);
       })
       .catch(() => {});
     return () => { cancelled = true; };
@@ -157,6 +164,14 @@ export default function PersonasPage() {
 
   const startPersona = () => { goTab('create'); setCreating(true); };
 
+  // personas-006: Escape closes the Author form like Cancel does.
+  useEffect(() => {
+    if (!creating) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setCreating(false); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [creating]);
+
   return (
     <LensShell lensId="personas" asMain={false}>
 
@@ -176,7 +191,7 @@ export default function PersonasPage() {
                 aria-current={on ? 'page' : undefined}
                 title={`Shortcut: ${t.hint}`}
                 className={cn(
-                  'inline-flex items-center gap-2 whitespace-nowrap rounded-full px-4 py-1.5 text-[14px] transition-colors',
+                  'inline-flex min-h-11 items-center gap-2 whitespace-nowrap rounded-full px-4 py-1.5 text-[14px] transition-colors',
                   on ? 'bg-white/10 text-zinc-50' : 'text-zinc-500 hover:text-zinc-200',
                 )}
               >
@@ -290,7 +305,7 @@ export default function PersonasPage() {
                 ) : (
                   <button
                     type="button" onClick={() => setCreating(true)}
-                    className="w-full bg-purple-700 hover:bg-purple-600 text-white text-sm py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    className="w-full min-h-11 bg-purple-700 hover:bg-purple-600 text-white text-sm py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500"
                   >+ New persona from scratch</button>
                 )}
                 <div className="mt-4 rounded-xl border border-zinc-800 bg-zinc-950/40 p-4">
@@ -306,6 +321,18 @@ export default function PersonasPage() {
                 </p>
                 <div className="bg-[#111] border border-white/10 rounded-2xl p-5 space-y-3">
                   <h2 className="text-sm font-bold text-purple-300">Package an NPC</h2>
+                  <select
+                    id="npc-pack-catalog" name="npcCatalog"
+                    aria-label="Choose an existing NPC"
+                    value={packForm.npcId}
+                    onChange={(e) => setPackForm({ ...packForm, npcId: e.target.value })}
+                    className="w-full min-h-11 bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-zinc-100"
+                  >
+                    <option value="">Choose an existing NPC…</option>
+                    {npcCatalog.map((n) => (
+                      <option key={n.id} value={n.id}>{n.id} · {n.world_id}</option>
+                    ))}
+                  </select>
                   <input
                     id="npc-pack-id" name="npcId"
                     type="text" placeholder="NPC id (e.g. tully_vex)"
@@ -324,7 +351,7 @@ export default function PersonasPage() {
                   />
                   <button
                     type="button" onClick={packNpc} disabled={!packForm.npcId}
-                    className="w-full bg-purple-700 hover:bg-purple-600 disabled:opacity-50 text-white text-sm py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    className="w-full min-h-11 bg-purple-700 hover:bg-purple-600 disabled:opacity-50 text-white text-sm py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500"
                   >Package</button>
                 </div>
                 <div className="bg-[#111] border border-white/10 rounded-2xl p-5 space-y-3">
@@ -347,7 +374,7 @@ export default function PersonasPage() {
                   />
                   <button
                     type="button" onClick={installNpc} disabled={!installForm.dtuId}
-                    className="w-full bg-cyan-700 hover:bg-cyan-600 disabled:opacity-50 text-white text-sm py-2 rounded-lg"
+                    className="w-full min-h-11 bg-cyan-700 hover:bg-cyan-600 disabled:opacity-50 text-white text-sm py-2 rounded-lg"
                   >Install</button>
                 </div>
                 <div>
@@ -380,11 +407,15 @@ export default function PersonasPage() {
 
         <CrossLensRecentsPanel lensId="personas" sinceDays={7} limit={6} hideWhenEmpty className="mt-8" />
 
+        {/* FIX-personas-007: on phones the shared Help bubble anchors
+            the bottom-right corner and tucked this FAB's label under
+            itself; the FAB rides one row higher on small screens
+            (desktop position unchanged). Same cure as FIX-ml-009. */}
         <button
           type="button"
           onClick={startPersona}
           title="New persona (N)"
-          className="fixed bottom-8 right-8 z-30 inline-flex items-center gap-2 rounded-full bg-teal-400 px-6 py-3.5 text-[15px] font-medium text-black shadow-[0_8px_32px_rgba(45,212,191,0.25)] transition-colors hover:bg-teal-300"
+          className="fixed bottom-28 right-4 z-30 inline-flex items-center gap-2 rounded-full bg-teal-400 px-6 py-3.5 text-[15px] font-medium text-black shadow-[0_8px_32px_rgba(45,212,191,0.25)] transition-colors hover:bg-teal-300 sm:bottom-8 sm:right-8"
         >
           <Plus className="h-4 w-4" />
           New persona

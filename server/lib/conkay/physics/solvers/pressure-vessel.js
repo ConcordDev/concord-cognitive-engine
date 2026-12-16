@@ -8,7 +8,7 @@
 // material without them (USB Blend D) is NOT computed, with the reason.
 
 import { registerSolver } from "../registry.js";
-import { wallStress, burstPressure, requiredBurstRatio, thicknessForBurst, crashStrain, R134_BURST } from "../../knowledge/pressure-vessel.js";
+import { wallStress, burstPressure, requiredBurstRatio, thicknessForBurstResult, crashStrain, R134_BURST } from "../../knowledge/pressure-vessel.js";
 import { HDPE_YIELD_STRAIN, HDPE_LINEAR_STRAIN_LIMIT } from "../../knowledge/viscoelastic.js";
 
 const vessels = (g) => [...g.nodes.values()].filter((n) => n.props?.pressureVessel).map((n) => n.id);
@@ -72,13 +72,13 @@ export const burstMargin = registerSolver({
     if (miss.length || st.reason) return { notComputed: [miss.length ? `missing: ${miss.join(", ")}` : null, st.reason ? `no wall strength — ${st.reason}` : null].filter(Boolean).join("; ") };
     const ratio = requiredBurstRatio({ glassFibrePrimary: v.glassFibrePrimary === true });
     const pb = burstPressure({ strength: st.lo, innerRadius: v.innerRadiusM, thickness: v.wallThicknessM });
-    const tNeed = thicknessForBurst({ strength: st.lo, innerRadius: v.innerRadiusM, nwp: v.nwpPa, ratio });
+    const wallNeed = thicknessForBurstResult({ strength: st.lo, innerRadius: v.innerRadiusM, nwp: v.nwpPa, ratio });
     return {
       inputs: { strength: { value: st, unit: "Pa" }, requirement: { value: ratio, source: R134_BURST.source } },
       outputs: {
         burstPressure: { value: pb, unit: "Pa", basis: "at the low end of the strength" },
         burstRatio: { value: pb / v.nwpPa },
-        wallForRequirement: { value: Number.isFinite(tNeed) ? tNeed : null, unit: "m", note: Number.isFinite(tNeed) ? "monolithic wall that would reach BPmin" : `no wall thickness reaches ${ratio}× NWP: the strength is at or below ${ratio}× NWP` },
+        wallForRequirement: { value: wallNeed.reachable ? wallNeed.thickness : null, unit: "m", note: wallNeed.reachable ? "monolithic wall that would reach BPmin" : wallNeed.detail },
       },
       margins: [{ check: `burst ≥ ${ratio * 100} % NWP (UN R134 §5.1.1)`, demand: ratio * v.nwpPa, capacity: pb, unit: "Pa" }],
       warnings: ["burst is qualified by test, not by this screen", "a polymer chamber at these pressures is a Type IV liner inside a carbon-fibre overwrap; the overwrap carries the pressure"],

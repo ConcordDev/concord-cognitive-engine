@@ -44,7 +44,7 @@ const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 30
 const sent = () => lensRunMock.mock.calls.map((c) => actionOf(c));
 const TABS = ['Sites', 'RF Coverage', 'Interference', 'Capacity Plan', 'Topology', 'Spectrum', 'Outages / SLA', 'Drive Test'];
 const tabRe = /^(Sites|RF Coverage|Interference|Capacity Plan|Topology|Spectrum|Outages \/ SLA|Drive Test)$/;
-const goTab = async (name: string) => { const b = screen.getAllByRole('button').find((x) => (x.textContent || '').trim() === name); if (b) await act(async () => { fireEvent.click(b); await new Promise((r) => setTimeout(r, 20)); }); };
+const goTab = async (name: string) => { const b = screen.getAllByRole('tab') /* FIX-telecommunications-001: roving-tabindex tablist */.find((x) => (x.textContent || '').trim() === name); if (b) await act(async () => { fireEvent.click(b); await new Promise((r) => setTimeout(r, 20)); }); };
 const mount = async (props: Record<string, unknown> = {}) => { const { RFPlanner } = await import('../RFPlanner'); const v = render(<RFPlanner {...props} />); await settle(); return v; };
 afterEach(() => cleanup());
 beforeEach(() => {
@@ -71,10 +71,23 @@ describe('RFPlanner', () => {
     const v = await mount();
     for (const t of ['Sites', 'Spectrum', 'Outages / SLA']) {
       await goTab(t);
-      await exercise({ passes: 1, text: 'x', skip: new RegExp(`${tabRe.source}|cancel|close|dismiss|clear|^×$`, 'i') });
+      await exercise({ passes: 1, text: 'x', skip: new RegExp(`${tabRe.source}|delete|remove|trash|discard|cancel|close|dismiss|clear|^×$`, 'i') });
       await settle();
     }
-    expect(sent().some((x) => /Delete$/.test(x))).toBe(true);
+    // Deletes are two-step (arm the row's trash, then Confirm) — drive each one explicitly
+    // so a lone arm click can never read as a delete.
+    const deleteOne = async (tab: string, arm: string, macro: string) => {
+      await goTab(tab);
+      await settle();
+      lensRunMock.mockClear();
+      await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: arm })[0]); });
+      expect(sent()).not.toContain(macro); // armed, nothing deleted yet
+      await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: /^Confirm/ })[0]); await new Promise((r) => setTimeout(r, 30)); });
+      expect(sent()).toContain(macro);
+    };
+    await deleteOne('Sites', 'Delete site', 'towerDelete');
+    await deleteOne('Spectrum', 'Delete allocation', 'spectrumDelete');
+    await deleteOne('Outages / SLA', 'Delete outage record', 'outageDelete');
     expect(v.container.textContent?.length).toBeGreaterThan(50);
   });
 

@@ -26,8 +26,20 @@
 //               If the loop recovers, they proceed. If it doesn't, the
 //               response is 503 `busy_retry` with Retry-After — a clear
 //               "busy, retry", not a disconnect.
-//   SHEDDABLE — anonymous traffic and bulk I/O. Sheds first, once pressure
-//               is sustained, with 503 service_overloaded + Retry-After.
+//   SHEDDABLE — anonymous traffic. Sheds once pressure is sustained, with 503
+//               service_overloaded + Retry-After.
+//   BACKGROUND — bulk I/O, the shell's background poll endpoints and any request
+//               marked `X-Concord-Background: 1`, whoever sends it. Sheds FIRST,
+//               at a lower bar (CONCORD_LOAD_SHED_LAG_MS_BACKGROUND, default 150).
+//
+// Shed by cost, not by who asks (2026-11-28). The classes used to follow auth
+// alone, so the cheapest route there is — POST /api/metrics/vitals, an O(1) push
+// into a 500-entry buffer — was among the first refused (a guest's beacon is
+// anonymous), while bulk work and background pollers that actually hold the loop
+// shed no earlier than a user's page read. Shedding a cheap request recovers no
+// loop time; it only loses the request. So: O(1) telemetry/config is CRITICAL,
+// bulk and background polling go first, and a user's own reads keep the higher
+// bars they had.
 //
 // Honesty invariant: a shed request gets a REAL 503 + a REAL Retry-After.
 // Never a fabricated empty success.
@@ -39,6 +51,7 @@ export const PRIORITY = Object.freeze({
   CRITICAL: "critical",
   PROTECTED: "protected",
   SHEDDABLE: "sheddable",
+  BACKGROUND: "background",
 });
 
 // Mirrors server.js's `_HEALTH_PROBE_RE` exactly. Kept as a separate literal
@@ -49,12 +62,23 @@ const _CRITICAL_PATH_RE = /^\/(health|ready|metrics)(\b|\/)|^\/api\/(health|stat
 
 const _BULK_PATH_RE = /\/(bulk|export|import|download)(\b|[-/])/i;
 
+// O(1) and never worth refusing: shedding them frees no loop time.
+// POST /api/metrics/vitals pushes one number into a capped buffer;
+// GET /api/config/client returns a static object.
+const _CHEAP_PATH_RE = /^\/api\/(?:metrics\/vitals|config\/client)(?:\?|$)/;
+
+// The shell's background pollers (every lens, every few seconds): nobody is
+// waiting on one particular answer, and the client backs off on a 503
+// (lib/shell-poll.ts). These go first.
+const _BACKGROUND_POLL_RE = /^\/api\/(?:events\/paginated|guidance\/(?:suggestions|first-win)|tutorial\/first-cycle|initiative\/pending|social\/notifications(?:\/count)?|notifications(?:\/count)?|social\/dm\/conversations)(?:\?|$)/;
+
 const _AUTH_CRITICAL_PATH_RE = /^\/api\/auth\/(login|register|refresh|csrf-token)(\b|\/)/;
 
-// The public ConKay demo (routes/conkay-demo.js): materials, beam, sweep, and
-// the results page's precomputed design snapshots (designs, read from disk).
+// The public ConKay demo (routes/conkay-demo.js): materials, beam, sweep,
+// the vessel burst check, the chemistry equilibrium solve, and the results
+// page's precomputed design snapshots (designs, read from disk).
 // Reserved lane, not an exemption: it still sheds at the PROTECTED bar.
-const _PUBLIC_DEMO_PATH_RE = /^\/api\/conkay\/demo\/(materials|beam|sweep|designs)(\?|$|\/)/;
+const _PUBLIC_DEMO_PATH_RE = /^\/api\/conkay\/demo\/(materials|beam|sweep|designs|vessel|chem)(\?|$|\/)/;
 
 // Public receipt keys + the unauthenticated verify POST. Same reserved lane
 // as the demo: anonymous, but not the first traffic to shed.
@@ -65,6 +89,7 @@ const _INTERACTIVE_PATH_RE = /^\/api\/(?:lens\/run|chat-agent(?:\/|$|\?)|chat(?:
 
 let _sheddableStrikes = 0;
 let _protectedStrikes = 0;
+let _backgroundStrikes = 0;
 let _interactiveWaiters = 0;
 
 // Shedding-rate / admitting signals for the repair cortex. A handful of
@@ -102,6 +127,11 @@ export function getShedLagMs() {
  */
 export function getShedLagMsProtected() {
   return _positiveNumber(process.env.CONCORD_LOAD_SHED_LAG_MS_PROTECTED, 900);
+}
+
+/** Lag (ms) above which BACKGROUND traffic is shed: below the anonymous bar, so it goes first. */
+export function getShedLagMsBackground() {
+  return _positiveNumber(process.env.CONCORD_LOAD_SHED_LAG_MS_BACKGROUND, 150);
 }
 
 /** Consecutive over-bar windows required before shedding. Matches /ready's default of 3. */
@@ -144,27 +174,32 @@ export function observeLagWindow(sample, opts = {}) {
     : Number(sample?.latestMs ?? sample?.sustainedMs) || 0;
   const shed = opts.shedLagMs ?? getShedLagMs();
   const prot = opts.shedLagMsProtected ?? getShedLagMsProtected();
+  const bg = opts.shedLagMsBackground ?? getShedLagMsBackground();
   _sheddableStrikes = latestMs > shed ? _sheddableStrikes + 1 : 0;
   _protectedStrikes = latestMs > prot ? _protectedStrikes + 1 : 0;
+  _backgroundStrikes = latestMs > bg ? _backgroundStrikes + 1 : 0;
   return {
     sustainedMs,
     latestMs,
     sheddable: _sheddableStrikes,
     protected: _protectedStrikes,
+    background: _backgroundStrikes,
   };
 }
 
 export function getPressureStrikes() {
-  return { sheddable: _sheddableStrikes, protected: _protectedStrikes };
+  return { sheddable: _sheddableStrikes, protected: _protectedStrikes, background: _backgroundStrikes };
 }
 
 export function strikesFor(priority) {
+  if (priority === PRIORITY.BACKGROUND) return _backgroundStrikes;
   return priority === PRIORITY.SHEDDABLE ? _sheddableStrikes : _protectedStrikes;
 }
 
 /** Test-only. */
 export function _resetAdmissionForTest() {
   _sheddableStrikes = 0;
+  _backgroundStrikes = 0;
   _protectedStrikes = 0;
   _interactiveWaiters = 0;
   _shedWindowStart = 0;
@@ -254,20 +289,24 @@ export function _setStrikesForTest(n) {
   const v = Math.max(0, Number(n) || 0);
   _sheddableStrikes = v;
   _protectedStrikes = v;
+  _backgroundStrikes = v;
 }
 
 /**
  * @param {{ path?: string, url?: string, user?: { id?: string } }} req
- * @returns {"critical"|"protected"|"sheddable"}
+ * @returns {"critical"|"protected"|"sheddable"|"background"}
  */
 export function classifyRequest(req) {
   const path = req?.path || req?.url || "";
   if (_CRITICAL_PATH_RE.test(path)) return PRIORITY.CRITICAL;
+  if (_CHEAP_PATH_RE.test(path)) return PRIORITY.CRITICAL;
+  const marked = typeof req?.get === "function" ? req.get("x-concord-background") : req?.headers?.["x-concord-background"];
+  if (marked === "1" || _BULK_PATH_RE.test(path) || _BACKGROUND_POLL_RE.test(path)) return PRIORITY.BACKGROUND;
   if (_AUTH_CRITICAL_PATH_RE.test(path)) return PRIORITY.PROTECTED;
   if (_PUBLIC_DEMO_PATH_RE.test(path)) return PRIORITY.PROTECTED;
   if (_RECEIPT_PATH_RE.test(path)) return PRIORITY.PROTECTED;
   const authed = !!(req?.user?.id);
-  if (authed && !_BULK_PATH_RE.test(path)) return PRIORITY.PROTECTED;
+  if (authed) return PRIORITY.PROTECTED;
   return PRIORITY.SHEDDABLE;
 }
 
@@ -289,7 +328,7 @@ export function isInteractiveRequest(req) {
  * `strikes >= strikesRequired`. Omitting strikes means "not yet sustained"
  * (0), so a bare over-threshold sample does not shed.
  *
- * @param {"critical"|"protected"|"sheddable"} priority
+ * @param {"critical"|"protected"|"sheddable"|"background"} priority
  * @param {number} lagMs sustained lag
  * @param {{ enabled?: boolean, shedLagMs?: number, shedLagMsProtected?: number, strikes?: number, strikesRequired?: number }} [opts]
  */
@@ -298,12 +337,16 @@ export function decideAdmission(priority, lagMs, opts = {}) {
   if (priority === PRIORITY.CRITICAL) return { admit: true };
 
   const shedLagMs = opts.shedLagMs ?? getShedLagMs();
+  const shedLagMsBackground = opts.shedLagMsBackground ?? getShedLagMsBackground();
   const shedLagMsProtected = opts.shedLagMsProtected ?? getShedLagMsProtected();
   const strikesRequired = opts.strikesRequired ?? getShedStrikesRequired();
   const strikes = Number.isFinite(Number(opts.strikes)) ? Number(opts.strikes) : 0;
   const lag = Number(lagMs) || 0;
   const sustained = strikes >= strikesRequired;
 
+  if (priority === PRIORITY.BACKGROUND && lag > shedLagMsBackground && sustained) {
+    return { admit: false, reason: "event_loop_lag_background", lagMs: lag, thresholdMs: shedLagMsBackground, strikes, strikesRequired };
+  }
   if (priority === PRIORITY.SHEDDABLE && lag > shedLagMs && sustained) {
     return { admit: false, reason: "event_loop_lag", lagMs: lag, thresholdMs: shedLagMs, strikes, strikesRequired };
   }
@@ -318,9 +361,52 @@ function _warmingFlag() {
   return uptimeS != null && uptimeS < 120;
 }
 
-function _writeShed(res, { decision, priority, code, message, retryAfterS, queuedMs }) {
+function _requestOrigin(req) {
+  if (!req) return "";
+  if (typeof req.get === "function") {
+    try { return String(req.get("origin") || ""); } catch { return ""; }
+  }
+  return String(req.headers?.origin || req.headers?.Origin || "");
+}
+
+function _isAllowedShedOrigin(origin) {
+  if (!origin) return false;
+  if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) return true;
+  const allowedOrigins = process.env.ALLOWED_ORIGINS
+    ? process.env.ALLOWED_ORIGINS.split(",").map((o) => o.trim()).filter(Boolean)
+    : [];
+  if (allowedOrigins.length > 0) return allowedOrigins.includes(origin);
+  return process.env.NODE_ENV !== "production";
+}
+
+function _headerTokens(res, name) {
+  const raw = typeof res.getHeader === "function" ? res.getHeader(name) : res.headers?.[name];
+  if (Array.isArray(raw)) return raw.flatMap((v) => String(v).split(",")).map((v) => v.trim()).filter(Boolean);
+  return String(raw || "").split(",").map((v) => v.trim()).filter(Boolean);
+}
+
+// A shed 503 is still a browser-visible response. Mirror middleware/index.js's
+// CORS allowlist on the shed path so an allowed origin can read the real 503
+// instead of a generic Network Error; disallowed origins stay unreflected.
+function _setShedCorsHeaders(req, res) {
+  const origin = _requestOrigin(req);
+  if (!_isAllowedShedOrigin(origin)) return;
+  res.set("Access-Control-Allow-Origin", origin);
+  res.set("Access-Control-Allow-Credentials", "true");
+  const vary = _headerTokens(res, "Vary");
+  if (!vary.includes("*") && !vary.some((v) => v.toLowerCase() === "origin")) vary.push("Origin");
+  res.set("Vary", vary.join(", "));
+  const exposed = _headerTokens(res, "Access-Control-Expose-Headers");
+  for (const name of ["Retry-After", "X-Request-ID"]) {
+    if (!exposed.some((v) => v.toLowerCase() === name.toLowerCase())) exposed.push(name);
+  }
+  res.set("Access-Control-Expose-Headers", exposed.join(", "));
+}
+
+function _writeShed(req, res, { decision, priority, code, message, retryAfterS, queuedMs }) {
   try { noteShedSignal(priority, decision?.reason); } catch { /* signal never blocks the 503 */ }
   const warming = _warmingFlag();
+  _setShedCorsHeaders(req, res);
   res.set("Retry-After", String(retryAfterS));
   return res.status(503).json({
     ok: false,
@@ -391,7 +477,7 @@ export function createLoadSheddingMiddleware(deps = {}) {
 
     const retryAfterS = getRetryAfterSeconds();
     try { onShed(priority, decision.reason); } catch { /* observability best-effort */ }
-    return _writeShed(res, { decision, priority, retryAfterS });
+    return _writeShed(req, res, { decision, priority, retryAfterS });
   };
 }
 
@@ -400,7 +486,7 @@ async function _admitInteractiveOrBusy(req, res, next, getLagMs, priority, onShe
   if (_interactiveWaiters >= getInteractiveQueueCap()) {
     const decision = decideAdmission(priority, getLagMs(), { strikes: strikesFor(priority) });
     try { onShed(priority, "interactive_queue_full"); } catch { /* best-effort */ }
-    return _writeShed(res, {
+    return _writeShed(req, res, {
       decision: { ...decision, reason: decision.reason || "event_loop_lag_critical" },
       priority,
       code: "busy_retry",
@@ -419,7 +505,7 @@ async function _admitInteractiveOrBusy(req, res, next, getLagMs, priority, onShe
     }
     try { onShed(priority, decision.reason || "event_loop_lag_critical"); } catch { /* best-effort */ }
     if (res.headersSent) return undefined;
-    return _writeShed(res, {
+    return _writeShed(req, res, {
       decision,
       priority,
       code: "busy_retry",

@@ -1,0 +1,19 @@
+{
+  "id": "CS-suffering-crisis-resources",
+  "lens": "suffering",
+  "ticket": "FIX-suffering-002",
+  "why": "A sensitive-topic lens shows crisis support (988 in the US)",
+  "path": "/lenses/suffering",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [],
+  "expect": [
+    {
+      "visible": {
+        "target": {
+          "text": "988"
+        }
+      }
+    }
+  ]
+}

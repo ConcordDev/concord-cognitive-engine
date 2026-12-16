@@ -7,7 +7,7 @@
  * macros.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Library, Plus, Trash2, Loader2, Star } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
@@ -48,6 +48,8 @@ export function requestAddPaper() {
 }
 
 export function PaperLibrary() {
+  // Every field carries a real label (FIX-paper-007: placeholders were the only names).
+  const fid = useId();
   const [papers, setPapers] = useState<Paper[]>([]);
   const [collections, setCollections] = useState<CollectionMeta[]>([]);
   const [dash, setDash] = useState<Dash | null>(null);
@@ -163,14 +165,17 @@ export function PaperLibrary() {
 
       {/* Add paper */}
       <div className="bg-zinc-900/60 border border-zinc-800 rounded-lg p-2.5 mb-3 flex flex-wrap gap-1.5">
-        <input ref={titleRef} value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} placeholder="Paper title"
+        <label htmlFor={`${fid}-title`} className="sr-only">Paper title</label>
+        <input id={`${fid}-title`} ref={titleRef} value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} placeholder="Paper title"
           className="flex-1 min-w-[160px] bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-200" />
-        <input value={form.authors} onChange={e => setForm({ ...form, authors: e.target.value })} placeholder="authors (comma sep)"
+        <label htmlFor={`${fid}-authors`} className="sr-only">Authors (comma separated)</label>
+        <input id={`${fid}-authors`} value={form.authors} onChange={e => setForm({ ...form, authors: e.target.value })} placeholder="authors (comma sep)"
           className="w-36 bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-200" />
-        <input value={form.year} onChange={e => setForm({ ...form, year: e.target.value })} placeholder="year" aria-label="Year" inputMode="numeric"
+        <label htmlFor={`${fid}-year`} className="sr-only">Year</label>
+        <input id={`${fid}-year`} value={form.year} onChange={e => setForm({ ...form, year: e.target.value })} placeholder="year" inputMode="numeric"
           className="w-16 bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-200" />
         <button type="button" onClick={save} disabled={!form.title.trim() || saving}
-          className="px-2.5 py-1 text-xs rounded bg-cyan-600 hover:bg-cyan-500 text-white font-semibold disabled:opacity-40 inline-flex items-center gap-1">
+          className="px-2.5 py-1 text-xs rounded bg-cyan-700 hover:bg-cyan-500 text-white font-semibold disabled:opacity-40 inline-flex items-center gap-1">
           <Plus className="w-3 h-3" />{saving ? 'Saving…' : 'Save'}
         </button>
         {saveError && <p className="w-full text-[11px] text-rose-300">{saveError}</p>}
@@ -178,14 +183,15 @@ export function PaperLibrary() {
 
       {/* Status filter */}
       <div className="flex gap-1 mb-2">
-        <button onClick={() => setFilter('')} className={cn('min-h-11 px-2 py-0.5 text-[11px] rounded', !filter ? 'bg-cyan-600 text-white' : 'text-zinc-400')}>All</button>
+        <button onClick={() => setFilter('')} className={cn('min-h-11 px-2 py-0.5 text-[11px] rounded', !filter ? 'bg-cyan-700 text-white' : 'text-zinc-400')}>All</button>
         {STATUS.map(s => (
-          <button key={s.id} onClick={() => setFilter(s.id)} className={cn('min-h-11 px-2 py-0.5 text-[11px] rounded', filter === s.id ? 'bg-cyan-600 text-white' : 'text-zinc-400')}>{s.label}</button>
+          <button key={s.id} onClick={() => setFilter(s.id)} className={cn('min-h-11 px-2 py-0.5 text-[11px] rounded', filter === s.id ? 'bg-cyan-700 text-white' : 'text-zinc-400')}>{s.label}</button>
         ))}
         <div className="ml-auto flex gap-1">
-          <input value={newCollection} onChange={e => setNewCollection(e.target.value)} placeholder="+ collection"
+          <label htmlFor={`${fid}-collection`} className="sr-only">New collection name</label>
+          <input id={`${fid}-collection`} value={newCollection} onChange={e => setNewCollection(e.target.value)} placeholder="+ collection"
             className="w-28 bg-zinc-950 border border-zinc-800 rounded px-2 py-0.5 text-[11px] text-zinc-200" />
-          <button aria-label="Add" onClick={addCollection} className="inline-flex min-h-11 min-w-11 items-center justify-center text-zinc-400 hover:text-cyan-300"><Plus className="w-3.5 h-3.5" /></button>
+          <button aria-label="Add collection" onClick={addCollection} className="inline-flex min-h-11 min-w-11 items-center justify-center text-zinc-400 hover:text-cyan-300"><Plus className="w-3.5 h-3.5" /></button>
         </div>
       </div>
 

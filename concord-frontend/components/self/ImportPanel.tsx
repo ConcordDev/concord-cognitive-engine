@@ -97,7 +97,7 @@ export function ImportPanel({ onImported }: { onImported: () => void }) {
   return (
     <div className="space-y-3">
       <div className="rounded-lg border border-rose-900/40 bg-rose-950/10 p-3">
-        <div className="mb-2 flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-rose-400">
+        <div className="mb-2 flex items-center gap-1.5 text-[11px] uppercase tracking-wider font-semibold text-rose-400">
           <FileUp className="h-3.5 w-3.5" aria-hidden /> Health-data import
         </div>
         <p className="mb-2 text-xs text-rose-400">

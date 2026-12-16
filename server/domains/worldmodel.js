@@ -873,9 +873,24 @@ export default function registerWorldmodelActions(registerLensAction) {
       const S = wmState();
       const uid = userIdOf(ctx);
       const snaps = bucket(S.snapshots, uid);
-      const id = str(params.id);
-      if (!snaps.has(id)) return { ok: false, error: "snapshot not found" };
-      snaps.delete(id);
+      // FIX-entity-010 (B10 split remainder): two callers name the id
+      // differently — the WorldModel SnapshotsPanel sends { id }, the
+      // Entity lens WorldOverview sends { snapshotId } — and the
+      // Overview's snapshots live in the shared whole-world store
+      // (STATE.worldModel.snapshots, the array the server.js snapshot /
+      // list_snapshots verbs write and read), not in this module's
+      // per-user buckets. Accept both names and remove the snapshot
+      // from whichever store holds it; the per-user bucket stays
+      // owner-scoped, the shared array is unscoped by its own design.
+      const id = str(params.snapshotId || params.id);
+      if (!id) return { ok: false, error: "snapshotId required" };
+      let removed = snaps.delete(id);
+      const shared = globalThis._concordSTATE?.worldModel?.snapshots;
+      if (Array.isArray(shared)) {
+        const idx = shared.findIndex((s) => s && s.id === id);
+        if (idx >= 0) { shared.splice(idx, 1); removed = true; }
+      }
+      if (!removed) return { ok: false, error: "snapshot not found" };
       return { ok: true, result: { deleted: id } };
     } catch (err) {
       return { ok: false, error: String(err && err.message || err) };

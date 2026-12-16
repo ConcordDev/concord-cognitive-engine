@@ -24,6 +24,7 @@ export const BOUNDS = Object.freeze({
   PERCENT_MIN: 0,
   PERCENT_MAX: 100,
   QUANTITY_MAX: 10000,
+  POPULATION_MAX: 10000000000, // people counts (crisis affected / casualties)
   MONEY_MAX: 1000000,
   NUMBER_MAX: 1000000, // generic bounded number (docs database cells)
   DURATION_YEARS: 10,

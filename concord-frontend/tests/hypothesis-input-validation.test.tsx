@@ -33,4 +33,19 @@ describe('FIX-hypothesis-003 — proposal + statistics input validation', () => 
     expect(stats).toContain('aria-invalid={!alphaValid}');
     expect(stats).toContain('α must be between 0 and 1 (exclusive).');
   });
+
+  // The remainder leg (B5 dossier walk, 2026-12-02): maxLength presents
+  // the 280 limit but does not enforce it — a programmatically set
+  // 300-character statement reached the state, the counter read
+  // "300 / 280", Propose stayed enabled and the submit was accepted.
+  // The gate must read the state itself: Propose disables over the
+  // limit, and the over-limit state is flagged on the field + counter.
+  it('Propose is gated on the statement length itself, not only maxLength', () => {
+    expect(lab).toContain('disabled={!newStatement.trim() || newStatement.length > 280 || propose.isPending}');
+  });
+
+  it('the over-limit statement is flagged on the field and the counter', () => {
+    expect(lab).toContain('aria-invalid={newStatement.length > 280 || undefined}');
+    expect(lab).toContain("newStatement.length > 280 ? 'text-red-300' : 'text-zinc-500'");
+  });
 });

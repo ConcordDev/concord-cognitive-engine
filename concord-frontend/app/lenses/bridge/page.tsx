@@ -60,6 +60,31 @@ export default function BridgeLens() {
     loading, refresh,
   } = useBridgeData();
 
+  // FIX-bridge-008: the export button's data prop is the realtime feed
+  // snapshot (empty for bridge), so it fell back to the lens-export
+  // endpoint, which returns 0 artifacts — the bridge has no domain
+  // module or export provider — and the button honestly refused with
+  // 'Nothing to export yet' while the lens showed 9 Emergent Roles.
+  // The bridge's real data is the four public member catalogs, so the
+  // export prepares from the page's own loaded catalogs. The
+  // operator-only log is never exported. When every catalog is empty
+  // the prepare returns null, so the button's existing honest refusal
+  // still fires instead of downloading an empty .dtu.
+  const prepareBridgeExport = async () => {
+    if (organisms.length === 0 && debates.length === 0 && births.length === 0 && emergents.length === 0) {
+      return null;
+    }
+    return {
+      source: 'bridge-catalogs',
+      domain: 'bridge',
+      exportedAt: new Date().toISOString(),
+      organisms,
+      debates,
+      births,
+      emergents,
+    };
+  };
+
   useLensCommand(
     VIEWS.map((v) => ({
       id: `tab-${v.id}`,
@@ -83,7 +108,7 @@ export default function BridgeLens() {
         actions={(
           <>
             <LiveIndicator isLive={isLive} lastUpdated={lastUpdated} compact />
-            <DTUExportButton domain="bridge" data={realtimeData || {}} compact />
+            <DTUExportButton domain="bridge" data={realtimeData || {}} prepare={prepareBridgeExport} compact />
             {realtimeAlerts.length > 0 && (
               <span className="rounded-full bg-yellow-500/10 px-2.5 py-0.5 text-xs text-yellow-400">
                 {realtimeAlerts.length} alert{realtimeAlerts.length !== 1 ? 's' : ''}

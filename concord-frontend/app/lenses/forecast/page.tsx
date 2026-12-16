@@ -13,6 +13,7 @@
 import { useEffect, useState } from 'react';
 import { CalendarDays, Clock, Bell, MapPin, Target, Archive, Sun, RefreshCw, Loader2 } from 'lucide-react';
 import { useLensNav } from '@/hooks/useLensNav';
+import { useEdgeFade } from '@/hooks/useEdgeFade';
 import { useLensIdentity } from '@/hooks/useLensIdentity';
 import { useLensCommand } from '@/hooks/useLensCommand';
 import { DTUExportButton } from '@/components/lens/DTUExportButton';
@@ -55,6 +56,9 @@ const TABS: Array<{ id: Tab; label: string; keys: string; icon: typeof Sun }> = 
 export default function ForecastPage() {
   useLensNav('forecast');
   useLensIdentity('forecast');
+  // FIX-forecast-003: the views strip is hand-rolled; bind the shared
+  // edge-fade cue so its off-screen views are signalled at rest.
+  const { ref: viewsNavRef, style: viewsNavStyle } = useEdgeFade<HTMLElement>();
   const [worldId, setWorldId] = useState('concordia-hub');
   const [forecast, setForecast] = useState<Forecast | null>(null);
   const [loading, setLoading] = useState(true);
@@ -76,7 +80,15 @@ export default function ForecastPage() {
     setError(null);
     const r = await lensRun<{ ok: boolean; forecast: Forecast | null }>('forecast', 'recent', { worldId });
     if (r.data?.ok && r.data.result?.ok) {
-      setForecast(r.data.result.forecast || null);
+      const fc = r.data.result.forecast || null;
+      setForecast(fc);
+      // FIX-forecast-006: a forecast with no weather means the world
+      // served no sensor data — an unknown id composes "successfully"
+      // with weather: null and the Weather card silently vanished.
+      // Name it instead of letting the card disappear.
+      if (fc && !fc.weather) {
+        setError(`No weather data for world "${worldId}" — the world id may not exist, or the world has no sensors yet.`);
+      }
     } else {
       setForecast(null);
       // An unknown world id must read as an error, not a silent empty
@@ -95,8 +107,13 @@ export default function ForecastPage() {
     setError(null);
     const r = await lensRun<{ ok: boolean; forecast: Forecast | null }>('forecast', 'compose', { worldId, persist: true });
     if (r.data?.ok && r.data.result?.ok) {
-      setForecast(r.data.result.forecast || null);
+      const fc = r.data.result.forecast || null;
+      setForecast(fc);
       setForecastVersion((v) => v + 1);
+      // FIX-forecast-006: same no-weather notice as refresh().
+      if (fc && !fc.weather) {
+        setError(`No weather data for world "${worldId}" — the world id may not exist, or the world has no sensors yet.`);
+      }
     } else {
       setError(r.data?.error || `Couldn't compose a forecast for world "${worldId}" — the world id may not exist.`);
     }
@@ -125,7 +142,11 @@ export default function ForecastPage() {
 
       <DepthBadge lensId="forecast" size="sm" className="ml-2" />
       <div data-lens-theme="forecast" className="relative min-h-full px-8 pb-28 pt-6">
-        <div className="flex items-start justify-between gap-4">
+        {/* FIX-forecast-003: flex-wrap — at phone width the world-id
+            group wraps below the heading instead of striking through
+            it (the unwrapped shrink-0 group also widened the whole
+            content column, which defeated the views strip's scroll). */}
+        <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
             <h1 className="mb-5 mt-1 font-vault text-[2.25rem] leading-tight text-zinc-100 sm:text-5xl">Forecast</h1>
           </div>
@@ -139,7 +160,7 @@ export default function ForecastPage() {
           </div>
         </div>
 
-        <nav className="mb-6 inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-white/10 bg-white/[0.03] p-1" aria-label="Forecast views">
+        <nav ref={viewsNavRef} style={viewsNavStyle} className="no-scrollbar mb-6 inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-white/10 bg-white/[0.03] p-1" aria-label="Forecast views">
           {TABS.map((t) => {
             const Icon = t.icon;
             const on = tab === t.id;
@@ -150,7 +171,7 @@ export default function ForecastPage() {
                 onClick={() => setTab(t.id)}
                 aria-current={on ? 'page' : undefined}
                 className={cn(
-                  'inline-flex items-center gap-2 whitespace-nowrap rounded-full px-4 py-1.5 text-[14px] transition-colors',
+                  'inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-4 py-1.5 text-[14px] transition-colors',
                   on ? 'bg-white/10 text-zinc-50' : 'text-zinc-400 hover:text-zinc-200',
                 )}
               >
@@ -289,7 +310,7 @@ export default function ForecastPage() {
           onClick={composeFresh}
           disabled={composing}
           title="Compose a fresh forecast (C)"
-          className="fixed bottom-8 right-8 z-30 inline-flex items-center gap-2 rounded-full bg-teal-400 px-6 py-3.5 text-[15px] font-medium text-black shadow-[0_8px_32px_rgba(45,212,191,0.25)] transition-colors hover:bg-teal-300 disabled:opacity-60"
+          className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-full bg-teal-400 px-6 py-3.5 text-[15px] font-medium text-black shadow-[0_8px_32px_rgba(45,212,191,0.25)] transition-colors hover:bg-teal-300 disabled:opacity-60 sm:fixed sm:bottom-8 sm:right-8 sm:z-30 sm:mt-0 sm:w-auto"
         >
           {composing ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
           {composing ? 'Composing…' : 'Refresh forecast'}

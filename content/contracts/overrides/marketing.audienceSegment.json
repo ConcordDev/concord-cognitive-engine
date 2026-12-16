@@ -18,7 +18,7 @@
     { "input": { "artifact": { "data": { "users": [{ "segment": "vip", "spend": 500 }, { "segment": "vip", "spend": 300 }, { "segment": "free", "spend": 0 }] } } }, "expect": { "ok": true } },
     { "input": { "artifact": { "data": { "users": [{ "tier": "gold", "ltv": 1200 }] } } }, "expect": { "ok": true } },
     { "input": { "artifact": { "data": {} } }, "expect": { "ok": true } },
-    { "input": { "artifact": { "data": { "users": [{ "segment": "vip", "spend": "Infinity" }, { "segment": "vip", "spend": "abc" }] } } }, "expect": { "ok": true } }
+    { "input": { "artifact": { "data": { "users": [{ "segment": "vip", "spend": "Infinity" }, { "segment": "vip", "spend": "abc" }] } } }, "expect": { "ok": false, "error": "invalid_input" } }
   ],
   "_note": "LENS_ACTIONS calculator. reads artifact.data.users (array; each has segment|tier + spend|ltv). empty → {message}. groups by segment/tier; avgSpend=totalSpend/count; share=count/total×100; highValue=top by avgSpend; pareto when top segment >50% of revenue. POISON: spend/ltv via finFloat → Number.isFinite gate so 'Infinity'/'abc' collapse to 0 (prior `parseFloat(x)||0` leaked Infinity into totalSpend/avgSpend → card showed 'null'). Card renders totalUsers/pareto/segments[].segment+users+share+avgSpend/highValue EXACTLY. Pinned by server/tests/marketing-lens-macros.test.js."
 }

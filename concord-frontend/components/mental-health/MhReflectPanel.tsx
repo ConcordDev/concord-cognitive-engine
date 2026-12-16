@@ -158,7 +158,11 @@ export function MhReflectPanel({ onChange }: { onChange: () => void }) {
             {visibleEntries.map((e) => (
               <li key={e.id} className="bg-zinc-900/70 border border-zinc-800 rounded-lg px-3 py-2">
                 <div className="flex items-center justify-between mb-1">
-                  <p className="text-[10px] text-zinc-400">{e.date}</p>
+                  <span className="flex items-center gap-2">
+                    <p className="text-[10px] text-zinc-400">{e.date}</p>
+                    {/* FIX-mental-health-004 — journal entries are owner-only by construction; the entry carries its visibility on its face. */}
+                    <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-400">Private · only you</span>
+                  </span>
                   <span className="flex items-center gap-2">
                   {editingId !== e.id && (
                     <button type="button" className="text-[11px] text-zinc-300 underline" onClick={() => { setEditingId(e.id); setEditText(e.items.map(gratitudeItemText).filter(Boolean).join('\n')); }}>Edit</button>

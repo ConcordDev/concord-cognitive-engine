@@ -106,7 +106,7 @@ describe('ConstantTimePanel', () => {
     expect(screen.getByText('if (token === expected) {')).toBeInTheDocument();
     expect(screen.getByText(/Fix: replace the branch with a constant-time\/branchless select/)).toBeInTheDocument();
 
-    const [, body] = post.mock.calls.at(-1)!;
+    const [, body] = post.mock.calls.filter(([, b]) => (b as { action?: string })?.action !== 'recordRun').at(-1)!; // last engine call; recordRun is the fire-and-forget run-log post (FIX-frontier-003)
     expect(body).toMatchObject({ domain: 'detectors', action: 'run', input: { id: 'constant-time' } });
   });
 
@@ -123,7 +123,7 @@ describe('ConstantTimePanel', () => {
     fireEvent.click(screen.getByRole('button', { name: /Run the analyzer/ }));
 
     await waitFor(() => expect(screen.getByText('No findings at or above this severity.')).toBeInTheDocument());
-    const [, body] = post.mock.calls.at(-1)!;
+    const [, body] = post.mock.calls.filter(([, b]) => (b as { action?: string })?.action !== 'recordRun').at(-1)!; // last engine call; recordRun is the fire-and-forget run-log post (FIX-frontier-003)
     expect(body).toMatchObject({ domain: 'detectors', action: 'run', input: { id: 'constant-time', opts: { useNamingConvention: true } } });
   });
 

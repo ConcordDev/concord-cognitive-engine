@@ -93,11 +93,30 @@ function QuickCapture({ domain }: QuickCaptureProps) {
   // DTU are removed together, so no orphan is left behind in the lens export
   // or My Vault (FIX-ux-suite-015 family: FIX-commonsense-003 · FIX-docs-006 ·
   // FIX-strategic-adds-004 · FIX-ux-suite-007).
-  const { items: captures, remove: removeCapture } = useLensData<{ content?: string }>(domain, 'capture', {
+  const { items: captures, remove: removeCapture, update: updateCapture } = useLensData<{ content?: string }>(domain, 'capture', {
     noSeed: true,
     enabled: isOpen,
     limit: 20,
   });
+
+  // FIX-ux-suite-007: captures could be deleted in-lens but never edited —
+  // the hook's update was available and unused. One capture edits at a time,
+  // inline in its row, through the same lens-data update the other desks use.
+  const [editingCapture, setEditingCapture] = useState<{ id: string; title: string; content: string } | null>(null);
+
+  const handleSaveCapture = async (c: { id: string; data?: { content?: string } & Record<string, unknown> }) => {
+    if (!editingCapture) return;
+    try {
+      await updateCapture(c.id, {
+        title: editingCapture.title.trim() || undefined,
+        data: { ...(c.data || {}), content: editingCapture.content },
+      });
+      setEditingCapture(null);
+      addToast({ type: 'success', message: 'Capture updated.' });
+    } catch {
+      addToast({ type: 'error', message: 'Could not update that capture. Please try again.' });
+    }
+  };
 
   const handleDeleteCapture = async (id: string) => {
     try {
@@ -163,12 +182,16 @@ function QuickCapture({ domain }: QuickCaptureProps) {
                   // FIX-wallet-008: cap the title at the platform's title
                   // limit (INPUT_LIMITS.title = 200) — it accepted 600
                   // chars that the record layer then had to swallow.
-                  maxLength={200}
+                  // The cap is now advertised with the same live counter
+                  // the body field carries — it was silent, so a pasted
+                  // title truncated at 200 with no sign anything was cut.
+                  maxLength={BOUNDS.TITLE}
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   className="w-full bg-lattice-surface border border-lattice-border rounded-lg px-3 py-2 text-sm text-white placeholder-gray-500 focus:outline-none focus:ring-1 focus:ring-neon-cyan"
                   disabled={createMutation.isPending}
                 />
+                <p className="text-right text-xs text-gray-500">{title.length} / {BOUNDS.TITLE}</p>
                 <textarea
                   ref={inputRef}
                   placeholder="Capture your thought..."
@@ -217,20 +240,59 @@ function QuickCapture({ domain }: QuickCaptureProps) {
                 ) : (
                   <ul className="max-h-44 overflow-y-auto space-y-1">
                     {captures.map((c) => (
-                      <li key={c.id} className="flex items-start justify-between gap-2 rounded-lg bg-lattice-surface px-2 py-1.5">
-                        <div className="min-w-0">
-                          <p className="truncate text-xs text-gray-200">{c.title}</p>
-                          {typeof c.data?.content === 'string' && c.data.content && (
-                            <p className="truncate text-[11px] text-gray-500">{c.data.content}</p>
-                          )}
-                        </div>
-                        <StickyDeleteConfirm
-                          onConfirm={() => { void handleDeleteCapture(c.id); }}
-                          armLabel="Delete"
-                          confirmLabel="Confirm delete?"
-                          armAriaLabel={`Delete capture ${c.title}`}
-                          className="shrink-0 text-[11px] text-rose-300/80 hover:text-rose-300"
-                        />
+                      <li key={c.id} className="rounded-lg bg-lattice-surface px-2 py-1.5">
+                        {editingCapture?.id === c.id ? (
+                          <form
+                            className="grid gap-1.5"
+                            onSubmit={(e) => { e.preventDefault(); void handleSaveCapture(c); }}
+                            aria-label={`Edit capture ${c.title}`}
+                          >
+                            <input
+                              value={editingCapture.title}
+                              onChange={(e) => setEditingCapture({ ...editingCapture, title: e.target.value })}
+                              aria-label="Capture title"
+                              className="w-full rounded bg-lattice-deep border border-white/10 px-2 py-1 text-xs text-white"
+                              autoFocus
+                            />
+                            <textarea
+                              value={editingCapture.content}
+                              onChange={(e) => setEditingCapture({ ...editingCapture, content: e.target.value })}
+                              aria-label="Capture text"
+                              rows={2}
+                              className="w-full rounded bg-lattice-deep border border-white/10 px-2 py-1 text-xs text-white"
+                            />
+                            <div className="flex gap-2">
+                              <button type="submit" className="text-[11px] px-2 py-0.5 rounded bg-neon-purple/20 text-neon-purple-bright border border-neon-purple/40">Save capture</button>
+                              <button type="button" onClick={() => setEditingCapture(null)} className="text-[11px] px-2 py-0.5 rounded text-gray-400 border border-white/10">Cancel</button>
+                            </div>
+                          </form>
+                        ) : (
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="truncate text-xs text-gray-200">{c.title}</p>
+                              {typeof c.data?.content === 'string' && c.data.content && (
+                                <p className="truncate text-[11px] text-gray-500">{c.data.content}</p>
+                              )}
+                            </div>
+                            <span className="flex shrink-0 items-start gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setEditingCapture({ id: c.id, title: c.title, content: typeof c.data?.content === 'string' ? c.data.content : '' })}
+                                aria-label={`Edit capture ${c.title}`}
+                                className="text-[11px] text-gray-300/80 hover:text-white"
+                              >
+                                Edit
+                              </button>
+                              <StickyDeleteConfirm
+                                onConfirm={() => { void handleDeleteCapture(c.id); }}
+                                armLabel="Delete"
+                                confirmLabel="Confirm delete?"
+                                armAriaLabel={`Delete capture ${c.title}`}
+                                className="shrink-0 text-[11px] text-rose-300/80 hover:text-rose-300"
+                              />
+                            </span>
+                          </div>
+                        )}
                       </li>
                     ))}
                   </ul>

@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils';
 interface Dock { id: string; name: string; facility: string; kind: string; status: string; hoursStart: string; hoursEnd: string }
 interface Appt { id: string; dockId: string; dockName: string; date: string; startTime: string; durationMin: number; truckNumber: string; kind: 'pickup' | 'delivery'; status: string }
 
-export function DockAppointmentsPanel() {
+export function DockAppointmentsPanel({ onDataChanged }: { onDataChanged?: () => void } = {}) {
   const [docks, setDocks] = useState<Dock[]>([]);
   const [appts, setAppts] = useState<Appt[]>([]);
   const [loading, setLoading] = useState(true);
@@ -49,6 +49,7 @@ export function DockAppointmentsPanel() {
       await lensRun({ domain: 'logistics', action: 'docks-create', input: dockForm });
       setDockForm({ name: '', facility: '', kind: 'loading' });
       await refresh();
+      onDataChanged?.();
     } catch (e) { console.error('[Docks] add', e); }
   }
 
@@ -60,6 +61,7 @@ export function DockAppointmentsPanel() {
       else {
         setAptForm({ dockId: '', startTime: '09:00', durationMin: '60', truckNumber: '', kind: 'delivery' });
         await refresh();
+        onDataChanged?.();
       }
     } catch (e) { console.error('[Docks] book', e); }
   }
@@ -68,6 +70,7 @@ export function DockAppointmentsPanel() {
     try {
       await lensRun({ domain: 'logistics', action: 'docks-delete', input: { id } });
       await refresh();
+      onDataChanged?.();
     } catch (e) { console.error('[Docks] delete', e); }
   }
 
@@ -75,6 +78,7 @@ export function DockAppointmentsPanel() {
     try {
       await lensRun({ domain: 'logistics', action: 'dock-appointments-delete', input: { id } });
       await refresh();
+      onDataChanged?.();
     } catch (e) { console.error('[Docks] appointment delete', e); }
   }
 
@@ -98,6 +102,7 @@ export function DockAppointmentsPanel() {
               if (!name || name === d.name) return;
               await lensRun({ domain: 'logistics', action: 'docks-update', input: { id: d.id, name } });
               await refresh();
+              onDataChanged?.();
             }} className="bg-transparent text-[11px] text-gray-100 border-b border-transparent focus:border-amber-500/40 outline-none w-28" />
             <span className="truncate">{d.facility}</span>
             <StickyDeleteConfirm onConfirm={() => removeDock(d.id)} armLabel="Delete" armAriaLabel={`Delete dock ${d.name}`} confirmLabel="Delete dock?" className="text-rose-300" />

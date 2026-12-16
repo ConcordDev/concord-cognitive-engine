@@ -37,14 +37,16 @@ import { FallbackChainPanel } from '@/components/byo-keys/FallbackChainPanel';
 import { KeyHealthPanel } from '@/components/byo-keys/KeyHealthPanel';
 import { OrgKeysPanel } from '@/components/byo-keys/OrgKeysPanel';
 import { ModelPickerModal } from '@/components/byo-keys/ModelPickerModal';
+import { topOverlay } from '@/lib/a11y/overlay-keyboard';
 import { brainRecordForSlot, slotRouteCopy, type PodBrain } from '@/components/byo-keys/slotRouteCopy';
-import { apiKeyError } from '@/lib/form-guards';
+import { buildSaveRequest, saveFailureMessage } from '@/components/byo-keys/byoSaveRequest';
 
 interface OverrideRow {
   slot: string;
   provider: string;
   model_id: string | null;
   key_preview: string | null;
+  base_url?: string | null;
   active: number;
   last_used_at: number | null;
 }
@@ -54,6 +56,11 @@ interface ProviderInfo {
   name: string;
   defaultModels: Record<string, string>;
   keyFormat: string;
+  needsBaseUrl?: boolean;
+  needsModel?: boolean;
+  keyOptional?: boolean;
+  baseUrlHint?: string | null;
+  modelHint?: string | null;
 }
 
 const SLOTS = [
@@ -107,7 +114,7 @@ export default function ByoKeysLens() {
   const [overrides, setOverrides] = useState<OverrideRow[]>([]);
   const [providers, setProviders] = useState<ProviderInfo[]>([]);
   const [editing, setEditing] = useState<string | null>(null); // slot being edited
-  const [form, setForm] = useState({ provider: 'anthropic', modelId: '', apiKey: '' });
+  const [form, setForm] = useState({ provider: 'anthropic', modelId: '', apiKey: '', baseUrl: '' });
   const [testResult, setTestResult] = useState<{ slot: string; ok: boolean; error?: string } | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -154,40 +161,55 @@ export default function ByoKeysLens() {
       provider: existing?.provider || 'anthropic',
       modelId: existing?.model_id || '',
       apiKey: '',
+      baseUrl: existing?.base_url || '',
     });
     setTestResult(null);
   };
 
-  const cancelEdit = () => {
+  // Stable so the FIX-byo-keys-014 Escape effect below does not re-subscribe
+  // on every render.
+  const cancelEdit = useCallback(() => {
     setSaveError(null);
     setEditing(null);
-    setForm({ provider: 'anthropic', modelId: '', apiKey: '' });
-  };
+    setForm({ provider: 'anthropic', modelId: '', apiKey: '', baseUrl: '' });
+  }, []);
+
+  // FIX-byo-keys-014 (Path C): the add/edit form is inline, not an overlay,
+  // so the shared overlay-keyboard layer never sees it — Escape closes the
+  // form directly. If a dialog overlay is open (e.g. the model picker),
+  // the shared layer owns Escape for it and the form stays open.
+  useEffect(() => {
+    if (editing === null) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (topOverlay()) return;
+      e.preventDefault();
+      cancelEdit();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [editing, cancelEdit]);
 
   const save = async (slot: string) => {
-    const allowBlank = form.provider === 'concord_default' || form.provider === 'ollama';
-    const keyProblem = apiKeyError(form.apiKey, { allowBlank });
-    if (keyProblem) {
+    const req = buildSaveRequest(slot, form, providers.find(p => p.id === form.provider), overridesBySlot.get(slot));
+    if (!req.ok) {
       // Inline and persistent (FIX-byo-keys-006): a toast alone evaporates
       // before the user can act on it, and an empty edit-save read as
       // nothing happening at all.
+      const keyProblem = req.error;
       setSaveError(keyProblem);
       return;
     }
     setSaveError(null);
-    const apiKey = form.apiKey.trim();
     setBusy(true);
-    const r = await macro('byo_keys', 'set', {
-      slot, provider: form.provider,
-      modelId: form.modelId || null,
-      apiKey: apiKey || null,
-    });
+    // The server checks the key with one real call before saving it.
+    const r = await macro('byo_keys', 'set', req.input);
     setBusy(false);
     if (r?.ok) {
       cancelEdit();
       refresh();
     } else {
-      setSaveError(`Save failed: ${String(r?.error || r?.reason || 'unknown').replace(/_/g, ' ')}`);
+      setSaveError(saveFailureMessage(r));
     }
   };
 
@@ -370,9 +392,30 @@ export default function ByoKeysLens() {
                       </div>
                       {form.provider !== 'concord_default' && form.provider !== 'ollama' && (
                         <>
+                          {selectedProvider?.needsBaseUrl && (
+                            <div>
+                              <label className="block text-xs text-zinc-400 mb-1">
+                                Endpoint URL (public https only)
+                              </label>
+                              <input
+                                type="url"
+                                aria-label="Endpoint URL"
+                                value={form.baseUrl}
+                                onChange={e => setForm(f => ({ ...f, baseUrl: e.target.value }))}
+                                placeholder={selectedProvider.baseUrlHint || 'https://…'}
+                                className="w-full px-3 py-1.5 rounded-md bg-zinc-950 text-zinc-100 text-sm ring-1 ring-zinc-700 focus:ring-teal-400 focus:outline-none font-mono"
+                                autoComplete="off"
+                              />
+                              <p className="mt-1 text-[10px] text-zinc-400">
+                                Concord&apos;s server calls this address, so it must be reachable on the public internet. A server on your own machine or network (localhost, 192.168.x.x) is refused.
+                              </p>
+                            </div>
+                          )}
                           <div>
                             <label className="block text-xs text-zinc-400 mb-1">
-                              Model (optional — defaults to {selectedProvider?.defaultModels[slot] || '?'})
+                              {selectedProvider?.needsModel
+                                ? <>Model (required — {selectedProvider.modelHint || 'the model name on this endpoint'})</>
+                                : <>Model (optional — defaults to {selectedProvider?.defaultModels[slot] || '?'})</>}
                             </label>
                             <input
                               type="text"
@@ -385,7 +428,7 @@ export default function ByoKeysLens() {
                           </div>
                           <div>
                             <label className="block text-xs text-zinc-400 mb-1">
-                              API key {selectedProvider?.keyFormat && (
+                              API key{selectedProvider?.keyOptional ? ' (optional)' : ''} {selectedProvider?.keyFormat && selectedProvider.keyFormat !== 'optional' && (
                                 <span className="font-mono text-zinc-400">({selectedProvider.keyFormat})</span>
                               )}
                             </label>
@@ -399,8 +442,8 @@ export default function ByoKeysLens() {
                               autoComplete="off"
                             />
                             <p className="mt-1 text-[10px] text-zinc-400">
-                              Encrypted at rest. Never logged. Never returned to the frontend after save.
-                              Concord-os.org is never in the data path — your prompts go directly to {selectedProvider?.name}.
+                              Checked with one call before saving, then encrypted at rest. Never logged. Never returned after save.
+                              Calls go from Concord&apos;s server to {selectedProvider?.name}, and this key is only ever sent there.
                             </p>
                           </div>
                         </>

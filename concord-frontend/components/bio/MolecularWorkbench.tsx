@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
+import { useEdgeFade } from '@/hooks/useEdgeFade';
 
 type WBTab = 'plasmid' | 'msa' | 'cloning' | 'orf' | 'blast' | 'crispr' | 'notebook';
 
@@ -48,16 +49,20 @@ function Err({ msg }: { msg: string }) {
 
 export function MolecularWorkbench() {
   const [tab, setTab] = useState<WBTab>('plasmid');
+  // FIX-bio-009: at phone width this strip scrolls sideways (827px of tabs
+  // in a ~356px card) with no cue that more tabs exist. The fleet's edge
+  // fade (useEdgeFade) is the cue.
+  const { ref: tabNavRef, style: tabNavStyle } = useEdgeFade<HTMLElement>();
   return (
     <div className="rounded-xl border border-emerald-500/20 bg-zinc-950/60">
       <header className="flex items-center gap-2 px-4 py-3 border-b border-white/10">
         <Dna className="w-4 h-4 text-emerald-400" />
-        <h3 className="text-sm font-semibold text-white">Molecular Workbench</h3>
+        <h2 className="text-sm font-semibold text-white">Molecular Workbench</h2>
         <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-zinc-400">
           plasmid · MSA · cloning · ORF · BLAST · CRISPR
         </span>
       </header>
-      <nav className="flex items-center gap-1 px-3 py-2 border-b border-white/10 overflow-x-auto">
+      <nav ref={tabNavRef} style={tabNavStyle} className="no-scrollbar flex items-center gap-1 px-3 py-2 border-b border-white/10 overflow-x-auto">
         {TABS.map((t) => {
           const Icon = t.icon;
           const active = tab === t.id;
@@ -483,9 +488,16 @@ interface BlastResult {
   hits: BlastHit[]; topHit: BlastHit | null; message?: string;
 }
 
+const EXAMPLE_FASTA = '>subject1\nATGCGTACGTAGCTAGCTACGATCGTAGCTAG\n>subject2\nGGCCATGCGTACGATCGTAGCTAGCTACGATC';
+
 function BlastTab() {
   const [query, setQuery] = useState('');
-  const [dbRaw, setDbRaw] = useState('');
+  // The example database is the real initial value, not placeholder
+  // text: a placeholder reads as a loaded database while the search
+  // silently falls back to saved sequences (R2: DB SIZE 1, exact
+  // match missed). Clearing the field restores the saved-sequences
+  // fallback the label names.
+  const [dbRaw, setDbRaw] = useState(EXAMPLE_FASTA);
   const [res, setRes] = useState<BlastResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -523,7 +535,7 @@ function BlastTab() {
       <div>
         <label className="text-[10px] uppercase tracking-wider text-gray-400">Database FASTA (optional — falls back to your saved sequences)</label>
         <textarea value={dbRaw} onChange={(e) => setDbRaw(e.target.value)} rows={4} aria-label="BLAST database FASTA"
-          placeholder={'>subject1\nATGCGTACGTAGCTAGCTACGATCGTAGCTAG\n>subject2\nGGCCATGCGTACGATCGTAGCTAGCTACGATC'} className={cn(ta, 'mt-1')} />
+          placeholder={EXAMPLE_FASTA} className={cn(ta, 'mt-1')} />
       </div>
       {err && <Err msg={err} />}
       {res && (

@@ -1,0 +1,37 @@
+{
+  "id": "CS-concord-link-frontier-fix-clf-008",
+  "lens": "concord-link-frontier",
+  "ticket": "FIX-concord-link-frontier-008",
+  "why": "Completion of the client-side-warning leg: the server refuses a link name over the 200 title bound (checkTitle at link-open and link-rename), but the open and rename fields capped the value silently at 200 (maxLength), so the walk's 300-character paste truncated with no warning \u2014 satisfying neither branch of the ticket's expected ('a client-side length warning or truncation message appears before submit'). The fields now hold the typed value whole, note the bound at the field while the trimmed name is over it, and both submit handlers refuse in the same words; the server refusal stands behind them.",
+  "path": "/lenses/concord-link-frontier",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "goto",
+      "path": "/lenses/concord-link-frontier"
+    },
+    {
+      "do": "click",
+      "target": {
+        "text": "Open the link"
+      }
+    },
+    {
+      "do": "fill",
+      "target": {
+        "testId": "clf-name"
+      },
+      "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    }
+  ],
+  "expect": [
+    {
+      "visible": {
+        "target": {
+          "text": "Name must be at most 200 characters."
+        }
+      }
+    }
+  ]
+}

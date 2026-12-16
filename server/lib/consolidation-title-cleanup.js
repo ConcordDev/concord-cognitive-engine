@@ -1,3 +1,4 @@
+// @sync-fs-ok: one-shot boot job (server.js schedules it once, 150 s after start, gated by its own log file); the log is written synchronously BEFORE any title changes so every edit stays recoverable.
 // One-time title cleanup for consolidated DTUs (2026-10-27):
 //   nested:    "MEGA — MEGA — X"            → "MEGA — X"
 //   artifact:  a non-mega/hyper titled "MEGA — X" / "HYPER — X" → "X"

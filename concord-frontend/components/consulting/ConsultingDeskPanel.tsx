@@ -75,6 +75,12 @@ export function ConsultingDeskPanel({ mode }: { mode: ModeTab | 'dashboard' }) {
   const deskMode = mode === 'dashboard' ? 'engagements' : mode;
   const activeArtifactType =
     MODE_TABS.find((t) => t.id === deskMode)?.artifactType || 'Engagement';
+  // CN-F1: 'PipelineItem' is the stored DTU type name, not a word for
+  // users — the empty state rendered "No PipelineItem items yet" and
+  // the editor title "New PipelineItem". Display strings use the
+  // human noun; the type name itself still keys the data calls.
+  const TYPE_NOUNS: Record<string, string> = { PipelineItem: 'Pipeline' };
+  const activeTypeNoun = TYPE_NOUNS[activeArtifactType] || activeArtifactType;
   const { items, isLoading, isError, error, refetch, create, update, remove } =
     useLensData<ConsultingArtifact>('consulting', activeArtifactType, { seed: [] });
   const runAction = useRunArtifact('consulting');
@@ -256,7 +262,7 @@ export function ConsultingDeskPanel({ mode }: { mode: ModeTab | 'dashboard' }) {
           onClick={(e) => e.stopPropagation()} role="button" tabIndex={0}>
           <div className="flex items-center justify-between mb-4">
             <h2 className={ds.heading3}>
-              {editingItem ? 'Edit' : 'New'} {activeArtifactType}
+              {editingItem ? 'Edit' : 'New'} {activeTypeNoun}
             </h2>
             <button onClick={() => setEditorOpen(false)} className={ds.btnGhost} aria-label="Close">
               <X className="w-4 h-4" />
@@ -531,7 +537,7 @@ export function ConsultingDeskPanel({ mode }: { mode: ModeTab | 'dashboard' }) {
       ) : filtered.length === 0 ? (
         <div className={cn(ds.panel, 'text-center py-12')}>
           <Lightbulb className="w-12 h-12 text-gray-600 mx-auto mb-3" />
-          <p className={ds.textMuted}>No {activeArtifactType} items yet</p>
+          <p className={ds.textMuted}>No {activeTypeNoun} items yet</p>
           <button onClick={openCreate} className={cn(ds.btnPrimary, 'mt-3')}>
             <Plus className="w-4 h-4" /> Create First
           </button>

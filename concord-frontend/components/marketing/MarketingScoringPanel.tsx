@@ -144,12 +144,25 @@ export function MarketingScoringPanel() {
         </button>
       </div>
 
+      {/* FIX-marketing-011: the surface showed scores and grades with no
+          explanation of the weights anywhere. The text below states the
+          server's actual arithmetic (scoring-model-apply in marketing.js):
+          score = sum over rules of (signal count x rule points), clamped
+          to 0-100; grades A >= 75, B >= 50, C >= 25, D below 25; a lead
+          is qualified when its score reaches the model's threshold. */}
+      <p className="text-[11px] text-zinc-500">
+        How scoring works: a lead&rsquo;s score is the sum of each rule&rsquo;s points &times; how many
+        times the lead shows that signal, capped at 0&ndash;100. Grades: A &ge; 75 &middot; B &ge; 50
+        &middot; C &ge; 25 &middot; D below 25. A lead is qualified when its score reaches the
+        model&rsquo;s threshold.
+      </p>
+
       {models.length === 0 ? (
         <p className="text-[11px] text-zinc-400 italic">No scoring models. Define rules mapping signals to points.</p>
       ) : (
         <ul className="space-y-2">
           {models.map((m) => (
-            <li key={m.id} className="bg-zinc-900/70 border border-zinc-800 rounded-xl p-3">
+            <li key={m.id} className="bg-zinc-900 border border-zinc-800 rounded-xl p-3">
               <div className="flex items-center justify-between">
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-zinc-100 truncate">{m.name}</p>

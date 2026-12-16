@@ -186,6 +186,11 @@ function IndicatorPicker({
   const [search, setSearch] = useState('');
   const [results, setResults] = useState<SearchMatch[]>([]);
   const [searching, setSearching] = useState(false);
+  // FIX-society-009: a completed search with zero matches rendered
+  // nothing at all — indistinguishable from a search that never ran.
+  // The completed query is remembered so an honest empty state can
+  // name it; editing the box clears it.
+  const [searchedQuery, setSearchedQuery] = useState('');
 
   const runSearch = useCallback(async () => {
     if (search.trim().length < 2) return;
@@ -193,6 +198,7 @@ function IndicatorPicker({
     const env = await macro<SearchResult>('wb-indicator-search', { query: search.trim(), limit: 30 });
     setSearching(false);
     setResults(env.ok && env.result ? env.result.matches : []);
+    setSearchedQuery(search.trim());
   }, [search]);
 
   return (
@@ -215,7 +221,7 @@ function IndicatorPicker({
         <input
           type="text"
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={(e) => { setSearch(e.target.value); setSearchedQuery(''); }}
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); runSearch(); } }}
           placeholder="search 1,400-indicator catalog…"
           className="flex-1 rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-[11px] text-white"
@@ -229,16 +235,21 @@ function IndicatorPicker({
           {searching ? <Loader2 className="h-3 w-3 animate-spin" /> : <Search className="h-3 w-3" />} Search
         </button>
       </div>
+      {!searching && searchedQuery && results.length === 0 && (
+        <p role="note" className="text-[11px] text-zinc-400">
+          No indicators match &ldquo;{searchedQuery}&rdquo; — try a shorter term or a World Bank code.
+        </p>
+      )}
       {results.length > 0 && (
         <div className="max-h-40 space-y-0.5 overflow-y-auto rounded border border-zinc-800 bg-zinc-950/60 p-1">
           {results.map((m) => (
             <button
               key={m.code}
-              onClick={() => { onChange(m.code); setResults([]); }}
+              onClick={() => { onChange(m.code); setResults([]); setSearchedQuery(''); }}
               className="block w-full rounded px-2 py-1 text-left text-[11px] text-zinc-300 hover:bg-cyan-500/10 hover:text-cyan-200"
             >
               <span className="font-mono text-cyan-400">{m.code}</span> — {m.name}
-              {m.topics[0] && <span className="ml-1 text-zinc-600">· {m.topics[0]}</span>}
+              {m.topics[0] && <span className="ml-1 text-lattice-muted">· {m.topics[0]}</span>}
             </button>
           ))}
         </div>
@@ -312,6 +323,10 @@ function ChartView({ aliases, country, indicator, onCountryChange, onIndicatorCh
   const [kind, setKind] = useState<'line' | 'bar' | 'area'>('line');
   const [perCapita, setPerCapita] = useState(false);
   const [inflationAdjust, setInflationAdjust] = useState(false);
+  // FIX-society-008: the population series can be selected by alias
+  // ('population') or by its World Bank code (SP.POP.TOTL) — both
+  // spellings are the same headcount series neither transform fits.
+  const isPopulation = indicator === 'population' || indicator === 'SP.POP.TOTL' || aliases[indicator] === 'SP.POP.TOTL';
   const [rawData, setRawData] = useState<ChartSeriesResult | null>(null);
   const [data, setData] = useState<ChartSeriesResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -333,8 +348,8 @@ function ChartView({ aliases, country, indicator, onCountryChange, onIndicatorCh
     if (!rawData) { setData(null); return; }
     // FIX-society-008: transforms never apply to the population series,
     // even when a toggle was left on from another indicator.
-    const effPerCapita = perCapita && indicator !== 'population';
-    const effInflation = inflationAdjust && indicator !== 'population';
+    const effPerCapita = perCapita && !isPopulation;
+    const effInflation = inflationAdjust && !isPopulation;
     if (!effPerCapita && !effInflation) { setData(rawData); return; }
     let cancelled = false;
     (async () => {
@@ -375,7 +390,7 @@ function ChartView({ aliases, country, indicator, onCountryChange, onIndicatorCh
       }
     })();
     return () => { cancelled = true; };
-  }, [rawData, perCapita, inflationAdjust, country, indicator]);
+  }, [rawData, perCapita, inflationAdjust, country, indicator, isPopulation]);
 
   const exportCsv = useCallback(async () => {
     if (!data) return;
@@ -418,11 +433,11 @@ function ChartView({ aliases, country, indicator, onCountryChange, onIndicatorCh
         {/* FIX-society-008: neither transform applies to the population
             series itself — per-capita divides it by itself (a flat 1)
             and a price deflator on a headcount is meaningless. */}
-        <label className={`flex items-center gap-1 ${indicator === 'population' ? 'text-zinc-600' : 'text-zinc-400'}`} title={indicator === 'population' ? 'Not applicable to the population series' : undefined}>
-          <input type="checkbox" checked={perCapita && indicator !== 'population'} disabled={indicator === 'population'} onChange={(e) => setPerCapita(e.target.checked)} /> per-capita
+        <label className={`flex items-center gap-1 ${isPopulation ? 'text-lattice-muted' : 'text-zinc-400'}`} title={isPopulation ? 'Not applicable to the population series' : undefined}>
+          <input type="checkbox" checked={perCapita && !isPopulation} disabled={isPopulation} onChange={(e) => setPerCapita(e.target.checked)} /> per-capita
         </label>
-        <label className={`flex items-center gap-1 ${indicator === 'population' ? 'text-zinc-600' : 'text-zinc-400'}`} title={indicator === 'population' ? 'Not applicable to the population series' : undefined}>
-          <input type="checkbox" checked={inflationAdjust && indicator !== 'population'} disabled={indicator === 'population'} onChange={(e) => setInflationAdjust(e.target.checked)} /> inflation-adjusted (USD 2024)
+        <label className={`flex items-center gap-1 ${isPopulation ? 'text-lattice-muted' : 'text-zinc-400'}`} title={isPopulation ? 'Not applicable to the population series' : undefined}>
+          <input type="checkbox" checked={inflationAdjust && !isPopulation} disabled={isPopulation} onChange={(e) => setInflationAdjust(e.target.checked)} /> inflation-adjusted (USD 2024)
         </label>
         <button onClick={run} disabled={loading}
           className="inline-flex items-center gap-1.5 rounded border border-cyan-500/30 bg-cyan-500/10 px-3 py-1 text-cyan-200 hover:bg-cyan-500/20 disabled:opacity-50">
@@ -586,8 +601,8 @@ function BubbleView({ aliases }: { aliases: Record<string, string> }) {
                 </g>
               );
             })}
-            <text x={340} y={350} textAnchor="middle" fontSize={10} fill="#71717a">{data.xIndicator} →</text>
-            <text x={14} y={170} textAnchor="middle" fontSize={10} fill="#71717a" transform="rotate(-90 14 170)">{data.yIndicator} →</text>
+            <text x={340} y={350} textAnchor="middle" fontSize={10} fill="#a1a1aa">{data.xIndicator} →</text>
+            <text x={14} y={170} textAnchor="middle" fontSize={10} fill="#a1a1aa" transform="rotate(-90 14 170)">{data.yIndicator} →</text>
           </svg>
           <p className="mt-1 text-center text-[10px] text-zinc-400">
             {frame.bubbles.length} countries · bubble area ∝ population · {data.frameCount} frames {data.startYear}–{data.endYear}
@@ -782,7 +797,7 @@ function RankingsView({ aliases, indicator, onIndicatorChange }: {
                 <span className="w-28 text-right font-mono text-cyan-300">
                   {r.value.toLocaleString(undefined, { maximumFractionDigits: 1 })}
                 </span>
-                <span className="w-10 text-right text-zinc-600">{r.year}</span>
+                <span className="w-10 text-right text-lattice-muted">{r.year}</span>
               </div>
             ))}
           </div>

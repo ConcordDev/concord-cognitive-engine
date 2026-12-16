@@ -40,7 +40,7 @@ async function run<T = any>(action: string, params: Record<string, unknown> = {}
 const card = 'overflow-hidden rounded-xl border border-amber-700/30 bg-gradient-to-br from-zinc-950 via-amber-950/10 to-zinc-950';
 const head = 'flex items-center justify-between border-b border-amber-700/30 bg-zinc-900/40 px-4 py-2';
 const inp = 'rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-white';
-const btn = 'rounded bg-amber-600 px-3 py-1 text-xs font-semibold text-white hover:bg-amber-500 disabled:opacity-50 inline-flex items-center gap-1';
+const btn = 'rounded bg-amber-700 px-3 py-1 text-xs font-semibold text-white hover:bg-amber-500 disabled:opacity-50 inline-flex items-center gap-1';
 const ghostBtn = 'rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-zinc-300 hover:border-amber-500/40 inline-flex items-center gap-1';
 const macroTag = (m: string) => <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">carpentry.{m}</span>;
 
@@ -138,7 +138,7 @@ function CutListOptimizer() {
                   </div>
                   <div className="flex h-5 w-full overflow-hidden rounded bg-zinc-900">
                     {b.cuts.map((c, ci) => (
-                      <div key={ci} title={`${c.label} — ${c.length}"`} className="flex items-center justify-center border-r border-zinc-950 bg-amber-600/60 text-[8px] text-amber-50"
+                      <div key={ci} title={`${c.label} — ${c.length}"`} className="flex items-center justify-center border-r border-zinc-950 bg-amber-700/60 text-[8px] text-amber-50"
                         style={{ width: `${(c.length / result.stockLength) * 100}%` }}>
                         {c.length}
                       </div>
@@ -159,7 +159,9 @@ function CutListOptimizer() {
 
 interface TakeoffRow { name: string; quantity: string; unit: string; unitCost: string }
 interface TakeoffResult {
+  id?: string; estimateId?: string; savedAt?: string;
   projectName: string; materialSubtotal: number; materialWithWaste: number;
+  laborHours?: number; laborRate?: number;
   laborCost: number; overhead: number; margin: number; total: number;
   wastePct: number; overheadPct: number; marginPct: number;
   items: { name: string; quantity: number; unit: string; unitCost: number; lineTotal: number }[];
@@ -174,16 +176,38 @@ function MaterialTakeoff({ onEstimate }: { onEstimate: (e: TakeoffResult) => voi
   const [overheadPct, setOverheadPct] = useState('12');
   const [marginPct, setMarginPct] = useState('20');
   const [result, setResult] = useState<TakeoffResult | null>(null);
+  const [savedEstimates, setSavedEstimates] = useState<TakeoffResult[]>([]);
+
+  const hydrateEstimate = useCallback((e: TakeoffResult) => {
+    setProjectName(e.projectName || '');
+    setItems((e.items || []).length > 0
+      ? e.items.map((it) => ({ name: it.name, quantity: String(it.quantity), unit: it.unit, unitCost: String(it.unitCost) }))
+      : [{ name: '', quantity: '', unit: 'ea', unitCost: '' }]);
+    setLaborHours(e.laborHours != null ? String(e.laborHours) : '');
+    setLaborRate(e.laborRate != null ? String(e.laborRate) : '65');
+    setWastePct(String(e.wastePct ?? 10));
+    setOverheadPct(String(e.overheadPct ?? 12));
+    setMarginPct(String(e.marginPct ?? 20));
+    setResult(e);
+    onEstimate(e);
+  }, [onEstimate]);
+
+  const refreshSavedEstimates = useCallback(async () => {
+    const r = await run<{ estimates?: TakeoffResult[] }>('estimate-list', {});
+    const list = r.result?.estimates || [];
+    setSavedEstimates(list);
+    return list;
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const r = await run<{ estimates?: TakeoffResult[] }>('estimate-list', {});
-      const latest = r.result?.estimates?.[0];
-      if (!cancelled && latest) setResult(latest);
+      const list = await refreshSavedEstimates();
+      const latest = list[0];
+      if (!cancelled && latest) hydrateEstimate(latest);
     })();
     return () => { cancelled = true; };
-  }, []);
+  }, [hydrateEstimate, refreshSavedEstimates]);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -207,7 +231,7 @@ function MaterialTakeoff({ onEstimate }: { onEstimate: (e: TakeoffResult) => voi
         name: it.name, quantity: parseFloat(it.quantity), unit: it.unit, unitCost: parseFloat(it.unitCost) || 0,
       })),
     });
-    if (r.ok) { setResult(r.result); if (r.result) onEstimate(r.result); } else { setErr((r as { message?: string }).message || r.error || 'takeoff failed'); setResult(null); }
+    if (r.ok) { setResult(r.result); if (r.result) onEstimate(r.result); await refreshSavedEstimates(); } else { setErr((r as { message?: string }).message || r.error || 'takeoff failed'); setResult(null); }
     setBusy(false);
   };
 
@@ -271,6 +295,22 @@ function MaterialTakeoff({ onEstimate }: { onEstimate: (e: TakeoffResult) => voi
                 { part: 'Margin', amount: result.margin },
               ]}
               series={[{ key: 'amount', label: 'USD', color: '#f59e0b' }]} />
+          </div>
+        )}
+        {savedEstimates.length > 0 && (
+          <div className="space-y-1 pt-1">
+            <div className="text-[10px] uppercase tracking-wider text-zinc-400">Saved estimates</div>
+            {savedEstimates.map((e) => (
+              <button
+                key={e.id || e.estimateId || `${e.projectName}-${e.savedAt || e.total}`}
+                type="button"
+                className="flex w-full items-center justify-between rounded border border-zinc-800 bg-zinc-900/40 px-2 py-1.5 text-left text-[11px] text-zinc-200 hover:border-amber-500/40"
+                onClick={() => hydrateEstimate(e)}
+              >
+                <span>{e.projectName || 'Untitled Project'}</span>
+                <span className="font-mono text-zinc-400">${e.total.toFixed(2)}{e.savedAt ? ` · ${new Date(e.savedAt).toLocaleDateString()}` : ''}</span>
+              </button>
+            ))}
           </div>
         )}
       </div>
@@ -403,7 +443,7 @@ function CrewSchedule() {
                 {crew.map((m) => (
                   <button key={m.id} type="button"
                     onClick={() => setSCrew((cs) => cs.includes(m.id) ? cs.filter((x) => x !== m.id) : [...cs, m.id])}
-                    className={`rounded px-1.5 py-0.5 text-[10px] ${sCrew.includes(m.id) ? 'bg-amber-600 text-white' : 'bg-zinc-800 text-zinc-400'}`}>
+                    className={`rounded px-1.5 py-0.5 text-[10px] ${sCrew.includes(m.id) ? 'bg-amber-700 text-white' : 'bg-zinc-800 text-zinc-400'}`}>
                     {m.name}
                   </button>
                 ))}
@@ -573,7 +613,7 @@ function TimeTracking() {
                   <div className="flex items-center gap-1.5">
                     <input aria-label={`Hours for ${e.jobName}`} className={`${inp} w-16 font-mono`} type="number" step="0.25" value={editHours} onChange={(ev) => setEditHours(ev.target.value)} />
                     <input aria-label={`Rate for ${e.jobName}`} className={`${inp} w-16 font-mono`} type="number" value={editRate} onChange={(ev) => setEditRate(ev.target.value)} />
-                    <button onClick={() => { void saveEntry(e.id); }} disabled={busy} className="rounded bg-amber-600 px-1.5 py-0.5 text-white hover:bg-amber-500 disabled:opacity-40">Save</button>
+                    <button onClick={() => { void saveEntry(e.id); }} disabled={busy} className="rounded bg-amber-700 px-1.5 py-0.5 text-white hover:bg-amber-500 disabled:opacity-40">Save</button>
                     <button onClick={() => setEditEntryId(null)} className="rounded bg-zinc-800 px-1.5 py-0.5 text-zinc-300">Cancel</button>
                   </div>
                 ) : (
@@ -819,7 +859,7 @@ function InvoicingPortal({ estimate }: { estimate: TakeoffResult | null }) {
                     <div className="mt-1 flex items-center gap-1.5">
                       <input aria-label={`Client for ${iv.invoiceNumber}`} className={`${inp} flex-1`} value={editClient} onChange={(e) => setEditClient(e.target.value)} />
                       <input aria-label={`Amount for ${iv.invoiceNumber}`} className={`${inp} w-24 font-mono`} type="number" value={editAmount} onChange={(e) => setEditAmount(e.target.value)} />
-                      <button onClick={() => { void saveInvoice(iv.id); }} disabled={busy} className="rounded bg-amber-600 px-1.5 py-0.5 text-[10px] text-white hover:bg-amber-500 disabled:opacity-40">Save</button>
+                      <button onClick={() => { void saveInvoice(iv.id); }} disabled={busy} className="rounded bg-amber-700 px-1.5 py-0.5 text-[10px] text-white hover:bg-amber-500 disabled:opacity-40">Save</button>
                       <button onClick={() => setEditingInvoiceId(null)} className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-300">Cancel</button>
                     </div>
                   )}
@@ -841,7 +881,7 @@ function InvoicingPortal({ estimate }: { estimate: TakeoffResult | null }) {
                       )}
                       {iv.status === 'paid'
                         ? <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-emerald-200">paid</span>
-                        : <button onClick={() => markPaid(iv.id)} className="rounded bg-amber-600 px-1.5 py-0.5 text-white hover:bg-amber-500">Mark paid</button>}
+                        : <button onClick={() => markPaid(iv.id)} className="rounded bg-amber-700 px-1.5 py-0.5 text-white hover:bg-amber-500">Mark paid</button>}
                     </span>
                   </div>
                 </div>
@@ -921,7 +961,7 @@ function InvoicingPortal({ estimate }: { estimate: TakeoffResult | null }) {
                   <div className="flex gap-1">
                     {[25, 50, 75, 100].map((v) => (
                       <button key={v} onClick={() => bumpProgress(p.token, v)} disabled={busy}
-                        className={`rounded px-1 py-0.5 text-[9px] ${p.progressPct >= v ? 'bg-amber-600 text-white' : 'bg-zinc-800 text-zinc-400'}`}>{v}%</button>
+                        className={`rounded px-1 py-0.5 text-[9px] ${p.progressPct >= v ? 'bg-amber-700 text-white' : 'bg-zinc-800 text-zinc-400'}`}>{v}%</button>
                     ))}
                   </div>
                 </div>
@@ -965,7 +1005,7 @@ export function JobOps() {
       <nav className="flex flex-wrap gap-1.5">
         {SUB_TABS.map((t) => (
           <button key={t.id} type="button" onClick={() => setTab(t.id)}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs transition-colors ${tab === t.id ? 'bg-amber-600/20 text-amber-300' : 'text-zinc-400 hover:bg-zinc-800 hover:text-white'}`}>
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs transition-colors ${tab === t.id ? 'bg-amber-700/20 text-amber-300' : 'text-zinc-400 hover:bg-zinc-800 hover:text-white'}`}>
             <t.icon className="h-3.5 w-3.5" />{t.label}
           </button>
         ))}

@@ -18,8 +18,13 @@ const blockEnd = src.indexOf("// ===== END HYPOTHESIS ENGINE MACROS =====");
 const block = src.slice(blockStart, blockEnd);
 
 describe("FIX-hypothesis-004 Lab actions delegate to the one engine", () => {
-  it("propose delegates with the emergent signature (statement/domain/priority/force)", () => {
-    assert.match(block, /register\("hypothesis", "propose", \(_ctx, input = \{\}\) => _hypothesisEngineCall\("proposeHypothesis", \[\s*input\.statement, input\.domain, input\.priority, \{ force: input\.force === true \}/);
+  it("propose delegates with the emergent signature (statement/domain/priority/force + owner)", () => {
+    // FIX-hypothesis-005: the handler now reads ctx to thread the
+    // caller's id as opts.ownerId, so Lab proposals carry their owner
+    // and the lens export can return them. The delegation shape —
+    // _hypothesisEngineCall("proposeHypothesis", [statement, domain,
+    // priority, opts]) — is unchanged.
+    assert.match(block, /register\("hypothesis", "propose", \(ctx, input = \{\}\) => _hypothesisEngineCall\("proposeHypothesis", \[\s*input\.statement, input\.domain, input\.priority, \{ force: input\.force === true, ownerId: ctx\?\.actor\?\.userId \|\| ctx\?\.userId \|\| null \}/);
   });
 
   it("get and list delegate instead of reading STATE.hypothesisEngine", () => {

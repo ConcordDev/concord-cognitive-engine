@@ -2,13 +2,35 @@
 // Domain actions for healthcare: drug interaction checks, protocol matching, patient summaries.
 
 import { guardAnonWrites } from "../lib/lens-authz.js";
+import { stripeSecretKey, payeeConnectedAccount, destinationChargeFields, PAYEE_NOT_CONNECTED } from "../lib/stripe.js";
 import { callVision, callVisionUrl, visionPromptForDomain } from "../lib/vision-inference.js";
 import { listProtocols, listSpecialties } from "../lib/healthcare-protocols.js";
 import { handlerFailure } from "../lib/lens-action-dispatch.js";
 import { requireList } from "../lib/lens-inputs.js";
+import { registerLensExportProvider } from "../lib/lens-export.js";
+import { fetchPublicUrl } from "../lib/public-fetch.js";
 
 export default function registerHealthcareActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
+  // NT-healthcare-export: patients live in STATE.healthLens per-user
+  // buckets, which the generic export state leg (keyed healthcareLens)
+  // cannot see — the lens-wide Export as JSON exported nothing with
+  // patient records standing. Register a provider returning the
+  // caller's own patients as export rows.
+  registerLensExportProvider("healthcare", (ctx) => {
+    const userId = ctx?.actor?.userId || ctx?.actor?.id || ctx?.userId || null;
+    if (!userId) return [];
+    const s = globalThis._concordSTATE?.healthLens;
+    const list = s?.patients instanceof Map ? (s.patients.get(String(userId)) || []) : [];
+    return list.map((p) => ({
+      id: p.id,
+      title: `${p.lastName}, ${p.firstName}`,
+      type: "patient",
+      createdAt: p.createdAt || null,
+      updatedAt: p.updatedAt || p.createdAt || null,
+      data: { ...p },
+    }));
+  });
   registerLensAction("healthcare", "vision", async (ctx, artifact, _params) => {
     const { imageB64, imageUrl } = artifact.data || {};
     if (!imageB64 && !imageUrl) return { ok: false, error: "imageB64 or imageUrl required" };
@@ -715,7 +737,7 @@ export default function registerHealthcareActions(registerLensAction) {
     if (appt.copayStatus === "paid") return { ok: false, error: "copay already paid" };
     if (!appt.copayUsd || appt.copayUsd <= 0) return { ok: false, error: "appointment has no copay amount" };
 
-    if (!process.env.STRIPE_SECRET_KEY) {
+    if (!stripeSecretKey()) {
       return {
         ok: false,
         error: "Stripe not configured. Set STRIPE_SECRET_KEY env to enable co-pay charges.",
@@ -723,6 +745,18 @@ export default function registerHealthcareActions(registerLensAction) {
     }
     const amountCents = Math.round(appt.copayUsd * 100);
     if (amountCents < 50) return { ok: false, error: "copay below Stripe minimum ($0.50 USD)" };
+    // A co-pay belongs to the provider. It may only be charged into the
+    // provider's own connected Stripe account — never Concord's. Providers
+    // found through the NPI registry are not Concord accounts, so their
+    // co-pay is paid to the practice directly and no charge is made here.
+    const payee = payeeConnectedAccount(ctx, appt.providerId);
+    if (!payee) {
+      return {
+        ok: false,
+        code: PAYEE_NOT_CONNECTED,
+        error: "This provider does not take payment through Concord. Pay the co-pay to the practice directly; no charge was made.",
+      };
+    }
 
     try {
       const url = `https://api.stripe.com/v1/payment_intents`;
@@ -734,11 +768,12 @@ export default function registerHealthcareActions(registerLensAction) {
         "metadata[concord_user_id]": userId,
         "metadata[concord_appointment_id]": appt.id,
         "metadata[concord_purpose]": "healthcare_copay",
+        ...destinationChargeFields(payee, amountCents),
       }).toString();
       const r = await fetch(url, {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${process.env.STRIPE_SECRET_KEY}`,
+          Authorization: `Bearer ${stripeSecretKey()}`,
           "Content-Type": "application/x-www-form-urlencoded",
           "Stripe-Version": "2025-09-30.acacia",
         },
@@ -992,7 +1027,54 @@ export default function registerHealthcareActions(registerLensAction) {
       const codes = Array.isArray(data?.[1]) ? data[1] : [];
       const display = Array.isArray(data?.[3]) ? data[3] : [];
       const matches = codes.map((code, i) => ({ code, description: (display[i] && display[i][1]) || (display[i] && display[i][0]) || code }));
-      return { ok: true, result: { matches, source: 'ClinicalTables NLM ICD-10-CM' } };
+      // FIX-healthcare-012: ClinicalTables' own order buries the
+      // canonical code for a plain term — 'hypertension' returned I10
+      // "Essential (primary) hypertension" 8th, behind renovascular /
+      // resistant / portal forms. Re-rank: an exact code match first,
+      // then the canonical form of the term (the description that IS
+      // the term once parenthetical qualifiers and a leading
+      // "Essential" are stripped), then starts-with, ends-with and
+      // whole-word containment; the API order holds inside each tier.
+      const qNorm = q.toLowerCase();
+      const qCode = qNorm.replace(/[^a-z0-9]/g, '');
+      const qWord = new RegExp(`\\b${qNorm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`);
+      const tierOf = (m) => {
+        if (m.code.toLowerCase().replace(/[^a-z0-9]/g, '') === qCode) return 0;
+        const desc = String(m.description || '').toLowerCase();
+        const bare = desc.replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim().replace(/^essential /, '');
+        if (bare === qNorm) return 1;
+        if (desc.startsWith(qNorm)) return 2;
+        if (desc.endsWith(qNorm)) return 3;
+        if (qWord.test(desc)) return 4;
+        return 5;
+      };
+      const ranked = matches
+        .map((m, i) => [tierOf(m), i, m])
+        .sort((a, b) => a[0] - b[0] || a[1] - b[1])
+        .map((x) => x[2]);
+      return { ok: true, result: { matches: ranked, source: 'ClinicalTables NLM ICD-10-CM' } };
+    } catch (e) {
+      return { ok: false, error: `lookup failed: ${e?.message || e}` };
+    }
+  });
+
+  // FIX-healthcare-012 (CPT leg): the lookup above is ICD-10 only —
+  // no procedure-code search existed. The same NLM ClinicalTables
+  // service publishes the HCPCS table (the CPT/HCPCS code set claims
+  // are written in); Level I CPT descriptions are AMA-licensed and
+  // not in the free table, which the source line states plainly.
+  registerLensAction("healthcare", "cpt-search", async (_ctx, _a, params = {}) => {
+    const q = String(params.q || "").trim();
+    if (q.length < 2) return { ok: false, error: "query too short" };
+    try {
+      const url = `https://clinicaltables.nlm.nih.gov/api/hcpcs/v3/search?terms=${encodeURIComponent(q)}&maxList=20`;
+      const r = await fetchPublicUrl(url, { headers: { Accept: 'application/json' } });
+      if (!r.ok) return { ok: false, error: `ClinicalTables ${r.status}` };
+      const data = await r.json();
+      const codes = Array.isArray(data?.[1]) ? data[1] : [];
+      const display = Array.isArray(data?.[3]) ? data[3] : [];
+      const matches = codes.map((code, i) => ({ code, description: (display[i] && display[i][1]) || (display[i] && display[i][0]) || code }));
+      return { ok: true, result: { matches, source: 'ClinicalTables NLM HCPCS (CPT/HCPCS)' } };
     } catch (e) {
       return { ok: false, error: `lookup failed: ${e?.message || e}` };
     }
@@ -1499,8 +1581,37 @@ Use only facts present in the input — never invent. If a section has no data, 
     const vitals = filter(bucketH(s.vitals, userId));
     const labs = filter(bucketH(s.labs, userId));
     const encs = filter(bucketH(s.encounters, userId));
+    // Finding 9 (FIX-healthcare-005): a natural question must match the
+    // chart. Matching the WHOLE question as one substring of a chart item
+    // can never work — "What allergies does the patient have?" is not a
+    // substring of "Penicillin rash (severe)" — so the lens answered "No
+    // findings matched" while the chart showed Allergies (1). Match the
+    // question's significant words instead, and match section names
+    // ("allergies", "medications") to their sections.
+    const STOP = new Set(["the", "a", "an", "is", "are", "was", "were", "do", "does", "did", "what", "which", "who", "whom", "whose", "when", "where", "why", "how", "any", "some", "of", "to", "in", "on", "for", "with", "about", "have", "has", "had", "my", "me", "i", "patient", "patients", "please", "show", "list", "tell"]);
+    const tokens = [...new Set((query.match(/[a-z0-9]+/g) || []).filter((t) => t.length >= 2 && !STOP.has(t)))];
+    // Section names a question can name: singular and plural forms.
+    const SECTION_WORDS = {
+      problem: ["problem", "problems", "condition", "conditions", "diagnosis", "diagnoses"],
+      allergy: ["allergy", "allergies", "allergic", "allergen"],
+      medication: ["medication", "medications", "medicine", "medicines", "med", "meds", "drug", "drugs", "prescription", "prescriptions", "pill", "pills"],
+      vital: ["vital", "vitals", "blood", "pressure", "bp", "heart", "rate", "temperature", "temp"],
+      lab: ["lab", "labs", "test", "tests", "result", "results", "bloodwork"],
+      encounter: ["encounter", "encounters", "visit", "visits", "appointment", "appointments"],
+    };
+    const sectionHit = (label) => tokens.some((t) => SECTION_WORDS[label]?.includes(t));
     function hits(label, items, formatter) {
-      return items.filter(item => formatter(item).toLowerCase().includes(query)).slice(0, 5).map(item => ({ label, item, display: formatter(item) }));
+      const section = sectionHit(label);
+      return items.filter((item) => {
+        const text = formatter(item).toLowerCase();
+        // The whole question as one phrase still counts (single-word
+        // queries and exact phrases keep their old behaviour).
+        if (text.includes(query)) return true;
+        // A section name in the question returns that section's items.
+        if (section) return true;
+        // Any significant word of the question in the item text.
+        return tokens.some((t) => text.includes(t));
+      }).slice(0, 5).map(item => ({ label, item, display: formatter(item) }));
     }
     const findings = [
       ...hits('problem', problems, p => `${p.name} ${p.icd10 || ''} ${p.notes || ''}`),

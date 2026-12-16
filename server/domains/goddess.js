@@ -68,8 +68,29 @@ function fetchDispatch(db, dispatchId) {
 }
 
 import { guardAnonWrites } from "../lib/lens-authz.js";
+import { registerLensExportProvider } from "../lib/lens-export.js";
 export default function registerGoddessActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
+  // goddess-004: dispatches live in the goddess_dispatches table,
+  // invisible to the generic export paths — register the provider
+  // so Export carries the dispatch record the panels show.
+  registerLensExportProvider("goddess", (ctx) => {
+    const db = ctx?.db;
+    if (!db) return [];
+    try {
+      const rows = db.prepare(`
+        SELECT id, world_id, tone, ecosystem_score, refusal_strength, drift_kind, body, composed_at
+        FROM goddess_dispatches ORDER BY composed_at DESC LIMIT 1000
+      `).all();
+      return rows.map((row) => ({
+        ...row,
+        name: `Dispatch ${row.id}${row.tone ? ` — ${row.tone}` : ""}`,
+        createdAt: row.composed_at || null,
+      }));
+    } catch {
+      return [];
+    }
+  });
   /**
    * detail — resolve a single dispatch by id (permalink target). Also
    * returns the immediately-prior and immediately-next dispatch in the
@@ -137,14 +158,13 @@ export default function registerGoddessActions(registerLensAction) {
         FROM goddess_dispatches WHERE ${where.join(" AND ")}
         ORDER BY composed_at DESC LIMIT ?
       `).all(...args, limit);
-      // Aggregate tone counts across the (unbounded) world history so the
-      // archive UI can show a tone distribution chart.
-      const toneRows = db.prepare(`
-        SELECT tone, COUNT(*) AS n FROM goddess_dispatches
-        WHERE world_id = ? GROUP BY tone
-      `).all(worldId);
+      // Tone distribution OF THE RETURNED LIST (Pair 4, goddess A3): the
+      // chart summarizes the dispatches above it, so the counts derive
+      // from the rows themselves. The previous aggregate counted the
+      // world's full unfiltered history and disagreed with the list by
+      // every out-of-list dispatch (160 charted vs 100 listed).
       const toneCounts = {};
-      for (const r of toneRows) toneCounts[r.tone] = r.n;
+      for (const r of rows) toneCounts[r.tone] = (toneCounts[r.tone] || 0) + 1;
       return {
         ok: true,
         result: { worldId, dispatches: rows, count: rows.length, toneCounts },

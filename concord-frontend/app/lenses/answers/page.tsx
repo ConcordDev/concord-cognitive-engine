@@ -18,6 +18,7 @@ import { useLensCommand } from '@/hooks/useLensCommand';
 import { useLensIdentity } from '@/hooks/useLensIdentity';
 import { useArtifacts, useCreateArtifact } from '@/lib/hooks/use-lens-artifacts';
 import { cn } from '@/lib/utils';
+import { onRovingTabsKeyDown, rovingTabIndex } from '@/lib/a11y/roving-tabs';
 import { requestAskQuestion } from '@/components/answers/AnswersQA';
 import { AnswersOraclePanel } from '@/components/answers/AnswersOraclePanel';
 import { QaWorkbenchPanel } from '@/components/answers/QaWorkbenchPanel';
@@ -81,14 +82,15 @@ export default function AnswersLensPage() {
       <div data-lens-theme="answers" className="relative min-h-full px-8 pb-28 pt-6">
         <h1 className="mb-5 mt-1 font-vault text-[2.25rem] leading-tight text-zinc-100 sm:text-5xl">The Answers</h1>
 
-        <nav className="mb-6 inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-white/10 bg-white/[0.03] p-1" aria-label="Answers views">
-          {VIEWS.map((v) => {
+        <nav className="mb-6 inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-white/10 bg-white/[0.03] p-1" aria-label="Answers views" onKeyDown={onRovingTabsKeyDown}>
+          {VIEWS.map((v, i) => {
             const Icon = v.icon;
             const on = active === v.id;
             return (
               <button
                 key={v.id}
                 type="button"
+                tabIndex={rovingTabIndex(on, i, true)}
                 onClick={() => setActive(v.id)}
                 aria-current={on ? 'page' : undefined}
                 title={`${v.hint} (${v.keys})`}

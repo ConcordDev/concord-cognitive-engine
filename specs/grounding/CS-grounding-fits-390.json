@@ -1,0 +1,14 @@
+{
+  "id": "CS-grounding-fits-390",
+  "lens": "grounding",
+  "why": "Grounding fits a 390px phone: nothing wider than the screen",
+  "path": "/lenses/grounding",
+  "account": "member",
+  "viewport": "mobile",
+  "steps": [],
+  "expect": [
+    {
+      "noHorizontalScroll": {}
+    }
+  ]
+}

@@ -16,23 +16,23 @@
 //   - mistral     → /v1/chat/completions (OpenAI-compatible) — PLATFORM-ONLY today
 //   - openrouter  → /api/v1/chat/completions (OpenAI-compatible) — PLATFORM-ONLY today
 //
-// groq/mistral/openrouter exist here so server/lib/platform-providers.js (the
-// operator-funded High Power Mode path) can dispatch to them through the
-// same providerChat() used by BYO. They are deliberately NOT added to
-// BYO_PROVIDERS.list below — a user's own BYO key setup (byo-keys.js#setKey)
-// validates against that list, and the underlying user_brain_overrides
-// table's `provider` CHECK constraint (migration 170) does not yet include
-// 'groq'/'mistral' — adding them to the user-facing list without a matching
-// CHECK-widening migration would let validation pass and the DB insert fail.
-// Letting users BYO their own Groq/Mistral key is a reasonable future
-// addition; it needs its own migration, not a side effect of this one.
+// groq/mistral/openrouter also serve server/lib/platform-providers.js (the
+// operator-funded High Power Mode path) through the same providerChat().
+// Since migration 527 widened user_brain_overrides.provider, they are also
+// on the user-facing BYO_PROVIDERS.list, together with together, deepseek,
+// cohere, azure_openai, custom_openai and local_openai (byo-compat-adapters.js).
 //
 // Privacy: the key is passed in per-request; never stored in module
 // scope, never logged, never returned. The HTTPS endpoint is the
 // provider's official API — never proxied through concord-os.org.
 
+import { providerHttpError, providerExceptionError } from "./provider-error.js";
 import { scanMessagesForLeaks } from "./outbound-content-guard.js";
 import cloudflareChat from "./cloudflare-ai-provider.js";
+import { wantsStream, readOpenAiStream, readAnthropicStream } from "./llm-stream.js";
+
+// Chars in the prompt, for estimating usage when a stream reports none.
+const promptChars = (messages) => messages.reduce((n, m) => n + String(m?.content || "").length, 0);
 
 const DEFAULT_MODELS = Object.freeze({
   openai:    { conscious: "gpt-4o",         subconscious: "gpt-4o-mini",  utility: "gpt-4o-mini", repair: "gpt-4o-mini", vision: "gpt-4o" },
@@ -61,6 +61,13 @@ const DEFAULT_MODELS = Object.freeze({
   // actually calls it.
   // INC-138: the old meta-llama/qwen ":free" slugs 404 now; live slugs checked 2026-10-18.
   openrouter: { conscious: "google/gemma-4-31b-it:free", subconscious: "google/gemma-4-31b-it:free", utility: "google/gemma-4-26b-a4b-it:free", repair: "google/gemma-4-31b-it:free", vision: "google/gemma-4-31b-it:free" },
+  // BYO-only OpenAI-compatible providers (byo-compat-adapters.js). Text
+  // models; an unlisted slot (vision) falls back to .conscious. azure_openai,
+  // custom_openai and local_openai have no defaults: the user names the
+  // deployment or model when saving the key.
+  together:  { conscious: "meta-llama/Llama-3.3-70B-Instruct-Turbo", subconscious: "meta-llama/Llama-3.3-70B-Instruct-Turbo", utility: "meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo", repair: "meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo" },
+  deepseek:  { conscious: "deepseek-chat", subconscious: "deepseek-chat", utility: "deepseek-chat", repair: "deepseek-chat" },
+  cohere:    { conscious: "command-a-03-2025", subconscious: "command-a-03-2025", utility: "command-r7b-12-2024", repair: "command-r7b-12-2024" },
   // Cloudflare Workers AI — platform / free-cloud path (also BRAIN_VISION_PROVIDER=cloudflare).
   cloudflare: {
     conscious: "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
@@ -89,8 +96,9 @@ async function openaiChat({ apiKey, modelId, messages, opts = {} }) {
     messages: messages.map(m => ({ role: m.role, content: m.content })),
     temperature: opts.temperature ?? 0.7,
     max_tokens: opts.maxTokens ?? 2048,
-    stream: false,
+    stream: wantsStream(opts),
   };
+  if (body.stream) body.stream_options = { include_usage: true };
   if (opts.tools?.length) body.tools = opts.tools;
   if (opts.toolChoice) body.tool_choice = opts.toolChoice;
   if (opts.parallelToolCalls === false) body.parallel_tool_calls = false;
@@ -102,10 +110,9 @@ async function openaiChat({ apiKey, modelId, messages, opts = {} }) {
       signal: opts.signal ?? AbortSignal.timeout(opts.timeoutMs ?? DEFAULT_TIMEOUT_MS),
     });
     if (!res.ok) {
-      const err = await res.text().catch(() => "");
-      return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: `openai_${res.status}: ${err.slice(0, 200)}` };
+      return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: providerHttpError("openai", res.status) };
     }
-    const j = await res.json();
+    const j = body.stream ? await readOpenAiStream(res, opts.onDelta, { promptChars: promptChars(messages) }) : await res.json();
     const msg = j.choices?.[0]?.message || {};
     return {
       ok: true,
@@ -119,7 +126,7 @@ async function openaiChat({ apiKey, modelId, messages, opts = {} }) {
       tokensOut: j.usage?.completion_tokens || 0,
     };
   } catch (err) {
-    return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: err?.message || String(err) };
+    return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: providerExceptionError("openai", err) };
   }
 }
 
@@ -139,6 +146,7 @@ async function anthropicChat({ apiKey, modelId, messages, opts = {} }) {
     temperature: opts.temperature ?? 0.7,
     messages: msgs,
   };
+  if (wantsStream(opts)) body.stream = true;
   if (system) body.system = system;
   // GB-1500 CKPT-04: strict native tools for the cockpit's one-call-per-step turns.
   if (opts.tools?.length) body.tools = opts.tools;
@@ -159,10 +167,9 @@ async function anthropicChat({ apiKey, modelId, messages, opts = {} }) {
       signal: opts.signal ?? AbortSignal.timeout(opts.timeoutMs ?? DEFAULT_TIMEOUT_MS),
     });
     if (!res.ok) {
-      const err = await res.text().catch(() => "");
-      return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: `anthropic_${res.status}: ${err.slice(0, 200)}` };
+      return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: providerHttpError("anthropic", res.status) };
     }
-    const j = await res.json();
+    const j = body.stream ? await readAnthropicStream(res, opts.onDelta) : await res.json();
     const blocks = Array.isArray(j.content) ? j.content : [];
     const text = blocks.filter(b => b.type === "text").map(b => b.text).join("");
     return {
@@ -177,7 +184,7 @@ async function anthropicChat({ apiKey, modelId, messages, opts = {} }) {
       tokensOut: j.usage?.output_tokens || 0,
     };
   } catch (err) {
-    return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: err?.message || String(err) };
+    return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: providerExceptionError("anthropic", err) };
   }
 }
 
@@ -205,8 +212,11 @@ async function openaiCompatibleChat(url, { apiKey, modelId, messages, opts = {},
     messages: messages.map(m => ({ role: m.role, content: m.content })),
     temperature: opts.temperature ?? 0.7,
     max_tokens: opts.maxTokens ?? 2048,
-    stream: false,
+    stream: wantsStream(opts),
   };
+  // xAI takes stream_options; Groq reports usage in x_groq and Mistral in the
+  // last chunk, so they are not sent a field they may reject.
+  if (body.stream && providerName === "xai") body.stream_options = { include_usage: true };
   try {
     const res = await fetch(url, {
       method: "POST",
@@ -215,10 +225,9 @@ async function openaiCompatibleChat(url, { apiKey, modelId, messages, opts = {},
       signal: opts.signal ?? AbortSignal.timeout(opts.timeoutMs ?? DEFAULT_TIMEOUT_MS),
     });
     if (!res.ok) {
-      const err = await res.text().catch(() => "");
-      return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: `${providerName}_${res.status}: ${err.slice(0, 200)}` };
+      return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: providerHttpError(providerName, res.status) };
     }
-    const j = await res.json();
+    const j = body.stream ? await readOpenAiStream(res, opts.onDelta, { promptChars: promptChars(messages) }) : await res.json();
     const msg = j.choices?.[0]?.message || {};
     const cachedPromptTokens = j.usage?.prompt_tokens_details?.cached_tokens
       ?? j.usage?.cached_tokens
@@ -239,7 +248,7 @@ async function openaiCompatibleChat(url, { apiKey, modelId, messages, opts = {},
       usage,
     };
   } catch (err) {
-    return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: err?.message || String(err) };
+    return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: providerExceptionError(providerName, err) };
   }
 }
 
@@ -268,16 +277,17 @@ async function googleChat({ apiKey, modelId, messages, opts = {} }) {
   };
   if (system) body.systemInstruction = { parts: [{ text: system }] };
   try {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    // The key goes in a header, never the URL: URLs end up in proxy and
+    // error logs (Google's documented x-goog-api-key header).
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent`;
     const res = await fetch(url, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
       body: JSON.stringify(body),
       signal: opts.signal ?? AbortSignal.timeout(opts.timeoutMs ?? DEFAULT_TIMEOUT_MS),
     });
     if (!res.ok) {
-      const err = await res.text().catch(() => "");
-      return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: `google_${res.status}: ${err.slice(0, 200)}` };
+      return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: providerHttpError("google", res.status) };
     }
     const j = await res.json();
     const text = j.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("") || "";
@@ -289,7 +299,7 @@ async function googleChat({ apiKey, modelId, messages, opts = {} }) {
       tokensOut: j.usageMetadata?.candidatesTokenCount || 0,
     };
   } catch (err) {
-    return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: err?.message || String(err) };
+    return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: providerExceptionError("google", err) };
   }
 }
 
@@ -301,8 +311,9 @@ async function openrouterChat({ apiKey, modelId, messages, opts = {} }) {
     messages: messages.map(m => ({ role: m.role, content: m.content })),
     temperature: opts.temperature ?? 0.7,
     max_tokens: opts.maxTokens ?? 2048,
-    stream: false,
+    stream: wantsStream(opts),
   };
+  if (body.stream) body.stream_options = { include_usage: true };
   if (opts.tools?.length) body.tools = opts.tools;
   if (opts.toolChoice) body.tool_choice = opts.toolChoice;
   if (opts.parallelToolCalls === false) body.parallel_tool_calls = false;
@@ -321,10 +332,9 @@ async function openrouterChat({ apiKey, modelId, messages, opts = {} }) {
       signal: opts.signal ?? AbortSignal.timeout(opts.timeoutMs ?? DEFAULT_TIMEOUT_MS),
     });
     if (!res.ok) {
-      const err = await res.text().catch(() => "");
-      return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: `openrouter_${res.status}: ${err.slice(0, 200)}` };
+      return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: providerHttpError("openrouter", res.status) };
     }
-    const j = await res.json();
+    const j = body.stream ? await readOpenAiStream(res, opts.onDelta, { promptChars: promptChars(messages) }) : await res.json();
     const msg = j.choices?.[0]?.message || {};
     const cachedPromptTokens = j.usage?.prompt_tokens_details?.cached_tokens
       ?? j.usage?.cached_tokens
@@ -348,7 +358,7 @@ async function openrouterChat({ apiKey, modelId, messages, opts = {} }) {
       usage,
     };
   } catch (err) {
-    return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: err?.message || String(err) };
+    return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: providerExceptionError("openrouter", err) };
   }
 }
 
@@ -359,6 +369,10 @@ function tryParse(s) {
 
 // ── Public dispatcher ────────────────────────────────────────────
 
+import { compatChat, KEY_OPTIONAL_PROVIDERS } from "./byo-compat-adapters.js";
+
+const compat = (provider) => (args) => compatChat({ ...args, provider });
+
 const ADAPTERS = {
   openai:    openaiChat,
   anthropic: anthropicChat,
@@ -368,6 +382,12 @@ const ADAPTERS = {
   mistral:   mistralChat,
   openrouter: openrouterChat,
   cloudflare: cloudflareChat,
+  together:  compat("together"),
+  deepseek:  compat("deepseek"),
+  cohere:    compat("cohere"),
+  azure_openai:  compat("azure_openai"),
+  custom_openai: compat("custom_openai"),
+  local_openai:  compat("local_openai"),
 };
 
 /**
@@ -384,12 +404,12 @@ const ADAPTERS = {
  * @param {object} [args.opts]
  * @returns {Promise<{ok, text, toolCalls, tokensIn, tokensOut, error?}>}
  */
-export async function providerChat({ provider, apiKey, slot, modelId, messages, opts = {} }) {
+export async function providerChat({ provider, apiKey, slot, modelId, baseUrl = null, messages, opts = {} }) {
   const adapter = ADAPTERS[provider];
   if (!adapter) {
     return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: `unknown_provider_${provider}` };
   }
-  if (!apiKey) {
+  if (!apiKey && !KEY_OPTIONAL_PROVIDERS.has(provider)) {
     return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: "missing_api_key" };
   }
   const resolvedModel = pickModel(provider, slot, modelId);
@@ -409,10 +429,13 @@ export async function providerChat({ provider, apiKey, slot, modelId, messages, 
       error: `blocked_secret_detected:${leak.patternId}`,
     };
   }
-  return adapter({ apiKey, modelId: resolvedModel, messages, opts });
+  return adapter({ apiKey, modelId: resolvedModel, baseUrl, messages, opts });
 }
 
 export const BYO_PROVIDERS = Object.freeze({
-  list: ["openai", "anthropic", "xai", "google"],
+  list: [
+    "openai", "anthropic", "xai", "google", "mistral", "groq", "openrouter",
+    "together", "deepseek", "cohere", "azure_openai", "custom_openai", "local_openai",
+  ],
   defaultModels: DEFAULT_MODELS,
 });

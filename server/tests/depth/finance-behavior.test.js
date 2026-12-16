@@ -199,15 +199,14 @@ describe("finance — net worth + dashboard (wave 8 top-up)", () => {
     assert.equal(r.result.total >= 1, true);
   });
 
-  it("net-worth-snapshot clamps negative inputs to 0 (liabilities only subtract)", async () => {
+  it("net-worth-snapshot refuses a negative input in words (FIX-finance-005)", async () => {
     const r2 = await lensRun("finance", "net-worth-snapshot", { params: {
       cash: -500, investments: 1000, realEstate: 0, crypto: 0, liabilities: 200, date: "2020-01-01",
     } }, ctx);
-    assert.equal(r2.ok, true);
-    // cash clamps to 0 → 0 + 1000 + 0 + 0 − 200 = 800
-    assert.equal(r2.result.snapshot.total, 800);
-    assert.equal(r2.result.snapshot.cash, 0);
-    assert.equal(r2.result.snapshot.date, "2020-01-01");
+    // A negative field is refused with a message rather than silently
+    // recorded as 0.
+    assert.equal(r2.result.ok, false);
+    assert.equal(r2.result.error, "Cash can't be negative.");
   });
 
   it("dashboard-summary: netWorth = cash + investments − credit − loans", async () => {

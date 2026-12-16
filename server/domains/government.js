@@ -3,7 +3,7 @@ import { fetchPublicUrl } from "../lib/public-fetch.js";
 import { nwsHeaders } from "../lib/keyless-atmosphere.js";
 import { stampIngestedRecord } from "../lib/provenance-ingest.js";
 import { moneyOrNull, badNumber } from "../lib/finite-input.js";
-import { createPaymentIntent, isStripeSecretConfigured, retrievePaymentIntent } from "../lib/stripe.js";
+import { createPaymentIntent, isStripeSecretConfigured, retrievePaymentIntent, payeeConnectedAccount, destinationChargeFields, PAYEE_NOT_CONNECTED, PAYEE_NOT_CONNECTED_MESSAGE } from "../lib/stripe.js";
 
 // api.congress.gov member-list `state` is the full name (swagger example
 // "Vermont"), not the postal code. Used to drop members the state-scoped
@@ -63,7 +63,16 @@ function congressNextOffset(pagination, currentOffset, pageLength) {
 }
 
 function mapCongressMember(m) {
-  const term = (m.terms?.item || [])[0] || {};
+  // GV-F2: terms.item is the member's FULL term history — item[0] is
+  // the FIRST term they ever served, so a senator who began in the
+  // House was labelled "U.S. House" (both of a state's senators, in
+  // the filed instance). The office comes from the CURRENT term:
+  // the one with the greatest startYear, under either list order.
+  const termItems = m.terms?.item || [];
+  const term = termItems.reduce(
+    (latest, t) => ((Number(t?.startYear) || 0) > (Number(latest?.startYear) || 0) ? t : latest),
+    termItems[0] || {},
+  );
   return {
     bioguideId: m.bioguideId,
     name: m.name || `${m.firstName || ""} ${m.lastName || ""}`.trim(),
@@ -95,6 +104,43 @@ function dataGovApiKey() {
 // The upstream aggregation is slow even when healthy; the figures are
 // annual fiscal-year aggregates, so a per-process cache is honest.
 const SPENDING_CACHE = new Map();
+
+// GV-F1: the Spending panel renders a year-over-year change per budget
+// function, but budget-breakdown never supplied one — the panel's
+// yoyChangePct.toFixed() threw on every real open. The change is real
+// or absent: fetch the prior fiscal year from the same USAspending
+// endpoint and compute it per function; ANY failure (or a function
+// with no prior-year counterpart) leaves yoyChangePct null, which the
+// panel renders as "—". Never an estimate, never a fabricated delta.
+async function attachYoyChange(categories, fy) {
+  for (const c of categories) c.yoyChangePct = null;
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 7000);
+    try {
+      const r = await fetch("https://api.usaspending.gov/api/v2/spending/", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type: "budget_function", filters: { fy: String(fy - 1), period: "12" } }),
+        signal: ctrl.signal,
+      });
+      if (!r.ok) return;
+      const data = await r.json();
+      const prevByName = new Map(
+        (data?.results || []).map((c) => [c.name, Number(c.amount) || 0]),
+      );
+      for (const c of categories) {
+        const prev = prevByName.get(c.name);
+        if (prev != null && prev > 0) {
+          const cur = c.amountBillions * 1e9;
+          c.yoyChangePct = ((cur - prev) / prev) * 100;
+        }
+      }
+    } finally {
+      clearTimeout(timer);
+    }
+  } catch { /* prior year unavailable — the nulls stand */ }
+}
 
 // USPS ZIP3 sectional ranges (first three ZIP digits → state). Public
 // postal geography, used only to resolve the state a ZIP belongs to for
@@ -289,7 +335,16 @@ export default function registerGovernmentActions(registerLensAction) {
         break;
       }
       if (!r.ok) {
-        if (raw.length === 0) return { ok: false, error: `congress.gov ${r.status}` };
+        if (raw.length === 0) {
+          // Congress's error body is JSON { error: { code, message } } —
+          // surface its message, not just the status (key-sweep).
+          let detail = "";
+          try {
+            const j = await r.json();
+            detail = j?.error?.message || "";
+          } catch { /* body unreadable — the status alone is reported */ }
+          return { ok: false, error: detail ? `congress.gov ${r.status}: ${detail}` : `congress.gov ${r.status}` };
+        }
         truncated = true;
         break;
       }
@@ -365,7 +420,14 @@ export default function registerGovernmentActions(registerLensAction) {
     try {
       const url = `https://api.congress.gov/v3/bill/${congress}?limit=${limit}&sort=updateDate+desc&format=json&api_key=${encodeURIComponent(apiKey)}`;
       const r = await globalThis.fetch(url);
-      if (!r.ok) return { ok: false, error: `congress.gov ${r.status}` };
+      if (!r.ok) {
+        let detail = "";
+        try {
+          const j = await r.json();
+          detail = j?.error?.message || "";
+        } catch { /* body unreadable — the status alone is reported */ }
+        return { ok: false, error: detail ? `congress.gov ${r.status}: ${detail}` : `congress.gov ${r.status}` };
+      }
       const data = await r.json();
       let bills = (data?.bills || []).map((b) => ({
         billId: `${b.type}${b.number}-${b.congress}`,
@@ -550,6 +612,11 @@ export default function registerGovernmentActions(registerLensAction) {
               amountBillions: (Number(c.amount) || 0) / 1e9,
               pctOfTotal: totalDollars > 0 ? (Number(c.amount) / totalDollars) * 100 : 0,
             })).sort((a, b) => b.amountBillions - a.amountBillions);
+            // The fallback already serves a previous-period read
+            // under its "not published yet" note; its categories
+            // carry an explicit null delta (the panel renders "—")
+            // rather than a third fiscal query on a degraded path.
+            for (const c of categories) c.yoyChangePct = null;
             const result = {
               scope: "federal", year: prev.fy, period: prev.period, totalBillions: totalDollars / 1e9, categories,
               source: "usaspending.gov",
@@ -575,6 +642,7 @@ export default function registerGovernmentActions(registerLensAction) {
         amountBillions: (Number(c.amount) || 0) / 1e9,
         pctOfTotal: totalDollars > 0 ? (Number(c.amount) / totalDollars) * 100 : 0,
       })).sort((a, b) => b.amountBillions - a.amountBillions);
+      await attachYoyChange(categories, year);
       const result = {
         scope: "federal", year, totalBillions, categories,
         source: "usaspending.gov",
@@ -1123,7 +1191,27 @@ export default function registerGovernmentActions(registerLensAction) {
     }
     try {
       const url = `${DATAGOV_API_BASE}/package_search?q=${encodeURIComponent(query)}&rows=20`;
-      const data = await fetchJsonGov(url, { "X-Api-Key": apiKey });
+      // FIX-government-008: a transient gateway refusal (502/503/504) or a
+      // dropped connection is retried once after a short pause — the 503
+      // "no healthy upstream" the walk hit clears on its own, and one retry
+      // is what turns it into results instead of a dead end. A 4xx (bad
+      // key, bad query) is not retried: it will not clear.
+      let data;
+      let lastErr = null;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          data = await fetchJsonGov(url, { "X-Api-Key": apiKey });
+          lastErr = null;
+          break;
+        } catch (e) {
+          lastErr = e;
+          const msg = e instanceof Error ? e.message : "";
+          const transient = /^HTTP (502|503|504)\b/.test(msg) || /abort|ECONNRESET|ETIMEDOUT|fetch failed|network/i.test(msg);
+          if (!transient || attempt === 1) break;
+          await new Promise((r) => { setTimeout(r, 1000); });
+        }
+      }
+      if (lastErr) throw lastErr;
       const results = (data?.result?.results || []).map(r => ({
         id: r.id, name: r.name, title: r.title,
         organization: r.organization?.title || "",
@@ -1142,6 +1230,16 @@ export default function registerGovernmentActions(registerLensAction) {
         },
       };
     } catch (e) {
+      // A refusal is not unreachability: when the gateway answered
+      // with a status and its own message, say so in its words —
+      // the blanket "could not reach" misdescribed an invalid-key
+      // 403 as a network failure (key-sweep, 2026-12-01; the same
+      // genus as urban-planning's "census unreachable").
+      const msg = e instanceof Error ? e.message : "";
+      const http = /^HTTP (\d+):\s*(.+)$/.exec(msg);
+      if (http) {
+        return { ok: false, error: `Open data search was refused by data.gov (HTTP ${http[1]}): ${http[2]}` };
+      }
       return { ok: false, error: "Open data search could not reach data.gov just now. Try again shortly." };
     }
   });
@@ -1324,9 +1422,15 @@ export default function registerGovernmentActions(registerLensAction) {
         }
       }
 
+      // The fee is the operator's: it settles in their connected Stripe
+      // account, not Concord's (lib/stripe.js destinationChargeFields).
+      const payee = payeeConnectedAccount(ctx, userId);
+      if (!payee) return { ok: false, error: PAYEE_NOT_CONNECTED, message: PAYEE_NOT_CONNECTED_MESSAGE };
+
       let pi;
       try {
         pi = await createPaymentIntent({
+          ...destinationChargeFields(payee, amountCents),
           amount: String(amountCents),
           currency: "usd",
           "automatic_payment_methods[enabled]": "true",
@@ -2093,7 +2197,26 @@ async function fetchJsonGov(url, headers = {}, opts = {}) {
   const t = setTimeout(() => ac.abort(), 6000);
   try {
     const r = await fetchPublicUrl(url, { signal: ac.signal, headers }, opts);
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    if (!r.ok) {
+      // Carry the service's own error text where it sends one — GSA and
+      // Google error bodies are JSON carrying a message, NWS answers
+      // problem+json with a detail — because a bare "HTTP 403" cannot
+      // tell an invalid key from a rate limit (key-sweep, 2026-12-01).
+      let detail = "";
+      if (typeof r.text === "function") {
+        try {
+          const t = (await r.text()).trim().replace(/\s+/g, " ");
+          if (t) {
+            try {
+              const j = JSON.parse(t);
+              detail = j?.error?.message || j?.detail || j?.message || "";
+            } catch { /* not JSON — fall through to the raw slice */ }
+            if (!detail) detail = t.slice(0, 160);
+          }
+        } catch { /* body unreadable — the status alone is reported */ }
+      }
+      throw new Error(detail ? `HTTP ${r.status}: ${detail}` : `HTTP ${r.status}`);
+    }
     return await r.json();
   } finally {
     clearTimeout(t);

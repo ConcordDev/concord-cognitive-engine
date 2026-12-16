@@ -102,7 +102,7 @@ export function OrgAnalysisPanel() {
       <h2 className="font-semibold flex items-center gap-2">
         <GitBranch className="w-4 h-4 text-neon-cyan" />
         Org Analysis
-        <span className="text-xs text-gray-400 font-normal">graph-theory macros run against the live roster</span>
+        <span className="text-xs text-gray-300 font-normal">graph-theory macros run against the live roster</span>
       </h2>
       <div className="flex flex-wrap gap-2">
         <button onClick={runOrgChart} disabled={!!isRunning} className="btn-secondary text-sm flex items-center gap-1 disabled:opacity-50">
@@ -124,18 +124,18 @@ export function OrgAnalysisPanel() {
 
       {orgChartResult && (
         <div className="bg-lattice-deep rounded-lg p-4 space-y-2 text-sm">
-          {orgChartResult.message ? <p className="text-gray-400">{orgChartResult.message}</p> : (
+          {orgChartResult.message ? <p className="text-gray-300">{orgChartResult.message}</p> : (
             <>
               <div className="flex flex-wrap gap-4 text-xs">
-                <span className="text-gray-400">Employees: <span className="text-neon-cyan font-bold">{orgChartResult.totalEmployees}</span></span>
-                <span className="text-gray-400">Managers: <span className="text-neon-cyan">{orgChartResult.totalManagers}</span></span>
-                <span className="text-gray-400">Structure: <span className="text-neon-purple">{orgChartResult.flatnessLabel}</span></span>
+                <span className="text-gray-300">Employees: <span className="text-neon-cyan font-bold">{orgChartResult.totalEmployees}</span></span>
+                <span className="text-gray-300">Managers: <span className="text-neon-cyan">{orgChartResult.totalManagers}</span></span>
+                <span className="text-gray-300">Structure: <span className="text-neon-purple">{orgChartResult.flatnessLabel}</span></span>
               </div>
               {orgChartResult.bottleneckManagers?.length > 0 && (
                 <div>
-                  <p className="text-xs text-yellow-400 font-semibold mb-1">Bottleneck Managers</p>
+                  <p className="text-xs text-yellow-300 font-semibold mb-1">Bottleneck Managers</p>
                   {orgChartResult.bottleneckManagers.map((m, i) => (
-                    <span key={i} className="text-xs bg-yellow-400/10 border border-yellow-400/20 rounded px-2 py-0.5 mr-1 text-yellow-400">{m.name} ({m.directReports})</span>
+                    <span key={i} className="text-xs bg-yellow-400/10 border border-yellow-400/20 rounded px-2 py-0.5 mr-1 text-yellow-300">{m.name} ({m.directReports})</span>
                   ))}
                 </div>
               )}
@@ -146,11 +146,11 @@ export function OrgAnalysisPanel() {
 
       {teamResult && (
         <div className="bg-lattice-deep rounded-lg p-4 space-y-2 text-sm">
-          {teamResult.message ? <p className="text-gray-400">{teamResult.message}</p> : (
+          {teamResult.message ? <p className="text-gray-300">{teamResult.message}</p> : (
             <>
               <div className="flex flex-wrap gap-4 text-xs">
-                <span className="text-gray-400">Size: <span className="text-neon-cyan">{teamResult.teamSize}</span></span>
-                <span className="text-gray-400">Skills: <span className="text-neon-cyan">{teamResult.uniqueSkills}</span></span>
+                <span className="text-gray-300">Size: <span className="text-neon-cyan">{teamResult.teamSize}</span></span>
+                <span className="text-gray-300">Skills: <span className="text-neon-cyan">{teamResult.uniqueSkills}</span></span>
               </div>
               {teamResult.gaps?.length > 0 && (
                 <div>
@@ -164,20 +164,20 @@ export function OrgAnalysisPanel() {
                 <p className="text-xs text-neon-purple font-semibold mb-1">Belbin Role Balance</p>
                 {teamResult.belbinRoleBalance && teamResult.belbinRoleBalance.filledRoles > 0 ? (
                   <>
-                    <span className="text-xs text-gray-400">
+                    <span className="text-xs text-gray-300">
                       {teamResult.belbinRoleBalance.filledRoles}/{teamResult.belbinRoleBalance.totalRoles} roles filled
                       {' '}(<span className="text-neon-cyan">{(teamResult.belbinRoleBalance.score * 100).toFixed(0)}%</span>)
                     </span>
                     {teamResult.belbinRoleBalance.missingRoles.length > 0 && (
                       <div className="flex flex-wrap gap-1 mt-1">
                         {teamResult.belbinRoleBalance.missingRoles.map((r, i) => (
-                          <span key={i} className="text-xs bg-lattice-surface border border-lattice-border rounded px-2 py-0.5 text-gray-400">{r}</span>
+                          <span key={i} className="text-xs bg-lattice-surface border border-lattice-border rounded px-2 py-0.5 text-gray-300">{r}</span>
                         ))}
                       </div>
                     )}
                   </>
                 ) : (
-                  <p className="text-xs text-gray-400">Not offered — no roster member has a Belbin team role set. Add one via Edit Person.</p>
+                  <p className="text-xs text-gray-300">Not offered — no roster member has a Belbin team role set. Add one via Edit Person.</p>
                 )}
               </div>
               <div>
@@ -186,14 +186,14 @@ export function OrgAnalysisPanel() {
                   <div className="space-y-1">
                     {Object.entries(teamResult.demographics).map(([key, d]) => (
                       <div key={key} className="flex items-center gap-2 text-xs">
-                        <span className="text-gray-400 w-20 shrink-0">{key}</span>
+                        <span className="text-gray-300 w-20 shrink-0">{key}</span>
                         <span className="text-neon-cyan">{d.simpsonDiversity.toFixed(2)}</span>
-                        <span className="text-gray-400">({d.uniqueValues} groups)</span>
+                        <span className="text-gray-300">({d.uniqueValues} groups)</span>
                       </div>
                     ))}
                   </div>
                 ) : (
-                  <p className="text-xs text-gray-400">Not offered — no roster member has demographics set. Add via Edit Person.</p>
+                  <p className="text-xs text-gray-300">Not offered — no roster member has demographics set. Add via Edit Person.</p>
                 )}
               </div>
             </>
@@ -203,13 +203,13 @@ export function OrgAnalysisPanel() {
 
       {commsResult && (
         <div className="bg-lattice-deep rounded-lg p-4 space-y-2 text-sm">
-          {commsResult.message ? <p className="text-gray-400">{commsResult.message}</p> : (
+          {commsResult.message ? <p className="text-gray-300">{commsResult.message}</p> : (
             <>
               <div className="flex flex-wrap gap-4 text-xs">
-                <span className="text-gray-400">Nodes: <span className="text-neon-cyan">{commsResult.nodes}</span></span>
-                <span className="text-gray-400">Edges: <span className="text-neon-cyan">{commsResult.edges}</span></span>
-                <span className="text-gray-400">Density: <span className="text-neon-green">{commsResult.density}</span></span>
-                <span className="text-gray-400">Silos: <span className="text-red-400">{commsResult.silos?.length || 0}</span></span>
+                <span className="text-gray-300">Nodes: <span className="text-neon-cyan">{commsResult.nodes}</span></span>
+                <span className="text-gray-300">Edges: <span className="text-neon-cyan">{commsResult.edges}</span></span>
+                <span className="text-gray-300">Density: <span className="text-neon-green">{commsResult.density}</span></span>
+                <span className="text-gray-300">Silos: <span className="text-red-400">{commsResult.silos?.length || 0}</span></span>
               </div>
               {commsResult.hubs?.length > 0 && (
                 <div>
@@ -229,9 +229,9 @@ export function OrgAnalysisPanel() {
           <div className="panel p-5 max-w-lg w-full space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="font-bold text-sm">Paste a Communication Log</h3>
-              <button onClick={() => setShowCommsPaste(false)} className="text-gray-400 hover:text-white" aria-label="Close"><X className="w-4 h-4" /></button>
+              <button onClick={() => setShowCommsPaste(false)} className="text-gray-300 hover:text-white" aria-label="Close"><X className="w-4 h-4" /></button>
             </div>
-            <p className="text-xs text-gray-400">
+            <p className="text-xs text-gray-300">
               Concord has no internal message-log substrate to analyze automatically —
               this macro is a real network-analysis engine (density, reciprocity, silo
               detection, betweenness-centrality brokers), but it needs your own
@@ -247,7 +247,7 @@ export function OrgAnalysisPanel() {
               className="w-full px-3 py-2 bg-lattice-surface border border-lattice-border rounded text-xs font-mono focus:border-neon-cyan outline-none"
             />
             <div className="flex justify-end gap-2">
-              <button onClick={() => setShowCommsPaste(false)} className="px-3 py-1.5 text-sm text-gray-400 hover:text-white">Cancel</button>
+              <button onClick={() => setShowCommsPaste(false)} className="px-3 py-1.5 text-sm text-gray-300 hover:text-white">Cancel</button>
               <button onClick={runCommsFlow} disabled={isRunning === 'communicationFlow'} className="btn-neon text-sm flex items-center gap-1">
                 {isRunning === 'communicationFlow' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
                 Analyze

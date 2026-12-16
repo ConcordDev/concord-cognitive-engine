@@ -31,7 +31,7 @@ export const TRANSCODE_STATUSES = ["pending", "processing", "ready", "failed"];
 export const STORAGE_TIERS = ["hot", "warm", "cold"];
 
 export const MEDIA_MIME_MAP = {
-  audio: ["audio/mpeg", "audio/wav", "audio/ogg", "audio/flac", "audio/aac", "audio/mp4", "audio/webm"],
+  audio: ["audio/mpeg", "audio/wav", "audio/aiff", "audio/ogg", "audio/flac", "audio/aac", "audio/mp4", "audio/webm"],
   video: ["video/mp4", "video/webm", "video/ogg", "video/quicktime", "video/x-m4v", "video/x-matroska"],
   image: ["image/jpeg", "image/png", "image/gif", "image/webp", "image/svg+xml", "image/avif"],
   document: ["application/pdf", "text/plain", "text/markdown", "application/epub+zip"],
@@ -427,7 +427,7 @@ export function getMediaBlob(STATE, mediaId) {
  * Rules (must match getMediaFeed's privacy filter exactly so feed
  * visibility and direct-access checks can't diverge):
  *   • public           → anyone (including anonymous)
- *   • private          → author only
+ *   • private          → author only, plus a live DTU grant (ACL hook)
  *   • followers-only   → author or users in the author's follower set
  *
  * Returned as a structured result so route handlers can surface a
@@ -438,6 +438,20 @@ export function getMediaBlob(STATE, mediaId) {
  * @param {string|null} viewerId
  * @returns {{ allowed: boolean, reason?: string }}
  */
+/**
+ * ACL-1 (platform ACL surfacing): the media byte routes gate here, not
+ * through the DTU read gate, so an owner's DTU grant must be consulted
+ * here too or a grantee could read a private media DTU's record but
+ * never its bytes — and Board §8's byte-route property (a revoked
+ * account holding the stream URL loses access) could not hold. The DTU
+ * ACL wiring (lib/dtu-acl.js) installs the hook; with no hook installed
+ * this gate behaves exactly as before. Hook failures fail closed.
+ */
+let _mediaGrantHook = null;
+export function setMediaGrantHook(fn) {
+  _mediaGrantHook = typeof fn === "function" ? fn : null;
+}
+
 export function canAccessMediaDTU(STATE, mediaDTU, viewerId) {
   if (!mediaDTU) return { allowed: false, reason: "Media not found" };
 
@@ -446,6 +460,17 @@ export function canAccessMediaDTU(STATE, mediaDTU, viewerId) {
 
   if (!viewerId) return { allowed: false, reason: "Authentication required" };
   if (mediaDTU.author === viewerId) return { allowed: true };
+  // A buyer keeps their copy even after the author takes it down, and a
+  // guest the author invited to a screening may watch while it runs.
+  if (Array.isArray(mediaDTU.licensedUserIds) && mediaDTU.licensedUserIds.includes(viewerId)) return { allowed: true };
+  if (Array.isArray(mediaDTU.screeningUserIds) && mediaDTU.screeningUserIds.includes(viewerId)) return { allowed: true };
+
+  if (_mediaGrantHook) {
+    try {
+      const level = _mediaGrantHook(mediaDTU.id, viewerId);
+      if (level === "view" || level === "edit" || level === "owner") return { allowed: true };
+    } catch { /* a failing grant lookup never opens media */ }
+  }
 
   if (privacy === "followers-only") {
     const social = STATE._social;
@@ -484,12 +509,17 @@ export function setMediaPrivacy(STATE, mediaId, privacy) {
   if (privacy !== "public" && privacy !== "private" && privacy !== "followers-only") {
     return { ok: false, error: "invalid privacy" };
   }
-  const dtu = STATE._media?.mediaDTUs?.get?.(mediaId);
+  // A row not yet in memory (e.g. after a restart) is recalled from SQLite,
+  // and the new privacy is written back there, so a release that made its
+  // media public stays public across restarts.
+  const media = getMediaState(STATE);
+  const dtu = media.mediaDTUs.get(mediaId) || recallMedia(STATE, mediaId);
   if (!dtu) return { ok: false, error: "Media not found" };
   dtu.privacy = privacy;
   dtu.scope = privacy === "public" ? "global" : "user";
   dtu.updatedAt = new Date().toISOString();
   if (STATE.dtus?.set) STATE.dtus.set(mediaId, dtu);
+  rememberMedia(STATE, dtu);
   return { ok: true, mediaDTU: dtu };
 }
 
@@ -526,9 +556,34 @@ function draftMediaHiddenFromViewer(STATE, mediaDTU, viewerId) {
  * @param {string|null} viewerId
  * @returns {{ ok: boolean, mediaDTU?: object, status?: number, error?: string }}
  */
-export function getMediaDTUForViewer(STATE, mediaId, viewerId) {
+/**
+ * May a share link's token open this media? A maker who shares a piece of
+ * work (an animation with its soundtrack, say) puts that link's token on the
+ * media it needs; whoever holds the link may stream exactly those files, and
+ * revoking the link takes the token off again.
+ */
+const SHARE_TOKEN_RE = /^[A-Za-z0-9_-]{16,80}$/;
+export function mediaShareTokenOk(mediaDTU, token) {
+  if (!mediaDTU || typeof token !== "string" || !SHARE_TOKEN_RE.test(token)) return false;
+  return Array.isArray(mediaDTU.shareTokens) && mediaDTU.shareTokens.includes(token);
+}
+export function setMediaShareToken(STATE, mediaId, token, allowed) {
+  if (!mediaId || typeof token !== "string" || !SHARE_TOKEN_RE.test(token)) return { ok: false, error: "mediaId and a share token are required" };
+  const media = getMediaState(STATE);
+  const dtu = media.mediaDTUs.get(mediaId) || recallMedia(STATE, mediaId);
+  if (!dtu) return { ok: false, error: "Media not found" };
+  const list = Array.isArray(dtu.shareTokens) ? dtu.shareTokens : [];
+  dtu.shareTokens = allowed ? (list.includes(token) ? list : [...list, token].slice(-20)) : list.filter((t) => t !== token);
+  rememberMedia(STATE, dtu);
+  return { ok: true };
+}
+
+export function getMediaDTUForViewer(STATE, mediaId, viewerId, opts = {}) {
   const result = getMediaDTU(STATE, mediaId);
   if (!result.ok) return { ok: false, status: 404, error: "Media not found" };
+  if (opts.shareToken && mediaShareTokenOk(result.mediaDTU, opts.shareToken)) {
+    return { ok: true, mediaDTU: result.mediaDTU, viaShare: true };
+  }
 
   if (draftMediaHiddenFromViewer(STATE, result.mediaDTU, viewerId)) {
     const status = !viewerId ? 401 : 404;
@@ -1202,4 +1257,60 @@ export function detectMediaType(mimeType) {
   if (mimeType.startsWith("video/")) return "video";
   if (mimeType.startsWith("image/")) return "image";
   return "document";
+}
+
+/**
+ * Music releases (server/domains/music.js release-publish): set a track's sale
+ * terms on its media DTU. `streaming: "preview"` with a price puts the track
+ * behind the existing stream paywall (lib/media-preview-window.js): everyone
+ * but the artist and buyers hears `previewSec` seconds. `streaming: "full"`
+ * streams free to everyone; buying still grants ownership and the download.
+ * Persists through the media index like any other media update.
+ */
+export function setMediaSaleTerms(STATE, mediaId, authorId, { streaming = "full", price = 0, previewSec = 30 } = {}) {
+  const media = getMediaState(STATE);
+  const dtu = media.mediaDTUs.get(mediaId) || recallMedia(STATE, mediaId);
+  if (!dtu) return { ok: false, error: "Media not found" };
+  if (dtu.author !== authorId) return { ok: false, error: "Not authorized to update this media" };
+  const priced = Number(price) > 0;
+  const gated = streaming === "preview" && priced;
+  dtu.tiers = [
+    { tier: "listen", enabled: true, price: 0, currency: "CC" },
+    { tier: "commercial", enabled: gated, price: gated ? Number(price) : 0, currency: "CC" },
+  ];
+  dtu.previewStart = 0;
+  // The caller validates its own floor (music/film 15 s, animation 3 s); this
+  // never stretches a short preview past what the maker chose.
+  // previewSec 0 means no preview at all: only buyers get any bytes.
+  dtu.previewDuration = gated ? (Number(previewSec) === 0 ? 0 : Math.max(1, Math.min(90, Math.round(Number(previewSec) || 30)))) : 0;
+  dtu.privacy = "public";
+  dtu.scope = "global";
+  dtu.updatedAt = new Date().toISOString();
+  if (STATE.dtus) STATE.dtus.set(mediaId, dtu);
+  rememberMedia(STATE, dtu);
+  return { ok: true, mediaDTU: dtu };
+}
+
+/** A purchase entitles the buyer to the full stream of a track (read by viewerMayStreamFull). Idempotent; persisted. */
+/** Let (or stop letting) a screening guest watch the author's private media. */
+export function setMediaScreeningGuest(STATE, mediaId, userId, allowed) {
+  if (!mediaId || !userId) return { ok: false, error: "mediaId and userId are required" };
+  const media = getMediaState(STATE);
+  const dtu = media.mediaDTUs.get(mediaId) || recallMedia(STATE, mediaId);
+  if (!dtu) return { ok: false, error: "Media not found" };
+  const list = Array.isArray(dtu.screeningUserIds) ? dtu.screeningUserIds : [];
+  dtu.screeningUserIds = allowed ? (list.includes(userId) ? list : [...list, userId]) : list.filter((u) => u !== userId);
+  rememberMedia(STATE, dtu);
+  return { ok: true };
+}
+
+export function grantMediaEntitlement(STATE, mediaId, userId) {
+  if (!mediaId || !userId) return { ok: false, error: "mediaId and userId are required" };
+  const media = getMediaState(STATE);
+  const dtu = media.mediaDTUs.get(mediaId) || recallMedia(STATE, mediaId);
+  if (!dtu) return { ok: false, error: "Media not found" };
+  if (!Array.isArray(dtu.licensedUserIds)) dtu.licensedUserIds = [];
+  if (!dtu.licensedUserIds.includes(userId)) dtu.licensedUserIds.push(userId);
+  rememberMedia(STATE, dtu);
+  return { ok: true };
 }

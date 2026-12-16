@@ -1,5 +1,11 @@
 'use client';
 
+// FIX-atlas-004: the shell frame rides the lattice theme tokens
+// (bg-lattice-deep / bg-lattice-void / border-lattice-border), whose
+// CSS vars flip under .light. The previous hard-coded hex surfaces
+// stayed black in Light mode while the theme remap inverted the
+// text on them to near-black.
+
 /**
  * AtlasShell — Google Maps + Felt-shape sidebar chrome for the
  * geographic atlas lens. Left rail nav, map on the right.
@@ -34,9 +40,9 @@ export interface AtlasShellProps {
 
 export function AtlasShell({ activeNav, onNavChange, badges = {}, panel, map }: AtlasShellProps) {
   return (
-    <div className="flex h-[calc(100vh-180px)] min-h-[640px] bg-[#0d1117] border border-teal-500/15 rounded-lg overflow-hidden">
+    <div className="flex h-[calc(100vh-180px)] min-h-[640px] bg-lattice-deep border border-teal-500/15 rounded-lg overflow-hidden">
       {/* Activity bar */}
-      <nav className="w-14 bg-[#0a0c10] border-r border-white/5 flex flex-col items-center py-2 flex-shrink-0">
+      <nav className="w-14 bg-lattice-void border-r border-lattice-border flex flex-col items-center py-2 flex-shrink-0">
         {NAV.map(n => {
           const Icon = n.icon;
           const active = activeNav === n.id;
@@ -62,7 +68,7 @@ export function AtlasShell({ activeNav, onNavChange, badges = {}, panel, map }: 
         })}
       </nav>
       {/* Panel */}
-      <aside className="w-80 bg-[#0a0c10] border-r border-white/5 overflow-hidden flex flex-col flex-shrink-0">
+      <aside className="w-80 bg-lattice-void border-r border-lattice-border overflow-hidden flex flex-col flex-shrink-0">
         {panel}
       </aside>
       {/* Map */}

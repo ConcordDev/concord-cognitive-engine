@@ -19,13 +19,23 @@ const INSTANCE_ID = `${process.pid}-${Date.now()}`;
 
 let _STATE = null;
 let _initialized = false;
+// CB-1507 item 7: the real invalidation handler for user-cache keys.
+// server.js registers its bustUserCache here at init; without a
+// registered handler, user: invalidations are counted and logged
+// (the pre-item-7 behaviour for every key).
+let _bustUserCache = null;
 
 /**
  * Initialize state sync. Call after STATE and Redis are both ready.
  * @param {object} STATE - global state object
  */
-export async function initStateSync(STATE) {
+export async function initStateSync(STATE, handlers = {}) {
   _STATE = STATE;
+  // Registration happens before the connection check on purpose: the
+  // handlers are plain local functions, harmless in local-only mode,
+  // and registering them unconditionally keeps the wiring identical
+  // whether or not REDIS_URL is set.
+  if (typeof handlers.bustUserCache === "function") _bustUserCache = handlers.bustUserCache;
   if (!isConnected()) {
     logger.log("info", "lib", "state_sync_skipped", { reason: "redis not connected" });
     return;
@@ -37,24 +47,34 @@ export async function initStateSync(STATE) {
   await subscribe(CHANNELS.INVALIDATE, (msg) => _handleInvalidation(msg));
 
   _initialized = true;
+  startEmergentSync();
   logger.log("info", "lib", "state_sync_initialized", { instanceId: INSTANCE_ID, channels: Object.values(CHANNELS) });
 }
 
 // ── Publishers (call from main code when state changes) ──
 
-async function notifyDTUChange(dtuId, action, dtu) {
+export async function notifyDTUChange(dtuId, action, dtu) {
   if (!_initialized) return;
   await publish(CHANNELS.DTU_CHANGE, { instanceId: INSTANCE_ID, dtuId, action, dtu, at: Date.now() });
 }
 
-async function notifySessionChange(sessionId, action) {
+export async function notifySessionChange(sessionId, action) {
   if (!_initialized) return;
   await publish(CHANNELS.SESSION_CHANGE, { instanceId: INSTANCE_ID, sessionId, action, at: Date.now() });
 }
 
-async function notifyInvalidation(keys) {
+export async function notifyInvalidation(keys) {
   if (!_initialized) return;
   await publish(CHANNELS.INVALIDATE, { instanceId: INSTANCE_ID, keys, at: Date.now() });
+}
+
+// CB-1507 item 7: user-cache busts ride the INVALIDATE channel as
+// "user:<id>" keys ("user:*" busts every cached user). The receiving
+// copy's _handleInvalidation applies them through the handler
+// registered at init, so a role/ban/password change on one writer
+// takes effect on the other copy immediately instead of at TTL.
+export async function notifyUserInvalidation(userId) {
+  await notifyInvalidation([userId ? `user:${userId}` : "user:*"]);
 }
 
 // ── Emergent State Sync (leader writes, followers read) ──
@@ -125,13 +145,34 @@ function _handleSessionChange(msg) {
 
 function _handleInvalidation(msg) {
   if (msg.instanceId === INSTANCE_ID) return;
-  // Cache invalidation signal — clear local caches for specified keys
-  logger.log("debug", "lib", "state_sync_invalidation", { keys: msg.keys });
+  // Cache invalidation signal — clear local caches for specified keys.
+  // CB-1507 item 7: "user:<id>" keys (and "user:*") are applied for
+  // real through the registered bust handler; other keys keep the
+  // historical log-only behaviour.
+  const keys = Array.isArray(msg.keys) ? msg.keys : [];
+  let busted = 0;
+  for (const key of keys) {
+    if (typeof key === "string" && key.startsWith("user:") && _bustUserCache) {
+      try {
+        if (key === "user:*") _bustUserCache();
+        else _bustUserCache(key.slice("user:".length));
+        busted++;
+      } catch (e) {
+        logger.log("debug", "lib", "state_sync_user_bust_error", { error: e?.message });
+      }
+    }
+  }
+  logger.log("debug", "lib", "state_sync_invalidation", { keys, busted });
 }
 
 export function stopSync() {
   if (_emergentTimer) { clearInterval(_emergentTimer); _emergentTimer = null; }
 }
+
+// House-pattern test surface (cf. read-replica-allowlist _internal):
+// the handlers and channel names, so tests can drive a foreign
+// message without a live Redis.
+export const _internal = { CHANNELS, _handleInvalidation, _handleDTUChange, INSTANCE_ID };
 
 export function getSyncStatus() {
   return {

@@ -5,7 +5,8 @@
 
 import { useState, useCallback, useEffect } from 'react';
 import { lensRun } from '@/lib/api/client';
-import { KeyRound, Loader2, Plus, ShieldCheck, RotateCw } from 'lucide-react';
+import { KeyRound, Loader2, Plus, ShieldCheck, RotateCw, Trash2 } from 'lucide-react';
+import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 
 interface ActorKeyEntry {
   domain: string;
@@ -86,6 +87,18 @@ export function ActorKeysPanel() {
     }
   }, [domain, keyId, publicKey, algo, load]);
 
+  // FD-F2: the row's Remove — a registered key finally has an exit.
+  const removeKey = useCallback(async (entryDomain: string) => {
+    setErr(null);
+    try {
+      const r = await lensRun('federation', 'removeActorKey', { domain: entryDomain });
+      if (!r.data.ok) { setErr(r.data.error || 'remove failed'); return; }
+      await load();
+    } catch {
+      setErr('remove failed');
+    }
+  }, [load]);
+
   const verify = useCallback(async () => {
     if (!verifyDomain.trim() || !signedFp.trim()) {
       setVerifyErr('domain and signed fingerprint required');
@@ -157,7 +170,7 @@ export function ActorKeysPanel() {
             type="button"
             onClick={() => { setArmingRegister(false); void register(); }}
             disabled={busy}
-            className="px-3 py-2 bg-amber-600 hover:bg-amber-500 disabled:opacity-40 rounded text-white text-sm inline-flex items-center gap-1"
+            className="px-3 py-2 bg-amber-700 hover:bg-amber-500 disabled:opacity-40 rounded text-white text-sm inline-flex items-center gap-1"
           >
             {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
             Confirm register{keyId.trim() ? ` — rotates any existing key “${keyId.trim()}”` : ''}
@@ -209,7 +222,7 @@ export function ActorKeysPanel() {
             type="button"
             onClick={verify}
             disabled={verifying}
-            className="px-3 py-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 rounded text-white text-sm inline-flex items-center gap-1"
+            className="px-3 py-2 bg-emerald-700 hover:bg-emerald-600 disabled:opacity-40 rounded text-white text-sm inline-flex items-center gap-1"
           >
             {verifying ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
             Verify
@@ -264,6 +277,16 @@ export function ActorKeysPanel() {
                 {e.priorFingerprint && (
                   <div className="text-[10px] text-gray-400 font-mono">prior: {e.priorFingerprint}</div>
                 )}
+                <div className="mt-2">
+                  <StickyDeleteConfirm
+                    onConfirm={() => removeKey(e.domain)}
+                    armLabel={<><Trash2 className="w-3 h-3" /> Remove</>}
+                    confirmLabel={`Remove key for ${e.domain}?`}
+                    armAriaLabel={`Remove key for ${e.domain}`}
+                    confirmAriaLabel={`Confirm remove key for ${e.domain}`}
+                    className="inline-flex items-center gap-1 px-2 py-1 text-[11px] rounded border border-rose-500/30 bg-rose-500/10 text-rose-200 hover:bg-rose-500/20"
+                  />
+                </div>
               </li>
             ))}
           </ul>

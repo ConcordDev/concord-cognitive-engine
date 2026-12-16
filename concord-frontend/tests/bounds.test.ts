@@ -12,6 +12,7 @@ describe('bounds mirror helpers', () => {
     expect(BOUNDS.POST).toBe(5000);
     expect(BOUNDS.DOC).toBe(50000);
     expect(BOUNDS.QUANTITY_MAX).toBe(10000);
+    expect(BOUNDS.POPULATION_MAX).toBe(10000000000);
     expect(BOUNDS.MONEY_MAX).toBe(1000000);
     expect(BOUNDS.NUMBER_MAX).toBe(1000000);
     expect(BOUNDS.DURATION_YEARS).toBe(10);

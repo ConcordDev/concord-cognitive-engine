@@ -149,8 +149,20 @@ fn user_visible(d: &Value, r: &ListReq) -> bool {
     if !consolidated && SYSTEM_DTU_SOURCES.contains(&s(d, &["creatorType"])) {
         return false;
     }
+    // Same predicate as server/lib/dtu-read-access.js privateDtuHiddenFrom, rule for
+    // rule. The two rules below were missing (found 2026-11-28 by proof/run-proof.mjs:
+    // an anonymous list returned another user's user-sourced, visibility-unset DTU).
     let privacy = s(d, &["privacy"]);
-    let is_private = privacy == "private"
+    let source = s(d, &["source"]);
+    let quarantined = d
+        .get("tags")
+        .and_then(|t| t.as_array())
+        .map(|a| a.iter().any(|t| t.as_str().map(|x| x.to_lowercase().starts_with("quarantine:")).unwrap_or(false)))
+        .unwrap_or(false);
+    let user_sourced_unset = s(d, &["visibility"]).is_empty() && (source == "user" || source.starts_with("user:"));
+    let is_private = quarantined
+        || user_sourced_unset
+        || privacy == "private"
         || privacy == "followers-only"
         || s(d, &["scope"]) == "user"
         || s(d, &["visibility"]) == "private";

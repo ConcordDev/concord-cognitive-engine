@@ -304,7 +304,7 @@ function MutualAidView({
         </div>
         {canToggleConsent && (
           <button onClick={() => toggleConsent(!data.mutualAidEnabled)} disabled={busy}
-            className={cn(BTN, data.mutualAidEnabled ? 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700' : 'bg-emerald-600 text-white hover:bg-emerald-500')}>
+            className={cn(BTN, data.mutualAidEnabled ? 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700' : 'bg-emerald-700 text-white hover:bg-emerald-600')}>
             {data.mutualAidEnabled ? 'Turn off' : 'Turn on'}
           </button>
         )}
@@ -456,6 +456,22 @@ function AgencyWorkspace({
     } catch (e) { notify({ kind: 'err', text: (e as Error).message }); } finally { setBusy(false); setConfirmingLeave(false); }
   };
 
+  // FIX-emergency-services-002: the chief could not delete (or leave) their
+  // own agency — Leave renders only for non-leaders and the server refuses a
+  // leader leave. The chief gets a two-step Delete agency control wired to
+  // the leader-only agency-delete macro.
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+
+  const deleteAgency = async () => {
+    setBusy(true);
+    try {
+      const r = await lensRun<{ ok: boolean }>('emergency-services', 'agency-delete', { orgId: org.id });
+      if (!r.data?.ok) throw new Error(r.data?.error || 'agency-delete failed');
+      notify({ kind: 'ok', text: `Deleted ${org.name}.` });
+      onLeft();
+    } catch (e) { notify({ kind: 'err', text: (e as Error).message }); } finally { setBusy(false); setConfirmingDelete(false); }
+  };
+
   const setListing = async (visibility: 'open' | 'private') => {
     setBusy(true);
     try {
@@ -541,6 +557,23 @@ function AgencyWorkspace({
                   <Eye className="w-3.5 h-3.5" /> List in Browse
                 </button>
               </>
+            )
+          )}
+          {detail.myOrgRole === 'leader' && (
+            confirmingDelete ? (
+              <>
+                <span className="text-[10px] text-rose-200">Delete {org.name}? This removes the agency for every member.</span>
+                <button onClick={deleteAgency} disabled={busy} className={cn(BTN, 'bg-rose-600 text-white hover:bg-rose-500')}>
+                  Confirm delete
+                </button>
+                <button onClick={() => setConfirmingDelete(false)} disabled={busy} className={cn(BTN, 'text-zinc-400 hover:text-zinc-200')}>
+                  Cancel
+                </button>
+              </>
+            ) : (
+              <button onClick={() => setConfirmingDelete(true)} disabled={busy} className={cn(BTN, 'text-zinc-400 hover:text-rose-400')}>
+                Delete agency
+              </button>
             )
           )}
           {detail.myOrgRole !== 'leader' && (
@@ -660,7 +693,7 @@ function AgencyWorkspace({
               {canWrite && (
                 <div className="flex gap-1.5 mb-1.5">
                   <input className={INPUT} value={newUnitName} onChange={(e) => setNewUnitName(e.target.value)} placeholder="New unit call-sign" />
-                  <button onClick={addUnit} disabled={busy} className={cn(BTN, 'bg-emerald-600 text-white hover:bg-emerald-500 whitespace-nowrap')}>
+                  <button onClick={addUnit} disabled={busy} className={cn(BTN, 'bg-emerald-700 text-white hover:bg-emerald-600 whitespace-nowrap')}>
                     <Plus className="w-3.5 h-3.5" /> Add
                   </button>
                 </div>

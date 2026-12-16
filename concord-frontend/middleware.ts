@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { TAB_LABEL_REDIRECTS } from './lib/lens-tab-redirects';
 import { lookupOwnerDtu } from './lib/dtu/public-fetch';
+import { RUNNER_FRAME_PATH, runnerFrameCsp, browserOrigin } from './lib/code/runnerCsp';
 
 // Signed-out browsing of Music + Market (GB-0664). Kept literal here (not imported from lib/anon-browse.tsx,
 // a client module) because middleware runs on the edge runtime; tests pin the two copies equal.
@@ -223,6 +224,7 @@ const PUBLIC_PATHS = new Set([
   '/verify',
   '/.well-known/concord-receipt-keys.json',
   '/login',
+  '/login/2fa',     // FIX-settings-005: the 2FA challenge id arrives via ?challenge= and the session cookie is only set BY this page — it must be public like /reset-password
   '/register',
   '/signup',         // alias → /register
   '/forgot-password',
@@ -288,6 +290,14 @@ const PUBLIC_PREFIXES = [
   // .wasm/.zip/.js under it are not covered by STATIC_ASSET_RE, so without this prefix an
   // unauthenticated request 307s to /login (the file is a static runtime asset, not a page).
   '/pyodide/',
+  // Vendored MapLibre GL worker (public/maplibre/maplibre-gl-worker.mjs, wired by
+  // lib/maplibre/worker.ts). Map views are guest-passed, but the worker script itself is a
+  // .mjs static asset STATIC_ASSET_RE does not cover; without this prefix a signed-out
+  // visitor's worker fetch 307s to /login and the map never loads its worker (GB-1775).
+  '/maplibre/',
+  // CC-SBX-03: the isolated runner frame and its two generated worker bundles
+  // (public/runner/). Static, no secrets; the frame gets its own CSP below.
+  '/runner/',
   // Unity living world — scripts/export-unity-web.mjs writes the export to
   // public/unity-client/ (index.html nonce-injected by
   // app/unity-client/index.html/route.ts). Static render-pipeline asset
@@ -332,6 +342,10 @@ const PUBLIC_PREFIXES = [
   '/shared/docs/',
   '/share/clip/',
   '/share/reel/',
+  // Studio library sound links (`/share/sound/:token`), backed by the public
+  // `/api/studio/shared/:token` routes (server/routes/studio-share.js). A
+  // listener with no account must reach the player, not /login.
+  '/share/sound/',
   // Carpentry client job portal and nonprofit campaign pages, same route.
   '/portal/carpentry/',
   '/give/',
@@ -462,6 +476,11 @@ export function middleware(request: NextRequest): NextResponse | Promise<NextRes
           "script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob:",
         );
     }
+    // CC-SBX-03: the isolated runner frame gets its own, much narrower policy
+    // (lib/code/runnerCsp.ts), not a variant of the page policy.
+    if (pathname === RUNNER_FRAME_PATH) {
+      effectiveCsp = runnerFrameCsp(browserOrigin(request.headers, request.nextUrl.origin));
+    }
     response.headers.set('Content-Security-Policy', effectiveCsp);
     response.headers.set('x-nonce', nonce);
     return response;
@@ -503,6 +522,19 @@ export function middleware(request: NextRequest): NextResponse | Promise<NextRes
         const missing = request.nextUrl.clone();
         missing.pathname = DTU_NOT_FOUND_PATH;
         missing.search = '';
+        // CB-1649 / FIX-010: the rewrite must carry the internal origin
+        // over http. Live, request.nextUrl arrives as https://localhost:3001
+        // (the outer TLS termination plus the internal proxy host), but the
+        // Next server on localhost:3001 is plain HTTP — a rewrite to
+        // https://localhost:3001 is treated as an external origin, proxied
+        // over TLS, and the handshake fails with EPROTO (the live
+        // /dtu/<missing-id> 500). Forcing a loopback origin to http makes
+        // the rewrite same-origin with the Next server itself, so it stays
+        // internal and no TLS is attempted. Non-loopback hosts are left
+        // alone, so other topologies keep their current behaviour.
+        if (missing.hostname === 'localhost' || missing.hostname === '127.0.0.1' || missing.hostname.endsWith('.localhost')) {
+          missing.protocol = 'http:';
+        }
         return withCspHeaders(NextResponse.rewrite(missing, { status: 404, ...passThroughOptions }));
       }
       return withCspHeaders(NextResponse.next(passThroughOptions));

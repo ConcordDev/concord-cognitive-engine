@@ -5,6 +5,7 @@
 import { TimelineView, ChartKit } from '@/components/viz';
 import { useAuth } from '@/hooks/useAuth';
 import { useEstate } from './EstateContext';
+import { heirSlotPriceCc } from './inheritance-shared';
 
 export function MarketPanel() {
   const { user } = useAuth();
@@ -99,6 +100,7 @@ export function MarketPanel() {
     closeListing,
     claimSlot,
   } = useEstate();
+  const priceInvalid = olPrice.trim() !== '' && heirSlotPriceCc(olPrice) == null;
 
   return (
               <div className="space-y-4">
@@ -114,11 +116,12 @@ export function MarketPanel() {
                   <div className="flex flex-wrap items-center gap-2">
                     <input className={`${inp} flex-1 min-w-[180px]`} placeholder="Dying NPC id" value={olNpc} onChange={(e) => setOlNpc(e.target.value)} />
                     <div className="flex items-center gap-1">
-                      <input className={`${inp} w-24`} type="number" min={0} placeholder="Slot price" value={olPrice} onChange={(e) => setOlPrice(e.target.value)} />
+                      <input className={`${inp} w-24`} type="number" min={1} placeholder="Slot price" value={olPrice} onChange={(e) => setOlPrice(e.target.value)} />
                       <span className="text-xs text-zinc-400">CC</span>
                     </div>
                     <button type="button" disabled={olBusy} className={`${btn} disabled:opacity-50`} onClick={openListing}>{olBusy ? 'Listing…' : 'Open listing'}</button>
                   </div>
+                  {priceInvalid && <p role="alert" className="mt-2 text-[11px] text-rose-300">Slot price must be above 0 CC, up to 1,000,000.</p>}
                 </div>
                 {listings.length === 0 ? (
                   <div className="rounded-xl border border-zinc-800 py-12 text-center italic text-zinc-400">

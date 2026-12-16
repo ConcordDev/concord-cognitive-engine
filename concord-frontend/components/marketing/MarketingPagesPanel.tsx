@@ -161,7 +161,7 @@ export function MarketingPagesPanel() {
       ) : (
         <ul className="space-y-2">
           {pages.map((p) => (
-            <li key={p.id} className="bg-zinc-900/70 border border-zinc-800 rounded-xl p-3">
+            <li key={p.id} className="bg-zinc-900 border border-zinc-800 rounded-xl p-3">
               <div className="flex items-center justify-between">
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-zinc-100 truncate">{p.name}</p>

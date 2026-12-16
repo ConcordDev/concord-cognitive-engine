@@ -1,0 +1,22 @@
+{
+  "id": "CS-defense-loads-clean",
+  "lens": "defense",
+  "why": "Defense opens signed in with its heading and no console errors",
+  "path": "/lenses/defense",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [],
+  "expect": [
+    {
+      "visible": {
+        "target": {
+          "role": "heading",
+          "name": "Defense"
+        }
+      }
+    },
+    {
+      "noConsoleErrors": {}
+    }
+  ]
+}

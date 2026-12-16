@@ -285,8 +285,9 @@ describe("Org-scoped purchase — wallet debit is unchanged", () => {
     const after = bal();
     // Identical fee math to the plain-purchase test in creative-marketplace.test.js
     assert.equal(r2(after.officer - before.officer), -50, "officer pays exactly the price, once");
-    assert.equal(r2(after.creator - before.creator), 47.27, "creator earnings unchanged");
-    assert.equal(r2(after.platform - before.platform), 2.73, "platform fee unchanged");
+    // 50 × 6% (4% marketplace + 2% coin fee) = 3.00; creator nets 47.00.
+    assert.equal(r2(after.creator - before.creator), 47, "creator earnings unchanged");
+    assert.equal(r2(after.platform - before.platform), 3, "platform fee unchanged");
 
     // Conservation: no CC minted or destroyed, no third wallet involved.
     assert.equal(
@@ -486,8 +487,8 @@ describe("Backward compatibility — plain per-user purchases are unaffected", (
 
     const after = bal();
     assert.equal(r2(after.buyer - before.buyer), -50);
-    assert.equal(r2(after.creator - before.creator), 47.27);
-    assert.equal(r2(after.platform - before.platform), 2.73);
+    assert.equal(r2(after.creator - before.creator), 47);
+    assert.equal(r2(after.platform - before.platform), 3);
   });
 
   it("the license row defaults licensee_type='user' with licensee_org_id NULL", () => {

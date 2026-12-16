@@ -52,7 +52,7 @@ import { CommunityRedditSlot } from '@/lib/community/CommunityRedditSlot';
 type Destination = 'factcheck' | 'sensors' | 'pulse';
 
 const DESTINATIONS: { id: Destination; label: string; icon: typeof ShieldCheck; desc: string }[] = [
-  { id: 'factcheck', label: 'Fact-Check Workbench', icon: ShieldCheck, desc: 'Evidence aggregation · bias · confidence · audit trail · trending · cards' },
+  { id: 'factcheck', label: 'Fact-Check', icon: ShieldCheck, desc: 'Evidence aggregation · bias · confidence · audit trail · trending · cards' },
   { id: 'sensors', label: 'Reality Anchor', icon: Antenna, desc: 'Sensors · readings · DTU grounding · calendar · consent-gated actions' },
   { id: 'pulse', label: 'Real-World Pulse', icon: Radio, desc: 'Live r/Mindfulness / r/Stoicism / r/somatics chatter' },
 ];

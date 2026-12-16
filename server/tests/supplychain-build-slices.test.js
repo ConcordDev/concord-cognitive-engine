@@ -199,11 +199,98 @@ describe("F3 exceptionScan persist → exceptionLatest feeds the tower", () => {
       inventory: [{ name: "Widget A", currentStock: 0, dailyDemand: 12, leadTimeDays: 7 }],
       suppliers: [], persist: true,
     });
-    dispatch("exceptionScan", ctxA, { inventory: [], suppliers: [] }); // tower's own live read
+    dispatch("exceptionScan", ctxA, { inventory: [], suppliers: [], stateOnly: true }); // tower's own live read
     const latest = dispatch("exceptionLatest", ctxA, {});
     assert.equal(latest.scan.critical, 1);
     const fresh = dispatch("exceptionLatest", ctxB, {});
     assert.equal(fresh.scan, null);
+  });
+});
+
+/* ─────────── Remainder — F8 value printing · 1a refusal · 3b ───────── */
+
+describe("Remainder F8 → every supplied row's ROP judgment prints with the scan", () => {
+  it("a stockout row judged against a derived ROP prints the value (the re-pass's 126 case)", () => {
+    const result = dispatch("exceptionScan", ctxA, {
+      inventory: [{ name: "Widget A", currentStock: 0, dailyDemand: 12, leadTimeDays: 7 }],
+      suppliers: [],
+    });
+    assert.equal(result.alerts[0].kind, "stockout");
+    assert.deepEqual(result.rows, [{ name: "Widget A", currentStock: 0, rop: 126, ropDerived: true }]);
+  });
+
+  it("a comfortable row prints too — judged against its ROP and not breaching", () => {
+    const result = dispatch("exceptionScan", ctxA, {
+      inventory: [{ name: "Widget B", currentStock: 500, dailyDemand: 6, leadTimeDays: 5, reorderPoint: 30 }],
+      suppliers: [],
+    });
+    assert.equal(result.alerts.length, 0);
+    assert.deepEqual(result.rows, [{ name: "Widget B", currentStock: 500, rop: 30, ropDerived: false }]);
+  });
+
+  it("the persisted scan carries the rows for the tower", () => {
+    dispatch("exceptionScan", ctxA, {
+      inventory: [{ name: "Widget A", currentStock: 0, dailyDemand: 12, leadTimeDays: 7 }],
+      suppliers: [], persist: true,
+    });
+    const latest = dispatch("exceptionLatest", ctxA, {});
+    assert.deepEqual(latest.scan.rows, [{ name: "Widget A", currentStock: 0, rop: 126, ropDerived: true }]);
+  });
+});
+
+describe("Remainder 1a → an untouched scan declines instead of reporting all-clear", () => {
+  it("both supplied inputs empty → the explicit empty-input refusal, nothing persisted", () => {
+    const result = dispatch("exceptionScan", ctxA, { inventory: [], suppliers: [], persist: true });
+    assert.equal(result.emptyInput, true);
+    assert.ok(result.message.includes("Add inventory or supplier rows"));
+    assert.equal(result.alerts.length, 0);
+    assert.equal(dispatch("exceptionLatest", ctxA, {}).scan, null);
+  });
+
+  it("no inputs at all declines the same way", () => {
+    const result = dispatch("exceptionScan", ctxA, {});
+    assert.equal(result.emptyInput, true);
+  });
+
+  it("the live-STATE half still scans when the caller asks for state only", () => {
+    const sh = dispatch("shipmentCreate", ctxA, { reference: "SHP-LATE", origin: "A", destination: "B" });
+    dispatch("shipmentCheckpoint", ctxA, { shipmentId: sh.shipment.id, status: "exception", location: "port" });
+    const result = dispatch("exceptionScan", ctxA, { inventory: [], suppliers: [], stateOnly: true });
+    assert.equal(result.emptyInput, undefined);
+    assert.ok(result.alerts.some(a => a.kind === "shipment_exception"));
+  });
+});
+
+describe("Remainder 3b → scenarioList re-derives stored options at today's pricing", () => {
+  it("a record stored at pre-correction pricing reads back corrected", () => {
+    // Seed a record, then corrupt its stored options back to the legacy
+    // pricing in place (full lead-period demand: 3,100 × $11.50 = $35,650 —
+    // the standing card's superseded figure).
+    dispatch("scenarioSimulate", ctxA, {
+      name: "Legacy seed", disruption: "port_closure",
+      baseDailyDemand: 100, baseLeadTimeDays: 14, baseUnitCost: 10,
+    });
+    const stored = dispatch("scenarioList", ctxA, {}).scenarios[0];
+    // Corrupt the stored record back to the legacy pricing, in place.
+    const state = globalThis._concordSTATE.supplychainLens;
+    const arr = [...state.scenarios.values()][0];
+    const rec = arr.find(x => x.id === stored.id);
+    rec.options = [{ source: "Primary source", effectiveLeadTimeDays: 31, effectiveUnitCost: 11.5, demandDuringLead: 3100, projectedStockoutUnits: 1700, daysToStockout: 14, replenishCost: 35650, stocksOut: true }];
+    delete rec.altLeadTime; delete rec.altUnitCost;
+    const listed = dispatch("scenarioList", ctxA, {}).scenarios[0];
+    assert.equal(listed.options[0].replenishCost, 19550);
+    // The stored record itself is never rewritten by a read.
+    assert.equal(rec.options[0].replenishCost, 35650);
+  });
+
+  it("a current record recomputes identically through the list", () => {
+    const made = dispatch("scenarioSimulate", ctxA, {
+      name: "Fresh", disruption: "port_closure",
+      baseDailyDemand: 100, baseLeadTimeDays: 14, baseUnitCost: 10,
+    });
+    const listed = dispatch("scenarioList", ctxA, {}).scenarios.find(x => x.id === made.id);
+    assert.deepEqual(listed.options, made.options);
+    assert.equal(listed.recommendation, made.recommendation);
   });
 });
 

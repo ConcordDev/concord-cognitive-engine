@@ -171,7 +171,7 @@ export function TripWorkspaceSection({ onChange }: { onChange?: () => void } = {
                   {t.startDate ? ` · ${t.startDate}${t.endDate ? ` → ${t.endDate}` : ''}` : ''}
                 </p>
               </div>
-              <span className="text-[10px] text-sky-400">Open workspace →</span>
+              <span className="flex min-h-10 items-center text-[10px] text-sky-400">Open workspace →</span>
             </button>
           ))}
           {visibleShared.length > 0 && (
@@ -188,7 +188,7 @@ export function TripWorkspaceSection({ onChange }: { onChange?: () => void } = {
                       <MapPin className="w-3 h-3" />{t.destination} · from {t.ownerId} · {t.myRole}
                     </p>
                   </div>
-                  <span className="text-[10px] text-sky-400">Open workspace →</span>
+                  <span className="flex min-h-10 items-center text-[10px] text-sky-400">Open workspace →</span>
                 </button>
               ))}
             </div>

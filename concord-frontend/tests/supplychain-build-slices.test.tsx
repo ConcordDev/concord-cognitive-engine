@@ -206,6 +206,56 @@ describe('F2/F9 Planner — editors, saved network, ETA wording', () => {
   });
 });
 
+/* ─────────── Remainder — 1a refusal · F8 rows · stateOnly ──────────── */
+
+describe('Remainder — the exceptions panel declines on no input, prints its judgments', () => {
+  it('the mount scan asks for live state only, and its all-clear is labelled as from live state', async () => {
+    mockByAction({
+      exceptionScan: { alerts: [], critical: 0, warning: 0, byKind: {}, rows: [] },
+      shipmentList: { shipments: [], inTransit: 0, delivered: 0, delayed: 0 },
+    });
+    render(<SupplyChainPlanner />);
+    fireEvent.click(screen.getByText('Exceptions'));
+    await waitFor(() => {
+      const calls = lensRunMock.mock.calls.filter((c) => c[1] === 'exceptionScan');
+      expect(calls.length).toBeGreaterThan(0);
+      expect((calls[0][2] as Record<string, unknown>).stateOnly).toBe(true);
+      expect((calls[0][2] as Record<string, unknown>).persist).toBe(false);
+    });
+    expect(await screen.findByText(/from your live shipments & POs/)).toBeInTheDocument();
+  });
+
+  it('Scan with both textboxes empty renders the empty-input refusal, not an all-clear', async () => {
+    mockByAction({
+      exceptionScan: { emptyInput: true, message: 'Add inventory or supplier rows to scan for exceptions.', alerts: [], critical: 0, warning: 0, byKind: {}, rows: [] },
+      shipmentList: { shipments: [], inTransit: 0, delivered: 0, delayed: 0 },
+    });
+    render(<SupplyChainPlanner />);
+    fireEvent.click(screen.getByText('Exceptions'));
+    fireEvent.click(screen.getByText(/Scan exceptions/));
+    expect(await screen.findByText('Add inventory or supplier rows to scan for exceptions.')).toBeInTheDocument();
+    expect(screen.queryByText(/No exceptions — all clear/)).toBeNull();
+  });
+
+  it('the scan result prints every row\'s ROP judgment, breaching or not', async () => {
+    mockByAction({
+      exceptionScan: {
+        alerts: [], critical: 0, warning: 0, byKind: {},
+        rows: [
+          { name: 'Widget A', currentStock: 0, rop: 126, ropDerived: true },
+          { name: 'Widget B', currentStock: 500, rop: 30, ropDerived: false },
+        ],
+      },
+      shipmentList: { shipments: [], inTransit: 0, delivered: 0, delayed: 0 },
+    });
+    render(<SupplyChainPlanner />);
+    fireEvent.click(screen.getByText('Exceptions'));
+    fireEvent.click(screen.getByText(/Scan exceptions/));
+    expect(await screen.findByText(/Widget A: 0 on hand vs ROP 126 \(derived\)/)).toBeInTheDocument();
+    expect(screen.getByText(/Widget B: 500 on hand vs ROP 30/)).toBeInTheDocument();
+  });
+});
+
 /* ───────────────────── F6 + F7 — the ActionPanel ───────────────────── */
 
 describe('F6/F7 ActionPanel — α input, method line, honest scorecard', () => {

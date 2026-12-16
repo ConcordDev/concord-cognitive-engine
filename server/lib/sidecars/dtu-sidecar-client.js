@@ -4,13 +4,19 @@
 // `dtu.list` visibility filter (which iterates the whole in-memory DTU set on
 // every locker page load) runs off the Node event loop.
 //
-// Enabled by CONCORD_DTU_SIDECAR=1 (default off). FAIL SOFT: every call rejects
-// on transport failure and the macros fall back to the in-memory path.
+// ON by default (2026-11-28); CONCORD_DTU_SIDECAR=0 turns it off. Where the
+// sidecar isn't running, isAvailable() finds no socket (fast ENOENT, cached 3 s)
+// and dtu.list / dtu.get use the in-memory path, so the default costs nothing on a
+// box without it. FAIL SOFT: every call rejects on transport failure, the macros
+// fall back to the in-memory path, and the failure marks the sidecar down for the
+// availability window so a dead or hung sidecar can't make each request wait for
+// its own timeout.
 //
 // Correctness is gated by engines/concord-dtu-sidecar/proof/run-proof.mjs — a
 // differential test that diffs this against the live macro across a
 // privacy-filter scenario matrix. Keep it green.
 
+import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
@@ -19,7 +25,15 @@ const SOCK =
   process.env.CONCORD_DTU_SIDECAR_SOCK ||
   path.join(process.env.CONCORD_RUN_DIR || path.join(os.homedir(), "concord", "run"), "concord-dtu-sidecar.sock");
 
-export const ENABLED = process.env.CONCORD_DTU_SIDECAR === "1";
+const _dtuFlag = String(process.env.CONCORD_DTU_SIDECAR ?? "").trim().toLowerCase();
+export const ENABLED = !(_dtuFlag === "0" || _dtuFlag === "false" || _dtuFlag === "off");
+// The wallet/session reads (Phase 3b) keep their old rule: on only when the DTU
+// sidecar was opted in explicitly. They are money/auth paths and are not part of
+// the dtu.list default.
+const EXPLICIT_DTU = _dtuFlag === "1" || _dtuFlag === "true";
+const AVAIL_TTL_MS = 3_000;
+/** dtu.list waits at most this long before falling back in-process. */
+export const LIST_TIMEOUT_MS = Number(process.env.CONCORD_DTU_SIDECAR_LIST_TIMEOUT_MS) || 1_500;
 
 function get(pathname, { timeoutMs = 5_000 } = {}) {
   return new Promise((resolve, reject) => {
@@ -44,20 +58,42 @@ function get(pathname, { timeoutMs = 5_000 } = {}) {
   });
 }
 
+// The sidecar reads one SQLite file. A process that names its own DB (DB_PATH:
+// a test, a second server on the box) must not take DTU reads from a sidecar
+// serving a different file: there, a DTU this process just wrote reads as
+// "DTU not found". When DB_PATH is set, use the sidecar only if its health
+// reports the same file (compared after resolving symlinks). With DB_PATH
+// unset nothing changes: the server's default DB is the one the deployed
+// sidecar is configured to read.
+function realFile(p) {
+  try { return fs.realpathSync(p); } catch { return path.resolve(p); }
+}
+export function servesOurDb(served, ours = process.env.DB_PATH) {
+  if (!ours) return true;
+  if (typeof served !== "string" || !served) return false;
+  return realFile(served) === realFile(ours);
+}
+
 let _availAt = 0;
 let _availVal = null;
 export async function isAvailable() {
   if (!ENABLED) return false;
   const now = Date.now();
-  if (now - _availAt < 3_000 && _availVal !== null) return _availVal;
+  if (now - _availAt < AVAIL_TTL_MS && _availVal !== null) return _availVal;
   try {
     const r = await get("/v1/health", { timeoutMs: 1_500 });
-    _availVal = r.status === 200 && r.body?.ok === true;
+    _availVal = r.status === 200 && r.body?.ok === true && servesOurDb(r.body.db);
   } catch {
     _availVal = false;
   }
   _availAt = now;
   return _availVal;
+}
+
+/** A transport failure: treat the sidecar as down until the next availability probe. */
+export function markDown() {
+  _availVal = false;
+  _availAt = Date.now();
 }
 
 export async function health() {
@@ -68,8 +104,10 @@ export async function health() {
  * Get one DTU by id. Returns { ok, dtu } | { ok:false, error }.
  */
 export async function getDTU(id) {
-  const r = await get(`/v1/dtu?id=${encodeURIComponent(id)}`);
-  return r.body || { ok: false, error: "empty_response" };
+  try {
+    const r = await get(`/v1/dtu?id=${encodeURIComponent(id)}`, { timeoutMs: LIST_TIMEOUT_MS });
+    return r.body || { ok: false, error: "empty_response" };
+  } catch (e) { markDown(); throw e; }
 }
 
 /**
@@ -88,8 +126,10 @@ export async function list(o = {}) {
   if (o.offset != null) q.set("offset", String(o.offset));
   if (o.viewerRegional) q.set("viewerRegional", o.viewerRegional);
   if (o.viewerNational) q.set("viewerNational", o.viewerNational);
-  const r = await get(`/v1/dtus/list?${q}`, { timeoutMs: 10_000 });
-  return r.body || { ok: false, error: "empty_response" };
+  try {
+    const r = await get(`/v1/dtus/list?${q}`, { timeoutMs: LIST_TIMEOUT_MS });
+    return r.body || { ok: false, error: "empty_response" };
+  } catch (e) { markDown(); throw e; }
 }
 
 export async function recent({ limit = 50, scope, tier, source } = {}) {
@@ -112,7 +152,7 @@ function _sidecarFlag(name, { defaultOnWhenDtu = false } = {}) {
   const raw = process.env[name];
   if (raw === "0" || raw === "false") return false;
   if (raw === "1" || raw === "true") return true;
-  return defaultOnWhenDtu && ENABLED;
+  return defaultOnWhenDtu && EXPLICIT_DTU;
 }
 export const WALLET_ENABLED = _sidecarFlag("CONCORD_WALLET_SIDECAR", { defaultOnWhenDtu: true });
 export const SESSION_ENABLED = _sidecarFlag("CONCORD_SESSION_SIDECAR", { defaultOnWhenDtu: true });

@@ -126,7 +126,7 @@ export function createDeesser(ctx: BaseAudioContext, p: Record<string, unknown>)
 }
 
 /** Gain, per-channel polarity, mono sum, and L/R swap. No added latency. */
-export function createUtility(ctx: BaseAudioContext, p: Record<string, unknown>): { input: AudioNode; output: AudioNode; dispose: () => void } {
+export function createUtility(ctx: BaseAudioContext, p: Record<string, unknown>): { input: AudioNode; output: AudioNode; gainParam: AudioParam; dispose: () => void } {
   const input = ctx.createGain();
   const output = ctx.createGain();
   const gain = ctx.createGain();
@@ -159,6 +159,7 @@ export function createUtility(ctx: BaseAudioContext, p: Record<string, unknown>)
   return {
     input,
     output,
+    gainParam: gain.gain,
     dispose: () => nodes.forEach((node) => { try { node.disconnect(); } catch { /* noop */ } }),
   };
 }

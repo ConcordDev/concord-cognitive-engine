@@ -88,6 +88,7 @@ export function MedlinePlusPanel({ className, initialQuery = '' }: MedlinePlusPa
           type="search"
           value={query}
           onChange={(e) => onQueryChange(e.target.value)}
+          aria-label="Search MedlinePlus health topics"
           placeholder="e.g. depression, sleep, anxiety…"
           className="w-full pl-8 pr-3 py-1.5 text-xs bg-zinc-900 border border-zinc-700 rounded text-zinc-100 placeholder-zinc-500 focus:outline-none focus:ring-1 focus:ring-rose-500/40"
         />

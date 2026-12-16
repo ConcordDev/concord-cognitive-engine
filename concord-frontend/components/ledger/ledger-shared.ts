@@ -37,6 +37,8 @@ export interface FactionEconomy {
   funds?: string[];
   /** FIX-ledger-001: liens the entity holds as creditor. */
   liensHeld?: { debtor_id: string; amount?: number; collateral_id?: string | null }[];
+  /** FIX-ledger-001 (CB-1451 leg): treasuries of the factions this entity funds. */
+  fundedTreasuries?: { factionId: string; treasury?: number | null }[];
 }
 
 export interface FlowSummaryRow { type: string; n: number; total: number }
@@ -64,5 +66,11 @@ export function download(filename: string, text: string, mime: string) {
   document.body.appendChild(a);
   a.click();
   a.remove();
-  URL.revokeObjectURL(url);
+  // FIX-world-002: revoke on a later task, never in the click's own
+  // task — if the URL is revoked before the browser has begun fetching
+  // the blob, the download is cancelled silently: no error, no file, no
+  // trace. That is exactly what the in-panel Export JSON (and CSV)
+  // did live: clicked twice, total silence. lib/utils.ts downloadFile
+  // carries the same rule; this helper predates it.
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

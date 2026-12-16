@@ -114,7 +114,7 @@ export function MarketingSEOPanel() {
       <p role="note" className="text-[11px] text-zinc-500">
         This audit scores the content you paste below — it does not fetch or crawl the URL.
       </p>
-      <div className="bg-zinc-900/70 border border-zinc-800 rounded-xl p-3 space-y-2">
+      <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-3 space-y-2">
         <div className="grid grid-cols-2 gap-2">
           <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Page URL"
             className="bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-1.5 text-xs text-zinc-100" />
@@ -155,7 +155,7 @@ export function MarketingSEOPanel() {
       ) : (
         <ul className="space-y-2">
           {audits.map((a) => (
-            <li key={a.id} className="bg-zinc-900/70 border border-zinc-800 rounded-xl p-3">
+            <li key={a.id} className="bg-zinc-900 border border-zinc-800 rounded-xl p-3">
               <div className="flex items-center justify-between">
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-zinc-100 truncate">{a.url}</p>

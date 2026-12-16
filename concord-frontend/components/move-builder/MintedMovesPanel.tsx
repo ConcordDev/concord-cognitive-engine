@@ -20,6 +20,14 @@ export const MintedMovesPanel = forwardRef<MintedMovesHandle>(function MintedMov
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [rename, setRename] = useState('');
   const [moveQuery, setMoveQuery] = useState('');
+  // FIX-move-builder-007: 'Your moves' carried no search, filter or
+  // sort — the search input existed but only rendered past one move,
+  // and filter/sort did not exist at all. The controls render whenever
+  // moves exist; the move record carries no date, so there is no
+  // newest sort — list order, name, and tier.
+  const [elementFilter, setElementFilter] = useState('');
+  const [skillFilter, setSkillFilter] = useState('');
+  const [sortBy, setSortBy] = useState<'default' | 'name' | 'tier-desc' | 'tier-asc'>('default');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -76,9 +84,18 @@ export const MintedMovesPanel = forwardRef<MintedMovesHandle>(function MintedMov
   }
 
   const mq = moveQuery.trim().toLowerCase();
-  const visibleMoves = mq
-    ? (moves ?? []).filter((m) => m.name.toLowerCase().includes(mq) || (m.element || '').toLowerCase().includes(mq) || (m.skillKind || '').toLowerCase().includes(mq))
-    : (moves ?? []);
+  const elements = [...new Set((moves ?? []).map((m) => m.element).filter((e): e is string => !!e))].sort();
+  const skillKinds = [...new Set((moves ?? []).map((m) => m.skillKind).filter((s): s is string => !!s))].sort();
+  const visibleMoves = (moves ?? [])
+    .filter((m) => !mq || m.name.toLowerCase().includes(mq) || (m.element || '').toLowerCase().includes(mq) || (m.skillKind || '').toLowerCase().includes(mq))
+    .filter((m) => !elementFilter || m.element === elementFilter)
+    .filter((m) => !skillFilter || m.skillKind === skillFilter)
+    .sort((a, b) => {
+      if (sortBy === 'name') return a.name.localeCompare(b.name);
+      if (sortBy === 'tier-desc') return (b.tier ?? 1) - (a.tier ?? 1);
+      if (sortBy === 'tier-asc') return (a.tier ?? 1) - (b.tier ?? 1);
+      return 0;
+    });
 
   return (
     <section aria-label="Your minted moves">
@@ -89,13 +106,34 @@ export const MintedMovesPanel = forwardRef<MintedMovesHandle>(function MintedMov
         </div>
       ) : (
         <>
-        {(moves ?? []).length > 1 && (
-          <input value={moveQuery} onChange={(e) => setMoveQuery(e.target.value)} placeholder="Search your moves…"
-            aria-label="Search your moves"
-            style={{ width: '100%', marginBottom: 8, background: 'transparent', color: 'inherit', border: '1px solid rgba(255,255,255,0.2)', borderRadius: 6, padding: '6px 8px', fontSize: 13 }} />
+        {(moves ?? []).length >= 1 && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
+            <input value={moveQuery} onChange={(e) => setMoveQuery(e.target.value)} placeholder="Search your moves…"
+              aria-label="Search your moves"
+              style={{ flex: '2 1 160px', background: 'transparent', color: 'inherit', border: '1px solid rgba(255,255,255,0.2)', borderRadius: 6, padding: '6px 8px', fontSize: 13 }} />
+            <select value={elementFilter} onChange={(e) => setElementFilter(e.target.value)} aria-label="Filter by element"
+              style={{ flex: '1 1 120px', background: '#13131a', color: 'inherit', border: '1px solid rgba(255,255,255,0.2)', borderRadius: 6, padding: '6px 8px', fontSize: 13 }}>
+              <option value="">All elements</option>
+              {elements.map((e) => (<option key={e} value={e}>{e}</option>))}
+            </select>
+            <select value={skillFilter} onChange={(e) => setSkillFilter(e.target.value)} aria-label="Filter by skill kind"
+              style={{ flex: '1 1 120px', background: '#13131a', color: 'inherit', border: '1px solid rgba(255,255,255,0.2)', borderRadius: 6, padding: '6px 8px', fontSize: 13 }}>
+              <option value="">All skill kinds</option>
+              {skillKinds.map((s) => (<option key={s} value={s}>{s}</option>))}
+            </select>
+            <select value={sortBy} onChange={(e) => setSortBy(e.target.value as typeof sortBy)} aria-label="Sort moves"
+              style={{ flex: '1 1 120px', background: '#13131a', color: 'inherit', border: '1px solid rgba(255,255,255,0.2)', borderRadius: 6, padding: '6px 8px', fontSize: 13 }}>
+              <option value="default">Sort: list order</option>
+              <option value="name">Sort: name A–Z</option>
+              <option value="tier-desc">Sort: tier, high to low</option>
+              <option value="tier-asc">Sort: tier, low to high</option>
+            </select>
+          </div>
         )}
         {visibleMoves.length === 0 && (
-          <div style={{ ...card, opacity: 0.7 }}>No moves match &ldquo;{moveQuery.trim()}&rdquo;.</div>
+          <div style={{ ...card, opacity: 0.7 }}>
+            {mq ? <>No moves match &ldquo;{moveQuery.trim()}&rdquo;.</> : <>No moves match the selected filters.</>}
+          </div>
         )}
         <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
           {visibleMoves.map((m) => (

@@ -139,4 +139,22 @@ describe('collab create form (audit fixes)', () => {
     expect(await view.findByText('Saved “Room Beta”.')).toBeInTheDocument();
     expect(view.queryByText('Saved “Room Alpha”.')).not.toBeInTheDocument();
   });
+
+  it('FIX-collab-007: Escape cancels the inline edit and returns focus to Edit room', async () => {
+    wireStore();
+    const view = render(<CollabLensPage />);
+    const user = await openComposer(view);
+    await user.type(view.getByTestId('cb-title'), 'Room Escape');
+    await user.type(view.getByTestId('cb-note-input'), 'escape note');
+    await user.click(view.getByRole('button', { name: 'Open a room' }));
+    expect(await view.findByText('Saved “Room Escape”.')).toBeInTheDocument();
+    await user.click(view.getByRole('button', { name: 'Edit room' }));
+    const editTitle = view.getByTestId('cb-edit-title');
+    editTitle.focus();
+    await user.keyboard('{Escape}');
+    expect(view.queryByTestId('cb-edit-title')).not.toBeInTheDocument();
+    await vi.waitFor(() => {
+      expect(document.activeElement).toBe(view.getByRole('button', { name: 'Edit room' }));
+    });
+  });
 });

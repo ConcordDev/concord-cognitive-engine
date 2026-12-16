@@ -14,7 +14,7 @@
  * share button or as a composable component embedded in lens pages.
  */
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { api } from '@/lib/api/client';
 import { getLensManifest } from '@/lib/lenses/manifest';
@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { activateOnEnterOrSpace } from '@/lib/a11y/editable-target';
+import { rememberOverlayOpener } from '@/lib/a11y/overlay-keyboard';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -94,6 +95,11 @@ export function ContentPublisher({
   const [publishedPostId, setPublishedPostId] = useState<string | null>(null);
   const [publishError, setPublishError] = useState<string | null>(null);
   const [copiedPlatform, setCopiedPlatform] = useState<string | null>(null);
+  // FIX-paper-010: the Copy Link outcome — 'copied' or 'failed' — so
+  // the sheet can show it in words with the URL, instead of a 2-second
+  // check icon (success) or total silence (clipboard failure). Cleared
+  // by reset() when the sheet reopens.
+  const [linkCopy, setLinkCopy] = useState<'copied' | 'failed' | null>(null);
   const [postText, setPostText] = useState(description || title);
   const [selectedLens, setSelectedLens] = useState<string | null>(null);
   // Platform Chrome II (S-PA-3) — a lens declaring minorData gets the
@@ -120,8 +126,33 @@ export function ContentPublisher({
     setPublishError(null);
     setPublishing(false);
     setCopiedPlatform(null);
+    setLinkCopy(null);
     setSelectedLens(null);
   }, []);
+
+  // FIX-sessions-002: closing the dialog must return focus to the Share
+  // trigger that opened it. Two pieces, both needed. (1) Register the
+  // trigger as the overlay opener when opening, so the shared layer's
+  // bookkeeping is correct. (2) Return focus to it directly when the
+  // dialog closes, on every close path — the shared layer's own restore
+  // runs one frame after Escape, while this dialog is still animating out
+  // under AnimatePresence, so its guard still sees focus inside the
+  // dialog and never moves it; by the time the dialog unmounts, focus
+  // has already fallen to <body>. Focusing the trigger as the dialog
+  // closes is the return; the trigger is always mounted, so the ref is
+  // always connected.
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const closeDialog = useCallback(() => {
+    setOpen(false);
+    triggerRef.current?.focus();
+  }, []);
+
+  const handleTriggerClick = (e: React.MouseEvent<HTMLButtonElement>) => {
+    if (open) { closeDialog(); return; }
+    rememberOverlayOpener(e.currentTarget);
+    setOpen(true);
+    reset();
+  };
 
   // ── Post to Feed ───────────────────────────────────────────────────────────
 
@@ -229,8 +260,15 @@ export function ContentPublisher({
       try {
         await navigator.clipboard.writeText(shareUrl);
         setCopiedPlatform('link');
+        setLinkCopy('copied');
         setTimeout(() => setCopiedPlatform(null), 2000);
-      } catch { /* no-op */ }
+      } catch {
+        // FIX-paper-010: a failed clipboard write used to swallow
+        // silently — the click was observably nothing. Surface the
+        // failure and show the URL below so the user can copy it by
+        // hand instead.
+        setLinkCopy('failed');
+      }
       return;
     }
 
@@ -261,7 +299,8 @@ export function ContentPublisher({
     <div className={cn('relative', className)}>
       {/* Trigger button */}
       <button
-        onClick={() => { setOpen(!open); reset(); }}
+        ref={triggerRef}
+        onClick={handleTriggerClick}
         className={cn(
           'flex items-center gap-1.5 rounded-lg transition-all',
           compact
@@ -278,7 +317,7 @@ export function ContentPublisher({
       <AnimatePresence>
         {open && (
           <>
-            <div className="fixed inset-0 z-50 bg-black/40" onClick={() => setOpen(false)} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace} />
+            <div className="fixed inset-0 z-50 bg-black/40" onClick={closeDialog} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace} />
             <motion.div
               initial={{ opacity: 0, scale: 0.95, y: -10 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -293,7 +332,7 @@ export function ContentPublisher({
                 <h3 className="text-sm font-semibold">
                   {published ? 'Published!' : 'Share & Publish'}
                 </h3>
-                <button onClick={() => setOpen(false)} className="text-gray-400 hover:text-white p-1" aria-label="Close">
+                <button onClick={closeDialog} className="text-gray-400 hover:text-white p-1" aria-label="Close">
                   <X className="w-4 h-4" />
                 </button>
               </div>
@@ -487,6 +526,23 @@ export function ContentPublisher({
                             )}
                           </button>
                         ))}
+                        {/* FIX-paper-010: the Copy Link outcome, in words
+                            with the URL — on success a persistent 'Copied'
+                            naming what was copied (the sheet never showed
+                            the link before); on clipboard failure the
+                            failure plus the URL as selectable text, so
+                            the user can copy it by hand. */}
+                        {linkCopy === 'copied' && (
+                          <p role="status" className="rounded-lg border border-green-400/30 bg-green-500/10 px-3 py-2 text-xs text-green-200">
+                            Copied: <span className="select-all break-all">{shareUrl}</span>
+                          </p>
+                        )}
+                        {linkCopy === 'failed' && (
+                          <div role="alert" className="rounded-lg border border-rose-400/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-200 space-y-1">
+                            <p>Could not copy automatically — copy the link below:</p>
+                            <p className="select-all break-all text-rose-100">{shareUrl}</p>
+                          </div>
+                        )}
                       </div>
                     )}
 
@@ -500,7 +556,7 @@ export function ContentPublisher({
                           <button
                             onClick={handleMarketplace}
                             disabled={publishing}
-                            className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-neon-purple/20 text-neon-purple hover:bg-neon-purple/30 disabled:opacity-40 disabled:cursor-not-allowed transition-colors text-sm font-medium"
+                            className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-neon-purple/20 text-neon-purple-bright hover:bg-neon-purple/30 disabled:opacity-40 disabled:cursor-not-allowed transition-colors text-sm font-medium"
                           >
                             {publishing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Store className="w-4 h-4" />}
                             Publish to Marketplace

@@ -6,6 +6,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using UnityEngine;
+using Concordia.Aura;
 using Concordia.Settlement;
 
 namespace Concordia
@@ -365,6 +366,11 @@ namespace Concordia
             {
                 var uid = JsonString(text, "userId");
                 if (!string.IsNullOrEmpty(uid)) _userId = uid;
+                // P0-20: a Unity hello may advertise cf.* flags — the
+                // server-advertised set overrides local flag values in the
+                // ConcordiaFlags registry. Absent flags: nothing changes.
+                var flagsJson = JsonObjectSpan(text, "flags");
+                if (!string.IsNullOrEmpty(flagsJson)) ConcordiaFlags.ApplyServerFlagsJson(flagsJson);
                 if (!_authed) { _authed = true; _ = FlushPreAuth(); }
                 return;
             }
@@ -2062,6 +2068,35 @@ if (JsonFlagFalse(json, "ok"))
             if (i < 0) return false;
             var rest = json.Substring(i + needle.Length).TrimStart();
             return rest.StartsWith("false", StringComparison.Ordinal);
+        }
+
+        static string JsonObjectSpan(string json, string key)
+        {
+            if (string.IsNullOrEmpty(json)) return "";
+            var needle = "\"" + key + "\":{";
+            var i = json.IndexOf(needle, StringComparison.Ordinal);
+            if (i < 0) return "";
+            var start = i + needle.Length - 1; // at the '{'
+            var depth = 0;
+            var inStr = false;
+            for (var k = start; k < json.Length; k++)
+            {
+                var c = json[k];
+                if (inStr)
+                {
+                    if (c == '\\') k++;
+                    else if (c == '"') inStr = false;
+                    continue;
+                }
+                if (c == '"') inStr = true;
+                else if (c == '{') depth++;
+                else if (c == '}')
+                {
+                    depth--;
+                    if (depth == 0) return json.Substring(start, k - start + 1);
+                }
+            }
+            return "";
         }
 
         static bool JsonFlagTrue(string json, string key)

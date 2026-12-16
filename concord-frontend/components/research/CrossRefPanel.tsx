@@ -19,6 +19,9 @@ interface CrossRefWork {
   authors: { name: string; orcid: string | null }[];
   publishedYear: number | null;
   containerTitle: string | null;
+  volume?: string | null;
+  issue?: string | null;
+  pages?: string | null;
   publisher: string | null;
   type: string | null;
   subjects: string[];
@@ -169,6 +172,9 @@ export function CrossRefPanel({ domain, className }: CrossRefPanelProps) {
           authors: (w.authors || []).map((a) => a.name),
           year: w.publishedYear,
           venue: w.containerTitle,
+          volume: w.volume ?? null,
+          issue: w.issue ?? null,
+          pages: w.pages ?? null,
           doi: w.doi,
           url: w.url,
           citationCount: w.citationCount,

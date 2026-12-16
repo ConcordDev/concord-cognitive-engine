@@ -20,7 +20,7 @@
     { "input": {}, "expect": { "ok": true } },
     { "input": { "attributes": {} }, "expect": { "ok": true } },
     { "input": { "attributes": { "brushwork": 80, "colorSaturation": 70, "contrast": 40, "perspective": 40, "detail": 30, "abstraction": 40, "lineWeight": 20, "texture": 70 } }, "expect": { "ok": true } },
-    { "input": { "attributes": { "brushwork": "Infinity", "colorSaturation": "NaN", "contrast": "1e999" } }, "expect": { "ok": true } },
+    { "input": { "attributes": { "brushwork": "Infinity", "colorSaturation": "NaN", "contrast": "1e999" } }, "expect": { "ok": false, "error": "invalid_input" } },
     { "input": { "attributes": { "detail": -5, "texture": 999 } }, "expect": { "ok": true } }
   ],
   "_note": "LENS_ACTIONS handler (server/domains/art.js). Dispatch key 'art.styleClassify'. Pure compute: nearest-style match of artifact.data.attributes (8 axes 0-100) against 10 reference profiles via normalized 8D Euclidean distance. POISON: each axis is coerced + clamped into [0,100] (non-finite → default 50) so a poisoned axis can never leak a non-finite similarity under ok:true. Drives ArtActionPanel 'Style'. Pinned by server/tests/art-lens-macros.test.js."

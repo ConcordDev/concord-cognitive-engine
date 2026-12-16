@@ -217,6 +217,20 @@ function RunsPanel({ agents, onChange }: { agents: AgentLite[]; onChange: () => 
     }
   };
 
+  // Delete one run from run history (agents-014) — any finished run may
+  // be deleted; only a run still in flight is refused by the server.
+  // Same StickyDeleteConfirm pattern as the agent / task / trigger deletes.
+  const removeRun = async (runId: string) => {
+    const r = await lensRun<{ deleted: boolean }>(DOMAIN, 'deleteRun', { runId });
+    if (r.data?.ok && r.data.result?.deleted) {
+      setRuns((rs) => rs.filter((x) => x.id !== runId));
+      if (selectedRun?.id === runId) { setSelectedRun(null); setRunTree(null); }
+      onChange();
+    } else {
+      setErr(r.data?.error || 'Could not delete that run.');
+    }
+  };
+
   return (
     <div className="grid gap-4 md:grid-cols-2">
       {/* Launch a run */}
@@ -260,19 +274,39 @@ function RunsPanel({ agents, onChange }: { agents: AgentLite[]; onChange: () => 
           <p className="text-[10px] uppercase tracking-wider text-zinc-400">Recent runs</p>
           <div className="max-h-48 space-y-1 overflow-y-auto">
             {runs.length === 0 && <p className="text-[11px] text-zinc-400">No runs yet.</p>}
-            {runs.map((r) => (
-              <button
-                key={r.id} onClick={() => inspect(r.id)}
-                className={`flex w-full items-center justify-between gap-2 rounded border px-2 py-1 text-left text-[11px] ${
-                  selectedRun?.id === r.id ? 'border-cyan-500/40 bg-cyan-500/5' : 'border-zinc-800 bg-zinc-900 hover:border-zinc-700'
-                }`}
-              >
-                <span className="min-w-0 flex-1 truncate text-white">{r.agentName}: {r.goal}</span>
-                <span className={`shrink-0 font-mono ${r.status === 'completed' ? 'text-emerald-300' : 'text-amber-300'}`}>
-                  {r.status} · {r.stepCount}s
-                </span>
-              </button>
-            ))}
+            {runs.map((r) => {
+              // Any finished run may be deleted (completed / halted /
+              // failed / partial); only a run still in flight has no
+              // delete control. The server refuses a running run too.
+              const terminal = r.status !== 'running';
+              return (
+                <div
+                  key={r.id}
+                  className={`flex w-full items-center justify-between gap-2 rounded border px-2 py-1 text-left text-[11px] ${
+                    selectedRun?.id === r.id ? 'border-cyan-500/40 bg-cyan-500/5' : 'border-zinc-800 bg-zinc-900 hover:border-zinc-700'
+                  }`}
+                >
+                  <button
+                    type="button" onClick={() => inspect(r.id)}
+                    className="flex min-w-0 flex-1 items-center justify-between gap-2 text-left"
+                  >
+                    <span className="min-w-0 flex-1 truncate text-white">{r.agentName}: {r.goal}</span>
+                    <span className={`shrink-0 font-mono ${r.status === 'completed' ? 'text-emerald-300' : 'text-amber-300'}`}>
+                      {r.status} · {r.stepCount}s
+                    </span>
+                  </button>
+                  {terminal && (
+                    <StickyDeleteConfirm
+                      onConfirm={() => { void removeRun(r.id); }}
+                      armLabel={<Trash2 className="h-3 w-3" />}
+                      armAriaLabel={`Delete run ${r.agentName}: ${r.goal}`}
+                      confirmAriaLabel={`Confirm delete run ${r.agentName}: ${r.goal}`}
+                      className="inline-flex shrink-0 items-center gap-1 rounded border border-rose-500/30 bg-rose-500/10 px-1.5 py-0.5 text-[10px] text-rose-300 hover:bg-rose-500/20"
+                    />
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
       </div>
@@ -595,6 +629,7 @@ function SchedulesPanel({ agents, onChange }: { agents: AgentLite[]; onChange: (
                 </span>
               </div>
               <p className="mt-0.5 font-mono text-[10px] text-zinc-400">{sc.spec} · fired {sc.fireCount}×</p>
+              {sc.goal && <p className="mt-0.5 truncate text-[11px] text-zinc-300">Goal: {sc.goal}</p>}
               <div className="mt-1 flex gap-1">
                 <button onClick={() => fire(sc.id)} disabled={!sc.enabled} className="inline-flex items-center gap-1 rounded border border-cyan-500/30 bg-cyan-500/10 px-1.5 py-0.5 text-[10px] text-cyan-200 hover:bg-cyan-500/20 disabled:opacity-40">
                   <Play className="h-3 w-3" /> fire
@@ -708,8 +743,8 @@ function ThreadsPanel({ agents }: { agents: AgentLite[] }) {
 function BudgetsPanel({ agents, onChange }: { agents: AgentLite[]; onChange: () => void }) {
   const [agentId, setAgentId] = useState(agents[0]?.id || '');
   const [view, setView] = useState<BudgetView | null>(null);
-  const [tokenLimit, setTokenLimit] = useState(50000);
-  const [costPer1k, setCostPer1k] = useState(3);
+  const [tokenLimitText, setTokenLimitText] = useState('50000');
+  const [costText, setCostText] = useState('3');
   const [enforce, setEnforce] = useState(true);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -726,8 +761,10 @@ function BudgetsPanel({ agents, onChange }: { agents: AgentLite[]; onChange: () 
   const save = async () => {
     setErr(null);
     if (!agentId) { setErr('Select an agent'); return; }
-    if (!(Number(tokenLimit) > 0)) { setErr('Token limit must be a number greater than 0.'); return; }
-    if (!(Number(costPer1k) >= 0)) { setErr('Cost per 1k tokens must be a number that is 0 or greater.'); return; }
+    const tokenLimit = Number(tokenLimitText);
+    if (!Number.isFinite(tokenLimit) || !(tokenLimit > 0)) { setErr('Token limit must be a number greater than 0.'); return; }
+    const costPer1k = Number(costText);
+    if (!Number.isFinite(costPer1k) || !(costPer1k >= 0)) { setErr('Cost per 1k tokens must be a number that is 0 or greater.'); return; }
     setBusy(true);
     const r = await lensRun(DOMAIN, 'setBudget', { agentId, tokenLimit, costPer1k, enforce });
     setBusy(false);
@@ -767,16 +804,17 @@ function BudgetsPanel({ agents, onChange }: { agents: AgentLite[]; onChange: () 
         <label className="block text-[11px] text-zinc-400">
           Token limit
           <input
-            type="number" min={1000} step={1000} value={tokenLimit}
-            onChange={(e) => setTokenLimit(parseInt(e.target.value) || 0)}
+            type="number" min={1000} step={1000} value={tokenLimitText}
+            onChange={(e) => setTokenLimitText(e.target.value)}
             className="mt-0.5 w-full rounded border border-zinc-800 bg-zinc-900 px-2 py-1.5 text-xs text-white"
           />
+          <span className="mt-1 block text-[11px] text-zinc-500">A number greater than 0. An entry that is not — including a negative — is refused with a message, never rewritten.</span>
         </label>
         <label className="block text-[11px] text-zinc-400">
           Cost per 1k tokens ($)
           <input
-            type="number" min={0} step={0.5} value={costPer1k}
-            onChange={(e) => setCostPer1k(parseFloat(e.target.value) || 0)}
+            type="number" min={0} step={0.5} value={costText}
+            onChange={(e) => setCostText(e.target.value)}
             className="mt-0.5 w-full rounded border border-zinc-800 bg-zinc-900 px-2 py-1.5 text-xs text-white"
           />
         </label>

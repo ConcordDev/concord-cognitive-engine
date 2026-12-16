@@ -74,7 +74,8 @@ function ActivityFeed() {
       if (scopeFilter) params.scope = scopeFilter;
       return (await api.get('/api/events/paginated', { params })).data;
     },
-    refetchInterval: 15_000,
+    refetchInterval: shellPoll(15_000),
+    retry: shellRetry,
   });
 
   const items = data?.items || [];
@@ -263,5 +264,6 @@ function formatTimestamp(iso: string): string {
 }
 
 import { withErrorBoundary } from '@/components/common/ErrorBoundary';
+import { shellPoll, shellRetry } from '@/lib/shell-poll';
 const _WrappedActivityFeed = withErrorBoundary(ActivityFeed);
 export { _WrappedActivityFeed as ActivityFeed };

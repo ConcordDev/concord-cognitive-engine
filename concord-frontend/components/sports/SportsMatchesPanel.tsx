@@ -61,6 +61,11 @@ const EMPTY_GAME = {
   scoreAway: '',
 };
 
+// FIX-sports-003: a title must start with a letter or digit — a junk
+// title like '{bad' sailed through the create (and edit) paths, which
+// only checked that the title was non-empty, and created a match.
+const titleStartsValid = (title: string): boolean => /^[\p{L}\p{N}]/u.test(title);
+
 export function SportsMatchesPanel() {
   const reduceMotion = useReducedMotion();
   const [search, setSearch] = useState('');
@@ -68,6 +73,8 @@ export function SportsMatchesPanel() {
   const [newGame, setNewGame] = useState(EMPTY_GAME);
   const [formError, setFormError] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [detailsId, setDetailsId] = useState<string | null>(null);
+  const [editDraft, setEditDraft] = useState({ title: '', team: '', opponent: '', date: '' });
   const [draftHome, setDraftHome] = useState('');
   const [draftAway, setDraftAway] = useState('');
   const today = calendarDateKey();
@@ -136,6 +143,10 @@ export function SportsMatchesPanel() {
 
   const handleCreate = useCallback(async () => {
     if (!newGame.title.trim()) return;
+    if (!titleStartsValid(newGame.title.trim())) {
+      setFormError(`Titles start with a letter or number — "${newGame.title.trim()}" can't be used as a title.`);
+      return;
+    }
     const pair = scorePair(newGame.scoreHome, newGame.scoreAway);
     // FIX-sports-003: junk in both score fields used to parse to 'blank'
     // and the match saved scoreless, silently discarding what was typed.
@@ -180,6 +191,15 @@ export function SportsMatchesPanel() {
 
   const saveScore = useCallback(async (id: string, date: string) => {
     const pair = scorePair(draftHome, draftAway);
+    // FIX-sports-003: saveScore had no blank-with-typed-content branch —
+    // -1/-1 (both parse to null, kind 'blank') fell through to the
+    // update with 0–0 scores and closed the editor silently. Mirror the
+    // create handler's junk-score refusal, in the same words.
+    if (pair.kind === 'blank' && (draftHome.trim() || draftAway.trim())) {
+      const bad = [draftHome, draftAway].map((v) => v.trim()).filter(Boolean)[0];
+      setFormError(`Scores must be whole numbers of 0 or more — "${bad}" can't be used. Clear the score fields to save the match without a score.`);
+      return;
+    }
     if (pair.kind === 'partial') {
       setFormError('Enter both scores, or leave both blank.');
       return;
@@ -203,6 +223,48 @@ export function SportsMatchesPanel() {
       setFormError('Score was not saved.');
     }
   }, [draftHome, draftAway, today, update]);
+
+  // FIX-sports-002: matches could only be scored or deleted — no way to
+  // correct a team's name or the date. Edit saves through the panel's
+  // own update path; scores and a recorded result are never in the
+  // payload, and an unscored match's result re-derives from the new
+  // date exactly as the create and score flows derive it.
+  const saveDetails = useCallback(async (g: GameData & { id: string }) => {
+    const title = editDraft.title.trim();
+    const team = editDraft.team.trim();
+    const opponent = editDraft.opponent.trim();
+    if (!title || !team || !opponent) {
+      setFormError('Title, your team and opponent are all required.');
+      return;
+    }
+    // FIX-sports-003: the edit path had the same junk-title gap as
+    // create — a title like '{bad' saved without a word.
+    if (!titleStartsValid(title)) {
+      setFormError(`Titles start with a letter or number — "${title}" can't be used as a title.`);
+      return;
+    }
+    setFormError(null);
+    const scored = g.result === 'win' || g.result === 'loss' || g.result === 'draw';
+    try {
+      const saved = await update(g.id, {
+        title,
+        data: {
+          title,
+          team,
+          opponent,
+          date: editDraft.date,
+          ...(scored ? {} : { result: resultFromDate(editDraft.date, today) }),
+        },
+      });
+      if (saved && (saved as { ok?: boolean }).ok === false) {
+        setFormError((saved as { error?: string }).error || 'Match was not saved.');
+        return;
+      }
+      setDetailsId(null);
+    } catch {
+      setFormError('Match was not saved.');
+    }
+  }, [editDraft, today, update]);
 
   if (isError) {
     return (
@@ -477,6 +539,22 @@ export function SportsMatchesPanel() {
                   >
                     {editingId === g.id ? 'Close' : 'Score'}
                   </button>
+                  <button
+                    type="button"
+                    aria-label={`Edit match ${g.title}`}
+                    onClick={() => {
+                      setFormError(null);
+                      if (detailsId === g.id) {
+                        setDetailsId(null);
+                        return;
+                      }
+                      setEditDraft({ title: g.title, team: g.team || '', opponent: g.opponent || '', date: g.date || '' });
+                      setDetailsId(g.id);
+                    }}
+                    className="text-[10px] uppercase tracking-wide text-zinc-300 hover:text-white"
+                  >
+                    {detailsId === g.id ? 'Close' : 'Edit'}
+                  </button>
                   <StickyDeleteConfirm
                     onConfirm={() => remove(g.id)}
                     disabled={deleteMut.isPending}
@@ -513,6 +591,47 @@ export function SportsMatchesPanel() {
                     className={ds.btnPrimary}
                   >
                     {updateMut.isPending ? 'Saving…' : 'Save score'}
+                  </button>
+                  {formError && <p role="alert" className="text-xs text-red-300">{formError}</p>}
+                </div>
+              )}
+              {detailsId === g.id && (
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <input
+                    value={editDraft.title}
+                    onChange={(e) => setEditDraft((d) => ({ ...d, title: e.target.value }))}
+                    placeholder="Match title"
+                    aria-label="Match title"
+                    className={cn(ds.input, 'w-44')}
+                  />
+                  <input
+                    value={editDraft.team}
+                    onChange={(e) => setEditDraft((d) => ({ ...d, team: e.target.value }))}
+                    placeholder="Your team"
+                    aria-label="Your team"
+                    className={cn(ds.input, 'w-32')}
+                  />
+                  <input
+                    value={editDraft.opponent}
+                    onChange={(e) => setEditDraft((d) => ({ ...d, opponent: e.target.value }))}
+                    placeholder="Opponent"
+                    aria-label="Opponent"
+                    className={cn(ds.input, 'w-32')}
+                  />
+                  <input
+                    type="date"
+                    value={editDraft.date}
+                    onChange={(e) => setEditDraft((d) => ({ ...d, date: e.target.value }))}
+                    aria-label="Match date"
+                    className={cn(ds.input, 'w-36')}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void saveDetails(g)}
+                    disabled={updateMut.isPending}
+                    className={ds.btnPrimary}
+                  >
+                    {updateMut.isPending ? 'Saving…' : 'Save match'}
                   </button>
                   {formError && <p role="alert" className="text-xs text-red-300">{formError}</p>}
                 </div>

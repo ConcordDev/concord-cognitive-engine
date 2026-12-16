@@ -290,7 +290,8 @@ export default function createBrainsRouter({ db, requireAuth, requireRole }) {
   // ── Feature: Corpus sample inspector ────────────────────────────────
   // GET /api/brains/:brainId/corpus-sample?limit= — actual rows that
   // feed a training run (positive, consented interactions).
-  router.get("/:brainId/corpus-sample", (req, res) => {
+  // Admin only: the rows hold other users' prompts and answers.
+  router.get("/:brainId/corpus-sample", adminGate, (req, res) => {
     try {
       const brainId = req.params.brainId;
       if (!VALID_BRAINS.includes(brainId)) {

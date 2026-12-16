@@ -180,6 +180,18 @@ namespace Concordia
             av?.Slash();
             var person = GetComponentInChildren<ModularPerson>();
             person?.Slash();
+            // A server creature's strike is resolved by the server (npc:attack →
+            // lib/npc-attack.js); the ack lands in ConcordiaPlayer.ApplyServerStrike.
+            // Gated on cf.combat.serverAuthority (P0-14): the ack's landing method
+            // is P0-14's named remainder (ConcordiaPlayer.cs diverged), so until it
+            // lands the flag stays off and this path is inert — local resolution
+            // below remains the behaviour, exactly as on main.
+            var client = ConcordClient.Live;
+            if (ConcordiaFlags.Get("cf.combat.serverAuthority", false) && _body && !string.IsNullOrEmpty(_body.ServerNpcId) && client && client.Connected)
+            {
+                _ = client.SendNpcAttack(_body.ServerNpcId);
+                return;
+            }
             // One defense grammar: ConcordiaPlayer.TakeHit → Core.HitResolver.
             // GameplayCore.CombatDefenseEvaluator is not on this path.
             player.TakeHit(damage, name, 0f);

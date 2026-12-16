@@ -109,6 +109,22 @@ function blockedResult() {
   return { ok: false, status: 403, error: "blocked" };
 }
 
+// FIX-social-021: strict account existence for follow — true only on an
+// actual active users row. No database attached means no account
+// evidence, so this returns false; recipientResolvable's fail-open
+// does not apply here, because follow must never succeed for an
+// unresolvable id.
+function hasAccountRow(STATE, userId) {
+  const database = STATE?.db;
+  if (!database || typeof database.prepare !== "function") return false;
+  try {
+    const row = database.prepare("SELECT id FROM users WHERE id = ? AND is_active = 1").get(userId);
+    return !!row;
+  } catch {
+    return false;
+  }
+}
+
 // A recipient is real when they have a public social profile or an active
 // users row. With no database to check, callers that predate this guard
 // (in-memory unit tests) are left alone.
@@ -323,8 +339,15 @@ export function followUser(STATE, followerId, followedId) {
   const followLimit = assertSocialRate(social.profiles.get(followerId), followerId, "follow");
   if (!followLimit.ok) return followLimit;
 
-  // Check followed user exists
-  if (!social.profiles.has(followedId)) {
+  // Check followed user exists.
+  // FIX-social-021: existence meant "has a social profile", but profiles
+  // materialise lazily — a real account that has never edited a profile
+  // could never be followed, even though Who to follow suggests exactly
+  // such accounts (the fallback ranks them from their posts). A followed
+  // user therefore also resolves through the accounts table when one is
+  // attached to STATE (server.js sets STATE.db); with neither a profile
+  // nor an account row, the user does not resolve.
+  if (!social.profiles.has(followedId) && !hasAccountRow(STATE, followedId)) {
     return { ok: false, error: "User not found" };
   }
 
@@ -597,9 +620,18 @@ export function computeTrending(STATE, limit = 20) {
  * @param {string} prefix    typed prefix (without @)
  * @param {string} viewerId  the caller's userId (for follow-ranking)
  * @param {number} limit
- * @returns {{ ok: true, results: Array<{ userId, username, displayName, avatar, isFollowing, isFollower }> }}
+ * @param {Object} [opts]
+ * @param {boolean} [opts.includeSelf]  FIX-forestry-009: also return the
+ *   viewer's OWN row (marked isSelf) when it matches the prefix. Default
+ *   off — @mention autocomplete never offers yourself. DM recipient
+ *   pickers opt in so "user not found" can render the self row as self
+ *   (marked/disabled) instead of pretending the user doesn't exist. The
+ *   self row only ever goes to its owner, and it bypasses the isPublic
+ *   gate for the same reason.
+ * @returns {{ ok: true, results: Array<{ userId, username, displayName, avatar, isFollowing, isFollower, isSelf }> }}
  */
-export function searchUsersByPrefix(STATE, prefix, viewerId, limit = 10) {
+export function searchUsersByPrefix(STATE, prefix, viewerId, limit = 10, opts = {}) {
+  const includeSelf = opts?.includeSelf === true;
   const social = getSocialState(STATE);
   const q = String(prefix || "").trim().toLowerCase();
   if (!q) return { ok: true, results: [] };
@@ -612,8 +644,9 @@ export function searchUsersByPrefix(STATE, prefix, viewerId, limit = 10) {
 
   const matches = [];
   for (const [id, profile] of social.profiles) {
-    if (id === viewerId) continue;
-    if (!profile.isPublic) continue;
+    const isSelf = id === viewerId;
+    if (isSelf && !includeSelf) continue;
+    if (!profile.isPublic && !isSelf) continue;
     const dn = String(profile.displayName || "").toLowerCase();
     // Username is the userId tail for now (auth-system users carry it
     // separately; we fall back to displayName + id prefix-match).
@@ -636,6 +669,7 @@ export function searchUsersByPrefix(STATE, prefix, viewerId, limit = 10) {
       avatar: profile.avatar || null,
       isFollowing,
       isFollower,
+      isSelf,
       _rank: rankScore,
     });
   }

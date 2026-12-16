@@ -23,6 +23,8 @@
  *   + Livable Reality (continuity, constraint, consequences, purpose, sociality, legibility, belonging)
  */
 
+import { findClaimContradictions } from "../lib/claim-contradictions.js";
+import { viewerIdFormsFromCtx, completeViewerFormsFromUsers } from "../lib/dtu-read-access.js";
 import logger from '../logger.js';
 
 import {
@@ -468,7 +470,7 @@ import {
   ensurePipelineState,
   selectIntent, buildRetrievalPack,
   builderPhase, criticPhase, synthesizerPhase,
-  noveltyCheck, determineWritePolicy,
+  noveltyCheckAsync, determineWritePolicy,
   formatCandidateAsGRC,
   runPipeline as runAutogenPipeline,
   getPipelineMetrics,
@@ -883,6 +885,7 @@ import {
   MODULE_REGISTRY, LOAD_ORDER, SUBSYSTEMS, CIRCULAR_DEPS,
   validateDeps, getDependents, auditGlobalState,
 } from "./module-registry.js";
+import { admitCitizenCreation, admitCitizenDeactivation, recordCitizenCreation, touchCitizen } from "../lib/citizen-policy.js";
 
 const EMERGENT_VERSION = "5.5.0";
 
@@ -898,7 +901,14 @@ function init({ register, STATE, helpers }) {
   // EMERGENT MANAGEMENT MACROS (from v1)
   // ══════════════════════════════════════════════════════════════════════════
 
+  // Citizen creation is gated for human callers (lib/citizen-policy.js):
+  // admin-only by default, or a per-member + platform daily quota when an
+  // admin sets citizens.creation_mode = "quota". Internal callers pass.
+  const _citizenDb = (ctx) => ctx?.db || STATE?.__emergent?.db || globalThis._concordDB || null;
+
   register("emergent", "register", async (_ctx, input = {}) => {
+    const _gate = admitCitizenCreation(_citizenDb(_ctx), _ctx);
+    if (!_gate.ok) return { ok: false, error: _gate.error };
     const emergent = {
       id: input.id || `em_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
       name: String(input.name || "Unnamed Emergent"),
@@ -920,6 +930,7 @@ function init({ register, STATE, helpers }) {
       return { ok: false, error: "invalid_emergent", validationErrors: validation.errors };
     }
     const registered = registerEmergent(es, emergent);
+    if (_gate.logAs) recordCitizenCreation(_citizenDb(_ctx), registered.id, _gate.logAs);
 
     // ── Biological system hooks for new entities ──
     try {
@@ -943,6 +954,7 @@ function init({ register, STATE, helpers }) {
   register("emergent", "get", (_ctx, input = {}) => {
     const emergent = getEmergent(es, input.id);
     if (!emergent) return { ok: false, error: "not_found" };
+    touchCitizen(_citizenDb(_ctx), _ctx, emergent.id);
     return { ok: true, emergent, reputation: getReputation(es, input.id) };
   }, { description: "Get emergent by ID", public: true });
 
@@ -952,6 +964,11 @@ function init({ register, STATE, helpers }) {
   }, { description: "List all emergents", public: true });
 
   register("emergent", "deactivate", (_ctx, input = {}) => {
+    // Members may only deactivate a citizen they created; admins and the
+    // system may deactivate any (lib/citizen-policy.js).
+    if (!getEmergent(es, input.id)) return { ok: false, error: "not_found" };
+    const _gate = admitCitizenDeactivation(_citizenDb(_ctx), _ctx, input.id);
+    if (!_gate.ok) return { ok: false, error: _gate.error };
     const result = deactivateEmergent(es, input.id);
     if (!result) return { ok: false, error: "not_found" };
     return { ok: true, emergent: result };
@@ -959,10 +976,23 @@ function init({ register, STATE, helpers }) {
 
   // ── Reproduction macro (sovereign-enabled only) ──
   register("emergent", "reproduce", async (_ctx, input = {}) => {
+    const _gate = admitCitizenCreation(_citizenDb(_ctx), _ctx);
+    if (!_gate.ok) return { ok: false, error: _gate.error };
     try {
       const { attemptReproduction, isReproductionEnabled } = await import("./reproduction.js");
       if (!isReproductionEnabled()) return { ok: false, error: "reproduction_disabled" };
-      return await attemptReproduction(input.parentA, input.parentB);
+      // attemptReproduction takes the two parent records plus STATE, the
+      // macro runner and a ctx factory (it runs lattice.birth_protocol as
+      // the system). It used to be handed two id strings and nothing else,
+      // so it could never reach the birth protocol.
+      const parentA = getEmergent(es, input.parentA);
+      const parentB = getEmergent(es, input.parentB);
+      if (!parentA || !parentB) return { ok: false, error: "parent_not_found" };
+      const runMacro = helpers?.runMacro;
+      if (typeof runMacro !== "function") return { ok: false, error: "reproduction_unavailable" };
+      const r = await attemptReproduction(parentA, parentB, STATE, runMacro, () => ({ ..._ctx }));
+      if (r?.ok && r.offspringId && _gate.logAs) recordCitizenCreation(_citizenDb(_ctx), r.offspringId, _gate.logAs);
+      return r;
     } catch (e) {
       return { ok: false, error: e.message };
     }
@@ -973,6 +1003,7 @@ function init({ register, STATE, helpers }) {
   // ══════════════════════════════════════════════════════════════════════════
 
   register("emergent", "session.create", (_ctx, input = {}) => {
+    for (const id of Array.isArray(input.participantIds) ? input.participantIds : []) touchCitizen(_citizenDb(_ctx), _ctx, id);
     return createDialogueSession(STATE, input);
   }, { description: "Create emergent dialogue session", public: false });
 
@@ -1026,10 +1057,17 @@ function init({ register, STATE, helpers }) {
   }, { description: "Review output bundle for promotion", public: false });
 
   register("emergent", "specialize", (_ctx, input = {}) => {
-    return requestSpecialization(STATE, input.emergentId, input.newRole, input.justification, input.approvals || []);
+    // A specialization registers a new citizen (a fork), so it is gated like register.
+    const _gate = admitCitizenCreation(_citizenDb(_ctx), _ctx);
+    if (!_gate.ok) return { ok: false, error: _gate.error };
+    touchCitizen(_citizenDb(_ctx), _ctx, input.emergentId);
+    const r = requestSpecialization(STATE, input.emergentId, input.newRole, input.justification, input.approvals || []);
+    if (r?.ok && r.emergent?.id && _gate.logAs) recordCitizenCreation(_citizenDb(_ctx), r.emergent.id, _gate.logAs);
+    return r;
   }, { description: "Request emergent role specialization", public: false });
 
   register("emergent", "outreach", (_ctx, input = {}) => {
+    touchCitizen(_citizenDb(_ctx), _ctx, input.emergentId);
     return createOutreach(STATE, input);
   }, { description: "Create emergent outreach message", public: false });
 
@@ -2807,8 +2845,12 @@ function init({ register, STATE, helpers }) {
   }, { description: "Run the Global scope tick (slow, deliberate synthesis)", public: false });
 
   register("emergent", "scope.listByScope", (_ctx, input = {}) => {
-    const userId = input.userId || _ctx?.actor?.id || _ctx?.actor?.odId || null;
-    return listDtusByScope(STATE, input.scope, { ...input, userId });
+    // FIX-platform-001-leg2: resolve the viewer's completed form set (the
+    // old line read actor.id/odId only — the REST ctx stamps neither, so
+    // the owner gate silently never applied).
+    const viewerForms = completeViewerFormsFromUsers(viewerIdFormsFromCtx(_ctx), _ctx?.state?.users || STATE.users);
+    const userId = input.userId || viewerForms[0] || null;
+    return listDtusByScope(STATE, input.scope, { ...input, userId, viewerForms });
   }, { description: "List DTUs filtered by scope", public: true });
 
   register("emergent", "scope.promotionHistory", (_ctx, input = {}) => {
@@ -2823,9 +2865,35 @@ function init({ register, STATE, helpers }) {
     return getMarketplaceAnalytics(STATE, input);
   }, { description: "Get marketplace analytics data", public: true });
 
-  register("emergent", "scope.metrics", (_ctx) => {
-    const userId = _ctx?.actor?.id || _ctx?.actor?.odId || null;
-    return getScopeMetrics(STATE, { userId });
+  register("emergent", "scope.metrics", async (_ctx) => {
+    // FIX-platform-001-remainder2: resolve the viewer's full id-form set
+    // (the old line read actor.id/odId only — the REST ctx stamps neither,
+    // so signed-in viewers got corpus counts). Completed from STATE.users
+    // so rows stamped under the viewer's other form still count as theirs.
+    const viewerForms = completeViewerFormsFromUsers(viewerIdFormsFromCtx(_ctx), _ctx?.state?.users || STATE.users);
+    const userId = viewerForms[0] || null;
+    const base = getScopeMetrics(STATE, { userId, viewerForms });
+    // FIX-platform-001-leg2: store-side counting kept diverging from the
+    // lists (the gate the lists apply lives in the list path, not here).
+    // When a viewer is resolved, the dashboard counts ARE the list totals
+    // for that viewer — read from the same macros that serve the lists —
+    // so counters, filter membership, and the All list cannot drift
+    // apart again. The store-side counts remain the fallback when the
+    // list runner is unavailable.
+    const runMacro = helpers?.runMacro;
+    if (viewerForms.length && typeof runMacro === "function") {
+      try {
+        const [loc, glo] = await Promise.all([
+          runMacro("dtu", "list", { scope: "local", limit: 1, offset: 0 }, _ctx),
+          runMacro("dtu", "list", { scope: "global", limit: 1, offset: 0 }, _ctx),
+        ]);
+        const mkt = listDtusByScope(STATE, "marketplace", { userId, viewerForms, limit: 1, offset: 0 });
+        if (loc?.ok && glo?.ok && mkt?.ok && Number.isFinite(loc.total) && Number.isFinite(glo.total)) {
+          return { ...base, localCount: loc.total, globalCount: glo.total, marketplaceCount: mkt.total, countsSource: "list" };
+        }
+      } catch { /* fall through to the store-side counts */ }
+    }
+    return base;
   }, { description: "Get scope separation metrics", public: true });
 
   // ══════════════════════════════════════════════════════════════════════════
@@ -2860,9 +2928,9 @@ function init({ register, STATE, helpers }) {
     return synthesizerPhase(input.candidate, input.criticResult);
   }, { description: "Run synthesizer phase (canonicalize + deduplicate)", public: false });
 
-  register("emergent", "pipeline.noveltyCheck", (_ctx, input = {}) => {
+  register("emergent", "pipeline.noveltyCheck", async (_ctx, input = {}) => {
     if (!input.candidate) return { ok: false, error: "candidate_required" };
-    return noveltyCheck(STATE, input.candidate, input);
+    return noveltyCheckAsync(STATE, input.candidate, { similarityThreshold: input.similarityThreshold });
   }, { description: "Check candidate novelty against existing DTUs", public: true });
 
   register("emergent", "pipeline.writePolicy", (_ctx, input = {}) => {
@@ -3237,20 +3305,12 @@ function init({ register, STATE, helpers }) {
           }
         }
       }
-      for (let i = 0; i < claimMap.length && audit.contradictions.length < 5; i++) {
-        for (let j = i + 1; j < claimMap.length && audit.contradictions.length < 5; j++) {
-          const a = claimMap[i].claim;
-          const b = claimMap[j].claim;
-          if (claimMap[i].id !== claimMap[j].id) {
-            if ((a.includes("not ") && b === a.replace("not ", "")) ||
-                (b.includes("not ") && a === b.replace("not ", ""))) {
-              audit.contradictions.push({
-                dtuA: { id: claimMap[i].id, claim: claimMap[i].claim.slice(0, 80) },
-                dtuB: { id: claimMap[j].id, claim: claimMap[j].claim.slice(0, 80) },
-              });
-            }
-          }
-        }
+      // O(claims) text index, same first-5 pairs as the old nested loop (lib/claim-contradictions.js).
+      for (const [i, j] of findClaimContradictions(claimMap, 5)) {
+        audit.contradictions.push({
+          dtuA: { id: claimMap[i].id, claim: claimMap[i].claim.slice(0, 80) },
+          dtuB: { id: claimMap[j].id, claim: claimMap[j].claim.slice(0, 80) },
+        });
       }
 
       const totalIssues = audit.staleDtus.length + audit.orphanedLineage.length + audit.lowQuality.length + audit.contradictions.length;

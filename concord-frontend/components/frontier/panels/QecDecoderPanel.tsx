@@ -42,7 +42,7 @@ import { ds } from '@/lib/design-system';
 import { cn } from '@/lib/utils';
 import { lensRun } from '@/lib/api/client';
 import { useLensCommand } from '@/hooks/useLensCommand';
-import { ComputeCell, VerifyCell, BoundaryCell, type VerifyStatus } from '@/components/frontier/FrontierEngineShell';
+import { ComputeCell, VerifyCell, BoundaryCell, recordFrontierRun, type VerifyStatus } from '@/components/frontier/FrontierEngineShell';
 import type { FrontierEngineDef } from '@/lib/frontier-engines';
 
 type ActionId = 'lattice' | 'decode' | 'trial' | 'threshold';
@@ -188,6 +188,7 @@ export function QecDecoderPanel({ engine }: { engine: FrontierEngineDef }) {
     try {
       if (action === 'lattice') {
         const res = await lensRun<LatticeInfoResult>('quantum', 'qecLatticeInfo', { d: latticeD });
+        if (res.data?.ok) recordFrontierRun('quantum', 'qecLatticeInfo', { d: latticeD }, res.data.result ?? null);
         setRunCount((n) => n + 1);
         if (!res.data?.ok || !res.data.result) { setReason(res.data?.error || 'Unknown refusal.'); setStatus('error'); return; }
         setLatticeResult(res.data.result);
@@ -196,6 +197,7 @@ export function QecDecoderPanel({ engine }: { engine: FrontierEngineDef }) {
         const input: Record<string, unknown> = { d: decodeD, p: decodeP };
         if (decodeSeed.trim() !== '') input.seed = Number(decodeSeed);
         const res = await lensRun<DecodeSingleResult>('quantum', 'qecDecodeSingle', input);
+        if (res.data?.ok) recordFrontierRun('quantum', 'qecDecodeSingle', input, res.data.result ?? null);
         setRunCount((n) => n + 1);
         if (!res.data?.ok || !res.data.result) { setReason(res.data?.error || 'Unknown refusal.'); setStatus('error'); return; }
         setDecodeResult(res.data.result);
@@ -204,6 +206,7 @@ export function QecDecoderPanel({ engine }: { engine: FrontierEngineDef }) {
         const input: Record<string, unknown> = { d: trialD, p: trialP, channel: trialChannel };
         if (trialSeed.trim() !== '') input.seed = Number(trialSeed);
         const res = await lensRun<RunTrialResult>('quantum', 'qecRunTrial', input);
+        if (res.data?.ok) recordFrontierRun('quantum', 'qecRunTrial', input, res.data.result ?? null);
         setRunCount((n) => n + 1);
         if (!res.data?.ok || !res.data.result) { setReason(res.data?.error || 'Unknown refusal.'); setStatus('error'); return; }
         setTrialHistory((h) => [...h, res.data.result!]);
@@ -219,6 +222,7 @@ export function QecDecoderPanel({ engine }: { engine: FrontierEngineDef }) {
         };
         if (thresholdSeed.trim() !== '') input.seed = Number(thresholdSeed);
         const res = await lensRun<SimulateThresholdResult>('quantum', 'qecSimulateThreshold', input);
+        if (res.data?.ok) recordFrontierRun('quantum', 'qecSimulateThreshold', input, res.data.result ?? null);
         setRunCount((n) => n + 1);
         if (!res.data?.ok || !res.data.result) { setReason(res.data?.error || 'Unknown refusal.'); setStatus('error'); return; }
         setThresholdResult(res.data.result);
@@ -308,7 +312,7 @@ export function QecDecoderPanel({ engine }: { engine: FrontierEngineDef }) {
               </div>
               <TextField id="qec-th-seed" label="Seed (blank = random)" value={thresholdSeed} onChange={setThresholdSeed} />
             </div>
-            <p className={cn(ds.monoXs, 'text-gray-500')}>
+            <p className={cn(ds.monoXs, 'text-lattice-muted')}>
               Est. {distances.length}×{pValues.length}×{trials} = {estimatedCells.toLocaleString()} sampled trials this
               call. This is a single synchronous request — larger sweeps genuinely take tens of seconds; the Run button
               above reflects the real in-flight request, never a synthetic progress percentage.
@@ -369,7 +373,7 @@ function ChipRow({ label, values, tone }: { label: string; values: number[]; ton
     <div>
       <p className={cn(ds.textMuted, 'mb-1')}>{label}</p>
       {values.length === 0 ? (
-        <p className={cn(ds.monoXs, 'text-gray-500')}>(none)</p>
+        <p className={cn(ds.monoXs, 'text-lattice-muted')}>(none)</p>
       ) : (
         <div className="flex flex-wrap gap-1">
           {values.map((v, i) => (
@@ -394,7 +398,7 @@ function TrialHistoryView({ history }: { history: RunTrialResult[] }) {
       <div className="overflow-x-auto">
         <table className={cn(ds.monoXs, 'w-full border-collapse')}>
           <thead>
-            <tr className="text-left text-gray-500 border-b border-lattice-border">
+            <tr className="text-left text-lattice-muted border-b border-lattice-border">
               <th className="py-1 pr-4">#</th>
               <th className="py-1 pr-4">d</th>
               <th className="py-1 pr-4">p</th>
@@ -458,7 +462,7 @@ function ThresholdView({ r }: { r: SimulateThresholdResult }) {
       <div className="overflow-x-auto">
         <table className={cn(ds.monoXs, 'w-full border-collapse')}>
           <thead>
-            <tr className="text-left text-gray-500 border-b border-lattice-border">
+            <tr className="text-left text-lattice-muted border-b border-lattice-border">
               <th className="py-1 pr-4">d</th>
               <th className="py-1 pr-4">p</th>
               <th className="py-1 pr-4">logical error rate</th>

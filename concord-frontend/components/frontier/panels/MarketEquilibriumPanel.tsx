@@ -27,7 +27,7 @@ import { ds } from '@/lib/design-system';
 import { cn } from '@/lib/utils';
 import { lensRun } from '@/lib/api/client';
 import { useLensCommand } from '@/hooks/useLensCommand';
-import { ComputeCell, VerifyCell, BoundaryCell, type VerifyStatus } from '@/components/frontier/FrontierEngineShell';
+import { ComputeCell, VerifyCell, BoundaryCell, recordFrontierRun, type VerifyStatus } from '@/components/frontier/FrontierEngineShell';
 import type { FrontierEngineDef } from '@/lib/frontier-engines';
 
 type ModeId = 'mixed-nash' | 'replicator' | 'live-market';
@@ -168,6 +168,7 @@ export function MarketEquilibriumPanel({ engine }: { engine: FrontierEngineDef }
         if (maxSupportSize.trim() !== '') input.maxSupportSize = Number(maxSupportSize);
         if (maxCandidates.trim() !== '') input.maxCandidates = Number(maxCandidates);
         const res = await lensRun<MixedNashSuccess>('markets', 'mixedNash', input);
+        if (res.data?.ok) recordFrontierRun('markets', 'mixedNash', input, res.data.result ?? null);
         setRunCount((n) => n + 1);
         if (!res.data?.ok || !res.data.result) {
           setReason(describeRefusal(res.data?.error, 'invalid matrix shape, or the support-enumeration cap was hit'));
@@ -181,6 +182,7 @@ export function MarketEquilibriumPanel({ engine }: { engine: FrontierEngineDef }
           payoffMatrix: repA, initialShares: repX0, dt: repDt, tEnd: repTEnd, tolerance: repTolerance, includeTrajectory,
         };
         const res = await lensRun<ReplicatorResult>('markets', 'replicatorDynamics', input);
+        if (res.data?.ok) recordFrontierRun('markets', 'replicatorDynamics', input, res.data.result ?? null);
         setRunCount((n) => n + 1);
         if (!res.data?.ok || !res.data.result) {
           setReason(res.data?.error || 'Unknown refusal.');
@@ -194,6 +196,7 @@ export function MarketEquilibriumPanel({ engine }: { engine: FrontierEngineDef }
           minEdgeTrades, minRingSize, windowMs: windowDays * 86400000, minRingVolumeFraction,
         };
         const res = await lensRun<EquilibriumAnalysisResult>('markets', 'equilibriumAnalysis', input);
+        if (res.data?.ok) recordFrontierRun('markets', 'equilibriumAnalysis', input, res.data.result ?? null);
         setRunCount((n) => n + 1);
         if (!res.data?.ok || !res.data.result) {
           setReason(describeRefusal(res.data?.error, 'the live ledger could not be read'));
@@ -337,7 +340,7 @@ function NashView({ r }: { r: MixedNashSuccess }) {
       <div className="overflow-x-auto">
         <table className={cn(ds.monoXs, 'w-full border-collapse')}>
           <thead>
-            <tr className="text-left text-gray-500 border-b border-lattice-border">
+            <tr className="text-left text-lattice-muted border-b border-lattice-border">
               <th className="py-1 pr-4">#</th>
               <th className="py-1 pr-4">Support 1</th>
               <th className="py-1 pr-4">p (player 1)</th>

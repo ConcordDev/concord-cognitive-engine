@@ -446,6 +446,10 @@ export function FieldOpsPanel({
   const [saveError, setSaveError] = useState<string | null>(null);
 
   const currentType = MODE_TABS.find((t) => t.id === mode)!.artifactType;
+  // EV-F3: display surfaces speak the type's spaced name ("Environmental
+  // Sample"), never the raw CamelCase artifact key ("EnvironmentalSample")
+  // — the key stays the data identity; only its renderings humanize.
+  const currentTypeLabel = currentType.replace(/([a-z])([A-Z])/g, '$1 $2');
 
 
   /* ---- data hooks for each artifact type ---- */
@@ -3096,7 +3100,7 @@ export function FieldOpsPanel({
                   >
                     <div>
                       <p className="text-sm font-medium text-white">{item.title}</p>
-                      <p className={ds.textMuted}>{currentType} - Critical Status</p>
+                      <p className={ds.textMuted}>{currentTypeLabel} - Critical Status</p>
                     </div>
                     {renderStatusBadge('critical')}
                   </div>
@@ -3404,7 +3408,7 @@ export function FieldOpsPanel({
               </select>
             </div>
             <button className={ds.btnPrimary} onClick={openNew}>
-              <Plus className="w-4 h-4" /> New {currentType}
+              <Plus className="w-4 h-4" /> New {currentTypeLabel}
             </button>
             <div className="flex items-center gap-2 ml-auto">
               <span className={cn(ds.textMuted, 'text-xs')}>
@@ -3424,14 +3428,14 @@ export function FieldOpsPanel({
           ) : filtered.length === 0 ? (
             <div className="text-center py-20">
               <TreePine className="w-12 h-12 text-gray-600 mx-auto mb-3" />
-              <p className={ds.heading3}>No {currentType} records found</p>
+              <p className={ds.heading3}>No {currentTypeLabel} records found</p>
               <p className={ds.textMuted}>
                 {searchQuery || statusFilter !== 'all'
                   ? 'Try adjusting your filters or search query.'
                   : 'Create your first record to start monitoring.'}
               </p>
               <button className={cn(ds.btnPrimary, 'mt-4')} onClick={openNew}>
-                <Plus className="w-4 h-4" /> Add {currentType}
+                <Plus className="w-4 h-4" /> Add {currentTypeLabel}
               </button>
             </div>
           ) : (
@@ -3449,7 +3453,7 @@ export function FieldOpsPanel({
               <div className="p-6 border-b border-lattice-border">
                 <div className={ds.sectionHeader}>
                   <h2 className={ds.heading2}>
-                    {editingId ? 'Edit' : 'New'} {currentType}
+                    {editingId ? 'Edit' : 'New'} {currentTypeLabel}
                   </h2>
                   <button className={ds.btnGhost} onClick={() => setShowEditor(false)} aria-label="Close">
                     <X className="w-5 h-5" />
@@ -3510,7 +3514,7 @@ export function FieldOpsPanel({
                     onClick={handleSave}
                     disabled={!formTitle.trim()}
                   >
-                    {editingId ? 'Update' : 'Create'} {currentType}
+                    {editingId ? 'Update' : 'Create'} {currentTypeLabel}
                   </button>
                 </div>
               </div>

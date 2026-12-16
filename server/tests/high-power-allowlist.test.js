@@ -4,8 +4,7 @@
 // CONCORD_HIGH_POWER_ALLOWLIST rollout gate.
 //
 // Pins isHighPowerModeAllowed()'s full value contract:
-//   - unset                 -> everyone allowed (gate removed / never
-//                               configured)
+//   - unset                 -> nobody allowed (fails closed since 2026-12-03)
 //   - "*"                   -> everyone allowed, explicit
 //   - "" (present, empty)   -> nobody allowed (explicit hard lockout,
 //                               distinct from unset)
@@ -24,10 +23,10 @@ beforeEach(() => { delete process.env.CONCORD_HIGH_POWER_ALLOWLIST; });
 after(() => { process.env = { ...ORIGINAL_ENV }; });
 
 describe("isHighPowerModeAllowed", () => {
-  it("unset (gate removed) allows everyone, including a null/undefined userId", () => {
-    assert.equal(isHighPowerModeAllowed("user_a"), true);
-    assert.equal(isHighPowerModeAllowed(null), true);
-    assert.equal(isHighPowerModeAllowed(undefined), true);
+  it("unset (never configured) allows nobody: High Power fails closed", () => {
+    assert.equal(isHighPowerModeAllowed("user_a"), false);
+    assert.equal(isHighPowerModeAllowed(null), false);
+    assert.equal(isHighPowerModeAllowed(undefined), false);
   });
 
   it("'*' allows everyone, explicitly", () => {
@@ -68,9 +67,9 @@ describe("isHighPowerModeAllowed", () => {
 // before removing the gate. Never exposes actual membership, only the mode
 // (+ size when list-restricted).
 describe("describeAllowlistMode", () => {
-  it("reports 'open' when unset", () => {
+  it("reports 'closed' when unset", () => {
     const r = describeAllowlistMode();
-    assert.equal(r.mode, "open");
+    assert.equal(r.mode, "closed");
   });
 
   it("reports 'open' for '*'", () => {

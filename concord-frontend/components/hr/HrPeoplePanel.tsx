@@ -63,6 +63,21 @@ export function HrPeoplePanel({ onChange }: { onChange: () => void }) {
 
   useEffect(() => { void refresh(); }, [refresh]);
 
+  // hr-005: Escape closes the inline Add form and resets it to its
+  // defaults, discarding the draft (the ingest-004 inline-form shape).
+  useEffect(() => {
+    if (!showAdd) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowAdd(false);
+        setForm({ name: '', title: '', department: '', managerId: '', salary: '' });
+        setError(null);
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [showAdd]);
+
   const openEmp = useCallback(async (emp: Employee) => {
     setSelected(emp);
     setEditing(false);
@@ -215,7 +230,7 @@ export function HrPeoplePanel({ onChange }: { onChange: () => void }) {
               </select>
               <div className="flex gap-1.5">
                 <button type="button" onClick={() => saveEdit(selected)}
-                  className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium rounded-lg px-2 py-1.5">Save changes</button>
+                  className="flex-1 bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-medium rounded-lg px-2 py-1.5">Save changes</button>
                 <button type="button" onClick={() => setEditing(false)}
                   className="px-2 py-1.5 text-xs text-zinc-400 hover:text-zinc-200">Cancel</button>
               </div>
@@ -250,7 +265,7 @@ export function HrPeoplePanel({ onChange }: { onChange: () => void }) {
             <input value={taskInput} onChange={(e) => setTaskInput(e.target.value)} placeholder="Add onboarding task…"
               className="flex-1 bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
             <button type="button" onClick={addTask}
-              className="px-2.5 py-1.5 text-xs bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg">Add</button>
+              className="px-2.5 py-1.5 text-xs bg-emerald-700 hover:bg-emerald-600 text-white rounded-lg">Add</button>
           </div>
           {onboarding.length > 0 && (
             <ul className="space-y-1">
@@ -274,7 +289,7 @@ export function HrPeoplePanel({ onChange }: { onChange: () => void }) {
             <input value={docInput} onChange={(e) => setDocInput(e.target.value)} placeholder="Add document…"
               className="flex-1 bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
             <button type="button" onClick={addDoc}
-              className="px-2.5 py-1.5 text-xs bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg">Add</button>
+              className="px-2.5 py-1.5 text-xs bg-emerald-700 hover:bg-emerald-600 text-white rounded-lg">Add</button>
           </div>
           {docs.length > 0 && (
             <ul className="flex flex-wrap gap-1.5">
@@ -312,7 +327,7 @@ export function HrPeoplePanel({ onChange }: { onChange: () => void }) {
           </button>
         </div>
         <button type="button" onClick={() => setShowAdd((v) => !v)}
-          className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg">
+          className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium bg-emerald-700 hover:bg-emerald-600 text-white rounded-lg">
           <Plus className="w-3.5 h-3.5" /> Add
         </button>
       </div>
@@ -335,7 +350,9 @@ export function HrPeoplePanel({ onChange }: { onChange: () => void }) {
             {employees.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
           </select>
           <button type="button" onClick={addEmp}
-            className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium rounded-lg px-2 py-1.5">Add employee</button>
+            className="bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-medium rounded-lg px-2 py-1.5">Add employee</button>
+          <button type="button" onClick={() => { setShowAdd(false); setForm({ name: '', title: '', department: '', managerId: '', salary: '' }); setError(null); }}
+            className="bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium rounded-lg px-2 py-1.5">Cancel</button>
         </div>
       )}
 
@@ -384,10 +401,10 @@ export function HrPeoplePanel({ onChange }: { onChange: () => void }) {
             {terminated.map((e) => (
               <li key={e.id} className="flex items-center justify-between bg-zinc-900/40 border border-zinc-800/70 rounded-xl p-3">
                 <button type="button" onClick={() => openEmp(e)} className="flex items-center gap-2 text-left">
-                  <UserRound className="w-4 h-4 text-zinc-500 shrink-0" />
+                  <UserRound className="w-4 h-4 text-lattice-muted shrink-0" />
                   <span>
                     <span className="block text-sm font-semibold text-zinc-300">{e.name}</span>
-                    <span className="block text-[11px] text-zinc-500">
+                    <span className="block text-[11px] text-lattice-muted">
                       {e.title || 'No title'} · {e.department}
                       {e.terminationDate ? ` · terminated ${e.terminationDate}` : ''}
                     </span>

@@ -26,7 +26,7 @@ export default function ExploreEnginePage() {
           <div className="w-9 h-9 rounded-lg bg-gradient-to-br from-neon-cyan to-neon-blue flex items-center justify-center">
             <Sparkles className="w-5 h-5 text-white" />
           </div>
-          <span className="text-xl font-bold">Concordos</span>
+          <span className="text-xl font-bold">Concord</span>
         </Link>
         <div className="flex items-center gap-3 text-sm">
           <Link href="/explore" className="text-gray-400 hover:text-white transition-colors">← Back</Link>

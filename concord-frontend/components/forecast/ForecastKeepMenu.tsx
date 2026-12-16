@@ -36,6 +36,7 @@ export function ForecastKeepMenu({ facts, platform = 'x' }: Props) {
   const [busy, setBusy] = useState<'save' | 'draft' | null>(null);
   const [note, setNote] = useState('');
   const [sentDrafts, setSentDrafts] = useState<Record<string, string>>({});
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -75,6 +76,24 @@ export function ForecastKeepMenu({ facts, platform = 'x' }: Props) {
     setBusy(null);
     setNote(`Saved as private DTU ${id}. No external weather service was contacted. Nothing was published.`);
   }, [facts]);
+
+  // FIX-forecast-007: the saved-DTU receipt was plain text — no way to
+  // open the DTU and no way to delete it. The receipt now carries an
+  // Open link (/dtu/<id>) and a two-step Delete (first click arms,
+  // second deletes; anything else disarms — the undo window).
+  const remove = useCallback(async () => {
+    if (!confirmingDelete) { setConfirmingDelete(true); return; }
+    setConfirmingDelete(false);
+    setBusy('save');
+    const r = await lensRun('dtu', 'delete', { id: dtuId });
+    setBusy(null);
+    if (r.data?.ok === false) {
+      setNote(`Not deleted. ${r.data?.error || 'The record store refused the delete.'}`);
+      return;
+    }
+    setNote(`Deleted DTU ${dtuId}.`);
+    setDtuId('');
+  }, [confirmingDelete, dtuId]);
 
   const draft = useCallback(async () => {
     const call = forecastThreadDraftCall(facts, dtuId, platform);
@@ -130,6 +149,25 @@ export function ForecastKeepMenu({ facts, platform = 'x' }: Props) {
       {note && (
         <p role="status" className="mt-1.5 text-[11px] text-zinc-400">
           {note}
+        </p>
+      )}
+      {dtuId && (
+        <p className="mt-1.5 flex items-center gap-3 text-[11px]">
+          <a href={`/dtu/${dtuId}`} className="font-medium text-teal-300 underline hover:text-teal-200">
+            Open DTU
+          </a>
+          <button
+            type="button"
+            onClick={() => void remove()}
+            onBlur={() => setConfirmingDelete(false)}
+            disabled={busy !== null}
+            aria-label={confirmingDelete ? 'Confirm delete saved forecast DTU' : 'Delete saved forecast DTU'}
+            className={confirmingDelete
+              ? 'rounded-md bg-rose-600/80 px-2 py-0.5 font-medium text-white hover:bg-rose-600 disabled:opacity-50'
+              : 'font-medium text-zinc-400 underline hover:text-zinc-200 disabled:opacity-50'}
+          >
+            {confirmingDelete ? 'Confirm delete' : 'Delete'}
+          </button>
         </p>
       )}
       {drafted && !note.startsWith('Drafted') && (

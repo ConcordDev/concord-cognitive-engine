@@ -35,7 +35,7 @@ const STATUSES = [
 ];
 const PRIORITIES = ['none', 'low', 'medium', 'high', 'urgent'];
 const PRIORITY_COLOR: Record<string, string> = {
-  none: 'text-gray-600', low: 'text-sky-400', medium: 'text-amber-400',
+  none: 'text-lattice-muted', low: 'text-sky-400', medium: 'text-amber-400',
   high: 'text-orange-400', urgent: 'text-rose-400',
 };
 const TYPE_COLOR: Record<string, string> = {
@@ -60,6 +60,8 @@ export function PjBoardPanel({ projectId, onChange, openTaskRequest, onOpenTaskR
   const [loadError, setLoadError] = useState<string | null>(null);
   const [groupBy, setGroupBy] = useState<string>('none');
   const [boardQuery, setBoardQuery] = useState('');
+  const [labelFilter, setLabelFilter] = useState('');
+  const [assigneeFilter, setAssigneeFilter] = useState('');
   const [form, setForm] = useState({ title: '', type: 'task', priority: 'none' });
   const [openTask, setOpenTask] = useState<string | null>(null);
   const [swimlaneError, setSwimlaneError] = useState<string | null>(null);
@@ -139,9 +141,19 @@ export function PjBoardPanel({ projectId, onChange, openTaskRequest, onOpenTaskR
   const labelColor = (name: string) => meta?.labels.find((l) => l.name === name)?.color || 'zinc';
 
   const bq = boardQuery.trim().toLowerCase();
-  const filterTasks = (tasks: Task[]): Task[] => (bq
-    ? tasks.filter((t) => t.title.toLowerCase().includes(bq) || t.ref.toLowerCase().includes(bq) || (t.assigneeName || '').toLowerCase().includes(bq))
-    : tasks);
+  // FIX-projects-006: the board filtered by text only — label and
+  // assignee filters were missing (assignee existed solely as a
+  // swimlane grouping). All three filters compose.
+  const filterTasks = (tasks: Task[]): Task[] => tasks.filter((t) => {
+    if (bq && !(t.title.toLowerCase().includes(bq) || t.ref.toLowerCase().includes(bq) || (t.assigneeName || '').toLowerCase().includes(bq))) return false;
+    if (labelFilter && !t.labels.includes(labelFilter)) return false;
+    if (assigneeFilter === '__unassigned' && t.assigneeId) return false;
+    if (assigneeFilter && assigneeFilter !== '__unassigned') {
+      const member = meta?.members.find((m) => m.id === assigneeFilter);
+      if (t.assigneeId !== assigneeFilter && (!member || t.assigneeName !== member.name)) return false;
+    }
+    return true;
+  });
 
   const renderCard = (t: Task) => (
     <li key={t.id} className="bg-lattice-surface border border-lattice-border rounded-lg p-2">
@@ -210,6 +222,17 @@ export function PjBoardPanel({ projectId, onChange, openTaskRequest, onOpenTaskR
         <input value={boardQuery} onChange={(e) => setBoardQuery(e.target.value)} placeholder="Search board…"
           aria-label="Search board"
           className="min-w-[130px] flex-1 bg-lattice-void border border-lattice-border rounded-lg px-2 py-1.5 text-xs text-white" />
+        <select value={labelFilter} onChange={(e) => setLabelFilter(e.target.value)} aria-label="Filter by label"
+          className="bg-lattice-void border border-lattice-border rounded-lg px-2 py-1.5 text-xs text-white">
+          <option value="">All labels</option>
+          {(meta?.labels || []).map((l) => <option key={l.id} value={l.name}>{l.name}</option>)}
+        </select>
+        <select value={assigneeFilter} onChange={(e) => setAssigneeFilter(e.target.value)} aria-label="Filter by assignee"
+          className="bg-lattice-void border border-lattice-border rounded-lg px-2 py-1.5 text-xs text-white">
+          <option value="">All assignees</option>
+          <option value="__unassigned">Unassigned</option>
+          {(meta?.members || []).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+        </select>
         <span className="text-[11px] text-gray-400 ml-auto">Swimlanes</span>
         <select value={groupBy} onChange={(e) => setGroupBy(e.target.value)}
           className="bg-lattice-void border border-lattice-border rounded-lg px-2 py-1.5 text-xs text-white">
@@ -228,7 +251,7 @@ export function PjBoardPanel({ projectId, onChange, openTaskRequest, onOpenTaskR
               <div key={col.id} className={cn('bg-lattice-surface/50 border-t-2 rounded-lg p-2', over ? 'border-rose-600' : 'border-indigo-700')}>
                 <div className="flex items-center justify-between gap-1 mb-1.5">
                   <p className="text-[10px] font-semibold text-gray-400 uppercase">
-                    {col.label} <span className={cn('tabular-nums', over ? 'text-rose-400' : 'text-gray-600')}>{tasks.length}{limit > 0 ? `/${limit}` : ''}</span>
+                    {col.label} <span className={cn('tabular-nums', over ? 'text-rose-400' : 'text-lattice-muted')}>{tasks.length}{limit > 0 ? `/${limit}` : ''}</span>
                   </p>
                   <input
                     type="number"
@@ -289,7 +312,7 @@ function cssColor(c: string): string {
     red: '#dc2626', rose: '#e11d48', orange: '#ea580c', amber: '#d97706', yellow: '#ca8a04',
     lime: '#65a30d', green: '#16a34a', emerald: '#059669', teal: '#0d9488', cyan: '#0891b2',
     sky: '#0284c7', blue: '#2563eb', indigo: '#4f46e5', violet: '#7c3aed', purple: '#9333ea',
-    fuchsia: '#c026d3', pink: '#db2777', zinc: '#52525b',
+    fuchsia: '#c026d3', pink: '#db2777', zinc: '#a1a1aa',
   };
-  return map[c] || '#52525b';
+  return map[c] || '#a1a1aa';
 }

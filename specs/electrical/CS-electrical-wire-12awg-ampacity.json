@@ -1,0 +1,64 @@
+{
+  "id": "CS-electrical-wire-12awg-ampacity",
+  "lens": "electrical",
+  "ticket": "FIX-electrical-001",
+  "why": "24 A non-continuous over 10 ft picks 12 AWG at its NEC 310.16 75°C copper ampacity of 25 A (not 35 A, the 10 AWG value)",
+  "path": "/lenses/electrical",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "NEC Calculators"
+      }
+    },
+    {
+      "do": "fill",
+      "target": {
+        "role": "spinbutton",
+        "name": "Load (amps)"
+      },
+      "value": "24"
+    },
+    {
+      "do": "fill",
+      "target": {
+        "role": "spinbutton",
+        "name": "One-way distance (ft)"
+      },
+      "value": "10"
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "checkbox",
+        "name": "Continuous load (125%)"
+      }
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Size wire"
+      }
+    },
+    {
+      "do": "wait",
+      "for": {
+        "text": "Design load"
+      }
+    }
+  ],
+  "expect": [
+    {
+      "text": {
+        "target": {
+          "text": "Design load"
+        },
+        "contains": "12 AWG (25A)"
+      }
+    }
+  ]
+}

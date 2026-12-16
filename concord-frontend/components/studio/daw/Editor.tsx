@@ -6,32 +6,36 @@
  * useStudioProject (undo + autosave); the audio clock never re-renders React.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { LayoutList, Grid3x3 } from 'lucide-react';
+import { LayoutList, Grid3x3, Sparkles } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import type { DAWProject, DAWTrack, DAWClip, SynthPreset } from '@/lib/daw/types';
+import type { DAWProject, DAWTrack, DAWClip, SynthPreset, TrackRole } from '@/lib/daw/types';
 import { getStudioEngine } from '@/lib/daw/playback-engine';
+import { editorEmptyHint } from '@/lib/daw/editor-hint';
 import { assetMeta, newId, trackKind, createTrack, createBus, createVca, effect, createMidiClip, note as mkNote, setTransportBpm, writeTempoPoints, type NewTrackKind } from '@/lib/daw/project';
-import { beatAfter, beatsPerBar, bpmAt, projectTempoPoints } from '@/lib/daw/tempo-map';
+import { beatsPerBar, bpmAt, projectTempoPoints } from '@/lib/daw/tempo-map';
 import { editClipFromKey, rippleDelete } from '@/lib/daw/clip-edit';
-import { planRecording, recordingStartBeat } from '@/lib/daw/record-plan';
+import { alignCapture, planRecording, recordingStartBeat } from '@/lib/daw/record-plan';
 import { addTake } from '@/lib/daw/takes';
 import type { AudioTake } from '@/lib/daw/take-types';
 import { detectClipKey } from '@/lib/daw/dsp/pitch/key-detect';
 import { isDrumInstrument } from '@/lib/daw/presets';
-import { trackSampleChannel } from '@/lib/daw/sampler';
+import { chopSlices, trackSampleChannel, type Chop } from '@/lib/daw/sampler';
 import { classifyMusicItem } from '@/lib/daw/music-filter';
 import { parseMidiFile } from '@/lib/daw/midi-file';
 import { putAudio } from '@/lib/daw/audio-store';
+import { renderStockSound, stockSound, stockTrackRole } from '@/lib/daw/stock-sounds';
 import { studioTransport, browserLocalStore, type LibraryItem } from '@/lib/daw/studio-api';
 import { resolveAudio } from '@/lib/daw/persistence';
 import { showToast } from '@/components/common/Toasts';
 import { useStudioProject } from './useStudioProject';
 import { useInputRecorder } from './useInputRecorder';
 import { useTransportState } from './engine-hooks';
+import { useAutomationWrite } from './useAutomationWrite';
 import { TransportBar } from './TransportBar';
 import { ArrangeView } from './ArrangeView';
 import { SessionGrid } from './SessionGrid';
 import { MidiClipPane } from './MidiClipPane';
+import { EditorDock } from './EditorDock';
 import { DevicePanel } from './DevicePanel';
 import { MixerPanel, MASTER_ID } from './MixerPanel';
 import { Inspector, MasterPanel } from './Inspector';
@@ -40,11 +44,33 @@ import { ExportDialog, AutoMixDialog, VersionsDialog, AskProducerDialog } from '
 import { AudioClipPane } from './AudioClipPane';
 import { PublishDialog } from './PublishDialog';
 import * as ops from './ops';
+import { CollabPanel } from '../CollabPanel';
+import { StudioKeepMenu } from '../StudioKeepMenu';
+import { boothFontVars } from '../booth/boothFonts';
+import { ROOM_KEY, parseRoom, roomFromKey, type Room } from '../booth/rooms';
+import { SongSections } from '../booth/SongSections';
+import { LyricsPad } from '../booth/LyricsPad';
+import type { SectionMark } from '@/lib/daw/lyrics';
+import { addGroupBus } from '@/lib/daw/groups';
+import { Tuner } from '../booth/Tuner';
+import { TuneVocal } from '../booth/TuneVocal';
+import { VuMeter } from '../booth/VuMeter';
+import { MidiLearn } from '../booth/MidiLearn';
+import { ChainShelf } from '../booth/ChainShelf';
+import { GroovePicker } from '../booth/GroovePicker';
+import { MasterLoudness } from '../booth/MasterLoudness';
+import { ReferenceAB } from '../booth/ReferenceAB';
+import { SpectrumAnalyzer } from '../booth/SpectrumAnalyzer';
+import { ScoreWorld } from '../booth/ScoreWorld';
+import '../booth/booth.css';
 import { useTakeLane } from './useTakeLane';
+import { quietSiteMusic } from '@/lib/daw/quiet-music';
+import { blurAfterSpace, spacePlaysFrom } from '@/lib/daw/space-key';
+import { patchForInstrumentChange, roleFromFileName, uniqueTrackName } from '@/lib/daw/track-naming';
 
 export const LAST_PROJECT_KEY = 'concord-studio-last-project';
 
-type BottomTab = 'editor' | 'devices' | 'mixer';
+type BottomTab = 'editor' | 'devices';
 type DialogKind = null | 'export' | 'automix' | 'versions' | 'producer' | 'publish';
 
 interface RecordingState { trackIds: string[]; beat0Time: number; startBeat: number }
@@ -62,12 +88,30 @@ export interface StudioEditorProps {
 
 export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps) {
   const api = useStudioProject(initial, initialRev);
-  const { project, edit } = api;
+  const { project } = api;
   const engine = getStudioEngine();
   const armedAudioId = project.tracks.find((t) => t.armed && trackKind(t) === 'audio')?.id ?? null;
   const rec = useInputRecorder(armedAudioId);
   const { state: transport, launched } = useTransportState();
+  const edit = useAutomationWrite(api.edit, engine, transport);
   const [view, setView] = useState<'arrange' | 'session'>('arrange');
+  const [room, setRoomState] = useState<Room>(() => {
+    try {
+      return parseRoom(new URLSearchParams(window.location.search).get('room')) ?? parseRoom(localStorage.getItem(ROOM_KEY)) ?? 'write';
+    } catch { return 'write'; }
+  });
+  const setRoom = useCallback((r: Room) => {
+    setRoomState(r);
+    try {
+      const u = new URL(window.location.href);
+      u.searchParams.set('room', r);
+      window.history.replaceState(window.history.state, '', u.toString());
+      localStorage.setItem(ROOM_KEY, r);
+    } catch { /* noop */ }
+  }, []);
+  // The Write room always shows the arrangement (takes and comping live there).
+  const shownView = room === 'write' ? 'arrange' : view;
+  const [songSections, setSongSections] = useState<SectionMark[]>([]);
   const [bottom, setBottom] = useState<BottomTab>('editor');
   const [selTrack, setSelTrack] = useState<string | null>(() => initial.tracks.find((t) => t.armed)?.id || initial.tracks.find((t) => t.type !== 'master')?.id || null);
   const [selClip, setSelClip] = useState<string | null>(null);
@@ -76,6 +120,7 @@ export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps)
   const [recording, setRecording] = useState<RecordingState | null>(null);
   const [dialog, setDialog] = useState<DialogKind>(null);
   const [importing, setImporting] = useState(false);
+  const takeFileRef = useRef<HTMLInputElement>(null);
   const projectRef = useRef(project);
   // Handlers read the latest project without subscribing the audio clock to React.
   // eslint-disable-next-line react-hooks/refs
@@ -87,7 +132,7 @@ export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps)
   const bpb = beatsPerBar(project.timeSignature);
 
   useEffect(() => { engine.setMetronome(metronome); }, [engine, metronome]);
-  useEffect(() => { engine.setMode(view); }, [engine, view]);
+  useEffect(() => { engine.setMode(shownView); }, [engine, shownView]);
   useEffect(() => () => engine.stop(), [engine]);
   // A brand-new project is created on the server right away (not on first edit).
   useEffect(() => {
@@ -115,7 +160,9 @@ export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps)
       if (t && trackKind(t) === 'audio' && !rec.isOpen()) void rec.openInput(); // inside the click gesture (Safari/iOS)
       setSelTrack(id);
     }
-    edit((p) => ops.mapTrack(p, id, (t) => ({ ...t, ...patch })), key);
+    // A studio-picked name and role follow a new instrument; a typed name stays.
+    const full = typeof patch.instrumentId === 'string' ? { ...patch, ...patchForInstrumentChange(projectRef.current, id, patch.instrumentId) } : patch;
+    edit((p) => ops.mapTrack(p, id, (t) => ({ ...t, ...full })), key);
   }, [edit, rec]);
   const onClip = useCallback((patch: Partial<DAWClip>, key?: string) => {
     if (!selClip) return;
@@ -142,11 +189,31 @@ export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps)
   }, [engine]);
   const takes = useTakeLane(projectRef, edit, storeAudio);
 
-  const placeAudio = useCallback((trackId: string | null, beat: number, id: string, meta: ReturnType<typeof assetMeta>, name: string) => {
+  /** Load an asset into a sampler track and chop it at its hits. Undo puts the old sample back. */
+  const loadIntoSampler = useCallback((trackId: string, assetId: string, name: string, meta?: ReturnType<typeof assetMeta>) => {
+    const pcm = engine.audioMap().get(assetId);
+    const chop: Chop = { kind: 'transient' };
+    const slices = pcm?.channels[0] ? chopSlices(pcm.channels[0], pcm.sampleRate, chop) : [];
+    edit((p) => {
+      const q: DAWProject = meta ? { ...p, audioAssets: { ...(p.audioAssets || {}), [assetId]: meta }, sampleRate: p.sampleRate || meta.sampleRate } : p;
+      return ops.loadSample(q, trackId, assetId, slices);
+    });
+    setSelTrack(trackId);
+    const trackName = projectRef.current.tracks.find((t) => t.id === trackId)?.name || 'the sampler';
+    showToast('success', slices.length ? `Loaded "${name}" into ${trackName}, chopped into ${slices.length} slice${slices.length === 1 ? '' : 's'}` : `Loaded "${name}" into ${trackName}`);
+  }, [edit, engine]);
+
+  const placeAudio = useCallback((trackId: string | null, beat: number, id: string, meta: ReturnType<typeof assetMeta>, name: string, role?: TrackRole) => {
+    const dropOn = trackId ? projectRef.current.tracks.find((t) => t.id === trackId) : undefined;
+    if (ops.isSamplerTrack(dropOn)) { loadIntoSampler(dropOn!.id, id, name, meta); return; }
     const lengthBeats = (meta.duration * bpmAt(projectTempoPoints(projectRef.current), Math.max(0, beat))) / 60;
     let target = trackId ? projectRef.current.tracks.find((t) => t.id === trackId && trackKind(t) === 'audio') : undefined;
     let newTrack: DAWTrack | null = null;
-    if (!target) { newTrack = createTrack('audio', projectRef.current.tracks.length, { name: name.replace(/\.[a-z0-9]+$/i, '').slice(0, 40) }); target = newTrack; }
+    if (!target) {
+      const p0 = projectRef.current;
+      newTrack = createTrack('audio', p0.tracks.length, { name: uniqueTrackName(p0, name.replace(/\.[a-z0-9]+$/i, '').slice(0, 40)), role: role || roleFromFileName(name) });
+      target = newTrack;
+    }
     const tid = target.id;
     edit((p) => {
       let q: DAWProject = { ...p, audioAssets: { ...(p.audioAssets || {}), [id]: meta }, sampleRate: p.sampleRate || meta.sampleRate };
@@ -154,7 +221,23 @@ export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps)
       return ops.addAudioClip(q, tid, Math.max(0, beat), lengthBeats, id, name).project;
     });
     setSelTrack(tid);
-  }, [edit]);
+  }, [edit, loadIntoSampler]);
+
+  const moveClip = useCallback((clipId: string, trackId: string, beat: number) => {
+    const p = projectRef.current;
+    const found = ops.findClip(p, clipId);
+    if (!found) return;
+    const target = p.tracks.find((t) => t.id === trackId);
+    const action = ops.clipDropAction(target, found.clip);
+    if (action === 'sample' && found.clip.audioBufferId) {
+      // The clip stays where it was; the sampler gets a copy of its audio.
+      loadIntoSampler(trackId, found.clip.audioBufferId, found.clip.name);
+      if (beat !== found.clip.startBeat) edit((q) => ops.moveClip(q, clipId, found.track.id, beat));
+      return;
+    }
+    if (action === 'none') showToast('info', found.clip.type === 'audio' ? 'Audio clips go on audio tracks, or onto a sampler to load it.' : 'MIDI clips go on instrument and drum tracks.');
+    edit((q) => ops.moveClip(q, clipId, trackId, beat));
+  }, [edit, loadIntoSampler]);
 
   const importMidi = useCallback((buf: ArrayBuffer, name: string, beat: number) => {
     const parsed = parseMidiFile(buf);
@@ -163,7 +246,11 @@ export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps)
       const empty = !p.tracks.some((t) => t.clips.length);
       let tracks = [...p.tracks];
       parsed.tracks.forEach((pt) => {
-        const t = createTrack(pt.isDrums ? 'drums' : 'instrument', tracks.length, { name: pt.name || name.replace(/\.[a-z]+$/i, '') });
+        const label = pt.name || name.replace(/\.[a-z]+$/i, '');
+        const t = createTrack(pt.isDrums ? 'drums' : 'instrument', tracks.length, {
+          name: uniqueTrackName({ tracks }, label),
+          role: pt.isDrums ? 'drums' : roleFromFileName(label) === 'other' ? 'keys' : roleFromFileName(label),
+        });
         const len = Math.max(bpb, Math.ceil(Math.max(...pt.notes.map((n) => n.startBeat + n.lengthBeats)) / bpb) * bpb);
         const c = createMidiClip(t, beat, len, pt.notes.map((n) => mkNote(n.pitch, n.startBeat, n.lengthBeats, n.velocity)));
         c.name = pt.name || name;
@@ -225,6 +312,53 @@ export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps)
     }
   }, [importFiles]);
 
+  // ── stock sounds ──
+  const placeStock = useCallback(async (stockId: string, trackId: string | null, beat: number) => {
+    const s = stockSound(stockId);
+    if (!s) return;
+    const role = stockTrackRole(s.category);
+    // Reuse the asset if this song already has the sound loaded, so ten kicks are one file, not ten.
+    const have = Object.values(projectRef.current.audioAssets || {}).find((a) => a.stockId === stockId && engine.audioMap().has(a.id));
+    if (have) { placeAudio(trackId, beat, have.id, have, s.name, role); return; }
+    const r = renderStockSound(stockId, engine.ctx.sampleRate);
+    if (!r) { showToast('error', `Couldn't make "${s.name}"`); return; }
+    // Copy: the render is cached and shared, and clip edits must not change the cache.
+    const { id, meta } = await storeAudio(s.name, r.channels.map((c) => c.slice()), r.sampleRate);
+    placeAudio(trackId, beat, id, { ...meta, stockId }, s.name, role);
+  }, [engine, placeAudio, storeAudio]);
+
+  const [previewing, setPreviewing] = useState<string | null>(null);
+  const previewSrc = useRef<AudioBufferSourceNode | null>(null);
+  const previewTok = useRef(0);
+  const previewStock = useCallback(async (stockId: string | null) => {
+    const tok = ++previewTok.current;
+    const prev = previewSrc.current;
+    previewSrc.current = null;
+    if (prev) { try { prev.stop(); } catch { /* already ended */ } }
+    setPreviewing(stockId);
+    if (!stockId) return;
+    await engine.resume();
+    if (tok !== previewTok.current) return; // a newer click already took over
+    const r = renderStockSound(stockId, engine.ctx.sampleRate);
+    if (!r) { setPreviewing(null); return; }
+    const ctx = engine.ctx;
+    const buf = ctx.createBuffer(r.channels.length, r.channels[0].length, r.sampleRate);
+    r.channels.forEach((c, i) => buf.copyToChannel(c as Float32Array<ArrayBuffer>, i));
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const g = ctx.createGain();
+    g.gain.value = 0.7; // about -3 dB, so auditions sit near the mix level instead of at full scale
+    src.connect(g).connect(ctx.destination);
+    src.onended = () => {
+      if (previewSrc.current !== src) return;
+      previewSrc.current = null;
+      setPreviewing(null);
+    };
+    previewSrc.current = src;
+    src.start();
+  }, [engine]);
+  useEffect(() => () => { try { previewSrc.current?.stop(); } catch { /* noop */ } }, []);
+
   const onDropItem = useCallback((trackId: string | null, beat: number, payload: string) => {
     let data: BrowserPayload | null = null;
     try { data = JSON.parse(payload) as BrowserPayload; } catch { return; }
@@ -235,8 +369,10 @@ export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps)
       else addTrackOf(wantDrums ? 'drums' : 'instrument', data.instrumentId);
     } else if (data.type === 'library' && data.item) {
       void placeLibraryItem(data.item, trackId, beat);
+    } else if (data.type === 'stock' && data.stockId) {
+      void placeStock(data.stockId, trackId, beat);
     }
-  }, [addTrackOf, onTrack, placeLibraryItem]);
+  }, [addTrackOf, onTrack, placeLibraryItem, placeStock]);
 
   // ── recording ──
   const startRecording = useCallback(async () => {
@@ -249,7 +385,7 @@ export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps)
         targets = [sel.id];
         edit((q) => ops.mapTrack(q, sel.id, (t) => ({ ...t, armed: true })));
       } else {
-        const t = { ...createTrack('audio', p.tracks.length, { name: 'Vocal' }), armed: true };
+        const t = { ...createTrack('audio', p.tracks.length, { name: uniqueTrackName(p, 'Vocal'), role: 'vocal' }), armed: true };
         edit((q) => ({ ...q, tracks: [...q.tracks, t] }));
         targets = [t.id];
         setSelTrack(t.id);
@@ -280,12 +416,9 @@ export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps)
     if (!take) { showToast('warning', 'Nothing was captured. Check the input meter.'); return; }
     const map = projectTempoPoints(projectRef.current);
     const sr = take.sampleRate;
-    const skip = Math.round((r.beat0Time - take.startTime) * sr);
-    let startBeat = r.startBeat;
-    let channels = take.channels;
-    if (skip > 0) channels = channels.map((c) => c.slice(Math.min(skip, c.length)));
-    else if (skip < 0) startBeat = beatAfter(map, r.startBeat, -skip / sr);
-    if (channels[0].length < sr * 0.1) { showToast('info', 'Take too short — stopped during the count-in.'); return; }
+    const aligned = alignCapture({ channels: take.channels, sampleRate: sr, startTime: take.startTime, beat0Time: r.beat0Time, startBeat: r.startBeat, points: map });
+    if ('error' in aligned) { showToast('info', 'Take too short — stopped during the count-in.'); return; }
+    const { channels, startBeat } = aligned;
     const planned = planRecording({ channels, sampleRate: sr, startBeat, transport: projectRef.current.transport, points: map });
     if (!planned.pieces.length) { showToast('warning', planned.error || 'Nothing was captured.'); return; }
     const baseN = Object.keys(projectRef.current.audioAssets || {}).length;
@@ -324,12 +457,24 @@ export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps)
   }, [edit, engine, rec, storeAudio]);
 
   // ── transport ──
-  const onPlay = useCallback(() => { void engine.play(view === 'session' ? 0 : engine.getBeat()); }, [engine, view]);
+  const onPlay = useCallback(() => { void quietSiteMusic(); void engine.play(shownView === 'session' ? 0 : engine.getBeat()); }, [engine, shownView]);
   const onStop = useCallback(() => {
     if (recordingRef.current) { void finishRecording(); return; }
     if (engine.isPlaying) engine.stop(); else engine.seek(0);
   }, [engine, finishRecording]);
-  const onRecord = useCallback(() => { if (recordingRef.current) void finishRecording(); else void startRecording(); }, [finishRecording, startRecording]);
+  // The mic or interface went away mid-take: keep what was sung and say so,
+  // rather than leave the song playing into a dead input.
+  const inputLost = !!recording && !rec.state.open && !!rec.state.error;
+  useEffect(() => {
+    if (!inputLost) return;
+    showToast('warning', 'Your input disconnected. The take up to that point is saved.');
+    void finishRecording();
+  }, [inputLost, finishRecording]);
+  const onRecord = useCallback(() => {
+    if (recordingRef.current) { void finishRecording(); return; }
+    void quietSiteMusic();
+    void startRecording();
+  }, [finishRecording, startRecording]);
   const toggleLoop = useCallback(() => edit((p) => {
     const t = p.transport;
     const end = t.loopEnd > t.loopStart ? t.loopEnd : t.loopStart + bpb * 4;
@@ -339,9 +484,16 @@ export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps)
   // ── keyboard ──
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || isTyping(e.target) || dialog) return;
+      if (e.defaultPrevented || dialog) return;
+      if (e.code === 'Space' && !e.metaKey && !e.ctrlKey && !e.altKey && spacePlaysFrom(e.target)) {
+        e.preventDefault();
+        // A clicked checkbox or button would still act on key-up; move focus off it.
+        if (e.target instanceof HTMLElement && blurAfterSpace(e.target)) e.target.blur();
+        if (engine.isPlaying || recordingRef.current) onStop(); else onPlay();
+        return;
+      }
+      if (isTyping(e.target)) return;
       const mod = e.metaKey || e.ctrlKey;
-      if (e.code === 'Space') { e.preventDefault(); if (engine.isPlaying || recordingRef.current) onStop(); else onPlay(); return; }
       if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) api.redo(); else api.undo(); return; }
       if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); api.redo(); return; }
       if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); void api.saveNow(); return; }
@@ -358,6 +510,9 @@ export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps)
         if (next && next !== projectRef.current) { e.preventDefault(); edit(() => next); return; }
       }
       const k = e.key.toLowerCase();
+      const toRoom = roomFromKey(e.key);
+      if (toRoom) { e.preventDefault(); setRoom(toRoom); return; }
+      if (e.key === 'Escape' && selClip) { e.preventDefault(); setSelClip(null); return; }
       if (k === 'r') { e.preventDefault(); onRecord(); }
       else if (k === 'l') { e.preventDefault(); toggleLoop(); }
       else if (k === 'k') { e.preventDefault(); setMetronome((m) => !m); }
@@ -366,12 +521,12 @@ export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps)
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [api, dialog, edit, engine, onPlay, onRecord, onStop, selClip, toggleLoop]);
+  }, [api, dialog, edit, engine, onPlay, onRecord, onStop, selClip, setRoom, toggleLoop]);
 
   // Unsaved-work guard while a save is pending.
   useEffect(() => {
     const h = (e: BeforeUnloadEvent) => {
-      if (recordingRef.current || api.save.status === 'saving' || api.save.status === 'unsaved') { e.preventDefault(); e.returnValue = ''; }
+      if (recordingRef.current || api.save.status === 'saving' || api.save.status === 'unsaved' || api.save.status === 'waiting') { e.preventDefault(); e.returnValue = ''; }
     };
     window.addEventListener('beforeunload', h);
     return () => window.removeEventListener('beforeunload', h);
@@ -380,16 +535,148 @@ export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps)
   const back = useCallback(() => { engine.stop(); void api.saveNow().finally(onBack); }, [api, engine, onBack]);
   const playhead = () => Math.max(0, engine.getBeat());
 
-  const tabs: Array<[BottomTab, string]> = [['editor', clip?.type === 'audio' ? 'Clip' : 'Piano roll'], ['devices', 'Devices'], ['mixer', 'Mixer']];
+  const tabs: Array<[BottomTab, string]> = [['editor', clip?.type === 'audio' ? 'Clip' : 'Piano roll'], ['devices', 'Devices']];
+  const armedTrack = project.tracks.find((t) => t.id === armedAudioId) || null;
+  const vocalFx = (track?.type === 'audio' ? track : armedTrack)?.effectChain.find((e) => e.type === 'pitchCorrect' && e.enabled !== false)?.id ?? null;
+  const loopRange = (s: number, e: number) => edit((p) => ({ ...p, transport: { ...p.transport, loopEnabled: true, loopStart: s, loopEnd: Math.max(e, s + 1) } }));
+  /** Picking another track drops a clip selected on a different track, so the inspector follows the track. */
+  const selectTrack = (id: string) => { setSelTrack(id); setSelClip((c) => ops.clipOnTrack(projectRef.current, c, id)); };
+  const selectClip = (id: string | null) => { setSelClip(id); if (id) { const f = ops.findClip(projectRef.current, id); if (f) setSelTrack(f.track.id); setBottom('editor'); } };
+
+  const arrange = (
+    <ArrangeView
+      project={project}
+      beatWidth={bw}
+      selectedTrackId={selTrack}
+      selectedClipId={selClip}
+      recordingTrackIds={recording?.trackIds || []}
+      onSelectTrack={selectTrack}
+      onSelectClip={selectClip}
+      onAddTrack={(k) => addTrackOf(k)}
+      onCreateClip={(tid, clicked) => { const beat = ops.newClipStart(projectRef.current, tid, clicked); if (beat === null) return; const r = ops.addMidiClip(projectRef.current, tid, beat, bpb); if (r.clip) { edit(() => r.project); setSelClip(r.clip.id); setSelTrack(tid); setBottom('editor'); } }}
+      onMoveClip={moveClip}
+      onResizeClip={(cid, len) => edit((p) => ops.resizeClip(p, cid, len))}
+      onPatchClip={(cid, patch) => edit((p) => ops.mapClip(p, cid, (c) => ({ ...c, ...patch })))}
+      onSeek={(b) => engine.seek(b)}
+      onSetLoop={(s, e) => edit((p) => ({ ...p, transport: { ...p.transport, loopEnabled: true, loopStart: s, loopEnd: e } }))}
+      onTrackChange={onTrack}
+      onDropFiles={(tid, beat, files) => void importFiles(files, tid, beat)}
+      onDropItem={onDropItem}
+      onZoom={setBw}
+      onTempo={(points) => edit((p) => writeTempoPoints(p, points), 'tempo')}
+      audition={takes.audition}
+      onAuditionTake={takes.onAudition}
+      onSwipeTake={takes.onSwipe}
+      onRenameTake={takes.onRename}
+      onDeleteTake={takes.onDelete}
+      onStarTake={takes.onStar}
+      onCycleTake={takes.onCycle}
+      onFlattenComp={(id) => void takes.onFlatten(id)}
+    />
+  );
+
+  const session = (
+    <SessionGrid
+      project={project}
+      launched={launched}
+      selectedClipId={selClip}
+      selectedTrackId={selTrack}
+      onSelectTrack={selectTrack}
+      onSelectClip={(id) => selectClip(id)}
+      onCreateClip={(tid, slot) => { const r = ops.addMidiClip(projectRef.current, tid, 0, bpb, slot); if (r.clip) { edit(() => r.project); setSelClip(r.clip.id); setSelTrack(tid); setBottom('editor'); } }}
+      onLaunchClip={(tid, cid) => void engine.launchClip(tid, cid)}
+      onStopTrack={(tid) => engine.stopTrackClip(tid)}
+      onLaunchScene={(slot) => {
+        const map: Record<string, string> = {};
+        for (const t of projectRef.current.tracks) { const c = t.clips.find((x) => x.slot === slot); if (c) map[t.id] = c.id; }
+        void engine.launchScene(map);
+      }}
+      onAddTrack={(k) => addTrackOf(k)}
+      onDropFiles={(tid, slot, files) => void importFiles(files, tid, 0).then(() => {
+        // Imported clip lands at beat 0 of the arrangement; move the newest clip of that track into the slot.
+        edit((p) => ops.mapTrack(p, tid, (t) => { const last = t.clips[t.clips.length - 1]; return last && last.slot === undefined ? { ...t, clips: t.clips.map((c) => (c.id === last.id ? { ...c, slot } : c)) } : t; }));
+      })}
+    />
+  );
+
+  const clipEditor = clip && found && clip.type !== 'audio' ? (
+    <MidiClipPane
+      project={project}
+      track={found.track}
+      clip={clip}
+      playing={transport !== 'stopped'}
+      getBeat={() => engine.getBeat()}
+      onEdit={(fn, key) => edit(fn, key)}
+      onAudition={(pitch, vel) => engine.previewNote(found.track.id, pitch, vel)}
+    />
+  ) : clip && clip.type === 'audio' ? (
+    <AudioClipPane
+      clip={clip}
+      project={project}
+      pcm={clip.audioBufferId ? engine.audioMap().get(clip.audioBufferId) || null : null}
+      onEdits={(doc, key) => edit((p) => ops.mapClip(p, clip.id, (c) => ({ ...c, pitchEdits: doc || undefined })), key)}
+      onClip={(patch, key) => edit((p) => ops.mapClip(p, clip.id, (c) => ({ ...c, ...patch })), key)}
+      onProject={(next) => edit(() => next)}
+    />
+  ) : (
+    <div className="flex h-full items-center justify-center px-4 text-center text-xs text-zinc-600">
+      {editorEmptyHint(project, track)}
+    </div>
+  );
+
+  const devices = selTrack === MASTER_ID ? (
+    <MasterPanel
+      project={project}
+      onMastering={(m, key) => edit((p) => ({ ...p, masteringChain: m }), key)}
+      onInserts={(fx, key) => edit((p) => ({ ...p, masterBus: { ...p.masterBus, inserts: fx } }), key)}
+    />
+  ) : (
+    <div className="flex h-full min-h-0 flex-col">
+      <ChainShelf track={track} onEffects={(fx, key) => track && edit((p) => ops.setEffects(p, track.id, fx), key)} />
+      <div className="min-h-0 flex-1">
+        <DevicePanel
+          project={project}
+          track={track}
+          sample={trackSampleChannel(track, engine.audioMap())}
+          onTrack={(patch, key) => track && onTrack(track.id, patch, key)}
+          onEffects={(fx, key) => track && edit((p) => ops.setEffects(p, track.id, fx), key)}
+          onPreset={(pr, key) => edit((p) => ({ ...p, synthPresets: { ...p.synthPresets, [pr.id]: pr } }), key)}
+          onForkPreset={() => track && edit((p) => ops.forkTrackPreset(p, track.id))}
+          onLoadSample={(assetId) => track && loadIntoSampler(track.id, assetId, project.audioAssets?.[assetId]?.name || 'sample')}
+          onAudition={(pitch) => track && engine.previewNote(track.id, pitch, 110)}
+          onDropItem={(payload) => track && onDropItem(track.id, playhead(), payload)}
+          onImportFile={(file) => track && void importFiles([file], track.id, playhead())}
+        />
+      </div>
+    </div>
+  );
+
+  const inspector = (
+    <Inspector
+      project={project}
+      track={track}
+      clip={clip}
+      recorder={rec}
+      onTrack={(patch, key) => track && onTrack(track.id, patch, key)}
+      onClip={onClip}
+      onDeleteTrack={() => { if (!track) return; edit((p) => ops.removeTrack(p, track.id)); setSelTrack(null); setSelClip(null); }}
+      onDuplicateTrack={() => track && edit((p) => ops.duplicateTrack(p, track.id))}
+      onTransport={(patch) => edit((p) => ({ ...p, transport: { ...p.transport, ...patch } }))}
+      onProject={(next) => edit(() => next)}
+    />
+  );
+
+  const rail = 'flex w-full flex-shrink-0 flex-col gap-2 border-white/5 bg-[var(--bo-console)] p-2 sm:w-80 sm:overflow-y-auto sm:border-l';
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-[#0c0c11] text-zinc-200" data-testid="studio-editor">
+    <div className={cn('booth flex h-full min-h-0 flex-col', boothFontVars)} data-room={room} data-testid="studio-editor">
       <TransportBar
         project={project}
+        room={room}
+        onRoom={setRoom}
         transport={transport}
         recording={!!recording}
         metronome={metronome}
-        countInBars={countIn}
         save={api.save}
         canUndo={api.canUndo}
         canRedo={api.canRedo}
@@ -399,10 +686,8 @@ export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps)
         onRecord={onRecord}
         onToggleLoop={toggleLoop}
         onToggleMetronome={() => setMetronome((m) => !m)}
-        onCountIn={(bars) => void rec.setPrefs({ countInBars: bars })}
         onBpm={(bpm) => edit((p) => setTransportBpm(p, bpm), 'bpm')}
         onTimeSignature={(beats, unit) => edit((p) => ({ ...p, timeSignature: [Math.max(1, Math.min(16, Math.round(beats) || 4)), [2, 4, 8, 16].includes(unit) ? unit : 4] }))}
-        onSwing={(swing) => edit((p) => ({ ...p, transport: { ...p.transport, swing } }))}
         onKeyScale={(key, scale, scaleMask) => edit((p) => ({ ...p, key, scale, scaleMask }), 'key')}
         onDetectKey={() => detectClipKey(project, selClip, engine.audioMap())}
         onRename={(title) => edit((p) => ({ ...p, title }), 'title')}
@@ -413,174 +698,179 @@ export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps)
         onAutoMix={() => setDialog('automix')}
         onExport={() => setDialog('export')}
         onPublish={() => setDialog('publish')}
-        onAskProducer={() => setDialog('producer')}
       />
-      {/* FIX-music-002: below sm the three panes stack in a vertical
-          scroller — as one row they totalled ~1,056px (browser 224 +
-          centre 576 + inspector 256) inside a sideways scroller, so the
-          panes clipped and the Mixer tab sat off-screen untappable. */}
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto sm:flex-row sm:overflow-x-auto sm:overflow-y-hidden" data-testid="studio-workspace">
-        <BrowserPanel
-          project={project}
-          importing={importing}
-          onAddInstrument={(id) => addTrackOf(isDrumInstrument(id) ? 'drums' : 'instrument', id)}
-          onPlaceItem={(item) => void placeLibraryItem(item, selTrack, playhead())}
-          onImportFiles={(files) => void importFiles(files, track && trackKind(track) === 'audio' ? track.id : null, playhead())}
-        />
-        <div className="flex min-h-[480px] w-full shrink-0 flex-col sm:min-h-0 sm:w-auto sm:min-w-0 sm:flex-1">
-          <div className="flex h-8 flex-shrink-0 items-center gap-1 border-b border-white/5 px-2">
-            {([['arrange', 'Arrange', LayoutList], ['session', 'Session', Grid3x3]] as const).map(([v, label, Icon]) => (
-              <button key={v} onClick={() => setView(v)} className={cn('flex items-center gap-1 rounded px-2 py-0.5 text-[11px]', view === v ? 'bg-white/10 text-white' : 'text-zinc-500 hover:text-zinc-300')} data-testid={`studio-view-${v}`}>
-                <Icon className="h-3 w-3" /> {label}
-              </button>
-            ))}
-            <span className="ml-auto hidden text-[10px] text-zinc-600 sm:inline">Space play · R record · L loop · K click · ⌘Z undo</span>
+
+      {room === 'write' && (
+        // Write: the take on the timeline, song sections above it, and the booth rail (record, tuner, tune, session).
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto sm:flex-row sm:overflow-hidden" data-testid="booth-write">
+          <div className="flex min-h-[460px] min-w-0 flex-1 flex-col sm:min-h-0">
+            <SongSections key={project.id} projectId={project.id} beatsPerBar={bpb} onLoop={loopRange} onSections={setSongSections} />
+            <div className="min-h-0 flex-1">{arrange}</div>
+            {clip && <EditorDock id="write" defaultPct={34} testId="studio-dock-write">{clipEditor}</EditorDock>}
           </div>
-          <div className="min-h-0 flex-1">
-            {view === 'arrange' ? (
-              <ArrangeView
+          <aside className={rail} aria-label="Booth">
+            <section className="bo-metal flex items-center gap-3 rounded-lg border p-2.5" data-testid="booth-record">
+              <button
+                type="button"
+                onClick={onRecord}
+                aria-pressed={!!recording}
+                aria-label={recording ? 'Stop recording' : 'Record'}
+                className="bo-key flex h-16 w-16 flex-shrink-0 flex-col items-center justify-center gap-1 rounded-full"
+                data-testid="booth-record-key"
+              >
+                <span className="bo-rec-light h-5 w-5 rounded-full" data-on={recording ? 'true' : 'false'} aria-hidden />
+                <span className="text-[10px]">{recording ? 'Stop' : 'Rec'}</span>
+              </button>
+              <div className="min-w-0 flex-1">
+                <div className="bo-on-air bo-engrave text-sm" data-on={recording ? 'true' : 'false'}>{recording ? 'On air' : 'Standby'}</div>
+                <div className="truncate text-[11px] text-zinc-400">
+                  {armedTrack ? <>Recording onto <span className="bo-scribble px-1 text-xs">{armedTrack.name}</span></> : 'Arm a track (the red dot on its header) to record.'}
+                </div>
+                <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                  <select value={countIn} onChange={(e) => void rec.setPrefs({ countInBars: Number(e.target.value) })} className="h-6 rounded bg-black/40 px-1 text-[11px] text-zinc-200 outline-none" aria-label="Count-in before recording" data-testid="booth-count-in">
+                    <option value={0}>No count-in</option>
+                    <option value={1}>1-bar count-in</option>
+                    <option value={2}>2-bar count-in</option>
+                  </select>
+                  <button type="button" onClick={() => takeFileRef.current?.click()} disabled={importing} className="h-6 rounded px-1.5 text-[11px] text-zinc-300 underline-offset-2 hover:underline disabled:opacity-50" data-testid="booth-import-take">
+                    {importing ? 'Importing…' : 'Import a take'}
+                  </button>
+                  <input ref={takeFileRef} type="file" accept="audio/*" multiple className="hidden" aria-label="Import a recorded take" onChange={(e) => {
+                    const files = Array.from(e.target.files || []);
+                    e.target.value = '';
+                    const target = track && trackKind(track) === 'audio' ? track.id : armedAudioId;
+                    if (files.length) void importFiles(files, target, playhead());
+                  }} />
+                </div>
+              </div>
+            </section>
+            <div className="flex justify-center"><VuMeter read={() => rec.getLevel().rmsDb} label="Mic in" testId="booth-mic-vu" /></div>
+            <LyricsPad lyrics={project.lyrics ?? ''} sections={songSections} onChange={(lyrics) => edit((p) => ({ ...p, lyrics }), 'lyrics')} />
+            <Tuner fxId={vocalFx} />
+            <TuneVocal key={track?.id ?? "none"} project={project} track={track} getAudio={() => engine.audioMap()} onProject={(next) => edit(() => next)} />
+            <section className="bo-metal rounded-lg border p-2.5">
+              <span className="bo-engrave text-sm">Session</span>
+              <p className="mb-1.5 mt-0.5 text-[11px] text-zinc-500">Bring a producer in on this song, or ask for a starting idea.</p>
+              <button type="button" onClick={() => setDialog('producer')} className="bo-key mb-2 h-8 w-full rounded text-xs" data-testid="booth-ask-producer">Ask producer for an idea</button>
+              {project.id.startsWith('local_') ? <p className="text-[11px] text-zinc-500">Inviting collaborators opens once the song is saved.</p> : <CollabPanel projectId={project.id} />}
+              <StudioKeepMenu project={project.id.startsWith('local_') ? null : { id: project.id, name: project.title, bpm: project.bpm, timeSignature: `${project.timeSignature?.[0] ?? 4}/${project.timeSignature?.[1] ?? 4}`, tracks: project.tracks.filter((t) => t.type !== 'master').map((t) => ({ id: t.id, name: t.name, kind: t.type })) }} />
+            </section>
+          </aside>
+        </div>
+      )}
+
+      {room === 'produce' && (
+        // Produce: browser, arrangement or session clips, the piano roll and devices, and the inspector.
+        // FIX-music-002: below sm the panes stack in a vertical scroller so nothing clips off a phone.
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto sm:flex-row sm:overflow-x-auto sm:overflow-y-hidden" data-testid="studio-workspace">
+          <BrowserPanel
+            project={project}
+            importing={importing}
+            onAddInstrument={(id) => addTrackOf(isDrumInstrument(id) ? 'drums' : 'instrument', id)}
+            onPlaceItem={(item) => void placeLibraryItem(item, selTrack, playhead())}
+            onPlaceStock={(id) => void placeStock(id, selTrack, playhead())}
+            onPreviewStock={previewStock}
+            previewing={previewing}
+            onImportFiles={(files) => void importFiles(files, track && trackKind(track) === 'audio' ? track.id : null, playhead())}
+          />
+          <div className="flex min-h-[480px] w-full shrink-0 flex-col sm:min-h-0 sm:w-auto sm:min-w-0 sm:flex-1">
+            <div className="flex min-h-9 flex-shrink-0 flex-wrap items-center gap-1 border-b border-white/5 px-2">
+              {([['arrange', 'Arrange', LayoutList], ['session', 'Session', Grid3x3]] as const).map(([v, label, Icon]) => (
+                <button key={v} type="button" onClick={() => setView(v)} aria-pressed={view === v} className="bo-key flex h-6 items-center gap-1 rounded px-2 text-[11px]" data-testid={`studio-view-${v}`}>
+                  <Icon className="h-3 w-3" /> {label}
+                </button>
+              ))}
+              <span className="mx-1 h-4 w-px bg-white/10" />
+              <GroovePicker swing={project.transport.swing || 0} onSwing={(swing) => edit((p) => ({ ...p, transport: { ...p.transport, swing } }), 'swing')} />
+              <label className="flex items-center gap-1 text-[11px] text-zinc-500">
+                <input
+                  aria-label="Swing"
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={Math.max(0, Math.min(100, Math.round(project.transport.swing || 0)))}
+                  onChange={(e) => edit((p) => ({ ...p, transport: { ...p.transport, swing: Math.max(0, Math.min(100, Number(e.target.value) || 0)) } }), 'swing')}
+                  className="h-6 w-11 rounded bg-black/40 px-1 text-right text-[11px] text-zinc-100 outline-none"
+                  title="0 is straight. 100 delays off-eighths by a triplet eighth."
+                />
+                Swing
+              </label>
+              <button type="button" onClick={() => setDialog('producer')} className="bo-key flex h-6 items-center gap-1 rounded px-2 text-[11px]" data-testid="studio-ask-producer">
+                <Sparkles className="h-3 w-3" aria-hidden /> Ask producer
+              </button>
+              <span className="ml-auto hidden text-[10px] text-zinc-600 md:inline">Space play · R record · L loop · K click · 1 2 3 rooms · ⌘Z undo</span>
+            </div>
+            <div className="min-h-0 flex-1">{view === 'arrange' ? arrange : session}</div>
+            <EditorDock id="produce" defaultPct={40} testId="studio-dock-produce">
+              <div className="flex h-7 flex-shrink-0 items-center gap-1 border-b border-white/5 px-2 pr-8">
+                {tabs.map(([t, label]) => (
+                  <button key={t} type="button" onClick={() => setBottom(t)} aria-pressed={bottom === t} className={cn('rounded px-2 py-0.5 text-[11px] transition-colors', bottom === t ? 'bg-white/10 text-white' : 'text-zinc-500 hover:text-zinc-300')} data-testid={`studio-tab-${t}`}>{label}</button>
+                ))}
+                {selTrack === MASTER_ID && <span className="ml-2 text-[10px] text-zinc-500">Master</span>}
+              </div>
+              <div className="min-h-0 flex-1">{bottom === 'editor' ? clipEditor : devices}</div>
+            </EditorDock>
+          </div>
+          {inspector}
+        </div>
+      )}
+
+      {room === 'mix' && (
+        // Mix: the console across the room, the selected channel's inserts below, master meters and controllers on the right.
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto sm:flex-row sm:overflow-hidden" data-testid="booth-mix">
+          <div className="flex min-h-[560px] min-w-0 flex-1 flex-col sm:min-h-0">
+            <div className="min-h-[340px] flex-1">
+              <MixerPanel
+                size="console"
                 project={project}
-                beatWidth={bw}
                 selectedTrackId={selTrack}
-                selectedClipId={selClip}
-                recordingTrackIds={recording?.trackIds || []}
-                onSelectTrack={(id) => { setSelTrack(id); }}
-                onSelectClip={(id) => { setSelClip(id); if (id) { const f = ops.findClip(projectRef.current, id); if (f) setSelTrack(f.track.id); setBottom('editor'); } }}
-                onAddTrack={(k) => addTrackOf(k)}
-                onCreateClip={(tid, beat) => { const r = ops.addMidiClip(projectRef.current, tid, beat, bpb); if (r.clip) { edit(() => r.project); setSelClip(r.clip.id); setSelTrack(tid); setBottom('editor'); } }}
-                onMoveClip={(cid, tid, beat) => edit((p) => ops.moveClip(p, cid, tid, beat))}
-                onResizeClip={(cid, len) => edit((p) => ops.resizeClip(p, cid, len))}
-                onPatchClip={(cid, patch) => edit((p) => ops.mapClip(p, cid, (c) => ({ ...c, ...patch })))}
-                onSeek={(b) => engine.seek(b)}
-                onSetLoop={(s, e) => edit((p) => ({ ...p, transport: { ...p.transport, loopEnabled: true, loopStart: s, loopEnd: e } }))}
-                onTrackChange={onTrack}
-                onDropFiles={(tid, beat, files) => void importFiles(files, tid, beat)}
-                onDropItem={onDropItem}
-                onZoom={setBw}
-                onTempo={(points) => edit((p) => writeTempoPoints(p, points), 'tempo')}
-                audition={takes.audition}
-                onAuditionTake={takes.onAudition}
-                onSwipeTake={takes.onSwipe}
-                onRenameTake={takes.onRename}
-                onDeleteTake={takes.onDelete}
-                onStarTake={takes.onStar}
-                onCycleTake={takes.onCycle}
-                onFlattenComp={(id) => void takes.onFlatten(id)}
-              />
-            ) : (
-              <SessionGrid
-                project={project}
-                launched={launched}
-                selectedClipId={selClip}
-                selectedTrackId={selTrack}
-                onSelectTrack={setSelTrack}
-                onSelectClip={(id) => { setSelClip(id); const f = ops.findClip(projectRef.current, id); if (f) setSelTrack(f.track.id); setBottom('editor'); }}
-                onCreateClip={(tid, slot) => { const r = ops.addMidiClip(projectRef.current, tid, 0, bpb, slot); if (r.clip) { edit(() => r.project); setSelClip(r.clip.id); setSelTrack(tid); setBottom('editor'); } }}
-                onLaunchClip={(tid, cid) => void engine.launchClip(tid, cid)}
-                onStopTrack={(tid) => engine.stopTrackClip(tid)}
-                onLaunchScene={(slot) => {
-                  const map: Record<string, string> = {};
-                  for (const t of projectRef.current.tracks) { const c = t.clips.find((x) => x.slot === slot); if (c) map[t.id] = c.id; }
-                  void engine.launchScene(map);
-                }}
-                onAddTrack={(k) => addTrackOf(k)}
-                onDropFiles={(tid, slot, files) => void importFiles(files, tid, 0).then(() => {
-                  // Imported clip lands at beat 0 of the arrangement; move the newest clip of that track into the slot.
-                  edit((p) => ops.mapTrack(p, tid, (t) => { const last = t.clips[t.clips.length - 1]; return last && last.slot === undefined ? { ...t, clips: t.clips.map((c) => (c.id === last.id ? { ...c, slot } : c)) } : t; }));
+                onSelectTrack={selectTrack}
+                onTrack={onTrack}
+                onMasterVolume={(db) => edit((p) => ({ ...p, masterBus: { ...p.masterBus, volume: db } }), 'master-vol')}
+                onToggleMastering={() => edit((p) => ({ ...p, masteringChain: { ...p.masteringChain, enabled: !p.masteringChain.enabled } }))}
+                onAutomation={(mode) => edit((p) => ({ ...p, transport: { ...p.transport, automation: mode } }))}
+                onAddReturn={(kind, routeTrackId) => edit((p) => {
+                  if (kind === 'group') return addGroupBus(p, routeTrackId).project;
+                  const i = p.tracks.length;
+                  const t = kind === 'vca'
+                    ? createVca(i)
+                    : createBus(i, kind === 'reverb' ? 'Reverb' : 'Delay', [
+                      kind === 'reverb'
+                        ? effect('reverb', 'Reverb', { decay: 2.2, preDelay: 0.02 }, 1)
+                        : effect('delay', 'Delay', { time: 0.375, feedback: 0.35, tone: 5000 }, 0.35),
+                    ]);
+                  return { ...p, tracks: [...p.tracks, t] };
                 })}
               />
-            )}
-          </div>
-          <div className="flex h-[38%] min-h-[180px] flex-shrink-0 flex-col border-t border-white/5 bg-[#0f0f15]">
-            <div className="flex h-7 flex-shrink-0 items-center gap-1 border-b border-white/5 px-2">
-              {tabs.map(([t, label]) => (
-                <button key={t} onClick={() => setBottom(t)} className={cn('rounded px-2 py-0.5 text-[11px]', bottom === t ? 'bg-white/10 text-white' : 'text-zinc-500 hover:text-zinc-300')} data-testid={`studio-tab-${t}`}>{label}</button>
-              ))}
-              {selTrack === MASTER_ID && <span className="ml-2 text-[10px] text-zinc-500">Master</span>}
             </div>
-            <div className="min-h-0 flex-1">
-              {bottom === 'editor' && (
-                clip && found && clip.type !== 'audio' ? (
-                  <MidiClipPane
-                    project={project}
-                    track={found.track}
-                    clip={clip}
-                    playing={transport !== 'stopped'}
-                    getBeat={() => engine.getBeat()}
-                    onEdit={(fn, key) => edit(fn, key)}
-                    onAudition={(pitch, vel) => engine.previewNote(found.track.id, pitch, vel)}
-                  />
-                ) : clip && clip.type === 'audio' ? (
-                  <AudioClipPane
-                    clip={clip}
-                    project={project}
-                    pcm={clip.audioBufferId ? engine.audioMap().get(clip.audioBufferId) || null : null}
-                    onEdits={(doc, key) => edit((p) => ops.mapClip(p, clip.id, (c) => ({ ...c, pitchEdits: doc || undefined })), key)}
-                    onClip={(patch, key) => edit((p) => ops.mapClip(p, clip.id, (c) => ({ ...c, ...patch })), key)}
-                    onProject={(next) => edit(() => next)}
-                  />
-                ) : (
-                  <div className="flex h-full items-center justify-center text-xs text-zinc-600">
-                    {track && trackKind(track) !== 'audio' ? 'Double-click in the track lane (or an empty Session slot) to make a MIDI clip, then draw notes here.' : track ? 'Press R (or the record button) to record onto the armed track.' : 'Add a track to start.'}
-                  </div>
-                )
-              )}
-              {bottom === 'devices' && (
-                selTrack === MASTER_ID ? (
-                  <MasterPanel
-                    project={project}
-                    onMastering={(m, key) => edit((p) => ({ ...p, masteringChain: m }), key)}
-                    onInserts={(fx, key) => edit((p) => ({ ...p, masterBus: { ...p.masterBus, inserts: fx } }), key)}
-                  />
-                ) : (
-                  <DevicePanel
-                    project={project}
-                    track={track}
-                    sample={trackSampleChannel(track, engine.audioMap())}
-                    onTrack={(patch, key) => track && onTrack(track.id, patch, key)}
-                    onEffects={(fx, key) => track && edit((p) => ops.setEffects(p, track.id, fx), key)}
-                    onPreset={(pr, key) => edit((p) => ({ ...p, synthPresets: { ...p.synthPresets, [pr.id]: pr } }), key)}
-                  />
-                )
-              )}
-              {bottom === 'mixer' && (
-                <MixerPanel
-                  project={project}
-                  selectedTrackId={selTrack}
-                  onSelectTrack={(id) => setSelTrack(id)}
-                  onTrack={onTrack}
-                  onMasterVolume={(db) => edit((p) => ({ ...p, masterBus: { ...p.masterBus, volume: db } }), 'master-vol')}
-                  onToggleMastering={() => edit((p) => ({ ...p, masteringChain: { ...p.masteringChain, enabled: !p.masteringChain.enabled } }))}
-                  onAutomation={(mode) => edit((p) => ({ ...p, transport: { ...p.transport, automation: mode } }))}
-                  onAddReturn={(kind) => edit((p) => {
-                    const i = p.tracks.length;
-                    const track = kind === 'vca'
-                      ? createVca(i)
-                      : createBus(i, kind === 'reverb' ? 'Reverb' : 'Delay', [
-                        kind === 'reverb'
-                          ? effect('reverb', 'Reverb', { decay: 2.2, preDelay: 0.02 }, 1)
-                          : effect('delay', 'Delay', { time: 0.375, feedback: 0.35, tone: 5000 }, 0.35),
-                      ]);
-                    return { ...p, tracks: [...p.tracks, track] };
-                  })}
-                />
-              )}
+            <div className="flex h-[36%] min-h-[200px] flex-shrink-0 flex-col border-t border-white/5 bg-[var(--bo-console)]">
+              <div className="flex h-7 flex-shrink-0 items-center gap-2 border-b border-white/5 px-2">
+                <span className="bo-engrave text-xs">Inserts</span>
+                <span className="truncate text-[11px] text-zinc-400">{selTrack === MASTER_ID ? 'Master bus' : track ? track.name : 'Pick a channel'}</span>
+              </div>
+              <div className="min-h-0 flex-1">{devices}</div>
             </div>
           </div>
+          <aside className={rail} aria-label="Master">
+            <section className="bo-metal rounded-lg border p-2.5" data-testid="booth-master">
+              <span className="bo-engrave text-sm">Master</span>
+              <div className="mt-1.5 flex justify-center"><VuMeter read={() => engine.masterRmsDb()} label="Mix bus" testId="booth-master-vu" /></div>
+              <MasterLoudness />
+              <SpectrumAnalyzer />
+              <ReferenceAB control={engine.referenceControl} />
+              <button type="button" onClick={() => setSelTrack(MASTER_ID)} aria-pressed={selTrack === MASTER_ID} className="bo-key mt-2 h-8 w-full rounded text-[11px]" data-testid="booth-edit-mastering">Edit the mastering chain</button>
+            </section>
+            <ScoreWorld project={project} getAudio={() => engine.audioMap()} />
+            <MidiLearn
+              project={project}
+              selectedTrackId={selTrack}
+              onTrack={(id, patch, key) => onTrack(id, patch, key)}
+              onMasterVolume={(db) => edit((p) => ({ ...p, masterBus: { ...p.masterBus, volume: db } }), 'master-vol')}
+            />
+          </aside>
         </div>
-        <Inspector
-          project={project}
-          track={track}
-          clip={clip}
-          recorder={rec}
-          onTrack={(patch, key) => track && onTrack(track.id, patch, key)}
-          onClip={onClip}
-          onDeleteTrack={() => { if (!track) return; edit((p) => ops.removeTrack(p, track.id)); setSelTrack(null); setSelClip(null); }}
-          onDuplicateTrack={() => track && edit((p) => ops.duplicateTrack(p, track.id))}
-          onTransport={(patch) => edit((p) => ({ ...p, transport: { ...p.transport, ...patch } }))}
-          onProject={(next) => edit(() => next)}
-        />
-      </div>
+      )}
+
       {dialog === 'export' && <ExportDialog project={project} getAudio={() => engine.audioMap()} onClose={() => setDialog(null)} />}
       {dialog === 'publish' && <PublishDialog project={project} getAudio={() => engine.audioMap()} onClose={() => setDialog(null)} />}
       {dialog === 'automix' && (

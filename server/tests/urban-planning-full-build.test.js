@@ -1,9 +1,23 @@
 // Urban-planning full-build suite (B6) — pins Review 5's first-pass
 // findings F2/F3/F4/F5/F7 at the server layer:
 //   F2 census field fidelity — bachelor's-or-higher sums B15003 022–025;
-//      60+ commute sums B08303 014+015 (the 45–59 bucket _013 is a decoy);
+//      60+ commute sums B08303 012+013 (the 45–59 bucket _011 is a decoy);
 //      HUD income tiers are shaped into household-size rows, raw il* API
 //      keys never reach a surface.
+//   Disclosed update (FIX-urban-planning-001 honest-message build,
+//   office-ruled 2026-12-01): census-acs-county now refuses with
+//   "Census API key not configured" when CENSUS_API_KEY is unset
+//   (Census refuses keyless requests outright), so the F2 census leg
+//   sets a dummy key to reach its stubbed fetch. The leg's field-
+//   fidelity assertions are unchanged.
+//   Second disclosed update (FIX-urban-planning-001 variables build,
+//   desk diagnosis GB-1618, 2026-12-01): the F2-era mapping was itself
+//   wrong — B08303_014E/_015E do not exist (the table ends at _013E;
+//   verified against Census's published B08303 metadata: _011E is the
+//   45–59 bucket, _012E is 60–89, _013E is 90+). The stub below now
+//   carries the values under the true variable names; the computed
+//   percentages asserted are identical (27.5% from the same bucket
+//   values, the 45–59 decoy now under its true name _011E).
 //   F3 traffic — named ITE rates (LU 220 7.32/unit; LU 820 37.75/1,000 sq
 //      ft), the housing/commercial split and the basis string are printed;
 //      the pass's probe case (120 units + 15,000 sq ft) lands in its
@@ -37,12 +51,14 @@ beforeEach(() => {
 
 describe("F2 — census field fidelity", () => {
   it("sums the degree columns and the true 60+ commute buckets", async () => {
-    const headers = ["B01003_001E", "B19013_001E", "B01002_001E", "B15003_022E", "B15003_023E", "B15003_024E", "B15003_025E", "B15003_001E", "B25003_002E", "B25003_003E", "B08303_001E", "B08303_013E", "B08303_014E", "B08303_015E", "NAME", "state", "county"];
+    const headers = ["B01003_001E", "B19013_001E", "B01002_001E", "B15003_022E", "B15003_023E", "B15003_024E", "B15003_025E", "B15003_001E", "B25003_002E", "B25003_003E", "B08303_001E", "B08303_011E", "B08303_012E", "B08303_013E", "NAME", "state", "county"];
     // Truth: bachelors+ = (30+20+8+6)/100 = 64%; 60+ = (1750+1000)/10000 = 27.5%.
-    // _013 (45–59 min) = 270 is the decoy the pre-fix code read.
+    // _011 (45–59 min) = 270 is the decoy a wrong-bucket read would take.
     const row = ["100000", "90000", "38.0", "30000", "20000", "8000", "6000", "100000", "60000", "40000", "10000", "270", "1750", "1000", "Test County", "36", "061"];
     globalThis.fetch = async () => ({ ok: true, json: async () => [headers, row] });
+    process.env.CENSUS_API_KEY = "test-key-not-real";
     const r = await call("census-acs-county", ctxA, { stateFips: "36", countyFips: "061" });
+    delete process.env.CENSUS_API_KEY;
     assert.equal(r.ok, true);
     assert.equal(r.result.bachelorsPlusPct, 64);
     assert.equal(r.result.longCommutePct, 27.5);

@@ -62,9 +62,11 @@ describe('Sprint 15 — LensAgentPanel reusable', () => {
 // mounts in the extracted workspace component, not page.tsx itself.
 const LENS_SOURCE_OVERRIDE: Record<string, string> = {
   studio: 'components/studio/StudioDawWorkspace.tsx',
-  code: 'components/code/CodeEditorWorkspacePanel.tsx',
-  music: 'components/music/MusicWorkspace.tsx',
+  code: 'components/code/proof/ProofApp.tsx',
+  music: 'components/music/liner/LinerNotesApp.tsx',
   marketplace: 'components/marketplace/MarketplaceApp.tsx',
+  // Chambers (2026-12): legal/page.tsx is a thin wrapper; the shell mounts the FAB.
+  legal: 'components/legal/chambers/ChambersShell.tsx',
 };
 
 describe.each(LENSES_TO_CHECK)('Sprint 15 — %s lens mounts LensAgentFab', (lens) => {

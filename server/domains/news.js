@@ -12,6 +12,8 @@ import {
 import { getNewsRssPool, ensureNewsRssSource, dedupHashOf } from "../lib/news-sources.js";
 import { summaryForItem } from "../lib/news-summarizer.js";
 import { hostTier, contentPolicyFor } from "../lib/news-outlet-policy.js";
+import { registerNewsSituation } from "./news-situation.js";
+import { registerLensExportProvider } from "../lib/lens-export.js";
 
 // ── Real headlines via GDELT Project (free, no key) ──
 //
@@ -74,7 +76,17 @@ async function getGdeltArticles(category) {
   return raceTimeout(pending, gdelt.userWaitMs, warming);
 }
 
-export default function registerNewsActions(registerLensAction) {
+export default function registerNewsActions(registerLensActionOuter) {
+  // Keep a handle on this domain's own handlers so composite views (the
+  // Situation Room) call them directly: the global macro runner does not
+  // hold lens actions, so going through it reported "macro not found".
+  const own = new Map();
+  let registerLensAction = (domain, name, fn) => { if (domain === "news") own.set(name, fn); return registerLensActionOuter(domain, name, fn); };
+  const callOwn = (name, ctx, params) => {
+    const fn = own.get(name);
+    if (!fn) return { ok: false, error: `news.${name} is not registered` };
+    return fn(ctx, { id: null, data: {}, meta: {} }, params);
+  };
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
   /**
    * biasDetection
@@ -836,6 +848,25 @@ export default function registerNewsActions(registerLensAction) {
       try { globalThis._concordSaveStateDebounced(); } catch (_e) { /* best effort */ }
     }
   }
+  // NT-news-151: register the article directory's own rows with the shared
+  // export (lib/lens-export.js). Articles live in STATE.newsLens.articles,
+  // a Map keyed by ARTICLE id (a shared directory), so the exporter's
+  // per-user-bucket state read finds nothing there and the lens-wide
+  // export downloaded nothing while the library held stories. Scoped to
+  // the caller, per the owner-scoped export contract: only articles the
+  // caller contributed (addedBy) ride their personal export.
+  registerLensExportProvider("news", (ctx) => {
+    const s = getNewsState();
+    if (!s) return [];
+    const userId = nwaid(ctx);
+    if (!userId || userId === "anon") return [];
+    const rows = [];
+    for (const art of s.articles.values()) {
+      if (!art || art.addedBy !== userId) continue;
+      rows.push({ id: art.id, type: "article", title: art.title || "Untitled story", createdAt: art.createdAt, updatedAt: art.createdAt, data: art });
+    }
+    return rows;
+  });
   const nwid = (p) => `${p}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
   const nwnow = () => new Date().toISOString();
   const nwaid = (ctx) => ctx?.actor?.userId || ctx?.userId || "anon";
@@ -1572,5 +1603,7 @@ export default function registerNewsActions(registerLensAction) {
       },
     };
   });
-}
 
+  // ── The Situation Room (news-situation.js): map, timeline, arcs ──
+  registerNewsSituation(registerLensAction, { getNewsState, categories: Object.keys(CATEGORY_QUERIES), callOwn });
+}

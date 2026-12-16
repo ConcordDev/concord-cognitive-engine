@@ -76,7 +76,8 @@ describe('maker bench', () => {
       draftsFallback(domain, action) ?? listed([]));
     const view = render(<MakerPage />);
     fireEvent.click(await view.findByRole('button', { name: '+ New make' }));
-    fireEvent.click(view.getByRole('button', { name: '+ New make' }));
+    // The open form's own submit button (the FAB also reads "Create make" while open).
+    fireEvent.click(view.getAllByRole('button', { name: 'Create make' })[0]);
     expect(await view.findByRole('alert')).toHaveTextContent(/A name is required/);
     expect(lensRun.mock.calls.filter((call) => call[0] === 'maker').map((call) => call[1])).not.toContain('create');
   });
@@ -96,7 +97,8 @@ describe('maker bench', () => {
     const view = render(<MakerPage />);
     fireEvent.click(await view.findByRole('button', { name: '+ New make' }));
     fireEvent.change(view.getByTestId('maker-name'), { target: { value: '  Bench lamp  ' } });
-    fireEvent.click(view.getByRole('button', { name: '+ New make' }));
+    // The open form's own submit button (the FAB also reads "Create make" while open).
+    fireEvent.click(view.getAllByRole('button', { name: 'Create make' })[0]);
     expect(await view.findByRole('heading', { name: 'Bench lamp' })).toBeInTheDocument();
     expect(view.queryByText('Nothing on the bench.')).toBeNull();
     const save = lensRun.mock.calls.find((call) => call[0] === 'maker' && call[1] === 'create');
@@ -116,7 +118,8 @@ describe('maker bench', () => {
     const view = render(<MakerPage />);
     fireEvent.click(await view.findByRole('button', { name: '+ New make' }));
     fireEvent.change(view.getByTestId('maker-name'), { target: { value: 'Lost make' } });
-    fireEvent.click(view.getByRole('button', { name: '+ New make' }));
+    // The open form's own submit button (the FAB also reads "Create make" while open).
+    fireEvent.click(view.getAllByRole('button', { name: 'Create make' })[0]);
     expect(await view.findByRole('alert')).toHaveTextContent(/did not read it back/);
     expect(view.queryByRole('heading', { name: 'Lost make' })).toBeNull();
   });
@@ -155,7 +158,7 @@ describe('maker bench', () => {
     fireEvent.click(view.getByRole('button', { name: 'Edit' }));
     const nameInput = view.getByTestId('maker-name') as HTMLInputElement;
     fireEvent.change(nameInput, { target: { value: 'Renamed make' } });
-    fireEvent.click(view.getByRole('button', { name: 'Save the name' }));
+    fireEvent.click(view.getAllByRole('button', { name: 'Save changes' })[0]);
     expect(await view.findByRole('heading', { name: 'Renamed make' })).toBeInTheDocument();
     const upd = lensRun.mock.calls.find((call) => call[0] === 'maker' && call[1] === 'update');
     expect(upd?.[2]).toMatchObject({ id: 'make_a', name: 'Renamed make' });

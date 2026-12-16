@@ -92,6 +92,14 @@ interface NearestUnit {
   station: string;
   distanceKm: number;
   etaMinutes: number;
+  kindMatch?: boolean;
+}
+interface NearestResult {
+  recommended: NearestUnit | null;
+  ranked: NearestUnit[];
+  noPosition?: boolean;
+  wantedKinds?: string[];
+  wantedUnpositioned?: { id: string; name: string; kind: string }[];
 }
 interface Rollup {
   totalUnits: number;
@@ -161,7 +169,7 @@ export function CADConsole() {
   const [rollup, setRollup] = useState<Rollup | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [timeline, setTimeline] = useState<TimelineEv[]>([]);
-  const [nearest, setNearest] = useState<{ recommended: NearestUnit | null; ranked: NearestUnit[]; noPosition?: boolean } | null>(null);
+  const [nearest, setNearest] = useState<NearestResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
@@ -229,10 +237,10 @@ export function CADConsole() {
     setSelectedId(incidentId);
     const [tl, nr] = await Promise.all([
       call<{ events: TimelineEv[] }>('incident-timeline', { incidentId }),
-      call<{ recommended: NearestUnit | null; ranked: NearestUnit[]; noPosition?: boolean }>('nearest-unit', { incidentId }),
+      call<NearestResult>('nearest-unit', { incidentId }),
     ]);
     setTimeline(tl?.events || []);
-    setNearest(nr ? { recommended: nr.recommended, ranked: nr.ranked || [], noPosition: nr.noPosition } : null);
+    setNearest(nr ? { recommended: nr.recommended, ranked: nr.ranked || [], noPosition: nr.noPosition, wantedKinds: nr.wantedKinds || [], wantedUnpositioned: nr.wantedUnpositioned || [] } : null);
   }, []);
 
   async function createIncident() {
@@ -557,7 +565,7 @@ export function CADConsole() {
             <input value={uLat} onChange={(e) => setULat(e.target.value)} placeholder="Lat (map)" className="rounded border border-zinc-800 bg-zinc-900 px-2 py-1.5 text-xs text-white" />
             <input value={uLng} onChange={(e) => setULng(e.target.value)} placeholder="Lng (map)" className="rounded border border-zinc-800 bg-zinc-900 px-2 py-1.5 text-xs text-white" />
           </div>
-          <button onClick={addUnit} disabled={busy} className="w-full rounded bg-emerald-600 py-1.5 text-xs font-medium text-white hover:bg-emerald-500 disabled:opacity-40">
+          <button onClick={addUnit} disabled={busy} className="w-full rounded bg-emerald-700 py-1.5 text-xs font-medium text-white hover:bg-emerald-600 disabled:opacity-40">
             Add to Roster
           </button>
         </div>
@@ -654,24 +662,42 @@ export function CADConsole() {
             <p className="mb-1.5 text-[10px] uppercase tracking-wide text-zinc-400">Nearest available units</p>
             {(!nearest || nearest.noPosition) && <p className="text-[11px] text-zinc-400">No map position on incident — add lat/lng to enable dispatch routing.</p>}
             {nearest && !nearest.noPosition && nearest.ranked.length === 0 && <p className="text-[11px] text-zinc-400">No available geo-located units.</p>}
+            {/* ES-F2: when the kind this incident needs has no plotted
+                available unit, say so — and name a wanted unit that is
+                available but unpositioned — instead of presenting the
+                nearest vehicle of any kind as the answer without a word. */}
+            {nearest && !nearest.noPosition && (nearest.wantedKinds?.length ?? 0) > 0 && nearest.ranked.length > 0 && nearest.ranked[0].kindMatch === false && (
+              <p className="text-[11px] text-amber-300">No available {(nearest.wantedKinds || []).join(' / ')} with a map position — nearest units of any type shown.</p>
+            )}
+            {nearest && !nearest.noPosition && (nearest.wantedUnpositioned || []).map((u) => (
+              <p key={u.id} className="text-[11px] text-amber-300">{u.name} ({u.kind}) is available but has no map position — it cannot be plotted or distance-ranked.</p>
+            ))}
             <div className="space-y-1">
-              {nearest?.ranked.slice(0, 4).map((u, i) => (
+              {nearest?.ranked.slice(0, 4).map((u) => {
+                // ES-F2 ranking half: the RECOMMEND badge follows the
+                // server's kind-fit recommendation, not the first
+                // ranked row — when no wanted-kind unit is positioned
+                // there is no recommendation, and the nearest units
+                // of any type render unbadged for the operator.
+                const isRecommended = nearest.recommended != null && u.id === nearest.recommended.id;
+                return (
                 <div key={u.id} className={cn(
                   'flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-xs',
-                  i === 0 ? 'border-emerald-500/40 bg-emerald-500/5' : 'border-zinc-800 bg-zinc-900/60',
+                  isRecommended ? 'border-emerald-500/40 bg-emerald-500/5' : 'border-zinc-800 bg-zinc-900/60',
                 )}>
-                  {i === 0 && <span className="rounded bg-emerald-500/30 px-1.5 py-0.5 text-[9px] font-bold text-emerald-200">RECOMMEND</span>}
+                  {isRecommended && <span className="rounded bg-emerald-500/30 px-1.5 py-0.5 text-[9px] font-bold text-emerald-200">RECOMMEND</span>}
                   <span className="flex-1 text-zinc-200">{u.name} <span className="text-zinc-400">({u.kind})</span></span>
                   <span className="text-[10px] text-zinc-400">{u.distanceKm} km · ETA {u.etaMinutes}m</span>
                   <button
                     onClick={() => dispatch(selectedIncident.id, u.id)}
                     disabled={busy}
-                    className="flex items-center gap-1 rounded bg-cyan-600 px-2 py-0.5 text-[10px] font-medium text-white hover:bg-cyan-500 disabled:opacity-40"
+                    className="flex items-center gap-1 rounded bg-cyan-700 px-2 py-0.5 text-[10px] font-medium text-white hover:bg-cyan-500 disabled:opacity-40"
                   >
                     Dispatch <ArrowRight className="h-3 w-3" />
                   </button>
                 </div>
-              ))}
+                );
+              })}
             </div>
           </div>
 
@@ -730,6 +756,7 @@ export function CADConsole() {
                     <button
                       onClick={() => beginEdit(u)}
                       disabled={busy}
+                      aria-label={`Edit ${u.name}`}
                       className="rounded border border-zinc-700 bg-zinc-800 px-2 py-1 text-[11px] text-zinc-200 hover:bg-zinc-700 disabled:opacity-40"
                     >
                       Edit
@@ -737,6 +764,7 @@ export function CADConsole() {
                     <button
                       onClick={() => { setConfirmDeleteId(u.id); setEditingId(null); }}
                       disabled={busy}
+                      aria-label={`Remove ${u.name}`}
                       className="rounded border border-rose-500/30 bg-rose-500/10 px-2 py-1 text-[11px] text-rose-200 hover:bg-rose-500/20 disabled:opacity-40"
                     >
                       Remove
@@ -783,7 +811,7 @@ export function CADConsole() {
                       <button
                         onClick={() => void saveEdit(u.id)}
                         disabled={busy}
-                        className="rounded bg-emerald-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-emerald-500 disabled:opacity-40"
+                        className="rounded bg-emerald-700 px-2 py-1 text-[11px] font-medium text-white hover:bg-emerald-600 disabled:opacity-40"
                       >
                         Save changes
                       </button>

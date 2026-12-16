@@ -1,0 +1,57 @@
+{
+  "id": "CS-defense-task-edit",
+  "lens": "defense",
+  "ticket": "FIX-defense-003",
+  "why": "A mission task has an Edit control",
+  "path": "/lenses/defense",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Open a brief"
+      }
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Missions",
+        "match": "contains"
+      }
+    },
+    {
+      "do": "fill",
+      "target": {
+        "role": "textbox",
+        "name": "Task name"
+      },
+      "value": "walkcheck-defense-task"
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Add Task"
+      }
+    },
+    {
+      "do": "wait",
+      "for": {
+        "text": "walkcheck-defense-task"
+      }
+    }
+  ],
+  "expect": [
+    {
+      "visible": {
+        "target": {
+          "role": "button",
+          "name": "Edit task walkcheck-defense-task"
+        }
+      }
+    }
+  ]
+}

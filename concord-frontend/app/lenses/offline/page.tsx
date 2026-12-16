@@ -93,7 +93,10 @@ export default function OfflineLensPage() {
         subtitle="Local-first sync workbench: IndexedDB write-through, service-worker caching, CRDT conflict resolution and bidirectional replication."
         cta={{ label: 'Open replication', icon: RefreshCw, onClick: jumpReplication, title: 'Jump to replication (S)' }}
       >
-        <div className="space-y-6">
+        {/* FIX-offline-008: pb-28 clears the fixed "Open replication"
+            CTA at scroll bottom on phones — without it the button
+            covers the last section's text (the forecast-003 cure). */}
+        <div className="space-y-6 pb-28">
           {/* Connectivity + retry backoff */}
           <section className="rounded-2xl border border-white/10 bg-[#111] p-4">
             <BackoffPanel onRetryDue={handleRetryDue} />

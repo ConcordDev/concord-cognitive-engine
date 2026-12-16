@@ -5,6 +5,9 @@
 
 import { describe, it, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import registerUxSuiteActions from "../domains/ux-suite.js";
 
 const ACTIONS = new Map();
@@ -44,6 +47,19 @@ describe("ux-suite.catalog (auto-generated)", () => {
     const r = call("catalog", ctxA).result;
     const sum = r.groups.reduce((a, g) => a + g.count, 0);
     assert.equal(sum, r.total);
+  });
+
+  // FIX-ux-suite-002: the Preview descriptor hands the frontend an
+  // importPath per component; a path with no file behind it can never
+  // mount. The catalog once pointed SettingsPanel at
+  // @/components/code/SettingsPanel, which does not exist.
+  it("every catalog importPath resolves to a real component file", () => {
+    const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+    const cat = call("catalog", ctxA).result;
+    const missing = cat.components
+      .map((c) => ({ name: c.name, file: path.join(root, "concord-frontend", c.importPath.replace(/^@\//, "") + ".tsx") }))
+      .filter((c) => !existsSync(c.file));
+    assert.deepEqual(missing, [], `importPath with no file on disk: ${JSON.stringify(missing)}`);
   });
 });
 

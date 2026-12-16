@@ -321,6 +321,23 @@ export const LENS_ACTIVITY = {
     "appointment-assign": { object: { paths: ["result.appointment.customer", "result.appointment.customerName", "result.appointment.title", "input.customer", "input.customerName", "input.title"] } },
     "code-search": Q, "materials-catalog": Q, "load-list": Q, "tech-list": Q,
   },
+  "home-improvement": {
+    // FIX-home-improvement-008: this domain never got a table entry, so
+    // NONE of its reads were quiet — merely opening the lens recorded a
+    // feed row for every panel load and the Activity Timeline filled
+    // with view-opens (7 entries, all view loads). The reads and the
+    // stateless calculators are quiet, on the science entry's precedent;
+    // the writes keep recording, with object specs for the creates
+    // whose result shape is verified (project / entry / board).
+    "project-add": { object: { paths: ["result.project.name", "input.name"] } },
+    "gallery-add": { object: { paths: ["result.entry.title", "input.title"] } },
+    "board-add": { object: { paths: ["result.board.name", "input.name"] } },
+    "project-list": Q, "home-improvement-dashboard": Q, "gallery-list": Q,
+    "board-list": Q, "pro-list": Q, "shopping-list": Q,
+    "inventory-list": Q, "maintenance-list": Q, "maintenance-seasonal": Q,
+    feed: Q, gantt: Q,
+    projectEstimate: Q, roiCalculator: Q, permitCheck: Q, colorPalette: Q,
+  },
 };
 
 function specFor(domain, action) {
@@ -344,6 +361,23 @@ export function lensActivityLabel(domain, action) {
   const spec = specFor(domain, action);
   if (spec && typeof spec.label === "string" && spec.label) return spec.label;
   return humanizeLensAction(action);
+}
+
+/**
+ * The full Activity row message for one lens run. Success reads
+ * "Verb: object" (or the bare verb when the action names no object).
+ * A FAILED run names its failure — "Verb: object — failed (error)" — so a
+ * refused write is recorded in the user's activity by name instead of
+ * vanishing (Pair 2 Batch 1, F6's Activity half: the route recorded only
+ * successful runs, so the expedition-journal writes the server refused
+ * with "unknown world:" appeared nowhere in the lens's Activity).
+ */
+export function lensActivityMessage(domain, action, input, result, failureError) {
+  const verb = lensActivityLabel(domain, action);
+  const label = lensActivityObject(domain, action, input, result);
+  const base = label ? `${verb}: ${label}` : verb;
+  if (!failureError) return base;
+  return `${base} — failed (${String(failureError).slice(0, 120)})`;
 }
 
 export function lensActivityObject(domain, action, input, result) {

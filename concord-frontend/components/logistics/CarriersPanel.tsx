@@ -8,7 +8,7 @@ interface Carrier { id: string; name: string; code: string; scac: string; modes:
 
 const ALL_MODES = ['parcel', 'ltl', 'ftl', 'ocean', 'air', 'intermodal', 'drayage'];
 
-export function CarriersPanel() {
+export function CarriersPanel({ onDataChanged }: { onDataChanged?: () => void } = {}) {
   const [carriers, setCarriers] = useState<Carrier[]>([]);
   const [loading, setLoading] = useState(true);
   const [form, setForm] = useState({ name: '', code: '', scac: '', modes: ['parcel'] as string[], accountNumber: '' });
@@ -40,6 +40,7 @@ export function CarriersPanel() {
       await lensRun({ domain: 'logistics', action: 'carriers-add', input: form });
       setForm({ name: '', code: '', scac: '', modes: ['parcel'], accountNumber: '' });
       await refresh();
+      onDataChanged?.();
     } catch (e) { console.error('[Carriers] add', e); }
   }
 
@@ -47,6 +48,7 @@ export function CarriersPanel() {
     try {
       await lensRun({ domain: 'logistics', action: 'carriers-delete', input: { id } });
       setCarriers(prev => prev.filter(c => c.id !== id));
+      onDataChanged?.();
     } catch (e) { console.error('[Carriers] delete', e); }
   }
 
@@ -106,6 +108,7 @@ export function CarriersPanel() {
                     if (!name || name === c.name) return;
                     await lensRun({ domain: 'logistics', action: 'carriers-update', input: { id: c.id, name } });
                     await refresh();
+                    onDataChanged?.();
                   }} className="w-full bg-transparent text-sm text-white truncate border-b border-transparent focus:border-cyan-500/40 outline-none" />
                   <div className="text-[10px] text-gray-400">SCAC {c.scac || '—'} · {c.modes.join(' / ')}</div>
                 </div>

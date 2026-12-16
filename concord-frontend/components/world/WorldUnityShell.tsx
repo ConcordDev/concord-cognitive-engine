@@ -3,8 +3,9 @@
 /**
  * World lens retail shell — Unity WebGL viewport first.
  *
- * Default: full-bleed Concordia WebGL (env UNITY_WEBGL_URL / /unity-client /
- * the Unity living world) with id=concordia-unity-webgl for the ConKay postMessage
+ * Default: full-bleed Concordia WebGL (env UNITY_WEBGL_URL /
+ * NEXT_PUBLIC_UNITY_BUILD_BASE_URL CDN build / /unity-client — the ordered
+ * candidates live in lib/unity-build-url) with id=concordia-unity-webgl for the ConKay postMessage
  * bridge + /unity-ws config injection. Escape (or the floating Menu chip)
  * opens a minimal overlay: leave lens, settings, advanced OS tools.
  *
@@ -14,13 +15,16 @@
  * the world — missing WebGL export is an honest unbuilt state.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { LensShell } from '@/components/lens/LensShell';
 import { getInjectedJwt } from '@/lib/auth-bridge';
 import { UNITY_IFRAME_ID } from '@/lib/conkay/unity-bridge';
 import { buildUnityIframeSearch, showUnityGatewayDevBadge } from '@/lib/unity-iframe-config';
+import { unityPlayerCandidates } from '@/lib/unity-build-url';
+import { UnityFrame, useReleaseWhenHidden } from '@/components/world/UnityFrame';
+import { useWorldAutoload, setWorldAutoload } from '@/components/world/world-launch-pref';
 
 const WorldOsSurface = dynamic(() => import('@/components/world/WorldOsSurface'), {
   ssr: false,
@@ -36,20 +40,17 @@ const WorldAccessibilityMenu = dynamic(
   { ssr: false },
 );
 
-const UNITY_WEBGL_URL =
-  process.env.NEXT_PUBLIC_UNITY_WEBGL_URL ||
-  process.env.NEXT_PUBLIC_CONCORDIA_UNITY_URL ||
-  '';
-
 type UnityStatus = 'checking' | 'ready' | 'missing';
 
 type ShellPanel = null | 'menu' | 'settings' | 'advanced';
 
-/** Committed player first. Env override only if it is a real HTML player. */
-const CANDIDATE_SRCS = [
-  UNITY_WEBGL_URL,
-  '/unity-client/index.html',
-].filter((u, i, arr) => Boolean(u) && arr.indexOf(u) === i);
+/**
+ * Player candidates from the shared resolver (lib/unity-build-url):
+ * explicit env override, then the configured CDN build (PF-10), then the
+ * committed same-origin player. Each is probed before it is mounted, so an
+ * override still only wins if it is a real HTML player.
+ */
+const CANDIDATE_SRCS = unityPlayerCandidates();
 
 const LFS_POINTER_PREFIX = 'version https://git-lfs.github.com/spec/v1';
 
@@ -120,9 +121,24 @@ export default function WorldUnityShell() {
     searchParams?.get('advanced') === '1';
 
   const [panel, setPanel] = useState<ShellPanel>(wantAdvanced ? 'advanced' : null);
+  const settingsBtnRef = useRef<HTMLButtonElement>(null);
+  const prevPanelRef = useRef<ShellPanel>(null);
   const [status, setStatus] = useState<UnityStatus>('checking');
   const [iframeSrc, setIframeSrc] = useState<string | null>(null);
   const worldId = 'concordia-hub';
+  // A background tab doesn't keep the player (and its gigabytes) alive: after 5 min
+  // hidden it is torn down; Resume reloads it (components/world/UnityFrame.tsx).
+  const [released, resume] = useReleaseWhenHidden();
+  // The player is a large download, so it starts only when the visitor asks
+  // (or chose "load automatically next time"). Nothing is fetched before.
+  const autoload = useWorldAutoload();
+  const [entered, setEntered] = useState(false);
+  const [rememberChoice, setRememberChoice] = useState(false);
+  const launched = entered || autoload;
+  const enterWorld = useCallback(() => {
+    if (rememberChoice) setWorldAutoload(true);
+    setEntered(true);
+  }, [rememberChoice]);
 
   useEffect(() => {
     let cancelled = false;
@@ -178,6 +194,18 @@ export default function WorldUnityShell() {
     return () => window.removeEventListener('keydown', onKey);
   }, [panel]);
 
+  // FIX-sub-worlds-006: Escape closes the settings panel back to the
+  // menu, but focus stayed on the unmounted panel — return it to the
+  // "Settings & accessibility" button that opened it. Only the
+  // settings→menu transition refocuses; opening the menu fresh from
+  // the Menu chip leaves focus where the player put it.
+  useEffect(() => {
+    if (panel === 'menu' && prevPanelRef.current === 'settings') {
+      settingsBtnRef.current?.focus();
+    }
+    prevPanelRef.current = panel;
+  }, [panel]);
+
   const leaveLens = useCallback(() => {
     // Front door is /hub (lens grid + destinations). There is no bare lens
     // index route — only the dynamic per-lens segment — so navigating to
@@ -231,14 +259,52 @@ export default function WorldUnityShell() {
         data-unity-status={status}
         className="relative h-full min-h-0 w-full overflow-hidden bg-black"
       >
-        {status === 'ready' && iframeSrc ? (
-          <iframe
-            id={UNITY_IFRAME_ID}
-            title="Concordia Unity"
-            src={iframeSrc}
-            className="absolute inset-0 h-full w-full border-0 bg-black"
-            allow="fullscreen; gamepad; clipboard-read; clipboard-write; accelerometer; gyroscope; pointer-lock"
-          />
+        {status === 'ready' && iframeSrc && released ? (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 px-6 text-center" data-testid="world-unity-released">
+            <p className="text-sm text-zinc-300">The world was paused while this tab was in the background, to free memory.</p>
+            <button
+              type="button"
+              onClick={resume}
+              className="rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-4 py-2 text-xs uppercase tracking-wide text-cyan-200 hover:bg-cyan-500/20"
+            >
+              Resume
+            </button>
+          </div>
+        ) : status === 'ready' && iframeSrc && launched ? (
+          <UnityFrame id={UNITY_IFRAME_ID} src={iframeSrc} />
+        ) : status === 'ready' && iframeSrc ? (
+          <div className="absolute inset-0 flex items-center justify-center px-6" data-testid="world-launch-gate">
+            <div className="w-full max-w-md rounded-2xl border border-white/15 bg-zinc-950/90 p-6 text-center shadow-2xl backdrop-blur">
+              <h2 className="text-lg font-semibold text-white">Concordia, the 3D world</h2>
+              <p className="mt-2 text-sm text-zinc-300">
+                This is a large download — hundreds of megabytes the first time you open it on this
+                device. Wi‑Fi recommended.
+              </p>
+              <button
+                type="button"
+                data-testid="world-enter"
+                onClick={enterWorld}
+                className="mt-5 w-full rounded-lg border border-cyan-400/50 bg-cyan-500/15 px-4 py-2.5 text-sm font-medium text-cyan-100 hover:bg-cyan-500/25"
+              >
+                Enter the world
+              </button>
+              <label className="mt-3 flex items-center justify-center gap-2 text-xs text-zinc-400">
+                <input
+                  type="checkbox"
+                  checked={rememberChoice}
+                  onChange={(e) => setRememberChoice(e.target.checked)}
+                />
+                Load automatically next time
+              </label>
+              <button
+                type="button"
+                onClick={openAdvanced}
+                className="mt-4 text-xs text-zinc-400 underline hover:text-zinc-200"
+              >
+                Or open the lighter world tools (no big download)
+              </button>
+            </div>
+          </div>
         ) : (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 px-6 text-center">
             <p className="text-sm text-zinc-300">{chromeHint}</p>
@@ -303,20 +369,42 @@ export default function WorldUnityShell() {
               </div>
               <ul className="flex flex-col gap-1.5">
                 <li>
+                  {/* FIX-sub-worlds-007: the menu always read "Resume play"
+                      even after a play-resume, with no Pause/Active/Resumed
+                      label — and the button never called resume() at all.
+                      The item is state-aware now: while the world is
+                      released (background teardown) it reads "Resume play"
+                      and actually resumes; while live it reads "Back to
+                      world" with an Active badge. No pause action is
+                      invented — none exists in the shell. */}
                   <button
                     type="button"
                     onClick={() => {
+                      if (!launched) { setPanel(null); return; }
+                      if (released) resume();
                       setPanel(null);
                       // Refocus game iframe for pointer lock space
                       document.getElementById(UNITY_IFRAME_ID)?.focus();
                     }}
                     className="w-full rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2.5 text-left text-sm text-emerald-100 hover:bg-emerald-500/20"
                   >
-                    Resume play
+                    {!launched ? (
+                      'Back'
+                    ) : released ? (
+                      'Resume play'
+                    ) : (
+                      <>
+                        Back to world
+                        <span className="ml-2 rounded bg-emerald-500/25 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-emerald-100">
+                          Active
+                        </span>
+                      </>
+                    )}
                   </button>
                 </li>
                 <li>
                   <button
+                    ref={settingsBtnRef}
                     type="button"
                     onClick={() => setPanel('settings')}
                     className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2.5 text-left text-sm text-zinc-100 hover:bg-white/10"
@@ -336,6 +424,17 @@ export default function WorldUnityShell() {
                     </span>
                   </button>
                 </li>
+                {autoload && (
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => setWorldAutoload(false)}
+                      className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2.5 text-left text-sm text-zinc-100 hover:bg-white/10"
+                    >
+                      Ask before loading the world next time
+                    </button>
+                  </li>
+                )}
                 <li>
                   <button
                     type="button"

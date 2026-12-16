@@ -118,3 +118,44 @@ export function scanMessagesForLeaks(messages) {
   }
   return { blocked: false };
 }
+
+// Extra shapes for redaction only (not for the outbound block decision,
+// where precision matters more). Over-redacting a log line costs nothing;
+// missing a credential in stored text is a leak.
+const REDACT_ONLY_PATTERNS = [
+  { id: "groq_key", regex: /\bgsk_[A-Za-z0-9]{20,}/g },
+  { id: "xai_key", regex: /\bxai-[A-Za-z0-9]{20,}/g },
+  { id: "huggingface_token", regex: /\bhf_[A-Za-z0-9]{20,}/g },
+  { id: "bearer_token", regex: /\bBearer\s+[A-Za-z0-9._~+/=-]{16,}/gi },
+  { id: "key_in_url", regex: /([?&](?:key|api_key|apikey|access_token|token)=)[^&\s"']{8,}/gi, keepGroup: 1 },
+  { id: "named_secret", regex: /\b((?:api[_-]?key|secret|password|passwd|token)["']?\s*[:=]\s*["']?)[^\s"',;]{8,}/gi, keepGroup: 1 },
+];
+
+/**
+ * Replace every credential / PII match in a string with `[redacted:<id>]`.
+ * Unlike scanTextForLeaks this ignores the false-positive markers: in a
+ * stored log, over-redaction is harmless and a miss is a leak.
+ * @param {string} text
+ * @returns {string}
+ */
+export function redactText(text) {
+  if (typeof text !== "string" || !text) return text;
+  let out = text;
+  for (const p of PATTERNS) {
+    out = out.replace(p.regex, (m) => (p.validate && !p.validate(m) ? m : `[redacted:${p.id}]`));
+  }
+  for (const p of REDACT_ONLY_PATTERNS) {
+    out = out.replace(p.regex, (m, g1) => (p.keepGroup ? `${g1}[redacted:${p.id}]` : `[redacted:${p.id}]`));
+  }
+  return out;
+}
+
+/** redactText applied to every string inside a JSON-like value (objects, arrays). */
+export function redactDeep(value, depth = 0) {
+  if (typeof value === "string") return redactText(value);
+  if (value == null || typeof value !== "object" || depth > 20) return value;
+  if (Array.isArray(value)) return value.map((v) => redactDeep(v, depth + 1));
+  const out = {};
+  for (const [k, v] of Object.entries(value)) out[k] = redactDeep(v, depth + 1);
+  return out;
+}

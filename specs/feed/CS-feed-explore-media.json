@@ -1,0 +1,31 @@
+{
+  "id": "CS-feed-explore-media",
+  "lens": "feed",
+  "ticket": "FIX-feed-004",
+  "why": "Explore \u2192 Media opens without an uncaught error",
+  "path": "/lenses/feed",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Explore",
+        "match": "contains"
+      }
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Media"
+      }
+    }
+  ],
+  "expect": [
+    {
+      "noConsoleErrors": {}
+    }
+  ]
+}

@@ -20,8 +20,9 @@
  * and every panel reflects real backend responses.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { lensRun } from '@/lib/api/client';
+import { PreviewMount } from './PreviewMount';
 import {
   Search, Loader2, Star, Code2, Eye, SlidersHorizontal, ShieldCheck,
   Layers3, RotateCcw, ExternalLink, Check, X, AlertTriangle, Info,
@@ -34,6 +35,26 @@ const DOMAIN = 'ux-suite';
 function fmtVal(v: unknown): string {
   if (typeof v === 'number') return String(Math.round(v * 100) / 100);
   return String(v);
+}
+
+/**
+ * FIX-ux-suite-011: roving focus for the catalog-group pills and the
+ * workbench tab row. Arrow keys move FOCUS among the container's buttons
+ * (wrapping); Home/End jump to the ends. Activation stays on Enter/Space
+ * (native button behaviour) — arrows never activate.
+ */
+function rovingFocus(e: ReactKeyboardEvent<HTMLElement>) {
+  if (!['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+  const items = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('button:not([disabled])'));
+  const idx = items.indexOf(document.activeElement as HTMLButtonElement);
+  if (idx < 0 || items.length < 2) return;
+  e.preventDefault();
+  let next = idx;
+  if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = (idx + 1) % items.length;
+  else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = (idx - 1 + items.length) % items.length;
+  else if (e.key === 'Home') next = 0;
+  else if (e.key === 'End') next = items.length - 1;
+  items[next]?.focus();
 }
 
 interface CatalogComponent {
@@ -291,7 +312,7 @@ export function ComponentWorkbench() {
                 className="w-full rounded-md border border-zinc-800 bg-zinc-950 py-1.5 pl-8 pr-2 text-xs text-white placeholder:text-zinc-400 focus:border-fuchsia-500/50 focus:outline-none"
               />
             </div>
-            <div className="mt-2 flex flex-wrap gap-1">
+            <div className="mt-2 flex flex-wrap gap-1" onKeyDown={rovingFocus}>
               <button
                 onClick={() => setActiveGroup('all')}
                 className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${activeGroup === 'all' ? 'border-fuchsia-500/50 bg-fuchsia-500/15 text-fuchsia-200' : 'border-zinc-800 text-zinc-400 hover:border-zinc-700'}`}
@@ -380,7 +401,7 @@ export function ComponentWorkbench() {
               {/* tabs — FIX-ux-suite-013: the row wrapped to two rows at
                   390px; tab rows scroll with the platform shape instead
                   (single row, no wrap, hidden scrollbar). */}
-              <div className="no-scrollbar mb-3 flex gap-1 overflow-x-auto border-b border-zinc-800">
+              <div className="no-scrollbar mb-3 flex gap-1 overflow-x-auto border-b border-zinc-800" onKeyDown={rovingFocus}>
                 {([
                   ['preview', 'Preview', Eye],
                   ['props', 'Controls', SlidersHorizontal],
@@ -398,7 +419,11 @@ export function ComponentWorkbench() {
                 ))}
               </div>
 
-              {/* ── PREVIEW ── */}
+              {/* ── PREVIEW ──
+                  FIX-ux-suite-002: the tab mounts the component itself
+                  (PreviewMount), interactive — not only the inspector
+                  shell. The inspector detail (props JSON, live-mount
+                  link, sandbox note) stays below the mount. */}
               {tab === 'preview' && (
                 <div>
                   <div className="mb-2 flex flex-wrap gap-1">
@@ -412,35 +437,26 @@ export function ComponentWorkbench() {
                       </button>
                     ))}
                   </div>
-                  <div className="rounded-lg border border-zinc-800 bg-[#0a0a0f] p-4">
-                    <div className="mb-3 flex items-center gap-2 text-[10px] uppercase tracking-wider text-zinc-400">
-                      <span className="h-2 w-2 rounded-full bg-rose-500/60" />
-                      <span className="h-2 w-2 rounded-full bg-amber-500/60" />
-                      <span className="h-2 w-2 rounded-full bg-emerald-500/60" />
-                      <span className="ml-1">component inspector · {selComp.name} [{previewState}] — shell + props; the component itself runs at its live mount</span>
-                    </div>
-                    <div className="rounded-md border border-dashed border-zinc-800 bg-zinc-950/60 p-5 text-center">
-                      <p className="font-mono text-sm text-zinc-200">&lt;{selComp.name} /&gt;</p>
-                      <p className="mt-1 text-[11px] text-zinc-400">
-                        State: <span className="text-fuchsia-300">{previewState}</span>
-                      </p>
-                      {typeof preview?.liveMount === 'string' && (
-                        <p className="mb-2 text-[11px]">
-                          <a href={preview.liveMount as string} className="text-fuchsia-300 underline">
-                            See {selComp.name} running at its live mount →
-                          </a>
-                        </p>
-                      )}
-                      {preview?.props != null && (
-                        <pre className="mt-3 overflow-x-auto rounded bg-black/40 p-2 text-left text-[10px] text-zinc-400">
-{JSON.stringify(preview.props, null, 2)}
-                        </pre>
-                      )}
-                      {(preview?.sandbox as { note?: string })?.note && (
-                        <p className="mt-2 text-[10px] text-zinc-400">{(preview!.sandbox as { note: string }).note}</p>
-                      )}
-                    </div>
-                  </div>
+                  <PreviewMount
+                    name={selComp.name}
+                    state={previewState}
+                    props={propValues}
+                    liveMount={typeof preview?.liveMount === 'string' ? preview.liveMount : undefined}
+                    descriptorProps={preview?.props as Record<string, unknown> | undefined}
+                    sandboxNote={(preview?.sandbox as { note?: string })?.note}
+                  />
+                    {Array.isArray(preview?.related) && (preview.related as Array<{ name: string }>).length > 0 && (
+                      <div className="mt-3 text-left">
+                        <p className="text-[10px] uppercase tracking-wider text-zinc-400">Related connections</p>
+                        <div className="mt-1 flex flex-wrap gap-1">
+                          {(preview.related as Array<{ name: string }>).map((r) => (
+                            <button key={r.name} type="button" onClick={() => loadComponent(r.name, 'default')} className="rounded border border-zinc-800 px-2 py-0.5 text-[10px] text-zinc-300 hover:border-fuchsia-500/50">
+                              {r.name}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                 </div>
               )}
 

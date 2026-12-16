@@ -65,7 +65,7 @@ export default function NeuroLensPage() {
         actions={
           <>
             <LiveIndicator isLive={isLive} lastUpdated={lastUpdated} compact />
-            <DTUExportButton domain="neuro" data={realtimeData || {}} compact />
+            <DTUExportButton domain="neuro" data={{}} compact />
           </>
         }
         tabs={[

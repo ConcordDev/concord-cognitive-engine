@@ -439,6 +439,18 @@ describe("automotive — extra surfaces: OBD / predictive / compare / shops / re
     assert.match(noTitle.result.error, /title required/);
   });
 
+  it("renewals-update: rejects a cleared title and keeps the stored title", async () => {
+    const veh = await lensRun("automotive", "vehicles-create", { params: { name: "RenUpd", odometer: 0 } }, ctx);
+    const vid = veh.result.vehicle.id;
+    const cre = await lensRun("automotive", "renewals-create", { params: { vehicleId: vid, kind: "insurance", title: "Policy", renewalDate: "2030-01-01" } }, ctx);
+    const bad = await lensRun("automotive", "renewals-update", { params: { id: cre.result.renewal.id, title: "   " } }, ctx);
+    assert.equal(bad.result.ok, false);
+    assert.match(bad.result.error, /title required/);
+    const list = await lensRun("automotive", "renewals-list", { params: { vehicleId: vid } }, ctx);
+    const r = list.result.renewals.find((x) => x.id === cre.result.renewal.id);
+    assert.equal(r.title, "Policy");
+  });
+
   it("renewals-upcoming: surfaces a soon-due renewal within the window", async () => {
     const veh = await lensRun("automotive", "vehicles-create", { params: { name: "RenSoon", odometer: 0 } }, ctx);
     const vid = veh.result.vehicle.id;

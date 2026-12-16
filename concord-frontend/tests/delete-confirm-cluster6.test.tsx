@@ -235,6 +235,37 @@ describe('FIX-tools-004 — envelope void (already conforming at head)', () => {
   });
 });
 
+/* ── FIX-tools-003: a completed envelope shows the Void control too ── */
+
+describe('FIX-tools-003 — completed envelope void control', () => {
+  it('Void envelope renders on a completed envelope; Confirm void fires esign-void once', async () => {
+    const summary = {
+      id: 'env_2', number: 'ENV-2', title: 'MSA for Beta', status: 'completed', documentHash: 'def',
+      parties: [{ id: 'p1', name: 'Sam', role: 'signer', status: 'signed', signedAt: '2026-01-02' }],
+      signedCount: 1, partyCount: 1, createdAt: '2026-01-01', completedAt: '2026-01-02',
+    };
+    routes.set('tools:esign-list', () => ({ envelopes: [summary], total: 1 }));
+    routes.set('tools:esign-detail', () => ({
+      envelope: {
+        id: 'env_2', number: 'ENV-2', title: 'MSA for Beta', document: 'doc', documentHash: 'def',
+        status: 'completed',
+        parties: [{ id: 'p1', name: 'Sam', email: 's@x.io', role: 'signer', status: 'signed', signature: { token: 't', payload: 'p' }, signedAt: '2026-01-02' }],
+        audit: [], createdAt: '2026-01-01', completedAt: '2026-01-02', esignDisclosure: '',
+      },
+    }));
+    render(<ESignatureTool />);
+    fireEvent.click(await screen.findByText('MSA for Beta'));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Void envelope' }));
+    const confirm = await screen.findByRole('button', { name: 'Confirm void' });
+    expect(confirm).toHaveTextContent('Void this envelope?');
+    expect(callsFor('esign-void')).toHaveLength(0);
+
+    fireEvent.click(confirm);
+    await waitFor(() => expect(callsFor('esign-void')).toHaveLength(1));
+  });
+});
+
 /* ── FIX-hvac-002 (verify-only pin): the CRM client confirm stays armed ── */
 
 describe('FIX-hvac-002 — CRM client delete confirm (cured by the hvac-001 fix, pinned)', () => {

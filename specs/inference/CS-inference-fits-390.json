@@ -1,0 +1,14 @@
+{
+  "id": "CS-inference-fits-390",
+  "lens": "inference",
+  "why": "Inference fits a 390px phone: nothing wider than the screen",
+  "path": "/lenses/inference",
+  "account": "member",
+  "viewport": "mobile",
+  "steps": [],
+  "expect": [
+    {
+      "noHorizontalScroll": {}
+    }
+  ]
+}

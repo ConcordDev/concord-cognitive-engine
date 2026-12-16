@@ -13,7 +13,7 @@ import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import { cn } from '@/lib/utils';
 import { ErrorState } from '@/components/ui';
 
-interface Medication { id: string; name: string; strength: string | null; form: string; quantity: number; refillsRemaining: number; hasSchedule: boolean }
+interface Medication { id: string; name: string; strength: string | null; form: string; quantity: number; refillsRemaining: number; hasSchedule: boolean; archived: boolean }
 interface TodayDose { medId: string; medName: string; time: string; doseAmount: string; status: string }
 interface AdherenceRow { medId: string; name: string; pct: number | null }
 interface MedDetailSchedule { times: string[]; doseAmount: string; daysOfWeek: number[] }
@@ -40,6 +40,7 @@ export function RxMedicationsPanel({ onChange }: { onChange: () => void }) {
   const [schedFor, setSchedFor] = useState<string | null>(null);
   const [schedTimes, setSchedTimes] = useState('08:00, 20:00');
   const [query, setQuery] = useState('');
+  const [undoArmed, setUndoArmed] = useState<string | null>(null);
 
   // Details expand — pharmacy.med-detail + pharmacy.dose-history.
   const [detailFor, setDetailFor] = useState<string | null>(null);
@@ -54,7 +55,7 @@ export function RxMedicationsPanel({ onChange }: { onChange: () => void }) {
   const refresh = useCallback(async () => {
     setLoading(true);
     const [m, t, a] = await Promise.all([
-      lensRun('pharmacy', 'med-list', {}),
+      lensRun('pharmacy', 'med-list', { includeArchived: true }),
       lensRun('pharmacy', 'today-doses', {}),
       lensRun('pharmacy', 'adherence-report', { days: 30 }),
     ]);
@@ -71,6 +72,21 @@ export function RxMedicationsPanel({ onChange }: { onChange: () => void }) {
   }, []);
 
   useEffect(() => { void refresh(); }, [refresh]);
+
+  // pharmacy-001: Escape closes the unsaved Add-medication form and
+  // resets it, discarding the draft.
+  useEffect(() => {
+    if (!showAdd) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowAdd(false);
+        setForm({ name: '', strength: '', form: 'tablet', quantity: '', refillsRemaining: '' });
+        setError(null);
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [showAdd]);
 
   const addMed = async () => {
     if (!form.name.trim()) { setError('Medication name is required.'); return; }
@@ -97,6 +113,7 @@ export function RxMedicationsPanel({ onChange }: { onChange: () => void }) {
     await refresh(); onChange();
   };
   const archive = async (id: string) => { await lensRun('pharmacy', 'med-archive', { id }); await refresh(); onChange(); };
+  const restore = async (id: string) => { await lensRun('pharmacy', 'med-archive', { id, unarchive: true }); await refresh(); onChange(); };
 
   const loadDetail = async (medId: string) => {
     setDetailLoading(true);
@@ -133,9 +150,13 @@ export function RxMedicationsPanel({ onChange }: { onChange: () => void }) {
     if (detailFor === medId) await loadDetail(medId);
   };
 
-  const visibleMeds = query.trim()
-    ? meds.filter((m) => m.name.toLowerCase().includes(query.trim().toLowerCase()))
-    : meds;
+  // pharmacy-002: med-list is fetched with includeArchived, so the list
+  // carries both active and archived medications. The search filters both.
+  const activeMeds = meds.filter((m) => !m.archived);
+  const archivedMeds = meds.filter((m) => m.archived);
+  const matchesQuery = (m: Medication) => !query.trim() || m.name.toLowerCase().includes(query.trim().toLowerCase());
+  const visibleMeds = activeMeds.filter(matchesQuery);
+  const visibleArchived = archivedMeds.filter(matchesQuery);
 
   if (loading) {
     return <div className="flex items-center justify-center py-10 text-zinc-400"><Loader2 className="w-5 h-5 animate-spin" /></div>;
@@ -180,10 +201,17 @@ export function RxMedicationsPanel({ onChange }: { onChange: () => void }) {
                 ) : (
                   <div className="flex items-center gap-2">
                     <span className={cn('text-[10px] capitalize', d.status === 'taken' ? 'text-emerald-400' : 'text-zinc-400')}>{d.status}</span>
-                    {d.status === 'taken' && (
-                      <button type="button" onClick={() => { void lensRun('pharmacy', 'dose-undo', { medId: d.medId, scheduledTime: d.time }).then(() => refresh()); }}
+                    {d.status === 'taken' && (undoArmed === `${d.medId}-${d.time}` ? (
+                      <span className="flex items-center gap-1">
+                        <button type="button" onClick={() => { setUndoArmed(null); void lensRun('pharmacy', 'dose-undo', { medId: d.medId, scheduledTime: d.time }).then(() => refresh()); }}
+                          className="text-[10px] text-amber-300 hover:text-white">Confirm undo</button>
+                        <button type="button" onClick={() => setUndoArmed(null)}
+                          className="text-[10px] text-zinc-400 hover:text-white">Cancel</button>
+                      </span>
+                    ) : (
+                      <button type="button" onClick={() => setUndoArmed(`${d.medId}-${d.time}`)}
                         className="text-[10px] text-zinc-400 hover:text-white">Undo</button>
-                    )}
+                    ))}
                   </div>
                 )}
               </li>
@@ -199,7 +227,7 @@ export function RxMedicationsPanel({ onChange }: { onChange: () => void }) {
             <Pill className="w-3.5 h-3.5 text-amber-400" /> Medications
           </h3>
           <button type="button" onClick={() => setShowAdd((v) => !v)}
-            className="flex items-center gap-1 px-2.5 py-1 text-xs font-medium bg-amber-600 hover:bg-amber-500 text-white rounded-lg">
+            className="flex items-center gap-1 px-2.5 py-1 text-xs font-medium bg-amber-700 hover:bg-amber-500 text-white rounded-lg">
             <Plus className="w-3.5 h-3.5" /> Add
           </button>
         </div>
@@ -228,7 +256,9 @@ export function RxMedicationsPanel({ onChange }: { onChange: () => void }) {
             <input placeholder="Refills left" inputMode="numeric" value={form.refillsRemaining} onChange={(e) => setForm({ ...form, refillsRemaining: e.target.value })}
               className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
             <button type="button" onClick={addMed}
-              className="col-span-3 bg-amber-600 hover:bg-amber-500 text-white text-xs font-medium rounded-lg px-2 py-1.5">Save medication</button>
+              className="col-span-2 bg-amber-700 hover:bg-amber-500 text-white text-xs font-medium rounded-lg px-2 py-1.5">Save medication</button>
+            <button type="button" onClick={() => { setShowAdd(false); setForm({ name: '', strength: '', form: 'tablet', quantity: '', refillsRemaining: '' }); setError(null); }}
+              className="bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium rounded-lg px-2 py-1.5">Cancel</button>
           </div>
         )}
 
@@ -287,7 +317,7 @@ export function RxMedicationsPanel({ onChange }: { onChange: () => void }) {
                         className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1 text-[11px] text-zinc-100" />
                       <div className="flex gap-1.5">
                         <button type="button" onClick={() => saveEdit(m.id)}
-                          className="flex-1 bg-amber-600 hover:bg-amber-500 text-white text-[11px] font-medium rounded-lg px-2 py-1">Save</button>
+                          className="flex-1 bg-amber-700 hover:bg-amber-500 text-white text-[11px] font-medium rounded-lg px-2 py-1">Save</button>
                         <button type="button" onClick={() => setEditFor(null)}
                           className="px-2 py-1 text-[11px] text-zinc-400 hover:text-zinc-200">Cancel</button>
                       </div>
@@ -338,7 +368,7 @@ export function RxMedicationsPanel({ onChange }: { onChange: () => void }) {
                       <input value={schedTimes} onChange={(e) => setSchedTimes(e.target.value)} placeholder="08:00, 20:00"
                         className="flex-1 bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1 text-[11px] text-zinc-100" />
                       <button type="button" onClick={() => setSchedule(m.id)}
-                        className="px-2.5 py-1 text-[11px] bg-amber-600 hover:bg-amber-500 text-white rounded-lg">Save</button>
+                        className="px-2.5 py-1 text-[11px] bg-amber-700 hover:bg-amber-500 text-white rounded-lg">Save</button>
                     </div>
                   ) : (
                     <button type="button" onClick={() => { setSchedFor(m.id); setSchedTimes('08:00, 20:00'); }}
@@ -352,6 +382,39 @@ export function RxMedicationsPanel({ onChange }: { onChange: () => void }) {
           </ul>
         )}
       </section>
+
+      {/* pharmacy-002: archived medications stay findable and restorable. */}
+      {archivedMeds.length > 0 && (
+        <section data-testid="rx-archived">
+          <h3 className="flex items-center gap-1 text-xs font-semibold text-zinc-300 mb-2">
+            <Archive className="w-3.5 h-3.5 text-amber-400" /> Archived
+          </h3>
+          {visibleArchived.length === 0 ? (
+            <p className="text-[11px] text-zinc-400 italic">No archived medications match &quot;{query}&quot;.</p>
+          ) : (
+            <ul className="space-y-2">
+              {visibleArchived.map((m) => (
+                <li key={m.id} className="bg-zinc-900/70 border border-zinc-800 rounded-xl p-3">
+                  <div className="flex items-start justify-between">
+                    <div>
+                      <p className="text-sm font-semibold text-zinc-100">
+                        {m.name} {m.strength && <span className="text-zinc-400 font-normal">{m.strength}</span>}
+                      </p>
+                      <p className="text-[11px] text-zinc-400">
+                        {m.quantity} {m.form}s on hand · {m.refillsRemaining} refills
+                      </p>
+                    </div>
+                    <button type="button" onClick={() => restore(m.id)} aria-label={`Restore ${m.name}`}
+                      className="px-2.5 py-1 text-[11px] bg-amber-700 hover:bg-amber-500 text-white rounded-lg">
+                      Restore
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
     </div>
   );
 }

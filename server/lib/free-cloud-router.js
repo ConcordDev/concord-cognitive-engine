@@ -19,6 +19,8 @@
 
 import logger from '../logger.js';
 import { fcfsGetStatus } from './fcfs-quota.js';
+import { isHighPowerModeAllowed } from './high-power-allowlist.js';
+import { paidPlatformKeyValues } from './platform-providers.js';
 
 const PROVIDERS = ['openrouter', 'cerebras', 'groq', 'gemini', 'mistral', 'cloudflare'];
 
@@ -116,6 +118,16 @@ function getApiKey(provider) {
   return process.env[envVar] || null;
 }
 
+// Fails closed (2026-12-03): the free-cloud keys are Concord's too, so only an
+// account on the High Power allowlist reaches them, and a key that is the same
+// credential as a paid platform key (platform-providers.js) is never used here.
+function usableKey(provider) {
+  const apiKey = getApiKey(provider);
+  if (!apiKey) return null;
+  if (paidPlatformKeyValues().includes(apiKey)) return null;
+  return apiKey;
+}
+
 /**
  * Pick the best free cloud provider for a (user, slot).
  *
@@ -127,12 +139,13 @@ function getApiKey(provider) {
  * @returns {{provider, modelId, apiKey, slot, reason?: string} | null}
  */
 export function pickFreeCloudProvider({ userId, slot = 'conscious', intent = null, providerOrder = null } = {}) {
+  if (!userId || !isHighPowerModeAllowed(userId)) return null;
   const order = providerOrder || PROVIDERS;
-  const userStatus = userId ? fcfsGetStatus(userId) : null;
+  const userStatus = fcfsGetStatus(userId);
 
   for (const provider of order) {
     if (SKIPPED_PROVIDERS.includes(provider)) continue;
-    const apiKey = getApiKey(provider);
+    const apiKey = usableKey(provider);
     if (!apiKey) continue;
 
     // Quota check
@@ -162,12 +175,13 @@ export function pickFreeCloudProvider({ userId, slot = 'conscious', intent = nul
  * @returns {Array<{provider, models: string[], apiKey, slot}>}
  */
 export function freeCloudCandidates({ userId, slot = 'conscious', providerOrder = null } = {}) {
+  if (!userId || !isHighPowerModeAllowed(userId)) return [];
   const order = providerOrder || PROVIDERS;
-  const userStatus = userId ? fcfsGetStatus(userId) : null;
+  const userStatus = fcfsGetStatus(userId);
   const out = [];
   for (const provider of order) {
     if (SKIPPED_PROVIDERS.includes(provider)) continue;
-    const apiKey = getApiKey(provider);
+    const apiKey = usableKey(provider);
     if (!apiKey) continue;
     if (userStatus?.perProvider?.[provider]?.exhausted) continue;
     const models = modelsFor(provider, slot);

@@ -114,7 +114,13 @@ describe("IG-S1a listIngested / getIngested — the retrieval path", () => {
     const r = await call("listIngested", ctx, {});
     assert.equal(r.ok, true);
     assert.equal(r.result.total, 2);
-    assert.deepEqual(r.result.dtus.map((d) => d.title).sort(), ["Filed In", "Ingested chunk 1"]);
+    const titles = r.result.dtus.map((d) => d.title).sort();
+    assert.equal(titles.length, 2);
+    assert.equal(titles[0], "Filed In");
+    // FIX-ingest-001 leg 1: title-less ingests carry a per-ingest stamp
+    // ("Ingested chunk N - ing_<stamp>") so generated titles never collide
+    // with the corpus; pin that stamped form, not the pre-leg-1 constant.
+    assert.match(titles[1], /^Ingested chunk 1 \u00b7 ing_[0-9a-z]+_[0-9a-f]{8}$/);
   });
 
   it("search filters by title and content", async () => {

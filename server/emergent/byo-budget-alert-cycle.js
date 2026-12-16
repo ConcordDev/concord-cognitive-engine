@@ -81,7 +81,7 @@ export async function runByoBudgetAlertCycle(ctx = {}) {
     const state = ctx?.state ?? globalThis._concordSTATE ?? null;
     let swept;
     try {
-      swept = checkSpendAlerts();
+      swept = checkSpendAlerts(ctx?.db || null);
     } catch (e) {
       return { ok: false, error: `checkSpendAlerts_failed:${String(e?.message || e)}` };
     }

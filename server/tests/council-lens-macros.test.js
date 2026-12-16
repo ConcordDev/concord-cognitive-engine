@@ -583,7 +583,12 @@ describe("council decisions — archive / search / delete", () => {
 });
 
 describe("council.budget-simulate — no invented projection", () => {
+  // Authoring requires membership (FIX-council-008 rider, d4e98ce068).
+  beforeEach(() => { call("member-join", ctxA, {}); });
+
   it("refuses an empty budget instead of storing confidence 0.5", () => {
+    // Authoring requires explicit membership (FIX-council-008 rider).
+    assert.equal(call("member-join", ctxA, {}).ok, true);
     const created = call("proposal-create", ctxA, { title: "Road repair" });
     const id = created.result.proposal.id;
     const sim = call("budget-simulate", ctxA, { id, budget: { total: 0, items: [] } });
@@ -595,6 +600,8 @@ describe("council.budget-simulate — no invented projection", () => {
   });
 
   it("projects a real line from its own amount and variance", () => {
+    // Authoring requires explicit membership (FIX-council-008 rider).
+    assert.equal(call("member-join", ctxA, {}).ok, true);
     const created = call("proposal-create", ctxA, { title: "Road repair" });
     const id = created.result.proposal.id;
     const sim = call("budget-simulate", ctxA, {
@@ -613,6 +620,8 @@ describe("council.budget-simulate — no invented projection", () => {
   });
 
   it("labels the 0.15 band when the caller omitted variance", () => {
+    // Authoring requires explicit membership (FIX-council-008 rider).
+    assert.equal(call("member-join", ctxA, {}).ok, true);
     const created = call("proposal-create", ctxA, { title: "Road repair" });
     const sim = call("budget-simulate", ctxA, {
       id: created.result.proposal.id,
@@ -623,6 +632,8 @@ describe("council.budget-simulate — no invented projection", () => {
   });
 
   it("names a non-array items field", () => {
+    // Authoring requires explicit membership (FIX-council-008 rider).
+    assert.equal(call("member-join", ctxA, {}).ok, true);
     const created = call("proposal-create", ctxA, { title: "Road repair" });
     const sim = call("budget-simulate", ctxA, {
       id: created.result.proposal.id,

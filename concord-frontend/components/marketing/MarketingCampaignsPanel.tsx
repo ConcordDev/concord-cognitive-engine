@@ -69,10 +69,24 @@ export function MarketingCampaignsPanel({ onChange }: { onChange: () => void }) 
     setPacing((p.data?.result as Pacing | null) || null);
   }, []);
 
+  // FIX-marketing-006: parse the budget text honestly. `Number(x) || 0`
+  // silently turned non-numeric input ("abc") into a 0 budget and saved,
+  // because NaN is falsy; the server never saw the bad input. An empty
+  // field still means 0; anything else non-numeric is refused here with
+  // the server's own wording ("budget must be a number", marketing.js).
+  const parseBudget = (raw: string): number | null => {
+    const t = raw.trim();
+    if (t === '') return 0;
+    const n = Number(t);
+    return Number.isFinite(n) ? n : null;
+  };
+
   const add = async () => {
     if (!form.name.trim()) { setError('Campaign name is required.'); return; }
+    const budget = parseBudget(form.budget);
+    if (budget === null) { setError('budget must be a number'); return; }
     const r = await lensRun('marketing', 'campaign-create', {
-      name: form.name.trim(), channel: form.channel, budget: Number(form.budget) || 0,
+      name: form.name.trim(), channel: form.channel, budget,
       startDate: form.startDate, endDate: form.endDate,
     });
     if (r.data?.ok === false) { setError(r.data?.error || 'Failed'); return; }
@@ -106,9 +120,11 @@ export function MarketingCampaignsPanel({ onChange }: { onChange: () => void }) 
   const saveEdit = async () => {
     if (!selected) return;
     if (!editForm.name.trim()) { setError('Campaign name is required.'); return; }
+    const budget = parseBudget(editForm.budget);
+    if (budget === null) { setError('budget must be a number'); return; }
     const r = await lensRun('marketing', 'campaign-update', {
       id: selected.id, name: editForm.name.trim(),
-      budget: Number(editForm.budget) || 0,
+      budget,
       endDate: editForm.endDate || null, status: editForm.status,
     });
     if (r.data?.ok === false) { setError(r.data?.error || 'Failed'); return; }
@@ -147,7 +163,7 @@ export function MarketingCampaignsPanel({ onChange }: { onChange: () => void }) 
           className="flex items-center gap-1 text-xs text-zinc-400 hover:text-zinc-200">
           <ChevronLeft className="w-3.5 h-3.5" /> All campaigns
         </button>
-        <div className="bg-zinc-900/70 border border-zinc-800 rounded-xl p-4">
+        <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-4">
           <div className="flex items-start justify-between gap-2">
             <div>
               <h3 className="text-base font-bold text-zinc-100">{selected.name}</h3>
@@ -188,7 +204,7 @@ export function MarketingCampaignsPanel({ onChange }: { onChange: () => void }) 
         )}
 
         {pacing && (
-          <div className="bg-zinc-900/70 border border-zinc-800 rounded-xl p-3">
+          <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-3">
             <div className="flex items-center justify-between text-xs">
               <span className="text-zinc-300">Budget pacing</span>
               <span className={cn('capitalize', PACE_COLOR[pacing.pace])}>{pacing.pace.replace(/_/g, ' ')}</span>
@@ -204,7 +220,7 @@ export function MarketingCampaignsPanel({ onChange }: { onChange: () => void }) 
 
         {error && <div className="text-xs text-rose-400 bg-rose-950/40 border border-rose-900/50 rounded-lg px-3 py-2">{error}</div>}
 
-        <div className="bg-zinc-900/70 border border-zinc-800 rounded-xl p-3">
+        <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-3">
           <p className="text-xs font-semibold text-zinc-300 mb-2">Log daily metrics</p>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
             <input type="date" value={metricForm.date} onChange={(e) => setMetricForm({ ...metricForm, date: e.target.value })}
@@ -243,7 +259,7 @@ export function MarketingCampaignsPanel({ onChange }: { onChange: () => void }) 
       {error && <div className="text-xs text-rose-400 bg-rose-950/40 border border-rose-900/50 rounded-lg px-3 py-2">{error}</div>}
 
       {showAdd && (
-        <div className="grid grid-cols-2 gap-2 bg-zinc-900/70 border border-zinc-800 rounded-xl p-3">
+        <div className="grid grid-cols-2 gap-2 bg-zinc-900 border border-zinc-800 rounded-xl p-3">
           <input placeholder="Campaign name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })}
             className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
           <select value={form.channel} onChange={(e) => setForm({ ...form, channel: e.target.value })}
@@ -268,7 +284,7 @@ export function MarketingCampaignsPanel({ onChange }: { onChange: () => void }) 
       ) : (
         <ul className="space-y-2">
           {campaigns.map((c) => (
-            <li key={c.id} className="flex items-center justify-between bg-zinc-900/70 border border-zinc-800 rounded-xl p-3">
+            <li key={c.id} className="flex items-center justify-between bg-zinc-900 border border-zinc-800 rounded-xl p-3">
               <button type="button" onClick={() => openCampaign(c)} className="text-left flex items-center gap-2">
                 <Target className="w-4 h-4 text-orange-400 shrink-0" />
                 <div>
@@ -290,7 +306,7 @@ export function MarketingCampaignsPanel({ onChange }: { onChange: () => void }) 
 
 function Kpi({ label, value, className }: { label: string; value: string | number; className?: string }) {
   return (
-    <div className="bg-zinc-900/70 border border-zinc-800 rounded-lg p-2 text-center">
+    <div className="bg-zinc-900 border border-zinc-800 rounded-lg p-2 text-center">
       <p className={cn('text-sm font-bold text-zinc-100', className)}>{value}</p>
       <p className="text-[10px] text-zinc-400 uppercase">{label}</p>
     </div>

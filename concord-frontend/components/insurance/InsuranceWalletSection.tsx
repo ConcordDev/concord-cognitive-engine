@@ -62,6 +62,12 @@ export function InsuranceWalletSection() {
   const handleDataChange = useCallback(() => {
     void refreshDash();
     void refreshClients();
+    // Sibling surfaces mounted beside this section (the Overview mode's
+    // Coverage Summary, the GapAnalysis mode's analyzer) read the same
+    // policy book but hold no handle into this section — broadcast the
+    // mutation so they re-fetch instead of showing the mount-time snapshot
+    // until a reload (FIX-insurance-002).
+    window.dispatchEvent(new CustomEvent('insurance:data-changed'));
   }, [refreshDash, refreshClients]);
 
   const handleClientCreated = useCallback((client: ClientRecord) => {

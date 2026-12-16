@@ -20,7 +20,7 @@
     { "input": { "artifact": { "data": { "waypoints": [{ "x": 0, "y": 0, "z": 0 }, { "x": 3, "y": 4, "z": 0 }, { "x": 3, "y": 4, "z": 12 }] } } }, "expect": { "ok": true } },
     { "input": { "artifact": { "data": { "waypoints": [{ "x": 0, "y": 0, "z": 0 }] } } }, "expect": { "ok": true } },
     { "input": { "artifact": { "data": {} } }, "expect": { "ok": true } },
-    { "input": { "artifact": { "data": { "waypoints": [{ "x": 0, "y": 0 }, { "x": "Infinity", "y": "NaN", "z": null }] } } }, "expect": { "ok": true } },
+    { "input": { "artifact": { "data": { "waypoints": [{ "x": 0, "y": 0 }, { "x": "Infinity", "y": "NaN", "z": null }] } } }, "expect": { "ok": false, "error": "invalid_input" } },
     { "input": { "artifact": { "data": { "waypoints": 5 } } }, "expect": { "ok": true } }
   ],
   "_note": "Pure compute, reads artifact.data.waypoints. Field-aligned 2026-06-28 to RoboticsActionPanel.tsx: the path card renders waypoints / totalDistance / estimatedTime / collisionCheck EXACTLY. totalDistance = sum of euclidean 3D segment lengths (1dp); estimatedTime derived at 100mm/s; segments[].{from,to,distance}. Fail-CLOSED: non-finite coords default to 0 via Number.isFinite so totalDistance is always finite. Fewer than 2 waypoints (or a non-array) returns the honest 'Add at least 2 waypoints' message, never throws."

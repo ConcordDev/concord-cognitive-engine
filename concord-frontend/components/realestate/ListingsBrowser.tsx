@@ -168,10 +168,10 @@ export function ListingsBrowser({
           <input value={form.city} onChange={e => setForm({ ...form, city: e.target.value })} placeholder="City" className="px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
           <input value={form.state} onChange={e => setForm({ ...form, state: e.target.value })} placeholder="ST" className="px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
           <input value={form.zip} onChange={e => setForm({ ...form, zip: e.target.value })} placeholder="Zip" className="px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
-          <input type="number" min="0" value={form.price} onFocus={e => e.target.select()} onChange={e => setForm({ ...form, price: e.target.value })} placeholder="Price" className="px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
-          <input type="number" min="0" value={form.beds} onFocus={e => e.target.select()} onChange={e => setForm({ ...form, beds: e.target.value })} placeholder="Beds" className="px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
-          <input type="number" min="0" value={form.baths} onFocus={e => e.target.select()} onChange={e => setForm({ ...form, baths: e.target.value })} placeholder="Baths" className="px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
-          <input type="number" min="0" value={form.sqft} onFocus={e => e.target.select()} onChange={e => setForm({ ...form, sqft: e.target.value })} placeholder="Sqft" className="px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
+          <input type="number" min="0" value={form.price} onFocus={e => e.target.select()} onClick={e => e.currentTarget.select()} onChange={e => setForm({ ...form, price: e.target.value })} placeholder="Price" className="px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
+          <input type="number" min="0" value={form.beds} onFocus={e => e.target.select()} onClick={e => e.currentTarget.select()} onChange={e => setForm({ ...form, beds: e.target.value })} placeholder="Beds" className="px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
+          <input type="number" min="0" value={form.baths} onFocus={e => e.target.select()} onClick={e => e.currentTarget.select()} onChange={e => setForm({ ...form, baths: e.target.value })} placeholder="Baths" className="px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
+          <input type="number" min="0" value={form.sqft} onFocus={e => e.target.select()} onClick={e => e.currentTarget.select()} onChange={e => setForm({ ...form, sqft: e.target.value })} placeholder="Sqft" className="px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
           <select value={form.kind} onChange={e => setForm({ ...form, kind: e.target.value })} className="px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white">
             <option value="single_family">SFH</option><option value="condo">Condo</option><option value="townhouse">TH</option><option value="multi_family">Multi</option><option value="land">Land</option>
           </select>
@@ -220,7 +220,7 @@ export function ListingsBrowser({
                   )}
                   <StickyDeleteConfirm
                     onConfirm={() => void remove(l.id)}
-                    className="opacity-0 group-hover:opacity-100 p-1 text-gray-400 hover:text-rose-400"
+                    className="p-1 text-gray-400 hover:text-rose-400"
                     armLabel={<Trash2 className="w-3.5 h-3.5" />}
                     armAriaLabel="Delete"
                     confirmLabel={`Delete "${l.address}"?`}

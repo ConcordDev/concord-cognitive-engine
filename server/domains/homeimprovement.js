@@ -136,6 +136,33 @@ export default function registerHomeImprovementActions(registerLensAction) {
     return { ok: true, result: { project } };
   });
 
+  registerLensAction("home-improvement", "project-update", (ctx, _a, params = {}) => {
+    const s = getHiState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const project = hiProjects(s, hiActor(ctx)).find((p) => p.id === params.id);
+    if (!project) return { ok: false, error: "project not found" };
+    // FIX-home-improvement-011: projects were the only record type in this
+    // lens with no update path (boards, pros and inventory all have one) —
+    // a project could be created, status-stepped and deleted, never edited.
+    // Same bounds policy as project-add: over-limit fields refuse with
+    // invalid_input, nothing silently truncates.
+    const badBounds = firstBoundsFailure(
+      checkTitle("name", params.name),
+      checkMoney("budget", params.budget),
+      checkText("notes", params.notes, "note"),
+    );
+    if (badBounds) return badBounds;
+    if (params.name != null) {
+      const name = hiClean(params.name, 200);
+      if (!name) return { ok: false, error: "project name required" };
+      project.name = name;
+    }
+    if (params.room != null && ROOMS.includes(params.room)) project.room = params.room;
+    if (params.budget != null) project.budget = hiNum(params.budget);
+    if (params.notes != null) project.notes = hiClean(params.notes, 5000);
+    saveHi();
+    return { ok: true, result: { project } };
+  });
+
   registerLensAction("home-improvement", "project-delete", (ctx, _a, params = {}) => {
     const s = getHiState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const arr = hiProjects(s, hiActor(ctx));

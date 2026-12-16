@@ -1,0 +1,34 @@
+{
+  "id": "CS-docs-new-page-once",
+  "lens": "docs",
+  "ticket": "FIX-docs-002",
+  "why": "New doc then Enter adds exactly one page to the list, not two",
+  "path": "/lenses/docs",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "New doc"
+      }
+    },
+    {
+      "do": "press",
+      "key": "Enter"
+    }
+  ],
+  "expect": [
+    {
+      "countChange": {
+        "target": {
+          "role": "button",
+          "name": "Untitled",
+          "match": "contains"
+        },
+        "by": 1
+      }
+    }
+  ]
+}

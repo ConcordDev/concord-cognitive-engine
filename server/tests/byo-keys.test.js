@@ -23,11 +23,15 @@ import {
 } from "../lib/byo-crypto.js";
 import {
   setKey, removeKey, setActive, listOverrides,
-  listAvailableProviders,
+  listAvailableProviders, __setByoKeyValidatorForTests,
 } from "../lib/byo-keys.js";
+// These tests are about storage and routing, not key validation, so saving
+// skips the provider call (validation is pinned in tests/byok-any-provider.test.js).
+__setByoKeyValidatorForTests(async () => ({ ok: true }));
 import { getOverride } from "../lib/byo-router.js";
 
 import { up as upMig170 } from "../migrations/170_byo_brain_overrides.js";
+import { up as upMig527 } from "../migrations/527_byok_any_provider.js";
 
 function setup() {
   const db = new Database(":memory:");
@@ -36,6 +40,7 @@ function setup() {
     CREATE TABLE dtus (id TEXT PRIMARY KEY, title TEXT, content TEXT);
   `);
   upMig170(db);
+  upMig527(db);
   return db;
 }
 
@@ -194,12 +199,15 @@ test("router getOverride excludes inactive rows", async () => {
   assert.equal(getOverride(db, "alice", "conscious"), null);
 });
 
-test("listAvailableProviders returns 4 providers + 5 slots", () => {
+test("listAvailableProviders returns every BYO provider + 5 slots", () => {
   const r = listAvailableProviders();
-  assert.equal(r.providers.length, 4);
   assert.equal(r.slots.length, 5);
   const ids = r.providers.map(p => p.id);
-  assert.deepEqual(ids.sort(), ["anthropic", "google", "openai", "xai"]);
+  assert.deepEqual(ids.sort(), [
+    "anthropic", "azure_openai", "cohere", "custom_openai", "deepseek", "google", "groq",
+    "local_openai", "mistral", "openai", "openrouter", "together", "xai",
+  ]);
+  for (const p of r.providers) assert.ok(p.name && p.browserDirect, p.id);
 });
 
 test("dtus table got minted_by_provider + minted_by_model columns", () => {

@@ -253,7 +253,7 @@ export async function githubTopicSearch({ topic, perPage } = {}) {
   if (r.status === "unavailable" || r.data == null) {
     return { ok: false, status: "unavailable", reason: String(r.reason || "") || "unavailable", lastOkAt: r.lastOkAt ?? null };
   }
-  return { ok: true, items: r.data.items || [], stale: !!r.stale, fetchedAt: r.fetchedAt };
+  return { ok: true, items: r.data.items || [], stale: !!r.stale, fetchedAt: r.fetchedAt, retryAt: r.retryAt ?? null };
 }
 
 async function viaCache(sourceId, key, ttlMs, opts = {}) {
@@ -262,7 +262,7 @@ async function viaCache(sourceId, key, ttlMs, opts = {}) {
   if (r.status === "unavailable" || r.data == null) {
     return { ok: false, status: "unavailable", reason: String(r.reason || "") || "unavailable", lastOkAt: r.lastOkAt ?? null };
   }
-  return { ok: true, items: r.data.items || [], stale: !!r.stale, fetchedAt: r.fetchedAt };
+  return { ok: true, items: r.data.items || [], stale: !!r.stale, fetchedAt: r.fetchedAt, retryAt: r.retryAt ?? null };
 }
 
 /** Repos created in the last sinceDays (1|7|30), optionally one allowlisted language. Shares the github-search budget. */

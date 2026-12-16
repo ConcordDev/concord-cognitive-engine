@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { X, Clock, GitBranch, Tag, FileText, Zap, Crown, Ghost } from 'lucide-react';
 import { ProvenanceBadge } from './ProvenanceBadge';
 import { TierBadge, TierBadgeDetail } from './TierBadge';
@@ -37,6 +37,23 @@ const tierConfig = {
 
 export function DTUDetailModal({ dtu, isOpen, onClose, onNavigate }: DTUDetailModalProps) {
   const [activeTab, setActiveTab] = useState<'content' | 'lineage' | 'metadata'>('content');
+  const tablistRef = useRef<HTMLDivElement | null>(null);
+
+  // FIX-dtus-002: the detail tabs are a real tablist — arrow keys move
+  // focus and selection between Content, Lineage, and Metadata.
+  const onTabKeyDown = (e: React.KeyboardEvent) => {
+    const tabs = ['content', 'lineage', 'metadata'] as const;
+    const i = tabs.indexOf(activeTab);
+    let next: number | null = null;
+    if (e.key === 'ArrowRight') next = (i + 1) % tabs.length;
+    else if (e.key === 'ArrowLeft') next = (i - 1 + tabs.length) % tabs.length;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = tabs.length - 1;
+    if (next === null) return;
+    e.preventDefault();
+    setActiveTab(tabs[next]);
+    tablistRef.current?.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus();
+  };
 
   if (!isOpen || !dtu) return null;
 
@@ -74,10 +91,13 @@ export function DTUDetailModal({ dtu, isOpen, onClose, onNavigate }: DTUDetailMo
         </div>
 
         {/* Tabs */}
-        <div className="flex border-b border-lattice-border">
+        <div ref={tablistRef} role="tablist" aria-label="DTU detail" className="flex border-b border-lattice-border" onKeyDown={onTabKeyDown}>
           {(['content', 'lineage', 'metadata'] as const).map((tab) => (
             <button
               key={tab}
+              role="tab"
+              aria-selected={activeTab === tab}
+              tabIndex={activeTab === tab ? 0 : -1}
               onClick={() => setActiveTab(tab)}
               className={`flex-1 px-4 py-3 text-sm font-medium transition-colors ${
                 activeTab === tab

@@ -19,6 +19,7 @@ const WORDS: Record<string, string> = {
   missing_name: 'Give the world a name first.',
   name_too_long: 'That name is too long — 200 characters at most.',
   missing_user_id: 'Enter a user id first.',
+  user_not_found: 'No account found for that user id — check the id and try again.',
   cannot_add_self: 'You are already the owner — you cannot add yourself as a collaborator.',
   already_promoted: 'This world is already published.',
   already_published: 'This world is already published.',

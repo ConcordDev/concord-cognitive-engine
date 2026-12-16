@@ -1082,7 +1082,7 @@ function AccountDeletionSection() {
             <button
               onClick={startDeletion}
               disabled={!canDelete || busy !== null}
-              className="px-3 py-1.5 text-xs bg-rose-500/15 border border-rose-500/30 rounded-lg hover:bg-rose-500/25 disabled:opacity-40 flex items-center gap-1.5 text-rose-300"
+              className="px-3 py-1.5 text-xs bg-rose-500/15 border border-rose-500/30 rounded-lg hover:bg-rose-500/25 disabled:cursor-not-allowed disabled:hover:bg-rose-500/15 flex items-center gap-1.5 text-rose-300"
             >
               {busy === 'delete' ? <Loader2 className="w-3 h-3 animate-spin" /> : <Trash2 className="w-3 h-3" />}
               Schedule account deletion

@@ -57,6 +57,31 @@ interface PendingAction {
 const SENSOR_TYPES = ['temperature', 'humidity', 'light', 'motion', 'location', 'time', 'calendar', 'system', 'custom'];
 const ACTION_TYPES = ['notification', 'webhook', 'calendar', 'file', 'network', 'command'];
 
+// FIX-grounding-003: a reading is a physical measurement, and the value
+// field took anything — the walk typed 999999999 and it was accepted
+// whole, no min/max/step anywhere. Native-unit sensor values
+// (temperature, humidity, pressure, voltage, counts) sit far inside
+// ±1,000,000; beyond that is a typo or junk, so the form states the
+// range on the field and refuses out-of-range values with the range
+// named. The server macro checks presence and ownership only, so the
+// form is where this constraint lives.
+const READING_VALUE_MIN = -1_000_000;
+const READING_VALUE_MAX = 1_000_000;
+
+// FIX-grounding-003 (date leg): the calendar link's datetime field had
+// no range at all. A calendar link is for a real event: a year back,
+// five years ahead, in the field's own datetime-local format.
+function calRange(): { min: string; max: string } {
+  const fmt = (d: Date) => {
+    const p = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+  };
+  const now = new Date();
+  const min = new Date(now); min.setFullYear(now.getFullYear() - 1);
+  const max = new Date(now); max.setFullYear(now.getFullYear() + 5);
+  return { min: fmt(min), max: fmt(max) };
+}
+
 function pickMessage(e: unknown): string {
   const ax = e as { response?: { data?: { error?: string } }; message?: string };
   return ax?.response?.data?.error ?? ax?.message ?? 'request failed';
@@ -100,6 +125,9 @@ export function SensorGroundingPanel() {
   const [readingSensorId, setReadingSensorId] = useState('');
   const [readingValue, setReadingValue] = useState('');
   const [readingUnit, setReadingUnit] = useState('');
+  const readingNum = parseFloat(readingValue);
+  const readingOutOfRange = readingValue.trim() !== ''
+    && (!Number.isFinite(readingNum) || readingNum < READING_VALUE_MIN || readingNum > READING_VALUE_MAX);
   const addReading = useMutation({
     mutationFn: () => apiHelpers.grounding.addReading({ sensorId: readingSensorId, value: parseFloat(readingValue), unit: readingUnit }),
     onSuccess: (r) => {
@@ -135,6 +163,7 @@ export function SensorGroundingPanel() {
   const [calDtuId, setCalDtuId] = useState('');
   const [calTitle, setCalTitle] = useState('');
   const [calStart, setCalStart] = useState('');
+  const calBounds = calRange();
   // The calendar form's OWN outcome line: its result is stated here, at the
   // form, whether it succeeded or failed — not only in the panel-wide banner,
   // where an error identical to another form's reads as no outcome at all.
@@ -363,7 +392,7 @@ export function SensorGroundingPanel() {
 
           {/* Add reading */}
           <form
-            onSubmit={(e) => { e.preventDefault(); if (readingSensorId && readingValue && !addReading.isPending) addReading.mutate(); }}
+            onSubmit={(e) => { e.preventDefault(); if (readingSensorId && readingValue && !readingOutOfRange && !addReading.isPending) addReading.mutate(); }}
             className="border-t border-zinc-800 pt-2 space-y-2"
           >
             <label className="sr-only" htmlFor="reading-sensor">Sensor</label>
@@ -372,10 +401,13 @@ export function SensorGroundingPanel() {
               {sensors.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
             <div className="grid grid-cols-2 gap-2">
-              <input type="number" value={readingValue} onChange={(e) => setReadingValue(e.target.value)} placeholder="Value" className="input-lattice" aria-label="Reading value" />
+              <input type="number" value={readingValue} onChange={(e) => setReadingValue(e.target.value)} placeholder="Value" className="input-lattice" aria-label="Reading value" min={READING_VALUE_MIN} max={READING_VALUE_MAX} step="any" aria-invalid={readingOutOfRange || undefined} />
               <input type="text" value={readingUnit} onChange={(e) => setReadingUnit(e.target.value)} placeholder="Unit" className="input-lattice" aria-label="Reading unit" />
             </div>
-            <button type="submit" disabled={!readingSensorId || !readingValue || addReading.isPending} className="btn-neon w-full flex items-center justify-center gap-1.5">
+            {readingOutOfRange && (
+              <p role="alert" className="text-[11px] text-red-300">Reading value must be between −1,000,000 and 1,000,000.</p>
+            )}
+            <button type="submit" disabled={!readingSensorId || !readingValue || readingOutOfRange || addReading.isPending} className="btn-neon w-full flex items-center justify-center gap-1.5">
               {addReading.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />} Add reading
             </button>
           </form>
@@ -426,7 +458,7 @@ export function SensorGroundingPanel() {
               <input value={calDtuId} onChange={(e) => setCalDtuId(e.target.value)} placeholder="DTU ID" className="input-lattice w-full" aria-label="DTU id to link" />
               <div className="grid grid-cols-2 gap-2">
                 <input value={calTitle} onChange={(e) => setCalTitle(e.target.value)} placeholder="Event title" className="input-lattice" aria-label="Calendar event title" />
-                <input type="datetime-local" value={calStart} onChange={(e) => setCalStart(e.target.value)} className="input-lattice" aria-label="Calendar event start time" />
+                <input type="datetime-local" value={calStart} onChange={(e) => setCalStart(e.target.value)} className="input-lattice" aria-label="Calendar event start time" min={calBounds.min} max={calBounds.max} />
               </div>
               <button type="submit" disabled={!calDtuId || linkCalendar.isPending} className="btn-neon w-full flex items-center justify-center gap-1.5">
                 {linkCalendar.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CalendarPlus className="w-3.5 h-3.5" />} Link calendar event

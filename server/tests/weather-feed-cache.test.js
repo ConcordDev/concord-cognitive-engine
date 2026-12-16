@@ -57,14 +57,22 @@ test("a domain caller and a direct caller with the same params share one entry",
   (await import("../domains/landscaping.js")).default((d, n, fn) => actions.set(`${d}.${n}`, fn));
   const climate = actions.get("landscaping.climate-match");
   const p = { daily: "temperature_2m_min,temperature_2m_max", forecast_days: 16, timezone: "auto" };
-  route = () => res({ daily: { temperature_2m_min: [-3, -1], temperature_2m_max: [8, 9] } });
+  // climate-match also reads a 30-year archive series as its zone basis; serve one coldest day per year.
+  const years = Array.from({ length: 30 }, (_, i) => 1996 + i);
+  route = (url) => (/archive-api\.open-meteo\.com/.test(url)
+    ? res({ daily: { time: years.map((y) => `${y}-01-15`), temperature_2m_min: years.map(() => -20) } })
+    : res({ daily: { temperature_2m_min: [-3, -1], temperature_2m_max: [8, 9] } }));
   const r1 = await climate({}, {}, { lat: 41.5, lon: -73.9 });
   const r2 = await climate({}, {}, { lat: 41.5, lon: -73.9 });
   const direct = await getForecast({ lat: 41.5, lon: -73.9, params: p });
   assert.equal(r1.ok, true);
   assert.equal(r2.ok, true);
   assert.equal(direct.ok, true);
-  assert.equal(calls.length, 1);
+  const forecastCalls = calls.filter((c) => /^https:\/\/api\.open-meteo\.com\/v1\/forecast\?/.test(c.url));
+  const archiveCalls = calls.filter((c) => /archive-api\.open-meteo\.com/.test(c.url));
+  assert.equal(forecastCalls.length, 1, "the domain's two reads and the direct read share one forecast fetch");
+  assert.equal(archiveCalls.length, 1, "the archive series is cached too");
+  assert.equal(calls.length, 2);
 });
 
 test("different parameter sets and endpoints are different keys", async () => {

@@ -297,7 +297,7 @@ export async function copyToClipboard(text: string): Promise<boolean> {
     document.body.appendChild(textarea);
     textarea.select();
     const success = document.execCommand('copy');
-    document.body.removeChild(textarea);
+    textarea.remove();
     return success;
   }
 }

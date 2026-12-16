@@ -42,6 +42,7 @@ export function classifySubstrateDomain(dtu) {
 }
 
 import { guardAnonWrites } from "../lib/lens-authz.js";
+import { registerLensExportProvider } from "../lib/lens-export.js";
 export default function registerAllActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
   /**
@@ -420,4 +421,30 @@ export default function registerAllActions(registerLensAction) {
     };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
+
+  // FIX-all-001: the Lens Hub page is domain "all", but no export
+  // provider was registered for it (the provider that exists sits
+  // under "hub", a different domain), so the header Export always
+  // answered "Nothing to export yet" even for users with hub
+  // records. The hub's own per-user records are its pins and its
+  // lens-usage rows; export exactly those, caller-scoped.
+  registerLensExportProvider("all", (ctx) => {
+    const s = getAllState(); if (!s) return [];
+    const userId = allActor(ctx);
+    if (userId === "anon") return [];
+    const out = [];
+    for (const lensId of s.pins.get(userId) || []) {
+      out.push({ id: `pin:${lensId}`, type: "pin", title: lensId, lensId, pinned: true });
+    }
+    const usage = s.usage.get(userId);
+    if (usage instanceof Map) {
+      for (const [lensId, rec] of usage.entries()) {
+        out.push({
+          id: `usage:${lensId}`, type: "usage", title: lensId, lensId,
+          count: rec?.count || 0, lastAt: rec?.lastAt || null, firstAt: rec?.firstAt || null,
+        });
+      }
+    }
+    return out;
+  });
 }

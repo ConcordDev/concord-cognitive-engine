@@ -262,7 +262,7 @@ export function AirQualityActionStack() {
 
   const actions: Array<{ id: ActionId; label: string; desc: string; icon: React.ComponentType<{ className?: string }>; accent: string; handler: () => void; disabled?: boolean }> = [
     { id: 'mint',    label: snapshotDtuId  ? 'Snapshot saved' : 'Mint snapshot',    desc: snapshotDtuId  ? `DTU ${snapshotDtuId.slice(0, 8)}…` : 'Private DTU + obs + tags',                       icon: Sparkles, accent: '#06b6d4', handler: actMint,    disabled: !dominant || !!snapshotDtuId },
-    { id: 'dm',      label: 'DM alert',                                              desc: dominant ? `DM the Open-Meteo brief + guidance` : 'Load AQI first',                                          icon: Send,     accent: '#ec4899', handler: actDm,      disabled: !dominant },
+    { id: 'dm',      label: 'DM alert',                                              desc: dominant ? `DM the Open-Meteo brief + guidance` : 'Load AQI first',                                          icon: Send,     accent: '#f472b6', handler: actDm,      disabled: !dominant },
     { id: 'publish', label: publishedDtuId ? 'Report published' : 'Publish report', desc: publishedDtuId ? `DTU ${publishedDtuId.slice(0, 8)}…` : 'Public community DTU + federation flag',         icon: Globe,    accent: '#22c55e', handler: actPublish, disabled: !dominant || !!publishedDtuId },
     { id: 'agent',   label: 'Risk brief (agent)',                                    desc: 'Agent assesses today\'s plans against the reading',                                                     icon: Wand2,    accent: '#eab308', handler: actAgent,   disabled: !dominant },
     { id: 'csv',     label: 'Copy CSV',                                              desc: dominant ? `${observations.length} row${observations.length === 1 ? '' : 's'} → clipboard` : '—',         icon: FileDown, accent: '#3b82f6', handler: actCsv,     disabled: !dominant },
@@ -279,8 +279,9 @@ export function AirQualityActionStack() {
       </header>
 
       <div className="flex items-center gap-2">
-        <label className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold">ZIP</label>
+        <label htmlFor="air-quality-zip" className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold">ZIP</label>
         <input
+          id="air-quality-zip"
           type="text" maxLength={5} value={zip} onChange={(e) => setZip(e.target.value.replace(/\D/g, ''))}
           className="w-20 rounded border border-zinc-800 bg-zinc-950 px-2 py-1 font-mono text-xs text-white focus:outline-none focus:ring-2 focus:ring-cyan-400/40"
         />

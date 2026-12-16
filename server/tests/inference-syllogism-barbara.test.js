@@ -37,7 +37,7 @@ describe("inference syllogism — Barbara in both slot orders (FIX-inference-002
     const r = await syllogism("All A are B", "All B are C");
     assert.equal(r?.ok, true, `chain Barbara must succeed: ${JSON.stringify(r)}`);
     assert.equal(r.conclusion, "All a are c");
-    assert.equal(r.derivation?.conclusion, "all a are c");
+    assert.equal(r.derivation?.conclusion, "All a are c", "the shown conclusion is the same sentence");
     assert.deepEqual(r.kbWrites?.premisesStored, ["all a are b", "all b are c"]);
   });
 
@@ -45,6 +45,14 @@ describe("inference syllogism — Barbara in both slot orders (FIX-inference-002
     const r = await syllogism("All mammals are animals", "All animals are mortal");
     assert.equal(r?.ok, true, `chain with words must succeed: ${JSON.stringify(r)}`);
     assert.equal(r.conclusion, "All mammals are mortal");
+  });
+
+  it("the shown conclusion keeps the premises' wording (walk: 'all dog are animals')", async () => {
+    const r = await syllogism("All mammals are animals", "All dogs are mammals");
+    assert.equal(r?.ok, true, JSON.stringify(r));
+    assert.equal(r.conclusion, "All dogs are animals");
+    assert.equal(r.derivation?.conclusion, "All dogs are animals");
+    assert.deepEqual(r.kbWrites?.premisesStored, ["all mammal are animals", "all dog are mammal"], "the stored facts are still the stems");
   });
 
   it("subclass order unchanged: 'All mammals are mortal' + 'All whales are mammals'", async () => {

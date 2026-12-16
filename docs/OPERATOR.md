@@ -107,7 +107,7 @@ To send to peers: configure peer URLs in your federation registry (see `lib/cnet
 
 These are **not** environment overrides. They are gated by governance:
 
-- **Marketplace fees** (`server.js#MARKETPLACE_FEE 0.04`, `CREATOR_SHARE 0.70`, `ROYALTY_SHARE 0.20`, `TREASURY_SHARE 0.10`)
+- **Marketplace fees** (`server/economy/fees.js`: 1.46% coin fee + 4% marketplace fee, 5.46% combined at transaction; fee split 80/10/10. The server.js 70/20/10 seller split was retired by GB-1630, 2026-12-02; royalties run through the royalty cascade)
 - **Royalty cascade** (`MAX_ROYALTY_RATE 0.30`, `INITIAL_ROYALTY_RATE 0.21`, `ROYALTY_HALVING 2`, `ROYALTY_FLOOR 0.0005`, `MAX_CASCADE_DEPTH 50`)
 - **48-hour withdrawal hold** (`server/economy/withdrawals.js#WITHDRAWAL_HOLD_HOURS 48`)
 

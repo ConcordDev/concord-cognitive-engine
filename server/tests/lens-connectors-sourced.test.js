@@ -115,6 +115,9 @@ test("reasoning argumentMap / fallacyDetect are ADVISORY", () => {
 
 // ── agriculture fabrications (hand review) ────────────────────────────────
 import agriculture from "../domains/agriculture.js";
+import { useFeedFetchStub } from "./lib/feed-fetch-stub.js";
+
+useFeedFetchStub();
 agriculture((d, a, fn) => H.set(`${d}.${a}`, fn));
 test("agriculture: no assumed 80 °F / 1 ac / 21 °C / 40 ac", () => {
   const today = new Date().toISOString().split("T")[0];

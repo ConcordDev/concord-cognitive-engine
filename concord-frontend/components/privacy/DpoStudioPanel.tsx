@@ -135,16 +135,23 @@ function InventoryTool() {
     return () => { live = false; };
   }, []);
 
-  const persist = useCallback(async (next: DataItemRow[]) => {
+  const persist = useCallback(async (next: DataItemRow[], previous: DataItemRow[]) => {
+    setError(null);
     setRows(next);
     const r = await lensRun('privacy', 'dpoSet', { which: 'inventory', items: next });
-    if (!r.data.ok) setError(r.data.error || 'could not save — this change is not stored');
+    if (!r.data.ok) {
+      setRows(previous);
+      setError(`Not saved — this change was not stored${r.data.message || r.data.error ? `: ${r.data.message || r.data.error}` : ''}`);
+      return;
+    }
+    const saved = r.data.result?.items;
+    if (Array.isArray(saved)) setRows(saved);
   }, []);
 
   const add = useCallback(() => {
     const c = cat.trim();
     if (!c) return;
-    void persist([...rows, { category: c, sensitive }]);
+    void persist([...rows, { category: c, sensitive }], rows);
     setCat('');
     setSensitive(false);
   }, [cat, sensitive, rows, persist]);
@@ -191,7 +198,7 @@ function InventoryTool() {
             )}
           >
             {r.category}
-            <button onClick={() => void persist(rows.filter((_, j) => j !== i))} className="opacity-60 hover:opacity-100" aria-label={`Remove data item "${r.category}"`}>
+            <button onClick={() => void persist(rows.filter((_, j) => j !== i), rows)} className="opacity-60 hover:opacity-100" aria-label={`Remove data item "${r.category}"`}>
               <X className="w-2.5 h-2.5" aria-hidden="true" />
             </button>
           </span>
@@ -200,7 +207,7 @@ function InventoryTool() {
       <button onClick={run} disabled={busy || rows.length === 0} className={runBtnCls}>
         {busy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Boxes className="w-3 h-3" />} Classify inventory
       </button>
-      {error && <p className="text-xs text-rose-400">{error}</p>}
+      {error && <p role="alert" className="text-xs text-rose-400">{error}</p>}
       {res && (
         <div className="rounded-lg border border-neon-blue/20 bg-black/30 p-3 space-y-2">
           <div className="flex flex-wrap items-center gap-3 text-xs">
@@ -254,15 +261,22 @@ function ConsentTool() {
     return () => { live = false; };
   }, []);
 
-  const persist = useCallback(async (next: ConsentRow[]) => {
+  const persist = useCallback(async (next: ConsentRow[], previous: ConsentRow[]) => {
+    setError(null);
     setRows(next);
     const r = await lensRun('privacy', 'dpoSet', { which: 'consents', items: next });
-    if (!r.data.ok) setError(r.data.error || 'could not save — this change is not stored');
+    if (!r.data.ok) {
+      setRows(previous);
+      setError(`Not saved — this change was not stored${r.data.message || r.data.error ? `: ${r.data.message || r.data.error}` : ''}`);
+      return;
+    }
+    const saved = r.data.result?.items;
+    if (Array.isArray(saved)) setRows(saved);
   }, []);
 
   const add = useCallback(() => {
     if (!subject.trim()) return;
-    void persist([...rows, { subject: subject.trim(), status, expiry }]);
+    void persist([...rows, { subject: subject.trim(), status, expiry }], rows);
     setSubject('');
     setExpiry('');
   }, [subject, status, expiry, rows, persist]);
@@ -298,14 +312,14 @@ function ConsentTool() {
         {rows.map((r, i) => (
           <div key={`${r.subject}-${i}`} className="flex items-center justify-between rounded-lg border border-white/5 bg-black/30 px-2.5 py-1.5">
             <span className="text-[11px] text-gray-200">{r.subject} · <span className="text-gray-400">{r.status}</span>{r.expiry ? <span className="text-gray-400"> · exp {r.expiry}</span> : null}</span>
-            <button onClick={() => void persist(rows.filter((_, j) => j !== i))} className="text-gray-400 hover:text-rose-400" aria-label={`Remove consent record for ${r.subject}`}><Trash2 className="w-3 h-3" aria-hidden="true" /></button>
+            <button onClick={() => void persist(rows.filter((_, j) => j !== i), rows)} className="text-gray-400 hover:text-rose-400" aria-label={`Remove consent record for ${r.subject}`}><Trash2 className="w-3 h-3" aria-hidden="true" /></button>
           </div>
         ))}
       </div>
       <button onClick={run} disabled={busy || rows.length === 0} className={runBtnCls}>
         {busy ? <Loader2 className="w-3 h-3 animate-spin" /> : <ClipboardCheck className="w-3 h-3" />} Run audit
       </button>
-      {error && <p className="text-xs text-rose-400">{error}</p>}
+      {error && <p role="alert" className="text-xs text-rose-400">{error}</p>}
       {res && (
         <div className="rounded-lg border border-neon-blue/20 bg-black/30 p-3 space-y-2">
           <div className="flex flex-wrap items-center gap-3 text-xs">

@@ -11,7 +11,7 @@
  *   - GET /api/dtus/:id/lineage (via apiHelpers.dtus.lineage)
  */
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { conkayWorkspaceHref } from '@/lib/conkay/workspace-link';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -68,8 +68,8 @@ interface DTUDetailViewProps {
 
 const tierConfig: Record<string, { icon: typeof Zap; color: string; label: string; bg: string }> = {
   regular: { icon: Zap, color: 'text-neon-blue', label: 'Regular DTU', bg: 'bg-neon-blue/10' },
-  mega: { icon: Crown, color: 'text-neon-purple', label: 'Mega DTU', bg: 'bg-neon-purple/10' },
-  hyper: { icon: Zap, color: 'text-neon-pink', label: 'Hyper DTU', bg: 'bg-neon-pink/10' },
+  mega: { icon: Crown, color: 'text-neon-purple-bright', label: 'Mega DTU', bg: 'bg-neon-purple/10' },
+  hyper: { icon: Zap, color: 'text-neon-pink-bright', label: 'Hyper DTU', bg: 'bg-neon-pink/10' },
   shadow: { icon: Ghost, color: 'text-gray-400', label: 'Shadow DTU', bg: 'bg-gray-500/10' },
   archive: { icon: FileType, color: 'text-gray-400', label: 'Archived DTU', bg: 'bg-gray-600/10' },
 };
@@ -112,8 +112,8 @@ const DTU_SOURCE_STYLES: Record<string, { bg: string }> = {
   autogen: { bg: 'bg-green-500/10 text-green-400' },
   dream: { bg: 'bg-purple-500/10 text-purple-400' },
   teaching: { bg: 'bg-yellow-500/10 text-yellow-400' },
-  entity_autonomy: { bg: 'bg-neon-purple/10 text-neon-purple' },
-  emergent: { bg: 'bg-neon-purple/10 text-neon-purple' },
+  entity_autonomy: { bg: 'bg-neon-purple/10 text-neon-purple-bright' },
+  emergent: { bg: 'bg-neon-purple/10 text-neon-purple-bright' },
   evolution: { bg: 'bg-pink-500/10 text-pink-400' },
   hlr: { bg: 'bg-orange-500/10 text-orange-400' },
   hypothesis: { bg: 'bg-amber-500/10 text-amber-400' },
@@ -128,7 +128,7 @@ const DTU_SOURCE_STYLES: Record<string, { bg: string }> = {
   breakthrough_cluster: { bg: 'bg-lime-500/10 text-lime-400' },
   invoice: { bg: 'bg-emerald-500/10 text-emerald-400' },
   tax_summary: { bg: 'bg-emerald-500/10 text-emerald-400' },
-  forge: { bg: 'bg-neon-pink/10 text-neon-pink' },
+  forge: { bg: 'bg-neon-pink/10 text-neon-pink-bright' },
   seed: { bg: 'bg-gray-500/10 text-gray-400' },
   federation: { bg: 'bg-cyan-500/10 text-cyan-400' },
 };
@@ -136,6 +136,29 @@ const DTU_SOURCE_STYLES: Record<string, { bg: string }> = {
 function DTUDetailView({ dtuId, onClose, onNavigate }: DTUDetailViewProps) {
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<'content' | 'lineage' | 'metadata'>('content');
+  const tablistRef = useRef<HTMLDivElement | null>(null);
+
+  // FIX-dtus-002: the detail tabs are a real tablist — arrow keys move
+  // focus and selection between Content, Lineage, and Metadata.
+  // FIX-dtus-002 double-step: AppShell's document-level overlay keyboard
+  // (lib/a11y/overlay-keyboard) already claimed this Arrow key — it moved
+  // focus and clicked the next tab, then preventDefault()ed. Standing down
+  // here keeps one press to one tab; without this the bubble handler reads
+  // the already-advanced tab and steps again (Content -> Metadata).
+  const onTabKeyDown = (e: React.KeyboardEvent) => {
+    if (e.defaultPrevented) return;
+    const tabs = ['content', 'lineage', 'metadata'] as const;
+    const i = tabs.indexOf(activeTab);
+    let next: number | null = null;
+    if (e.key === 'ArrowRight') next = (i + 1) % tabs.length;
+    else if (e.key === 'ArrowLeft') next = (i - 1 + tabs.length) % tabs.length;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = tabs.length - 1;
+    if (next === null) return;
+    e.preventDefault();
+    setActiveTab(tabs[next]);
+    tablistRef.current?.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus();
+  };
   const [showPromote, setShowPromote] = useState(false);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -349,7 +372,7 @@ function DTUDetailView({ dtuId, onClose, onNavigate }: DTUDetailViewProps) {
       a.download = `${name}${ext}`;
       document.body.appendChild(a);
       a.click();
-      document.body.removeChild(a);
+      a.remove();
       URL.revokeObjectURL(url);
     } catch (e) {
       console.error('DTU download failed:', e);
@@ -466,7 +489,7 @@ function DTUDetailView({ dtuId, onClose, onNavigate }: DTUDetailViewProps) {
             )}
             <button
               onClick={handleShareUrl}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-neon-purple/10 text-neon-purple hover:bg-neon-purple/20 transition-colors"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-neon-purple/10 text-neon-purple-bright hover:bg-neon-purple/20 transition-colors"
               title="Copy public share URL"
             >
               <Share2 className="w-3.5 h-3.5" />
@@ -493,10 +516,13 @@ function DTUDetailView({ dtuId, onClose, onNavigate }: DTUDetailViewProps) {
         </div>
 
         {/* Tabs */}
-        <div className="flex border-b border-lattice-border">
+        <div ref={tablistRef} role="tablist" aria-label="DTU detail" className="flex border-b border-lattice-border" onKeyDown={onTabKeyDown}>
           {(['content', 'lineage', 'metadata'] as const).map((tab) => (
             <button
               key={tab}
+              role="tab"
+              aria-selected={activeTab === tab}
+              tabIndex={activeTab === tab ? 0 : -1}
               onClick={() => setActiveTab(tab)}
               className={`flex-1 px-4 py-3 text-sm font-medium transition-colors ${
                 activeTab === tab
@@ -743,7 +769,7 @@ function DTUDetailView({ dtuId, onClose, onNavigate }: DTUDetailViewProps) {
                           <FileType className="w-4 h-4" />
                         )}
                         Artifact Preview
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-neon-purple/10 text-neon-purple uppercase">
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-neon-purple/10 text-neon-purple-bright uppercase">
                           {primaryType.replace(/_/g, ' ')}
                         </span>
                       </h3>
@@ -852,7 +878,7 @@ function DTUDetailView({ dtuId, onClose, onNavigate }: DTUDetailViewProps) {
                   {(!dtu.meta?.scope || dtu.meta?.scope === 'local') && !showPromote && (
                     <button
                       onClick={() => setShowPromote(true)}
-                      className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium bg-neon-purple/10 text-neon-purple border border-neon-purple/30 hover:bg-neon-purple/20 transition-colors"
+                      className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium bg-neon-purple/10 text-neon-purple-bright border border-neon-purple/30 hover:bg-neon-purple/20 transition-colors"
                     >
                       <ArrowUpCircle className="w-4 h-4" />
                       Push to Marketplace

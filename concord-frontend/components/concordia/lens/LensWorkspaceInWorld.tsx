@@ -60,9 +60,14 @@ export function LensWorkspaceInWorld({
         lensContext: { lens: lensId, intent: 'lens-work-in-world' },
         brainOverride: 'conscious',
       });
-      const text: string = res.data?.response ?? res.data?.text ?? '';
+      const text: string = res.data?.response ?? res.data?.text ?? res.data?.reply ?? '';
       const dtuRefs: string[] = res.data?.dtuContributors?.map((d: { dtuId: string }) => d.dtuId) ?? [];
-      setMessages(m => [...m, { id: `${Date.now()}-a`, role: 'assistant', text, dtuRefs }]);
+      // Finding 9: an empty reply must never be shown as an empty bubble.
+      // Say plainly that no answer came back.
+      const shown = text.trim()
+        ? text
+        : 'No answer came back from the model. Please try again; if it keeps happening, the chat brain may be overloaded or misconfigured.';
+      setMessages(m => [...m, { id: `${Date.now()}-a`, role: 'assistant', text: shown, dtuRefs }]);
     } catch (err) {
       setMessages(m => [...m, { id: `${Date.now()}-e`, role: 'assistant', text: `Error: ${String(err)}` }]);
     } finally {

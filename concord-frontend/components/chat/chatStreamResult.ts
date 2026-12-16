@@ -39,6 +39,8 @@ export function streamResult(
     artifacts: o.artifacts,
     answerConfidence: o.answerConfidence,
     answerConfidenceReason: o.answerConfidenceReason,
+    byoFallback: o.byoFallback,
+    byoLimit: o.byoLimit,
     ...(failed ? failureFields(topLevel) : {}),
     ...(failed ? failureFields(finalOut) : {}),
     streamed: true,

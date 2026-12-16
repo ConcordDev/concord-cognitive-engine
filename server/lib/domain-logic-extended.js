@@ -1307,8 +1307,18 @@ EXTENDED_DOMAIN_RULES.set("healthcare", {
 // === Household ===
 EXTENDED_DOMAIN_RULES.set("household", {
   types: ["task", "inventory", "maintenance", "budget", "schedule"],
-  validStatuses: ["draft", "pending", "in-progress", "completed", "archived"],
-  transitions: { draft: ["pending", "archived"], pending: ["in-progress", "archived"], "in-progress": ["completed"], completed: ["archived"], archived: [] },
+  // FIX NT-household-instant_create-050 (CB-1451 live walk, 2026-11-29): the
+  // household lens's own status vocabulary is planned/active/overdue/
+  // completed (HouseholdHome's Status type, its filter chips, its default
+  // form status "planned", and its completed<->active toggles). This rule
+  // admitted none of planned/active/overdue, so EVERY household create from
+  // the lens failed validation — POST /api/lens/household returned 422
+  // 'Invalid status "planned" for domain "household"' and no family member,
+  // chore, meal plan or maintenance item could be added at all. The rule now
+  // admits the lens vocabulary alongside the legacy generic one, with free
+  // transitions (the lens status control is a free dropdown, not a workflow).
+  validStatuses: ["draft", "pending", "in-progress", "planned", "active", "overdue", "completed", "archived"],
+  transitions: freeTransitions(["draft", "pending", "in-progress", "planned", "active", "overdue", "completed", "archived"]),
   requiredFields: { task: ["title"] },
   computedFields: (type, data) => { data.taskCount = (data.tasks || []).length; return data; },
   scoring: (type, data) => Math.round(((data.tasks || []).length > 0 ? 0.4 : 0.2) * 100) / 100,

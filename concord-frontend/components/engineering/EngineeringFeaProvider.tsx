@@ -97,7 +97,7 @@ export function modelSignature(m: FEAModel): string {
   return JSON.stringify({
     nodes: m.nodes.map((n) => [n.id, n.x, n.y, n.z ?? 0]),
     members: m.members.map((x) => [
-      x.id, x.nodeI, x.nodeJ, x.area, x.momentI, x.elasticModulus, x.allowableStress ?? null, x.material || '',
+      x.id, x.nodeI, x.nodeJ, x.area, x.momentI, x.depthIn ?? null, x.elasticModulus, x.allowableStress ?? null, x.material || '',
     ]),
     loads: m.loads.map((l) => [l.nodeId, l.Fx ?? null, l.Fy ?? null, l.Fz ?? null, l.Mx ?? null, l.My ?? null, l.Mz ?? null]),
     supports: m.supports.map((s) => [s.nodeId, s.type, [...(s.fixedDOF || [])].sort().join(',')]),
@@ -156,7 +156,38 @@ export function EngineeringFeaProvider({ children }: { children: ReactNode }) {
   // restart doesn't lose it. `modelLoaded` gates saving until the stored model
   // has been read back, so the empty initial state never overwrites it.
   const modelLoaded = useRef(false);
-  const skipNextSave = useRef(false);
+  // The signature of the model as last read from (or written to) the
+  // server. The save effect skips only while the working model still
+  // matches it. This replaces a boolean skip flag whose consumer
+  // depended on effect-flush timing: the flag was set at load time and
+  // meant for the load echo's own effect pass, but that pass returns
+  // early (before `modelLoaded` flips) — so whenever the echo's pass
+  // was flushed before the flag could be consumed by it, the user's
+  // first real edit consumed it instead and was silently never saved.
+  // A content signature cannot be mis-consumed (FIX-engineering-002).
+  const syncedSignature = useRef<string | null>(null);
+  const latestModel = useRef(model);
+  const saveDirty = useRef(false);
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flushModelSave = useCallback(() => {
+    if (!modelLoaded.current || !saveDirty.current) return;
+    saveDirty.current = false;
+    if (saveTimer.current) {
+      clearTimeout(saveTimer.current);
+      saveTimer.current = null;
+    }
+    const snapshot = latestModel.current;
+    lensRun('engineering', 'model-save', { model: snapshot })
+      .then((r) => {
+        if (r.data?.ok) {
+          syncedSignature.current = modelSignature(snapshot);
+          setModelSaveState('saved');
+        } else {
+          setModelSaveState('error');
+        }
+      })
+      .catch(() => setModelSaveState('error'));
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -170,7 +201,6 @@ export function EngineeringFeaProvider({ children }: { children: ReactNode }) {
         if (cancelled) return;
         const stored = r.data?.ok ? r.data.result?.model : null;
         if (stored && Array.isArray(stored.nodes)) {
-          skipNextSave.current = true;
           const loadedModel: FEAModel = {
             nodes: stored.nodes || [],
             members: stored.members || [],
@@ -178,6 +208,7 @@ export function EngineeringFeaProvider({ children }: { children: ReactNode }) {
             supports: stored.supports || [],
           };
           setModel(loadedModel);
+          syncedSignature.current = modelSignature(loadedModel);
           setModelSaveState('saved');
           // Restore the latest FEA result — but only the one computed
           // from THIS model. A result saved against an earlier model
@@ -202,6 +233,7 @@ export function EngineeringFeaProvider({ children }: { children: ReactNode }) {
             /* the sim history still carries the run; restore is a courtesy */
           }
         } else {
+          syncedSignature.current = modelSignature(EMPTY_FEA_MODEL);
           setModelSaveState(r.data?.ok ? 'idle' : 'error');
         }
       } catch {
@@ -216,19 +248,28 @@ export function EngineeringFeaProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    latestModel.current = model;
     if (!modelLoaded.current) return;
-    if (skipNextSave.current) {
-      skipNextSave.current = false;
-      return;
-    }
+    if (syncedSignature.current !== null && modelSignature(model) === syncedSignature.current) return;
+    saveDirty.current = true;
     setModelSaveState('saving');
-    const t = setTimeout(() => {
-      lensRun('engineering', 'model-save', { model })
-        .then((r) => setModelSaveState(r.data?.ok ? 'saved' : 'error'))
-        .catch(() => setModelSaveState('error'));
-    }, 600);
-    return () => clearTimeout(t);
-  }, [model]);
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(flushModelSave, 600);
+  }, [model, flushModelSave]);
+
+  // A pending save must survive leaving the page: a reload inside the
+  // debounce window used to discard the edit entirely — the timer was
+  // cleared on unmount and nothing ever sent it, so the deleted node
+  // came back on reload (FIX-engineering-002). Flush on pagehide and
+  // on unmount instead of dropping it.
+  useEffect(() => {
+    const onPageHide = () => flushModelSave();
+    window.addEventListener('pagehide', onPageHide);
+    return () => {
+      window.removeEventListener('pagehide', onPageHide);
+      flushModelSave();
+    };
+  }, [flushModelSave]);
 
   const loadMaterials = useCallback(async () => {
     setMatLoading(true);
@@ -409,6 +450,10 @@ export function EngineeringFeaProvider({ children }: { children: ReactNode }) {
           nodeJ: m.nodes[1]?.id || 'N2',
           area: 8.25,
           momentI: 82.8,
+          // W8-class depth for the default A = 8.25 in² section, so the
+          // solver's c is the real extreme-fiber distance (depth / 2),
+          // not the rectangular identity sqrt(3I/A) ≈ 5.49 in.
+          depthIn: 8.06,
           elasticModulus: 29e6,
           allowableStress: 21600,
           material: 'A36 Steel',
@@ -419,7 +464,7 @@ export function EngineeringFeaProvider({ children }: { children: ReactNode }) {
   const updateMember = (idx: number, field: keyof Member, val: string) => {
     setModel((m) => {
       const members = [...m.members];
-      const numFields: (keyof Member)[] = ['area', 'momentI', 'elasticModulus', 'allowableStress'];
+      const numFields: (keyof Member)[] = ['area', 'momentI', 'depthIn', 'elasticModulus', 'allowableStress'];
       members[idx] = {
         ...members[idx],
         [field]: numFields.includes(field) ? parseFloat(val) || 0 : val,
@@ -481,15 +526,38 @@ export function EngineeringFeaProvider({ children }: { children: ReactNode }) {
 
   const feaMembers = useMemo(() => {
     if (!feaResult) return [];
+    const stressById = new Map(
+      ((feaResult as { stresses?: { id: string; cIn?: number; cBasis?: string }[] }).stresses ?? []).map((s) => [
+        s.id,
+        s,
+      ]),
+    );
     return (
       (feaResult as { utilization?: { id: string; utilization: number; combinedStress: number }[] }).utilization
         ?.map((u) => {
           const m = model.members.find((m) => m.id === u.id);
+          const s = stressById.get(u.id);
           return m
-            ? { id: u.id, nodeI: m.nodeI, nodeJ: m.nodeJ, utilization: u.utilization, stress: u.combinedStress }
+            ? {
+                id: u.id,
+                nodeI: m.nodeI,
+                nodeJ: m.nodeJ,
+                utilization: u.utilization,
+                stress: u.combinedStress,
+                cIn: s?.cIn,
+                cBasis: s?.cBasis,
+              }
             : null;
         })
-        .filter(Boolean) as { id: string; nodeI: string; nodeJ: string; utilization: number; stress: number }[]
+        .filter(Boolean) as {
+        id: string;
+        nodeI: string;
+        nodeJ: string;
+        utilization: number;
+        stress: number;
+        cIn?: number;
+        cBasis?: string;
+      }[]
     ) ?? [];
   }, [feaResult, model.members]);
 

@@ -1,0 +1,43 @@
+{
+  "id": "CS-death-insurance-unknown-beneficiary",
+  "lens": "death-insurance",
+  "ticket": "FIX-death-insurance-001",
+  "why": "A pact to a user id that doesn't exist is refused, not written",
+  "path": "/lenses/death-insurance",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "fill",
+      "target": {
+        "role": "textbox",
+        "name": "Beneficiary 1"
+      },
+      "value": "walkcheck-no-such-user-0000"
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Write Pact"
+      }
+    }
+  ],
+  "expect": [
+    {
+      "visible": {
+        "target": {
+          "text": "unresolved"
+        }
+      }
+    },
+    {
+      "count": {
+        "target": {
+          "text": "Pact written"
+        },
+        "eq": 0
+      }
+    }
+  ]
+}

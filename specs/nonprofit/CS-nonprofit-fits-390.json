@@ -1,0 +1,23 @@
+{
+  "id": "CS-nonprofit-fits-390",
+  "lens": "nonprofit",
+  "ticket": "FIX-nonprofit-010",
+  "why": "At 390px the tabs reach 990 Explorer and nothing is wider than the phone",
+  "path": "/lenses/nonprofit",
+  "account": "member",
+  "viewport": "mobile",
+  "steps": [],
+  "expect": [
+    {
+      "noHorizontalScroll": {}
+    },
+    {
+      "visible": {
+        "target": {
+          "role": "button",
+          "name": "990 Explorer"
+        }
+      }
+    }
+  ]
+}

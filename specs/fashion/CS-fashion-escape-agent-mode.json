@@ -1,0 +1,46 @@
+{
+  "id": "CS-fashion-escape-agent-mode",
+  "lens": "fashion",
+  "ticket": "FIX-fashion-009",
+  "why": "Escape closes the agent mode overlay",
+  "path": "/lenses/fashion",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Lens tools"
+      }
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "menuitem",
+        "name": "Agent mode"
+      }
+    },
+    {
+      "do": "wait",
+      "for": {
+        "role": "region",
+        "name": "Agent mode for fashion"
+      }
+    },
+    {
+      "do": "press",
+      "key": "Escape"
+    }
+  ],
+  "expect": [
+    {
+      "hidden": {
+        "target": {
+          "role": "region",
+          "name": "Agent mode for fashion"
+        }
+      }
+    }
+  ]
+}

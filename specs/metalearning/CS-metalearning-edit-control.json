@@ -1,0 +1,22 @@
+{
+  "id": "CS-metalearning-edit-control",
+  "lens": "metalearning",
+  "ticket": "FIX-metalearning-003",
+  "why": "A saved strategy has an Edit control",
+  "path": "/lenses/metalearning",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [],
+  "expect": [
+    {
+      "count": {
+        "target": {
+          "role": "button",
+          "name": "Edit",
+          "match": "contains"
+        },
+        "min": 1
+      }
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "id": "CS-healthcare-fits-390",
+  "lens": "healthcare",
+  "why": "Healthcare fits a 390px phone: nothing wider than the screen",
+  "path": "/lenses/healthcare",
+  "account": "member",
+  "viewport": "mobile",
+  "steps": [],
+  "expect": [
+    {
+      "noHorizontalScroll": {}
+    }
+  ]
+}

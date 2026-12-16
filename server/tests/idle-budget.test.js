@@ -80,8 +80,8 @@ describe("IDLE-01 idle budget", () => {
     assert.equal(lastIdleSampleSig(db, "cit_a", DAY + 86400_000), null);
   });
 
-  it("a missing db never throws and never blocks (pre-budget behaviour)", () => {
-    assert.equal(trySpendIdleModelCall(null, "cit_a", 0, DAY), true);
+  it("a missing db never throws, and refuses the call: the caps fail closed (2026-12-03)", () => {
+    assert.equal(trySpendIdleModelCall(null, "cit_a", 0, DAY), false);
     recordIdleOutcome(null, "cit_a", "model", DAY);
     assert.deepEqual(idleSplit(null), { model: 0, deterministic: 0, modelShare: null });
   });

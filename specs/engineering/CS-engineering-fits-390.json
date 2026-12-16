@@ -1,0 +1,14 @@
+{
+  "id": "CS-engineering-fits-390",
+  "lens": "engineering",
+  "why": "Engineering fits a 390px phone: nothing wider than the screen",
+  "path": "/lenses/engineering",
+  "account": "member",
+  "viewport": "mobile",
+  "steps": [],
+  "expect": [
+    {
+      "noHorizontalScroll": {}
+    }
+  ]
+}

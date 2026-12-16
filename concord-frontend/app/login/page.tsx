@@ -1,11 +1,12 @@
 'use client';
 
+import { serverErrorMessage } from '@/lib/errors';
 import { useState, FormEvent, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { api } from '@/lib/api/client';
 import { connectSocket } from '@/lib/realtime/socket';
-import { Brain, Lock, Eye, EyeOff } from 'lucide-react';
+import { Lock, Eye, EyeOff } from 'lucide-react';
 import { validateReturnTo } from '@/lib/return-to';
 
 function LoginForm() {
@@ -53,8 +54,7 @@ function LoginForm() {
         setError(res.data?.error || 'Login failed');
       }
     } catch (err: unknown) {
-      const axErr = err as { response?: { data?: { error?: string } } };
-      setError(axErr?.response?.data?.error || 'Invalid credentials');
+      setError(serverErrorMessage(err, 'Invalid credentials'));
     } finally {
       setLoading(false);
     }
@@ -72,10 +72,9 @@ function LoginForm() {
         {/* Logo */}
         <div className="text-center mb-8">
           <Link href="/" className="inline-flex items-center gap-3">
-            <div className="w-12 h-12 rounded-lg bg-gradient-to-br from-neon-cyan to-neon-blue flex items-center justify-center">
-              <Brain className="w-7 h-7 text-white" />
-            </div>
-            <span className="text-3xl font-bold text-white">Concordos</span>
+            {/* eslint-disable-next-line @next/next/no-img-element -- the shared brand mark, a tiny static SVG */}
+            <img src="/logo-cosmic.svg" alt="" aria-hidden="true" width={48} height={48} />
+            <span className="text-3xl font-bold text-white">Concord</span>
           </Link>
           <p className="text-gray-300 mt-3">Sign in to Concord</p>
         </div>
@@ -184,15 +183,16 @@ function LoginForm() {
             </p>
             <p className="text-gray-300 text-sm">
               Just curious?{' '}
-              <Link href="/hub" className="text-neon-cyan hover:text-neon-blue transition-colors font-medium">
+              {/* CB-1593: full page load so middleware marks this a guest visit. */}
+              <a href="/hub" className="text-neon-cyan hover:text-neon-blue transition-colors font-medium">
                 Look around first
-              </Link>
+              </a>
             </p>
           </div>
         </div>
 
         <p className="text-center text-gray-400 text-xs mt-6">
-          Sovereign by design. Your data never leaves your control.
+          Free to use. No ads, no subscriptions.
         </p>
       </div>
     </div>

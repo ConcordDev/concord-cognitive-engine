@@ -6,7 +6,7 @@
  * Extracted from lenses/goals/page.tsx.
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { useLensData } from '@/lib/hooks/use-lens-data';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -20,7 +20,13 @@ import { type Goal, GOALS_FALLBACK, daysUntil, completionRecord } from '@/compon
 /** Dispatched by the Goals page chips; detail { weekly?: boolean }. */
 export const GOALS_NEW_EVENT = 'concord:goals-new';
 
-export function GoalsListPanel() {
+/** Opens the create form when this changes; the page bumps it on every
+    New goal click, including after switching to this view. 0 at first
+    mount means the form stays closed on load. When the prop is omitted
+    (undefined) the panel renders its own New goal button instead — the
+    standalone contract the goals gate tests render against — and the
+    nonce logic below is skipped. */
+export function GoalsListPanel({ openCreateNonce, listQuery, onClearListQuery }: { openCreateNonce?: number; listQuery?: string; onClearListQuery?: () => void } = {}) {
   const [goalFilter, setGoalFilter] = useState('All');
   const [showCreate, setShowCreate] = useState(false);
   const [expandedGoal, setExpandedGoal] = useState<string | null>(null);
@@ -58,9 +64,9 @@ export function GoalsListPanel() {
   const createGoalMutation = useMutation({
     mutationFn: async () => {
       await createGoalItem({
-        title: newTitle,
+        title: newTitle.trim(),
         data: {
-          title: newTitle, description: newDescription, category: newCategory,
+          title: newTitle.trim(), description: newDescription, category: newCategory,
           progress: 0, priority: newPriority, targetDate: newTargetDate,
           subtasks: newSubtasks.split('\n').filter(Boolean).map((s, i) => ({ id: `st-${i}`, label: s, done: false })),
           xp: newXp, milestones: [], status: 'active',
@@ -74,10 +80,31 @@ export function GoalsListPanel() {
   });
 
   const filteredGoals = useMemo(() => {
-    if (goalFilter === 'Active') return goals.filter((g) => g.status === 'active');
-    if (goalFilter === 'Completed') return goals.filter((g) => g.status === 'completed');
-    return goals;
-  }, [goals, goalFilter]);
+    let out = goals;
+    if (goalFilter === 'Active') out = out.filter((g) => g.status === 'active');
+    if (goalFilter === 'Completed') out = out.filter((g) => g.status === 'completed');
+    // FIX-goals-009 GoalSearch: a picked suggestion filters the list to
+    // that goal (title or description match), so the click lands on the
+    // goal instead of an unfiltered list.
+    const q = (listQuery || '').trim().toLowerCase();
+    if (q) out = out.filter((g) => (g.title || '').toLowerCase().includes(q) || (g.description || '').toLowerCase().includes(q));
+    return out;
+  }, [goals, goalFilter, listQuery]);
+
+  // FIX-goals-009 leg 1: the New goal action lives on the page now (first
+  // in page content), and it signals this panel through the nonce — the
+  // page chips keep using GOALS_NEW_EVENT below. The nonce is an event,
+  // not state to derive from: it is consumed here during render (the
+  // documented prop-to-state adjustment), so the form opens on the same
+  // commit the panel mounts after a view switch, with no effect and no
+  // timer. 0 at first mount means the form stays closed on load. When the
+  // panel renders standalone (openCreateNonce omitted) this is skipped —
+  // the panel's own button below opens the form instead.
+  const [createNonceSeen, setCreateNonceSeen] = useState(0);
+  if (openCreateNonce !== undefined && openCreateNonce !== createNonceSeen) {
+    setCreateNonceSeen(openCreateNonce);
+    if (openCreateNonce > 0) setShowCreate(true);
+  }
 
   // Page chips ("Set a weekly focus") open the create form via this event.
   useEffect(() => {
@@ -95,7 +122,7 @@ export function GoalsListPanel() {
     return () => window.removeEventListener(GOALS_NEW_EVENT, open);
   }, []);
 
-  const resetCreateForm = () => {
+  const resetCreateForm = useCallback(() => {
     setShowCreate(false);
     setNewTitle('');
     setNewDescription('');
@@ -105,7 +132,26 @@ export function GoalsListPanel() {
     setNewTargetDate('');
     setFormError('');
     setDraftEpoch((n) => n + 1);
-  };
+  }, []);
+
+  // FIX-goals-007: Escape closed nothing in this panel — the export
+  // menu (shell-side) already handled it, but the inline forms did
+  // not, so a keyboard user who opened the New goal form by mistake
+  // had to hunt for Cancel. Escape now does what each surface's own
+  // Cancel does, one surface per press, topmost first (the delete
+  // confirmation outranks the form it was launched from).
+  useEffect(() => {
+    if (!showCreate && !editingId && !showFocusPicker && !confirmDeleteId) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (confirmDeleteId) { setConfirmDeleteId(null); return; }
+      if (editingId) { setEditingId(null); return; }
+      if (showCreate) { resetCreateForm(); return; }
+      if (showFocusPicker) { setShowFocusPicker(false); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showCreate, editingId, showFocusPicker, confirmDeleteId, resetCreateForm]);
 
   const goalPercent = (goal: Goal) => {
     const steps = goal.subtasks || [];
@@ -206,6 +252,13 @@ export function GoalsListPanel() {
   };
 
   const handleCreateGoal = () => {
+    // FIX-goals-009: a whitespace-only title is truthy, so the old
+    // disabled={!newTitle} guard let it through and the mutation
+    // stored a blank-titled goal in silence. Refuse with words.
+    if (!newTitle.trim()) {
+      setFormError('Give the goal a title first — a title of only spaces is not a goal.');
+      return;
+    }
     if (newTargetDate && daysUntil(newTargetDate) < 0) {
       setFormError('That target date is in the past.');
       return;
@@ -233,19 +286,39 @@ export function GoalsListPanel() {
 
   return (
     <div className="max-w-2xl space-y-3 pb-24">
+      {/* FIX-goals-009 leg 1 rework (#3100 hold): the panel keeps its own
+          New goal button when it renders standalone (openCreateNonce
+          omitted) — the four goals gate tests render the panel alone and
+          click this button — and omits it when the page passes the nonce,
+          because the page then owns the button (first in page content, the
+          ~22-Tab win). One button or the other is ever mounted, never
+          both, so there is no duplicate "New goal" on the live page.
+          The button keeps the FIX-goals-004 mobile geometry below. */}
       {/* FIX-goals-009: the New goal action is position:fixed, so its
           DOM position is free — it mounts FIRST in the panel so a
           keyboard user reaches it in a couple of Tabs instead of
           tabbing through every goal card's controls (~40 stops). */}
-      <button
-        type="button"
-        onClick={() => setShowCreate(true)}
-        className="fixed bottom-8 right-8 z-30 inline-flex items-center gap-2 rounded-full bg-teal-400 px-6 py-3.5 text-[15px] font-medium text-black shadow-[0_8px_32px_rgba(45,212,191,0.25)] transition-colors hover:bg-teal-300"
-        aria-label="New goal"
-      >
-        <Plus className="h-4 w-4" />
-        New goal
-      </button>
+      {/* FIX-goals-004: this button kept the desktop fixed placement
+          (bottom-8 right-8) at phone width, where the MobileNav
+          (fixed bottom-0, z-50) covers its lower strip and the Help
+          launcher crowds its right edge — the nav intercepted the
+          pointer events. It now takes the NorthStarFrame CTA's
+          mobile geometry: on the nav's own line (bottom 4rem +
+          safe-area), left of the Help launcher (right 4.75rem),
+          icon-collapsed below sm with the label kept as the
+          accessible name; from md (nav hidden) the desktop
+          placement returns. */}
+      {openCreateNonce === undefined && (
+        <button
+          type="button"
+          onClick={() => setShowCreate(true)}
+          className="fixed bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] right-[4.75rem] z-30 inline-flex min-h-[44px] items-center gap-2 rounded-full bg-teal-400 px-4 py-2.5 text-[15px] font-medium text-black shadow-[0_8px_32px_rgba(45,212,191,0.25)] transition-colors hover:bg-teal-300 sm:px-6 sm:py-3.5 md:bottom-8 lg:right-8"
+          aria-label="New goal"
+        >
+          <Plus className="h-4 w-4" />
+          <span className="hidden sm:inline">New goal</span>
+        </button>
+      )}
       {showFocusPicker && (
         <div className="rounded-2xl border border-violet-400/20 bg-violet-400/[0.04] px-5 py-4">
           <div className="flex items-center justify-between">
@@ -285,6 +358,15 @@ export function GoalsListPanel() {
         ))}
       </div>
 
+      {/* FIX-goals-009 GoalSearch: the picked suggestion's filter, with
+          its own clear — a filter with no way out would strand the list. */}
+      {listQuery && (
+        <div className="mt-2 flex items-center gap-2 text-[13px]" role="status">
+          <span className="text-zinc-400">Showing only &ldquo;{listQuery}&rdquo;</span>
+          <button type="button" onClick={() => onClearListQuery?.()} aria-label="Clear search filter" className="text-zinc-300 underline hover:text-zinc-100">Clear</button>
+        </div>
+      )}
+
       {(undoGoal || deleteError) && (
         <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2.5 text-[13px] text-zinc-300" role="status">
           {deleteError
@@ -312,13 +394,23 @@ export function GoalsListPanel() {
                   <option value="medium">Medium priority</option>
                   <option value="high">High priority</option>
                 </select>
-                <input type="date" value={newTargetDate} onChange={(e) => setNewTargetDate(e.target.value)} className={field} aria-label="Target date" />
+                {/* GL-F1: a controlled date input cannot be typed into —
+                    mid-typing the value is '' (the date is incomplete),
+                    the state follows it down, and the re-render resets
+                    the segment being typed, so the date never lands.
+                    The field is uncontrolled (remounted cleared on
+                    every form reset via the epoch key) and commits only
+                    complete dates; a deliberate clear commits on blur. */}
+                <input key={`target-date-${draftEpoch}`} type="date" defaultValue="" onChange={(e) => { if (e.target.value) setNewTargetDate(e.target.value); }} onBlur={(e) => { if (!e.target.value) setNewTargetDate(''); }} className={field} aria-label="Target date" />
               </div>
               <DraftedTextarea lensId="goals" draftKey="newSubtasks" resetToken={draftEpoch} initial="" onValueChange={setNewSubtasks} placeholder="Steps, one per line — progress follows them" className={`${field} h-16 resize-none`} />
               {formError && <p className="text-[12px] text-rose-300" role="alert">{formError}</p>}
               <div className="flex justify-end gap-2">
                 <button type="button" onClick={resetCreateForm} className="rounded-lg px-3 py-2 text-[13px] text-zinc-400 hover:text-zinc-100">Cancel</button>
-                <button type="button" onClick={handleCreateGoal} disabled={!newTitle || createGoalMutation.isPending} className="rounded-lg bg-teal-400 px-4 py-2 text-[13px] font-medium text-black hover:bg-teal-300 disabled:opacity-50">
+                {/* FIX-goals-009: the button stays enabled so a blank title
+                    is refused with words (handleCreateGoal) instead of by
+                    disabling only — disabling alone says nothing. */}
+                <button type="button" onClick={handleCreateGoal} disabled={createGoalMutation.isPending} className="rounded-lg bg-teal-400 px-4 py-2 text-[13px] font-medium text-black hover:bg-teal-300 disabled:opacity-50">
                   {createGoalMutation.isPending ? 'Creating…' : 'Create goal'}
                 </button>
               </div>
@@ -344,7 +436,9 @@ export function GoalsListPanel() {
                 <option value="medium">Medium priority</option>
                 <option value="high">High priority</option>
               </select>
-              <input type="date" value={editTargetDate} onChange={(e) => setEditTargetDate(e.target.value)} className={field} aria-label="Edit target date" />
+              {/* GL-F1: same uncontrolled pattern as the create field —
+                  keyed by the goal being edited, seeded from its date. */}
+              <input key={`edit-target-date-${goal.id}`} type="date" defaultValue={goal.targetDate || ''} onChange={(e) => { if (e.target.value) setEditTargetDate(e.target.value); }} onBlur={(e) => { if (!e.target.value) setEditTargetDate(''); }} className={field} aria-label="Edit target date" />
             </div>
             {/* Plain textarea on purpose: the edit path must not pass
                 through the drafted-text layer while F2 is open. */}
@@ -386,10 +480,13 @@ export function GoalsListPanel() {
                 <span className={`w-12 text-[14px] ${pctCls}`}>{pct}%</span>
               </div>
             </button>
-            <AnimatePresence>
-              {isExpanded && (
-                <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden">
-                  <div className="space-y-1.5 border-t border-white/[0.06] px-5 py-4">
+            {/* FIX-goals-009: the expanded body mounts in-flow with no
+                height animation — the framer-motion height 0→auto wrapper
+                pushed every card below down progressively on expand
+                (live: +243 px), which is the filed layout shift. Plain
+                in-flow mounting is the non-defect state. */}
+            {isExpanded && (
+              <div className="space-y-1.5 border-t border-white/[0.06] px-5 py-4">
                     {goal.description && <p className="pb-1 text-[13px] text-zinc-400">{goal.description}</p>}
                     {goal.status === 'completed' && completionRecord(goal) && (
                       <p className="pb-1 text-[12px] text-zinc-500">Completed — {completionRecord(goal)}</p>
@@ -424,7 +521,7 @@ export function GoalsListPanel() {
                       </button>
                       {confirmDeleteId === goal.id ? (
                         <span data-overlay-open="true" className="contents">
-                          <button type="button" onClick={() => deleteGoal(goal)} className="rounded-lg bg-rose-500/90 px-3 py-1.5 text-[13px] font-medium text-white hover:bg-rose-400">Confirm delete</button>
+                          <button type="button" onClick={() => deleteGoal(goal)} className="rounded-lg bg-rose-600/90 px-3 py-1.5 text-[13px] font-medium text-white hover:bg-rose-400">Confirm delete</button>
                           <button type="button" onClick={() => setConfirmDeleteId(null)} className="text-[13px] text-zinc-400 hover:text-zinc-200">Cancel</button>
                           <span className="text-[12px] text-zinc-500">You can undo after deleting.</span>
                         </span>
@@ -437,16 +534,14 @@ export function GoalsListPanel() {
                     <div className="pt-3">
                       <KeepRecordActions key={kept?.body} record={kept} />
                     </div>
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
+              </div>
+            )}
           </div>
         );
       })}
 
       {filteredGoals.length === 0 && !showCreate && (
-        <p className="py-8 text-[14px] text-zinc-500">{goals.length === 0 ? 'No goals yet.' : 'Nothing in this filter.'}</p>
+        <p className="py-8 text-[14px] text-zinc-500">{goals.length === 0 ? 'No goals yet.' : listQuery ? `No goals match "${listQuery}".` : 'Nothing in this filter.'}</p>
       )}
 
     </div>

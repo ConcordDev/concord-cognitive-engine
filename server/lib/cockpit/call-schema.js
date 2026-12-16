@@ -5,12 +5,13 @@ const DROP_KEYS = new Set(["oneOf", "anyOf", "allOf", "$ref", "pattern", "format
 export function pickSchema(menuIds) {
   return {
     type: "object", additionalProperties: false, required: ["tool", "why"],
-    properties: { tool: { type: "string", enum: [...menuIds, "ask_user", "done"] }, why: { type: "string" } },
+    properties: { tool: { type: "string", enum: [...menuIds, "ask_user", "done", "answer"] }, why: { type: "string" } },
   };
 }
 
 export const ASK_USER_SCHEMA = { type: "object", additionalProperties: false, required: ["question"], properties: { question: { type: "string" } } };
 export const DONE_SCHEMA = { type: "object", additionalProperties: false, required: ["summary"], properties: { summary: { type: "string" } } };
+export const ANSWER_SCHEMA = { type: "object", additionalProperties: false, required: ["text"], properties: { text: { type: "string" } } };
 
 function clean(node) {
   if (Array.isArray(node)) return node.map(clean);

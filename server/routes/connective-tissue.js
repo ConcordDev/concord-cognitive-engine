@@ -24,6 +24,7 @@ import {
   checkLensAccess, listEntities,
 } from "../economy/emergent-auth.js";
 import { validateBody, tipSchema, bountyCreateSchema, bountyClaimSchema, purchaseSchema } from "../lib/validators/mutation-schemas.js";
+import { admitCitizenCreation, recordCitizenCreation } from "../lib/citizen-policy.js";
 
 export default function connectiveTissueRoutes({ db, requireAuth }) {
   const router = Router();
@@ -345,7 +346,11 @@ export default function connectiveTissueRoutes({ db, requireAuth }) {
 
   router.post("/emergent/register", requireAuth(), async (req, res) => {
     try {
+      // Same creation gate as emergent.register (lib/citizen-policy.js).
+      const gate = admitCitizenCreation(db, { actor: { userId: req.user?.id, role: req.user?.role } });
+      if (!gate.ok) return res.status(403).json({ ok: false, error: gate.error });
       const result = await registerEmergent(db, req.body);
+      if (result?.ok && gate.logAs) recordCitizenCreation(db, result.entity?.id, gate.logAs);
       res.json(result);
     } catch (err) {
       res.status(500).json({ error: "Internal server error" });

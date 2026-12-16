@@ -1,0 +1,1429 @@
+{
+  "generated": "2026-12-01T18:01:08.550Z",
+  "carried_mixamo_rows": 223,
+  "skipped_duplicates": [
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/meshy/bosses/mon_boss_census_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/meshy/bosses/mon_boss_compound_mark_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/meshy/bosses/mon_boss_held_curse_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/meshy/bosses/mon_boss_unender_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/meshy/bosses/mon_boss_unfinished_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/meshy/fauna/faun_aegis_kestrel_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/meshy/fauna/faun_ark_heron_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/meshy/fauna/faun_ash_wolf_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/meshy/fauna/faun_blackroot_elk_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/meshy/fauna/faun_cable_sparrow_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/meshy/fauna/faun_catalogue_crow_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/meshy/fauna/faun_court_cat_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/meshy/fauna/faun_court_pigeon_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/meshy/fauna/faun_cursefold_owl_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/meshy/fauna/faun_dock_hound_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/meshy/fauna/faun_dust_wolf_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/meshy/fauna/faun_grid_stray_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/meshy/fauna/faun_lantern_moth_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/meshy/fauna/faun_lattice_moth_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/meshy/fauna/faun_mark_hound_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/meshy/fauna/faun_nil_sealie_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/meshy/fauna/faun_pinewood_stag_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/meshy/fauna/faun_pollen_hare_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/meshy/fauna/faun_rain_gull_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/meshy/fauna/faun_rib_lizard_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/meshy/fauna/faun_saltroad_hare_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/meshy/fauna/faun_sodium_rat_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/meshy/fauna/faun_sunder_wolf_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/meshy/fauna/faun_terrace_goat_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/meshy/fauna/faun_veil_hound_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/meshy/fauna/faun_wagon_horse_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/meshy/fauna/faun_wardwood_boar_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/meshy/fauna/faun_wind_pronghorn_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/architecture/arch_hero_crime_escape_stair_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/architecture/arch_hero_crime_tenement_bay_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/architecture/arch_hero_crime_warehouse_door_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/architecture/arch_hero_crucible_lattice_hall_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/architecture/arch_hero_crucible_lean_stair_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/architecture/arch_hero_crucible_quartz_facade_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/architecture/arch_hero_cyber_acrylic_facade_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/architecture/arch_hero_cyber_bridge_hall_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/architecture/arch_hero_cyber_hatch_door_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/architecture/arch_hero_dawn_launch_lip_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/architecture/arch_hero_dawn_pad_facade_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/architecture/arch_hero_dawn_spire_hall_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/architecture/arch_hero_frontier_cabin_hall_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/architecture/arch_hero_frontier_canvas_facade_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/architecture/arch_hero_frontier_wagon_stair_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/architecture/arch_hero_hub_arena_gate_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/architecture/arch_hero_hub_council_hall_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/architecture/arch_hero_hub_market_facade_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/architecture/arch_hero_hub_pinewood_stable_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/architecture/arch_hero_ix_crown_stair_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/architecture/arch_hero_ix_foundry_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/architecture/arch_hero_ix_wharf_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/architecture/arch_hero_ruins_catalogue_hall_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/architecture/arch_hero_ruins_rib_facade_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/architecture/arch_hero_sere_furnace_facade_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/architecture/arch_hero_sere_mark_door_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/architecture/arch_hero_sere_spire_footing_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/architecture/arch_hero_sere_tally_hall_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/architecture/arch_hero_sunder_pillar_door_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/architecture/arch_hero_sunder_shrine_hall_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/architecture/arch_hero_sunder_timber_facade_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/architecture/arch_hero_tunya_canopy_stair_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/architecture/arch_hero_tunya_fluxom_lockhouse_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/architecture/arch_hero_tunya_graft_facade_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/architecture/arch_hero_tunya_terrace_hall_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/environment/env_crime_bill_board_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/environment/env_crime_fire_escape_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/environment/env_crime_gutter_mouth_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/environment/env_crime_overpass_pier_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/environment/env_crime_sodium_lamp_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/environment/env_crime_warehouse_door_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/environment/env_crime_wharf_bollard_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/environment/env_crucible_seam_rock_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/environment/env_cyber_census_plinth_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/environment/env_dawn_roof_pad_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/environment/env_frontier_walker_cairn_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/environment/env_hub_arena_arch_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/environment/env_hub_court_cobble_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/environment/env_hub_flower_law_urn_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/environment/env_hub_lantern_bracket_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/environment/env_hub_pinewood_milepost_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/environment/env_hub_ring_door_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/environment/env_hub_salt_verge_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/environment/env_ruins_aqueduct_spout_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/environment/env_ruins_ash_cairn_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/environment/env_ruins_forum_column_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/environment/env_ruins_rib_bridge_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/environment/env_ruins_unfinished_arch_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/environment/env_sere_furnace_stack_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/environment/env_sere_waystone_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/environment/env_sunder_fold_lip_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/environment/env_sunder_salt_toll_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/environment/env_sunder_titan_pillar_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/environment/env_sunder_voss_stair_fragment_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/environment/env_sunder_ward_stone_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/environment/env_sunder_waterfall_shelf_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/environment/env_sunder_wildwood_root_arch_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/environment/env_tunya_aekon_ark_rib_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/environment/env_tunya_asbir_vault_mouth_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/environment/env_tunya_fluxom_lock_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/environment/env_tunya_masond_cliff_stair_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/environment/env_tunya_nil_root_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/environment/env_tunya_sangree_stack_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/environment/env_tunya_solar_eave_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/environment/env_tunya_terrace_lip_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/fauna/faun_court_cat_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/fauna/faun_court_pigeon_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/fauna/faun_grove_finch_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/fauna/faun_lantern_moth_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/fauna/faun_pinewood_stag_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/fauna/faun_saltroad_hare_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/fauna/faun_smog_roach_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/fauna/faun_sunder_wolf_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/fauna/faun_wagon_horse_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/flora/flora_crime_dock_reed_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/flora/flora_crime_gutter_fern_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/flora/flora_crime_plane_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/flora/flora_crucible_fault_moss_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/flora/flora_crucible_seam_lichen_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/flora/flora_cyber_roof_moss_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/flora/flora_cyber_well_weed_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/flora/flora_dawn_park_plane_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/flora/flora_frontier_cottonwood_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/flora/flora_frontier_sage_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/flora/flora_frontier_wind_grass_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/flora/flora_hub_court_linden_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/flora/flora_hub_salt_grass_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/flora/flora_ruins_ash_cypress_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/flora/flora_ruins_bone_moss_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/flora/flora_ruins_catalogue_vine_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/flora/flora_sere_flood_reed_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/flora/flora_sere_furnace_scrub_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/flora/flora_sere_highland_thorn_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/flora/flora_sere_stubble_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/flora/flora_sunder_fold_willow_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/flora/flora_sunder_pillar_fern_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/flora/flora_sunder_rune_pine_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/flora/flora_sunder_thorn_oak_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/flora/flora_tunya_ash_scrub_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/flora/flora_tunya_dye_reed_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/flora/flora_tunya_ice_rim_grass_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/flora/flora_tunya_nil_fig_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/flora/flora_tunya_terrace_tree_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/monsters/mon_coast_billhound_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/monsters/mon_crucible_drift_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/monsters/mon_dawn_mercy_sentinel_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/monsters/mon_frontier_domebreaker_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/monsters/mon_grid_construct_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/monsters/mon_grid_drone_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/monsters/mon_grid_sentinel_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/monsters/mon_ruins_crawler_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/monsters/mon_ruins_wraith_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/monsters/mon_sunder_basilisk_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/monsters/mon_sunder_griffin_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/organic/monsters/mon_tunya_reapjackal_lods.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/tripo/Concordia_GunsmithWorkbench.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/tripo/Concordia_IronOreVein.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/tripo/Concordia_PackHorse.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/tripo/Concordia_Sangree_Fire_Forge.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/tripo/CrimeHero.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/tripo/FirstLaunchCradle.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/tripo/FrontierMeshGate.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/tripo/GridHero.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/tripo/PermanentDawnHero.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/tripo/RefusalCascadeArchive.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/tripo/RootCurseForestShrine.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/tripo/SevenDoors.glb",
+      "from": "HubKit MANIFEST.json (generated set; rowed from its own manifest)"
+    }
+  ],
+  "listed_not_on_disk": [],
+  "on_disk_not_listed": [
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/ORGANIC_BIND.json",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/architecture/arch_hero_crime_escape_stair_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/architecture/arch_hero_crime_tenement_bay_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/architecture/arch_hero_crime_warehouse_door_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/architecture/arch_hero_crucible_lattice_hall_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/architecture/arch_hero_crucible_lean_stair_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/architecture/arch_hero_crucible_quartz_facade_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/architecture/arch_hero_cyber_acrylic_facade_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/architecture/arch_hero_cyber_bridge_hall_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/architecture/arch_hero_cyber_hatch_door_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/architecture/arch_hero_dawn_launch_lip_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/architecture/arch_hero_dawn_pad_facade_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/architecture/arch_hero_dawn_spire_hall_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/architecture/arch_hero_frontier_cabin_hall_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/architecture/arch_hero_frontier_canvas_facade_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/architecture/arch_hero_frontier_wagon_stair_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/architecture/arch_hero_hub_arena_gate_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/architecture/arch_hero_hub_council_hall_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/architecture/arch_hero_hub_market_facade_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/architecture/arch_hero_hub_pinewood_stable_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/architecture/arch_hero_ix_crown_stair_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/architecture/arch_hero_ix_foundry_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/architecture/arch_hero_ix_wharf_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/architecture/arch_hero_ruins_catalogue_hall_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/architecture/arch_hero_ruins_rib_facade_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/architecture/arch_hero_sere_furnace_facade_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/architecture/arch_hero_sere_mark_door_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/architecture/arch_hero_sere_spire_footing_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/architecture/arch_hero_sere_tally_hall_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/architecture/arch_hero_sunder_pillar_door_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/architecture/arch_hero_sunder_shrine_hall_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/architecture/arch_hero_sunder_timber_facade_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/architecture/arch_hero_tunya_canopy_stair_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/architecture/arch_hero_tunya_fluxom_lockhouse_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/architecture/arch_hero_tunya_graft_facade_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/architecture/arch_hero_tunya_terrace_hall_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/environment/env_crime_bill_board_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/environment/env_crime_fire_escape_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/environment/env_crime_gutter_mouth_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/environment/env_crime_overpass_pier_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/environment/env_crime_sodium_lamp_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/environment/env_crime_warehouse_door_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/environment/env_crime_wharf_bollard_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/environment/env_crucible_seam_rock_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/environment/env_cyber_census_plinth_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/environment/env_dawn_roof_pad_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/environment/env_frontier_walker_cairn_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/environment/env_hub_arena_arch_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/environment/env_hub_court_cobble_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/environment/env_hub_flower_law_urn_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/environment/env_hub_lantern_bracket_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/environment/env_hub_pinewood_milepost_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/environment/env_hub_ring_door_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/environment/env_hub_salt_verge_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/environment/env_ruins_aqueduct_spout_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/environment/env_ruins_ash_cairn_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/environment/env_ruins_forum_column_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/environment/env_ruins_rib_bridge_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/environment/env_ruins_unfinished_arch_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/environment/env_sere_furnace_stack_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/environment/env_sere_waystone_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/environment/env_sunder_fold_lip_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/environment/env_sunder_salt_toll_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/environment/env_sunder_titan_pillar_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/environment/env_sunder_voss_stair_fragment_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/environment/env_sunder_ward_stone_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/environment/env_sunder_waterfall_shelf_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/environment/env_sunder_wildwood_root_arch_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/environment/env_tunya_aekon_ark_rib_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/environment/env_tunya_asbir_vault_mouth_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/environment/env_tunya_fluxom_lock_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/environment/env_tunya_masond_cliff_stair_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/environment/env_tunya_nil_root_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/environment/env_tunya_sangree_stack_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/environment/env_tunya_solar_eave_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/environment/env_tunya_terrace_lip_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/fauna/faun_court_cat_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/fauna/faun_court_pigeon_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/fauna/faun_grove_finch_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/fauna/faun_lantern_moth_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/fauna/faun_pinewood_stag_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/fauna/faun_saltroad_hare_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/fauna/faun_smog_roach_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/fauna/faun_sunder_wolf_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/fauna/faun_wagon_horse_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/flora/flora_crime_dock_reed_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/flora/flora_crime_gutter_fern_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/flora/flora_crime_plane_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/flora/flora_crucible_fault_moss_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/flora/flora_crucible_seam_lichen_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/flora/flora_cyber_roof_moss_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/flora/flora_cyber_well_weed_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/flora/flora_dawn_park_plane_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/flora/flora_frontier_cottonwood_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/flora/flora_frontier_sage_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/flora/flora_frontier_wind_grass_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/flora/flora_hub_court_linden_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/flora/flora_hub_salt_grass_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/flora/flora_ruins_ash_cypress_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/flora/flora_ruins_bone_moss_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/flora/flora_ruins_catalogue_vine_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/flora/flora_sere_flood_reed_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/flora/flora_sere_furnace_scrub_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/flora/flora_sere_highland_thorn_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/flora/flora_sere_stubble_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/flora/flora_sunder_fold_willow_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/flora/flora_sunder_pillar_fern_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/flora/flora_sunder_rune_pine_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/flora/flora_sunder_thorn_oak_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/flora/flora_tunya_ash_scrub_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/flora/flora_tunya_dye_reed_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/flora/flora_tunya_ice_rim_grass_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/flora/flora_tunya_nil_fig_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/flora/flora_tunya_terrace_tree_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/monsters/mon_coast_billhound_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/monsters/mon_crucible_drift_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/monsters/mon_dawn_mercy_sentinel_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/monsters/mon_frontier_domebreaker_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/monsters/mon_grid_construct_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/monsters/mon_grid_drone_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/monsters/mon_grid_sentinel_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/monsters/mon_ruins_crawler_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/monsters/mon_ruins_wraith_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/monsters/mon_sunder_basilisk_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/monsters/mon_sunder_griffin_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/monsters/mon_tunya_reapjackal_concept.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy/bosses/mon_boss_census_thumb.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy/bosses/mon_boss_compound_mark_thumb.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy/bosses/mon_boss_held_curse_thumb.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy/bosses/mon_boss_unender_thumb.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy/bosses/mon_boss_unfinished_thumb.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy/fauna/faun_aegis_kestrel_thumb.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy/fauna/faun_ark_heron_thumb.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy/fauna/faun_ash_wolf_thumb.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy/fauna/faun_blackroot_elk_thumb.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy/fauna/faun_cable_sparrow_thumb.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy/fauna/faun_catalogue_crow_thumb.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy/fauna/faun_court_cat_thumb.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy/fauna/faun_court_pigeon_thumb.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy/fauna/faun_cursefold_owl_thumb.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy/fauna/faun_dock_hound_thumb.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy/fauna/faun_dust_wolf_thumb.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy/fauna/faun_grid_stray_thumb.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy/fauna/faun_lantern_moth_thumb.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy/fauna/faun_lattice_moth_thumb.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy/fauna/faun_mark_hound_thumb.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy/fauna/faun_nil_sealie_thumb.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy/fauna/faun_pinewood_stag_thumb.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy/fauna/faun_pollen_hare_thumb.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy/fauna/faun_rain_gull_thumb.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy/fauna/faun_rib_lizard_thumb.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy/fauna/faun_saltroad_hare_thumb.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy/fauna/faun_sodium_rat_thumb.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy/fauna/faun_sunder_wolf_thumb.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy/fauna/faun_terrace_goat_thumb.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy/fauna/faun_veil_hound_thumb.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy/fauna/faun_wagon_horse_thumb.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy/fauna/faun_wardwood_boar_thumb.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy/fauna/faun_wind_pronghorn_thumb.png",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/FreePacks/Logs/gaps.log",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/FreePacks"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/FreePacks/Logs/gaps_launch.err",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/FreePacks"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/FreePacks/Logs/gaps_launch.out",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/FreePacks"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/FreePacks/Logs/launch.err",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/FreePacks"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/FreePacks/Logs/launch.out",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/FreePacks"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/FreePacks/Logs/pull.log",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/FreePacks"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/FreePacks/Logs/weapons_props.log",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/FreePacks"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/FreePacks/README_FOR_AURA.md",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/FreePacks"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/FreePacks/WEAPONS_PROPS_MAPPING.md",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/FreePacks"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/FreePacks/pull_ambientcg.sh",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/FreePacks"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/FreePacks/pull_freepacks.sh",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/FreePacks"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/FreePacks/pull_gaps.sh",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/FreePacks"
+    },
+    {
+      "path": "apps/concordia-living-world/unity-client/Assets/Concordia/FreePacks/pull_weapons_props.sh",
+      "swept_from": "apps/concordia-living-world/unity-client/Assets/Concordia/FreePacks"
+    }
+  ],
+  "companions": {
+    "meta_files": 24530,
+    "tripo_textures": 18,
+    "organic_concepts": 125
+  },
+  "derivative_lods_files": 33,
+  "source_lists": [
+    "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Generated/ORGANIC_MANIFEST.json",
+    "apps/concordia-living-world/unity-client/Assets/Concordia/Models/Meshy/MESHY_MANIFEST.json",
+    "apps/concordia-living-world/unity-client/Assets/StreamingAssets/HubKit/MANIFEST.json",
+    "apps/concordia-living-world/unity-client/Assets/Concordia/FreePacks/AURA_MANIFEST.json"
+  ],
+  "freepack_license_classes": {
+    "Audio": "blocked_pending",
+    "Fauna": "blocked_pending",
+    "FoozleUI": "tradeable",
+    "GameIcons": "blocked_pending",
+    "Kaykit": "tradeable",
+    "Kenney": "tradeable",
+    "KenneyUI": "tradeable",
+    "Nature": "blocked_pending",
+    "Polish": "blocked_pending",
+    "Props": "blocked_pending",
+    "Quaternius": "tradeable",
+    "TinyRPGUI": "blocked_pending",
+    "VFX": "blocked_pending",
+    "Weapons": "blocked_pending",
+    "ambientCG": "blocked_pending"
+  },
+  "family_counts": {
+    "animations/mixamo": 223,
+    "freepacks/ambientcg": 1513,
+    "freepacks/audio": 208,
+    "freepacks/fauna": 75,
+    "freepacks/foozleui": 457,
+    "freepacks/gameicons": 5286,
+    "freepacks/kaykit": 824,
+    "freepacks/kenney": 5982,
+    "freepacks/kenneyui": 3692,
+    "freepacks/nature": 3619,
+    "freepacks/polish": 287,
+    "freepacks/props": 1660,
+    "freepacks/quaternius": 280,
+    "freepacks/tinyrpgui": 100,
+    "freepacks/vfx": 102,
+    "freepacks/weapons": 98,
+    "images/cx-plates": 451,
+    "models/organic": 125,
+    "models/meshy": 33,
+    "models/tripo": 12,
+    "hubkit": 796
+  }
+}

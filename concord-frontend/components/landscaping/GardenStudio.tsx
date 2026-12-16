@@ -25,6 +25,8 @@ import Image from 'next/image';
 import { lensRun } from '@/lib/api/client';
 import { TimelineView, type TimelineEvent } from '@/components/viz';
 import { ClientAutocomplete, type LandscapingClientRecord } from '@/components/landscaping/ClientAutocomplete';
+import { CHEMICAL_LIMITATION_COPY, APPLICATOR_LICENCE_COPY } from '@/components/landscaping/chemicalCopy';
+import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import {
   LayoutGrid,
   ImageIcon,
@@ -192,6 +194,15 @@ function YardDesigner({ designRequest = 0 }: { designRequest?: number }) {
 
   useEffect(() => {
     if (!designRequest) return;
+    // landscaping-008: "New design" must visibly start a fresh design,
+    // not only focus the name field over the open layout. Clear the
+    // active layout and draft fields, then focus the name input.
+    setActiveId(null);
+    setElements([]);
+    setDirty(false);
+    setNewName('');
+    setNewW('');
+    setNewH('');
     nameRef.current?.focus();
     nameRef.current?.scrollIntoView({ block: 'center' });
   }, [designRequest]);
@@ -351,7 +362,7 @@ function YardDesigner({ designRequest = 0 }: { designRequest?: number }) {
               }`}
             >
               <button onClick={() => setActiveId(l.id)}>
-                {l.name} <span className="text-zinc-600">({l.elementCount ?? 0})</span>
+                {l.name} <span className="text-lattice-muted">({l.elementCount ?? 0})</span>
               </button>
               <button onClick={() => deleteLayout(l.id)} aria-label="Delete layout">
                 <Trash2 className="h-3 w-3 text-red-400" />
@@ -621,7 +632,7 @@ function PhotoOverlay() {
               }`}
             >
               <button onClick={() => setActiveId(o.id)}>
-                {o.name} <span className="text-zinc-600">({o.placementCount ?? 0})</span>
+                {o.name} <span className="text-lattice-muted">({o.placementCount ?? 0})</span>
               </button>
               <button onClick={() => deleteOverlay(o.id)} aria-label="Delete overlay">
                 <Trash2 className="h-3 w-3 text-red-400" />
@@ -674,7 +685,7 @@ function PhotoOverlay() {
                   />
                 ) : (
                   <span
-                    className="flex items-center justify-center rounded-full border-2 border-emerald-400/60 bg-emerald-600/70 text-[9px] text-white"
+                    className="flex items-center justify-center rounded-full border-2 border-emerald-400/60 bg-emerald-700/70 text-[9px] text-white"
                     style={{
                       width: `${p.scalePct * 0.5}px`,
                       height: `${p.scalePct * 0.5}px`,
@@ -836,7 +847,7 @@ function PlantIdentify() {
             <Image src={preview} alt="Plant" fill className="object-cover" unoptimized />
           </div>
           {busy && (
-            <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-zinc-800 text-xs text-zinc-500">
+            <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-zinc-800 text-xs text-lattice-muted">
               <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" /> Analyzing…
             </div>
           )}
@@ -987,6 +998,7 @@ function CareReminders() {
 // ─── Feature 5 — Climate / hardiness-zone matching ──────────────────
 interface ClimateResult {
   hardinessZone: number;
+  avgAnnualExtremeMinC?: number;
   coldestForecastC: number;
   hottestForecastC: number;
   avgMinC: number;
@@ -1055,7 +1067,7 @@ function ClimateMatch() {
         <div className="space-y-3">
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             <Stat label="Hardiness zone" value={`Zone ${result.hardinessZone}`} />
-            <Stat label="Coldest" value={`${result.coldestForecastC}°C`} />
+            <Stat label="Avg annual coldest" value={`${result.avgAnnualExtremeMinC ?? result.coldestForecastC}°C`} />
             <Stat label="Hottest" value={`${result.hottestForecastC}°C`} />
             <Stat label="Avg min" value={`${result.avgMinC}°C`} />
           </div>
@@ -1313,7 +1325,7 @@ function ProposalBuilder({ onConverted }: { onConverted?: (invoiceNumber: string
           />
         </div>
         <div className="w-24">
-          <label className="text-[10px] uppercase tracking-wider text-zinc-400">Margin %</label>
+          <label className="text-[10px] uppercase tracking-wider text-zinc-400">Markup %</label>
           <input
             type="number"
             className={inputCls}
@@ -1340,7 +1352,7 @@ function ProposalBuilder({ onConverted }: { onConverted?: (invoiceNumber: string
           <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-5">
             <Stat label="Subtotal" value={`$${result.subtotal.toLocaleString()}`} />
             <Stat label="Overhead" value={`$${result.overhead.toLocaleString()}`} />
-            <Stat label="Margin" value={`$${result.margin.toLocaleString()}`} />
+            <Stat label="Markup" value={`$${result.margin.toLocaleString()}`} />
             <Stat label="Tax" value={`$${result.tax.toLocaleString()}`} />
             <Stat label="Total" value={`$${result.total.toLocaleString()}`} accent />
           </div>
@@ -1446,7 +1458,7 @@ function invoiceText(inv: Invoice): string {
     '',
     `Subtotal: $${inv.subtotal.toFixed(2)}`,
     inv.overhead ? `Overhead: $${inv.overhead.toFixed(2)}` : '',
-    inv.margin ? `Margin: $${inv.margin.toFixed(2)}` : '',
+    inv.margin ? `Markup: $${inv.margin.toFixed(2)}` : '',
     inv.tax ? `Tax: $${inv.tax.toFixed(2)}` : '',
     `Total: $${inv.total.toFixed(2)}`,
     inv.amountPaid ? `Paid: $${inv.amountPaid.toFixed(2)}  Balance due: $${(inv.total - inv.amountPaid).toFixed(2)}` : '',
@@ -1495,6 +1507,14 @@ function InvoiceTracker() {
     load(statusFilter);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [statusFilter]);
+
+  const deleteInvoice = async (id: string) => {
+    const r = await lensRun('landscaping', 'invoice-delete', { id });
+    if (r.data.ok) {
+      setExpandedId(null);
+      await load(statusFilter);
+    } else setErr(r.data.error || 'invoice-delete failed');
+  };
 
   const transition = async (name: 'invoice-send' | 'invoice-accept', id: string) => {
     setErr(null);
@@ -1553,7 +1573,7 @@ function InvoiceTracker() {
       </nav>
 
       {busy && invoices.length === 0 && (
-        <p className="text-[11px] text-zinc-500">Loading invoices…</p>
+        <p className="text-[11px] text-lattice-muted">Loading invoices…</p>
       )}
 
       {!busy && invoices.length === 0 && (
@@ -1587,7 +1607,7 @@ function InvoiceTracker() {
                 <div className="text-right">
                   <div className="font-mono text-sm text-emerald-200">${inv.total.toLocaleString()}</div>
                   {inv.amountPaid > 0 && inv.status !== 'paid' && (
-                    <div className="text-[10px] text-zinc-500">${balanceDue.toLocaleString()} due</div>
+                    <div className="text-[10px] text-lattice-muted">${balanceDue.toLocaleString()} due</div>
                   )}
                 </div>
               </button>
@@ -1597,14 +1617,14 @@ function InvoiceTracker() {
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                     <Stat label="Subtotal" value={`$${inv.subtotal.toLocaleString()}`} />
                     <Stat label="Overhead" value={`$${inv.overhead.toLocaleString()}`} />
-                    <Stat label="Margin" value={`$${inv.margin.toLocaleString()}`} />
+                    <Stat label="Markup" value={`$${inv.margin.toLocaleString()}`} />
                     <Stat label="Total" value={`$${inv.total.toLocaleString()}`} accent />
                   </div>
 
                   <div className="space-y-1">
                     {inv.lineItems.map((li, i) => (
                       <div key={i} className="flex justify-between text-[11px] text-zinc-400">
-                        <span>{li.description} <span className="text-zinc-600">({li.category})</span></span>
+                        <span>{li.description} <span className="text-lattice-muted">({li.category})</span></span>
                         <span className="font-mono text-zinc-300">${li.lineTotal.toFixed(2)}</span>
                       </div>
                     ))}
@@ -1615,6 +1635,14 @@ function InvoiceTracker() {
                     <button onClick={() => copyInvoice(inv)} className={btnCls} title="Copy a plain-text invoice to paste into your email">
                       <ClipboardCheck className="h-3.5 w-3.5" /> {copiedId === inv.id ? 'Copied' : 'Copy invoice'}
                     </button>
+                    <StickyDeleteConfirm
+                      onConfirm={() => deleteInvoice(inv.id)}
+                      armLabel="Delete"
+                      confirmLabel={`Delete invoice ${inv.number}?`}
+                      armAriaLabel={`Delete invoice ${inv.number}`}
+                      confirmAriaLabel={`Confirm delete invoice ${inv.number}`}
+                      className="inline-flex items-center gap-1.5 rounded-md border border-red-500/30 bg-red-500/10 px-3 py-1.5 text-xs text-red-200 hover:bg-red-500/20"
+                    />
                     {inv.status === 'draft' && (
                       <button
                         onClick={() => transition('invoice-send', inv.id)}
@@ -1667,7 +1695,7 @@ function InvoiceTracker() {
 
                   {inv.payments.length > 0 && (
                     <div className="space-y-1 border-t border-zinc-800 pt-2">
-                      <p className="text-[10px] uppercase tracking-wider text-zinc-500">Payments</p>
+                      <p className="text-[10px] uppercase tracking-wider text-lattice-muted">Payments</p>
                       {inv.payments.map((p) => (
                         <div key={p.id} className="flex justify-between text-[11px] text-zinc-400">
                           <span className="capitalize">{p.method} · {new Date(p.at).toLocaleDateString()}</span>
@@ -1757,6 +1785,7 @@ function MaintenanceCalendar() {
         {busy && <Loader2 className="h-4 w-4 animate-spin text-emerald-400" />}
       </div>
       <p className="text-xs font-medium text-emerald-300">{title}</p>
+      <p className="text-[11px] italic leading-relaxed text-zinc-400">{CHEMICAL_LIMITATION_COPY}</p>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
         {months.map((m) => (
           <div key={m.monthIndex} className="rounded-lg border border-zinc-800 bg-zinc-950 p-2.5">
@@ -1990,8 +2019,8 @@ function HealthDiary() {
               <span className="font-medium text-white">{e.plant}</span>
               <span className="ml-2 capitalize text-emerald-300">{e.health}</span>
               {e.heightCm ? <span className="ml-2 text-zinc-400">{e.heightCm}cm</span> : null}
-              {e.hasPhoto ? <span className="ml-2 text-zinc-600">📷</span> : null}
-              <span className="ml-2 text-zinc-600">{e.date}</span>
+              {e.hasPhoto ? <span className="ml-2 text-lattice-muted">📷</span> : null}
+              <span className="ml-2 text-lattice-muted">{e.date}</span>
               {e.notes && <p className="mt-0.5 text-[11px] text-zinc-400">{e.notes}</p>}
             </div>
             <button onClick={() => removeEntry(e.id)} aria-label="Delete diary entry">
@@ -2113,6 +2142,12 @@ function InspectionsTab() {
     } else setErr(r.data.error || 'Could not schedule the inspection — check the job, inspector, and date.');
   };
 
+  const deleteInspection = async (id: string) => {
+    const r = await lensRun('landscaping', 'inspection-delete', { id });
+    if (r.data.ok) await load();
+    else setErr(r.data.error || 'inspection-delete failed');
+  };
+
   const openResult = (i: Inspection) => {
     setResultForId(i.id);
     setResultChoice(i.result === 'fail' ? 'fail' : 'pass');
@@ -2150,7 +2185,7 @@ function InspectionsTab() {
               ))}
             </select>
             {jobs.length === 0 && (
-              <p className="mt-1 text-[10px] text-zinc-500">No jobs on the Jobs tab yet — schedule one there first.</p>
+              <p className="mt-1 text-[10px] text-lattice-muted">No jobs on the Jobs tab yet — schedule one there first.</p>
             )}
           </div>
           <div>
@@ -2276,9 +2311,19 @@ function InspectionsTab() {
                   </div>
                 </div>
               ) : (
-                <button onClick={() => openResult(i)} className="mt-1.5 inline-flex items-center gap-1.5 text-[11px] text-emerald-300 hover:text-emerald-200">
-                  <CheckCircle2 className="h-3 w-3" /> Record result
-                </button>
+                <div className="mt-1.5 flex items-center gap-3">
+                  <button onClick={() => openResult(i)} className="inline-flex items-center gap-1.5 text-[11px] text-emerald-300 hover:text-emerald-200">
+                    <CheckCircle2 className="h-3 w-3" /> Record result
+                  </button>
+                  <StickyDeleteConfirm
+                    onConfirm={() => deleteInspection(i.id)}
+                    armLabel="Delete"
+                    confirmLabel={`Delete this ${inspectionTypeLabel(i.inspectionType)} inspection?`}
+                    armAriaLabel="Delete inspection"
+                    confirmAriaLabel="Confirm delete inspection"
+                    className="inline-flex items-center gap-1.5 text-[11px] text-red-300 hover:text-red-200"
+                  />
+                </div>
               )}
             </div>
           ))}
@@ -2450,6 +2495,9 @@ function CertsTab() {
                   onChange={(e) => setCustomType(e.target.value)}
                 />
               )}
+              {category === 'State Pesticide / Herbicide Applicator License' && (
+                <p className="mt-1.5 text-[11px] italic leading-relaxed text-zinc-400">{APPLICATOR_LICENCE_COPY}</p>
+              )}
             </div>
             <div className="grid grid-cols-2 gap-2">
               <div>
@@ -2503,7 +2551,7 @@ function CertsTab() {
                       <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
                     )}
                     <span className="text-xs font-medium text-white">{name}</span>
-                    <span className="text-[10px] text-zinc-500">({certs.length})</span>
+                    <span className="text-[10px] text-lattice-muted">({certs.length})</span>
                   </div>
                   <ul className="mt-1.5 space-y-1">
                     {certs.map((c) => (
@@ -2522,7 +2570,7 @@ function CertsTab() {
                             <span className="text-zinc-200">{c.certType}</span>
                             {certBadge(c)}
                           </div>
-                          <div className="truncate text-zinc-500">
+                          <div className="truncate text-lattice-muted">
                             {c.issuingBody}
                             {c.licenseNumber ? ` · #${c.licenseNumber}` : ''}
                             {c.expiryDate ? ` · exp ${c.expiryDate}` : ' · no expiry on file'}
@@ -2530,7 +2578,7 @@ function CertsTab() {
                         </div>
                         <button
                           onClick={() => remove(c.id)}
-                          className="shrink-0 text-zinc-600 hover:text-rose-400"
+                          className="shrink-0 text-lattice-muted hover:text-rose-400"
                           aria-label={`Remove ${c.certType} certification for ${name}`}
                         >
                           <Trash2 className="h-3 w-3" />

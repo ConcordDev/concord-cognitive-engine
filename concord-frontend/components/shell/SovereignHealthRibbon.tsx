@@ -15,6 +15,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api/client';
+import { shellPoll, shellRetry } from '@/lib/shell-poll';
 
 interface HealthPayload {
   ok?: boolean;
@@ -54,9 +55,9 @@ export function SovereignHealthRibbon() {
   const { data, isError } = useQuery<HealthPayload>({
     queryKey: ['sovereign-health'],
     queryFn: () => api.get('/api/system/health').then((r) => r.data),
-    refetchInterval: 12_000,
+    refetchInterval: shellPoll(12_000, { authRequired: false }),
     staleTime: 12_000,
-    retry: 1,
+    retry: shellRetry,
     refetchOnWindowFocus: false,
   });
 

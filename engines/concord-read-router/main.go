@@ -20,6 +20,7 @@
 package main
 
 import (
+	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -46,10 +47,14 @@ var danger = mustCompile([]string{
 	`^/api/worlds/[^/]+/buildings/[^/]+/interior/?$`,
 })
 var safe = mustCompile([]string{
-	`^/api/dtus/?$`, `^/api/dtus/stats/?$`, `^/api/dtus/shadow(/pending)?/?$`,
-	`^/api/dtus/promotion/queue/?$`, `^/api/dtus/[^/]+/?$`, `^/api/dtu_view/[^/]+/?$`,
-	`^/api/dtu/[^/]+/(export|verify-container)/?$`, `^/api/megas/?$`, `^/api/hypers/?$`,
-	`^/api/definitions(/[^/]+)?/?$`,
+	// GB-1847: the DTU substrate routes are OUT — the replica skips
+	// initDTUStore, so any read of STATE.dtus is wrong on it (live:
+	// :5050/api/status counts.dtus 1190 vs :5057/:5051 2). They go to the
+	// writer: /api/dtus, /api/dtus/stats, /api/dtus/shadow(/pending),
+	// /api/dtus/promotion/queue, /api/dtus/:id, /api/dtu_view/:id,
+	// /api/dtu/:id/(export|verify-container), /api/megas, /api/hypers,
+	// /api/definitions (its handlers read the DTU store via
+	// userVisibleDTUs -> dtusArray), /api/status (counts.dtus).
 	`^/api/worlds/?$`, `^/api/worlds/current/?$`, `^/api/worlds/[^/]+/?$`,
 	`^/api/worlds/[^/]+/quests(/active)?/?$`,
 	`^/api/worlds/[^/]+/npc-relationships/(gossip-feed|list)/?$`,
@@ -62,6 +67,13 @@ var safe = mustCompile([]string{
 	`^/api/marketplace/(lens/[^/]+(/citations|/full)?|by-category/[^/]+|by-classification/[^/]+)/?$`,
 	`^/api/atlas/(tile|volume|material|subsurface|change|coverage|live)/?$`,
 	`^/api/leaderboards(/[^/]+)?/?$`, `^/api/player-inventory/knowledge/?$`,
+	// CB-1507 item 5 widening — kept in sync with the JS allowlist
+	// (same audit basis; see server/lib/read-replica-allowlist.js).
+	// GB-1847: /api/status is OUT — it reads counts.dtus = STATE.dtus?.size
+	// (routes/system.js), wrong on a replica that skips initDTUStore.
+	`^/api/auth/me/?$`, `^/api/auth/2fa/status/?$`,
+	`^/api/health/db/?$`, `^/api/health/ws/?$`, `^/api/health/deep/?$`,
+	`^/api/llm/status/?$`, `^/api/time/?$`,
 })
 
 func isReadSafe(method, path string) bool {
@@ -107,6 +119,21 @@ func main() {
 			log.Printf("replica %s error (%v) — falling back to writer for %s", u.Host, err, req.URL.Path)
 			writer.ServeHTTP(w, req)
 		})
+		// CB-1507 item 5: a replica that REPLIES 5xx falls back too, not
+		// only one that fails to connect. ErrorHandler fires on transport
+		// errors; ModifyResponse runs before the reply is written, and
+		// returning an error from it routes into that same ErrorHandler —
+		// so a 5xx lands in the writer fallback above with no new path.
+		// Only allowlisted GET/HEAD traffic ever reaches a replica proxy,
+		// so re-serving on the writer never replays a request body. A 4xx
+		// (e.g. the replica gate's own 421) is the replica speaking
+		// correctly and passes through untouched.
+		p.ModifyResponse = func(resp *http.Response) error {
+			if resp.StatusCode >= 500 {
+				return fmt.Errorf("replica %s replied %d", u.Host, resp.StatusCode)
+			}
+			return nil
+		}
 		replicas = append(replicas, p)
 	}
 	var rr uint64

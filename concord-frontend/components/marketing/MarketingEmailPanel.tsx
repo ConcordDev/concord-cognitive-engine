@@ -134,7 +134,7 @@ export function MarketingEmailPanel() {
       {error && <div className="text-xs text-rose-400 bg-rose-950/40 border border-rose-900/50 rounded-lg px-3 py-2">{error}</div>}
 
       {lastSend && (
-        <div className="text-xs text-zinc-300 bg-zinc-900/70 border border-zinc-800 rounded-lg px-3 py-2">
+        <div className="text-xs text-zinc-300 bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-2">
           <span className="font-semibold">Last send: {lastSend.status || 'done'}</span>
           {typeof lastSend.delivered === 'number' && typeof lastSend.recipients === 'number'
             ? ` — ${lastSend.delivered} delivered of ${lastSend.recipients} recipients` : ''}
@@ -157,7 +157,7 @@ export function MarketingEmailPanel() {
       ) : (
         <ul className="space-y-2">
           {emails.map((e) => (
-            <li key={e.id} className="bg-zinc-900/70 border border-zinc-800 rounded-xl p-3">
+            <li key={e.id} className="bg-zinc-900 border border-zinc-800 rounded-xl p-3">
               <div className="flex items-center justify-between">
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-zinc-100 truncate">{e.name}</p>

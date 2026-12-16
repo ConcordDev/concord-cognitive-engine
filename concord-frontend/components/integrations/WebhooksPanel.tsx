@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiHelpers, lensRun } from '@/lib/api/client';
 import type { CreateWebhookRequest } from '@/lib/api/generated-types';
@@ -80,8 +80,25 @@ function WebhookIngestInfo() {
   );
 }
 
+// The server's canonical webhook event types (WEBHOOK_EVENTS in
+// server/emergent/public-api.js). Colon-form: the dotted "dtu.created" this
+// form used to prefill is rejected by registerWebhook as an invalid type.
+const WEBHOOK_EVENT_TYPES = [
+  'dtu:created', 'dtu:updated', 'dtu:promoted', 'dtu:deleted',
+  'atlas:dtu:created', 'atlas:dtu:verified', 'atlas:dtu:disputed',
+  'citation:added', 'marketplace:listed', 'marketplace:sold',
+  'comment:added', 'revision:proposed', 'council:action',
+];
+
 function CreateWebhookModal({ onClose, onCreate, creating }: { onClose: () => void; onCreate: (data: CreateWebhookRequest) => void; creating: boolean }) {
-  const [form, setForm] = useState({ name: '', url: '', events: 'dtu.created' });
+  // FIX-integrations-005: Escape closes the modal (the focus trap held,
+  // but Cancel was the only exit — no key handling existed at all).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  const [form, setForm] = useState({ name: '', url: '', events: 'dtu:created' });
   const [urlError, setUrlError] = useState<string | null>(null);
   const submit = () => {
     const problem = httpsUrlError(form.url);
@@ -100,7 +117,11 @@ function CreateWebhookModal({ onClose, onCreate, creating }: { onClose: () => vo
         <input type="text" placeholder="Webhook Name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="w-full px-3 py-2 bg-lattice-surface border border-lattice-border rounded" />
         <input type="text" placeholder="URL (https://...)" value={form.url} onChange={(e) => { setUrlError(null); setForm({ ...form, url: e.target.value }); }} className="w-full px-3 py-2 bg-lattice-surface border border-lattice-border rounded" />
         {urlError && <p role="alert" className="text-xs text-red-400">{urlError}</p>}
-        <input type="text" placeholder="Events (comma-separated)" value={form.events} onChange={(e) => setForm({ ...form, events: e.target.value })} className="w-full px-3 py-2 bg-lattice-surface border border-lattice-border rounded" />
+        <input type="text" placeholder="Events (comma-separated)" list="webhook-event-types" value={form.events} onChange={(e) => setForm({ ...form, events: e.target.value })} className="w-full px-3 py-2 bg-lattice-surface border border-lattice-border rounded" />
+        <datalist id="webhook-event-types">
+          {WEBHOOK_EVENT_TYPES.map((ev) => (<option key={ev} value={ev} />))}
+        </datalist>
+        <p className="text-xs text-gray-400">Valid event types: {WEBHOOK_EVENT_TYPES.join(', ')}</p>
         <div className="flex gap-3 justify-end">
           <button onClick={onClose} className="btn-secondary">Cancel</button>
           <button
@@ -144,7 +165,11 @@ export function WebhooksPanel({ showCreate, setShowCreate }: { showCreate: boole
   });
 
   const deleteWebhookMutation = useMutation({
-    mutationFn: (id: string) => apiHelpers.webhooks.deactivate(id),
+    mutationFn: async (id: string) => {
+      const r = await apiHelpers.webhooks.delete(id);
+      if (r.data?.ok === false) throw new Error(r.data.error || 'Delete failed');
+      return r;
+    },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['webhooks'] }),
     onError: () => {
       useUIStore.getState().addToast({ type: 'error', message: 'Operation failed. Please try again.' });
@@ -152,13 +177,10 @@ export function WebhooksPanel({ showCreate, setShowCreate }: { showCreate: boole
   });
 
   const toggleWebhookMutation = useMutation({
-    mutationFn: async ({ id, enabled }: { id: string; enabled: boolean }) => {
-      if (enabled) {
-        await apiHelpers.webhooks.deactivate(id);
-      } else {
-        const r = await lensRun('integrations', 'webhookActivate', { webhookId: id, enabled: true });
-        if (r.data.ok === false) throw new Error(r.data.error || 'Activate failed');
-      }
+    mutationFn: async (id: string) => {
+      const r = await apiHelpers.webhooks.toggle(id);
+      if (r.data?.ok === false) throw new Error(r.data.error || 'Toggle failed');
+      return r;
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['webhooks'] }),
     onError: () => {
@@ -226,8 +248,8 @@ export function WebhooksPanel({ showCreate, setShowCreate }: { showCreate: boole
           <motion.div key={wh.id as string} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * 0.05 }} className="panel p-4">
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="font-semibold">{String(wh.name)}</h3>
-                <p className="text-xs text-gray-400 truncate max-w-md">{String(wh.url)}</p>
+                <h3 className="font-semibold">{String(wh.name || wh.url)}</h3>
+                {!!wh.name && <p className="text-xs text-gray-400 truncate max-w-md">{String(wh.url)}</p>}
                 <div className="flex gap-2 mt-1">
                   {(wh.events as string[])?.map((e: string) => (
                     <span key={e} className="text-xs bg-lattice-surface px-2 py-0.5 rounded">{e}</span>
@@ -262,11 +284,12 @@ export function WebhooksPanel({ showCreate, setShowCreate }: { showCreate: boole
                   Verify
                 </button>
                 <button
-                  onClick={() => toggleWebhookMutation.mutate({ id: wh.id as string, enabled: !(wh.enabled as boolean) })}
+                  onClick={() => toggleWebhookMutation.mutate(wh.id as string)}
                   disabled={toggleWebhookMutation.isPending}
                   className="text-gray-400 hover:text-white disabled:opacity-50 disabled:cursor-not-allowed"
+                  aria-label={wh.active ? 'Deactivate webhook' : 'Activate webhook'}
                 >
-                  {wh.enabled ? <ToggleRight className="w-6 h-6 text-green-500" /> : <ToggleLeft className="w-6 h-6" />}
+                  {wh.active ? <ToggleRight className="w-6 h-6 text-green-500" /> : <ToggleLeft className="w-6 h-6" />}
                 </button>
                 <button
                   onClick={() => deleteWebhookMutation.mutate(wh.id as string)}

@@ -8,6 +8,7 @@
 import express from "express";
 import { createCheckoutSession } from "../economy/stripe.js";
 import { resolveFrontendUrl } from "../lib/frontend-url.js";
+import { CENTS_PER_COIN, MIN_COIN_PURCHASE, MAX_COIN_PURCHASE_PER_DAY_CENTS } from "../lib/stripe.js";
 
 const router = express.Router();
 
@@ -15,9 +16,8 @@ function frontendUrl() {
   return resolveFrontendUrl({ mode: "public", extraEnv: ["NEXT_PUBLIC_API_URL"] });
 }
 const DEEP_LINK_SCHEME = "concordapp";
-const MIN_AMOUNT_CENTS = 100;       // $1.00
-const MAX_AMOUNT_CENTS = 1_000_000; // $10,000.00
-const TOKENS_PER_USD = Number(process.env.TOKENS_PER_USD) || 1;
+const MIN_AMOUNT_CENTS = MIN_COIN_PURCHASE * CENTS_PER_COIN; // $5
+const MAX_AMOUNT_CENTS = MAX_COIN_PURCHASE_PER_DAY_CENTS;       // $2,000
 
 // ── GET /checkout ──────────────────────────────────────────────────────────
 // Mobile app redirects here with auth token + amount.
@@ -40,12 +40,12 @@ router.get("/checkout", async (req, res) => {
   // Validate amount
   const amountFloat = parseFloat(amount);
   const cents = Math.round(amountFloat * 100);
-  if (isNaN(cents) || cents < MIN_AMOUNT_CENTS || cents > MAX_AMOUNT_CENTS) {
-    return res.status(400).send(renderErrorPage("Invalid amount. Must be between $1 and $10,000."));
+  if (isNaN(cents) || cents < MIN_AMOUNT_CENTS || cents > MAX_AMOUNT_CENTS || cents % CENTS_PER_COIN !== 0) {
+    return res.status(400).send(renderErrorPage("Invalid amount. Choose a whole number of coins from 5 to 2,000 ($1 each)."));
   }
 
-  // Convert dollar amount to tokens
-  const tokens = Math.round(amountFloat * TOKENS_PER_USD);
+  // 1 coin = $1.
+  const tokens = cents / CENTS_PER_COIN;
 
   try {
     const db = req.app.locals.db;
@@ -63,6 +63,9 @@ router.get("/checkout", async (req, res) => {
       },
     });
 
+    if (!result.ok && result.error === "daily_purchase_cap") {
+      return res.status(429).send(renderErrorPage("You've reached the $2,000 coin purchase limit for the last 24 hours."));
+    }
     if (!result.ok) {
       console.error("[mobile-checkout] Failed to create checkout session:", result.error);
       return res.status(500).send(renderErrorPage("Unable to start checkout. Please try again."));

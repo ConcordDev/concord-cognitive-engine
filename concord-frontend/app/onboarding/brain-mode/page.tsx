@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * /onboarding/brain-mode — the Private Mode / High Power Mode choice,
+ * /onboarding/brain-mode — Shared brain or Bring your own key (CB-1595),
  * kept as a post-signup step by founder ruling (GB-1536 amendment,
  * 2026-11-14): a NEW account routes here once, carrying the return-to,
  * and after the choice the user hard-lands back exactly where they
@@ -21,14 +21,14 @@
 
 import { Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { ChooseYourBrain } from '@/components/onboarding/ChooseYourBrain';
+import { BrainChoice } from '@/components/onboarding/BrainChoice';
 import { validateReturnTo } from '@/lib/return-to';
 
 function BrainModeForm() {
   const searchParams = useSearchParams();
   const returnTo = validateReturnTo(searchParams.get('from'));
   return (
-    <ChooseYourBrain
+    <BrainChoice
       onComplete={() => {
         window.location.href = returnTo;
       }}

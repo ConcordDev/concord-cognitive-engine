@@ -5,7 +5,7 @@
  * Wires: contact-upsert, contact-list, contact-delete, contact-sync.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Loader2, Plus, Contact, Trash2, RefreshCw, Search } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
@@ -26,6 +26,7 @@ export function MarketingContactsPanel() {
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState('');
   const [syncInfo, setSyncInfo] = useState<string | null>(null);
+  const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
@@ -34,7 +35,10 @@ export function MarketingContactsPanel() {
   const [stage, setStage] = useState<string>('subscriber');
 
   const refresh = useCallback(async (q?: string) => {
-    setLoading(true);
+    // The loading flag is not raised here: the initial spinner comes from
+    // the loading state starting true. Re-entering the loading branch on a search
+    // refresh unmounts the search input mid-typing, so only the first
+    // typed character survives.
     const r = await lensRun('marketing', 'contact-list', q ? { query: q } : {});
     if (r.data?.ok === false) {
       setLoadError(r.data?.error || 'Could not load contacts.');
@@ -47,6 +51,10 @@ export function MarketingContactsPanel() {
   }, []);
 
   useEffect(() => { void refresh(); }, [refresh]);
+
+  useEffect(() => () => {
+    if (searchTimer.current) clearTimeout(searchTimer.current);
+  }, []);
 
   const upsert = async () => {
     if (!email.trim()) { setError('Contact email is required.'); return; }
@@ -100,7 +108,7 @@ export function MarketingContactsPanel() {
       </div>
 
       {/* Upsert form */}
-      <div className="bg-zinc-900/70 border border-zinc-800 rounded-xl p-3 space-y-2">
+      <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-3 space-y-2">
         <div className="grid grid-cols-2 gap-2">
           <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email" type="email"
             className="bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-1.5 text-xs text-zinc-100" />
@@ -127,7 +135,12 @@ export function MarketingContactsPanel() {
       {/* Search */}
       <div className="relative">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-zinc-400" />
-        <input value={query} type="search" onKeyDown={(e) => e.stopPropagation()} onChange={(e) => { setQuery(e.target.value); void refresh(e.target.value); }}
+        <input value={query} type="search" onKeyDown={(e) => e.stopPropagation()} onChange={(e) => {
+            const v = e.target.value;
+            setQuery(v);
+            if (searchTimer.current) clearTimeout(searchTimer.current);
+            searchTimer.current = setTimeout(() => { void refresh(v); }, 250);
+          }}
           placeholder="Search contacts…" className="w-full bg-zinc-950 border border-zinc-700 rounded-lg pl-9 pr-3 py-1.5 text-xs text-zinc-100" />
       </div>
 
@@ -136,7 +149,7 @@ export function MarketingContactsPanel() {
       ) : (
         <ul className="space-y-1.5">
           {contacts.map((c) => (
-            <li key={c.id} className="flex items-center justify-between bg-zinc-900/70 border border-zinc-800 rounded-lg px-3 py-2">
+            <li key={c.id} className="flex items-center justify-between bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-2">
               <div className="min-w-0">
                 <p className="text-xs text-zinc-100 truncate">{c.name || c.email}</p>
                 <p className="text-[10px] text-zinc-400 truncate">

@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Tag, Loader2, Plus, Eye, EyeOff, Trash2, Sparkles, ChevronDown, ChevronUp, Pencil } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
+import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import { BOUNDS } from '@/lib/bounds';
 import { cn } from '@/lib/utils';
 import { SkeletonTableRows } from '@/components/ui/Skeleton';
@@ -99,7 +100,6 @@ export function ListingsPanel() {
     catch (e) { console.error('[Listings] unpublish', e); }
   }
   async function remove(id: string) {
-    if (!confirm('Delete this listing?')) return;
     try { await lensRun({ domain: 'marketplace', action: 'listings-delete', input: { id } }); await refresh(); }
     catch (e) { console.error('[Listings] delete', e); }
   }
@@ -172,7 +172,7 @@ export function ListingsPanel() {
           <div className="px-4 py-3 border-b border-white/10 grid grid-cols-12 gap-2">
             <div className="col-span-6">
               <input value={draft.title} maxLength={BOUNDS.TITLE} onChange={e => setDraft({ ...draft, title: e.target.value })} placeholder="Title *" aria-label="Listing title" className="w-full px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
-              <p className="mt-0.5 text-right text-[10px] text-gray-500">{draft.title.length} / 120</p>
+              <p className="mt-0.5 text-right text-[10px] text-lattice-muted">{draft.title.length} / {BOUNDS.TITLE}</p>
             </div>
             <select value={draft.kind} onChange={e => setDraft({ ...draft, kind: e.target.value })} className="col-span-3 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white">
               {KINDS.map(k => <option key={k} value={k}>{k.replace(/_/g, ' ')}</option>)}
@@ -231,7 +231,14 @@ export function ListingsPanel() {
                       <button onClick={() => { setExpanded(isExp ? null : l.id); setAIResult(null); setPriceResult(null); setEditingId(null); }} className="p-1.5 rounded hover:bg-white/[0.05] text-gray-400" title={isExp ? 'Hide details' : 'Edit / AI tools'}>
                         {isExp ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
                       </button>
-                      <button onClick={() => remove(l.id)} className="p-1.5 rounded hover:bg-rose-500/20 text-rose-300" title="Delete"><Trash2 className="w-3.5 h-3.5" /></button>
+                      <StickyDeleteConfirm
+                        onConfirm={() => void remove(l.id)}
+                        className="p-1.5 rounded hover:bg-rose-500/20 text-rose-300"
+                        armLabel={<Trash2 className="w-3.5 h-3.5" />}
+                        armAriaLabel="Delete"
+                        confirmLabel={`Delete "${l.title}"?`}
+                        confirmAriaLabel="Confirm delete"
+                      />
                     </div>
                     {isExp && (
                       <div className="px-4 pb-3 bg-black/30 space-y-2">
@@ -239,7 +246,7 @@ export function ListingsPanel() {
                           <div className="grid grid-cols-12 gap-2 pt-2">
                             <div className="col-span-6">
                               <input value={editDraft.title} maxLength={BOUNDS.TITLE} onChange={e => setEditDraft({ ...editDraft, title: e.target.value })} placeholder="Title" aria-label="Listing title" className="w-full px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
-                              <p className="mt-0.5 text-right text-[10px] text-gray-500">{editDraft.title.length} / 120</p>
+                              <p className="mt-0.5 text-right text-[10px] text-lattice-muted">{editDraft.title.length} / {BOUNDS.TITLE}</p>
                             </div>
                             <input type="number" step="0.01" min={0} max={BOUNDS.MONEY_MAX} value={editDraft.priceUsd} onChange={e => setEditDraft({ ...editDraft, priceUsd: e.target.value })} placeholder="Price (CC)" className="col-span-3 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white font-mono" />
                             <input type="number" value={editDraft.stockQty} onChange={e => setEditDraft({ ...editDraft, stockQty: e.target.value })} placeholder="Stock (blank = ∞)" className="col-span-3 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white font-mono" />

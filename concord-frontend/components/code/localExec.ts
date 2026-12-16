@@ -20,6 +20,8 @@
  */
 
 import type { CodeExecResult } from './codeRunReport';
+import { createIsolatedWorker, isolatedRunnerEnabled } from './isolatedRunner';
+import { trimPyodideFrames } from './pythonTraceback';
 
 export const LOCAL_RUN_DEFAULT_TIMEOUT_MS = 10_000;
 export const LOCAL_RUN_MAX_TIMEOUT_MS = 30_000;
@@ -87,14 +89,54 @@ export function isLocallyRunnable(language: string | null | undefined): boolean 
   return JS_TS_LANGUAGES.has(lang) || PYTHON_LANGUAGES.has(lang);
 }
 
+/**
+ * CC-SBX-05 (Dutch Q1 overlay): the browser runner is the only place Concord
+ * runs code, and it has no native toolchains. Languages that need one (Go,
+ * Rust, the JDK family, C/C++, C#, Swift) are labelled "not on device"; there
+ * is no Linux image or host runner to fall back to in v1.
+ */
+export const ON_DEVICE = 'on device';
+export const NOT_ON_DEVICE = 'not on device';
+
+const NATIVE_TOOLCHAIN_LANGUAGES: Record<string, string> = {
+  go: 'Go', golang: 'Go',
+  rust: 'Rust', rs: 'Rust',
+  java: 'Java', kotlin: 'Kotlin', kt: 'Kotlin', scala: 'Scala', groovy: 'Groovy',
+  c: 'C', cpp: 'C++', 'c++': 'C++', cc: 'C++', csharp: 'C#', cs: 'C#', 'c#': 'C#',
+  swift: 'Swift',
+};
+
+export interface DeviceRunSupport {
+  onDevice: boolean;
+  label: typeof ON_DEVICE | typeof NOT_ON_DEVICE;
+  /** Null when it runs on device; otherwise the user-word reason. */
+  reason: string | null;
+  /** True when the language needs a native toolchain (Go, Rust, JDK, C/C++, …). */
+  needsNativeToolchain: boolean;
+}
+
+export function deviceRunSupport(language: string | null | undefined): DeviceRunSupport {
+  const lang = String(language || '').trim().toLowerCase();
+  if (isLocallyRunnable(lang)) return { onDevice: true, label: ON_DEVICE, reason: null, needsNativeToolchain: false };
+  if (lang === 'jsx' || lang === 'tsx') {
+    return { onDevice: false, label: NOT_ON_DEVICE, needsNativeToolchain: false, reason: 'The browser runner does not run JSX — it needs the app runtime.' };
+  }
+  const native = NATIVE_TOOLCHAIN_LANGUAGES[lang];
+  if (native) {
+    return {
+      onDevice: false, label: NOT_ON_DEVICE, needsNativeToolchain: true,
+      reason: `${native} is not on device: it needs a native toolchain, and the browser runner has none. The browser runner runs JavaScript, TypeScript, and Python.`,
+    };
+  }
+  return {
+    onDevice: false, label: NOT_ON_DEVICE, needsNativeToolchain: false,
+    reason: `Not on device: the browser runner runs JavaScript, TypeScript, and Python. It does not run ${lang || 'this language'}.`,
+  };
+}
+
 /** Why a language is not locally runnable, in user words. Null when it is. */
 export function localRunUnsupportedReason(language: string | null | undefined): string | null {
-  const lang = String(language || '').trim().toLowerCase();
-  if (isLocallyRunnable(lang)) return null;
-  if (lang === 'jsx' || lang === 'tsx') {
-    return 'The browser runner does not run JSX — it needs the app runtime.';
-  }
-  return `The browser runner runs JavaScript, TypeScript, and Python. It does not run ${lang || 'this language'}.`;
+  return deviceRunSupport(language).reason;
 }
 
 export interface LocalRunOutcome {
@@ -119,22 +161,88 @@ export interface GeneratedTestRun {
   summary: import('./testHarness').TestSummary | null;
 }
 
-async function toPlainJs(code: string, language: string): Promise<string> {
+const MODULE_SYNTAX = /^\s*(import\s|export\s)/m;
+
+/**
+ * The single-file module scope a run gets. A file that exports things (most
+ * real modules do) is compiled to CommonJS, so it needs `exports`/`module`;
+ * an import of another file cannot be satisfied in a one-file run, and says so.
+ */
+export const SINGLE_FILE_PRELUDE = 'var exports = {}; var module = { exports: exports }; function require(name) { throw new Error("Cannot import \\"" + name + "\\" here: a run executes this one file in your browser, without the rest of the project."); }\n';
+
+/** Strip types and module syntax so the worker can evaluate the file as a plain script. */
+export async function toPlainJs(code: string, language: string): Promise<string> {
   const lang = language.trim().toLowerCase();
-  if (lang !== 'typescript' && lang !== 'ts') return code;
+  const isTs = lang === 'typescript' || lang === 'ts';
+  if (!isTs && !MODULE_SYNTAX.test(code)) return code;
   const ts = await import('typescript');
   const out = ts.transpileModule(code, {
     compilerOptions: {
       target: ts.ScriptTarget.ES2020,
-      module: ts.ModuleKind.None,
+      module: ts.ModuleKind.CommonJS,
       isolatedModules: true,
+      allowJs: true,
+      esModuleInterop: true,
     },
+    fileName: isTs ? 'run.ts' : 'run.js',
     reportDiagnostics: false,
   });
-  return out.outputText;
+  return SINGLE_FILE_PRELUDE + out.outputText;
 }
 
 let workerSeq = 0;
+
+/**
+ * How long a worker may take to load before the run is abandoned. This is
+ * separate from the run's own timeout, which only starts once the program is
+ * sent: loading the runner (cold bundles, a slow device) is not the user's
+ * code running long, and must never be reported as their code timing out.
+ */
+export const LOCAL_RUNNER_START_LIMIT_MS = 60_000;
+const RUNNER_DID_NOT_START = 'The local runner did not start in time, so nothing ran. Try again.';
+
+/** How long one runner gets to say it is listening before it is replaced. */
+export const LOCAL_RUNNER_READY_WAIT_MS = 4_000;
+
+/**
+ * Start the JS runner and resolve once it says it is listening
+ * ({ type: 'worker-ready' }, the worker's last top-level statement), or null if
+ * no runner came up within LOCAL_RUNNER_START_LIMIT_MS.
+ *
+ * Why it waits instead of posting straight away: a runner whose script load
+ * stalls never runs the program, and the old code then reported the user's
+ * code as having timed out. Two real stalls were found (both fixed at their
+ * source): a module-type worker cannot load Turbopack's importScripts
+ * bootstrap, and the PWA service worker answered worker scripts from cache in
+ * a way Chromium never completed (public/sw-policy.js now passes them
+ * through). So the program is only ever sent to a runner that has announced
+ * itself, a silent runner is replaced, and the run's own timeout starts after
+ * this, so loading is never counted as the user's code running long.
+ */
+async function startRunnerWorker(): Promise<Worker | null> {
+  const deadline = performance.now() + LOCAL_RUNNER_START_LIMIT_MS;
+  for (let attempt = 1; performance.now() < deadline; attempt++) {
+    let worker: Worker;
+    try {
+      // Classic, not module: the bundler's worker bootstrap uses importScripts.
+      worker = isolatedRunnerEnabled() ? createIsolatedWorker('js') : new Worker(new URL('./local-exec.worker.ts', import.meta.url));
+    } catch {
+      return null;
+    }
+    const wait = Math.min(LOCAL_RUNNER_READY_WAIT_MS * attempt, Math.max(0, deadline - performance.now()));
+    const ready = await new Promise<boolean>((resolve) => {
+      const cleanup = () => { clearTimeout(timer); worker.removeEventListener('message', onMessage); worker.removeEventListener('error', onError); };
+      const onMessage = (ev: MessageEvent) => { if ((ev.data as { type?: string } | null)?.type === 'worker-ready') { cleanup(); resolve(true); } };
+      const onError = () => { cleanup(); resolve(false); };
+      const timer = setTimeout(() => { cleanup(); resolve(false); }, wait);
+      worker.addEventListener('message', onMessage);
+      worker.addEventListener('error', onError);
+    });
+    if (ready) return worker;
+    try { worker.terminate(); } catch { /* already gone */ }
+  }
+  return null;
+}
 
 /**
  * Run one script locally. Never throws: every failure lands in the
@@ -148,7 +256,7 @@ export async function runLocalScript(input: {
   onStatus?: (phase: LocalRunPhase) => void;
 }): Promise<LocalRunOutcome> {
   if (isPythonLanguage(input.language)) return runPythonScript(input);
-  const started = performance.now();
+  let started = performance.now(); // reset when the program is sent: elapsed is run time, not load time
   const done = (result: CodeExecResult, extra: Partial<LocalRunOutcome> = {}): LocalRunOutcome => ({
     result,
     elapsedMs: Math.round(performance.now() - started),
@@ -183,17 +291,11 @@ export async function runLocalScript(input: {
     LOCAL_RUN_MAX_TIMEOUT_MS,
   );
 
+  const worker = await startRunnerWorker();
+  if (!worker) return done({ supported: false, stderr: RUNNER_DID_NOT_START });
+  started = performance.now(); // run time, not load time
+
   return new Promise<LocalRunOutcome>((resolve) => {
-    let worker: Worker;
-    try {
-      worker = new Worker(new URL('./local-exec.worker.ts', import.meta.url), { type: 'module' });
-    } catch {
-      resolve(done({
-        supported: false,
-        stderr: 'The local runner could not start in this browser.',
-      }));
-      return;
-    }
     const id = ++workerSeq;
     let stdout = '';
     let stderr = '';
@@ -296,7 +398,7 @@ function runPythonOnce(
   return new Promise<LocalRunOutcome>((resolve) => {
     if (!session.worker) {
       try {
-        session.worker = new Worker(new URL('./python-exec.worker.ts', import.meta.url), { type: 'classic' });
+        session.worker = (isolatedRunnerEnabled() ? createIsolatedWorker('py') : new Worker(new URL('./python-exec.worker.ts', import.meta.url), { type: 'classic' }));
       } catch {
         resolve({
           result: { supported: false, stderr: 'The local Python runner could not start in this browser.' },
@@ -321,7 +423,9 @@ function runPythonOnce(
       if (runTimer) clearTimeout(runTimer);
       worker.removeEventListener('message', onMessage);
       worker.removeEventListener('error', onError);
-      if (kill) {
+      // Isolated runner: a fresh Python worker per run, so one run cannot
+      // patch the interpreter (or the test driver) the next run uses.
+      if (kill || isolatedRunnerEnabled()) {
         try { worker.terminate(); } catch { /* already gone */ }
         if (pythonSession === session) pythonSession = null;
       }
@@ -383,7 +487,7 @@ function runPythonOnce(
         ), true);
       } else if (msg.type === 'done') {
         finish(outcome({
-          supported: true, stdout, stderr,
+          supported: true, stdout, stderr: trimPyodideFrames(stderr),
           exitCode: Number.isFinite(msg.exitCode) ? Number(msg.exitCode) : 0,
         }));
       }
@@ -413,22 +517,17 @@ export async function runGeneratedTests(input: {
   if (isPythonLanguage(input.language)) {
     return runPythonGeneratedTests(input);
   }
-  const started = performance.now();
+  let started = performance.now(); // reset when the tests are sent: elapsed is run time, not load time
   const timeoutMs = Math.min(
     Math.max(1_000, Math.floor(input.timeoutMs ?? LOCAL_RUN_DEFAULT_TIMEOUT_MS)),
     LOCAL_RUN_MAX_TIMEOUT_MS,
   );
+  const worker = await startRunnerWorker();
+  if (!worker) {
+    return { outcome: { result: { supported: false, stderr: RUNNER_DID_NOT_START }, elapsedMs: 0, timedOut: false, ranLocally: false }, summary: null };
+  }
+  started = performance.now(); // run time, not load time
   return new Promise<GeneratedTestRun>((resolve) => {
-    let worker: Worker;
-    try {
-      worker = new Worker(new URL('./local-exec.worker.ts', import.meta.url), { type: 'module' });
-    } catch {
-      resolve({
-        outcome: { result: { supported: false, stderr: 'The local test runner could not start in this browser.' }, elapsedMs: 0, timedOut: false, ranLocally: false },
-        summary: null,
-      });
-      return;
-    }
     const id = ++workerSeq;
     let stdout = '';
     let stderr = '';
@@ -486,7 +585,7 @@ function runPythonGeneratedTests(input: {
     const live = pythonSession ?? (pythonSession = { worker: null as unknown as Worker, ready: false, chain: Promise.resolve() });
     if (!live.worker) {
       try {
-        live.worker = new Worker(new URL('./python-exec.worker.ts', import.meta.url), { type: 'classic' });
+        live.worker = (isolatedRunnerEnabled() ? createIsolatedWorker('py') : new Worker(new URL('./python-exec.worker.ts', import.meta.url), { type: 'classic' }));
       } catch {
         return {
           outcome: { result: { supported: false, stderr: 'The local Python runner could not start in this browser.' }, elapsedMs: 0, timedOut: false, ranLocally: false },
@@ -514,7 +613,9 @@ function runPythonGeneratedTests(input: {
         if (runTimer) clearTimeout(runTimer);
         worker.removeEventListener('message', onMessage);
         worker.removeEventListener('error', onError);
-        if (kill) {
+        // Isolated runner: a fresh Python worker per run, so one run cannot
+        // patch the interpreter (or the test driver) the next run uses.
+        if (kill || isolatedRunnerEnabled()) {
           try { worker.terminate(); } catch { /* already gone */ }
           if (pythonSession === live) pythonSession = null;
         }

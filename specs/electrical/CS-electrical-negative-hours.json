@@ -1,0 +1,53 @@
+{
+  "id": "CS-electrical-negative-hours",
+  "lens": "electrical",
+  "ticket": "FIX-electrical-003",
+  "why": "Negative labour hours are refused; no job is saved with them",
+  "path": "/lenses/electrical",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "+ New job"
+      }
+    },
+    {
+      "do": "fill",
+      "target": {
+        "label": "Name"
+      },
+      "value": "walkcheck-electrical-neg"
+    },
+    {
+      "do": "fill",
+      "target": {
+        "label": "Labor Hours"
+      },
+      "value": "-4"
+    },
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Save"
+      }
+    },
+    {
+      "do": "goto",
+      "path": "/lenses/electrical"
+    }
+  ],
+  "expect": [
+    {
+      "count": {
+        "target": {
+          "text": "walkcheck-electrical-neg"
+        },
+        "eq": 0
+      }
+    }
+  ]
+}

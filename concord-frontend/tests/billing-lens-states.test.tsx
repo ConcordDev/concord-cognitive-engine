@@ -102,6 +102,52 @@ describe('billing lens — SubscriptionBillingSuite four UX states', () => {
     expect(queryByText(/No recurring plans yet/i)).toBeNull();
   });
 
+  it('FIX-billing-008: an active subscription carries edit + delete, and edit saves via subscription-update', async () => {
+    lensRun.mockImplementation((_d: string, action: string) => {
+      if (action === 'plan-list') return reply({ plans: [{ id: 'plan_1', name: 'Pro', interval: 'monthly', amount: 30, currency: 'USD', trialDays: 0 }] });
+      if (action === 'subscription-list') {
+        return reply({
+          subscriptions: [{ id: 'sub_1', planId: 'plan_1', customerName: 'Acme Inc', quantity: 2, status: 'active', plan: { name: 'Pro' } }],
+          mrr: 60, arr: 720, activeCount: 1, trialingCount: 0,
+        });
+      }
+      return reply({});
+    });
+    const { getByText, getAllByRole } = render(<SubscriptionBillingSuite />);
+    await waitFor(() => expect(getByText(/USD 30\.00 \/ monthly/)).toBeInTheDocument());
+    // plan row + active subscription row each carry edit/delete
+    expect(getAllByRole('button', { name: 'edit' }).length).toBeGreaterThanOrEqual(2);
+    expect(getAllByRole('button', { name: 'delete' }).length).toBeGreaterThanOrEqual(2);
+    await act(async () => { fireEvent.click(getAllByRole('button', { name: 'edit' })[1]); });
+    await waitFor(() => expect(getByText(/Edit subscription/i)).toBeInTheDocument());
+    await act(async () => { fireEvent.click(getByText('Save')); });
+    await waitFor(() => expect(lensRun.mock.calls.some((c) => c[1] === 'subscription-update')).toBe(true));
+  });
+
+  it('FIX-billing-008: coupons and open dunning cases carry edit controls that save via their update macros', async () => {
+    lensRun.mockImplementation((_d: string, action: string) => {
+      if (action === 'plan-list') return reply({ plans: [] });
+      if (action === 'subscription-list') return reply({ subscriptions: [{ id: 'sub_1', customerName: 'Acme Inc' }], mrr: 0, arr: 0, activeCount: 1, trialingCount: 0 });
+      if (action === 'coupon-list') return reply({ coupons: [{ id: 'cpn_1', code: 'X10', kind: 'percent', value: 10, duration: 'once', redemptions: 0, maxRedemptions: null, active: true }] });
+      if (action === 'dunning-list') return reply({ cases: [{ id: 'dun_1', amount: 50, currency: 'USD', reason: 'card_declined', status: 'in_progress', subscriptionId: 'sub_1', schedule: [] }], openCount: 1, recoveredCount: 0, lostCount: 0 });
+      return reply({});
+    });
+    const { getByText, getAllByText, getByRole, getAllByRole } = render(<SubscriptionBillingSuite />);
+    await waitFor(() => expect(getByRole('button', { name: /Coupons/i })).toBeInTheDocument());
+    await act(async () => { fireEvent.click(getByRole('button', { name: /Coupons/i })); });
+    await waitFor(() => expect(getByText('X10')).toBeInTheDocument());
+    await act(async () => { fireEvent.click(getAllByRole('button', { name: 'edit' })[0]); });
+    await waitFor(() => expect(getByText(/Edit coupon/i)).toBeInTheDocument());
+    await act(async () => { fireEvent.click(getByText('Save')); });
+    await waitFor(() => expect(lensRun.mock.calls.some((c) => c[1] === 'coupon-update')).toBe(true));
+
+    await act(async () => { fireEvent.click(getByRole('button', { name: /Dunning/i })); });
+    await waitFor(() => expect(getAllByText(/card_declined/i).length).toBeGreaterThan(0));
+    await act(async () => { fireEvent.click(getAllByRole('button', { name: 'edit' })[0]); });
+    await act(async () => { fireEvent.click(getByText('Save')); });
+    await waitFor(() => expect(lensRun.mock.calls.some((c) => c[1] === 'dunning-update')).toBe(true));
+  });
+
   it('a11y: the tab controls are real buttons with accessible text', async () => {
     lensRun.mockImplementation(bothEmpty());
     const { getByRole } = render(<SubscriptionBillingSuite />);

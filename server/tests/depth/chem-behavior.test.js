@@ -132,18 +132,21 @@ describe("chem — solution + gas calculators (exact computed values)", () => {
 });
 
 describe("chem — reactions + structure (exact computed values)", () => {
-  // chem.balanceReaction is overridden by the compute module (server.js:40830):
-  // `balanced` is the formatted string and `coefficients` is a {compound:coeff}
-  // map (the domains/chem.js array/boolean shape is superseded).
+  // chem.balanceReaction answers in the domains/chem.js shape — `balanced` is a
+  // boolean, `equation` the formatted string, `coefficients` an array — which
+  // is what ChemActionPanel's BalanceResult reads (ReactionsPanel accepts
+  // either). The older compute-module override shape no longer wins.
   it("balanceReaction: H2 + O2 -> H2O balances to 2:1:2", async () => {
     const r = await lensRun("chem", "balanceReaction", { params: { equation: "H2 + O2 -> H2O" } });
-    assert.equal(r.result.ok, true);
-    assert.equal(r.result.balanced, "2H2 + O2 → 2H2O");
-    assert.equal(r.result.coefficients.H2, 2);
-    assert.equal(r.result.coefficients.O2, 1);
-    assert.equal(r.result.coefficients.H2O, 2);
-    assert.equal(r.result.reactantCoeffs.H2, 2);
-    assert.equal(r.result.productCoeffs.H2O, 2);
+    assert.equal(r.result.balanced, true);
+    assert.equal(r.result.equation, "2H2 + O2 → 2H2O");
+    assert.deepEqual(r.result.coefficients, [
+      { compound: "H2", coefficient: 2 },
+      { compound: "O2", coefficient: 1 },
+      { compound: "H2O", coefficient: 2 },
+    ]);
+    assert.deepEqual(r.result.elementCheck.H, { left: 4, right: 4, balanced: true });
+    assert.deepEqual(r.result.elementCheck.O, { left: 2, right: 2, balanced: true });
   });
 
   it("stoichiometry: 2H2 + O2 -> 2H2O, 4 g H2 + 40 g O2 → H2 limiting, ~1.984 mol H2O", async () => {

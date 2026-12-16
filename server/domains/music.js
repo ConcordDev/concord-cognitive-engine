@@ -18,6 +18,7 @@ import { guardAnonWrites } from "../lib/lens-authz.js";
 import crypto from "node:crypto";
 import { cachedFetchJson } from "../lib/external-fetch.js";
 import { presentOwnedId } from "../lib/public-actor.js";
+import registerMusicReleases from "./music-releases.js";
 
 const ADAPTIVE_STEM_NAMES = new Set([
   "ambient_bed",
@@ -1999,7 +2000,7 @@ export default function registerMusicActions(registerLensAction) {
       SELECT id, owner_user_id, title, body_json, tags_json, created_at
       FROM dtus
       WHERE tags_json LIKE '%adaptive_music%'
-        AND visibility != 'private'
+        AND visibility IN ('public', 'internal', 'marketplace')
       ORDER BY created_at DESC
       LIMIT 200
     `).all();
@@ -2033,4 +2034,7 @@ export default function registerMusicActions(registerLensAction) {
     }
     return { ok: true, result: { stems, count: stems.length } };
   });
+
+  // Releases, artist storefronts and CC sales (Liner Notes). Same guarded registrar.
+  registerMusicReleases(registerLensAction, { getMusicState, saveMusicState, actorOf: muAid, newId: muId });
 }

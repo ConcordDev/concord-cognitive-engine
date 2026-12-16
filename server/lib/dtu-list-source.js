@@ -90,6 +90,34 @@ export function noteDtuWrite(now = Date.now()) {
   return now;
 }
 
+/**
+ * FIX-platform-001-sidecar-merge: union several per-viewer-form sidecar
+ * list bodies into one body with the single-call shape. The sidecar
+ * compares ownership against ONE viewer string, so a viewer whose rows
+ * are stamped under several id forms (create stamps actor.userId; other
+ * paths stamp the account id) is served once per form and the results
+ * are merged here: dedup by id (first form's copy wins), newest first
+ * (the in-process comparator), total = the distinct row count, and
+ * consolidatedVisible only when every per-form body carries it (the
+ * merged body must not claim an exemption a partial body lacked).
+ */
+export function mergeSidecarListBodies(bodies) {
+  const seen = new Set();
+  const dtus = [];
+  let consolidatedVisible = bodies.length > 0;
+  for (const body of bodies) {
+    if (!body || body.ok !== true || !Array.isArray(body.dtus)) return { ok: false, error: "sidecar_form_call_failed" };
+    if (body.consolidatedVisible !== true) consolidatedVisible = false;
+    for (const d of body.dtus) {
+      if (!d || !d.id || seen.has(d.id)) continue;
+      seen.add(d.id);
+      dtus.push(d);
+    }
+  }
+  dtus.sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+  return { ok: true, dtus, total: dtus.length, consolidatedVisible };
+}
+
 export function sidecarListTotal(body) {
   const items = Array.isArray(body?.dtus) ? body.dtus : [];
   const reported = Number(body?.total);

@@ -3,6 +3,9 @@ import assert from 'node:assert';
 import { pickFreeCloudProvider, listAvailableProviders, getDefaultModel } from '../lib/free-cloud-router.js';
 import { fcfsReset, fcfsTryConsume } from '../lib/fcfs-quota.js';
 
+// The free-cloud keys are Concord's: only allowlisted accounts reach them (closed by default since 2026-12-03).
+process.env.CONCORD_HIGH_POWER_ALLOWLIST = '*';
+
 test('pickFreeCloudProvider returns highest-priority configured provider', () => {
   process.env.OPENROUTER_API_KEY = 'test';
   process.env.CEREBRAS_API_KEY = 'test';

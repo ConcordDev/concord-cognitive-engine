@@ -148,7 +148,7 @@ export const WAVE2 = {
   },
   "creative": {
     "calendar-add": { "kind": ["shoot_day", "milestone", "deliverable_due", "meeting", "review"], "endDate": "date" },
-    "callsheet-create": { "dayNumber": "num>=0", "shootDate": "date" },
+    "callsheet-create": { "dayNumber": "int>=1", "shootDate": "date" },
     "card-add": { "color": ["amber", "rose", "sky", "emerald", "violet", "zinc"], "type": ["note", "task", "link", "header", "image"] },
     "review-asset-create": { "durationSec": "num>=0", "kind": ["video", "image"] },
   },
@@ -172,6 +172,7 @@ export const WAVE2 = {
   },
   "debug": {
     "alert-create": { "threshold": "num>=0", "severity": ["critical", "warning", "info"] },
+    "alert-update": { "threshold": "num>=0", "severity": ["critical", "warning", "info"] },
     "issue-ingest": { "level": ["error", "warning", "fatal", "info"] },
   },
   "defense": {

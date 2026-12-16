@@ -136,7 +136,7 @@ export default function VeterinaryLensPage() {
         tabsLabel="Veterinary views"
         cta={{ label: 'Book an appointment', icon: Plus, onClick: () => setActiveMode('Appointments'), title: 'Open the appointment book' }}
       >
-        <div className="space-y-5">
+        <div className="space-y-5 pb-24 sm:pb-0">
           {statsLoading && !dash ? (
             <StatTileGrid columns={3}>
               {Array.from({ length: 3 }).map((_, i) => (

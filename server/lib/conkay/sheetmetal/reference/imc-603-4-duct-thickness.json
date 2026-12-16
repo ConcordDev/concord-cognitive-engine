@@ -1,0 +1,479 @@
+{
+  "schemaVersion": 1,
+  "kind": "conkay.sheetmetal.reference.ductThickness",
+  "material": [
+    "galvanized",
+    "aluminum"
+  ],
+  "role": "REFERENCE ONLY - IMC 2021 Table 603.4 minimum thicknesses for ducts in single dwelling units; never a shop's chart; shop-entered charts are primary and always win; not a substitute for the adopted code",
+  "excluded": [
+    "SMACNA HVAC Duct Construction Standards—Metal and Flexible (copyright; deliberately not transcribed)",
+    "Ducts larger than 20 inches in dimension, or at a pressure over 1-inch water gauge (Table 603.4 footnote a sends those to SMACNA; do not extrapolate these rows)",
+    "Reinforcement type, spacing, or stiffness (Table 603.4 has none)",
+    "Commercial, multifamily, or other occupancies outside the single-dwelling-unit exception in IMC 603.4"
+  ],
+  "accessed": "2026-12-04",
+  "tables": [
+    {
+      "id": "imc-2021-table-603-4",
+      "source": {
+        "citation": "2021 International Mechanical Code (IMC), Chapter 6 Duct Systems, Section 603.4 Metallic ducts, TABLE 603.4 DUCT CONSTRUCTION MINIMUM SHEET METAL THICKNESS FOR SINGLE DWELLING UNITS.",
+        "doc": "2021 International Mechanical Code (IMC)",
+        "edition": "IMC 2021, document IMC2021P1",
+        "chapter": "Chapter 6 Duct Systems, Section 603.4 Metallic ducts",
+        "table": "TABLE 603.4 DUCT CONSTRUCTION MINIMUM SHEET METAL THICKNESS FOR SINGLE DWELLING UNITS",
+        "url": "https://codes.iccsafe.org/s/IMC2021P1/chapter-6-duct-systems/IMC2021P1-Ch06-Sec603.4",
+        "license": "Copyright International Code Council. Transcribed here as a cited factual table for reference use, with attribution. Not a substitute for the adopted code. Confirm the edition adopted by the authority having jurisdiction.",
+        "accessed": "2026-12-04"
+      },
+      "crossChecks": [
+        {
+          "id": "icc-imc2021p1-chapter-6",
+          "citation": "2021 International Mechanical Code, Chapter 6 Duct Systems (full chapter page, same Table 603.4).",
+          "url": "https://codes.iccsafe.org/content/IMC2021P1/chapter-6-duct-systems",
+          "accessed": "2026-12-04",
+          "result": "Thickness values and size labels match the Section 603.4 page, including the published label “12 to14” (no space)."
+        },
+        {
+          "id": "upcodes-imc-2021-table-603-4",
+          "citation": "UpCodes copy of 2021 IMC Section 603 / Table 603.4 (Illinois Mechanical Code 2021 and 2021 IMC portion of the 2022 CT State Building Code viewers).",
+          "url": "https://up.codes/viewer/illinois/imc-2021/chapter/6/duct-systems",
+          "accessed": "2026-12-04",
+          "result": "Thickness values and size labels match the ICC pages, including “12 to14”."
+        }
+      ],
+      "scope": {
+        "occupancy": "Ducts installed within single dwelling units only (exception to IMC 603.4, which otherwise requires SMACNA construction)",
+        "shapes": "Round (by diameter) and rectangular (by dimension), as printed",
+        "sizeLimitIn": 20,
+        "pressureLimitInWg": 1.0,
+        "materials": "Galvanized and aluminum sheet, minimum thickness in inches",
+        "noReinforcement": true,
+        "overLimitRule": "Ductwork that exceeds 20 inches by dimension or exceeds a pressure of 1-inch water gauge shall be constructed in accordance with SMACNA HVAC Duct Construction Standards—Metal and Flexible (Table 603.4 footnote a). Return needs_input for a shop chart; never extrapolate these rows.",
+        "siConversions": "For SI: 1 inch = 25.4 mm, 1-inch water gauge = 249 Pa (as printed under the table)."
+      },
+      "units": {
+        "sizeLabel": "size band as printed in Table 603.4 (inches)",
+        "sizeMinIn": "inclusive lower bound of the band, inch, when the label is a range or a single value",
+        "sizeMaxInInclusive": "inclusive upper bound, inch",
+        "sizeMaxInExclusive": "exclusive upper bound, inch (used for “< 12”)",
+        "staticPressureInWg": "static pressure, inches of water gauge",
+        "galvanized.thicknessIn": "minimum galvanized thickness, inch, as printed",
+        "aluminum.thicknessIn": "minimum aluminum thickness, inch, as printed",
+        "lightestNominalGalvanizedGauge": "DERIVED from galvanized-sheet-gauge.json; not printed in Table 603.4"
+      },
+      "codeText": {
+        "section603_4": "Metallic ducts shall be constructed as specified in the SMACNA HVAC Duct Construction Standards—Metal and Flexible.",
+        "exception": "Ducts installed within single dwelling units shall have a minimum thickness as specified in Table 603.4.",
+        "footnoteA": "Ductwork that exceeds 20 inches by dimension or exceeds a pressure of 1-inch water gauge shall be constructed in accordance with SMACNA HVAC Duct Construction Standards—Metal and Flexible."
+      },
+      "rows": [
+        {
+          "shape": "round",
+          "sizeLabel": "< 12",
+          "sourceCell": "< 12",
+          "sizeMaxInExclusive": 12,
+          "staticPressure": [
+            {
+              "staticPressureInWg": 0.5,
+              "sourceLabel": "1/2-inch water gauge",
+              "galvanized": {
+                "thicknessIn": 0.013,
+                "lightestNominalGalvanizedGauge": 30,
+                "lightestNominalGalvanizedThicknessIn": 0.0157,
+                "mappingDerived": true,
+                "mappingNote": "Derived: lightest (highest-number) gauge in galvanized-sheet-gauge.json whose nominal thickness (0.0157 in) is at least the code minimum (0.013 in). Nominal, not a guaranteed delivered minimum; published rolling tolerances can undershoot the code value. Not printed in IMC Table 603.4."
+              },
+              "aluminum": {
+                "thicknessIn": 0.018
+              }
+            },
+            {
+              "staticPressureInWg": 1.0,
+              "sourceLabel": "1-inch water gauge",
+              "galvanized": {
+                "thicknessIn": 0.013,
+                "lightestNominalGalvanizedGauge": 30,
+                "lightestNominalGalvanizedThicknessIn": 0.0157,
+                "mappingDerived": true,
+                "mappingNote": "Derived: lightest (highest-number) gauge in galvanized-sheet-gauge.json whose nominal thickness (0.0157 in) is at least the code minimum (0.013 in). Nominal, not a guaranteed delivered minimum; published rolling tolerances can undershoot the code value. Not printed in IMC Table 603.4."
+              },
+              "aluminum": {
+                "thicknessIn": 0.018
+              }
+            }
+          ]
+        },
+        {
+          "shape": "round",
+          "sizeLabel": "12 to14",
+          "sourceCell": "12 to14",
+          "sizeMinIn": 12,
+          "sizeMaxInInclusive": 14,
+          "staticPressure": [
+            {
+              "staticPressureInWg": 0.5,
+              "sourceLabel": "1/2-inch water gauge",
+              "galvanized": {
+                "thicknessIn": 0.013,
+                "lightestNominalGalvanizedGauge": 30,
+                "lightestNominalGalvanizedThicknessIn": 0.0157,
+                "mappingDerived": true,
+                "mappingNote": "Derived: lightest (highest-number) gauge in galvanized-sheet-gauge.json whose nominal thickness (0.0157 in) is at least the code minimum (0.013 in). Nominal, not a guaranteed delivered minimum; published rolling tolerances can undershoot the code value. Not printed in IMC Table 603.4."
+              },
+              "aluminum": {
+                "thicknessIn": 0.018
+              }
+            },
+            {
+              "staticPressureInWg": 1.0,
+              "sourceLabel": "1-inch water gauge",
+              "galvanized": {
+                "thicknessIn": 0.016,
+                "lightestNominalGalvanizedGauge": 29,
+                "lightestNominalGalvanizedThicknessIn": 0.0172,
+                "mappingDerived": true,
+                "mappingNote": "Derived: lightest (highest-number) gauge in galvanized-sheet-gauge.json whose nominal thickness (0.0172 in) is at least the code minimum (0.016 in). Nominal, not a guaranteed delivered minimum; published rolling tolerances can undershoot the code value. Not printed in IMC Table 603.4."
+              },
+              "aluminum": {
+                "thicknessIn": 0.023
+              }
+            }
+          ]
+        },
+        {
+          "shape": "round",
+          "sizeLabel": "15 to 17",
+          "sourceCell": "15 to 17",
+          "sizeMinIn": 15,
+          "sizeMaxInInclusive": 17,
+          "staticPressure": [
+            {
+              "staticPressureInWg": 0.5,
+              "sourceLabel": "1/2-inch water gauge",
+              "galvanized": {
+                "thicknessIn": 0.016,
+                "lightestNominalGalvanizedGauge": 29,
+                "lightestNominalGalvanizedThicknessIn": 0.0172,
+                "mappingDerived": true,
+                "mappingNote": "Derived: lightest (highest-number) gauge in galvanized-sheet-gauge.json whose nominal thickness (0.0172 in) is at least the code minimum (0.016 in). Nominal, not a guaranteed delivered minimum; published rolling tolerances can undershoot the code value. Not printed in IMC Table 603.4."
+              },
+              "aluminum": {
+                "thicknessIn": 0.023
+              }
+            },
+            {
+              "staticPressureInWg": 1.0,
+              "sourceLabel": "1-inch water gauge",
+              "galvanized": {
+                "thicknessIn": 0.019,
+                "lightestNominalGalvanizedGauge": 27,
+                "lightestNominalGalvanizedThicknessIn": 0.0202,
+                "mappingDerived": true,
+                "mappingNote": "Derived: lightest (highest-number) gauge in galvanized-sheet-gauge.json whose nominal thickness (0.0202 in) is at least the code minimum (0.019 in). Nominal, not a guaranteed delivered minimum; published rolling tolerances can undershoot the code value. Not printed in IMC Table 603.4."
+              },
+              "aluminum": {
+                "thicknessIn": 0.027
+              }
+            }
+          ]
+        },
+        {
+          "shape": "round",
+          "sizeLabel": "18",
+          "sourceCell": "18",
+          "sizeMinIn": 18,
+          "sizeMaxInInclusive": 18,
+          "staticPressure": [
+            {
+              "staticPressureInWg": 0.5,
+              "sourceLabel": "1/2-inch water gauge",
+              "galvanized": {
+                "thicknessIn": 0.016,
+                "lightestNominalGalvanizedGauge": 29,
+                "lightestNominalGalvanizedThicknessIn": 0.0172,
+                "mappingDerived": true,
+                "mappingNote": "Derived: lightest (highest-number) gauge in galvanized-sheet-gauge.json whose nominal thickness (0.0172 in) is at least the code minimum (0.016 in). Nominal, not a guaranteed delivered minimum; published rolling tolerances can undershoot the code value. Not printed in IMC Table 603.4."
+              },
+              "aluminum": {
+                "thicknessIn": 0.023
+              }
+            },
+            {
+              "staticPressureInWg": 1.0,
+              "sourceLabel": "1-inch water gauge",
+              "galvanized": {
+                "thicknessIn": 0.024,
+                "lightestNominalGalvanizedGauge": 25,
+                "lightestNominalGalvanizedThicknessIn": 0.0247,
+                "mappingDerived": true,
+                "mappingNote": "Derived: lightest (highest-number) gauge in galvanized-sheet-gauge.json whose nominal thickness (0.0247 in) is at least the code minimum (0.024 in). Nominal, not a guaranteed delivered minimum; published rolling tolerances can undershoot the code value. Not printed in IMC Table 603.4."
+              },
+              "aluminum": {
+                "thicknessIn": 0.034
+              }
+            }
+          ]
+        },
+        {
+          "shape": "round",
+          "sizeLabel": "19 to 20",
+          "sourceCell": "19 to 20",
+          "sizeMinIn": 19,
+          "sizeMaxInInclusive": 20,
+          "staticPressure": [
+            {
+              "staticPressureInWg": 0.5,
+              "sourceLabel": "1/2-inch water gauge",
+              "galvanized": {
+                "thicknessIn": 0.019,
+                "lightestNominalGalvanizedGauge": 27,
+                "lightestNominalGalvanizedThicknessIn": 0.0202,
+                "mappingDerived": true,
+                "mappingNote": "Derived: lightest (highest-number) gauge in galvanized-sheet-gauge.json whose nominal thickness (0.0202 in) is at least the code minimum (0.019 in). Nominal, not a guaranteed delivered minimum; published rolling tolerances can undershoot the code value. Not printed in IMC Table 603.4."
+              },
+              "aluminum": {
+                "thicknessIn": 0.027
+              }
+            },
+            {
+              "staticPressureInWg": 1.0,
+              "sourceLabel": "1-inch water gauge",
+              "galvanized": {
+                "thicknessIn": 0.024,
+                "lightestNominalGalvanizedGauge": 25,
+                "lightestNominalGalvanizedThicknessIn": 0.0247,
+                "mappingDerived": true,
+                "mappingNote": "Derived: lightest (highest-number) gauge in galvanized-sheet-gauge.json whose nominal thickness (0.0247 in) is at least the code minimum (0.024 in). Nominal, not a guaranteed delivered minimum; published rolling tolerances can undershoot the code value. Not printed in IMC Table 603.4."
+              },
+              "aluminum": {
+                "thicknessIn": 0.034
+              }
+            }
+          ]
+        },
+        {
+          "shape": "rectangular",
+          "sizeLabel": "≤ 8",
+          "sourceCell": "≤ 8",
+          "sizeMaxInInclusive": 8,
+          "staticPressure": [
+            {
+              "staticPressureInWg": 0.5,
+              "sourceLabel": "1/2-inch water gauge",
+              "galvanized": {
+                "thicknessIn": 0.013,
+                "lightestNominalGalvanizedGauge": 30,
+                "lightestNominalGalvanizedThicknessIn": 0.0157,
+                "mappingDerived": true,
+                "mappingNote": "Derived: lightest (highest-number) gauge in galvanized-sheet-gauge.json whose nominal thickness (0.0157 in) is at least the code minimum (0.013 in). Nominal, not a guaranteed delivered minimum; published rolling tolerances can undershoot the code value. Not printed in IMC Table 603.4."
+              },
+              "aluminum": {
+                "thicknessIn": 0.018
+              }
+            },
+            {
+              "staticPressureInWg": 1.0,
+              "sourceLabel": "1-inch water gauge",
+              "galvanized": {
+                "thicknessIn": 0.013,
+                "lightestNominalGalvanizedGauge": 30,
+                "lightestNominalGalvanizedThicknessIn": 0.0157,
+                "mappingDerived": true,
+                "mappingNote": "Derived: lightest (highest-number) gauge in galvanized-sheet-gauge.json whose nominal thickness (0.0157 in) is at least the code minimum (0.013 in). Nominal, not a guaranteed delivered minimum; published rolling tolerances can undershoot the code value. Not printed in IMC Table 603.4."
+              },
+              "aluminum": {
+                "thicknessIn": 0.018
+              }
+            }
+          ]
+        },
+        {
+          "shape": "rectangular",
+          "sizeLabel": "9 to 10",
+          "sourceCell": "9 to 10",
+          "sizeMinIn": 9,
+          "sizeMaxInInclusive": 10,
+          "staticPressure": [
+            {
+              "staticPressureInWg": 0.5,
+              "sourceLabel": "1/2-inch water gauge",
+              "galvanized": {
+                "thicknessIn": 0.013,
+                "lightestNominalGalvanizedGauge": 30,
+                "lightestNominalGalvanizedThicknessIn": 0.0157,
+                "mappingDerived": true,
+                "mappingNote": "Derived: lightest (highest-number) gauge in galvanized-sheet-gauge.json whose nominal thickness (0.0157 in) is at least the code minimum (0.013 in). Nominal, not a guaranteed delivered minimum; published rolling tolerances can undershoot the code value. Not printed in IMC Table 603.4."
+              },
+              "aluminum": {
+                "thicknessIn": 0.018
+              }
+            },
+            {
+              "staticPressureInWg": 1.0,
+              "sourceLabel": "1-inch water gauge",
+              "galvanized": {
+                "thicknessIn": 0.016,
+                "lightestNominalGalvanizedGauge": 29,
+                "lightestNominalGalvanizedThicknessIn": 0.0172,
+                "mappingDerived": true,
+                "mappingNote": "Derived: lightest (highest-number) gauge in galvanized-sheet-gauge.json whose nominal thickness (0.0172 in) is at least the code minimum (0.016 in). Nominal, not a guaranteed delivered minimum; published rolling tolerances can undershoot the code value. Not printed in IMC Table 603.4."
+              },
+              "aluminum": {
+                "thicknessIn": 0.023
+              }
+            }
+          ]
+        },
+        {
+          "shape": "rectangular",
+          "sizeLabel": "11 to 12",
+          "sourceCell": "11 to 12",
+          "sizeMinIn": 11,
+          "sizeMaxInInclusive": 12,
+          "staticPressure": [
+            {
+              "staticPressureInWg": 0.5,
+              "sourceLabel": "1/2-inch water gauge",
+              "galvanized": {
+                "thicknessIn": 0.016,
+                "lightestNominalGalvanizedGauge": 29,
+                "lightestNominalGalvanizedThicknessIn": 0.0172,
+                "mappingDerived": true,
+                "mappingNote": "Derived: lightest (highest-number) gauge in galvanized-sheet-gauge.json whose nominal thickness (0.0172 in) is at least the code minimum (0.016 in). Nominal, not a guaranteed delivered minimum; published rolling tolerances can undershoot the code value. Not printed in IMC Table 603.4."
+              },
+              "aluminum": {
+                "thicknessIn": 0.023
+              }
+            },
+            {
+              "staticPressureInWg": 1.0,
+              "sourceLabel": "1-inch water gauge",
+              "galvanized": {
+                "thicknessIn": 0.019,
+                "lightestNominalGalvanizedGauge": 27,
+                "lightestNominalGalvanizedThicknessIn": 0.0202,
+                "mappingDerived": true,
+                "mappingNote": "Derived: lightest (highest-number) gauge in galvanized-sheet-gauge.json whose nominal thickness (0.0202 in) is at least the code minimum (0.019 in). Nominal, not a guaranteed delivered minimum; published rolling tolerances can undershoot the code value. Not printed in IMC Table 603.4."
+              },
+              "aluminum": {
+                "thicknessIn": 0.027
+              }
+            }
+          ]
+        },
+        {
+          "shape": "rectangular",
+          "sizeLabel": "13 to 16",
+          "sourceCell": "13 to 16",
+          "sizeMinIn": 13,
+          "sizeMaxInInclusive": 16,
+          "staticPressure": [
+            {
+              "staticPressureInWg": 0.5,
+              "sourceLabel": "1/2-inch water gauge",
+              "galvanized": {
+                "thicknessIn": 0.019,
+                "lightestNominalGalvanizedGauge": 27,
+                "lightestNominalGalvanizedThicknessIn": 0.0202,
+                "mappingDerived": true,
+                "mappingNote": "Derived: lightest (highest-number) gauge in galvanized-sheet-gauge.json whose nominal thickness (0.0202 in) is at least the code minimum (0.019 in). Nominal, not a guaranteed delivered minimum; published rolling tolerances can undershoot the code value. Not printed in IMC Table 603.4."
+              },
+              "aluminum": {
+                "thicknessIn": 0.027
+              }
+            },
+            {
+              "staticPressureInWg": 1.0,
+              "sourceLabel": "1-inch water gauge",
+              "galvanized": {
+                "thicknessIn": 0.019,
+                "lightestNominalGalvanizedGauge": 27,
+                "lightestNominalGalvanizedThicknessIn": 0.0202,
+                "mappingDerived": true,
+                "mappingNote": "Derived: lightest (highest-number) gauge in galvanized-sheet-gauge.json whose nominal thickness (0.0202 in) is at least the code minimum (0.019 in). Nominal, not a guaranteed delivered minimum; published rolling tolerances can undershoot the code value. Not printed in IMC Table 603.4."
+              },
+              "aluminum": {
+                "thicknessIn": 0.027
+              }
+            }
+          ]
+        },
+        {
+          "shape": "rectangular",
+          "sizeLabel": "17 to 18",
+          "sourceCell": "17 to 18",
+          "sizeMinIn": 17,
+          "sizeMaxInInclusive": 18,
+          "staticPressure": [
+            {
+              "staticPressureInWg": 0.5,
+              "sourceLabel": "1/2-inch water gauge",
+              "galvanized": {
+                "thicknessIn": 0.019,
+                "lightestNominalGalvanizedGauge": 27,
+                "lightestNominalGalvanizedThicknessIn": 0.0202,
+                "mappingDerived": true,
+                "mappingNote": "Derived: lightest (highest-number) gauge in galvanized-sheet-gauge.json whose nominal thickness (0.0202 in) is at least the code minimum (0.019 in). Nominal, not a guaranteed delivered minimum; published rolling tolerances can undershoot the code value. Not printed in IMC Table 603.4."
+              },
+              "aluminum": {
+                "thicknessIn": 0.027
+              }
+            },
+            {
+              "staticPressureInWg": 1.0,
+              "sourceLabel": "1-inch water gauge",
+              "galvanized": {
+                "thicknessIn": 0.024,
+                "lightestNominalGalvanizedGauge": 25,
+                "lightestNominalGalvanizedThicknessIn": 0.0247,
+                "mappingDerived": true,
+                "mappingNote": "Derived: lightest (highest-number) gauge in galvanized-sheet-gauge.json whose nominal thickness (0.0247 in) is at least the code minimum (0.024 in). Nominal, not a guaranteed delivered minimum; published rolling tolerances can undershoot the code value. Not printed in IMC Table 603.4."
+              },
+              "aluminum": {
+                "thicknessIn": 0.034
+              }
+            }
+          ]
+        },
+        {
+          "shape": "rectangular",
+          "sizeLabel": "19 to 20",
+          "sourceCell": "19 to 20",
+          "sizeMinIn": 19,
+          "sizeMaxInInclusive": 20,
+          "staticPressure": [
+            {
+              "staticPressureInWg": 0.5,
+              "sourceLabel": "1/2-inch water gauge",
+              "galvanized": {
+                "thicknessIn": 0.024,
+                "lightestNominalGalvanizedGauge": 25,
+                "lightestNominalGalvanizedThicknessIn": 0.0247,
+                "mappingDerived": true,
+                "mappingNote": "Derived: lightest (highest-number) gauge in galvanized-sheet-gauge.json whose nominal thickness (0.0247 in) is at least the code minimum (0.024 in). Nominal, not a guaranteed delivered minimum; published rolling tolerances can undershoot the code value. Not printed in IMC Table 603.4."
+              },
+              "aluminum": {
+                "thicknessIn": 0.034
+              }
+            },
+            {
+              "staticPressureInWg": 1.0,
+              "sourceLabel": "1-inch water gauge",
+              "galvanized": {
+                "thicknessIn": 0.024,
+                "lightestNominalGalvanizedGauge": 25,
+                "lightestNominalGalvanizedThicknessIn": 0.0247,
+                "mappingDerived": true,
+                "mappingNote": "Derived: lightest (highest-number) gauge in galvanized-sheet-gauge.json whose nominal thickness (0.0247 in) is at least the code minimum (0.024 in). Nominal, not a guaranteed delivered minimum; published rolling tolerances can undershoot the code value. Not printed in IMC Table 603.4."
+              },
+              "aluminum": {
+                "thicknessIn": 0.034
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

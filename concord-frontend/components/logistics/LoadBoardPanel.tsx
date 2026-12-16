@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils';
 
 interface Load { id: string; origin: string; destination: string; ratePerMile: number; weightLbs: number; equipment: string; pickupDate: string | null; commodity: string; status: 'available' | 'booked'; bids: Array<{ carrierId: string; amount: number; bidAt: string }>; bookedAmount?: number }
 
-export function LoadBoardPanel() {
+export function LoadBoardPanel({ onDataChanged }: { onDataChanged?: () => void } = {}) {
   const [loads, setLoads] = useState<Load[]>([]);
   const [loading, setLoading] = useState(true);
   const [form, setForm] = useState({ origin: '', destination: '', ratePerMile: '', weightLbs: '', equipment: 'dry_van', pickupDate: '' });
@@ -32,6 +32,7 @@ export function LoadBoardPanel() {
     const res = await lensRun({ domain: 'logistics', action: 'loads-delete', input: { id } });
     if (res.data?.ok === false) { setFormError(res.data?.message || res.data?.error || 'Could not delete that load.'); return; }
     await refresh();
+    onDataChanged?.();
   }
 
   async function post() {
@@ -47,6 +48,7 @@ export function LoadBoardPanel() {
       if (res.data?.ok === false) { setFormError(res.data?.message || res.data?.error || 'Could not post that load.'); return; }
       setForm({ origin: '', destination: '', ratePerMile: '', weightLbs: '', equipment: 'dry_van', pickupDate: '' });
       await refresh();
+      onDataChanged?.();
     } catch (e) { setFormError(e instanceof Error ? e.message : 'Could not post that load.'); }
   }
 
@@ -56,6 +58,7 @@ export function LoadBoardPanel() {
       await lensRun({ domain: 'logistics', action: 'loads-bid', input: { id: loadId, carrierId: bidCarrier, amount: Number(bidAmt) } });
       setBidFor(null); setBidAmt(''); setBidCarrier('');
       await refresh();
+      onDataChanged?.();
     } catch (e) { console.error('[Loads] bid', e); }
   }
 
@@ -63,6 +66,7 @@ export function LoadBoardPanel() {
     try {
       await lensRun({ domain: 'logistics', action: 'loads-accept-bid', input: { id: loadId, carrierId } });
       await refresh();
+      onDataChanged?.();
     } catch (e) { console.error('[Loads] accept', e); }
   }
 
