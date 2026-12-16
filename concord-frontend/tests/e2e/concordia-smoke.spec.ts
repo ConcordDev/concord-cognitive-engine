@@ -104,6 +104,22 @@ test.describe('Concordia World Lens — toolbar panels', () => {
     if (session) await context.addCookies(session.cookies);
     // No onboarding or cookie banner over the toolbar.
     await dismissFirstRunOverlays(page);
+    // The world view plays the Unity WebGL build in a same-origin iframe.
+    // CI's browser has no GPU, so Unity renders in software on the page's
+    // own main thread and starves it: the CI log showed the loading screen
+    // stuck at "3/3" for a full minute (its 0.55 s fade-out timer never got
+    // to run) and Playwright unable to read the page at all. These tests are
+    // about the toolbar panels, not the Unity world, so serve a blank page
+    // in place of the Unity player. The world view still finds a player,
+    // reports it ready and drops its loading screen as it would in a real
+    // browser.
+    await page.route(/\/unity-client\//, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'text/html',
+        body: '<!doctype html><title>Unity player (stubbed for this test)</title>',
+      }),
+    );
     await page.goto('/lenses/world?surface=os', { waitUntil: 'domcontentloaded', timeout: 30000 });
     const toWorld = page.getByRole('button', { name: 'World (3D)' });
     const toolbar = page.getByTestId('world-gameplay-toolbar');
