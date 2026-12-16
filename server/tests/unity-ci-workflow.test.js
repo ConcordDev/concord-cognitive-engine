@@ -84,7 +84,7 @@ test("manual dispatch only until the concordia-build runner is online", () => {
   assert.ok(onBlock, "unity-ci.yml has no on: block");
   const triggers = onBlock[1]
     .split("\n")
-    .filter((line) => /^  [a-z_]+:/.test(line))
+    .filter((line) => /^ {2}[a-z_]+:/.test(line))
     .map((line) => line.trim().replace(/:.*$/, ""));
   assert.deepEqual(triggers, ["workflow_dispatch"]);
 });
