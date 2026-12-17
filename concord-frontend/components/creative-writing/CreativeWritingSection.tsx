@@ -16,6 +16,7 @@ import { lensRun } from '@/lib/api/client';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import { cn } from '@/lib/utils';
 import { CwBinderPanel } from './CwBinderPanel';
+import { WritingStart } from './WritingStart';
 import './galley/galley.css';
 import { galleyFontVars } from './galley/fonts';
 import { CwCorkboardPanel } from './CwCorkboardPanel';
@@ -189,7 +190,7 @@ export function CreativeWritingSection({ openRequest }: { openRequest?: OpenScen
           </div>
 
           {!activeProject ? (
-            <p className="gl-prose px-4 py-8 text-center" style={{ fontSize: 16 }}>No manuscripts yet — name one above and press &ldquo;Manuscript&rdquo; to start. The binder, corkboard, characters, targets and compile open right after.</p>
+            <WritingStart onManuscriptCreated={async (id) => { await refreshProjects(); setActiveProject(id); setTab('binder'); }} />
           ) : (
             <>
               {editingSettings ? (

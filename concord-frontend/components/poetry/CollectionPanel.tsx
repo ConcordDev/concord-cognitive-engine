@@ -170,7 +170,7 @@ export function CollectionPanel({ onOpenPoem, onNewPoem, searchInputRef }: Colle
       {filteredPoems.length === 0 ? (
         <div className="text-center py-16 text-gray-400">
           <Feather className="w-12 h-12 mx-auto mb-3 opacity-30" />
-          <p className="text-sm">No poems yet. Begin composing.</p>
+          <p className="text-sm">{searchQuery.trim() || formFilter ? 'No poem matches that search or form.' : 'Your notebook is empty because you haven\'t saved a poem yet. Compose one and it appears here.'}</p>
           <button
             type="button"
             onClick={onNewPoem}

@@ -14,6 +14,7 @@ vi.mock('@/components/lens/LensShell', () => ({
   LensShell: ({ children }: { children: React.ReactNode }) => React.createElement('div', null, children),
 }));
 vi.mock('@/hooks/useLensCommand', () => ({ useLensCommand: () => {} }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('@/hooks/useLensNav', () => ({ useLensNav: () => {} }));
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: null, isLoading: false, isAuthenticated: false }) }));
 vi.mock('@/lib/api/client', () => ({ lensRun: (...a: unknown[]) => lensRun(...a) }));
@@ -77,7 +78,7 @@ beforeEach(() => {
 describe('Writing home mounts the studio', () => {
   it('EMPTY: lands on Manuscripts with a start-here empty state, not a page composer', async () => {
     const view = render(<CreativeWritingPage />);
-    expect(await view.findByText(/No manuscripts yet/)).toBeInTheDocument();
+    expect(await view.findByText('What are you writing?')).toBeInTheDocument();
     expect(view.getByRole('tab', { name: 'Manuscripts' })).toHaveAttribute('aria-selected', 'true');
     expect(view.queryByTestId('creative-writing-body-input')).toBeNull();
   });
@@ -170,7 +171,7 @@ describe('Quick pages', () => {
 
   it('empty cabinet: Quick pages opens the composer right away', async () => {
     const view = render(<CreativeWritingPage />);
-    await view.findByText(/No manuscripts yet/);
+    await view.findByText('What are you writing?');
     fireEvent.click(view.getByRole('tab', { name: 'Quick pages' }));
     const body = await view.findByTestId('creative-writing-body-input');
     await waitFor(() => expect(body).toHaveFocus());
