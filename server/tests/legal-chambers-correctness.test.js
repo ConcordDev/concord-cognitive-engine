@@ -121,3 +121,34 @@ describe("research says plainly when a source isn't set up (dossier step 4)", ()
     } finally { if (saved) process.env.COURTLISTENER_API_TOKEN = saved; else delete process.env.COURTLISTENER_API_TOKEN; }
   });
 });
+
+describe("docket exports to .ics (dossier step 7; issue 21) and titles read like words (issue 20)", () => {
+  const other = { actor: { userId: "user_b" }, userId: "user_b" };
+  it("one event: VEVENT with an all-day DTSTART and the matter-led title", () => {
+    const m = call("matters-create", ctx, { name: "Harbour Bakery v. Ridgeline" }).result.matter;
+    const ev = call("calendar-create", ctx, { matterId: m.id, title: "frcp-12-answer", date: "2026-12-28" }).result.event;
+    assert.equal(ev.title, "Harbour Bakery v. Ridgeline — frcp 12 answer");
+    const r = call("calendar-export-ics", ctx, { id: ev.id }).result;
+    assert.equal(r.mime, "text/calendar");
+    assert.match(r.body, /BEGIN:VCALENDAR\r\n/);
+    assert.match(r.body, /BEGIN:VEVENT/);
+    assert.match(r.body, /DTSTART;VALUE=DATE:20261228/);
+    assert.match(r.body, /DTEND;VALUE=DATE:20261229/);
+    assert.match(r.body, /SUMMARY:Harbour Bakery v. Ridgeline — frcp 12 answer/);
+    assert.match(r.body, /END:VCALENDAR\r\n$/);
+  });
+  it("whole docket: every event, commas and semicolons escaped, long lines folded", () => {
+    call("calendar-create", ctx, { title: "Hearing, motion; part 1 " + "x".repeat(120), date: "2027-01-04", time: "09:30" });
+    call("calendar-create", ctx, { title: "Second", date: "2027-01-05" });
+    const r = call("calendar-export-ics", ctx, {}).result;
+    assert.equal(r.count, 2);
+    assert.match(r.body, /DTSTART:20270104T093000/);
+    assert.match(r.body, /Hearing\\, motion\\; part 1/);
+    for (const line of r.body.split("\r\n")) assert.ok(Buffer.byteLength(line) <= 75, line);
+  });
+  it("nothing to export says so; another account's docket is never included", () => {
+    assert.equal(call("calendar-export-ics", ctx, {}).error, "nothing_to_export");
+    call("calendar-create", ctx, { title: "A's deadline", date: "2027-02-01" });
+    assert.equal(call("calendar-export-ics", other, {}).error, "nothing_to_export");
+  });
+});

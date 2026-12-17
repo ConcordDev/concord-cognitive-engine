@@ -9,6 +9,7 @@
 // docs/lens-specs/legal-capability-map.md as DATA-SOURCING — reclassified
 // to CURATION because the primary source (state rules of civil procedure)
 // is real public-domain legal text, just not aggregated behind a free API.
+import { buildIcs } from "../lib/legal-ics.js";
 import { rollForward } from "../lib/legal-holidays.js";
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { getProcedureForState, listProcedureStates, listProcedureStateSummaries } from "../lib/court-procedure-reference.js";
@@ -1306,8 +1307,11 @@ Rules: cite real statutes/cases/regs; ALWAYS include not-legal-advice caveat; if
     const s = getLegalState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = aid(ctx);
     const date = String(params.date || isoDay());
-    const title = String(params.title || "").trim();
+    let title = String(params.title || "").trim();
     if (!title) return { ok: false, error: "title required" };
+    // A bare rule id ("frcp-12-answer") isn't a title a person can read: lead with the matter.
+    const evMatter = params.matterId ? ensureBucket(s.matters, userId).find((m) => m.id === String(params.matterId)) : null;
+    if (evMatter && /^[a-z0-9]+(-[a-z0-9]+)+$/.test(title)) title = `${evMatter.name} — ${title.replace(/-/g, " ")}`;
     const seq = ensureSeqLegal(s, userId);
     const event = {
       id: uid("ev"),
@@ -1326,6 +1330,25 @@ Rules: cite real statutes/cases/regs; ALWAYS include not-legal-advice caveat; if
     ensureBucket(s.calendar, userId).push(event);
     saveLegalState();
     return { ok: true, result: { event } };
+  });
+
+  // Export one event (id) or the whole docket as an .ics file the user's own calendar can import.
+  registerLensAction("legal", "calendar-export-ics", (ctx, _a, params = {}) => {
+    const s = getLegalState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = aid(ctx);
+    let events = ensureBucket(s.calendar, userId);
+    if (params.id) events = events.filter((e) => e.id === String(params.id));
+    if (params.matterId) events = events.filter((e) => e.matterId === String(params.matterId));
+    if (events.length === 0) return { ok: false, error: "nothing_to_export", message: "There are no docket events to export yet." };
+    return {
+      ok: true,
+      result: {
+        fileName: params.id ? `${events[0].number || "event"}.ics` : "chambers-docket.ics",
+        mime: "text/calendar",
+        body: buildIcs(events),
+        count: events.length,
+      },
+    };
   });
 
   registerLensAction("legal", "calendar-delete", (ctx, _a, params = {}) => {
