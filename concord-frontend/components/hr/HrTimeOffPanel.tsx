@@ -10,6 +10,7 @@ import { Loader2, Plus, Check, X } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import { ErrorState } from '@/components/ui';
+import { downloadFile, fmtDay } from './hrFormat';
 
 interface Employee { id: string; name: string }
 interface TimeoffRequest {
@@ -33,7 +34,6 @@ export function HrTimeOffPanel({ onChange }: { onChange: () => void }) {
   const [balances, setBalances] = useState<Balance[]>([]);
 
   const refresh = useCallback(async () => {
-    setLoading(true);
     const [e, t] = await Promise.all([
       lensRun('hr', 'employee-list', {}),
       lensRun('hr', 'timeoff-list', {}),
@@ -64,15 +64,19 @@ export function HrTimeOffPanel({ onChange }: { onChange: () => void }) {
     setError(null);
     await refresh();
   };
-  const decide = async (id: string, deny: boolean) => {
-    await lensRun('hr', 'timeoff-approve', { id, deny });
-    await refresh();
-  };
   const loadBalance = async (employeeId: string) => {
     setBalanceFor(employeeId);
     if (!employeeId) { setBalances([]); return; }
     const r = await lensRun('hr', 'timeoff-balance', { employeeId });
     setBalances(r.data?.ok === false ? [] : (r.data?.result?.balances || []));
+  };
+  const decide = async (id: string, deny: boolean, employeeId: string) => {
+    await lensRun('hr', 'timeoff-approve', { id, deny });
+    await Promise.all([refresh(), employeeId === balanceFor ? loadBalance(balanceFor) : Promise.resolve()]);
+  };
+  const exportCsv = async () => {
+    const r = await lensRun('hr', 'timeoff-export', {});
+    if (r.data?.ok) downloadFile(r.data.result.fileName, r.data.result.mime, r.data.result.csv);
   };
 
   if (loading) {
@@ -120,7 +124,7 @@ export function HrTimeOffPanel({ onChange }: { onChange: () => void }) {
             {balances.map((b) => (
               <div key={b.kind} className="bg-zinc-900/70 border border-zinc-800 rounded-lg p-2 text-center">
                 <p className="text-sm font-bold text-zinc-100">{b.remaining}</p>
-                <p className="text-[10px] text-zinc-400 capitalize">{b.kind} left ({b.used}/{b.accrued})</p>
+                <p className="text-[10px] text-zinc-400 capitalize">{b.kind} left ({b.used} used of {b.accrued})</p>
               </div>
             ))}
           </div>
@@ -129,7 +133,10 @@ export function HrTimeOffPanel({ onChange }: { onChange: () => void }) {
 
       {/* Requests */}
       <section>
-        <h3 className="text-xs font-semibold text-zinc-300 mb-2">Requests</h3>
+        <div className="flex items-center justify-between mb-2">
+          <h3 className="text-xs font-semibold text-zinc-300">Requests</h3>
+          <button type="button" onClick={exportCsv} className="text-[11px] px-2 py-1 rounded border border-zinc-700 text-zinc-300">Download CSV</button>
+        </div>
         {requests.length === 0 ? (
           <p className="text-[11px] text-zinc-400 italic">No time-off requests.</p>
         ) : (
@@ -138,13 +145,13 @@ export function HrTimeOffPanel({ onChange }: { onChange: () => void }) {
               <li key={r.id} className="flex items-center justify-between bg-zinc-900/70 border border-zinc-800 rounded-lg px-3 py-2">
                 <div>
                   <p className="text-xs text-zinc-200">{r.employeeName}{r.employeeStatus === "terminated" ? " (Former)" : ""} · <span className="capitalize">{r.kind}</span></p>
-                  <p className="text-[10px] text-zinc-400">{r.days} days from {r.startDate}</p>
+                  <p className="text-[10px] text-zinc-400">{r.days} {r.days === 1 ? 'day' : 'days'} from {fmtDay(r.startDate)}</p>
                 </div>
                 {r.status === 'pending' ? (
                   <div className="flex gap-1">
-                    <button aria-label="Confirm" type="button" onClick={() => decide(r.id, false)}
+                    <button aria-label={`Approve ${r.employeeName}'s request`} type="button" onClick={() => decide(r.id, false, r.employeeId)}
                       className="p-1 rounded bg-emerald-700/30 text-emerald-300"><Check className="w-3.5 h-3.5" /></button>
-                    <button aria-label="Close" type="button" onClick={() => decide(r.id, true)}
+                    <button aria-label={`Deny ${r.employeeName}'s request`} type="button" onClick={() => decide(r.id, true, r.employeeId)}
                       className="p-1 rounded bg-rose-700/30 text-rose-300"><X className="w-3.5 h-3.5" /></button>
                   </div>
                 ) : (
