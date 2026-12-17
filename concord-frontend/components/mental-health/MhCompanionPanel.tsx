@@ -9,12 +9,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Loader2, Send, MessageCircleHeart, RotateCcw, AlertTriangle } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
+import { CrisisCard } from './CrisisCard';
 import { cn } from '@/lib/utils';
 import { ErrorState } from '@/components/ui';
 
 interface Turn { role: string; content: string; at: string; riskFlag?: boolean }
 
 export function MhCompanionPanel() {
+  const [risk, setRisk] = useState(false);
   const [turns, setTurns] = useState<Turn[]>([]);
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
@@ -47,6 +49,7 @@ export function MhCompanionPanel() {
     const r = await lensRun('mental-health', 'companion-chat', { message });
     if (r.data?.ok === false) { setError(r.data?.error || 'Failed'); setSending(false); return; }
     setDraft('');
+    if ((r.data?.result as { riskFlag?: boolean } | undefined)?.riskFlag === true) setRisk(true);
     await refresh();
     setSending(false);
   };
@@ -68,6 +71,7 @@ export function MhCompanionPanel() {
 
   return (
     <div className="space-y-3">
+      {risk && <CrisisCard onDismiss={() => setRisk(false)} />}
       <div className="flex items-center justify-between">
         <h3 className="flex items-center gap-1 text-xs font-semibold text-zinc-300">
           <MessageCircleHeart className="w-3.5 h-3.5 text-sky-400" /> Check-in companion
