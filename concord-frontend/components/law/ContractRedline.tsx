@@ -43,6 +43,7 @@ import {
 import { lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import { useYjsDoc } from '@/lib/hooks/useYjsDoc';
+import { downloadBase64 } from '@/lib/legal-download';
 import {
   buildTrackedChanges, decideChange, decideAll, summarizeReview,
   type TrackedChange, type ReviewDecision, type DiffOp,
@@ -70,6 +71,8 @@ interface DiffResult { from: string; to: string; ops: DiffOp[]; added: number; r
 export function ContractRedline({ contractId, contractTitle }: { contractId: string; contractTitle?: string }) {
   // ── Bootstrap: seed text + link/create the shadow collab doc ──────────────
   const [initReady, setInitReady] = useState(false);
+  // Live co-editing is a bonus: when the live connection can't start, tracked changes and export still work.
+  const [liveOff, setLiveOff] = useState(false);
   const [scope, setScope] = useState('law:contract');
   const [collabDocId, setCollabDocId] = useState<string | null>(null);
 
@@ -81,12 +84,15 @@ export function ContractRedline({ contractId, contractTitle }: { contractId: str
   useEffect(() => {
     let cancelled = false;
     setInitReady(false);
+    setLiveOff(false);
     setCollabDocId(null);
     setText('');
     textRef.current = '';
     (async () => {
-      const r = await lensRun<RedlineInit>('law', 'contract-redline-init', { id: contractId });
-      if (cancelled || !r.data?.ok || !r.data.result) return;
+      let r;
+      try { r = await lensRun<RedlineInit>('law', 'contract-redline-init', { id: contractId }); } catch { r = null; }
+      if (cancelled) return;
+      if (!r || !r.data?.ok || !r.data.result) { setLiveOff(true); setInitReady(true); return; }
       const init = r.data.result;
       let docId = init.collabDocId;
       if (!docId) {
@@ -111,7 +117,7 @@ export function ContractRedline({ contractId, contractTitle }: { contractId: str
 
   // ── Yjs CRDT: shared Y.Text('content') for the redline draft ──────────────
   const { doc: yDoc, synced: yDocSynced } = useYjsDoc({
-    scope, docId: contractId, enabled: initReady && !!contractId,
+    scope, docId: contractId, enabled: initReady && !liveOff && !!contractId,
   });
   const yTextRef = useRef<Y.Text | null>(null);
   const yApplyingRemoteRef = useRef(false);
@@ -234,6 +240,14 @@ export function ContractRedline({ contractId, contractTitle }: { contractId: str
       setChanges(buildTrackedChanges(r.data.result.ops));
     }
   }
+  async function exportContract(format: 'pdf' | 'docx', withChanges: boolean) {
+    const r = await lensRun<{ body: string; mime: string; fileName: string }>('law', 'contract-export', {
+      id: contractId, format, ...(withChanges && fromVersion != null ? { fromVersion } : {}),
+    });
+    const out = r.data?.result;
+    if (!r.data?.ok || !out?.body) return;
+    downloadBase64(out.body, out.fileName, out.mime);
+  }
   function decide(index: number, decision: ReviewDecision) {
     setChanges((prev) => decideChange(prev, index, decision));
   }
@@ -259,7 +273,7 @@ export function ContractRedline({ contractId, contractTitle }: { contractId: str
             <Sparkles className="w-4 h-4 text-neon-cyan" />
             <h3 className="text-sm font-semibold text-white">Live redline draft</h3>
             <span className="text-[9px] px-1.5 py-0.5 rounded bg-white/10 text-gray-400 font-mono">
-              {yDocSynced ? 'CRDT synced' : 'connecting…'}
+              {liveOff ? 'offline' : yDocSynced ? 'CRDT synced' : 'connecting…'}
             </span>
           </div>
           <div className="flex items-center gap-1.5 flex-wrap justify-end">
@@ -284,6 +298,11 @@ export function ContractRedline({ contractId, contractTitle }: { contractId: str
           placeholder="Redline draft syncs live to everyone editing this contract…"
           className="w-full bg-black/50 border border-white/15 rounded-lg p-2.5 text-xs text-gray-200 font-mono leading-relaxed resize-y focus:outline-none focus:border-neon-cyan/50"
         />
+        {liveOff && (
+          <p role="status" className="text-[11px] text-amber-300">
+            Live co-editing isn&apos;t connected right now. Your draft stays here, and tracked changes and export below still work.
+          </p>
+        )}
         <p className="text-[10px] text-lattice-muted">
           A shared co-editing draft — not the authoritative clause list. Reconcile agreed
           language into the Clauses tab, then use Versions → Diff to produce a formal redline.
@@ -359,7 +378,12 @@ export function ContractRedline({ contractId, contractTitle }: { contractId: str
         <div className="flex items-center gap-2">
           <GitCompare className="w-4 h-4 text-neon-cyan" />
           <h3 className="text-sm font-semibold text-white">Tracked changes</h3>
-          <span className="text-[9px] text-gray-400">accept/reject review over contract-diff</span>
+          <span className="text-[9px] text-gray-400">accept or reject each change</span>
+          <span className="ml-auto flex items-center gap-1.5 text-[10px]">
+            <button type="button" onClick={() => exportContract('pdf', false)} className="px-2 py-0.5 rounded bg-white/10 text-gray-200 hover:bg-white/20">PDF</button>
+            <button type="button" onClick={() => exportContract('docx', false)} className="px-2 py-0.5 rounded bg-white/10 text-gray-200 hover:bg-white/20">Word</button>
+            <button type="button" disabled={fromVersion == null} onClick={() => exportContract('docx', true)} title="Word file with the changes since the chosen version as tracked changes" className="px-2 py-0.5 rounded bg-white/10 text-gray-200 hover:bg-white/20 disabled:opacity-40">Word with changes</button>
+          </span>
         </div>
         {versions.length === 0 ? (
           <p className="text-[11px] text-gray-400 italic">
@@ -405,7 +429,7 @@ export function ContractRedline({ contractId, contractTitle }: { contractId: str
                         o.op === 'add' && (change?.decision === 'rejected' ? 'bg-rose-500/5 text-lattice-muted line-through' : 'bg-neon-green/10 text-neon-green'),
                         o.op === 'remove' && (change?.decision === 'rejected' ? 'bg-neon-green/5 text-lattice-muted line-through' : 'bg-rose-500/10 text-rose-300 line-through'),
                         o.op === 'same' && 'text-gray-400')}>
-                        <span className="select-none opacity-50 w-3 shrink-0">
+                        <span className="select-none opacity-50 w-3 shrink-0" aria-label={o.op === 'add' ? 'Added' : o.op === 'remove' ? 'Removed' : undefined}>
                           {o.op === 'add' ? '+' : o.op === 'remove' ? '−' : ' '}
                         </span>
                         <span className="flex-1">{o.text || ' '}</span>

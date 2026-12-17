@@ -8,6 +8,7 @@
 // without auth; full text + dockets require a free COURTLISTENER_API_TOKEN
 // env (courtlistener.com/help/api/rest/).
 
+import { buildContractPdf, buildContractDocx } from "../lib/legal-contract-export.js";
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { lineDiff } from "../lib/law-line-diff.js";
 import { createHash } from "node:crypto";
@@ -1666,6 +1667,27 @@ export default function registerLawActions(registerLensAction) {
       savedBy: lwPublicLabel(v.savedBy, ctx), savedAt: v.savedAt, charCount: v.body.length,
     }));
     return { ok: true, result: { versions, count: versions.length } };
+  });
+
+
+  // Contract export (Legal dossier step 10): PDF or Word, clean or with tracked changes since a saved version.
+  registerLensAction("law", "contract-export", async (ctx, _a, params = {}) => {
+    try {
+      const s = getLawState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const c = lwList(s, lwActor(ctx)).find((x) => x.id === params.id);
+      if (!c) return { ok: false, error: "contract not found" };
+      const format = params.format === "docx" ? "docx" : params.format === "pdf" ? "pdf" : null;
+      if (!format) return { ok: false, error: "format must be pdf or docx" };
+      let ops = null;
+      if (params.fromVersion != null && params.fromVersion !== "") {
+        const v = (c.versions || []).find((x) => x.version === Number(params.fromVersion));
+        if (!v) return { ok: false, error: "fromVersion not found" };
+        ops = lineDiff(v.body, clauseTextBlock(c));
+      }
+      const safe = String(c.title || "contract").replace(/[^A-Za-z0-9 _-]/g, "").trim().replace(/\s+/g, "-").slice(0, 60) || "contract";
+      const buf = format === "pdf" ? await buildContractPdf(c, ops) : buildContractDocx(c, ops, lwPublicActor(ctx));
+      return { ok: true, result: { encoding: "base64", body: buf.toString("base64"), mime: format === "pdf" ? "application/pdf" : "application/vnd.openxmlformats-officedocument.wordprocessingml.document", fileName: `${safe}${ops ? "-tracked" : ""}.${format}`, trackedChanges: !!ops } };
+    } catch (e) { return handlerFailure(e); }
   });
 
   registerLensAction("law", "contract-diff", (ctx, _a, params = {}) => {
