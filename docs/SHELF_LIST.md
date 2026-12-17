@@ -171,6 +171,7 @@ Plans named `<parent>-folds.md` list every useful capability of each lens that f
 
 ## Off the shelf
 
+- **`self`** (quantified-self ledger) folds into Daily as a Tracking room, not Concordia (corrected after review).
 - **Concordia** takes in, besides the merge map's list: `codex`, `crafting`, `narrative-walk`, `world-creator`, `foundry`, `crisis-ops`, `civic-bonds`.
 - **Platform pages:** admin, all, announcements, byo-keys, export, import, ingest, integrations, offline, plugins, saved, settings, sync, privacy, audit, ops, event-timeline, sessions, federation.
 - **Concord system screens** (operator pages, or Mind of Concord): see `docs/STANDALONE_APPS_SORT.md`.

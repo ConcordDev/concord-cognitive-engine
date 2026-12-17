@@ -81,7 +81,7 @@ The home lens keeps its route. Every absorbed lens redirects to a room or tab in
 
 These lenses are game systems or play spaces, not tools for a real-world job. They become places or systems inside Concordia, the world lens, and leave the shelf.
 
-`careers`, `black-market`, `questmarket`, `courtship`, `fishing`, `creatures`, `garage`, `kingdoms`, `sub-worlds`, `quests`, `spectate`, `deities`, `goddess`, `expedition-journal`, `training-room`, `move-builder`, `tournaments`, `lfg`, `achievements`, `detective`, `ghost-tracker`, `concord-link-frontier`, `self`, `society`, `sandbox`, `forecast` (Concordia's game weather, found in the Analytics intake), `game` (the player layer: XP, habits, trivia, found in the Game Design intake)
+`careers`, `black-market`, `questmarket`, `courtship`, `fishing`, `creatures`, `garage`, `kingdoms`, `sub-worlds`, `quests`, `spectate`, `deities`, `goddess`, `expedition-journal`, `training-room`, `move-builder`, `tournaments`, `lfg`, `achievements`, `detective`, `ghost-tracker`, `concord-link-frontier`, `society`, `sandbox`, `forecast` (Concordia's game weather, found in the Analytics intake), `game` (the player layer: XP, habits, trivia, found in the Game Design intake)
 
 Prediction markets and anything else with real money stay out of Concordia. Those wait on the money work.
 
@@ -152,6 +152,9 @@ A dossier is the builder's brief for one app, written after a real-user walk on 
 If every proposal is taken (Food +1, Earth +2, Language −1), the count is 166.
 
 ## Plans that disagree
+
+- `lens-merge-map.ts:79` and `lens-status.ts` put `metacognition` and `metalearning` under `paper` (Research). This map sends both to Mind of Concord, because they measure Concord's own reasoning, not a researcher's work. This map supersedes the older group; change those two files when the merge is built.
+- `self` is a quantified-self ledger (metric logging, trends, goals, mood and sleep), not a game system, so it no longer goes to Concordia. It folds into Daily as a Tracking room; only game-progression panels, if any, go to Concordia. The count is unchanged.
 
 - `lib/lenses/lens-status.ts:902` still says creative-writing merges into `paper` and poetry into creative-writing. This map puts creative-writing, poetry and literary together as Writing, and paper into Research. One of the two should change once the owner picks.
 - `lens-merge-map.ts` lists money groups (finance, accounting, insurance, real estate, auction, marketplace). They are in the count above, but their product sheets wait until money work is back on.
