@@ -46,8 +46,10 @@ describe("FIX-hypothesis-004 Lab actions delegate to the one engine", () => {
       ["verify_prediction", "verifyPrediction"], ["confirm", "confirmHypothesis"],
       ["reject", "rejectHypothesis"], ["refine", "refineHypothesis"], ["archive", "archiveHypothesis"],
     ]) {
-      assert.match(block, new RegExp(`register\\("hypothesis", "${action}", \\(_ctx, input = \\{\\}\\) => _hypothesisEngineCall\\("${method}"`),
-        `${action} delegates to ${method}`);
+      // Changed on purpose with the owner checks: each change now goes through the
+      // owner guard before it reaches the engine.
+      assert.match(block, new RegExp(`register\\("hypothesis", "${action}", _hypothesisOwned\\([^\\n]*"${method}"`),
+        `${action} delegates to ${method} behind the owner check`);
     }
   });
 });
