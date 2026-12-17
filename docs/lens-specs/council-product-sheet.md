@@ -130,8 +130,15 @@ Save: a busy group is 100 members and 200 polls a year. Ballots, audit entries a
 | Proxy | delegate and delegator both vote | delegator's own ballot counts, delegation ignored |
 | Meeting | quorum lost mid-meeting | open motions cannot start a vote; minutes note the time |
 
+## After the Dec 17 walk
+
+- Vote passes the merge tests and becomes Council's Ballot box room.
+- Alliance's groups, roles and invites become the Members room; its chat, calculators and Faction Intel move out as step 1 says.
+- Federation fails the tests and becomes an admin page.
+
 ## Build plan
 
+0. **Privacy first (from the Dec 17 walk).** Ballots aren't secret, and private items leak to other members through the shared audit. Make secret ballots store no voter-to-choice link that members can read, scope the audit to each record's own audience, and test both.
 1. Owner picks the identity and approves the splits: Concord's own council to Mind of Concord, federation to a platform page, Faction Intel to Concordia, DMs and channels to Messages, diplomacy calculators to Analytics.
 2. Groups: reuse alliance's groups, roles and invites as Council groups. Add `groupId` and a membership check to every council and vote record. Move today's `_shared` council into one group owned by an admin so its records still load.
 3. One ballot engine: vote's polls with `groupId`, `secret`, `resultsAt`, eligibility from membership at open, outcome written by the server. Council and alliance proposal votes become calls to it; retire `council.vote`'s persona path and the Workbench "Vote".

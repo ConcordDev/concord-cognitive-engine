@@ -133,6 +133,7 @@ Save: v1 caps a table at 200,000 rows and 100 columns and says so before import.
 
 ## Build plan
 
+0. **Owner check first (from the Dec 17 walk).** Any signed-in user can confirm, reject or delete anyone's hypothesis. Take the user from the session, check ownership on all three actions, and test it. This holds wherever the hypothesis lifecycle ends up.
 1. Owner picks the identity and approves the moves: forecast to Concordia (real weather to Earth), inference to Research, the hypothesis lifecycle to Mind of Concord, the Hugging Face pieces to Agents, `networkAnalysis` to Graph.
 2. One table store from hypothesis' datasets: RFC 4180 parser, caps, owned storage, table hash. `dataset-register` becomes a view of it; the event log takes imported events.
 3. Correctness and honesty fixes from section 0, each with a test against R or a hand calculation.

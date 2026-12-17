@@ -1,29 +1,31 @@
 # Earth — product sheet
 
-Status: stages 0–5 drafted, split proposed, identity pitched (owner picks) · last updated 2026-12-17 · builder: open · tester: open
+Status: stages 0–5 drafted, split into Earth, Carbon and Mine on Dec 17 at the owner's word, identity pitched (owner picks) · last updated 2026-12-17 · builder: open · tester: open
 
 **One line:** a field book for the places you work and play outdoors: pin a place, see its live conditions from the agencies that measure them, log what you found there, and carry the map where there is no signal.
 
+## Split (Dec 17)
+
+The owner chose on Dec 17 to split this group into three apps. This sheet now covers Earth only.
+- **Carbon:** `docs/lens-specs/carbon-product-sheet.md`. Environment's GHG desk (30 actions), forestry's credit records and the "Emissions log" store, for a small business or project keeping a carbon ledger.
+- **Mine:** `docs/lens-specs/mining-product-sheet.md`. The whole `mining` lens (37 actions), for mine geologists, planners, safety and permit staff.
+- Earth's screens lose the GHG desk tab, the "Emissions log" tab, the carbon box on Sites and Forestry's credit panel; each redirects to Carbon. Drill holes in Mine link to Geology samples here rather than merging.
+
 ## 0. Intake
 
-Lenses merged in: `environment` (home), `geology`, `ocean`, `forestry`, `desert`, `mining`. Action counts are `registerLensAction` calls in `server/domains/<lens>.js` plus the `live_*` macros registered in shared files.
+Lenses merged in: `environment` (home, field part), `geology`, `ocean`, `forestry`, `desert`. Action counts are `registerLensAction` calls in `server/domains/<lens>.js` plus the `live_*` macros registered in shared files.
 
 | Domain | Actions | Keep / merge / move / drop |
 |---|---|---|
 | environment (field part) | 9 + 2 live | Keep: field survey (Sites, Species, Sampling, Trails, Waste, Permits in `FieldOpsPanel`), `complianceCheck`, `populationTrend`, `trailCondition`, `diversionRate`, Superfund, USGS water, air quality, NOAA stations, GBIF |
-| environment (carbon part) | 30 | **Move out** (proposal): the Watershed/Persefoni desk (`activities-*`, `emission-factors-*`, `suppliers-*`, `targets-*`, `projects-*`, `recs-*`, `offsets-*`, `inventory-report`, `scenario-model`, `audit-trail`). This is an office tool for a company's GHG inventory, not field work |
 | geology | 30 + 1 live | Keep as the Geology kit: field log, strike/dip, photos with EXIF, Macrostrat map and units, quakes, collection, field trips |
 | ocean | 25 + 1 live | Keep as the Coast kit: NOAA tides and water level, Open-Meteo marine, NDBC buoys, surf score, tide alerts, spot and session log, GPX export |
-| forestry | 31 + 1 live | Keep as the Woods kit: stands, cruise, growth and yield, harvest, pests, replanting, fire watch. **Move** `carbon-credit-*` (4) out with the carbon desk |
+| forestry | 27 + 1 live | Keep as the Woods kit: stands, cruise, growth and yield, harvest, pests, replanting, fire watch. Its 4 `carbon-credit-*` actions went to Carbon |
 | desert | 31 | Keep as the Backcountry kit: route planner, heat and UV alerts, resource points, survival kit, offline map. Its sightings and incidents fold into the shared field log |
-| mining | 37 | **Move out** (proposal): mine planning and operations (Deswik, Micromine, MSHA). Different users, different day |
 
-**Main finding:** the group is three products, not one.
-- **Earth** (this sheet): field science and outdoor logbooks. A geologist at a road cut, a surfer at dawn, a forester cruising a stand, a field tech sampling a creek and a desert trip leader all do the same thing: pin a place, check its conditions, log a visit, export it. One flow, five kits, the same pattern as Trades.
-- **Carbon** (proposed new app): environment's GHG desk plus forestry's credit records, with eco's `OrganizationESGPanel` joining later. Its user is a sustainability manager at a desk with utility bills and supplier emails (Watershed, Persefoni). It shares no screens with Earth.
-- **Mine** (proposed own app): mining's sites, drill holes, block model, pit design and optimization, fleet, production schedule, MSHA lookup, compliance and reclamation. Its users are mine geologists, mine engineers and safety managers. If the owner wants fewer apps, Mine fits better as a room in Operations than in Earth. Drill holes and assays link to the Geology kit's samples rather than merging.
+**Main finding:** a geologist at a road cut, a surfer at dawn, a forester cruising a stand, a field tech sampling a creek and a desert trip leader all do the same thing: pin a place, check its conditions, log a visit, export it. One flow, five kits, the same pattern as Trades.
 
-**Count change for `docs/SUPER_APPS_MERGE_MAP.md`:** Earth becomes 6 → 3 (Earth, Carbon, Mine). Apps on shelves go from 164 to 166 (167 if the Food split is also taken). If the owner keeps one app, Carbon and Mine become rooms that never show on the first screen, and the first screen leads with places.
+**Count change for `docs/SUPER_APPS_MERGE_MAP.md`:** none beyond the split, which `docs/SHELF_LIST.md` already counts (Earth, Carbon and Mine are apps 16, 17 and 18 of 83). The merge map's Earth row still reads 6 → 1 and should read 5 → 1.
 
 `eco` stays out of this group (the merge-map code lists it under the knowledge group). It overlaps on air quality, weather, a biodiversity log and two carbon tools; note it, change nothing here.
 
@@ -31,17 +33,14 @@ Lenses merged in: `environment` (home), `geology`, `ocean`, `forestry`, `desert`
 - `geology.seismicRisk` (`geology.js:115-127`) is invented: risk is 0.8 within 5 degrees of San Francisco, 0.4 within 10 degrees of latitude 35, else 0.15, and missing coordinates default to San Francisco. Tokyo and Anchorage come out "low". `SeismicHazardPanel` shows it beside the real USGS lookup. Remove it; use `usgs-seismic-hazard` in the US and say in words that there is no lookup elsewhere.
 - `ocean.waveAnalysis` (`ocean.js:27`) returns `navigationAdvisory: "Safe for navigation"` for any wave under 3 m. No ocean component says "not for navigation". Drop the verdict and add the line on every tide and marine view.
 - Desert water planning (`desert.js:150-170`) is 0.2 L per km per person times a terrain factor. It ignores heat, hours and rest days, so a 10 km day plans 2 to 3.6 L per person, under the common desert floor of about 4 L (one gallon) per person per day. Plan by day and heat, show a floor and the source, and never plan less than the floor.
-- `mining.reserve-report` (`mining.js:1018-1070`) labels its output "JORC 2012" or "NI 43-101" and splits tonnage into Measured/Indicated/Inferred and Proved/Probable from a fixed drill-spacing table, with a default $5,000/t price and 88% recovery. It must say it is not a code statement and that a Competent or Qualified Person signs any public report (`pit-optimize` already says this; `reserve-report` does not).
-- `mining.msha-violations` returns ok with "no violations found" on HTTP 404 (`mining.js:79`). The base URL `https://datamine.msha.gov/api` could not be confirmed from the code (inference: MSHA publishes its mine data as downloadable files). If that host 404s, every mine reads as clean. A 404 must be an error until the endpoint is verified.
-- `forestry.carbon-credit-verify` (`forestry.js:999-1012`) lets owners mark their own credit "verified" by typing any verifier name and mints a registry-styled serial (type "Verra" and it prints "VERRA-2026-…"). Serials must read "self-recorded, not a registry serial". `carbonSequestration` uses fixed 2.5/1.8/1.0 t per acre per year and a hardcoded $25/t value (`forestry.js:193-196`); label both as rough estimates with sources.
+- `forestry.carbonSequestration` (`forestry.js:186-196`) uses fixed 2.5/1.8/1.0 t per acre per year and returns `carbonCreditsPerYear` and a credit value at a hardcoded $25/t. Label the rates as rough estimates with sources and drop the two credit fields: sequestration is not a credit (credits are Carbon's, as records from a real registry).
 - `geology.mineralId` "identificationConfidence" is a count of which tests you filled in (25 + 20 + 20 + 20 + 15); it never names a mineral. Rename it "tests completed" or match against a mineral table.
-- EJScreen: the macro now fails honestly, but `CarbonWorkbenchPanel.tsx:91` still mounts an EJScreen desk for a tool EPA discontinued in February 2025. Remove the tab.
-- Two emissions stores in environment: the `FieldOpsPanel` "Emissions log" tab (`CarbonEntry` in the generic store) and the GHG desk (`activities-*`). They show different totals. One store, and it leaves with Carbon.
+- Carbon left on Earth's screens: the "Emissions log" tab (`CarbonEntry` in the generic store) and a "No carbon tracking data" box on Sites (walk issues 5 and 6). Remove both from Earth; Carbon migrates the rows into its one store.
 - Key-gated feeds: AIS needs `AISHUB_USERNAME` (absent in production, the dossier says) and NOAA CDO needs `NOAA_CDO_TOKEN`. Both fail in words; hide those rooms until configured. USGS legacy `waterservices.usgs.gov` (`environment.js:11`): check it still answers before ship (inference: USGS is moving to `api.waterdata.usgs.gov`).
 
-Checked and fine: every domain takes the user from `ctx.actor`, not from request input, and anonymous writes are blocked by `guardAnonWrites`. The fake tab systems in geology, ocean, forestry, desert and mining were already removed in the capability-map passes.
+Checked and fine: every domain takes the user from `ctx.actor`, not from request input, and anonymous writes are blocked by `guardAnonWrites`. The fake tab systems in geology, ocean, forestry and desert were already removed in the capability-map passes.
 
-Duplicates: six place records (environment Sites in the generic store, geology observations, ocean spots, forestry stands, desert resource points, mining sites); three wildlife logs (desert sightings, environment Species, GBIF mounted in both environment and forestry); two trip planners (geology `fieldtrip-*`, desert `route*`); two compliance logs (environment Permits, mining `compliance-*`); five separate Leaflet maps, with offline tiles only in desert (`lib/desert/tile-cache.ts`); a `feed` per lens.
+Duplicates: five place records (environment Sites in the generic store, geology observations, ocean spots, forestry stands, desert resource points); three wildlife logs (desert sightings, environment Species, GBIF mounted in both environment and forestry); two trip planners (geology `fieldtrip-*`, desert `route*`); four separate maps in Earth's lenses, with offline tiles only in desert (`lib/desert/tile-cache.ts`); a `feed` per lens.
 
 ## 1. Users and jobs
 
@@ -58,7 +57,7 @@ Duplicates: six place records (environment Sites in the generic store, geology o
 
 Real devices: a phone at 390 px outdoors (sun glare, gloves, wet hands, no signal, battery saving); a laptop at night for trip plans and reports.
 
-Won't do: navigation ("Not for navigation. Use official charts and NWS marine forecasts" on every tide and marine view); engineering design values (USGS seismic numbers say "your engineer of record decides"); emergency help (every heat and fire view links to local emergency services, it never replaces them); regulator sign-off on sampling; issuing carbon credits. Buying RECs or offsets and any other payment waits on money work.
+Won't do: navigation ("Not for navigation. Use official charts and NWS marine forecasts" on every tide and marine view); engineering design values (USGS seismic numbers say "your engineer of record decides"); emergency help (every heat and fire view links to local emergency services, it never replaces them); regulator sign-off on sampling; carbon accounting and credits (Carbon's job); mine planning and MSHA records (Mine's job). Any payment waits on money work.
 
 ## 2. Parity sheet (Musts)
 
@@ -136,12 +135,12 @@ Save: a busy field season is 300 places, 2,000 visits and 5,000 photos. Photos u
 
 ## Build plan
 
-1. Owner decides on the split (Earth, Carbon, Mine) and picks the identity.
-2. Safety and honesty fixes first: `seismicRisk`, "Safe for navigation", desert water floor, `reserve-report` wording, `msha-violations` 404, credit serials, `mineralId` label, EJScreen tab, one emissions store.
-3. One place and visit model over the six place records; wildlife logs into the visit log; GBIF mounted once.
+1. Owner picks the identity. (The split into Earth, Carbon and Mine was decided Dec 17.)
+2. Safety and honesty fixes first: `seismicRisk`, "Safe for navigation", desert water floor, `carbonSequestration` labels, `mineralId` label; carbon tabs and the Sites carbon box off Earth's screens.
+3. One place and visit model over the five place records; wildlife logs into the visit log; GBIF mounted once.
 4. Kits: Geology, Coast, Woods, Monitoring, Backcountry, each a drawer with its tools, sources and limits shown.
 5. One map with the desert tile cache for every kit; one trip planner from `fieldtrip-*` and `route*`.
-6. Redirect `/lenses/geology`, `ocean`, `forestry`, `desert` to `/lenses/environment?kit=<kit>`. Carbon and Mine get their own routes and sheets. No domain deleted.
+6. Redirect `/lenses/geology`, `ocean`, `forestry`, `desert` to `/lenses/environment?kit=<kit>`. The GHG desk and Forestry's credit panel redirect to Carbon's route; Mine keeps `/lenses/mining`. No domain deleted.
 7. Builder walk on a phone outdoors with no signal, then a role walk as a desert trip leader planning three days and a surfer logging a session.
 
 Reuse: geology's 31 actions and `StructuralCompass`, `SamplePhotoCapture`, `GeologicMapPanel`; ocean's `NoaaTidesPanel`, `LiveMarinePanel`, `SpotLog`; forestry's `CruisePanel`, `GrowthProjectionPanel`, `StandPolygonPanel`, `FireIncidents`; desert's `ExpeditionPlanner`, `HeatUvAlerts`, `DesertOfflineMapView` and tile cache; environment's `FieldOpsPanel` forms, `ComplianceDiversionPanel`, `FieldMonitoringPanel`, `EnviroPanel`.

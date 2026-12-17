@@ -1,4 +1,4 @@
-# The shelf: 83 apps
+# The shelf: 84 apps
 
 Status: the owner's choice, Dec 17, 2026 · replaces the 164 count in `docs/SUPER_APPS_MERGE_MAP.md` · nothing in the code changes because of this file
 
@@ -10,11 +10,11 @@ Status: the owner's choice, Dec 17, 2026 · replaces the 164 count in `docs/SUPE
    - "Same user intent: Do people open these lenses to accomplish closely related jobs?"
    - "Shared workflow: Do the capabilities naturally belong in one product?"
    - "Preserved depth: Does the merged app retain everything useful from both, with clear navigation?"
-   Each of the 51 folds and 4 Concordia moves was tested against the code (table below). 10 failed and stay their own apps.
+   Each of the 51 folds and 4 Concordia moves was tested against the code (table below). 10 failed and stay their own apps. Walks can overrule a code-read result: the Engineering walk failed Telecom (11 now stay their own apps).
 4. The owner chose to split Restaurant out of Food and to split Earth into Earth, Carbon and Mine (+3).
 5. Four leftovers from the merge map's splits leave the shelf as platform pages or system screens: `privacy`, `audit`, `ops` (platform pages) and `affect` (its engine goes to Mind of Concord, a person's mood check-ins to Mind). `srs` (flashcards) stays its own app.
 
-So: 32 apps from the merge map + 3 splits + 21 standalone products + 14 apps that already have an identity + Concordia + Vault + 10 that failed a fold test + `srs` = **83 apps**, 8 of which wait on money work and 1 (Vault) the owner skipped.
+So: 32 apps from the merge map + 3 splits + 21 standalone products + 14 apps that already have an identity + Concordia + Vault + 10 that failed a fold test + `srs` = 83, plus Telecom, which the Engineering walk moved out of Engineering on Dec 17 = **84 apps**, 8 of which wait on money work and 1 (Vault) the owner skipped.
 
 ## The 83 apps
 
@@ -36,13 +36,13 @@ So: 32 apps from the merge map + 3 splits + 21 standalone products + 14 apps tha
 | 14 | Home | `household` | `docs/lens-specs/household-product-sheet.md` | home.md (Not ready) |
 | 15 | Food | `food` | `docs/lens-specs/food-product-sheet.md` | food-walk.md (Not ready) |
 | 16 | Earth | `environment` | `docs/lens-specs/environment-product-sheet.md` | earth.md (Not ready) |
-| 17 | Carbon | `environment` (carbon desk) + forestry credits | environment-product-sheet.md (own sheet to come) | earth.md (Not ready) |
-| 18 | Mine | `mining` | environment-product-sheet.md (own sheet to come) | earth.md (Not ready) |
+| 17 | Carbon | `environment` (carbon desk) + forestry credits | `docs/lens-specs/carbon-product-sheet.md` | earth.md (Not ready) |
+| 18 | Mine | `mining` | `docs/lens-specs/mining-product-sheet.md` | earth.md (Not ready) |
 | 19 | Sky | `astronomy` | `docs/lens-specs/astronomy-product-sheet.md` | sky.md (Not ready) |
 | 20 | Engineering | `engineering` | `docs/lens-specs/engineering-product-sheet.md` | engineering.md (Not ready) |
 | 21 | Language | `linguistics` | `docs/lens-specs/linguistics-product-sheet.md` | language.md (Not ready) |
-| 22 | Council | `council` | `docs/lens-specs/council-product-sheet.md` | walk running |
-| 23 | Analytics | `analytics` | `docs/lens-specs/analytics-product-sheet.md` | walk running |
+| 22 | Council | `council` | `docs/lens-specs/council-product-sheet.md` | council.md (Not ready) |
+| 23 | Analytics | `analytics` | `docs/lens-specs/analytics-product-sheet.md` | analytics-walk.md (Not ready) |
 | 24 | Restaurant | `food` (kitchen and listing parts) | `docs/lens-specs/restaurant-product-sheet.md` | not yet |
 | 25 | Productivity | `productivity` | `docs/lens-specs/productivity-product-sheet.md` | not yet |
 | 26 | Docs | `docs` | `docs/lens-specs/docs-product-sheet.md` | not yet |
@@ -63,12 +63,12 @@ So: 32 apps from the merge map + 3 splits + 21 standalone products + 14 apps tha
 | 41 | Graph (The Star Chart) | `graph` | identity shipped; graph-folds.md | not yet |
 | 42 | Film Studios (The Production Office) | `film-studios` | identity shipped; film-studios-folds.md | not yet |
 | 43 | Art (The Atelier) | `art` | identity shipped; art-folds.md | not yet |
-| 44 | Events | `events` | to come | not yet |
-| 45 | Voice | `voice` | to come | not yet |
-| 46 | Creator | `creator` | to come | not yet |
-| 47 | Marketing | `marketing` | to come | not yet |
-| 48 | Automotive | `automotive` | to come | not yet |
-| 49 | App Maker | `app-maker` | to come; app-maker-folds.md | not yet |
+| 44 | Events | `events` | `docs/lens-specs/events-product-sheet.md` | not yet |
+| 45 | Voice | `voice` | `docs/lens-specs/voice-product-sheet.md` | not yet |
+| 46 | Creator | `creator` | `docs/lens-specs/creator-product-sheet.md` | not yet |
+| 47 | Marketing | `marketing` | `docs/lens-specs/marketing-product-sheet.md` | not yet |
+| 48 | Automotive | `automotive` | `docs/lens-specs/automotive-product-sheet.md` | not yet |
+| 49 | App Maker | `app-maker` | `docs/lens-specs/app-maker-product-sheet.md` | not yet |
 | 50 | Database | `database` | to come; database-folds.md | not yet |
 | 51 | Security | `security` | to come; security-folds.md | not yet |
 | 52 | Government | `government` | to come; government-folds.md | not yet |
@@ -103,6 +103,7 @@ So: 32 apps from the merge map + 3 splits + 21 standalone products + 14 apps tha
 | 81 | Crypto | `crypto` | waits on money work | not yet |
 | 82 | Bounties | `bounties` | waits on money work | not yet |
 | 83 | Vault | `vault` | skipped by the owner | not yet |
+| 84 | Telecom | `telecommunications` | to come (walk findings in `docs/lens-dossiers/engineering.md`) | walked inside Engineering (Not ready) |
 
 Plans named `<parent>-folds.md` list every useful capability of each lens that folds into that app and where it lives in the app's navigation. Apps with a product sheet carry the same list in a "Folded lenses" section.
 
@@ -134,7 +135,7 @@ Plans named `<parent>-folds.md` list every useful capability of each lens that f
 | anon | message | Pass | Pass | Pass | Fold | Aliases, safety numbers and disappearing messages are DM features that rebuild on Messages' one social DM system; the privacy lab and Tor status move to Legal compliance, as the sort says (written into the Legal sheet). |
 | answers | social | Pass | Pass | Pass | Fold | Asking and answering in a community is already a Social job; Q&A becomes a Question topic type in Communities with accept, bounties, reputation and the one mod queue; the STSVK Oracle goes to Mind of Concord. |
 | suffering | projects | Pass | Pass | Pass | Fold | Pain-point mapping, root cause and intervention tracking is a consultant's discovery phase; it becomes a Discovery tab in Work and each intervention can open an issue; Engine Wellbeing and Bio age go to Mind of Concord. |
-| telecommunications | engineering | Pass | Pass | Pass | Fold | Planning a tower before it is built (propagation, interference, capacity, spectrum) is the same design check Engineering does; RFPlanner becomes a Networks room and the four calculators join Calcs. |
+| telecommunications | engineering | Fail (walk) | Fail (walk) | Fail (walk) | Stays its own app | The code read passed it; the Dec 17 Engineering walk overrules that: RF planners, NOC staff and WISP owners place towers and track outages and SLAs, not beams or bolts, and Engineering's plan has no room for its 8-tab RF planner. See `docs/lens-dossiers/engineering.md`. |
 | eco | environment | Fail | Fail | Fail | Stays its own app | Half of eco is a personal green-habits app (carbon footprint, home solar, climate actions, streak challenges) with no place in Earth's outdoor field book; its Air and Life tabs could move to Earth if Dutch wants a split, and Org ESG to Carbon. |
 | global | analytics | Pass | Pass | Pass | Fold | Same explore, chart and correlate job on public World Bank tables; indicators import as tables, the map joins Explore, saved views join Reports |
 | sim | analytics | Fail | Fail | Fail | Stays its own app | Builds and runs models of a system (stock-and-flow, agents, queues, Monte Carlo) with no table in; its seven tabs and three builders have no room in Analytics |
@@ -176,6 +177,6 @@ Plans named `<parent>-folds.md` list every useful capability of each lens that f
 
 ## Fixes to make in code
 
-- **Safety, from walks:** Mind has no crisis help; Healthcare's interaction checker calls warfarin with aspirin or ibuprofen safe; Sky's mount accepts a target under 1 degree from the Sun; Engineering's bolt, column and wall calcs overstate capacity 2 to 20 times. Each is step 0 or 1 of its app's build plan.
+- **Safety, from walks:** Mind has no crisis help; Healthcare's interaction checker calls warfarin with aspirin or ibuprofen safe; Sky's mount accepts a target under 1 degree from the Sun; Engineering's bolt, column and wall calcs overstate capacity 2 to 20 times; Council's ballots aren't secret and private items leak to other members through the shared audit; Analytics' hypothesis confirm, reject and delete have no owner check. Each is step 0 or 1 of its app's build plan.
 
 `lib/lenses/lens-status.ts` marks `feed`, `forum` and `thread` as deprecated with `whiteboard` as the merge target, and `LensShell.tsx` draws a banner saying so. This list puts all three in Social. The Social walk saw the wrong banner. `suffering`'s entry also points at `paper`; it folds into Projects.

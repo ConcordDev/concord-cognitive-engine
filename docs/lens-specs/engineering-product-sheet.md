@@ -135,6 +135,10 @@ Save: a real frame is up to a few hundred members; studies and sim jobs per user
 | Logs | a million-row CSV | imports in chunks or refuses with the limit |
 | Any | a second account asks for a part's id | 403, nothing written |
 
+## After the Dec 17 walk
+
+- Robotics passes the merge tests. Telecom stays its own app: the walk failed it on all three tests (`docs/lens-dossiers/engineering.md`), so this sheet takes in nothing from Telecom.
+
 ## Build plan
 
 0. **Unsafe structural results first (from the Dec 17 walk).** Bolt shear reads about 1.8 times too high, column capacity about 10 times too high and the concrete wall about 20 times too high, all with no warning. Withdraw those three calcs and the transformer calc until they match hand-checked references, and put "Not checked or sealed by a licensed engineer" on every result.
