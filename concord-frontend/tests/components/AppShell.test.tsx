@@ -94,11 +94,29 @@ vi.mock('@/components/capture/QuickCapture', () => ({
 
 // AppShell now reads whether a track is loaded (to gate NowPlayingBar's lazy
 // mount) via useMusicStore((s) => !!s.nowPlaying.track).
+// The music state is mutable so the hidden-bar play bridge can be tested.
+const musicState: {
+  nowPlaying: { track: { id: string } | null; playbackState: string };
+  setPlaybackState: (s: string) => void;
+} = {
+  nowPlaying: { track: null, playbackState: 'stopped' },
+  setPlaybackState: vi.fn(),
+};
 vi.mock('@/lib/music/store', () => ({
-  useMusicStore: (selector?: (s: { nowPlaying: { track: null } }) => unknown) => {
-    const state = { nowPlaying: { track: null } };
-    return typeof selector === 'function' ? selector(state) : state;
-  },
+  useMusicStore: (selector?: (s: typeof musicState) => unknown) =>
+    typeof selector === 'function' ? selector(musicState) : musicState,
+}));
+const playerHandlers: Record<string, Array<() => void>> = {};
+vi.mock('@/lib/music/player', () => ({
+  getPlayer: () => ({
+    getPlaybackState: () => 'paused',
+    on: (evt: string, h: () => void) => {
+      (playerHandlers[evt] ||= []).push(h);
+      return () => {
+        playerHandlers[evt] = (playerHandlers[evt] || []).filter((x) => x !== h);
+      };
+    },
+  }),
 }));
 
 // --- trivial child-component stubs ----------------------------------------
@@ -141,6 +159,8 @@ describe('AppShell', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockPathname = '/lenses/dashboard';
+    musicState.nowPlaying = { track: null, playbackState: 'stopped' };
+    for (const k of Object.keys(playerHandlers)) delete playerHandlers[k];
     resetUiState();
     mockOnboarding.isOpen = false;
     mockApiGet.mockResolvedValue({ data: { ok: true, needsDob: false } });
@@ -221,6 +241,24 @@ describe('AppShell', () => {
     expect(queryByTestId('legal-footer')).toBeNull();
   });
 
+  it('omits the legal footer inside every lens, not just full-height ones', async () => {
+    // The 2026-12-17 lens walks (docs/lens-walks/) found the footer making
+    // Code and Darkroom scroll; inside a lens the lens owns the screen.
+    for (const path of ['/lenses/code', '/lenses/photos', '/lenses/dashboard']) {
+      mockPathname = path;
+      const { queryByTestId, unmount } = render(<AppShell><div>Lens</div></AppShell>);
+      await waitFor(() => expect(queryByTestId('sidebar')).toBeInTheDocument());
+      expect(queryByTestId('legal-footer')).toBeNull();
+      unmount();
+    }
+  });
+
+  it('keeps the legal footer on pages outside the lenses', async () => {
+    mockPathname = '/hub';
+    const { findByTestId } = render(<AppShell><div>Hub</div></AppShell>);
+    expect(await findByTestId('legal-footer')).toBeInTheDocument();
+  });
+
   it('does not handle Cmd/Ctrl+K itself (CommandPalette owns that binding)', async () => {
     // Regression pin for the double-mount race fixed in eecb0bec: AppShell
     // used to duplicate CommandPalette's own Mod+K toggle, and the two
@@ -297,5 +335,23 @@ describe('AppShell', () => {
     const main = container.querySelector('main#main-content') as HTMLElement;
     fireEvent.click(skip);
     expect(document.activeElement).toBe(main);
+  });
+  it('keeps listening for play while the music bar is hidden in a lens', async () => {
+    // A paused track inside a lens hides (unmounts) the bar, so the shell
+    // listens for the player's own play event and flips the store back.
+    mockPathname = '/lenses/code';
+    musicState.nowPlaying = { track: { id: 't1' }, playbackState: 'paused' };
+    render(<AppShell><div>Body</div></AppShell>);
+    await waitFor(() => expect(playerHandlers.play?.length ?? 0).toBe(1));
+    playerHandlers.play[0]();
+    expect(musicState.setPlaybackState).toHaveBeenCalledWith('playing');
+  });
+
+  it('leaves the play sync to the bar when the bar is showing', async () => {
+    mockPathname = '/hub';
+    musicState.nowPlaying = { track: { id: 't1' }, playbackState: 'paused' };
+    render(<AppShell><div>Body</div></AppShell>);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(playerHandlers.play?.length ?? 0).toBe(0);
   });
 });
