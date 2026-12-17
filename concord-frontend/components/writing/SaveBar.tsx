@@ -10,7 +10,7 @@
  * "Saved". Ctrl/Cmd+S and Ctrl/Cmd+Enter save while composing.
  */
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 
 export type SaveStatus =
   | { kind: 'idle' }
@@ -48,10 +48,14 @@ export interface SaveBarProps {
   onPrimary: () => void;
   onSave: () => void;
   testId: string;
+  /** 'galley' restyles the bar with the Galley tokens (the caller must sit inside a `.gl` root). */
+  variant?: 'galley';
+  /** Extra controls (e.g. Focus) shown beside the save button. */
+  extra?: ReactNode;
 }
 
 export function SaveBar(props: SaveBarProps) {
-  const { composing, title, stats, status, saveLabel, newLabel, busyLabel, busy, disabled, onPrimary, onSave, testId } = props;
+  const { composing, title, stats, status, saveLabel, newLabel, busyLabel, busy, disabled, onPrimary, onSave, testId, variant, extra } = props;
   const saveRef = useRef(onSave);
   useEffect(() => {
     saveRef.current = onSave;
@@ -72,19 +76,22 @@ export function SaveBar(props: SaveBarProps) {
   }, [composing]);
 
   const text = statusText(status);
+  const galley = variant === 'galley';
   const label = composing ? (busy && busyLabel ? busyLabel : saveLabel) : newLabel;
 
   return (
     <div
       data-testid={testId}
-      className="sticky top-0 mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-white/10 bg-zinc-950 px-4 py-3"
+      className={galley
+        ? 'gl-savebar'
+        : 'sticky top-0 mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-white/10 bg-zinc-950 px-4 py-3'}
     >
       {composing ? (
         <div className="flex min-w-0 flex-1 items-baseline gap-3">
-          <span data-testid={`${testId}-title`} className="truncate font-vault text-[1.05rem] text-zinc-100">
+          <span data-testid={`${testId}-title`} className={galley ? 'gl-savebar-name truncate' : 'truncate font-vault text-[1.05rem] text-zinc-100'}>
             {title.trim() || 'Untitled'}
           </span>
-          <span data-testid={`${testId}-count`} className="shrink-0 font-mono text-[12px] text-zinc-400">{stats}</span>
+          <span data-testid={`${testId}-count`} className={galley ? 'gl-mono shrink-0' : 'shrink-0 font-mono text-[12px] text-zinc-400'}>{stats}</span>
         </div>
       ) : (
         <div className="min-w-0 flex-1" />
@@ -93,21 +100,27 @@ export function SaveBar(props: SaveBarProps) {
         role="status"
         aria-live="polite"
         data-testid={`${testId}-status`}
-        className={`font-mono text-[12px] ${status.kind === 'error' ? 'text-rose-300' : 'text-zinc-400'}`}
+        data-kind={status.kind}
+        className={galley
+          ? 'gl-save-state'
+          : `font-mono text-[12px] ${status.kind === 'error' ? 'text-rose-300' : 'text-zinc-400'}`}
       >
         {text}
       </span>
       <div className="flex items-center gap-2">
+        {extra}
         <button
           type="button"
           onClick={onPrimary}
           disabled={disabled}
-          className="rounded-full bg-teal-400 px-5 py-2 text-[14px] font-medium text-black transition-colors hover:bg-teal-300 disabled:opacity-60"
+          className={galley
+            ? 'gl-btn gl-btn-primary'
+            : 'rounded-full bg-teal-400 px-5 py-2 text-[14px] font-medium text-black transition-colors hover:bg-teal-300 disabled:opacity-60'}
         >
           {label}
         </button>
         {composing ? (
-          <kbd className="rounded border border-white/15 px-1.5 py-0.5 font-mono text-[11px] text-zinc-400" title="Keyboard shortcut: Ctrl/Cmd+S or Ctrl/Cmd+Enter">
+          <kbd className={galley ? 'gl-mono' : 'rounded border border-white/15 px-1.5 py-0.5 font-mono text-[11px] text-zinc-400'} title="Keyboard shortcut: Ctrl/Cmd+S or Ctrl/Cmd+Enter">
             Ctrl/⌘ S
           </kbd>
         ) : null}

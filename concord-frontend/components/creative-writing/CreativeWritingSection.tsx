@@ -16,6 +16,8 @@ import { lensRun } from '@/lib/api/client';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import { cn } from '@/lib/utils';
 import { CwBinderPanel } from './CwBinderPanel';
+import './galley/galley.css';
+import { galleyFontVars } from './galley/fonts';
 import { CwCorkboardPanel } from './CwCorkboardPanel';
 import { CwCharactersPanel } from './CwCharactersPanel';
 import { CwThreadsPanel } from './CwThreadsPanel';
@@ -49,7 +51,10 @@ const TABS: { id: TabId; label: string; icon: typeof BookText }[] = [
   { id: 'compile', label: 'Compile', icon: FileDown },
 ];
 
-export function CreativeWritingSection() {
+/** Ask the studio to open a manuscript and land on one of its scenes (from search). */
+export interface OpenSceneRequest { projectId: string; sceneId: string; nonce: number }
+
+export function CreativeWritingSection({ openRequest }: { openRequest?: OpenSceneRequest | null } = {}) {
   const [projects, setProjects] = useState<Project[]>([]);
   const [activeProject, setActiveProject] = useState<string>('');
   const [dash, setDash] = useState<Dash | null>(null);
@@ -83,6 +88,12 @@ export function CreativeWritingSection() {
   }, [activeProject]);
 
   useEffect(() => { void refreshProjects(); }, [refreshProjects]);
+  // A search hit on a scene: open its manuscript's binder (the binder selects the scene).
+  useEffect(() => {
+    if (!openRequest) return;
+    setActiveProject(openRequest.projectId);
+    setTab('binder');
+  }, [openRequest]);
   useEffect(() => { void refreshDash(); }, [refreshDash]);
 
   const addProject = async () => {
@@ -130,27 +141,24 @@ export function CreativeWritingSection() {
   };
 
   return (
-    <div className="rounded-2xl border border-zinc-800 bg-zinc-950/60 overflow-hidden">
-      <header className="flex items-center gap-2 px-4 py-3 border-b border-zinc-800 bg-gradient-to-r from-amber-600/15 to-transparent">
-        <PenTool className="w-5 h-5 text-amber-400" />
-        <h2 className="text-sm font-bold text-zinc-100">Manuscript Studio</h2>
+    <div className={`gl-studio-wrap ${galleyFontVars}`}>
+      <header className="flex items-center gap-2 pb-2">
+        <PenTool className="w-4 h-4" style={{ color: 'var(--gl-green)' }} aria-hidden="true" />
+        <h2 className="gl-heading" style={{ fontSize: '1.05rem' }}>Manuscript Studio</h2>
       </header>
 
-      {error && <div className="mx-4 mt-3 text-xs text-rose-400 bg-rose-950/40 border border-rose-900/50 rounded-lg px-3 py-2">{error}</div>}
+      {error && <div className="mb-2 text-xs gl-card" role="alert" style={{ color: 'var(--gl-bad)' }}>{error}</div>}
 
       {loading ? (
-        <div className="flex items-center justify-center py-6 text-zinc-400"><Loader2 className="w-4 h-4 animate-spin" /></div>
+        <div className="flex items-center justify-center py-6 "><Loader2 className="w-4 h-4 animate-spin" /></div>
       ) : (
         <>
-          <div className="px-4 py-3 border-b border-zinc-800 space-y-2">
+          <div className="space-y-2 pb-3">
             <div className="flex flex-wrap items-center gap-1.5">
               {projects.map((p) => (
-                <span key={p.id} className={cn('relative flex items-center gap-1.5 text-[11px] pl-2.5 pr-1.5 py-1 rounded-lg',
-                  activeProject === p.id ? 'text-white' : 'text-zinc-300')}>
-                  {activeProject === p.id && (
-                    <motion.span layoutId="cw-project-pill" className="absolute inset-0 bg-amber-600 rounded-lg -z-10" transition={{ type: 'spring', stiffness: 500, damping: 40 }} />
-                  )}
-                  {activeProject !== p.id && <span className="absolute inset-0 bg-zinc-800 rounded-lg -z-10" aria-hidden="true" />}
+                <span key={p.id} className={cn('relative flex items-center gap-1.5 text-[13px] pl-2.5 pr-1.5 py-1 rounded-md border',
+                  activeProject === p.id ? 'border-[var(--gl-green)] bg-[var(--gl-green-wash)]' : 'border-[var(--gl-rule-2)]')}
+                  style={{ color: 'var(--gl-ink)' }}>
                   <button type="button" onClick={() => setActiveProject(p.id)}>{p.title}</button>
                   <StickyDeleteConfirm
                     armed={armedId === p.id}
@@ -160,57 +168,57 @@ export function CreativeWritingSection() {
                     armLabel="×"
                     confirmLabel={`Delete “${p.title}”?`}
                     armAriaLabel={`Delete ${p.title}`}
-                    className="text-zinc-300/70 hover:text-rose-200"
+                    className="gl-link"
                   />
                 </span>
               ))}
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               <input placeholder="New manuscript title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })}
-                className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
+                className="gl-input" />
               <input placeholder="Genre" value={form.genre} onChange={(e) => setForm({ ...form, genre: e.target.value })}
-                className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
+                className="gl-input" />
               <input placeholder="Word target" inputMode="numeric" value={form.targetWords}
                 onChange={(e) => setForm({ ...form, targetWords: e.target.value })}
-                className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
+                className="gl-input" />
               <button type="button" onClick={addProject}
-                className="flex items-center justify-center gap-1 bg-amber-700 hover:bg-amber-500 text-white text-xs font-medium rounded-lg">
+                className="gl-btn gl-btn-primary flex items-center justify-center gap-1">
                 <Plus className="w-3.5 h-3.5" /> Manuscript
               </button>
             </div>
           </div>
 
           {!activeProject ? (
-            <p className="text-[12px] text-zinc-400 px-4 py-8 text-center">No manuscripts yet — name one above and press &ldquo;Manuscript&rdquo; to start. The binder, corkboard, characters, targets and compile open right after.</p>
+            <p className="gl-prose px-4 py-8 text-center" style={{ fontSize: 16 }}>No manuscripts yet — name one above and press &ldquo;Manuscript&rdquo; to start. The binder, corkboard, characters, targets and compile open right after.</p>
           ) : (
             <>
               {editingSettings ? (
-                <div className="px-4 py-3 border-b border-zinc-800 space-y-2 bg-zinc-900/40">
-                  <p className="text-[10px] font-semibold text-zinc-400 uppercase">Manuscript settings</p>
+                <div className="gl-card space-y-2 mb-3">
+                  <p className="gl-mono uppercase">Manuscript settings</p>
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                     <input placeholder="Title" value={settingsForm.title}
                       onChange={(e) => setSettingsForm({ ...settingsForm, title: e.target.value })}
-                      className="bg-zinc-950 border border-amber-600/50 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
+                      className="gl-input" />
                     <input placeholder="Genre" value={settingsForm.genre}
                       onChange={(e) => setSettingsForm({ ...settingsForm, genre: e.target.value })}
-                      className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
+                      className="gl-input" />
                     <input placeholder="Word target" inputMode="numeric" value={settingsForm.targetWords}
                       onChange={(e) => setSettingsForm({ ...settingsForm, targetWords: e.target.value })}
-                      className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
+                      className="gl-input" />
                   </div>
                   <div className="flex items-center gap-2">
                     <button type="button" onClick={saveSettings}
-                      className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium bg-amber-700 hover:bg-amber-500 text-white rounded-lg">
+                      className="gl-btn gl-btn-primary flex items-center gap-1">
                       <Check className="w-3.5 h-3.5" /> Save
                     </button>
                     <button type="button" onClick={() => setEditingSettings(false)}
-                      className="flex items-center gap-1 px-3 py-1.5 text-xs bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded-lg">
+                      className="gl-btn flex items-center gap-1">
                       <X className="w-3.5 h-3.5" /> Cancel
                     </button>
                   </div>
                 </div>
               ) : dash && (
-                <div className="px-4 py-3 border-b border-zinc-800 space-y-2">
+                <div className="space-y-2 pb-3">
                   <div className="flex items-center gap-2">
                     <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 flex-1">
                       <Stat label="Words" value={dash.wordCount.toLocaleString()} />
@@ -221,7 +229,7 @@ export function CreativeWritingSection() {
                       <Stat label="Threads" value={dash.threads} />
                     </div>
                     <button aria-label="Manuscript settings" type="button" onClick={openSettings}
-                      className="text-lattice-muted hover:text-amber-300 shrink-0" title="Edit manuscript settings">
+                      className="gl-link shrink-0" title="Edit manuscript settings">
                       <Settings2 className="w-4 h-4" />
                     </button>
                   </div>
@@ -230,9 +238,9 @@ export function CreativeWritingSection() {
                       the real wordCount/targetWords ratio on every dash refresh
                       (project switch, scene save, session log). */}
                   {dash.targetWords > 0 && (
-                    <div className="h-1.5 rounded-full bg-zinc-800 overflow-hidden" title={`${Math.min(100, Math.round((dash.wordCount / dash.targetWords) * 100))}% of target`}>
+                    <div className="h-1.5 rounded-full overflow-hidden" style={{ background: 'var(--gl-rule)' }} title={`${Math.min(100, Math.round((dash.wordCount / dash.targetWords) * 100))}% of target`}>
                       <motion.div
-                        className="h-full bg-amber-500 rounded-full"
+                        className="h-full rounded-full" style={{ background: 'var(--gl-green)' }}
                         initial={{ width: 0 }}
                         animate={{ width: `${Math.min(100, Math.round((dash.wordCount / dash.targetWords) * 100))}%` }}
                         transition={{ duration: 0.6, ease: 'easeOut' }}
@@ -241,7 +249,7 @@ export function CreativeWritingSection() {
                   )}
                 </div>
               )}
-              <div role="tablist" aria-label="Manuscript studio" className="flex gap-1 px-2 pt-2 border-b border-zinc-800 overflow-x-auto"
+              <div role="tablist" aria-label="Manuscript studio" className="flex gap-1 pt-2 overflow-x-auto" style={{ borderBottom: '1px solid var(--gl-rule)' }}
                 onKeyDown={(e) => {
                   const i = TABS.findIndex((t) => t.id === tab);
                   let n = i;
@@ -262,18 +270,15 @@ export function CreativeWritingSection() {
                       aria-controls="cw-tabpanel" tabIndex={active ? 0 : -1}
                       ref={(el) => { tabRefs.current[t.id] = el; }}
                       onClick={() => setTab(t.id)}
-                      className={cn('relative flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-t-lg whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-amber-500',
-                        active ? 'text-amber-300 border-x border-t border-zinc-800' : 'text-zinc-400 hover:text-zinc-200')}>
-                      {active && (
-                        <motion.span layoutId="cw-tab-fill" className="absolute inset-0 bg-zinc-900 rounded-t-lg -z-10" transition={{ type: 'spring', stiffness: 500, damping: 40 }} />
-                      )}
+                      className={cn('gl-tab flex items-center gap-1.5 whitespace-nowrap')}>
                       <Icon className="w-3.5 h-3.5" /> {t.label}
                     </button>
                   );
                 })}
               </div>
-              <div className="p-4" role="tabpanel" id="cw-tabpanel" aria-labelledby={`cw-tab-${tab}`}>
-                {tab === 'binder' && <CwBinderPanel projectId={activeProject} onChange={refreshDash} />}
+              <div className="pt-4" role="tabpanel" id="cw-tabpanel" aria-labelledby={`cw-tab-${tab}`}>
+                {tab === 'binder' && <CwBinderPanel projectId={activeProject} onChange={refreshDash}
+                  openSceneId={openRequest && openRequest.projectId === activeProject ? openRequest.sceneId : undefined} />}
                 {tab === 'corkboard' && <CwCorkboardPanel projectId={activeProject} />}
                 {tab === 'characters' && <CwCharactersPanel projectId={activeProject} onChange={refreshDash} />}
                 {tab === 'plot' && <CwThreadsPanel projectId={activeProject} onChange={refreshDash} />}
@@ -296,8 +301,8 @@ export function CreativeWritingSection() {
 function Stat({ label, value }: { label: string; value: string | number }) {
   return (
     <div className="text-center">
-      <p className="text-base font-bold text-zinc-100">{value}</p>
-      <p className="text-[10px] text-zinc-400 uppercase tracking-wide">{label}</p>
+      <p className="gl-mono" style={{ fontSize: 15, color: 'var(--gl-ink)' }}>{value}</p>
+      <p className="gl-mono uppercase tracking-wide" style={{ fontSize: 10 }}>{label}</p>
     </div>
   );
 }
