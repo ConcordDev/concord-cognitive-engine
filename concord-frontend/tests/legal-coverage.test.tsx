@@ -258,8 +258,15 @@ describe('MattersPanel round 2 — create + edit cycles', () => {
       if (court) fireEvent.change(court, { target: { value: 'LA Superior' } });
       const jur = screen.queryByPlaceholderText('Jurisdiction');
       if (jur) fireEvent.change(jur, { target: { value: 'California' } });
+      fireEvent.change(screen.getByLabelText('Adverse parties (separate with commas)'), { target: { value: 'Acme Corp, Bob Roe' } });
+      fireEvent.change(screen.getByLabelText('Responsible lawyer'), { target: { value: 'A. Lawyer' } });
+      fireEvent.change(screen.getByLabelText('Statute of limitations date'), { target: { value: '2027-03-01' } });
       fireEvent.click(screen.getByRole('button', { name: 'Open matter' }));
       await waitFor(() => expect(lensRunMock.mock.calls.some((c) => (c[0] as { action?: string }).action === 'matters-create')).toBe(true));
+      const created = lensRunMock.mock.calls.find((c) => (c[0] as { action?: string }).action === 'matters-create')![0] as { input: Record<string, unknown> };
+      expect(created.input.adverseParties).toBe('Acme Corp, Bob Roe');
+      expect(created.input.responsibleLawyer).toBe('A. Lawyer');
+      expect(created.input.statuteOfLimitations).toBe('2027-03-01');
     }
     fireEvent.click(screen.getByText('Probe Matter'));
     const editBtn = await screen.findByLabelText('Edit matter').catch(() => null);

@@ -965,7 +965,7 @@ export async function lensRun<T = any>(
   action?: string,
   input: Record<string, unknown> = {},
   runId?: string,
-): Promise<{ data: { ok: boolean; result: T | null; error: string | null; message?: string | null; reason?: string; score?: number; minScore?: number; envVar?: string; signupUrl?: string; code?: string; retryAfterS?: number; status?: number } }> {
+): Promise<{ data: { ok: boolean; result: T | null; error: string | null; message?: string | null; setupNeeded?: boolean; reason?: string; score?: number; minScore?: number; envVar?: string; signupUrl?: string; code?: string; retryAfterS?: number; status?: number } }> {
   try {
     let domain: string;
     let act: string;
@@ -1018,7 +1018,7 @@ export async function lensRun<T = any>(
     // missing_api_key also keeps envVar/signupUrl so the panel can render
     // the honest "needs a key" state instead of a stripped error string.
     if (node && typeof node === 'object' && (node as { ok?: boolean }).ok === false) {
-      const n = node as { error?: string; reason?: string; message?: string; score?: number; minScore?: number };
+      const n = node as { error?: string; reason?: string; message?: string; setupNeeded?: boolean; score?: number; minScore?: number };
       return {
         data: {
           ok: false,
@@ -1028,6 +1028,8 @@ export async function lensRun<T = any>(
           // `error` code (additive — `error` keeps the code for callers
           // that branch on it; `message` is the display text).
           message: typeof n.message === 'string' ? n.message : null,
+          // A source that isn't configured on this server: screens show `message`, not the setting name.
+          setupNeeded: n.setupNeeded === true ? true : undefined,
           // FIX-wellness-004 (layer 1): a Council rejection's reason /
           // score / minScore reach the panel through lensRun, so the panel
           // can name the rejection (councilRejectSentence) instead of

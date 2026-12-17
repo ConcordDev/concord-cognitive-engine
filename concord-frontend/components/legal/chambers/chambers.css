@@ -88,3 +88,37 @@
 @media (prefers-reduced-motion: reduce) {
   .lk-chambers *, .lk-chambers *::before, .lk-chambers *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
+
+/* ── Paper remap (Legal dossier step 2, issues 3/16/31) ─────────────────────
+ * The room panels were written for a dark theme (white/gray text, amber
+ * accents, lattice-dark cards). Inside Chambers they sit on paper, so those
+ * utility classes are remapped to the Chambers tokens here: ink on paper,
+ * secondary text #5F6B7A (5.3:1), status colours as text only, pink as the one
+ * action colour with silk text. Scoped to .lk-chambers, so nothing else changes.
+ * Every pair below is checked in tests/legal-chambers-contrast.test.ts. */
+.lk-chambers {
+  --ch-paper-sunk: #F1F1EC;       /* inset wells / inputs on paper */
+  --ch-ok: #067647;
+  --ch-warn: #93370d;
+  --ch-danger: #b42318;
+  --ch-info: #1d4f91;
+  --ch-hair: rgba(95, 107, 122, 0.35);
+}
+/* text */
+.lk-chambers :is(.text-white, .text-gray-100, .text-gray-200, .text-black, .hover\:text-white:hover, .hover\:text-gray-200:hover) { color: var(--ch-silk); }
+.lk-chambers :is(.text-gray-300, .text-gray-400, .text-gray-500, .text-zinc-300, .text-zinc-400, .text-zinc-500, .text-lattice-muted) { color: var(--ch-foolscap-text); }
+.lk-chambers :is(.text-amber-200, .text-amber-300, .text-amber-400, .text-yellow-300, .text-yellow-400) { color: var(--ch-warn); }
+.lk-chambers :is(.text-emerald-300, .text-emerald-400, .text-neon-green, .text-green-300, .text-green-400) { color: var(--ch-ok); }
+.lk-chambers :is(.text-rose-200, .text-rose-300, .text-rose-400, .text-red-300, .text-red-400) { color: var(--ch-danger); }
+.lk-chambers :is(.text-cyan-200, .text-cyan-300, .text-cyan-400, .text-neon-cyan, .text-sky-300, .text-blue-300, .text-blue-400, .text-neon-purple, .text-violet-300) { color: var(--ch-info); }
+/* surfaces */
+.lk-chambers :is(.bg-lattice-surface, .bg-lattice-elevated, .bg-zinc-900, .bg-zinc-900\/50) { background-color: var(--ch-paper); }
+.lk-chambers :is(.bg-lattice-deep, .bg-lattice-void, .bg-zinc-950, .bg-black\/20, .bg-black\/30, .bg-black\/40, .bg-black\/50) { background-color: var(--ch-paper-sunk); }
+.lk-chambers :is(.bg-white\/5, .bg-white\/10, .hover\:bg-white\/5:hover, .hover\:bg-white\/20:hover, .bg-gray-500\/10) { background-color: rgba(22, 22, 26, 0.05); }
+/* hairlines */
+.lk-chambers :is(.border-lattice-border, .border-white\/5, .border-white\/10, .border-white\/15, .border-zinc-800, .border-gray-500\/30, .divide-white\/5 > * + *) { border-color: var(--ch-hair); }
+/* the one action colour: pink with silk text */
+.lk-chambers :is(.bg-amber-500, .hover\:bg-amber-400:hover, .bg-emerald-500, .hover\:bg-emerald-400:hover) { background-color: var(--ch-ribbon); color: var(--ch-silk); }
+.lk-chambers :is(.bg-amber-500\/15, .bg-amber-500\/20, .hover\:bg-amber-500\/30:hover, .bg-neon-green\/20, .bg-neon-cyan\/20) { background-color: var(--ch-ribbon-soft); }
+.lk-chambers :is(.border-amber-500\/15, .border-amber-500\/20, .border-amber-500\/30) { border-color: var(--ch-ribbon); }
+.lk-chambers :is(input, select, textarea)::placeholder { color: var(--ch-foolscap-text); opacity: 1; }

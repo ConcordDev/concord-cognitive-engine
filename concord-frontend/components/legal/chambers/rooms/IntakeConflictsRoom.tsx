@@ -11,6 +11,9 @@
  */
 import { IntakeFormsPanel } from '@/components/legal/IntakeFormsPanel';
 import { ConflictsPanel } from '../ConflictsPanel';
+import { DecisionToolkit } from '@/components/ethics/DecisionToolkit';
+import { ComplianceSuite } from '@/components/audit/ComplianceSuite';
+import { DataControlsPanel } from '@/components/privacy/DataControlsPanel';
 
 function RoomSection({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -29,6 +32,15 @@ export function IntakeConflictsRoom() {
       </RoomSection>
       <RoomSection title="Conflicts">
         <ConflictsPanel />
+      </RoomSection>
+      <RoomSection title="Ethics review">
+        <DecisionToolkit />
+      </RoomSection>
+      <RoomSection title="Compliance">
+        <div className="space-y-4">
+          <ComplianceSuite />
+          <DataControlsPanel />
+        </div>
       </RoomSection>
     </div>
   );

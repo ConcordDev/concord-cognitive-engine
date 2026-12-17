@@ -219,7 +219,7 @@ export function PatentSearch() {
       <div className="flex items-center gap-2">
         <Lightbulb className="w-4 h-4 text-amber-300" />
         <h2 className="font-semibold text-white">Patent Search</h2>
-        <span className="text-[10px] text-gray-400">USPTO PatentsView · free, no key</span>
+        <span className="text-[10px] text-gray-400">USPTO PatentsView</span>
         <button
           type="button"
           onClick={() => setAdvanced((a) => !a)}

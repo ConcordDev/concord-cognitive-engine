@@ -15,6 +15,7 @@ import { LegalCaseSearch } from '@/components/legal/LegalCaseSearch';
 import { RecapDocketSearch } from '@/components/law/RecapDocketSearch';
 import { PatentSearch } from '@/components/law/PatentSearch';
 import { SearchAlertsPanel } from '@/components/law/SearchAlertsPanel';
+import { PhilosophyStack } from '@/components/ethics/PhilosophyStack';
 import { LawFeed } from '@/components/law/LawFeed';
 import LegalQA from '@/components/legal/LegalQA';
 import { CourtProcedureReference } from '@/components/legal/CourtProcedureReference';
@@ -84,6 +85,9 @@ export function ResearchRoom({ realtime }: { realtime: ResearchRealtime }) {
         </RoomSection>
       </div>
       <SearchAlertsPanel />
+      <RoomSection title="Ethics frameworks: philosophy Q&A">
+        <PhilosophyStack />
+      </RoomSection>
       <RoomSection title="Court procedure reference">
         <CourtProcedureReference />
       </RoomSection>

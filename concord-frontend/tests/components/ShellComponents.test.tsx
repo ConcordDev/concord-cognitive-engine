@@ -19,7 +19,6 @@ vi.mock('lucide-react', async (importOriginal) => {
 });
 
 import { WalletShell, type WalletAsset, type WalletTx } from '@/components/crypto/WalletShell';
-import { DocsShell, type DocNode } from '@/components/legal/DocsShell';
 import { WhiteboardCanvas } from '@/components/whiteboard/WhiteboardCanvas';
 import { EHRShell, type EHRPatient, type VitalSet } from '@/components/healthcare/EHRShell';
 
@@ -39,25 +38,6 @@ describe('WalletShell', () => {
   });
 });
 
-describe('DocsShell', () => {
-  const tree: DocNode[] = [
-    { id: 'a', title: 'Privacy Policy', kind: 'doc' },
-    { id: 'b', title: 'Terms', kind: 'folder', children: [
-      { id: 'b1', title: 'NDA', kind: 'doc' },
-    ] },
-  ];
-
-  it('renders the doc tree titles', () => {
-    render(
-      <DocsShell tree={tree} activeDocId="a" title="Privacy Policy">
-        <div data-testid="editor">doc body</div>
-      </DocsShell>
-    );
-    expect(screen.getAllByText('Privacy Policy').length).toBeGreaterThan(0);
-    expect(screen.getByText('Terms')).toBeInTheDocument();
-    expect(screen.getByTestId('editor')).toBeInTheDocument();
-  });
-});
 
 describe('WhiteboardCanvas', () => {
   it('renders a canvas + tool buttons without crashing', () => {

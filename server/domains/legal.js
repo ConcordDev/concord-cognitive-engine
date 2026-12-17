@@ -9,6 +9,10 @@
 // docs/lens-specs/legal-capability-map.md as DATA-SOURCING — reclassified
 // to CURATION because the primary source (state rules of civil procedure)
 // is real public-domain legal text, just not aggregated behind a free API.
+import { matchName } from "../lib/legal-conflicts.js";
+import { buildInvoicePdf } from "../lib/legal-invoice-pdf.js";
+import { buildIcs } from "../lib/legal-ics.js";
+import { rollForward } from "../lib/legal-holidays.js";
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { getProcedureForState, listProcedureStates, listProcedureStateSummaries } from "../lib/court-procedure-reference.js";
 import { createHash } from "node:crypto";
@@ -18,6 +22,8 @@ import { registerEsignProvider, issueSigningLinks, deliverSigningLinks, revokeSi
 
 export default function registerLegalActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
+  const _legalHandlers = new Map();
+  { const _reg = registerLensAction; registerLensAction = (d, n, f) => { if (d === "legal") _legalHandlers.set(n, f); return _reg(d, n, f); }; }
   // Fail-CLOSED numeric coercion. parseFloat("Infinity") === Infinity and
   // Number("1e999") === Infinity both slip past a bare `|| 0`, leaking a
   // non-finite value into a rendered total. finiteNum rejects NaN/±Infinity and
@@ -323,6 +329,7 @@ export default function registerLegalActions(registerLensAction) {
     if (!s.intakeSubs)   s.intakeSubs   = new Map();   // submitted responses
     if (!s.payments)     s.payments     = new Map();   // client payment records
     if (!s.budgets)      s.budgets      = new Map();   // matter budgets (keyed matterId)
+    if (!s.firm)         s.firm         = new Map();   // firm letterhead per user
     return s;
   }
   function saveLegalState() {
@@ -458,7 +465,7 @@ Rules: cite real statutes/cases/regs; ALWAYS include not-legal-advice caveat; if
     return seq;
   }
 
-  const MATTER_TYPES = ['litigation','transactional','family','probate','criminal','employment','ip','real_estate','corporate','immigration','tax','bankruptcy','other'];
+  const MATTER_TYPES = ['litigation','transactional','family','probate','criminal','employment','ip','real_estate','corporate','immigration','tax','bankruptcy','dispute','other'];
   const MATTER_STATUSES = ['intake','open','pending','closed','archived'];
   const CONTACT_KINDS = ['client','opposing_party','opposing_counsel','witness','court','expert','other'];
 
@@ -484,12 +491,37 @@ Rules: cite real statutes/cases/regs; ALWAYS include not-legal-advice caveat; if
     const flatFee = boundedNum(params.flatFee, { min: 0, max: 1_000_000 }, 0);
     if (flatFee === null) return badNumber("flatFee", "must be from 0 to 1000000");
     const seq = ensureSeqLegal(s, userId);
+    // A client typed by name becomes (or links to) a real contact, so conflicts and bills see it.
+    let clientId = params.clientId ? String(params.clientId) : null;
+    const clientName = String(params.clientName || "").trim();
+    let clientContactCreated = false;
+    if (!clientId && clientName) {
+      const contacts = ensureBucket(s.contacts, userId);
+      const same = contacts.find((c) => String(c.name).trim().toLowerCase() === clientName.toLowerCase());
+      if (same) clientId = same.id;
+      else {
+        const contact = {
+          id: uid("party"), number: `P-${String(seq.party).padStart(5, "0")}`, name: clientName, kind: "client",
+          email: "", phone: "", organization: "", address: "", notes: "", createdAt: isoNow(),
+        };
+        seq.party++;
+        contacts.push(contact);
+        clientId = contact.id;
+        clientContactCreated = true;
+      }
+    }
+    const adverseParties = (Array.isArray(params.adverseParties) ? params.adverseParties : String(params.adverseParties || "").split(/[,;\n]/))
+      .map((x) => String(x).trim()).filter(Boolean).slice(0, 20);
+    const dayOrNull = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || "")) ? String(v) : null);
     const matter = {
       id: uid("matter"),
       number: `MAT-${String(seq.mat).padStart(5, "0")}`,
       name,
-      clientId: params.clientId ? String(params.clientId) : null,
-      clientName: String(params.clientName || ""),
+      clientId,
+      clientName,
+      adverseParties,
+      responsibleLawyer: String(params.responsibleLawyer || "").trim().slice(0, 120),
+      statuteOfLimitations: dayOrNull(params.statuteOfLimitations),
       matterType: MATTER_TYPES.includes(params.matterType) ? params.matterType : 'other',
       status: 'open',
       jurisdiction: String(params.jurisdiction || ""),
@@ -498,7 +530,7 @@ Rules: cite real statutes/cases/regs; ALWAYS include not-legal-advice caveat; if
       hourlyRate,
       flatFee,
       billingType: ['hourly','flat','contingency','pro_bono'].includes(params.billingType) ? params.billingType : 'hourly',
-      openedAt: isoDay(),
+      openedAt: dayOrNull(params.openedAt) || isoDay(),
       closedAt: null,
       description: String(params.description || "").slice(0, 1000),
       partyIds: Array.isArray(params.partyIds) ? params.partyIds.map(String) : [],
@@ -506,7 +538,7 @@ Rules: cite real statutes/cases/regs; ALWAYS include not-legal-advice caveat; if
     seq.mat++;
     ensureBucket(s.matters, userId).push(matter);
     saveLegalState();
-    return { ok: true, result: { matter } };
+    return { ok: true, result: { matter, clientContactCreated } };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
 
@@ -515,7 +547,7 @@ Rules: cite real statutes/cases/regs; ALWAYS include not-legal-advice caveat; if
     const id = String(params.id || "");
     const m = ensureBucket(s.matters, aid(ctx)).find(x => x.id === id);
     if (!m) return { ok: false, error: "matter not found" };
-    for (const k of ['name','clientName','jurisdiction','court','caseNumber','description']) {
+    for (const k of ['name','clientName','jurisdiction','court','caseNumber','description','responsibleLawyer']) {
       if (typeof params[k] === 'string') m[k] = params[k];
     }
     for (const k of ['hourlyRate','flatFee']) {
@@ -525,6 +557,8 @@ Rules: cite real statutes/cases/regs; ALWAYS include not-legal-advice caveat; if
     if (MATTER_STATUSES.includes(params.status)) m.status = params.status;
     if (['hourly','flat','contingency','pro_bono'].includes(params.billingType)) m.billingType = params.billingType;
     if (Array.isArray(params.partyIds)) m.partyIds = params.partyIds.map(String);
+    if (Array.isArray(params.adverseParties)) m.adverseParties = params.adverseParties.map((x) => String(x).trim()).filter(Boolean).slice(0, 20);
+    if (params.statuteOfLimitations !== undefined) m.statuteOfLimitations = /^\d{4}-\d{2}-\d{2}$/.test(String(params.statuteOfLimitations || '')) ? String(params.statuteOfLimitations) : null;
     saveLegalState();
     return { ok: true, result: { matter: m } };
   });
@@ -656,19 +690,22 @@ Rules: cite real statutes/cases/regs; ALWAYS include not-legal-advice caveat; if
     const contacts = ensureBucket(s.contacts, userId);
     const matters = ensureBucket(s.matters, userId);
     const matches = [];
+    const best = (q, names) => names.map((n) => (n ? matchName(q, n) : null)).filter(Boolean).sort((x, y) => y.score - x.score)[0] || null;
     for (const c of contacts) {
-      const hay = `${c.name} ${c.organization} ${c.email}`.toLowerCase();
-      if (hay.includes(query)) {
-        const relatedMatters = matters.filter(m => (m.partyIds || []).includes(c.id) || (m.clientId === c.id) || (m.clientName || '').toLowerCase().includes(c.name.toLowerCase()));
-        matches.push({ kind: 'contact', contact: c, matters: relatedMatters });
+      let hit = best(query, [c.name, c.organization]);
+      if (!hit && c.email && String(c.email).toLowerCase().includes(query) && query.length >= 3) hit = { score: 65, reason: "matches the email address" };
+      if (hit) {
+        const relatedMatters = matters.filter(m => (m.partyIds || []).includes(c.id) || (m.clientId === c.id) || (m.clientName || '').toLowerCase().includes(String(c.name || '').toLowerCase()));
+        matches.push({ kind: 'contact', contact: c, matters: relatedMatters, reason: hit.reason, score: hit.score });
       }
     }
     for (const m of matters) {
-      const hay = `${m.name} ${m.clientName} ${m.caseNumber}`.toLowerCase();
-      if (hay.includes(query) && !matches.some(x => x.kind === 'matter' && x.matter.id === m.id)) {
-        matches.push({ kind: 'matter', matter: m });
+      const hit = best(query, [m.name, m.clientName, ...(m.adverseParties || [])]) || (String(m.caseNumber || "").toLowerCase().includes(query) && query.length >= 3 ? { score: 65, reason: "matches the case number" } : null);
+      if (hit && !matches.some(x => x.kind === 'matter' && x.matter.id === m.id)) {
+        matches.push({ kind: 'matter', matter: m, reason: hit.reason, score: hit.score });
       }
     }
+    matches.sort((x, y) => y.score - x.score);
     return { ok: true, result: { query, hits: matches.length, matches, hasConflict: matches.length > 0 } };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
@@ -760,7 +797,12 @@ Rules: cite real statutes/cases/regs; ALWAYS include not-legal-advice caveat; if
     if (i < 0) return { ok: false, error: "timer not found" };
     const timer = timers[i];
     const elapsedMs = Date.now() - new Date(timer.startedAt).getTime();
-    const hours = Math.max(0.01, Math.round((elapsedMs / 3_600_000) * 100) / 100);
+    // Billable time rounds UP to the billing increment (default 0.1 h = 6 minutes).
+    // Whole milliseconds, so exactly 6:00 is 0.1 h and 6:00.001 is 0.2 h.
+    const incrementHours = Number(params.incrementHours);
+    const unitMs = (Number.isFinite(incrementHours) && incrementHours >= 0.01 && incrementHours <= 1 ? incrementHours : 0.1) * 3_600_000;
+    const units = Math.max(1, Math.ceil(Math.round(elapsedMs) / Math.round(unitMs)));
+    const hours = Math.round(units * (Math.round(unitMs) / 3_600_000) * 100) / 100;
     timers.splice(i, 1);
     // Auto-create time entry from timer
     const matter = ensureBucket(s.matters, userId).find(m => m.id === timer.matterId);
@@ -925,7 +967,7 @@ Rules: cite real statutes/cases/regs; ALWAYS include not-legal-advice caveat; if
     const accountId = String(params.accountId || "");
     const acct = ensureBucket(s.trustAccts, userId).find(a => a.id === accountId);
     if (!acct) return { ok: false, error: "trust account not found" };
-    if (Number.isFinite(Number(params.bankBalance))) {
+    if (params.bankBalance != null && params.bankBalance !== "" && Number.isFinite(Number(params.bankBalance))) {
       acct.bankStatementBalance = Number(params.bankBalance);
       acct.lastReconcileAt = isoDay();
       saveLegalState();
@@ -940,22 +982,33 @@ Rules: cite real statutes/cases/regs; ALWAYS include not-legal-advice caveat; if
       }
       return Array.from(byMatter.values()).reduce((s, v) => s + v, 0);
     })();
-    const bankBalance = acct.bankStatementBalance || 0;
-    const reconciled = Math.abs(bookBalance - clientLedgerTotal) < 0.01 && Math.abs(bookBalance - bankBalance) < 0.01;
+    // Integer cents throughout: floats made $2,500.00 vs $2,499.99 compare "equal".
+    const cents = (n) => Math.round(Number(n) * 100);
+    const money = (c) => `$${(Math.abs(c) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    const hasBank = Boolean(acct.lastReconcileAt) && Number.isFinite(acct.bankStatementBalance);
+    const bookC = cents(bookBalance), clientC = cents(clientLedgerTotal), bankC = hasBank ? cents(acct.bankStatementBalance) : null;
+    const bookVsClientC = bookC - clientC;
+    const bookVsBankC = hasBank ? bookC - bankC : null;
+    const reconciled = hasBank && bookVsClientC === 0 && bookVsBankC === 0;
+    const bankMsg = bookVsBankC > 0 ? `Bank is ${money(bookVsBankC)} short of book` : `Bank is ${money(bookVsBankC)} over book`;
+    const warnings = [
+      bookVsClientC !== 0 ? `Book is ${money(bookVsClientC)} ${bookVsClientC > 0 ? "over" : "under"} the client ledgers — check each matter's balance` : null,
+      hasBank && bookVsBankC !== 0 ? `${bankMsg} — match deposits and checks against the bank statement` : null,
+    ].filter(Boolean);
     return {
       ok: true,
       result: {
         accountId,
-        bookBalance,
-        clientLedgerTotal,
-        bankBalance,
-        bookVsClient: bookBalance - clientLedgerTotal,
-        bookVsBank: bookBalance - bankBalance,
+        bookBalance: bookC / 100,
+        clientLedgerTotal: clientC / 100,
+        bankBalance: hasBank ? bankC / 100 : null,
+        bookVsClient: bookVsClientC / 100,
+        bookVsBank: hasBank ? bookVsBankC / 100 : null,
+        cents: { book: bookC, clientLedgers: clientC, bank: bankC, bookVsClient: bookVsClientC, bookVsBank: bookVsBankC },
         reconciled,
-        warnings: [
-          Math.abs(bookBalance - clientLedgerTotal) > 0.01 ? "Book vs client ledger out of balance — investigate matters" : null,
-          Math.abs(bookBalance - bankBalance) > 0.01 ? "Book vs bank out of balance — match deposits/checks" : null,
-        ].filter(Boolean),
+        state: !hasBank ? "not_reconciled_yet" : reconciled ? "reconciled" : "out_of_balance",
+        message: !hasBank ? "Not reconciled yet: enter a bank statement balance." : reconciled ? "Book, client ledgers and bank agree to the cent." : warnings[0],
+        warnings,
       },
     };
   });
@@ -997,6 +1050,33 @@ Rules: cite real statutes/cases/regs; ALWAYS include not-legal-advice caveat; if
     return { ok: true, result: { invoice } };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
+
+  // Firm letterhead used on invoices.
+  registerLensAction("legal", "firm-profile-get", (ctx) => {
+    const s = getLegalState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    return { ok: true, result: { firm: s.firm.get(aid(ctx)) || { name: "", address: "", phone: "", email: "" } } };
+  });
+  registerLensAction("legal", "firm-profile-set", (ctx, _a, params = {}) => {
+    const s = getLegalState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const clip = (v, n) => String(v ?? "").trim().slice(0, n);
+    const firm = { name: clip(params.name, 120), address: clip(params.address, 400), phone: clip(params.phone, 40), email: clip(params.email, 120) };
+    s.firm.set(aid(ctx), firm);
+    saveLegalState();
+    return { ok: true, result: { firm } };
+  });
+
+  // The invoice as a PDF the client can open: firm header, client address, matter, entries, total, due date.
+  registerLensAction("legal", "invoices-pdf", async (ctx, _a, params = {}) => {
+    try {
+      const s = getLegalState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const userId = aid(ctx);
+      const invoice = ensureBucket(s.invoices, userId).find((i) => i.id === String(params.id || ""));
+      if (!invoice) return { ok: false, error: "invoice not found" };
+      const contact = invoice.clientId ? ensureBucket(s.contacts, userId).find((c) => c.id === invoice.clientId) : null;
+      const pdf = await buildInvoicePdf(invoice, s.firm.get(userId) || {}, { name: contact?.name || invoice.clientName, address: contact?.address || "" });
+      return { ok: true, result: { encoding: "base64", body: pdf.toString("base64"), mime: "application/pdf", fileName: `${invoice.number}.pdf` } };
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+  });
 
   registerLensAction("legal", "invoices-list", (ctx, _a, params = {}) => {
     const s = getLegalState(); if (!s) return { ok: false, error: "STATE unavailable" };
@@ -1289,8 +1369,11 @@ Rules: cite real statutes/cases/regs; ALWAYS include not-legal-advice caveat; if
     const s = getLegalState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = aid(ctx);
     const date = String(params.date || isoDay());
-    const title = String(params.title || "").trim();
+    let title = String(params.title || "").trim();
     if (!title) return { ok: false, error: "title required" };
+    // A bare rule id ("frcp-12-answer") isn't a title a person can read: lead with the matter.
+    const evMatter = params.matterId ? ensureBucket(s.matters, userId).find((m) => m.id === String(params.matterId)) : null;
+    if (evMatter && /^[a-z0-9]+(-[a-z0-9]+)+$/.test(title)) title = `${evMatter.name} — ${title.replace(/-/g, " ")}`;
     const seq = ensureSeqLegal(s, userId);
     const event = {
       id: uid("ev"),
@@ -1309,6 +1392,25 @@ Rules: cite real statutes/cases/regs; ALWAYS include not-legal-advice caveat; if
     ensureBucket(s.calendar, userId).push(event);
     saveLegalState();
     return { ok: true, result: { event } };
+  });
+
+  // Export one event (id) or the whole docket as an .ics file the user's own calendar can import.
+  registerLensAction("legal", "calendar-export-ics", (ctx, _a, params = {}) => {
+    const s = getLegalState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = aid(ctx);
+    let events = ensureBucket(s.calendar, userId);
+    if (params.id) events = events.filter((e) => e.id === String(params.id));
+    if (params.matterId) events = events.filter((e) => e.matterId === String(params.matterId));
+    if (events.length === 0) return { ok: false, error: "nothing_to_export", message: "There are no docket events to export yet." };
+    return {
+      ok: true,
+      result: {
+        fileName: params.id ? `${events[0].number || "event"}.ics` : "chambers-docket.ics",
+        mime: "text/calendar",
+        body: buildIcs(events),
+        count: events.length,
+      },
+    };
   });
 
   registerLensAction("legal", "calendar-delete", (ctx, _a, params = {}) => {
@@ -1371,26 +1473,14 @@ Rules: cite real statutes/cases/regs; ALWAYS include not-legal-advice caveat; if
     if (!ALL_RULES[rule]) return { ok: false, error: `unknown rule. Supported: ${Object.keys(ALL_RULES).join(', ')}` };
     const start = new Date(trigger);
     if (isNaN(start.getTime())) return { ok: false, error: "triggerDate invalid" };
-    // Federal holidays (FRCP 6(a)(6)(A)).
-    const year = start.getFullYear();
-    function nthWeekday(year, month, dow, n) { let d = new Date(Date.UTC(year, month, 1)); let count = 0; while (d.getUTCMonth() === month) { if (d.getUTCDay() === dow) { count++; if (count === n) return d.toISOString().slice(0, 10); } d.setUTCDate(d.getUTCDate() + 1); } return null; }
-    function lastWeekday(year, month, dow) { let d = new Date(Date.UTC(year, month + 1, 0)); while (d.getUTCDay() !== dow) d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); }
-    const holidays = new Set([
-      `${year}-01-01`, `${year}-07-04`, `${year}-11-11`, `${year}-12-25`,                    // fixed
-      nthWeekday(year, 0, 1, 3),                                                              // MLK 3rd Mon Jan
-      nthWeekday(year, 1, 1, 3),                                                              // Presidents 3rd Mon Feb
-      lastWeekday(year, 4, 1),                                                                // Memorial last Mon May
-      `${year}-06-19`,                                                                        // Juneteenth
-      nthWeekday(year, 8, 1, 1),                                                              // Labor 1st Mon Sep
-      nthWeekday(year, 9, 1, 2),                                                              // Columbus 2nd Mon Oct
-      nthWeekday(year, 10, 4, 4),                                                             // Thanksgiving 4th Thu Nov
-    ].filter(Boolean));
-    let d = new Date(start);
-    d.setUTCDate(d.getUTCDate() + ALL_RULES[rule].days);
-    // FRCP 6(a)(1)(C): roll to next business day if deadline lands on weekend/holiday.
-    while (d.getUTCDay() === 0 || d.getUTCDay() === 6 || holidays.has(d.toISOString().slice(0, 10))) {
-      d.setUTCDate(d.getUTCDate() + 1);
-    }
+    // FRCP 6(a)(1): count calendar days from the trigger (UTC, so the browser's
+    // time zone can't shift the date), then roll past weekends and legal holidays,
+    // including observed Friday/Monday holidays and holidays in the next year.
+    const triggerDay = start.toISOString().slice(0, 10);
+    const raw = new Date(`${triggerDay}T00:00:00Z`);
+    raw.setUTCDate(raw.getUTCDate() + ALL_RULES[rule].days);
+    const rawDeadline = raw.toISOString().slice(0, 10);
+    const { date: adjustedDeadline, skipped } = rollForward(rawDeadline);
     const stateRule = stateRules[rule] || null;
     return {
       ok: true,
@@ -1399,9 +1489,10 @@ Rules: cite real statutes/cases/regs; ALWAYS include not-legal-advice caveat; if
         ruleName: ALL_RULES[rule].name,
         jurisdiction: stateRule ? stateRule.state : jurisdiction,
         triggerDate: trigger,
-        rawDeadline: new Date(new Date(trigger).getTime() + ALL_RULES[rule].days * 86_400_000).toISOString().slice(0, 10),
-        adjustedDeadline: d.toISOString().slice(0, 10),
-        rolledForward: d.toISOString().slice(0, 10) !== new Date(new Date(trigger).getTime() + ALL_RULES[rule].days * 86_400_000).toISOString().slice(0, 10),
+        rawDeadline,
+        adjustedDeadline,
+        rolledForward: adjustedDeadline !== rawDeadline,
+        howWeCounted: `${ALL_RULES[rule].days} calendar days after ${triggerDay} is ${rawDeadline}.` + (skipped.length ? ` Rolled forward past ${skipped.map((x) => `${x.date} (${x.why})`).join(", ")} to ${adjustedDeadline}.` : " No weekend or legal holiday, so no roll."),
         days: ALL_RULES[rule].days,
         ...(stateRule ? {
           citation: stateRule.citation,
@@ -1597,7 +1688,7 @@ Rules: cite real statutes/cases/regs; ALWAYS include not-legal-advice caveat; if
       matterType: MATTER_TYPES.includes(params.matterType) ? params.matterType : 'other',
       description: String(params.description || "").slice(0, 500),
       fields,
-      status: 'published',
+      status: params.draft === true ? 'draft' : 'published',
       createdAt: isoNow(),
     };
     seq.frm++;
@@ -1606,6 +1697,33 @@ Rules: cite real statutes/cases/regs; ALWAYS include not-legal-advice caveat; if
     return { ok: true, result: { form } };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
+
+  // A starter form (name, email, phone, what happened, other side) saved as a draft for preview.
+  registerLensAction("legal", "intake-starter-create", (ctx, _a, params = {}) => {
+    const create = _legalHandlers.get("intake-forms-create");
+    return create(ctx, null, {
+      name: String(params.name || "New client intake"),
+      matterType: params.matterType,
+      description: "Who is asking, what happened, and who is on the other side.",
+      draft: true,
+      fields: [
+        { key: "name", label: "Full name", type: "text", required: true },
+        { key: "email", label: "Email", type: "text", required: true },
+        { key: "phone", label: "Phone", type: "text" },
+        { key: "description", label: "What happened?", type: "textarea", required: true },
+        { key: "adverse_party", label: "Who is on the other side?", type: "text" },
+      ],
+    });
+  });
+
+  registerLensAction("legal", "intake-forms-publish", (ctx, _a, params = {}) => {
+    const s = getLegalState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const form = ensureBucket(s.intakeForms, aid(ctx)).find((f) => f.id === String(params.id || ""));
+    if (!form) return { ok: false, error: "form not found" };
+    form.status = "published";
+    saveLegalState();
+    return { ok: true, result: { form } };
+  });
 
   registerLensAction("legal", "intake-forms-delete", (ctx, _a, params = {}) => {
     const s = getLegalState(); if (!s) return { ok: false, error: "STATE unavailable" };
@@ -1624,6 +1742,7 @@ Rules: cite real statutes/cases/regs; ALWAYS include not-legal-advice caveat; if
     const formId = String(params.formId || "");
     const form = ensureBucket(s.intakeForms, userId).find(f => f.id === formId);
     if (!form) return { ok: false, error: "form not found" };
+    if (form.status === 'draft' && params.test !== true) return { ok: false, error: "form_not_published", message: "This form is still a draft. Publish it to take real submissions, or send a test submission." };
     const answers = params.answers && typeof params.answers === 'object' ? params.answers : {};
     const missing = form.fields.filter(f => f.required && !String(answers[f.key] ?? '').trim()).map(f => f.label);
     if (missing.length > 0) return { ok: false, error: `required fields missing: ${missing.join(', ')}` };
@@ -1641,6 +1760,7 @@ Rules: cite real statutes/cases/regs; ALWAYS include not-legal-advice caveat; if
       matterType: form.matterType,
       answers: form.fields.reduce((acc, f) => { acc[f.key] = answers[f.key] ?? ''; return acc; }, {}),
       status: 'new',
+      test: params.test === true,
       convertedContactId: null,
       convertedMatterId: null,
       createdAt: isoNow(),
@@ -1669,6 +1789,17 @@ Rules: cite real statutes/cases/regs; ALWAYS include not-legal-advice caveat; if
     const sub = ensureBucket(s.intakeSubs, userId).find(x => x.id === String(params.id || ""));
     if (!sub) return { ok: false, error: "submission not found" };
     if (sub.status === 'converted') return { ok: false, error: "submission already converted" };
+    // Conflict check before anything is created: the person, and the other side if the form asked.
+    const queries = [sub.contactName, String(sub.answers.adverse_party || sub.answers.opposing_party || "").trim()].filter(Boolean);
+    const hits = [];
+    for (const q of queries) {
+      const r = _legalHandlers.get("conflict-search")(ctx, null, { query: q });
+      if (r.ok) for (const m of r.result.matches) hits.push({ searched: q, name: m.kind === "contact" ? m.contact.name : m.matter.name, kind: m.kind, reason: m.reason, score: m.score });
+    }
+    if (hits.length > 0 && params.acknowledgeConflicts !== true) {
+      return { ok: false, error: "conflicts_found", message: "These may conflict. Review them, then convert again to confirm.", conflicts: hits };
+    }
+    const conflictCheck = { ranAt: isoNow(), searched: queries, hits, acknowledged: hits.length > 0 };
     const seq = ensureSeqLegal(s, userId);
     const contact = {
       id: uid("party"),
@@ -1701,6 +1832,8 @@ Rules: cite real statutes/cases/regs; ALWAYS include not-legal-advice caveat; if
       openedAt: isoDay(),
       closedAt: null,
       description: String(sub.answers.description || sub.answers.matter_description || `Intake: ${sub.formName}`).slice(0, 1000),
+      adverseParties: sub.answers.adverse_party ? [String(sub.answers.adverse_party)] : [],
+      conflictCheck,
       partyIds: [contact.id],
     };
     seq.mat++;
@@ -2058,6 +2191,133 @@ Rules: cite real statutes/cases/regs; ALWAYS include not-legal-advice caveat; if
           disclaimer: PROCEDURE_DISCLAIMER,
         },
       };
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+  });
+
+  // Disputes inside a matter (dossier step 13): a matter of type "dispute" carries the other side
+  // (adverseParties), a mediator, an offer log and a settlement record. These are RECORDS of what was
+  // offered and agreed; no money moves and nothing is held in escrow.
+  const disputeOf = (m) => { if (!m.dispute || typeof m.dispute !== "object") m.dispute = { mediator: "", offers: [], settlement: null }; return m.dispute; };
+  const findDispute = (ctx, matterId) => {
+    const s = getLegalState(); if (!s) return { error: "STATE unavailable" };
+    const m = ensureBucket(s.matters, aid(ctx)).find((x) => x.id === String(matterId || ""));
+    if (!m) return { error: "matter not found" };
+    if (m.matterType !== "dispute") return { error: "not_a_dispute", message: "This matter is not a dispute. Change its type to Dispute first." };
+    return { m, d: disputeOf(m) };
+  };
+
+  registerLensAction("legal", "dispute-mediator-set", (ctx, _a, params = {}) => {
+    const r = findDispute(ctx, params.matterId); if (r.error) return { ok: false, ...r };
+    r.d.mediator = String(params.mediator || "").trim().slice(0, 160);
+    saveLegalState();
+    return { ok: true, result: { dispute: r.d } };
+  });
+
+  registerLensAction("legal", "dispute-offer-add", (ctx, _a, params = {}) => {
+    const r = findDispute(ctx, params.matterId); if (r.error) return { ok: false, ...r };
+    if (r.d.settlement) return { ok: false, error: "already_settled", message: "This dispute is already settled." };
+    const from = params.from === "them" ? "them" : "us";
+    const amount = params.amount === "" || params.amount == null ? null : Number(params.amount);
+    if (amount !== null && (!Number.isFinite(amount) || amount < 0 || amount > 1e9)) return badNumber("amount", "must be an amount from 0 to 1,000,000,000");
+    const terms = String(params.terms || "").trim().slice(0, 1000);
+    if (amount === null && !terms) return { ok: false, error: "an offer needs an amount or terms" };
+    // A new offer from one side answers the last open offer from the other side as "countered".
+    for (const o of r.d.offers) if (o.status === "open" && o.from !== from) o.status = "countered";
+    const offer = { id: uid("offer"), from, amount, terms, status: "open", at: isoNow() };
+    r.d.offers.push(offer);
+    saveLegalState();
+    return { ok: true, result: { offer, dispute: r.d } };
+  });
+
+  registerLensAction("legal", "dispute-offer-respond", (ctx, _a, params = {}) => {
+    const r = findDispute(ctx, params.matterId); if (r.error) return { ok: false, ...r };
+    const offer = r.d.offers.find((o) => o.id === String(params.offerId || ""));
+    if (!offer) return { ok: false, error: "offer not found" };
+    if (offer.status !== "open") return { ok: false, error: "offer_not_open", message: `That offer is already ${offer.status}.` };
+    if (!["accepted", "rejected"].includes(params.response)) return { ok: false, error: "response must be accepted or rejected" };
+    offer.status = params.response;
+    offer.respondedAt = isoNow();
+    saveLegalState();
+    return { ok: true, result: { offer, dispute: r.d } };
+  });
+
+  registerLensAction("legal", "dispute-settle", (ctx, _a, params = {}) => {
+    const r = findDispute(ctx, params.matterId); if (r.error) return { ok: false, ...r };
+    if (r.d.settlement) return { ok: false, error: "already_settled", message: "This dispute is already settled." };
+    const accepted = r.d.offers.find((o) => o.status === "accepted");
+    const amount = params.amount === "" || params.amount == null ? (accepted ? accepted.amount : null) : Number(params.amount);
+    if (amount !== null && (!Number.isFinite(amount) || amount < 0 || amount > 1e9)) return badNumber("amount", "must be an amount from 0 to 1,000,000,000");
+    const terms = String(params.terms || (accepted ? accepted.terms : "") || "").trim().slice(0, 2000);
+    if (amount === null && !terms) return { ok: false, error: "a settlement needs an amount or terms" };
+    r.d.settlement = { amount, terms, date: /^\d{4}-\d{2}-\d{2}$/.test(String(params.date || "")) ? String(params.date) : isoDay(), recordedAt: isoNow(), moneyMoved: false };
+    saveLegalState();
+    return { ok: true, result: { settlement: r.d.settlement, dispute: r.d } };
+  });
+
+  // Legal Q&A "Save to matter" (dossier step 14): keep the answer, its citations and the jurisdiction on the matter.
+  registerLensAction("legal", "matter-research-save", (ctx, _a, params = {}) => {
+    try {
+      const s = getLegalState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const m = ensureBucket(s.matters, aid(ctx)).find((x) => x.id === String(params.matterId || ""));
+      if (!m) return { ok: false, error: "matter not found" };
+      const question = String(params.question || "").trim().slice(0, 1000);
+      const answer = String(params.answer || "").trim().slice(0, 8000);
+      if (!question || !answer) return { ok: false, error: "question and answer required" };
+      if (!Array.isArray(m.research)) m.research = [];
+      const note = {
+        id: uid("rsch"), question, answer,
+        jurisdiction: String(params.jurisdiction || "").slice(0, 40),
+        citations: (Array.isArray(params.citations) ? params.citations : []).slice(0, 8).map((c) => ({ title: String(c?.title || "").slice(0, 200), url: String(c?.url || "").slice(0, 300) })),
+        savedAt: isoNow(),
+      };
+      m.research.unshift(note);
+      saveLegalState();
+      return { ok: true, result: { note, count: m.research.length } };
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+  });
+
+  // First ten minutes (Legal dossier step 15): a removable Sample matter with a time entry,
+  // a trust deposit and a deadline, so a new account sees a working practice. Everything it
+  // creates carries `sample: true`, and `sample-matter-remove` deletes exactly those rows.
+  registerLensAction("legal", "sample-matter-add", (ctx, _a, _p = {}) => {
+    try {
+      const s = getLegalState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const userId = aid(ctx);
+      if (ensureBucket(s.matters, userId).some((m) => m.sample)) return { ok: false, error: "already_added", message: "The sample matter is already here." };
+      const h = (n) => _legalHandlers.get(n);
+      const m = h("matters-create")(ctx, null, { name: "Sample matter: Harbour Bakery lease dispute", clientName: "Harbour Bakery LLC", matterType: "litigation", hourlyRate: 250, jurisdiction: "California", description: "A made-up matter so you can try time, trust and the docket. Remove it any time." });
+      if (!m.ok) return m;
+      const matter = m.result.matter;
+      const mark = (list, id) => { const row = ensureBucket(list, userId).find((x) => x.id === id); if (row) row.sample = true; };
+      matter.sample = true;
+      mark(s.contacts, matter.clientId);
+      const te = h("time-entries-create")(ctx, null, { matterId: matter.id, hours: 1.5, description: "Sample: review lease and draft demand letter" });
+      if (te.ok) mark(s.timeEntries, te.result.entry.id);
+      const acct = h("trust-account-create")(ctx, null, { name: "Sample trust account", accountNumber: "0000" });
+      if (acct.ok) {
+        mark(s.trustAccts, acct.result.account.id);
+        const dep = h("trust-deposit")(ctx, null, { accountId: acct.result.account.id, matterId: matter.id, amount: 2500, memo: "Sample retainer" });
+        if (dep.ok) mark(s.trustTxns, dep.result.txn.id);
+      }
+      const due = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
+      const ev = h("calendar-create")(ctx, null, { matterId: matter.id, title: "Sample: file response", kind: "deadline", date: due });
+      if (ev.ok) mark(s.calendar, ev.result.event.id);
+      saveLegalState();
+      return { ok: true, result: { matterId: matter.id } };
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+  });
+
+  registerLensAction("legal", "sample-matter-remove", (ctx, _a, _p = {}) => {
+    try {
+      const s = getLegalState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const userId = aid(ctx);
+      let removed = 0;
+      for (const key of ["matters", "contacts", "timeEntries", "trustAccts", "trustTxns", "calendar", "invoices"]) {
+        const list = ensureBucket(s[key], userId);
+        for (let i = list.length - 1; i >= 0; i--) if (list[i].sample) { list.splice(i, 1); removed++; }
+      }
+      saveLegalState();
+      return { ok: true, result: { removed } };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
   });
 };

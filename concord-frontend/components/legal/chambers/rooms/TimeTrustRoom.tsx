@@ -11,7 +11,6 @@ import { InvoicesPanel } from '@/components/legal/InvoicesPanel';
 import { PaymentsPanel } from '@/components/legal/PaymentsPanel';
 import { TrustAccountsPanel } from '@/components/legal/TrustAccountsPanel';
 import { ReportsPanel } from '@/components/legal/ReportsPanel';
-import { BillingCalculator } from '@/components/law/BillingCalculator';
 
 function RoomSection({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -36,9 +35,6 @@ export function TimeTrustRoom() {
       </RoomSection>
       <RoomSection title="Trust accounts">
         <TrustAccountsPanel />
-      </RoomSection>
-      <RoomSection title="Billing calculator">
-        <BillingCalculator />
       </RoomSection>
       <RoomSection title="Reports">
         <ReportsPanel />
