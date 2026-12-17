@@ -18905,21 +18905,22 @@ register("hypothesis", "evaluate", (ctx, input = {}) => {
 // _hypothesisEngineCall path metrics/add_test/delete already use, so
 // the Lab's actions reach the one engine at any boot phase. The Ghost
 // Fleet re-registration of the same three stays as a same-target shadow.
-register("hypothesis", "get", async (_ctx, input = {}) => {
-  const { loadHypothesisEngine, HYPOTHESIS_ENGINE_UNAVAILABLE } = await import("./lib/hypothesis-rest.js");
+register("hypothesis", "get", async (ctx, input = {}) => {
+  const { loadHypothesisEngine, HYPOTHESIS_ENGINE_UNAVAILABLE, refuseIfNotHypothesisOwner } = await import("./lib/hypothesis-rest.js");
   const hypo = await loadHypothesisEngine();
   if (!hypo?.getHypothesis) return { ...HYPOTHESIS_ENGINE_UNAVAILABLE };
   const hypothesisId = String(input.hypothesisId || input.id || "");
   if (!hypothesisId) return { ok: false, error: "hypothesisId required" };
   const h = hypo.getHypothesis(hypothesisId);
-  return h ? { ok: true, hypothesis: h } : { ok: false, error: "not_found" };
+  // Someone else's hypothesis reads the same as a missing one.
+  return h && !refuseIfNotHypothesisOwner(ctx, h) ? { ok: true, hypothesis: h } : { ok: false, error: "not_found" };
 }, { public: true });
 
-register("hypothesis", "list", async (_ctx, input = {}) => {
-  const { loadHypothesisEngine, HYPOTHESIS_ENGINE_UNAVAILABLE } = await import("./lib/hypothesis-rest.js");
+register("hypothesis", "list", async (ctx, input = {}) => {
+  const { loadHypothesisEngine, HYPOTHESIS_ENGINE_UNAVAILABLE, refuseIfNotHypothesisOwner } = await import("./lib/hypothesis-rest.js");
   const hypo = await loadHypothesisEngine();
   if (!hypo?.listHypotheses) return { ...HYPOTHESIS_ENGINE_UNAVAILABLE };
-  return ghostFleetOk(hypo.listHypotheses(input.status));
+  return ghostFleetOk(hypo.listHypotheses(input.status).filter((h) => !refuseIfNotHypothesisOwner(ctx, h)));
 }, { public: true });
 
 // Lifecycle-engine names the REST routes and HypothesisLab call. Ghost
@@ -22947,6 +22948,7 @@ async function initGhostFleet() {
   // 4. Hypothesis Engine — Formal hypothesis lifecycle
   try {
     const hypo = await import("./emergent/hypothesis-engine.js");
+    const { refuseIfNotHypothesisOwner } = await import("./lib/hypothesis-rest.js");
     GHOST_FLEET_STATUS.modules["hypothesis-engine"] = { loaded: true, loadedAt: new Date().toISOString() };
 
     // Ghost Fleet hypothesis engine — intentionally shadows the stub
@@ -22954,14 +22956,14 @@ async function initGhostFleet() {
     // from ./emergent/hypothesis-engine.js. Marked with note so the
     // duplicate-registration warning in register() stays quiet.
     register("hypothesis", "propose", (ctx, input = {}) => hypo.proposeHypothesis(input.statement, input.domain, input.priority, { force: input.force === true, ownerId: ctx?.actor?.userId || ctx?.userId || null }), { note: "ghost_fleet_shadow_ok" });
-    register("hypothesis", "get", (_ctx, input = {}) => {
+    register("hypothesis", "get", (ctx, input = {}) => {
       // Always return an envelope, never raw null — getHypothesis(undefined) and
       // unknown ids return null, which violates the macro contract (a macro must
       // return an object). Caught by the invariant engine (V2/V3 on hypothesis.get).
       const h = hypo.getHypothesis(input.id);
-      return h ? { ok: true, hypothesis: h } : { ok: false, error: "not_found" };
+      return h && !refuseIfNotHypothesisOwner(ctx, h) ? { ok: true, hypothesis: h } : { ok: false, error: "not_found" };
     }, { note: "ghost_fleet_shadow_ok" });
-    register("hypothesis", "list", (_ctx, input = {}) => ghostFleetOk(hypo.listHypotheses(input.status)), { note: "ghost_fleet_shadow_ok" });
+    register("hypothesis", "list", (ctx, input = {}) => ghostFleetOk(hypo.listHypotheses(input.status).filter((h) => !refuseIfNotHypothesisOwner(ctx, h))), { note: "ghost_fleet_shadow_ok" });
     register("hypothesis", "add_evidence", async (ctx, input = {}) => (await _hypothesisGuard(ctx, input.hypothesisId)) || hypo.addEvidence(input.hypothesisId, input.side, input.dtuId, input.weight, input.summary), { note: "intentional_shadow_ok" });
     register("hypothesis", "add_test", async (ctx, input = {}) => (await _hypothesisGuard(ctx, input.hypothesisId)) || hypo.addTest(input.hypothesisId, input.description), { note: "intentional_shadow_ok" });
     register("hypothesis", "update_test", async (ctx, input = {}) => (await _hypothesisGuard(ctx, input.hypothesisId)) || hypo.updateTestResult(input.hypothesisId, input.testId, input.result));

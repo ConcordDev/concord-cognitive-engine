@@ -8,7 +8,7 @@ import registerMailMacros from "../domains/mail.js";
 import registerCouncilActions from "../domains/council.js";
 import { requireRecordOwner, requireMember } from "../lib/lens-authz.js";
 import { refuseIfNotHypothesisOwner } from "../lib/hypothesis-rest.js";
-import { proposeHypothesis, getHypothesis, confirmHypothesis, deleteHypothesis } from "../emergent/hypothesis-engine.js";
+import { proposeHypothesis, getHypothesis, confirmHypothesis, deleteHypothesis, listHypotheses } from "../emergent/hypothesis-engine.js";
 
 const A = { actor: { userId: "user_a" }, userId: "user_a" };
 const B = { actor: { userId: "user_b" }, userId: "user_b" };
@@ -84,6 +84,18 @@ describe("hypothesis changes need the owner", () => {
     assert.notEqual(getHypothesis(id), null);
     assert.equal(typeof confirmHypothesis, "function");
     assert.equal(deleteHypothesis(id).ok, true);
+  });
+});
+
+describe("hypothesis list shows only the caller's own", () => {
+  it("B's list leaves out A's; A sees it; admin sees all", () => {
+    const made = proposeHypothesis("Owner check list probe hypothesis statement", "general", "medium", { ownerId: "user_a", force: true });
+    const id = made.hypothesis?.id || made.id;
+    const visible = (ctx) => listHypotheses().filter((h) => !refuseIfNotHypothesisOwner(ctx, h)).map((h) => h.id);
+    assert.ok(!visible(B).includes(id));
+    assert.ok(visible(A).includes(id));
+    assert.ok(visible(ADMIN).includes(id));
+    deleteHypothesis(id);
   });
 });
 
