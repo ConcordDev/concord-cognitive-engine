@@ -9,7 +9,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Users, UserRound, CalendarOff, Target, Briefcase,
-  DollarSign, ShieldCheck, Clock, GraduationCap, FileCheck, BarChart3, UserCog,
+  DollarSign, ShieldCheck, Clock, GraduationCap, FileCheck, BarChart3,
 } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
@@ -25,14 +25,13 @@ import { HrClockPanel } from './HrClockPanel';
 import { HrLearningPanel } from './HrLearningPanel';
 import { HrCompliancePanel } from './HrCompliancePanel';
 import { HrAnalyticsPanel } from './HrAnalyticsPanel';
-import { HrSelfServicePanel } from './HrSelfServicePanel';
 
 interface Dash {
   headcount: number; departments: number; pendingTimeoff: number;
   openOnboarding: number; openJobs: number; applicants: number; openGoals: number;
 }
 type TabId = 'people' | 'timeoff' | 'performance' | 'recruiting'
-  | 'payroll' | 'benefits' | 'clock' | 'training' | 'compliance' | 'analytics' | 'self';
+  | 'payroll' | 'benefits' | 'clock' | 'training' | 'compliance' | 'analytics';
 const TABS: { id: TabId; label: string; icon: typeof Users }[] = [
   { id: 'people', label: 'People', icon: UserRound },
   { id: 'timeoff', label: 'Time Off', icon: CalendarOff },
@@ -44,7 +43,6 @@ const TABS: { id: TabId; label: string; icon: typeof Users }[] = [
   { id: 'compliance', label: 'Compliance', icon: FileCheck },
   { id: 'recruiting', label: 'Recruiting', icon: Briefcase },
   { id: 'analytics', label: 'Analytics', icon: BarChart3 },
-  { id: 'self', label: 'Self-Service', icon: UserCog },
 ];
 
 const TAB_ORDER: TabId[] = TABS.map((t) => t.id);
@@ -153,7 +151,6 @@ export function HrHrisSection() {
             {tab === 'compliance' && <HrCompliancePanel />}
             {tab === 'recruiting' && <HrRecruitingPanel onChange={refreshDash} />}
             {tab === 'analytics' && <HrAnalyticsPanel />}
-            {tab === 'self' && <HrSelfServicePanel />}
           </motion.div>
         </AnimatePresence>
       </div>

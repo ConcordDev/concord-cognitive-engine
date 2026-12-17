@@ -60,7 +60,6 @@ vi.mock('@/components/hr/HrClockPanel', () => ({ HrClockPanel: stubPanel('clock'
 vi.mock('@/components/hr/HrLearningPanel', () => ({ HrLearningPanel: stubPanel('training') }));
 vi.mock('@/components/hr/HrCompliancePanel', () => ({ HrCompliancePanel: stubPanel('compliance') }));
 vi.mock('@/components/hr/HrAnalyticsPanel', () => ({ HrAnalyticsPanel: stubPanel('analytics') }));
-vi.mock('@/components/hr/HrSelfServicePanel', () => ({ HrSelfServicePanel: stubPanel('self') }));
 
 import { HrHrisSection } from '@/components/hr/HrHrisSection';
 
