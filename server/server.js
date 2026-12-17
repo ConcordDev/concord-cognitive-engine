@@ -18942,22 +18942,31 @@ async function _hypothesisEngineCall(method, args) {
     return { ...HYPOTHESIS_ENGINE_UNAVAILABLE };
   }
 }
+// Owner check for every hypothesis change. The caller comes from the session;
+// someone else's hypothesis (or an ownerless system one, unless admin) is refused.
+async function _hypothesisGuard(ctx, id) {
+  const { loadHypothesisEngine, refuseIfNotHypothesisOwner } = await import("./lib/hypothesis-rest.js");
+  const hypo = await loadHypothesisEngine();
+  return refuseIfNotHypothesisOwner(ctx, typeof hypo?.getHypothesis === "function" ? hypo.getHypothesis(id) : null);
+}
+const _hypothesisOwned = (idOf, method, argsOf) => async (ctx, input = {}) =>
+  (await _hypothesisGuard(ctx, idOf(input))) || _hypothesisEngineCall(method, argsOf(input));
 register("hypothesis", "metrics", () => _hypothesisEngineCall("getHypothesisMetrics", []), { public: true });
-register("hypothesis", "add_test", (_ctx, input = {}) => _hypothesisEngineCall("addTest", [input.hypothesisId, input.description]), { public: false });
-register("hypothesis", "delete", (_ctx, input = {}) => _hypothesisEngineCall("deleteHypothesis", [input.id]), { public: false });
-register("hypothesis", "add_evidence", (_ctx, input = {}) => _hypothesisEngineCall("addEvidence", [
-  input.hypothesisId, input.side, input.dtuId, input.weight, input.summary,
+register("hypothesis", "add_test", _hypothesisOwned((i) => i.hypothesisId, "addTest", (i) => [i.hypothesisId, i.description]), { public: false });
+register("hypothesis", "delete", _hypothesisOwned((i) => i.id, "deleteHypothesis", (i) => [i.id]), { public: false });
+register("hypothesis", "add_evidence", _hypothesisOwned((i) => i.hypothesisId, "addEvidence", (i) => [
+  i.hypothesisId, i.side, i.dtuId, i.weight, i.summary,
 ]), { public: false });
 // FIX-hypothesis-004 (cont.): the remaining Lab lifecycle actions existed
 // ONLY as Ghost Fleet registrations, so before the fleet's boot timer
 // landed they were unregistered entirely. Same delegation, same engine.
-register("hypothesis", "update_test", (_ctx, input = {}) => _hypothesisEngineCall("updateTestResult", [input.hypothesisId, input.testId, input.result]), { public: false });
-register("hypothesis", "add_prediction", (_ctx, input = {}) => _hypothesisEngineCall("addPrediction", [input.hypothesisId, input.statement]), { public: false });
-register("hypothesis", "verify_prediction", (_ctx, input = {}) => _hypothesisEngineCall("verifyPrediction", [input.hypothesisId, input.predIndex, input.verified]), { public: false });
-register("hypothesis", "confirm", (_ctx, input = {}) => _hypothesisEngineCall("confirmHypothesis", [input.id]), { public: false });
-register("hypothesis", "reject", (_ctx, input = {}) => _hypothesisEngineCall("rejectHypothesis", [input.id, input.reason]), { public: false });
-register("hypothesis", "refine", (_ctx, input = {}) => _hypothesisEngineCall("refineHypothesis", [input.id, input.newStatement]), { public: false });
-register("hypothesis", "archive", (_ctx, input = {}) => _hypothesisEngineCall("archiveHypothesis", [input.id]), { public: false });
+register("hypothesis", "update_test", _hypothesisOwned((i) => i.hypothesisId, "updateTestResult", (i) => [i.hypothesisId, i.testId, i.result]), { public: false });
+register("hypothesis", "add_prediction", _hypothesisOwned((i) => i.hypothesisId, "addPrediction", (i) => [i.hypothesisId, i.statement]), { public: false });
+register("hypothesis", "verify_prediction", _hypothesisOwned((i) => i.hypothesisId, "verifyPrediction", (i) => [i.hypothesisId, i.predIndex, i.verified]), { public: false });
+register("hypothesis", "confirm", _hypothesisOwned((i) => i.id, "confirmHypothesis", (i) => [i.id]), { public: false });
+register("hypothesis", "reject", _hypothesisOwned((i) => i.id, "rejectHypothesis", (i) => [i.id, i.reason]), { public: false });
+register("hypothesis", "refine", _hypothesisOwned((i) => i.id, "refineHypothesis", (i) => [i.id, i.newStatement]), { public: false });
+register("hypothesis", "archive", _hypothesisOwned((i) => i.id, "archiveHypothesis", (i) => [i.id]), { public: false });
 
 // ===== END HYPOTHESIS ENGINE MACROS =====
 
@@ -22953,16 +22962,16 @@ async function initGhostFleet() {
       return h ? { ok: true, hypothesis: h } : { ok: false, error: "not_found" };
     }, { note: "ghost_fleet_shadow_ok" });
     register("hypothesis", "list", (_ctx, input = {}) => ghostFleetOk(hypo.listHypotheses(input.status)), { note: "ghost_fleet_shadow_ok" });
-    register("hypothesis", "add_evidence", (_ctx, input = {}) => hypo.addEvidence(input.hypothesisId, input.side, input.dtuId, input.weight, input.summary), { note: "intentional_shadow_ok" });
-    register("hypothesis", "add_test", (_ctx, input = {}) => hypo.addTest(input.hypothesisId, input.description), { note: "intentional_shadow_ok" });
-    register("hypothesis", "update_test", (_ctx, input = {}) => hypo.updateTestResult(input.hypothesisId, input.testId, input.result));
-    register("hypothesis", "add_prediction", (_ctx, input = {}) => hypo.addPrediction(input.hypothesisId, input.statement));
-    register("hypothesis", "verify_prediction", (_ctx, input = {}) => hypo.verifyPrediction(input.hypothesisId, input.predIndex, input.verified));
-    register("hypothesis", "confirm", (_ctx, input = {}) => hypo.confirmHypothesis(input.id));
-    register("hypothesis", "reject", (_ctx, input = {}) => hypo.rejectHypothesis(input.id, input.reason));
-    register("hypothesis", "refine", (_ctx, input = {}) => hypo.refineHypothesis(input.id, input.newStatement));
-    register("hypothesis", "archive", (_ctx, input = {}) => hypo.archiveHypothesis(input.id));
-    register("hypothesis", "delete", (_ctx, input = {}) => hypo.deleteHypothesis(input.id));
+    register("hypothesis", "add_evidence", async (ctx, input = {}) => (await _hypothesisGuard(ctx, input.hypothesisId)) || hypo.addEvidence(input.hypothesisId, input.side, input.dtuId, input.weight, input.summary), { note: "intentional_shadow_ok" });
+    register("hypothesis", "add_test", async (ctx, input = {}) => (await _hypothesisGuard(ctx, input.hypothesisId)) || hypo.addTest(input.hypothesisId, input.description), { note: "intentional_shadow_ok" });
+    register("hypothesis", "update_test", async (ctx, input = {}) => (await _hypothesisGuard(ctx, input.hypothesisId)) || hypo.updateTestResult(input.hypothesisId, input.testId, input.result));
+    register("hypothesis", "add_prediction", async (ctx, input = {}) => (await _hypothesisGuard(ctx, input.hypothesisId)) || hypo.addPrediction(input.hypothesisId, input.statement));
+    register("hypothesis", "verify_prediction", async (ctx, input = {}) => (await _hypothesisGuard(ctx, input.hypothesisId)) || hypo.verifyPrediction(input.hypothesisId, input.predIndex, input.verified));
+    register("hypothesis", "confirm", async (ctx, input = {}) => (await _hypothesisGuard(ctx, input.id)) || hypo.confirmHypothesis(input.id));
+    register("hypothesis", "reject", async (ctx, input = {}) => (await _hypothesisGuard(ctx, input.id)) || hypo.rejectHypothesis(input.id, input.reason));
+    register("hypothesis", "refine", async (ctx, input = {}) => (await _hypothesisGuard(ctx, input.id)) || hypo.refineHypothesis(input.id, input.newStatement));
+    register("hypothesis", "archive", async (ctx, input = {}) => (await _hypothesisGuard(ctx, input.id)) || hypo.archiveHypothesis(input.id));
+    register("hypothesis", "delete", async (ctx, input = {}) => (await _hypothesisGuard(ctx, input.id)) || hypo.deleteHypothesis(input.id));
     register("hypothesis", "metrics", () => hypo.getHypothesisMetrics(), { note: "intentional_shadow_ok" });
 
     structuredLog("info", "ghost_fleet_module_loaded", { name: "hypothesis-engine", macros: 13 });
