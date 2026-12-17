@@ -98,8 +98,11 @@ test.describe('Writing lenses: Save stays reachable', () => {
         });
         expect(insideFixed).toBe(false);
 
-        // A real click lands on the button: the topmost element at its
-        // center is the button or one of its descendants.
+        // A real click lands on the button. The trial click waits until the
+        // button receives pointer events (the app's boot splash fades out
+        // first), then the topmost element at its center must be the button
+        // or one of its descendants: nothing of the app's sits over it.
+        await save.click({ trial: true });
         const hit = await save.evaluate((el) => {
           const r = el.getBoundingClientRect();
           const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
