@@ -84,6 +84,14 @@ Prediction markets and anything else with real money stay out of Concordia. Thos
 | `ops` | Incident response | Security. Admin parts stay as platform pages |
 | `affect` | A person's mood check-ins | Mind (proposal; not in the count). The system affect engine stays with Mind of Concord |
 
+## Walk dossiers
+
+A dossier is the builder's brief for one app, written after a real-user walk on concord-os.org. It sits beside the app's plan.
+
+| App | Plan | Dossier |
+|---|---|---|
+| Mind | `docs/lens-specs/mental-health-product-sheet.md` | `docs/lens-dossiers/mind.md` |
+
 ## Corrections found during intake
 
 - **Calendar.** `event-timeline` (a platform event log), `sessions` (the resume-where-you-left-off service) and `timeline` (a Facebook-style feed) are not calendar apps. event-timeline and sessions become platform pages and leave the shelf; timeline's feed goes to Social and its roadmap to Projects. The count is unchanged.
