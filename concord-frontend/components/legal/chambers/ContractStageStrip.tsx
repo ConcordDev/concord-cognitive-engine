@@ -41,6 +41,8 @@ export interface ContractStageStripProps {
   signatureCount: number;
   versionCount: number;
   approvals?: StageStripApprovals[];
+  /** When given, Draft, Approval and Sign are the controls that move the contract (one state, not two). Executed completes on a certified e-sign, never by click. */
+  onSelect?: (status: 'draft' | 'in_review' | 'sent') => void;
 }
 
 type StageState = 'done' | 'current' | 'todo';
@@ -107,9 +109,22 @@ export function ContractStageStrip(props: ContractStageStripProps) {
             >
               {s.state === 'done' ? '✓' : i + 1}
             </span>
-            <span className={cn('truncate text-[11px]', s.state === 'current' ? 'font-semibold text-[var(--ch-silk)]' : 'text-[var(--ch-foolscap-text)]')}>
-              {s.label}
-            </span>
+            {(() => {
+              const target = ({ draft: 'draft', approval: 'in_review', sign: 'sent' } as const)[s.id as 'draft' | 'approval' | 'sign'];
+              const label = (
+                <span className={cn('truncate text-[11px]', s.state === 'current' ? 'font-semibold text-[var(--ch-silk)]' : 'text-[var(--ch-foolscap-text)]')}>
+                  {s.label}
+                </span>
+              );
+              if (!props.onSelect || !target || terminal) return label;
+              return (
+                <button type="button" onClick={() => props.onSelect?.(target)} disabled={s.state === 'current'}
+                  title={`Move this contract to ${s.label}`}
+                  className="truncate rounded px-1 text-left hover:underline disabled:cursor-default disabled:no-underline">
+                  {label}
+                </button>
+              );
+            })()}
             {i < stages.length - 1 && <span aria-hidden="true" className="mx-1 h-px flex-1 bg-[var(--ch-foolscap)]" />}
           </li>
         ))}

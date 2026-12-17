@@ -1,6 +1,5 @@
 'use client';
 
-import { showToast } from '@/components/common/Toasts';
 import { useEffect, useState } from 'react';
 import { Scale, Loader2, Plus, ArrowDown, ArrowUp, RefreshCw, CheckCircle, AlertTriangle } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
@@ -20,6 +19,7 @@ interface Reconciliation {
 }
 
 export function TrustAccountsPanel() {
+  const [txnError, setTxnError] = useState<string | null>(null);
   const [accounts, setAccounts] = useState<TrustAccount[]>([]);
   const [matters, setMatters] = useState<Matter[]>([]);
   const [activeAcct, setActiveAcct] = useState<TrustAccount | null>(null);
@@ -82,7 +82,8 @@ export function TrustAccountsPanel() {
         domain: 'legal', action,
         input: { ...txnForm, accountId: activeAcct.id, amount: Number(txnForm.amount) },
       });
-      if (r.data?.ok === false) { showToast('error', r.data?.error || 'Action failed'); return; }
+      if (r.data?.ok === false) { setTxnError(r.data?.message || r.data?.error || 'That did not work.'); return; }
+      setTxnError(null);
       setTxnForm({ kind: 'deposit', matterId: '', amount: '', memo: '', payee: '', checkNumber: '' });
       setShowTxnForm(false);
       await refreshAccount(activeAcct.id);
@@ -200,10 +201,25 @@ export function TrustAccountsPanel() {
                   {txnForm.kind === 'deposit' ? <ArrowDown className="w-3 h-3" /> : <ArrowUp className="w-3 h-3" />}
                   Post
                 </button>
+                {txnError && <p role="alert" className="col-span-12 text-[11px] text-rose-300">{txnError}</p>}
               </div>
             )}
 
-            <table className="w-full text-xs">
+            {/* Under 600 px the ledger is a list of cards so amounts never run together. */}
+            <ul aria-label="Trust ledger" className="divide-y divide-white/5 text-xs min-[600px]:hidden">
+              {balance?.byMatter.length === 0 && <li className="py-6 text-center italic text-gray-400">No trust ledger activity yet.</li>}
+              {balance?.byMatter.map(b => (
+                <li key={b.matterId} className="space-y-1 py-2">
+                  <div className="text-white">{b.matterName}{b.clientName ? <span className="text-gray-400"> · {b.clientName}</span> : null}</div>
+                  <dl className="grid grid-cols-3 gap-2 font-mono tabular-nums">
+                    <div><dt className="text-[10px] uppercase text-gray-400">Deposits</dt><dd className="text-emerald-300">{formatMoney(b.deposits)}</dd></div>
+                    <div><dt className="text-[10px] uppercase text-gray-400">Disbursed</dt><dd className="text-rose-300">{formatMoney(b.disbursements)}</dd></div>
+                    <div><dt className="text-[10px] uppercase text-gray-400">Balance</dt><dd className="text-white">{formatMoney(b.balance)}</dd></div>
+                  </dl>
+                </li>
+              ))}
+            </ul>
+            <table className="hidden w-full text-xs min-[600px]:table">
               <thead className="text-[10px] uppercase text-gray-400 border-b border-white/5">
                 <tr><th className="text-left py-1.5">Matter</th><th className="text-left">Client</th><th className="text-right">Deposits</th><th className="text-right">Disbursements</th><th className="text-right">Balance</th></tr>
               </thead>

@@ -1,13 +1,13 @@
 'use client';
 
 /**
- * DocketRoom — the quick case log + upcoming deadlines (CaseTracker),
- * the full calendar (CalendarPanel), case files (CaseFiles) and the
+ * DocketRoom — the one case list (matters with court details, MatterCourtList),
+ * the full calendar (CalendarPanel), case outcomes (CaseFiles) and the
  * analytics that run over them (CaseAnalytics: law.caseAnalysis +
  * law.deadlineTracker over the real case-file list — never sample data).
  */
 import { useCallback, useState } from 'react';
-import { CaseTracker } from '@/components/legal/CaseTracker';
+import { MatterCourtList } from '@/components/legal/MatterCourtList';
 import { CalendarPanel } from '@/components/legal/CalendarPanel';
 import { CaseFiles } from '@/components/law/CaseFiles';
 import { CaseAnalytics } from '@/components/law/CaseAnalytics';
@@ -28,13 +28,13 @@ export function DocketRoom() {
 
   return (
     <div className="space-y-5">
-      <RoomSection title="Docket">
-        <CaseTracker />
+      <RoomSection title="Cases">
+        <MatterCourtList />
       </RoomSection>
       <RoomSection title="Calendar">
         <CalendarPanel />
       </RoomSection>
-      <RoomSection title="Case files">
+      <RoomSection title="Case outcomes">
         <CaseFiles onCasesChange={onCasesChange} />
       </RoomSection>
       <RoomSection title="Case analytics">

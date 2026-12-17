@@ -64,7 +64,7 @@ interface RenewalTrend { hasData: boolean; hasTrend: boolean; series: RenewalTre
 interface Trends { cycleTime: CycleTimeTrend; spendTrend: SpendTrend; renewalTrend: RenewalTrend }
 
 const TYPES = ['nda', 'services', 'employment', 'license', 'lease', 'sale', 'partnership', 'other'];
-const STATUSES = ['draft', 'in_review', 'sent', 'signed', 'active', 'expired', 'terminated'];
+const END_STATUSES = ['active', 'expired', 'terminated'];
 
 type DetailTab = 'clauses' | 'redline' | 'versions' | 'approvals' | 'esign' | 'extract';
 
@@ -329,9 +329,11 @@ export const LawContracts = forwardRef<LawContractsHandle, { onContractsChange?:
                 <h3 className="text-sm font-bold text-white">{active.title}</h3>
                 <p className="text-[11px] text-gray-400 capitalize">{active.type} · {active.counterparty}{active.expiryDate ? ` · expires ${active.expiryDate}` : ''}</p>
               </div>
-              <select value={active.status} onChange={e => setStatus(e.target.value)}
+              {/* The stage strip below is the status control. This menu only holds the manual end states the strip has no stage for. */}
+              <select aria-label="Mark contract as" value="" onChange={e => { if (e.target.value) void setStatus(e.target.value); }}
                 className="bg-black/50 border border-white/15 rounded px-1.5 py-1 text-[11px] text-white">
-                {STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
+                <option value="">{active.status === 'expired' || active.status === 'terminated' || active.status === 'active' ? `Marked ${active.status}` : 'Mark as…'}</option>
+                {END_STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
               </select>
               <StickyDeleteConfirm armLabel={<Trash2 className="w-3.5 h-3.5" />} onConfirm={() => remove(active.id)} className="p-1 text-rose-400 hover:bg-rose-500/10 rounded" />
             </div>
@@ -381,6 +383,7 @@ export const LawContracts = forwardRef<LawContractsHandle, { onContractsChange?:
               signatureCount={active.signatures.length}
               versionCount={(active.versions ?? []).length}
               approvals={active.approvals ?? []}
+              onSelect={(s) => { void setStatus(s); }}
             />
 
             {review && (

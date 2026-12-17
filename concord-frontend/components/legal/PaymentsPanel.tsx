@@ -42,7 +42,7 @@ export function PaymentsPanel() {
   const [invoiceId, setInvoiceId] = useState('');
   const [matterId, setMatterId] = useState('');
   const [amount, setAmount] = useState('');
-  const [method, setMethod] = useState('card');
+  const [method, setMethod] = useState('check');
   const [memo, setMemo] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -129,9 +129,7 @@ export function PaymentsPanel() {
           <button onClick={recordPayment} disabled={busy} className="col-span-3 px-3 py-1.5 text-xs rounded bg-amber-500 text-black font-bold hover:bg-amber-400 disabled:opacity-40 inline-flex items-center justify-center gap-1">
             {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}Record
           </button>
-          {method === 'card' && (
-            <p className="col-span-12 text-[10px] text-gray-400">Card payments incur a 2.9% processing fee, deducted from the net amount received — matches Concord's token-purchase fee rate.</p>
-          )}
+          {/* Card-processing fee copy stays hidden until card payments ship (money is off). */}
           {error && <div className="col-span-12 text-xs text-rose-300 bg-rose-500/10 border border-rose-500/20 rounded px-2 py-1.5 flex items-center gap-1.5"><AlertCircle className="w-3.5 h-3.5 shrink-0" />{error}</div>}
         </div>
       </div>

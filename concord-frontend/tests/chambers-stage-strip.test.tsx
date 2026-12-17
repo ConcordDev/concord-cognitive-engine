@@ -9,7 +9,7 @@
  * manual states outside the strip.
  */
 import { describe, it, expect } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import React from 'react';
 import { ContractStageStrip, deriveStages, type ContractStageStripProps } from '@/components/legal/chambers/ContractStageStrip';
 
@@ -91,5 +91,21 @@ describe('ContractStageStrip rendering', () => {
       signatureRequest: { name: 'Landlord LLC', email: 'sign@landlord.example', requestedAt: '2026-12-10T10:00:00.000Z' },
     })} />);
     expect(screen.getByText(/Signature requested from Landlord LLC/)).toBeTruthy();
+  });
+});
+
+describe('stage strip is the status control (Legal dossier step 11, issue 28)', () => {
+  it('Draft, Approval and Sign move the contract; Executed and the current stage are not buttons', () => {
+    const calls: string[] = [];
+    render(<ContractStageStrip status="draft" signatureCount={0} versionCount={0} onSelect={(s) => calls.push(s)} />);
+    fireEvent.click(screen.getByRole('button', { name: /Approval/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Sign/ }));
+    expect(calls).toEqual(['in_review', 'sent']);
+    expect(screen.queryByRole('button', { name: /Executed/ })).toBeNull();
+    expect((screen.getByRole('button', { name: /Draft/ }) as HTMLButtonElement).disabled).toBe(true);
+  });
+  it('without onSelect it stays read-only', () => {
+    render(<ContractStageStrip status="draft" signatureCount={0} versionCount={0} />);
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
   });
 });

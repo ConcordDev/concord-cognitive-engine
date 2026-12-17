@@ -79,6 +79,7 @@ export function MattersPanel() {
       setDraft({ name: '', clientName: '', matterType: 'litigation', hourlyRate: '', jurisdiction: '', court: '', caseNumber: '', billingType: 'hourly', description: '', partyIds: [], adverseParties: '', responsibleLawyer: '', statuteOfLimitations: '', openedAt: '' });
       setCreating(false);
       await refresh();
+      bumpLegalData();
     } catch (e) { console.error('[Matters] create failed', e); }
   }
 
@@ -89,6 +90,7 @@ export function MattersPanel() {
       setConfirmingCloseId(null);
       showToast('success', 'Matter closed.');
       await refresh();
+      bumpLegalData();
       if (activeId === id) await openDetail(id);
     } catch (e) { console.error('[Matters] close failed', e); }
   }
@@ -276,6 +278,7 @@ export function MattersPanel() {
                           setArmedDeleteId(null);
                           if (activeId === m.id) { setActiveId(null); setDetail(null); }
                           await refresh();
+                          bumpLegalData();
                         }}
                         armLabel="Delete"
                         confirmLabel={`Delete “${m.name}”?`}
