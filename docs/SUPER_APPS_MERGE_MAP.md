@@ -57,7 +57,7 @@ Batch = the order product sheets get written. Sheets done: every app that doesn'
 | Engineering | `engineering` | `robotics` | 2 → 1 | 3 | unrated |  |
 | Language | `linguistics` | `translation` | 2 → 1 | 3 | unrated |  |
 | Council | `council` | `vote`, `alliance`, `federation` | 4 → 1 | 3 | unrated |  |
-| Calendar | `calendar` | `event-timeline`, `sessions`, `timeline` | 4 → 1 | 3 | unrated |  |
+| Calendar | `calendar` | `event-timeline`, `sessions`, `timeline` | 4 → 1 | 3 | Not ready |  |
 | Messages | `message` | `mail` | 2 → 1 | 3 | unrated |  |
 | Social | `social` | `feed`, `forum`, `thread` | 4 → 1 | 3 | unrated |  |
 | Analytics | `analytics` | `ml`, `hypothesis` | 3 → 1 | 3 | unrated |  |
@@ -96,6 +96,16 @@ Prediction markets and anything else with real money stay out of Concordia. Thos
 | `ops` | Incident response | Security. Admin parts stay as platform pages |
 | `affect` | A person's mood check-ins | Mind (proposal; not in the count). The system affect engine stays with Mind of Concord |
 
+## Standalone apps (the other 127 lenses)
+
+`docs/STANDALONE_APPS_SORT.md` sorts every lens this map doesn't mention into products, merges, Concordia moves, platform pages and Concord system screens. **It is a proposal for the owner, not part of the 164.** Taken whole, it ends at **74 apps** (76 with this map's Food and Earth splits), far below the builders' 177. A middle path keeps the 164 and takes only the platform pages and system screens off the shelf (35 lenses), which gives 129.
+
+Product sheets for standalone apps so far: Fitness, Travel, Sports, Pets, Fashion.
+
+Where the sort and a sheet disagree:
+- **Pets.** The sort folds Pets into Home, as `lens-status.ts` does. The Pets sheet keeps it its own app, with Home's pet tab importing into it and vet records staying in Healthcare.
+- **Sports.** `lens-status.ts:945` folds Sports into Fitness. The Sports sheet keeps a fan app (scores and fixtures) and moves training to Fitness and the league sim to Concordia.
+
 ## Walk dossiers
 
 A dossier is the builder's brief for one app, written after a real-user walk on concord-os.org. It sits beside the app's plan.
@@ -112,6 +122,7 @@ A dossier is the builder's brief for one app, written after a real-user walk on 
 | Operations | `docs/lens-specs/manufacturing-product-sheet.md` | `docs/lens-dossiers/operations.md` |
 | Research | `docs/lens-specs/research-product-sheet.md` | `docs/lens-dossiers/research.md` |
 | Lab | `docs/lens-specs/lab-product-sheet.md` | `docs/lens-dossiers/lab.md` |
+| Calendar | `docs/lens-specs/calendar-product-sheet.md` | `docs/lens-dossiers/calendar.md` |
 
 ## Corrections found during intake
 
