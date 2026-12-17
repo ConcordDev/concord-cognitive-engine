@@ -6,6 +6,7 @@ import { useEffect, useState, useRef } from 'react';
 import { Timer, Loader2, Plus, Play, Square, Trash2 } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
+import { formatMoney } from '@/lib/legal-money';
 
 interface Matter { id: string; name: string; number: string; hourlyRate: number }
 interface RunningTimer { id: string; matterId: string; matterName: string; description: string; startedAt: string; elapsedSec: number }
@@ -146,7 +147,7 @@ export function TimeTracker() {
         <header className="px-4 py-2.5 border-b border-white/10 flex items-center gap-2">
           <Timer className="w-4 h-4 text-amber-400" />
           <span className="text-sm font-semibold text-gray-200">Time entries</span>
-          <span className="text-[10px] text-amber-300 font-mono">${totalUnbilled.toFixed(2)} / {totalUnbilledHours.toFixed(2)}h unbilled</span>
+          <span className="text-[10px] text-amber-300 font-mono">{formatMoney(totalUnbilled)} / {totalUnbilledHours.toFixed(2)}h unbilled</span>
           <button onClick={() => setShowManual(v => !v)} className="ml-auto px-2.5 py-1 text-xs rounded bg-amber-500 text-black font-semibold hover:bg-amber-400 inline-flex items-center gap-1">
             <Plus className="w-3 h-3" />Manual entry
           </button>
@@ -185,8 +186,8 @@ export function TimeTracker() {
                     <div className="text-xs text-white truncate">{e.description || <span className="text-gray-400 italic">(no description)</span>}</div>
                     <div className="text-[10px] text-gray-400 truncate">{e.matterName}</div>
                   </div>
-                  <span className="text-xs font-mono text-gray-400">{e.hours.toFixed(2)}h × ${e.rate}</span>
-                  <span className="text-sm font-mono tabular-nums text-white w-20 text-right">${e.amount.toFixed(2)}</span>
+                  <span className="text-xs font-mono text-gray-400">{e.hours.toFixed(2)}h × {formatMoney(e.rate)}</span>
+                  <span className="text-sm font-mono tabular-nums text-white w-20 text-right">{formatMoney(e.amount)}</span>
                   {e.status !== 'billed' && (
                     <StickyDeleteConfirm onConfirm={() => deleteEntry(e.id)} className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-rose-500/20 text-rose-300" armLabel={<Trash2 className="w-3 h-3" />} armAriaLabel={`Delete time entry ${e.description || e.id}`} confirmLabel="Delete this entry?" confirmAriaLabel="Confirm delete time entry" />
                   )}

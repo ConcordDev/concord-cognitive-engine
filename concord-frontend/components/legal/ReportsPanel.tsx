@@ -74,7 +74,7 @@ interface BudgetReport {
 
 function money(v: number | null | undefined): string {
   if (v == null) return '—';
-  return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(v);
+  return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v);
 }
 function pct(v: number | null | undefined): string {
   if (v == null) return '—';

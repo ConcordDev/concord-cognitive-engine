@@ -7,6 +7,7 @@ import { lensRun } from '@/lib/api/client';
 import { calendarDateKey } from '@/lib/calendar-date';
 import { cn } from '@/lib/utils';
 import { activateOnEnterOrSpace } from '@/lib/a11y/editable-target';
+import { formatMoney } from '@/lib/legal-money';
 
 interface Matter { id: string; name: string }
 interface LegalInvoice {
@@ -71,7 +72,7 @@ export function InvoicesPanel() {
       <header className="px-4 py-2.5 border-b border-white/10 flex items-center gap-2">
         <FileText className="w-4 h-4 text-amber-400" />
         <span className="text-sm font-semibold text-gray-200">Bills (matter invoices)</span>
-        <span className="text-[10px] text-amber-300 font-mono">${totalOpen.toFixed(2)} open</span>
+        <span className="text-[10px] text-amber-300 font-mono">{formatMoney(totalOpen)} open</span>
         <select value={filter} onChange={e => setFilter(e.target.value as typeof filter)} className="ml-2 text-[10px] px-1.5 py-0.5 bg-lattice-deep border border-lattice-border rounded text-white">
           <option value="open">Open</option>
           <option value="paid">Paid</option>
@@ -115,7 +116,7 @@ export function InvoicesPanel() {
                       </div>
                       <div className="text-[10px] text-gray-400">{inv.clientName || '—'} · {inv.lineItems.length} time entries · issued {inv.issuedAt}</div>
                     </div>
-                    <div className="text-sm font-mono tabular-nums text-white w-24 text-right">${inv.total.toFixed(2)}</div>
+                    <div className="text-sm font-mono tabular-nums text-white w-24 text-right">{formatMoney(inv.total)}</div>
                     {inv.status === 'open' ? (
                       <button onClick={(e) => { e.stopPropagation(); markPaid(inv.id); }} className="px-2 py-1 text-[10px] rounded bg-emerald-500 text-black font-bold hover:bg-emerald-400 inline-flex items-center gap-1">
                         <CheckCircle className="w-3 h-3" />Mark paid
@@ -137,22 +138,22 @@ export function InvoicesPanel() {
                               <td className="text-white">{li.description || <span className="italic text-gray-400">(no description)</span>}</td>
                               <td className="text-right font-mono text-gray-400">{li.hours.toFixed(2)}</td>
                               <td className="text-right font-mono text-gray-400">${li.rate}</td>
-                              <td className="text-right font-mono text-white">${li.amount.toFixed(2)}</td>
+                              <td className="text-right font-mono text-white">{formatMoney(li.amount)}</td>
                             </tr>
                           ))}
                           <tr className="border-t border-white/10">
                             <td colSpan={4} className="py-1 text-right text-gray-400">Subtotal</td>
-                            <td className="text-right font-mono text-white">${inv.subtotal.toFixed(2)}</td>
+                            <td className="text-right font-mono text-white">{formatMoney(inv.subtotal)}</td>
                           </tr>
                           {inv.tax > 0 && (
                             <tr>
                               <td colSpan={4} className="py-1 text-right text-gray-400">Tax</td>
-                              <td className="text-right font-mono text-white">${inv.tax.toFixed(2)}</td>
+                              <td className="text-right font-mono text-white">{formatMoney(inv.tax)}</td>
                             </tr>
                           )}
                           <tr>
                             <td colSpan={4} className="py-1 text-right text-amber-200 font-semibold">Total</td>
-                            <td className="text-right font-mono text-amber-200 font-bold">${inv.total.toFixed(2)}</td>
+                            <td className="text-right font-mono text-amber-200 font-bold">{formatMoney(inv.total)}</td>
                           </tr>
                         </tbody>
                       </table>
