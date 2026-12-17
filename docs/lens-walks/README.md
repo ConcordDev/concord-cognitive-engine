@@ -14,6 +14,8 @@ not specs: each claim was true of the live site on the day of the walk.
 | Darkroom | `/lenses/photos` | 2026-12-17 | [darkroom.md](darkroom.md) |
 | Education (Reading Room) | `/lenses/education` | 2026-12-17 | [education.md](education.md) |
 | Film Studios | `/lenses/film-studios` | 2026-12-17 | [film-studios.md](film-studios.md) |
+| Music | `/lenses/music` | 2026-12-17 | [music.md](music.md) |
+| News | `/lenses/news` | 2026-12-17 | [news.md](news.md) |
 
 ## Site chrome found by every walk
 
@@ -29,6 +31,13 @@ that added these files also fixed that site-wide in `lib/lens-chrome.ts`:
 - the player bars (music lens `NowPlayingBar`, chat-song `MiniPlayer`) show
   inside a lens only while something is actually playing, except on the music
   lens, where the player is part of the lens.
+
+A hidden bar is unmounted, so the shell also listens for the player's own
+"play" event (a headphone or lock-screen play key goes straight to the player)
+and flips the store back to playing, which brings the bar back. The Music walk
+found the bar's state never reaching "playing" after a click; that is a
+separate bug in `NowPlayingBar`, and while the state sits at "loading" the bar
+still counts as playing and stays visible in other lenses.
 
 The phone bottom nav is the phone's shared navigation, like the left bar on
 desktop, so it stays. Lens-specific findings (the "Data tier: Live" banner, sub-nav tabs, the help

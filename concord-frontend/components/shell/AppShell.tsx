@@ -228,6 +228,28 @@ export function AppShell({ children }: AppShellProps) {
   // (lib/lens-chrome.ts).
   const nowPlayingAudible = useMusicStore((s) => isAudible(s.nowPlaying.playbackState));
   const showNowPlaying = nowPlayingEverActive && showsPlayerBar(pathname, nowPlayingAudible);
+  // While the bar is hidden it is unmounted, so its player-event sync is
+  // gone. Music can still start without it (a headphone or lock-screen play
+  // key goes straight to the player), so keep listening for 'play' here and
+  // flip the store to playing; that brings the bar back, and its own sync
+  // takes over from there. Imported lazily so the shell never pulls in the
+  // player for sessions that have not played anything.
+  const setNowPlayingState = useMusicStore((s) => s.setPlaybackState);
+  useEffect(() => {
+    if (!nowPlayingEverActive || showNowPlaying) return;
+    let unsub: (() => void) | undefined;
+    let cancelled = false;
+    void import('@/lib/music/player').then(({ getPlayer }) => {
+      if (cancelled) return;
+      const player = getPlayer();
+      if (player.getPlaybackState() === 'playing') setNowPlayingState('playing');
+      unsub = player.on('play', () => setNowPlayingState('playing'));
+    });
+    return () => {
+      cancelled = true;
+      unsub?.();
+    };
+  }, [nowPlayingEverActive, showNowPlaying, setNowPlayingState]);
 
   useEffect(() => {
     // WebSocket is connected in Providers.tsx — no duplicate connectSocket() here.
