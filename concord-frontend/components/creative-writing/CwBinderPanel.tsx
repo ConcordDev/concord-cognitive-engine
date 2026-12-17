@@ -5,7 +5,7 @@
  * prose persists through scene-write.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Loader2, Plus, FileText, Folder, ChevronUp, ChevronDown, Trash2, Save,
   Columns2, X, BookOpen, Pencil, Check, GitBranch, FolderInput, Maximize2, Minimize2,
@@ -21,6 +21,10 @@ interface Scene {
   synopsis: string | null; status: string; content: string; wordCount: number;
   povCharacterId: string | null; order: number; threadIds?: string[];
 }
+const AUTOSAVE_MS = 1500;
+const countWords = (text: string) => text.split(/\s+/).filter(Boolean).length;
+const clockTime = (d: Date) => d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
 interface Character { id: string; name: string }
 interface RefNote { id: string; title: string; kind: string; body: string }
 interface Thread { id: string; name: string; color: string }
@@ -45,6 +49,18 @@ export function CwBinderPanel({ projectId, onChange }: { projectId: string; onCh
   const [draft, setDraft] = useState<Scene | null>(null);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [savedAt, setSavedAt] = useState<Date | null>(null);
+  // Unsaved text lives here keyed by scene id, so a scene switch or a
+  // scenes refresh can never discard it. An entry is removed only after the
+  // server confirmed that exact draft object was written.
+  const pendingRef = useRef<Map<string, Scene>>(new Map());
+  const [unsavedCount, setUnsavedCount] = useState(0);
+  const selectedRef = useRef('');
+  const draftRef = useRef<Scene | null>(null);
+  const dirtyRef = useRef(false);
+  const saveChainRef = useRef<Promise<unknown>>(Promise.resolve());
+  const loadedProjectRef = useRef('');
   const [snapshots, setSnapshots] = useState<{ id: string; title: string; wordCount: number }[]>([]);
   const [comments, setComments] = useState<{ id: string; body: string }[]>([]);
   const [sceneExtrasError, setSceneExtrasError] = useState<string | null>(null);
@@ -71,7 +87,7 @@ export function CwBinderPanel({ projectId, onChange }: { projectId: string; onCh
   }, [focusMode]);
 
   const refresh = useCallback(async () => {
-    setLoading(true);
+    if (loadedProjectRef.current !== projectId) setLoading(true);
     const [r, th] = await Promise.all([
       lensRun('creative-writing', 'project-get', { id: projectId }),
       lensRun('creative-writing', 'thread-list', { projectId }),
@@ -80,24 +96,133 @@ export function CwBinderPanel({ projectId, onChange }: { projectId: string; onCh
     setScenes((r.data?.result?.scenes as Scene[]) || []);
     setCharacters((r.data?.result?.characters as Character[]) || []);
     setThreads((th.data?.result?.threads as Thread[]) || []);
+    loadedProjectRef.current = projectId;
     setLoading(false);
     onChange();
   }, [projectId, onChange]);
 
   useEffect(() => { void refresh(); }, [refresh]);
 
+  useEffect(() => { selectedRef.current = selected; }, [selected]);
+  useEffect(() => { draftRef.current = draft; }, [draft]);
+  useEffect(() => { dirtyRef.current = dirty; }, [dirty]);
+
+  // Load the selected scene into the editor. An unsaved draft of the selected
+  // scene is never replaced by a scenes refresh.
   useEffect(() => {
+    if (dirtyRef.current && draftRef.current && draftRef.current.id === selected) return;
+    const pend = pendingRef.current.get(selected);
+    if (pend) { setDraft(pend); draftRef.current = pend; setDirty(true); dirtyRef.current = true; return; }
     const sc = scenes.find((x) => x.id === selected);
-    setDraft(sc ? { ...sc } : null);
-    setDirty(false);
+    const next = sc ? { ...sc } : null;
+    setDraft(next); draftRef.current = next;
+    setDirty(false); dirtyRef.current = false;
+    setSaveError(null);
   }, [selected, scenes]);
+
+  const syncUnsaved = () => setUnsavedCount(pendingRef.current.size);
+
+  // Persist one captured draft (own id + own text, never whatever is on
+  // screen now). Serialised so two saves of a scene cannot land out of order.
+  const persistDraft = useCallback((d: Scene): Promise<boolean> => {
+    const run = async (): Promise<boolean> => {
+      const current = () => selectedRef.current === d.id;
+      if (current()) { setSaving(true); setSaveError(null); }
+      let failure: string | null = null;
+      try {
+        const u = await lensRun('creative-writing', 'scene-update', {
+          sceneId: d.id, title: d.title, synopsis: d.synopsis || '',
+          status: d.status, povCharacterId: d.povCharacterId,
+        });
+        if (u.data?.ok === false) failure = u.data.error || 'Could not save the scene details.';
+        if (!failure) {
+          const w = await lensRun('creative-writing', 'scene-write', { sceneId: d.id, content: d.content });
+          if (w.data?.ok === false) failure = w.data.error || 'Could not save the scene text.';
+        }
+      } catch (err) {
+        failure = err instanceof Error ? err.message : 'Could not save the scene.';
+      }
+      if (failure) {
+        if (current()) { setSaving(false); setSaveError(failure); }
+        return false;
+      }
+      if (pendingRef.current.get(d.id) === d) pendingRef.current.delete(d.id);
+      syncUnsaved();
+      const wc = countWords(d.content);
+      setScenes((prev) => prev.map((s) => (s.id === d.id
+        ? { ...s, title: d.title, synopsis: d.synopsis, status: d.status,
+            povCharacterId: d.povCharacterId, content: d.content, wordCount: wc }
+        : s)));
+      if (current()) {
+        setSaving(false);
+        setSavedAt(new Date());
+        if (draftRef.current === d) { setDirty(false); dirtyRef.current = false; }
+      }
+      onChange();
+      return true;
+    };
+    const p = saveChainRef.current.then(run, run);
+    saveChainRef.current = p;
+    return p;
+  }, [onChange]);
+
+  const editDraft = (patch: Partial<Scene>) => {
+    if (!draft) return;
+    const next = { ...draft, ...patch };
+    pendingRef.current.set(next.id, next);
+    syncUnsaved();
+    draftRef.current = next;
+    setDraft(next);
+    setDirty(true); dirtyRef.current = true;
+    setSaveError(null);
+  };
+
+  // Autosave: 1.5s after the last edit.
+  useEffect(() => {
+    if (!dirty || !draft) return;
+    const t = setTimeout(() => { void persistDraft(draft); }, AUTOSAVE_MS);
+    return () => clearTimeout(t);
+  }, [dirty, draft, persistDraft]);
+
+  // Switching scenes flushes the OLD scene's draft first, using the captured
+  // old draft, then clears per-scene lists so nothing stale can be acted on.
+  const selectScene = useCallback((id: string) => {
+    if (id === selectedRef.current) return;
+    const old = draftRef.current;
+    if (old && dirtyRef.current) void persistDraft(old);
+    setSnapshots([]); setComments([]); setSceneExtrasError(null);
+    selectedRef.current = id;
+    setSaving(false); setSaveError(null);
+    setSelected(id);
+  }, [persistDraft]);
+
+  // Warn before the tab closes with unsaved text.
+  useEffect(() => {
+    if (unsavedCount === 0) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [unsavedCount]);
+
+  // Leaving the binder flushes whatever is still unsaved.
+  useEffect(() => () => {
+    const pending = pendingRef.current;
+    pending.forEach((d) => {
+      void lensRun('creative-writing', 'scene-update', {
+        sceneId: d.id, title: d.title, synopsis: d.synopsis || '',
+        status: d.status, povCharacterId: d.povCharacterId,
+      }).then(() => lensRun('creative-writing', 'scene-write', { sceneId: d.id, content: d.content }));
+    });
+  }, []);
 
   const loadSceneExtras = useCallback(async () => {
     if (!selected) { setSnapshots([]); setComments([]); setSceneExtrasError(null); return; }
+    const asked = selected;
     const [snaps, cmts] = await Promise.all([
       lensRun('creative-writing', 'snapshot-list', { sceneId: selected }),
       lensRun('creative-writing', 'scene-comment-list', { sceneId: selected }),
     ]);
+    if (selectedRef.current !== asked) return;
     if (snaps.data?.ok === false || cmts.data?.ok === false) {
       setSceneExtrasError(snaps.data?.error || cmts.data?.error || 'Could not load snapshots/comments.');
       return;
@@ -123,7 +248,12 @@ export function CwBinderPanel({ projectId, onChange }: { projectId: string; onCh
     await loadSceneExtras();
   };
   const restoreSnapshot = async (id: string) => {
-    await lensRun('creative-writing', 'snapshot-restore', { id });
+    // Keep what is on screen safe first, then let the restore replace it.
+    if (draft && dirty) await persistDraft(draft);
+    const r = await lensRun('creative-writing', 'snapshot-restore', { id });
+    if (r.data?.ok === false) { setSceneExtrasError(r.data.error || 'Could not restore that snapshot.'); return; }
+    pendingRef.current.delete(selected); syncUnsaved();
+    setDirty(false); dirtyRef.current = false;
     await refresh();
   };
   const addComment = async () => {
@@ -140,11 +270,12 @@ export function CwBinderPanel({ projectId, onChange }: { projectId: string; onCh
   const addScene = async (chapterId: string | null) => {
     const r = await lensRun('creative-writing', 'scene-add', { projectId, chapterId: chapterId || undefined });
     await refresh();
-    if (r.data?.result?.scene?.id) setSelected(r.data.result.scene.id);
+    if (r.data?.result?.scene?.id) selectScene(r.data.result.scene.id);
   };
   const delScene = async (id: string) => {
     await lensRun('creative-writing', 'scene-delete', { sceneId: id });
-    if (selected === id) setSelected('');
+    pendingRef.current.delete(id); syncUnsaved();
+    if (selected === id) { setDirty(false); dirtyRef.current = false; setSelected(''); }
     await refresh();
   };
   const delChapter = async (id: string) => {
@@ -183,19 +314,15 @@ export function CwBinderPanel({ projectId, onChange }: { projectId: string; onCh
 
   const saveScene = async () => {
     if (!draft) return;
-    setSaving(true);
-    await lensRun('creative-writing', 'scene-update', {
-      sceneId: draft.id, title: draft.title, synopsis: draft.synopsis || '',
-      status: draft.status, povCharacterId: draft.povCharacterId,
-    });
-    await lensRun('creative-writing', 'scene-write', { sceneId: draft.id, content: draft.content });
-    setSaving(false);
-    setDirty(false);
-    await refresh();
+    await persistDraft(draft);
   };
 
-  const liveWords = useMemo(
-    () => (draft ? draft.content.split(/\s+/).filter(Boolean).length : 0), [draft]);
+  const saveStatus = !draft ? '' : saving ? 'Saving…'
+    : saveError ? `Not saved: ${saveError}`
+      : dirty ? 'Unsaved changes'
+        : savedAt ? `Saved ${clockTime(savedAt)}` : '';
+
+  const liveWords = useMemo(() => (draft ? countWords(draft.content) : 0), [draft]);
 
   if (loading) {
     return <div className="flex items-center justify-center py-10 text-zinc-400"><Loader2 className="w-5 h-5 animate-spin" /></div>;
@@ -203,15 +330,15 @@ export function CwBinderPanel({ projectId, onChange }: { projectId: string; onCh
 
   const renderSceneRow = (sc: Scene) => (
     <motion.li layout="position" transition={{ type: 'spring', stiffness: 400, damping: 35 }} key={sc.id} className="group flex items-center gap-1">
-      <button type="button" onClick={() => setSelected(sc.id)}
+      <button type="button" onClick={() => selectScene(sc.id)}
         className={cn('flex items-center gap-1.5 flex-1 text-left px-2 py-1 rounded text-xs',
           selected === sc.id ? 'bg-amber-600/30 text-amber-200' : 'text-zinc-300 hover:bg-zinc-800')}>
         <FileText className="w-3 h-3 shrink-0" />
         <span className="truncate flex-1">{sc.title}</span>
-        <span className="text-[9px] text-zinc-400">{sc.wordCount}</span>
+        <span className="text-[9px] text-zinc-400">{draft && draft.id === sc.id ? liveWords : sc.wordCount}</span>
         <span className={cn('w-1.5 h-1.5 rounded-full', STATUS_COLOR[sc.status].replace('text-', 'bg-'))} />
       </button>
-      <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100">
+      <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-within:opacity-100">
         <span className="relative flex items-center" title="Move to chapter">
           <FolderInput className="w-3 h-3 text-lattice-muted pointer-events-none absolute -left-0.5" />
           <select
@@ -225,10 +352,10 @@ export function CwBinderPanel({ projectId, onChange }: { projectId: string; onCh
             {chapters.map((c) => <option key={c.id} value={c.id} className="bg-zinc-900 text-zinc-100">{c.title}</option>)}
           </select>
         </span>
-        <button aria-label="Collapse" type="button" onClick={() => moveScene(sc.id, 'up')} className="text-lattice-muted hover:text-zinc-300">
+        <button aria-label="Move up" type="button" onClick={() => moveScene(sc.id, 'up')} className="text-lattice-muted hover:text-zinc-300">
           <ChevronUp className="w-3 h-3" />
         </button>
-        <button aria-label="Expand" type="button" onClick={() => moveScene(sc.id, 'down')} className="text-lattice-muted hover:text-zinc-300">
+        <button aria-label="Move down" type="button" onClick={() => moveScene(sc.id, 'down')} className="text-lattice-muted hover:text-zinc-300">
           <ChevronDown className="w-3 h-3" />
         </button>
         <button aria-label="Delete" type="button" onClick={() => delScene(sc.id)} className="text-lattice-muted hover:text-rose-400">
@@ -288,7 +415,7 @@ export function CwBinderPanel({ projectId, onChange }: { projectId: string; onCh
               ) : (
                 <span className="text-xs font-medium text-zinc-200 flex-1 truncate">{ch.title}</span>
               )}
-              <div className="flex opacity-0 group-hover:opacity-100">
+              <div className="flex opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
                 {renamingChapter === ch.id ? (
                   <button aria-label="Confirm rename" type="button" onClick={commitRenameChapter} className="text-emerald-400 hover:text-emerald-300">
                     <Check className="w-3 h-3" />
@@ -298,10 +425,10 @@ export function CwBinderPanel({ projectId, onChange }: { projectId: string; onCh
                     <Pencil className="w-3 h-3" />
                   </button>
                 )}
-                <button aria-label="Collapse" type="button" onClick={() => moveChapter(ch.id, 'up')} className="text-lattice-muted hover:text-zinc-300">
+                <button aria-label="Move up" type="button" onClick={() => moveChapter(ch.id, 'up')} className="text-lattice-muted hover:text-zinc-300">
                   <ChevronUp className="w-3 h-3" />
                 </button>
-                <button aria-label="Expand" type="button" onClick={() => moveChapter(ch.id, 'down')} className="text-lattice-muted hover:text-zinc-300">
+                <button aria-label="Move down" type="button" onClick={() => moveChapter(ch.id, 'down')} className="text-lattice-muted hover:text-zinc-300">
                   <ChevronDown className="w-3 h-3" />
                 </button>
                 <button aria-label="Delete" type="button" onClick={() => delChapter(ch.id)} className="text-lattice-muted hover:text-rose-400">
@@ -340,19 +467,19 @@ export function CwBinderPanel({ projectId, onChange }: { projectId: string; onCh
         ) : (
           <div className="space-y-2">
             {!focusMode && (
-              <input value={draft.title}
-                onChange={(e) => { setDraft({ ...draft, title: e.target.value }); setDirty(true); }}
+              <input value={draft.title} aria-label="Scene title"
+                onChange={(e) => editDraft({ title: e.target.value })}
                 className="w-full bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-2 text-sm font-semibold text-zinc-100" />
             )}
             {!focusMode && (
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                <select value={draft.status}
-                  onChange={(e) => { setDraft({ ...draft, status: e.target.value }); setDirty(true); }}
+                <select value={draft.status} aria-label="Scene status"
+                  onChange={(e) => editDraft({ status: e.target.value })}
                   className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100 capitalize">
                   {STATUS.map((st) => <option key={st} value={st}>{st}</option>)}
                 </select>
-                <select value={draft.povCharacterId || ''}
-                  onChange={(e) => { setDraft({ ...draft, povCharacterId: e.target.value || null }); setDirty(true); }}
+                <select value={draft.povCharacterId || ''} aria-label="Scene point of view"
+                  onChange={(e) => editDraft({ povCharacterId: e.target.value || null })}
                   className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100">
                   <option value="">POV: none</option>
                   {characters.map((c) => <option key={c.id} value={c.id}>POV: {c.name}</option>)}
@@ -361,8 +488,8 @@ export function CwBinderPanel({ projectId, onChange }: { projectId: string; onCh
               </div>
             )}
             {!focusMode && (
-              <input placeholder="Synopsis (one-line card)" value={draft.synopsis || ''}
-                onChange={(e) => { setDraft({ ...draft, synopsis: e.target.value }); setDirty(true); }}
+              <input placeholder="Synopsis (one-line card)" aria-label="Scene synopsis" value={draft.synopsis || ''}
+                onChange={(e) => editDraft({ synopsis: e.target.value })}
                 className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-300" />
             )}
             {focusMode && (
@@ -371,8 +498,8 @@ export function CwBinderPanel({ projectId, onChange }: { projectId: string; onCh
                 <span className="tabular-nums">{liveWords} words</span>
               </div>
             )}
-            <textarea value={draft.content} placeholder="Write your scene…"
-              onChange={(e) => { setDraft({ ...draft, content: e.target.value }); setDirty(true); }}
+            <textarea value={draft.content} placeholder="Write your scene…" aria-label="Scene text"
+              onChange={(e) => editDraft({ content: e.target.value })}
               rows={focusMode ? 28 : 16}
               autoFocus={focusMode}
               className={cn('w-full bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-2 text-sm text-zinc-100 leading-relaxed resize-y font-serif',
@@ -383,6 +510,8 @@ export function CwBinderPanel({ projectId, onChange }: { projectId: string; onCh
                 {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
                 {dirty ? 'Save scene' : 'Saved'}
               </button>
+              <span role="status" aria-live="polite" data-testid="cw-save-status"
+                className={cn('text-[11px]', saveError ? 'text-rose-400' : 'text-zinc-400')}>{saveStatus}</span>
               <button type="button" onClick={takeSnapshot}
                 className="px-2.5 py-1.5 text-[11px] bg-zinc-800 hover:bg-zinc-700 text-zinc-200 rounded-lg">Snapshot</button>
               {!focusMode && (
@@ -413,7 +542,7 @@ export function CwBinderPanel({ projectId, onChange }: { projectId: string; onCh
                 </p>
                 <div className="flex flex-wrap gap-1.5">
                   {threads.map((t) => {
-                    const attached = (draft.threadIds || []).includes(t.id);
+                    const attached = (scenes.find((x) => x.id === draft.id)?.threadIds || []).includes(t.id);
                     return (
                       <button key={t.id} type="button" onClick={() => toggleThreadTag(t.id, !attached)}
                         className={cn('flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] border transition-colors',
