@@ -67,6 +67,7 @@ const h = vi.hoisted(() => {
     runStemSplit: (async () => []) as (...a: unknown[]) => Promise<unknown[]>,
     downloadAudio: (async () => new ArrayBuffer(8)) as (...a: unknown[]) => Promise<ArrayBuffer | null>,
     putAudio: (async () => {}) as (...a: unknown[]) => Promise<void>,
+    keepBreakdown: (async () => ({})) as (...a: unknown[]) => Promise<unknown>,
   };
 });
 
@@ -87,6 +88,7 @@ vi.mock('@/lib/daw/persistence', () => ({ resolveAudio: async () => ({ audio: ne
 vi.mock('@/lib/daw/quiet-music', () => ({ quietSiteMusic: async () => {} }));
 vi.mock('@/lib/daw/wav', () => ({ decodeWav: () => ({ channels: [new Float32Array(800)], sampleRate: 8000 }) }));
 vi.mock('@/lib/daw/stem-split', async (orig) => ({ ...(await orig<object>()), runStemSplit: (...a: unknown[]) => h.runStemSplit(...a) }));
+vi.mock('@/lib/daw/keep-breakdown', async (orig) => ({ ...(await orig<object>()), keepBreakdown: (...a: unknown[]) => h.keepBreakdown(...a) }));
 vi.mock('@/lib/daw/record-plan', () => ({
   recordingStartBeat: () => ({ startBeat: 0 }),
   alignCapture: (a: { channels: Float32Array[] }) => ({ channels: a.channels, startBeat: 0 }),
@@ -224,6 +226,42 @@ describe('Break down a song', () => {
     expect(typeof P('Inspector').onSplitStems).toBe('function');
     act(() => P('Inspector').onSplitStems());
     await waitFor(() => expect(said(/^Split into/)).toBe(true), { timeout: 5000 });
+  });
+});
+
+describe('Keep a breakdown', () => {
+  it('keeps the song, stems and session as DTUs, then a new session version, and says when it fails', async () => {
+    render(<StudioEditor initial={project()} initialRev={1} onBack={() => {}} breakdown={song()} />);
+    await waitFor(() => expect(said(/^Split into vocals, drums/)).toBe(true), { timeout: 5000 });
+    const original = current().tracks.find((t: Props) => /\(original\)/.test(t.name));
+    const songClip = original.clips[0];
+    act(() => P('ArrangeView').onSelectClip(songClip.id));
+    expect(P('Inspector').kept).toBe(false);
+    h.keepBreakdown = async (...a: unknown[]) => {
+      const p = a[0] as Props;
+      (a[1] as { onStep: (s: string) => void }).onStep('Keeping the session');
+      const ids = Object.keys(p.audioAssets);
+      return { assetDtus: Object.fromEntries(ids.map((id, i) => [id, `dtu_${i}`])), sessionDtuId: 'dtu_s1', created: ids.length + 1, reused: 0 };
+    };
+    await act(async () => { P('Inspector').onKeep(); });
+    await waitFor(() => expect(said(/^Kept privately as DTUs: the song, 2 stems/)).toBe(true), { timeout: 5000 });
+    expect(current().sessionDTUIds).toContain('dtu_s1');
+    expect(P('Inspector').kept).toBe(true);
+
+    h.keepBreakdown = async (...a: unknown[]) => {
+      const p = a[0] as Props;
+      return { assetDtus: Object.fromEntries(Object.keys(p.audioAssets).map((id) => [id, p.audioAssets[id].dtuId])), sessionDtuId: 'dtu_s2', created: 1, reused: 3 };
+    };
+    await act(async () => { P('Inspector').onKeep(); });
+    await waitFor(() => expect(said(/^Kept a new version of this session/)).toBe(true));
+
+    const { KeepError } = await import('@/lib/daw/keep-breakdown');
+    h.keepBreakdown = async () => { throw new KeepError('Save the project first, then keep it.'); };
+    await act(async () => { P('Inspector').onKeep(); });
+    await waitFor(() => expect(said(/^Not kept. Save the project first/)).toBe(true));
+    h.keepBreakdown = async () => { throw new Error('network'); };
+    await act(async () => { P('Inspector').onKeep(); });
+    await waitFor(() => expect(said(/^Not kept. Saving the DTUs didn't work/)).toBe(true));
   });
 });
 
