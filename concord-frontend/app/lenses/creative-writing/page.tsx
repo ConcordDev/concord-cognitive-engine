@@ -37,7 +37,7 @@ import { useLensCommand } from '@/hooks/useLensCommand';
 import { useLensNav } from '@/hooks/useLensNav';
 import { lensRun } from '@/lib/api/client';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
-import { CwBinderPanel } from '@/components/creative-writing/CwBinderPanel';
+import { CreativeWritingSection } from '@/components/creative-writing/CreativeWritingSection';
 import { SaveBar, type SaveStatus } from '@/components/writing/SaveBar';
 
 interface PageRow {
@@ -135,16 +135,11 @@ async function readPages(): Promise<PageRow[]> {
   return pagesFrom(list.data.result?.projects);
 }
 
-function LineNumbers({ lines }: { lines: number }) {
-  const n = Math.max(1, lines);
-  return (
-    <ol className="w-10 shrink-0 select-none border-r border-white/10 py-4 text-right font-mono text-[13px] text-lattice-muted">
-      {Array.from({ length: n }, (_, i) => i + 1).map((num) => (
-        <li key={num} className="h-7 px-2 leading-7">{num}</li>
-      ))}
-    </ol>
-  );
-}
+type HomeTab = 'manuscripts' | 'quick';
+const HOME_TABS: { id: HomeTab; label: string }[] = [
+  { id: 'manuscripts', label: 'Manuscripts' },
+  { id: 'quick', label: 'Quick pages' },
+];
 
 export default function CreativeWritingPage() {
   useLensNav('creative-writing');
@@ -163,16 +158,10 @@ export default function CreativeWritingPage() {
   const [exportError, setExportError] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [armedId, setArmedId] = useState<string | null>(null);
+  const [homeTab, setHomeTab] = useState<HomeTab>('manuscripts');
+  const tabRefs = useRef<Record<HomeTab, HTMLButtonElement | null>>({ manuscripts: null, quick: null });
 
   const pull = useCallback(async () => readPages(), []);
-
-  // The binder calls onChange after its own refreshes (and once on
-  // mount); re-read the cabinet so the page list stays in sync. Kept
-  // stable (pull is stable) so the binder's refresh effect does not
-  // re-run on every render.
-  const refreshPages = useCallback(() => {
-    void pull().then((rows) => setPages(rows));
-  }, [pull]);
 
   useEffect(() => {
     let cancelled = false;
@@ -209,10 +198,10 @@ export default function CreativeWritingPage() {
   // the instant composing becomes true, so no keystroke can arrive
   // before a focused field exists to receive it.
   useLayoutEffect(() => {
-    if (phase === 'ready' && composing) {
+    if (phase === 'ready' && composing && homeTab === 'quick') {
       bodyRef.current?.focus();
     }
-  }, [phase, composing]);
+  }, [phase, composing, homeTab]);
 
   const startCompose = useCallback(() => {
     if (busy || phase !== 'ready' || composing) return;
@@ -235,13 +224,22 @@ export default function CreativeWritingPage() {
   }, [busy, phase, composing]);
 
   const cancelCompose = useCallback(() => {
-    if (pages.length === 0) return; // nothing to go back to
+    if (pages.length === 0 && !editingId) return; // nothing to go back to
     setComposing(false);
     setEditingId(null);
     setTitle('');
     setBody('');
     setActionError('');
-  }, [pages.length]);
+  }, [pages.length, editingId]);
+
+  const startNewFromEditor = useCallback(() => {
+    if (busy) return;
+    setEditingId(null);
+    setTitle('');
+    setBody('');
+    setActionError('');
+    setSaveStatus({ kind: 'idle' });
+  }, [busy]);
 
   const savePage = useCallback(async () => {
     if (busy || phase !== 'ready') return;
@@ -275,11 +273,10 @@ export default function CreativeWritingPage() {
       if (!row || row.title !== trimmedTitle || row.body !== body) {
         throw new Error('Opened, but the page did not read it back.');
       }
+      // The editor stays open (S3): the writer keeps typing, and the
+      // next save updates this same page instead of creating another.
       setPages(rows);
-      setTitle('');
-      setBody('');
-      setEditingId(null);
-      setComposing(false);
+      setEditingId(id);
       setSaveStatus({ kind: 'saved', at: new Date() });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Could not open that page.';
@@ -306,12 +303,11 @@ export default function CreativeWritingPage() {
       // on top of the form-field exemption every lens shortcut already
       // gets, closing the window a raw "n" keystroke in typed prose
       // (e.g. "went", "Nobody") could otherwise be read as this shortcut.
-      enabled: !composing,
+      enabled: !composing && homeTab === 'quick',
     }],
     { lensId: 'creative-writing' },
   );
 
-  const bodyLineCount = body.split('\n').length;
   const wordCount = body.split(/\s+/).filter((word) => word.trim()).length;
 
   const exportPageJson = useCallback(async (id: string, itemTitle: string) => {
@@ -346,6 +342,20 @@ export default function CreativeWritingPage() {
     ? pages.filter((item) => item.title.toLowerCase().includes(pageQuery.trim().toLowerCase()))
     : pages;
 
+  const onHomeTabKey = (event: React.KeyboardEvent<HTMLButtonElement>) => {
+    const idx = HOME_TABS.findIndex((t) => t.id === homeTab);
+    let next = idx;
+    if (event.key === 'ArrowRight') next = (idx + 1) % HOME_TABS.length;
+    else if (event.key === 'ArrowLeft') next = (idx - 1 + HOME_TABS.length) % HOME_TABS.length;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = HOME_TABS.length - 1;
+    else return;
+    event.preventDefault();
+    const id = HOME_TABS[next].id;
+    setHomeTab(id);
+    tabRefs.current[id]?.focus();
+  };
+
   return (
     <LensShell lensId="creative-writing" asMain={false}>
       <div data-lens-theme="creative-writing" className="relative min-h-full bg-black px-8 pb-12 pt-6">
@@ -354,6 +364,43 @@ export default function CreativeWritingPage() {
           Narrative trail (above) is a separate, authored story walk — pages written here do not appear there.
         </p>
 
+        <div role="tablist" aria-label="Writing home" className="mb-5 flex gap-2">
+          {HOME_TABS.map((t) => {
+            const active = homeTab === t.id;
+            return (
+              <button
+                key={t.id}
+                ref={(el) => { tabRefs.current[t.id] = el; }}
+                type="button"
+                role="tab"
+                id={`cw-home-tab-${t.id}`}
+                aria-selected={active}
+                aria-controls={`cw-home-panel-${t.id}`}
+                tabIndex={active ? 0 : -1}
+                onClick={() => setHomeTab(t.id)}
+                onKeyDown={onHomeTabKey}
+                className={`rounded-full border px-4 py-1.5 text-[14px] transition-colors focus:outline-none focus:ring-2 focus:ring-amber-500 ${
+                  active ? 'border-amber-500 bg-amber-600/20 text-amber-200' : 'border-white/10 text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                {t.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {homeTab === 'manuscripts' && (
+          <div role="tabpanel" id="cw-home-panel-manuscripts" aria-labelledby="cw-home-tab-manuscripts" data-testid="creative-writing-studio">
+            <CreativeWritingSection />
+            <p className="mt-3 font-mono text-[12px] text-lattice-muted">
+              Writing a book? Start a manuscript above — chapters, scenes, characters and compile all live there.
+              For a short piece, use Quick pages.
+            </p>
+          </div>
+        )}
+
+        {homeTab === 'quick' && (
+        <div role="tabpanel" id="cw-home-panel-quick" aria-labelledby="cw-home-tab-quick">
         <SaveBar
           testId="creative-writing-savebar"
           composing={phase === 'ready' && composing}
@@ -373,8 +420,7 @@ export default function CreativeWritingPage() {
           className="min-h-[22rem] overflow-hidden rounded-2xl border border-white/10 bg-zinc-950"
         >
           <div className="flex min-h-[22rem]">
-            {phase === 'ready' && composing && <LineNumbers lines={bodyLineCount} />}
-            <div className="min-w-0 flex-1 py-4 pl-4 pr-6">
+            <div className="min-w-0 flex-1 py-4 pl-6 pr-6">
               {phase === 'loading' && (
                 <p data-testid="creative-writing-loading" role="status" aria-busy="true" className="font-mono text-[14px] leading-7 text-lattice-muted">
                   Opening the page.
@@ -406,16 +452,15 @@ export default function CreativeWritingPage() {
                       <h2 className="font-vault text-[1.5rem] leading-8 text-zinc-100">{item.title}</h2>
                       {item.body ? (
                         <div className="mt-2 flex">
-                          <LineNumbers lines={item.body.split('\n').length} />
-                          <pre
+                          <p
                             data-testid={`creative-writing-body-${item.id}`}
-                            className="min-w-0 flex-1 whitespace-pre-wrap pl-4 font-mono text-[14px] leading-7 text-zinc-300"
+                            className="min-w-0 max-w-[66ch] flex-1 whitespace-pre-wrap font-vault text-[1.0625rem] leading-8 text-zinc-300"
                           >
                             {item.body}
-                          </pre>
+                          </p>
                         </div>
                       ) : (
-                        <p className="mt-1 font-mono text-[13px] text-lattice-muted">{'// no body yet.'}</p>
+                        <p className="mt-1 font-mono text-[13px] text-lattice-muted">No text yet — press Edit to write.</p>
                       )}
                       <span className="flex shrink-0 gap-3 font-mono text-[12px] text-lattice-muted">
                         <button
@@ -486,7 +531,7 @@ export default function CreativeWritingPage() {
                       onKeyDown={(event) => {
                         if (event.key === 'Enter') { event.preventDefault(); bodyRef.current?.focus(); }
                       }}
-                      className="mt-1 w-full border-b border-white/15 bg-transparent pb-2 font-vault text-[1.25rem] text-zinc-100 outline-none"
+                      className="mt-1 w-full max-w-[66ch] border-b border-white/15 bg-transparent pb-2 font-vault text-[1.25rem] text-zinc-100 outline-none"
                     />
                   </label>
                   <label className="block font-mono text-[13px] text-zinc-400">
@@ -496,21 +541,23 @@ export default function CreativeWritingPage() {
                       data-testid="creative-writing-body-input"
                       value={body}
                       onChange={(event) => { setBody(event.target.value); setSaveStatus({ kind: 'dirty' }); }}
-                      rows={Math.max(6, bodyLineCount + 1)}
-                      className="mt-1 w-full resize-y border border-white/10 bg-transparent p-2 font-mono text-[14px] leading-7 text-zinc-100 outline-none"
-                      placeholder="// write here."
+                      rows={Math.max(10, body.split('\n').length + 1)}
+                      className="mt-1 block w-full max-w-[66ch] resize-y border border-white/10 bg-transparent p-3 font-vault text-[1.0625rem] leading-8 text-zinc-100 outline-none focus:border-amber-500/60"
+                      placeholder="Start writing."
                     />
                   </label>
-                  {pages.length > 0 && (
-                    <button type="button" onClick={cancelCompose} className="self-start text-[13px] text-lattice-muted underline">
-                      Cancel
-                    </button>
+                  {(pages.length > 0 || editingId) && (
+                    <div className="flex gap-4 self-start text-[13px]">
+                      <button type="button" onClick={cancelCompose} className="text-lattice-muted underline">
+                        Back to pages
+                      </button>
+                      {editingId && (
+                        <button type="button" onClick={startNewFromEditor} className="text-lattice-muted underline">
+                          Start another page
+                        </button>
+                      )}
+                    </div>
                   )}
-                </div>
-              )}
-              {phase === 'ready' && composing && editingId && (
-                <div className="mt-6" data-testid="creative-writing-binder">
-                  <CwBinderPanel projectId={editingId} onChange={refreshPages} />
                 </div>
               )}
               {actionError ? (
@@ -522,6 +569,8 @@ export default function CreativeWritingPage() {
             </div>
           </div>
         </section>
+        </div>
+        )}
 
       </div>
     </LensShell>

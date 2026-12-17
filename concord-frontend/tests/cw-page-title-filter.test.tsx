@@ -23,6 +23,7 @@ vi.mock('@/lib/api/client', () => ({
   lensRun: (...args: unknown[]) => lensRun(...args),
 }));
 
+vi.mock('@/components/creative-writing/CreativeWritingSection', () => ({ CreativeWritingSection: () => null }));
 import CreativeWritingPage from '@/app/lenses/creative-writing/page';
 
 function listed(projects: { id: string; title: string; body?: string }[]) {
@@ -39,6 +40,7 @@ describe('creative-writing-002 — page title filter', () => {
   it('a title term narrows the list; nonsense shows the no-match note; clearing restores', async () => {
     lensRun.mockResolvedValue(listed(projects));
     const view = render(<CreativeWritingPage />);
+    fireEvent.click(view.getByRole('tab', { name: 'Quick pages' }));
     await view.findByText('Opening Image');
     const filter = view.getByLabelText('Filter pages by title');
     fireEvent.change(filter, { target: { value: 'midpoint' } });

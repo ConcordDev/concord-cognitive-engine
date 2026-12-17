@@ -6,7 +6,7 @@
  * lensRun().
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   PenTool, Plus, BookText, LayoutGrid, Users, GitBranch, TrendingUp, Loader2,
   Globe, FileDown, Target, BarChart3, GitCompare, Settings2, Check, X,
@@ -54,6 +54,7 @@ export function CreativeWritingSection() {
   const [activeProject, setActiveProject] = useState<string>('');
   const [dash, setDash] = useState<Dash | null>(null);
   const [tab, setTab] = useState<TabId>('binder');
+  const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [armedId, setArmedId] = useState<string | null>(null);
@@ -94,6 +95,9 @@ export function CreativeWritingSection() {
     setForm({ title: '', genre: 'fiction', targetWords: '' });
     setError(null);
     await refreshProjects();
+    // Land in the new manuscript with the binder open — no extra click.
+    const newId = (r.data?.result?.project as { id?: string } | undefined)?.id;
+    if (newId) { setActiveProject(newId); setTab('binder'); }
   };
 
   const delProject = async (id: string) => {
@@ -177,7 +181,7 @@ export function CreativeWritingSection() {
           </div>
 
           {!activeProject ? (
-            <p className="text-[11px] text-zinc-400 italic px-4 py-8 text-center">Create a manuscript to begin.</p>
+            <p className="text-[12px] text-zinc-400 px-4 py-8 text-center">No manuscripts yet — name one above and press &ldquo;Manuscript&rdquo; to start. The binder, corkboard, characters, targets and compile open right after.</p>
           ) : (
             <>
               {editingSettings ? (
@@ -237,12 +241,27 @@ export function CreativeWritingSection() {
                   )}
                 </div>
               )}
-              <nav className="flex gap-1 px-2 pt-2 border-b border-zinc-800 overflow-x-auto">
+              <div role="tablist" aria-label="Manuscript studio" className="flex gap-1 px-2 pt-2 border-b border-zinc-800 overflow-x-auto"
+                onKeyDown={(e) => {
+                  const i = TABS.findIndex((t) => t.id === tab);
+                  let n = i;
+                  if (e.key === 'ArrowRight') n = (i + 1) % TABS.length;
+                  else if (e.key === 'ArrowLeft') n = (i - 1 + TABS.length) % TABS.length;
+                  else if (e.key === 'Home') n = 0;
+                  else if (e.key === 'End') n = TABS.length - 1;
+                  else return;
+                  e.preventDefault();
+                  setTab(TABS[n].id);
+                  tabRefs.current[TABS[n].id]?.focus();
+                }}>
                 {TABS.map((t) => {
                   const Icon = t.icon;
                   const active = tab === t.id;
                   return (
-                    <button key={t.id} type="button" onClick={() => setTab(t.id)}
+                    <button key={t.id} type="button" role="tab" id={`cw-tab-${t.id}`} aria-selected={active}
+                      aria-controls="cw-tabpanel" tabIndex={active ? 0 : -1}
+                      ref={(el) => { tabRefs.current[t.id] = el; }}
+                      onClick={() => setTab(t.id)}
                       className={cn('relative flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-t-lg whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-amber-500',
                         active ? 'text-amber-300 border-x border-t border-zinc-800' : 'text-zinc-400 hover:text-zinc-200')}>
                       {active && (
@@ -252,8 +271,8 @@ export function CreativeWritingSection() {
                     </button>
                   );
                 })}
-              </nav>
-              <div className="p-4">
+              </div>
+              <div className="p-4" role="tabpanel" id="cw-tabpanel" aria-labelledby={`cw-tab-${tab}`}>
                 {tab === 'binder' && <CwBinderPanel projectId={activeProject} onChange={refreshDash} />}
                 {tab === 'corkboard' && <CwCorkboardPanel projectId={activeProject} />}
                 {tab === 'characters' && <CwCharactersPanel projectId={activeProject} onChange={refreshDash} />}
