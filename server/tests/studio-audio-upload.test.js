@@ -61,6 +61,29 @@ describe("studio audio upload", () => {
     assert.ok(Buffer.from(await g.arrayBuffer()).equals(file));
   });
 
+  it("still serves a kept song or stem to its DTU's owner after the project is deleted", async () => {
+    const file = wav(2000);
+    assert.equal((await put(`${base}/audio/proj_1/kept_1?offset=0&total=2000`, file)).status, 200);
+    const st = globalThis._concordSTATE;
+    st.dtus = new Map([
+      ["dtu_k", { id: "dtu_k", ownerId: "u_artist", source: "studio-lens:breakdown", machine: { kind: "stem", projectId: "proj_1", assetId: "kept_1" } }],
+      ["dtu_x", { id: "dtu_x", ownerId: "u_other", source: "studio-lens:breakdown", machine: { kind: "stem", projectId: "proj_1", assetId: "kept_1" } }],
+    ]);
+    st.studioLens.projects.get("u_artist").delete("proj_1");
+    try {
+      const g = await fetch(`${base}/audio/proj_1/kept_1`, { headers: { authorization: "Bearer tok-a" } });
+      assert.equal(g.status, 200);
+      assert.ok(Buffer.from(await g.arrayBuffer()).equals(file));
+      // A DTU in someone else's name only ever reads their own folder.
+      assert.equal((await fetch(`${base}/audio/proj_1/kept_1`, { headers: { authorization: "Bearer tok-b" } })).status, 404);
+      // Audio that was never kept stays private to the (now deleted) project.
+      assert.equal((await fetch(`${base}/audio/proj_1/take_1`, { headers: { authorization: "Bearer tok-a" } })).status, 404);
+    } finally {
+      st.studioLens.projects.get("u_artist").set("proj_1", { id: "proj_1" });
+      delete st.dtus;
+    }
+  });
+
   it("rejects other users, bad ids, non-WAV and out-of-order chunks", async () => {
     const file = wav(1000);
     assert.equal((await put(`${base}/audio/proj_1/t2?offset=0&total=1000`, file, "tok-b")).status, 404);

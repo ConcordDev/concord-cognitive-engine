@@ -425,6 +425,23 @@ export default function createStudioRouter({ db, requireAuth }) {
   const audioStore = createAudioStore();
   const underAudioRoot = audioStore.under;
   const audioDir = audioStore.projectDir;
+  /**
+   * A song or stem kept from the studio ("Keep song and stems as DTUs") is a
+   * DTU that names its project and asset. Its owner may still read that file
+   * from their own audio folder after the project is gone. Only the folder of
+   * the DTU's owner is ever read, so a DTU can't point anyone at someone
+   * else's audio.
+   */
+  function keptAudioOwner(userId, projectId, assetId) {
+    const dtus = globalThis._concordSTATE?.dtus;
+    if (!userId || typeof dtus?.values !== "function") return null;
+    for (const d of dtus.values()) {
+      if (!d || d.ownerId !== userId || d.source !== "studio-lens:breakdown") continue;
+      const m = d.machine || {};
+      if ((m.kind === "song" || m.kind === "stem") && m.projectId === projectId && m.assetId === assetId) return userId;
+    }
+    return null;
+  }
   // Uploads arrive in 4 MB chunks: 600/min per user covers ~40 MB/s.
   const audioWriteLimit = expressRateLimit({
     windowMs: 60_000, max: 600, standardHeaders: true, legacyHeaders: false,
@@ -495,7 +512,10 @@ export default function createStudioRouter({ db, requireAuth }) {
     try {
       const { projectId, assetId } = req.params;
       if (!SAFE_ID.test(projectId) || !SAFE_ID.test(assetId)) return res.status(400).json({ ok: false, error: "bad id" });
-      const owner = studioProjectOwner(req.user?.id, projectId);
+      // The project's owner (or a collaborator), or someone who kept this
+      // song or stem as their own DTU: kept audio stays playable after its
+      // project is deleted (deleting a project leaves its audio files).
+      const owner = studioProjectOwner(req.user?.id, projectId) || keptAudioOwner(req.user?.id, projectId, assetId);
       if (!owner) return res.status(404).json({ ok: false, error: "not found" });
       const file = underAudioRoot(audioDir(owner, projectId), `${assetId}.wav`);
       if (!fs.existsSync(file)) return res.status(404).json({ ok: false, error: "not found" });

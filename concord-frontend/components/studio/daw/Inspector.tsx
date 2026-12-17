@@ -5,7 +5,7 @@ import { TRACK_COLORS, trackKind } from '@/lib/daw/project';
 import { crossfadeOverlaps, followTempoStretch } from '@/lib/daw/clip-edit';
 import { cn } from '@/lib/utils';
 import { useState } from 'react';
-import { Loader2, Plus, Split } from 'lucide-react';
+import { Loader2, Plus, ShieldCheck, Split } from 'lucide-react';
 import { DeviceCard, DEVICE_SPECS, newDevice } from './DevicePanel';
 import { MultibandCard } from './MultibandCard';
 import { masterOrder, moveItem, moveMasterSlot } from '@/lib/daw/master-chain';
@@ -39,9 +39,15 @@ export interface InspectorProps {
   onSplitStems?: () => void;
   /** What a split under way is doing, or null. */
   splitting?: string | null;
+  /** Keep the selected clip's song, its stems and this session as private DTUs (shown once the song is split). */
+  onKeep?: () => void;
+  /** What a keep under way is doing, or null. */
+  keeping?: string | null;
+  /** True once this song and its stems are kept as DTUs. */
+  kept?: boolean;
 }
 
-export function Inspector({ project, track, clip, recorder, onTrack, onClip, onDeleteTrack, onDuplicateTrack, onTransport, onProject, onSplitStems, splitting }: InspectorProps) {
+export function Inspector({ project, track, clip, recorder, onTrack, onClip, onDeleteTrack, onDuplicateTrack, onTransport, onProject, onSplitStems, splitting, onKeep, keeping, kept }: InspectorProps) {
   const sec = 'space-y-2 border-b border-white/5 p-3';
   return (
     <div className="w-full flex-shrink-0 overflow-y-auto border-t border-white/5 bg-[var(--bo-console)] sm:h-full sm:w-64 sm:border-l sm:border-t-0" data-testid="studio-inspector">
@@ -93,6 +99,17 @@ export function Inspector({ project, track, clip, recorder, onTrack, onClip, onD
             ) : (
               <button type="button" onClick={onSplitStems} className="flex w-full items-center justify-center gap-1.5 rounded bg-violet-500/15 py-1.5 text-[11px] text-violet-100 hover:bg-violet-500/25" data-testid="studio-split-stems" title="Make vocals, drums, bass and other tracks from this clip. The original stays, muted.">
                 <Split className="h-3.5 w-3.5" aria-hidden />Split into stems
+              </button>
+            )
+          )}
+          {clip.type === 'audio' && (onKeep || keeping) && (
+            keeping ? (
+              <div role="status" className="flex items-center gap-2 rounded bg-emerald-500/10 px-2 py-1.5 text-[11px] text-emerald-200" data-testid="studio-keep-status">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />{keeping}…
+              </div>
+            ) : (
+              <button type="button" onClick={onKeep} className="flex w-full items-center justify-center gap-1.5 rounded bg-emerald-500/15 py-1.5 text-[11px] text-emerald-100 hover:bg-emerald-500/25" data-testid="studio-keep-breakdown" title="Save the song, each stem and this session as private DTUs you own. Nothing is published.">
+                <ShieldCheck className="h-3.5 w-3.5" aria-hidden />{kept ? 'Keep this version of the session' : 'Keep song and stems as DTUs'}
               </button>
             )
           )}

@@ -216,6 +216,10 @@ export interface AudioAssetMeta {
   stem?: string;
   /** On a stem: the asset id of the song it was split from. */
   stemOf?: string;
+  /** Private DTU this audio was kept as ("Keep" on a breakdown). */
+  dtuId?: string;
+  /** On a kept stem: the song DTU its lineage points to. */
+  dtuSongId?: string;
 }
 
 export interface MasterBus {
