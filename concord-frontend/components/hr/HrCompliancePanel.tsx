@@ -37,7 +37,7 @@ type EverifyStatus =
 
 interface I9Record {
   id: string; employeeId: string; employeeName: string;
-  documentType: I9DocumentType; documentIdentifier: string | null;
+  documentType: I9DocumentType; documentLast4: string | null; section2DueDate?: string | null;
   status: I9Status; expirationDate: string | null; daysUntilExpiration: number | null;
   everifyCaseNumber: string | null; everifyStatus: EverifyStatus;
   rejectionReason: string | null; attachedDocumentIds: string[];
@@ -87,7 +87,7 @@ export function HrCompliancePanel() {
   // I-9 / E-Verify
   const [i9Records, setI9Records] = useState<I9Record[]>([]);
   const [i9Summary, setI9Summary] = useState<I9Summary | null>(null);
-  const [i9Form, setI9Form] = useState({ employeeId: '', documentType: 'us_passport' as I9DocumentType, documentIdentifier: '', expirationDate: '' });
+  const [i9Form, setI9Form] = useState({ employeeId: '', documentType: 'us_passport' as I9DocumentType, documentLast4: '', expirationDate: '' });
   const [everifyOpenFor, setEverifyOpenFor] = useState<string | null>(null);
   const [everifyForm, setEverifyForm] = useState({ caseNumber: '', status: 'pending' as EverifyStatus });
   const [rejectOpenFor, setRejectOpenFor] = useState<string | null>(null);
@@ -152,11 +152,11 @@ export function HrCompliancePanel() {
     if (!i9Form.employeeId) { setError('Select an employee for the I-9 record.'); return; }
     const r = await lensRun('hr', 'i9-add', {
       employeeId: i9Form.employeeId, documentType: i9Form.documentType,
-      documentIdentifier: i9Form.documentIdentifier.trim() || undefined,
+      documentLast4: i9Form.documentLast4.trim() || undefined,
       expirationDate: i9Form.expirationDate || undefined,
     });
     if (r.data?.ok === false) { setError(r.data?.error || 'Failed'); return; }
-    setI9Form({ employeeId: '', documentType: 'us_passport', documentIdentifier: '', expirationDate: '' });
+    setI9Form({ employeeId: '', documentType: 'us_passport', documentLast4: '', expirationDate: '' });
     setError(null);
     await refresh();
   };
@@ -351,8 +351,8 @@ export function HrCompliancePanel() {
             className="col-span-2 bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100">
             {I9_DOCUMENT_TYPES.map((d) => <option key={d.value} value={d.value}>{d.label}</option>)}
           </select>
-          <input placeholder="Document #" value={i9Form.documentIdentifier}
-            onChange={(e) => setI9Form({ ...i9Form, documentIdentifier: e.target.value })}
+          <input placeholder="Last 4 of the document number" aria-label="Last 4 characters of the document number" maxLength={4} value={i9Form.documentLast4}
+            onChange={(e) => setI9Form({ ...i9Form, documentLast4: e.target.value.slice(0, 4) })}
             className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
           <input type="date" value={i9Form.expirationDate}
             title="Expiration date (required for documents that expire, e.g. an EAD)"
@@ -381,7 +381,8 @@ export function HrCompliancePanel() {
                         <p className="text-xs text-zinc-100">{r.employeeName}</p>
                         <p className="text-[10px] text-zinc-400">
                           {I9_DOC_LABEL.get(r.documentType) || r.documentType}
-                          {r.documentIdentifier ? <span> · # {r.documentIdentifier}</span> : null}
+                          {r.documentLast4 ? <span> · ends in {r.documentLast4}</span> : null}
+                          {r.section2DueDate && r.status === 'pending' ? <span> · Section 2 due {r.section2DueDate}</span> : null}
                           {r.expirationDate ? ` · expires ${r.expirationDate}${r.daysUntilExpiration != null ? ` (${r.daysUntilExpiration}d)` : ''}` : ''}
                         </p>
                       </div>
