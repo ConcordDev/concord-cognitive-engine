@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { Music, Mic2, Plus, Loader2, Clock, Play } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Music, Mic2, Plus, Loader2, Clock, Play, Split } from 'lucide-react';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import { useAuth } from '@/hooks/useAuth';
 import type { DAWProject } from '@/lib/daw/types';
@@ -12,10 +12,13 @@ import type { ProjectRecord } from '@/lib/daw/persistence';
 export interface OpenerProps {
   onOpenProject: (id: string) => void;
   onNew: (p: DAWProject) => void;
+  /** Start a session around a finished song and split it into stems. */
+  onBreakdown?: (file: File) => void;
   opening: string | null;
 }
 
-export function Opener({ onOpenProject, onNew, opening }: OpenerProps) {
+export function Opener({ onOpenProject, onNew, onBreakdown, opening }: OpenerProps) {
+  const songRef = useRef<HTMLInputElement>(null);
   const { user } = useAuth();
   const [recent, setRecent] = useState<ProjectRecord[] | null>(null);
   const [error, setError] = useState(false);
@@ -66,6 +69,28 @@ export function Opener({ onOpenProject, onNew, opening }: OpenerProps) {
               <p className="bo-led mt-2 text-[11px]">{t.bpm} BPM</p>
             </button>
           ))}
+          {onBreakdown && (
+            <button
+              onClick={() => songRef.current?.click()}
+              className="bo-metal group rounded-lg border p-3 text-left transition-transform hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--bo-amber)]"
+              data-testid="studio-breakdown"
+            >
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <span className="bo-scribble truncate px-2 text-base leading-6">Break down a song</span>
+                <Split className="h-4 w-4 text-amber-300" aria-hidden />
+              </div>
+              <p className="text-[11px] leading-relaxed text-zinc-400">Bring in a finished track. It's split into vocals, drums, bass and other, each on its own track, at the song's tempo.</p>
+              <p className="bo-led mt-2 text-[11px]">WAV, MP3, FLAC, M4A</p>
+            </button>
+          )}
+          <input
+            ref={songRef}
+            type="file"
+            accept="audio/*,.wav,.mp3,.flac,.m4a,.aac,.ogg,.aif,.aiff"
+            className="hidden"
+            aria-label="Choose a song to break down"
+            onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f && onBreakdown) onBreakdown(f); }}
+          />
         </div>
 
         <h2 className="bo-engrave mb-2 text-base">Your sessions</h2>

@@ -5,7 +5,7 @@ import { TRACK_COLORS, trackKind } from '@/lib/daw/project';
 import { crossfadeOverlaps, followTempoStretch } from '@/lib/daw/clip-edit';
 import { cn } from '@/lib/utils';
 import { useState } from 'react';
-import { Plus } from 'lucide-react';
+import { Loader2, Plus, Split } from 'lucide-react';
 import { DeviceCard, DEVICE_SPECS, newDevice } from './DevicePanel';
 import { MultibandCard } from './MultibandCard';
 import { masterOrder, moveItem, moveMasterSlot } from '@/lib/daw/master-chain';
@@ -35,9 +35,13 @@ export interface InspectorProps {
   onDuplicateTrack: () => void;
   onTransport: (patch: Partial<TransportConfig>) => void;
   onProject?: (project: DAWProject) => void;
+  /** Split the selected audio clip's song into vocals, drums, bass and other tracks. */
+  onSplitStems?: () => void;
+  /** What a split under way is doing, or null. */
+  splitting?: string | null;
 }
 
-export function Inspector({ project, track, clip, recorder, onTrack, onClip, onDeleteTrack, onDuplicateTrack, onTransport, onProject }: InspectorProps) {
+export function Inspector({ project, track, clip, recorder, onTrack, onClip, onDeleteTrack, onDuplicateTrack, onTransport, onProject, onSplitStems, splitting }: InspectorProps) {
   const sec = 'space-y-2 border-b border-white/5 p-3';
   return (
     <div className="w-full flex-shrink-0 overflow-y-auto border-t border-white/5 bg-[var(--bo-console)] sm:h-full sm:w-64 sm:border-l sm:border-t-0" data-testid="studio-inspector">
@@ -81,6 +85,17 @@ export function Inspector({ project, track, clip, recorder, onTrack, onClip, onD
         <div className={sec}>
           <div className="text-[11px] font-medium text-zinc-200">Clip</div>
           <input value={clip.name} onChange={(e) => onClip({ name: e.target.value }, `cname-${clip.id}`)} className="w-full rounded bg-black/40 px-2 py-1 text-xs" />
+          {clip.type === 'audio' && (onSplitStems || splitting) && (
+            splitting ? (
+              <div role="status" className="flex items-center gap-2 rounded bg-violet-500/10 px-2 py-1.5 text-[11px] text-violet-200" data-testid="studio-split-status">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />{splitting}…
+              </div>
+            ) : (
+              <button type="button" onClick={onSplitStems} className="flex w-full items-center justify-center gap-1.5 rounded bg-violet-500/15 py-1.5 text-[11px] text-violet-100 hover:bg-violet-500/25" data-testid="studio-split-stems" title="Make vocals, drums, bass and other tracks from this clip. The original stays, muted.">
+                <Split className="h-3.5 w-3.5" aria-hidden />Split into stems
+              </button>
+            )
+          )}
           <Num label="Gain" value={clip.gain || 0} min={-24} max={12} step={0.5} unit=" dB" onChange={(v) => onClip({ gain: v }, `cgain-${clip.id}`)} />
           {(clip.slot === undefined || clip.slot === null) && <Num label="Start" value={clip.startBeat} min={0} max={Math.max(64, clip.startBeat + 16)} step={0.25} unit=" b" onChange={(v) => onClip({ startBeat: v }, `cstart-${clip.id}`)} />}
           <Num label="Length" value={clip.lengthBeats} min={0.25} max={Math.max(64, clip.lengthBeats * 2)} step={0.25} unit=" b" onChange={(v) => onClip({ lengthBeats: v }, `clen-${clip.id}`)} />
